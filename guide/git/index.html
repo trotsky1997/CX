@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" data-brand="CX" data-base="../../"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One library or an entire index · CX</title><meta name="description" content="Pin a single Git dependency and then register that same release in a shared index.">
+<meta property="og:title" content="One library or an entire index · CX"><meta property="og:type" content="website">
+<meta property="og:description" content="Pin a single Git dependency and then register that same release in a shared index."><meta property="og:url" content="https://trotsky1997.github.io/CX/guide/git/">
+<link rel="canonical" href="https://trotsky1997.github.io/CX/guide/git/"><link rel="alternate" hreflang="zh-CN" href="https://trotsky1997.github.io/CX/zh/guide/git/">
+<link rel="alternate" hreflang="en" href="https://trotsky1997.github.io/CX/guide/git/">
+<link rel="icon" href="../../brand.svg" type="image/svg+xml">
+<link rel="preload" href="../../assets/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../style.css"><script defer src="../../app.js"></script></head>
+<body><a class="skip" href="#main">Skip to content</a><header><div class="wrap bar">
+    <a class="logo" aria-label="CX home" href="../../"><svg viewBox="0 0 32 16" role="img" aria-label="CX"><path transform="translate(0)" d="M5 1H15V5H6.5L4.5 8L6.5 11H15V15H5L0 8Z" fill="currentColor"/><path transform="translate(16)" d="M0 1H5L8 5L11 1H16L10.8 8L16 15H11L8 11L5 15H0L5.2 8Z" fill="currentColor"/></svg></a>
+    <nav id="navigation">
+      <a href="../../" >Overview</a>
+      <a href="../../guide/" aria-current="page">Documentation</a>
+      <a href="../../guide/bootstrap/">Self-hosting</a>
+      <a href="https://trotsky1997.github.io/CXC/">CXC<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    </nav>
+    <div class="tools"><button class="searchBtn" data-open-search aria-label="Search"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0"/></svg><span>Search docs</span><kbd>/</kbd></button>
+    <a class="language" href="../../zh/guide/git/" lang="zh-CN" hreflang="zh-CN"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z"/></svg>中文</a>
+    <a class="git" href="https://github.com/trotsky1997/CX" aria-label="CX on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1a11 11 0 0 0-3.48 21.43c.55.1.75-.24.75-.53v-2.09c-3.07.67-3.71-1.29-3.71-1.29-.5-1.28-1.22-1.61-1.22-1.61-1-.69.07-.67.07-.67 1.1.08 1.68 1.14 1.68 1.14.98 1.68 2.57 1.2 3.2.92.1-.71.39-1.2.7-1.47-2.45-.28-5.03-1.23-5.03-5.45 0-1.2.43-2.18 1.14-2.96-.11-.28-.49-1.4.11-2.92 0 0 .92-.3 3.02 1.13a10.37 10.37 0 0 1 5.51 0c2.1-1.43 3.02-1.13 3.02-1.13.6 1.52.23 2.64.11 2.92.71.78 1.14 1.76 1.14 2.96 0 4.23-2.58 5.16-5.04 5.44.4.34.75 1.01.75 2.04v3.04c0 .29.2.64.76.53A11 11 0 0 0 12 1Z"/></svg></a>
+    <button class="menu" aria-label="Menu" aria-controls="navigation" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 17h18"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+  </div></header><main id="main"><div class="manual wrap">
+      <aside class="chapters" aria-label="Manual"><details><summary><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 6 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 2v14"/></svg>All chapters</summary><section><strong>First steps</strong><a  href="../../guide/">Your first C++ program</a><a  href="../../guide/setup/">Install and select a compiler</a><a  href="../../guide/project/">Projects and workspaces</a></section><section><strong>Packages</strong><a  href="../../guide/registries/">Reuse upstream registries</a><a aria-current="page" href="../../guide/git/">One library or an entire index</a><a  href="../../guide/conan/">Conan and transitive packages</a></section><section><strong>Development</strong><a  href="../../guide/checks/">Check, test and document</a><a  href="../../guide/automation/">Use JSON from CI</a><a  href="../../guide/bootstrap/">Rebuild CX with CX</a></section></details><div class="desktopchapters"><section><strong>First steps</strong><a  href="../../guide/">Your first C++ program</a><a  href="../../guide/setup/">Install and select a compiler</a><a  href="../../guide/project/">Projects and workspaces</a></section><section><strong>Packages</strong><a  href="../../guide/registries/">Reuse upstream registries</a><a aria-current="page" href="../../guide/git/">One library or an entire index</a><a  href="../../guide/conan/">Conan and transitive packages</a></section><section><strong>Development</strong><a  href="../../guide/checks/">Check, test and document</a><a  href="../../guide/automation/">Use JSON from CI</a><a  href="../../guide/bootstrap/">Rebuild CX with CX</a></section></div></aside>
+      <article><div class="crumb"><a href="../../">CX</a> / Packages</div>
+        <h1>One library or an entire index</h1><p class="intro">Pin a single Git dependency and then register that same release in a shared index.</p><h2 id="add-one-library">Add one library<a href="#add-one-library" class="anchor" aria-label="Link to this heading">#</a></h2><p>A standalone CX library needs its own <code>cx.toml</code> and library sources. Start in an empty directory with a configured Git identity.</p>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>cx new libabc <span class="hljs-attr">--lib</span>
+<span class="hljs-built_in">cd</span> libabc
+git init <span class="hljs-attr">-b</span> main
+git add cx.toml src
+git commit <span class="hljs-attr">-m</span> <span class="hljs-string">&#x27;Publish libabc&#x27;</span>
+git tag v0.1.0
+<span class="hljs-built_in">cd</span> ..
+cx new consumer
+<span class="hljs-built_in">cd</span> consumer
+cx add ../libabc <span class="hljs-attr">--ref</span> v0.1.0 <span class="hljs-attr">--dry-run</span> <span class="hljs-attr">--json</span>
+cx add ../libabc <span class="hljs-attr">--ref</span> v0.1.0
+cx build <span class="hljs-attr">--locked</span> <span class="hljs-attr">--offline</span></code></pre></div><p>A repository URL works in place of the local path. Use <code>--path packages/libabc</code> for a library inside a workspace. CX pins the commit behind a tag or branch. Review <code>cx update libabc --dry-run --json</code> before advancing it.</p>
+<h2 id="create-a-shared-registry">Create a shared registry<a href="#create-a-shared-registry" class="anchor" aria-label="Link to this heading">#</a></h2><p>Continue inside <code>consumer</code>. Remove the direct edge to demonstrate the second installation method. The library repository is unchanged.</p>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>cx remove libabc
+cx registry init ./registry <span class="hljs-attr">--name</span> team
+cx registry <span class="hljs-built_in">link</span> ../libabc <span class="hljs-attr">--ref</span> v0.1.0 <span class="hljs-attr">--owner</span> acme <span class="hljs-attr">--index-dir</span> ./registry
+cx registry check ./registry <span class="hljs-attr">--json</span>
+<span class="hljs-built_in">cd</span> registry
+git add cx-registry.toml index.json .gitignore .gitattributes README.md
+git commit <span class="hljs-attr">-m</span> <span class="hljs-string">&#x27;Index libabc&#x27;</span>
+<span class="hljs-built_in">cd</span> ..
+cx registry add team ./registry <span class="hljs-attr">--ref</span> main
+cx add team:libabc@0.1.0</code></pre></div><p><code>link</code> records an immutable source commit without copying the library into the index. Local tests record local paths. For a remotely shared index use an HTTPS library URL accessible to all consumers. A remote registry cannot point to a local Git repository.</p>
+<p>For snapshot publication use <code>cx publish --index-dir DIR --owner acme --project libabc --dry-run --json</code> in the library. Inspect the result before publishing without <code>--dry-run</code>.</p>
+
+        <div class="doclinks"><a rel="prev" href="../../guide/registries/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Reuse upstream registries</a><a rel="next" href="../../guide/conan/">Conan and transitive packages<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></div>
+        <a class="source" href="https://github.com/trotsky1997/CX/blob/main/manual/git.mdx">View this page on GitHub<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      </article>
+      <aside class="contents"><strong>On this page</strong><a href="#add-one-library">Add one library</a><a href="#create-a-shared-registry">Create a shared registry</a></aside>
+    </div></main><footer><div class="wrap">
+    <a class="logo" href="../../"><svg viewBox="0 0 32 16" role="img" aria-label="CX"><path transform="translate(0)" d="M5 1H15V5H6.5L4.5 8L6.5 11H15V15H5L0 8Z" fill="currentColor"/><path transform="translate(16)" d="M0 1H5L8 5L11 1H16L10.8 8L16 15H11L8 11L5 15H0L5.2 8Z" fill="currentColor"/></svg></a><span>The C++ Experience</span>
+    <a href="../../guide/">Documentation</a>
+    <a href="https://github.com/trotsky1997/CX">GitHub<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    <a href="https://trotsky1997.github.io/CXC/">CXC<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+  </div></footer><dialog aria-label="Search the manual">
+    <div class="searchField"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0"/></svg><input type="search" autocomplete="off" placeholder="Search the manual" aria-label="Search"><form method="dialog"><button type="submit" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 14 14M5 19 19 5"/></svg></button></form></div>
+    <div class="matches" aria-live="polite"></div></dialog><div id="toast" role="status"></div></body></html>
