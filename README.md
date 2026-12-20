@@ -87,7 +87,7 @@ cx run examples/hello.cpp
 cx run examples/import-std.cpp --compiler clang
 ```
 
-从宿主创建初始 CX 需要 CMake 3.24 或更新版本、Ninja、GCC 16、Clang/LLVM 22 开发文件（含 `llvm-config`、`libclang-cpp`、`libLLVM`）、OpenSSL、SQLite、libarchive 和 libyaml 的开发文件。联网查询使用 curl，Git 源需要 Git。源码包含 libuv 源码包、toml++、CLI11 和 nlohmann/json。使用 GNU/Linux 的 tar、binutils、Python 3.11+。完整测试还用到 bubblewrap、clang-scan-deps、clang-format、clang-tidy、clangd、GDB 和 ast-grep。构建和测试需要足够的并行内存，`-j 4` 是一个保守起点。
+从宿主创建初始 CX 需要 CMake 3.24 或更新版本、Ninja、GCC 16、Clang/LLVM 22 开发文件（含 `llvm-config`、`libclang-cpp`、`libLLVM`）、OpenSSL、SQLite、libarchive 和 libyaml 的开发文件。联网查询使用 curl，Git 源需要 Git。源码包含 toml++、CLI11 和 nlohmann/json。使用 GNU/Linux 的 tar、binutils、Python 3.11+。完整测试还用到 bubblewrap、clang-scan-deps、clang-format、clang-tidy、clangd、GDB 和 ast-grep。构建和测试需要足够的并行内存，`-j 4` 是一个保守起点。
 
 ```bash
 # CXC_HOME 指向按 CXC 仓库 sdk/BUILD.md 构建或解包的完整 Linux CXC 前缀
@@ -99,7 +99,7 @@ python3 tools/self_host.py --cx "$CX_SRC/build/install/bin/cx" \
   --cxc "$CXC_HOME/bin/cxc" --cxc-source "$CX_SRC/../CXC" -j 4 --out "$CX_SRC/build/self-host" --test
 ```
 
-`bootstrap.sh` 默认只用已有的工具。通过 `--wheelhouse DIR` 可以从本地校验过的 wheel 加载 CMake 和 Ninja，`--fetch-tools` 才会为这两个工具联网。`tools/self_host.py` 使用两个仓库的工作区清单，需要系统 libuv 开发文件。第一代 CX 和 CXC 负责第二代的全部编译。校验覆盖命令行、分析进程、启动器、两种编译器驱动和独立运行库，要求全部重新编译，并逐个比较目标文件和最终产物。输出目录应是新路径。初始引导可省略 `--cxc`，完整 C++29 测试和默认自举需要 CXC。详见[两代构建的输入、命令与校验](docs/bootstrap.md)。
+`bootstrap.sh` 默认只用已有的工具。通过 `--wheelhouse DIR` 可以从本地校验过的 wheel 加载 CMake 和 Ninja，`--fetch-tools` 才会为这两个工具联网。`tools/self_host.py` 使用两个仓库的工作区清单。第一代 CX 和 CXC 负责第二代的全部编译。校验覆盖命令行、分析进程、启动器、两种编译器驱动和独立运行库，要求全部重新编译，并逐个比较目标文件和最终产物。输出目录应是新路径。初始引导可省略 `--cxc`，完整 C++29 测试和默认自举需要 CXC。详见[两代构建的输入、命令与校验](docs/bootstrap.md)。
 
 <a id="aurora"></a>
 ## 从单文件到多包工程

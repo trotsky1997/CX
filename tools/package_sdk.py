@@ -18,13 +18,18 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 
 source = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("prefix", type=Path, help="new staging directory on a native Linux filesystem")
 parser.add_argument("--host", type=Path, required=True, help="joint CX and CXC stage 2 prefix")
 parser.add_argument("--refresh-cx", action="store_true", help="refresh just CX in a previous staging tree")
+parser.add_argument("--archive-source", type=Path,
+                    help="use a hash-pinned, reduced libarchive source release in a new SDK")
 args = parser.parse_args()
+if args.refresh_cx and args.archive_source:
+    parser.error("select archive inputs when assembling a fresh SDK")
 args.host = args.host.resolve(strict=True)
 proof = runpy.run_path(str(source / "tools/verify_host.py"))["verify"](args.host, "linux")
 args.bin = args.host / "bin"
@@ -228,9 +233,11 @@ if not args.refresh_cx:
         ),
     )
     # Headers and linker names used by the native cx.toml bootstrap.
-    for package in ("llvm", "libuv", "libyaml", "openssl", "sqlite", "libarchive"):
+    for package in ("llvm", "libyaml", "openssl", "sqlite") + (() if args.archive_source else ("libarchive",)):
         packaged(package, lambda p: p.startswith("/usr/include/"))
-    for linker_name in ("libclang-cpp", "libLLVM", "libuv", "libyaml", "libcrypto", "libsqlite3", "libarchive"):
+    for linker_name in ("libclang-cpp", "libLLVM", "libyaml", "libcrypto", "libsqlite3", "libarchive"):
+        if linker_name == "libarchive" and args.archive_source:
+            continue
         lib = Path("/usr/lib") / (linker_name + ".so")
         own(lib)
         install(lib)
@@ -264,6 +271,30 @@ if compiler:
     if driver.is_symlink() or driver.is_file():
         driver.unlink()
     shutil.copy2(prefix / "bin/cx",driver)
+archive_record = {}
+if args.archive_source:
+    recipe = runpy.run_path(str(source / "tools/archive_runtime.py"))
+    name = recipe["SONAME"]
+    with tempfile.TemporaryDirectory(dir=prefix.parent) as temp:
+        part = Path(temp)
+        archive_record = recipe["build"](args.archive_source, part)
+        lib = tree / "usr/lib" / name
+        shutil.copy2(part / name, lib)
+        seen.add(lib)
+        pending.append(lib)
+        (tree / "usr/lib/libarchive.so").symlink_to(name)
+        for header in ("archive.h", "archive_entry.h"):
+            install(part / header, tree / "usr/include" / header)
+        for document in ("COPYING", "archive.json"):
+            install(part / document, tree / "usr/share/licenses/libarchive" / document)
+elif args.refresh_cx:
+    archive_record = json.loads(catalog.read_bytes()).get("archiveRuntime", {})
+    if archive_record:
+        lib = tree / "usr/lib/libarchive.so.13"
+        if lib.is_symlink() or digest(lib) != archive_record["librarySha256"]:
+            raise ValueError("changed archive runtime")
+        seen.add(lib)
+        pending.append(lib)
 shared_dependencies()
 license_root = tree / "usr/share/licenses"
 license_root.mkdir(exist_ok=True, parents=True)
@@ -318,6 +349,8 @@ record = {
     "selfHost": proof,
     "files": files,
 }
+if archive_record:
+    record["archiveRuntime"] = archive_record
 record.update(compiler)
 catalog.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
 print(f"Packaged {len(files)} files from {len(info)} system packages")

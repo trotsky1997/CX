@@ -16,6 +16,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 release_ignore = runpy.run_path(str(Path(__file__).with_name("release_inputs.py")))["ignore_patterns"]
+select_tools = runpy.run_path(str(HERE / "windows_contents.py"))["stage"]
 LOCK = HERE / "windows-lock.json"
 INPUTS = json.loads(LOCK.read_text(encoding="utf-8"))
 ROOT = HERE.parent
@@ -148,7 +149,9 @@ def assemble(sdk,cache,certificates):
         shutil.copyfile(cache/"LICENSE.ast-grep",prepared/"share/licenses/LICENSE.ast-grep")
         shutil.copyfile(LOCK,prepared/"windows-lock.json")
         install_certificates(prepared,certificates)
-        prepared.rename(sdk)
+        selected = work/"selected"
+        select_tools(prepared, selected)
+        selected.rename(sdk)
 
 
 def bundle(sdk,build,out):
@@ -222,12 +225,27 @@ if __name__=="__main__":
     cli.add_argument("--cache",type=Path)
     cli.add_argument("--sdk",type=Path,required=True)
     cli.add_argument("--reuse",action="store_true",help="reuse a prepared compiler tree")
+    cli.add_argument("--base-sdk", type=Path, help="take selected tools from an existing full SDK")
+    cli.add_argument("--base-sha256", help="trusted toolchain.json SHA-256 of the base SDK")
     cli.add_argument("--download",action="store_true")
     cli.add_argument("--certificates",type=Path)
     cli.add_argument("--host","--build",dest="build",type=Path,help="joint CX and CXC stage 2 prefix")
     cli.add_argument("--out",type=Path)
     args=cli.parse_args()
-    if not args.reuse:
+    if args.base_sdk:
+        if not args.base_sha256 or args.reuse or args.download:
+            cli.error("--base-sdk requires a pin via --base-sha256 and a new SDK directory")
+        if args.sdk.exists() or args.sdk.is_symlink():
+            cli.error("--sdk must name a new directory")
+        args.sdk.parent.mkdir(parents=True,exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=args.sdk.parent) as work:
+            stage = Path(work)/"selected"
+            select_tools(args.base_sdk, stage, manifest_sha256=args.base_sha256)
+            verify(stage/"windows-lock.json", digest(LOCK))
+            stage.rename(args.sdk)
+    elif args.base_sha256:
+        cli.error("supply --base-sdk for this digest")
+    elif not args.reuse:
         if not args.cache:
             cli.error("--cache is required unless reusing an existing SDK")
         check_inputs(args.cache.resolve(),args.download)

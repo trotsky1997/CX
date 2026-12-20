@@ -1,7 +1,8 @@
 #include "upstream.hpp"
 #include <archive.h>
 #include <archive_entry.h>
-#include <openssl/evp.h>
+#include "codec.hpp"
+#include "digest.hpp"
 #include <algorithm>
 #include <array>
 #include <fstream>
@@ -195,48 +196,21 @@ GitDocuments index_git_archive(const Path &file, const string &prefix) {
 void verify_integrity(const Path &file, const string &integrity) {
     if (!fs::is_regular_file(file) || fs::is_symlink(file) || fs::file_size(file) > max_archive)
         fail("integrity", "expected an ordinary file of at most 512 MiB");
-    const EVP_MD *md = nullptr;
-    bool base64 = false;
-    string expected;
-    for (auto algo : {string("sha256"), string("sha384"), string("sha512")}) {
-        if (!integrity.starts_with(algo + ":") && !integrity.starts_with(algo + "-"))
-            continue;
-        md = algo == "sha256" ? EVP_sha256() : algo == "sha384" ? EVP_sha384() : EVP_sha512();
-        base64 = integrity[algo.size()] == '-';
-        expected = integrity.substr(algo.size() + 1);
-    }
-    if (!md || expected.empty())
+    auto separator = integrity.find_first_of(":-");
+    auto algo = integrity.substr(0, separator);
+    if (separator != 6 || integrity.size() <= 7 ||
+        (algo != "sha256" && algo != "sha384" && algo != "sha512"))
         fail("integrity", "a SHA-256, SHA-384 or SHA-512 checksum is required");
-    std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
-    if (!ctx || EVP_DigestInit_ex(ctx.get(), md, nullptr) != 1)
-        fail("integrity", "cannot initialize digest");
-    std::ifstream in(file, std::ios::binary);
-    std::array<char, 65536> buffer;
-    while (in) {
-        in.read(buffer.data(), buffer.size());
-        if (EVP_DigestUpdate(ctx.get(), buffer.data(), in.gcount()) != 1)
-            fail("integrity", "digest failed");
-    }
-    std::array<unsigned char, EVP_MAX_MD_SIZE> bytes{};
-    unsigned int length = 0;
-    if (!in.eof() || EVP_DigestFinal_ex(ctx.get(), bytes.data(), &length) != 1)
-        fail("integrity", "cannot read or digest source");
-    string actual;
-    if (base64) {
-        std::array<unsigned char, 4 * EVP_MAX_MD_SIZE + 1> s{};
-        int n = EVP_EncodeBlock(s.data(), bytes.data(), length);
-        if (n <= 0)
-            fail("integrity", "cannot encode digest");
-        actual.assign(reinterpret_cast<char *>(s.data()), n);
-    } else {
-        constexpr char hex[] = "0123456789abcdef";
-        for (unsigned i = 0; i < length; i++) {
-            actual += hex[bytes[i] >> 4];
-            actual += hex[bytes[i] & 15];
-        }
+    auto digest = file_digest(file, algo == "sha256"   ? Digest::sha256
+                                    : algo == "sha384" ? Digest::sha384
+                                                       : Digest::sha512);
+    auto encoded = integrity[separator] == '-';
+    string expected = integrity.substr(separator + 1);
+    if (!encoded) {
         for (auto &c : expected)
             c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     }
+    string actual = encoded ? base64(digest) : hex_bytes(digest);
     if (actual != expected)
         fail("integrity",
              "archive or patch checksum mismatch, expected " + integrity + ", received " + actual);

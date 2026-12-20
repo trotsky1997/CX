@@ -23,6 +23,9 @@ sources = [
     "src/manifest.cpp",
     "src/toml.cpp",
     "src/system.cpp",
+    "src/child.cpp",
+    "src/codec.cpp",
+    "src/digest.cpp",
     "src/project.cpp",
     "src/plan.cpp",
     "src/build.cpp",
@@ -90,22 +93,26 @@ sources = [
     "src/boundary.cpp",
     "src/windows.cpp",
 ]
-link = ["-luv", "-lsqlite3", "-lcrypto", "-larchive", "-lyaml", "-pthread"]
+link = ["-lsqlite3", "-larchive", "-lyaml", "-pthread"]
+link-release = ["-s", "-Wl,--gc-sections"]
 
 [native.common]
 defines = ["CX_EMBED_SCHEMA", 'CX_VERSION="0.1.0-dev"', "NOMINMAX", "WIN32_LEAN_AND_MEAN"]
 flags = ["-Wall", "-Wextra", "-Wpedantic"]
 system-includes = ["third_party/include"]
 
+[native.target.linux-x64]
+link = ["-lcrypto"]
+
 [native.target.windows-x64-gnu]
 manifest = "src/windows.manifest"
 stack-size = 16777216
-link = ["-lshell32", "-luserenv", "-ladvapi32"]
+link = ["-lshell32", "-luserenv", "-ladvapi32", "-lbcrypt"]
 
 [native.target.windows-x64-gnu.common]
 defines = ["_WIN32_WINNT=0x0A00", "WINVER=0x0A00"]
 includes = ["src"]
 
 [native.release]
-flags = ["-O2", "-g0"]
+flags = ["-Os", "-g0", "-ffunction-sections", "-fdata-sections", "-fvisibility-inlines-hidden"]
 defines = ["NDEBUG"]

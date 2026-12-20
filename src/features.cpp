@@ -458,11 +458,13 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
                 {"inputs", Json::object()}, {"probeId", cache.substr(11)}};
     if (!t.revision.empty())
         out["reference"] = t.revision;
+    const auto probe_file = cc.target_root.empty() ? binary("run") : Path("run");
+    const auto probe_path = scratch.dir / probe_file;
     auto step = [&](const Path &exe, Strings args, const string &label) {
         out["arguments"].push_back(args);
         out["tested"] = label;
         auto program = exe;
-        if (cc.wasm && exe == scratch.dir / "run") {
+        if (cc.wasm && exe == probe_path) {
             Options probe;
             probe.target = cc.wasm->target;
             probe.target_root = cc.target_root;
@@ -471,7 +473,7 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
             program = command.first;
             args = std::move(command.second);
             out["execution"] = "wasmtime";
-        } else if (!cc.target_root.empty() && exe == scratch.dir / "run") {
+        } else if (!cc.target_root.empty() && exe == probe_path) {
             program = cc.target_root / "bin/qemu-aarch64-static";
             args.insert(args.begin(),
                         {"-L", u8(cc.target_root / "usr/aarch64-linux-gnu"), u8(exe)});
@@ -535,7 +537,7 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
         return out;
     if (!compile(false, modules ? t.consumer : t.source))
         return out;
-    Strings link = {"main.o", "-o", "run"};
+    Strings link = {"main.o", "-o", u8(probe_file)};
     if (std::find(common.begin(), common.end(), "-fcontracts") != common.end())
         link.emplace_back("-fcontracts");
     if (modules)
@@ -544,7 +546,7 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
     wasm_link(cc, link, false);
     if (!step(cc.exe, link, "compile+link"))
         return out;
-    if (!step(scratch.dir / "run", {}, "compile+link+run"))
+    if (!step(probe_path, {}, "compile+link+run"))
         return out;
     out["status"] = "pass";
     if (!root.empty()) {

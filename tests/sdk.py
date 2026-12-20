@@ -149,7 +149,9 @@ def smoke(args, root):
             shutil.rmtree(path)
     run("receiver", *restore, "0" * 64, machine="receiver", failure=True)
     require(not (root / "store-receiver").exists(), "unexpected installation on mismatch")
-    run("receiver", *restore, bundle, machine="receiver")
+    response = json.loads(run("receiver", *restore, bundle, "--json", machine="receiver"))
+    require(response["format"] == "cx-restore/1" and response["bundleSha256"] == bundle and
+            response["tools"]["sdk"] == sid and response["status"] == "restored", "bad JSON restore")
     shutil.rmtree(root / "kit")
     report = json.loads(
         run(

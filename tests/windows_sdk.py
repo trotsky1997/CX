@@ -110,7 +110,9 @@ def suite(sdk, root, digest, transfer=False):
         restore=["fetch","--from","../transfer","--install-sdk","--sha256"]
         run(*restore,"0"*64,cwd=receiver,expected=1)
         require(not (root/"receiver-sdks"/digest).exists(),"installed unauthenticated kit")
-        run(*restore,trusted,cwd=receiver)
+        response = json.loads(run(*restore,trusted,"--json",cwd=receiver))
+        require(response["format"]=="cx-restore/1" and response["tools"]["sdk"]==digest and
+                response["status"]=="restored" and response["bundleSha256"]==trusted, "bad JSON restore")
         shutil.rmtree(archive)
         result=json.loads(run("+"+digest,"test","--locked","--offline","--sandbox","--json",
                                cwd=receiver))

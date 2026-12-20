@@ -1,6 +1,6 @@
 #include "output.hpp"
 #include "wasm.hpp"
-#include <openssl/evp.h>
+#include "codec.hpp"
 #include <algorithm>
 #include <functional>
 
@@ -40,14 +40,7 @@ static void attach_stream(Json &event, const string &name, const string &data) {
         event[name] = std::move(value);
         event[name + "Encoding"] = "utf-8";
     } catch (const Json::type_error &) {
-        string encoded(4 * ((data.size() + 2) / 3) + 1, '\0');
-        int n = EVP_EncodeBlock(reinterpret_cast<unsigned char *>(encoded.data()),
-                                reinterpret_cast<const unsigned char *>(data.data()),
-                                static_cast<int>(data.size()));
-        if (n < 0)
-            fail("capture", "could not encode process output");
-        encoded.resize(n);
-        event[name] = std::move(encoded);
+        event[name] = base64(data);
         event[name + "Encoding"] = "base64";
     }
 }

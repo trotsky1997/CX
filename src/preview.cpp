@@ -1,6 +1,6 @@
 #include "scenario.hpp"
 #include "snapshot.hpp"
-#include <openssl/evp.h>
+#include "codec.hpp"
 #include <algorithm>
 #include <chrono>
 #include <sstream>
@@ -27,32 +27,10 @@ Path sample_path(const Path &pkg, const string &name) {
         fail("scenario", "unsupported sample extension: " + name);
     return f;
 }
-string encode(const string &bytes) {
-    string result(((bytes.size() + 2) / 3) * 4 + 1, '\0');
-    int n = EVP_EncodeBlock(reinterpret_cast<unsigned char *>(result.data()),
-                            reinterpret_cast<const unsigned char *>(bytes.data()),
-                            static_cast<int>(bytes.size()));
-    if (n < 0)
-        fail("scenario", "unable to encode sample");
-    result.resize(n);
-    return result;
-}
 string decode(const string &data) {
-    if (data.empty())
-        return {};
-    if (data.size() % 4 || data.size() > ((max_sample + 2) / 3) * 4)
-        fail("scenario", "invalid sample size");
-    string bytes(data.size() / 4 * 3, '\0');
-    int n = EVP_DecodeBlock(reinterpret_cast<unsigned char *>(bytes.data()),
-                            reinterpret_cast<const unsigned char *>(data.data()),
-                            static_cast<int>(data.size()));
-    n -= data.ends_with("==") ? 2 : data.ends_with("=") ? 1 : 0;
-    if (n < 0 || n > int(max_sample))
-        fail("scenario", "invalid sample encoding");
-    bytes.resize(n);
-    if (encode(bytes) != data)
-        fail("scenario", "noncanonical sample encoding");
-    return bytes;
+    if (auto bytes = unbase64(data, max_sample))
+        return std::move(*bytes);
+    fail("scenario", "invalid or oversized sample encoding");
 }
 Json shareable(const Json &obs) {
     Json fields = Json::object();
@@ -141,7 +119,7 @@ int export_call(const Options &o, const Path &folder, const Json &record, const 
             total += bytes.size();
             if (total > max_sample || hash(bytes) != inputs.at(key).get<string>())
                 fail("integrity", "attachment differs from pinned sample: " + key);
-            blobs[key] = encode(bytes);
+            blobs[key] = base64(bytes);
         }
         doc = {{"format", "cx-scenario-evidence/1"},
                {"scenario", record},

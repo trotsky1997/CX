@@ -151,7 +151,7 @@ void export_bundle(const Plan &plan, const Options &opt) {
         throw;
     }
 }
-void import_bundle(const Path &root, const Options &opt) {
+Json import_bundle(const Path &root, const Options &opt) {
     auto dir = fs::canonical(path(opt.source));
     auto inventory = read(local(dir, "bundle.json", "offline bundle"));
     if (!opt.expected.empty() && hash(inventory) != opt.expected)
@@ -228,6 +228,7 @@ void import_bundle(const Path &root, const Options &opt) {
         }
     }
     cerr << "Restored  " << copies.size() << " sources from " << u8(dir) << "\n";
+    return manifest;
 }
 
 int edit_dependency(const Options &options) {

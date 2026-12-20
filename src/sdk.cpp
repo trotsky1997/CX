@@ -3,7 +3,11 @@
 #include "parallel.hpp"
 #include <algorithm>
 #include <regex>
-#ifndef _WIN32
+#ifdef _WIN32
+#include "digest.hpp"
+#include <windows.h>
+#include <deque>
+#else
 #include <unistd.h>
 #endif
 
@@ -57,7 +61,117 @@ Path locate(const string &id) {
         return local(store_dir(), id, "SDK");
     return fs::canonical(path(id));
 }
-Json inspect(const Path &root, const string &expected, bool deep, const string &target = {}) {
+
+#ifdef _WIN32
+// FindFirstFileExW returns the name, type and size together. Hold the
+// directories without FILE_SHARE_DELETE to pin ancestors while workers
+// open regular files. The final handle is opened without following links.
+class WindowsTree {
+    struct Folder {
+        HANDLE handle;
+        explicit Folder(const Path &p)
+            : handle(CreateFileW(p.c_str(), FILE_READ_ATTRIBUTES,
+                                 FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                                 FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+                                 nullptr)) {
+            if (handle == INVALID_HANDLE_VALUE)
+                fail("sdk", "cannot open directory " + u8(p));
+        }
+        Folder(const Folder &) = delete;
+        ~Folder() { CloseHandle(handle); }
+    };
+    struct Search {
+        HANDLE handle;
+        ~Search() {
+            if (handle != INVALID_HANDLE_VALUE)
+                FindClose(handle);
+        }
+    };
+    std::deque<Folder> guards;
+    bool index = false;
+    struct Item {
+        Path path, destination;
+        const Json *record;
+        uint64_t size;
+    };
+    std::vector<Item> items;
+    const Json &files;
+    void pin(const Path &dir) {
+        auto &guard = guards.emplace_back(dir);
+        BY_HANDLE_FILE_INFORMATION info{};
+        if (!GetFileInformationByHandle(guard.handle, &info) ||
+            (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) !=
+                FILE_ATTRIBUTE_DIRECTORY)
+            fail("integrity", "invalid SDK directory " + u8(dir));
+    }
+    void scan(const Path &dir, const string &prefix, const Path &dest) {
+        pin(dir);
+        if (!dest.empty())
+            pin(dest);
+        WIN32_FIND_DATAW entry{};
+        Search it{FindFirstFileExW((dir / L"*").c_str(), FindExInfoBasic, &entry,
+                                   FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH)};
+        if (it.handle == INVALID_HANDLE_VALUE)
+            fail("sdk", "cannot scan directory " + u8(dir));
+        do {
+            std::wstring_view name = entry.cFileName;
+            if (name == L"." || name == L"..")
+                continue;
+            auto component = Path(name);
+            auto key = prefix + u8(component);
+            if (entry.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE))
+                fail("integrity", "unexpected reparse point or device in SDK: " + key);
+            if (entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                Path next;
+                if (!dest.empty()) {
+                    next = dest / component;
+                    if (!CreateDirectoryW(next.c_str(), nullptr))
+                        fail("sdk", "cannot create SDK directory " + key);
+                }
+                scan(dir / component, key + "/", next);
+                continue;
+            }
+            if (key == "toolchain.json") {
+                index = true;
+                continue;
+            }
+            auto record = files.find(key);
+            if (record == files.end())
+                fail("integrity", "untracked SDK file " + key);
+            uint64_t size = (uint64_t(entry.nFileSizeHigh) << 32) | entry.nFileSizeLow;
+            if (record->contains("link") || size != record->at("size").get<uint64_t>() ||
+                (component.extension() == L".exe") != record->at("executable").get<bool>())
+                fail("integrity", "SDK file changed or missing: " + key);
+            items.push_back(
+                {dir / component, dest.empty() ? Path{} : dest / component, &*record, size});
+        } while (FindNextFileW(it.handle, &entry));
+        if (GetLastError() != ERROR_NO_MORE_FILES)
+            fail("sdk", "cannot finish scanning " + u8(dir));
+    }
+
+  public:
+    WindowsTree(const Path &root, const Json &inventory, const Path &dest) : files(inventory) {
+        items.reserve(files.size());
+        scan(root, {}, dest);
+        if (!index || items.size() != files.size())
+            fail("integrity", "missing SDK file in " + u8(root));
+    }
+    void verify() const {
+        parallel_for(items.size(), 8, [&](size_t i) {
+            auto &item = items[i];
+            if (checked_file_hash(item.path, item.size, item.destination) !=
+                item.record->at("sha256").get_ref<const string &>())
+                fail("integrity", "SDK file changed or missing: " + u8(item.path));
+        });
+    }
+};
+#endif
+
+Json inspect(const Path &root, const string &expected, bool deep, const string &target = {},
+             const Path &stage = {}) {
+    if (!stage.empty() &&
+        (!deep || fs::is_symlink(stage) || !fs::is_directory(stage) || !fs::is_empty(stage)))
+        fail("sdk", "SDK staging directory must be empty");
     auto index = root / "toolchain.json";
     if (fs::is_symlink(index) || !fs::is_regular_file(index) ||
         fs::file_size(index) > 64 * 1024 * 1024)
@@ -197,6 +311,11 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
             verify_file(entry, files.at(entry), last_parent);
     }
     if (deep) {
+#ifdef _WIN32
+        WindowsTree(root, files, stage).verify();
+        if (!stage.empty())
+            write(stage / "toolchain.json", contents);
+#else
         // Process consecutive runs of the sorted manifest together. A directory
         // usually contains many files. Share only the parent resolution within
         // one block, and still verify the size, type and digest of every file.
@@ -217,6 +336,9 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
             if (key != "toolchain.json" && !files.contains(key))
                 fail("integrity", "untracked SDK file " + key);
         }
+        if (!stage.empty())
+            fs::copy(root, stage, fs::copy_options::recursive | fs::copy_options::copy_symlinks);
+#endif
     }
     if (cross)
         return {{"id", id},
@@ -240,38 +362,43 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
             {"files", files.size()},
             {"verification", deep ? "all files" : "entry points"}};
 }
-void copy_sdk(const Path &source, const Path &destination) {
-#ifdef _WIN32
-    // Both call sites use a new, private directory and recheck the entire
-    // copy before making it visible. No links may cross the SDK boundary.
-    if (fs::is_symlink(source) || fs::is_symlink(destination))
-        fail("sdk", "refusing a reparse point as an SDK root");
-    if (!fs::exists(destination))
-        fs::create_directory(destination);
-    if (!fs::is_directory(destination) || !fs::is_empty(destination))
-        fail("sdk", "SDK staging directory must be empty");
-    std::vector<Path> files;
-    for (const auto &entry : fs::recursive_directory_iterator(source)) {
-        if (fs::is_symlink(entry.path()))
-            fail("sdk", "reparse point in the SDK");
-        auto key = entry.path().lexically_relative(source);
-        if (entry.is_directory())
-            fs::create_directory(destination / key);
-        else if (entry.is_regular_file())
-            files.push_back(std::move(key));
-        else
-            fail("sdk", "invalid SDK file type");
+Json install(const Options &o, const Path &store, const string &requested) {
+    const bool cross = !requested.empty() && requested != host().id;
+    if (o.source.empty() || !valid_id(o.expected))
+        fail("sdk", "supply the unpacked SDK directory and the trusted toolchain.json SHA-256 via "
+                    "--sha256");
+    auto source = fs::canonical(path(o.source));
+    if (inside(source, store))
+        fail("sdk", "choose CX_SDK_STORE outside the unpacked SDK");
+    if (o.command == "target" && o.target.empty())
+        fail("target", "supply a target preset");
+    Json result;
+    auto destination = store / o.expected;
+    fs::create_directories(store);
+    Lock guard(store / ".install.lock");
+    if (!fs::exists(destination)) {
+        auto stage = store / ("new-" + nonce());
+        if (!fs::create_directory(stage))
+            fail("sdk", "cannot reserve install directory");
+        try {
+            result = inspect(source, o.expected, true, requested, stage);
+            inspect(stage, o.expected, true, requested);
+            fs::rename(stage, destination);
+        } catch (...) {
+            std::error_code ec;
+            fs::remove_all(stage, ec);
+            throw;
+        }
+    } else {
+        result = inspect(source, o.expected, true, requested);
+        inspect(destination, o.expected, true, requested);
     }
-    parallel_for(files.size(), 6, [&](size_t i) {
-        const auto &key = files[i];
-        if (fs::is_symlink(source / key))
-            fail("sdk", "reparse point in the SDK");
-        fs::copy_file(source / key, destination / key);
-    });
-#else
-    fs::copy(source, destination, fs::copy_options::recursive | fs::copy_options::copy_symlinks);
-#endif
+    if (cross)
+        write(store / (wasm_pack(o.target) + ".active"), o.expected + "\n");
+    result["path"] = u8(destination);
+    return result;
 }
+
 void print(const Json &data, bool json) {
     if (json) {
         cout << data.dump(2) << "\n";
@@ -332,10 +459,10 @@ Json export_sdk_files(const Path &stage, const string &target) {
                     const string &machine) {
         if (inside(source, stage))
             fail("sdk", "choose an offline bundle outside its SDK");
-        inspect(source, digest, true, machine);
         auto dest = stage / "tools" / role;
-        fs::create_directories(dest.parent_path());
-        copy_sdk(source, dest);
+        if (!fs::create_directories(dest))
+            fail("sdk", "cannot reserve SDK output");
+        inspect(source, digest, true, machine, dest);
         inspect(dest, digest, true, machine);
     };
     Json tools = {{"host", host().id}, {"target", target}, {"sdk", id}};
@@ -361,7 +488,9 @@ void install_sdk_files(const Path &dir, const Json &tools, const Json &request,
             fail("bundle", "bundled SDK differs from the pin for " + name);
     }
     auto host_path = local(dir, "tools/sdk", "bundled SDK");
-    auto host_data = inspect(host_path, sdk, true);
+    // Bind the compiler to the lock first. install() checks the entire host
+    // again while staging it, before it can become visible to a consumer.
+    auto host_data = inspect(host_path, sdk, false);
     Options native;
     native.command = "toolchain";
     native.action = "install";
@@ -405,9 +534,9 @@ void install_sdk_files(const Path &dir, const Json &tools, const Json &request,
             !host_data.at("clang").get<string>().contains(expected_version))
             fail("bundle", "native Clang version differs from the lock");
     }
-    manage_sdk(native);
+    install(native, store_dir(), {});
     if (target != host().id)
-        manage_sdk(cross);
+        install(cross, targets(), target);
     cerr << " Restored tools. Select cx +" << sdk << " build --locked --offline";
     if (target != host().id)
         cerr << " --target " << target;
@@ -493,36 +622,7 @@ int manage_sdk(const Options &o) {
     }
     if (o.action != "install" && o.action != "add")
         fail("sdk", "unknown SDK action");
-    if (o.source.empty() || !valid_id(o.expected))
-        fail("sdk", "supply the unpacked SDK directory and the trusted toolchain.json SHA-256 via "
-                    "--sha256");
-    auto source = fs::canonical(path(o.source));
-    if (inside(source, store))
-        fail("sdk", "choose CX_SDK_STORE outside the unpacked SDK");
-    if (o.command == "target" && o.target.empty())
-        fail("target", "supply a target preset");
-    auto result = inspect(source, o.expected, true, requested);
-    auto destination = store / o.expected;
-    fs::create_directories(store);
-    Lock guard(store / ".install.lock");
-    if (!fs::exists(destination)) {
-        auto stage = store / ("new-" + nonce());
-        if (!fs::create_directory(stage))
-            fail("sdk", "cannot reserve install directory");
-        try {
-            copy_sdk(source, stage);
-            inspect(stage, o.expected, true, requested);
-            fs::rename(stage, destination);
-        } catch (...) {
-            std::error_code ec;
-            fs::remove_all(stage, ec);
-            throw;
-        }
-    } else
-        inspect(destination, o.expected, true, requested);
-    if (cross)
-        write(store / (wasm_pack(o.target) + ".active"), o.expected + "\n");
-    result["path"] = u8(destination);
+    auto result = install(o, store, requested);
     print(Json::array({result}), o.json);
     return 0;
 }

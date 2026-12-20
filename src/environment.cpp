@@ -176,7 +176,7 @@ int environment(const Options &opt) {
         return 0;
     }
     Temp temp;
-    auto exe = temp.dir / "eval";
+    auto exe = binary(temp.dir / "eval");
     write(temp.dir / "eval.cpp",
           "#include <iostream>\n#include <string>\n#include <vector>\n"
           "#include <numeric>\n#include <algorithm>\n#include <ranges>\n#include <cmath>\n"

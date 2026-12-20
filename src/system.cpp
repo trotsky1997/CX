@@ -1,18 +1,19 @@
 #include "cx.hpp"
-#include <uv.h>
-#include <picosha2.h>
-#include <openssl/evp.h>
+#include "child.hpp"
+#include "codec.hpp"
 #include <array>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
 #ifdef _WIN32
 #include <windows.h>
+#include <bcrypt.h>
 #include <fcntl.h>
 #include <io.h>
 #else
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/random.h>
 #include <sys/stat.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -44,12 +45,24 @@ string join(const Strings &v, const string &sep) {
     }
     return s;
 }
+
 string env(const char *name) {
-    std::array<char, 32768> storage{};
-    size_t n = storage.size();
-    if (uv_os_getenv(name, storage.data(), &n) == 0)
-        return {storage.data(), n};
-    return {};
+#ifdef _WIN32
+    auto key = path(name);
+    DWORD size = GetEnvironmentVariableW(key.c_str(), nullptr, 0);
+    if (!size)
+        return {};
+    std::wstring value(size, L'\0');
+    auto n = GetEnvironmentVariableW(key.c_str(), value.data(), size);
+    if (!n || n >= size)
+        return {};
+    value.resize(n);
+    auto bytes = Path(value).u8string();
+    return {reinterpret_cast<const char *>(bytes.data()), bytes.size()};
+#else
+    auto value = std::getenv(name);
+    return value ? value : "";
+#endif
 }
 string read(const Path &p) {
     std::ifstream f(p, std::ios::binary);
@@ -61,11 +74,25 @@ string read(const Path &p) {
         fail("read", "cannot read " + u8(p));
     return s.str();
 }
+
 string nonce() {
-    std::array<unsigned char, 12> bytes{};
-    if (uv_random(nullptr, nullptr, bytes.data(), bytes.size(), 0, nullptr))
+    std::array<char, 12> bytes;
+#ifdef _WIN32
+    if (BCryptGenRandom(nullptr, reinterpret_cast<PUCHAR>(bytes.data()), ULONG(bytes.size()),
+                        BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0)
         fail("system", "cannot create a temporary name");
-    return picosha2::bytes_to_hex_string(bytes.begin(), bytes.end());
+#else
+    size_t offset = 0;
+    while (offset < bytes.size()) {
+        auto count = getrandom(bytes.data() + offset, bytes.size() - offset, 0);
+        if (count < 0 && errno == EINTR)
+            continue;
+        if (count <= 0)
+            fail("system", "cannot create a temporary name");
+        offset += static_cast<size_t>(count);
+    }
+#endif
+    return hex_bytes({bytes.data(), bytes.size()});
 }
 void write(const Path &p, const string &s) {
     fs::create_directories(p.parent_path());
@@ -91,47 +118,18 @@ void write(const Path &p, const string &s) {
         throw;
     }
 }
-string hash(const string &input) {
-    std::array<unsigned char, EVP_MAX_MD_SIZE> result{};
-    unsigned len = 0;
-    if (!EVP_Digest(input.data(), input.size(), result.data(), &len, EVP_sha256(), nullptr) ||
-        len != 32)
-        fail("hash", "SHA-256 digest failed");
-    static constexpr char digits[] = "0123456789abcdef";
-    string out(64, '0');
-    for (size_t i = 0; i < 32; ++i) {
-        out[i * 2] = digits[result[i] >> 4];
-        out[i * 2 + 1] = digits[result[i] & 15];
-    }
-    return out;
-}
-string file_hash(const Path &p) {
-    std::ifstream f(p, std::ios::binary);
-    if (!f)
-        fail("read", "cannot hash " + u8(p));
-    std::array<unsigned char, 65536> buffer{};
-    std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
-    if (!ctx || !EVP_DigestInit_ex(ctx.get(), EVP_sha256(), nullptr))
-        fail("hash", "SHA-256 initialization failed");
-    while (f) {
-        f.read(reinterpret_cast<char *>(buffer.data()), buffer.size());
-        if (!EVP_DigestUpdate(ctx.get(), buffer.data(), static_cast<size_t>(f.gcount())))
-            fail("hash", "SHA-256 update failed");
-    }
-    if (!f.eof())
-        fail("read", "cannot finish hashing " + u8(p));
-    std::array<unsigned char, EVP_MAX_MD_SIZE> digest{};
-    unsigned len = 0;
-    if (!EVP_DigestFinal_ex(ctx.get(), digest.data(), &len) || len != 32)
-        fail("hash", "SHA-256 digest failed");
-    return picosha2::bytes_to_hex_string(digest.begin(), digest.begin() + len);
-}
+
 Path this_exe() {
-    std::array<char, 32768> b{};
-    size_t n = b.size();
-    if (uv_exepath(b.data(), &n))
+#ifdef _WIN32
+    std::wstring image(32768, L'\0');
+    auto n = GetModuleFileNameW(nullptr, image.data(), DWORD(image.size()));
+    if (!n || n >= image.size())
         fail("system", "cannot find cx executable");
-    return path(string(b.data(), n));
+    image.resize(n);
+    return Path(std::move(image));
+#else
+    return fs::read_symlink("/proc/self/exe");
+#endif
 }
 Path binary(const Path &p) {
 #ifdef _WIN32
@@ -279,147 +277,19 @@ Lock::~Lock() {
 #endif
 }
 
-namespace {
-struct Stream {
-    uv_pipe_t pipe{};
-    string text;
-    bool overflow = false;
-    int error = 0;
-    void start() {
-        pipe.data = this;
-        auto rc = uv_read_start(
-            reinterpret_cast<uv_stream_t *>(&pipe),
-            [](uv_handle_t *, size_t, uv_buf_t *b) { *b = uv_buf_init(new char[32768], 32768); },
-            [](uv_stream_t *h, ssize_t n, const uv_buf_t *b) {
-                auto &s = *static_cast<Stream *>(h->data);
-                if (n < 0) {
-                    if (n != UV_EOF)
-                        s.error = static_cast<int>(n);
-                    uv_close(reinterpret_cast<uv_handle_t *>(h), nullptr);
-                } else if (n > 0) {
-                    if (s.text.size() + static_cast<size_t>(n) > 16 * 1024 * 1024)
-                        s.overflow = true;
-                    else if (!s.overflow)
-                        s.text.append(b->base, static_cast<size_t>(n));
-                }
-                delete[] b->base;
-            });
-        if (rc < 0) {
-            error = rc;
-            uv_close(reinterpret_cast<uv_handle_t *>(&pipe), nullptr);
-        }
-    }
-};
-std::vector<char *> pointers(Strings &data) {
-    std::vector<char *> result;
-    for (auto &s : data)
-        result.push_back(s.data());
-    result.push_back(nullptr);
-    return result;
-}
-} // namespace
 static Result spawn_child(const Path &program, const Strings &args, const Path &dir, bool capture,
                           int input, const std::map<string, string> *extra = nullptr) {
-    string file = u8(program), cwd = u8(dir);
+    for (auto &arg : args)
+        if (arg.find('\0') != string::npos)
+            fail("arguments", "NUL in process argument");
     if (verbose) {
         auto shown = args;
         for (size_t i = 1; i < shown.size(); ++i)
             if (shown[i - 1] == "--env" || shown[i - 1] == "--wasi-env")
                 shown[i] = "<redacted>";
-        cerr << "    > " << file << " " << join(shown, " ") << "\n";
+        cerr << "    > " << u8(program) << " " << join(shown, " ") << "\n";
     }
-    Strings av{file};
-    av.insert(av.end(), args.begin(), args.end());
-    auto argv = pointers(av);
-    uv_loop_t loop;
-    if (uv_loop_init(&loop))
-        fail("spawn", "cannot create process loop");
-    uv_stdio_container_t io[3]{};
-    Stream out, err;
-    for (int i = 0; i < 3; ++i) {
-        if (!capture) {
-            io[i].flags = UV_INHERIT_FD;
-            io[i].data.fd = i;
-        } else if (i) {
-            auto &s = i == 1 ? out : err;
-            uv_pipe_init(&loop, &s.pipe, 0);
-            io[i].flags = static_cast<uv_stdio_flags>(UV_CREATE_PIPE | UV_WRITABLE_PIPE);
-            io[i].data.stream = reinterpret_cast<uv_stream_t *>(&s.pipe);
-        }
-    }
-    if (input >= 0) {
-        io[0].flags = UV_INHERIT_FD;
-        io[0].data.fd = input;
-    }
-    uv_process_t child{};
-    uv_process_options_t opts{};
-    int code = -1;
-    child.data = &code;
-    opts.file = file.c_str();
-    opts.args = argv.data();
-    opts.cwd = cwd.c_str();
-    opts.env = nullptr;
-    Strings environment;
-    std::vector<char *> vars;
-    if (extra) {
-        uv_env_item_t *items = nullptr;
-        int count = 0;
-        if (uv_os_environ(&items, &count) < 0)
-            fail("spawn", "cannot get process environment");
-        for (int i = 0; i < count; ++i) {
-            bool shadow = false;
-            for (const auto &[name, _] : *extra) {
-#ifdef _WIN32
-                if (_stricmp(name.c_str(), items[i].name) == 0)
-                    shadow = true;
-#else
-                if (name == items[i].name)
-                    shadow = true;
-#endif
-            }
-            if (!shadow)
-                environment.push_back(string(items[i].name) + "=" + items[i].value);
-        }
-        uv_os_free_environ(items, count);
-        for (auto &[key, value] : *extra)
-            environment.push_back(key + "=" + value);
-        vars = pointers(environment);
-        opts.env = vars.data();
-    }
-#ifdef _WIN32
-    if (capture)
-        opts.flags |= UV_PROCESS_WINDOWS_HIDE;
-#endif
-    opts.stdio_count = 3;
-    opts.stdio = io;
-    opts.exit_cb = [](uv_process_t *p, int64_t status, int sig) {
-        *static_cast<int *>(p->data) = sig ? 128 + sig : static_cast<int>(status);
-        uv_close(reinterpret_cast<uv_handle_t *>(p), nullptr);
-    };
-    auto rc = uv_spawn(&loop, &child, &opts);
-    if (rc < 0) {
-        uv_walk(
-            &loop,
-            [](uv_handle_t *h, void *) {
-                if (!uv_is_closing(h))
-                    uv_close(h, nullptr);
-            },
-            nullptr);
-    } else if (capture) {
-        out.start();
-        err.start();
-    }
-    uv_run(&loop, UV_RUN_DEFAULT);
-    uv_loop_close(&loop);
-    if (rc < 0)
-        fail("spawn", file + ": " + uv_strerror(rc));
-    if (out.error || err.error)
-        fail("capture", file + (out.error ? ": reading stdout: " : ": reading stderr: ") +
-                            uv_strerror(out.error ? out.error : err.error));
-    if (out.overflow || err.overflow)
-        fail("capture", file + (out.overflow ? ": stdout" : ": stderr") +
-                            " exceeded the 16 MiB limit per stream");
-    return {code, std::move(out.text), std::move(err.text)};
+    return child::run(program, args, dir, capture, input, extra);
 }
 #ifdef _WIN32
 string invoke_environment(const Path &program, Strings args, const Path &dir, const string &name,

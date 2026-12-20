@@ -593,6 +593,68 @@
         }
       }
     },
+    "restore": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "status",
+        "request",
+        "bundleSha256",
+        "sources",
+        "tools"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-restore/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "status": {
+          "const": "restored"
+        },
+        "request": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bundleSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "sources": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "tools": {
+          "type": "object",
+          "required": [
+            "host",
+            "target",
+            "sdk"
+          ],
+          "properties": {
+            "host": {
+              "type": "string"
+            },
+            "target": {
+              "type": "string"
+            },
+            "sdk": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "targetPack": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        }
+      }
+    },
     "graph": {
       "type": "object",
       "required": [
@@ -3046,6 +3108,9 @@
     },
     {
       "$ref": "#/$defs/resolve"
+    },
+    {
+      "$ref": "#/$defs/restore"
     },
     {
       "$ref": "#/$defs/graph"

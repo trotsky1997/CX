@@ -13,7 +13,9 @@
 #include <limits>
 #include <cwctype>
 #include <utility>
-#include <uv.h>
+#include "child.hpp"
+#include <io.h>
+#include <thread>
 
 namespace cx::fs {
 // Resolve through a handle. A restricted worker can open its own directories
@@ -211,8 +213,11 @@ std::wstring control(const string &id, const string &action) {
     return L"Local\\cx.dev." + path(id + "." + action).wstring();
 }
 std::wstring environment_block(bool sealed, const Path &session, const Path &cwd,
-                               const Path &worker) {
-    std::map<std::wstring, std::wstring> entries;
+                               const Path &worker, const child::Environment *extra = nullptr) {
+    auto insensitive = [](const std::wstring &a, const std::wstring &b) {
+        return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_LESS_THAN;
+    };
+    std::map<std::wstring, std::wstring, decltype(insensitive)> entries;
     if (sealed) {
         auto system = path(env("SystemRoot"));
         entries[L"SYSTEMROOT"] = system.wstring();
@@ -249,11 +254,17 @@ std::wstring environment_block(bool sealed, const Path &session, const Path &cwd
             if (i == std::wstring::npos)
                 continue;
             auto name = row.substr(0, i);
-            if (_wcsicmp(name.c_str(), L"CX_DEV_DIR"))
+            if (extra || _wcsicmp(name.c_str(), L"CX_DEV_DIR"))
                 entries[name] = row.substr(i + 1);
         }
         FreeEnvironmentStringsW(base);
     }
+    if (extra)
+        for (const auto &[key, value] : *extra) {
+            if (key.empty() || key.contains('='))
+                fail("spawn", "invalid child environment key");
+            entries[path(key).wstring()] = path(value).wstring();
+        }
     if (!session.empty())
         entries[L"CX_DEV_DIR"] = session.wstring();
     std::wstring result;
@@ -275,6 +286,127 @@ std::wstring win_command_line(const Path &exe, const Strings &args) {
         fail("arguments", "Windows process command line exceeds 32766 UTF-16 code units");
     return result;
 }
+
+void set_windows_env(const char *key, const string &value) {
+    if (!SetEnvironmentVariableW(path(key).c_str(), path(value).c_str()))
+        failure("cannot set environment variable " + string(key));
+}
+
+namespace {
+void use_handle(Handle &dest, HANDLE raw, bool input) {
+    if (raw && raw != INVALID_HANDLE_VALUE) {
+        if (!DuplicateHandle(GetCurrentProcess(), raw, GetCurrentProcess(), &dest.value, 0, TRUE,
+                             DUPLICATE_SAME_ACCESS))
+            failure("cannot duplicate a standard handle");
+        return;
+    }
+    SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+    dest.value = CreateFileW(L"NUL", input ? GENERIC_READ : GENERIC_WRITE,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
+    if (dest.value == INVALID_HANDLE_VALUE)
+        failure("cannot prepare standard streams");
+}
+struct OutputPipe {
+    Handle reader;
+    child::Capture sink;
+    DWORD error = 0;
+    void connect(Handle &writer) {
+        SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+        if (!CreatePipe(&reader.value, &writer.value, &sa, 65536) ||
+            !SetHandleInformation(reader.value, HANDLE_FLAG_INHERIT, 0))
+            failure("cannot create output pipe");
+    }
+    void drain() noexcept {
+        std::array<char, 32768> buffer;
+        for (;;) {
+            DWORD count;
+            if (!ReadFile(reader.value, buffer.data(), DWORD(buffer.size()), &count, nullptr)) {
+                auto e = GetLastError();
+                if (e != ERROR_BROKEN_PIPE && e != ERROR_HANDLE_EOF)
+                    error = e;
+                break;
+            }
+            if (!count)
+                break;
+            sink.consume(buffer.data(), count);
+        }
+        CloseHandle(reader.take());
+    }
+    void check(const string &program, const char *name) const {
+        if (error)
+            fail("capture",
+                 program + ": reading " + name + " (Windows error " + std::to_string(error) + ")");
+        sink.check(program, name);
+    }
+};
+} // namespace
+Result child::run(const Path &exe, const Strings &args, const Path &cwd, bool capture, int input,
+                  const Environment *extra) {
+    auto cmd = win_command_line(exe, args);
+    auto block = extra ? environment_block(false, {}, cwd, {}, extra) : std::wstring{};
+    OutputPipe out, err;
+    Handle in, output, diagnostics;
+    if (input > 0) {
+        auto raw = _get_osfhandle(input);
+        if (raw == -1)
+            fail("spawn", "invalid input handle");
+        use_handle(in, reinterpret_cast<HANDLE>(raw), true);
+    } else
+        use_handle(in, capture && input < 0 ? nullptr : GetStdHandle(STD_INPUT_HANDLE), true);
+    if (capture) {
+        out.connect(output);
+        err.connect(diagnostics);
+    } else {
+        use_handle(output, GetStdHandle(STD_OUTPUT_HANDLE), false);
+        use_handle(diagnostics, GetStdHandle(STD_ERROR_HANDLE), false);
+    }
+    HANDLE inherited[] = {in.value, output.value, diagnostics.value};
+    Attributes attrs(1);
+    attrs.add(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited));
+    STARTUPINFOEXW si{};
+    si.StartupInfo.cb = sizeof(si);
+    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    si.StartupInfo.hStdInput = in.value;
+    si.StartupInfo.hStdOutput = output.value;
+    si.StartupInfo.hStdError = diagnostics.value;
+    si.lpAttributeList = attrs.list;
+    PROCESS_INFORMATION pi{};
+    DWORD flags = CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT;
+    if (capture)
+        flags |= CREATE_NO_WINDOW;
+    if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, TRUE, flags,
+                        extra ? block.data() : nullptr, cwd.empty() ? nullptr : cwd.c_str(),
+                        &si.StartupInfo, &pi)) {
+        auto e = GetLastError();
+        fail("spawn", u8(exe) + " (Windows error " + std::to_string(e) + ")");
+    }
+    Handle process(pi.hProcess);
+    CloseHandle(pi.hThread);
+    CloseHandle(in.take());
+    CloseHandle(output.take());
+    CloseHandle(diagnostics.take());
+    if (capture) {
+        try {
+            std::jthread other([&] { err.drain(); });
+            out.drain();
+        } catch (...) {
+            TerminateProcess(process.value, 125);
+            WaitForSingleObject(process.value, INFINITE);
+            throw;
+        }
+    }
+    DWORD status;
+    if (WaitForSingleObject(process.value, INFINITE) != WAIT_OBJECT_0 ||
+        !GetExitCodeProcess(process.value, &status))
+        failure("cannot wait for child");
+    if (capture) {
+        auto name = u8(exe);
+        out.check(name, "stdout");
+        err.check(name, "stderr");
+    }
+    return {static_cast<int>(status), std::move(out.sink.bytes), std::move(err.sink.bytes)};
+}
+
 void windows_environment() {
     auto exe = this_exe();
     auto bin = exe.parent_path();
@@ -301,25 +433,22 @@ void windows_environment() {
     if (fs::is_regular_file(home / "toolchain.json") &&
         (fs::is_regular_file(bin / "g++.exe") ||
          fs::is_regular_file(home / "lib/cxc/bin/cxc.exe"))) {
-        if (uv_os_setenv("CX_ACTIVE_SDK", u8(home).c_str()))
-            fail("sdk", "cannot select SDK");
-        // Standard-library bytecode belongs to the SDK. Never create untracked
-        // cache entries there when a generator imports a Python module.
-        if (uv_os_setenv("PYTHONDONTWRITEBYTECODE", "1"))
-            fail("sdk", "cannot isolate the Python module cache");
-        if (env("PYTHONUTF8").empty() && uv_os_setenv("PYTHONUTF8", "1"))
-            fail("sdk", "cannot select UTF-8 mode for Python");
+        set_windows_env("CX_ACTIVE_SDK", u8(home));
+        // Keep CPython from writing __pycache__ into the locked SDK.
+        set_windows_env("PYTHONDONTWRITEBYTECODE", "1");
+        if (env("PYTHONUTF8").empty())
+            set_windows_env("PYTHONUTF8", "1");
         if (fs::is_regular_file(bin / "git.exe")) {
             auto helpers = home / "libexec/git-core";
             if (fs::is_directory(helpers))
-                uv_os_setenv("GIT_EXEC_PATH", u8(helpers).c_str());
+                set_windows_env("GIT_EXEC_PATH", u8(helpers));
         }
         auto trust = home / "etc/ssl/certs/ca-bundle.crt";
         if (fs::is_regular_file(trust)) {
             if (env("CURL_CA_BUNDLE").empty())
-                uv_os_setenv("CURL_CA_BUNDLE", u8(trust).c_str());
+                set_windows_env("CURL_CA_BUNDLE", u8(trust));
             if (env("GIT_SSL_CAINFO").empty())
-                uv_os_setenv("GIT_SSL_CAINFO", u8(trust).c_str());
+                set_windows_env("GIT_SSL_CAINFO", u8(trust));
         }
         auto utils = home / "msys/usr/bin";
         if (fs::is_regular_file(utils / "sh.exe"))
@@ -330,8 +459,7 @@ void windows_environment() {
     // The development binary may be running with only an external target pack.
     if (search.empty())
         search = u8(bin);
-    if (uv_os_setenv("PATH", search.c_str()))
-        fail("tool", "cannot prepare PATH");
+    set_windows_env("PATH", search);
     if (auto p = GetStdHandle(STD_OUTPUT_HANDLE); p && GetFileType(p) == FILE_TYPE_CHAR) {
         static const UINT initial = GetConsoleOutputCP();
         if (initial && initial != CP_UTF8 && SetConsoleOutputCP(CP_UTF8))

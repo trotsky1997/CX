@@ -6,7 +6,7 @@
 #include "boundary.hpp"
 #include "output.hpp"
 #include "sdk.hpp"
-#include <openssl/evp.h>
+#include "codec.hpp"
 #include <algorithm>
 #include <regex>
 
@@ -14,30 +14,11 @@ namespace cx {
 namespace {
 constexpr size_t artifact_limit = 8 * 1024 * 1024;
 constexpr size_t request_limit = 32 * 1024;
-string encode_payload(const string &raw) {
-    string value(4 * ((raw.size() + 2) / 3) + 1, '\0');
-    int n = EVP_EncodeBlock(reinterpret_cast<unsigned char *>(value.data()),
-                            reinterpret_cast<const unsigned char *>(raw.data()),
-                            static_cast<int>(raw.size()));
-    if (n < 0)
-        fail("remote", "payload encoding failed");
-    value.resize(n);
-    return value;
-}
 string decode_payload(const string &encoded) {
-    if (encoded.empty() || encoded.size() % 4 || encoded.size() > ((artifact_limit + 2) / 3) * 4)
-        fail("remote", "invalid artifact encoding or size");
-    string raw(encoded.size() / 4 * 3, '\0');
-    int n = EVP_DecodeBlock(reinterpret_cast<unsigned char *>(raw.data()),
-                            reinterpret_cast<const unsigned char *>(encoded.data()),
-                            static_cast<int>(encoded.size()));
-    n -= encoded.ends_with("==") ? 2 : encoded.ends_with("=") ? 1 : 0;
-    if (n < 0 || size_t(n) > artifact_limit)
-        fail("remote", "bad artifact size");
-    raw.resize(n);
-    if (encode_payload(raw) != encoded)
-        fail("remote", "bad artifact encoding");
-    return raw;
+    if (!encoded.empty())
+        if (auto raw = unbase64(encoded, artifact_limit))
+            return std::move(*raw);
+    fail("remote", "invalid artifact encoding or size");
 }
 void validate_word(const string &value, bool feature = false) {
     static const std::regex name("[A-Za-z0-9_][a-zA-Z0-9_.-]{0,119}");
@@ -331,7 +312,7 @@ int serve_one(const Options &permissions) {
                 auto raw = read(file);
                 if (raw.size() != n || hash(raw) != receipt.at("sha256").get<string>())
                     fail("integrity", "worker product changed during delivery");
-                receipt["data"] = encode_payload(raw);
+                receipt["data"] = base64(raw);
             }
             output["artifacts"][name] = std::move(receipt);
         }

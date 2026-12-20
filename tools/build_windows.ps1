@@ -35,7 +35,6 @@ try {
         "-DCMAKE_PREFIX_PATH=$root",
         "-DCX_CXC_SDK=$Cxc",
         "-DCMAKE_SYSROOT=$root",
-        "-DOPENSSL_ROOT_DIR=$root",
         "-DPython3_EXECUTABLE=$root/bin/python.exe",
         '-DCMAKE_BUILD_TYPE=Release',
         '-DCMAKE_CXX_FLAGS_RELEASE=-O2 -g0 -DNDEBUG',

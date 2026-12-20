@@ -19,6 +19,7 @@ kind = "app"
 sources = ["src/clang_worker.cpp"]
 output = "cx-clang-worker"
 link = ["-lclang-cpp"]
+link-release = ["-s", "-Wl,--gc-sections"]
 
 [native.target.linux-x64]
 link = ["-lLLVM"]
@@ -27,5 +28,5 @@ link = ["-lLLVM"]
 link = ["-lLLVM-23"]
 
 [native.release]
-flags = ["-O1", "-g0"]
+flags = ["-Os", "-g0", "-ffunction-sections", "-fdata-sections", "-fvisibility-inlines-hidden"]
 defines = ["NDEBUG"]

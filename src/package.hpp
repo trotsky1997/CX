@@ -7,7 +7,7 @@ inline bool package_metadata(const string &name) {
            name == "COPYING" || name == "NOTICE";
 }
 void export_bundle(const Plan &, const Options &);
-void import_bundle(const Path &, const Options &);
+Json import_bundle(const Path &, const Options &);
 Json registry_record(const string &, const string &, const string &, const Path &);
 Json origin_binding(const Json &, const string &);
 int edit_index(const Options &);

@@ -13,7 +13,7 @@
 #include "remote.hpp"
 #include <algorithm>
 #include <regex>
-#include <uv.h>
+#include "windows.hpp"
 
 namespace cx {
 namespace {
@@ -505,9 +505,8 @@ Compiler::Compiler(const string &selected, const Path &root, const string &targe
     if (head.size() > 1 && head.front() == '"' && head.back() == '"')
         head = head.substr(1, head.size() - 2);
     auto folder = exe.parent_path().lexically_normal();
-    if (_wcsicmp(path(head).lexically_normal().c_str(), folder.c_str()) != 0 &&
-        uv_os_setenv("PATH", (u8(folder) + ";" + dirs).c_str()))
-        fail("tool", "cannot prepare compiler search path");
+    if (_wcsicmp(path(head).lexically_normal().c_str(), folder.c_str()) != 0)
+        set_windows_env("PATH", u8(folder) + ";" + dirs);
 #endif
     Path record;
     if (!root.empty()) {
@@ -805,16 +804,14 @@ int dispatch(const Options &opt) {
         auto cache = local(project.root, ".cx", "cache");
         fs::create_directories(cache);
         Lock lock(cache / "build.lock");
-        import_bundle(project.root, opt);
+        auto manifest = import_bundle(project.root, opt);
         if (opt.install_sdk) {
             if (opt.json) {
-                auto file = path(opt.source) / "bundle.json";
-                auto manifest = Json::parse(read(file));
                 cout << json_text({{"format", "cx-restore/1"},
                                    {"schema", 1},
                                    {"status", "restored"},
                                    {"request", manifest.at("request")},
-                                   {"bundleSha256", file_hash(file)},
+                                   {"bundleSha256", opt.expected},
                                    {"sources", manifest.at("sources")},
                                    {"tools", manifest.at("tools")}});
             }

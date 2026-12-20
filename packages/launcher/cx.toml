@@ -18,12 +18,13 @@ modules = true
 reproducible = true
 sources = ["src/sdk_launcher.cpp", "src/windows_driver.cpp"]
 output = "cx-launcher"
-link = ["-static", "-s"]
+link = ["-static"]
+link-release = ["-s", "-Wl,--gc-sections"]
 
 [native.target.windows-x64-gnu]
 manifest = "src/windows.manifest"
 link = ["-municode"]
 
 [native.release]
-flags = ["-O2", "-g0"]
+flags = ["-Os", "-g0", "-ffunction-sections", "-fdata-sections", "-fvisibility-inlines-hidden"]
 defines = ["NDEBUG"]
