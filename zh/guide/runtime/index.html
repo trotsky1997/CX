@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN" data-brand="CX" data-base="../../../"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>选择运行时并导入内置模块 · CX</title><meta name="description" content="在离线环境用 CXC 构建应用，检查系统依赖，使用 SDK 随附的 C++ 扩展库。">
+<meta property="og:title" content="选择运行时并导入内置模块 · CX"><meta property="og:type" content="website">
+<meta property="og:description" content="在离线环境用 CXC 构建应用，检查系统依赖，使用 SDK 随附的 C++ 扩展库。"><meta property="og:url" content="https://trotsky1997.github.io/CX/zh/guide/runtime/">
+<link rel="canonical" href="https://trotsky1997.github.io/CX/zh/guide/runtime/"><link rel="alternate" hreflang="zh-CN" href="https://trotsky1997.github.io/CX/zh/guide/runtime/">
+<link rel="alternate" hreflang="en" href="https://trotsky1997.github.io/CX/guide/runtime/">
+<link rel="icon" href="../../../brand.svg" type="image/svg+xml">
+<link rel="preload" href="../../../assets/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../../style.css"><script defer src="../../../app.js"></script></head>
+<body><a class="skip" href="#main">跳至正文</a><header><div class="wrap bar">
+    <a class="logo" aria-label="CX 主页" href="../../../zh/"><svg viewBox="0 0 32 16" role="img" aria-label="CX"><path transform="translate(0)" d="M5 1H15V5H6.5L4.5 8L6.5 11H15V15H5L0 8Z" fill="currentColor"/><path transform="translate(16)" d="M0 1H5L8 5L11 1H16L10.8 8L16 15H11L8 11L5 15H0L5.2 8Z" fill="currentColor"/></svg></a>
+    <nav id="navigation">
+      <a href="../../../zh/" >概览</a>
+      <a href="../../../zh/guide/" aria-current="page">文档</a>
+      <a href="../../../zh/guide/bootstrap/">自举</a>
+      <a href="https://trotsky1997.github.io/CXC/zh/">CXC<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    </nav>
+    <div class="tools"><button class="searchBtn" data-open-search aria-label="搜索"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0"/></svg><span>搜索文档</span><kbd>/</kbd></button>
+    <a class="language" href="../../../guide/runtime/" lang="en" hreflang="en"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z"/></svg>EN</a>
+    <a class="git" href="https://github.com/trotsky1997/CX" aria-label="CX on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1a11 11 0 0 0-3.48 21.43c.55.1.75-.24.75-.53v-2.09c-3.07.67-3.71-1.29-3.71-1.29-.5-1.28-1.22-1.61-1.22-1.61-1-.69.07-.67.07-.67 1.1.08 1.68 1.14 1.68 1.14.98 1.68 2.57 1.2 3.2.92.1-.71.39-1.2.7-1.47-2.45-.28-5.03-1.23-5.03-5.45 0-1.2.43-2.18 1.14-2.96-.11-.28-.49-1.4.11-2.92 0 0 .92-.3 3.02 1.13a10.37 10.37 0 0 1 5.51 0c2.1-1.43 3.02-1.13 3.02-1.13.6 1.52.23 2.64.11 2.92.71.78 1.14 1.76 1.14 2.96 0 4.23-2.58 5.16-5.04 5.44.4.34.75 1.01.75 2.04v3.04c0 .29.2.64.76.53A11 11 0 0 0 12 1Z"/></svg></a>
+    <button class="menu" aria-label="菜单" aria-controls="navigation" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 17h18"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+  </div></header><main id="main"><div class="manual wrap">
+      <aside class="chapters" aria-label="文档"><details><summary><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 6 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 2v14"/></svg>所有章节</summary><section><strong>入门</strong><a  href="../../../zh/guide/">运行第一个 C++ 程序</a><a  href="../../../zh/guide/setup/">安装与编译器选择</a><a aria-current="page" href="../../../zh/guide/runtime/">选择运行时并导入内置模块</a><a  href="../../../zh/guide/project/">项目与工作区</a></section><section><strong>包与注册表</strong><a  href="../../../zh/guide/registries/">复用上游注册表</a><a  href="../../../zh/guide/git/">一个库或整座索引</a><a  href="../../../zh/guide/conan/">Conan 与传递依赖</a></section><section><strong>开发与交付</strong><a  href="../../../zh/guide/checks/">检查、测试与文档</a><a  href="../../../zh/guide/safety/">严格模式与 unsafe 审阅</a><a  href="../../../zh/guide/automation/">在 CI 中使用 JSON</a><a  href="../../../zh/guide/bootstrap/">用 CX 和 CXC 联合自举</a></section></details><div class="desktopchapters"><section><strong>入门</strong><a  href="../../../zh/guide/">运行第一个 C++ 程序</a><a  href="../../../zh/guide/setup/">安装与编译器选择</a><a aria-current="page" href="../../../zh/guide/runtime/">选择运行时并导入内置模块</a><a  href="../../../zh/guide/project/">项目与工作区</a></section><section><strong>包与注册表</strong><a  href="../../../zh/guide/registries/">复用上游注册表</a><a  href="../../../zh/guide/git/">一个库或整座索引</a><a  href="../../../zh/guide/conan/">Conan 与传递依赖</a></section><section><strong>开发与交付</strong><a  href="../../../zh/guide/checks/">检查、测试与文档</a><a  href="../../../zh/guide/safety/">严格模式与 unsafe 审阅</a><a  href="../../../zh/guide/automation/">在 CI 中使用 JSON</a><a  href="../../../zh/guide/bootstrap/">用 CX 和 CXC 联合自举</a></section></div></aside>
+      <article><div class="crumb"><a href="../../../zh/">CX</a> / 入门</div>
+        <h1>选择运行时并导入内置模块</h1><p class="intro">在离线环境用 CXC 构建应用，检查系统依赖，使用 SDK 随附的 C++ 扩展库。</p><h2 id="从小型可执行程序开始">从小型可执行程序开始<a href="#从小型可执行程序开始" class="anchor" aria-label="链接到该标题">#</a></h2><p>解压整个 <a href="../../../zh/guide/setup/">SDK</a>，移动时保留目录结构。核心包和完整版都含 CX、CXC、目标头文件、启动代码和链接所需组件。完整版额外提供开发和分析工具。下面的程序在两种发行包中都可以离线构建，无需预装系统编译器、CMake 或 Python。</p>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>cx new hello <span class="hljs-attr">--runtime</span> freestanding
+<span class="hljs-built_in">cd</span> hello
+cx run <span class="hljs-attr">--offline</span>
+cx build <span class="hljs-attr">--release</span> <span class="hljs-attr">--offline</span>
+cx toolchain <span class="hljs-attr">--json</span></code></pre></div><p>程序会输出 <code>Hello, hello!</code>。要同时创建库和应用，给 <code>cx new</code> 加上 <code>--workspace</code>。已有工程可以在 <code>cx.toml</code> 中加入这项设置。</p>
+<div class="code"><div class="file"><span>toml</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-section">[toolchain]</span>
+<span class="hljs-attr">runtime</span> = <span class="hljs-string">&quot;freestanding&quot;</span></code></pre></div><p>将 <code>src/main.cpp</code> 改为下面的内容。检查乘法或写入失败时，调用方会收到非零退出码。</p>
+<div class="code"><div class="file"><span>cpp</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-keyword">import</span> cx.runtime;
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-type">int</span> total{};
+    <span class="hljs-keyword">if</span> (!cx::rt::<span class="hljs-built_in">checked_mul</span>(<span class="hljs-number">6</span>, <span class="hljs-number">7</span>, total) || total != <span class="hljs-number">42</span>)
+        <span class="hljs-keyword">return</span> <span class="hljs-number">1</span>;
+    <span class="hljs-keyword">return</span> cx::rt::<span class="hljs-built_in">println</span>(<span class="hljs-string">&quot;Hello, cx!&quot;</span>) ? <span class="hljs-number">0</span> : <span class="hljs-number">2</span>;
+}</code></pre></div><p>编译器提供程序入口，执行构造函数，向 <code>main</code> 传递参数，在正常返回时运行已注册的析构函数。请显式写出返回值。Linux x86-64 下该配置直接使用系统调用，Windows x64 入口读取 Unicode 参数并调用 Kernel32。平台和 ABI 边界见 <a href="https://trotsky1997.github.io/CXC/zh/guide/runtime/">CXC 运行时指南</a>。</p>
+<h2 id="选择链接方式">选择链接方式<a href="#选择链接方式" class="anchor" aria-label="链接到该标题">#</a></h2><div class="hscroll"><table>
+<thead>
+<tr>
+<th>设置</th>
+<th>使用场景</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>auto</code></td>
+<td>普通宿主程序。CXC 通常静态链接 C++ 运行库。</td>
+</tr>
+<tr>
+<td><code>static</code></td>
+<td>静态链接宿主 C++ 运行库。程序仍可能动态依赖 libc 等库。</td>
+</tr>
+<tr>
+<td><code>shared</code></td>
+<td>动态加载 C++ 运行库，需要在目标机器上提供匹配的共享库。</td>
+</tr>
+<tr>
+<td><code>freestanding</code></td>
+<td>使用 <code>cx.runtime</code> 的小型 x86-64 程序。此模式没有宿主 I/O、异常、RTTI 和完整标准库。</td>
+</tr>
+</tbody></table></div>
+<p>通过命令行的 <code>--runtime</code> 临时覆盖清单。运行时的模式和实际安装内容都会参与构建缓存判定。<code>cx toolchain --json</code> 的 <code>runtimeModes</code> 和 <code>bundledModules</code> 列出了可用选项。改变锁定的输入后重新生成锁文件，复现时使用 <code>--locked --offline</code>。</p>
+<h2 id="使用宿主扩展库">使用宿主扩展库<a href="#使用宿主扩展库" class="anchor" aria-label="链接到该标题">#</a></h2><p>在独立运行时项目之外另存为 <code>answer.cpp</code>。C++23 和 CXC 预览模式都可以在默认宿主运行时中导入以下模块，无需访问注册表。</p>
+<div class="code"><div class="file"><span>cpp</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-keyword">import</span> cx.json;
+<span class="hljs-keyword">import</span> cx.testing;
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+    cx::testing::suite tests;
+    <span class="hljs-keyword">auto</span> result = cx::json::<span class="hljs-built_in">parse</span>(<span class="hljs-string">R&quot;({&quot;answer&quot;:42})&quot;</span>);
+    tests.<span class="hljs-built_in">expect</span>(result &amp;&amp; result-&gt;<span class="hljs-built_in">at</span>(<span class="hljs-string">&quot;answer&quot;</span>).<span class="hljs-built_in">integer</span>() == <span class="hljs-number">42</span>);
+    <span class="hljs-keyword">return</span> tests.<span class="hljs-built_in">result</span>();
+}</code></pre></div><div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>cx run answer.cpp <span class="hljs-attr">--release</span> <span class="hljs-attr">--offline</span> <span class="hljs-attr">--json</span></code></pre></div><p>成功时 <code>exitCode</code> 为零。CX 只编译实际导入的模块。JSON 中的 <code>build</code> 分开报告编译单元数与缓存命中数。</p>
+<div class="hscroll"><table>
+<thead>
+<tr>
+<th>导入</th>
+<th>能力</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>cx.json</code></td>
+<td>解析、读取和序列化 JSON。重复键和无效 UTF-8 都会报错。</td>
+</tr>
+<tr>
+<td><code>cx.testing</code></td>
+<td>组织断言，通过 <code>result()</code> 获取退出状态。</td>
+</tr>
+<tr>
+<td><code>cx.async</code></td>
+<td>向线程池提交函数，通过 future 读取结果。关闭时完成已接收的任务。</td>
+</tr>
+<tr>
+<td><code>cx.process</code></td>
+<td>同步启动程序，直接传递参数数组，读取退出结果。</td>
+</tr>
+<tr>
+<td><code>cx.net</code></td>
+<td>在回环地址监听、连接 TCP 流、设置读写超时。</td>
+</tr>
+<tr>
+<td><code>cx.http</code></td>
+<td>发出限制响应大小的明文 HTTP/1.1 GET。HTTPS 需要额外的 TLS 客户端，当前不跟随重定向，不解析尾部字段。</td>
+</tr>
+</tbody></table></div>
+<p><a href="https://github.com/trotsky1997/CXC/blob/main/sdk/tests/special/extensions.cpp">联合测试</a>包含在本地运行的客户端、服务端和线程池示例。使用头文件时可选择同名的 <code>&lt;cx/json.hpp&gt;</code> 等接口。<code>cx.runtime</code> 的头文件是 <code>&lt;cx/freestanding.hpp&gt;</code>。</p>
+
+        <div class="doclinks"><a rel="prev" href="../../../zh/guide/setup/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>安装与编译器选择</a><a rel="next" href="../../../zh/guide/project/">项目与工作区<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></div>
+        <a class="source" href="https://github.com/trotsky1997/CX/blob/main/manual/zh/runtime.mdx">在 GitHub 查看本页源码<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      </article>
+      <aside class="contents"><strong>本页内容</strong><a href="#从小型可执行程序开始">从小型可执行程序开始</a><a href="#选择链接方式">选择链接方式</a><a href="#使用宿主扩展库">使用宿主扩展库</a></aside>
+    </div></main><footer><div class="wrap">
+    <a class="logo" href="../../../zh/"><svg viewBox="0 0 32 16" role="img" aria-label="CX"><path transform="translate(0)" d="M5 1H15V5H6.5L4.5 8L6.5 11H15V15H5L0 8Z" fill="currentColor"/><path transform="translate(16)" d="M0 1H5L8 5L11 1H16L10.8 8L16 15H11L8 11L5 15H0L5.2 8Z" fill="currentColor"/></svg></a><span>C++ 开发工具链</span>
+    <a href="../../../zh/guide/">文档</a>
+    <a href="https://github.com/trotsky1997/CX">GitHub<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    <a href="https://trotsky1997.github.io/CXC/zh/">CXC<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+  </div></footer><dialog aria-label="搜索文档">
+    <div class="searchField"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0"/></svg><input type="search" autocomplete="off" placeholder="搜索文档" aria-label="搜索"><form method="dialog"><button type="submit" aria-label="关闭"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 14 14M5 19 19 5"/></svg></button></form></div>
+    <div class="matches" aria-live="polite"></div></dialog><div id="toast" role="status"></div></body></html>
