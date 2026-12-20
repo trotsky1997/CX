@@ -1,0 +1,19 @@
+{
+  "name": "CX",
+  "repo": "https://github.com/trotsky1997/CX",
+  "origin": "https://trotsky1997.github.io/CX/",
+  "peer": "CXC",
+  "peerUrl": "https://trotsky1997.github.io/CXC/",
+  "title": [
+    "CX · The C++ Experience",
+    "CX · C++ 开发工具链"
+  ],
+  "description": [
+    "Build, test and ship C++ on Linux and Windows. Start with one file, then bring in packages, modules and a whole workspace.",
+    "用一套命令在 Linux 和 Windows 上构建、测试、交付 C++ 程序。从一个文件出发，逐步加入依赖包、模块和多包工作区。"
+  ],
+  "subtitle": [
+    "The C++ Experience",
+    "C++ 开发工具链"
+  ]
+}
