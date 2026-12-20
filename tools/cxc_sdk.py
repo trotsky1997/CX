@@ -94,7 +94,7 @@ def matches(source, dest, host, expected):
     return True
 
 
-def stage(source, dest, host):
+def stage(source, dest, host, *, workstation=False):
     if not source:
         return inspect(dest,host) if dest.is_dir() else {}
     source = source.resolve(strict=True)
@@ -107,6 +107,19 @@ def stage(source, dest, host):
     if dest.resolve().is_relative_to(source) or source.is_relative_to(dest.resolve()):
         raise ValueError("CXC paths must be disjoint")
     expected = inventory(source, host)
+    # The Linux driver invokes lto1 and lto-wrapper. lto-dump is a developer
+    # inspection utility, shipped with standalone CXC. Preserve all bootstrap
+    # and runtime inputs, and reject a filtered target referenced by a link.
+    omit = set()
+    dump = Path("bin/lto-dump")
+    if workstation and host == "linux" and dump in expected:
+        if expected[dump][0] != "file":
+            raise ValueError("unexpected lto-dump file type")
+        for rel, kind in expected.items():
+            if kind[0] == "link" and (source / rel).resolve() == source / dump:
+                raise ValueError("lto-dump is a compiler link target")
+        omit.add(dump)
+        del expected[dump]
     if dest.exists():
         existing = inspect(dest, host, upgrading=True)
         if existing == info and matches(source, dest, host, expected):
@@ -115,8 +128,11 @@ def stage(source, dest, host):
     with tempfile.TemporaryDirectory(dir=dest.parent) as work:
         pending = Path(work)/"cxc"
         saved = Path(work)/"previous"
-        shutil.copytree(source,pending,symlinks=True)
-        if inspect(pending,host) != info:
+        def ignore(directory, names):
+            return [item for item in names if (Path(directory) / item).relative_to(source) in omit]
+
+        shutil.copytree(source, pending, symlinks=True, ignore=ignore if omit else None)
+        if inventory(pending, host) != expected or inspect(pending,host) != info:
             raise ValueError("compiler changed while packaging")
         if dest.exists():
             dest.rename(saved)

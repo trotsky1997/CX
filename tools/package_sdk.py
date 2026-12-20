@@ -27,9 +27,11 @@ parser.add_argument("--host", type=Path, required=True, help="joint CX and CXC s
 parser.add_argument("--refresh-cx", action="store_true", help="refresh just CX in a previous staging tree")
 parser.add_argument("--archive-source", type=Path,
                     help="use a hash-pinned, reduced libarchive source release in a new SDK")
+parser.add_argument("--legacy-perl", action="store_true",
+                    help="include Perl for historical project-specific generation scripts")
 args = parser.parse_args()
-if args.refresh_cx and args.archive_source:
-    parser.error("select archive inputs when assembling a fresh SDK")
+if args.refresh_cx and (args.archive_source or args.legacy_perl):
+    parser.error("select archive and optional tool inputs when assembling a fresh SDK")
 args.host = args.host.resolve(strict=True)
 proof = runpy.run_path(str(source / "tools/verify_host.py"))["verify"](args.host, "linux")
 args.bin = args.host / "bin"
@@ -189,9 +191,11 @@ if not args.refresh_cx:
         "gcc g++ cc c++ gcc-ar gcc-nm gcc-ranlib gcov as ld ar nm objcopy "
         "objdump readelf strip ranlib gprof c++filt size gdb clang clang++ clang-scan-deps "
         "clangd clang-format clang-repl clang-tidy bwrap tar timeout env curl sh bash python3 "
-        "gzip zstd perl git git-upload-pack dirname basename mkdir rm uname cat cp find sed grep "
+        "gzip zstd git git-upload-pack dirname basename mkdir rm uname cat cp find sed grep "
         "diff time llvm-cov llvm-profdata llvm-symbolizer"
     ).split()
+    if args.legacy_perl:
+        tools.append("perl")
     for name in tools:
         f = Path("/usr/bin") / name
         if not f.is_file():
@@ -244,12 +248,14 @@ if not args.refresh_cx:
     packaged(
         "python",
         lambda p: p.startswith("/usr/lib/python")
-        and not any(q in p for q in ("/test/", "/idlelib/", "/tkinter/")),
+        and not any(q in p for q in ("/test/", "/idlelib/", "/tkinter/", "/turtledemo/"))
+        and not Path(p).name.startswith("_tkinter.") and not p.endswith(".a"),
     )
     packaged("gdb", lambda p: p.startswith("/usr/share/gdb/") and "/system-gdbinit/" not in p)
-    packaged(
-        "perl", lambda p: p.startswith(("/usr/share/perl5/", "/usr/lib/perl5/")) and "/core_perl/" in p
-    )
+    if args.legacy_perl:
+        packaged(
+            "perl", lambda p: p.startswith(("/usr/share/perl5/", "/usr/lib/perl5/")) and "/core_perl/" in p
+        )
     packaged("binutils", lambda p: p.startswith("/usr/lib/ldscripts/"))
     (tree / "usr/lib64").symlink_to("lib")
     (tree / "usr/bin/cx").symlink_to("../lib/cx/bin/cx")
@@ -262,7 +268,7 @@ terminfo = Path("/usr/lib/libtinfo.so.6")
 install(terminfo)
 own(terminfo)
 cxc = tree / "usr/lib/cx/lib/cxc"
-compiler = runpy.run_path(str(source / "tools/cxc_sdk.py"))["stage"](args.cxc,cxc,"linux")
+compiler = runpy.run_path(str(source / "tools/cxc_sdk.py"))["stage"](args.cxc, cxc, "linux", workstation=True)
 if compiler:
     for app in [cxc / "bin/cxc",cxc / "bin/cxc-native",
                 cxc / "libexec/gcc/x86_64-pc-linux-gnu/17.0.0/cc1plus"]:

@@ -72,6 +72,25 @@ class StageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "artifact has changed"):
             stage(self.root, self.out, host)
 
+    @unittest.skipUnless(host == "linux", "Linux CXC layout")
+    def test_workstation_does_not_ship_lto_dump(self):
+        dump = Path("bin/lto-dump")
+        lto = Path("libexec/lto1")
+        (self.root / dump).write_bytes(b"independent dump tool")
+        (self.root / lto).parent.mkdir(exist_ok=True)
+        (self.root / lto).write_bytes(b"lto backend")
+        stage(self.root, self.out, host, workstation=True)
+        self.assertFalse((self.out / dump).exists())
+        self.assertTrue((self.root / dump).is_file())
+        self.assertEqual((self.out / lto).read_bytes(), b"lto backend")
+        with patch("shutil.copytree", side_effect=AssertionError("unexpected copy")):
+            stage(self.root, self.out, host, workstation=True)
+        stage(self.root, self.out, host)
+        self.assertTrue((self.out / dump).is_file())
+        (self.root / "alias").symlink_to(dump)
+        with self.assertRaises(ValueError):
+            stage(self.root, self.out, host, workstation=True)
+
     def test_unchanged_tree_does_no_copy(self):
         with patch("shutil.copytree", side_effect=AssertionError("unexpected copy")):
             self.assertEqual(self.metadata, stage(self.root, self.out, host))
