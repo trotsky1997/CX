@@ -1,6 +1,6 @@
 # CX for Windows x64
 
-这份 SDK 在 Windows 原生运行。宿主为 C++23，配置使用 TOML。目标名为 `windows-x64-gnu`，编译器和库采用 MinGW-w64 UCRT64。已构建的 Windows 程序、DLL 和静态库使用这一套 ABI。与其他 ABI 交换数据时使用 `cx boundary` 导出的 C 接口或独立工作进程。
+这份 SDK 在 Windows 原生运行。发布版的 CX 与 CXC 使用 CXC 的 C++29 预览配置完成两代自举。普通项目默认选择 C++23，配置使用 TOML。目标名为 `windows-x64-gnu`，编译器和库采用 MinGW-w64 UCRT64。已构建的 Windows 程序、DLL 和静态库使用这一套 ABI。与其他 ABI 交换数据时使用 `cx boundary` 导出的 C 接口或独立工作进程。
 
 ## 开始开发
 

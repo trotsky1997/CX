@@ -71,6 +71,21 @@ def exercise(sdk, root, digest):
             verified[0]["verification"] == "all files", "not verified")
     call("one", "toolchain", "verify", "--sha256", "0" * 64, error=True)
     require(call("one", "index", "check")["releases"] > 0, "missing registry")
+    # The bundled catalog includes sources relative to the installed CX
+    # prefix. Merely validating the catalog does not exercise these paths.
+    call("one", "new", "pixels", "--safety", "legacy")
+    example = call("one/pixels", "add", "aurora-image", "--offline")
+    require({"cx-index:aurora-image", "cx-index:aurora-model"} <= example["resolved"].keys(),
+            "missing bundled source or transitive dependency")
+    (root/"one/pixels/src/main.cpp").write_text(
+        '#include <cstdio>\nimport aurora.image;\n'
+        'int main(){ auto p=aurora::shrink2({255,0,0,255},{0,0,255,0});'
+        ' std::printf("%d,%d,%d,%d\\n",int(p.r),int(p.g),int(p.b),int(p.a)); }\n')
+    lock = root / "one/pixels/cx.lock"
+    expected = lock.read_bytes()
+    thumbnail = call("one/pixels", "run", "--locked", "--offline")
+    require(thumbnail["stdout"].strip() == "255,0,0,128" and lock.read_bytes() == expected,
+            "bundled Aurora application or lock mismatch")
     samples = [
         ("standard", 'import std;\nint main(){std::println("{}",42);}\n', []),
         ("embedded", 'import cx.runtime;\nint main(){return cx::rt::println("42") ? 0 : 1;}\n',
