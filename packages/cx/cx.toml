@@ -52,6 +52,7 @@ sources = [
     "src/service.cpp",
     "src/sdk.cpp",
     "src/safety.cpp",
+    "src/strict.cpp",
     "src/ast.cpp",
     "src/doc.cpp",
     "src/trace.cpp",

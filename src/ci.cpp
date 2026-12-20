@@ -1,5 +1,6 @@
 #include "cx.hpp"
 #include "sdk.hpp"
+#include "safety.hpp"
 #include <algorithm>
 #include <chrono>
 #include <memory>
@@ -60,7 +61,7 @@ Json ci_diff(const Json &previous, const Json &current) {
         fail("ci", "invalid comparison report");
     Json result = Json::object();
     for (auto field : {"target", "host", "compiler", "hostCompiler", "sdk", "lockSha256",
-                       "selection", "profile", "checked", "execution"}) {
+                       "selection", "profile", "checked", "safety", "execution"}) {
         auto a = previous.value(field, Json(nullptr)), b = current.value(field, Json(nullptr));
         if (a != b)
             result["environment"][field] = {{"before", a}, {"after", b}};
@@ -79,6 +80,37 @@ Json ci_diff(const Json &previous, const Json &current) {
                 result[category][id] = "added";
     }
     return result;
+}
+bool weaker_policy(const Json &previous, const Json &current) {
+    if (previous.contains("reviewSha256") &&
+        previous.at("reviewSha256") != current.value("reviewSha256", ""))
+        return true;
+    auto before = previous.value("rules", Json::object());
+    auto after = current.value("rules", Json::object());
+    auto grants = [](const Json &item) {
+        auto unsafe = item.value("unsafe", "explicit");
+        return unsafe == "forbid" ? 0 : unsafe == "categorized" ? 1 : 2;
+    };
+    for (auto &[id, prior] : before.items()) {
+        if (!after.contains(id))
+            return true;
+        auto &now = after.at(id);
+        if ((prior.at("mode") == "verified" && now.at("mode") != "verified") ||
+            (prior.at("guarantee") == "portable" && now.at("guarantee") != "portable") ||
+            grants(now) > grants(prior))
+            return true;
+        for (auto name : {"deny_new_unsafe", "deny_unreviewed_unsafe", "require_safety_comment"})
+            if (prior.value(name, false) && !now.value(name, false))
+                return true;
+        if (prior.contains("max_unsafe_blocks") &&
+            (!now.contains("max_unsafe_blocks") ||
+             now.at("max_unsafe_blocks") > prior.at("max_unsafe_blocks")))
+            return true;
+        if (prior.contains("reviewSha256") &&
+            prior.at("reviewSha256") != now.value("reviewSha256", ""))
+            return true;
+    }
+    return false;
 }
 void diagnostic_rows(Json &rows, const Json &messages, const string &stage, const Path &root) {
     if (!messages.is_array())
@@ -178,6 +210,8 @@ int ci_run(const Options &o) {
                      {"lint", o.ci_lint},
                      {"sandbox", o.isolated},
                      {"strict", o.strict},
+                     {"denyWarnings", o.strict || o.deny_warnings},
+                     {"pinnedSafetyReview", !o.safety_digest.empty()},
                      {"asan", o.asan},
                      {"ubsan", o.ubsan},
                      {"tsan", o.tsan}}}};
@@ -268,6 +302,23 @@ int ci_run(const Options &o) {
         if (!selected.issues.empty())
             fail("plan", join(selected.issues, "\n"));
         auto plan = public_plan(selected);
+        auto &safety = report["safety"];
+        describe_checks(safety, selected, request);
+        report["checked"]["semanticSafety"] = safety.at("semanticChecks");
+        if (!o.safety_baseline.empty()) {
+            auto input = fs::absolute(path(o.safety_baseline));
+            if (fs::is_symlink(input) || !fs::is_regular_file(input))
+                fail("safety", "missing safety review");
+            request.safety_digest = file_hash(input);
+            if (!o.safety_digest.empty() && request.safety_digest != o.safety_digest)
+                fail("safety", "safety review does not match --safety-baseline-sha256");
+            safety["reviewSha256"] = request.safety_digest;
+        }
+        if (older.is_object() && older.contains("safety") &&
+            weaker_policy(older.at("safety"), safety)) {
+            record("weakened/safety", 1);
+            fail("safety", "safety policy or reviewed unsafe regions changed since the baseline");
+        }
         if (!o.no_run)
             report["testSources"] = tests_digest(selected);
         for (auto &[key, item] : plan.at("packages").items())
@@ -279,7 +330,7 @@ int ci_run(const Options &o) {
         if (o.ci_lint) {
             auto lint = request;
             lint.strict = true;
-            lint.compiler = "clang";
+            lint.compiler.clear();
             execute("lint", lint);
         }
         if (report.at("stages").at("check") == 0) {
@@ -414,6 +465,9 @@ int ci_run(const Options &o) {
                 }
             }
         }
+        if (!request.safety_baseline.empty() &&
+            file_hash(fs::absolute(path(request.safety_baseline))) != request.safety_digest)
+            fail("stale", "safety review changed during CI");
         if (file_hash(lock) != lock_id)
             fail("stale", "cx.lock changed during CI");
         if (!o.no_run && tests_digest(selected) != report.at("testSources"))

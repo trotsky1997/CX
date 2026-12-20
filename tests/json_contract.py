@@ -57,7 +57,8 @@ def main(args):
         call("capabilities","--list","--probe","std.expected",status=None)
         call("capabilities","--probe","P2841R99",status=1)
         call("index","check")
-        call("new","contract")
+        # This fixture explicitly repins to GCC halfway through.
+        call("new","contract","--safety","legacy")
         cwd=cwd/"contract"
         call("config","--check")
         registries=call("registry","list")

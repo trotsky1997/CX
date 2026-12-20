@@ -1592,6 +1592,432 @@
           }
         }
       }
+    },
+    "safetyPosition": {
+      "type": "object",
+      "required": [
+        "file",
+        "line",
+        "column"
+      ],
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "safetyRegion": {
+      "type": "object",
+      "required": [
+        "kind",
+        "category",
+        "start",
+        "end",
+        "package",
+        "comment",
+        "fileSha256",
+        "sha256",
+        "approved",
+        "baseline"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "function",
+            "block"
+          ]
+        },
+        "category": {
+          "type": "string"
+        },
+        "start": {
+          "$ref": "#/$defs/safetyPosition"
+        },
+        "end": {
+          "$ref": "#/$defs/safetyPosition"
+        },
+        "package": {
+          "type": "string"
+        },
+        "comment": {
+          "type": "string"
+        },
+        "fileSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "baseline": {
+          "type": "boolean"
+        }
+      }
+    },
+    "safetyExplanation": {
+      "type": "object",
+      "required": [
+        "schema",
+        "format",
+        "category",
+        "code",
+        "suggestions"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "format": {
+          "const": "cx-safety-explanation/1"
+        },
+        "category": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^CX[0-9]{4}$"
+        },
+        "suggestions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "safetyReport": {
+      "type": "object",
+      "required": [
+        "schema",
+        "format",
+        "diagnostics",
+        "regions",
+        "completeMemorySafetyProof",
+        "policies",
+        "modes",
+        "target",
+        "compiler",
+        "manifestDigests",
+        "policySha256",
+        "ok",
+        "complete",
+        "functions",
+        "translationUnits",
+        "unsafeBlocks",
+        "unsafeFunctions"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "format": {
+          "const": "cx-safety-evidence/1"
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/safetyRegion"
+          }
+        },
+        "completeMemorySafetyProof": {
+          "const": false
+        },
+        "policies": {
+          "type": "object"
+        },
+        "modes": {
+          "type": "object"
+        },
+        "target": {
+          "type": "string"
+        },
+        "compiler": {
+          "type": "object"
+        },
+        "manifestDigests": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "policySha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "functions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "translationUnits": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unsafeBlocks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unsafeFunctions": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "semanticIndex": {
+      "type": "object",
+      "required": [
+        "schema",
+        "target",
+        "compiler",
+        "scope",
+        "index",
+        "roots",
+        "files",
+        "symbols",
+        "calls",
+        "references"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "target": {
+          "type": "string"
+        },
+        "compiler": {
+          "type": "object"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "index": {
+          "type": "object",
+          "required": [
+            "analyzed",
+            "reused"
+          ],
+          "properties": {
+            "analyzed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "reused": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "files": {
+          "type": "object"
+        },
+        "symbols": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "calls": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "ciReport": {
+      "type": "object",
+      "required": [
+        "format",
+        "target",
+        "host",
+        "execution",
+        "selection",
+        "profile",
+        "lockSha256",
+        "packages",
+        "checked",
+        "artifacts",
+        "tests",
+        "scenarios",
+        "stages",
+        "status"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-ci/1"
+        },
+        "target": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "execution": {
+          "type": "string"
+        },
+        "selection": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "lockSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "packages": {
+          "type": "object"
+        },
+        "checked": {
+          "type": "object",
+          "required": [
+            "locked",
+            "offline",
+            "tests",
+            "lint",
+            "sandbox",
+            "strict",
+            "asan",
+            "tsan",
+            "ubsan"
+          ],
+          "properties": {
+            "locked": {
+              "type": "boolean"
+            },
+            "offline": {
+              "type": "boolean"
+            },
+            "tests": {
+              "type": "boolean"
+            },
+            "lint": {
+              "type": "boolean"
+            },
+            "sandbox": {
+              "type": "boolean"
+            },
+            "strict": {
+              "type": "boolean"
+            },
+            "asan": {
+              "type": "boolean"
+            },
+            "tsan": {
+              "type": "boolean"
+            },
+            "ubsan": {
+              "type": "boolean"
+            },
+            "semanticSafety": {
+              "type": "boolean"
+            },
+            "denyWarnings": {
+              "type": "boolean"
+            },
+            "pinnedSafetyReview": {
+              "type": "boolean"
+            }
+          }
+        },
+        "artifacts": {
+          "type": "object"
+        },
+        "tests": {
+          "type": "object"
+        },
+        "scenarios": {
+          "type": "object"
+        },
+        "stages": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "safety": {
+          "type": "object",
+          "required": [
+            "semanticChecks",
+            "completeMemorySafetyProof",
+            "modes"
+          ],
+          "properties": {
+            "semanticChecks": {
+              "type": "boolean"
+            },
+            "completeMemorySafetyProof": {
+              "const": false
+            },
+            "modes": {
+              "type": "object",
+              "additionalProperties": {
+                "enum": [
+                  "strict",
+                  "legacy",
+                  "verified"
+                ]
+              }
+            },
+            "rules": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "mode",
+                  "guarantee",
+                  "unsafe"
+                ]
+              }
+            },
+            "reviewSha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        }
+      }
     }
   },
   "oneOf": [
@@ -1678,6 +2104,18 @@
     },
     {
       "$ref": "#/$defs/capabilityCheck"
+    },
+    {
+      "$ref": "#/$defs/safetyExplanation"
+    },
+    {
+      "$ref": "#/$defs/safetyReport"
+    },
+    {
+      "$ref": "#/$defs/semanticIndex"
+    },
+    {
+      "$ref": "#/$defs/ciReport"
     }
   ]
 }

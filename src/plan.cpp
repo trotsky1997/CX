@@ -76,8 +76,9 @@ struct Resolver {
         if (native || !top.contains(alias))
             return false;
         return opt.dev_dependencies || opt.command == "test" || opt.command == "compare" ||
-               opt.command == "coverage" || opt.command == "bench" || opt.command == "fuzz" ||
-               opt.command == "change" || (opt.command == "doc" && opt.doc_test);
+               (opt.command == "safety" && !opt.action.empty()) || opt.command == "coverage" ||
+               opt.command == "bench" || opt.command == "fuzz" || opt.command == "change" ||
+               (opt.command == "doc" && opt.doc_test);
     }
     static string scope(const string &alias, bool native) {
         return (native ? "host:" : "") + alias;

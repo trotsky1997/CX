@@ -650,9 +650,16 @@ struct NativeBuild {
                 generated_dirs[key] = generated(plan, opt, cwd, gen, in, compiler);
             flags.emplace_back("-I" + u8(generated_dirs.at(key).lexically_relative(cwd)));
         }
-        if (opt.strict || node.cfg.value("diagnostics", Json::object()).value("strict", false))
+        if (opt.strict || opt.deny_warnings ||
+            node.cfg.value("diagnostics", Json::object()).value("strict", false))
             flags.insert(flags.end(), {"-Wall", "-Wextra", "-Wpedantic", "-Wconversion", "-Wshadow",
                                        "-Werror", "-fdiagnostics-parseable-fixits"});
+        if (opt.checked_examples) {
+            flags.emplace_back("-Wno-unknown-attributes");
+            auto include = this_exe().parent_path().parent_path() / "support";
+            if (fs::is_directory(include))
+                flags.insert(flags.end(), {"-isystem", u8(include)});
+        }
         if (node.cfg.contains("safety")) {
             auto args = safety_flags(node, cc);
             flags.insert(flags.end(), args.begin(), args.end());
@@ -725,6 +732,7 @@ struct NativeBuild {
             }
             if (n.contains("perFile") && n.at("perFile").contains(source))
                 append_options(inp.args, n.at("perFile").at(source), plan.root, cwd);
+            enforce_safety(inp.args, opt, cc, node, file, cwd);
             auto identity = hash(Json::array({u8(cwd), u8(file), inp.args}).dump());
             if (auto selected = prefixes_by_file.find(source); selected != prefixes_by_file.end()) {
                 if (inp.args.front() == "-std=c17")
@@ -761,7 +769,9 @@ struct NativeBuild {
                 if (!inp.prefix.empty())
                     ++prefixes.at(inp.prefix).consumers;
                 auto object_name = "obj/" + identity.substr(0, 26);
-                if (n.value("reproducible", false) && n.at("kind") == "static") {
+                if (n.value("reproducible", false) &&
+                    (n.at("kind") == "static" ||
+                     (plan.target.os == "windows" && n.at("kind") == "objects"))) {
                     // ar preserves member basenames. Keep include, workspace and SDK paths
                     // out of those names even when two sources share a basename.
                     object_name += "/" + hash(source).substr(0, 26);
@@ -787,6 +797,8 @@ struct NativeBuild {
 #ifdef _WIN32
         if ((kind == "app" || kind == "test" || kind == "bench") && !name.ends_with(".exe"))
             name += ".exe";
+        if (kind == "objects" && !name.ends_with(".a"))
+            name += ".a";
         if (kind == "shared") {
             if (name.ends_with(".so"))
                 name.resize(name.size() - 3);
@@ -799,7 +811,11 @@ struct NativeBuild {
         fs::create_directories(dir);
         auto out = local(dir, name, "native.output");
         auto staging = local(dir, name + ".pending", "pending product");
-        bool archive = kind == "static";
+        // A partial PE link can detach SEH unwind entries from their COMDAT
+        // code. Keep COFF members intact until the final link. Whole-archive
+        // also retains translation units whose only effect is initialization.
+        bool coff_group = kind == "objects" && plan.target.os == "windows";
+        bool archive = kind == "static" || coff_group;
         auto driver = archive
                           ? (cc.target_root.empty() ? tool("ar")
                                                     : cc.target_root / "bin/aarch64-linux-gnu-ar")
@@ -813,7 +829,7 @@ struct NativeBuild {
 #else
             args.insert(args.end(), {"-shared", "-Wl,-soname," + name});
 #endif
-        if (kind == "objects")
+        if (kind == "objects" && !coff_group)
             args.insert(args.end(), {"-r", "-nostdlib"});
         Strings keys;
         for (auto idx : units.at(member.id)) {
@@ -823,6 +839,32 @@ struct NativeBuild {
             args.emplace_back(u8(item.obj));
             keys.push_back(item.content);
         }
+        if (coff_group) {
+            std::set<string> included;
+            auto gather = [&](auto &&self, const Node &part) -> void {
+                if (!included.insert(part.id).second)
+                    return;
+                auto ordered = part.cfg.at("native").value("linkOrder", part.deps);
+                std::set<string> names(ordered.begin(), ordered.end());
+                if (names != std::set<string>(part.deps.begin(), part.deps.end()))
+                    fail("link", "linkOrder must cover the declared dependencies of " + part.id);
+                for (const auto &id : ordered) {
+                    const auto &child = plan.nodes.at(id);
+                    if (child.cfg.at("native").at("kind") != "objects")
+                        fail("link",
+                             "link non-object dependency " + id + " on the final Windows target");
+                    if (included.contains(id))
+                        continue;
+                    for (auto idx : units.at(id)) {
+                        const auto &item = inputs.at(idx);
+                        args.push_back(u8(item.obj));
+                        keys.push_back(item.content);
+                    }
+                    self(self, child);
+                }
+            };
+            gather(gather, member);
+        }
         if (!archive) {
             auto requested = n.value("linkOrder", member.deps);
             std::set<string> seen;
@@ -830,7 +872,13 @@ struct NativeBuild {
                 if (std::find(member.deps.begin(), member.deps.end(), dep) == member.deps.end())
                     fail("link", "linkOrder needs declared dependency " + dep);
                 auto lib = products.at(dep);
+                bool whole = plan.target.os == "windows" &&
+                             plan.nodes.at(dep).cfg.at("native").at("kind") == "objects";
+                if (whole)
+                    args.emplace_back("-Wl,--whole-archive");
                 args.push_back(u8(lib));
+                if (whole)
+                    args.emplace_back("-Wl,--no-whole-archive");
                 keys.push_back(product_hashes.at(dep));
                 seen.insert(dep);
                 if (plan.nodes.at(dep).cfg.at("native").at("kind") == "shared") {
@@ -907,7 +955,9 @@ struct NativeBuild {
                 strip.push_back("--remove-section=" + s);
         }
         auto report = link_product(plan.root, cc, opt, link_environment, out, driver, args, keys,
-                                   kind, strip);
+                                   archive ? "static" : kind, strip);
+        if (coff_group)
+            report.details["representation"] = "coff-archive";
         product_hashes.at(member.id) = report.digest;
         link_state.at(member.id) = report.status;
         report.details["libraries"] = member.deps;

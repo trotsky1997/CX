@@ -82,7 +82,13 @@ Json safety_policy(const Plan &plan, const Compiler &cc, Options &opt) {
             auto flags = switches(rule, cc.clang, level);
             bool ok = true;
             string evidence = "none", reason;
-            if (level == "proof") {
+            if (level == "checked" || level == "enforced") {
+                ok = cc.has_safety;
+                evidence = level == "checked" ? "CXC bounds validation and runtime traps"
+                                              : "CXC lifetime and borrow analysis";
+                if (!ok)
+                    reason = "a CXC SDK with the semantic frontend is required";
+            } else if (level == "proof") {
                 ok = false;
                 reason = "no sound proof engine for this rule and language mode";
             } else if (level == "runtime") {
@@ -144,6 +150,7 @@ int describe_safety(const Plan &plan, const Options &opt) {
     auto cc = compiler_for(plan, opt);
     auto settings = opt;
     auto evidence = safety_policy(plan, cc, settings);
+    describe_checks(evidence, plan, opt);
     for (auto &issue : plan.issues)
         evidence["blockers"].push_back(issue);
     if (opt.json)

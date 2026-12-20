@@ -1,0 +1,79 @@
+---
+title: "严格模式与 unsafe 审阅"
+description: "让 CXC 拒绝危险操作，定位借用错误，并在 CI 中校验独立审阅结果。"
+---
+
+## 选择安全策略
+
+`cx new` 默认创建严格模式项目。需要其他编译器时，使用 `cx new bridge --safety legacy`。已有项目和普通 `cx init` 保留原有行为。严格构建要求配套的 CXC，缺少相应的语义检查能力时会停止。
+
+```toml
+[safety]
+mode = "strict"
+guarantee = "native"
+unsafe = "categorized"
+overflow = "checked"
+bounds = "checked"
+lifetime = "enforced"
+
+[safety.audit]
+max_unsafe_blocks = 1
+require_safety_comment = true
+deny_new_unsafe = true
+deny_unreviewed_unsafe = true
+```
+
+| 选项 | 生效范围 |
+| --- | --- |
+| `legacy` | 使用常规 C++ 编译流程和原有的检查配置。 |
+| `strict` | CXC 对项目代码执行语义检查。危险操作需要显式授权。 |
+| `verified` | 禁止不安全授权，要求所有参与编译的依赖也处于该模式。运行测试时包含开发依赖。 |
+| `guarantee = "portable"` | 对依赖编译器动态检查的算术和下标操作施加额外限制。可通过 `<cx/safety.hpp>` 使用显式检查。 |
+
+模式名描述工具链执行的策略。目前 `verified` 也只覆盖已实现的规则。CXC 仍然可能漏掉内存错误和数据竞争。详见[编译器的检查边界](https://trotsky1997.github.io/CXC/zh/guide/safety/)。
+
+## 定位错误
+
+```bash
+cx check --strict --json
+cx safety explain CX2003 --json
+cx safety report --json
+cx test --verified --json
+```
+
+向量扩容后，指向旧元素的引用可能失效。需要保留原值时可在修改前复制，需要读新值时可在修改后重新借用。JSON 中的 `origin`、`invalidation` 和 `use` 分别标识借用来源、失效点和使用点。可用稳定错误编号查询建议。
+
+`--deny-warnings` 单独控制警告等级。对已有项目临时启用严格模式时，可为 `check`、`build`、`run`、`test`、`verify` 或 `ci` 添加 `--strict`。严格项目先经 CXC 检查，再由 Clang 提供 lint 和文档索引。`cx fix --safe --preview` 只预览特定类别的修复。
+
+## 缩小需要人工信任的范围
+
+```cpp
+int read_local() {
+    int value = 42;
+    int* p = &value;
+    [[cx::unsafe("pointer_deref")]] {
+        // SAFETY: p points to the live local object value.
+        return *p;
+    }
+}
+```
+
+这里使用标准 C++ 属性语法。授权只在当前块生效，已发现的未初始化读取或常量越界仍会被拒绝。函数声明上的属性要求调用者履行前置条件，函数实现中的危险操作仍需单独授权。
+
+通过 `[safety.dependencies.name]` 的 `mode = "legacy"` 可以声明预期的依赖边界。CX 会检查它与依赖实际生效的模式是否一致。跨过这条边界的调用要求 `ffi` 授权。同一进程内的依赖仍能访问本程序的地址空间。
+
+## 在 CI 中校验独立审阅
+
+1. 用 `cx safety report --json > candidate.json` 产生候选记录。审计未通过时也可能有完整记录和非零退出码。先核对 `complete` 和全部诊断。编译失败时不能批准。
+2. 审阅人检查每个区域、周边代码和前置条件，对通过的条目设置 `approved`。将结果与预期摘要保存在提交者无法更改的位置。
+3. 在 CI 中同时传入文件和摘要。审阅与构建使用相同编译器、目标、包选择和构建配置。审核优化构建时也加上 `--release`。
+
+```bash
+cx safety audit --baseline "$REVIEW" --baseline-sha256 "$REVIEW_SHA256" --json
+cx lock --dev
+cx ci --lint --safety-baseline "$REVIEW" --safety-baseline-sha256 "$REVIEW_SHA256" --out evidence --json
+```
+
+CI 报告会记录生效的模式、授权限制和审阅摘要。下次可用 `--since evidence --report-sha256 "$REPORT_SHA256"` 对照。撤销先前要求的审阅、降低安全模式、放宽预算或替换已审阅的文件都会使对照失败。CI 配置、编译器、锁定策略及审阅存储需要独立保护。
+
+审批与整个源文件的摘要绑定。即使编辑发生在 unsafe 块外，该文件也需要重新审阅。完整记录覆盖测试依赖图与生产构建依赖图。策略、编译器或相关清单改变后，原审阅会失效。

@@ -14,6 +14,7 @@
 #include <chrono>
 #include <csignal>
 #include <regex>
+#include "safety.hpp"
 #include <sstream>
 #include <thread>
 #ifndef _WIN32
@@ -55,6 +56,17 @@ Strings forward(const Options &o, const string &cmd) {
         args.push_back("--allow-tools");
     if (o.strict)
         args.push_back("--strict");
+    if (cmd == "check" || cmd == "build" || cmd == "test" || cmd == "run" || cmd == "lint" ||
+        cmd == "fix" || cmd == "verify" || cmd == "diagnostics" || cmd == "ci") {
+        if (o.verified)
+            args.push_back("--verified");
+        if (o.portable)
+            args.push_back("--portable");
+        if (o.deny_warnings)
+            args.emplace_back("--deny-warnings");
+        param("--safety-baseline", o.safety_baseline);
+        param("--safety-baseline-sha256", o.safety_digest);
+    }
     if (o.isolated)
         args.push_back("--sandbox");
     if (o.asan)
@@ -508,22 +520,31 @@ struct Session {
     }
 };
 } // namespace
-Json compiler_messages(const string &output) { return parse_messages(output); }
+Json compiler_messages(const string &output) {
+    Json rows = parse_messages(output);
+    annotate_safety(rows);
+    return rows;
+}
 int diagnose(const Options &opt) {
     if (opt.command == "ci")
         return ci_run(opt);
     bool gate = opt.command == "verify";
+    Project p(fs::current_path());
+    auto selected = plans(p, opt);
+    bool semantic = std::any_of(selected.begin(), selected.end(),
+                                [&](const Plan &plan) { return semantic_safety(plan, opt); });
     Strings steps = gate ? Strings{"fmt", "check", "lint", "test"} : Strings{"check"};
     Json report = {{"schema", 1}, {"steps", Json::array()}};
     int status = 0;
     for (const auto &cmd : steps) {
         Options request = opt;
-        request.strict = gate || opt.strict;
+        request.strict = (cmd == "lint" && (gate || opt.strict)) || (gate && opt.strict);
+        request.deny_warnings = gate || opt.strict || opt.deny_warnings;
         if (cmd == "lint")
-            request.compiler = "clang";
+            request.compiler.clear();
         if (cmd == "check")
             request.force = true;
-        if (gate && cmd == "test" && !request.tsan)
+        if (gate && cmd == "test" && !request.tsan && !semantic)
             request.asan = request.ubsan = true;
         auto args = forward(request, cmd);
         if (cmd == "fmt")
@@ -531,7 +552,7 @@ int diagnose(const Options &opt) {
         auto r = run_process(this_exe(), args, fs::current_path());
         if (r.status)
             status = 1;
-        auto messages = parse_messages(r.err + "\n" + r.out);
+        auto messages = compiler_messages(r.err + "\n" + r.out);
         report["steps"].push_back({{"command", cmd},
                                    {"arguments", args},
                                    {"status", r.status},
@@ -544,7 +565,6 @@ int diagnose(const Options &opt) {
         }
     }
     report["status"] = status;
-    Project p(fs::current_path());
     save_snapshot(p.root, "latest/" + opt.command, report);
     if (gate && !status) {
         auto state = load_snapshot(p.root, "build");

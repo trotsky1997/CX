@@ -219,6 +219,78 @@
     "safety": {
       "type": "object",
       "properties": {
+        "mode": {
+          "enum": [
+            "legacy",
+            "strict",
+            "verified"
+          ]
+        },
+        "guarantee": {
+          "enum": [
+            "native",
+            "portable"
+          ]
+        },
+        "unsafe": {
+          "enum": [
+            "explicit",
+            "categorized",
+            "forbid"
+          ]
+        },
+        "overflow": {
+          "enum": [
+            "checked"
+          ]
+        },
+        "dependencies": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "enum": [
+                  "legacy",
+                  "strict",
+                  "verified"
+                ]
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "audit": {
+          "type": "object",
+          "properties": {
+            "max_unsafe_blocks": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "require_safety_comment": {
+              "type": "boolean"
+            },
+            "deny_new_unsafe": {
+              "type": "boolean"
+            },
+            "deny_unreviewed_unsafe": {
+              "type": "boolean"
+            },
+            "baseline": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        },
         "initialization": {
           "enum": [
             "off",
@@ -231,6 +303,7 @@
         },
         "lifetime": {
           "enum": [
+            "enforced",
             "off",
             "warn",
             "deny",
@@ -241,6 +314,7 @@
         },
         "bounds": {
           "enum": [
+            "checked",
             "off",
             "warn",
             "deny",

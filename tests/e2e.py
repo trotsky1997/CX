@@ -134,7 +134,10 @@ int wmain(int argc, wchar_t** argv) {
         self.cmd("new", "my_app", status=None)
         self.cwd /= "my_app"
         self.assertIn("my_app", self.cmd("run").stdout)
-        self.save("src/main.cpp", "int main(int n,char** v){return n==3 && v[1][0]==45 ? 13 : 9;}\n")
+        self.save("src/main.cpp", 'int main(int n,char** v){\n'
+                  '  [[cx::unsafe("pointer_arithmetic")]] {\n'
+                  '    // SAFETY: argc == 3 implies a valid NUL-terminated argument at index 1.\n'
+                  '    return n==3 && v[1][0]==45 ? 13 : 9;\n  }\n}\n')
         self.cmd("run", "--", "--option", "spaced argument", status=13)
         self.cmd("dev", "run", "--once", "--", "--option", "a b", status=13)
         before = (self.cwd / "cx.toml").read_bytes()
@@ -1795,7 +1798,8 @@ int left(){return LEFT;}
         self.assertEqual(self.data("run")["stdoutEncoding"], "base64")
 
     def test_50_json_resolution_and_multi_target(self):
-        created = self.data("new","world","--workspace")
+        # This test deliberately repins to GCC, which cannot enforce CXC safety.
+        created = self.data("new","world","--workspace","--safety","legacy")
         self.assertEqual(created["kind"],"workspace")
         self.cwd /= "world"
         preview=self.data("add","bcr:fmt","--dry-run")
@@ -2633,9 +2637,13 @@ int main() {
         self.assertIn("29", config)
         self.save("cx.toml",config+'\n[requires]\nproposals = ["P2688R7", "P2841R7", "P1103R3"]\n')
         self.save("src/engine.cppm",
-                  "export module engine;\nexport struct State;\nexport State* open();\n"
-                  "export int read(State*);\nmodule :private;\nstruct State {int n;};\n"
-                  "State* open(){static State s{42};return &s;}\nint read(State* s){return s->n;}\n")
+                  "export module engine;\nexport struct State;\nexport const State* open();\n"
+                  "export int read(const State*);\nmodule :private;\nstruct State {int n;};\n"
+                  "const State* open(){static const State s{42};return &s;}\n"
+                  'int read(const State* s){if(s!=open())return -1;\n'
+                  '  [[cx::unsafe("pointer_deref")]] {\n'
+                  '    // SAFETY: s equals the address of the static object returned by open.\n'
+                  '    return s->n;\n  }\n}\n')
         self.save("src/main.cpp",
                   "#include <concepts>\nimport engine;\n"
                   "template<class T> concept Complete = requires {sizeof(T);};\n"

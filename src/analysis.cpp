@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include "safety.hpp"
 #include "parallel.hpp"
 #include "service.hpp"
 #include <algorithm>
@@ -236,6 +237,8 @@ void render(const Options &opts, const Json &result) {
 }
 } // namespace
 void record_build(const Path &root, const Options &opt, const Json &summary) {
+    if (opt.checked_examples)
+        return;
     save_snapshot(root, "build", summary);
     if (!opt.save.empty() && (opt.command == "build" || opt.command == "graph"))
         save_snapshot(root, "graph/" + opt.save, summary);
@@ -384,7 +387,25 @@ Json semantic_facts(const Plan &p, const Compiler &cc, const Options &o, const J
     return collect(p, cc, o, summary);
 }
 int trace_compile(const Plan &, const Compiler &, const Options &, const Json &);
+bool clang_index(const Options &o) {
+    return o.command == "lsp" || o.command == "inspect" || o.command == "doc" ||
+           (o.command == "diff" && o.semantic) ||
+           (o.command == "query" && o.query != "importers" && o.query != "affected");
+}
 int analyze(const Plan &plan, const Compiler &cc, const Options &o, const Json &summary) {
+    if (o.verifier && cc.family == "cxc" && clang_index(o)) {
+        // CXC has already checked every production TU, and ran any requested
+        // documentation tests. Clang must build its own module index. Never
+        // use its products to run tests or replace the verified build record.
+        Options index = o;
+        index.verifier.reset();
+        index.checked_examples = std::make_shared<Json>(summary.value("examples", Json::object()));
+        index.compiler = "clang";
+        index.doc_test = false;
+        index.asan = index.ubsan = index.tsan = false;
+        Compiler reader("clang", plan.root, plan.target.id);
+        return execute(plan, reader, index);
+    }
     if (o.command == "trace")
         return trace_compile(plan, cc, o, summary);
     if (o.command == "diff" && !o.semantic)
@@ -432,7 +453,8 @@ int analyze(const Plan &plan, const Compiler &cc, const Options &o, const Json &
     }
     auto report = collect(plan, cc, o, summary);
     if (o.command == "doc") {
-        report["examples"] = summary.value("examples", Json::object());
+        report["examples"] =
+            o.checked_examples ? *o.checked_examples : summary.value("examples", Json::object());
         return documentation(plan, o, report);
     }
     if (o.command == "inspect") {

@@ -3,6 +3,7 @@
 #include "inputs.hpp"
 #include <algorithm>
 #include <chrono>
+#include <fstream>
 #include <sstream>
 #include <syncstream>
 
@@ -198,9 +199,31 @@ bool trace_coff(const Path &driver, const Strings &args, const Path &cwd, const 
         auto file = path(spelling);
         return file.is_absolute() ? file : cwd / file;
     };
-    for (auto &arg : args)
-        if (!arg.empty() && arg.front() != '-')
-            explicit_files.insert(u8(resolve(arg)));
+    bool whole = false;
+    for (const auto &arg : args) {
+        if (arg == "-Wl,--whole-archive")
+            whole = true;
+        if (arg == "-Wl,--no-whole-archive")
+            whole = false;
+        if (arg.empty() || arg.front() == '-')
+            continue;
+        auto file = resolve(arg);
+        explicit_files.insert(u8(file));
+        // LLD reports a whole archive as 'engine.a(member.o)' without a
+        // separate line for its parent. Record that parent explicitly. Thin
+        // archives can depend on additional paths and cannot use this rule.
+        if (whole && file.extension() == ".a") {
+            std::ifstream input(file, std::ios::binary);
+            char magic[8];
+            if (!input.read(magic, sizeof magic) ||
+                std::string_view(magic, sizeof magic) != "!<arch>\n") {
+                complete = false;
+                continue;
+            }
+            files.insert(u8(file));
+            archives.insert(u8(file.filename()));
+        }
+    }
     constexpr std::string_view prefix = "ld.lld: Reading ";
     for (string row; std::getline(stream, row);) {
         if (row.ends_with('\r'))
@@ -211,7 +234,7 @@ bool trace_coff(const Path &driver, const Strings &args, const Path &cwd, const 
             continue;
         }
         auto label = row.substr(prefix.size());
-        auto member = label.find('(');
+        auto member = label.rfind('(');
         if (label.ends_with(')') && member != string::npos &&
             archives.contains(label.substr(0, member)))
             continue;
@@ -295,7 +318,7 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
     auto id = hash(
         Json::array({
 #ifdef _WIN32
-                        "coff-link-v5",
+                        "coff-link-v6",
 #else
                         "link-v4",
 #endif

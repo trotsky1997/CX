@@ -60,6 +60,17 @@ void create(const Options &opt) {
             files["src/main.cpp"] =
                 "#include <print>\n\nint main() { std::println(\"Hello, " + name + "!\"); }\n";
     }
+    if (opt.strict && opt.safety_mode == "legacy")
+        fail("safety", "--strict conflicts with --safety legacy");
+    // A fresh CX project carries its policy in source control. The choice
+    // never depends on which compilers happen to be on the creator's PATH.
+    string mode = opt.safety_mode;
+    if (mode.empty() && (opt.strict || opt.command == "new"))
+        mode = "strict";
+    if (!mode.empty())
+        for (auto &[file, body] : files)
+            if (file.filename() == "cx.toml" && body.starts_with("[package]"))
+                body += "\n[safety]\nmode = \"" + mode + "\"\n";
     if (!fs::exists(dir / ".gitignore"))
         files[".gitignore"] = ".cx/\n";
     for (const auto &[file, _] : files) {
@@ -205,7 +216,7 @@ int work(const Plan &plan, const Options &opt, bool single) {
             cout << "Lock verified for " << join(plan.roots, ", ") << "\n";
         return 0;
     }
-    return execute(plan, compiler, effective);
+    return run_checked(plan, compiler, effective);
 }
 } // namespace
 
@@ -254,6 +265,11 @@ void language_flags(Strings &flags, const Compiler &cc, const Json &cfg) {
 
 string choose_compiler(const Plan &plan, const Options &opt) {
     string selected = opt.compiler;
+    if (semantic_safety(plan, opt)) {
+        if (!selected.empty() && selected != "cxc" && !(selected == "clang" && clang_index(opt)))
+            fail("safety", "the semantic safety profile requires CXC");
+        selected = "cxc";
+    }
     for (const auto &[id, n] : plan.nodes) {
         if (n.is_host && plan.target.id != host().id)
             continue;
@@ -287,6 +303,8 @@ string choose_compiler(const Plan &plan, const Options &opt) {
 
 Compiler compiler_for(const Plan &plan, const Options &opt) {
     Compiler target(choose_compiler(plan, opt), plan.root, plan.target.id);
+    if (semantic_safety(plan, opt) && !target.has_safety)
+        fail("safety", "CXC lacks the cxc.safety.v1 frontend. Install the matching CXC SDK.");
     if (!target.target_root.empty()) {
         bool need_host = false;
         string family;
@@ -350,7 +368,7 @@ Compiler::Compiler(const string &selected, const Path &root, const string &targe
     Path record;
     if (!root.empty()) {
         auto identity =
-            hash(Json::array({"driver-5", u8(exe), file_identity(exe), selected, env("CX_SCANNER"),
+            hash(Json::array({"driver-6", u8(exe), file_identity(exe), selected, env("CX_SCANNER"),
                               env("PATH"), env("GCC_EXEC_PREFIX"), env("COMPILER_PATH"),
                               file_identity("/usr/lib/gcc"), file_identity("/usr/lib/clang")})
                      .dump());
@@ -376,6 +394,7 @@ Compiler::Compiler(const string &selected, const Path &root, const string &targe
                         frontend = path(r.at("frontendPath"));
                         frontend_digest = r.at("frontendSha256");
                         driver_digest = r.at("driverSha256");
+                        has_safety = r.value("hasSafety", false);
                         engine_version = r.at("engineVersion");
                     }
                     return;
@@ -408,6 +427,8 @@ Compiler::Compiler(const string &selected, const Path &root, const string &targe
             Json::parse(invoke(exe, {"--version", "--json"}, fs::current_path(), "identify CXC"));
         if (info.value("schema", "") != "cxc.driver.v1" || info.value("backend", "") != "gcc")
             fail("compiler", "CX requires a CXC SDK with the hosted GNU backend");
+        has_safety =
+            info.contains("safetyFrontend") && info.at("safetyFrontend") == "cxc.safety.v1";
         version = info.at("version");
         engine_version = query("-dumpfullversion");
         frontend = path(query("-print-prog-name=cc1plus"));
@@ -445,6 +466,7 @@ Compiler::Compiler(const string &selected, const Path &root, const string &targe
         if (family == "cxc") {
             r["frontendPath"] = u8(frontend);
             r["frontendId"] = file_identity(frontend);
+            r["hasSafety"] = has_safety;
         }
         r["scanner"] = u8(scanner);
         r["scanId"] = file_identity(scanner);
@@ -470,6 +492,12 @@ Json Compiler::data() const {
 }
 
 int dispatch(const Options &opt) {
+    if (opt.command == "safety") {
+        if (opt.action == "explain")
+            return explain_safety(opt);
+        if (!opt.arg.empty() || (opt.action.empty() && !opt.safety_baseline.empty()))
+            fail("arguments", "use cx safety explain CODE, audit or report");
+    }
     if (opt.command == "remote" || opt.command == "worker")
         return remote_command(opt);
     if (opt.command == "serve" || opt.command == "mcp" || opt.command == "dap")
@@ -612,8 +640,13 @@ int dispatch(const Options &opt) {
         }
     }
     auto resolved = plans(project, opt);
-    if (opt.command == "safety")
-        return describe_safety(resolved.at(0), opt);
+    if (opt.command == "safety") {
+        if (opt.action.empty())
+            return describe_safety(resolved.at(0), opt);
+        if (resolved.size() != 1)
+            fail("safety", "select one target for the safety report");
+        return work(resolved.at(0), opt, false);
+    }
     if (opt.command == "why" && (opt.arg == "rebuild" || opt.arg == "slow")) {
         show(resolved.at(0), opt);
         return 0;

@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include "safety.hpp"
 #include <yaml.h>
 #include <algorithm>
 #include <charconv>
@@ -73,13 +74,18 @@ struct Patch {
 
 int lint_project(const Options &opt) {
     Options build = opt;
-    if (build.compiler.empty())
-        build.compiler = "clang";
-    if (build.compiler != "clang")
-        fail("lint", "clang-tidy needs Clang compilation inputs. Select --compiler clang.");
-    // Lint severity is independent of compiler Werror. Keep warnings collectable.
-    build.strict = false;
     Project project(fs::current_path());
+    auto selected = plans(project, opt);
+    bool checked = opt.safe_fixes || (!selected.empty() && semantic_safety(selected.front(), opt));
+    if (build.compiler.empty())
+        build.compiler = checked ? "cxc" : "clang";
+    if (build.compiler != (checked ? "cxc" : "clang"))
+        fail("lint",
+             checked ? "checking this project requires CXC" : "select Clang for clang-tidy");
+    if (opt.safe_fixes && !opt.label.empty())
+        fail("fix", "--safe uses a fixed list of reviewed edits");
+    // Lint severity is independent of compiler Werror. Keep warnings collectable.
+    build.strict = opt.safe_fixes;
     auto args = forward(build, "check");
     auto check = run_process(this_exe(), args, fs::current_path());
     if (check.status) {
@@ -97,6 +103,27 @@ int lint_project(const Options &opt) {
     std::set<Path> scanned;
     std::map<Path, string> originals;
     auto database = Json::parse(read(db / "compile_commands.json"));
+    if (checked) {
+        auto clang = tool("clang++");
+        for (auto &entry : database) {
+            auto command = entry.at("arguments").get<Strings>();
+            if (command.empty())
+                fail("lint", "empty compiler invocation");
+            command.front() = u8(clang);
+            std::erase_if(command, [](const string &a) {
+                return a.starts_with("-fcx-") || a.starts_with("-fmodule-mapper=") ||
+                       a.starts_with("-fcontract") || a.starts_with("-freflection") ||
+                       a == "-fpattern-matching" || a == "-fmodules" ||
+                       a == "-fdiagnostics-plain-output" || a == "-fmodules-ts" || a == "-Werror" ||
+                       a.starts_with("-Werror=") || a.starts_with("-Wdangling-pointer") ||
+                       a.starts_with("-Wuse-after-free");
+            });
+            command.emplace_back("-Wno-unknown-attributes");
+            entry["arguments"] = command;
+        }
+        db = temp.dir;
+        write(db / "compile_commands.json", database.dump());
+    }
     auto compiler = tool("clang-tidy");
     string rules =
         opt.label.empty()
@@ -108,9 +135,12 @@ int lint_project(const Options &opt) {
               "performance-move-const-arg,modernize-use-nullptr,modernize-use-override,"
               "clang-analyzer-core.*,clang-analyzer-cplusplus.NewDelete*,clang-analyzer-unix.Malloc"
             : opt.label;
+    if (opt.safe_fixes)
+        rules = "-*,modernize-use-nullptr,modernize-use-override";
     for (const auto &cmd : database) {
         auto file = path(cmd.at("file"));
-        if (!inside(project.root, file) || inside(db, file) || fs::is_symlink(file))
+        if (!inside(project.root, file) || inside(project.root / ".cx", file) ||
+            fs::is_symlink(file))
             continue;
         originals[file] = read(file);
     }
@@ -150,6 +180,15 @@ int lint_project(const Options &opt) {
                     auto to = path(fix.at("FilePath"));
                     if (!originals.contains(to) || fs::is_symlink(to) || !inside(project.root, to))
                         continue;
+                    if (opt.safe_fixes) {
+                        const auto replacement = fix.at("ReplacementText").get<string>();
+                        if (replacement != "nullptr" && trim(replacement) != "override" &&
+                            !replacement.empty())
+                            continue;
+                        if (to.filename() == "cx.toml" || to.filename() == "cx.lock" ||
+                            originals.at(to).contains("cx::unsafe"))
+                            continue;
+                    }
                     auto &p = patches[to];
                     p.before = originals.at(to);
                     auto start = std::stoull(fix.at("Offset").get<string>());

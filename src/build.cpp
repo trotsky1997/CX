@@ -204,7 +204,8 @@ struct Group {
         const auto &node = plan.nodes.at(id);
         for (const auto &dep : node.deps)
             collect(dep);
-        if (testing && id == root.id)
+        if ((testing || (opt.verifier && opt.command == "check" && opt.include_tests)) &&
+            id == root.id)
             for (auto &dep : node.dev_deps)
                 collect(dep);
         if (imported_source(node)) {
@@ -229,7 +230,9 @@ struct Group {
         if (files.empty() && node.cfg.at("generate").empty())
             fail("source", "no sources under " + u8(node.dir / "src") + " for " + id);
         for (const auto &f : files) {
-            if (testing && f == entry)
+            // Strict project entry points must be verified even when the
+            // consumer selects a test binary with its own main function.
+            if (testing && f == entry && !(opt.verifier && opt.command == "test"))
                 continue;
             add(id, f, f == entry);
         }
@@ -375,9 +378,10 @@ struct Group {
                 if (fs::is_directory(dir))
                     args.insert(args.end(), {"-isystem", compiler_path(dir)});
         }
-        if (unit.owner != "@std" && (opt.strict || plan.nodes.at(unit.owner)
-                                                       .cfg.value("diagnostics", Json::object())
-                                                       .value("strict", false))) {
+        if (unit.owner != "@std" && (opt.strict || opt.deny_warnings ||
+                                     plan.nodes.at(unit.owner)
+                                         .cfg.value("diagnostics", Json::object())
+                                         .value("strict", false))) {
             args.insert(args.end(), {"-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion",
                                      "-Wformat=2", "-Werror", "-fdiagnostics-parseable-fixits"});
             if (cc.clang)
@@ -387,10 +391,18 @@ struct Group {
                 args.insert(args.end(),
                             {"-Wreturn-local-addr", "-Wdangling-pointer=2", "-Wuse-after-free=3"});
         }
+        if (opt.checked_examples) {
+            args.emplace_back("-Wno-unknown-attributes");
+            auto include = this_exe().parent_path().parent_path() / "support";
+            if (fs::is_directory(include))
+                args.insert(args.end(), {"-isystem", compiler_path(include)});
+        }
         if (unit.owner != "@std" && plan.nodes.at(unit.owner).cfg.contains("safety")) {
             auto requested = safety_flags(plan.nodes.at(unit.owner), cc);
             args.insert(args.end(), requested.begin(), requested.end());
         }
+        if (unit.owner != "@std")
+            enforce_safety(args, opt, cc, plan.nodes.at(unit.owner), unit.file, base);
         bool hint = unit.file.extension() == ".cppm" || unit.file.extension() == ".ixx" ||
                     unit.file.extension() == ".mpp" || unit.owner == "@std";
         bool interface_unit = cc.clang && (!unit.module.empty() || (unit.key.empty() && hint));
@@ -529,6 +541,11 @@ struct Group {
     }
     void prepare() {
         collect(root.id);
+        // The safety audit uses the same source set as the later test run,
+        // but must neither link nor run the test programs during the audit.
+        if (opt.verifier && opt.command == "check" && opt.include_tests && !root.is_host)
+            for (const auto &file : discover(root.dir / "tests"))
+                add(root.id, file, false, u8(file.stem()));
         if (testing) {
             if (opt.command == "boundary") {
                 for (auto &[name, source] : boundary_sources(root, opt)) {
@@ -804,6 +821,8 @@ struct Group {
 #endif
         }
         for (const auto &u : units) {
+            if (testing && u.main)
+                continue;
             if (opt.command == "boundary" && test == "cx-boundary-probe" && u.test != test)
                 continue;
             bool adapter = opt.command == "boundary" && test == "cx-boundary-worker" &&
@@ -946,9 +965,9 @@ struct Builder {
         if (testing && opt.doc_test && discover(pkg.dir / "examples").empty() &&
             documentation_tests(pkg.dir).empty())
             testing = false;
-        if (testing && opt.command != "call" && opt.command != "boundary" &&
-            discover(pkg.dir / case_directory(opt)).empty() && !opt.doc_test &&
-            (case_directory(opt) != "tests" || !pkg.cfg.contains("scenarios")))
+        if (testing && !(opt.verifier && opt.command == "test") && opt.command != "call" &&
+            opt.command != "boundary" && discover(pkg.dir / case_directory(opt)).empty() &&
+            !opt.doc_test && (case_directory(opt) != "tests" || !pkg.cfg.contains("scenarios")))
             return {};
         Group group(plan, cc, opt, pkg, testing, tools, inputs, hits, compiled, link_details);
         group.prepare();

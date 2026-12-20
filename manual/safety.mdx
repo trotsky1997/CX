@@ -1,0 +1,79 @@
+---
+title: "Strict C++ and unsafe reviews"
+description: "Run the CXC semantic checks, diagnose unsafe code and pin an independent review in CI."
+---
+
+## Pick the policy
+
+`cx new` creates a strict project. Use `cx new bridge --safety legacy` for a project that needs another compiler. Existing manifests and an ordinary `cx init` keep their current behavior. A strict build requires the matching hosted CXC. CX stops if that compiler is missing.
+
+```toml
+[safety]
+mode = "strict"
+guarantee = "native"
+unsafe = "categorized"
+overflow = "checked"
+bounds = "checked"
+lifetime = "enforced"
+
+[safety.audit]
+max_unsafe_blocks = 1
+require_safety_comment = true
+deny_new_unsafe = true
+deny_unreviewed_unsafe = true
+```
+
+| Choice | Effect |
+| --- | --- |
+| `legacy` | Retain ordinary C++ compilation with the configured checks. |
+| `strict` | Require CXC checks on project code. Match each unsafe capability to an explicit grant. |
+| `verified` | Forbid unsafe grants and require verified dependencies, including development dependencies when building tests. |
+| `guarantee = "portable"` | Reject additional arithmetic and indexing operations that depend on compiler-inserted checks. Use `<cx/safety.hpp>` for explicit checked operations. |
+
+A safety mode describes the policy being enforced. Even `verified` currently covers only the implemented rules. CXC cannot establish that arbitrary C++ is memory safe or free from data races. Review the [compiler limits](https://trotsky1997.github.io/CXC/guide/safety/).
+
+## Investigate a finding
+
+```bash
+cx check --strict --json
+cx safety explain CX2003 --json
+cx safety report --json
+cx test --verified --json
+```
+
+A reference into a vector can dangle after a reallocation. Make a value copy before mutating the vector or obtain a fresh borrow afterwards. For a lifetime diagnostic, look for `origin`, `invalidation` and `use`. The report also includes stable codes and suggestions.
+
+Use `--deny-warnings` to change warning severity independently. To enforce strict checks on a legacy package for a single run, use `--strict` with `check`, `build`, `run`, `test`, `verify` or `ci`. For strict projects CX runs CXC before the secondary Clang indexing step for lint and documentation. `cx fix --safe --preview` limits edits to reviewed fix categories.
+
+## Keep a small, explicit trust boundary
+
+```cpp
+int read_local() {
+    int value = 42;
+    int* p = &value;
+    [[cx::unsafe("pointer_deref")]] {
+        // SAFETY: p points to the live local object value.
+        return *p;
+    }
+}
+```
+
+The attribute uses standard C++ syntax. The grant only applies to its block. It cannot excuse a known uninitialized read or a constant out-of-bounds index. A grant on a function declaration requires the caller to meet the stated preconditions. Its implementation must still declare each dangerous operation.
+
+Use `[safety.dependencies.name]` with `mode = "legacy"` to check an expected boundary. The dependency's own effective mode must match. Calls across that boundary need an `ffi` grant. An in-process dependency still has access to your address space.
+
+## Enforce an independent review
+
+1. Generate a candidate with `cx safety report --json > candidate.json`. An audit failure can produce a complete report with a nonzero exit. Check `complete` and all diagnostics. Never approve a failed compilation.
+2. Have a reviewer inspect each complete region, surrounding code and assumptions. The reviewer sets `approved` on accepted entries and stores the result outside the proposed changes. Protect both the file and its expected digest.
+3. Supply the protected bytes and digest to every gate. Generate the review under the same compiler, profile, project selection and target. Include `--release` when reviewing optimized builds.
+
+```bash
+cx safety audit --baseline "$REVIEW" --baseline-sha256 "$REVIEW_SHA256" --json
+cx lock --dev
+cx ci --lint --safety-baseline "$REVIEW" --safety-baseline-sha256 "$REVIEW_SHA256" --out evidence --json
+```
+
+CI reports the effective modes, capabilities and review digest. Use `--since evidence --report-sha256 "$REPORT_SHA256"` on the next run. Removing a required review, weakening a prior mode, relaxing an unsafe budget or switching a reviewed file causes a failure. Treat the CI configuration, compiler, lock policy and review storage as trusted inputs.
+
+Source hashes bind approvals to the entire file. An edit outside an unsafe block in that file also requires review. A full review covers the graph with tests and the projected production graph. Changes to the policy, compiler or relevant manifests invalidate a review.

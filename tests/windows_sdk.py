@@ -65,7 +65,9 @@ def suite(sdk, root, digest, transfer=False):
     call("fmt","--check",cwd=lib)
     call("lint",cwd=lib)
     call("doc","--test",cwd=lib)
-    require(call("test","--asan","--ubsan",cwd=lib)["passed"]>0,"sanitizer run")
+    require(call("test",cwd=lib)["passed"]>0,"strict run")
+    run("new","instrumented","--lib","--safety","legacy")
+    require(call("test","--asan","--ubsan",cwd=root/"instrumented")["passed"]>0,"sanitizer run")
     run("new","app")
     app=root/"app"
     run("init","--quiet","--initial-branch=main","--template=",cwd=lib,tool=git)

@@ -24,6 +24,7 @@ using std::string;
 
 struct Error : std::runtime_error {
     string code;
+    Json evidence;
     Error(string id, const string &msg) : std::runtime_error(msg), code(std::move(id)) {}
 };
 [[noreturn]] inline void fail(const string &id, const string &message) { throw Error(id, message); }
@@ -67,7 +68,12 @@ Result run_process(const Path &program, const Strings &args, const Path &dir, bo
 string invoke(const Path &program, const Strings &args, const Path &dir, const string &action,
               string *diagnostics = nullptr);
 
+struct SafetySession;
 struct Options {
+    std::shared_ptr<SafetySession> verifier;
+    bool portable = false, verified = false, safe_fixes = false, deny_warnings = false;
+    std::shared_ptr<const Json> checked_examples;
+    string safety_mode, safety_baseline, safety_digest;
     string command, arg, selector, target, experiment;
     Path target_root, coverage_tool;
     string registry = "all", index_dir, owner, project_id, dependency_alias, archive;
@@ -162,7 +168,7 @@ struct Compiler {
     Path exe, std_module, scanner, target_root, frontend;
     string version, triple, family, target_id, engine_version, frontend_digest, driver_digest;
     std::shared_ptr<Compiler> generator;
-    bool clang = false;
+    bool clang = false, has_safety = false;
     explicit Compiler(const string &name = "", const Path &root = {}, const string &target = {});
     Json data() const;
 };

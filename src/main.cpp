@@ -117,6 +117,11 @@ int cli(cx::Strings args, bool machine) {
             ->check(CLI::IsMember({23, 26, 29}));
         if (std::string(name) == "new")
             a->required();
+        s->add_option(
+             "--safety", options.safety_mode,
+             "Project safety profile (new defaults to strict, init preserves legacy projects)")
+            ->check(CLI::IsMember({"legacy", "strict", "verified"}));
+        s->add_flag("--strict", options.strict, "Create a project that requires CXC Strict");
         auto lib = s->add_flag("--lib", options.lib, "Start with a C++ module and a test");
         s->add_flag("--workspace", options.workspace, "Start with an app and a library")
             ->excludes(lib);
@@ -301,8 +306,25 @@ int cli(cx::Strings args, bool machine) {
                 ->check(CLI::Range(1, 86400));
             s->add_flag("--sandbox", options.isolated,
                         "Use a read-only filesystem view and unshare the network");
+            bool semantic = name == "check" || name == "build" || name == "run" || name == "test" ||
+                            name == "safety" || name == "ci" || name == "verify";
             s->add_flag("--strict", options.strict,
-                        "Use strict compile-time diagnostics as errors");
+                        semantic ? "Require the CXC strict subset and treat warnings as errors"
+                                 : "Treat compiler warnings as errors");
+            if (semantic || name == "lint" || name == "fix" || name == "diagnostics") {
+                s->add_flag("--deny-warnings", options.deny_warnings,
+                            "Treat warnings as errors under the current safety policy");
+                const bool report = name == "safety";
+                auto base = s->add_option(report ? "--baseline" : "--safety-baseline",
+                                          options.safety_baseline, "Reviewed safety evidence");
+                s->add_option(report ? "--baseline-sha256" : "--safety-baseline-sha256",
+                              options.safety_digest,
+                              "Pin the reviewed evidence to a trusted SHA-256")
+                    ->needs(base);
+                s->add_flag("--verified", options.verified,
+                            "Check the project with no unsafe grants");
+                s->add_flag("--portable", options.portable, "Require portable checked operations");
+            }
             s->add_flag("--asan", options.asan, "Address sanitizer");
             s->add_flag("--ubsan", options.ubsan, "Check undefined behavior");
             s->add_flag("--tsan", options.tsan, "Thread sanitizer");
@@ -449,17 +471,21 @@ int cli(cx::Strings args, bool machine) {
         s->add_flag("--json", options.json);
         s->add_option("--checks", options.label, "clang-tidy checks expression");
         if (name == "fix") {
+            s->add_flag("--safe", options.safe_fixes,
+                        "Limit fixes to reviewed rules and recheck with CXC");
             auto apply = s->add_flag("--apply", options.apply, "Apply replacements and rebuild");
             s->add_flag("--preview", options.preview,
                         "Print the patch without writing files (default)")
                 ->excludes(apply);
         }
     }
-    job("safety",
-        "Show requested compiler warnings, runtime instrumentation and missing guarantees")
-        ->add_flag("--json", options.json);
+    auto safety = job("safety", "Explain, collect or enforce compiler safety evidence");
+    safety->add_option("action", options.action, "audit, report or explain")
+        ->check(CLI::IsMember({"audit", "report", "explain"}));
+    safety->add_option("code", options.arg, "Stable CXC diagnostic id");
+    safety->add_flag("--json", options.json);
     job("diagnostics", "Collect structured compiler diagnostics")->add_flag("--json", options.json);
-    job("verify", "Check formatting, compile strictly and run sanitized tests")
+    job("verify", "Check formatting, reject warnings, lint and run instrumented tests")
         ->add_flag("--json", options.json);
     auto ci = job("ci", "Build the locked project and collect comparable, redacted evidence");
     ci->add_option("--out", options.out, "Write a new evidence directory");
@@ -697,7 +723,7 @@ int cli(cx::Strings args, bool machine) {
                       : name == "diff"    ? "Compare compiled snapshots"
                       : name == "inspect" ? "Collect Clang AST facts from real build arguments"
                       : name == "expand"  ? "Print a preprocessed translation unit"
-                      : name == "lsp" ? "Serve clangd over standard I/O"
+                      : name == "lsp"     ? "Serve clangd over standard I/O"
                                       : "Explain a compiler diagnostic using captured evidence");
         if (name != "lsp")
             s->add_flag("--json", options.json);
@@ -931,8 +957,15 @@ int main(int argc, char **argv) {
             std::swap(args[1], args[2]);
         return cli(std::move(args), machine);
     } catch (const cx::Error &e) {
-        if (machine)
-            std::cout << cx::json_text(cx::failure(command, e.code, e.what()));
+        if (machine) {
+            auto event = cx::failure(command, e.code, e.what());
+            if (e.evidence.is_object()) {
+                event["safety"] = e.evidence;
+                if (!e.evidence.value("diagnostics", cx::Json::array()).empty())
+                    event["diagnostics"] = e.evidence.at("diagnostics");
+            }
+            std::cout << cx::json_text(event);
+        }
         std::cerr << "cx[" << e.code << "] " << e.what() << "\n";
     } catch (const std::exception &e) {
         if (machine)
