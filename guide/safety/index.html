@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en" data-brand="CX" data-base="../../"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strict C++ and unsafe reviews · CX</title><meta name="description" content="Run the CXC semantic checks, diagnose unsafe code and pin an independent review in CI.">
+<meta property="og:title" content="Strict C++ and unsafe reviews · CX"><meta property="og:type" content="website">
+<meta property="og:description" content="Run the CXC semantic checks, diagnose unsafe code and pin an independent review in CI."><meta property="og:url" content="https://trotsky1997.github.io/CX/guide/safety/">
+<link rel="canonical" href="https://trotsky1997.github.io/CX/guide/safety/"><link rel="alternate" hreflang="zh-CN" href="https://trotsky1997.github.io/CX/zh/guide/safety/">
+<link rel="alternate" hreflang="en" href="https://trotsky1997.github.io/CX/guide/safety/">
+<link rel="icon" href="../../brand.svg" type="image/svg+xml">
+<link rel="preload" href="../../assets/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../style.css"><script defer src="../../app.js"></script></head>
+<body><a class="skip" href="#main">Skip to content</a><header><div class="wrap bar">
+    <a class="logo" aria-label="CX home" href="../../"><svg viewBox="0 0 32 16" role="img" aria-label="CX"><path transform="translate(0)" d="M5 1H15V5H6.5L4.5 8L6.5 11H15V15H5L0 8Z" fill="currentColor"/><path transform="translate(16)" d="M0 1H5L8 5L11 1H16L10.8 8L16 15H11L8 11L5 15H0L5.2 8Z" fill="currentColor"/></svg></a>
+    <nav id="navigation">
+      <a href="../../" >Overview</a>
+      <a href="../../guide/" aria-current="page">Documentation</a>
+      <a href="../../guide/bootstrap/">Self-hosting</a>
+      <a href="https://trotsky1997.github.io/CXC/">CXC<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    </nav>
+    <div class="tools"><button class="searchBtn" data-open-search aria-label="Search"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0"/></svg><span>Search docs</span><kbd>/</kbd></button>
+    <a class="language" href="../../zh/guide/safety/" lang="zh-CN" hreflang="zh-CN"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z"/></svg>中文</a>
+    <a class="git" href="https://github.com/trotsky1997/CX" aria-label="CX on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1a11 11 0 0 0-3.48 21.43c.55.1.75-.24.75-.53v-2.09c-3.07.67-3.71-1.29-3.71-1.29-.5-1.28-1.22-1.61-1.22-1.61-1-.69.07-.67.07-.67 1.1.08 1.68 1.14 1.68 1.14.98 1.68 2.57 1.2 3.2.92.1-.71.39-1.2.7-1.47-2.45-.28-5.03-1.23-5.03-5.45 0-1.2.43-2.18 1.14-2.96-.11-.28-.49-1.4.11-2.92 0 0 .92-.3 3.02 1.13a10.37 10.37 0 0 1 5.51 0c2.1-1.43 3.02-1.13 3.02-1.13.6 1.52.23 2.64.11 2.92.71.78 1.14 1.76 1.14 2.96 0 4.23-2.58 5.16-5.04 5.44.4.34.75 1.01.75 2.04v3.04c0 .29.2.64.76.53A11 11 0 0 0 12 1Z"/></svg></a>
+    <button class="menu" aria-label="Menu" aria-controls="navigation" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 17h18"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+  </div></header><main id="main"><div class="manual wrap">
+      <aside class="chapters" aria-label="Manual"><details><summary><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 6 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 2v14"/></svg>All chapters</summary><section><strong>First steps</strong><a  href="../../guide/">Your first C++ program</a><a  href="../../guide/setup/">Install and select a compiler</a><a  href="../../guide/project/">Projects and workspaces</a></section><section><strong>Packages</strong><a  href="../../guide/registries/">Reuse upstream registries</a><a  href="../../guide/git/">One library or an entire index</a><a  href="../../guide/conan/">Conan and transitive packages</a></section><section><strong>Development</strong><a  href="../../guide/checks/">Check, test and document</a><a aria-current="page" href="../../guide/safety/">Strict C++ and unsafe reviews</a><a  href="../../guide/automation/">Use JSON from CI</a><a  href="../../guide/bootstrap/">Rebuild CX and CXC together</a></section></details><div class="desktopchapters"><section><strong>First steps</strong><a  href="../../guide/">Your first C++ program</a><a  href="../../guide/setup/">Install and select a compiler</a><a  href="../../guide/project/">Projects and workspaces</a></section><section><strong>Packages</strong><a  href="../../guide/registries/">Reuse upstream registries</a><a  href="../../guide/git/">One library or an entire index</a><a  href="../../guide/conan/">Conan and transitive packages</a></section><section><strong>Development</strong><a  href="../../guide/checks/">Check, test and document</a><a aria-current="page" href="../../guide/safety/">Strict C++ and unsafe reviews</a><a  href="../../guide/automation/">Use JSON from CI</a><a  href="../../guide/bootstrap/">Rebuild CX and CXC together</a></section></div></aside>
+      <article><div class="crumb"><a href="../../">CX</a> / Development</div>
+        <h1>Strict C++ and unsafe reviews</h1><p class="intro">Run the CXC semantic checks, diagnose unsafe code and pin an independent review in CI.</p><h2 id="pick-the-policy">Pick the policy<a href="#pick-the-policy" class="anchor" aria-label="Link to this heading">#</a></h2><p><code>cx new</code> creates a strict project. Use <code>cx new bridge --safety legacy</code> for a project that needs another compiler. Existing manifests and an ordinary <code>cx init</code> keep their current behavior. A strict build requires the matching hosted CXC. CX stops if that compiler is missing.</p>
+<div class="code"><div class="file"><span>toml</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-section">[safety]</span>
+<span class="hljs-attr">mode</span> = <span class="hljs-string">&quot;strict&quot;</span>
+<span class="hljs-attr">guarantee</span> = <span class="hljs-string">&quot;native&quot;</span>
+<span class="hljs-attr">unsafe</span> = <span class="hljs-string">&quot;categorized&quot;</span>
+<span class="hljs-attr">overflow</span> = <span class="hljs-string">&quot;checked&quot;</span>
+<span class="hljs-attr">bounds</span> = <span class="hljs-string">&quot;checked&quot;</span>
+<span class="hljs-attr">lifetime</span> = <span class="hljs-string">&quot;enforced&quot;</span>
+
+<span class="hljs-section">[safety.audit]</span>
+<span class="hljs-attr">max_unsafe_blocks</span> = <span class="hljs-number">1</span>
+<span class="hljs-attr">require_safety_comment</span> = <span class="hljs-literal">true</span>
+<span class="hljs-attr">deny_new_unsafe</span> = <span class="hljs-literal">true</span>
+<span class="hljs-attr">deny_unreviewed_unsafe</span> = <span class="hljs-literal">true</span></code></pre></div><div class="hscroll"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>legacy</code></td>
+<td>Retain ordinary C++ compilation with the configured checks.</td>
+</tr>
+<tr>
+<td><code>strict</code></td>
+<td>Require CXC checks on project code. Match each unsafe capability to an explicit grant.</td>
+</tr>
+<tr>
+<td><code>verified</code></td>
+<td>Forbid unsafe grants and require verified dependencies, including development dependencies when building tests.</td>
+</tr>
+<tr>
+<td><code>guarantee = &quot;portable&quot;</code></td>
+<td>Reject additional arithmetic and indexing operations that depend on compiler-inserted checks. Use <code>&lt;cx/safety.hpp&gt;</code> for explicit checked operations.</td>
+</tr>
+</tbody></table></div>
+<p>A safety mode describes the policy being enforced. Even <code>verified</code> currently covers only the implemented rules. CXC cannot establish that arbitrary C++ is memory safe or free from data races. Review the <a href="https://trotsky1997.github.io/CXC/guide/safety/">compiler limits</a>.</p>
+<h2 id="investigate-a-finding">Investigate a finding<a href="#investigate-a-finding" class="anchor" aria-label="Link to this heading">#</a></h2><div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>cx check <span class="hljs-attr">--strict</span> <span class="hljs-attr">--json</span>
+cx safety explain CX2003 <span class="hljs-attr">--json</span>
+cx safety report <span class="hljs-attr">--json</span>
+cx <span class="hljs-built_in">test</span> <span class="hljs-attr">--verified</span> <span class="hljs-attr">--json</span></code></pre></div><p>A reference into a vector can dangle after a reallocation. Make a value copy before mutating the vector or obtain a fresh borrow afterwards. For a lifetime diagnostic, look for <code>origin</code>, <code>invalidation</code> and <code>use</code>. The report also includes stable codes and suggestions.</p>
+<p>Use <code>--deny-warnings</code> to change warning severity independently. To enforce strict checks on a legacy package for a single run, use <code>--strict</code> with <code>check</code>, <code>build</code>, <code>run</code>, <code>test</code>, <code>verify</code> or <code>ci</code>. For strict projects CX runs CXC before the secondary Clang indexing step for lint and documentation. <code>cx fix --safe --preview</code> limits edits to reviewed fix categories.</p>
+<h2 id="keep-a-small-explicit-trust-boundary">Keep a small, explicit trust boundary<a href="#keep-a-small-explicit-trust-boundary" class="anchor" aria-label="Link to this heading">#</a></h2><div class="code"><div class="file"><span>cpp</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">read_local</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-type">int</span> value = <span class="hljs-number">42</span>;
+    <span class="hljs-type">int</span>* p = &amp;value;
+    [[cx::<span class="hljs-built_in">unsafe</span>(<span class="hljs-string">&quot;pointer_deref&quot;</span>)]] {
+        <span class="hljs-comment">// SAFETY: p points to the live local object value.</span>
+        <span class="hljs-keyword">return</span> *p;
+    }
+}</code></pre></div><p>The attribute uses standard C++ syntax. The grant only applies to its block. It cannot excuse a known uninitialized read or a constant out-of-bounds index. A grant on a function declaration requires the caller to meet the stated preconditions. Its implementation must still declare each dangerous operation.</p>
+<p>Use <code>[safety.dependencies.name]</code> with <code>mode = &quot;legacy&quot;</code> to check an expected boundary. The dependency&#39;s own effective mode must match. Calls across that boundary need an <code>ffi</code> grant. An in-process dependency still has access to your address space.</p>
+<h2 id="enforce-an-independent-review">Enforce an independent review<a href="#enforce-an-independent-review" class="anchor" aria-label="Link to this heading">#</a></h2><ol>
+<li>Generate a candidate with <code>cx safety report --json &gt; candidate.json</code>. An audit failure can produce a complete report with a nonzero exit. Check <code>complete</code> and all diagnostics. Never approve a failed compilation.</li>
+<li>Have a reviewer inspect each complete region, surrounding code and assumptions. The reviewer sets <code>approved</code> on accepted entries and stores the result outside the proposed changes. Protect both the file and its expected digest.</li>
+<li>Supply the protected bytes and digest to every gate. Generate the review under the same compiler, profile, project selection and target. Include <code>--release</code> when reviewing optimized builds.</li>
+</ol>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>cx safety audit <span class="hljs-attr">--baseline</span> <span class="hljs-string">&quot;<span class="hljs-variable">$REVIEW</span>&quot;</span> <span class="hljs-attr">--baseline-sha256</span> <span class="hljs-string">&quot;<span class="hljs-variable">$REVIEW_SHA256</span>&quot;</span> <span class="hljs-attr">--json</span>
+cx lock <span class="hljs-attr">--dev</span>
+cx ci <span class="hljs-attr">--lint</span> <span class="hljs-attr">--safety-baseline</span> <span class="hljs-string">&quot;<span class="hljs-variable">$REVIEW</span>&quot;</span> <span class="hljs-attr">--safety-baseline-sha256</span> <span class="hljs-string">&quot;<span class="hljs-variable">$REVIEW_SHA256</span>&quot;</span> <span class="hljs-attr">--out</span> evidence <span class="hljs-attr">--json</span></code></pre></div><p>CI reports the effective modes, capabilities and review digest. Use <code>--since evidence --report-sha256 &quot;$REPORT_SHA256&quot;</code> on the next run. Removing a required review, weakening a prior mode, relaxing an unsafe budget or switching a reviewed file causes a failure. Treat the CI configuration, compiler, lock policy and review storage as trusted inputs.</p>
+<p>Source hashes bind approvals to the entire file. An edit outside an unsafe block in that file also requires review. A full review covers the graph with tests and the projected production graph. Changes to the policy, compiler or relevant manifests invalidate a review.</p>
+
+        <div class="doclinks"><a rel="prev" href="../../guide/checks/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Check, test and document</a><a rel="next" href="../../guide/automation/">Use JSON from CI<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></div>
+        <a class="source" href="https://github.com/trotsky1997/CX/blob/main/manual/safety.mdx">View this page on GitHub<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      </article>
+      <aside class="contents"><strong>On this page</strong><a href="#pick-the-policy">Pick the policy</a><a href="#investigate-a-finding">Investigate a finding</a><a href="#keep-a-small-explicit-trust-boundary">Keep a small, explicit trust boundary</a><a href="#enforce-an-independent-review">Enforce an independent review</a></aside>
+    </div></main><footer><div class="wrap">
+    <a class="logo" href="../../"><svg viewBox="0 0 32 16" role="img" aria-label="CX"><path transform="translate(0)" d="M5 1H15V5H6.5L4.5 8L6.5 11H15V15H5L0 8Z" fill="currentColor"/><path transform="translate(16)" d="M0 1H5L8 5L11 1H16L10.8 8L16 15H11L8 11L5 15H0L5.2 8Z" fill="currentColor"/></svg></a><span>The C++ Experience</span>
+    <a href="../../guide/">Documentation</a>
+    <a href="https://github.com/trotsky1997/CX">GitHub<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    <a href="https://trotsky1997.github.io/CXC/">CXC<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+  </div></footer><dialog aria-label="Search the manual">
+    <div class="searchField"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0"/></svg><input type="search" autocomplete="off" placeholder="Search the manual" aria-label="Search"><form method="dialog"><button type="submit" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 14 14M5 19 19 5"/></svg></button></form></div>
+    <div class="matches" aria-live="polite"></div></dialog><div id="toast" role="status"></div></body></html>
