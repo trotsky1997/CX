@@ -23,8 +23,16 @@ class StageTests(unittest.TestCase):
         frontend = f"libexec/gcc/{triple}/17.0.0/cc1plus{suffix}"
         files = {}
         self.driver = "bin/cxc" + suffix
-        for name in (self.driver, "bin/cxc-native" + suffix, frontend,
-                     "share/cxc/gcc-source.json", "lib/cxc-bootstrap/inputs.json"):
+        self.original = [self.driver, "bin/cxc-native" + suffix, frontend,
+                         "share/cxc/gcc-source.json", "lib/cxc-bootstrap/inputs.json"]
+        self.runtime = [f"lib/gcc/{triple}/17.0.0/lib{name}.a"
+                        for name in ("cxc-freestanding", "cxrt", "cxabi")]
+        self.runtime += ["include/c++/17.0.0/cx/" + name
+                         for name in ("freestanding.hpp", "runtime.cppm")]
+        self.runtime += [f"include/c++/17.0.0/cx/{name}.{ext}"
+                         for name in ("async", "http", "json", "net", "process", "testing")
+                         for ext in ("cppm", "hpp")]
+        for name in self.original + self.runtime:
             file = self.root / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(name.encode())
@@ -34,9 +42,35 @@ class StageTests(unittest.TestCase):
             "triple": triple, "frontend": frontend, "files": files,
         }))
         self.header = Path("include/header.h")
-        (self.root / "include").mkdir()
+        (self.root / "include").mkdir(exist_ok=True)
         (self.root / self.header).write_bytes(b"abc")
         self.metadata = stage(self.root, self.out, host)
+
+    def rewrite(self, root, omit):
+        path = root / "share/cxc/sdk.json"
+        doc = json.loads(path.read_bytes())
+        for name in omit:
+            del doc["files"][name]
+        path.write_text(json.dumps(doc))
+
+    def test_upgrade_legacy_destination(self):
+        self.rewrite(self.out, self.runtime)
+        (self.out / self.runtime[0]).unlink()
+        self.assertEqual(self.metadata, stage(self.root, self.out, host))
+        self.assertEqual((self.out / self.runtime[0]).read_bytes(), self.runtime[0].encode())
+        self.assertEqual(self.metadata, stage(None, self.out, host))
+
+    def test_old_source_is_not_a_runtime_sdk(self):
+        self.rewrite(self.root, self.runtime)
+        with self.assertRaisesRegex(ValueError, "artifact has changed"):
+            stage(self.root, self.out, host)
+        with self.assertRaisesRegex(ValueError, "artifact has changed"):
+            stage(None, self.root, host)
+
+    def test_incomplete_upgrade_is_an_error(self):
+        self.rewrite(self.out, self.runtime[:1])
+        with self.assertRaisesRegex(ValueError, "artifact has changed"):
+            stage(self.root, self.out, host)
 
     def test_unchanged_tree_does_no_copy(self):
         with patch("shutil.copytree", side_effect=AssertionError("unexpected copy")):

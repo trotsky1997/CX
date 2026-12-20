@@ -14,7 +14,7 @@ def digest(path):
         return hashlib.file_digest(stream,"sha256").hexdigest()
 
 
-def inspect(root, host):
+def inspect(root, host, *, upgrading=False):
     root = root.resolve(strict=True)
     doc = json.loads((root / "share/cxc/sdk.json").read_bytes())
     windows = host == "windows"
@@ -26,14 +26,21 @@ def inspect(root, host):
         raise ValueError("incompatible CXC SDK")
     required = ["bin/cxc"+suffix,"bin/cxc-native"+suffix,frontend,
                 "share/cxc/gcc-source.json","lib/cxc-bootstrap/inputs.json"]
-    required += [f"lib/gcc/{triple}/17.0.0/lib{name}.a" for name in ("cxc-freestanding", "cxrt", "cxabi")]
-    required += ["include/c++/17.0.0/cx/" + name for name in ("freestanding.hpp", "runtime.cppm")]
-    required += ["include/c++/17.0.0/cx/" + name + suffix
+    # Prior releases pinned exactly these five compiler artifacts. They are
+    # accepted only as an existing destination when upgrading from a fully
+    # verified source. A partial runtime manifest must never be accepted.
+    previous = upgrading and set(doc["files"]) == set(required)
+    runtime = [f"lib/gcc/{triple}/17.0.0/lib{name}.a" for name in ("cxc-freestanding", "cxrt", "cxabi")]
+    runtime += ["include/c++/17.0.0/cx/" + name for name in ("freestanding.hpp", "runtime.cppm")]
+    runtime += ["include/c++/17.0.0/cx/" + name + suffix
                  for name in ("async", "http", "json", "net", "process", "testing")
                  for suffix in (".hpp", ".cppm")]
+    if not previous:
+        required += runtime
     for file in required:
         path = root/file
-        if path.is_symlink() or not path.resolve(strict=True).is_relative_to(root) or digest(path) != doc["files"][file]:
+        if (file not in doc["files"] or path.is_symlink() or not path.is_file() or
+                not path.resolve(strict=True).is_relative_to(root) or digest(path) != doc["files"][file]):
             raise ValueError(f"CXC artifact has changed at {file}")
     return {"cxc":doc["version"], "cxcFrontendSha256":doc["files"][frontend],
             "cxcDriverSha256":doc["files"]["bin/cxc"+suffix],
@@ -101,7 +108,7 @@ def stage(source, dest, host):
         raise ValueError("CXC paths must be disjoint")
     expected = inventory(source, host)
     if dest.exists():
-        existing = inspect(dest, host)
+        existing = inspect(dest, host, upgrading=True)
         if existing == info and matches(source, dest, host, expected):
             return info
     dest.parent.mkdir(parents=True,exist_ok=True)
