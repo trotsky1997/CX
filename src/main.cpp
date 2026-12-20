@@ -122,6 +122,8 @@ int cli(cx::Strings args, bool machine) {
              "Project safety profile (new defaults to strict, init preserves legacy projects)")
             ->check(CLI::IsMember({"legacy", "strict", "verified"}));
         s->add_flag("--strict", options.strict, "Create a project that requires CXC Strict");
+        s->add_option("--runtime", options.runtime, "Select a CXC runtime for the new package")
+            ->check(CLI::IsMember({"auto", "static", "shared", "freestanding"}));
         auto lib = s->add_flag("--lib", options.lib, "Start with a C++ module and a test");
         s->add_flag("--workspace", options.workspace, "Start with an app and a library")
             ->excludes(lib);
@@ -291,6 +293,12 @@ int cli(cx::Strings args, bool machine) {
 
     auto job = [&](const std::string &name, const std::string &description) {
         auto s = add(name, description);
+        if (name == "lock" || name == "update" || name == "fetch" || name == "check" ||
+            name == "build" || name == "run" || name == "test" || name == "graph" ||
+            name == "pack" || name == "audit" || name == "ci" || name == "dev" ||
+            name == "diagnostics" || name == "safety")
+            s->add_option("--runtime", options.runtime, "CXC runtime selection")
+                ->check(CLI::IsMember({"auto", "static", "shared", "freestanding"}));
         if (name != "run")
             s->add_flag("--workspace", options.workspace, "Select all workspace members");
         if (name == "lock" || name == "update" || name == "fetch") {

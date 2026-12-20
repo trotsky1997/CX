@@ -14,7 +14,7 @@ FLAGS = ["-std=c++29", "-fmodules", "-freflection", "-fcontracts",
 def source_fingerprint(root, project):
     groups = (["cx.toml", "src", "packages", "schema", "support", "third_party/include"]
               if project == "cx" else
-              ["cx.toml", "sdk/packages", "sdk/runtime/memory.cpp", "dev/src",
+              ["cx.toml", "sdk/packages", "sdk/runtime", "dev/src",
                "dev/cppgm.cpp", "dev/cxc.cpp", "dev/cxc.manifest", "dev/cxc_platform.h"])
     files = {}
     for name in groups:
@@ -49,7 +49,8 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
     suffix = ".exe" if windows else ""
     driver = "cxc" + suffix
     native = "cxc-native" + suffix
-    runtime = "libcxc-freestanding.a"
+    archives = ("libcxc-freestanding.a", "libcxabi.a", "libcxrt.a")
+    headers = {"freestanding.hpp", "runtime.cppm"}
     proof = root / "self-host.json"
     data = json.loads(proof.read_bytes())
     require(data["format"] == "cx-self-host/2" and data["cpp"] == 29 and data["flags"] == FLAGS,
@@ -66,7 +67,11 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
     cxc = data["cxc"]
     a, b = cxc["stage1"], cxc["stage2"]
     require(a["products"] == b["products"] and a["objects"] == b["objects"], "CXC outputs differ")
-    require(set(b["products"]) == {driver, native, runtime}, "missing CXC product")
+    public = "include/c++/17.0.0/cx/"
+    installed = {name[len(public):] for name in index["files"] if name.startswith(public)}
+    require(installed.issuperset(headers) and all(Path(n).name == n and Path(n).suffix in
+            (".hpp", ".cppm") for n in installed), "invalid CXC runtime headers")
+    require(set(b["products"]) == {driver, native, *archives, *installed}, "missing CXC product")
     require(data["seed"] == a["cx"] and data["cxcSeed"] == a["producer"]
             and b["cx"] == data["stage1"]["cx"]["sha256"] and b["producer"] == a["products"][driver],
             "the second build did not use the first pair")
@@ -100,10 +105,18 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
             require(digest(compiler_source / unit["source"]) == unit["sourceSha256"],
                     "CXC source changed after bootstrap")
     engine = data["stage2"]["cx"]["compiler"]["engineVersion"]
-    for name in (native, driver, runtime):
-        program = (sdk / "lib/gcc" / index["triple"] / engine / runtime if name == runtime
-                   else sdk / "bin" / name)
-        require(digest(program) == b["products"][name], name + " differs from stage 2")
+    for name in (native, driver, *archives, *installed):
+        if name in archives:
+            program = sdk / "lib/gcc" / index["triple"] / engine / name
+        elif name in installed:
+            program = sdk / "include/c++" / engine / "cx" / name
+        else:
+            program = sdk / "bin" / name
+        require(digest(program) == b["products"][name] == index["files"][program.relative_to(sdk).as_posix()],
+                name + " differs from stage 2 or the SDK inventory")
+        if name in installed and compiler_source:
+            require(digest(compiler_source / "sdk/runtime/include/cx" / name) == b["products"][name],
+                    "installed header and source differ")
     return {"cpp": 29, "driver": "cxc", "flags": FLAGS, "proofSha256": digest(proof),
             "cxUnits": sum(data["stage2"][key]["units"] for key in TOOLS), "cxcUnits": b["compiled"]}
 

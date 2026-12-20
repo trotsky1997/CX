@@ -108,6 +108,12 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
                 fail("integrity", "SDK file changed or missing: " + key);
         }
     };
+    const auto profile = doc.value("profile", "full");
+    const bool core = !cross && profile == "core";
+    if (profile != "full" && !core)
+        fail("sdk", "unsupported SDK profile");
+    if (core && (!doc.contains("cxc") || !valid_id(doc.value("parentSha256", ""))))
+        fail("sdk", "a core SDK requires CXC and the full SDK identity");
 #ifdef _WIN32
     Strings entrypoints{"bin/cx.exe",
                         "bin/cx-clang-worker.exe",
@@ -117,6 +123,9 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
                         "bin/clang++.exe",
                         "bin/clang-scan-deps.exe",
                         "lib/libstdc++.modules.json"};
+    if (core)
+        entrypoints = {"bin/cx.exe", "lib/cxc/bin/as.exe", "lib/cxc/bin/ld.exe",
+                       "lib/cxc/bin/ar.exe", "lib/cxc/lib/libstdc++.modules.json"};
 #else
     Strings entrypoints =
         cross ? Strings{"bin/aarch64-linux-gnu-g++-16", "usr/bin/aarch64-linux-gnu-g++-16",
@@ -145,6 +154,22 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
         };
         check_digest(cxc_driver, "cxcDriverSha256");
         check_digest(entrypoints.back(), "cxcFrontendSha256");
+        if (core) {
+#ifdef _WIN32
+            const string base = "lib/cxc/";
+            const string triple = "x86_64-w64-mingw32";
+#else
+            const string base = "sdk/usr/lib/cx/lib/cxc/";
+            const string triple = "x86_64-pc-linux-gnu";
+            entrypoints.insert(entrypoints.end(),
+                               {"sdk/usr/bin/as", "sdk/usr/bin/ld", "sdk/usr/bin/ar",
+                                base + "lib64/libstdc++.modules.json"});
+#endif
+            for (const auto &part : {"libcxrt.a", "libcxabi.a", "libcxc-freestanding.a"})
+                entrypoints.push_back(base + "lib/gcc/" + triple + "/17.0.0/" + part);
+            for (const auto &part : {"freestanding.hpp", "runtime.cppm"})
+                entrypoints.push_back(base + "include/c++/17.0.0/cx/" + part);
+        }
     }
     Path last_parent;
     for (auto &entry : entrypoints) {
@@ -187,6 +212,7 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
     return {{"id", id},
             {"path", u8(root)},
             {"target", doc.at("platform")},
+            {"profile", profile},
             {"compiler", doc.at("compiler")},
             {"clang", doc.at("clang")},
             {"cxc", doc.value("cxc", "")},

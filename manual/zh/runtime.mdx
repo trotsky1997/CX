@@ -1,0 +1,82 @@
+---
+title: "选择运行时并导入内置模块"
+description: "在离线环境用 CXC 构建应用，检查系统依赖，使用 SDK 随附的 C++ 扩展库。"
+---
+
+## 从小型可执行程序开始
+
+解压整个 [SDK](/zh/setup)，移动时保留目录结构。核心包和完整版都含 CX、CXC、目标头文件、启动代码和链接所需组件。完整版额外提供开发和分析工具。下面的程序在两种发行包中都可以离线构建，无需预装系统编译器、CMake 或 Python。
+
+```bash
+cx new hello --runtime freestanding
+cd hello
+cx run --offline
+cx build --release --offline
+cx toolchain --json
+```
+
+程序会输出 `Hello, hello!`。要同时创建库和应用，给 `cx new` 加上 `--workspace`。已有工程可以在 `cx.toml` 中加入这项设置。
+
+```toml
+[toolchain]
+runtime = "freestanding"
+```
+
+将 `src/main.cpp` 改为下面的内容。检查乘法或写入失败时，调用方会收到非零退出码。
+
+```cpp
+import cx.runtime;
+
+int main() {
+    int total{};
+    if (!cx::rt::checked_mul(6, 7, total) || total != 42)
+        return 1;
+    return cx::rt::println("Hello, cx!") ? 0 : 2;
+}
+```
+
+编译器提供程序入口，执行构造函数，向 `main` 传递参数，在正常返回时运行已注册的析构函数。请显式写出返回值。Linux x86-64 下该配置直接使用系统调用，Windows x64 入口读取 Unicode 参数并调用 Kernel32。平台和 ABI 边界见 [CXC 运行时指南](https://trotsky1997.github.io/CXC/zh/guide/runtime/)。
+
+## 选择链接方式
+
+| 设置 | 使用场景 |
+| --- | --- |
+| `auto` | 普通宿主程序。CXC 通常静态链接 C++ 运行库。 |
+| `static` | 静态链接宿主 C++ 运行库。程序仍可能动态依赖 libc 等库。 |
+| `shared` | 动态加载 C++ 运行库，需要在目标机器上提供匹配的共享库。 |
+| `freestanding` | 使用 `cx.runtime` 的小型 x86-64 程序。此模式没有宿主 I/O、异常、RTTI 和完整标准库。 |
+
+通过命令行的 `--runtime` 临时覆盖清单。运行时的模式和实际安装内容都会参与构建缓存判定。`cx toolchain --json` 的 `runtimeModes` 和 `bundledModules` 列出了可用选项。改变锁定的输入后重新生成锁文件，复现时使用 `--locked --offline`。
+
+## 使用宿主扩展库
+
+在独立运行时项目之外另存为 `answer.cpp`。C++23 和 CXC 预览模式都可以在默认宿主运行时中导入以下模块，无需访问注册表。
+
+```cpp
+import cx.json;
+import cx.testing;
+
+int main() {
+    cx::testing::suite tests;
+    auto result = cx::json::parse(R"({"answer":42})");
+    tests.expect(result && result->at("answer").integer() == 42);
+    return tests.result();
+}
+```
+
+```bash
+cx run answer.cpp --release --offline --json
+```
+
+成功时 `exitCode` 为零。CX 只编译实际导入的模块。JSON 中的 `build` 分开报告编译单元数与缓存命中数。
+
+| 导入 | 能力 |
+| --- | --- |
+| `cx.json` | 解析、读取和序列化 JSON。重复键和无效 UTF-8 都会报错。 |
+| `cx.testing` | 组织断言，通过 `result()` 获取退出状态。 |
+| `cx.async` | 向线程池提交函数，通过 future 读取结果。关闭时完成已接收的任务。 |
+| `cx.process` | 同步启动程序，直接传递参数数组，读取退出结果。 |
+| `cx.net` | 在回环地址监听、连接 TCP 流、设置读写超时。 |
+| `cx.http` | 发出限制响应大小的明文 HTTP/1.1 GET。HTTPS 需要额外的 TLS 客户端，当前不跟随重定向，不解析尾部字段。 |
+
+[联合测试](https://github.com/trotsky1997/CXC/blob/main/sdk/tests/special/extensions.cpp)包含在本地运行的客户端、服务端和线程池示例。使用头文件时可选择同名的 `<cx/json.hpp>` 等接口。`cx.runtime` 的头文件是 `<cx/freestanding.hpp>`。

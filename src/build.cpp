@@ -17,6 +17,13 @@
 namespace cx {
 namespace {
 using Paths = std::vector<Path>;
+bool extension(const string &name) {
+    const auto &modules = bundled_modules();
+    return std::find(modules.begin(), modules.end(), name) != modules.end();
+}
+bool reserved(const string &name) {
+    return name == "std" || name == "cx.runtime" || extension(name);
+}
 bool source(const Path &p) {
     static const std::set<Path> extensions = {".cpp", ".cc", ".cxx", ".cppm", ".ixx", ".mpp"};
     return extensions.contains(p.extension());
@@ -114,6 +121,7 @@ struct Group {
             flags.emplace_back("-g");
         language_flags(flags, cc, node.cfg);
         if (!root.is_host) {
+            cc.runtime_flags(flags);
             if (opt.command == "boundary")
                 flags.insert(flags.end(), {"-fPIC", "-fvisibility=hidden"});
             if (opt.asan)
@@ -169,7 +177,7 @@ struct Group {
         u.main = main;
         u.test = test;
         u.expected = expected;
-        u.label = id == "@std" ? "std" : u8(file.lexically_relative(plan.root));
+        u.label = id == "@std" ? expected : u8(file.lexically_relative(plan.root));
         auto logical = file;
 #ifdef _WIN32
         // A generated source has the same logical name in both audit builds.
@@ -463,7 +471,7 @@ struct Group {
             u.module = rule.at("provides").at(0).at("logical-name");
             static const std::regex safe("^[a-zA-Z_][a-zA-Z0-9_]*([.][a-zA-Z_][a-zA-Z0-9_]*)*(:[a-"
                                          "zA-Z_][a-zA-Z0-9_]*([.][a-zA-Z_][a-zA-Z0-9_]*)*)?$");
-            if (!std::regex_match(u.module, safe) || (u.owner != "@std" && u.module == "std"))
+            if (!std::regex_match(u.module, safe) || (u.owner != "@std" && reserved(u.module)))
                 fail("module", "unsupported module name " + u.module + " in " + u.label);
             if (!u.test.empty() || u.main)
                 fail("module", "an executable entry cannot provide " + u.module);
@@ -521,8 +529,8 @@ struct Group {
             if (!err.empty())
                 errors.push_back(err);
         for (auto &key : needed)
-            if (key != "std" && std::none_of(units.begin(), units.end(),
-                                             [&](const Unit &u) { return u.module == key; })) {
+            if (!reserved(key) && std::none_of(units.begin(), units.end(),
+                                               [&](const Unit &u) { return u.module == key; })) {
                 string message = "required module " + key + " is unavailable in this call";
                 if (!errors.empty())
                     message += "\n" + join(errors, "\n");
@@ -590,6 +598,7 @@ struct Group {
             }
         }
         bool uses_std = false;
+        std::set<string> extensions;
         const bool local_call = testing && opt.command == "call";
         Strings scan_errors(units.size());
         auto lookahead = job_budget(units.size(), opt.jobs);
@@ -614,15 +623,35 @@ struct Group {
         if (local_call)
             select_call_units(scan_errors);
         for (auto &u : units) {
-            if (std::find(u.imports.begin(), u.imports.end(), "std") != u.imports.end())
-                uses_std = true;
+            for (const auto &name : u.imports) {
+                if (name == "std")
+                    uses_std = true;
+                if (name == "cx.runtime" || extension(name))
+                    extensions.insert(name);
+            }
+        }
+        const auto first_sdk = units.size();
+        for (const auto &name : extensions) {
+            if (name == "cx.runtime") {
+                if (!cc.freestanding() || root.is_host)
+                    fail("runtime", "import cx.runtime requires --runtime freestanding");
+            } else if (cc.extensions_digest.empty()) {
+                fail("module", "import " + name + " requires the hosted CX extension library");
+            }
+            auto dir =
+                cc.exe.parent_path().parent_path() / "include/c++" / cc.engine_version / "cx";
+            add("@std", dir / (name.substr(3) + ".cppm"), false, {}, name);
         }
         if (uses_std) {
+            if (cc.freestanding() && !root.is_host)
+                fail("runtime",
+                     "import std requires a hosted build. Use freestanding headers or cx.runtime.");
             if (cc.std_module.empty())
                 fail("std", "import std requires libstdc++.modules.json and its std source");
             add("@std", cc.std_module, false, {}, "std");
-            scan(units.back());
         }
+        parallel_for(units.size() - first_sdk, opt.jobs,
+                     [&](size_t i) { scan(units[first_sdk + i]); });
         for (size_t i = 0; i < units.size(); ++i) {
             const auto &u = units.at(i);
             if (u.module.empty())
@@ -833,7 +862,17 @@ struct Group {
             keys.push_back(file_hash(u.object));
             labels.push_back(root.id + "/" + u.label);
         }
-        args.insert(args.end(), {"-o", u8(out.filename()) + ".pending", "-lstdc++exp"});
+        args.insert(args.end(), {"-o", u8(out.filename()) + ".pending"});
+        if (!root.is_host)
+            cc.runtime_flags(args);
+        if (root.is_host || !cc.freestanding())
+            args.emplace_back("-lstdc++exp");
+        if (providers.contains("cx.async"))
+            args.emplace_back("-pthread");
+#ifdef _WIN32
+        if (providers.contains("cx.net") || providers.contains("cx.http"))
+            args.emplace_back("-lws2_32");
+#endif
         if (opt.static_runtime && !root.is_host)
             args.insert(args.end(), {"-static-libstdc++", "-static-libgcc"});
 #ifndef _WIN32
@@ -863,7 +902,7 @@ struct Group {
                   "__msan_scoped_enable_interceptor_checks", "__msan_unpoison",
                   "__msan_unpoison_param"})
                 args.push_back("-Wl,--Xlink=/alternatename:" + name + "=" + name + "Def");
-        } else if (root.is_host || (!opt.asan && !opt.ubsan))
+        } else if (root.is_host || (!opt.asan && !opt.ubsan && cc.runtime != "shared"))
             args.push_back("-static");
 #endif
         auto linked = link_product(plan.root, cc, opt, inputs.environment, out, cc.exe, args, keys,

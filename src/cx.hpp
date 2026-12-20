@@ -89,8 +89,8 @@ struct Options {
     bool apply = false, diff = false, isolated = false, channel_preview = false, no_run = false;
     bool once = false, include_tests = false, strict = false;
     int seed = 1;
-    string compiler, profile, filter, out, baseline, save, query, with, entry, source, label,
-        sanitizer;
+    string compiler, runtime, profile, filter, out, baseline, save, query, with, entry, source,
+        label, sanitizer;
     Strings passthrough, from_builds, migration_targets, modules, candidates;
     string expected, action, overlay;
     string rules_file, session;
@@ -167,11 +167,18 @@ void show(const Plan &, const Options &);
 struct Compiler {
     Path exe, std_module, scanner, target_root, frontend;
     string version, triple, family, target_id, engine_version, frontend_digest, driver_digest;
+    string runtime = "auto", runtime_digest, extensions_digest;
+    bool freestanding() const { return runtime == "freestanding"; }
+    void runtime_flags(Strings &args) const {
+        if (runtime != "auto")
+            args.push_back("--runtime=" + runtime);
+    }
     std::shared_ptr<Compiler> generator;
     bool clang = false, has_safety = false;
     explicit Compiler(const string &name = "", const Path &root = {}, const string &target = {});
     Json data() const;
 };
+const Strings &bundled_modules();
 string compiler_tool(const string &);
 void language_flags(Strings &, const Compiler &, const Json &);
 int proposal_edition(const string &);

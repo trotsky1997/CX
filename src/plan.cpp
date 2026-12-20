@@ -40,6 +40,7 @@ string request_key(const Machine &target, const Strings &roots, const Options &o
            (opt.experiment.empty() ? "-" : opt.experiment) + "/" +
            (opt.cpp ? std::to_string(opt.cpp) : "default") + "/" +
            (opt.compiler.empty() ? "auto" : opt.compiler) +
+           (opt.runtime.empty() || opt.runtime == "auto" ? "" : "/runtime/" + opt.runtime) +
            (opt.features.empty() ? "" : "/features/" + join(opt.features, ",")) +
            (opt.channel_preview ? "/preview" : "");
 }

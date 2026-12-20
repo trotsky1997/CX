@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Prove the extracted core SDK runs without another compiler or build tool."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+WIN = os.name == "nt"
+
+
+def require(ok, reason):
+    if not ok:
+        raise RuntimeError(str(reason)[-1400:])
+
+
+def exercise(sdk, root, digest):
+    index = json.loads((sdk / "toolchain.json").read_bytes())
+    require(index.get("profile") == "core", "wrong profile")
+    require(hashlib.sha256((sdk / "toolchain.json").read_bytes()).hexdigest() == digest, "wrong manifest")
+    evidence = []
+    for folder in ("tmp", "home", "one"):
+        (root / folder).mkdir()
+    if WIN:
+        system = Path(os.environ["SystemRoot"])
+        env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "COMSPEC", "PATHEXT") if k in os.environ}
+        env.update(PATH=str(system / "System32"), USERPROFILE=str(root / "home"),
+                   TMP=str(root / "tmp"), TEMP=str(root / "tmp"),
+                   NO_COLOR="1", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="NUL",
+                   GIT_TERMINAL_PROMPT="0", CX_SDK_STORE=str(root / "store"),
+                   CX_TARGET_STORE=str(root / "targets"))
+    else:
+        env = {}
+        isolate = shutil.which("bwrap")
+        require(isolate, "the outer test needs bubblewrap")
+
+    def call(folder, *args, error=False):
+        if WIN:
+            command = [sdk / "bin/cx.exe"]
+        else:
+            # Zero host executables inside /usr, no network, no host compilers
+            # and no fallback packages from an existing user cache.
+            command = [isolate, "--unshare-all", "--die-with-parent", "--clearenv",
+                       "--tmpfs", "/tmp", "--proc", "/proc", "--dev", "/dev", "--dir", "/usr",
+                       "--dir", "/etc", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
+                       "--symlink", "usr/lib", "/lib64", "--ro-bind", sdk, "/cx", "--bind", root,
+                       "/work", "--chdir", "/work/" + folder, "--setenv", "HOME", "/work/home",
+                       "--setenv", "CX_SDK_STORE", "/work/store", "--setenv", "CX_TARGET_STORE",
+                       "/work/targets", "--", "/cx/bin/cx"]
+        result = subprocess.run([*command, "--json", *args], cwd=root / folder, env=env, capture_output=True,
+                                timeout=1200, stdin=subprocess.DEVNULL)
+        require((result.returncode != 0) == error, (args, result.returncode, result.stdout[-900:], result.stderr[-800:]))
+        data = json.loads(result.stdout)
+        if error:
+            require(data.get("ok") is False, (args, data))
+        print("rejected" if error else "ok", *args[:3], flush=True)
+        evidence.append(dict(args=list(args), status=result.returncode, expectedFailure=error))
+        return data
+
+    who = call("one", "doctor")
+    require(who["compiler"]["family"] == "cxc" and
+            who["compiler"]["driverSha256"] == index["cxcDriverSha256"], "other compiler")
+    if WIN:
+        require(Path(who["cxx"]).resolve().is_relative_to(sdk), "compiler outside package")
+    verified = call("one", "toolchain", "verify", "--sha256", digest)
+    require(verified[0]["id"] == digest and verified[0]["profile"] == "core" and
+            verified[0]["verification"] == "all files", "not verified")
+    call("one", "toolchain", "verify", "--sha256", "0" * 64, error=True)
+    require(call("one", "index", "check")["releases"] > 0, "missing registry")
+    samples = [
+        ("standard", 'import std;\nint main(){std::println("{}",42);}\n', []),
+        ("embedded", 'import cx.runtime;\nint main(){return cx::rt::println("42") ? 0 : 1;}\n',
+         ["--runtime", "freestanding"]),
+        ("extension", '#include <cstdio>\nimport cx.json;\nimport cx.testing;\n'
+         'int main(){ auto d = cx::json::parse("42"); cx::testing::suite t; '
+         'if (t.expect(d && d->integer()==42)) std::puts("42"); return t.result(); }\n', []),
+    ]
+    for name, src, flags in samples:
+        (root / "one" / (name + ".cpp")).write_text(src)
+        run = call("one", "run", name + ".cpp", "--offline", "--release", *flags)
+        require(run["stdout"].strip() == "42", (name, run))
+    call("one", "new", "widget", "--lib")
+    require(call("one/widget", "test", "--offline")["passed"] > 0, "no passing tests")
+    call("one", "new", "app")
+    # Git creates the fixture only. CX must resolve it with the packaged Git.
+    repo = root / "one/widget"
+    git = str(sdk / "bin/git.exe") if WIN else shutil.which("git")
+    git_env = dict(env if WIN else os.environ)
+    git_env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
+    for args in (["init", "-q", "-b", "main", "--template="], ["add", "--", "src", "cx.toml"],
+                 ["-c", "user.name=CX test", "-c", "user.email=test@example.invalid",
+                  "-c", "commit.gpgSign=false", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "fixture"]):
+        subprocess.run([git, *args], env=git_env, cwd=repo, check=True, timeout=120)
+    added = call("one/app", "add", "../widget", "--ref", "main")
+    require("git:widget" in added["resolved"], "missing git package")
+    require(repo.resolve(strict=True) == repo and repo.parent.parent == root, "unexpected fixture path")
+    repo.rename(root / "repo-offline")
+    run = call("one/app", "run", "--sandbox", "--locked", "--offline")
+    require(run["sandbox"] and run["stdout"].strip() == "Hello, app!", run)
+    warm = call("one/app", "build", "--locked", "--offline")
+    require(warm["compiled"] == 0, "cache missed")
+    return dict(schema="cx.core.tests/1", platform=index["platform"], manifest=digest, tests=evidence,
+                files=verified[0]["files"], passed=len(evidence))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--sdk", type=Path, required=True)
+    parser.add_argument("--sha256", required=True)
+    parser.add_argument("--work", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    options = parser.parse_args()
+    options.work.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="cx core ", dir=options.work) as temp:
+        report = exercise(options.sdk.resolve(strict=True), Path(temp).resolve(), options.sha256)
+    options.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print("passed", report["passed"])

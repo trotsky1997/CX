@@ -8,7 +8,7 @@ description: "Use the first pair to rebuild both workspaces and compare every ob
 | Workspace | Members | Products |
 | --- | --- | --- |
 | CX | `cx`, `worker`, `launcher` | CLI, Clang worker and platform launcher |
-| CXC | `engine`, `cxc`, `cxc-native`, `runtime` | Shared engine, hosted and native drivers, freestanding runtime |
+| CXC | `engine`, `cxc`, `cxc-native`, `runtime`, `cxabi`, `cxrt` | Shared engine, hosted and native drivers, memory and string functions, ABI, startup and compiler support |
 
 Both projects pin CXC preview. Every C++ unit uses `-std=c++29` with modules, reflection, enforced contracts and pattern matching. The manifests require the probes for P2688R7, P2841R7, P2996R13 and P3097R3. An unsupported feature stops the build. This is a working draft profile. Projects you create choose their own language version.
 

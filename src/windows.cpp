@@ -294,7 +294,9 @@ void windows_environment() {
         }
         search = value + tail;
     };
-    if (fs::is_regular_file(home / "toolchain.json") && fs::is_regular_file(bin / "g++.exe")) {
+    if (fs::is_regular_file(home / "toolchain.json") &&
+        (fs::is_regular_file(bin / "g++.exe") ||
+         fs::is_regular_file(home / "lib/cxc/bin/cxc.exe"))) {
         if (uv_os_setenv("CX_ACTIVE_SDK", u8(home).c_str()))
             fail("sdk", "cannot select SDK");
         // Standard-library bytecode belongs to the SDK. Never create untracked
@@ -711,9 +713,12 @@ bool cxc_worker_only(const Tree &files, const Strings &args) {
 void provision_worker(const Path &dir, bool cxc_only) {
     auto exe = this_exe();
     auto source = exe.parent_path().parent_path();
-    auto tc = tool("g++").parent_path().parent_path();
     const auto cxc = source / "lib/cxc";
-    cxc_only = cxc_only && fs::is_regular_file(cxc / "bin/cxc.exe");
+    bool bundled = fs::is_regular_file(cxc / "bin/cxc.exe");
+    bool standalone = bundled && fs::is_regular_file(source / "toolchain.json") &&
+                      !fs::is_regular_file(source / "bin/g++.exe");
+    cxc_only = bundled && (cxc_only || standalone);
+    auto tc = standalone ? source : tool("g++").parent_path().parent_path();
     string embedded = file_identity(cxc / "bin/cxc.exe");
     const auto engines = cxc / "libexec/gcc";
     if (fs::is_directory(engines) && !fs::is_symlink(engines))

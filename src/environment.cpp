@@ -57,6 +57,20 @@ int environment(const Options &opt) {
         info["std"] = u8(compiler.std_module);
         info["manifest"] = "TOML 1.0";
         info["parser"] = "toml++ 3.4.0";
+        if (opt.json && compiler.family == "cxc") {
+            auto headers = compiler.exe.parent_path().parent_path() / "include/c++" /
+                           compiler.engine_version / "cx";
+            Strings modes{"auto", "static", "shared"}, modules;
+            if (fs::is_regular_file(headers / "runtime.cppm")) {
+                modes.emplace_back("freestanding");
+                modules.emplace_back("cx.runtime");
+            }
+            for (const auto &name : bundled_modules())
+                if (fs::is_regular_file(headers / path(name.substr(3) + ".cppm")))
+                    modules.push_back(name);
+            info["runtimeModes"] = modes;
+            info["bundledModules"] = modules;
+        }
         if (opt.json)
             cout << info.dump(2) << "\n";
         else

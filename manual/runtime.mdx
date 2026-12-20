@@ -1,0 +1,82 @@
+---
+title: "Choose a runtime and import bundled modules"
+description: "Build an offline application with the CXC SDK. Inspect its platform dependencies and use the bundled C++ extensions."
+---
+
+## Start with a small executable
+
+Extract the entire [SDK](/setup) and keep its directories together. The core and full packages include CX, CXC, target headers, startup code and linker inputs. The full package also includes the development and analysis tools. Neither package needs a system compiler, CMake or Python to build this example.
+
+```bash
+cx new hello --runtime freestanding
+cd hello
+cx run --offline
+cx build --release --offline
+cx toolchain --json
+```
+
+The generated project prints `Hello, hello!`. Use `--workspace` with `cx new` to include a library package. To select the same runtime for an existing project, put this table in `cx.toml`.
+
+```toml
+[toolchain]
+runtime = "freestanding"
+```
+
+Try the following program in `src/main.cpp`. A failed multiplication or write gives the caller a nonzero exit status.
+
+```cpp
+import cx.runtime;
+
+int main() {
+    int total{};
+    if (!cx::rt::checked_mul(6, 7, total) || total != 42)
+        return 1;
+    return cx::rt::println("Hello, cx!") ? 0 : 2;
+}
+```
+
+The compiler supplies the entry point, calls constructors, passes arguments to `main` and runs registered destructors on normal return. Always write an explicit return. Linux x86-64 programs in this profile use system calls. The Windows x64 entry point reads Unicode arguments and calls Kernel32. See [CXC's runtime guide](https://trotsky1997.github.io/CXC/guide/runtime/) for operating system and ABI limits.
+
+## Choose what to link
+
+| Value | Use it for |
+| --- | --- |
+| `auto` | Ordinary hosted applications. CXC normally links its C++ runtime statically. |
+| `static` | Embed the hosted C++ runtime. Other dynamic dependencies, including libc, can remain. |
+| `shared` | Load the C++ runtime dynamically. Deploy the required shared libraries alongside the application or on the host. |
+| `freestanding` | Small x86-64 programs using `cx.runtime`. Hosted I/O, exceptions, RTTI and the hosted standard library are unavailable. |
+
+Use `--runtime` on a command to override the manifest. The selected mode and installed runtime identity participate in build reuse. Inspect `runtimeModes` and `bundledModules` in `cx toolchain --json`. Recreate your lock when changing pinned inputs. Use `--locked --offline` to reproduce it.
+
+## Try the hosted extensions
+
+Save this example as `answer.cpp` outside the freestanding project. The default hosted runtime supports these modules in C++23 and the CXC preview. No registry download is required.
+
+```cpp
+import cx.json;
+import cx.testing;
+
+int main() {
+    cx::testing::suite tests;
+    auto result = cx::json::parse(R"({"answer":42})");
+    tests.expect(result && result->at("answer").integer() == 42);
+    return tests.result();
+}
+```
+
+```bash
+cx run answer.cpp --release --offline --json
+```
+
+A successful run returns `exitCode` zero. CX builds each imported module on demand. The `build` object in the JSON report separates compiled units from cache hits.
+
+| Import | What you can do |
+| --- | --- |
+| `cx.json` | Parse a JSON document, inspect a value, or serialize it with `stringify`. Duplicate keys and malformed UTF-8 produce errors. |
+| `cx.testing` | Group expectations in a suite and return a process status with `result()`. |
+| `cx.async` | Submit callables to a worker pool and read results through futures. Closing the pool drains accepted work. |
+| `cx.process` | Run a program synchronously using an argument vector and inspect its exit status. |
+| `cx.net` | Listen on loopback, connect a TCP stream or set I/O timeouts. |
+| `cx.http` | Issue a bounded, cleartext HTTP/1.1 GET. Use a separate TLS client for HTTPS. Redirects and response trailers are unsupported. |
+
+For a local client and server with a worker pool, see the [integration example](https://github.com/trotsky1997/CXC/blob/main/sdk/tests/special/extensions.cpp). Header alternatives use the matching name under `<cx/…>`, for example `<cx/json.hpp>`. Use `<cx/freestanding.hpp>` for `cx.runtime`.

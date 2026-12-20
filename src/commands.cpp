@@ -60,6 +60,21 @@ void create(const Options &opt) {
             files["src/main.cpp"] =
                 "#include <print>\n\nint main() { std::println(\"Hello, " + name + "!\"); }\n";
     }
+    if (!opt.runtime.empty() && opt.runtime != "auto") {
+        for (auto &[file, body] : files)
+            if (file.filename() == "cx.toml" && body.starts_with("[package]"))
+                body += "\n[toolchain]\ncompiler = \"cxc\"\nruntime = \"" + opt.runtime + "\"\n";
+        if (opt.runtime == "freestanding") {
+            Path entry = opt.workspace ? "apps/app/src/main.cpp" : "src/main.cpp";
+            if (files.contains(entry)) {
+                auto imports = opt.workspace ? "import " + mod + ";\n" : "";
+                auto condition = opt.workspace ? "answer() == 42 && " : "";
+                files[entry] = "import cx.runtime;\n" + imports + "\nint main() {\n    return " +
+                               condition + "cx::rt::println(\"Hello, " + name +
+                               "!\") ? 0 : 1;\n}\n";
+            }
+        }
+    }
     if (opt.strict && opt.safety_mode == "legacy")
         fail("safety", "--strict conflicts with --safety legacy");
     // A fresh CX project carries its policy in source control. The choice
@@ -301,6 +316,102 @@ string choose_compiler(const Plan &plan, const Options &opt) {
     return selected;
 }
 
+const Strings &bundled_modules() {
+    static const Strings names{"cx.async", "cx.http",    "cx.json",
+                               "cx.net",   "cx.process", "cx.testing"};
+    return names;
+}
+
+namespace {
+void identify_extensions(Compiler &cc) {
+    if (cc.family != "cxc")
+        return;
+    const auto prefix = cc.exe.parent_path().parent_path();
+    const auto inventory = prefix / "share/cxc/sdk.json";
+    if (!fs::is_regular_file(inventory))
+        return;
+    if (fs::is_symlink(inventory) || !inside(prefix, fs::canonical(inventory)))
+        fail("sdk", "unexpected CXC inventory location");
+    const auto metadata = Json::parse(read(inventory));
+    const auto inc = "include/c++/" + cc.engine_version + "/cx/";
+    if (!metadata.at("files").contains(inc + "testing.cppm"))
+        return; // Older hosted seeds have no extension modules.
+    if (metadata.value("schema", "") != "cxc.sdk.v1" || metadata.value("triple", "") != cc.triple)
+        fail("sdk", "CXC target and extension inventory differ");
+    Json entries = Json::object();
+    for (const auto &module : bundled_modules()) {
+        for (auto suffix : {".hpp", ".cppm"}) {
+            auto name = inc + module.substr(3) + suffix;
+            auto f = prefix / path(name);
+            if (!fs::is_regular_file(f) || fs::is_symlink(f) || !inside(prefix, fs::canonical(f)))
+                fail("sdk", "missing CXC module input " + name);
+            auto digest = file_hash(f);
+            if (metadata.at("files").value(name, "") != digest)
+                fail("sdk", "changed CXC module input " + name);
+            entries[name] = digest;
+        }
+    }
+    cc.extensions_digest = hash(entries.dump());
+}
+
+void select_runtime(Compiler &cc, const Plan &plan, const Options &opt) {
+    auto runtime = opt.runtime.empty() ? "auto" : opt.runtime;
+    for (const auto &[id, node] : plan.nodes) {
+        if (node.is_host)
+            continue;
+        auto mode = node.cfg.value("toolchain", Json::object()).value("runtime", "auto");
+        if (mode == "auto")
+            continue;
+        if (runtime != "auto" && runtime != mode)
+            fail("runtime", id + " requires " + mode + " but " + runtime + " was selected");
+        runtime = mode;
+    }
+    if (runtime == "auto")
+        return;
+    if (cc.family != "cxc")
+        fail("runtime", "select CXC for --runtime " + runtime);
+    if (opt.static_runtime && runtime != "static")
+        fail("runtime", "--static-runtime conflicts with --runtime " + runtime);
+    cc.runtime = runtime;
+    if (!cc.freestanding())
+        return;
+    if (opt.asan || opt.ubsan || opt.tsan || opt.command == "coverage" ||
+        opt.command == "profile" || opt.command == "fuzz" || opt.command == "boundary")
+        fail("runtime", "instrumented and boundary builds require hosted libraries");
+    for (const auto &[id, node] : plan.nodes) {
+        if (node.is_host)
+            continue;
+        if (node.cfg.value("native", Json::object()).value("kind", "") == "shared")
+            fail("runtime", id + " is a shared library and requires a hosted runtime");
+        const auto safety = node.cfg.value("safety", Json::object());
+        for (auto check : {"bounds", "lifetime", "undefinedBehavior"})
+            if (safety.value(check, "") == "runtime")
+                fail("runtime", id + " requires a hosted sanitizer runtime");
+    }
+    const Path prefix = cc.exe.parent_path().parent_path();
+    const auto file = prefix / "share/cxc/sdk.json";
+    if (!fs::is_regular_file(file) || fs::is_symlink(file))
+        fail("runtime", "CXC is missing its freestanding runtime inventory");
+    auto sdk = Json::parse(read(file));
+    if (sdk.value("schema", "") != "cxc.sdk.v1" || sdk.value("triple", "") != cc.triple)
+        fail("runtime", "CXC target and runtime inventory differ");
+    auto dir = "lib/gcc/" + cc.triple + "/" + cc.engine_version + "/";
+    auto inc = "include/c++/" + cc.engine_version + "/cx/";
+    Json digests = Json::object();
+    for (auto &name : Strings{dir + "libcxc-freestanding.a", dir + "libcxabi.a", dir + "libcxrt.a",
+                              inc + "freestanding.hpp", inc + "runtime.cppm"}) {
+        auto f = prefix / path(name);
+        if (!fs::is_regular_file(f) || fs::is_symlink(f) || !inside(prefix, fs::canonical(f)))
+            fail("runtime", "missing CXC runtime component " + name);
+        auto digest = file_hash(f);
+        if (sdk.at("files").value(name, "") != digest)
+            fail("runtime", "CXC runtime component was changed: " + name);
+        digests[name] = digest;
+    }
+    cc.runtime_digest = hash(digests.dump());
+}
+} // namespace
+
 Compiler compiler_for(const Plan &plan, const Options &opt) {
     Compiler target(choose_compiler(plan, opt), plan.root, plan.target.id);
     if (semantic_safety(plan, opt) && !target.has_safety)
@@ -343,6 +454,11 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
                             n.cfg.at("toolchain").at("version").get<string>() + ", found " +
                             compiler.version);
     }
+    select_runtime(target, plan, opt);
+    if (!target.freestanding())
+        identify_extensions(target);
+    if (target.generator)
+        identify_extensions(*target.generator);
     return target;
 }
 
@@ -483,6 +599,14 @@ Json Compiler::data() const {
         result["engineVersion"] = engine_version;
         result["frontendSha256"] = frontend_digest;
         result["driverSha256"] = driver_digest;
+    }
+    if (runtime != "auto")
+        result["runtime"] = runtime;
+    if (!runtime_digest.empty())
+        result["runtimeSha256"] = runtime_digest;
+    if (!extensions_digest.empty()) {
+        result["extensionModules"] = bundled_modules();
+        result["extensionsSha256"] = extensions_digest;
     }
     if (!target_id.empty()) {
         result["targetPack"] = target_id;

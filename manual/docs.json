@@ -19,6 +19,7 @@
             "pages": [
               "index",
               "setup",
+              "runtime",
               "project"
             ]
           },
@@ -49,6 +50,7 @@
             "pages": [
               "zh/index",
               "zh/setup",
+              "zh/runtime",
               "zh/project"
             ]
           },

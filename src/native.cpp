@@ -617,6 +617,7 @@ struct NativeBuild {
         Strings flags = {string("-std=") + (n.value("gnu", false) ? "gnu++" : "c++") +
                              node.cfg.at("cpp").dump(),
                          "-fdiagnostics-color=never"};
+        cc.runtime_flags(flags);
         upstream_flags(flags, original, original.nodes.at(node.id), n.at("kind") == "test");
         append_options(flags, shared, plan.root, cwd);
         append_options(flags, native_target(n, plan.target.id).value("common", Json::object()),
@@ -922,6 +923,7 @@ struct NativeBuild {
                     keys.push_back(key);
                 }
             }
+            cc.runtime_flags(args);
             Strings native_links = n.value("link", Strings{});
             for (const auto &extra : target_options.value("link", Strings{}))
                 native_links.push_back(extra);

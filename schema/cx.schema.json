@@ -133,6 +133,14 @@
             "clang"
           ]
         },
+        "runtime": {
+          "enum": [
+            "auto",
+            "static",
+            "shared",
+            "freestanding"
+          ]
+        },
         "version": {
           "type": "string",
           "minLength": 1

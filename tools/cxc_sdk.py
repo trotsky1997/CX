@@ -24,8 +24,14 @@ def inspect(root, host):
     if (doc["schema"] != "cxc.sdk.v1" or doc["host"] != host or doc["triple"] != triple or
         doc["frontend"] != frontend or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",doc["version"])):
         raise ValueError("incompatible CXC SDK")
-    for file in ["bin/cxc"+suffix,"bin/cxc-native"+suffix,frontend,
-                 "share/cxc/gcc-source.json","lib/cxc-bootstrap/inputs.json"]:
+    required = ["bin/cxc"+suffix,"bin/cxc-native"+suffix,frontend,
+                "share/cxc/gcc-source.json","lib/cxc-bootstrap/inputs.json"]
+    required += [f"lib/gcc/{triple}/17.0.0/lib{name}.a" for name in ("cxc-freestanding", "cxrt", "cxabi")]
+    required += ["include/c++/17.0.0/cx/" + name for name in ("freestanding.hpp", "runtime.cppm")]
+    required += ["include/c++/17.0.0/cx/" + name + suffix
+                 for name in ("async", "http", "json", "net", "process", "testing")
+                 for suffix in (".hpp", ".cppm")]
+    for file in required:
         path = root/file
         if path.is_symlink() or not path.resolve(strict=True).is_relative_to(root) or digest(path) != doc["files"][file]:
             raise ValueError(f"CXC artifact has changed at {file}")

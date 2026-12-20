@@ -5,7 +5,7 @@
 | 工作区 | 成员 | 生成内容 |
 | --- | --- | --- |
 | CX | `cx`、`worker`、`launcher` | 命令行、Clang 语义分析进程、平台启动器 |
-| CXC | `engine`、`cxc`、`cxc-native`、`runtime` | 共享引擎、宿主驱动、原生驱动、独立运行库 |
+| CXC | `engine`、`cxc`、`cxc-native`、`runtime`、`cxabi`、`cxrt` | 共享引擎、宿主和原生驱动、内存与字符串函数、ABI、启动代码和编译器辅助函数 |
 
 每个 C++ 编译单元都启用 `-std=c++29`、`-fmodules`、`-freflection`、`-fcontracts`、`-fcontract-evaluation-semantic=enforce` 和 `-fpattern-matching`。清单要求 P2688R7、P2841R7、P2996R13、P3097R3 对应的探针通过。缺少能力就终止构建。C++29 是工作草案，这些开关与测试只说明当前实现覆盖的范围。
 
