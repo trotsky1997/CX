@@ -321,8 +321,13 @@ std::vector<char *> pointers(Strings &data) {
 static Result spawn_child(const Path &program, const Strings &args, const Path &dir, bool capture,
                           int input, const std::map<string, string> *extra = nullptr) {
     string file = u8(program), cwd = u8(dir);
-    if (verbose)
-        cerr << "    > " << file << " " << join(args, " ") << "\n";
+    if (verbose) {
+        auto shown = args;
+        for (size_t i = 1; i < shown.size(); ++i)
+            if (shown[i - 1] == "--env" || shown[i - 1] == "--wasi-env")
+                shown[i] = "<redacted>";
+        cerr << "    > " << file << " " << join(shown, " ") << "\n";
+    }
     Strings av{file};
     av.insert(av.end(), args.begin(), args.end());
     auto argv = pointers(av);
@@ -408,8 +413,12 @@ static Result spawn_child(const Path &program, const Strings &args, const Path &
     uv_loop_close(&loop);
     if (rc < 0)
         fail("spawn", file + ": " + uv_strerror(rc));
-    if (out.error || err.error || out.overflow || err.overflow)
-        fail("capture", file + ": output read failed or exceeded the 16 MiB limit per stream");
+    if (out.error || err.error)
+        fail("capture", file + (out.error ? ": reading stdout: " : ": reading stderr: ") +
+                            uv_strerror(out.error ? out.error : err.error));
+    if (out.overflow || err.overflow)
+        fail("capture", file + (out.overflow ? ": stdout" : ": stderr") +
+                            " exceeded the 16 MiB limit per stream");
     return {code, std::move(out.text), std::move(err.text)};
 }
 #ifdef _WIN32

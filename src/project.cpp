@@ -12,7 +12,11 @@ const std::map<string, Machine> targets = {
     {"linux-arm64", {"linux-arm64", "linux", "aarch64", "gnu"}},
     {"macos-arm64", {"macos-arm64", "macos", "aarch64", "darwin"}},
     {"macos-x64", {"macos-x64", "macos", "x86_64", "darwin"}},
-    {"wasm32-wasi", {"wasm32-wasi", "wasi", "wasm32", "wasi"}}};
+    {"wasm32-wasi", {"wasm32-wasi", "wasi", "wasm32", "wasi"}},
+    {"wasm32-wasip1", {"wasm32-wasi", "wasi", "wasm32", "wasi"}},
+    {"wasm32-wasip2", {"wasm32-wasip2", "wasi", "wasm32", "wasip2"}},
+    {"wasm32-wasip3", {"wasm32-wasip3", "wasi", "wasm32", "wasip3"}},
+    {"wasm32-unknown-unknown", {"wasm32-unknown-unknown", "none", "wasm32", "none"}}};
 void check_alias(const string &value) {
     static const std::regex valid("^[a-z][a-zA-Z0-9_-]{0,62}$");
     if (!std::regex_match(value, valid))
@@ -239,9 +243,13 @@ Json Project::package(const string &alias, const Machine &platform, int cpp,
         for (auto &[id, _] : selected.items())
             if (id != "linux" && id != "windows" && id != "macos" && id != "wasi")
                 machine(id);
+        if (selected.contains("wasm32-wasip1") && selected.contains("wasm32-wasi"))
+            fail("target", "use just one spelling of the Preview 1 target");
         for (auto &id : {platform.os, platform.id})
             if (selected.contains(id))
                 cfg.merge_patch(selected.at(id));
+        if (platform.id == "wasm32-wasi" && selected.contains("wasm32-wasip1"))
+            cfg.merge_patch(selected.at("wasm32-wasip1"));
     }
     if (!experiment.empty()) {
         if (!experiments.contains(experiment))

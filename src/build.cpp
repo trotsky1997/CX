@@ -1,5 +1,6 @@
 #include "build_state.hpp"
 #include "cuda.hpp"
+#include "wasm.hpp"
 #include "upstream.hpp"
 #include "output.hpp"
 #include "scenario.hpp"
@@ -125,6 +126,7 @@ struct Group {
         language_flags(flags, cc, node.cfg);
         if (!root.is_host) {
             cc.runtime_flags(flags);
+            wasm_compile(cc, flags);
             if (opt.command == "boundary")
                 flags.insert(flags.end(), {"-fPIC", "-fvisibility=hidden"});
             if (opt.asan)
@@ -894,7 +896,7 @@ struct Group {
     }
     Path link(const string &test = {}) {
         auto label = test.empty() ? root.cfg.at("name").get<string>() : "test-" + test;
-        auto out = binary(base / path(label));
+        auto out = cc.wasm ? base / path(label + ".wasm") : binary(base / path(label));
         Strings args, keys, labels;
         if (opt.command == "boundary" && test == "cx-boundary-plugin") {
 #ifdef _WIN32
@@ -920,7 +922,9 @@ struct Group {
         args.insert(args.end(), {"-o", u8(out.filename()) + ".pending"});
         if (!root.is_host)
             cc.runtime_flags(args);
-        if (root.is_host || !cc.freestanding())
+        if (cc.wasm)
+            wasm_link(cc, args, test.empty());
+        else if (root.is_host || !cc.freestanding())
             args.emplace_back("-lstdc++exp");
         if (cc.cuda && !root.is_host)
             args.insert(args.end(), cc.cuda->link.begin(), cc.cuda->link.end());
@@ -959,7 +963,8 @@ struct Group {
                   "__msan_scoped_enable_interceptor_checks", "__msan_unpoison",
                   "__msan_unpoison_param"})
                 args.push_back("-Wl,--Xlink=/alternatename:" + name + "=" + name + "Def");
-        } else if (root.is_host || (!opt.asan && !opt.ubsan && cc.runtime != "shared"))
+        } else if (!cc.wasm &&
+                   (root.is_host || (!opt.asan && !opt.ubsan && cc.runtime != "shared")))
             args.push_back("-static");
 #endif
         auto linked = link_product(plan.root, cc, opt, inputs.environment, out, cc.exe, args, keys,

@@ -259,6 +259,19 @@ cx ci -p image --sandbox --offline --frozen base --frozen-id "$BASE" \
 
 `ci` 总是使用已锁定的依赖。`--since` 要求先前成功的证据目录，`--report-sha256` 能校验受信的报告摘要。报告记录执行环境、输入和判据摘要、测试与构建结果。`details.json` 包含阶段耗时和诊断位置，`comparison.json` 表示与上个版本的差异。`files.json` 核对输出文件，`--artifacts` 可附带产物。报告仍含包名、文件名和环境资料，共享前需要检查。`--scenario red` 要求回放有断言的命名场景，`--lint` 还需要预先执行一次同选择范围的 `cx lock --compiler clang --dev`。
 
+### WebAssembly 与 WASI
+
+Linux x64 与 Windows x64 共享一套目标约定。给开发机安装一个 [WebAssembly 目标包](manual/zh/wasm.mdx)后，`wasm32-unknown-unknown`、`wasm32-wasi`、`wasm32-wasip2`、`wasm32-wasip3` 可分别构建、锁定、验证和运行。目标包采用 WASI SDK 35 的 Clang 后端，`cpp = 29` 对应其预览模式。当前无法执行 CXC Strict 校验，有此要求的构建会报错。
+
+```bash
+cd examples/wasm-aurora
+cx build --all-targets --release --json
+cx run --target wasm32-wasip3 --release --locked --offline
+cx run --target wasm32-unknown-unknown --release --locked --invoke blend -- 16 240 128
+```
+
+第一条构建命令返回四个目标的结果。两个运行命令分别输出 `aurora 128` 和 `128`。脚本可用 `cx wasm inspect FILE --json` 读取导出表或 WIT 接口。默认不给来宾程序开放宿主目录、环境变量或网络。
+
 ### ARM64 目标包
 
 先解开 `cx-linux-arm64-target.tar.zst` 和相应的校验文件。在解压目录中验证目标清单，再执行安装。安装后项目可以分别固定两个平台。

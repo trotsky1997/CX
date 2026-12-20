@@ -33,6 +33,10 @@ exit $code
 
 `cx migrate cmake --json` 和 `cx migrate ninja --json` 都返回 `schema = "cx.migration.ir/1"`。指定 `--out` 后按 `format = "cx-migration-candidate/1"` 读取 `plan`。`diff`、`verify`、`apply`、`rollback` 和 `finalize` 返回 `cx-migration-action/1`，用 `action` 区分步骤。`diff` 返回 1 时，先查看 `changed`，有 `error` 则按执行错误处理。[迁移手册](/zh/migration)给出了完整示例。
 
+## 读取跨平台结果
+
+`cx build --all-targets --json` 返回 `cx-build-matrix/1`。逐项检查 `targets[].status`，成功的目标提供 `build.outputs`。`cx wasm inspect --json` 返回 `cx-wasm/1`，包含核心导出表或 WIT 接口。`cx wasm run --json` 返回 `cx-process/1`，包括 Wasmtime 的退出码、输出与实际运行限制。[示例与参数](/zh/wasm)包含不授予宿主目录访问权的运行方式。
+
 ## 区分一次性结果与事件流
 
 - `cx run --json -- --json` 把第二个同名参数传给应用，外层结果由 CX 生成。

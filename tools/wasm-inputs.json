@@ -1,0 +1,50 @@
+[
+  {
+    "name": "wasi-sdk-35.0-x86_64-linux.tar.gz",
+    "url": "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-x86_64-linux.tar.gz",
+    "sha256": "92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72",
+    "size": 195366330,
+    "repository": "wasi-sdk",
+    "platform": "linux"
+  },
+  {
+    "name": "wasi-sdk-35.0-x86_64-windows.tar.gz",
+    "url": "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-x86_64-windows.tar.gz",
+    "sha256": "1b7b1a913800d15a033e70ec0d2ea5809023e683e08d0d57fd88c752545935ab",
+    "size": 674205817,
+    "repository": "wasi-sdk",
+    "platform": "windows"
+  },
+  {
+    "name": "wasmtime-v51.0.2-x86_64-linux.tar.xz",
+    "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-x86_64-linux.tar.xz",
+    "sha256": "e612cc8230a5c48671944e35d5f49ebe485c4280ab5caed201ec52b6e5f6ebfe",
+    "size": 11887288,
+    "repository": "wasmtime",
+    "platform": "linux"
+  },
+  {
+    "name": "wasmtime-v51.0.2-x86_64-windows.zip",
+    "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-x86_64-windows.zip",
+    "sha256": "a6f7ecb37e22c52475e2a42577cb3b6ddc6ed5e87647db59a871f18ecb5675bf",
+    "size": 12588489,
+    "repository": "wasmtime",
+    "platform": "windows"
+  },
+  {
+    "name": "wasm-tools-1.264.0-x86_64-linux.tar.gz",
+    "url": "https://github.com/bytecodealliance/wasm-tools/releases/download/v1.264.0/wasm-tools-1.264.0-x86_64-linux.tar.gz",
+    "sha256": "cd8f0476b2cf39b5ea938b1617cfd26b288323049ba623db111b49da718fd4a1",
+    "size": 6095953,
+    "repository": "wasm-tools",
+    "platform": "linux"
+  },
+  {
+    "name": "wasm-tools-1.264.0-x86_64-windows.zip",
+    "url": "https://github.com/bytecodealliance/wasm-tools/releases/download/v1.264.0/wasm-tools-1.264.0-x86_64-windows.zip",
+    "sha256": "6426c58f28d0b835967e68a82f3b0d34e73371b5095df0c58d4b374731fc2d45",
+    "size": 4824658,
+    "repository": "wasm-tools",
+    "platform": "windows"
+  }
+]

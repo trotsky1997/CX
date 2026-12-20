@@ -1,4 +1,5 @@
 #include "manifest.hpp"
+#include "wasm.hpp"
 #include "vendor.hpp"
 #ifdef _WIN32
 #include "windows.hpp"
@@ -310,48 +311,58 @@ Json smoke_archive(const Path &archive, const Path &folder, const Json &descript
         Json::parse(read(folder / "package.json")) != description)
         fail("pack", "archive contents differ from the staged inventory");
     int timeout = opt.timeout ? opt.timeout : 30;
+    Result run{};
+    if (wasm_target(opt.target)) {
+        auto settings = opt;
+        settings.timeout = timeout;
+        settings.isolated = true;
+        auto module = folder / path(description.at("executable"));
+        validate_wasm(opt.target_root, module, opt.target);
+        run = run_job(module, opt.passthrough, folder, settings, true);
+    } else {
 #ifdef _WIN32
-    Strings args = {"__winjob", std::to_string(timeout), "smoke", "-",
-                    u8(folder / path(description.at("executable")))};
-    args.insert(args.end(), opt.passthrough.begin(), opt.passthrough.end());
-    auto run = run_process(this_exe(), args, folder);
+        Strings args = {"__winjob", std::to_string(timeout), "smoke", "-",
+                        u8(folder / path(description.at("executable")))};
+        args.insert(args.end(), opt.passthrough.begin(), opt.passthrough.end());
+        run = run_process(this_exe(), args, folder);
 #else
-    Strings args = {"--kill-after=2s",
-                    std::to_string(timeout) + "s",
-                    u8(tool("bwrap")),
-                    "--die-with-parent",
-                    "--unshare-all",
-                    "--new-session",
-                    "--clearenv",
-                    "--setenv",
-                    "LC_ALL",
-                    "C.UTF-8",
-                    "--setenv",
-                    "PATH",
-                    "/usr/bin",
-                    "--ro-bind",
-                    "/usr",
-                    "/usr",
-                    "--dev",
-                    "/dev",
-                    "--proc",
-                    "/proc",
-                    "--tmpfs",
-                    "/tmp"};
-    for (auto name : {"/lib", "/lib64", "/etc/ld.so.cache"})
-        if (fs::exists(name))
-            args.insert(args.end(), {"--ro-bind", name, name});
-    args.insert(args.end(), {"--ro-bind", u8(folder), "/app", "--chdir", "/app"});
-    if (!opt.target_root.empty()) {
-        args.insert(args.end(), {"--ro-bind", u8(opt.target_root), "/cx-target", "--",
-                                 "/cx-target/bin/qemu-aarch64-static", "-L",
-                                 "/cx-target/usr/aarch64-linux-gnu"});
-    } else
-        args.push_back("--");
-    args.push_back("/app/" + description.at("executable").get<string>());
-    args.insert(args.end(), opt.passthrough.begin(), opt.passthrough.end());
-    auto run = run_process(tool("timeout"), args, folder);
+        Strings args = {"--kill-after=2s",
+                        std::to_string(timeout) + "s",
+                        u8(tool("bwrap")),
+                        "--die-with-parent",
+                        "--unshare-all",
+                        "--new-session",
+                        "--clearenv",
+                        "--setenv",
+                        "LC_ALL",
+                        "C.UTF-8",
+                        "--setenv",
+                        "PATH",
+                        "/usr/bin",
+                        "--ro-bind",
+                        "/usr",
+                        "/usr",
+                        "--dev",
+                        "/dev",
+                        "--proc",
+                        "/proc",
+                        "--tmpfs",
+                        "/tmp"};
+        for (auto name : {"/lib", "/lib64", "/etc/ld.so.cache"})
+            if (fs::exists(name))
+                args.insert(args.end(), {"--ro-bind", name, name});
+        args.insert(args.end(), {"--ro-bind", u8(folder), "/app", "--chdir", "/app"});
+        if (!opt.target_root.empty()) {
+            args.insert(args.end(), {"--ro-bind", u8(opt.target_root), "/cx-target", "--",
+                                     "/cx-target/bin/qemu-aarch64-static", "-L",
+                                     "/cx-target/usr/aarch64-linux-gnu"});
+        } else
+            args.push_back("--");
+        args.push_back("/app/" + description.at("executable").get<string>());
+        args.insert(args.end(), opt.passthrough.begin(), opt.passthrough.end());
+        run = run_process(tool("timeout"), args, folder);
 #endif
+    }
     if (run.status)
         fail("smoke", "unpacked application failed with exit " + std::to_string(run.status) +
                           (run.err.empty() ? string{} : "\n" + run.err.substr(0, 2048)));
@@ -370,7 +381,9 @@ Json smoke_archive(const Path &archive, const Path &folder, const Json &descript
             {"stderrSha256", hash(run.err)},
             {"expectedStdoutChecked", !opt.expected_stdout.empty()},
             {"timeoutSeconds", timeout},
-            {"execution", opt.target_root.empty() ? "native" : "qemu-aarch64"}};
+            {"execution", opt.target_root.empty()   ? "native"
+                          : wasm_target(opt.target) ? "wasmtime"
+                                                    : "qemu-aarch64"}};
 }
 } // namespace
 
@@ -403,10 +416,11 @@ int package_output(const Plan &plan, const Options &opt, const Path &app) {
         description["actions"].push_back({{"source", unit.at("label")}, {"key", unit.at("key")}});
     description["license"] = cfg.value("license", "NOASSERTION");
     if (is_app) {
-        string executable = u8(binary("bin/" + name));
+        bool web = wasm_target(plan.target.id);
+        string executable = web ? "bin/" + name + ".wasm" : u8(binary("bin/" + name));
 #ifndef _WIN32
         // Preserve the original relative paths used by $ORIGIN for native shared libraries.
-        if (node.cfg.contains("native")) {
+        if (!web && node.cfg.contains("native")) {
             for (auto &[member, other] : plan.nodes) {
                 auto &n = other.cfg.at("native");
                 if (n.at("kind") != "shared" || !state.at("outputs").contains(member))
@@ -428,27 +442,33 @@ int package_output(const Plan &plan, const Options &opt, const Path &app) {
         fs::copy_file(app, payload);
         if (opt.split_debug)
             split_symbols(stage, executable, opt, description);
+        if (web) {
+            description["runtimeLibraries"] = Json::array();
+            description["execution"] = "wasmtime";
+            description["wasm"] = state.at("compiler").at("wasm");
+        } else {
 #ifdef _WIN32
-        auto needed = windows_imports(payload);
-        windows_copy_libraries(app, payload.parent_path());
-        for (auto &entry : fs::directory_iterator(payload.parent_path()))
-            if (entry.is_regular_file() && entry.path() != payload)
-                description["bundledLibraries"].push_back(
-                    u8(entry.path().lexically_relative(stage)));
+            auto needed = windows_imports(payload);
+            windows_copy_libraries(app, payload.parent_path());
+            for (auto &entry : fs::directory_iterator(payload.parent_path()))
+                if (entry.is_regular_file() && entry.path() != payload)
+                    description["bundledLibraries"].push_back(
+                        u8(entry.path().lexically_relative(stage)));
 #else
-        auto dynamic =
-            invoke(tool("readelf"), {"-d", u8(payload)}, stage, "inspect ELF dependencies");
-        Strings needed;
-        size_t pos = 0;
-        while ((pos = dynamic.find("(NEEDED)", pos)) != string::npos) {
-            auto a = dynamic.find('[', pos), b = dynamic.find(']', a);
-            if (a == string::npos || b == string::npos)
-                break;
-            needed.push_back(dynamic.substr(a + 1, b - a - 1));
-            pos = b + 1;
-        }
+            auto dynamic =
+                invoke(tool("readelf"), {"-d", u8(payload)}, stage, "inspect ELF dependencies");
+            Strings needed;
+            size_t pos = 0;
+            while ((pos = dynamic.find("(NEEDED)", pos)) != string::npos) {
+                auto a = dynamic.find('[', pos), b = dynamic.find(']', a);
+                if (a == string::npos || b == string::npos)
+                    break;
+                needed.push_back(dynamic.substr(a + 1, b - a - 1));
+                pos = b + 1;
+            }
 #endif
-        description["runtimeLibraries"] = needed;
+            description["runtimeLibraries"] = needed;
+        }
         description["staticCompilerRuntime"] = opt.static_runtime;
         description["executable"] = executable;
         description["sha256"] = file_hash(payload);

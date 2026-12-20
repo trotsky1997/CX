@@ -1,0 +1,146 @@
+[
+  {
+    "name": "wasi-sdk-LICENSE",
+    "url": "https://raw.githubusercontent.com/WebAssembly/wasi-sdk/cd0673eeb91c404ee808e4215dbc157ee9a5cca4/LICENSE",
+    "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5",
+    "size": 12243
+  },
+  {
+    "name": "wasi-libc-LICENSE",
+    "url": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/1b72a152edb329d7b8400d03d5db85ede3dd13ac/LICENSE",
+    "sha256": "2711a8b5a5cdfef0e639f96c1aca12ae23d7d64a02d0507f1bdf14d2b27bbc3a",
+    "size": 910
+  },
+  {
+    "name": "wasi-libc-LICENSE-APACHE",
+    "url": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/1b72a152edb329d7b8400d03d5db85ede3dd13ac/LICENSE-APACHE",
+    "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "size": 10847
+  },
+  {
+    "name": "wasi-libc-LICENSE-APACHE-LLVM",
+    "url": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/1b72a152edb329d7b8400d03d5db85ede3dd13ac/LICENSE-APACHE-LLVM",
+    "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5",
+    "size": 12243
+  },
+  {
+    "name": "wasi-libc-LICENSE-MIT",
+    "url": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/1b72a152edb329d7b8400d03d5db85ede3dd13ac/LICENSE-MIT",
+    "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+    "size": 1023
+  },
+  {
+    "name": "wasi-libc-fts-musl-fts-COPYING",
+    "url": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/1b72a152edb329d7b8400d03d5db85ede3dd13ac/fts/musl-fts/COPYING",
+    "sha256": "55af87e4017668f54467a3380e7ebbac5e672d8c763bfe95e6fc882a6fdc4046",
+    "size": 1514
+  },
+  {
+    "name": "wasi-libc-fts-musl-fts-NOTICE.wasi-libc.md",
+    "url": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/1b72a152edb329d7b8400d03d5db85ede3dd13ac/fts/musl-fts/NOTICE.wasi-libc.md",
+    "sha256": "6aa429513e3e883111aceab81f80f9da38613b7f74c966393ff33470c93a9daa",
+    "size": 407
+  },
+  {
+    "name": "wasi-libc-libc-bottom-half-cloudlibc-LICENSE",
+    "url": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/1b72a152edb329d7b8400d03d5db85ede3dd13ac/libc-bottom-half/cloudlibc/LICENSE",
+    "sha256": "c8b789cf5a746611e6300a0cc7750dbf92b61912a709d04e639245f7290656d0",
+    "size": 1292
+  },
+  {
+    "name": "wasi-libc-libc-top-half-musl-COPYRIGHT",
+    "url": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/1b72a152edb329d7b8400d03d5db85ede3dd13ac/libc-top-half/musl/COPYRIGHT",
+    "sha256": "b870108ec5e7790e9f9919064f1b9421d62d5f9b0e6c230c6adf7ea2da62e97b",
+    "size": 6196
+  },
+  {
+    "name": "wasi-libc-tools-wasi-headers-LICENSE",
+    "url": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/1b72a152edb329d7b8400d03d5db85ede3dd13ac/tools/wasi-headers/LICENSE",
+    "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5",
+    "size": 12243
+  },
+  {
+    "name": "llvm-project-LICENSE.TXT",
+    "url": "https://raw.githubusercontent.com/llvm/llvm-project/5b10d2d74929eae78912771222c9855af97496f4/LICENSE.TXT",
+    "sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+    "size": 15141
+  },
+  {
+    "name": "llvm-project-llvm-LICENSE.TXT",
+    "url": "https://raw.githubusercontent.com/llvm/llvm-project/5b10d2d74929eae78912771222c9855af97496f4/llvm/LICENSE.TXT",
+    "sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+    "size": 15141
+  },
+  {
+    "name": "llvm-project-clang-LICENSE.TXT",
+    "url": "https://raw.githubusercontent.com/llvm/llvm-project/5b10d2d74929eae78912771222c9855af97496f4/clang/LICENSE.TXT",
+    "sha256": "ebcd9bbf783a73d05c53ba4d586b8d5813dcdf3bbec50265860ccc885e606f47",
+    "size": 15140
+  },
+  {
+    "name": "llvm-project-compiler-rt-LICENSE.TXT",
+    "url": "https://raw.githubusercontent.com/llvm/llvm-project/5b10d2d74929eae78912771222c9855af97496f4/compiler-rt/LICENSE.TXT",
+    "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
+    "size": 16708
+  },
+  {
+    "name": "llvm-project-libunwind-LICENSE.TXT",
+    "url": "https://raw.githubusercontent.com/llvm/llvm-project/5b10d2d74929eae78912771222c9855af97496f4/libunwind/LICENSE.TXT",
+    "sha256": "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d",
+    "size": 16706
+  },
+  {
+    "name": "llvm-project-libcxx-LICENSE.TXT",
+    "url": "https://raw.githubusercontent.com/llvm/llvm-project/5b10d2d74929eae78912771222c9855af97496f4/libcxx/LICENSE.TXT",
+    "sha256": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b",
+    "size": 16703
+  },
+  {
+    "name": "llvm-project-libcxxabi-LICENSE.TXT",
+    "url": "https://raw.githubusercontent.com/llvm/llvm-project/5b10d2d74929eae78912771222c9855af97496f4/libcxxabi/LICENSE.TXT",
+    "sha256": "e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c",
+    "size": 16706
+  },
+  {
+    "name": "llvm-project-lld-LICENSE.TXT",
+    "url": "https://raw.githubusercontent.com/llvm/llvm-project/5b10d2d74929eae78912771222c9855af97496f4/lld/LICENSE.TXT",
+    "sha256": "f7891568956e34643eb6a0db1462db30820d40d7266e2a78063f2fe233ece5a0",
+    "size": 15138
+  },
+  {
+    "name": "llvm-project-llvm-lib-Support-BLAKE3-LICENSE",
+    "url": "https://raw.githubusercontent.com/llvm/llvm-project/5b10d2d74929eae78912771222c9855af97496f4/llvm/lib/Support/BLAKE3/LICENSE",
+    "sha256": "6a94bedb8b707ed97f6e310d0d015ab14e0683ffa0a612b02958581b9cc9fc0e",
+    "size": 18691
+  },
+  {
+    "name": "libedit-20251016-3.1.tar.gz",
+    "url": "https://thrysoee.dk/editline/libedit-20251016-3.1.tar.gz",
+    "sha256": "21362b00653bbfc1c71f71a7578da66b5b5203559d43134d2dd7719e313ce041",
+    "size": 549005,
+    "member": "libedit-20251016-3.1/COPYING"
+  },
+  {
+    "name": "wasm-component-ld-0.5.31.crate",
+    "url": "https://static.crates.io/crates/wasm-component-ld/wasm-component-ld-0.5.31.crate",
+    "size": 32703,
+    "sha256": "d75c7a8c623cc40d44879367538a1f92c1d7dfab53baffc668c474271d1dfca5",
+    "members": [
+      "wasm-component-ld-0.5.31/LICENSE-APACHE",
+      "wasm-component-ld-0.5.31/LICENSE-Apache-2.0_WITH_LLVM-exception",
+      "wasm-component-ld-0.5.31/LICENSE-MIT"
+    ]
+  },
+  {
+    "name": "wasi-libc-dlmalloc-src-malloc.c",
+    "url": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/1b72a152edb329d7b8400d03d5db85ede3dd13ac/dlmalloc/src/malloc.c",
+    "size": 224221,
+    "sha256": "9e7ce51d813331ae87ef235f6ca2d5ce2167692e30bb51a173513e3754a67f8f"
+  },
+  {
+    "name": "wasi-libc-emmalloc-emmalloc.c",
+    "url": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/1b72a152edb329d7b8400d03d5db85ede3dd13ac/emmalloc/emmalloc.c",
+    "size": 58653,
+    "sha256": "c5b52c424c9101ba9b2d1338997e1758c9fdf369ab0450d9b72e9544fe482166"
+  }
+]

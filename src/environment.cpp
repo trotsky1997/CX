@@ -2,6 +2,7 @@
 #include "output.hpp"
 #include <chrono>
 #include "sdk.hpp"
+#include "wasm.hpp"
 #include "parallel.hpp"
 #include <algorithm>
 
@@ -13,7 +14,8 @@ int environment(const Options &opt) {
     if (opt.command == "target") {
         Json list = Json::array();
         for (auto id : {"linux-x64", "linux-arm64", "windows-x64-msvc", "windows-x64-gnu",
-                        "macos-x64", "macos-arm64", "wasm32-wasi"}) {
+                        "macos-x64", "macos-arm64", "wasm32-wasi", "wasm32-wasip2", "wasm32-wasip3",
+                        "wasm32-unknown-unknown"}) {
             auto t = machine(id);
             bool here = t.id == host().id;
             auto info = t.data();
@@ -21,13 +23,17 @@ int environment(const Options &opt) {
             info["native"] = here;
             auto installed = target_installed(id);
             info["installed"] = installed;
-            info["execution"] = here ? "native" : installed ? "qemu-aarch64" : "planning";
+            info["execution"] = here              ? "native"
+                                : !installed      ? "planning"
+                                : wasm_target(id) ? "wasmtime"
+                                                  : "qemu-aarch64";
             list.push_back(info);
             if (!opt.json)
                 cout << (here ? "* " : "  ") << id
-                     << (here        ? "  native host"
-                         : installed ? "  cross compile + QEMU"
-                                     : "  planning only")
+                     << (here                           ? "  native host"
+                         : installed && wasm_target(id) ? "  cross compile + Wasmtime"
+                         : installed                    ? "  cross compile + QEMU"
+                                                        : "  planning only")
                      << "\n";
         }
         if (opt.json)
@@ -49,7 +55,8 @@ int environment(const Options &opt) {
         return run_process(tool("clang-repl"), args, fs::current_path(), false).status;
     }
     auto name = opt.command == "pin" && !opt.arg.empty() ? opt.arg : opt.compiler;
-    Compiler compiler(name, {}, opt.command == "pin" ? opt.target : "");
+    Compiler compiler(name, {},
+                      opt.command == "pin" || opt.command == "toolchain" ? opt.target : "");
     if (opt.command == "toolchain") {
         auto info = compiler.data();
         info["driver"] = u8(compiler.exe);
@@ -75,7 +82,7 @@ int environment(const Options &opt) {
             cout << info.dump(2) << "\n";
         else
             for (const auto &[k, v] : info.items())
-                cout << k << "  " << v.get<string>() << "\n";
+                cout << k << "  " << (v.is_string() ? v.get<string>() : v.dump()) << "\n";
         return 0;
     }
     if (opt.command == "pin") {
@@ -136,7 +143,11 @@ int environment(const Options &opt) {
             // The resolved plan additionally identifies the selected runtime,
             // extension modules and optional device toolchain. Match every
             // requested driver field, then lock and report the complete plan.
-            const auto requested = compiler.data(), resolved = effective.data();
+            auto requested = compiler.data();
+            // Wasm exports, stack and linear memory are project settings.
+            // Only the compiler, triple and pinned pack select the driver.
+            requested.erase("wasm");
+            const auto resolved = effective.data();
             for (const auto &[key, value] : requested.items())
                 if (!resolved.contains(key) || resolved.at(key) != value)
                     fail("pin", "resolved compiler differs from the request at " + key);

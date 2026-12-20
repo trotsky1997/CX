@@ -1,5 +1,6 @@
 #include "build_state.hpp"
 #include "link.hpp"
+#include "wasm.hpp"
 #include "inputs.hpp"
 #include <algorithm>
 #include <chrono>
@@ -48,6 +49,25 @@ Path binutil(const Compiler &compiler, const string &name) {
 // Persist only the driver's search list. Recompute all directory identities on every invocation.
 string search_key(const Path &root, const Compiler &cc, const string &environment,
                   const Path &cwd) {
+    if (cc.wasm) {
+        // wasm-ld and wasm-component-ld do not implement GNU ld depfiles.
+        // The pack contains all implicit link inputs. Include their identities
+        // so an in-place edit cannot return a previous product.
+        auto seed = cc.target_id + environment;
+        auto sysroot = cc.target_root / "share/wasi-sysroot/lib" / path(cc.wasm->triple);
+        auto resource = cc.target_root / "lib/clang";
+        std::map<string, string> files;
+        for (auto dir : {sysroot, resource}) {
+            if (!fs::is_directory(dir))
+                continue;
+            for (auto &entry : fs::recursive_directory_iterator(dir)) {
+                auto ext = entry.path().extension();
+                if (ext == ".a" || ext == ".o" || ext == ".so")
+                    files[u8(entry.path())] = file_identity(entry.path());
+            }
+        }
+        return hash(seed + Json(files).dump());
+    }
     auto linker = binutil(cc, "ld");
 #ifdef _WIN32
     if (cc.clang)
@@ -293,7 +313,7 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
                         const Strings &strip) {
     auto started = std::chrono::steady_clock::now();
     const bool archive = kind == "static";
-    const bool executable = !archive && kind != "objects";
+    const bool executable = !archive && kind != "objects" && !compiler.wasm;
     const auto cwd = output.parent_path();
     auto name = u8(output.filename());
     TemporaryFiles temp{cwd / path(name + ".pending"), cwd / path(name + ".link-deps")};
@@ -375,15 +395,15 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
             fail("link", "no DLL output in command");
         *(it + 1) = u8(temp.stage);
     }
-    if (!archive)
+    if (!archive && !compiler.wasm)
         args.push_back("-Wl,--no-insert-timestamp");
-    if (!archive && compiler.clang && kind != "objects") {
+    if (!archive && compiler.clang && !compiler.wasm && kind != "objects") {
         args.insert(args.end(), {"-fuse-ld=lld", "-Wl,--Xlink=/verbose"});
         traced = trace_coff(driver, args, cwd, name, deps, temp);
     } else
 #endif
     {
-        if (!archive)
+        if (!archive && !compiler.wasm)
             args.insert(args.end(),
                         {"-Xlinker", "--dependency-file=" + u8(temp.dependency.filename())});
 #ifdef _WIN32
@@ -399,8 +419,11 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
     }
     if (!fs::is_regular_file(temp.stage) || fs::is_symlink(temp.stage))
         fail("link", "linker created no regular product");
+    if (compiler.wasm && !archive && kind != "objects")
+        validate_wasm(compiler.target_root, temp.stage, compiler.wasm->target);
     auto digest = file_hash(temp.stage);
-    if (archive || traced || read_link_inputs(temp.dependency, cwd, command, deps)) {
+    if (archive || compiler.wasm || traced ||
+        read_link_inputs(temp.dependency, cwd, command, deps)) {
         key = resolved_key(id, search, deps);
         if (!key.empty()) {
             store_action(root, key, {temp.stage});

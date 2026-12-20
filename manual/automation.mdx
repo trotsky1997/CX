@@ -33,6 +33,10 @@ exit $code
 
 `cx migrate cmake --json` and `cx migrate ninja --json` both return `schema = "cx.migration.ir/1"`. With `--out`, read the `plan` from `format = "cx-migration-candidate/1"`. The `diff`, `verify`, `apply`, `rollback`, and `finalize` steps use `cx-migration-action/1` with an `action` field. When `diff` exits with code 1, inspect `changed`. Handle a response with `error` as an execution failure. See the [migration guide](/migration) for a complete example.
 
+## Read cross-target results
+
+`cx build --all-targets --json` returns `cx-build-matrix/1`. Check `targets[].status` individually and use `build.outputs` on success. `cx wasm inspect --json` returns `cx-wasm/1` with core exports or a WIT interface. `cx wasm run --json` uses `cx-process/1` with Wasmtime status, streams and guest limits. See the [WebAssembly guide](/wasm) for a run without filesystem grants.
+
 ## Know the stream type
 
 - `cx run --json -- --json` passes the second flag to the application. The outer response belongs to CX.

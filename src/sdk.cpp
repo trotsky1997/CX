@@ -1,4 +1,5 @@
 #include "sdk.hpp"
+#include "wasm.hpp"
 #include "parallel.hpp"
 #include <algorithm>
 #include <regex>
@@ -69,7 +70,15 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
     bool cross = !target.empty() && target != host().id;
     if (doc.at("platform") != host().id || !doc.at("files").is_object())
         fail("sdk", "an SDK for " + host().id + " is required");
-    if (cross) {
+    if (cross && wasm_target(target)) {
+        auto provided = doc.value("targets", Strings{});
+        if (doc.at("format") != "cx-target/1" || doc.at("target") != wasm_pack(target) ||
+            doc.at("entry") != u8(binary("bin/clang++")) ||
+            doc.at("runner") != u8(binary("bin/wasmtime")) ||
+            provided !=
+                Strings{"wasm32-wasi", "wasm32-wasip2", "wasm32-wasip3", "wasm32-unknown-unknown"})
+            fail("target", "this target pack cannot build for " + target);
+    } else if (cross) {
         if (target != "linux-arm64" || doc.at("format") != "cx-target/1" ||
             doc.at("target") != target || doc.at("entry") != "bin/aarch64-linux-gnu-g++-16" ||
             doc.at("runner") != "bin/qemu-aarch64-static")
@@ -135,6 +144,15 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
               : Strings{"bin/cx", "sdk/usr/bin/bwrap", "sdk/usr/lib/ld-linux-x86-64.so.2",
                         "sdk/usr/lib/cx/bin/cx"};
 #endif
+    if (cross && wasm_target(target)) {
+        entrypoints = {"share/wasi-sysroot/share/libc++/v1/std.cppm"};
+        for (auto name : {"clang++", "clang-scan-deps", "wasm-ld", "wasm-component-ld", "llvm-ar",
+                          "wasmtime", "wasm-tools"})
+            entrypoints.push_back(u8(binary(Path("bin") / name)));
+        for (auto preview : {"wasm32-wasip1", "wasm32-wasip2", "wasm32-wasip3"})
+            for (auto part : {"libc.a", "crt1-command.o", "eh/libc++.a", "noeh/libc++.a"})
+                entrypoints.push_back(string("share/wasi-sysroot/lib/") + preview + "/" + part);
+    }
     if (!cross && doc.contains("cxc")) {
 #ifdef _WIN32
         const string cxc_driver = "lib/cxc/bin/cxc.exe";
@@ -269,10 +287,10 @@ void print(const Json &data, bool json) {
 bool target_installed(const string &id) {
     if (id == host().id)
         return true;
-    if (id != "linux-arm64" || host().id != "linux-x64")
+    if (!wasm_target(id) && (id != "linux-arm64" || host().id != "linux-x64"))
         return false;
     try {
-        auto file = targets() / (id + ".active");
+        auto file = targets() / (wasm_pack(id) + ".active");
         if (!fs::is_regular_file(file) || fs::is_symlink(file) || fs::file_size(file) > 65)
             return false;
         auto ref = trim(read(file));
@@ -287,7 +305,7 @@ Path target_bundle(const string &id, string &digest, bool deep) {
     if (!target_installed(id))
         fail("target", "missing " + id + " target pack. Use cx target add " + id +
                            " --from DIR --sha256 DIGEST");
-    digest = trim(read(targets() / (id + ".active")));
+    digest = trim(read(targets() / (wasm_pack(id) + ".active")));
     if (!valid_id(digest))
         fail("target", "invalid target selection");
     auto root = local(targets(), digest, "installed target");
@@ -417,14 +435,14 @@ int manage_sdk(const Options &o) {
     bool cross = o.command == "target" && !o.target.empty() && o.target != host().id;
     auto store = cross ? targets() : store_dir();
     auto requested = cross ? o.target : string{};
-    if (cross && (o.target != "linux-arm64" || host().id != "linux-x64"))
+    if (cross && !wasm_target(o.target) && (o.target != "linux-arm64" || host().id != "linux-x64"))
         fail("target", "no target pack provider for " + o.target + " on " + host().id);
     if (o.command == "target" && o.action == "verify") {
         if (!cross)
             fail("target", "use cx toolchain verify for a native SDK");
         if (!target_installed(o.target))
             fail("target", "no installed pack for " + o.target);
-        auto id = trim(read(store / (o.target + ".active")));
+        auto id = trim(read(store / (wasm_pack(o.target) + ".active")));
         if (!valid_id(id) || (!o.expected.empty() && o.expected != id))
             fail("integrity", "unexpected target pack");
         print(Json::array({inspect(local(store, id, "target"), id, true, requested)}), o.json);
@@ -503,7 +521,7 @@ int manage_sdk(const Options &o) {
     } else
         inspect(destination, o.expected, true, requested);
     if (cross)
-        write(store / (o.target + ".active"), o.expected + "\n");
+        write(store / (wasm_pack(o.target) + ".active"), o.expected + "\n");
     result["path"] = u8(destination);
     print(Json::array({result}), o.json);
     return 0;

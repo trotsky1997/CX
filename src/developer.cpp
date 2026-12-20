@@ -49,6 +49,25 @@ Strings forward(const Options &o, const string &cmd) {
         args.emplace_back("--cublas");
     if (!o.cuda_arch.empty())
         param("--cuda-arch", join(o.cuda_arch, ","));
+    for (const auto &name : o.wasm_exports)
+        param("--wasm-export", name);
+    if (o.wasm_exceptions)
+        args.emplace_back("--wasm-exceptions");
+    if (o.wasm_simd)
+        args.emplace_back("--wasm-simd");
+    if (o.wasm_reactor)
+        args.emplace_back("--wasm-reactor");
+    if (cmd == "run" || cmd == "test" || cmd == "pack" || cmd == "bench") {
+        param("--invoke", o.wasm_invoke);
+        if (o.wasm_memory)
+            param("--wasm-memory", std::to_string(o.wasm_memory));
+        if (o.wasm_fuel)
+            param("--wasm-fuel", std::to_string(o.wasm_fuel));
+        for (const auto &directory : o.wasi_dirs)
+            param("--wasi-dir", directory);
+        for (const auto &value : o.wasi_env)
+            param("--wasi-env", value);
+    }
     param("--experiment", o.experiment);
     for (auto &value : o.features)
         param("--feature", value);

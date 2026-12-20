@@ -1,5 +1,6 @@
 #include "cx.hpp"
 #include "sdk.hpp"
+#include "wasm.hpp"
 #include "safety.hpp"
 #include <algorithm>
 #include <chrono>
@@ -194,7 +195,9 @@ int ci_run(const Options &o) {
     Json report = {{"format", "cx-ci/1"},
                    {"host", host().id},
                    {"target", target},
-                   {"execution", target == host().id ? "native" : "qemu-aarch64"},
+                   {"execution", target == host().id   ? "native"
+                                 : wasm_target(target) ? "wasmtime"
+                                                       : "qemu-aarch64"},
                    {"selection", selection},
                    {"profile", o.release ? "release" : "dev"},
                    {"sdk", active_sdk()},

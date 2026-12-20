@@ -83,6 +83,33 @@ int cli(cx::Strings args, bool machine) {
         s->add_flag("--cudnn", options.cudnn, "Include cuDNN in the CUDA link");
         s->add_flag("--cublas", options.cublas, "Include cuBLAS in the CUDA link");
     };
+    auto wasm_runtime = [&](CLI::App *s) {
+        s->add_option("--invoke", options.wasm_invoke, "Call a WebAssembly core export by name");
+        s->add_option("--wasi-dir", options.wasi_dirs,
+                      "Grant HOST::/guest directory access, including writes")
+            ->expected(1)
+            ->allow_extra_args(false)
+            ->take_all();
+        s->add_option("--wasi-env", options.wasi_env, "Pass NAME=VALUE into the guest")
+            ->expected(1)
+            ->allow_extra_args(false)
+            ->take_all();
+        s->add_option("--wasm-fuel", options.wasm_fuel, "Limit guest instruction fuel")
+            ->check(CLI::PositiveNumber);
+        s->add_option("--wasm-memory", options.wasm_memory, "Limit guest linear memory in bytes")
+            ->check(CLI::PositiveNumber);
+    };
+    auto wasm = sub("wasm", "Inspect, validate, run or translate Wasm modules and WASI components");
+    wasm->add_option("action", options.action)
+        ->required()
+        ->check(CLI::IsMember({"inspect", "validate", "run", "assemble", "disassemble"}));
+    wasm->add_option("file", options.arg)->required();
+    wasm->add_option("--out", options.out, "New output file for assemble or disassemble");
+    wasm->add_option("--target", options.target, "Check target compatibility");
+    wasm->add_option("--timeout", options.timeout, "Guest execution time in seconds")
+        ->check(CLI::Range(1, 86400));
+    wasm->add_flag("--sandbox", options.isolated, "Disallow preopened directories");
+    wasm_runtime(wasm);
     auto cuda = sub("cuda", "Inspect or exercise the CUDA device toolchain");
     cuda->add_option("action", options.action, "info or probe")
         ->check(CLI::IsMember({"info", "probe"}));
@@ -142,7 +169,9 @@ int cli(cx::Strings args, bool machine) {
             ->excludes(lib);
     }
     sub("schema", "Print the embedded JSON Schema for cx.toml");
-    sub("doctor", "Check TOML, GCC and the standard module")->add_flag("--json", options.json);
+    auto doctor = sub("doctor", "Check the manifest parser and run a C++23 toolchain probe");
+    doctor->add_flag("--json", options.json);
+    doctor->add_option("--target", options.target, "Check an installed cross compiler and runner");
     for (std::string name : {"search", "info"}) {
         auto s = sub(name, name == "search" ? "Search the public package catalog"
                                             : "Inspect a package without running its recipe");
@@ -223,11 +252,12 @@ int cli(cx::Strings args, bool machine) {
                 s->add_option("action", options.action)
                     ->check(CLI::IsMember({"list", "add", "verify"}));
                 s->add_option("preset", options.target);
-                s->add_option("--from", options.source, "Unpacked Linux SDK directory");
+                s->add_option("--from", options.source, "Unpacked target pack directory");
             } else {
                 s->add_option("action", options.action)
                     ->check(CLI::IsMember({"list", "install", "verify"}));
                 s->add_option("bundle", options.source, "Unpacked SDK path or installed id");
+                s->add_option("--target", options.target, "Inspect an installed target toolchain");
             }
             s->add_option("--sha256", options.expected, "Trusted SHA-256 of toolchain.json");
         }
@@ -307,6 +337,17 @@ int cli(cx::Strings args, bool machine) {
     auto job = [&](const std::string &name, const std::string &description) {
         auto s = add(name, description);
         gpu_options(s);
+        s->add_option("--wasm-export", options.wasm_exports,
+                      "Export a Wasm symbol, repeat for more")
+            ->expected(1)
+            ->allow_extra_args(false)
+            ->take_all();
+        s->add_flag("--wasm-exceptions", options.wasm_exceptions,
+                    "Enable C++ exceptions in WASI code");
+        s->add_flag("--wasm-simd", options.wasm_simd, "Enable WebAssembly SIMD128");
+        s->add_flag("--wasm-reactor", options.wasm_reactor, "Build a WASI Preview 1 reactor");
+        if (name == "run" || name == "test" || name == "bench" || name == "pack")
+            wasm_runtime(s);
         if (name == "lock" || name == "update" || name == "fetch" || name == "check" ||
             name == "build" || name == "run" || name == "test" || name == "graph" ||
             name == "pack" || name == "audit" || name == "ci" || name == "dev" ||
@@ -895,6 +936,27 @@ int cli(cx::Strings args, bool machine) {
         return result;
     }
 #endif
+    if (options.target == "wasm32-wasip1")
+        options.target = "wasm32-wasi";
+    if (!options.wasm_exports.empty()) {
+        cx::Strings names;
+        for (auto &arg : options.wasm_exports) {
+            size_t start = 0;
+            for (;;) {
+                auto next = arg.find(',', start);
+                auto name = arg.substr(start, next - start);
+                if (name.empty())
+                    cx::fail("arguments", "empty --wasm-export symbol");
+                names.push_back(name);
+                if (next == std::string::npos)
+                    break;
+                start = next + 1;
+            }
+        }
+        std::sort(names.begin(), names.end());
+        names.erase(std::unique(names.begin(), names.end()), names.end());
+        options.wasm_exports = std::move(names);
+    }
     options.tolerance_explicit = tolerance->count() > 0;
     if (options.command == "fetch" && !options.source.empty())
         options.offline = options.locked = true;
@@ -905,6 +967,7 @@ int cli(cx::Strings args, bool machine) {
         cx::fail("feature", "select one package when setting features");
     if (pass && options.command != "run" && options.command != "debug" &&
         options.command != "profile" && options.command != "dev" &&
+        !(options.command == "wasm" && options.action == "run") &&
         !(options.command == "pack" && options.smoke))
         cx::fail("arguments", "this command does not accept -- arguments");
     if ((options.command == "fuzz" || options.command == "doc" || options.command == "inspect" ||

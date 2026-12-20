@@ -1,6 +1,7 @@
 #include "runner.hpp"
 #include "output.hpp"
 #include "sdk.hpp"
+#include "wasm.hpp"
 #include "../support/cx/criteria.hpp"
 #include <cmath>
 #include <fstream>
@@ -12,6 +13,11 @@
 namespace cx {
 std::pair<Path, Strings> job_command(const Path &exe, const Strings &args, const Path &cwd,
                                      const Options &opt, const Path &session) {
+    if (!opt.target_root.empty() && wasm_target(opt.target)) {
+        if (!session.empty())
+            fail("wasm", "a Wasm guest cannot use native development sessions");
+        return wasm_job(exe, args, opt);
+    }
     Path runner = exe;
     Strings command = args;
     if (!opt.target_root.empty()) {
@@ -146,7 +152,9 @@ Suite::Suite(const Plan &p, const Options &o, const Compiler &c) : plan(p), opt(
     measurement = {{"compiler", c.data()},
                    {"host", host().id},
                    {"target", plan.target.id},
-                   {"execution", opt.target_root.empty() ? "native" : "qemu-aarch64"},
+                   {"execution", opt.target_root.empty()   ? "native"
+                                 : wasm_target(opt.target) ? "wasmtime"
+                                                           : "qemu-aarch64"},
                    {"sdk", active_sdk()},
                    {"release", opt.release},
                    {"asan", opt.asan},
@@ -201,7 +209,8 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
         // A plain executable or a native test may observe undeclared files,
         // environment variables and dlopen dependencies on every invocation.
         // Only case-driven contracts with identified inputs are eligible.
-        bool bounded = contract.contains("entry") &&
+        bool bounded = opt.wasi_dirs.empty() && opt.wasi_env.empty() && !opt.wasm_fuel &&
+                       !opt.wasm_memory && opt.wasm_invoke.empty() && contract.contains("entry") &&
                        (contract.contains("sample") || contract.contains("case")) &&
                        !node.cfg.contains("native");
         if (opt.affected && !bounded)
@@ -554,7 +563,9 @@ int Suite::finish() {
     Json report = {{"schema", 1},
                    {"host", host().id},
                    {"target", plan.target.id},
-                   {"execution", opt.target_root.empty() ? "native" : "qemu-aarch64"},
+                   {"execution", opt.target_root.empty()   ? "native"
+                                 : wasm_target(opt.target) ? "wasmtime"
+                                                           : "qemu-aarch64"},
                    {"command", opt.command},
                    {"cases", results},
                    {"selection", selection}};

@@ -167,7 +167,8 @@
               "windows",
               "linux",
               "macos",
-              "wasi"
+              "wasi",
+              "none"
             ]
           },
           "minItems": 1
@@ -190,7 +191,10 @@
               "msvc",
               "gnu",
               "darwin",
-              "wasi"
+              "wasi",
+              "wasip2",
+              "wasip3",
+              "none"
             ]
           },
           "minItems": 1
@@ -1199,6 +1203,9 @@
         "native": {
           "$ref": "#/$defs/native"
         },
+        "wasm": {
+          "$ref": "#/$defs/wasm"
+        },
         "cuda": {
           "$ref": "#/$defs/cuda"
         }
@@ -1518,6 +1525,9 @@
             "$ref": "#/$defs/adapter"
           }
         },
+        "wasm": {
+          "$ref": "#/$defs/wasm"
+        },
         "cuda": {
           "$ref": "#/$defs/cuda"
         }
@@ -1768,6 +1778,47 @@
           }
         }
       ]
+    },
+    "wasm": {
+      "type": "object",
+      "properties": {
+        "exports": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "minItems": 1
+        },
+        "exceptions": {
+          "type": "boolean"
+        },
+        "simd": {
+          "type": "boolean"
+        },
+        "reactor": {
+          "type": "boolean"
+        },
+        "initial-memory": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967296,
+          "x-cx-field": "initialMemory"
+        },
+        "max-memory": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967296,
+          "x-cx-field": "maxMemory"
+        },
+        "stack-size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967296,
+          "x-cx-field": "stackSize"
+        }
+      },
+      "additionalProperties": false
     },
     "cuda": {
       "type": "object",

@@ -28,6 +28,7 @@ sources = [
     "src/build.cpp",
     "src/link.cpp",
     "src/cuda.cpp",
+    "src/wasm.cpp",
     "src/commands.cpp",
     "src/catalog.cpp",
     "src/conan.cpp",

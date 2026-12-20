@@ -249,6 +249,11 @@ if not args.refresh_cx:
 else:
     packages.update(json.loads(catalog.read_text())["packages"])
 copy_cx()
+# The optional WASI driver loads libedit. Its terminfo dependency uses
+# the compatibility SONAME even when GDB already pulled in ncursesw.
+terminfo = Path("/usr/lib/libtinfo.so.6")
+install(terminfo)
+own(terminfo)
 cxc = tree / "usr/lib/cx/lib/cxc"
 compiler = runpy.run_path(str(source / "tools/cxc_sdk.py"))["stage"](args.cxc,cxc,"linux")
 if compiler:

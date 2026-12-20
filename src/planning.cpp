@@ -1,4 +1,6 @@
 #include "output.hpp"
+#include "wasm.hpp"
+#include "sdk.hpp"
 #include "upstream.hpp"
 #include <algorithm>
 #include <functional>
@@ -36,7 +38,21 @@ Json plan_preview(const Plan &p, const Options &opt) {
         blockers.push_back(e.what());
     }
     data["requestedCompiler"] = family.empty() ? "auto" : family;
-    if (p.target.id == host().id) {
+    if (wasm_target(p.target.id)) {
+        auto installed = target_installed(p.target.id);
+        data["targetPack"] = {{"id", wasm_pack(p.target.id)},
+                              {"installed", installed},
+                              {"runner", "wasmtime"},
+                              {"compiler", "clang"},
+                              {"format", "cx-target/1"}};
+        for (auto name :
+             {"clang++", "clang-scan-deps", "wasm-ld", "llvm-ar", "wasmtime", "wasm-tools"})
+            tools[name] = {
+                {"present", installed}, {"executed", false}, {"provider", "wasm32-wasi"}};
+        if (!installed)
+            data["targetPack"]["install"] = Strings{"cx",     "target", "add",      "wasm32-wasi",
+                                                    "--from", "DIR",    "--sha256", "DIGEST"};
+    } else if (p.target.id == host().id) {
         const auto name = compiler_tool(family);
         require_tool(name);
         if (family.empty() && name == "cxc")

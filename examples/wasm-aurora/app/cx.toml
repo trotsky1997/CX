@@ -1,0 +1,21 @@
+[package]
+name = "aurora"
+version = "1.0.0"
+cpp = 23
+
+[safety]
+mode = "legacy"
+
+[dependencies]
+math = "workspace"
+
+[target.wasi.wasm]
+exceptions = true
+simd = true
+initial-memory = 4194304
+max-memory = 16777216
+stack-size = 131072
+
+[target.wasm32-unknown-unknown.wasm]
+exports = ["blend"]
+max-memory = 4194304

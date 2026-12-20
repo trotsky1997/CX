@@ -81,6 +81,8 @@ def component(name, win):
         return None
     if name in {"bin/cx", "bin/cxc"} or n in {"bin/cx", "bin/bwrap", "lib/cx/bin/cx", "lib/cx/self-host.json"}:
         return "cx"
+    if n in {"lib/libtinfo.so.6", "lib/libgcc_s.so.1"}:
+        return "sysroot"
     if n in {"lib/wsl/.mount", "lib/cx-host/.mount", "lib/cx-nvidia/.mount"}:
         return "cx"
     if n.startswith(("lib/cx/cx-index/", "lib/cx/examples/", "lib/cx/support/", "lib/cx/schema/",

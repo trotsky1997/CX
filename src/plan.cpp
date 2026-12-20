@@ -43,6 +43,9 @@ string request_key(const Machine &target, const Strings &roots, const Options &o
            (opt.runtime.empty() || opt.runtime == "auto" ? "" : "/runtime/" + opt.runtime) +
            (opt.cuda_arch.empty() ? "" : "/sm/" + join(opt.cuda_arch, ",")) +
            (opt.cuda ? "/cuda" : "") + (opt.cudnn ? "/cudnn" : "") + (opt.cublas ? "/cublas" : "") +
+           (opt.wasm_exports.empty() ? "" : "/exports/" + hash(Json(opt.wasm_exports).dump())) +
+           (opt.wasm_simd ? "/simd128" : "") + (opt.wasm_exceptions ? "/exceptions" : "") +
+           (opt.wasm_reactor ? "/reactor" : "") +
            (opt.features.empty() ? "" : "/features/" + join(opt.features, ",")) +
            (opt.channel_preview ? "/preview" : "");
 }

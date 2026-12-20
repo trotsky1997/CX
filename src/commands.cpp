@@ -1,5 +1,6 @@
 #include "build_state.hpp"
 #include "cuda.hpp"
+#include "wasm.hpp"
 #include "package.hpp"
 #include "manifest.hpp"
 #include "service.hpp"
@@ -286,6 +287,14 @@ void language_flags(Strings &flags, const Compiler &cc, const Json &cfg) {
 
 string choose_compiler(const Plan &plan, const Options &opt) {
     string selected = opt.compiler;
+    if (wasm_target(plan.target.id)) {
+        if (semantic_safety(plan, opt))
+            fail("safety", "WASI SDK Clang cannot enforce CXC Strict. Use a separate reviewed "
+                           "legacy target or build with CXC on a supported host.");
+        if (!selected.empty() && selected != "clang")
+            fail("target", "the installed WebAssembly pack supplies Clang");
+        selected = "clang";
+    }
     if (semantic_safety(plan, opt)) {
         if (!selected.empty() && selected != "cxc" && !(selected == "clang" && clang_index(opt)))
             fail("safety", "the semantic safety profile requires CXC");
@@ -460,6 +469,7 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
                             n.cfg.at("toolchain").at("version").get<string>() + ", found " +
                             compiler.version);
     }
+    configure_wasm(target, plan, opt);
     select_runtime(target, plan, opt);
     select_cuda(target, plan, opt);
     if (!target.freestanding())
@@ -471,6 +481,13 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
 
 Compiler::Compiler(const string &selected, const Path &root, const string &target) {
     target_root = target_bundle(target, target_id);
+    if (wasm_target(target)) {
+        if (!selected.empty() && selected != "clang")
+            fail("target", "the WebAssembly pack supplies Clang. An explicit compiler or CXC "
+                           "safety requirement cannot be silently replaced.");
+        wasm_compiler(*this, target);
+        return;
+    }
     if (!target_root.empty()) {
         if (!selected.empty() && selected != "gcc")
             fail("target", "the selected Linux ARM64 target pack supplies GCC 16");
@@ -623,12 +640,16 @@ Json Compiler::data() const {
     }
     if (!target_id.empty()) {
         result["targetPack"] = target_id;
-        result["runner"] = "qemu-aarch64";
+        result["runner"] = wasm ? "wasmtime" : "qemu-aarch64";
+        if (wasm)
+            result["wasm"] = wasm->identity;
     }
     return result;
 }
 
 int dispatch(const Options &opt) {
+    if (opt.command == "wasm")
+        return wasm_command(opt);
     if (opt.command == "cuda")
         return cuda_command(opt);
     if (opt.command == "safety") {
@@ -686,21 +707,43 @@ int dispatch(const Options &opt) {
             check_manifest(parse_toml("[package]\nname = \"probe\"\n", "doctor"), "cx.toml", false);
         if (probe_config.at("name") != "probe")
             fail("doctor", "manifest self-check failed");
-        Compiler c(opt.compiler);
+        Compiler c(opt.compiler, {}, opt.target);
         Temp scratch;
         write(scratch.dir / "probe.cpp",
               "#include <expected>\n#include <print>\n"
               "int main() { std::expected<int,int> ok(23); std::println(\"{}\", *ok); }\n");
-        auto probe = binary(scratch.dir / "probe");
-        Strings argv = {"-std=c++23", "probe.cpp", "-o", u8(probe), "-lstdc++exp"};
+        auto probe = c.wasm ? scratch.dir / "probe.wasm" : binary(scratch.dir / "probe");
+        auto settings = opt;
+        settings.target_root = c.target_root;
+        settings.timeout = c.wasm ? 15 : 0;
+        Strings argv = {"-std=c++23", "probe.cpp", "-o", u8(probe)};
+        if (c.wasm) {
+            if (c.wasm->bare) {
+                write(scratch.dir / "probe.cpp", "extern \"C\" int version(){return 23;}\n");
+                settings.wasm_invoke = "version";
+                argv.emplace_back("-Wl,--export=version");
+            }
+            wasm_compile(c, argv);
+            // The single-driver probe uses both target and link options.
+            for (auto &arg : c.wasm->link)
+                if (std::find(argv.begin(), argv.end(), arg) == argv.end())
+                    argv.push_back(arg);
+        } else {
+            argv.emplace_back("-lstdc++exp");
 #ifdef _WIN32
-        if (c.clang)
-            argv.emplace_back("-fuse-ld=lld");
-        argv.emplace_back("-static");
+            if (c.clang)
+                argv.emplace_back("-fuse-ld=lld");
+            argv.emplace_back("-static");
 #endif
+        }
         invoke(c.exe, argv, scratch.dir, "C++23 probe");
-        if (trim(invoke(probe, {}, scratch.dir, "running C++23 probe")) != "23")
-            fail("doctor", "C++23 probe returned an unexpected result");
+        if (c.wasm)
+            validate_wasm(c.target_root, probe, opt.target);
+        auto rc = run_job(probe, {}, scratch.dir, settings, true);
+        if (rc.status || trim(rc.out) != "23")
+            fail("doctor", "C++23 probe failed with exit " + std::to_string(rc.status) +
+                               ". Expected 23, received " + trim(rc.out).substr(0, 256) +
+                               (rc.err.empty() ? string{} : "\n" + trim(rc.err).substr(0, 1024)));
         if (opt.json) {
             Json summary = {{"cx", CX_VERSION},
                             {"host", host().id},

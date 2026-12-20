@@ -21,6 +21,7 @@
               "setup",
               "runtime",
               "cuda",
+              "wasm",
               "project",
               "migration"
             ]
@@ -54,6 +55,7 @@
               "zh/setup",
               "zh/runtime",
               "zh/cuda",
+              "zh/wasm",
               "zh/project",
               "zh/migration"
             ]

@@ -4,6 +4,7 @@
 #include "safety.hpp"
 #include "inputs.hpp"
 #include "link.hpp"
+#include "wasm.hpp"
 #include <condition_variable>
 #include <queue>
 #include <semaphore>
@@ -738,6 +739,7 @@ struct NativeBuild {
             auto override_key = opt.release ? "perFileRelease" : "perFileDev";
             if (n.contains(override_key) && n.at(override_key).contains(source))
                 append_options(inp.args, n.at(override_key).at(source), plan.root, cwd);
+            wasm_compile(cc, inp.args, !c_source);
             enforce_safety(inp.args, opt, cc, node, file, cwd);
             auto identity = hash(Json::array({u8(cwd), u8(file), inp.args}).dump());
             if (auto selected = prefixes_by_file.find(source); selected != prefixes_by_file.end()) {
@@ -801,10 +803,14 @@ struct NativeBuild {
                                         : kind == "shared" ? "lib" + member.alias + ".so"
                                                            : member.alias);
         name = n.value(opt.release ? "outputRelease" : "outputDev", name);
+        if (cc.wasm && (kind == "app" || kind == "test" || kind == "bench") &&
+            !name.ends_with(".wasm"))
+            name += ".wasm";
 #ifdef _WIN32
-        if ((kind == "app" || kind == "test" || kind == "bench") && !name.ends_with(".exe"))
+        if (!cc.wasm && (kind == "app" || kind == "test" || kind == "bench") &&
+            !name.ends_with(".exe"))
             name += ".exe";
-        if (kind == "objects" && !name.ends_with(".a"))
+        if (!cc.wasm && kind == "objects" && !name.ends_with(".a"))
             name += ".a";
         if (kind == "shared") {
             if (name.ends_with(".so"))
@@ -824,8 +830,9 @@ struct NativeBuild {
         bool coff_group = kind == "objects" && plan.target.os == "windows";
         bool archive = kind == "static" || coff_group;
         auto driver = archive
-                          ? (cc.target_root.empty() ? tool("ar")
-                                                    : cc.target_root / "bin/aarch64-linux-gnu-ar")
+                          ? (cc.wasm                  ? binary(cc.target_root / "bin/llvm-ar")
+                             : cc.target_root.empty() ? tool("ar")
+                                                      : cc.target_root / "bin/aarch64-linux-gnu-ar")
                           : cc.exe;
         Strings args;
         if (archive)
@@ -939,6 +946,10 @@ struct NativeBuild {
                 }
             }
             cc.runtime_flags(args);
+            if (kind != "objects")
+                wasm_link(cc, args, kind == "app");
+            else if (cc.wasm)
+                args.insert(args.end(), {"--no-default-config", "--target=" + cc.wasm->triple});
             Strings native_links = n.value("link", Strings{});
             for (const auto &extra : n.value(opt.release ? "linkRelease" : "linkDev", Strings{}))
                 native_links.push_back(extra);
@@ -968,7 +979,11 @@ struct NativeBuild {
         Strings strip;
         if (opt.static_runtime && kind == "app")
             args.insert(args.end(), {"-static-libstdc++", "-static-libgcc"});
-        if (n.value("strip", false) && !opt.split_debug) {
+        if (cc.wasm && n.value("strip", false)) {
+            if (archive || n.contains("stripSections"))
+                fail("wasm", "the WebAssembly pack only strips final programs");
+            args.emplace_back("-Wl,--strip-all");
+        } else if (n.value("strip", false) && !opt.split_debug) {
             strip = {"--strip-all"};
             for (auto &s : n.value("stripSections", Strings{}))
                 strip.push_back("--remove-section=" + s);

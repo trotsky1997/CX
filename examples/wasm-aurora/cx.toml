@@ -1,0 +1,12 @@
+[workspace]
+default = "app"
+
+[workspace.members]
+app = "app"
+math = "math"
+
+[release]
+wasm32-wasi = ["app"]
+wasm32-wasip2 = ["app"]
+wasm32-wasip3 = ["app"]
+wasm32-unknown-unknown = ["app"]

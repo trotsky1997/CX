@@ -2667,6 +2667,234 @@
         }
       ]
     },
+    "wasm": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "action",
+        "valid",
+        "file",
+        "kind",
+        "targetPack",
+        "bytes",
+        "sha256",
+        "validator",
+        "features"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-wasm/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "action": {
+          "enum": [
+            "inspect",
+            "validate",
+            "assemble",
+            "disassemble"
+          ]
+        },
+        "valid": {
+          "const": true
+        },
+        "file": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "module",
+            "component"
+          ]
+        },
+        "targetPack": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "target": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 8
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "validator": {
+          "const": "wasm-tools"
+        },
+        "features": {
+          "type": "string"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "wit": {
+          "type": "string"
+        }
+      }
+    },
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "os",
+              "arch",
+              "abi",
+              "native",
+              "installed",
+              "execution"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "os": {
+                "type": "string"
+              },
+              "arch": {
+                "type": "string"
+              },
+              "abi": {
+                "type": "string"
+              },
+              "native": {
+                "type": "boolean"
+              },
+              "installed": {
+                "type": "boolean"
+              },
+              "execution": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "path",
+              "target",
+              "verification"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "verification": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "buildMatrix": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "ok",
+        "targets",
+        "failed",
+        "passed"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-build-matrix/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "target",
+              "roots",
+              "status"
+            ],
+            "properties": {
+              "target": {
+                "type": "string"
+              },
+              "roots": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "status": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "wasmToolchain": {
+      "type": "object",
+      "required": [
+        "family",
+        "version",
+        "triple",
+        "driver",
+        "runner",
+        "targetPack",
+        "wasm"
+      ],
+      "properties": {
+        "family": {
+          "const": "clang"
+        },
+        "targetPack": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "runner": {
+          "const": "wasmtime"
+        },
+        "wasm": {
+          "type": "object",
+          "required": [
+            "target",
+            "backend",
+            "exceptions",
+            "kind",
+            "executionModel",
+            "simd128",
+            "exports"
+          ]
+        }
+      }
+    },
     "cudaDevice": {
       "type": "object",
       "required": [
@@ -2902,6 +3130,18 @@
     },
     {
       "$ref": "#/$defs/cuda"
+    },
+    {
+      "$ref": "#/$defs/wasm"
+    },
+    {
+      "$ref": "#/$defs/wasmToolchain"
+    },
+    {
+      "$ref": "#/$defs/targets"
+    },
+    {
+      "$ref": "#/$defs/buildMatrix"
     }
   ]
 }

@@ -1,0 +1,5 @@
+[package]
+name = "aurora-math"
+version = "1.0.0"
+cpp = 23
+exports = ["aurora.math"]

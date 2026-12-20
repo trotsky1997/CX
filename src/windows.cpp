@@ -225,6 +225,10 @@ std::wstring environment_block(bool sealed, const Path &session, const Path &cwd
             if (!value.empty())
                 entries[path(key).wstring()] = path(value).wstring();
         }
+        // CreateProcessW needs LOCALAPPDATA when constructing an AppContainer.
+        // Keep minimal CI environments local to the sandbox's writable temp directory.
+        if (!entries.contains(L"LOCALAPPDATA"))
+            entries[L"LOCALAPPDATA"] = (cwd / (worker.empty() ? L"tmp" : L".cx/tmp")).wstring();
         entries[L"TMP"] = entries[L"TEMP"] = (cwd / L"tmp").wstring();
         if (!worker.empty()) {
             entries[L"PATH"] = (worker / "bin").wstring() + L";" + (system / L"System32").wstring();
@@ -322,6 +326,10 @@ void windows_environment() {
             prepend(utils);
         prepend(bin);
     }
+    // Keep the search path nonempty even in a minimal CI environment.
+    // The development binary may be running with only an external target pack.
+    if (search.empty())
+        search = u8(bin);
     if (uv_os_setenv("PATH", search.c_str()))
         fail("tool", "cannot prepare PATH");
     if (auto p = GetStdHandle(STD_OUTPUT_HANDLE); p && GetFileType(p) == FILE_TYPE_CHAR) {

@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include "wasm.hpp"
 #include "parallel.hpp"
 #include "inputs.hpp"
 #include <sstream>
@@ -406,7 +407,10 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
     Temp scratch;
     const bool modules = !t.consumer.empty();
     Strings common = {"-std=" + t.standard, "-Werror", "-fdiagnostics-color=never"}, libs;
+    wasm_compile(cc, common);
     for (auto &f : t.gcc_flags) {
+        if (cc.wasm && f == "-lstdc++exp")
+            continue;
         if (f.starts_with("-l") || f == "-pthread")
             libs.push_back(f);
         if (f == "-pthread" || (!f.starts_with("-l") && !cc.clang))
@@ -458,7 +462,16 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
         out["arguments"].push_back(args);
         out["tested"] = label;
         auto program = exe;
-        if (!cc.target_root.empty() && exe == scratch.dir / "run") {
+        if (cc.wasm && exe == scratch.dir / "run") {
+            Options probe;
+            probe.target = cc.wasm->target;
+            probe.target_root = cc.target_root;
+            probe.timeout = 15;
+            auto command = wasm_job(exe, args, probe);
+            program = command.first;
+            args = std::move(command.second);
+            out["execution"] = "wasmtime";
+        } else if (!cc.target_root.empty() && exe == scratch.dir / "run") {
             program = cc.target_root / "bin/qemu-aarch64-static";
             args.insert(args.begin(),
                         {"-L", u8(cc.target_root / "usr/aarch64-linux-gnu"), u8(exe)});
@@ -528,6 +541,7 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
     if (modules)
         link.push_back("probe.o");
     link.insert(link.end(), libs.begin(), libs.end());
+    wasm_link(cc, link, false);
     if (!step(cc.exe, link, "compile+link"))
         return out;
     if (!step(scratch.dir / "run", {}, "compile+link+run"))
