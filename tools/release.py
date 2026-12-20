@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -19,9 +20,10 @@ def sha(file: Path) -> str:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
-def stage_source(root: Path):
+def stage_source(root: Path, host: Path):
     include = [
-        "bin",
+        "manual",
+        "site",
         "cx-index",
         "docs",
         "examples",
@@ -40,6 +42,10 @@ def stage_source(root: Path):
         ".gitignore",
     ]
     root.mkdir()
+    (root / "bin").mkdir()
+    for program in ("cx", "cx-clang-worker", "cx-launcher"):
+        shutil.copyfile(host / "bin" / program, root / "bin" / program)
+    shutil.copyfile(host / "self-host.json", root / "self-host.json")
     for name in include:
         original = SOURCE / name
         path = root / name
@@ -50,6 +56,9 @@ def stage_source(root: Path):
                 symlinks=True,
                 ignore=shutil.ignore_patterns(
                     ".git",
+                    "node_modules",
+                    ".mintlify",
+                    "dist",
                     ".cx",
                     "__pycache__",
                     ".ruff_cache",
@@ -70,6 +79,7 @@ def stage_source(root: Path):
             item.is_dir()
             or item.match("bin/cx")
             or item.match("bin/cx-clang-worker")
+            or item.match("bin/cx-launcher")
             or item.suffix == ".sh"
         )
         item.chmod(0o755 if executable else 0o644)
@@ -118,7 +128,10 @@ def release(args):
         work = Path(work)
         files = work / "delivery"
         files.mkdir()
-        stage_source(work / "cx")
+        host = args.host.resolve(strict=True)
+        proof = runpy.run_path(str(SOURCE / "tools/verify_host.py"))["verify"](host, "linux")
+        stage_source(work / "cx", host)
+        shutil.copyfile(host / "self-host.json", files / "cx-linux-bootstrap.json")
         pack(work / "cx", files / "cx-linux-x64.tar.gz")
         for origin, folder, filename, format_name in [
             (args.sdk, "cx-sdk", "cx-linux-x64-sdk", "cx-sdk/1"),
@@ -131,6 +144,10 @@ def release(args):
             if info["format"] != format_name or info["platform"] != "linux-x64":
                 raise ValueError(f"unexpected toolchain type for {folder}")
             if folder == "cx-sdk":
+                if info.get("selfHost") != proof or sha(origin / "bin/cx") != sha(host / "bin/cx-launcher"):
+                    raise RuntimeError("SDK was not packaged from this bootstrap")
+                if sha(origin / "sdk/usr/lib/cx/lib/cxc/bin/cxc") != sha(host / "lib/cxc/bin/cxc"):
+                    raise RuntimeError("staged compiler does not match the second generation")
                 for driver in ("cx", "cx-clang-worker"):
                     if sha(origin / "sdk/usr/lib/cx/bin" / driver) != sha(work / "cx/bin" / driver):
                         raise RuntimeError(f"refresh the staged SDK, {driver} differs")
@@ -149,6 +166,7 @@ def release(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", type=Path, required=True, help="joint CX and CXC stage 2 prefix")
     parser.add_argument("--sdk", type=Path, help="SDK root with toolchain.json")
     parser.add_argument("--target", type=Path, help="Linux ARM64 pack root with toolchain.json")
     parser.add_argument("--out", type=Path, required=True, help="new staging directory on Linux")

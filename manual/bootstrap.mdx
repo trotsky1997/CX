@@ -1,19 +1,46 @@
 ---
-title: "Rebuild CX with CX"
-description: "Check that the first rebuilt tool can make a byte-identical second generation."
+title: "Rebuild CX and CXC together"
+description: "Use the first pair to rebuild both workspaces and compare every object and final executable."
 ---
 
-Start from the [CX checkout](https://github.com/trotsky1997/CX) with a [complete CXC prefix](https://github.com/trotsky1997/CXC/blob/main/sdk/BUILD.md) and host build requirements installed. Run from the repository root. Choose an output directory that does not exist yet.
+[CX](https://github.com/trotsky1997/CX) and [CXC](https://github.com/trotsky1997/CXC) each have a root `cx.toml`. Put the checkouts side by side. Start in CX with the host dependencies and a [complete CXC seed](https://github.com/trotsky1997/CXC/blob/main/sdk/BUILD.md). Use a new output directory. If you already have CX, pass that executable to `--cx` and skip the seed build.
+
+| Workspace | Members | Products |
+| --- | --- | --- |
+| CX | `cx`, `worker`, `launcher` | CLI, Clang worker and platform launcher |
+| CXC | `engine`, `cxc`, `cxc-native`, `runtime` | Shared engine, hosted and native drivers, freestanding runtime |
+
+Both projects pin CXC preview. Every C++ unit uses `-std=c++29` with modules, reflection, enforced contracts and pattern matching. The manifests require the probes for P2688R7, P2841R7, P2996R13 and P3097R3. An unsupported feature stops the build. This is a working draft profile. Projects you create choose their own language version.
+
+## Linux
 
 ```bash
-export CXC_HOME=/var/tmp/cxc-17/linux/stage/opt/cxc
+export CXC_HOME=/path/to/cxc
 ./bootstrap.sh --build-dir build/host --prefix build/install --cxc "$CXC_HOME" -j 4
 python3 -I tools/self_host.py --cx build/install/bin/cx \
-  --cxc "$CXC_HOME/bin/cxc" --out build/self-host --test -j 4
+  --cxc "$CXC_HOME/bin/cxc" --cxc-source ../CXC --out build/pair --test -j 4
+python3 -I tools/verify_host.py build/pair --platform linux --cxc-source ../CXC
 ```
 
-The initial build uses CMake and Ninja. The two following builds use the CX workspace and package manifests. The script invokes `cx build --release --offline` for the CLI and Clang worker, moves the first generation's cache away, and invokes the rebuilt CLI with `--locked --rebuild`.
+## Windows
 
-Inspect `build/self-host/self-host.json`. Both `cached` counts should be zero for each generation. The second generation's `producer` must be the first CLI digest, and both values under `identical` should be true. The `--test` switch also runs the platform integration suite.
+Run native PowerShell with the UCRT64 and LLVM development SDK.
 
-Use the [Windows variant](https://github.com/trotsky1997/CX/blob/main/docs/bootstrap.md) with a native UCRT64 SDK. To rebuild the compiler itself, use the separate [CXC bootstrap](https://trotsky1997.github.io/CXC/guide/bootstrap/).
+```powershell
+$Sdk = (Resolve-Path .\cx-sdk).Path
+$Cxc = Join-Path $Sdk 'lib\cxc'
+.\tools\build_windows.ps1 -Sdk $Sdk -Cxc $Cxc -Build .\build-host -Jobs 4
+& "$Sdk\bin\python.exe" -I .\tools\self_host.py --cx .\build-host\bin\cx.exe `
+  --windows-sdk $Sdk --cxc "$Cxc\bin\cxc.exe" --cxc-source ..\CXC `
+  --out .\build-pair --test -j 4
+& "$Sdk\bin\python.exe" -I .\tools\verify_host.py .\build-pair --platform windows --cxc-source ..\CXC
+```
+
+## Read the evidence
+
+1. The seed CX builds both workspaces with the seed CXC. It runs `cx build --workspace --compiler cxc --release --offline --rebuild --json`. CX embeds its manifest schema with `#embed`.
+2. The resulting CX **and** CXC build the next pair in new directories. A changed compiler digest requires a fresh offline lock. Omitting `--cxc-source` runs a development check with one fixed CXC and a locked second CX build.
+3. The `self-host.json` report records producer, input, object and product digests. Check that `cxc.stage2.cx` equals `stage1.cx.sha256` and that the second compiler producer equals the first CXC digest. Every target must have zero cache hits. The output directory appears only after both generations agree.
+4. The `--test` option runs both test suites with the second generation. The bootstrap still trusts its seed and host libraries.
+
+The joint build uses GNU driver link inputs, compiler passes and target libraries from the SDK. The [full Linux comparison](https://github.com/trotsky1997/CXC/blob/main/sdk/BOOTSTRAP.md) rebuilds the GNU passes and target runtime as well. Third-party code uses its own build rules.

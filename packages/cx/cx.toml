@@ -1,8 +1,20 @@
 [package]
 name = "cx"
 version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[requires]
+reflection = true
+contracts = true
+proposals = ["P2688R7", "P2841R7", "P2996R13", "P3097R3"]
 
 [native]
+modules = true
+reproducible = true
 kind = "app"
 output = "cx"
 sources = [
@@ -66,7 +78,7 @@ sources = [
 link = ["-luv", "-lsqlite3", "-lcrypto", "-larchive", "-lyaml", "-pthread"]
 
 [native.common]
-defines = ['CX_VERSION="0.1.0-dev"', "NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+defines = ["CX_EMBED_SCHEMA", 'CX_VERSION="0.1.0-dev"', "NOMINMAX", "WIN32_LEAN_AND_MEAN"]
 flags = ["-Wall", "-Wextra", "-Wpedantic"]
 system-includes = ["third_party/include"]
 
@@ -82,13 +94,3 @@ includes = ["src"]
 [native.release]
 flags = ["-O2", "-g0"]
 defines = ["NDEBUG"]
-
-[native.precompile]
-headers = ["<nlohmann/json.hpp>", "<filesystem>", "<iostream>", "<fstream>", "<regex>", "<set>"]
-
-[native.generate-header]
-program = "python3"
-script = "tools/embed_schema.py"
-inputs = ["schema/cx.schema.json", "src/schema.hpp.in"]
-cache = true
-output = "schema.hpp"

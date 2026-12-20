@@ -70,7 +70,7 @@ Tree apply_overlay(const Path &root, const Tree &base, const Json &patches, bool
     size_t bytes = 0;
     for (auto &[key, contents] : patches.items()) {
         auto dest = local(root, key, "overlay");
-        if (dest != root / path(key) || dest.lexically_relative(root).generic_string() != key)
+        if (dest != root / path(key) || u8(dest.lexically_relative(root)) != key)
             fail("change", "unsupported overlay path " + key);
         for (auto &part : path(key))
             if (u8(part).starts_with("."))

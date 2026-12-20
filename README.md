@@ -2,7 +2,7 @@
 
 [项目主页](https://trotsky1997.github.io/CX/zh/) · [English](https://trotsky1997.github.io/CX/) · [使用指南](https://trotsky1997.github.io/CX/zh/guide/) · [Mintlify 源码](manual/) · [CXC](https://github.com/trotsky1997/CXC)
 
-**从一个 `.cpp` 文件开始。** 第一次写模块、增加依赖或启用测试时，再引入 `cx.toml`。同一个 `cx` 负责解析包、选择编译器、构建、测试、查询语义、生成文档和打包。宿主用 C++23 编写。两套原生宿主共用命令和包格式。本文以 Linux 和 Bash 为例，Windows 用户请先读 [PowerShell 入门、SDK 校验及 Windows 限制](docs/windows.md)。
+**从一个 `.cpp` 文件开始。** 第一次写模块、增加依赖或启用测试时，再引入 `cx.toml`。同一个 `cx` 负责解析包、选择编译器、构建、测试、查询语义、生成文档和打包。CX 与 CXC 的发布工作区使用 C++29 预览配置。两套原生宿主共用命令和包格式。本文以 Linux 和 Bash 为例，Windows 用户请先读 [PowerShell 入门、SDK 校验及 Windows 限制](docs/windows.md)。
 
 [安装和自举](#install) · [Aurora 工作区](#aurora) · [依赖与交付](#packages) · [测试与调试](#quality) · [CI 和冻结评审](#ci) · [CMake 迁移](#migration) · [性能数据与复现方法](docs/benchmarks.md)
 
@@ -92,10 +92,10 @@ export CXC_HOME=/var/tmp/cxc-17/linux/stage/opt/cxc
   --test --prefix "$CX_SRC/build/install"
 export PATH="$CX_SRC/build/install/bin:$PATH"
 python3 tools/self_host.py --cx "$CX_SRC/build/install/bin/cx" \
-  --cxc "$CXC_HOME/bin/cxc" -j 4 --out "$CX_SRC/build/self-host" --test
+  --cxc "$CXC_HOME/bin/cxc" --cxc-source "$CX_SRC/../CXC" -j 4 --out "$CX_SRC/build/self-host" --test
 ```
 
-`bootstrap.sh` 默认只用已有的工具。通过 `--wheelhouse DIR` 可以从本地校验过的 wheel 加载 CMake 和 Ninja，`--fetch-tools` 才会为这两个工具联网。`tools/self_host.py` 直接使用仓库根清单和两个成员包，需要系统 libuv 开发文件。它重新编译两代 CX 和 Clang 工作进程，要求第二代没有命中编译缓存，并比较两代可执行文件的 SHA-256。输出目录应是新路径。初始引导可省略 `--cxc`，完整 C++29 测试和默认自举需要 CXC。详见[两代构建的输入、命令与校验](docs/bootstrap.md)。
+`bootstrap.sh` 默认只用已有的工具。通过 `--wheelhouse DIR` 可以从本地校验过的 wheel 加载 CMake 和 Ninja，`--fetch-tools` 才会为这两个工具联网。`tools/self_host.py` 使用两个仓库的工作区清单，需要系统 libuv 开发文件。第一代 CX 和 CXC 负责第二代的全部编译。校验覆盖命令行、分析进程、启动器、两种编译器驱动和独立运行库，要求全部重新编译，并逐个比较目标文件和最终产物。输出目录应是新路径。初始引导可省略 `--cxc`，完整 C++29 测试和默认自举需要 CXC。详见[两代构建的输入、命令与校验](docs/bootstrap.md)。
 
 <a id="aurora"></a>
 ## 从单文件到多包工程
@@ -318,7 +318,7 @@ cx clean --dry-run
 | [tools/release.py](tools/release.py) | 将已构建的源码目录、可选的 SDK 与目标包封装到新目录，输出 SHA-256 清单 |
 | [tests/real/run.py](tests/real/run.py) | 固定版本的 cppgm、OpenLara 与 fmt 工程 |
 | [tests/latency.py](tests/latency.py) | 用独立进程重复测量启动、编译、还原和运行延迟 |
-| [tools/self_host.py](tools/self_host.py) | 用 CX 重建两代宿主与 Clang 工作进程 |
+| [tools/self_host.py](tools/self_host.py) | 用 CX 和 CXC 重建两代开发工具链 |
 | [tools/package_sdk.py](tools/package_sdk.py) · [tools/package_arm64.py](tools/package_arm64.py) | 从已有 Arch 工具链和校验过的 Debian 目标包组装离线环境 |
 
 ### 复现断网自举
@@ -333,6 +333,6 @@ python3 cx/tests/sdk.py cx-sdk --sha256 "$sdk_id" --target linux-arm64 \
   --target-sha256 "$arm_id" --report cross.json
 ```
 
-两组测试都会创建一次性工作区，清空环境、隐藏系统工具、断开网络，并从锁恢复一个依赖 fmt 的工程。文件名要使用新路径。第一组另行编译两个宿主程序，输出摘要在 `native.json` 的 `selfHost` 中，可与 `tools/self_host.py` 输出的 `stage2` 比较。第二组用 QEMU 运行 ARM64 测试。这里只传递选中的工程和工具链文件。
+两组测试都会创建一次性工作区，清空环境、隐藏系统工具、断开网络，并从锁恢复一个依赖 fmt 的工程。文件名要使用新路径。第一组另行编译三个宿主程序，输出摘要在 `native.json` 的 `selfHost` 中，可与 `tools/self_host.py` 输出的 `stage2` 比较。第二组用 QEMU 运行 ARM64 测试。这里只传递选中的工程和工具链文件。
 
 本版仍是开发版。它使用本地文件目录交换缓存和发布源码，没有托管公共注册服务。构建与样本证据不能替代完整环境中的产品验证。第三方组件及许可证见 [third_party/licenses](third_party/licenses/) 和 SDK 的 `toolchain.json`。

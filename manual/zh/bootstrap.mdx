@@ -1,19 +1,48 @@
 ---
-title: "用 CX 重建 CX"
-description: "验证第一代工具能生成逐字节一致的第二代。"
+title: "用 CX 和 CXC 联合自举"
+description: "用第一代工具重新构建两个项目，逐个比较两代目标文件与发布程序。"
 ---
 
-准备 [CX 仓库](https://github.com/trotsky1997/CX)、[完整的 CXC 安装目录](https://github.com/trotsky1997/CXC/blob/main/sdk/BUILD.md)和宿主构建依赖。从仓库根目录执行，输出目录需要是新路径。
+[CX](https://github.com/trotsky1997/CX) 和 [CXC](https://github.com/trotsky1997/CXC) 都在仓库根目录声明 `cx.toml`。两个项目的发布构建使用相同的 CXC 预览配置。普通用户项目仍按自己的清单选语言版本。
+
+| 工作区 | 成员 | 生成内容 |
+| --- | --- | --- |
+| CX | `cx`、`worker`、`launcher` | 命令行、Clang 语义分析进程、平台启动器 |
+| CXC | `engine`、`cxc`、`cxc-native`、`runtime` | 共享引擎、宿主驱动、原生驱动、独立运行库 |
+
+每个 C++ 编译单元都启用 `-std=c++29`、`-fmodules`、`-freflection`、`-fcontracts`、`-fcontract-evaluation-semantic=enforce` 和 `-fpattern-matching`。清单要求 P2688R7、P2841R7、P2996R13、P3097R3 对应的探针通过。缺少能力就终止构建。C++29 是工作草案，这些开关与测试只说明当前实现覆盖的范围。
+
+## 在 Linux 上重建
+
+将两个仓库并排放置，从 CX 根目录运行。`CXC_HOME` 指向[完整的 CXC 引导 SDK](https://github.com/trotsky1997/CXC/blob/main/sdk/BUILD.md)。已有可用的 CX 时，直接把它的路径传给 `--cx`，跳过生成种子的步骤。使用新的输出目录。
 
 ```bash
-export CXC_HOME=/var/tmp/cxc-17/linux/stage/opt/cxc
+export CXC_HOME=/path/to/cxc
 ./bootstrap.sh --build-dir build/host --prefix build/install --cxc "$CXC_HOME" -j 4
 python3 -I tools/self_host.py --cx build/install/bin/cx \
-  --cxc "$CXC_HOME/bin/cxc" --out build/self-host --test -j 4
+  --cxc "$CXC_HOME/bin/cxc" --cxc-source ../CXC --out build/pair --test -j 4
+python3 -I tools/verify_host.py build/pair --platform linux --cxc-source ../CXC
 ```
 
-初始构建使用 CMake 和 Ninja。后面两次构建都读取 CX 自己的工作区清单。脚本先用 `cx build --release --offline` 编译命令行和 Clang 分析进程，移走第一代缓存，再由新编出的 CX 带 `--locked --rebuild` 执行第二次构建。
+## 在 Windows 上重建
 
-检查 `build/self-host/self-host.json`。两代所有产物的 `cached` 都应为零。第二代的 `producer` 应当是第一代命令行程序的摘要，`identical` 里的两个值都应为真。`--test` 还会运行平台集成测试。
+使用包含 UCRT64、LLVM 和开发库的 SDK，在 CX 根目录打开 PowerShell。使用原生 Windows Python。
 
-Windows 请使用原生 UCRT64 SDK 和 [Windows 自举命令](https://github.com/trotsky1997/CX/blob/main/docs/bootstrap.md)。编译器本身有独立的 [CXC 自举流程](https://trotsky1997.github.io/CXC/zh/guide/bootstrap/)。
+```powershell
+$Sdk = (Resolve-Path .\cx-sdk).Path
+$Cxc = Join-Path $Sdk 'lib\cxc'
+.\tools\build_windows.ps1 -Sdk $Sdk -Cxc $Cxc -Build .\build-host -Jobs 4
+& "$Sdk\bin\python.exe" -I .\tools\self_host.py --cx .\build-host\bin\cx.exe `
+  --windows-sdk $Sdk --cxc "$Cxc\bin\cxc.exe" --cxc-source ..\CXC `
+  --out .\build-pair --test -j 4
+& "$Sdk\bin\python.exe" -I .\tools\verify_host.py .\build-pair --platform windows --cxc-source ..\CXC
+```
+
+## 核对构建链
+
+1. 初始 CX 和 CXC 分别构建两个工作区。每次都执行 `cx build --workspace --compiler cxc --offline --release --rebuild --json`。CX 直接通过 `#embed` 嵌入清单校验规则。Python 编排工作目录和比较结果。
+2. 第一代 CX 与第一代 CXC 接管第二代的全部构建。每代使用全新目录，编译器身份发生变化时会在离线环境重新解析并锁定。省略 `--cxc-source` 可用固定 CXC 单独重建 CX，此时第二代会加 `--locked`，结果仅供开发。
+3. `self-host.json` 保存两代构建工具、编译器、源码、目标文件和最终产物的 SHA-256。每个目标的 `cached` 都应为零。`cxc.stage2.cx` 必须等于 `stage1.cx.sha256`，CXC 的第二代生产者必须等于第一代 CXC 的摘要。全部一致才会把第二代移动到输出目录。
+4. `--test` 还会使用第二代工具运行两个仓库的测试。构建记录能检查一致性，种子和外部库的可信性仍需单独评估。
+
+默认联合构建复用 CXC SDK 中的 GNU 前端、GNU 驱动链接输入和目标系统库。原生 cppgm 引擎保留独立入口。要重建 GNU 编译阶段和目标运行库，见 [CXC 的完整 Linux 自举](https://github.com/trotsky1997/CXC/blob/main/sdk/BOOTSTRAP.md)。GNU 与第三方源码沿用各自构建规则。

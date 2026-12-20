@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble the native Windows SDK from hash-pinned inputs and a CMake build."""
+"""Assemble the native Windows SDK from hash-pinned inputs and a joint CX/CXC bootstrap."""
 
 from __future__ import annotations
 import argparse
@@ -150,7 +150,10 @@ def assemble(sdk,cache,certificates):
         prepared.rename(sdk)
 
 
-def bundle(sdk,build,out,cxc=None):
+def bundle(sdk,build,out):
+    proof = runpy.run_path(str(HERE/"verify_host.py"))["verify"](build,"windows")
+    cxc = build/"lib/cxc"
+    shutil.copyfile(build/"self-host.json",sdk/"self-host.json")
     verify(sdk/"windows-lock.json",digest(LOCK))
     for exe in ("cx.exe","cx-clang-worker.exe"):
         shutil.copyfile(build/"bin"/exe,sdk/"bin"/exe)
@@ -161,7 +164,7 @@ def bundle(sdk,build,out,cxc=None):
     with tempfile.TemporaryDirectory(dir=sdk/"bin") as scratch:
         for name in ("gcc","g++","cc","c++"):
             p=Path(scratch)/f"{name}.exe"
-            shutil.copyfile(build/"bin/cx-gcc-driver.exe",p)
+            shutil.copyfile(build/"bin/cx-launcher.exe",p)
             p.replace(sdk/"bin"/p.name)
     for name,sha in INPUTS["compilerBinaries"].items():
         verify(sdk/"bin"/name,sha)
@@ -182,6 +185,7 @@ def bundle(sdk,build,out,cxc=None):
                "compiler":pkg["ucrt64:gcc"]["version"].rsplit("-",1)[0],
                "clang":"clang version "+pkg["ucrt64:clang"]["version"].rsplit("-",1)[0],
                "cx":"0.1.0-dev","components":"windows-lock.json","files":entries}
+    json_data["selfHost"]=proof
     json_data.update(compiler)
     index=sdk/"toolchain.json"
     index.write_text(json.dumps(json_data,sort_keys=True,separators=(",",":"))+"\n",
@@ -219,8 +223,7 @@ if __name__=="__main__":
     cli.add_argument("--reuse",action="store_true",help="reuse a prepared compiler tree")
     cli.add_argument("--download",action="store_true")
     cli.add_argument("--certificates",type=Path)
-    cli.add_argument("--build",type=Path)
-    cli.add_argument("--cxc",type=Path,help="CXC Windows prefix to install as the default compiler")
+    cli.add_argument("--host","--build",dest="build",type=Path,help="joint CX and CXC stage 2 prefix")
     cli.add_argument("--out",type=Path)
     args=cli.parse_args()
     if not args.reuse:
@@ -232,4 +235,4 @@ if __name__=="__main__":
     if args.build:
         if not args.out:
             cli.error("supply --out for packaging")
-        bundle(args.sdk.resolve(),args.build.resolve(),args.out.resolve(),args.cxc)
+        bundle(args.sdk.resolve(),args.build.resolve(),args.out.resolve())

@@ -22,10 +22,13 @@ import sys
 source = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("prefix", type=Path, help="new staging directory on a native Linux filesystem")
-parser.add_argument("--bin", type=Path, default=source / "bin")
-parser.add_argument("--cxc", type=Path, help="CXC Linux prefix to install as the default compiler")
+parser.add_argument("--host", type=Path, required=True, help="joint CX and CXC stage 2 prefix")
 parser.add_argument("--refresh-cx", action="store_true", help="refresh just CX in a previous staging tree")
 args = parser.parse_args()
+args.host = args.host.resolve(strict=True)
+proof = runpy.run_path(str(source / "tools/verify_host.py"))["verify"](args.host, "linux")
+args.bin = args.host / "bin"
+args.cxc = args.host / "lib/cxc"
 prefix = args.prefix.absolute()
 tree = prefix / "sdk"
 catalog = prefix / "toolchain.json"
@@ -160,19 +163,11 @@ def copy_cx():
     inc.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source / "third_party/include/nlohmann/json.hpp", inc)
     (prefix / "bin").mkdir(exist_ok=True)
-    subprocess.run(
-        [
-            "g++",
-            "-std=c++23",
-            "-static",
-            "-O2",
-            "-s",
-            str(source / "src/sdk_launcher.cpp"),
-            "-o",
-            str(prefix / "bin/cx"),
-        ],
-        check=True,
-    )
+    shutil.copyfile(args.host / "self-host.json", home / "self-host.json")
+    launcher = prefix / "bin/cx"
+    if launcher.is_symlink() or launcher.is_file():
+        launcher.unlink()
+    shutil.copy2(args.bin / "cx-launcher", launcher)
 
 
 if not args.refresh_cx:
@@ -306,6 +301,7 @@ record = {
     "cx": command(args.bin / "cx", "--version"),
     "astGrep": command("ast-grep", "--version"),
     "packages": info,
+    "selfHost": proof,
     "files": files,
 }
 record.update(compiler)

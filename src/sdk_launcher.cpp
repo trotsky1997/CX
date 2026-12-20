@@ -1,3 +1,4 @@
+#ifndef _WIN32
 // Linux entry point for the relocatable SDK. This program is statically linked.
 // The selected toolchain and its dynamic loader come from the unpacked bundle.
 #include <cerrno>
@@ -83,3 +84,4 @@ int main(int argc, char **argv) {
     ::execv(raw[0], raw.data());
     return error("cannot launch bundled userspace: " + string(std::strerror(errno)));
 }
+#endif

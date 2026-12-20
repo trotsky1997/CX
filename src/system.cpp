@@ -13,6 +13,7 @@
 #else
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <sys/mman.h>
 #include <unistd.h>
 #endif
@@ -260,7 +261,7 @@ Lock::Lock(const Path &file) {
     if (handle != -1)
         return;
 #else
-    handle = open(file.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+    handle = open(file.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, S_IRUSR | S_IWUSR);
     if (handle >= 0) {
         if (!flock(static_cast<int>(handle), LOCK_EX | LOCK_NB))
             return;

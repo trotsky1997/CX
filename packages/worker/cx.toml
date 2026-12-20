@@ -1,8 +1,20 @@
 [package]
 name = "cx-clang-worker"
 version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[requires]
+reflection = true
+contracts = true
+proposals = ["P2688R7", "P2841R7", "P2996R13", "P3097R3"]
 
 [native]
+modules = true
+reproducible = true
 kind = "app"
 sources = ["src/clang_worker.cpp"]
 output = "cx-clang-worker"

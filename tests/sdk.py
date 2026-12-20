@@ -169,7 +169,7 @@ def smoke(args, root):
     require(digest(root / "receiver/cx.lock") == committed, "lock changed")
     evidence = dict(sdk=sid, target=arm_id if target else None, execution=report["execution"], checks=seen)
     if args.self_host:
-        # Only sources and the schema generator enter the workspace, never bin/
+        # Only sources and the embedded schema enter the workspace, never bin/
         # or a pre-existing object, module cache, compiler or lock.
         src = Path(__file__).resolve().parents[1]
         here = root / "source"
@@ -180,12 +180,9 @@ def smoke(args, root):
                 here / folder,
                 ignore=shutil.ignore_patterns(".cx", "cx.lock", "__pycache__", "*.pyc"),
             )
-        (here / "tools").mkdir()
-        for name in ("cx.toml", "tools/embed_schema.py"):
-            shutil.copyfile(src / name, here / name)
+        shutil.copyfile(src / "cx.toml", here / "cx.toml")
         evidence["selfHost"] = {}
-        for alias, compiler in (("worker", "cxc"), ("cx", "cxc")):
-            settings = ["--allow-tools"] if alias == "cx" else []
+        for alias, compiler in (("worker", "cxc"), ("cx", "cxc"), ("launcher", "cxc")):
             info = json.loads(
                 run(
                     "source",
@@ -199,7 +196,6 @@ def smoke(args, root):
                     "-j",
                     str(args.jobs),
                     "--json",
-                    *settings,
                     timeout=1800,
                 )
             )
@@ -210,6 +206,10 @@ def smoke(args, root):
                 info["compiled"] == len(info["units"]) > 0 and info["cached"] == 0,
                 "self-host reused prior objects",
             )
+            for unit in info["units"]:
+                require({"-std=c++29", "-fmodules", "-freflection", "-fcontracts",
+                         "-fcontract-evaluation-semantic=enforce", "-fpattern-matching"}.issubset(unit["arguments"]),
+                        "incorrect self-host language profile")
             evidence["selfHost"][alias] = dict(sha256=digest(program), compiled=info["compiled"])
     return evidence
 

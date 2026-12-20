@@ -30,9 +30,9 @@ void validate_native_option(const string &a, bool link) {
     // An option must not add a response file, load a plugin, write a new output
     // or turn a source path into compiler options. SDK choices belong to CX.
     static const std::regex compile(
-        R"(^(-O(0|1|2|3|g|s|z|fast)|-g([0-3]|gdb[0-3]?|line-tables-only)?|-w|-W[a-zA-Z0-9_+-]+(=[0-9]+)?|-pedantic(-errors)?|-pthread|-m(32|64|sse[234]?|avx2?|avx512f|arch=[a-zA-Z0-9_.+-]+)|-f(no-)?(PIC|pic|PIE|pie|exceptions|rtti|function-sections|data-sections|strict-aliasing|omit-frame-pointer|visibility-inlines-hidden|visibility=(hidden|default|protected)|fast-math|signed-char|unsigned-char|short-wchar|threadsafe-statics|wrapv|stack-protector(-strong)?|common|lto(=thin)?))$)");
+        R"(^(-O(0|1|2|3|g|s|z|fast)|-g([0-3]|gdb[0-3]?|line-tables-only)?|-nostdinc|-w|-W[a-zA-Z0-9_+-]+(=[0-9]+)?|-pedantic(-errors)?|-pthread|-m(32|64|sse[234]?|avx2?|avx512f|arch=[a-zA-Z0-9_.+-]+)|-f(no-)?(PIC|pic|PIE|pie|exceptions|rtti|function-sections|data-sections|strict-aliasing|omit-frame-pointer|visibility-inlines-hidden|visibility=(hidden|default|protected)|fast-math|signed-char|unsigned-char|short-wchar|threadsafe-statics|freestanding|builtin|tree-loop-distribute-patterns|wrapv|stack-protector(-strong)?|common|lto(=thin)?))$)");
     static const std::regex library(
-        R"(^(-l[A-Za-z0-9_+.-]+|-s|-pthread|-rdynamic|-static-libstdc\+\+|-static-libgcc|-Wl,--(gc-sections|as-needed|no-as-needed|start-group|end-group)|-Wl,-z,(relro|now))$)");
+        R"(^(-l[A-Za-z0-9_+.-]+|-s|-no-pie|-static|-municode|-pthread|-rdynamic|-static-libstdc\+\+|-static-libgcc|-Wl,--(gc-sections|as-needed|no-as-needed|start-group|end-group)|-Wl,-z,(relro|now))$)");
     if (!std::regex_match(a, compile) && !(link && std::regex_match(a, library)))
         fail("native", "unsupported option " + a);
 }
@@ -496,6 +496,65 @@ static Json native_target(const Json &native, const string &target) {
         fail("native", "stack-size and manifest require the Windows x64 target");
     return result;
 }
+// The project requests a named SDK facility, never an arbitrary outside path.
+// The SDK directory is selected by the compiler pin and audited again at link.
+struct CxcInputs {
+    Path directory;
+    Strings link;
+    std::map<string, string> digests;
+};
+CxcInputs cxc_inputs(const Compiler &cc) {
+    if (cc.family != "cxc" || !cc.target_root.empty())
+        fail("sdk", "CXC bootstrap components require the hosted CXC toolchain");
+    const auto prefix = cc.exe.parent_path().parent_path();
+    const auto index = local(prefix, "share/cxc/sdk.json", "CXC SDK inventory");
+    if (!fs::is_regular_file(index) || fs::is_symlink(index))
+        fail("sdk", "missing CXC SDK inventory");
+    const auto manifest = Json::parse(read(index));
+#ifdef _WIN32
+    const string os = "windows", executable = "bin/cxc.exe";
+#else
+    const string os = "linux", executable = "bin/cxc";
+#endif
+    if (manifest.value("schema", "") != "cxc.sdk.v1" || manifest.value("host", "") != os ||
+        manifest.value("triple", "") != cc.triple)
+        fail("sdk", "CXC SDK does not match the host compiler");
+    const auto &files = manifest.at("files");
+    const string frontend = manifest.at("frontend");
+    if (files.value(executable, "") != cc.driver_digest ||
+        files.value(frontend, "") != cc.frontend_digest ||
+        !fs::equivalent(local(prefix, frontend, "CXC frontend"), cc.frontend) ||
+        file_hash(cc.exe) != cc.driver_digest || file_hash(cc.frontend) != cc.frontend_digest)
+        fail("sdk", "CXC SDK driver or frontend has changed");
+    const string relative = "lib/cxc-bootstrap/inputs.json";
+    const auto data = local(prefix, relative, "CXC bootstrap inputs");
+    if (!fs::is_regular_file(data) || fs::is_symlink(data))
+        fail("sdk", "CXC SDK does not contain bootstrap inputs");
+    const auto raw = read(data);
+    if (hash(raw) != files.value(relative, ""))
+        fail("sdk", "CXC bootstrap inventory has changed");
+    const auto inputs = Json::parse(raw);
+    if (inputs.value("schema", "") != "cxc.bootstrap.inputs.v1" || inputs.value("target", "") != os)
+        fail("sdk", "incompatible CXC bootstrap inventory");
+    CxcInputs result{data.parent_path(), inputs.at("link").get<Strings>(), {}};
+    if (result.link.empty() || result.link.front() != "gnu_main.o")
+        fail("sdk", "missing CXC hosted entry point");
+    Strings names = result.link;
+    names.emplace_back("cppgm_builtin_host_config.h");
+    if (names.size() != inputs.at("sha256").size())
+        fail("sdk", "inconsistent CXC bootstrap inventory");
+    static const std::regex library(R"(^[a-zA-Z0-9_+][a-zA-Z0-9_.+-]*\.(o|a)$)");
+    for (const auto &name : names) {
+        if ((name != names.back() && !std::regex_match(name, library)) ||
+            result.digests.contains(name))
+            fail("sdk", "invalid or duplicate CXC bootstrap input");
+        const auto path = local(result.directory, name, "CXC bootstrap input");
+        if (!fs::is_regular_file(path) || fs::is_symlink(path) ||
+            (result.digests[name] = file_hash(path)) != inputs.at("sha256").value(name, ""))
+            fail("sdk", "changed CXC bootstrap input " + name);
+    }
+    return result;
+}
 struct NativeBuild {
     const Plan &plan;
     const Plan &original;
@@ -571,6 +630,19 @@ struct NativeBuild {
         }
         if (opt.split_debug)
             flags.emplace_back("-g");
+        if (n.contains("sdkComponent")) {
+            if (n.at("sdkComponent") == "cxc-host-config") {
+                auto sdk = cxc_inputs(cc);
+                flags.emplace_back("-I" + u8(sdk.directory));
+            } else if (n.at("kind") != "app" || cc.family != "cxc")
+                fail("sdk", "cxc-driver requires a hosted CXC application");
+        }
+        if (n.value("reproducible", false)) {
+            flags.emplace_back("-ffile-prefix-map=" + u8(plan.root) + "=/cx/source");
+            if (cc.family == "cxc")
+                flags.emplace_back("-ffile-prefix-map=" + u8(cc.exe.parent_path().parent_path()) +
+                                   "=/cx/sdk");
+        }
         if (n.contains("generateHeader")) {
             const auto &gen = n.at("generateHeader");
             auto key = u8(cwd) + gen.dump();
@@ -604,6 +676,8 @@ struct NativeBuild {
         std::map<string, string> prefixes_by_file;
         auto source_list = n.at("sources").get<Strings>();
         const std::set<string> declared(source_list.begin(), source_list.end());
+        if (n.contains("precompile") && n.value("modules", false))
+            fail("precompile", "native.modules cannot be combined with a precompiled header");
         if (n.contains("precompile")) {
             const auto &config = n.at("precompile");
             if (config.is_object()) {
@@ -645,6 +719,8 @@ struct NativeBuild {
                 inp.args.insert(inp.args.end(), {"-x", "c"});
             } else {
                 language_flags(inp.args, cc, node.cfg);
+                if (n.value("modules", false) && !cc.clang)
+                    inp.args.emplace_back("-fmodules");
                 inp.args.insert(inp.args.end(), {"-x", "c++"});
             }
             if (n.contains("perFile") && n.at("perFile").contains(source))
@@ -675,11 +751,24 @@ struct NativeBuild {
                     prefixes.emplace(inp.prefix, std::move(prefix));
                 }
             }
+            // A per-TU random seed must not split the shared header group.
+            if (n.value("reproducible", false) && !cc.clang) {
+                inp.args.emplace_back("-frandom-seed=" + hash(source).substr(0, 16));
+                identity = hash(identity + inp.args.back());
+            }
             auto [it, added] = unique.emplace(identity, inputs.size());
             if (added) {
                 if (!inp.prefix.empty())
                     ++prefixes.at(inp.prefix).consumers;
-                inp.obj = local(base, "obj/" + identity.substr(0, 26) + ".o", "object path");
+                auto object_name = "obj/" + identity.substr(0, 26);
+                if (n.value("reproducible", false) && n.at("kind") == "static") {
+                    // ar preserves member basenames. Keep include, workspace and SDK paths
+                    // out of those names even when two sources share a basename.
+                    object_name += "/" + hash(source).substr(0, 26);
+                }
+                inp.obj = local(base, object_name + ".o", "object path");
+                if (inp.obj.parent_path() != base / "obj")
+                    fs::create_directories(inp.obj.parent_path());
                 inputs.push_back(std::move(inp));
             }
             units[node.id].push_back(it->second);
@@ -758,6 +847,16 @@ struct NativeBuild {
             for (auto &dep : member.deps)
                 if (!seen.contains(dep))
                     fail("link", "missing " + dep + " from linkOrder");
+            if (n.value("sdkComponent", "") == "cxc-driver") {
+                const auto sdk = cxc_inputs(cc);
+                for (const auto &name : sdk.link) {
+                    // CX emits the PE resource from this project's manifest.
+                    if (name == "manifest.o")
+                        continue;
+                    args.emplace_back(u8(sdk.directory / name));
+                    keys.emplace_back(sdk.digests.at(name));
+                }
+            }
             auto target_options = native_target(n, plan.target.id);
             if (plan.target.id == "windows-x64-gnu" && kind != "objects") {
                 args.emplace_back("-Wl,--no-insert-timestamp");

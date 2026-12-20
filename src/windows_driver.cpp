@@ -1,3 +1,4 @@
+#ifdef _WIN32
 // MinGW-w64 GCC's configured sysroot is /ucrt64. Its prefix fallback can
 // select a sibling named ucrt64 when the installed SDK has a different name.
 // Always select the sysroot relative to this executable. Explicit user arguments
@@ -53,3 +54,4 @@ int wmain() {
     CloseHandle(child.hProcess);
     return int(status);
 }
+#endif

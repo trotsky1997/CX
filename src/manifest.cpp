@@ -1,11 +1,19 @@
 #include "manifest.hpp"
+#ifdef CX_EMBED_SCHEMA
+namespace cx {
+inline constexpr unsigned char schema[] = {
+#embed "../schema/cx.schema.json" suffix(, )
+    0};
+} // namespace cx
+#else
 #include "schema.hpp"
+#endif
 #include <algorithm>
 #include <regex>
 
 namespace cx {
 const Json &manifest_schema() {
-    static const auto spec = Json::parse(schema);
+    static const auto spec = Json::parse(schema, schema + sizeof(schema) - 1);
     return spec;
 }
 namespace {

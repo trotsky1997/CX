@@ -76,10 +76,10 @@ $Sdk = Split-Path -Parent (Split-Path -Parent (Get-Command cx.exe).Source)
 & "$Sdk\bin\python.exe" -B -X utf8 tests\windows_sdk.py --sdk $Sdk --tmp $env:TEMP --out windows-tests.json --sha256 $TrustedManifest --transfer
 ```
 
-重建分发包时使用 `tools/package_windows.py` 和 `tools/windows-lock.json`。需要支持 Zstandard 的 bsdtar、Python 3.11 或更新版本、curl，以及一个新的打包目录。`--download` 显式从固定地址填充缓存。构建程序、包档案、工作区和交付目录相互独立。Windows 本机用 MSYS2 trust 工具初始化证书。跨主机组装时用 `--certificates` 指向在 Windows 生成的同版本证书目录。组件、来源、版本、许可标识和校验值见 SDK 的 `windows-lock.json`、`share/licenses` 和 `third_party/licenses`。
+先完成[两代联合自举](bootstrap.md)，使用第二代的 `build-pair` 目录。重建分发包时使用 `tools/package_windows.py` 和 `tools/windows-lock.json`。需要支持 Zstandard 的 bsdtar、Python 3.11 或更新版本、curl，以及一个新的打包目录。`--download` 显式从固定地址填充缓存。构建程序、包档案、工作区和交付目录相互独立。Windows 本机用 MSYS2 trust 工具初始化证书。跨主机组装时用 `--certificates` 指向在 Windows 生成的同版本证书目录。组件、来源、版本、许可标识和校验值见 SDK 的 `windows-lock.json`、`share/licenses` 和 `third_party/licenses`。
 
 ```powershell
 python tools/package_windows.py --cache pkg-cache --download --sdk sdk-stage
 .\tools\build_windows.ps1 -Sdk .\sdk-stage -Build .\build-windows
-python tools/package_windows.py --reuse --sdk sdk-stage --build build-windows --out dist
+python tools/package_windows.py --reuse --sdk sdk-stage --host build-pair --out dist
 ```

@@ -13,3 +13,5 @@ CMakeUserPresets.json
 __pycache__/
 *.py[cod]
 /.cx-index.lock
+/cx.lock
+/bin/cx-launcher

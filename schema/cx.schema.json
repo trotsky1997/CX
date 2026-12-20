@@ -893,6 +893,19 @@
             "output"
           ],
           "x-cx-field": "generateHeader"
+        },
+        "sdk-component": {
+          "enum": [
+            "cxc-host-config",
+            "cxc-driver"
+          ],
+          "x-cx-field": "sdkComponent"
+        },
+        "reproducible": {
+          "type": "boolean"
+        },
+        "modules": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,

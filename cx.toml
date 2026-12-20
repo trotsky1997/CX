@@ -5,7 +5,8 @@ exclude = ["examples", "cx-index", "tests", "build"]
 [workspace.members]
 cx = "packages/cx"
 worker = "packages/worker"
+launcher = "packages/launcher"
 
 [policy]
-default-cpp = 23
-allowed-cpp = [23]
+default-cpp = 29
+allowed-cpp = [29]
