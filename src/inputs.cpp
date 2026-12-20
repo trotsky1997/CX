@@ -1,5 +1,6 @@
 #include "build_state.hpp"
 #include "inputs.hpp"
+#include "lookup.hpp"
 #include <algorithm>
 #include <chrono>
 #include <ctime>
@@ -20,6 +21,32 @@
 
 namespace cx {
 namespace {
+string lookup_key(const string &name) {
+#ifdef _WIN32
+    if (name.find_first_not_of(
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") == string::npos) {
+        string key = name;
+        for (auto &c : key)
+            if (c >= 'a' && c <= 'z')
+                c = static_cast<char>(c - 'a' + 'A');
+        return key;
+    }
+    auto wide = path(name).wstring();
+    if (wide.empty())
+        return {};
+    int size = LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_UPPERCASE, wide.data(),
+                             static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr, 0);
+    if (!size)
+        fail("path", "cannot normalize header name");
+    std::wstring upper(size, L' ');
+    if (!LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_UPPERCASE, wide.data(),
+                       static_cast<int>(wide.size()), upper.data(), size, nullptr, nullptr, 0))
+        fail("path", "cannot normalize header name");
+    return u8(Path(upper));
+#else
+    return name;
+#endif
+}
 string link_identity(const string &name) {
     std::error_code ec;
     auto file = path(name);
@@ -125,7 +152,12 @@ void list_names(const string &folder, string &result, Inputs *project, int depth
         result += name;
         result.push_back('\0');
         if (project) {
-            auto &locations = project->names[name];
+            auto &locations = project->names[lookup_key(name)];
+#ifdef _WIN32
+            // Preserve the original spelling even in case-sensitive subtrees.
+            locations += name;
+            locations.push_back('\0');
+#endif
             locations += folder;
             locations.push_back('\0');
             locations.push_back(static_cast<char>(type));
@@ -205,7 +237,7 @@ bool prior_listing(const Path &file, const string &base, Inputs &state) {
 void project_listing(const Path &root, Inputs &state) {
     auto base = u8(root);
     auto file =
-        artifact(root, "search/" + hash(base) + "-project-v2.list", "project include directories");
+        artifact(root, "search/" + hash(base) + "-project-v3.list", "project include directories");
     if (prior_listing(file, base, state)) {
         state.project_cached = true;
         return;
@@ -376,54 +408,20 @@ string Inputs::digest(const string &name) {
 string Inputs::guard(const string &file, const string &contents) const {
     string result;
     auto track = [&](const string &name) {
-        auto it = names.find(name);
+        auto it = names.find(lookup_key(name));
         if (it != names.end())
             result += name + ":" + it->second + "\n";
     };
     track(u8(path(file).filename()));
-    if (contents.contains("##")) {
-        for (size_t p = contents.find("##"); p != string::npos; p = contents.find("##", p + 2)) {
-            auto last = contents.find_last_not_of(" \t", p - 1);
-            auto next = contents.find_first_not_of(" \t", p + 2);
-            if (next != string::npos && (contents.compare(next, 7, "include") == 0 ||
-                                         contents.compare(next, 5, "embed") == 0))
-                return all_names;
-            if (last != string::npos && last >= 5 && contents.compare(last - 5, 6, "__has_") == 0) {
-                // E.g. libstdc++ type_traits generates "struct __has_##name".
-                auto start = contents.find_last_of('\n', last - 5);
-                auto prefix = trim(contents.substr(start + 1, last - 5 - (start + 1)));
-                if (prefix != "struct" && prefix != "class")
-                    return all_names;
-            }
-        }
-    }
-    size_t pos = 0;
-    while ((pos = contents.find("__has_", pos)) != string::npos) {
-        pos += 6;
-        if (contents.compare(pos, 7, "include") == 0)
-            pos += 7;
-        else if (contents.compare(pos, 5, "embed") == 0)
-            pos += 5;
-        else
-            continue;
-        if (contents.compare(pos, 5, "_next") == 0)
-            pos += 5;
-        auto i = contents.find_first_not_of(" \t", pos);
-        if (i == string::npos || contents[i] == '\n' || contents[i] == ')' || contents[i] == '\r')
-            continue;
-        if (contents[i] != '(')
-            return all_names;
-        i = contents.find_first_not_of(" \t", i + 1);
-        if (i == string::npos || (contents[i] != '<' && contents[i] != '"'))
-            return all_names;
-        auto end = contents.find(contents[i] == '<' ? '>' : '"', i + 1);
-        if (end == string::npos)
-            return all_names;
-        auto name = contents.substr(i + 1, end - i - 1);
-        if (name.empty() || name.find_first_of("\\\r\n") != string::npos)
-            return all_names;
-        track(u8(path(name).filename()));
-        pos = end + 1;
+    Strings queries;
+    switch (lookup::queries(contents, queries)) {
+    case lookup::Scope::tree:
+        return all_names;
+    case lookup::Scope::volatile_input:
+        return nonce();
+    case lookup::Scope::names:
+        for (const auto &query : queries)
+            track(u8(path(query).filename()));
     }
     return result.empty() ? string{} : hash(result);
 }
