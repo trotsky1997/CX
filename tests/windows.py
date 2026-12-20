@@ -163,6 +163,49 @@ int main(int n,char**){
         self.assertIn("Done 20 runs",json.dumps(result["cases"]))
 
 
+    def test_coff_objects_exceptions_and_registration(self):
+        # Nested groups must retain static initialization even when the
+        # constructor's translation unit exports no referenced symbol.
+        self.save("cx.toml", '[workspace]\ndefault="main"\n[workspace.members]\n'
+                  'main="app"\nengine="engine"\nleaf="leaf"\n')
+        def package(directory, name, kind, sources, dependency=None):
+            deps = f'[dependencies]\n{dependency}="workspace"\n' if dependency else ""
+            flags = ["-Wl,--gc-sections"] * 2100 if kind == "app" else []
+            self.save(directory + "/cx.toml",
+                      f'[package]\nname="{name}"\n{deps}[native]\nkind="{kind}"\n'
+                      f'sources={json.dumps(sources)}\nlink={json.dumps(flags)}\n'
+                      'reproducible=true\n[native.release]\nflags=["-O2","-g0"]\n')
+        package("leaf", "leaf", "objects", ["leaf/loop.cpp", "leaf/start.cpp"])
+        package("engine", "engine", "objects", ["engine/run.cpp"], "leaf")
+        package("app", "main", "app", ["app/main.cpp"], "engine")
+        self.save("leaf/loop.cpp", "void fail(){throw 41;}\n")
+        self.save("leaf/start.cpp", "extern int ready;\n"
+                  "namespace {struct Start { Start(){++ready;} } start;}\n")
+        self.save("engine/run.cpp",
+                  "void fail(); extern int unwound;\n"
+                  "struct S { ~S(){++unwound;} };\n"
+                  "void run(){S s; try {fail();} catch(int i){throw i+1;} }\n")
+        self.save("app/main.cpp",
+                  "int ready, unwound; void run();\n"
+                  "int main(){try {run();} catch(int x){"
+                  "return !(x==42 && ready==1 && unwound==1);} return 2;}\n")
+        families = ["gcc", "clang"]
+        if os.environ.get("CX_CXC"):
+            self.env["CX_CXC"] = os.environ["CX_CXC"]
+            families.append("cxc")
+        for family in families:
+            with self.subTest(compiler=family):
+                options = ["--compiler", family, "--release"]
+                self.cmd("run", *options)
+                record = self.data("build", *options)
+                self.assertEqual(record["linkStatus"]["engine"], "cached")
+                link = record["links"]["main"]
+                index = link.index(record["outputs"]["engine"])
+                self.assertEqual(link[index-1], "-Wl,--whole-archive")
+                self.assertEqual(link[index+1], "-Wl,--no-whole-archive")
+                self.assertEqual(record["links"]["engine"][1], "rcsD")
+                self.assertFalse(list((self.cwd/".cx").rglob("*.rsp")))
+
     def test_74_large_native_link(self):
         self.save("main.cpp","int main() {return 0;}\n")
         self.save("cx.toml",'[package]\nname="long_link"\n[native]\nkind="app"\n'
