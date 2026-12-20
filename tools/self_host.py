@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import runpy
 import subprocess
 import sys
 import tomllib
@@ -42,6 +43,9 @@ PROFILE = ["-std=c++29", "-fmodules", "-freflection", "-fcontracts",
            "-fcontract-evaluation-semantic=enforce", "-fpattern-matching"]
 TOOLS = {"cx": "cx", "worker": "cx-clang-worker", "launcher": "cx-launcher"}
 CXC = "cxc" + EXE
+
+
+fingerprint = runpy.run_path(str(SOURCE / "tools/verify_host.py"))["source_fingerprint"]
 
 
 def check(value, message):
@@ -157,7 +161,8 @@ def main():
     scratch = dest.with_name(dest.name + ".build")
     scratch.mkdir(parents=True)
     report = dict(format="cx-self-host/2", host=sys.platform, seed=sha(cx), cxcSeed=sha(cxc),
-                  cpp=29, flags=PROFILE, cxc={}, identical={}, tested=False)
+                  cpp=29, flags=PROFILE, sourceSha256=fingerprint(SOURCE, "cx"),
+                  cxc={}, identical={}, tested=False)
 
     def save():
         (scratch / "self-host.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -168,12 +173,14 @@ def main():
         work = scratch / ("source" + str(number))
         work.mkdir()
         copy_inputs(work, ["cx.toml", "packages", "src", "schema", "support", "third_party"])
+        check(fingerprint(work, "cx") == report["sourceSha256"], "CX inputs changed before compilation")
         target = scratch / label
         # A rebuilt CXC has a new identity; re-solve locally for that identity.
         # With a fixed CXC the previous lock must apply unmodified.
         if previous_lock and not source:
             shutil.copyfile(previous_lock, work / "cx.lock")
         report[label] = stage(cx, cxc, work, target, options, number == 2 and not source)
+        check(fingerprint(work, "cx") == report["sourceSha256"], "CX inputs changed during compilation")
         previous_lock = target / "cx.lock"
         report["lockSha256"] = sha(previous_lock)
         save()
@@ -191,7 +198,8 @@ def main():
               "second generation did not run the rebuilt CX")
     if source:
         a, b = report["cxc"]["stage1"], report["cxc"]["stage2"]
-        report["identical"]["cxc"] = a["products"] == b["products"] and a["objects"] == b["objects"]
+        report["identical"]["cxc"] = (a["products"] == b["products"] and a["objects"] == b["objects"]
+                                        and a["sourceSha256"] == b["sourceSha256"])
         check(a["producer"] == report["cxcSeed"] and b["producer"] == a["products"][CXC]
               and b["cx"] == report["stage1"]["cx"]["sha256"], "wrong second-generation producers")
     save()
@@ -209,6 +217,9 @@ def main():
         report["tested"] = True
         save()
     shutil.copyfile(scratch / "self-host.json", target / "self-host.json")
+    if source:
+        verify = runpy.run_path(str(SOURCE / "tools/verify_host.py"))["verify"]
+        verify(target, "windows" if WIN else "linux", compiler_source=source)
     target.rename(dest)
     print(f"Both generations match. See {dest / 'self-host.json'}", flush=True)
 

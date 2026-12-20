@@ -11,6 +11,28 @@ FLAGS = ["-std=c++29", "-fmodules", "-freflection", "-fcontracts",
          "-fcontract-evaluation-semantic=enforce", "-fpattern-matching"]
 
 
+def source_fingerprint(root, project):
+    groups = (["cx.toml", "src", "packages", "schema", "support", "third_party/include"]
+              if project == "cx" else
+              ["cx.toml", "sdk/packages", "sdk/runtime/memory.cpp", "dev/src",
+               "dev/cppgm.cpp", "dev/cxc.cpp", "dev/cxc.manifest", "dev/cxc_platform.h"])
+    files = {}
+    for name in groups:
+        source = root / name
+        for p in sorted(source.rglob("*")) if source.is_dir() else [source]:
+            rel = p.relative_to(root)
+            if any(x in rel.parts for x in (".cx", "__pycache__", "gcm.cache", ".git")):
+                continue
+            if p.suffix not in {".cpp", ".cc", ".h", ".hpp", ".in", ".inc", ".ipp", ".manifest", ".def",
+                                ".tpp", ".cppm", ".toml", ".json", ".c", ".ixx"}:
+                continue
+            if not p.is_file() or p.is_symlink():
+                raise ValueError("invalid source input " + str(rel))
+            with p.open("rb") as stream:
+                files[rel.as_posix()] = hashlib.file_digest(stream, "sha256").hexdigest()
+    return hashlib.sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def digest(path):
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
@@ -34,6 +56,7 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
             "expected the C++29 preview profile")
     require(data["host"] == ("win32" if windows else "linux"), "wrong host")
     require(data["identical"] == {**dict.fromkeys(TOOLS, True), "cxc": True}, "incomplete comparison")
+    require(data["sourceSha256"] == source_fingerprint(source, "cx"), "CX source tree changed")
     require(digest(root / "cx.lock") == data["lockSha256"], "workspace lock changed")
     sdk = root / "lib/cxc"
     index = json.loads((sdk / "share/cxc/sdk.json").read_bytes())
@@ -70,7 +93,9 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
             require(digest(source / file) == unit["sourceSha256"], file + " changed after bootstrap")
     require((source / "schema/cx.schema.json").read_bytes() == (root / "schema/cx.schema.json").read_bytes(),
             "embedded schema changed")
+    require(a["sourceSha256"] == b["sourceSha256"], "CXC generation sources differ")
     if compiler_source:
+        require(b["sourceSha256"] == source_fingerprint(compiler_source, "cxc"), "CXC source tree changed")
         for unit in b["objects"]:
             require(digest(compiler_source / unit["source"]) == unit["sourceSha256"],
                     "CXC source changed after bootstrap")

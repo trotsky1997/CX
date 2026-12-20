@@ -692,11 +692,28 @@ bool inside_worker() {
 }
 // The compiler tree contains only materialized files, never links or aliases
 // into the host SDK. This keeps ACL changes inside the private worker directory.
-void provision_worker(const Path &dir) {
+// Only pure, tool-free CXC requests can omit the secondary compilers. The
+// lock controls pruning, never the location of an executable or a directory.
+bool cxc_worker_only(const Tree &files, const Strings &args) {
+    if (std::find(args.begin(), args.end(), "--allow-tools") != args.end())
+        return false;
+    auto lock = Json::parse(files.at("cx.lock"), nullptr, false);
+    if (!lock.is_object() || !lock.contains("requests") || !lock.at("requests").is_object() ||
+        lock.at("requests").empty())
+        return false;
+    for (const auto &entry : lock.at("requests")) {
+        if (!entry.is_object() || !entry.contains("compiler") ||
+            !entry.at("compiler").is_object() || entry.at("compiler").value("family", "") != "cxc")
+            return false;
+    }
+    return true;
+}
+void provision_worker(const Path &dir, bool cxc_only) {
     auto exe = this_exe();
     auto source = exe.parent_path().parent_path();
     auto tc = tool("g++").parent_path().parent_path();
     const auto cxc = source / "lib/cxc";
+    cxc_only = cxc_only && fs::is_regular_file(cxc / "bin/cxc.exe");
     string embedded = file_identity(cxc / "bin/cxc.exe");
     const auto engines = cxc / "libexec/gcc";
     if (fs::is_directory(engines) && !fs::is_symlink(engines))
@@ -705,12 +722,13 @@ void provision_worker(const Path &dir) {
                 for (const auto &version : fs::directory_iterator(target))
                     if (version.is_directory() && !fs::is_symlink(version))
                         embedded += file_identity(version.path() / "cc1plus.exe");
-    auto identity = hash(
-        Json::array({"cx-worker-win-5", u8(source), embedded, file_identity(source / "support"),
-                     file_identity(tc / "bin/g++.exe"), file_identity(tc / "bin/clang++.exe"),
-                     file_identity(tc / "bin"), file_identity(tc / "include"),
-                     file_identity(tc / "lib"), file_identity(tc / "toolchain.json")})
-            .dump());
+    auto identity =
+        hash(Json::array({"cx-worker-win-6", cxc_only, u8(source), embedded,
+                          file_identity(source / "support"), file_identity(tc / "bin/g++.exe"),
+                          file_identity(tc / "bin/clang++.exe"), file_identity(tc / "bin"),
+                          file_identity(tc / "include"), file_identity(tc / "lib"),
+                          file_identity(tc / "toolchain.json")})
+                 .dump());
     auto marker = dir / "receipt";
     auto image = dir / "tools";
     if (!fs::is_symlink(marker) && fs::is_regular_file(marker) && read(marker) == identity &&
@@ -745,45 +763,47 @@ void provision_worker(const Path &dir) {
                 add(e.path(), e.path().lexically_relative(root));
         }
     };
-    for (auto part : {"include", "lib/gcc", "lib/clang", "lib/ldscripts", "x86_64-w64-mingw32"})
-        tree(tc, part);
-    for (auto &entry : fs::directory_iterator(tc / "lib")) {
-        auto p = entry.path();
-        auto name = u8(p.filename());
-        if (entry.is_directory() && name.starts_with("python3.")) {
-            tree(tc, Path("lib") / p.filename());
-            continue;
+    if (!cxc_only) {
+        for (auto part : {"include", "lib/gcc", "lib/clang", "lib/ldscripts", "x86_64-w64-mingw32"})
+            tree(tc, part);
+        for (auto &entry : fs::directory_iterator(tc / "lib")) {
+            auto p = entry.path();
+            auto name = u8(p.filename());
+            if (entry.is_directory() && name.starts_with("python3.")) {
+                tree(tc, Path("lib") / p.filename());
+                continue;
+            }
+            if ((p.extension() == ".a" || p.extension() == ".o" || p.extension() == ".json" ||
+                 p.extension() == ".spec") &&
+                !name.starts_with("libLLVM") && !name.starts_with("libclang"))
+                add(p, Path("lib") / p.filename());
         }
-        if ((p.extension() == ".a" || p.extension() == ".o" || p.extension() == ".json" ||
-             p.extension() == ".spec") &&
-            !name.starts_with("libLLVM") && !name.starts_with("libclang"))
-            add(p, Path("lib") / p.filename());
-    }
-    for (auto &entry : fs::directory_iterator(tc / "bin")) {
-        auto p = entry.path();
-        auto name = u8(p.filename());
-        static const std::set<string> tools = {"g++.exe",
-                                               "gcc.exe",
-                                               "clang.exe",
-                                               "clang++.exe",
-                                               "clang-scan-deps.exe",
-                                               "ld.exe",
-                                               "ld.lld.exe",
-                                               "lld.exe",
-                                               "ar.exe",
-                                               "as.exe",
-                                               "objcopy.exe",
-                                               "strip.exe",
-                                               "nm.exe",
-                                               "ranlib.exe",
-                                               "python3.exe",
-                                               "python.exe",
-                                               "python3.14.exe",
-                                               "g++-mapper-server.exe",
-                                               "windres.exe"};
-        if (tools.contains(name) || p.extension() == ".dll" || name.starts_with("clang-23.") ||
-            name.starts_with("x86_64-w64-mingw32-"))
-            add(p, Path("bin") / p.filename());
+        for (auto &entry : fs::directory_iterator(tc / "bin")) {
+            auto p = entry.path();
+            auto name = u8(p.filename());
+            static const std::set<string> tools = {"g++.exe",
+                                                   "gcc.exe",
+                                                   "clang.exe",
+                                                   "clang++.exe",
+                                                   "clang-scan-deps.exe",
+                                                   "ld.exe",
+                                                   "ld.lld.exe",
+                                                   "lld.exe",
+                                                   "ar.exe",
+                                                   "as.exe",
+                                                   "objcopy.exe",
+                                                   "strip.exe",
+                                                   "nm.exe",
+                                                   "ranlib.exe",
+                                                   "python3.exe",
+                                                   "python.exe",
+                                                   "python3.14.exe",
+                                                   "g++-mapper-server.exe",
+                                                   "windres.exe"};
+            if (tools.contains(name) || p.extension() == ".dll" || name.starts_with("clang-23.") ||
+                name.starts_with("x86_64-w64-mingw32-"))
+                add(p, Path("bin") / p.filename());
+        }
     }
     for (auto part : {"support", "third_party/include", "cx-index", "schema", "lib/cxc"})
         tree(source, part);
@@ -813,7 +833,7 @@ Result windows_worker(const Path &state, const Tree &files, const Path &store, P
     Box box(key);
     auto base = local(state, "w-" + key.substr(0, 12), "worker root");
     box.prepare(base, false);
-    provision_worker(base);
+    provision_worker(base, cxc_worker_only(files, args));
     workspace = local(base, "project", "worker project");
     box.prepare(workspace, false);
     auto cache = local(workspace, ".cx", "worker build directory");
@@ -982,6 +1002,8 @@ int windows_job(const Strings &args) {
     }
     WindowsProcess process;
     process.start(program, argv, cwd, false, exchange, box ? box->sid : nullptr);
+    if (!session.empty())
+        write(session / "started", "1\n");
     if (!resource.empty())
         process.measure(resource);
     auto start = GetTickCount64();

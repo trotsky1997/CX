@@ -212,6 +212,18 @@ class LiveApp {
         auto [program, args] =
             job_command(instance, settings.passthrough, fs::current_path(), settings, session);
         child.start(program, args, fs::current_path(), settings.json);
+        // __winjob must first create the AppContainer and copy the executable
+        // and its DLLs. The application's ready timeout starts after CreateProcess.
+        if (!session.empty()) {
+            auto until = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+            const auto started = session / "started";
+            while (!stopping && !fs::is_regular_file(started)) {
+                if (child.wait_for(15))
+                    break;
+                if (std::chrono::steady_clock::now() >= until)
+                    fail("session", "timed out preparing the Windows execution environment");
+            }
+        }
     }
     int wait() {
         while (!stopping && !child.wait_for(15)) {
@@ -484,7 +496,7 @@ struct Session {
                  << state.value("omitted", Json::array()).dump() << "\n";
             if (!previous.empty()) {
                 std::error_code ec;
-                for (auto file : {"input.json", "state.json"})
+                for (auto file : {"input.json", "state.json", "started"})
                     fs::remove(previous / file, ec);
                 fs::remove(previous, ec);
             }
