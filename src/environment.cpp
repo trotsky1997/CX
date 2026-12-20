@@ -133,10 +133,16 @@ int environment(const Options &opt) {
             if (!plan.issues.empty())
                 fail("pin", join(plan.issues, "\n"));
             auto effective = compiler_for(plan, select);
-            if (effective.data() != compiler.data())
-                fail("pin", "resolved compiler differs from the requested one");
+            // The resolved plan additionally identifies the selected runtime,
+            // extension modules and optional device toolchain. Match every
+            // requested driver field, then lock and report the complete plan.
+            const auto requested = compiler.data(), resolved = effective.data();
+            for (const auto &[key, value] : requested.items())
+                if (!resolved.contains(key) || resolved.at(key) != value)
+                    fail("pin", "resolved compiler differs from the request at " + key);
             enforce_features(plan, effective, select);
             update_lock(plan, effective, select);
+            compiler = std::move(effective);
         } catch (...) {
             if (exists)
                 write(file, old);
