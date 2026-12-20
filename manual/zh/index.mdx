@@ -1,0 +1,42 @@
+---
+title: "运行第一个 C++ 程序"
+description: "从单文件运行到项目构建，找到程序产物和缓存统计。"
+---
+
+CX 管理构建图、依赖和开发命令，[CXC](https://trotsky1997.github.io/CXC/zh/) 负责把 C++ 编译成程序。如果 `cx doctor --json` 不能运行，请先[配置工具链](/zh/setup)。
+
+## 运行单文件
+
+在空目录中保存 `hello.cpp`。这个例子需要支持 `<print>` 的 C++23 标准库。
+
+```cpp
+#include <print>
+
+int main() {
+    std::println("The answer is {}", 6 * 7);
+}
+```
+
+```bash
+cx run hello.cpp
+```
+
+终端应输出 `The answer is 42`。单文件运行不需要清单。当你需要共享配置、编译多个目标或者接入依赖时，再创建工程。
+
+## 创建工程
+
+```bash
+cx new aurora
+cd aurora
+cx check
+cx run
+cx build --release --json
+```
+
+最后一条命令返回一个 JSON 文档。`outputs` 列出产物路径，`compiled` 和 `cached` 记录本次实际编译和命中缓存的单元数。保持源码不变再运行一次，就能看出 CX 复用了哪些结果。
+
+## 继续阅读
+
+- [工作区](/zh/project)演示如何组合模块库和应用。
+- [Git 包](/zh/git)演示怎样把独立的库仓库直接加为依赖。
+- [自动化](/zh/automation)说明如何读取构建失败信息和程序输出。

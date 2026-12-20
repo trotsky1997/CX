@@ -1,0 +1,4 @@
+#pragma once
+namespace cx {
+inline constexpr char schema[] = R"cx_schema(@CX_SCHEMA@)cx_schema";
+}

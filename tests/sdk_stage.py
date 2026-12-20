@@ -1,0 +1,77 @@
+"""Exercise reuse with a minimal SDK, including files outside its driver digest list."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import tempfile
+import unittest
+from unittest.mock import patch
+
+stage = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tools/cxc_sdk.py"))["stage"]
+host = "windows" if os.name == "nt" else "linux"
+
+
+class StageTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.base = Path(directory.name)
+        self.root, self.out = self.base / "seed", self.base / "build/lib/cxc"
+        suffix = ".exe" if os.name == "nt" else ""
+        triple = "x86_64-w64-mingw32" if os.name == "nt" else "x86_64-pc-linux-gnu"
+        frontend = f"libexec/gcc/{triple}/17.0.0/cc1plus{suffix}"
+        files = {}
+        self.driver = "bin/cxc" + suffix
+        for name in (self.driver, "bin/cxc-native" + suffix, frontend,
+                     "share/cxc/gcc-source.json", "lib/cxc-bootstrap/inputs.json"):
+            file = self.root / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(name.encode())
+            files[name] = hashlib.sha256(file.read_bytes()).hexdigest()
+        (self.root / "share/cxc/sdk.json").write_text(json.dumps({
+            "host": host, "schema": "cxc.sdk.v1", "version": "0.1.0",
+            "triple": triple, "frontend": frontend, "files": files,
+        }))
+        self.header = Path("include/header.h")
+        (self.root / "include").mkdir()
+        (self.root / self.header).write_bytes(b"abc")
+        self.metadata = stage(self.root, self.out, host)
+
+    def test_unchanged_tree_does_no_copy(self):
+        with patch("shutil.copytree", side_effect=AssertionError("unexpected copy")):
+            self.assertEqual(self.metadata, stage(self.root, self.out, host))
+
+    def test_same_size_same_time_change(self):
+        header = self.root / self.header
+        before = header.stat()
+        header.write_bytes(b"def")
+        os.utime(header, ns=(before.st_atime_ns, before.st_mtime_ns))
+        stage(self.root, self.out, host)
+        self.assertEqual((self.out / self.header).read_bytes(), b"def")
+
+    def test_remove_stale_file(self):
+        (self.out / "old").touch()
+        stage(self.root, self.out, host)
+        self.assertFalse((self.out / "old").exists())
+
+    def test_detect_changed_binary(self):
+        (self.out / self.driver).write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "artifact has changed"):
+            stage(self.root, self.out, host)
+
+    @unittest.skipIf(os.name == "nt", "POSIX SDK link policy")
+    def test_link_policy(self):
+        alias = self.root / "alias"
+        alias.symlink_to(self.header)
+        stage(self.root, self.out, host)
+        self.assertEqual(os.readlink(self.out / "alias"), os.fspath(self.header))
+        alias.unlink()
+        alias.symlink_to("../escape")
+        (self.base / "escape").write_bytes(b"do not copy")
+        with self.assertRaisesRegex(ValueError, "unexpected CXC symlink"):
+            stage(self.root, self.out, host)
+
+
+if __name__ == "__main__":
+    unittest.main()

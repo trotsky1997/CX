@@ -1,0 +1,19 @@
+[package]
+name = "aurora-platform"
+version = "0.1.0"
+
+[platform]
+os = ["linux"]
+arch = ["x86_64", "aarch64"]
+
+[features]
+careful = false
+
+[feature.careful.diagnostics]
+strict = true
+
+[target.linux.safety]
+initialization = "deny"
+
+[target.linux-arm64.safety]
+conversions = "warn"

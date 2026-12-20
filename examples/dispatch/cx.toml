@@ -1,0 +1,19 @@
+[package]
+name = "dispatch"
+
+[tuning.sum]
+backends = ["scalar", "unrolled"]
+fallback = "scalar"
+minimum-gain-percent = 5
+
+[tuning.sum.cases.small]
+input = { bytes = 256 }
+expected = 32_640
+peak-extra-bytes = 0
+cancellation = true
+
+[tuning.sum.cases.large]
+input = { bytes = 65_536 }
+expected = 8_355_840
+peak-extra-bytes = 0
+cancellation = true

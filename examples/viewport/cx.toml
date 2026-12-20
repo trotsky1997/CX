@@ -1,0 +1,8 @@
+[package]
+name = "viewport"
+version = "0.1.0"
+
+[session]
+format = "viewport"
+version = 1
+ready-timeout-ms = 3000

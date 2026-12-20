@@ -1,0 +1,120 @@
+{
+  "bindings": {
+    "bcr:fmt@12.2.1": {
+      "catalog": {
+        "homepage": "https://github.com/fmtlib/fmt",
+        "name": "fmt",
+        "registry": "bcr",
+        "source": {
+          "integrity": "sha256-hwpJrOxbzasjau6oNOvX8LhUin2M6jPJlraHOjfy1Qw=",
+          "overlay": {
+            "BUILD.bazel": "sha256-BKWH8pPJ8RaLgAt5l9eceTsN7cAdZz5nut+MR7jScbU=",
+            "MODULE.bazel": "sha256-KRpafDHi/vsDMkjOQk8tgNySZHUlGEq4GE2qQxLXD6c="
+          },
+          "patch_strip": 1,
+          "strip_prefix": "fmt-12.2.1",
+          "url": "https://github.com/fmtlib/fmt/releases/download/12.2.1/fmt-12.2.1.zip"
+        },
+        "version": "12.2.1"
+      },
+      "package": "fmt",
+      "sourceSha256": "60c675d1c21c60749be967d0fa35b52cd64144f5ec67ef2dabed571bea86903d",
+      "version": "12.2.1"
+    },
+    "vcpkg:fmt@12.2.1": {
+      "catalog": {
+        "homepage": "https://github.com/fmtlib/fmt",
+        "license": "MIT",
+        "name": "fmt",
+        "registry": "vcpkg",
+        "revision": {
+          "git-tree": "4a2eaa993a4f1f26f204d3b47ff3b2f2c5d29df4",
+          "port-version": 0,
+          "version": "12.2.1"
+        },
+        "version": "12.2.1"
+      },
+      "package": "fmt",
+      "sourceSha256": "60c675d1c21c60749be967d0fa35b52cd64144f5ec67ef2dabed571bea86903d",
+      "version": "12.2.1"
+    },
+    "xmake:fmt@12.2.1": {
+      "catalog": {
+        "homepage": "https://fmt.dev",
+        "license": "MIT",
+        "name": "fmt",
+        "registry": "xmake",
+        "repository_url": "https://github.com/fmtlib/fmt.git",
+        "version": "12.2.1"
+      },
+      "package": "fmt",
+      "sourceSha256": "60c675d1c21c60749be967d0fa35b52cd64144f5ec67ef2dabed571bea86903d",
+      "version": "12.2.1"
+    }
+  },
+  "format": "cx-index/1",
+  "packages": {
+    "aurora-image": {
+      "owner": "aurora",
+      "versions": [
+        {
+          "cpp": 23,
+          "dependencies": {
+            "model": {
+              "name": "aurora-model",
+              "version": "0.1.0"
+            }
+          },
+          "exports": [
+            "aurora.image"
+          ],
+          "metadataTarget": "linux-x64",
+          "source": {
+            "path": "packages/image",
+            "project": "aurora",
+            "sha256": "5cacbe439ecbb52f3b8598df2b3d27ca5815d8fabbbbd1fd7ae4ca377fb61585"
+          },
+          "version": "0.1.0"
+        }
+      ]
+    },
+    "aurora-model": {
+      "owner": "aurora",
+      "versions": [
+        {
+          "cpp": 23,
+          "dependencies": {},
+          "exports": [
+            "aurora.model"
+          ],
+          "metadataTarget": "linux-x64",
+          "source": {
+            "path": "packages/model",
+            "project": "aurora",
+            "sha256": "4970b57b3eff465f366387f22b0aa6aae82019f4acf50422ff9d95d7d00c2416"
+          },
+          "version": "0.1.0"
+        }
+      ]
+    },
+    "fmt": {
+      "owner": "fmtlib",
+      "versions": [
+        {
+          "cpp": 23,
+          "dependencies": {},
+          "exports": [
+            "fmt"
+          ],
+          "metadataTarget": "linux-x64",
+          "source": {
+            "path": ".",
+            "project": "fmt",
+            "sha256": "60c675d1c21c60749be967d0fa35b52cd64144f5ec67ef2dabed571bea86903d"
+          },
+          "version": "12.2.1"
+        }
+      ]
+    }
+  }
+}

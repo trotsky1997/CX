@@ -1,0 +1,35 @@
+[workspace]
+default = "viewer"
+publish = ["model", "image"]
+
+[workspace.members]
+viewer = "apps/viewer"
+thumb = "apps/thumb"
+image = "packages/image"
+model = "packages/model"
+lutgen = "tools/lutgen"
+
+[policy]
+default-cpp = 23
+allowed-cpp = [23, 26]
+
+[policy.limits]
+peak-extra-bytes = 16_777_216
+
+[release]
+windows-x64-gnu = ["viewer", "thumb"]
+linux-x64 = ["viewer", "thumb"]
+linux-arm64 = ["thumb"]
+macos-arm64 = ["viewer", "thumb"]
+wasm32-wasi = ["thumb"]
+
+[experiments.reflect]
+cpp = 26
+
+[experiments.reflect.toolchain]
+channel = "preview"
+
+[experiments.reflect.requires]
+reflection = true
+annotations = true
+imported-annotations = true

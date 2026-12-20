@@ -1,0 +1,485 @@
+#include "sdk.hpp"
+#include "parallel.hpp"
+#include <algorithm>
+#include <regex>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+
+namespace cx {
+namespace {
+bool valid_id(const string &id) {
+    return id.size() == 64 && id.find_first_not_of("0123456789abcdef") == string::npos;
+}
+Path store_dir() {
+    auto setting = env("CX_SDK_STORE");
+    if (!setting.empty()) {
+        if (!path(setting).is_absolute())
+            fail("sdk", "CX_SDK_STORE must be absolute");
+        return fs::weakly_canonical(path(setting));
+    }
+    Path nearest = fs::current_path();
+    for (Path p = nearest;; p = p.parent_path()) {
+        if (fs::is_regular_file(p / "cx.toml") || fs::is_directory(p / ".cx/toolchains"))
+            nearest = p;
+        if (p == p.root_path() || fs::is_directory(p / ".cx/toolchains"))
+            break;
+    }
+    return local(nearest, ".cx/toolchains", "SDK store");
+}
+Path targets() {
+    // Executable cross tools are selected by the user, never by a file from
+    // a freshly cloned workspace.
+    auto setting = env("CX_TARGET_STORE");
+    if (setting.empty() && !env("CX_SDK_STORE").empty())
+        setting = env("CX_SDK_STORE") + "/targets";
+#ifdef _WIN32
+    if (setting.empty() && !env("LOCALAPPDATA").empty())
+        setting = env("LOCALAPPDATA") + "/CX/targets";
+#endif
+    if (setting.empty() && !env("XDG_DATA_HOME").empty())
+        setting = env("XDG_DATA_HOME") + "/cx/targets";
+    if (setting.empty() && !env("HOME").empty())
+        setting = env("HOME") + "/.local/share/cx/targets";
+    if (setting.empty() || !path(setting).is_absolute())
+        fail("target", "set CX_TARGET_STORE to an absolute directory");
+    return fs::weakly_canonical(path(setting));
+}
+Path locate(const string &id) {
+    if (id.empty()) {
+        auto active = env("CX_ACTIVE_SDK");
+        if (active.empty())
+            fail("sdk", "provide the path or installed id of a CX SDK");
+        return fs::canonical(path(active));
+    }
+    if (valid_id(id))
+        return local(store_dir(), id, "SDK");
+    return fs::canonical(path(id));
+}
+Json inspect(const Path &root, const string &expected, bool deep, const string &target = {}) {
+    auto index = root / "toolchain.json";
+    if (fs::is_symlink(index) || !fs::is_regular_file(index) ||
+        fs::file_size(index) > 64 * 1024 * 1024)
+        fail("sdk", "missing or invalid toolchain.json in " + u8(root));
+    auto contents = read(index);
+    auto id = hash(contents);
+    if (!expected.empty() && id != expected)
+        fail("integrity", "unexpected SDK manifest digest in " + u8(root));
+    auto doc = Json::parse(contents);
+    bool cross = !target.empty() && target != host().id;
+    if (doc.at("platform") != host().id || !doc.at("files").is_object())
+        fail("sdk", "an SDK for " + host().id + " is required");
+    if (cross) {
+        if (target != "linux-arm64" || doc.at("format") != "cx-target/1" ||
+            doc.at("target") != target || doc.at("entry") != "bin/aarch64-linux-gnu-g++-16" ||
+            doc.at("runner") != "bin/qemu-aarch64-static")
+            fail("target", "this target pack cannot build for " + target);
+    } else if (doc.at("format") != "cx-sdk/1" || doc.at("entry") != u8(binary("bin/cx")))
+        fail("sdk", "use a native CX SDK for " + host().id);
+    const auto &files = doc.at("files");
+    auto verify_file = [&](const string &key, const Json &record, Path &checked_parent) {
+        auto file = root / path(key);
+        if (key.empty() || path(key).is_absolute() || key.find_first_of("\\\r\n") != string::npos ||
+            u8(file.lexically_relative(root)) != key || key.contains(':'))
+            fail("sdk", "invalid manifest entry " + key);
+        for (auto &part : path(key))
+            if (part == ".." || part == "." || part.empty())
+                fail("sdk", "unsafe path " + key);
+        auto parent = file.parent_path();
+        if (checked_parent != parent) {
+            if (!inside(root, parent) || fs::weakly_canonical(parent) != parent)
+                fail("sdk", "invalid parent directory " + key);
+            checked_parent = std::move(parent);
+        }
+        if (record.contains("link")) {
+            if (!fs::is_symlink(file) ||
+                u8(fs::read_symlink(file)) != record.at("link").get<string>() ||
+                fs::read_symlink(file).is_absolute() || !inside(root, file) || !fs::exists(file))
+                fail("integrity", "changed SDK symlink " + key);
+        } else {
+            if (!fs::is_regular_file(file) || fs::is_symlink(file) ||
+                fs::file_size(file) != record.at("size").get<uintmax_t>() ||
+                file_hash(file) != record.at("sha256").get<string>() ||
+#ifdef _WIN32
+                ((file.extension() == ".exe") != record.at("executable").get<bool>()))
+#else
+                ((::access(file.c_str(), X_OK) == 0) != record.at("executable").get<bool>()))
+#endif
+                fail("integrity", "SDK file changed or missing: " + key);
+        }
+    };
+#ifdef _WIN32
+    Strings entrypoints{"bin/cx.exe",
+                        "bin/cx-clang-worker.exe",
+                        "bin/g++.exe",
+                        "bin/x86_64-w64-mingw32-g++.exe",
+                        "bin/x86_64-w64-mingw32-gcc.exe",
+                        "bin/clang++.exe",
+                        "bin/clang-scan-deps.exe",
+                        "lib/libstdc++.modules.json"};
+#else
+    Strings entrypoints =
+        cross ? Strings{"bin/aarch64-linux-gnu-g++-16", "usr/bin/aarch64-linux-gnu-g++-16",
+                        "bin/qemu-aarch64-static",
+                        "usr/lib/gcc-cross/aarch64-linux-gnu/16/libstdc++.modules.json",
+                        "usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1"}
+              : Strings{"bin/cx", "sdk/usr/bin/bwrap", "sdk/usr/lib/ld-linux-x86-64.so.2",
+                        "sdk/usr/lib/cx/bin/cx"};
+#endif
+    if (!cross && doc.contains("cxc")) {
+#ifdef _WIN32
+        const string cxc_driver = "lib/cxc/bin/cxc.exe";
+        entrypoints.push_back(cxc_driver);
+        entrypoints.push_back("lib/cxc/libexec/gcc/x86_64-w64-mingw32/17.0.0/cc1plus.exe");
+#else
+        const string cxc_driver = "sdk/usr/lib/cx/lib/cxc/bin/cxc";
+        entrypoints.push_back("bin/cxc");
+        entrypoints.push_back(cxc_driver);
+        entrypoints.push_back(
+            "sdk/usr/lib/cx/lib/cxc/libexec/gcc/x86_64-pc-linux-gnu/17.0.0/cc1plus");
+#endif
+        auto check_digest = [&](const string &name, const string &key) {
+            if (!files.contains(name) || !doc.contains(key) || !doc.at(key).is_string() ||
+                files.at(name).value("sha256", "") != doc.at(key).get<string>())
+                fail("integrity", "CXC component and recorded identity differ for " + name);
+        };
+        check_digest(cxc_driver, "cxcDriverSha256");
+        check_digest(entrypoints.back(), "cxcFrontendSha256");
+    }
+    Path last_parent;
+    for (auto &entry : entrypoints) {
+        if (!files.contains(entry))
+            fail("sdk", "required component missing from manifest: " + entry);
+        if (!deep)
+            verify_file(entry, files.at(entry), last_parent);
+    }
+    if (deep) {
+        // Process consecutive runs of the sorted manifest together. A directory
+        // usually contains many files. Share only the parent resolution within
+        // one block, and still verify the size, type and digest of every file.
+        std::vector<Json::const_iterator> entries;
+        entries.reserve(files.size());
+        for (auto it = files.cbegin(); it != files.cend(); ++it)
+            entries.push_back(it);
+        constexpr size_t block = 64;
+        parallel_for((entries.size() + block - 1) / block, 6, [&](size_t n) {
+            Path checked;
+            for (size_t i = n * block; i < std::min(entries.size(), (n + 1) * block); ++i)
+                verify_file(entries[i].key(), entries[i].value(), checked);
+        });
+        for (auto &e : fs::recursive_directory_iterator(root)) {
+            if (!fs::is_symlink(e.path()) && e.is_directory())
+                continue;
+            auto key = u8(e.path().lexically_relative(root));
+            if (key != "toolchain.json" && !files.contains(key))
+                fail("integrity", "untracked SDK file " + key);
+        }
+    }
+    if (cross)
+        return {{"id", id},
+                {"path", u8(root)},
+                {"target", target},
+                {"compiler", doc.at("compiler")},
+                {"host", host().id},
+                {"runner", doc.at("runnerVersion")},
+                {"files", files.size()},
+                {"verification", deep ? "all files" : "entry points"}};
+    return {{"id", id},
+            {"path", u8(root)},
+            {"target", doc.at("platform")},
+            {"compiler", doc.at("compiler")},
+            {"clang", doc.at("clang")},
+            {"cxc", doc.value("cxc", "")},
+            {"cxcFrontendSha256", doc.value("cxcFrontendSha256", "")},
+            {"cxcDriverSha256", doc.value("cxcDriverSha256", "")},
+            {"cx", doc.at("cx")},
+            {"files", files.size()},
+            {"verification", deep ? "all files" : "entry points"}};
+}
+void copy_sdk(const Path &source, const Path &destination) {
+#ifdef _WIN32
+    // Both call sites use a new, private directory and recheck the entire
+    // copy before making it visible. No links may cross the SDK boundary.
+    if (fs::is_symlink(source) || fs::is_symlink(destination))
+        fail("sdk", "refusing a reparse point as an SDK root");
+    if (!fs::exists(destination))
+        fs::create_directory(destination);
+    if (!fs::is_directory(destination) || !fs::is_empty(destination))
+        fail("sdk", "SDK staging directory must be empty");
+    std::vector<Path> files;
+    for (const auto &entry : fs::recursive_directory_iterator(source)) {
+        if (fs::is_symlink(entry.path()))
+            fail("sdk", "reparse point in the SDK");
+        auto key = entry.path().lexically_relative(source);
+        if (entry.is_directory())
+            fs::create_directory(destination / key);
+        else if (entry.is_regular_file())
+            files.push_back(std::move(key));
+        else
+            fail("sdk", "invalid SDK file type");
+    }
+    parallel_for(files.size(), 6, [&](size_t i) {
+        const auto &key = files[i];
+        if (fs::is_symlink(source / key))
+            fail("sdk", "reparse point in the SDK");
+        fs::copy_file(source / key, destination / key);
+    });
+#else
+    fs::copy(source, destination, fs::copy_options::recursive | fs::copy_options::copy_symlinks);
+#endif
+}
+void print(const Json &data, bool json) {
+    if (json) {
+        cout << data.dump(2) << "\n";
+        return;
+    }
+    for (auto &row : data) {
+        cout << row.at("id").get<string>() << "  " << row.at("target").get<string>() << "  "
+             << row.value("compiler", "") << "  " << row.value("path", "") << "  "
+             << row.value("verification", "") << "\n";
+    }
+}
+} // namespace
+bool target_installed(const string &id) {
+    if (id == host().id)
+        return true;
+    if (id != "linux-arm64" || host().id != "linux-x64")
+        return false;
+    try {
+        auto file = targets() / (id + ".active");
+        if (!fs::is_regular_file(file) || fs::is_symlink(file) || fs::file_size(file) > 65)
+            return false;
+        auto ref = trim(read(file));
+        return valid_id(ref) && fs::is_regular_file(targets() / ref / "toolchain.json");
+    } catch (const std::exception &) {
+        return false;
+    }
+}
+Path target_bundle(const string &id, string &digest, bool deep) {
+    if (id.empty() || id == host().id)
+        return {};
+    if (!target_installed(id))
+        fail("target", "missing " + id + " target pack. Use cx target add " + id +
+                           " --from DIR --sha256 DIGEST");
+    digest = trim(read(targets() / (id + ".active")));
+    if (!valid_id(digest))
+        fail("target", "invalid target selection");
+    auto root = local(targets(), digest, "installed target");
+    if (fs::is_symlink(root))
+        fail("target", "target root must be a directory");
+    inspect(root, digest, deep, id);
+    return root;
+}
+string active_sdk() {
+    auto active = env("CX_ACTIVE_SDK");
+    if (active.empty())
+        return {};
+    auto file = path(active) / "toolchain.json";
+    if (!fs::is_regular_file(file))
+        fail("sdk", "cannot locate active SDK metadata");
+    return file_hash(file);
+}
+Json export_sdk_files(const Path &stage, const string &target) {
+    auto root = locate("");
+    auto id = active_sdk();
+    if (!valid_id(id))
+        fail("sdk", "export from the active CX SDK to include tools");
+    auto save = [&](const Path &source, const string &digest, const string &role,
+                    const string &machine) {
+        if (inside(source, stage))
+            fail("sdk", "choose an offline bundle outside its SDK");
+        inspect(source, digest, true, machine);
+        auto dest = stage / "tools" / role;
+        fs::create_directories(dest.parent_path());
+        copy_sdk(source, dest);
+        inspect(dest, digest, true, machine);
+    };
+    Json tools = {{"host", host().id}, {"target", target}, {"sdk", id}};
+    save(root, id, "sdk", "");
+    if (target != host().id) {
+        string digest;
+        auto location = target_bundle(target, digest, false);
+        save(location, digest, "target", target);
+        tools["targetPack"] = digest;
+    }
+    return tools;
+}
+void install_sdk_files(const Path &dir, const Json &tools, const Json &request,
+                       const string &target) {
+    if (tools.at("host") != host().id || tools.at("target") != target)
+        fail("bundle", "tool selection mismatch");
+    string sdk = tools.at("sdk");
+    if (!valid_id(sdk))
+        fail("bundle", "invalid bundled SDK digest");
+    for (auto &[name, member] : request.at("packages").items()) {
+        auto selection = member.at("config").value("toolchain", Json::object());
+        if (selection.contains("sdk") && selection.at("sdk") != sdk)
+            fail("bundle", "bundled SDK differs from the pin for " + name);
+    }
+    auto host_path = local(dir, "tools/sdk", "bundled SDK");
+    auto host_data = inspect(host_path, sdk, true);
+    Options native;
+    native.command = "toolchain";
+    native.action = "install";
+    native.source = u8(host_path);
+    native.expected = sdk;
+    Options cross;
+    if (target != host().id) {
+        string pack = tools.at("targetPack");
+        if (!valid_id(pack) || request.at("compiler").at("targetPack") != pack)
+            fail("bundle", "the target SDK differs from the lock");
+        auto path = local(dir, "tools/target", "bundled target");
+        auto metadata = inspect(path, pack, true, target);
+        auto &expected = request.at("compiler");
+        if (metadata.at("compiler") !=
+            expected.at("family").get<string>() + " " + expected.at("version").get<string>())
+            fail("bundle", "target compiler version differs from the lock");
+        for (auto &[name, member] : request.at("packages").items()) {
+            if (member.at("role") != "target")
+                continue;
+            auto cfg = member.at("config").value("toolchain", Json::object());
+            if (cfg.contains("targetSdk") && cfg.at("targetSdk") != pack)
+                fail("bundle", "bundled target differs from the pin for " + name);
+        }
+        cross.command = "target";
+        cross.action = "add";
+        cross.source = u8(path);
+        cross.expected = pack;
+        cross.target = target;
+    }
+    if (target == host().id || request.contains("hostCompiler")) {
+        auto compiler = request.at(target == host().id ? "compiler" : "hostCompiler");
+        auto expected_version = compiler.at("version").get<string>();
+        if (compiler.at("family") == "cxc" &&
+            (host_data.value("cxc", "") != expected_version ||
+             host_data.value("cxcDriverSha256", "") != compiler.value("driverSha256", "") ||
+             host_data.value("cxcFrontendSha256", "") != compiler.value("frontendSha256", "")))
+            fail("bundle", "CXC version, driver or frontend differs from the lock");
+        if (compiler.at("family") == "gcc" && host_data.at("compiler") != expected_version)
+            fail("bundle", "native GCC version differs from the lock");
+        if (compiler.at("family") == "clang" &&
+            !host_data.at("clang").get<string>().contains(expected_version))
+            fail("bundle", "native Clang version differs from the lock");
+    }
+    manage_sdk(native);
+    if (target != host().id)
+        manage_sdk(cross);
+    cerr << " Restored tools. Select cx +" << sdk << " build --locked --offline";
+    if (target != host().id)
+        cerr << " --target " << target;
+    cerr << "\n";
+}
+void exec_sdk(const string &id, Strings args) {
+    if (!valid_id(id))
+        fail("sdk", "use a complete SDK id shown by cx toolchain list");
+    auto sdk = locate(id);
+    inspect(sdk, id, false);
+#ifdef _WIN32
+    auto result = run_process(binary(sdk / "bin/cx"), args, fs::current_path(), false);
+    std::exit(result.status);
+#else
+    string program = u8(sdk / "bin/cx");
+    std::vector<char *> raw{program.data()};
+    for (auto &a : args)
+        raw.push_back(a.data());
+    raw.push_back(nullptr);
+    ::execv(raw.at(0), raw.data());
+    fail("sdk", "cannot start " + program);
+#endif
+}
+int manage_sdk(const Options &o) {
+    bool cross = o.command == "target" && !o.target.empty() && o.target != host().id;
+    auto store = cross ? targets() : store_dir();
+    auto requested = cross ? o.target : string{};
+    if (cross && (o.target != "linux-arm64" || host().id != "linux-x64"))
+        fail("target", "no target pack provider for " + o.target + " on " + host().id);
+    if (o.command == "target" && o.action == "verify") {
+        if (!cross)
+            fail("target", "use cx toolchain verify for a native SDK");
+        if (!target_installed(o.target))
+            fail("target", "no installed pack for " + o.target);
+        auto id = trim(read(store / (o.target + ".active")));
+        if (!valid_id(id) || (!o.expected.empty() && o.expected != id))
+            fail("integrity", "unexpected target pack");
+        print(Json::array({inspect(local(store, id, "target"), id, true, requested)}), o.json);
+        return 0;
+    }
+    if (o.action == "list") {
+        Json list = Json::array();
+        if (fs::is_directory(store))
+            for (auto &folder : fs::directory_iterator(store)) {
+                auto id = u8(folder.path().filename());
+                if (folder.is_directory() && !fs::is_symlink(folder.path()) && valid_id(id))
+                    list.push_back(inspect(folder.path(), id, false));
+            }
+        for (auto family : {"cxc", "gcc", "clang"}) {
+            try {
+                Compiler c(family);
+                list.push_back({{"id", string("system-") + family},
+                                {"target", host().id},
+                                {"compiler", c.version},
+                                {"path", u8(c.exe)},
+                                {"verification", "driver version and target"}});
+            } catch (const Error &) {
+            }
+        }
+        if (!env("CX_ACTIVE_SDK").empty()) {
+            auto active = locate("");
+            bool found = false;
+            for (auto &entry : list) {
+                if (entry.at("path") == u8(active)) {
+                    entry["active"] = true;
+                    found = true;
+                }
+            }
+            if (!found) {
+                auto entry = inspect(active, "", false);
+                entry["active"] = true;
+                list.push_back(std::move(entry));
+            }
+        }
+        print(list, o.json);
+        return 0;
+    }
+    if (o.action == "verify") {
+        auto selected = locate(o.source);
+        auto result = inspect(selected, valid_id(o.source) ? o.source : o.expected, true);
+        print(Json::array({result}), o.json);
+        return 0;
+    }
+    if (o.action != "install" && o.action != "add")
+        fail("sdk", "unknown SDK action");
+    if (o.source.empty() || !valid_id(o.expected))
+        fail("sdk", "supply the unpacked SDK directory and the trusted toolchain.json SHA-256 via "
+                    "--sha256");
+    auto source = fs::canonical(path(o.source));
+    if (inside(source, store))
+        fail("sdk", "choose CX_SDK_STORE outside the unpacked SDK");
+    if (o.command == "target" && o.target.empty())
+        fail("target", "supply a target preset");
+    auto result = inspect(source, o.expected, true, requested);
+    auto destination = store / o.expected;
+    fs::create_directories(store);
+    Lock guard(store / ".install.lock");
+    if (!fs::exists(destination)) {
+        auto stage = store / ("new-" + nonce());
+        if (!fs::create_directory(stage))
+            fail("sdk", "cannot reserve install directory");
+        try {
+            copy_sdk(source, stage);
+            inspect(stage, o.expected, true, requested);
+            fs::rename(stage, destination);
+        } catch (...) {
+            std::error_code ec;
+            fs::remove_all(stage, ec);
+            throw;
+        }
+    } else
+        inspect(destination, o.expected, true, requested);
+    if (cross)
+        write(store / (o.target + ".active"), o.expected + "\n");
+    result["path"] = u8(destination);
+    print(Json::array({result}), o.json);
+    return 0;
+}
+} // namespace cx

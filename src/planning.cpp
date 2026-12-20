@@ -1,0 +1,206 @@
+#include "output.hpp"
+#include "upstream.hpp"
+#include <algorithm>
+#include <functional>
+
+namespace cx {
+Json plan_preview(const Plan &p, const Options &opt) {
+    auto data = dependency_graph(p, opt);
+    data["format"] = "cx-plan/1";
+    data["readOnly"] = true;
+    data["lockScope"] = "package configuration and selected source releases. Compiler identity is "
+                        "verified at execution.";
+    auto &steps = data["tasks"] = Json::array();
+    auto &permissions = data["permissions"] = Json::array();
+    auto &inputs = data["inputs"] = Json::array();
+    auto &unknown = data["unknown"] = Json::array();
+    auto &tools = data["tools"] = Json::object();
+    auto &sources = data["sources"] = Json::array();
+    auto &blockers = data["blockers"];
+    std::set<string> requested;
+    auto require_tool = [&](const string &name) {
+        if (tools.contains(name))
+            return;
+        try {
+            auto location = tool(name);
+            tools[name] = {{"path", u8(location)}, {"present", true}, {"executed", false}};
+        } catch (const Error &e) {
+            tools[name] = {{"present", false}, {"executed", false}};
+            blockers.push_back(e.what());
+        }
+    };
+    string family;
+    try {
+        family = choose_compiler(p, opt);
+    } catch (const Error &e) {
+        blockers.push_back(e.what());
+    }
+    data["requestedCompiler"] = family.empty() ? "auto" : family;
+    if (p.target.id == host().id) {
+        const auto name = compiler_tool(family);
+        require_tool(name);
+        if (family.empty() && name == "cxc")
+            data["requestedCompiler"] = "cxc";
+        if (family == "clang")
+            require_tool("clang-scan-deps");
+    }
+    for (auto &[id, n] : p.nodes)
+        for (auto &[label, gen] : n.cfg.at("generate").items())
+            requested.insert("host:" + gen.at("tool").get<string>());
+    auto input = [&](const string &owner, const Path &base, const string &relative,
+                     const string &kind) {
+        auto f = local(base, relative, "planned input");
+        bool found = fs::is_regular_file(f);
+        inputs.push_back(
+            {{"package", owner}, {"file", relative}, {"kind", kind}, {"present", found}});
+        if (!found)
+            blockers.push_back(owner + " needs " + relative);
+    };
+    auto generate = [&](const Node &n, const string &label, const Json &gen, bool header) {
+        auto id = "generate/" + n.id + "/" + label;
+        auto program =
+            header ? gen.at("program").get<string>() : "host:" + gen.at("tool").get<string>();
+        auto cache = gen.value("cache", false);
+        bool isolated = header || cache || gen.value("sandbox", false);
+#ifndef _WIN32
+        if (isolated)
+            require_tool("bwrap");
+#endif
+        Strings edges;
+        if (header) {
+            require_tool(program);
+            input(n.id, p.root, gen.at("script").get<string>(), "generator-script");
+        } else
+            edges.push_back("product/" + program);
+        for (auto &file : gen.value("inputs", Strings{}))
+            input(n.id, header ? p.root : n.dir, file, "generator-input");
+        permissions.push_back({{"step", id},
+                               {"flag", "--allow-tools"},
+                               {"program", program},
+                               {"isolated", isolated},
+                               {"network", isolated ? "denied" : "inherited"}});
+        steps.push_back({{"id", id},
+                         {"kind", header ? "header-generator" : "module-generator"},
+                         {"needs", edges},
+                         {"program", program},
+                         {"output", gen.at("output")},
+                         {"provides", gen.value("provides", "")},
+                         {"cacheable", cache}});
+        if (!cache)
+            unknown.push_back(
+                {{"step", id}, {"reason", "opaque generator, executes on every build"}});
+        return id;
+    };
+    for (const auto &id : p.order) {
+        const auto &n = p.nodes.at(id);
+        if (n.registry.is_object()) {
+            auto &source = n.registry.at("release").at("source");
+            bool cached = inside(p.root / ".cx/store", n.dir);
+            sources.push_back({{"id", id},
+                               {"sha256", source.at("sha256")},
+                               {"project", source.at("project")},
+                               {"available", true},
+                               {"location", cached ? "cache" : "local checkout"},
+                               {"fetchToCache", !cached}});
+        }
+        auto native = n.cfg.contains("native");
+        bool link = false;
+        Strings prerequisites;
+        if (imported_source(n)) {
+            const auto &api = n.registry.at("interface");
+            for (auto &f : api.at("sources"))
+                input(id, n.dir / "src", f.get<string>(), "source");
+            sources.back()["interface"] = api;
+            sources.back()["upstream"] = n.registry.at("upstream");
+            if (api.at("sources").empty()) {
+                Strings needs;
+                for (auto &dep : n.deps)
+                    needs.push_back("product/" + dep);
+                steps.push_back({{"id", "product/" + id}, {"kind", "headers"}, {"needs", needs}});
+                continue;
+            }
+        } else if (native) {
+            auto &target = n.cfg.at("native");
+            if (target.contains("generateHeader"))
+                prerequisites.push_back(generate(n, "header", target.at("generateHeader"), true));
+            for (auto &f : target.at("sources"))
+                input(id, p.root, f.get<string>(), "source");
+            if (target.contains("precompile")) {
+                auto name = "prefix/" + id;
+                steps.push_back({{"id", name},
+                                 {"kind", "precompiled-headers"},
+                                 {"needs", prerequisites},
+                                 {"groups", target.at("precompile")}});
+                prerequisites.push_back(name);
+            }
+            link = true;
+        } else {
+            for (auto &[label, gen] : n.cfg.at("generate").items())
+                prerequisites.push_back(generate(n, label, gen, false));
+            Strings files;
+            auto dir = n.dir / "src";
+            if (fs::is_symlink(dir))
+                fail("path", "symlinked source directory " + id);
+            if (fs::is_directory(dir))
+                for (auto &e : fs::recursive_directory_iterator(dir)) {
+                    if (fs::is_symlink(e.path()))
+                        fail("path", "symlink in source tree " + id);
+                    static const std::set<Path> code = {".cpp",  ".cc",  ".cxx",
+                                                        ".cppm", ".ixx", ".mpp"};
+                    if (e.is_regular_file() && code.contains(e.path().extension()))
+                        files.push_back(u8(e.path().lexically_relative(n.dir)));
+                }
+            std::sort(files.begin(), files.end());
+            for (auto &f : files)
+                input(id, n.dir, f, "source");
+            link = fs::is_regular_file(dir / "main.cpp");
+            if (files.empty() && prerequisites.empty())
+                blockers.push_back(id + " has no C++ sources");
+            auto scan = "scan/" + id;
+            steps.push_back({{"id", scan}, {"kind", "module-scan"}, {"needs", prerequisites}});
+            unknown.push_back(
+                {{"step", scan},
+                 {"reason",
+                  "module providers, imports and header lookups require the compiler scan"}});
+            prerequisites = {scan};
+        }
+        for (auto &dep : n.deps)
+            prerequisites.push_back("product/" + dep);
+        for (auto &dep : n.dev_deps)
+            prerequisites.push_back("product/" + dep);
+        steps.push_back({{"id", "compile/" + id},
+                         {"kind", "compile-group"},
+                         {"needs", prerequisites},
+                         {"platform", n.is_host ? host().id : p.target.id},
+                         {"cpp", n.cfg.at("cpp")}});
+        bool root = std::find(p.roots.begin(), p.roots.end(), id) != p.roots.end();
+        if (requested.contains(id) && !link)
+            blockers.push_back(id + " requires src/main.cpp for its generator");
+        steps.push_back({{"id", "product/" + id},
+                         {"kind", native ? n.cfg.at("native").value("kind", "native")
+                                  : link && (root || requested.contains(id)) ? "link"
+                                                                             : "library-modules"},
+                         {"needs", Strings{"compile/" + id}}});
+    }
+    data["status"] = !blockers.empty()      ? "blocked"
+                     : !permissions.empty() ? "permission-required"
+                                            : "planned";
+    data["scope"] = "static package and transformation graph before compiler discovery";
+    data["downloads"] = Json::array();
+    for (auto &[id, release] : p.missing_sources.items()) {
+        auto &source = release.at("source");
+        Json needed = {
+            {"id", id},
+            {"project", source.at("project")},
+            {"sha256", source.at("sha256")},
+            {"version", release.at("version")},
+            {"available", false},
+            {"transport", release.value("transport", "cx-index checkout or offline bundle")}};
+        sources.push_back(needed);
+        data["downloads"].push_back(needed);
+        unknown.push_back(
+            {{"package", id}, {"reason", "source manifest and transitive inputs are unavailable"}});
+    }
+    return data;
+}
+} // namespace cx

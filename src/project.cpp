@@ -1,0 +1,359 @@
+#include "cx.hpp"
+#include "manifest.hpp"
+#include <algorithm>
+#include <regex>
+
+namespace cx {
+namespace {
+const std::map<string, Machine> targets = {
+    {"windows-x64-gnu", {"windows-x64-gnu", "windows", "x86_64", "gnu"}},
+    {"windows-x64-msvc", {"windows-x64-msvc", "windows", "x86_64", "msvc"}},
+    {"linux-x64", {"linux-x64", "linux", "x86_64", "gnu"}},
+    {"linux-arm64", {"linux-arm64", "linux", "aarch64", "gnu"}},
+    {"macos-arm64", {"macos-arm64", "macos", "aarch64", "darwin"}},
+    {"macos-x64", {"macos-x64", "macos", "x86_64", "darwin"}},
+    {"wasm32-wasi", {"wasm32-wasi", "wasi", "wasm32", "wasi"}}};
+void check_alias(const string &value) {
+    static const std::regex valid("^[a-z][a-zA-Z0-9_-]{0,62}$");
+    if (!std::regex_match(value, valid))
+        fail("alias", "invalid member name: " + value);
+}
+} // namespace
+
+Machine machine(const string &id) {
+    if (auto it = targets.find(id); it != targets.end())
+        return it->second;
+    Strings choices;
+    for (const auto &[key, _] : targets)
+        choices.push_back(key);
+    fail("target", "unknown target '" + id + "'. Choose " + join(choices, ", "));
+}
+Machine host() {
+#ifdef _WIN32
+    return machine("windows-x64-gnu");
+#elif defined(__APPLE__)
+#if defined(__aarch64__)
+    return machine("macos-arm64");
+#else
+    return machine("macos-x64");
+#endif
+#elif defined(__linux__) && defined(__aarch64__)
+    return machine("linux-arm64");
+#elif defined(__linux__) && defined(__x86_64__)
+    return machine("linux-x64");
+#else
+    fail("host", "unsupported host architecture");
+#endif
+}
+
+namespace {
+void constrain(Json &cfg, const Json &rule, const string &context) {
+    for (auto &[key, value] : rule.items()) {
+        if (!cfg.contains(key))
+            cfg[key] = value;
+        else if (value.is_object() && cfg.at(key).is_object())
+            constrain(cfg[key], value, context + "." + key);
+        else if (cfg.at(key) != value)
+            fail("toml", context + "." + key + " conflicts with a required value " + value.dump());
+    }
+}
+bool enabled(const Json &flags, const string &k) { return flags.value(k, false); }
+void check_language(Json &cfg, const Json &rules, int cpp, const string &name) {
+    auto &required = cfg.at("requires");
+    auto &toolchain = cfg.at("toolchain");
+    if (!toolchain.contains("channel"))
+        toolchain["channel"] = "stable";
+    auto imply = [&](const string &condition, const string &value) {
+        if (!enabled(required, condition))
+            return;
+        if (!required.value(value, true))
+            fail("toml", name + " requires." + condition + " also needs " + value);
+        required[value] = true;
+    };
+    imply("importedAnnotations", "annotations");
+    imply("annotations", "reflection");
+    int minimum = 0;
+    if (required.contains("proposals"))
+        for (const auto &item : required.at("proposals")) {
+            const auto proposal = item.get<string>();
+            minimum = std::max(minimum, proposal_edition(proposal));
+            if (proposal == "P3097R3" || proposal == "P2996R13") {
+                const string key = proposal == "P3097R3" ? "contracts" : "reflection";
+                if (!required.value(key, true))
+                    fail("toml", proposal + " also needs requires." + key);
+                required[key] = true;
+            }
+        }
+    for (auto k : {"reflection", "annotations", "importedAnnotations", "contracts"})
+        if (!required.contains(k))
+            required[k] = false;
+    if (toolchain.at("channel") == "preview" || enabled(required, "reflection") ||
+        enabled(required, "contracts"))
+        minimum = std::max(minimum, 26);
+    if (cpp)
+        constrain(cfg, {{"cpp", cpp}}, name);
+    if (!cfg.contains("cpp"))
+        cfg["cpp"] = std::max(minimum, rules.value("defaultCpp", 23));
+    if (cfg.at("cpp").get<int>() < minimum)
+        fail("toml", name + " requires C++" + std::to_string(minimum) + " or later");
+    if (rules.contains("allowedCpp")) {
+        const auto &allowed = rules.at("allowedCpp");
+        if (std::find(allowed.begin(), allowed.end(), cfg.at("cpp")) == allowed.end())
+            fail("toml", name + ": C++" + cfg.at("cpp").dump() + " is outside policy.allowed-cpp");
+    }
+}
+} // namespace
+Project::Project(const Path &cwd, bool) {
+    Path nearest;
+    Json first, workspace;
+    for (Path p = fs::canonical(cwd);; p = p.parent_path()) {
+        if (fs::is_regular_file(p / "cx.toml")) {
+            auto raw = read_manifest(p);
+            if (nearest.empty()) {
+                nearest = p;
+                first = raw;
+            }
+            if (raw.contains("workspace")) {
+                // An independent project below an explicitly excluded directory
+                // has its own lock, target directory and package namespace.
+                workspace = check_manifest(std::move(raw), p / "cx.toml", true);
+                bool excluded = false;
+                if (nearest != p)
+                    for (const auto &dir : workspace.at("workspace").value("exclude", Strings{})) {
+                        auto skip = local(p, dir, "workspace.exclude");
+                        if (skip == p)
+                            fail("workspace", "exclude cannot name the workspace root");
+                        if (nearest == skip || inside(skip, nearest)) {
+                            excluded = true;
+                            break;
+                        }
+                    }
+                if (!excluded) {
+                    root = p;
+                    multi = true;
+                }
+                break;
+            }
+        }
+#ifdef _WIN32
+        if (env("CX_WORKER_ISOLATED") == "1" && p == path(env("CX_WORKER_ROOT")))
+            break;
+#endif
+        if (p == p.root_path())
+            break;
+    }
+    if (nearest.empty())
+        fail("project", "no cx.toml here or above. Try 'cx new hello' or 'cx run file.cpp'.");
+    if (!multi)
+        root = nearest;
+    if (fs::is_symlink(root / ".cx"))
+        fail("path", "project cache must not be a symbolic link");
+    if (!multi) {
+        auto cfg = check_manifest(first, root / "cx.toml", false);
+        current = cfg.at("name").get<string>();
+        meta = {{"workspace", {{"default", current}, {"members", {{current, "."}}}}},
+                {"sources", Json::object()},
+                {"registries", cfg.value("registries", Json::object())},
+                {"adapters", cfg.value("adapters", Json::object())},
+                {"release", Json::object()},
+                {"experiments", Json::array()},
+                {"publish", Json::array()}};
+        dirs[current] = root;
+        documents[current] = std::move(cfg);
+        return;
+    }
+    meta = std::move(workspace);
+    experiments = meta.at("experiments");
+    meta["experiments"] = Json::array();
+    for (auto &[name, _] : experiments.items())
+        meta["experiments"].push_back(name);
+    rules = meta.at("policy");
+    if (rules.contains("target"))
+        for (auto &[id, _] : rules.at("target").items())
+            machine(id);
+    auto &members = meta.at("workspace").at("members");
+    if (!members.is_object() || members.empty())
+        fail("workspace", "workspace.members cannot be empty");
+    auto add = [&](const string &key, const Json &p, const string &field) {
+        check_alias(key);
+        if (dirs.contains(key))
+            fail("alias", "duplicate alias " + key + " in workspace.members and sources");
+        auto location = local(root, p.get<string>(), field + "." + key);
+        for (const auto &excluded : meta.at("workspace").value("exclude", Strings{})) {
+            auto skip = local(root, excluded, "workspace.exclude");
+            if (skip == root || skip == location || inside(skip, location))
+                fail("workspace", "excluded location conflicts with " + field + "." + key);
+        }
+        for (const auto &[other, dir] : dirs)
+            if (dir == location ||
+                (fs::exists(dir) && fs::exists(location) && fs::equivalent(dir, location)))
+                fail("alias", key + " and " + other + " refer to the same package");
+        dirs[key] = location;
+        if (nearest == location)
+            current = key;
+    };
+    for (const auto &[key, dir] : members.items())
+        add(key, dir, "workspace.members");
+    for (const auto &[key, dir] : meta.at("sources").items())
+        add(key, dir, "sources");
+    if (nearest != root && current.empty())
+        fail("workspace", u8(nearest) + " is outside the member list in " + u8(root / "cx.toml"));
+    if (current.empty())
+        current = meta.at("workspace").at("default").get<string>();
+    auto member = [&](const string &key) {
+        if (!members.contains(key))
+            fail("member", "unknown workspace member '" + key + "'");
+    };
+    member(meta.at("workspace").at("default"));
+    for (const auto &[id, apps] : meta.at("release").items()) {
+        machine(id);
+        for (const auto &a : apps)
+            member(a);
+    }
+    for (const auto &a : meta.at("publish"))
+        member(a);
+}
+
+Json Project::package(const string &alias, const Machine &platform, int cpp,
+                      const string &experiment, const Strings &features) {
+    if (!dirs.contains(alias))
+        fail("member", "unknown package '" + alias + "' in " + u8(root));
+    auto key = Json::array({alias, platform.id, cpp, experiment, features}).dump();
+    if (auto hit = evaluated.find(key); hit != evaluated.end())
+        return hit->second;
+    auto file = dirs.at(alias) / "cx.toml";
+    if (!documents.contains(alias))
+        documents[alias] = check_manifest(read_manifest(dirs.at(alias)), file, false);
+    Json cfg = documents.at(alias);
+    if (cfg.contains("platform"))
+        for (auto &[field, choices] : cfg.at("platform").items()) {
+            if (std::find(choices.begin(), choices.end(), platform.data().at(field)) ==
+                choices.end())
+                fail("target",
+                     alias + " does not support " + platform.id + " (platform." + field + ")");
+        }
+    cfg["platform"] = platform.data();
+    if (cfg.contains("target")) {
+        auto selected = cfg.at("target");
+        cfg.erase("target");
+        for (auto &[id, _] : selected.items())
+            if (id != "linux" && id != "windows" && id != "macos" && id != "wasi")
+                machine(id);
+        for (auto &id : {platform.os, platform.id})
+            if (selected.contains(id))
+                cfg.merge_patch(selected.at(id));
+    }
+    if (!experiment.empty()) {
+        if (!experiments.contains(experiment))
+            fail("experiment", "unknown experiment '" + experiment + "'");
+        auto extra = experiments.at(experiment);
+        if (extra.contains("features")) {
+            for (auto &[key, value] : extra.at("features").items())
+                if (cfg.contains("features") && cfg.at("features").contains(key))
+                    cfg["features"][key] = value;
+            extra.erase("features");
+        }
+        constrain(cfg, extra, alias + ".experiment." + experiment);
+    }
+    std::set<string> changed;
+    for (auto &setting : features) {
+        auto sep = setting.find('=');
+        auto name = setting.substr(0, sep);
+        check_alias(name);
+        auto value = sep == string::npos ? "true" : setting.substr(sep + 1);
+        if (value != "true" && value != "false")
+            fail("feature", "use --feature FLAG or --feature FLAG=false");
+        if (!cfg.contains("features") || !cfg.at("features").contains(name))
+            fail("feature", alias + " does not declare feature " + name);
+        if (!changed.insert(name).second)
+            fail("feature", "duplicate feature setting " + name);
+        cfg["features"][name] = value == "true";
+    }
+    if (cfg.contains("feature")) {
+        Json additions = Json::object();
+        for (auto &[name, overlay] : cfg.at("feature").items()) {
+            if (!cfg.contains("features") || !cfg.at("features").contains(name))
+                fail("feature", "missing default in [features] for " + name);
+            if (enabled(cfg.at("features"), name))
+                constrain(additions, overlay, "feature." + name);
+        }
+        cfg.erase("feature");
+        cfg.merge_patch(additions);
+    }
+    for (auto k : {"toolchain", "requires", "dependencies", "buildDependencies", "generate"})
+        if (!cfg.contains(k))
+            cfg[k] = Json::object();
+    for (auto k : {"toolchain", "requires", "diagnostics", "safety"})
+        if (rules.contains(k))
+            constrain(cfg, Json{{k, rules.at(k)}}, "policy");
+    if (rules.contains("target") && rules.at("target").contains(platform.id))
+        constrain(cfg, rules.at("target").at(platform.id), "policy.target." + platform.id);
+    check_language(cfg, rules, cpp, alias);
+    if (cfg.contains("boundary")) {
+        if (cfg.contains("native"))
+            fail("toml", "a boundary needs a package with a public module");
+        auto modules = cfg.value("exports", Strings{});
+        for (auto &[label, spec] : cfg.at("boundary").items()) {
+            auto module = spec.at("module").get<string>();
+            if (std::find(modules.begin(), modules.end(), module) == modules.end())
+                fail("toml", "boundary." + label + " needs an exported module");
+            for (auto &[id, test] : spec.at("cases").items()) {
+                if (test.at("input").size() > spec.at("maxInputBytes").get<size_t>() ||
+                    test.at("expected").size() > spec.at("maxOutputBytes").get<size_t>())
+                    fail("toml",
+                         "boundary." + label + "." + id + " exceeds the declared buffer limit");
+                if (test.value("status", "ok") != "ok" && !test.at("expected").empty())
+                    fail("toml", "an error cannot return payload bytes");
+            }
+        }
+    }
+    if (cfg.contains("tuning")) {
+        if (cfg.contains("native"))
+            fail("toml", "tuning requires a module package with a benches/ driver");
+        for (const auto &[suite, spec] : cfg.at("tuning").items()) {
+            auto names = spec.at("backends").get<Strings>();
+            std::set<string> unique(names.begin(), names.end());
+            if (names.size() != unique.size() ||
+                !unique.contains(spec.at("fallback").get<string>()))
+                fail("toml",
+                     "tuning." + suite + " requires distinct backends and a declared fallback");
+            auto limits = rules.value("limits", Json::object());
+            for (auto &[name, entry] : spec.at("cases").items()) {
+                if (limits.contains("peakExtraBytes") &&
+                    entry.at("peakExtraBytes") > limits.at("peakExtraBytes"))
+                    fail("toml",
+                         "tuning." + suite + "." + name + " exceeds workspace peak-extra-bytes");
+                if (entry.at("input").dump().size() > 32768)
+                    fail("toml", "tuning." + suite + " input exceeds 32 KiB");
+            }
+        }
+    }
+    if (rules.contains("limits") && cfg.contains("scenarios"))
+        for (auto &[id, scenario] : cfg.at("scenarios").items())
+            if (scenario.contains("budget")) {
+                for (auto &[key, maximum] : rules.at("limits").items()) {
+                    const auto &budget = scenario.at("budget");
+                    if (budget.contains(key) && budget.at(key) > maximum)
+                        fail("toml", alias + ".scenarios." + id + ".budget." + key +
+                                         " exceeds workspace limit " + maximum.dump());
+                }
+            }
+    if (!cfg.contains("native") && cfg.at("cpp").get<int>() < 23)
+        fail("mode", "older language modes are limited to explicit native source sets");
+    if (cfg.contains("native") && (!cfg.at("generate").empty() ||
+                                   !cfg.at("buildDependencies").empty() || cfg.contains("exports")))
+        fail("mode", "a native source set cannot also declare module exports or module "
+                     "generators");
+    if (cfg.contains("native")) {
+        const auto &native = cfg.at("native");
+        if (native.contains("perFile"))
+            for (auto &[source, _] : native.at("perFile").items()) {
+                auto &list = native.at("sources");
+                if (std::find(list.begin(), list.end(), source) == list.end())
+                    fail("toml", alias + " has native.per-file settings for an undeclared source " +
+                                     source);
+            }
+    }
+    return evaluated[key] = cfg;
+}
+} // namespace cx

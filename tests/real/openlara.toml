@@ -1,0 +1,29 @@
+# XProger/OpenLara at 3b268ca4bf986c380f44a26ffd9218bf6d376249.
+# All source and include paths start at the checkout root.
+[package]
+name = "openlara"
+version = "0.0.0"
+cpp = 11
+
+[toolchain]
+compiler = "clang"
+
+[native]
+kind = "app"
+directory = "src/platform/nix"
+output = "OpenLara"
+cxx-for-c = true
+sources = [
+    "src/platform/nix/main.cpp",
+    "src/libs/stb_vorbis/stb_vorbis.c",
+    "src/libs/minimp3/minimp3.cpp",
+    "src/libs/tinf/tinflate.c",
+]
+link = ["-s", "-Wl,--gc-sections", "-lX11", "-lGL", "-lm", "-lpthread", "-lpulse-simple", "-lpulse"]
+strip = true
+strip-sections = [".comment", ".note"]
+
+[native.common]
+includes = ["src"]
+defines = ["NDEBUG", "_POSIX_THREADS", "_POSIX_READER_WRITER_LOCKS"]
+flags = ["-Os", "-fno-exceptions", "-fno-rtti", "-ffunction-sections", "-fdata-sections", "-Wno-invalid-source-encoding"]

@@ -1,0 +1,19 @@
+---
+title: "Rebuild CX with CX"
+description: "Check that the first rebuilt tool can make a byte-identical second generation."
+---
+
+Start from the [CX checkout](https://github.com/trotsky1997/CX) with a [complete CXC prefix](https://github.com/trotsky1997/CXC/blob/main/sdk/BUILD.md) and host build requirements installed. Run from the repository root. Choose an output directory that does not exist yet.
+
+```bash
+export CXC_HOME=/var/tmp/cxc-17/linux/stage/opt/cxc
+./bootstrap.sh --build-dir build/host --prefix build/install --cxc "$CXC_HOME" -j 4
+python3 -I tools/self_host.py --cx build/install/bin/cx \
+  --cxc "$CXC_HOME/bin/cxc" --out build/self-host --test -j 4
+```
+
+The initial build uses CMake and Ninja. The two following builds use the CX workspace and package manifests. The script invokes `cx build --release --offline` for the CLI and Clang worker, moves the first generation's cache away, and invokes the rebuilt CLI with `--locked --rebuild`.
+
+Inspect `build/self-host/self-host.json`. Both `cached` counts should be zero for each generation. The second generation's `producer` must be the first CLI digest, and both values under `identical` should be true. The `--test` switch also runs the platform integration suite.
+
+Use the [Windows variant](https://github.com/trotsky1997/CX/blob/main/docs/bootstrap.md) with a native UCRT64 SDK. To rebuild the compiler itself, use the separate [CXC bootstrap](https://trotsky1997.github.io/CXC/guide/bootstrap/).

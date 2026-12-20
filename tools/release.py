@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Create local CX archives from a tested host build and existing Linux toolchain roots."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+SOURCE = Path(__file__).resolve().parents[1]
+
+
+def sha(file: Path) -> str:
+    with file.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def stage_source(root: Path):
+    include = [
+        "bin",
+        "cx-index",
+        "docs",
+        "examples",
+        "packages",
+        "schema",
+        "src",
+        "support",
+        "tests",
+        "third_party",
+        "tools",
+        "cx.toml",
+        "CMakeLists.txt",
+        "bootstrap.sh",
+        "README.md",
+        ".clang-format",
+        ".gitignore",
+    ]
+    root.mkdir()
+    for name in include:
+        original = SOURCE / name
+        path = root / name
+        if original.is_dir():
+            shutil.copytree(
+                original,
+                path,
+                symlinks=True,
+                ignore=shutil.ignore_patterns(
+                    ".git",
+                    ".cx",
+                    "__pycache__",
+                    ".ruff_cache",
+                    ".cx-index.lock",
+                    "*.pyc",
+                    "*.new",
+                    "*.tmp",
+                    "cx.lock",
+                    "cx.dispatch.lock",
+                ),
+            )
+        else:
+            shutil.copyfile(original, path)
+    for item in root.rglob("*"):
+        if item.is_symlink():
+            raise ValueError(f"unexpected symlink in source release: {item.relative_to(root)}")
+        executable = (
+            item.is_dir()
+            or item.match("bin/cx")
+            or item.match("bin/cx-clang-worker")
+            or item.suffix == ".sh"
+        )
+        item.chmod(0o755 if executable else 0o644)
+    root.chmod(0o755)
+    output = subprocess.check_output([root / "bin/cx", "schema"], text=True)
+    if json.loads(output) != json.loads((root / "schema/cx.schema.json").read_text()):
+        raise RuntimeError("host binary does not contain the shipped schema")
+
+
+def pack(tree: Path, output: Path):
+    tar = [
+        "tar",
+        "--sort=name",
+        "--mtime=@0",
+        "--owner=0",
+        "--group=0",
+        "--numeric-owner",
+        "--format=gnu",
+        "-cf",
+        "-",
+        "--",
+        tree.name,
+    ]
+    compressor = ["gzip", "-n", "-6"] if output.suffix == ".gz" else ["zstd", "-q", "-T4", "-8", "-c"]
+    with (
+        output.open("xb") as target,
+        subprocess.Popen(tar, cwd=tree.parent, stdout=subprocess.PIPE) as stream,
+    ):
+        try:
+            subprocess.run(compressor, stdin=stream.stdout, stdout=target, check=True)
+        finally:
+            stream.stdout.close()
+        if stream.wait():
+            raise RuntimeError(f"tar failed for {tree.name}")
+    print(f"{output.name}   {output.stat().st_size:,} bytes", flush=True)
+
+
+def release(args):
+    destination = args.out.absolute()
+    if destination.exists() or destination.is_symlink():
+        raise ValueError("choose a new output directory")
+    if destination.resolve().is_relative_to(SOURCE):
+        raise ValueError("stage releases outside the source tree")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent, prefix="cx-release-") as work:
+        work = Path(work)
+        files = work / "delivery"
+        files.mkdir()
+        stage_source(work / "cx")
+        pack(work / "cx", files / "cx-linux-x64.tar.gz")
+        for origin, folder, filename, format_name in [
+            (args.sdk, "cx-sdk", "cx-linux-x64-sdk", "cx-sdk/1"),
+            (args.target, "linux-arm64", "cx-linux-arm64-target", "cx-target/1"),
+        ]:
+            if origin is None:
+                continue
+            origin = origin.resolve(strict=True)
+            info = json.loads((origin / "toolchain.json").read_text())
+            if info["format"] != format_name or info["platform"] != "linux-x64":
+                raise ValueError(f"unexpected toolchain type for {folder}")
+            if folder == "cx-sdk":
+                for driver in ("cx", "cx-clang-worker"):
+                    if sha(origin / "sdk/usr/lib/cx/bin" / driver) != sha(work / "cx/bin" / driver):
+                        raise RuntimeError(f"refresh the staged SDK, {driver} differs")
+            elif info["target"] != "linux-arm64":
+                raise ValueError("expected a Linux ARM64 target pack")
+            tree = work / folder
+            shutil.copytree(origin, tree, symlinks=True)
+            manifest = f"{folder}/toolchain.json"
+            (files / (filename + ".toolchain.sha256")).write_text(f"{sha(work / manifest)}  {manifest}\n")
+            pack(tree, files / (filename + ".tar.zst"))
+        sums = [f"{sha(item)}  {item.name}\n" for item in sorted(files.iterdir())]
+        (files / "SHA256SUMS").write_text("".join(sums))
+        subprocess.run(["sha256sum", "-c", "SHA256SUMS"], cwd=files, check=True)
+        files.rename(destination)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sdk", type=Path, help="SDK root with toolchain.json")
+    parser.add_argument("--target", type=Path, help="Linux ARM64 pack root with toolchain.json")
+    parser.add_argument("--out", type=Path, required=True, help="new staging directory on Linux")
+    release(parser.parse_args())

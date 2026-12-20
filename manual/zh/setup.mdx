@@ -1,0 +1,42 @@
+---
+title: "安装与编译器选择"
+description: "从源码构建初始 CX，或启用已有的离线 SDK。"
+---
+
+## 在 Linux 从源码构建
+
+在 Linux x86-64 上准备 GCC 16、LLVM 和 Clang 22 开发库、CMake 3.24 或更新版、Ninja、Python 3.11 或更新版，以及 OpenSSL、SQLite、libarchive 和 libyaml 的开发文件。[构建说明](https://github.com/trotsky1997/CX#install)还列出了完整测试需要的工具。
+
+```bash
+git clone https://github.com/trotsky1997/CX.git
+cd CX
+./bootstrap.sh -j 4 --build-dir "$PWD/build/host" --prefix "$PWD/build/install"
+export PATH="$PWD/build/install/bin:$PATH"
+cx run examples/hello.cpp
+```
+
+如果已经[构建 CXC](https://github.com/trotsky1997/CXC/blob/main/sdk/BUILD.md)，给引导命令加 `--cxc /path/to/cxc-prefix`。没有 CXC 的引导环境可以用 GCC。完整发行包默认选择 CXC。用 `cx run hello.cpp --compiler cxc` 可以要求必须使用 CXC。
+
+## 启用 Linux SDK
+
+若已取得 SDK 压缩包，先用可信交付清单核对 SHA-256。启动器需要用户命名空间、挂载命名空间及可用的 `/proc`，会为构建子进程提供私有 `/usr`。请把工程放在 `/usr` 外。
+
+```bash
+mkdir cx-tools
+tar --zstd -xf cx-linux-x64-sdk.tar.zst -C cx-tools
+export PATH="$PWD/cx-tools/cx-sdk/bin:$PATH"
+cx doctor --json
+```
+
+## 在 Windows x64 启用 SDK
+
+将核对过的 `use-cx.ps1` 和 `cx-windows-x64-sdk.zip` 放在同一目录，用 PowerShell 执行以下命令。也可以自行解压，运行 `cx-sdk\bin\cx.exe`。
+
+```powershell
+. .\use-cx.ps1
+cx doctor --json
+```
+
+Windows 采用 MinGW-w64 UCRT。移动 SDK 时保留所有相邻的动态库、工具和标准库文件。需要从源码构建时参阅 [Windows 说明](https://github.com/trotsky1997/CX/blob/main/docs/windows.md)。
+
+在工程中使用 `cx pin cxc --sdk` 记录工具链选择。安装位置变化后，用 `cx doctor --json` 和 `cx toolchain list --json` 检查实际生效的版本。

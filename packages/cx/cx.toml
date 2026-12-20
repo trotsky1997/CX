@@ -1,0 +1,94 @@
+[package]
+name = "cx"
+version = "0.1.0"
+
+[native]
+kind = "app"
+output = "cx"
+sources = [
+    "src/main.cpp",
+    "src/config.cpp",
+    "src/manifest.cpp",
+    "src/toml.cpp",
+    "src/system.cpp",
+    "src/project.cpp",
+    "src/plan.cpp",
+    "src/build.cpp",
+    "src/link.cpp",
+    "src/commands.cpp",
+    "src/catalog.cpp",
+    "src/conan.cpp",
+    "src/conan_recipe.cpp",
+    "src/conan_version.cpp",
+    "src/index.cpp",
+    "src/dependencies.cpp",
+    "src/cache.cpp",
+    "src/environment.cpp",
+    "src/features.cpp",
+    "src/distribution.cpp",
+    "src/runner.cpp",
+    "src/scenario.cpp",
+    "src/review.cpp",
+    "src/developer.cpp",
+    "src/lint.cpp",
+    "src/migrate.cpp",
+    "src/export.cpp",
+    "src/transition.cpp",
+    "src/inputs.cpp",
+    "src/native.cpp",
+    "src/analysis.cpp",
+    "src/service.cpp",
+    "src/sdk.cpp",
+    "src/safety.cpp",
+    "src/ast.cpp",
+    "src/doc.cpp",
+    "src/trace.cpp",
+    "src/ci.cpp",
+    "src/tune.cpp",
+    "src/snapshot.cpp",
+    "src/preview.cpp",
+    "src/output.cpp",
+    "src/explain.cpp",
+    "src/audit.cpp",
+    "src/planning.cpp",
+    "src/remote.cpp",
+    "src/source_archive.cpp",
+    "src/registry_git.cpp",
+    "src/registry.cpp",
+    "src/upstream.cpp",
+    "src/recipe.cpp",
+    "src/source_patch.cpp",
+    "src/materialize.cpp",
+    "src/vendor.cpp",
+    "src/boundary.cpp",
+    "src/windows.cpp",
+]
+link = ["-luv", "-lsqlite3", "-lcrypto", "-larchive", "-lyaml", "-pthread"]
+
+[native.common]
+defines = ['CX_VERSION="0.1.0-dev"', "NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+flags = ["-Wall", "-Wextra", "-Wpedantic"]
+system-includes = ["third_party/include"]
+
+[native.target.windows-x64-gnu]
+manifest = "src/windows.manifest"
+stack-size = 16777216
+link = ["-lshell32", "-luserenv", "-ladvapi32"]
+
+[native.target.windows-x64-gnu.common]
+defines = ["_WIN32_WINNT=0x0A00", "WINVER=0x0A00"]
+includes = ["src"]
+
+[native.release]
+flags = ["-O2", "-g0"]
+defines = ["NDEBUG"]
+
+[native.precompile]
+headers = ["<nlohmann/json.hpp>", "<filesystem>", "<iostream>", "<fstream>", "<regex>", "<set>"]
+
+[native.generate-header]
+program = "python3"
+script = "tools/embed_schema.py"
+inputs = ["schema/cx.schema.json", "src/schema.hpp.in"]
+cache = true
+output = "schema.hpp"

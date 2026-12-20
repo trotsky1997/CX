@@ -1,0 +1,34 @@
+---
+title: "项目与工作区"
+description: "追溯 TOML 配置从哪里来，查看最终要执行的依赖图。"
+---
+
+## 最小项目
+
+把 `cx.toml` 放在工程根目录，程序写入 `src/main.cpp`。只填包名即可。下面显式写出语言版本，方便代码评审。
+
+```toml
+[package]
+name = "aurora"
+cpp = 23
+```
+
+`cx config --toml` 可以查看 `cx.toml` 与同目录 `cx.*.toml` 的合并结果。重复定义字段会报错。`cx config --json` 展示应用所有选择后的有效配置。
+
+## 追踪工作区中的包
+
+[Aurora 示例](https://github.com/trotsky1997/CX/tree/main/examples/aurora)包含五个成员，涉及图像库、源码生成工具和查看器。从仓库根目录开始，先检查源码生成器的行为。
+
+```bash
+cd examples/aurora
+cx config --check --workspace
+cx config -p image --explain package.cpp
+cx plan --workspace --json
+cx lock --workspace --dev
+cx build -p viewer --allow-tools --locked --offline --timings
+cx test --workspace --allow-tools --locked --offline
+```
+
+`-p viewer` 选择查看器和它需要的目标。工作区测试覆盖所有成员。`--allow-tools` 允许执行项目提供的构建工具，仅对审核过的代码使用。
+
+请提交 `cx.toml`、配置分片和 `cx.lock`。将 `.cx/` 留在本地，它可能包含源码、程序输出和运行记录。`--locked` 拒绝偏离锁定结果的解析，`--offline` 禁止联网下载依赖。复现构建时两者可以一起使用。

@@ -1,0 +1,46 @@
+---
+title: "One library or an entire index"
+description: "Pin a single Git dependency and then register that same release in a shared index."
+---
+
+## Add one library
+
+A standalone CX library needs its own `cx.toml` and library sources. Start in an empty directory with a configured Git identity.
+
+```bash
+cx new libabc --lib
+cd libabc
+git init -b main
+git add cx.toml src
+git commit -m 'Publish libabc'
+git tag v0.1.0
+cd ..
+cx new consumer
+cd consumer
+cx add ../libabc --ref v0.1.0 --dry-run --json
+cx add ../libabc --ref v0.1.0
+cx build --locked --offline
+```
+
+A repository URL works in place of the local path. Use `--path packages/libabc` for a library inside a workspace. CX pins the commit behind a tag or branch. Review `cx update libabc --dry-run --json` before advancing it.
+
+## Create a shared registry
+
+Continue inside `consumer`. Remove the direct edge to demonstrate the second installation method. The library repository is unchanged.
+
+```bash
+cx remove libabc
+cx registry init ./registry --name team
+cx registry link ../libabc --ref v0.1.0 --owner acme --index-dir ./registry
+cx registry check ./registry --json
+cd registry
+git add cx-registry.toml index.json .gitignore .gitattributes README.md
+git commit -m 'Index libabc'
+cd ..
+cx registry add team ./registry --ref main
+cx add team:libabc@0.1.0
+```
+
+`link` records an immutable source commit without copying the library into the index. Local tests record local paths. For a remotely shared index use an HTTPS library URL accessible to all consumers. A remote registry cannot point to a local Git repository.
+
+For snapshot publication use `cx publish --index-dir DIR --owner acme --project libabc --dry-run --json` in the library. Inspect the result before publishing without `--dry-run`.

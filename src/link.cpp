@@ -1,0 +1,390 @@
+#include "build_state.hpp"
+#include "link.hpp"
+#include "inputs.hpp"
+#include <algorithm>
+#include <chrono>
+#include <sstream>
+#include <syncstream>
+
+namespace cx {
+namespace {
+struct TemporaryFiles {
+    Path stage, dependency;
+#ifdef _WIN32
+    Path pending_dir{}, response{};
+#endif
+    ~TemporaryFiles() {
+        std::error_code ec;
+        fs::remove(stage, ec);
+        fs::remove(dependency, ec);
+#ifdef _WIN32
+        if (!pending_dir.empty())
+            fs::remove(pending_dir, ec);
+        if (!response.empty())
+            fs::remove(response, ec);
+#endif
+    }
+};
+
+Path binutil(const Compiler &compiler, const string &name) {
+    if (!compiler.target_root.empty()) {
+        auto file = compiler.target_root / "bin" / ("aarch64-linux-gnu-" + name);
+        if (fs::is_regular_file(file))
+            return file;
+        file = compiler.target_root / "usr/aarch64-linux-gnu/bin" / name;
+        if (fs::is_regular_file(file))
+            return file;
+    }
+    if (compiler.family == "cxc") {
+        auto adjacent = binary(compiler.exe.parent_path() / name);
+        if (fs::is_regular_file(adjacent))
+            return adjacent;
+    }
+    return tool(name);
+}
+
+// Detect additions to the library search path (including previously absent directories).
+// Persist only the driver's search list. Recompute all directory identities on every invocation.
+string search_key(const Path &root, const Compiler &cc, const string &environment,
+                  const Path &cwd) {
+    auto linker = binutil(cc, "ld");
+#ifdef _WIN32
+    if (cc.clang)
+        linker = binutil(cc, "ld.lld");
+#endif
+    auto seed =
+        hash(Json::array({"link-search-v2", environment, u8(cc.exe), file_identity(cc.exe),
+                          u8(linker), file_identity(linker), env("LD_RUN_PATH"), env("LDEMULATION"),
+                          env("GNUTARGET"), env("LD_OPTIONS"), env("TMPDIR"),
+                          file_identity("/usr/lib/gcc"), file_identity("/usr/lib/clang")})
+                 .dump());
+    auto record = artifact(root, "search/" + seed + ".libraries", "link search paths");
+    string data;
+    if (fs::is_regular_file(record) && !fs::is_symlink(record))
+        data = read(record);
+    if (data.empty()) {
+        auto reply = run_process(cc.exe, {"-print-search-dirs"}, cwd);
+        if (reply.status)
+            return {};
+        std::istringstream output(reply.out);
+        string line;
+        while (std::getline(output, line))
+            if (line.starts_with("libraries: =")) {
+                data = trim(line.substr(12));
+                break;
+            }
+        if (data.empty())
+            return {};
+        write(record, data);
+    }
+#ifndef _WIN32
+    data += ":/lib:/lib64:/usr/lib:/usr/lib64:/usr/local/lib:/usr/local/lib64";
+#else
+    data += ";" + u8(cc.exe.parent_path()) + ";" + u8(cc.exe.parent_path().parent_path() / "lib");
+#endif
+    auto libs = env("LIBRARY_PATH");
+    if (!libs.empty()) {
+        if (libs.starts_with(path_separator) || libs.ends_with(path_separator) ||
+            libs.contains(string(2, path_separator)))
+            return {};
+        data += path_separator + libs;
+    }
+    std::set<string> dirs;
+    std::istringstream stream(data);
+    for (string dir; std::getline(stream, dir, path_separator);) {
+        auto candidate = path(dir);
+#ifdef _WIN32
+        // MinGW emits drive-rooted search entries such as /mingw/lib.
+        // Resolve against the actual child working drive, not CX's drive.
+        if (candidate.has_root_directory() && !candidate.has_root_name() &&
+            cwd.root_name().native().size() == 2)
+            candidate = cwd.root_name() / candidate;
+#endif
+        if (dir.empty() || !candidate.is_absolute())
+            return {};
+        dirs.insert(u8(candidate));
+    }
+    string result = seed;
+    for (auto &dir : dirs)
+        result += "\n" + dir + "\t" + file_identity(dir);
+    return hash(result);
+}
+
+// GNU ld emits one file per line without escaping internal spaces, followed by phony rules.
+// Other depfile layouts and disappearing generated inputs disable reuse for that invocation.
+bool read_link_inputs(const Path &file, const Path &cwd, const Strings &args, string &deps) {
+    if (!fs::is_regular_file(file) || fs::is_symlink(file))
+        return false;
+    auto bytes = read(file);
+#ifdef _WIN32
+    bytes.erase(std::remove(bytes.begin(), bytes.end(), '\r'), bytes.end());
+#endif
+    std::istringstream list(bytes);
+    string line;
+    if (!std::getline(list, line) || !line.ends_with(": \\"))
+        return false;
+    std::set<string> objects, files;
+    for (auto &arg : args)
+        if (!arg.empty() && arg.front() != '-') {
+            Path object = path(arg);
+            if (!object.is_absolute())
+                object = cwd / object;
+            objects.insert(u8(object));
+        }
+    bool done = false;
+    while (std::getline(list, line)) {
+        if (!line.starts_with("  "))
+            return false;
+        line.erase(0, 2);
+        bool more = line.ends_with(" \\");
+        if (more)
+            line.resize(line.size() - 2);
+        if (line.empty() || line.contains('\r') || line.contains('\0'))
+            return false;
+        auto entry = path(line);
+        if (!entry.is_absolute())
+            entry = cwd / entry;
+        if (!fs::is_regular_file(entry))
+            return false;
+        if (!objects.contains(u8(entry)))
+            files.insert(u8(entry));
+        if (!more) {
+            done = true;
+            break;
+        }
+    }
+    if (!done)
+        return false;
+    for (auto &item : files)
+        deps += item + "\n";
+    return true;
+}
+#ifdef _WIN32
+// CreateProcessW limits command lines to 32767 UTF-16 code units. Preserve
+// the original ordered argument list in the link receipt and dependency scan.
+Strings link_invocation(const Strings &args, const Path &cwd, TemporaryFiles &temp) {
+    size_t estimate = 0;
+    for (const auto &arg : args)
+        estimate += arg.size() + 3;
+    if (estimate < 24576)
+        return args;
+    string data;
+    data.reserve(estimate);
+    for (auto &arg : args) {
+        if (arg.find_first_of("\r\n") != string::npos || arg.find('\0') != string::npos)
+            fail("link", "control character in response file");
+        data += '"';
+        for (char c : arg) {
+            if (c == '\\' || c == '"')
+                data += '\\';
+            data += c;
+        }
+        data += "\"\n";
+    }
+    temp.response = cwd / (".cx-" + nonce() + ".rsp");
+    write(temp.response, data);
+    return {"@" + u8(temp.response.filename())};
+}
+// MinGW LLD reports opened files as well as the members extracted from them.
+// Only accept a member after observing its parent. Unknown formats disable reuse.
+bool trace_coff(const Path &driver, const Strings &args, const Path &cwd, const string &name,
+                string &deps, TemporaryFiles &temp) {
+    auto r = run_process(driver, link_invocation(args, cwd, temp), cwd);
+    std::istringstream stream(r.err);
+    string message;
+    bool complete = true;
+    std::set<string> files, archives, explicit_files;
+    auto resolve = [&](const string &spelling) {
+        auto file = path(spelling);
+        return file.is_absolute() ? file : cwd / file;
+    };
+    for (auto &arg : args)
+        if (!arg.empty() && arg.front() != '-')
+            explicit_files.insert(u8(resolve(arg)));
+    constexpr std::string_view prefix = "ld.lld: Reading ";
+    for (string row; std::getline(stream, row);) {
+        if (row.ends_with('\r'))
+            row.pop_back();
+        if (!row.starts_with(prefix)) {
+            if (!row.starts_with("ld.lld: ") || row.starts_with("ld.lld: warning: ") || r.status)
+                message += row + "\n";
+            continue;
+        }
+        auto label = row.substr(prefix.size());
+        auto member = label.find('(');
+        if (label.ends_with(')') && member != string::npos &&
+            archives.contains(label.substr(0, member)))
+            continue;
+        auto file = resolve(label);
+        std::error_code ec;
+        if (!fs::is_regular_file(file, ec) || ec) {
+            complete = false;
+            continue;
+        }
+        archives.insert(u8(file.filename()));
+        if (!explicit_files.contains(u8(file)))
+            files.insert(u8(file));
+    }
+    if (r.status)
+        fail("compiler", "linking " + name + " failed (exit " + std::to_string(r.status) + ")\n" +
+                             trim(message + "\n" + r.out));
+    if (!message.empty())
+        cerr << message;
+    if (!complete || files.empty())
+        return false;
+    for (auto &item : files)
+        deps += item + "\n";
+    return true;
+}
+#endif
+string resolved_key(const string &id, const string &dirs, const string &deps) {
+    if (dirs.empty())
+        return {};
+    std::istringstream stream(deps);
+    string inputs;
+    for (string file; std::getline(stream, file);) {
+        if (!path(file).is_absolute() || !fs::is_regular_file(path(file)))
+            return {};
+        auto mark = file_identity(path(file));
+        if (mark == "-")
+            return {};
+        inputs += file + "\t" + mark + "\n";
+    }
+    return hash(id + dirs + inputs);
+}
+void set_executable(const Path &file) {
+    auto mode = fs::status(file).permissions();
+    auto add = fs::perms::owner_exec;
+    if ((mode & fs::perms::group_read) != fs::perms::none)
+        add |= fs::perms::group_exec;
+    if ((mode & fs::perms::others_read) != fs::perms::none)
+        add |= fs::perms::others_exec;
+    if ((mode & add) != add)
+        fs::permissions(file, add, fs::perm_options::add);
+}
+} // namespace
+
+LinkResult link_product(const Path &root, const Compiler &compiler, const Options &opt,
+                        const string &environment, const Path &output, const Path &driver,
+                        const Strings &command, const Strings &objects, const string &kind,
+                        const Strings &strip) {
+    auto started = std::chrono::steady_clock::now();
+    const bool archive = kind == "static";
+    const bool executable = !archive && kind != "objects";
+    const auto cwd = output.parent_path();
+    auto name = u8(output.filename());
+    TemporaryFiles temp{cwd / path(name + ".pending"), cwd / path(name + ".link-deps")};
+#ifdef _WIN32
+    // The PE export directory records the DLL basename. Never embed a staging
+    // suffix in an import table consumed by a different linker.
+    if (output.extension() == ".dll") {
+        auto parent = cwd / (".link-" + nonce());
+        if (!fs::create_directory(parent))
+            fail("link", "cannot prepare DLL output directory");
+        temp.pending_dir = parent;
+        temp.stage = parent / output.filename();
+    }
+#endif
+    for (const auto &file : {temp.stage, temp.dependency}) {
+        if (fs::is_symlink(file) || (fs::exists(file) && !fs::is_regular_file(file)))
+            fail("link", "invalid staging file");
+        if (fs::exists(file))
+            fs::remove(file);
+    }
+    auto strip_tool = strip.empty() ? Path{} : binutil(compiler, "strip");
+    auto id = hash(
+        Json::array({
+#ifdef _WIN32
+                        "coff-link-v5",
+#else
+                        "link-v4",
+#endif
+                        u8(output), u8(driver), file_identity(driver), compiler.data(), kind,
+                        command, objects, strip, strip.empty() ? "" : file_identity(strip_tool)})
+            .dump());
+    auto search =
+        archive ? hash("archive-" + environment) : search_key(root, compiler, environment, cwd);
+    auto report = [&](const string &state, const string &digest, const string &deps,
+                      const string &key) {
+        auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+                           std::chrono::steady_clock::now() - started)
+                           .count();
+        return LinkResult{state,
+                          digest,
+                          {{"status", state},
+                           {"key", key},
+                           {"outputSha256", digest},
+                           {"microseconds", elapsed},
+                           {"inputs", objects.size()},
+                           {"externalInputs", std::count(deps.begin(), deps.end(), '\n')},
+                           {"cacheable", !key.empty()}}};
+    };
+    if (!opt.force && !search.empty()) {
+        auto prior = Receipt::shared(root, id, search);
+        if (!prior.key.empty() && prior.key == resolved_key(id, search, prior.deps)) {
+            if (fs::is_regular_file(output) && !fs::is_symlink(output) &&
+                file_hash(output) == prior.output) {
+                if (executable)
+                    set_executable(output);
+                return report("cached", prior.output, prior.deps, prior.key);
+            }
+            if (restore_action(root, prior.key, {temp.stage}) &&
+                file_hash(temp.stage) == prior.output) {
+                if (executable)
+                    set_executable(temp.stage);
+                fs::rename(temp.stage, output);
+                if (verbose)
+                    std::osyncstream(cerr) << " Restore  " << name << "\n";
+                return report("restored", prior.output, prior.deps, prior.key);
+            }
+            if (fs::exists(temp.stage))
+                fs::remove(temp.stage);
+        }
+    }
+    std::osyncstream(cerr) << (archive ? " Archive  " : "    Link  ") << name << "\n";
+    Strings args = command;
+    string deps, key;
+    bool traced = false;
+#ifdef _WIN32
+    if (!temp.pending_dir.empty()) {
+        auto it = std::find(args.begin(), args.end(), "-o");
+        if (it == args.end() || it + 1 == args.end())
+            fail("link", "no DLL output in command");
+        *(it + 1) = u8(temp.stage);
+    }
+    if (!archive)
+        args.push_back("-Wl,--no-insert-timestamp");
+    if (!archive && compiler.clang && kind != "objects") {
+        args.insert(args.end(), {"-fuse-ld=lld", "-Wl,--Xlink=/verbose"});
+        traced = trace_coff(driver, args, cwd, name, deps, temp);
+    } else
+#endif
+    {
+        if (!archive)
+            args.insert(args.end(),
+                        {"-Xlinker", "--dependency-file=" + u8(temp.dependency.filename())});
+#ifdef _WIN32
+        invoke(driver, link_invocation(args, cwd, temp), cwd, "linking " + name);
+#else
+        invoke(driver, args, cwd, "linking " + name);
+#endif
+    }
+    if (!strip.empty()) {
+        Strings flags = strip;
+        flags.insert(flags.begin(), u8(temp.stage));
+        invoke(strip_tool, flags, cwd, "stripping " + name);
+    }
+    if (!fs::is_regular_file(temp.stage) || fs::is_symlink(temp.stage))
+        fail("link", "linker created no regular product");
+    auto digest = file_hash(temp.stage);
+    if (archive || traced || read_link_inputs(temp.dependency, cwd, command, deps)) {
+        key = resolved_key(id, search, deps);
+        if (!key.empty()) {
+            store_action(root, key, {temp.stage});
+            Receipt{id, search, key, digest, deps}.share(root);
+        }
+    }
+    fs::rename(temp.stage, output);
+    return report("linked", digest, deps, key);
+}
+} // namespace cx

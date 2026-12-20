@@ -1,0 +1,50 @@
+---
+title: "Conan and transitive packages"
+description: "Follow the version selected by a real spdlog recipe and run it offline."
+---
+
+CX can read ConanCenter through the v2 API or read a [ConanCenter Index](https://github.com/conan-io/conan-center-index) checkout. The `conan` name addresses the public remote. Store a Git index under a distinct alias.
+
+```bash
+cx registry add cci https://github.com/conan-io/conan-center-index.git --ref 1eef390d2560b2bca4016b430415d213e0a6567c
+cx info cci:magic_enum@0.10.0 --json
+cx info 'conan:fmt@[>=11 <12]' --json
+```
+
+## Declare the build inputs
+
+In an empty directory, create `cx.toml` with these adapters. The external formatting option makes the include path and the compiled implementation agree. Only `spdlog` will be added directly.
+
+```toml
+[package]
+name = "telemetry"
+
+[adapters.lib]
+defines = ["SPDLOG_FMT_EXTERNAL"]
+
+[adapters.fmt]
+sources = ["src/format.cc"]
+```
+
+Save the consumer as `src/main.cpp`.
+
+```cpp
+#include <spdlog/spdlog.h>
+
+int main() {
+    spdlog::set_pattern("%v");
+    spdlog::info("CX {}", 42);
+}
+```
+
+## Resolve and rebuild
+
+```bash
+cx add conan:spdlog@1.17.0 --as lib --direct --json
+cx tree --locked --offline --json
+cx run --locked --offline
+```
+
+For this recipe, look for the edge from `conan:spdlog` to `conan:fmt`, with `12.1.0` selected. The program should print `CX 42`. The second and third commands need no network.
+
+The reader handles literal dependencies, simple Boolean option guards and version tables. Arbitrary Python, profiles and custom build logic can require an explicit adapter. Preserve the recipe revision in the lock. A version range normally excludes prereleases. Read the [Conan adapter notes](https://github.com/trotsky1997/CX/blob/main/docs/registries.md) for private scopes and revision syntax.

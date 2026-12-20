@@ -1,0 +1,6 @@
+{
+ "version":5, "configurePresets":[
+ {"name":"base","hidden":true,"generator":"Ninja","binaryDir":"${sourceDir}/../out/${presetName}","cacheVariables":{"CMAKE_EXPORT_COMPILE_COMMANDS":true}},
+ {"name":"dev","inherits":"base","cacheVariables":{"CMAKE_BUILD_TYPE":"Debug"}},
+ {"name":"prod","inherits":"base","cacheVariables":{"CMAKE_BUILD_TYPE":"Release"}}]
+}

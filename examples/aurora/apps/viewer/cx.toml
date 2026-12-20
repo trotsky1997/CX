@@ -1,0 +1,19 @@
+[package]
+name = "aurora"
+version = "0.1.0"
+
+[platform]
+os = ["windows", "linux", "macos"]
+
+[dependencies]
+image = "workspace"
+
+[build-dependencies]
+lutgen = "workspace"
+
+[generate.displayLUT]
+tool = "lutgen"
+inputs = ["assets/ramp.txt"]
+output = "generated/lut.cppm"
+provides = "aurora.lut"
+cache = true

@@ -1,0 +1,11 @@
+[workspace]
+default = "cx"
+exclude = ["examples", "cx-index", "tests", "build"]
+
+[workspace.members]
+cx = "packages/cx"
+worker = "packages/worker"
+
+[policy]
+default-cpp = 23
+allowed-cpp = [23]

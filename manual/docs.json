@@ -1,0 +1,91 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "CX",
+  "colors": {
+    "primary": "#B73B00",
+    "light": "#FF8C52",
+    "dark": "#B73B00"
+  },
+  "favicon": "/brand.svg",
+  "navigation": {
+    "languages": [
+      {
+        "language": "en",
+        "default": true,
+        "groups": [
+          {
+            "group": "First steps",
+            "pages": [
+              "index",
+              "setup",
+              "project"
+            ]
+          },
+          {
+            "group": "Packages",
+            "pages": [
+              "registries",
+              "git",
+              "conan"
+            ]
+          },
+          {
+            "group": "Development",
+            "pages": [
+              "checks",
+              "automation",
+              "bootstrap"
+            ]
+          }
+        ]
+      },
+      {
+        "language": "zh-CN",
+        "groups": [
+          {
+            "group": "入门",
+            "pages": [
+              "zh/index",
+              "zh/setup",
+              "zh/project"
+            ]
+          },
+          {
+            "group": "包与注册表",
+            "pages": [
+              "zh/registries",
+              "zh/git",
+              "zh/conan"
+            ]
+          },
+          {
+            "group": "开发与交付",
+            "pages": [
+              "zh/checks",
+              "zh/automation",
+              "zh/bootstrap"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Project",
+        "href": "https://trotsky1997.github.io/CX/"
+      }
+    ],
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/trotsky1997/CX"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/trotsky1997/CX"
+    }
+  }
+}

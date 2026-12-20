@@ -1,0 +1,34 @@
+---
+title: "Projects and workspaces"
+description: "Trace the effective TOML settings and the selected dependency graph."
+---
+
+## The smallest project
+
+Save `cx.toml` at the project root and put your program in `src/main.cpp`. The package name alone is sufficient. The explicit edition below makes your choice visible during review.
+
+```toml
+[package]
+name = "aurora"
+cpp = 23
+```
+
+Use `cx config --toml` to inspect the combined input of `cx.toml` and its sibling `cx.*.toml` files. Defining the same key twice is an error. Use `cx config --json` to inspect the effective settings.
+
+## Trace a workspace
+
+The [Aurora example](https://github.com/trotsky1997/CX/tree/main/examples/aurora) contains five members including an image library, a tool that generates source, and a viewer. Start at the repository root. Review the generator before allowing it to run.
+
+```bash
+cd examples/aurora
+cx config --check --workspace
+cx config -p image --explain package.cpp
+cx plan --workspace --json
+cx lock --workspace --dev
+cx build -p viewer --allow-tools --locked --offline --timings
+cx test --workspace --allow-tools --locked --offline
+```
+
+`-p viewer` selects the application and its prerequisites. The workspace test selects all members. `--allow-tools` permits project-provided build tools. Grant it only for a project you have reviewed.
+
+Commit `cx.toml`, its fragments and `cx.lock`. Leave `.cx/` on the build machine. It may contain sources, process output and local traces. `--locked` rejects a change to the locked resolution. `--offline` prevents network dependency downloads. Use both when reproducing a build.

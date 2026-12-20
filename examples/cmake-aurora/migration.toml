@@ -1,0 +1,12 @@
+version = "1.2.0"
+default-target = "thumb"
+
+[select]
+roots = ["thumb", "image_test"]
+
+[package.aurora_image]
+alias = "image"
+name = "aurora-image"
+
+[package.thumb]
+alias = "thumb"

@@ -1,0 +1,126 @@
+"""Stage a CXC SDK in a CX distribution, including offline bootstrap inputs."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import tempfile
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream,"sha256").hexdigest()
+
+
+def inspect(root, host):
+    root = root.resolve(strict=True)
+    doc = json.loads((root / "share/cxc/sdk.json").read_bytes())
+    windows = host == "windows"
+    suffix = ".exe" if windows else ""
+    triple = "x86_64-w64-mingw32" if windows else "x86_64-pc-linux-gnu"
+    frontend = f"libexec/gcc/{triple}/17.0.0/cc1plus{suffix}"
+    if (doc["schema"] != "cxc.sdk.v1" or doc["host"] != host or doc["triple"] != triple or
+        doc["frontend"] != frontend or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",doc["version"])):
+        raise ValueError("incompatible CXC SDK")
+    for file in ["bin/cxc"+suffix,"bin/cxc-native"+suffix,frontend,
+                 "share/cxc/gcc-source.json","lib/cxc-bootstrap/inputs.json"]:
+        path = root/file
+        if path.is_symlink() or not path.resolve(strict=True).is_relative_to(root) or digest(path) != doc["files"][file]:
+            raise ValueError(f"CXC artifact has changed at {file}")
+    return {"cxc":doc["version"], "cxcFrontendSha256":doc["files"][frontend],
+            "cxcDriverSha256":doc["files"]["bin/cxc"+suffix],
+            "cxcSourceSha256":doc["files"]["share/cxc/gcc-source.json"]}
+
+
+def inventory(root, host):
+    # Refuse links that would leave the SDK. Walk both sides to detect
+    # stale headers, extra files, empty directories and changed link targets.
+    files = {}
+    def walk(parent):
+        with os.scandir(parent) as entries:
+            for entry in entries:
+                path = Path(entry.path)
+                relative = path.relative_to(root)
+                details = entry.stat(follow_symlinks=False)
+                mode = details.st_mode
+                if stat.S_ISLNK(mode):
+                    target = os.readlink(path)
+                    if host == "windows" or os.path.isabs(target) or not path.resolve(strict=True).is_relative_to(root):
+                        raise ValueError(f"unexpected CXC symlink {path}")
+                    files[relative] = ("link", target)
+                elif getattr(details, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                    raise ValueError(f"unexpected CXC reparse point {path}")
+                elif stat.S_ISDIR(mode):
+                    files[relative] = ("directory", mode)
+                    walk(path)
+                elif stat.S_ISREG(mode):
+                    files[relative] = ("file", mode, details.st_size)
+                else:
+                    raise ValueError(f"unexpected CXC file type {path}")
+    walk(root)
+    return files
+
+
+def matches(source, dest, host, expected):
+    if inventory(dest, host) != expected:
+        return False
+    # Don't infer equality from timestamps. A compiler rebuild or a local
+    # edit to the standard library can preserve both size and mtime.
+    for relative, kind in expected.items():
+        if kind[0] != "file":
+            continue
+        with (source / relative).open("rb") as a, (dest / relative).open("rb") as b:
+            while True:
+                part = a.read(256 * 1024)
+                if part != b.read(256 * 1024):
+                    return False
+                if not part:
+                    break
+    return True
+
+
+def stage(source, dest, host):
+    if not source:
+        return inspect(dest,host) if dest.is_dir() else {}
+    source = source.resolve(strict=True)
+    if dest.is_symlink() or (dest.exists() and
+            getattr(dest.stat(follow_symlinks=False), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise ValueError("linked CXC destination")
+    info = inspect(source,host)
+    if dest.resolve() == source:
+        return info
+    if dest.resolve().is_relative_to(source) or source.is_relative_to(dest.resolve()):
+        raise ValueError("CXC paths must be disjoint")
+    expected = inventory(source, host)
+    if dest.exists():
+        existing = inspect(dest, host)
+        if existing == info and matches(source, dest, host, expected):
+            return info
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as work:
+        pending = Path(work)/"cxc"
+        saved = Path(work)/"previous"
+        shutil.copytree(source,pending,symlinks=True)
+        if inspect(pending,host) != info:
+            raise ValueError("compiler changed while packaging")
+        if dest.exists():
+            dest.rename(saved)
+        try:
+            pending.rename(dest)
+        except BaseException:
+            if saved.exists():
+                saved.rename(dest)
+            raise
+    return info
+
+if __name__=="__main__":
+    import argparse
+    cli=argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("source",type=Path)
+    cli.add_argument("destination",type=Path)
+    cli.add_argument("host",choices=["linux","windows"])
+    options=cli.parse_args()
+    info=stage(options.source,options.destination,options.host)
+    print(json.dumps(info,sort_keys=True))

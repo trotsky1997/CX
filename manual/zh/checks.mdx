@@ -1,0 +1,40 @@
+---
+title: "检查、测试与文档"
+description: "把格式、编译、静态分析和运行时测试分开执行。"
+---
+
+## 从模块库开始
+
+```bash
+cx new pixels --lib
+cd pixels
+cx fmt --check
+cx check --json
+cx lint --json
+cx test --json
+cx doc --test --json
+cx build --release --json
+```
+
+逐条检查退出码。格式检查失败时运行 `cx fmt`，再查看差异。如果 `cx lint` 找不到分析器，用 `cx doctor --json` 检查工具来源。单独安装的编译器可能缺少分析工具。
+
+| 命令 | 回答的问题 |
+| --- | --- |
+| `fmt --check` | 格式化会改变文件吗？ |
+| `check` | 编译器能检查所选输入吗？ |
+| `lint` | 启用的静态分析规则报告了什么？ |
+| `test` | 所选可执行测试通过了吗？ |
+| `doc --test` | 文档里的示例能正常工作吗？ |
+| `build --release` | 优化过的目标能完成构建和链接吗？ |
+
+这些检查覆盖的范围不同。运行测试只能观察实际执行过的路径。建议给错误输入和失败分支也写测试。
+
+## 追查为什么重新编译
+
+```bash
+cx plan --json
+cx build --timings --json
+cx why slow --json
+```
+
+对比同一项目的静态计划和实际计时。如果发生了意外重编译，把受影响的文件路径传给 `cx why rebuild FILE --json`。查看[性能测量示例](https://github.com/trotsky1997/CX/blob/main/docs/benchmarks.md)了解复现步骤。

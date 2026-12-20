@@ -1,0 +1,31 @@
+---
+title: "Reuse upstream registries"
+description: "Select a source, verify a release and preserve the upstream coordinate."
+---
+
+CX exposes a common package record for its own index, vcpkg, Bazel Central Registry, Xmake and Conan. Preserve the upstream spelling. A version, a vcpkg port revision, a Conan recipe revision and a Git commit are separate parts of the identity.
+
+```bash
+cx info vcpkg:magic-enum@0.10.0 --json
+cx info bcr:magic_enum@0.9.7 --json
+cx info xmake:magic_enum@v0.9.7 --json
+cx info conan:magic_enum@0.10.0 --json
+```
+
+## Choose an integration
+
+CX can use a curated binding in `cx-index`, such as `vcpkg:fmt`. Request `--direct` to consume the upstream source record. In a package directory, install one of the four choices above.
+
+```bash
+cx add vcpkg:magic-enum@0.10.0 --direct --as enums
+cx tree --locked --offline --json
+cx registry audit --json
+```
+
+Use `enums` as the local dependency name. The C++ header remains `<magic_enum/magic_enum.hpp>`. Compare the registry release, source digest and provenance in the resulting records. A registry audit can report changes without rewriting the lock.
+
+## Offline handoff
+
+Run `cx fetch --locked --offline --out ../bundle` after materializing all selected packages. Transfer the project, lockfile and bundle together. On the destination run `cx fetch --from ../bundle`, then `cx build --locked --offline`. Supply the same toolchain separately.
+
+CX reads source metadata without executing upstream recipe scripts. A package with its own generator, non-default sources or conditional configuration can require an adapter. Check the [Conan example](/conan) and the [adapter reference](https://github.com/trotsky1997/CX/blob/main/docs/registries.md).

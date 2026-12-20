@@ -1,0 +1,1683 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CX automation responses (Linux and Windows)",
+  "description": "Core, additive fields for command discovery, native builds, analysis, test and program results, dependency resolution, package metadata, and diagnostics. Readers should ignore additional fields. Interactive protocol traffic and trace streams are separate.",
+  "$defs": {
+    "source": {
+      "type": "object",
+      "required": [
+        "transport",
+        "format"
+      ],
+      "properties": {
+        "transport": {
+          "enum": [
+            "installed",
+            "snapshot",
+            "git",
+            "https"
+          ]
+        },
+        "format": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^([a-f0-9]{40}|[a-f0-9]{64})$"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "git": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      }
+    },
+    "option": {
+      "type": "object",
+      "required": [
+        "names",
+        "description",
+        "positional",
+        "required",
+        "type"
+      ],
+      "properties": {
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "description": {
+          "type": "string"
+        },
+        "positional": {
+          "type": "boolean"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "type": {
+          "type": "string"
+        }
+      }
+    },
+    "command": {
+      "type": "object",
+      "required": [
+        "name",
+        "description",
+        "json",
+        "jsonLines",
+        "options"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "json": {
+          "type": "boolean"
+        },
+        "jsonLines": {
+          "type": "boolean"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/option"
+          }
+        }
+      }
+    },
+    "cli": {
+      "type": "object",
+      "required": [
+        "format",
+        "version",
+        "schema",
+        "commands"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-cli/1"
+        },
+        "version": {
+          "type": "string"
+        },
+        "schema": {
+          "const": 1
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/command"
+          }
+        }
+      }
+    },
+    "version": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "version",
+        "host",
+        "manifest"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-version/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "version": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "manifest": {
+          "type": "string"
+        }
+      }
+    },
+    "issue": {
+      "type": "object",
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "ok",
+        "status",
+        "exitCode",
+        "command",
+        "error",
+        "diagnostics"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-error/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "ok": {
+          "const": false
+        },
+        "status": {
+          "type": "string"
+        },
+        "exitCode": {
+          "type": "integer"
+        },
+        "command": {
+          "type": "string"
+        },
+        "error": {
+          "$ref": "#/$defs/issue"
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "package": {
+      "type": "object",
+      "required": [
+        "format",
+        "registry",
+        "provider",
+        "name",
+        "version",
+        "locator",
+        "provenance",
+        "dependencies",
+        "source"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-package/1"
+        },
+        "registry": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "locator": {
+          "type": "string"
+        },
+        "provenance": {
+          "$ref": "#/$defs/source"
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "source": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "releases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "version",
+              "yanked"
+            ],
+            "properties": {
+              "version": {
+                "type": "string"
+              },
+              "yanked": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "yanked": {
+          "type": "boolean"
+        },
+        "license": {},
+        "homepage": {
+          "type": "string"
+        },
+        "alias": {
+          "type": "string"
+        },
+        "request": {
+          "type": [
+            "object",
+            "string"
+          ]
+        },
+        "adapter": {
+          "type": "object"
+        },
+        "spec": {
+          "type": "object"
+        },
+        "sourceProvenance": {
+          "$ref": "#/$defs/source"
+        }
+      }
+    },
+    "info": {
+      "type": "object",
+      "required": [
+        "name",
+        "registry",
+        "package",
+        "versions"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "registry": {
+          "type": "string"
+        },
+        "package": {
+          "$ref": "#/$defs/package"
+        },
+        "versions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "list": {
+      "type": "object",
+      "required": [
+        "packages",
+        "errors"
+      ],
+      "properties": {
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "registry",
+              "name",
+              "package"
+            ],
+            "properties": {
+              "registry": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "package": {
+                "$ref": "#/$defs/package"
+              }
+            }
+          }
+        },
+        "errors": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "matches": {
+          "type": "integer"
+        },
+        "catalogSizes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "registry": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "command",
+        "status",
+        "action",
+        "dryRun"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-registry-result/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "command": {
+          "const": "registry"
+        },
+        "status": {
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "init",
+            "link",
+            "check",
+            "add",
+            "list",
+            "sync",
+            "remove",
+            "audit"
+          ]
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "alerts": {
+          "type": "integer"
+        },
+        "unavailable": {
+          "type": "integer"
+        }
+      }
+    },
+    "edit": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "command",
+        "package",
+        "dependency",
+        "constraint",
+        "role",
+        "dryRun",
+        "applied",
+        "resolved",
+        "changes"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-dependency-edit/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "command": {
+          "enum": [
+            "add",
+            "remove"
+          ]
+        },
+        "package": {
+          "type": "string"
+        },
+        "dependency": {
+          "type": "string"
+        },
+        "constraint": {
+          "type": [
+            "string",
+            "object"
+          ]
+        },
+        "role": {
+          "type": "string"
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "applied": {
+          "type": "boolean"
+        },
+        "resolved": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "upstream": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/package"
+          }
+        },
+        "lockSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "resolve": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "command",
+        "status",
+        "request",
+        "target",
+        "roots",
+        "packages",
+        "compiler",
+        "changes",
+        "lock",
+        "locked",
+        "offline",
+        "dryRun"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-resolution/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "command": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "packages": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "name",
+              "version",
+              "role"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "upstream": {
+                "$ref": "#/$defs/package"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
+        "compiler": {
+          "type": "object"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "lock": {
+          "type": "object"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "offline": {
+          "type": "boolean"
+        },
+        "dryRun": {
+          "type": "boolean"
+        }
+      }
+    },
+    "graph": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "command",
+        "status",
+        "roots",
+        "order",
+        "packages",
+        "edges"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-dependencies/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "command": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "packages": {
+          "type": "object"
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to",
+              "alias",
+              "role",
+              "constraint",
+              "selected"
+            ],
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "alias": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "constraint": {
+                "type": [
+                  "string",
+                  "object"
+                ]
+              },
+              "selected": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "command",
+        "status",
+        "readOnly",
+        "packages",
+        "edges",
+        "tasks",
+        "downloads",
+        "blockers"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-plan/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "command": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "readOnly": {
+          "const": true
+        },
+        "packages": {
+          "type": "object"
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "downloads": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "blockers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "process": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "command",
+        "ok",
+        "status",
+        "exitCode",
+        "elapsedMs",
+        "sandbox",
+        "host",
+        "target",
+        "runner"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-process/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "command": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string"
+        },
+        "exitCode": {
+          "type": "integer"
+        },
+        "elapsedMs": {
+          "type": "number"
+        },
+        "sandbox": {
+          "type": "boolean"
+        },
+        "host": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "runner": {
+          "type": "string"
+        }
+      }
+    },
+    "doctor": {
+      "type": "object",
+      "required": [
+        "compiler",
+        "cpp23",
+        "cx",
+        "cxx",
+        "host",
+        "manifest",
+        "parser",
+        "stdModule"
+      ],
+      "properties": {
+        "compiler": {
+          "type": "object"
+        },
+        "cpp23": {
+          "type": "boolean"
+        },
+        "cx": {
+          "type": "string"
+        },
+        "cxx": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "manifest": {
+          "type": "string"
+        },
+        "parser": {
+          "type": "string"
+        },
+        "stdModule": {
+          "type": "string"
+        }
+      }
+    },
+    "indexCheck": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "status",
+        "packages",
+        "releases",
+        "bindings",
+        "indexId"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-index-check/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "status": {
+          "type": "string"
+        },
+        "packages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "releases": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bindings": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "indexId": {
+          "type": "string"
+        }
+      }
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "command",
+        "name",
+        "root",
+        "files",
+        "kind",
+        "status",
+        "next"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-project/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "command": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "kind": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "next": {
+          "type": "array"
+        }
+      }
+    },
+    "configCheck": {
+      "type": "object",
+      "required": [
+        "format",
+        "status",
+        "packages",
+        "target"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-config-check/1"
+        },
+        "status": {
+          "type": "string"
+        },
+        "packages": {
+          "type": "array"
+        },
+        "target": {
+          "type": "string"
+        }
+      }
+    },
+    "formatCheck": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "status",
+        "ok",
+        "check",
+        "exitCode",
+        "written",
+        "changed",
+        "files",
+        "examined"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-fmt/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "status": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "check": {
+          "type": "boolean"
+        },
+        "exitCode": {
+          "type": "integer"
+        },
+        "written": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "changed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "files": {
+          "type": "array"
+        },
+        "examined": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "build": {
+      "type": "object",
+      "required": [
+        "schema",
+        "compiler",
+        "host",
+        "compiled",
+        "cached",
+        "diagnostics",
+        "units",
+        "timings",
+        "outputs",
+        "plan"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "compiler": {
+          "type": "object"
+        },
+        "host": {
+          "type": "string"
+        },
+        "compiled": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cached": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "units": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "timings": {
+          "type": "object"
+        },
+        "outputs": {
+          "type": "object"
+        },
+        "plan": {
+          "type": "object"
+        }
+      },
+      "anyOf": [
+        {
+          "not": {
+            "required": [
+              "format"
+            ]
+          }
+        },
+        {
+          "properties": {
+            "format": {
+              "const": "cx-build/1"
+            }
+          }
+        }
+      ]
+    },
+    "check": {
+      "type": "object",
+      "required": [
+        "schema",
+        "compiler",
+        "host",
+        "compiled",
+        "cached",
+        "diagnostics",
+        "units",
+        "timings",
+        "outputs",
+        "plan",
+        "format",
+        "command",
+        "status",
+        "ok",
+        "exitCode",
+        "scope"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "compiler": {
+          "type": "object"
+        },
+        "host": {
+          "type": "string"
+        },
+        "compiled": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cached": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "units": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "timings": {
+          "type": "object"
+        },
+        "outputs": {
+          "type": "object"
+        },
+        "plan": {
+          "type": "object"
+        },
+        "format": {
+          "const": "cx-check/1"
+        },
+        "command": {
+          "const": "check"
+        },
+        "status": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "exitCode": {
+          "type": "integer"
+        },
+        "scope": {
+          "type": "string"
+        }
+      }
+    },
+    "clangTidy": {
+      "type": "object",
+      "required": [
+        "schema",
+        "engine",
+        "checked",
+        "diagnostics",
+        "patch",
+        "applied",
+        "status"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "engine": {
+          "const": "clang-tidy"
+        },
+        "checked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "patch": {
+          "type": "string"
+        },
+        "applied": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "integer"
+        }
+      }
+    },
+    "cacheStats": {
+      "type": "object",
+      "required": [
+        "schema",
+        "action",
+        "actions",
+        "bytes",
+        "objects",
+        "dryRun",
+        "invalid",
+        "checkedContent"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "action": {
+          "type": "string"
+        },
+        "actions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "objects": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "invalid": {
+          "type": "array"
+        },
+        "checkedContent": {
+          "type": "boolean"
+        }
+      }
+    },
+    "packageOutput": {
+      "type": "object",
+      "required": [
+        "format",
+        "name",
+        "version",
+        "kind",
+        "sha256",
+        "archive",
+        "files"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-distribution/1"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "archive": {
+          "type": "object"
+        },
+        "files": {
+          "type": "object"
+        }
+      }
+    },
+    "pin": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "target",
+        "compiler",
+        "changed",
+        "selection"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-pin/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "target": {
+          "type": "string"
+        },
+        "compiler": {
+          "type": "object"
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "selection": {
+          "type": "object"
+        }
+      }
+    },
+    "cases": {
+      "type": "object",
+      "required": [
+        "schema",
+        "command",
+        "host",
+        "target",
+        "execution",
+        "cases",
+        "selection",
+        "passed",
+        "failed",
+        "skipped"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "command": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "execution": {
+          "type": "string"
+        },
+        "cases": {
+          "type": "object"
+        },
+        "selection": {
+          "type": "object"
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "documentation": {
+      "type": "object",
+      "required": [
+        "schema",
+        "compiler",
+        "target",
+        "packages",
+        "symbols",
+        "examples",
+        "passed",
+        "failed",
+        "notRun",
+        "surfaceSha256"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "compiler": {
+          "type": "object"
+        },
+        "target": {
+          "type": "string"
+        },
+        "packages": {
+          "type": "array"
+        },
+        "symbols": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "examples": {
+          "type": "array"
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "notRun": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "surfaceSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "required": [
+        "schema",
+        "steps",
+        "status"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "steps": {
+          "type": "array"
+        },
+        "status": {
+          "type": "integer"
+        }
+      }
+    },
+    "probeCatalog": {
+      "type": "object",
+      "required": [
+        "schema",
+        "listed",
+        "command",
+        "probes"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "listed": {
+          "const": true
+        },
+        "command": {
+          "const": "capabilities"
+        },
+        "probes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "feature",
+              "mode",
+              "modules"
+            ],
+            "properties": {
+              "feature": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "modules": {
+                "type": "boolean"
+              },
+              "reference": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "capabilityCheck": {
+      "type": "object",
+      "required": [
+        "schema",
+        "compiler",
+        "target",
+        "requiredSatisfied",
+        "summary",
+        "probes"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "compiler": {
+          "type": "object",
+          "required": [
+            "family",
+            "version",
+            "triple"
+          ],
+          "properties": {
+            "family": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "triple": {
+              "type": "string"
+            }
+          }
+        },
+        "target": {
+          "type": "string"
+        },
+        "requiredSatisfied": {
+          "type": "boolean"
+        },
+        "summary": {
+          "type": "object",
+          "required": [
+            "total",
+            "required",
+            "passed",
+            "unsupported",
+            "unavailable",
+            "cached"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "required": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "passed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unsupported": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unavailable": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "cached": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "probes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "feature",
+              "cached",
+              "required",
+              "tested",
+              "status",
+              "checks"
+            ],
+            "properties": {
+              "feature": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "reference": {
+                "type": "string"
+              },
+              "cached": {
+                "type": "boolean"
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "tested": {
+                "type": "string"
+              },
+              "probeId": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "pass",
+                  "unsupported",
+                  "unavailable"
+                ]
+              },
+              "checks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "step",
+                    "exitCode"
+                  ],
+                  "properties": {
+                    "step": {
+                      "type": "string"
+                    },
+                    "exitCode": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              },
+              "arguments": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/cli"
+    },
+    {
+      "$ref": "#/$defs/version"
+    },
+    {
+      "$ref": "#/$defs/error"
+    },
+    {
+      "$ref": "#/$defs/package"
+    },
+    {
+      "$ref": "#/$defs/info"
+    },
+    {
+      "$ref": "#/$defs/list"
+    },
+    {
+      "$ref": "#/$defs/registry"
+    },
+    {
+      "$ref": "#/$defs/edit"
+    },
+    {
+      "$ref": "#/$defs/resolve"
+    },
+    {
+      "$ref": "#/$defs/graph"
+    },
+    {
+      "$ref": "#/$defs/plan"
+    },
+    {
+      "$ref": "#/$defs/process"
+    },
+    {
+      "$ref": "#/$defs/doctor"
+    },
+    {
+      "$ref": "#/$defs/indexCheck"
+    },
+    {
+      "$ref": "#/$defs/project"
+    },
+    {
+      "$ref": "#/$defs/configCheck"
+    },
+    {
+      "$ref": "#/$defs/formatCheck"
+    },
+    {
+      "$ref": "#/$defs/build"
+    },
+    {
+      "$ref": "#/$defs/check"
+    },
+    {
+      "$ref": "#/$defs/clangTidy"
+    },
+    {
+      "$ref": "#/$defs/cacheStats"
+    },
+    {
+      "$ref": "#/$defs/packageOutput"
+    },
+    {
+      "$ref": "#/$defs/pin"
+    },
+    {
+      "$ref": "#/$defs/cases"
+    },
+    {
+      "$ref": "#/$defs/documentation"
+    },
+    {
+      "$ref": "#/$defs/verification"
+    },
+    {
+      "$ref": "#/$defs/probeCatalog"
+    },
+    {
+      "$ref": "#/$defs/capabilityCheck"
+    }
+  ]
+}

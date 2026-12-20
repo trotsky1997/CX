@@ -1,0 +1,1097 @@
+#include "build_state.hpp"
+#include "upstream.hpp"
+#include "output.hpp"
+#include "scenario.hpp"
+#include "ready.hpp"
+#include "safety.hpp"
+#include "inputs.hpp"
+#include "link.hpp"
+#include "runner.hpp"
+#include "boundary.hpp"
+#include <syncstream>
+#include <chrono>
+#include <algorithm>
+#include <functional>
+#include <regex>
+
+namespace cx {
+namespace {
+using Paths = std::vector<Path>;
+bool source(const Path &p) {
+    static const std::set<Path> extensions = {".cpp", ".cc", ".cxx", ".cppm", ".ixx", ".mpp"};
+    return extensions.contains(p.extension());
+}
+Paths discover(const Path &folder) {
+    Paths paths;
+    if (!fs::exists(folder))
+        return paths;
+    if (!inside(folder.parent_path(), folder))
+        fail("path", "source directory escapes its package: " + u8(folder));
+    for (const auto &e : fs::recursive_directory_iterator(folder)) {
+        if (fs::is_symlink(e.path()))
+            fail("path", "symlink in source tree: " + u8(e.path()));
+        if (e.is_regular_file() && source(e.path()))
+            paths.push_back(e.path());
+    }
+    std::sort(paths.begin(), paths.end());
+    return paths;
+}
+Json stored(const Path &file) {
+    if (!fs::is_regular_file(file))
+        return Json::object();
+    auto value = Json::parse(read(file), nullptr, false);
+    return value.is_object() ? value : Json::object();
+}
+bool current(const Path &stamp, const string &key, const Paths &files) {
+    auto old = stored(stamp);
+    if (!old.contains("key") || old.at("key") != key || !old.contains("digests"))
+        return false;
+    const auto &digests = old.at("digests");
+    if (!digests.is_array() || digests.size() != files.size())
+        return false;
+    for (size_t i = 0; i < files.size(); ++i) {
+        const auto &f = files.at(i);
+        if (!fs::is_regular_file(f) || fs::is_symlink(f) || digests.at(i) != file_hash(f))
+            return false;
+    }
+    return true;
+}
+void record(const Path &stamp, const string &key, const Paths &files) {
+    Json digests = Json::array();
+    for (const auto &f : files) {
+        if (!fs::is_regular_file(f) || fs::is_symlink(f))
+            fail("product", "missing expected product " + u8(f));
+        digests.push_back(file_hash(f));
+    }
+    write(stamp, Json{{"key", key}, {"digests", digests}}.dump() + "\n");
+}
+
+struct Unit {
+    string owner, module, expected, test, key, label;
+    Path file, object;
+    Strings imports, command;
+    std::set<string> visible;
+    bool main = false, hit = false, scan_hit = false, compact = false;
+    size_t level = 0;
+    string reason, scan_key, messages;
+    Dispatch dispatch;
+    int64_t micros = 0;
+    enum { pending, visiting, done } state = pending;
+};
+struct Group {
+    const Plan &plan;
+    const Compiler &cc;
+    const Options &opt;
+    const Node &root;
+    bool testing;
+    Path base;
+    Strings flags;
+    std::vector<Unit> units;
+    Strings omitted;
+    std::map<string, size_t> providers;
+    std::set<string> members;
+    std::map<string, Path> &tools;
+    Inputs &inputs;
+    int &hits;
+    int &compiled;
+    Json &link_details;
+    string context;
+
+    Group(const Plan &p, const Compiler &compiler, const Options &o, const Node &node, bool tests,
+          std::map<string, Path> &host_tools, Inputs &input_set, int &cached, int &built,
+          Json &links)
+        : plan(p), cc(compiler), opt(o), root(node), testing(tests), tools(host_tools),
+          inputs(input_set), hits(cached), compiled(built), link_details(links) {
+        flags = {"-std=c++" + node.cfg.at("cpp").dump(), "-fdiagnostics-color=never",
+                 opt.release ? "-O2" : "-O0"};
+        if (!cc.clang)
+            flags.insert(flags.end(), {"-fmodules", "-fdiagnostics-plain-output"});
+        if (opt.release)
+            flags.push_back("-DNDEBUG");
+        else
+            flags.push_back("-g1");
+        if (opt.split_debug && !node.is_host)
+            flags.emplace_back("-g");
+        language_flags(flags, cc, node.cfg);
+        if (!root.is_host) {
+            if (opt.command == "boundary")
+                flags.insert(flags.end(), {"-fPIC", "-fvisibility=hidden"});
+            if (opt.asan)
+                flags.insert(flags.end(), {"-fsanitize=address", "-fno-omit-frame-pointer"});
+            if (opt.tsan)
+                flags.emplace_back("-fsanitize=thread");
+            if (opt.ubsan)
+                flags.insert(flags.end(),
+                             {"-fsanitize=undefined", "-fno-sanitize-recover=undefined"});
+            if (opt.command == "coverage") {
+                if (cc.clang)
+                    fail("coverage", "select --compiler gcc for gcov coverage");
+                flags.emplace_back("--coverage");
+            }
+            if (opt.command == "profile")
+                flags.emplace_back("-pg");
+            if (opt.command == "fuzz") {
+                if (!cc.clang)
+                    fail("fuzz", "libFuzzer needs --compiler clang");
+#ifdef _WIN32
+                flags.emplace_back("-fsanitize-coverage=inline-8bit-counters,trace-cmp,pc-table");
+#else
+                flags.emplace_back("-fsanitize=fuzzer-no-link");
+#endif
+            }
+        }
+        context =
+            Json::array(
+                {"cx-v3",
+                 opt.channel_preview ||
+                     node.cfg.value("toolchain", Json::object()).value("channel", "") == "preview",
+                 cc.data(), u8(cc.exe), inputs.digest(u8(cc.exe)), flags, u8(p.root), node.is_host,
+                 node.cfg.value("file", "")})
+                .dump();
+        base = artifact(p.root, "b/" + hash(context).substr(0, 16), "build directory");
+        fs::create_directories(base);
+#ifdef _WIN32
+        flags.emplace_back("-fdebug-prefix-map=" + u8(base) + "=.");
+        auto windows_name = base.wstring();
+        std::replace(windows_name.begin(), windows_name.end(), L'/', L'\\');
+        auto raw = Path(windows_name).u8string();
+        flags.emplace_back("-fdebug-prefix-map=" +
+                           string(reinterpret_cast<const char *>(raw.data()), raw.size()) + "=.");
+#endif
+        if (fs::is_symlink(base / "gcm.cache") || !inside(base, base / "gcm.cache"))
+            fail("path", "unsafe module cache in " + u8(base));
+    }
+    Unit make_unit(const string &id, const Path &file, bool main, const string &test,
+                   const string &expected = {}) const {
+        Unit u;
+        u.file = file;
+        u.owner = id;
+        u.main = main;
+        u.test = test;
+        u.expected = expected;
+        u.label = id == "@std" ? "std" : u8(file.lexically_relative(plan.root));
+        auto logical = file;
+#ifdef _WIN32
+        // A generated source has the same logical name in both audit builds.
+        if (!windows_trial.empty() && inside(base, file)) {
+            auto within = file.lexically_relative(base);
+            logical = plan.root / ".cx/b" / base.filename() / within;
+            u.label = u8(logical.lexically_relative(plan.root));
+        }
+#endif
+        u.object = base / (hash(id + "\n" + u8(logical)).substr(0, 16) + ".o");
+        return u;
+    }
+    Unit call_source(bool compact) const {
+        auto input = compact ? compact_call(root, opt) : string{};
+        bool fast = !input.empty();
+        if (!fast)
+            input = scenario_entry(root, opt);
+        auto file = local(base, "calls/" + hash(input).substr(0, 20) + ".cpp", "call source");
+        if (!fs::is_regular_file(file) || read(file) != input)
+            write(file, input);
+        auto u = make_unit(root.id, file, false, "cx-call");
+        u.compact = fast;
+        return u;
+    }
+    void add(const string &id, const Path &file, bool main = false, const string &test = {},
+             const string &expected = {}) {
+        units.push_back(make_unit(id, file, main, test, expected));
+    }
+    void collect(const string &id) {
+        if (!members.insert(id).second)
+            return;
+        const auto &node = plan.nodes.at(id);
+        for (const auto &dep : node.deps)
+            collect(dep);
+        if (testing && id == root.id)
+            for (auto &dep : node.dev_deps)
+                collect(dep);
+        if (imported_source(node)) {
+            for (auto &src : node.registry.at("interface").at("sources")) {
+                auto file = local(node.dir / "src", src.get<string>(), "upstream translation unit");
+                if (file.extension() == ".c")
+                    fail("adapter", "C sources require a native project");
+                add(id, file);
+            }
+            return;
+        }
+        if (node.cfg.contains("file")) {
+            add(id, path(node.cfg.at("file")), true);
+            return;
+        }
+        if (node.cfg.contains("tuning"))
+            dispatch_header(plan, node, cc, opt, base / ("dispatch-" + hash(id).substr(0, 20)));
+        auto files = discover(node.dir / "src");
+        auto entry = node.dir / "src/main.cpp";
+        if (id != root.id && fs::is_regular_file(entry))
+            fail("package", id + " is an application. Only library packages can be imported.");
+        if (files.empty() && node.cfg.at("generate").empty())
+            fail("source", "no sources under " + u8(node.dir / "src") + " for " + id);
+        for (const auto &f : files) {
+            if (testing && f == entry)
+                continue;
+            add(id, f, f == entry);
+        }
+        for (const auto &[label, gen] : node.cfg.at("generate").items()) {
+            if (!opt.allow_tools)
+                fail("permission", "build tool execution requires --allow-tools");
+            auto tool_id = "host:" + gen.at("tool").get<string>();
+            const auto &exe = tools.at(tool_id);
+            Strings args;
+            for (const auto &in : gen.at("inputs")) {
+                auto file = local(node.dir, in, "generate.inputs");
+                if (!fs::is_regular_file(file))
+                    fail("generator", "missing input " + u8(file));
+                args.push_back(u8(file));
+            }
+            auto dst =
+                local(base, "gen/" + hash(id).substr(0, 10) + "/" + gen.at("output").get<string>(),
+                      "generate.output");
+            bool cacheable = gen.value("cache", false);
+            bool sealed = cacheable || opt.isolated || gen.value("sandbox", false);
+            Json source = Json::array();
+            for (auto &arg : args)
+                source.push_back({{"path", arg}, {"sha256", file_hash(path(arg))}});
+            auto action = hash(
+                Json::array({"generator-v1", host().id, cc.data(), gen, source, file_hash(exe)})
+                    .dump());
+            auto stamp = dst;
+            stamp += ".generated";
+            if (cacheable && !opt.force &&
+                (current(stamp, action, {dst}) || restore_action(plan.root, action, {dst}))) {
+                if (!current(stamp, action, {dst}))
+                    record(stamp, action, {dst});
+                cerr << " Reusing  " << id << "/" << label << " (verified generated module)\n";
+                add(id, dst, false, {}, gen.at("provides"));
+                continue;
+            }
+            Temp tmp;
+            auto output = tmp.dir / dst.filename();
+            cerr << "Generate  " << id << "/" << label << " via " << tool_id
+                 << (cacheable ? "" : " (opaque task, not cached)") << "\n";
+            if (sealed) {
+#ifdef _WIN32
+                Strings setup = {"__winjob", "60", "generate", "-", u8(exe)};
+                setup.insert(setup.end(), args.begin(), args.end());
+                setup.push_back(u8(output));
+                invoke(this_exe(), setup, tmp.dir, "isolated generator " + label);
+#else
+                Strings setup = {"--die-with-parent",
+                                 "--unshare-all",
+                                 "--new-session",
+                                 "--clearenv",
+                                 "--setenv",
+                                 "LC_ALL",
+                                 "C.UTF-8",
+                                 "--ro-bind",
+                                 "/usr",
+                                 "/usr",
+                                 "--proc",
+                                 "/proc",
+                                 "--dev",
+                                 "/dev",
+                                 "--tmpfs",
+                                 "/tmp",
+                                 "--dir",
+                                 "/cx",
+                                 "--ro-bind",
+                                 u8(exe),
+                                 "/cx/tool",
+                                 "--bind",
+                                 u8(tmp.dir),
+                                 "/out",
+                                 "--chdir",
+                                 "/out"};
+                for (auto system : {"/lib", "/lib64"})
+                    if (fs::is_directory(system))
+                        setup.insert(setup.end(), {"--ro-bind", system, system});
+                Strings data;
+                for (size_t k = 0; k < args.size(); ++k) {
+                    string in = "/in/" + std::to_string(k) + "/" + u8(path(args[k]).filename());
+                    setup.insert(setup.end(), {"--ro-bind", args[k], in});
+                    data.push_back(in);
+                }
+                setup.insert(setup.end(), {"--", "/cx/tool"});
+                setup.insert(setup.end(), data.begin(), data.end());
+                setup.push_back("/out/" + u8(dst.filename()));
+                invoke(tool("bwrap"), setup, tmp.dir, "isolated generator " + label);
+#endif
+            } else {
+                args.push_back(u8(output));
+                invoke(exe, args, tmp.dir, "generator " + label);
+            }
+            if (!fs::is_regular_file(output) || fs::is_symlink(output) || !inside(tmp.dir, output))
+                fail("generator", label + " produced no regular output");
+            for (auto &file : source)
+                if (file_hash(path(file.at("path"))) != file.at("sha256").get<string>())
+                    fail("generator", "input changed while generating " + label);
+            auto text = read(output);
+            if (!fs::is_regular_file(dst) || read(dst) != text)
+                write(dst, text);
+            if (cacheable) {
+                store_action(plan.root, action, {dst});
+                record(stamp, action, {dst});
+            }
+            add(id, dst, false, {}, gen.at("provides"));
+        }
+    }
+
+    string compiler_path(const Path &file) const {
+        auto name = u8(file);
+        auto nonascii = [](const string &s) {
+            return std::any_of(s.begin(), s.end(), [](unsigned char c) { return c >= 128; });
+        };
+        if (cc.clang || !nonascii(name))
+            return name;
+        // GCC's module mapper can reject an INCLUDE-TRANSLATE request with UTF-8
+        // ancestors. Keep the same relative spelling for preprocessing and codegen.
+        auto rel = u8(file.lexically_relative(base));
+        if (rel.empty())
+            return name;
+        if (rel.starts_with("-") || rel.starts_with("@"))
+            rel = "./" + rel;
+        return rel;
+    }
+    Strings arguments(const Unit &unit) const {
+        auto args = flags;
+        if (unit.owner != "@std") {
+            size_t first = args.size();
+            upstream_flags(args, plan, plan.nodes.at(unit.owner), !unit.test.empty());
+            for (size_t i = first; i + 1 < args.size(); ++i)
+                if (args[i] == "-isystem")
+                    args[i + 1] = compiler_path(path(args[i + 1]));
+        }
+        auto spelled = compiler_path(unit.file);
+        if (spelled != u8(unit.file))
+            args.push_back("-fmacro-prefix-map=" + spelled + "=" + u8(unit.file));
+        if (unit.owner != "@std" && plan.nodes.at(unit.owner).cfg.contains("tuning"))
+            args.insert(args.end(), {"-I", compiler_path(base / ("dispatch-" +
+                                                                 hash(unit.owner).substr(0, 20)))});
+        if (!unit.test.empty() ||
+            (unit.owner != "@std" && plan.nodes.at(unit.owner).cfg.contains("session"))) {
+            auto home = this_exe().parent_path().parent_path();
+            for (const auto &dir : {home / "support", home / "third_party/include"})
+                if (fs::is_directory(dir))
+                    args.insert(args.end(), {"-isystem", compiler_path(dir)});
+        }
+        if (unit.owner != "@std" && (opt.strict || plan.nodes.at(unit.owner)
+                                                       .cfg.value("diagnostics", Json::object())
+                                                       .value("strict", false))) {
+            args.insert(args.end(), {"-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion",
+                                     "-Wformat=2", "-Werror", "-fdiagnostics-parseable-fixits"});
+            if (cc.clang)
+                args.insert(args.end(),
+                            {"-Wunsafe-buffer-usage", "-Wreturn-stack-address", "-Wdangling"});
+            else
+                args.insert(args.end(),
+                            {"-Wreturn-local-addr", "-Wdangling-pointer=2", "-Wuse-after-free=3"});
+        }
+        if (unit.owner != "@std" && plan.nodes.at(unit.owner).cfg.contains("safety")) {
+            auto requested = safety_flags(plan.nodes.at(unit.owner), cc);
+            args.insert(args.end(), requested.begin(), requested.end());
+        }
+        bool hint = unit.file.extension() == ".cppm" || unit.file.extension() == ".ixx" ||
+                    unit.file.extension() == ".mpp" || unit.owner == "@std";
+        bool interface_unit = cc.clang && (!unit.module.empty() || (unit.key.empty() && hint));
+        args.insert(args.end(), {"-x", interface_unit ? "c++-module" : "c++"});
+        return args;
+    }
+
+    void scan(Unit &u) {
+        auto name = u8(u.object.filename());
+        auto args = arguments(u);
+        auto stamp = base / (name + ".scan");
+        auto signature = base / (name + ".scan.json");
+        auto identity =
+            hash(Json::array({"scan-v2", context, u8(u.file), args, u.expected}).dump());
+        auto prior = Receipt::load(stamp);
+        if (!opt.force && prior.id == identity && prior.dirs == inputs.directories &&
+            fs::is_regular_file(signature) && file_hash(signature) == prior.output &&
+            inputs.key(identity, prior.deps) == prior.key) {
+            auto meta = stored(signature);
+            if (meta.contains("key") && meta.contains("module") && meta.contains("imports")) {
+                u.module = meta.at("module");
+                u.imports = meta.at("imports").get<Strings>();
+                u.key = meta.at("key");
+                u.scan_hit = true;
+                return;
+            }
+        }
+        if (cc.clang) {
+            Strings request = {"-format=p1689", "--", u8(cc.exe)};
+            request.insert(request.end(), args.begin(), args.end());
+            request.insert(request.end(), {"-c", compiler_path(u.file), "-o", name});
+            auto info = invoke(cc.scanner, request, base, "scanning " + u.label);
+            write(base / (name + ".ddi"), info);
+        }
+        args.insert(args.end(),
+                    {"-E", "-MD", "-MF", name + ".d", "-Wdate-time", "-Wno-error=date-time"});
+        if (!cc.clang)
+            args.insert(args.end(), {"-fdeps-format=p1689r5", "-fdeps-file=" + name + ".ddi",
+                                     "-fdeps-target=" + name});
+        args.insert(args.end(), {compiler_path(u.file), "-o", name + ".ii"});
+        auto calendar = calendar_before();
+        auto prep = run_process(cc.exe, args, base);
+        if (prep.status)
+            fail("compiler", "preprocessing " + u.label + "\n" + prep.err);
+        if (!prep.err.empty())
+            std::osyncstream(cerr) << prep.err;
+        auto report = Json::parse(read(base / (name + ".ddi")));
+        auto version = report.at("version").get<int>();
+        if ((version != 1 && (cc.clang || version != 0)) || report.at("revision") != 0 ||
+            report.at("rules").size() != 1)
+            fail("scan", "unsupported dependency report for " + u.label);
+        const auto &rule = report.at("rules").at(0);
+        if (rule.at("primary-output") != name)
+            fail("scan", "unexpected primary output for " + u.label);
+        if (rule.contains("provides")) {
+            if (rule.at("provides").size() != 1)
+                fail("scan", "expected one provider in " + u.label);
+            u.module = rule.at("provides").at(0).at("logical-name");
+            static const std::regex safe("^[a-zA-Z_][a-zA-Z0-9_]*([.][a-zA-Z_][a-zA-Z0-9_]*)*(:[a-"
+                                         "zA-Z_][a-zA-Z0-9_]*([.][a-zA-Z_][a-zA-Z0-9_]*)*)?$");
+            if (!std::regex_match(u.module, safe) || (u.owner != "@std" && u.module == "std"))
+                fail("module", "unsupported module name " + u.module + " in " + u.label);
+            if (!u.test.empty() || u.main)
+                fail("module", "an executable entry cannot provide " + u.module);
+        }
+        if (!u.expected.empty() && u.module != u.expected)
+            fail("generator", u.label + " must provide " + u.expected + ", got " +
+                                  (u.module.empty() ? "no module" : u.module));
+        if (rule.contains("requires"))
+            for (const auto &r : rule.at("requires")) {
+                if (r.value("lookup-method", "by-name") != "by-name")
+                    fail("scan", "header units are not supported: " + u.label);
+                u.imports.push_back(r.at("logical-name"));
+            }
+        // P1689 lists dependency edges as an unordered set. GCC may enumerate those
+        // edges in a different order on each scan. Source order remains in the .ii hash.
+        std::sort(u.imports.begin(), u.imports.end());
+        u.imports.erase(std::unique(u.imports.begin(), u.imports.end()), u.imports.end());
+        // Retain the real scanner output with the exact include closure. An import
+        // edge remains a separate input: dependency keys are folded in by compile().
+        auto preprocessed = base / (name + ".ii");
+        u.key =
+            hash(Json::array({context, u8(u.file), file_hash(u.file), file_hash(preprocessed),
+                              file_hash(base / (name + ".d")), arguments(u), u.imports, u.module})
+                     .dump());
+        fs::remove(preprocessed);
+        auto deps =
+            dated_inputs(dependencies(base / (name + ".d"), base), prep.err, base, calendar);
+        auto version_key = inputs.key(identity, deps);
+        if (!version_key.empty()) {
+            auto data = Json{{"module", u.module}, {"imports", u.imports}, {"key", u.key}}.dump();
+            write(signature, data);
+            Receipt{identity, inputs.directories, version_key, hash(data), deps}.save(stamp);
+        } else if (fs::is_regular_file(stamp))
+            fs::remove(stamp);
+    }
+    // A call deliberately observes an import closure. An unrelated interface must
+    // not force code generation or supply process-wide initializers for this trial.
+    // Retain ordinary translation units, including module implementations whose
+    // P1689 record only requires (rather than provides) their interface.
+    void select_call_units(const Strings &scan_errors) {
+        std::set<string> needed;
+        for (auto &unit : units)
+            if (unit.module.empty())
+                needed.insert(unit.imports.begin(), unit.imports.end());
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (auto &unit : units)
+                if (!unit.module.empty() && needed.contains(unit.module))
+                    for (auto &key : unit.imports)
+                        changed |= needed.insert(key).second;
+        }
+        Strings errors;
+        for (auto &err : scan_errors)
+            if (!err.empty())
+                errors.push_back(err);
+        for (auto &key : needed)
+            if (key != "std" && std::none_of(units.begin(), units.end(),
+                                             [&](const Unit &u) { return u.module == key; })) {
+                string message = "required module " + key + " is unavailable in this call";
+                if (!errors.empty())
+                    message += "\n" + join(errors, "\n");
+                fail("import", message);
+            }
+        std::vector<Unit> selected;
+        for (size_t i = 0; i < units.size(); ++i) {
+            auto &unit = units[i];
+            if (!scan_errors.at(i).empty() ||
+                (!unit.module.empty() && !needed.contains(unit.module)))
+                omitted.push_back(unit.label);
+            else
+                selected.push_back(std::move(unit));
+        }
+        units = std::move(selected);
+    }
+    void prepare() {
+        collect(root.id);
+        if (testing) {
+            if (opt.command == "boundary") {
+                for (auto &[name, source] : boundary_sources(root, opt)) {
+                    auto file = local(base, "boundary/" + hash(source).substr(0, 24) + ".cpp",
+                                      "boundary source");
+                    if (!fs::is_regular_file(file) || read(file) != source)
+                        write(file, source);
+                    add(root.id, file, false, name);
+                }
+            }
+            if (opt.command == "call")
+                units.push_back(call_source(true));
+            std::set<string> tests;
+            if (opt.command != "call" && opt.command != "boundary")
+                for (const auto &f : discover(root.dir / case_directory(opt))) {
+                    string id = u8(f.stem());
+                    if (opt.command == "tune" && id != opt.label)
+                        continue;
+                    if (!tests.insert(id).second)
+                        fail("test", "duplicate test name " + id);
+                    add(root.id, f, false, id);
+                }
+            if (opt.doc_test) {
+                for (auto &[name, body] : documentation_tests(root.dir)) {
+                    if (!tests.insert(name).second)
+                        fail("doc", "duplicate documentation test " + name);
+                    auto file = local(base, "doctest/" + name + ".cpp", "documentation example");
+                    if (!fs::exists(file) || read(file) != body)
+                        write(file, body);
+                    add(root.id, file, false, name);
+                }
+            }
+            if (case_directory(opt) == "tests" && root.cfg.contains("scenarios")) {
+                for (const auto &[name, scenario] : root.cfg.at("scenarios").items()) {
+                    if (!tests.contains(name))
+                        fail("test", "missing tests/" + name + ".cpp for " +
+                                         scenario.at("entry").get<string>());
+                    if (!scenario.contains("sample") &&
+                        (!scenario.contains("cases") || scenario.at("cases").empty()))
+                        fail("test", root.id + "/" + name + " needs at least one case");
+                }
+            }
+        }
+        bool uses_std = false;
+        const bool local_call = testing && opt.command == "call";
+        Strings scan_errors(units.size());
+        auto lookahead = job_budget(units.size(), opt.jobs);
+        for (size_t i = 0; i < lookahead; ++i)
+            inputs.prefetch(units[i].file);
+        parallel_for(units.size(), opt.jobs, [&](size_t i) {
+            if (i + lookahead < units.size())
+                inputs.prefetch(units[i + lookahead].file);
+            auto &unit = units.at(i);
+            try {
+                scan(unit);
+            } catch (const Error &error) {
+                auto ext = unit.file.extension();
+                if (!local_call || error.code != "compiler" ||
+                    (ext != ".cppm" && ext != ".mpp" && ext != ".ixx"))
+                    throw;
+                scan_errors[i] = error.what();
+                unit.module.clear();
+                unit.imports.clear();
+            }
+        });
+        if (local_call)
+            select_call_units(scan_errors);
+        for (auto &u : units) {
+            if (std::find(u.imports.begin(), u.imports.end(), "std") != u.imports.end())
+                uses_std = true;
+        }
+        if (uses_std) {
+            if (cc.std_module.empty())
+                fail("std", "import std requires libstdc++.modules.json and its std source");
+            add("@std", cc.std_module, false, {}, "std");
+            scan(units.back());
+        }
+        for (size_t i = 0; i < units.size(); ++i) {
+            const auto &u = units.at(i);
+            if (u.module.empty())
+                continue;
+            auto [it, ok] = providers.emplace(u.module, i);
+            if (!ok)
+                fail("duplicate", "module " + u.module + " is provided by " +
+                                      units.at(it->second).label + " and " + u.label);
+        }
+        if (local_call)
+            return;
+        for (const auto &id : members) {
+            const auto &cfg = plan.nodes.at(id).cfg;
+            for (const auto &name : cfg.value("exports", Strings{})) {
+                if (!providers.contains(name) || units.at(providers.at(name)).owner != id)
+                    fail("export", id + " declares " + name + " but no source provides it");
+            }
+        }
+    }
+
+    void compile(Unit &u, Strings &stack) {
+        if (u.state == Unit::done)
+            return;
+        if (u.state == Unit::visiting)
+            fail("cycle", "module cycle: " + join(stack, " -> ") + " -> " + u.module);
+        u.state = Unit::visiting;
+        stack.push_back(u.module.empty() ? u.label : u.module);
+        Strings deps;
+        for (const auto &name : u.imports) {
+            if (!providers.contains(name))
+                fail("import",
+                     u.label + " imports " + name + " but no selected source provides it");
+            auto &other = units.at(providers.at(name));
+            if (other.owner != u.owner && other.owner != "@std") {
+                const auto &owner = plan.nodes.at(u.owner);
+                auto contains = [&](const Strings &ids) {
+                    return std::find(ids.begin(), ids.end(), other.owner) != ids.end();
+                };
+                if (contains(owner.private_deps) && !u.module.empty() && !u.module.contains(':')) {
+                    const auto public_names = owner.cfg.value("exports", Strings{});
+                    if (std::find(public_names.begin(), public_names.end(), u.module) !=
+                        public_names.end())
+                        fail("private", u.label + " imports implementation-only dependency " +
+                                            other.owner + " in a public module");
+                }
+                if (!contains(owner.deps) && (u.test.empty() || !contains(owner.dev_deps)))
+                    fail("import",
+                         u.label + " needs a direct dependency on " + other.owner + " for " + name);
+                auto exposed = plan.nodes.at(other.owner).cfg.value("exports", Strings{});
+                if (std::find(exposed.begin(), exposed.end(), name) == exposed.end())
+                    fail("private", u.label + " imports " + name + ", which " + other.owner +
+                                        " does not export");
+            }
+            compile(other, stack);
+            u.level = std::max(u.level, other.level + 1);
+            u.visible.insert(name);
+            u.visible.insert(other.visible.begin(), other.visible.end());
+            deps.push_back(other.key);
+        }
+        stack.pop_back();
+        u.scan_key = u.key;
+        u.key = hash(u.key + Json(deps).dump());
+        u.state = Unit::done;
+    }
+    void action(Unit &u) {
+        auto start = std::chrono::steady_clock::now();
+        auto obj = u8(u.object.filename());
+        auto stamp = base / (obj + ".json");
+        Paths outputs{u.object};
+        if (opt.command == "coverage" && !root.is_host) {
+            auto notes = u.object;
+            notes.replace_extension(".gcno");
+            outputs.push_back(notes);
+        }
+        if (!u.module.empty()) {
+            auto gcm = u.module;
+            std::replace(gcm.begin(), gcm.end(), ':', '-');
+            outputs.push_back(cc.clang ? base / (obj + ".pcm")
+                                       : base / "gcm.cache" / (gcm + ".gcm"));
+        }
+        u.command = arguments(u);
+        if (cc.clang) {
+            for (const auto &dep : u.visible) {
+                auto pcm = u8(units.at(providers.at(dep)).object) + ".pcm";
+                u.command.push_back("-fmodule-file=" + dep + "=" + pcm);
+            }
+            if (!u.module.empty())
+                u.command.emplace_back("-fmodule-output=" + obj + ".pcm");
+            if (u.owner == "@std")
+                u.command.emplace_back("-Wno-reserved-module-identifier");
+        }
+        bool syntax_only = opt.command == "check" && u.module.empty() && !root.is_host;
+        if (syntax_only)
+            u.command.insert(u.command.end(), {"-fsyntax-only", compiler_path(u.file)});
+        else
+            u.command.insert(u.command.end(), {"-c", compiler_path(u.file), "-o", obj});
+        if (!opt.force && current(stamp, u.key, outputs)) {
+            u.hit = true;
+            u.reason = "verified outputs";
+        } else if (syntax_only) {
+            auto receipt = base / (obj + ".checked");
+            if (!opt.force && current(receipt, u.key, {})) {
+                u.hit = true;
+                u.reason = "verified syntax and type check";
+            } else {
+                std::osyncstream(cerr) << "   Check  " << u.label << "\n";
+                invoke(cc.exe, u.command, base, "checking " + u.label, &u.messages);
+                record(receipt, u.key, {});
+                u.reason = "checked without code generation";
+            }
+        } else {
+            auto previous = stored(stamp);
+            if (opt.force)
+                u.reason = "forced rebuild";
+            else if (!previous.contains("key"))
+                u.reason = "new translation unit";
+            else if (previous.at("key") != u.key)
+                u.reason = "source, preprocessing, options or imported module changed";
+            else
+                u.reason = "missing or damaged output";
+            if (!opt.force && restore_action(plan.root, u.key, outputs)) {
+                u.hit = true;
+                u.reason = "restored verified content";
+            } else {
+                std::osyncstream(cerr) << " Compile  " << u.label
+                                       << (u.module.empty() ? "" : "  [" + u.module + "]") << "\n";
+                invoke(cc.exe, u.command, base, "compiling " + u.label, &u.messages);
+                store_action(plan.root, u.key, outputs);
+            }
+            record(stamp, u.key, outputs);
+        }
+        u.micros = std::chrono::duration_cast<std::chrono::microseconds>(
+                       std::chrono::steady_clock::now() - start)
+                       .count();
+    }
+    void run_unit(Unit &u) {
+        if (!u.compact) {
+            action(u);
+            return;
+        }
+        auto hint = "serializer-v1/" + u.key;
+        auto start = std::chrono::steady_clock::now();
+        if (opt.force || load_snapshot(plan.root, hint) != "general") {
+            try {
+                action(u);
+                return;
+            } catch (const Error &e) {
+                if (e.code != "compiler" ||
+                    string(e.what()).find("CX_REQUIRES_GENERAL_SERIALIZER") == string::npos)
+                    throw;
+            }
+        }
+        // Only this leaf is replaced. All its imports are already built.
+        // No program is run until we have a working serializer.
+        auto fallback = call_source(false);
+        scan(fallback);
+        if (fallback.imports != u.imports || !fallback.module.empty())
+            fail("call", "serializer fallback changed the module dependencies");
+        Strings stack;
+        compile(fallback, stack);
+        action(fallback);
+        save_snapshot(plan.root, hint, "general");
+        fallback.micros = std::chrono::duration_cast<std::chrono::microseconds>(
+                              std::chrono::steady_clock::now() - start)
+                              .count();
+        u = std::move(fallback);
+    }
+    void compile_all() {
+        Strings stack;
+        std::vector<std::vector<size_t>> needs(units.size());
+        for (size_t i = 0; i < units.size(); ++i) {
+            auto &unit = units[i];
+            compile(unit, stack);
+            for (const auto &m : unit.imports)
+                needs[i].push_back(providers.at(m));
+        }
+        auto times = dispatch_graph(needs, opt.jobs, [&](size_t i) { run_unit(units[i]); });
+        for (size_t i = 0; i < units.size(); ++i) {
+            units[i].dispatch = times[i];
+            if (units[i].hit)
+                ++hits;
+            else
+                ++compiled;
+        }
+    }
+    Path link(const string &test = {}) {
+        auto label = test.empty() ? root.cfg.at("name").get<string>() : "test-" + test;
+        auto out = binary(base / path(label));
+        Strings args, keys, labels;
+        if (opt.command == "boundary" && test == "cx-boundary-plugin") {
+#ifdef _WIN32
+            out = base / ("cx_" + opt.label + ".dll");
+            args.insert(args.end(), {"-shared", "-Wl,--export-all-symbols"});
+#else
+            args.insert(args.end(), {"-shared", "-Wl,--no-undefined"});
+#endif
+        }
+        for (const auto &u : units) {
+            if (opt.command == "boundary" && test == "cx-boundary-probe" && u.test != test)
+                continue;
+            bool adapter = opt.command == "boundary" && test == "cx-boundary-worker" &&
+                           u.test == "cx-boundary-plugin";
+            if (!u.test.empty() && u.test != test && !adapter)
+                continue;
+            args.push_back(u8(u.object.filename()));
+            keys.push_back(file_hash(u.object));
+            labels.push_back(root.id + "/" + u.label);
+        }
+        args.insert(args.end(), {"-o", u8(out.filename()) + ".pending", "-lstdc++exp"});
+        if (opt.static_runtime && !root.is_host)
+            args.insert(args.end(), {"-static-libstdc++", "-static-libgcc"});
+#ifndef _WIN32
+        if (opt.command == "boundary")
+            args.emplace_back("-ldl");
+#endif
+        for (const auto &f : flags)
+            if (f.starts_with("-fsanitize=") || f == "-pg" || f == "--coverage" ||
+                f == "-fcontracts")
+                args.push_back(f == "-fsanitize=fuzzer-no-link" ? "-fsanitize=fuzzer" : f);
+#ifdef _WIN32
+        if (opt.command == "fuzz" && !root.is_host) {
+            auto runtime = cc.exe.parent_path().parent_path() / "lib/clang" /
+                           cc.version.substr(0, cc.version.find('.')) /
+                           "lib/windows/libclang_rt.fuzzer-x86_64.a";
+            if (!fs::is_regular_file(runtime))
+                fail("fuzz", "missing Windows libFuzzer runtime: " + u8(runtime));
+            args.insert(args.end(), {u8(runtime), "-lpsapi", "-lws2_32", "-ldbghelp"});
+            keys.push_back(file_hash(runtime));
+            // compiler-rt exports Windows fallback hooks with a Def suffix.
+            // The COFF aliases preserve any overrides supplied by the harness.
+            for (string name :
+                 {"LLVMFuzzerInitialize", "LLVMFuzzerCustomMutator", "LLVMFuzzerCustomCrossOver",
+                  "__lsan_enable", "__lsan_disable", "__lsan_do_recoverable_leak_check",
+                  "__sanitizer_log_write", "__sanitizer_purge_allocator",
+                  "__sanitizer_print_memory_profile", "__msan_scoped_disable_interceptor_checks",
+                  "__msan_scoped_enable_interceptor_checks", "__msan_unpoison",
+                  "__msan_unpoison_param"})
+                args.push_back("-Wl,--Xlink=/alternatename:" + name + "=" + name + "Def");
+        } else if (root.is_host || (!opt.asan && !opt.ubsan))
+            args.push_back("-static");
+#endif
+        auto linked = link_product(plan.root, cc, opt, inputs.environment, out, cc.exe, args, keys,
+                                   "program", {});
+        linked.details["units"] = labels;
+        link_details[root.id + (test.empty() ? "" : "/" + test)] = std::move(linked.details);
+        return out;
+    }
+};
+
+struct Builder {
+    const Plan &plan;
+    const Compiler &cc;
+    const Options &opt;
+    Inputs &inputs;
+    std::map<string, Path> tools, boundary_products;
+    int hits = 0, compiled = 0;
+    Suite suite;
+    Builder(const Plan &p, const Compiler &c, const Options &o, Inputs &in)
+        : plan(p), cc(c), opt(o), inputs(in), suite{p, o, c} {}
+    Strings omitted;
+    Json graph = Json::array(), database = Json::array(), outputs = Json::object(),
+         link_details = Json::object();
+    void remember(const Group &g) {
+        omitted.insert(omitted.end(), g.omitted.begin(), g.omitted.end());
+        for (const auto &unit : g.units) {
+            Strings cmd = unit.command;
+            cmd.insert(cmd.begin(), u8(cc.exe));
+            graph.push_back(
+                {{"package", unit.owner},
+                 {"group", g.root.id},
+                 {"executionRole", g.root.is_host ? "host" : "target"},
+                 {"triple", cc.triple},
+                 {"source", u8(unit.file)},
+                 {"label", unit.label},
+                 {"sourceSha256", inputs.digest(u8(unit.file))},
+                 {"module", unit.module},
+                 {"imports", unit.imports},
+                 {"test", unit.test},
+                 {"key", unit.key},
+                 {"localKey", unit.scan_key},
+                 {"schedule",
+                  {{"readyUs", unit.dispatch.ready},
+                   {"startUs", unit.dispatch.started},
+                   {"endUs", unit.dispatch.finished},
+                   {"queueUs", unit.dispatch.started - unit.dispatch.ready},
+                   {"downstreamLevels", unit.dispatch.downstream}}},
+                 {"object", u8(unit.object)},
+                 {"syntaxOnly", opt.command == "check" && unit.module.empty() && !g.root.is_host},
+                 {"cached", unit.hit},
+                 {"scanCached", unit.scan_hit},
+                 {"reason", unit.reason},
+                 {"microseconds", unit.micros},
+                 {"level", unit.level},
+                 {"directory", u8(g.base)},
+                 {"arguments", cmd}});
+            if (unit.test == "cx-call")
+                graph.back()["serializer"] = unit.compact ? "compact" : "general";
+            compiler_diagnostics(plan.root, graph.back(), unit.messages, opt.json);
+            if (unit.owner != "@std")
+                database.push_back({{"directory", u8(g.base)},
+                                    {"file", u8(unit.file)},
+                                    {"arguments", cmd},
+                                    {"output", u8(unit.object)}});
+        }
+    }
+    void run_tests(Group &g) {
+        if (opt.command == "coverage")
+            for (const auto &u : g.units) {
+                auto data = u.object;
+                data.replace_extension(".gcda");
+                if (fs::is_regular_file(data))
+                    fs::remove(data);
+            }
+        for (const auto &unit : g.units) {
+            if (unit.test.empty())
+                continue;
+            auto exe = g.link(unit.test);
+            if (opt.command == "tune") {
+                auto evidence = measure_backends(plan, g.root, cc, opt, exe);
+                if (evidence.at("eligible") == true)
+                    ++suite.passed;
+                else
+                    ++suite.failed;
+                suite.results[g.root.alias + "/" + unit.test] = std::move(evidence);
+            } else
+                suite.run(g.root, unit.test, exe, file_hash(exe));
+        }
+        if (opt.command == "coverage")
+            for (const auto &u : g.units)
+                if (u.owner != "@std")
+                    suite.report_coverage(u.object, u.file);
+    }
+    Path build(const string &id) {
+        const auto &pkg = plan.nodes.at(id);
+        bool testing =
+            (!case_directory(opt).empty() || opt.command == "call" || opt.command == "boundary") &&
+            !pkg.is_host;
+        if (testing && opt.doc_test && discover(pkg.dir / "examples").empty() &&
+            documentation_tests(pkg.dir).empty())
+            testing = false;
+        if (testing && opt.command != "call" && opt.command != "boundary" &&
+            discover(pkg.dir / case_directory(opt)).empty() && !opt.doc_test &&
+            (case_directory(opt) != "tests" || !pkg.cfg.contains("scenarios")))
+            return {};
+        Group group(plan, cc, opt, pkg, testing, tools, inputs, hits, compiled, link_details);
+        group.prepare();
+        group.compile_all();
+        remember(group);
+        if (testing && opt.command == "boundary") {
+            for (auto category : {"worker", "plugin", "probe"}) {
+                if (opt.action == "builtin" && string(category) != "worker")
+                    continue;
+                if (opt.action == "plugin" && string(category) == "worker")
+                    continue;
+                if (opt.action == "process" && string(category) == "plugin")
+                    continue;
+                boundary_products[category] = group.link(string("cx-boundary-") + category);
+            }
+            return {};
+        }
+        if (testing && opt.command == "call")
+            return group.link("cx-call");
+        if (testing) {
+            run_tests(group);
+            return {};
+        }
+        const bool app = std::any_of(group.units.begin(), group.units.end(),
+                                     [](const auto &u) { return u.main; });
+        if (!app) {
+            if (pkg.is_host || opt.command == "run")
+                fail("entry", id + " is a library. An application needs src/main.cpp.");
+            if (pkg.cfg.value("exports", Strings{}).empty())
+                fail("entry", id + " needs src/main.cpp or exported library modules");
+            return {};
+        }
+        if (!pkg.is_host &&
+            (opt.command == "check" || opt.command == "trace" || opt.command == "inspect" ||
+             opt.command == "expand" || opt.command == "graph" || opt.command == "query" ||
+             opt.command == "diff" || opt.command == "doc" || opt.command == "lint" ||
+             opt.command == "fix" || opt.command == "lsp"))
+            return {};
+        auto result = group.link();
+        if (!pkg.is_host)
+            outputs[pkg.id] = u8(result);
+        if (opt.command == "build" && !pkg.is_host && !opt.json)
+            cout << u8(result) << "\n";
+        return result;
+    }
+};
+} // namespace
+
+int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
+    auto special = std::count_if(plan.roots.begin(), plan.roots.end(), [&](const auto &id) {
+        return plan.nodes.at(id).cfg.contains("native");
+    });
+    if (special) {
+        if (static_cast<size_t>(special) != plan.roots.size())
+            fail("mode", "select native source sets and module packages separately");
+        return execute_native(plan, cc, opt);
+    }
+    const auto started = std::chrono::steady_clock::now();
+    bool split = bool(cc.generator);
+    Inputs inputs(plan.root, cc, split && opt.jobs != 1);
+    Builder builder(plan, cc, opt, inputs);
+    Json generator_cc;
+    std::set<string> tool_roots;
+    for (const auto &[_, n] : plan.nodes)
+        for (const auto &[label, gen] : n.cfg.at("generate").items())
+            tool_roots.insert("host:" + gen.at("tool").get<string>());
+    if (split) {
+        Options host_options = opt;
+        host_options.target = host().id;
+        host_options.target_root.clear();
+        auto &native = *cc.generator;
+        host_options.compiler = native.family;
+        Inputs native_inputs(plan.root, native);
+        Builder generators(plan, native, host_options, native_inputs);
+        for (const auto &id : plan.order)
+            if (tool_roots.contains(id))
+                generators.tools[id] = generators.build(id);
+        generator_cc = native.data();
+        builder.tools = std::move(generators.tools);
+        builder.hits = generators.hits;
+        builder.compiled = generators.compiled;
+        builder.graph = std::move(generators.graph);
+        builder.database = std::move(generators.database);
+        builder.link_details = std::move(generators.link_details);
+    } else {
+        for (const auto &id : plan.order)
+            if (tool_roots.contains(id))
+                builder.tools[id] = builder.build(id);
+    }
+    inputs.ready();
+    Path program;
+    for (const auto &id : plan.roots)
+        program = builder.build(id);
+    auto summary = Json{{"schema", 1},
+                        {"host", host().id},
+                        {"compiler", cc.data()},
+                        {"plan", plan.data()},
+                        {"units", builder.graph},
+                        {"outputs", builder.outputs},
+                        {"linkDetails", builder.link_details},
+                        {"compiled", builder.compiled},
+                        {"cached", builder.hits}};
+    if (opt.command == "call")
+        summary["omitted"] = builder.omitted;
+    if (split)
+        summary["hostCompiler"] = generator_cc;
+    auto scans = std::count_if(builder.graph.begin(), builder.graph.end(),
+                               [](const Json &item) { return item.at("scanCached").get<bool>(); });
+    summary["timings"] = {{"units", builder.graph.size()},
+                          {"scanHits", scans},
+                          {"scheduler", "ready-critical-depth"},
+                          {"buildUs", std::chrono::duration_cast<std::chrono::microseconds>(
+                                          std::chrono::steady_clock::now() - started)
+                                          .count()},
+                          {"hashed", inputs.reads.load()},
+                          {"digestHits", inputs.hits.load()},
+                          {"prefetchHints", inputs.prefetched.load()}};
+    if (opt.timings || !env("CX_TIMINGS").empty())
+        cerr << " Timings  " << summary.at("timings").dump() << "\n";
+    if (opt.json)
+        build_diagnostics(summary);
+    record_build(plan.root, opt, summary);
+    write(artifact_root(plan.root) / "compile_commands.json", builder.database.dump(2) + "\n");
+    build_event(opt, summary);
+    cerr << "Finished  " << builder.compiled << " compiled, " << builder.hits << " cached\n";
+    if (opt.command == "boundary")
+        return examine_boundary(plan, cc, opt, builder.boundary_products);
+    if (opt.command == "call")
+        return record_call(plan, cc, opt, summary, program);
+    if (!case_directory(opt).empty()) {
+        int status = opt.doc_test && builder.suite.results.empty() ? 0 : builder.suite.finish();
+        summary["examples"] = builder.suite.results;
+        if (opt.command != "doc")
+            return status;
+    }
+    if (opt.command == "graph" || opt.command == "inspect" || opt.command == "query" ||
+        opt.command == "expand" || opt.command == "diff" || opt.command == "trace" ||
+        opt.command == "lsp" || opt.command == "doc")
+        return analyze(plan, cc, opt, summary);
+    if (opt.command == "pack")
+        return package_output(plan, opt, program);
+    if (opt.command == "run" || opt.command == "debug" || opt.command == "profile")
+        return launch(program, opt, plan.root, summary);
+    return 0;
+}
+} // namespace cx

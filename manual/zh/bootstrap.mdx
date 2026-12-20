@@ -1,0 +1,19 @@
+---
+title: "用 CX 重建 CX"
+description: "验证第一代工具能生成逐字节一致的第二代。"
+---
+
+准备 [CX 仓库](https://github.com/trotsky1997/CX)、[完整的 CXC 安装目录](https://github.com/trotsky1997/CXC/blob/main/sdk/BUILD.md)和宿主构建依赖。从仓库根目录执行，输出目录需要是新路径。
+
+```bash
+export CXC_HOME=/var/tmp/cxc-17/linux/stage/opt/cxc
+./bootstrap.sh --build-dir build/host --prefix build/install --cxc "$CXC_HOME" -j 4
+python3 -I tools/self_host.py --cx build/install/bin/cx \
+  --cxc "$CXC_HOME/bin/cxc" --out build/self-host --test -j 4
+```
+
+初始构建使用 CMake 和 Ninja。后面两次构建都读取 CX 自己的工作区清单。脚本先用 `cx build --release --offline` 编译命令行和 Clang 分析进程，移走第一代缓存，再由新编出的 CX 带 `--locked --rebuild` 执行第二次构建。
+
+检查 `build/self-host/self-host.json`。两代所有产物的 `cached` 都应为零。第二代的 `producer` 应当是第一代命令行程序的摘要，`identical` 里的两个值都应为真。`--test` 还会运行平台集成测试。
+
+Windows 请使用原生 UCRT64 SDK 和 [Windows 自举命令](https://github.com/trotsky1997/CX/blob/main/docs/bootstrap.md)。编译器本身有独立的 [CXC 自举流程](https://trotsky1997.github.io/CXC/zh/guide/bootstrap/)。

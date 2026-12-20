@@ -1,0 +1,6 @@
+[package]
+name = "fmt"
+version = "12.2.1"
+license = "MIT"
+repository = "https://github.com/fmtlib/fmt"
+exports = ["fmt"]

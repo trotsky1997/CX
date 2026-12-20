@@ -1,0 +1,670 @@
+#include "build_state.hpp"
+#include "package.hpp"
+#include "manifest.hpp"
+#include "service.hpp"
+#include "sdk.hpp"
+#include "upstream.hpp"
+#include "safety.hpp"
+#include "inputs.hpp"
+#include "scenario.hpp"
+#include "output.hpp"
+#include "remote.hpp"
+#include <algorithm>
+#include <regex>
+#include <uv.h>
+
+namespace cx {
+namespace {
+void create(const Options &opt) {
+    Path dir = fs::current_path();
+    string name = opt.arg.empty() ? u8(dir.filename()) : opt.arg;
+    static const std::regex valid("^[a-z][a-zA-Z0-9_-]{0,54}$");
+    if (!std::regex_match(name, valid))
+        fail("name", "use 1-55 letters, digits, '_' or '-' and begin with a lowercase letter");
+    if (opt.command == "new") {
+        dir /= name;
+        if (fs::exists(dir) || fs::is_symlink(dir))
+            fail("exists", u8(dir) + " already exists. Try 'cx init' inside it.");
+    }
+    std::map<Path, string> files;
+    auto manifest = [&](const string &n) {
+        auto body = "[package]\nname = \"" + n + "\"\nversion = \"0.1.0\"\n";
+        if (opt.cpp)
+            body += "cpp = " + std::to_string(opt.cpp) + "\n";
+        return body;
+    };
+    string mod = "pkg_" + name;
+    std::replace(mod.begin(), mod.end(), '-', '_');
+    auto library = [&](const Path &d, const string &pkg) {
+        files[d / "cx.toml"] = manifest(pkg) + "exports = [\"" + mod + "\"]\n";
+        if (!fs::exists(dir / d / "src")) {
+            files[d / "src/lib.cppm"] =
+                "export module " + mod + ";\n\nexport int answer() { return 42; }\n";
+            files[d / "tests/answer.cpp"] =
+                "import " + mod + ";\n\nint main() { return answer() == 42 ? 0 : 1; }\n";
+        }
+    };
+    if (opt.workspace) {
+        files["cx.toml"] = "[workspace]\ndefault = \"app\"\n\n[workspace.members]\napp = "
+                           "\"apps/app\"\ncore = \"packages/core\"\n";
+        files["apps/app/cx.toml"] = manifest(name) + "\n[dependencies]\ncore = \"workspace\"\n";
+        files["apps/app/src/main.cpp"] = "#include <print>\nimport " + mod +
+                                         ";\n\nint main() { std::println(\"" + name +
+                                         " says {}\", answer()); }\n";
+        library("packages/core", name + "-core");
+    } else if (opt.lib)
+        library({}, name);
+    else {
+        files["cx.toml"] = manifest(name);
+        if (!fs::exists(dir / "src"))
+            files["src/main.cpp"] =
+                "#include <print>\n\nint main() { std::println(\"Hello, " + name + "!\"); }\n";
+    }
+    if (!fs::exists(dir / ".gitignore"))
+        files[".gitignore"] = ".cx/\n";
+    for (const auto &[file, _] : files) {
+        auto p = dir / file;
+        if (fs::exists(p) || fs::is_symlink(p) || !inside(dir, p))
+            fail("exists", "refusing to replace or write outside this project: " + u8(p));
+    }
+    if (opt.command == "new" && !fs::create_directory(dir))
+        fail("exists", u8(dir) + " already exists");
+    for (const auto &[file, content] : files)
+        write(dir / file, content);
+    if (opt.json) {
+        Strings created;
+        for (auto &[key, _] : files)
+            created.push_back(u8(key));
+        cout << json_text({{"format", "cx-project/1"},
+                           {"schema", 1},
+                           {"command", opt.command},
+                           {"status", "created"},
+                           {"name", name},
+                           {"root", u8(dir)},
+                           {"kind", opt.lib         ? "library"
+                                    : opt.workspace ? "workspace"
+                                                    : "application"},
+                           {"manifest", "cx.toml"},
+                           {"files", created},
+                           {"next", Strings{"cx", opt.lib ? "test" : "run"}}});
+        return;
+    }
+    cout << "Created " << name << " in " << u8(dir) << "\n";
+    if (opt.command == "new")
+        cout << "  cd " << name << "\n";
+    cout << "  cx " << (opt.lib ? "test" : "run") << "\n";
+}
+Plan standalone(const Options &opt) {
+    if (!opt.selector.empty() || !opt.experiment.empty() || opt.locked || opt.allow_tools)
+        fail("arguments", "a standalone file has no package, experiment, build tools or lockfile");
+    auto file = path(opt.arg);
+    if (!fs::is_regular_file(file))
+        fail("source", "no such file: " + opt.arg);
+    file = fs::canonical(file);
+    if (file.extension() != ".cpp" && file.extension() != ".cc" && file.extension() != ".cxx")
+        fail("source", "expected a .cpp, .cc or .cxx file");
+    auto target = opt.target.empty() ? host() : machine(opt.target);
+    if (!target_installed(target.id))
+        fail("target", "missing target pack for " + target.id);
+    Json cfg = {{"name", "single"},
+                {"cpp", opt.cpp ? opt.cpp : 23},
+                {"generate", Json::object()},
+                {"requires", {{"reflection", false}}},
+                {"file", u8(file)}};
+    Node n = {"single", "single", file.parent_path(), false, cfg, {}, {}};
+    return {file.parent_path(), target, {"single"}, {"single"}, {{"single", n}}, {}};
+}
+int work(const Plan &plan, const Options &opt, bool single) {
+    if (!plan.issues.empty())
+        fail("blocked", join(plan.issues, "\n  "));
+    if (opt.command != "lock" && opt.command != "update" && opt.command != "fetch" &&
+        !opt.allow_tools) {
+        for (const auto &[id, node] : plan.nodes)
+            if (!node.cfg.at("generate").empty())
+                fail("permission", id + " runs a project build tool. Review 'cx plan' and pass "
+                                        "--allow-tools for trusted code.");
+    }
+    auto compiler = compiler_for(plan, opt);
+    if (opt.replay_spec.is_object()) {
+        const auto &spec = opt.replay_spec;
+        if (plan.roots.size() != 1 || plan.roots.front() != spec.at("package").get<string>() ||
+            compiler.family != spec.at("compiler").get<string>() ||
+            plan.target.id != spec.at("target").get<string>() ||
+            plan.nodes.at(plan.roots.front()).cfg.at("cpp") != spec.at("cpp"))
+            fail("scenario", "the project defaults no longer match this scenario. Use scenario "
+                             "derive to review changes.");
+    }
+    bool resolving = opt.command == "update" || opt.command == "fetch" || opt.command == "lock";
+    auto lock_bytes = [&] {
+        auto file = plan.root / "cx.lock";
+        if (fs::is_symlink(file))
+            fail("lock", "refusing to read a symlinked lock");
+        return fs::is_regular_file(file) ? read(file) : string{};
+    };
+    if (opt.command == "update" && opt.dry) {
+        if (opt.json)
+            cout << json_text(resolution_event(plan, opt, compiler, lock_bytes()));
+        else
+            show(plan, opt);
+        return 0;
+    }
+    auto cache = plan.root / ".cx";
+    if (fs::is_symlink(cache) || !inside(plan.root, cache))
+        fail("path", ".cx must be inside the project");
+    fs::create_directories(cache);
+    auto effective = opt;
+    if (opt.command == "call") {
+        if (opt.asan && opt.tsan)
+            fail("scenario", "cannot combine ASan and TSan");
+        effective.input_hashes =
+            scenario_inputs(plan.nodes.at(plan.roots.at(0)).dir, opt.input_hashes, opt.input_files);
+    }
+    if (opt.command == "pack" && !opt.baseline.empty()) {
+        auto preflight = opt;
+        preflight.command = "doc";
+        preflight.compiler = "clang";
+        preflight.doc_test = false;
+        preflight.deny_breaking = true;
+        preflight.api_check = std::make_shared<Json>();
+        if (work(plan, preflight, single) || !preflight.api_check->contains("comparison"))
+            fail("api", "public API or record layout changed incompatibly. Review cx doc --since " +
+                            opt.baseline);
+        effective.api_check = std::move(preflight.api_check);
+    }
+    Lock lock(cache / "build.lock");
+    auto before = resolving && opt.json ? lock_bytes() : string{};
+    effective.target = plan.target.id;
+    effective.target_root = compiler.target_root;
+    if (opt.command == "coverage" && compiler.family == "cxc") {
+        effective.coverage_tool = binary(compiler.exe.parent_path() / "gcov");
+        if (!fs::is_regular_file(effective.coverage_tool))
+            fail("coverage", "the active CXC SDK is missing its matching gcov");
+    }
+    if (std::any_of(plan.nodes.begin(), plan.nodes.end(),
+                    [](auto &p) { return p.second.cfg.contains("safety"); })) {
+        auto policy = safety_policy(plan, compiler, effective);
+        if (!policy.at("blockers").empty())
+            fail("safety", join(policy.at("blockers").get<Strings>(), "\n"));
+    }
+    enforce_features(plan, compiler, effective);
+    bool preview = opt.dry && (opt.command == "pack" || opt.api_check);
+    if (!single && (!preview || opt.locked))
+        update_lock(plan, compiler, opt);
+    if (opt.command == "fetch" || opt.command == "update") {
+        cache_sources(plan);
+        if (opt.command == "fetch")
+            export_bundle(plan, opt);
+        if (opt.json)
+            cout << json_text(resolution_event(plan, opt, compiler, before));
+        return 0;
+    }
+    if (opt.command == "lock") {
+        if (opt.json)
+            cout << json_text(resolution_event(plan, opt, compiler, before));
+        else
+            cout << "Lock verified for " << join(plan.roots, ", ") << "\n";
+        return 0;
+    }
+    return execute(plan, compiler, effective);
+}
+} // namespace
+
+string compiler_tool(const string &family) {
+    if (family == "cxc")
+        return "cxc";
+    if (family == "clang")
+        return "clang++";
+    if (!family.empty() || !env("CX_CXX").empty())
+        return "g++";
+    if (!env("CX_CXC").empty())
+        return "cxc";
+    // Older installations can still bootstrap CX before CXC is installed.
+    try {
+        tool("cxc");
+        return "cxc";
+    } catch (const Error &e) {
+        if (e.code != "tool")
+            throw;
+    }
+    return "g++";
+}
+
+void language_flags(Strings &flags, const Compiler &cc, const Json &cfg) {
+    const auto &required = cfg.at("requires");
+    if (required.contains("proposals"))
+        for (const auto &id : required.at("proposals"))
+            if (id == "P2688R7") {
+                if (cc.clang)
+                    fail("feature", "select CXC to enable P2688R7 pattern matching");
+                flags.emplace_back("-fpattern-matching");
+                break;
+            }
+    if (required.value("reflection", false)) {
+        if (cc.clang)
+            fail("feature", "select CXC or GCC to use reflection");
+        flags.emplace_back("-freflection");
+    }
+    if (required.value("contracts", false)) {
+        if (cc.clang)
+            fail("feature", "select CXC or GCC to use contracts");
+        flags.emplace_back("-fcontracts");
+        flags.emplace_back("-fcontract-evaluation-semantic=enforce");
+    }
+}
+
+string choose_compiler(const Plan &plan, const Options &opt) {
+    string selected = opt.compiler;
+    for (const auto &[id, n] : plan.nodes) {
+        if (n.is_host && plan.target.id != host().id)
+            continue;
+        auto tc = n.cfg.value("toolchain", Json::object());
+        string required = tc.value("compiler", "");
+        if (!required.empty()) {
+            if (!selected.empty() && selected != required)
+                fail("pin", id + " requires " + required + " but " + selected + " was selected");
+            selected = required;
+        }
+    }
+#ifdef _WIN32
+    bool sanitizer = opt.asan || opt.ubsan;
+    for (const auto &[id, n] : plan.nodes) {
+        if (n.is_host || !n.cfg.contains("safety"))
+            continue;
+        for (auto rule : {"lifetime", "bounds", "undefinedBehavior"})
+            sanitizer |= n.cfg["safety"].value(rule, "") == "runtime";
+    }
+    if (opt.tsan)
+        fail("safety", "ThreadSanitizer has no runtime in the Windows x64 SDK");
+    if (sanitizer) {
+        if (!selected.empty() && selected != "clang")
+            fail("safety", "ASan and UBSan require the Clang runtime on Windows. Use --compiler "
+                           "clang and a matching toolchain pin.");
+        selected = "clang";
+    }
+#endif
+    return selected;
+}
+
+Compiler compiler_for(const Plan &plan, const Options &opt) {
+    Compiler target(choose_compiler(plan, opt), plan.root, plan.target.id);
+    if (!target.target_root.empty()) {
+        bool need_host = false;
+        string family;
+        for (auto &[id, n] : plan.nodes)
+            if (n.is_host) {
+                need_host = true;
+                string required = n.cfg.value("toolchain", Json::object()).value("compiler", "");
+                if (required.empty())
+                    continue;
+                if (!family.empty() && family != required)
+                    fail("pin", "incompatible host compilers at " + id);
+                family = required;
+            }
+        if (need_host)
+            target.generator = std::make_shared<Compiler>(family, plan.root);
+    }
+    for (const auto &[id, n] : plan.nodes) {
+        const auto &compiler = n.is_host && target.generator ? *target.generator : target;
+        if (n.cfg.value("cpp", 23) >= 29 && compiler.family == "gcc" &&
+            compiler.version.starts_with("16."))
+            fail("compiler",
+                 id + " requires a C++29 compiler. Install the CXC SDK or select GCC 17.");
+        if (n.cfg.contains("toolchain") && n.cfg.at("toolchain").contains("targetSdk") &&
+            n.cfg.at("toolchain").at("targetSdk") != compiler.target_id)
+            fail("pin", id + " requires target pack " +
+                            n.cfg.at("toolchain").at("targetSdk").get<string>());
+        if (n.cfg.contains("toolchain") && n.cfg.at("toolchain").contains("sdk")) {
+            auto required = n.cfg.at("toolchain").at("sdk").get<string>();
+            if (required != active_sdk())
+                fail("pin", "this project requires SDK " + required + ". Select cx +" + required +
+                                " " + opt.command);
+        }
+        if (n.cfg.contains("toolchain") && n.cfg.at("toolchain").contains("version") &&
+            n.cfg.at("toolchain").at("version") != compiler.version)
+            fail("pin", id + " requires compiler " +
+                            n.cfg.at("toolchain").at("version").get<string>() + ", found " +
+                            compiler.version);
+    }
+    return target;
+}
+
+Compiler::Compiler(const string &selected, const Path &root, const string &target) {
+    target_root = target_bundle(target, target_id);
+    if (!target_root.empty()) {
+        if (!selected.empty() && selected != "gcc")
+            fail("target", "the selected Linux ARM64 target pack supplies GCC 16");
+        exe = target_root / "bin/aarch64-linux-gnu-g++-16";
+    } else
+        exe = tool(compiler_tool(selected));
+#ifdef _WIN32
+    // The first probe and every reused probe must see the same executable search path.
+    auto dirs = env("PATH");
+    auto head = dirs.substr(0, dirs.find(';'));
+    if (head.size() > 1 && head.front() == '"' && head.back() == '"')
+        head = head.substr(1, head.size() - 2);
+    auto folder = exe.parent_path().lexically_normal();
+    if (_wcsicmp(path(head).lexically_normal().c_str(), folder.c_str()) != 0 &&
+        uv_os_setenv("PATH", (u8(folder) + ";" + dirs).c_str()))
+        fail("tool", "cannot prepare compiler search path");
+#endif
+    Path record;
+    if (!root.empty()) {
+        auto identity =
+            hash(Json::array({"driver-5", u8(exe), file_identity(exe), selected, env("CX_SCANNER"),
+                              env("PATH"), env("GCC_EXEC_PREFIX"), env("COMPILER_PATH"),
+                              file_identity("/usr/lib/gcc"), file_identity("/usr/lib/clang")})
+                     .dump());
+        record = artifact(root, "driver/" + identity, "compiler cache");
+        if (fs::is_regular_file(record) && !fs::is_symlink(record)) {
+            auto payload = read(record);
+            if (payload.size() > 64 && payload.substr(0, 64) == hash(payload.substr(64))) {
+                auto r = Json::parse(payload.substr(64));
+                if ((r.at("family") != "cxc" ||
+                     (r.contains("frontendId") && file_identity(path(r.at("frontendPath"))) ==
+                                                      r.at("frontendId").get<string>())) &&
+                    file_identity(path(r.at("scanner"))) == r.at("scanId").get<string>() &&
+                    file_identity(path(r.at("std"))) == r.at("stdId").get<string>() &&
+                    (r.at("family") != "clang" ||
+                     path(r.at("scanner")) == tool("clang-scan-deps"))) {
+                    family = r.at("family");
+                    version = r.at("version");
+                    triple = r.at("triple");
+                    scanner = path(r.at("scanner"));
+                    std_module = path(r.at("std"));
+                    clang = family == "clang";
+                    if (family == "cxc") {
+                        frontend = path(r.at("frontendPath"));
+                        frontend_digest = r.at("frontendSha256");
+                        driver_digest = r.at("driverSha256");
+                        engine_version = r.at("engineVersion");
+                    }
+                    return;
+                }
+            }
+        }
+    }
+    auto query = [&](const string &arg) {
+        return trim(invoke(exe, {arg}, fs::current_path(), "query " + arg));
+    };
+    string banner = query("--version");
+    clang = banner.contains("clang version");
+    family = banner.starts_with("CXC ") ? "cxc" : clang ? "clang" : "gcc";
+    if (!selected.empty() && family != selected)
+        fail("compiler", u8(exe) + " does not match --compiler " + selected);
+    if (clang) {
+        std::smatch m;
+        if (!std::regex_search(banner, m, std::regex(R"(clang version ([0-9.]+))")))
+            fail("compiler", "cannot identify " + u8(exe));
+        version = m[1].str();
+        scanner = tool("clang-scan-deps");
+        auto scan_version =
+            invoke(scanner, {"--version"}, fs::current_path(), "identify module scanner");
+        if (!scan_version.contains("version " + version))
+            fail("compiler", "Clang and clang-scan-deps must have matching versions");
+        if (!version.starts_with("22.") && !version.starts_with("23."))
+            fail("compiler", "this backend needs Clang 22.x or 23.x, found " + version);
+    } else if (family == "cxc") {
+        auto info =
+            Json::parse(invoke(exe, {"--version", "--json"}, fs::current_path(), "identify CXC"));
+        if (info.value("schema", "") != "cxc.driver.v1" || info.value("backend", "") != "gcc")
+            fail("compiler", "CX requires a CXC SDK with the hosted GNU backend");
+        version = info.at("version");
+        engine_version = query("-dumpfullversion");
+        frontend = path(query("-print-prog-name=cc1plus"));
+        if (!frontend.is_absolute() || !fs::is_regular_file(frontend))
+            fail("compiler", "CXC SDK does not contain its C++ frontend");
+        frontend = fs::canonical(frontend);
+        frontend_digest = file_hash(frontend);
+        driver_digest = file_hash(exe);
+    } else {
+        version = query("-dumpfullversion");
+        if (!version.starts_with("16.") && !version.starts_with("17."))
+            fail("compiler", "this backend needs GCC 16.x or 17.x, found " + version);
+    }
+    triple = query("-dumpmachine");
+    auto expected = target.empty() ? host() : machine(target);
+    if (!triple.starts_with(expected.arch) ||
+        (expected.os == "windows" && !triple.contains("mingw") &&
+         !triple.contains("windows-gnu")) ||
+        (expected.os == "linux" && triple.find("linux") == string::npos) ||
+        (expected.os == "macos" && triple.find("darwin") == string::npos))
+        fail("compiler", triple + " cannot execute " + expected.id + " here");
+    auto info = path(query("-print-file-name=libstdc++.modules.json"));
+    if (info.is_absolute() && fs::is_regular_file(info)) {
+        auto spec = Json::parse(read(info));
+        for (const auto &m : spec.at("modules")) {
+            if (m.at("logical-name") == "std") {
+                auto p = info.parent_path() / path(m.at("source-path"));
+                if (fs::is_regular_file(p))
+                    std_module = fs::canonical(p);
+            }
+        }
+    }
+    if (!record.empty()) {
+        auto r = data();
+        if (family == "cxc") {
+            r["frontendPath"] = u8(frontend);
+            r["frontendId"] = file_identity(frontend);
+        }
+        r["scanner"] = u8(scanner);
+        r["scanId"] = file_identity(scanner);
+        r["std"] = u8(std_module);
+        r["stdId"] = file_identity(std_module);
+        auto payload = r.dump();
+        write(record, hash(payload) + payload);
+    }
+}
+Json Compiler::data() const {
+    Json result = {{"family", family}, {"version", version}, {"triple", triple}};
+    if (family == "cxc") {
+        result["engine"] = "gcc";
+        result["engineVersion"] = engine_version;
+        result["frontendSha256"] = frontend_digest;
+        result["driverSha256"] = driver_digest;
+    }
+    if (!target_id.empty()) {
+        result["targetPack"] = target_id;
+        result["runner"] = "qemu-aarch64";
+    }
+    return result;
+}
+
+int dispatch(const Options &opt) {
+    if (opt.command == "remote" || opt.command == "worker")
+        return remote_command(opt);
+    if (opt.command == "serve" || opt.command == "mcp" || opt.command == "dap")
+        return project_service(opt);
+    if (opt.command == "change" ||
+        (opt.command == "compare" && (!opt.candidates.empty() || !opt.overlay.empty())))
+        return review_command(opt);
+    if (opt.command == "scenario")
+        return scenario_command(opt);
+    if (opt.command == "migrate")
+        return migrate_cmake(opt);
+    if (opt.command == "ast")
+        return ast_command(opt);
+    if (opt.command == "explain")
+        return explain_diagnostic(opt);
+    if (opt.watch || opt.command == "dev")
+        return monitor(opt);
+    if (opt.command == "diagnostics" || opt.command == "verify" || opt.command == "ci")
+        return diagnose(opt);
+    if (opt.command == "lint" || opt.command == "fix")
+        return lint_project(opt);
+    if (opt.command == "registry")
+        return registry_command(opt);
+    if (opt.command == "index")
+        return maintain_index(opt);
+    if (opt.command == "publish")
+        return publish(opt);
+    if (opt.command == "capabilities")
+        return capabilities(opt);
+    if (opt.command == "toolchain" || opt.command == "target" || opt.command == "eval" ||
+        opt.command == "repl" || opt.command == "pin")
+        return environment(opt);
+    if (opt.command == "add" || opt.command == "remove")
+        return edit_dependency(opt);
+    if (opt.command == "search" || opt.command == "info")
+        return catalog(opt);
+    if (opt.command == "new" || opt.command == "init") {
+        create(opt);
+        return 0;
+    }
+    if (opt.command == "schema") {
+        cout << manifest_schema().dump(2) << "\n";
+        return 0;
+    }
+    if (opt.command == "doctor") {
+        auto probe_config =
+            check_manifest(parse_toml("[package]\nname = \"probe\"\n", "doctor"), "cx.toml", false);
+        if (probe_config.at("name") != "probe")
+            fail("doctor", "manifest self-check failed");
+        Compiler c(opt.compiler);
+        Temp scratch;
+        write(scratch.dir / "probe.cpp",
+              "#include <expected>\n#include <print>\n"
+              "int main() { std::expected<int,int> ok(23); std::println(\"{}\", *ok); }\n");
+        auto probe = binary(scratch.dir / "probe");
+        Strings argv = {"-std=c++23", "probe.cpp", "-o", u8(probe), "-lstdc++exp"};
+#ifdef _WIN32
+        if (c.clang)
+            argv.emplace_back("-fuse-ld=lld");
+        argv.emplace_back("-static");
+#endif
+        invoke(c.exe, argv, scratch.dir, "C++23 probe");
+        if (trim(invoke(probe, {}, scratch.dir, "running C++23 probe")) != "23")
+            fail("doctor", "C++23 probe returned an unexpected result");
+        if (opt.json) {
+            Json summary = {{"cx", CX_VERSION},
+                            {"host", host().id},
+                            {"manifest", "TOML 1.0"},
+                            {"parser", "toml++ 3.4.0"},
+                            {"compiler", c.data()},
+                            {"cxx", u8(c.exe)},
+                            {"stdModule", u8(c.std_module)},
+                            {"cpp23", true}};
+            cout << summary.dump(2) << "\n";
+        } else {
+            cout << "CX " << CX_VERSION << "  " << host().id << "\n"
+                 << "  TOML 1.0      toml++ 3.4.0 (built in)\n"
+                 << "  " << c.family << " " << c.version << "    " << u8(c.exe) << "  (" << c.triple
+                 << ")\n"
+                 << "  C++23         compile, link, run OK\n"
+                 << "  std module    " << (c.std_module.empty() ? "not located" : u8(c.std_module))
+                 << "\n";
+        }
+        return 0;
+    }
+    if ((opt.command == "run" || opt.command == "check") && !opt.arg.empty()) {
+        if (opt.workspace)
+            fail("arguments", "a standalone file cannot select --workspace");
+        return work(standalone(opt), opt, true);
+    }
+    if (opt.command == "config")
+        return config_command(opt);
+    bool cache = (opt.command == "build" || opt.command == "check" || opt.command == "run" ||
+                  opt.command == "test" || opt.command == "inspect" || opt.command == "graph" ||
+                  opt.command == "doc" || opt.command == "query");
+    Project project(fs::current_path(), cache);
+    if (opt.command == "audit")
+        return audit_build(project, opt);
+    if (opt.command == "cache" || opt.command == "clean")
+        return cache_command(project.root, opt);
+    if (opt.command == "fmt")
+        return format_project(project, opt);
+    if (opt.command == "metadata") {
+        auto doc = project.meta;
+        doc["schema"] = 1;
+        doc["root"] = u8(project.root);
+        doc["current"] = project.current;
+        auto target = opt.target.empty() ? host() : machine(opt.target);
+        for (const auto &[alias, dir] : project.dirs) {
+            if (!opt.selector.empty() && alias != opt.selector)
+                continue;
+            doc["packages"][alias] = project.package(
+                alias, target, opt.cpp, opt.experiment,
+                (alias == (opt.selector.empty() ? project.current : opt.selector)) ? opt.features
+                                                                                   : Strings{});
+        }
+        if (!opt.selector.empty() && !doc.contains("packages"))
+            fail("member", "unknown package " + opt.selector);
+        cout << doc.dump(2) << "\n";
+        return 0;
+    }
+    if (opt.command == "fetch" && !opt.source.empty()) {
+        auto cache = local(project.root, ".cx", "cache");
+        fs::create_directories(cache);
+        Lock lock(cache / "build.lock");
+        import_bundle(project.root, opt);
+        if (opt.install_sdk) {
+            if (opt.json) {
+                auto file = path(opt.source) / "bundle.json";
+                auto manifest = Json::parse(read(file));
+                cout << json_text({{"format", "cx-restore/1"},
+                                   {"schema", 1},
+                                   {"status", "restored"},
+                                   {"request", manifest.at("request")},
+                                   {"bundleSha256", file_hash(file)},
+                                   {"sources", manifest.at("sources")},
+                                   {"tools", manifest.at("tools")}});
+            }
+            return 0;
+        }
+    }
+    auto resolved = plans(project, opt);
+    if (opt.command == "safety")
+        return describe_safety(resolved.at(0), opt);
+    if (opt.command == "why" && (opt.arg == "rebuild" || opt.arg == "slow")) {
+        show(resolved.at(0), opt);
+        return 0;
+    }
+    if (opt.command == "plan" || opt.command == "tree" || opt.command == "why") {
+        if (opt.json) {
+            if (opt.command == "tree" || opt.command == "why") {
+                auto &p = resolved.at(0);
+                cout << json_text(dependency_graph(p, opt));
+                return p.issues.empty() ? 0 : 1;
+            }
+            Json result = Json::array();
+            for (const auto &plan : resolved)
+                result.push_back(plan_preview(plan, opt));
+            cout << (opt.all_targets ? result : result.at(0)).dump(2) << "\n";
+        } else
+            for (const auto &plan : resolved)
+                show(plan, opt);
+        return 0;
+    }
+    if (opt.all_targets) {
+        int failed = 0;
+        Json results = Json::array();
+        for (const auto &plan : resolved) {
+            Json item = {{"target", plan.target.id}, {"roots", plan.roots}};
+            auto request = opt;
+            if (opt.json)
+                request.target_report = &item;
+            try {
+                auto code = work(plan, request, false);
+                item["exitCode"] = code;
+                item["status"] = code ? "failed" : "passed";
+                failed += code != 0;
+            } catch (const std::exception &e) {
+                auto *err = dynamic_cast<const Error *>(&e);
+                auto issue = failure("build", err ? err->code : "error", e.what());
+                item.update(issue);
+                cerr << "cx[" << plan.target.id << "] " << e.what() << "\n";
+                ++failed;
+            }
+            results.push_back(std::move(item));
+        }
+        if (opt.json)
+            cout << json_text({{"format", "cx-build-matrix/1"},
+                               {"schema", 1},
+                               {"ok", !failed},
+                               {"failed", failed},
+                               {"passed", results.size() - failed},
+                               {"targets", std::move(results)}});
+        return failed ? 1 : 0;
+    }
+    return work(resolved.at(0), opt, false);
+}
+} // namespace cx

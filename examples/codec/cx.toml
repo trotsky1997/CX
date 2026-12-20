@@ -1,0 +1,29 @@
+[package]
+name = "codec"
+exports = ["aurora.codec"]
+
+[boundary.decode]
+module = "aurora.codec"
+entry = "aurora::decode"
+version = 1
+input-format = "bgra8"
+output-format = "rgba8"
+ownership = "caller"
+threading = "serialized"
+cancellation = "before-call"
+errors = "status"
+max-input-bytes = 4096
+max-output-bytes = 4096
+
+[boundary.decode.cases.red]
+input = [0, 0, 255, 128]
+expected = [255, 0, 0, 128]
+
+[boundary.decode.cases.pair]
+input = [255, 0, 0, 0, 16, 32, 48, 255]
+expected = [0, 0, 255, 0, 48, 32, 16, 255]
+
+[boundary.decode.cases.truncated]
+input = [1, 2, 3]
+expected = []
+status = "invalid"

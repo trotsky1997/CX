@@ -1,0 +1,38 @@
+---
+title: "Use JSON from CI"
+description: "Discover machine-readable commands and preserve exit codes, diagnostics and program output."
+---
+
+## Discover the interface
+
+```bash
+cx --help --json | jq -r '.commands[] | select(.json) | .name'
+cx build --help --json
+cx check --json --locked --offline >check.json 2>check.log
+```
+
+The first example uses jq. The last command assumes a populated package store and a matching `cx.lock`. Parse standard output as a single UTF-8 document and keep standard error separate. Check the process status even when JSON parsing succeeds.
+
+## Preserve a failing result
+
+In a PowerShell CI step, store the status immediately after the process finishes. This keeps a failing test visible even if the following conversion succeeds.
+
+```powershell
+$raw = cx test --json --locked --offline
+$code = $LASTEXITCODE
+$report = ($raw -join [Environment]::NewLine) | ConvertFrom-Json
+if ($null -ne $report.error) {
+    $report.diagnostics
+} else {
+    $report | Select-Object passed, failed, skipped
+}
+exit $code
+```
+
+## Know the stream type
+
+- `cx run --json -- --json` passes the second flag to the application. The outer response belongs to CX.
+- `cx check --watch --json` and `cx dev --json` emit a stream of newline-delimited events.
+- LSP, DAP and MCP speak their own protocols.
+
+Use the [response schema](https://github.com/trotsky1997/CX/blob/main/schema/automation.schema.json) with the [contract tests](https://github.com/trotsky1997/CX/blob/main/tests/json_contract.py). Real responses can contain local paths and captured output. Remove sensitive material before sharing a sample.

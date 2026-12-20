@@ -1,0 +1,31 @@
+---
+title: "复用上游注册表"
+description: "选择数据源、核对发布记录并保存上游原始坐标。"
+---
+
+CX 把自己的索引、vcpkg、Bazel Central Registry、Xmake 和 Conan 统一为同一种包记录。上游拼写保持原样。包版本、vcpkg 端口修订、Conan 配方修订和 Git 提交号各自记录。
+
+```bash
+cx info vcpkg:magic-enum@0.10.0 --json
+cx info bcr:magic_enum@0.9.7 --json
+cx info xmake:magic_enum@v0.9.7 --json
+cx info conan:magic_enum@0.10.0 --json
+```
+
+## 选择接入方式
+
+已有审核绑定的库可以使用 `cx-index` 里的映射，例如 `vcpkg:fmt`。也可以给出 `--direct`，直接读取上游源码记录。在项目目录中选择上面的一个来源。
+
+```bash
+cx add vcpkg:magic-enum@0.10.0 --direct --as enums
+cx tree --locked --offline --json
+cx registry audit --json
+```
+
+本地依赖名成为 `enums`，C++ 里的头文件仍是 `<magic_enum/magic_enum.hpp>`。在返回结果里核对注册表版本、源码摘要和来源记录。审计可以报告上游变化，锁文件保持不动。
+
+## 离线移交
+
+在依赖全部到位后执行 `cx fetch --locked --offline --out ../bundle`。把项目、锁文件、依赖包一起交给目标机器。在目标端执行 `cx fetch --from ../bundle`，再运行 `cx build --locked --offline`。另外准备匹配的工具链。
+
+CX 静态读取源码元数据。项目有专用生成器、额外编译单元或条件配置时可能需要适配。参见 [Conan 示例](/zh/conan)和[适配器参考](https://github.com/trotsky1997/CX/blob/main/docs/registries.md)。

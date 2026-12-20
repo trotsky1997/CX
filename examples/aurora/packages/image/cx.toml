@@ -1,0 +1,42 @@
+[package]
+name = "aurora-image"
+version = "0.1.0"
+exports = ["aurora.image"]
+
+[dependencies]
+model = "workspace"
+
+[scenarios.thumbnail]
+entry = "aurora::thumbnail"
+
+[scenarios.thumbnail.sample]
+input = 4096
+output = 256
+want = { pixels = 65536, mismatches = 0 }
+
+[scenarios.thumbnail.budget]
+baseline = "Caller-owned streamed input and output, tracked PMR scratch only"
+peak-extra-bytes = 16_777_216
+
+[scenarios.edge]
+entry = "aurora::shrink2"
+
+[scenarios.edge.cases.blue]
+pixels = [[255, 0, 0, 255], [0, 0, 255, 0]]
+want = [255, 0, 0, 128]
+
+[scenarios.edge.cases.green]
+pixels = [[255, 0, 0, 255], [0, 255, 0, 0]]
+want = [255, 0, 0, 128]
+
+[scenarios.edge.cases.swapped]
+pixels = [[0, 0, 255, 0], [255, 0, 0, 255]]
+want = [255, 0, 0, 128]
+
+[scenarios.edge.cases.clear]
+pixels = [[255, 0, 0, 0], [0, 0, 255, 0]]
+want = [0, 0, 0, 0]
+
+[scenarios.edge.cases.translucent]
+pixels = [[255, 0, 0, 255], [0, 0, 255, 128]]
+want = [170, 0, 85, 192]

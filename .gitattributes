@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.gz -text
+*.woff2 -text
+third_party/** -text
+cx-index/sources/** -text

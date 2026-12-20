@@ -1,0 +1,6 @@
+[package]
+name = "aurora-thumb"
+version = "0.1.0"
+
+[dependencies]
+aurora-image = "^0.1.0"

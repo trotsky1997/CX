@@ -1,0 +1,50 @@
+#pragma once
+#include "cx.hpp"
+#include <array>
+#include <atomic>
+#include <mutex>
+#include <future>
+#include <unordered_map>
+
+namespace cx {
+// One instance per build. Files shared by different targets are hashed once.
+// For an unknown header namespace we conservatively invalidate dependency lists.
+struct Inputs {
+    struct Part {
+        std::mutex lock;
+        std::unordered_map<string, string> digests, guards;
+    };
+    std::array<Part, 61> parts;
+    string directories, environment, all_names, symlinks;
+    std::unordered_map<string, string> names;
+    string guard(const string &file, const string &contents) const;
+    string input_digest(const string &name);
+    std::atomic<size_t> reads{0}, hits{0}, prefetched{0};
+    bool prefetch_enabled;
+    bool system_cached = false, project_cached = false;
+    double scan_ms = 0;
+    // Declared last so an exceptional exit joins the scan before its data is destroyed.
+    std::future<void> scan;
+    explicit Inputs(const Path &root, const Compiler &compiler, bool background = false);
+    void ready() {
+        if (scan.valid())
+            scan.get();
+    }
+    string digest(const string &name);
+    string key(const string &identity, const string &deps);
+    void prefetch(const Path &file);
+};
+string calendar_before();
+string dated_inputs(string deps, const string &diagnostics, const Path &cwd, const string &before);
+string dependencies(const Path &depfile, const Path &cwd);
+string file_identity(const Path &file);
+struct Receipt {
+    string id, dirs, key, output, deps;
+    static Receipt load(const Path &file);
+    void save(const Path &file) const;
+    void remember(const Path &file, const Receipt &previous, bool keep_keys = false) const;
+    void share(const Path &root) const;
+    static Receipt shared(const Path &root, const string &identity, const string &dirs);
+    static constexpr unsigned history_limit = 4;
+};
+} // namespace cx

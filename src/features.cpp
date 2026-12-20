@@ -1,0 +1,736 @@
+#include "cx.hpp"
+#include "parallel.hpp"
+#include "inputs.hpp"
+#include <sstream>
+#include <algorithm>
+
+namespace cx {
+namespace {
+struct Trial {
+    string name, standard, source, consumer;
+    Strings gcc_flags;
+    string revision;
+};
+std::vector<Trial> experiments() {
+    return {
+        {"std.expected",
+         "c++23",
+         "#include <expected>\nint main(){std::expected<int,int> v(23);return *v!=23;}",
+         {},
+         {},
+         {}},
+        {"std.print",
+         "c++23",
+         "#include <print>\nint main(){std::println(\"{}\",23);}",
+         {},
+         {"-lstdc++exp"},
+         {}},
+        {"explicit-object",
+         "c++23",
+         "struct S{int f(this S){return 1;}};int main(){return S{}.f()-1;}",
+         {},
+         {},
+         {}},
+        {"named-modules",
+         "c++23",
+         "export module probe;\nexport int answer(){return 42;}",
+         "import probe;\nint main(){return answer()!=42;}",
+         {},
+         {}},
+        {"pack-indexing",
+         "c++26",
+         "template<class... T>using First=T...[0]; int main(){First<int,long>x=0;return x;}",
+         {},
+         {},
+         {}},
+        {"reflection",
+         "c++26",
+         "#include <meta>\nstatic_assert(std::meta::is_type(^^int));int main(){}",
+         {},
+         {"-freflection"},
+         "P2996R13"},
+        {"annotations",
+         "c++26",
+         "#include <meta>\nstruct [[=7]] T {};\n"
+         "static_assert(std::meta::annotations_of(^^T).size()==1);\n"
+         "static_assert(std::meta::extract<int>(std::meta::annotations_of(^^T)[0])==7);int "
+         "main(){}",
+         {},
+         {"-freflection"},
+         {}},
+        {"importedAnnotations",
+         "c++26",
+         "module;\n#include <meta>\nexport module probe;\nexport struct [[=7]] T {};",
+         "#include <meta>\nimport "
+         "probe;\nstatic_assert(std::meta::annotations_of(^^T).size()==1);\n"
+         "static_assert(std::meta::extract<int>(std::meta::annotations_of(^^T)[0])==7);int "
+         "main(){}",
+         {"-freflection"},
+         {}},
+        {"contracts",
+         "c++26",
+         "int f(int x) pre(x>=0) {return x;}\nint main(){return f(0);}",
+         {},
+         {"-fcontracts", "-fcontract-evaluation-semantic=enforce"},
+         {}},
+        {"break-label",
+         "c++29",
+         "int main(){int k=0; outer:for(;;)for(;;){if(++k==3) break outer;continue outer;} return "
+         "k!=3;}",
+         {},
+         {},
+         "P3568R4"},
+        {"octal-prefix",
+         "c++29",
+         "static_assert(0o7'77==511);int main(){return 0O52!=42;}",
+         {},
+         {},
+         "P0085R5"},
+        {"embed-offset",
+         "c++29",
+         "constexpr unsigned char data[]={\n#embed \"cx.dat\" offset(1) limit(2)\n};\nint "
+         "main(){return sizeof(data)!=2||data[0]!='b'||data[1]!='c';}",
+         {},
+         {},
+         "P3540R3"},
+        {"deduced-defaulted",
+         "c++29",
+         "struct A{int i;auto& operator=(const A&)=default;auto operator==(const "
+         "A&)const=default;};int main(){A a{1},b{2};return !((a=b)==b);}",
+         {},
+         {},
+         "P2952R5"},
+        {"defaulted-postfix",
+         "c++29",
+         "struct A{int n;void operator++(){++n;}auto operator++(int)=default;};int main(){A "
+         "a{2};return a++.n!=2||a.n!=3;}",
+         {},
+         {},
+         "P3668R4"},
+        {"template-pack-index",
+         "c++29",
+         "template<class T>struct A{};template<template<class>class... T>using "
+         "First=T...[0]<long>;static_assert(__is_same(First<A>,A<long>));int main(){}",
+         {},
+         {},
+         "P3670R4"},
+        {"virtual-contracts",
+         "c++29",
+         "int seen=0;bool mark(int n){seen=10*seen+n;return true;}struct B{virtual int "
+         "f()pre(mark(1)) post(mark(4))=0;};struct D:B{int f()override "
+         "pre(mark(2))post(mark(3)){return 2;}};int call(B&b){return b.f();}int main(){D d;return "
+         "call(d)!=2||seen!=1234;}",
+         {},
+         {"-fcontracts", "-fcontract-evaluation-semantic=enforce"},
+         "P3097R3"},
+        {"designated-base",
+         "c++29",
+         "struct B{int x;};struct D:B{int y;};int main(){D d{.x=40,.y=2};return d.x+d.y!=42;}",
+         {},
+         {},
+         "P2287R6"},
+        {"template-linkage",
+         "c++29",
+         "extern \"C\"{template<class T>T id(T n){return n;}}int main(){return id(3)!=3;}",
+         {},
+         {},
+         "P2243R0"},
+        {"optional.get_ptr",
+         "c++29",
+         "#include <optional>\nint main(){std::optional<int> v=42;std::optional<int&> b(*v);return "
+         "b.get_ptr()!=v.get_ptr();}",
+         {},
+         {},
+         "P4189R0"},
+        {"ranges.slice",
+         "c++29",
+         "#include <ranges>\nint main(){auto "
+         "s=std::views::iota(0,10)|std::views::slice(2,5);return s[0]!=2||s[2]!=4;}",
+         {},
+         {},
+         "P3216R6"},
+        {"ranges.any_view",
+         "c++29",
+         "#include <ranges>\nint main(){int ns[]={1,2};std::ranges::any_view<int> v=ns;int "
+         "s=0;for(int x:v)s+=x;return s!=3;}",
+         {},
+         {},
+         "P3411R7"},
+        {"hazard-pointer-cohort",
+         "c++29",
+         "#include <hazard_pointer>\nint n=0;struct "
+         "A:std::hazard_pointer_obj_base<A>{A(){}~A(){++n;}};int "
+         "main(){{std::hazard_pointer_cohort c;(new A)->retire_to_cohort(c);}return n!=1;}",
+         {},
+         {"-pthread"},
+         "P3427R9"},
+        {"clmul",
+         "c++29",
+         "#include <numeric>\n#include <simd>\nstatic_assert(std::clmul(3u,3u)==5u);int "
+         "main(){std::simd::vec<unsigned,4> a(3u);return std::clmul(a,a)[0]!=5;}",
+         {},
+         {},
+         "P3642R8"},
+        {"simd.iota",
+         "c++29",
+         "#include <simd>\nstatic_assert(std::simd::iota<std::simd::vec<int,4>>[3]==3);int "
+         "main(){}",
+         {},
+         {},
+         "P3319R6"},
+        {"expected.has_error",
+         "c++29",
+         "#include <expected>\nint main(){std::expected<void,int> e(std::unexpect,123);return "
+         "!e.has_error()||e.error()!=123;}",
+         {},
+         {},
+         "P3798R1"},
+        {"ranges.at",
+         "c++29",
+         "#include <ranges>\nstatic_assert(std::views::iota(3,7).at(1)==4);int main(){}",
+         {},
+         {},
+         "P3052R2"},
+        {"format.error_code",
+         "c++29",
+         "#include <system_error>\n#include <format>\nint main(){return "
+         "std::format(\"{:?}\",std::error_code())!=\"\\\"system:0\\\"\";}",
+         {},
+         {},
+         "P3395R6"},
+        {"format.floating",
+         "c++29",
+         "#include <charconv>\n#include <format>\nint main(){return std::format(\"{} "
+         "{}\",1e5,1e7f)!=\"100000 1e+07\";}",
+         {},
+         {},
+         "P3505R4"},
+        {"hazard-pointer-batch",
+         "c++29",
+         "#include <hazard_pointer>\n#include <array>\nint "
+         "main(){std::array<std::hazard_pointer,2> h;std::make_hazard_pointer_batch(h);return "
+         "h[0].empty()||h[1].empty();}",
+         {},
+         {"-pthread"},
+         "P3428R4"},
+        {"shift",
+         "c++29",
+         "#include <bit>\n#include <simd>\nstatic_assert(std::shr(-2,32)==-1);int main(){return "
+         "std::shl(std::simd::vec<int,2>(2),-1)[0]!=1;}",
+         {},
+         {},
+         "P3793R2"},
+        {"mdspan.copy",
+         "c++29",
+         "#include <algorithm>\n#include <mdspan>\nint main(){int x[]={1,2,3,4},y[4]{};using "
+         "V=std::mdspan<int,std::extents<int,2,2>>;std::copy(V(x),V(y));std::fill(V(x),5);return "
+         "y[3]!=4||x[0]!=5;}",
+         {},
+         {},
+         "P3242R4"},
+        {"bit.permute",
+         "c++29",
+         "#include <bit>\nstatic_assert(std::bit_compress(5u,5u)==3u && "
+         "std::bit_expand(3u,5u)==5u);int main(){}",
+         {},
+         {},
+         "P3104R6"},
+        {"simd.permute-bits",
+         "c++29",
+         "#include <simd>\nusing "
+         "V=std::simd::vec<unsigned,4>;static_assert(std::bit_repeat(V(3u),4)[0]==0x33333333u);int "
+         "main(){return std::bit_compress(V(5u),5u)[0]!=3u;}",
+         {},
+         {},
+         "P3772R2"},
+        {"map.lookup",
+         "c++29",
+         "#include <map>\n#include <flat_map>\n#include <unordered_map>\ntemplate<class T>bool "
+         "f(){T m{{1,2}};auto hit=m.lookup(1);if(!hit||m.lookup(2))return false;*hit=3;return "
+         "m.at(1)==3;}int main(){return "
+         "!(f<std::map<int,int>>()&&f<std::unordered_map<int,int>>()&&f<std::flat_map<int,int>>());"
+         "}",
+         {},
+         {},
+         "P3091R6"},
+        {"pointer.tag",
+         "c++29",
+         "#include <memory>\nconstexpr bool f(){int x=42;std::pointer_tag_pair<int*,2> "
+         "p(&x,3);return p.tag()==3&&p.pointer()==&x;}static_assert(f());int main(){return !f();}",
+         {},
+         {},
+         "P3125R6"},
+        {"thread.attributes",
+         "c++29",
+         "#include <thread>\nint main(){int i=0;{std::jthread "
+         "t(std::jthread::stack_size_hint(0),std::jthread::name_hint(\"cx.probe\"),[&]{i=1;});}"
+         "return i!=1;}",
+         {},
+         {"-pthread"},
+         "P2019R9"},
+        {"private-module-fragment",
+         "c++23",
+         "export module probe;\nexport struct State;\nexport State* open();\nexport int "
+         "read(State*);\nmodule :private;\nstruct State {int n;};\nState* open(){static State "
+         "s{42};return &s;}\nint read(State* s){return s->n;}",
+         "import probe;\ntemplate<class T> concept "
+         "Complete=requires{sizeof(T);};\nstatic_assert(!Complete<State>);\nint main(){return "
+         "read(open())!=42;}",
+         {},
+         "P1103R3"},
+        {"template-parameters",
+         "c++26",
+         "#include <concepts>\ntemplate<class T> inline constexpr int "
+         "bytes=sizeof(T);\ntemplate<template<class> concept P,template<class> auto V,P "
+         "T>\nconstexpr auto result(T){return "
+         "V<T>;}\nstatic_assert(result<std::integral,bytes>(3)==sizeof(int));\nint main(){return "
+         "result<std::integral,bytes>(char{})!=1;}",
+         {},
+         {},
+         "P2841R7"},
+        {"std.hive",
+         "c++26",
+         "#include <hive>\nint main(){std::hive<int> h{1,2};auto it=h.begin();auto p=&*it;for(int "
+         "i=3;i<1024;++i)h.insert(i);return &*it!=p||*p!=1;}",
+         {},
+         {},
+         "P0447R28"},
+        {"std.execution",
+         "c++26",
+         "#include <execution>\nnamespace ex=std::execution;\nint main(){auto "
+         "r=std::this_thread::sync_wait(ex::just(21)|ex::then([](int n){return 2*n;}));return "
+         "!r||std::get<0>(*r)!=42;}",
+         {},
+         {"-pthread"},
+         "P2300R10"},
+        {"std.linalg",
+         "c++26",
+         "#include <linalg>\nint main(){double a[]{1,2,3},b[]{2,3,4};using "
+         "V=std::mdspan<double,std::extents<int,3>>;return std::linalg::dot(V(a),V(b))!=20.;}",
+         {},
+         {},
+         "P1673R13"},
+        {"std.simd",
+         "c++26",
+         "#include <simd>\nint main(){std::simd::vec<int,4> a(3);return "
+         "std::simd::reduce(a+a)!=24;}",
+         {},
+         {},
+         "P1928R15"},
+        {"simd.complex",
+         "c++26",
+         "#include <simd>\n#include <complex>\nint main(){using "
+         "V=std::simd::vec<float,4>;std::simd::vec<std::complex<float>,4> z(V(3.f),V(4.f));return "
+         "std::norm(z)[0]!=25.f;}",
+         {},
+         {},
+         "P2663R7"},
+        {"ranges.generate_random",
+         "c++26",
+         "#include <random>\nint main(){unsigned a[3]{};std::mt19937 x(42),y(42);auto "
+         "p=std::ranges::generate_random(a,x);return p!=a+3||a[0]!=y()||a[1]!=y()||a[2]!=y();}",
+         {},
+         {},
+         "P1068R11"},
+        {"ranges.reserve_hint",
+         "c++26",
+         "#include <ranges>\nint main(){auto "
+         "v=std::views::iota(1,8)|std::views::take(3);static_assert(std::ranges::approximately_"
+         "sized_range<decltype(v)>);return std::ranges::reserve_hint(v)!=3;}",
+         {},
+         {},
+         "P2846R6"},
+        {"ranges.parallel",
+         "c++26",
+         "#include <execution>\n#include <algorithm>\nint main(){int x[]{1,2,3,4},y[2]{};auto "
+         "r=std::ranges::copy(std::execution::par,x,y);return r.in!=x+2||r.out!=y+2||y[1]!=2;}",
+         {},
+         {"-pthread"},
+         "P3179R9"},
+        {"atomic.reductions",
+         "c++26",
+         "#include <atomic>\nint main(){std::atomic<int> "
+         "n{9};n.store_add(35);n.store_sub(2);n.store_min(43);return n.load()!=42;}",
+         {},
+         {},
+         "P3111R8"},
+        {"constexpr.atomic",
+         "c++26",
+         "#include <atomic>\nconstexpr int f(){std::atomic<int> x{2};x.fetch_add(40);return "
+         "x.load();}\nstatic_assert(f()==42);int main(){return f()!=42;}",
+         {},
+         {},
+         "P3309R3"},
+        {"constexpr.containers",
+         "c++26",
+         "#include <map>\n#include <list>\nconstexpr int f(){std::map<int,int> "
+         "m{{2,4}};std::list<int> x{1,2,3};x.pop_back();m[1]=38;return "
+         "m.at(x.front())+m.at(x.back());}\nstatic_assert(f()==42);int main(){return f()!=42;}",
+         {},
+         {},
+         "P3372R3"},
+        {"constexpr.memory",
+         "c++26",
+         "#include <memory>\nconstexpr bool f(){auto "
+         "p=std::make_shared<int>(21);std::weak_ptr<int> q=p;auto r=q.lock();return "
+         "p.use_count()==2&&*r+*p==42;}\nstatic_assert(f());int main(){return !f();}",
+         {},
+         {},
+         "P3037R6"},
+        {"std.rcu",
+         "c++26",
+         "#include <rcu>\nint main(){auto& "
+         "d=std::rcu_default_domain();d.lock();d.unlock();std::rcu_synchronize();}",
+         {},
+         {"-pthread"},
+         "P2545R4"},
+        {"std.hazard_pointer",
+         "c++26",
+         "#include <hazard_pointer>\n#include <atomic>\nstruct "
+         "N:std::hazard_pointer_obj_base<N>{int value=42; N(){}};\nint main(){std::atomic<N*> "
+         "p(new N{});auto h=std::make_hazard_pointer();N* n=h.protect(p);int "
+         "v=n->value;h.reset_protection();p.exchange(nullptr)->retire();return v!=42;}",
+         {},
+         {"-pthread"},
+         "P2530R3"},
+        {"pattern-matching",
+         "c++29",
+         "constexpr int f(int x){ return match (x) { case 0 => 42; case _ => 1; }; "
+         "}\nstatic_assert(f(0)==42 && f(5)==1);\nint main(){return f(0)!=42;}",
+         {},
+         {"-fpattern-matching"},
+         "P2688R7"}};
+}
+Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fresh,
+                 const string &driverHash) {
+    Temp scratch;
+    const bool modules = !t.consumer.empty();
+    Strings common = {"-std=" + t.standard, "-Werror", "-fdiagnostics-color=never"}, libs;
+    for (auto &f : t.gcc_flags) {
+        if (f.starts_with("-l") || f == "-pthread")
+            libs.push_back(f);
+        if (f == "-pthread" || (!f.starts_with("-l") && !cc.clang))
+            common.push_back(f);
+    }
+    if (modules && !cc.clang)
+        common.emplace_back("-fmodules");
+    auto cache = "capability/" +
+                 hash(Json::array({"probe-v4", t.name, t.revision, cc.data(), u8(cc.exe),
+                                   driverHash, host().id, common, libs, t.source, t.consumer,
+                                   env("CPLUS_INCLUDE_PATH"), env("CPATH"), env("LIBRARY_PATH")})
+                          .dump());
+    if (!root.empty() && !fresh) {
+        auto old = load_snapshot(root, cache);
+        if (old.is_object() && old.value("status", "") == "pass") {
+            bool valid = true;
+            for (auto &[filename, digest] : old.at("inputs").items()) {
+                if (!fs::is_regular_file(path(filename)) ||
+                    file_hash(path(filename)) != digest.get<string>()) {
+                    valid = false;
+                    break;
+                }
+            }
+            if (valid && old.contains("headers")) {
+                for (auto &[filename, digest] : old.at("headers").items())
+                    if (!fs::is_regular_file(path(filename)) ||
+                        file_hash(path(filename)) != digest.get<string>()) {
+                        valid = false;
+                        break;
+                    }
+                old.erase("headers");
+            }
+            if (valid) {
+                old["cached"] = true;
+                return old;
+            }
+        }
+    }
+    if (t.name == "embed-offset")
+        write(scratch.dir / "cx.dat", "abcd");
+    Json out = {{"feature", t.name},        {"mode", t.standard},
+                {"tested", "compile"},      {"status", "unsupported"},
+                {"cached", false},          {"arguments", Json::array()},
+                {"checks", Json::array()},  {"evidence", "representative-program"},
+                {"inputs", Json::object()}, {"probeId", cache.substr(11)}};
+    if (!t.revision.empty())
+        out["reference"] = t.revision;
+    auto step = [&](const Path &exe, Strings args, const string &label) {
+        out["arguments"].push_back(args);
+        out["tested"] = label;
+        auto program = exe;
+        if (!cc.target_root.empty() && exe == scratch.dir / "run") {
+            program = cc.target_root / "bin/qemu-aarch64-static";
+            args.insert(args.begin(),
+                        {"-L", u8(cc.target_root / "usr/aarch64-linux-gnu"), u8(exe)});
+            out["execution"] = "qemu-aarch64";
+        }
+        auto result = run_process(program, args, scratch.dir);
+        out["checks"].push_back({{"step", label}, {"exitCode", result.status}});
+        if (result.status) {
+            out["reason"] = trim(result.err.empty() ? result.out : result.err).substr(0, 3000);
+            out["exitCode"] = result.status;
+            return false;
+        }
+        return true;
+    };
+    bool cacheable = true;
+    Json header_inputs = Json::object();
+    auto compile = [&](bool provider, const string &source) {
+        auto name = provider ? "probe.cppm" : "main.cpp";
+        write(scratch.dir / name, source + "\n");
+        Strings args = common;
+        if (modules && cc.clang) {
+            if (provider)
+                args.insert(args.end(), {"-x", "c++-module", "-fmodule-output=probe.pcm"});
+            else
+                args.push_back("-fmodule-file=probe=probe.pcm");
+        }
+        args.insert(args.end(), {"-c", name, "-o", provider ? "probe.o" : "main.o"});
+        // Record the headers actually read, including any SDK overlay. GCC
+        // module dependency rules are not conventional single-target depfiles.
+        bool collect = !root.empty() && !modules;
+        if (collect)
+            args.insert(args.end(), {"-MD", "-MF", "trial.d", "-MT", "main.o"});
+        if (!step(cc.exe, args,
+                  provider  ? "compile provider"
+                  : modules ? "compile importer"
+                            : "compile"))
+            return false;
+        if (collect) {
+            auto depfile = scratch.dir / "trial.d";
+            cacheable = fs::is_regular_file(depfile);
+            if (cacheable) {
+                auto files = dependencies(depfile, scratch.dir);
+                cacheable = !files.empty();
+                std::istringstream stream(files);
+                string filename;
+                while (std::getline(stream, filename)) {
+                    auto file = path(filename);
+                    if (file.parent_path() == scratch.dir)
+                        continue;
+                    if (!fs::is_regular_file(file)) {
+                        cacheable = false;
+                        break;
+                    }
+                    header_inputs[filename] = file_hash(file);
+                }
+            }
+        }
+        return true;
+    };
+    if (modules && !compile(true, t.source))
+        return out;
+    if (!compile(false, modules ? t.consumer : t.source))
+        return out;
+    Strings link = {"main.o", "-o", "run"};
+    if (std::find(common.begin(), common.end(), "-fcontracts") != common.end())
+        link.emplace_back("-fcontracts");
+    if (modules)
+        link.push_back("probe.o");
+    link.insert(link.end(), libs.begin(), libs.end());
+    if (!step(cc.exe, link, "compile+link"))
+        return out;
+    if (!step(scratch.dir / "run", {}, "compile+link+run"))
+        return out;
+    out["status"] = "pass";
+    if (!root.empty()) {
+        auto meta = cc.std_module.parent_path();
+        if (!meta.empty() && fs::is_regular_file(meta / "meta"))
+            out["inputs"][u8(meta / "meta")] = file_hash(meta / "meta");
+        if (!meta.empty() && fs::is_regular_file(meta.parent_path() / "meta"))
+            out["inputs"][u8(meta.parent_path() / "meta")] = file_hash(meta.parent_path() / "meta");
+        if (cacheable) {
+            auto snapshot = out;
+            snapshot["headers"] = std::move(header_inputs);
+            save_snapshot(root, cache, snapshot);
+        }
+    }
+    return out;
+}
+Json evidence(const Compiler &cc, const std::set<string> &requirements, const Path &root, bool all,
+              int jobs, bool refresh = false) {
+    Json entries = Json::array();
+    std::vector<Trial> selected;
+    std::set<string> missing = requirements;
+    for (auto &t : experiments()) {
+        if (!all && !requirements.contains(t.name))
+            continue;
+        missing.erase(t.name);
+        selected.push_back(std::move(t));
+    }
+    if (!selected.empty()) {
+        auto driver_hash = file_hash(cc.exe);
+        std::vector<Json> rows(selected.size());
+        // Each probe has a private work directory. Keep JSON order independent of scheduling.
+        parallel_for(selected.size(), jobs, [&](size_t i) {
+            const auto &trial = selected[i];
+            rows[i] = try_feature(cc, trial, root, refresh, driver_hash);
+            rows[i]["required"] = requirements.contains(trial.name);
+        });
+        for (auto &row : rows)
+            entries.push_back(std::move(row));
+    }
+    for (auto &f : missing)
+        entries.push_back({{"feature", f},
+                           {"required", true},
+                           {"tested", "none"},
+                           {"checks", Json::array()},
+                           {"cached", false},
+                           {"status", "unavailable"},
+                           {"reason", "no registered probe for exactly this revision"}});
+    return entries;
+}
+std::set<string> requested(const Plan &plan, bool host_tools = false) {
+    std::set<string> features;
+    for (auto &[id, n] : plan.nodes) {
+        if (plan.target.id != host().id && n.is_host != host_tools)
+            continue;
+        if (!n.cfg.contains("requires"))
+            continue;
+        for (auto &[key, enabled] : n.cfg.at("requires").items()) {
+            if (enabled.is_boolean() && enabled.get<bool>())
+                features.insert(key);
+            if (key == "proposals")
+                for (auto &p : enabled) {
+                    auto name = p.get<string>();
+                    bool found = false;
+                    for (auto &t : experiments())
+                        if (t.revision == name) {
+                            features.insert(t.name);
+                            found = true;
+                        }
+                    if (!found)
+                        features.insert(name);
+                }
+        }
+    }
+    return features;
+}
+} // namespace
+int proposal_edition(const string &id) {
+    static const auto trials = experiments();
+    for (const auto &t : trials)
+        if (t.revision == id && !id.empty())
+            return t.standard == "c++29" ? 29 : t.standard == "c++26" ? 26 : 0;
+    return 0;
+}
+void enforce_features(const Plan &plan, const Compiler &cc, const Options &opt) {
+    auto require_for = [&](const Compiler &backend, bool host_tools) {
+        auto required = requested(plan, host_tools);
+        if (required.empty())
+            return;
+        auto proofs = evidence(backend, required, plan.root, false, opt.jobs);
+        for (auto &p : proofs)
+            if (p.at("status") != "pass") {
+                auto name = p.at("feature").get<string>();
+                fail("capability",
+                     name + " " + p.value("reference", "") + " required on " + backend.family +
+                         " " + backend.version + " (" + p.value("mode", "unavailable") + " / " +
+                         p.at("tested").get<string>() + "): " + p.value("reason", "failed") +
+                         "\nRun cx capabilities --compiler " + backend.family + " --json");
+            }
+        if (opt.command == "build" && verbose)
+            cerr << "Verified  " << proofs.size() << " required feature probes\n";
+    };
+    require_for(cc, false);
+    if (cc.generator)
+        require_for(*cc.generator, true);
+}
+int capabilities(const Options &opt) {
+    if (opt.list_probes) {
+        Json probes = Json::array();
+        for (const auto &t : experiments()) {
+            if (opt.json) {
+                Json row = {
+                    {"feature", t.name}, {"mode", t.standard}, {"modules", !t.consumer.empty()}};
+                if (!t.revision.empty())
+                    row["reference"] = t.revision;
+                probes.push_back(std::move(row));
+            } else
+                cout << t.name << "  " << t.standard
+                     << (t.revision.empty() ? "" : "  " + t.revision) << "\n";
+        }
+        if (opt.json)
+            cout << Json{{"schema", 1},
+                         {"command", "capabilities"},
+                         {"listed", true},
+                         {"probes", probes}}
+                        .dump(2)
+                 << "\n";
+        return 0;
+    }
+    Path dir = fs::current_path(), root;
+    for (;;) {
+        if (fs::is_regular_file(dir / "cx.toml")) {
+            root = dir;
+            break;
+        }
+        if (dir == dir.root_path())
+            break;
+        dir = dir.parent_path();
+    }
+    std::set<string> required;
+    string selected = opt.compiler;
+    if (!root.empty()) {
+        Project p(fs::current_path());
+        auto plan = plans(p, opt).at(0);
+        if (selected.empty())
+            selected = choose_compiler(plan, opt);
+        required = requested(plan);
+        root = p.root;
+    }
+    if (!opt.probes.empty()) {
+        auto catalog = experiments();
+        for (auto &name : opt.probes) {
+            bool matched = false;
+            for (auto &t : catalog)
+                if (name == t.name || (!t.revision.empty() && t.revision == name)) {
+                    matched = true;
+                    required.insert(t.name);
+                }
+            if (!matched)
+                required.insert(name);
+        }
+    }
+    Compiler cc(selected, root, opt.target);
+    auto data = evidence(cc, required, root, opt.probes.empty(), opt.jobs, !opt.reuse_probes);
+    bool ok = true;
+    size_t passed = 0, required_count = 0, unavailable = 0, cached = 0;
+    for (auto &item : data) {
+        passed += item.at("status") == "pass";
+        cached += item.value("cached", false);
+        required_count += item.at("required").get<bool>();
+        unavailable += item.at("status") == "unavailable";
+        if (item.at("required").get<bool>() && item.at("status") != "pass")
+            ok = false;
+        if (opt.json)
+            continue;
+        cout << item.at("status").get<string>() << "  " << item.at("feature").get<string>() << "  "
+             << item.value("mode", "") << "  " << item.at("tested").get<string>()
+             << (item.at("required").get<bool>() ? "  required" : "") << "\n";
+        if (verbose && item.contains("reason"))
+            cerr << "    " << item.at("reason").get<string>() << "\n";
+    }
+    if (opt.json)
+        cout << Json{{"schema", 1},
+                     {"compiler", cc.data()},
+                     {"target", opt.target.empty() ? host().id : opt.target},
+                     {"probes", data},
+                     {"summary",
+                      {{"total", data.size()},
+                       {"required", required_count},
+                       {"passed", passed},
+                       {"cached", cached},
+                       {"unavailable", unavailable},
+                       {"unsupported", data.size() - passed - unavailable}}},
+                     {"requiredSatisfied", ok},
+                     {"analysis",
+                      {{"resolvedCalls", cc.clang},
+                       {"constexprTrace", false},
+                       {"rejectedOverloads", false},
+                       {"replay", "explicit inputs"}}}}
+                    .dump(2)
+             << "\n";
+    return ok ? 0 : 1;
+}
+} // namespace cx

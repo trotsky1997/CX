@@ -1,0 +1,80 @@
+# Dot-source to activate in this PowerShell session. Invocation with arguments
+# runs a single CX command without changing the parent environment.
+$cxSourceDirectory = $PSScriptRoot
+$cxSelection = & {
+    $ErrorActionPreference='Stop'
+    $archiveHash = '@ARCHIVE@'
+    $manifestHash = '@MANIFEST@'
+    $binaryHash = '@BINARY@'
+    $archive = Join-Path $cxSourceDirectory 'cx-windows-x64-sdk.zip'
+    $cache = if ($env:CX_WINDOWS_CACHE) { $env:CX_WINDOWS_CACHE } else { Join-Path $env:LOCALAPPDATA 'CX\sdks' }
+    if (![IO.Path]::IsPathRooted($cache)) { throw 'CX_WINDOWS_CACHE must be absolute' }
+    $null = [IO.Directory]::CreateDirectory([IO.Path]::GetFullPath($cache))
+    $cache = (Resolve-Path -LiteralPath $cache).Path
+    if (([IO.File]::GetAttributes($cache) -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'Choose a local cache directory without a reparse point'
+    }
+    $selected = Join-Path $cache $manifestHash
+    $lock = Join-Path $cache 'install.lock'
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    function Confirm-CxLocalFile([string]$File,[string]$Sha) {
+        if (!(Test-Path -LiteralPath $File -PathType Leaf) -or
+            (([IO.File]::GetAttributes($File) -band [IO.FileAttributes]::ReparsePoint) -ne 0) -or
+            (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash -ne $Sha) {
+            throw "Missing or changed file $File"
+        }
+    }
+    do {
+        try {
+            $guard = [IO.File]::Open($lock,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+            break
+        } catch [IO.IOException] {
+            if ($timer.Elapsed.TotalMinutes -ge 10) { throw }
+            Start-Sleep -Milliseconds 250
+        }
+    } while ($true)
+    try {
+        if (![IO.Directory]::Exists($selected)) {
+            Confirm-CxLocalFile $archive $archiveHash
+            $stage = Join-Path $cache ('temp-' + [guid]::NewGuid().ToString('N'))
+            $null = [IO.Directory]::CreateDirectory($stage)
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [Console]::Error.WriteLine('Extracting the verified Windows SDK')
+            [IO.Compression.ZipFile]::ExtractToDirectory($archive,$stage)
+            $payload = (Resolve-Path -LiteralPath (Join-Path $stage 'cx-sdk')).Path
+            if ([IO.Path]::GetDirectoryName($payload) -ne $stage -or [IO.Path]::GetDirectoryName($selected) -ne $cache) {
+                throw 'Unexpected SDK location'
+            }
+            Confirm-CxLocalFile (Join-Path $payload 'toolchain.json') $manifestHash
+            Confirm-CxLocalFile (Join-Path $payload 'bin\cx.exe') $binaryHash
+            [IO.Directory]::Move($payload,$selected)
+            [IO.Directory]::Delete($stage,$false)
+        }
+        if (([IO.File]::GetAttributes($selected) -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw 'The cached SDK must be an ordinary directory'
+        }
+        Confirm-CxLocalFile (Join-Path $selected 'toolchain.json') $manifestHash
+        Confirm-CxLocalFile (Join-Path $selected 'bin\cx.exe') $binaryHash
+        [pscustomobject]@{ Home=$selected; Store=$cache }
+    } finally {
+        $guard.Dispose()
+    }
+}
+$cxBinaryDirectory = Join-Path $cxSelection.Home 'bin'
+if ($MyInvocation.InvocationName -eq '.') {
+    if (!$env:PATH.StartsWith($cxBinaryDirectory+';',[StringComparison]::OrdinalIgnoreCase)) {
+        $env:PATH = $cxBinaryDirectory + ';' + $env:PATH
+    }
+    $cxcDirectory = Join-Path $cxSelection.Home 'lib\cxc\bin'
+    if ((Test-Path -LiteralPath (Join-Path $cxcDirectory 'cxc.exe') -PathType Leaf) -and
+        !($env:PATH.Split(';') -contains $cxcDirectory)) {
+        $env:PATH = $cxBinaryDirectory + ';' + $cxcDirectory + ';' + $env:PATH.Substring($cxBinaryDirectory.Length+1)
+    }
+    if (!$env:CX_SDK_STORE) { $env:CX_SDK_STORE = $cxSelection.Store }
+    $env:PYTHONDONTWRITEBYTECODE = '1'
+    if (!$env:PYTHONUTF8) { $env:PYTHONUTF8 = '1' }
+} else {
+    if (!$args.Count) { $args = @('doctor') }
+    & (Join-Path $cxBinaryDirectory 'cx.exe') @args
+    exit $LASTEXITCODE
+}

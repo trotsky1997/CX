@@ -1,0 +1,679 @@
+#include "vendor.hpp"
+#include "sdk.hpp"
+#include "service.hpp"
+#include "output.hpp"
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <functional>
+#include <sstream>
+
+namespace cx {
+using Version = std::array<uint32_t, 3>;
+Version parse_version(const string &v) {
+    Version number{};
+    std::istringstream fields(v);
+    for (auto &n : number) {
+        string field;
+        std::getline(fields, field, '.');
+        auto [end, ec] = std::from_chars(field.data(), field.data() + field.size(), n);
+        if (ec != std::errc{} || end != field.data() + field.size())
+            fail("version", "invalid version " + v);
+    }
+    return number;
+}
+bool satisfies(const string &actual, const string &constraint) {
+    if (!constraint.starts_with('^'))
+        return actual == constraint;
+    auto min = parse_version(constraint.substr(1)), got = parse_version(actual);
+    if (got < min || got[0] != min[0])
+        return false;
+    if (min[0])
+        return true;
+    if (got[1] != min[1])
+        return false;
+    return min[1] || got[2] == min[2];
+}
+
+string request_key(const Machine &target, const Strings &roots, const Options &opt) {
+    return target.id + "/" + join(roots, ",") + "/" +
+           (opt.experiment.empty() ? "-" : opt.experiment) + "/" +
+           (opt.cpp ? std::to_string(opt.cpp) : "default") + "/" +
+           (opt.compiler.empty() ? "auto" : opt.compiler) +
+           (opt.features.empty() ? "" : "/features/" + join(opt.features, ",")) +
+           (opt.channel_preview ? "/preview" : "");
+}
+
+namespace {
+struct Resolver {
+    Project &project;
+    const Options &opt;
+    Plan plan;
+    Strings active;
+    std::map<string, string> owners;
+    std::set<string> finished;
+    Json frozen = Json::object(), index = nullptr;
+    UpstreamResolver upstream{project, opt, plan, frozen};
+    std::map<string, Json> &mounted = upstream.mounted;
+    struct External {
+        string alias;
+        bool native;
+        string key;
+        Json request;
+    };
+    std::vector<External> pending;
+    std::map<std::pair<string, string>, string> upstream_edges;
+
+    std::set<string> top, visited;
+    std::map<string, Json> selected_releases;
+    using Constraints = std::map<string, Strings>;
+    Constraints constraints;
+    bool dev = false;
+    string conflict;
+    Resolver(Project &p, const Options &o, const Machine &target)
+        : project(p), opt(o), plan{p.root, target, {}, {}, {}, {}} {}
+    bool is_dev(const string &alias, bool native) const {
+        if (native || !top.contains(alias))
+            return false;
+        return opt.dev_dependencies || opt.command == "test" || opt.command == "compare" ||
+               opt.command == "coverage" || opt.command == "bench" || opt.command == "fuzz" ||
+               opt.command == "change" || (opt.command == "doc" && opt.doc_test);
+    }
+    static string scope(const string &alias, bool native) {
+        return (native ? "host:" : "") + alias;
+    }
+    static string binding_id(const string &name, bool native) {
+        return scope("cx-index:" + name, native);
+    }
+    Json config(const string &alias, bool native) {
+        auto key = scope(alias, native);
+        if (mounted.contains(key) && mounted.at(key).contains("model"))
+            return mounted.at(key).at("model");
+        return project.package(mounted.contains(key) ? key : alias, native ? host() : plan.target,
+                               native ? 0 : opt.cpp, native ? "" : opt.experiment,
+                               !native && top.contains(alias) ? opt.features : Strings{});
+    }
+    Json dependencies(const Json &cfg, const string &alias, bool native) {
+        auto all = cfg.at("dependencies");
+        for (string field : {"privateDependencies", "devDependencies"}) {
+            if (!cfg.contains(field))
+                continue;
+            if (field == "devDependencies" && !is_dev(alias, native))
+                continue;
+            for (auto &[name, range] : cfg.at(field).items()) {
+                if (all.contains(name))
+                    fail("dependency", "duplicate dependency role " + alias + " -> " + name);
+                all[name] = range;
+                if (field == "devDependencies")
+                    dev = true;
+            }
+        }
+        return all;
+    }
+    void gather(const string &alias, bool native) {
+        if (!visited.insert((native ? "host:" : "") + alias).second)
+            return;
+        auto cfg = config(alias, native);
+        auto deps = dependencies(cfg, alias, native);
+        for (auto &[name, range] : deps.items()) {
+            auto id = scope(alias, native);
+            Json request = range;
+            if (mounted.contains(id) &&
+                mounted.at(id).at("upstream").at("provider") == "cx-index") {
+                auto &published = mounted.at(id).at("release").at("dependencies");
+                if (!published.contains(name))
+                    fail("registry", "missing indexed dependency " + name);
+                auto &edge = published.at(name);
+                if (edge.contains("vendor"))
+                    continue;
+                request = mounted.at(id).at("index").get<string>() + ":" +
+                          edge.at("name").get<string>() + "@" + edge.at("version").get<string>();
+            }
+            if (upstream_locator(request)) {
+                if (mounted.contains(id) &&
+                    mounted.at(id)
+                        .at("upstream")
+                        .at("provenance")
+                        .value("git", "")
+                        .starts_with("https://") &&
+                    request.is_object() && !request.value("git", "").starts_with("https://"))
+                    fail("registry", "remote packages cannot refer to local repositories");
+                pending.push_back({alias, native, name, request});
+            } else if (range == "workspace") {
+                require_member(name, alias);
+                gather(name, native);
+            } else if (project.meta.at("sources").contains(name))
+                gather(name, native);
+            else
+                constraints[binding_id(name, native)].push_back(range);
+        }
+        for (auto &[name, _] : cfg.at("buildDependencies").items()) {
+            require_member(name, alias);
+            gather(name, true);
+        }
+    }
+    // Try retained pins first. Backtrack over complete release metadata before
+    // opening source trees. A later exact transitive edge can narrow an early ^ range.
+    bool solve(const Constraints &needs) {
+        string next;
+        for (auto &[name, ranges] : needs) {
+            if (!selected_releases.contains(name)) {
+                if (next.empty() || ranges.size() > needs.at(next).size())
+                    next = name;
+                continue;
+            }
+            auto version = selected_releases.at(name).at("release").at("version").get<string>();
+            for (auto &range : ranges)
+                if (!satisfies(version, range)) {
+                    conflict = name + " must satisfy " + join(ranges, " and ") + " (selected " +
+                               version + ")";
+                    return false;
+                }
+        }
+        if (next.empty())
+            return true;
+        const auto &ranges = needs.at(next);
+        const bool native = next.starts_with("host:");
+        const string package = next.substr(next.rfind(':') + 1);
+        auto accept = [&](const Json &binding) {
+            auto &version = binding.at("release");
+            for (auto &range : ranges)
+                if (!satisfies(version.at("version"), range))
+                    return false;
+            auto branch = needs;
+            for (auto &[alias, edge] : version.at("dependencies").items())
+                if (!edge.contains("vendor"))
+                    branch[binding_id(edge.at("name").get<string>(), native)].push_back(
+                        edge.at("version"));
+            selected_releases[next] = binding;
+            if (solve(branch))
+                return true;
+            selected_releases.erase(next);
+            return false;
+        };
+        string retained;
+        // Each link domain keeps its own transitive solution and lock entries.
+        // An explicit scoped id updates one domain. A bare package updates both.
+        if (!(opt.command == "update" && (opt.arg == package || opt.arg == next)) &&
+            frozen.contains(next)) {
+            auto binding = frozen.at(next).value("registry", Json(nullptr));
+            if (binding.is_object()) {
+                retained = binding.at("release").at("version");
+                if (accept(binding))
+                    return true;
+            }
+        }
+        if (!opt.locked) {
+            if (index.is_null())
+                index = native_index({});
+            const auto &entries = index.at("packages");
+            if (entries.contains(package)) {
+                const auto &record = entries.at(package);
+                auto &releases = record.at("versions");
+                for (auto it = releases.rbegin(); it != releases.rend(); ++it) {
+                    if (it->value("yanked", false) || it->at("version") == retained)
+                        continue;
+                    if (accept({{"index", "cx-index"},
+                                {"owner", record.at("owner")},
+                                {"release", *it}}))
+                        return true;
+                }
+            }
+        }
+        if (conflict.empty())
+            conflict = next + " has no " + (opt.locked ? "locked " : "") + "release satisfying " +
+                       join(ranges, " and ");
+        return false;
+    }
+    bool resolve(const Strings &selected) {
+        top.insert(selected.begin(), selected.end());
+        for (auto &key : selected)
+            gather(key, false);
+        read_lock(selected);
+        for (size_t i = 0; i < pending.size(); ++i) {
+            if (i >= 4096)
+                fail("registry", "upstream dependency graph exceeds 4096 edges");
+            auto [parent, native, key, request] = pending[i];
+            auto package = upstream.mount(key, request, native, config(parent, native));
+            upstream_edges[{scope(parent, native), key}] = package;
+            if (!package.empty())
+                gather(package, native);
+        }
+        if (solve(constraints))
+            return true;
+        if (opt.locked)
+            fail("locked",
+                 conflict + ". Run cx lock with the same package, feature and --dev selection.");
+        if (opt.command == "plan" || opt.command == "tree") {
+            plan.issues.push_back(conflict);
+            return false;
+        }
+        fail("version", conflict);
+    }
+
+    void read_lock(const Strings &selected) {
+        Path lock = plan.root / "cx.lock";
+        if (fs::is_symlink(lock))
+            fail("lock", "refusing to read a symlinked lock");
+        if (!fs::is_regular_file(lock) || (opt.command == "update" && opt.arg.empty()))
+            return;
+        auto doc = Json::parse(read(lock), nullptr, false);
+        auto key = request_key(plan.target, selected, opt) + (dev ? "/dev" : "");
+        if (doc.is_object() && doc.contains("requests") && doc.at("requests").contains(key)) {
+            auto &entry = doc.at("requests").at(key);
+            if (entry.contains("packages"))
+                frozen = entry.at("packages");
+        }
+    }
+
+    string mount(const string &name, const string &range, bool native) {
+        string alias = "cx-index:" + name;
+        auto id = scope(alias, native);
+        if (mounted.contains(id)) {
+            string version = mounted.at(id).at("release").at("version");
+            if (!satisfies(version, range))
+                fail("version",
+                     "conflicting requirements for " + name + ": " + version + " and " + range);
+            return alias;
+        }
+        auto binding = selected_releases.at(id);
+        const auto &release = binding.at("release");
+        Path dir;
+        try {
+            dir = release.at("source").contains("git")
+                      ? native_git_source(plan, opt, release)
+                      : native_source(plan.root, release, opt.offline);
+        } catch (const Error &e) {
+            if (opt.command != "plan" || e.code != "source")
+                throw;
+            if (!plan.missing_sources.contains(id)) {
+                plan.issues.push_back(e.what());
+                plan.missing_sources[id] = release;
+            }
+            return {};
+        }
+        if (project.dirs.contains(id) && project.dirs.at(id) != dir)
+            fail("version", "incompatible locations for " + id + " in one plan");
+        project.dirs[id] = dir;
+        mounted.emplace(id, binding);
+        return alias;
+    }
+
+    string visit(const string &alias, bool native) {
+        string id = (native ? "host:" : "") + alias;
+        if (finished.contains(id))
+            return id;
+        if (auto it = std::find(active.begin(), active.end(), id); it != active.end()) {
+            Strings cycle(it, active.end());
+            cycle.push_back(id);
+            fail("cycle", "package dependency cycle: " + join(cycle, " -> "));
+        }
+        active.push_back(id);
+        auto cfg = config(alias, native);
+        auto deps = dependencies(cfg, alias, native);
+        auto &n = plan.nodes[id];
+        n = {id, alias, project.dirs.at(mounted.contains(id) ? id : alias), native, cfg, {}, {}};
+        string name = cfg.at("name");
+        if (mounted.contains(id)) {
+            n.registry = mounted.at(id);
+            const auto &r = n.registry.at("release");
+            if ((n.registry.contains("upstream") ? n.registry.at("upstream").at("name") != name
+                                                 : "cx-index:" + name != alias) ||
+                cfg.at("version") != r.at("version") ||
+                cfg.value("exports", Strings{}) != r.at("exports").get<Strings>() ||
+                !cfg.at("buildDependencies").empty() || !cfg.at("generate").empty())
+                fail("index", "indexed identity or interface disagrees with " + alias);
+            if ((!n.registry.contains("upstream") ||
+                 n.registry.at("upstream").at("provider") == "cx-index") &&
+                deps.size() != r.at("dependencies").size())
+                fail("index", "dependency metadata does not cover this platform for " + alias);
+        }
+        auto identity = (native ? "host:" : "target:") + name;
+        if (owners.contains(identity) && owners[identity] != id)
+            fail("identity", name + " is declared by both " + id + " and " + owners.at(identity));
+        owners[identity] = id;
+        for (const auto &[key, dep] : deps.items()) {
+            string provider = key;
+            bool external = upstream_edges.contains({id, key});
+            if (n.registry.is_object() &&
+                n.registry.at("release").at("dependencies").contains(key) &&
+                n.registry.at("release").at("dependencies").at(key).contains("vendor")) {
+                provider = restore_vendor(
+                    upstream, n, key, n.registry.at("release").at("dependencies").at(key), native);
+            } else if (external)
+                provider = upstream_edges.at({id, key});
+            else if (!n.registry.is_null() && !n.registry.contains("upstream")) {
+                const auto &pinned = n.registry.at("release").at("dependencies");
+                if (!pinned.contains(key))
+                    fail("index", "unrecorded dependency " + alias + " -> " + key);
+                const auto &record = pinned.at(key);
+                provider = mount(record.at("name"), record.at("version"), native);
+            } else if (dep == "workspace")
+                require_member(key, id);
+            else if (!project.meta.at("sources").contains(key))
+                provider = mount(key, dep.get<string>(), native);
+            if (provider.empty())
+                continue;
+            auto child = visit(provider, native);
+            auto &resolved = plan.nodes.at(child);
+            const auto &other = resolved.cfg;
+            if (cfg.contains("origins") && cfg.at("origins").contains(key)) {
+                string origin = cfg.at("origins").at(key);
+                if (!resolved.registry.is_object())
+                    fail("binding", "origin " + origin + " requires a registered library");
+                if (!resolved.registry.contains("bindings") ||
+                    !resolved.registry.at("bindings").contains(origin)) {
+                    if (opt.locked)
+                        fail("locked", "missing registry binding for " + origin);
+                    if (index.is_null())
+                        index = native_index({});
+                    resolved.registry["bindings"][origin] = origin_binding(index, origin);
+                }
+                auto &binding = resolved.registry.at("bindings").at(origin);
+                if (binding.at("package") != other.at("name") ||
+                    binding.at("version") != other.at("version") ||
+                    binding.at("sourceSha256") !=
+                        resolved.registry.at("release").at("source").at("sha256"))
+                    fail("integrity", "bound source or version does not match " + origin);
+            }
+            if (!upstream_locator(dep) && dep != "workspace" &&
+                (other.at("name") != key || !satisfies(other.at("version"), dep.get<string>())))
+                fail("version", id + " needs " + key + " " + dep.get<string>() + " but sources." +
+                                    key + " supplies " + other.at("name").get<string>() + " " +
+                                    other.at("version").get<string>());
+            if (!resolved.registry.contains("model") &&
+                other.contains("native") != cfg.contains("native"))
+                fail("mode", "cannot implicitly mix legacy sources with module packages");
+            if (!resolved.registry.contains("model") && !cfg.contains("native") &&
+                (other.at("cpp") != cfg.at("cpp") || other.at("requires") != cfg.at("requires")))
+                fail("mode",
+                     id + " and " + child +
+                         " need the same C++ mode and language features for module imports");
+            if (cfg.contains("devDependencies") && cfg.at("devDependencies").contains(key)) {
+                n.dev_deps.push_back(child);
+            } else {
+                if (cfg.contains("privateDependencies") &&
+                    cfg.at("privateDependencies").contains(key))
+                    n.private_deps.push_back(child);
+                n.deps.push_back(child);
+            }
+        }
+        for (const auto &[key, _] : cfg.at("buildDependencies").items()) {
+            require_member(key, id);
+            n.tools.push_back(visit(key, true));
+        }
+        std::set<string> outputs, modules;
+        for (const auto &[label, g] : cfg.at("generate").items()) {
+            string key = g.at("tool");
+            if (!cfg.at("buildDependencies").contains(key))
+                fail("generator", id + ".generate." + label + " needs buildDependencies." + key);
+            for (const auto &input : g.at("inputs"))
+                local(n.dir, input, "generate." + label + ".inputs");
+            if (!outputs.insert(g.at("output")).second || !modules.insert(g.at("provides")).second)
+                fail("generator", id + ".generate has a duplicate output path or module");
+        }
+        active.pop_back();
+        finished.insert(id);
+        plan.order.push_back(id);
+        return id;
+    }
+    void require_member(const string &key, const string &parent) const {
+        if (!project.meta.at("workspace").at("members").contains(key))
+            fail("member", parent + " refers to missing workspace member '" + key + "'");
+    }
+};
+} // namespace
+
+std::vector<Plan> plans(Project &project, const Options &opt) {
+    std::vector<Plan> result;
+    auto add = [&](const Machine &target, Strings selected) {
+        // A target can pick a different release of the same logical package.
+        // Its mounted sources and evaluated manifests must stay local to that plan.
+        Project context = project;
+        Resolver solver(context, opt, target);
+        if (!solver.resolve(selected)) {
+            solver.plan.roots = selected;
+            result.push_back(std::move(solver.plan));
+            return;
+        }
+        if (!target_installed(target.id))
+            solver.plan.issues.push_back("no native executor for " + target.id + " on " +
+                                         host().id);
+        for (const auto &alias : selected) {
+            if (std::count(selected.begin(), selected.end(), alias) > 1)
+                fail("member", "duplicate selection: " + alias);
+            solver.plan.roots.push_back(solver.visit(alias, false));
+        }
+        if (opt.command == "update" && !opt.arg.empty()) {
+            bool scoped = opt.arg.starts_with("cx-index:") || opt.arg.starts_with("host:cx-index:");
+            auto id = scoped ? opt.arg : "cx-index:" + opt.arg;
+            bool known = false;
+            for (auto &[node, n] : solver.plan.nodes)
+                if (n.registry.contains("upstream") &&
+                    (node == opt.arg || n.cfg.at("name") == opt.arg ||
+                     n.registry.at("upstream").value("alias", "") == opt.arg))
+                    known = true;
+            if (!known && !solver.plan.nodes.contains(id) &&
+                (scoped || !solver.plan.nodes.contains("host:" + id)))
+                fail("update", "no resolved dependency " + id);
+        }
+        if (opt.locked && solver.plan.missing_sources.empty() &&
+            (opt.command == "plan" || opt.command == "tree" || opt.command == "why") &&
+            solver.frozen != lock_packages(solver.plan))
+            fail("locked", "missing or stale package configuration for " + target.id +
+                               ". Run cx lock for this selection.");
+        result.push_back(std::move(solver.plan));
+    };
+    if (opt.all_targets) {
+        const auto &matrix = project.meta.at("release");
+        if (matrix.empty())
+            fail("release", "no release matrix in this workspace");
+        for (const auto &[target, apps] : matrix.items()) {
+            auto platform = machine(target);
+            auto selected = apps.get<Strings>();
+            try {
+                add(platform, selected);
+            } catch (const Error &e) {
+                Plan blocked{project.root, platform, selected, {}, {}, {e.code + ": " + e.what()}};
+                result.push_back(std::move(blocked));
+            }
+        }
+    } else {
+        Strings roots;
+        if (opt.workspace) {
+            for (const auto &[member, _] : project.meta.at("workspace").at("members").items())
+                roots.push_back(member);
+        } else
+            roots.push_back(opt.selector.empty() ? project.current : opt.selector);
+        add(opt.target.empty() ? host() : machine(opt.target), roots);
+    }
+    return result;
+}
+Json Plan::data() const {
+    Json packages = Json::object();
+    for (const auto &[id, n] : nodes) {
+        packages[id] = {
+            {"role", n.is_host ? "host" : "target"},
+            {"path", n.registry.is_null() ? u8(n.dir.lexically_relative(root)) : n.alias},
+            {"registry", n.registry},
+            {"config", n.cfg},
+            {"dependencies", n.deps},
+            {"buildDependencies", n.tools},
+            {"devDependencies", n.dev_deps},
+            {"privateDependencies", n.private_deps}};
+    }
+    return {{"target", target.id}, {"host", host().id},    {"roots", roots},
+            {"order", order},      {"packages", packages}, {"blockers", issues}};
+}
+void show(const Plan &plan, const Options &opt) {
+    if (opt.command == "why" && (opt.arg == "rebuild" || opt.arg == "slow")) {
+        explain_build(plan.root, opt);
+        return;
+    }
+    if (opt.command == "tree" || opt.command == "why") {
+        Strings path;
+        bool found = false;
+        std::function<void(const string &)> walk = [&](const string &id) {
+            path.push_back(id);
+            const auto &n = plan.nodes.at(id);
+            if (opt.command == "tree") {
+                cout << string((path.size() - 1) * 2, ' ') << id << "  "
+                     << n.cfg.at("name").get<string>() << "@" << n.cfg.at("version").get<string>()
+                     << "\n";
+            } else if (opt.arg == id || opt.arg == n.alias ||
+                       opt.arg == n.cfg.at("name").get<string>() ||
+                       (n.registry.contains("upstream") &&
+                        n.registry.at("upstream").value("alias", "") == opt.arg)) {
+                cout << join(path, " -> ") << "\n";
+                found = true;
+            }
+            for (const auto &dep : n.deps)
+                walk(dep);
+            for (const auto &dep : n.dev_deps)
+                walk(dep);
+            for (const auto &dep : n.tools)
+                walk(dep);
+            path.pop_back();
+        };
+        for (const auto &id : plan.roots)
+            if (plan.nodes.contains(id))
+                walk(id);
+        if (opt.command == "why" && !found)
+            fail("why", opt.arg + " is not in the selected local dependency graph");
+    } else {
+        cout << plan.target.id << "  " << join(plan.roots, ", ") << "\n";
+        for (const auto &id : plan.order) {
+            const auto &n = plan.nodes.at(id);
+            cout << "  " << (n.is_host ? "host    " : "target  ") << n.alias << "  "
+                 << n.cfg.at("name").get<string>() << "@" << n.cfg.at("version").get<string>()
+                 << "  C++" << n.cfg.at("cpp") << "\n";
+            for (const auto &[_, g] : n.cfg.at("generate").items())
+                cout << "            host:" << g.at("tool").get<string>() << " -> "
+                     << g.at("provides").get<string>() << "  (requires --allow-tools)\n";
+        }
+    }
+    if (opt.command == "plan") {
+        auto preview = plan_preview(plan, opt);
+        cout << "  " << preview.at("tasks").size() << " planned steps, "
+             << preview.at("inputs").size() << " declared inputs\n";
+        for (auto &item : preview.at("permissions"))
+            cout << "  permission  " << item.value("flag", "") << "  " << item.value("step", "")
+                 << "\n";
+        for (auto &item : preview.at("blockers"))
+            cout << "  ! " << item.get<string>() << "\n";
+    } else
+        for (const auto &issue : plan.issues)
+            cout << "  ! " << issue << "\n";
+}
+
+Json lock_packages(const Plan &plan) {
+    Json packages = Json::object();
+    for (const auto &[id, n] : plan.nodes) {
+        auto cfg = n.cfg;
+        cfg.erase("scenarios");
+        if (n.dev_deps.empty())
+            cfg.erase("devDependencies");
+        packages[id] = {
+            {"source", n.registry.is_null() ? u8(n.dir.lexically_relative(plan.root)) : n.alias},
+            {"registry", n.registry},
+            {"editable", n.registry.is_null()},
+            {"config", cfg},
+            {"role", n.is_host ? "host" : "target"}};
+    }
+    return packages;
+}
+void update_lock(const Plan &plan, const Compiler &c, const Options &opt) {
+    Path file = plan.root / "cx.lock";
+    if (fs::is_symlink(file) || !inside(plan.root, file))
+        fail("lock", "cx.lock must be a local regular file");
+    Json lock = {{"format", 1}, {"requests", Json::object()}};
+    if (fs::exists(file)) {
+        try {
+            lock = Json::parse(read(file));
+        } catch (const Json::exception &) {
+            fail("lock", "invalid cx.lock JSON. Refusing to replace it.");
+        }
+        if (!lock.is_object() || !lock.contains("format") || lock.at("format") != 1 ||
+            !lock.contains("requests") || !lock.at("requests").is_object())
+            fail("lock", "unknown cx.lock format. Refusing to replace it.");
+    }
+    Json packages = lock_packages(plan);
+    bool dev = std::any_of(plan.nodes.begin(), plan.nodes.end(),
+                           [](const auto &item) { return !item.second.dev_deps.empty(); });
+    auto key = request_key(plan.target, plan.roots, opt) + (dev ? "/dev" : "");
+    Json current = {{"manifest", "toml/1.0"}, {"schema", 1},          {"resolver", 2},
+                    {"compiler", c.data()},   {"packages", packages}, {"roots", plan.roots}};
+    if (c.generator)
+        current["hostCompiler"] = c.generator->data();
+    auto trim_compilers = [](Json &record) {
+        const auto &items = record.at("packages");
+        if (!std::any_of(items.begin(), items.end(),
+                         [](const Json &item) { return item.at("role") == "host"; }))
+            record.erase("hostCompiler");
+    };
+    auto &entries = lock.at("requests");
+    if (opt.locked) {
+        if (entries.contains(key) && entries.at(key) == current)
+            return;
+        fail("locked",
+             "missing or stale lock entry " + key + ". Run 'cx lock' with the same selection.");
+    }
+    bool changed = false;
+    auto remember = [&](const string &id, const Json &value) {
+        if (entries.contains(id) && entries.at(id) == value)
+            return;
+        entries[id] = value;
+        changed = true;
+    };
+    remember(key, current);
+    // A solved workspace also pins each selected member. Retain the release
+    // chosen by the full solver, but trim unrelated packages and dev-only edges.
+    if (plan.roots.size() > 1 || opt.workspace || dev)
+        for (const auto &root : plan.roots) {
+            auto project = [&](bool with_dev) {
+                Json scoped = Json::object();
+                std::function<void(const string &)> visit = [&](const string &id) {
+                    if (scoped.contains(id))
+                        return;
+                    const auto &node = plan.nodes.at(id);
+                    scoped[id] = packages.at(id);
+                    if (id != root || !with_dev)
+                        scoped[id]["config"].erase("devDependencies");
+                    for (auto &child : node.deps)
+                        visit(child);
+                    for (auto &child : node.tools)
+                        visit(child);
+                    if (id == root && with_dev)
+                        for (auto &child : node.dev_deps)
+                            visit(child);
+                };
+                visit(root);
+                Json scoped_entry = current;
+                scoped_entry["roots"] = Json::array({root});
+                scoped_entry["packages"] = std::move(scoped);
+                trim_compilers(scoped_entry);
+                auto member = request_key(plan.target, {root}, opt) + (with_dev ? "/dev" : "");
+                remember(member, scoped_entry);
+            };
+            project(false);
+            if (!plan.nodes.at(root).dev_deps.empty())
+                project(true);
+        }
+    if (dev && plan.roots.size() > 1) {
+        auto production = current;
+        auto closure = Json::object();
+        for (const auto &root : plan.roots) {
+            auto request = request_key(plan.target, {root}, opt);
+            for (auto &[id, record] : entries.at(request).at("packages").items())
+                closure[id] = record;
+        }
+        production["packages"] = std::move(closure);
+        trim_compilers(production);
+        remember(request_key(plan.target, plan.roots, opt), production);
+    }
+    if (!changed)
+        return;
+    write(file, lock.dump(2) + "\n");
+    cerr << "  Locked  " << key << "\n";
+}
+} // namespace cx

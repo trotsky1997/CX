@@ -1,0 +1,42 @@
+---
+title: "Your first C++ program"
+description: "Run a file, create a project and find out what the build produced."
+---
+
+CX handles the build graph, dependencies and developer commands. [CXC](https://trotsky1997.github.io/CXC/) compiles the C++ code. [Set up CX](/setup) if `cx doctor --json` fails.
+
+## Run a file
+
+Save `hello.cpp` in an empty folder. The compiler needs a C++23 library with `<print>`.
+
+```cpp
+#include <print>
+
+int main() {
+    std::println("The answer is {}", 6 * 7);
+}
+```
+
+```bash
+cx run hello.cpp
+```
+
+Expect `The answer is 42`. CX does not need a project manifest for this command. Start a real project when you want to share settings, build several targets or add a dependency.
+
+## Start a project
+
+```bash
+cx new aurora
+cd aurora
+cx check
+cx run
+cx build --release --json
+```
+
+The last command returns a JSON document. Read `outputs` for artifact paths and `compiled` and `cached` for work done by the compiler. Run it again without editing the sources to see which results CX reuses.
+
+## Next
+
+- [Set up a workspace](/project) with a module library and an application.
+- [Add a Git library](/git) directly from its repository.
+- [Automate a build](/automation) and distinguish project failures from program output.

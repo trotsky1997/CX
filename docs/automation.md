@@ -1,0 +1,116 @@
+# CX 自动化接口
+
+`cx --help --json` 返回 `cx-cli/1` 命令目录。调用方可以先读取 `commands[].json`，再用 `cx <命令> --help --json` 取得选项、取值和说明。`cx --version --json` 报告工具版本。Linux x64 和 Windows x64 都有 68 个顶层命令，其中 62 个提供 JSON。`serve`、`mcp`、`lsp`、`dap` 已有各自的消息协议，`repl` 和 `debug` 使用交互终端。
+
+## 校验响应
+
+[响应 Schema](../schema/automation.schema.json) 使用 JSON Schema 2020-12，覆盖命令发现、项目、解析与注册表、构建、检查、程序执行、测试、文档和分发等常用输出。部分命令以字段组合区分。未知的扩展字段可留给上层应用使用。监听模式逐行解析，LSP、DAP、MCP 和服务请求另有协议。
+
+[接口测试](../tests/json_contract.py) 在独立临时工程里核对命令目录、每条帮助和正反例。正常测试只需要 Python 标准库。`--validate` 需要额外安装 `jsonschema`。`--samples DIR` 保存本机实际响应，可能含有绝对路径与项目信息，适合本地排障。
+
+```bash
+python3 tests/json_contract.py --cx "$(command -v cx)" --tmp /tmp --out contract.json --validate
+```
+
+在 PowerShell 下建议先把原始字符流转成对象，并立即保存进程退出码。下面的写法也能读取退出状态为 1 的测试报告。
+
+```powershell
+$raw = cx test --json --locked --offline
+$code = $LASTEXITCODE
+$report = ($raw -join [Environment]::NewLine) | ConvertFrom-Json
+if ($null -ne $report.error) {
+    $report.diagnostics
+} elseif ($null -ne $report.cases) {
+    $report | Select-Object passed, failed, skipped
+}
+exit $code
+```
+
+## 在脚本中使用
+
+在一次性命令中将标准输出当作一份完整的 UTF-8 JSON 文档解析。不要合并标准错误，不要依赖缩进、字段次序或进度文字。`--json` 可以写在命令名前或命令之后。`--` 以后的参数只交给子程序。
+
+```bash
+cx --help --json | jq -r '.commands[] | select(.json) | .name'
+cx --json check --locked --offline > check.json 2> check.log
+cx test --json --locked --offline > test.json
+cx run --json -- --json 'argument with spaces'
+```
+
+始终检查进程退出码。配置错误、编译失败、测试失败、进程非零返回和规则不符合都会有非零退出码。命令有原生结果格式时仍会返回该格式，例如测试失败时保留 `cases`，矩阵部分失败时保留 `targets`，退出码也会反映失败。通用错误有 `format = "cx-error/1"`、`ok = false`、`command`、`status`、`exitCode`、`error.code`、`error.message` 和 `diagnostics`。编译器提供位置的诊断有 `source`、`line` 和 `column`。遇到未知版本时保存原始结果并停止自动修改。
+
+```bash
+set -eu
+results=$(mktemp -d)
+code=0
+cx check --json > "$results/check.json" 2> "$results/build.log" || code=$?
+jq -r '.diagnostics[]? | [.source // "", .line // 0, .severity, .code, .message] | @tsv' \
+  "$results/check.json"
+if [ "$code" -ne 0 ]; then exit "$code"; fi
+cx test --json > "$results/test.json"
+jq -e '.failed == 0 and .passed > 0' "$results/test.json"
+```
+
+## 常见结果
+
+| 任务 | 关键字段与解释 |
+|---|---|
+| `plan` | `cx-plan/1` 给出 `packages`、`edges`、`sources`、`downloads`、`tools`、`inputs`、`permissions`、`tasks`、`unknown` 和 `blockers`。这是只读预览。取到报告后还要判断 `status`。未运行编译器时工具路径存在并不能证明语言特性受支持。 |
+| `tree`、`why NAME` | `cx-dependencies/1` 给出版本、角色、约束与锁文件匹配情况。`why` 最多展开 4096 条路径，截断时 `truncated` 为真，边表仍完整。宿主生成器和目标程序可以分别选择同一个包的不同版本。 |
+| `build` | `units` 中有命令参数、输入摘要、缓存原因和耗时。`outputs` 给出产物，`linkDetails` 包含链接状态和产物摘要。`--all-targets` 返回 `cx-build-matrix/1`，每一项单独报告结果。 |
+| `check` | `cx-check/1` 保留模块接口及类型检查证据，不链接最终应用。`diagnostics` 包含成功编译时的单元警告。`units[].diagnosticSource` 区分 `compiler`、`cache` 和 `unavailable`。旧缓存没有记录时检查 `diagnosticScope.unavailableUnits`，需要完整诊断可加 `--rebuild`。 |
+| `why slow`、`why rebuild` | `cx-why/1` 对比最后两次已记录构建。`causes[id].upstream` 可继续追踪有变化的提供者。`timings.buildUs` 是构建阶段墙钟时间。`criticalPath` 是已测编译、预编译头和链接动作的最长依赖链，不包含扫描、生成器和队列等待。并发动作的 `sumQueueUs` 可以相互重叠。 |
+| `test` | 判定 `passed`、`failed`、`skipped` 和 `cases`。每个执行过的测试带有进程返回值和输出流摘要。普通测试和没有明确场景契约的原生程序可能观察外部文件或动态库，`--affected` 会重新运行它们。跳过的测试沿用旧观察值，检查 `selection` 以区分重新执行和复用。 |
+| `run`、`eval` | `cx-process/1` 给出被执行程序的 `exitCode`、`stdout`、`stderr`、用时和目标。按各流的 `stdoutEncoding` 或 `stderrEncoding` 读取 `utf-8` 或 `base64`。每条流捕获上限 16 MiB，超限会报告错误。 |
+| `capabilities` | `--list` 只返回探测目录。`--probe P2841R7` 运行所选用例，`--cached` 可以复用同一工具链和输入的证据。项目配置声明的要求也会被核验。 |
+| `registry`、`search`、`info` | `registry` 返回 `cx-registry-result/1`。从搜索结果的 `packages[].package` 或单源查询的 `package` 取统一的 `cx-package/1`。多源查询还需检查 `errors`。`provider = conan` 时，`provenance.transport` 区分 `git`、`snapshot` 与 `conan-v2`。详见[上游与 Git](registries.md)。 |
+| `add`、`remove`、`update` | 用 `--dry-run --json` 审阅变化。增删依赖的预览在临时工程中解析，不在原项目创建锁与缓存。把选择依赖和执行项目工具分开授权。 |
+| `dev`、带 `--watch` 的命令 | 标准输出为 JSON Lines，每条 `cx-watch/1` 事件占一行。应用实时输出进入标准错误。以 `event`、`revision`、`ok`、`stale` 和 `steps` 跟踪每次执行。失败后可继续观察下一次编辑。 |
+| `remote`、`worker` | 采用一次一份请求和响应的标准流协议。查看[工作端配置](workers.md)。 |
+
+```bash
+cx check --watch --json | jq --unbuffered -c \
+  'select(.event == "iteration") | {revision, ok, stale, steps}'
+```
+
+## 检查增量构建
+
+```bash
+cx audit --locked --offline --semantic --tests --out ../audit-snapshot --json
+```
+
+先为相同选择和编译器准备锁。`--semantic` 默认使用 Clang，要求匹配的语义工作进程，可以先执行 `cx fetch --compiler clang --dev`。在仅有应用的项目中可以去掉 `--tests`。需要生成器时，审阅 `plan` 后显式加 `--allow-tools`。
+
+两次构建使用相同的绝对路径、锁、编译参数和只读源码视图。第二次在独立的空缓存上强制编译。准备依赖后隔离网络。对比范围是单元对象和最终产物字节、导入和编译参数、已有单元诊断，可选比较 Clang 主文件声明、调用、引用、布局和测试输出。编译时间、随机值、时间宏或不可复现的输出都可能导致差异。
+
+`equivalent` 表示两次观察一致，`ok` 还要求测试通过且诊断完整。两边测试都失败时不会标记通过。`firstDifference` 指向第一个可确认的差异。发现差异时自动保存两份快照。显式加 `--repair` 后再强制重建本地结果，与独立结果重新比较，原始差异仍然保留。证据可能包含路径、源代码片段、符号和构建选项，对外传输前应先审阅。
+
+## 交接一次调用
+
+`cx call` 和 `scenario` 对简单表达式的标量、RGBA 返回值使用轻量序列化。`serializer` 为 `compact` 或 `general`。涉及跟踪、JSON 或其他复杂类型时会使用通用转换。编译期检查发现需要通用转换时，只替换合成的调用入口，不重复执行用户函数。可用 `tests/call_latency.py --baseline /path/to/old/cx --out /path/to/report.json` 交替比较两版在 Aurora 上的端到端延迟。
+
+```bash
+cx scenario pin edge 'aurora::shrink2({255,0,0,255},{0,0,255,0})' \
+  -p image --compiler clang --evaluation both --sandbox --expect '[255,0,0,128]' --json
+cx scenario export edge --evidence --at 1 --out ../edge.json --json
+```
+
+`pin` 的判据不满足时返回非零并记下失败。可用 `--input assets/样本文件` 固定额外的输入摘要，导出时必须再次用 `--attach` 点名才包含该文件。接收方在单独的检出目录执行以下命令，`EXPECTED_SHA` 由可信渠道提供。
+
+```bash
+cx scenario import ../edge.json --sha256 "$EXPECTED_SHA" --json
+cx scenario show edge --json
+cx scenario verify edge --reproduce --json
+cx scenario verify edge --overlay ../edits.json --allow-tools --full --out ../edge.html --json
+```
+
+导入不会执行表达式。先审阅表达式、样本和生成器，再选择执行。`--reproduce` 用于检查旧问题是否重现。普通 `verify` 要求当前行为满足单独保存的期望值。`edits.json` 是从工作区相对路径到完整 UTF-8 源码的对象，`null` 表示在预览副本中移除该文件。可改用 `--overlay -` 从标准输入读取。试验在副本中完成，`--full` 另做完整构建。不要把一次局部求值等同于所有目标和测试都通过。
+
+## 验证应用交付
+
+```bash
+cx pack --smoke --expect-stdout expected.txt --split-debug --static-runtime \
+  --out ../delivery --json -- --version
+```
+
+运行检查先解开本次构建的 tar 包，核实文件清单，再在隔离目录启动应用。Linux 使用 `/app`，Windows 使用一次性的 AppContainer 目录。项目资源位于 `resources/` 下，默认时限 30 秒。`--expect-stdout` 逐字节比较标准输出，包含换行。`--split-debug` 输出独立 GNU 调试信息。`--static-runtime` 请求静态链接 C++ 运行时与编译器运行库，仍需检查 `runtimeLibraries` 列出的系统组件。失败时已有的归档保持不变。

@@ -1,0 +1,46 @@
+---
+title: "一个库或整座索引"
+description: "用同一个 libabc 演示 Git 直连和共享注册表两条路径。"
+---
+
+## 直接添加单库
+
+独立的 CX 库有自己的 `cx.toml` 和源码。请在空目录中开始，Git 需要已配置提交者身份。
+
+```bash
+cx new libabc --lib
+cd libabc
+git init -b main
+git add cx.toml src
+git commit -m 'Publish libabc'
+git tag v0.1.0
+cd ..
+cx new consumer
+cd consumer
+cx add ../libabc --ref v0.1.0 --dry-run --json
+cx add ../libabc --ref v0.1.0
+cx build --locked --offline
+```
+
+把本地路径换成 HTTPS 仓库地址也可以。多包工程可加 `--path packages/libabc` 选择子目录。CX 固定标签或分支实际指向的提交。移动依赖前，可以用 `cx update libabc --dry-run --json` 预览。
+
+## 建立共享注册表
+
+仍在 `consumer` 目录。为了展示第二种方式，先删除消费方的直接依赖声明。库仓库保持原样。
+
+```bash
+cx remove libabc
+cx registry init ./registry --name team
+cx registry link ../libabc --ref v0.1.0 --owner acme --index-dir ./registry
+cx registry check ./registry --json
+cd registry
+git add cx-registry.toml index.json .gitignore .gitattributes README.md
+git commit -m 'Index libabc'
+cd ..
+cx registry add team ./registry --ref main
+cx add team:libabc@0.1.0
+```
+
+`link` 将不可变的源码提交写入索引，库留在自己的仓库里。本地测试会记录本机路径。跨机器共享时应当使用所有成员都能访问的 HTTPS 地址。远端注册表无法指向本地 Git 仓库。
+
+也可以在库目录用 `cx publish --index-dir DIR --owner acme --project libabc --dry-run --json` 预览源码快照。检查结果后去掉 `--dry-run` 再发布。

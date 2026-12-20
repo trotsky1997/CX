@@ -1,0 +1,19 @@
+[package]
+name = "cx-clang-worker"
+version = "0.1.0"
+
+[native]
+kind = "app"
+sources = ["src/clang_worker.cpp"]
+output = "cx-clang-worker"
+link = ["-lclang-cpp"]
+
+[native.target.linux-x64]
+link = ["-lLLVM"]
+
+[native.target.windows-x64-gnu]
+link = ["-lLLVM-23"]
+
+[native.release]
+flags = ["-O1", "-g0"]
+defines = ["NDEBUG"]

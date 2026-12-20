@@ -1,0 +1,42 @@
+---
+title: "Install and select a compiler"
+description: "Choose an SDK or build the initial CX executable from source."
+---
+
+## Build on Linux
+
+For a build from the public checkout, use a Linux x86-64 host with GCC 16, LLVM and Clang 22 development libraries, CMake 3.24+, Ninja, Python 3.11+, OpenSSL, SQLite, libarchive and libyaml development files. The [build notes](https://github.com/trotsky1997/CX#install) list optional tools used by the test suite.
+
+```bash
+git clone https://github.com/trotsky1997/CX.git
+cd CX
+./bootstrap.sh -j 4 --build-dir "$PWD/build/host" --prefix "$PWD/build/install"
+export PATH="$PWD/build/install/bin:$PATH"
+cx run examples/hello.cpp
+```
+
+If you have [built CXC](https://github.com/trotsky1997/CXC/blob/main/sdk/BUILD.md), add `--cxc /path/to/cxc-prefix` to the bootstrap command. Without a CXC installation the bootstrap build can use GCC. The full distribution selects CXC by default. Use `cx run hello.cpp --compiler cxc` to require that specific compiler.
+
+## Linux SDK
+
+If you already have an SDK archive, check its SHA-256 against the delivery manifest before extracting it. The launcher requires user and mount namespaces and a mounted `/proc`. It provides a private `/usr` for build processes. Keep the project outside `/usr`.
+
+```bash
+mkdir cx-tools
+tar --zstd -xf cx-linux-x64-sdk.tar.zst -C cx-tools
+export PATH="$PWD/cx-tools/cx-sdk/bin:$PATH"
+cx doctor --json
+```
+
+## Windows x64
+
+Put the verified `use-cx.ps1` and `cx-windows-x64-sdk.zip` in one directory. Run this in a PowerShell session. You can also expand the archive yourself and call `cx-sdk\bin\cx.exe`.
+
+```powershell
+. .\use-cx.ps1
+cx doctor --json
+```
+
+The Windows toolchain uses MinGW-w64 and UCRT. Keep the directory together, including the adjacent libraries, tools, and standard library headers. For source builds, follow [the Windows instructions](https://github.com/trotsky1997/CX/blob/main/docs/windows.md).
+
+In a project, use `cx pin cxc --sdk` to record your SDK choice. Review `cx doctor --json` and `cx toolchain list --json` after moving the installation.

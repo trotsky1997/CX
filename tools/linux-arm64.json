@@ -1,0 +1,122 @@
+{
+  "binutils-aarch64-linux-gnu": {
+    "Filename": "pool/main/b/binutils/binutils-aarch64-linux-gnu_2.47.50.20261212-1_amd64.deb",
+    "Version": "2.47.50.20261212-1",
+    "SHA256": "b2a799061918350d0b0ddbbf1980bc805ce8f3be8f7cc0ae0d2d070e5e321be7"
+  },
+  "cpp-16-aarch64-linux-gnu": {
+    "Filename": "pool/main/g/gcc-16-cross/cpp-16-aarch64-linux-gnu_16.2.0-9cross1_amd64.deb",
+    "Version": "16.2.0-9cross1",
+    "SHA256": "9725b8a9d56499598a4c54d26b3bfed02cc70cf32744555f5b7009f98f6bf67a"
+  },
+  "g++-16-aarch64-linux-gnu": {
+    "Filename": "pool/main/g/gcc-16-cross/g++-16-aarch64-linux-gnu_16.2.0-9cross1_amd64.deb",
+    "Version": "16.2.0-9cross1",
+    "SHA256": "4f79cd4aaac1773b9103418a3caf8c26bda61a2fc4a4ff2fc2fe3febc7bbf83b"
+  },
+  "gcc-16-aarch64-linux-gnu-base": {
+    "Filename": "pool/main/g/gcc-16-cross/gcc-16-aarch64-linux-gnu-base_16.2.0-9cross1_amd64.deb",
+    "Version": "16.2.0-9cross1",
+    "SHA256": "461bcb2a05b1e2b6faf18f10cdea4d3ca325754ddd89c87b0a7addd0552ca7c3"
+  },
+  "gcc-16-aarch64-linux-gnu": {
+    "Filename": "pool/main/g/gcc-16-cross/gcc-16-aarch64-linux-gnu_16.2.0-9cross1_amd64.deb",
+    "Version": "16.2.0-9cross1",
+    "SHA256": "4847d483aeb1759756dc065768f01d66d241494af1a6f542f91f8756dc017310"
+  },
+  "libasan8-arm64-cross": {
+    "Filename": "pool/main/g/gcc-17-cross/libasan8-arm64-cross_17-20261212-2cross1_all.deb",
+    "Version": "17-20261212-2cross1",
+    "SHA256": "f5466f01d4371cf5e005ab62610dc2834629c62352c0ecfe3478a243751a08b0"
+  },
+  "libatomic1-arm64-cross": {
+    "Filename": "pool/main/g/gcc-17-cross/libatomic1-arm64-cross_17-20261212-2cross1_all.deb",
+    "Version": "17-20261212-2cross1",
+    "SHA256": "2a2e5ec49c794ab8b0a09b3807879801ff658ea1c61d15d29e61fb50f858220f"
+  },
+  "libc6-arm64-cross": {
+    "Filename": "pool/main/c/cross-toolchain-base/libc6-arm64-cross_2.43-3cross8_all.deb",
+    "Version": "2.43-3cross8",
+    "SHA256": "1192c1a3de7c48169235ff137c6b6f81ad7af93b0f26b48fbe39b8030388c43a"
+  },
+  "libc6-dev-arm64-cross": {
+    "Filename": "pool/main/c/cross-toolchain-base/libc6-dev-arm64-cross_2.43-3cross8_all.deb",
+    "Version": "2.43-3cross8",
+    "SHA256": "f0bb4dc323b0d493cf992df554acfbd47046681a328e105c9bb4707a637c9640"
+  },
+  "libgcc-16-dev-arm64-cross": {
+    "Filename": "pool/main/g/gcc-16-cross/libgcc-16-dev-arm64-cross_16.2.0-9cross1_all.deb",
+    "Version": "16.2.0-9cross1",
+    "SHA256": "038d6307075deee3efcb82565672089dcccef6241eee65127df6f4dbaa660ca6"
+  },
+  "libgcc-s1-arm64-cross": {
+    "Filename": "pool/main/g/gcc-17-cross/libgcc-s1-arm64-cross_17-20261212-2cross1_all.deb",
+    "Version": "17-20261212-2cross1",
+    "SHA256": "72c9416ab58c59780e586d2252bcb4f09f3e4032147392278881f56dee13392f"
+  },
+  "libgomp1-arm64-cross": {
+    "Filename": "pool/main/g/gcc-17-cross/libgomp1-arm64-cross_17-20261212-2cross1_all.deb",
+    "Version": "17-20261212-2cross1",
+    "SHA256": "9752f5d2deb8bf01aa9fd4e5cf450a7fcecc77337232934376db2a051583ebae"
+  },
+  "libhwasan0-arm64-cross": {
+    "Filename": "pool/main/g/gcc-17-cross/libhwasan0-arm64-cross_17-20261212-2cross1_all.deb",
+    "Version": "17-20261212-2cross1",
+    "SHA256": "3957dc66845d555b2eb66ab3d0022caba8011d387ab33a1f5ec4ae37df3e1b08"
+  },
+  "libisl23": {
+    "Filename": "pool/main/i/isl/libisl23_0.28-1_amd64.deb",
+    "Version": "0.28-1",
+    "SHA256": "feec9d37a3dcdccb0c3846ff96004007c9935363df00f052e6570d35b94deb1c"
+  },
+  "libitm1-arm64-cross": {
+    "Filename": "pool/main/g/gcc-17-cross/libitm1-arm64-cross_17-20261212-2cross1_all.deb",
+    "Version": "17-20261212-2cross1",
+    "SHA256": "07a6114326203e5918af200e33e93fec3d938bf1c598d429734f6a3d388ce53d"
+  },
+  "libjansson4": {
+    "Filename": "pool/main/j/jansson/libjansson4_2.15.1-1_amd64.deb",
+    "Version": "2.15.1-1",
+    "SHA256": "024a1537ca17a8215c7b03c6e84ea961ae96d3ecce9cd1db6a5226c180568419"
+  },
+  "liblsan0-arm64-cross": {
+    "Filename": "pool/main/g/gcc-17-cross/liblsan0-arm64-cross_17-20261212-2cross1_all.deb",
+    "Version": "17-20261212-2cross1",
+    "SHA256": "df40d2f07d5c1059b2431655e00696622d8ddd951cb5127646184bc386807bb8"
+  },
+  "libsframe3": {
+    "Filename": "pool/main/b/binutils/libsframe3_2.47.50.20261212-1_amd64.deb",
+    "Version": "2.47.50.20261212-1",
+    "SHA256": "668fa400a011b770e267e6756104b6e61d59304e3f801921d525b675545f7291"
+  },
+  "libstdc++-16-dev-arm64-cross": {
+    "Filename": "pool/main/g/gcc-16-cross/libstdc++-16-dev-arm64-cross_16.2.0-9cross1_all.deb",
+    "Version": "16.2.0-9cross1",
+    "SHA256": "96746bebdf72f39a854b059b7402a230173c7b85288d42bd47607fa8eda9a9ff"
+  },
+  "libstdc++6-arm64-cross": {
+    "Filename": "pool/main/g/gcc-17-cross/libstdc++6-arm64-cross_17-20261212-2cross1_all.deb",
+    "Version": "17-20261212-2cross1",
+    "SHA256": "a0d14e51bb417d5b1b7b0e9dd471b78003965121d99ad4ce224902ccea5a23bf"
+  },
+  "libtsan2-arm64-cross": {
+    "Filename": "pool/main/g/gcc-17-cross/libtsan2-arm64-cross_17-20261212-2cross1_all.deb",
+    "Version": "17-20261212-2cross1",
+    "SHA256": "da47bbb4604188be9c17919fb2b512a90857a2655c14e3e66223040e959d3650"
+  },
+  "libubsan1-arm64-cross": {
+    "Filename": "pool/main/g/gcc-17-cross/libubsan1-arm64-cross_17-20261212-2cross1_all.deb",
+    "Version": "17-20261212-2cross1",
+    "SHA256": "724921b81ef2a927e003c328af5c64337bdc0d11917e5a6782c849c37332d72c"
+  },
+  "linux-libc-dev-arm64-cross": {
+    "Filename": "pool/main/l/linux/linux-libc-dev-arm64-cross_7.3.9-1_all.deb",
+    "Version": "7.3.9-1",
+    "SHA256": "bf22930760c860976486e46338133ff2b5884a0c0a503b713dca78dce4a9f049"
+  },
+  "linux-libc-dev": {
+    "Filename": "pool/main/l/linux/linux-libc-dev_7.3.9-1_all.deb",
+    "Version": "7.3.9-1",
+    "SHA256": "3666d5c5d47b26bfc1af38d06a6d04c3e60406973cdd607c9e5d5588271a4df2"
+  }
+}

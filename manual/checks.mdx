@@ -1,0 +1,40 @@
+---
+title: "Check, test and document"
+description: "Use separate feedback loops for formatting, compilation, static analysis and runtime tests."
+---
+
+## Start with a module library
+
+```bash
+cx new pixels --lib
+cd pixels
+cx fmt --check
+cx check --json
+cx lint --json
+cx test --json
+cx doc --test --json
+cx build --release --json
+```
+
+Check the exit code at each step. If the format check fails, run `cx fmt` and inspect the changes. If `cx lint` fails to find an analyzer, inspect the tools selected by `cx doctor --json`. The standalone compiler does not include all analysis tools.
+
+| Command | Question it answers |
+| --- | --- |
+| `fmt --check` | Would formatting change a file? |
+| `check` | Can the selected inputs be checked by the compiler? |
+| `lint` | What do the configured analysis rules report? |
+| `test` | Do the selected executable tests pass? |
+| `doc --test` | Do the selected documentation examples work? |
+| `build --release` | Can the optimized targets be built and linked? |
+
+These checks have distinct coverage. A passing test run only covers executed cases. Keep tests for invalid input and error paths alongside the happy path.
+
+## Investigate a rebuild
+
+```bash
+cx plan --json
+cx build --timings --json
+cx why slow --json
+```
+
+Compare the plan with recorded timing data from the same project. If something compiled unexpectedly, use `cx why rebuild FILE --json` with the path to an affected input. For a reproducible example, see [benchmarks](https://github.com/trotsky1997/CX/blob/main/docs/benchmarks.md).

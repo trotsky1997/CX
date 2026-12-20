@@ -1,0 +1,38 @@
+---
+title: "在 CI 中使用 JSON"
+description: "发现支持结构化输出的命令，并保留退出码、诊断和子程序输出。"
+---
+
+## 发现接口
+
+```bash
+cx --help --json | jq -r '.commands[] | select(.json) | .name'
+cx build --help --json
+cx check --json --locked --offline >check.json 2>check.log
+```
+
+第一条示例用到了 jq。最后一条需要已经取回依赖并有匹配的 `cx.lock`。标准输出是一份完整的 UTF-8 文档。单独保存标准错误。即使 JSON 解析成功也要检查命令退出码。
+
+## 保留失败结果
+
+在 PowerShell 的 CI 步骤中，CX 返回后立即保存退出码。这样后续的格式转换成功，测试失败依然会传递给流水线。
+
+```powershell
+$raw = cx test --json --locked --offline
+$code = $LASTEXITCODE
+$report = ($raw -join [Environment]::NewLine) | ConvertFrom-Json
+if ($null -ne $report.error) {
+    $report.diagnostics
+} else {
+    $report | Select-Object passed, failed, skipped
+}
+exit $code
+```
+
+## 区分一次性结果与事件流
+
+- `cx run --json -- --json` 把第二个同名参数传给应用，外层结果由 CX 生成。
+- `cx check --watch --json` 和 `cx dev --json` 每行输出一个事件。
+- LSP、DAP 和 MCP 使用各自的通信协议。
+
+将[响应 Schema](https://github.com/trotsky1997/CX/blob/main/schema/automation.schema.json)与[接口测试](https://github.com/trotsky1997/CX/blob/main/tests/json_contract.py)一起使用。真实响应可能含本机路径和程序输出。对外提供样本前先清除敏感内容。

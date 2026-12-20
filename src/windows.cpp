@@ -1,0 +1,1020 @@
+#ifdef _WIN32
+#include "windows.hpp"
+#include "snapshot.hpp"
+#include "inputs.hpp"
+#include "parallel.hpp"
+#include <aclapi.h>
+#include <userenv.h>
+#include <psapi.h>
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cstring>
+#include <limits>
+#include <cwctype>
+#include <utility>
+#include <uv.h>
+
+namespace cx::fs {
+// Resolve through a handle. A restricted worker can open its own directories
+// without permission to inspect each ancestor of the private checkout.
+Path canonical(const Path &p) {
+    HANDLE f = CreateFileW(p.c_str(), FILE_READ_ATTRIBUTES,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (f == INVALID_HANDLE_VALUE)
+        throw filesystem_error("cannot open path", p,
+                               std::error_code(int(GetLastError()), std::system_category()));
+    std::wstring value(32768, L'\0');
+    auto n = GetFinalPathNameByHandleW(f, value.data(), DWORD(value.size()),
+                                       FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    auto saved = GetLastError();
+    CloseHandle(f);
+    if (!n || n >= value.size())
+        throw filesystem_error("cannot resolve path", p,
+                               std::error_code(int(saved), std::system_category()));
+    value.resize(n);
+    if (value.starts_with(L"\\\\?\\UNC\\"))
+        value = L"\\\\" + value.substr(8);
+    else if (value.starts_with(L"\\\\?\\") && value.size() > 5 && value[5] == L':')
+        value.erase(0, 4);
+    return Path(value);
+}
+Path weakly_canonical(const Path &input) {
+    auto value = std::filesystem::absolute(input).lexically_normal();
+    auto base = value;
+    while (GetFileAttributesW(base.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        auto error = GetLastError();
+        if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND &&
+            error != ERROR_DIRECTORY && error != ERROR_INVALID_NAME)
+            throw filesystem_error("cannot inspect path", base,
+                                   std::error_code(int(error), std::system_category()));
+        auto parent = base.parent_path();
+        if (parent == base)
+            return value;
+        base = std::move(parent);
+    }
+    auto normalized = cx::fs::canonical(base);
+    if (value == base)
+        return normalized;
+    return normalized / value.lexically_relative(base);
+}
+bool is_symlink(const Path &p, std::error_code &ec) noexcept {
+    ec.clear();
+    DWORD flags = GetFileAttributesW(p.c_str());
+    if (flags != INVALID_FILE_ATTRIBUTES)
+        return (flags & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+    auto error = GetLastError();
+    if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND &&
+        error != ERROR_INVALID_NAME && error != ERROR_DIRECTORY)
+        ec = std::error_code(int(error), std::system_category());
+    return false;
+}
+bool is_symlink(const Path &p) {
+    std::error_code ec;
+    bool result = cx::fs::is_symlink(p, ec);
+    if (ec)
+        throw filesystem_error("cannot inspect link", p, ec);
+    return result;
+}
+recursive_directory_iterator::recursive_directory_iterator(const Path &root) {
+    if (cx::fs::is_symlink(root))
+        throw filesystem_error("cannot traverse a reparse point", root,
+                               std::make_error_code(std::errc::too_many_symbolic_link_levels));
+    impl = std::filesystem::recursive_directory_iterator(root);
+}
+recursive_directory_iterator::recursive_directory_iterator(const Path &root,
+                                                           directory_options options,
+                                                           std::error_code &ec) {
+    if (cx::fs::is_symlink(root, ec))
+        ec = std::make_error_code(std::errc::too_many_symbolic_link_levels);
+    if (!ec)
+        impl = std::filesystem::recursive_directory_iterator(root, options, ec);
+}
+recursive_directory_iterator &recursive_directory_iterator::increment(std::error_code &ec) {
+    if (cx::fs::is_symlink(impl->path(), ec))
+        impl.disable_recursion_pending();
+    if (!ec)
+        impl.increment(ec);
+    return *this;
+}
+recursive_directory_iterator &recursive_directory_iterator::operator++() {
+    if (cx::fs::is_symlink(impl->path()))
+        impl.disable_recursion_pending();
+    ++impl;
+    return *this;
+}
+uintmax_t remove_all(const Path &p) {
+    if (cx::fs::is_symlink(p)) {
+        auto flags = GetFileAttributesW(p.c_str());
+        if (!((flags & FILE_ATTRIBUTE_DIRECTORY) ? RemoveDirectoryW(p.c_str())
+                                                 : DeleteFileW(p.c_str())))
+            throw filesystem_error("cannot remove reparse point", p,
+                                   std::error_code(int(GetLastError()), std::system_category()));
+        return 1;
+    }
+    uintmax_t total = 0;
+    if (std::filesystem::is_directory(p))
+        for (auto &child : std::filesystem::directory_iterator(p))
+            total += cx::fs::remove_all(child.path());
+    return total + std::filesystem::remove(p);
+}
+uintmax_t remove_all(const Path &p, std::error_code &ec) noexcept {
+    ec.clear();
+    try {
+        return cx::fs::remove_all(p);
+    } catch (const filesystem_error &e) {
+        ec = e.code();
+    } catch (...) {
+        ec = std::make_error_code(std::errc::io_error);
+    }
+    return static_cast<uintmax_t>(-1);
+}
+void copy(const Path &source, const Path &dest, copy_options options) {
+    if (cx::fs::is_symlink(dest))
+        throw filesystem_error("refusing to overwrite a reparse point", dest,
+                               std::make_error_code(std::errc::too_many_symbolic_link_levels));
+    if (cx::fs::is_symlink(source)) {
+        if ((options & copy_options::skip_symlinks) != copy_options::none)
+            return;
+        throw filesystem_error("cannot copy a reparse point", source,
+                               std::make_error_code(std::errc::too_many_symbolic_link_levels));
+    }
+    if (!std::filesystem::is_directory(source) ||
+        (options & copy_options::recursive) == copy_options::none) {
+        std::filesystem::copy(source, dest, options);
+        return;
+    }
+    std::filesystem::create_directory(dest);
+    for (auto &item : std::filesystem::directory_iterator(source))
+        cx::fs::copy(item.path(), dest / item.path().filename(), options);
+}
+} // namespace cx::fs
+
+namespace cx {
+namespace {
+[[noreturn]] void failure(const string &what, DWORD error = GetLastError()) {
+    fail("windows", what + " (Windows error " + std::to_string(error) + ")");
+}
+struct Handle {
+    HANDLE value = nullptr;
+    Handle() = default;
+    explicit Handle(HANDLE h) : value(h) {}
+    Handle(const Handle &) = delete;
+    HANDLE take() { return std::exchange(value, nullptr); }
+    ~Handle() {
+        if (value && value != INVALID_HANDLE_VALUE)
+            CloseHandle(value);
+    }
+};
+struct Attributes {
+    std::vector<std::byte> bytes;
+    LPPROC_THREAD_ATTRIBUTE_LIST list = nullptr;
+    explicit Attributes(DWORD count) {
+        SIZE_T size = 0;
+        InitializeProcThreadAttributeList(nullptr, count, 0, &size);
+        bytes.resize(size);
+        auto value = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(bytes.data());
+        if (!InitializeProcThreadAttributeList(value, count, 0, &size))
+            failure("cannot create process attributes");
+        list = value;
+    }
+    void add(DWORD_PTR key, void *value, SIZE_T size) {
+        if (!UpdateProcThreadAttribute(list, 0, key, value, size, nullptr, nullptr))
+            failure("cannot configure process attributes");
+    }
+    ~Attributes() {
+        if (list)
+            DeleteProcThreadAttributeList(list);
+    }
+};
+std::wstring quote(const std::wstring &s) {
+    std::wstring result = L"\"";
+    size_t count = 0;
+    for (wchar_t c : s) {
+        if (c == L'\\') {
+            ++count;
+            continue;
+        }
+        if (c == L'"')
+            result.append(2 * count + 1, L'\\');
+        else
+            result.append(count, L'\\');
+        count = 0;
+        result += c;
+    }
+    result.append(2 * count, L'\\');
+    result += L'"';
+    return result;
+}
+std::wstring control(const string &id, const string &action) {
+    return L"Local\\cx.dev." + path(id + "." + action).wstring();
+}
+std::wstring environment_block(bool sealed, const Path &session, const Path &cwd,
+                               const Path &worker) {
+    std::map<std::wstring, std::wstring> entries;
+    if (sealed) {
+        auto system = path(env("SystemRoot"));
+        entries[L"SYSTEMROOT"] = system.wstring();
+        entries[L"WINDIR"] = system.wstring();
+        entries[L"PATH"] = cwd.wstring() + L";" + (system / L"System32").wstring();
+        entries[L"LANG"] = L"C";
+        for (auto key : {"LOCALAPPDATA", "APPDATA", "USERPROFILE", "ProgramData", "SystemDrive",
+                         "ALLUSERSPROFILE"}) {
+            auto value = env(key);
+            if (!value.empty())
+                entries[path(key).wstring()] = path(value).wstring();
+        }
+        entries[L"TMP"] = entries[L"TEMP"] = (cwd / L"tmp").wstring();
+        if (!worker.empty()) {
+            entries[L"PATH"] = (worker / "bin").wstring() + L";" + (system / L"System32").wstring();
+            entries[L"TMP"] = entries[L"TEMP"] = (cwd / ".cx/tmp").wstring();
+            entries[L"HOME"] = entries[L"TEMP"];
+            entries[L"PYTHONDONTWRITEBYTECODE"] = L"1";
+            entries[L"PYTHONUTF8"] = L"1";
+            entries[L"CX_WORKER_ISOLATED"] = L"1";
+            entries[L"CX_WORKER_ROOT"] = cwd.wstring();
+        }
+    } else {
+        auto base = GetEnvironmentStringsW();
+        if (!base)
+            failure("cannot copy process environment");
+        for (auto p = base; *p; p += wcslen(p) + 1) {
+            std::wstring row(p);
+            auto i = row.find(L'=', 1);
+            if (i == std::wstring::npos)
+                continue;
+            auto name = row.substr(0, i);
+            if (_wcsicmp(name.c_str(), L"CX_DEV_DIR"))
+                entries[name] = row.substr(i + 1);
+        }
+        FreeEnvironmentStringsW(base);
+    }
+    if (!session.empty())
+        entries[L"CX_DEV_DIR"] = session.wstring();
+    std::wstring result;
+    for (auto &[name, value] : entries) {
+        result += name + L"=" + value;
+        result.push_back(0);
+    }
+    result.push_back(0);
+    return result;
+}
+} // namespace
+std::wstring win_command_line(const Path &exe, const Strings &args) {
+    auto result = quote(exe.wstring());
+    for (const auto &arg : args) {
+        result += L' ';
+        result += quote(path(arg).wstring());
+    }
+    if (result.size() >= 32767)
+        fail("arguments", "Windows process command line exceeds 32766 UTF-16 code units");
+    return result;
+}
+void windows_environment() {
+    auto exe = this_exe();
+    auto bin = exe.parent_path();
+    auto home = bin.parent_path();
+    auto search = env("PATH");
+    auto prepend = [&](const Path &dir) {
+        auto value = u8(dir);
+        string tail;
+        for (size_t i = 0; i < search.size();) {
+            auto end = search.find(';', i);
+            auto entry = search.substr(i, end - i);
+            auto normalized = entry;
+            if (entry.size() > 1 && entry.front() == '"' && entry.back() == '"')
+                normalized = entry.substr(1, entry.size() - 2);
+            std::replace(normalized.begin(), normalized.end(), '\\', '/');
+            if (!normalized.empty() && _wcsicmp(path(normalized).c_str(), path(value).c_str()) != 0)
+                tail += ";" + entry;
+            if (end == string::npos)
+                break;
+            i = end + 1;
+        }
+        search = value + tail;
+    };
+    if (fs::is_regular_file(home / "toolchain.json") && fs::is_regular_file(bin / "g++.exe")) {
+        if (uv_os_setenv("CX_ACTIVE_SDK", u8(home).c_str()))
+            fail("sdk", "cannot select SDK");
+        // Standard-library bytecode belongs to the SDK. Never create untracked
+        // cache entries there when a generator imports a Python module.
+        if (uv_os_setenv("PYTHONDONTWRITEBYTECODE", "1"))
+            fail("sdk", "cannot isolate the Python module cache");
+        if (env("PYTHONUTF8").empty() && uv_os_setenv("PYTHONUTF8", "1"))
+            fail("sdk", "cannot select UTF-8 mode for Python");
+        if (fs::is_regular_file(bin / "git.exe")) {
+            auto helpers = home / "libexec/git-core";
+            if (fs::is_directory(helpers))
+                uv_os_setenv("GIT_EXEC_PATH", u8(helpers).c_str());
+        }
+        auto trust = home / "etc/ssl/certs/ca-bundle.crt";
+        if (fs::is_regular_file(trust)) {
+            if (env("CURL_CA_BUNDLE").empty())
+                uv_os_setenv("CURL_CA_BUNDLE", u8(trust).c_str());
+            if (env("GIT_SSL_CAINFO").empty())
+                uv_os_setenv("GIT_SSL_CAINFO", u8(trust).c_str());
+        }
+        auto utils = home / "msys/usr/bin";
+        if (fs::is_regular_file(utils / "sh.exe"))
+            prepend(utils);
+        prepend(bin);
+    }
+    if (uv_os_setenv("PATH", search.c_str()))
+        fail("tool", "cannot prepare PATH");
+    if (auto p = GetStdHandle(STD_OUTPUT_HANDLE); p && GetFileType(p) == FILE_TYPE_CHAR) {
+        static const UINT initial = GetConsoleOutputCP();
+        if (initial && initial != CP_UTF8 && SetConsoleOutputCP(CP_UTF8))
+            std::atexit([] { SetConsoleOutputCP(initial); });
+    }
+}
+void WindowsProcess::start(const Path &exe, const Strings &args, const Path &dir, bool redirect,
+                           const Path &session, PSID sandbox, const Path &worker,
+                           const Path &capture) {
+    stop();
+    code_ = 0;
+    Handle job(CreateJobObjectW(nullptr, nullptr));
+    if (!job.value)
+        failure("cannot allocate job");
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION policy{};
+    policy.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (!SetInformationJobObject(job.value, JobObjectExtendedLimitInformation, &policy,
+                                 sizeof(policy)))
+        failure("cannot enable child cleanup");
+    auto cmd = win_command_line(exe, args);
+    auto block = environment_block(sandbox != nullptr, session, dir, worker);
+    std::array<Handle, 3> handles;
+    HANDLE inherited[3]{};
+    for (int i = 0; i < 3; i++) {
+        if (!capture.empty()) {
+            SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+            auto file = i == 0 ? Path(L"NUL") : capture / (i == 1 ? "out" : "err");
+            handles[i].value =
+                CreateFileW(file.c_str(), i == 0 ? GENERIC_READ : GENERIC_WRITE,
+                            FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                            i == 0 ? OPEN_EXISTING : CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (handles[i].value == INVALID_HANDLE_VALUE)
+                failure("cannot capture isolated worker");
+            inherited[i] = handles[i].value;
+            continue;
+        }
+        DWORD type = i == 0 ? STD_INPUT_HANDLE
+                            : (i == 1 && !redirect ? STD_OUTPUT_HANDLE : STD_ERROR_HANDLE);
+        auto source = GetStdHandle(type);
+        if (!source || source == INVALID_HANDLE_VALUE ||
+            !DuplicateHandle(GetCurrentProcess(), source, GetCurrentProcess(), &handles[i].value, 0,
+                             TRUE, DUPLICATE_SAME_ACCESS)) {
+            SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+            handles[i].value =
+                CreateFileW(L"NUL", i == 0 ? GENERIC_READ : GENERIC_WRITE,
+                            FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
+            if (handles[i].value == INVALID_HANDLE_VALUE)
+                failure("cannot prepare standard streams");
+        }
+        inherited[i] = handles[i].value;
+    }
+    Attributes attributes(sandbox ? 2 : 1);
+    attributes.add(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited));
+    SECURITY_CAPABILITIES caps{};
+    caps.AppContainerSid = sandbox;
+    if (sandbox)
+        attributes.add(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &caps, sizeof(caps));
+    STARTUPINFOEXW info{};
+    info.StartupInfo.cb = sizeof(info);
+    info.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    info.StartupInfo.hStdInput = inherited[0];
+    info.StartupInfo.hStdOutput = inherited[1];
+    info.StartupInfo.hStdError = inherited[2];
+    info.lpAttributeList = attributes.list;
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, TRUE,
+                        CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT |
+                            EXTENDED_STARTUPINFO_PRESENT,
+                        block.data(), dir.c_str(), &info.StartupInfo, &pi)) {
+        DWORD saved = GetLastError();
+        failure("cannot start " + u8(exe), saved);
+    }
+    Handle process(pi.hProcess), thread(pi.hThread);
+    if (!AssignProcessToJobObject(job.value, process.value) ||
+        ResumeThread(thread.value) == DWORD(-1)) {
+        auto error = GetLastError();
+        TerminateProcess(process.value, 125);
+        failure("cannot assign process to job", error);
+    }
+    job_ = job.take();
+    process_ = process.take();
+}
+void WindowsProcess::measure(const Path &file) {
+    uint64_t rss = 0;
+    // A driver can delegate to cc1plus or as. Observe all descendants and
+    // keep the largest process working set. A job also records peak commit.
+    std::vector<ULONG_PTR> buffer(66);
+    for (;;) {
+        auto ids = reinterpret_cast<JOBOBJECT_BASIC_PROCESS_ID_LIST *>(buffer.data());
+        if (QueryInformationJobObject(job_, JobObjectBasicProcessIdList, ids,
+                                      DWORD(buffer.size() * sizeof(ULONG_PTR)), nullptr)) {
+            for (DWORD i = 0; i < ids->NumberOfProcessIdsInList; ++i) {
+                Handle child(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, FALSE,
+                                         DWORD(ids->ProcessIdList[i])));
+                PROCESS_MEMORY_COUNTERS c{};
+                if (child.value && K32GetProcessMemoryInfo(child.value, &c, sizeof(c)))
+                    rss = std::max(rss, uint64_t(c.PeakWorkingSetSize));
+            }
+        } else if (GetLastError() == ERROR_MORE_DATA && buffer.size() < 4096)
+            buffer.resize(buffer.size() * 2);
+        auto state = WaitForSingleObject(process_, 3);
+        if (state == WAIT_OBJECT_0)
+            break;
+        if (state != WAIT_TIMEOUT)
+            failure("cannot sample compiler process");
+    }
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION memory{};
+    if (!QueryInformationJobObject(job_, JobObjectBasicAccountingInformation, &accounting,
+                                   sizeof(accounting), nullptr) ||
+        !QueryInformationJobObject(job_, JobObjectExtendedLimitInformation, &memory, sizeof(memory),
+                                   nullptr))
+        failure("cannot collect compiler resource usage");
+    write(file, std::to_string((rss + 1023) / 1024) + " " +
+                    std::to_string(accounting.TotalPageFaultCount) + " " +
+                    std::to_string(memory.PeakJobMemoryUsed) + "\n");
+}
+void WindowsProcess::swap(WindowsProcess &other) {
+    std::swap(process_, other.process_);
+    std::swap(job_, other.job_);
+    std::swap(code_, other.code_);
+}
+bool WindowsProcess::wait_for(DWORD ms) {
+    if (!process_)
+        return true;
+    DWORD state = WaitForSingleObject(process_, ms);
+    if (state == WAIT_TIMEOUT)
+        return false;
+    DWORD exit = 1;
+    if (state != WAIT_OBJECT_0 || !GetExitCodeProcess(process_, &exit))
+        failure("cannot wait for child");
+    code_ = static_cast<int>(exit);
+    CloseHandle(process_);
+    process_ = nullptr;
+    CloseHandle(job_);
+    job_ = nullptr;
+    return true;
+}
+void WindowsProcess::stop() {
+    if (job_)
+        TerminateJobObject(job_, 125);
+    if (process_) {
+        WaitForSingleObject(process_, 3000);
+        CloseHandle(process_);
+        process_ = nullptr;
+    }
+    if (job_) {
+        CloseHandle(job_);
+        job_ = nullptr;
+    }
+}
+WindowsControls::WindowsControls() {
+    auto id = std::to_string(GetCurrentProcessId());
+    pause_ = CreateEventW(nullptr, FALSE, FALSE, control(id, "pause").c_str());
+    retry_ = CreateEventW(nullptr, FALSE, FALSE, control(id, "retry").c_str());
+    stop_ = CreateEventW(nullptr, FALSE, FALSE, control(id, "stop").c_str());
+    if (!pause_ || !retry_ || !stop_)
+        failure("cannot open watch controls");
+}
+WindowsControls::~WindowsControls() {
+    CloseHandle(pause_);
+    CloseHandle(retry_);
+    CloseHandle(stop_);
+}
+int windows_watch_signal(const string &id, const string &action) {
+    if (id.empty() || id.size() > 10 || id.find_first_not_of("0123456789") != string::npos ||
+        (action != "pause" && action != "retry" && action != "stop"))
+        fail("watch", "expected PID and pause, retry or stop");
+    Handle event(OpenEventW(EVENT_MODIFY_STATE, FALSE, control(id, action).c_str()));
+    if (!event.value || !SetEvent(event.value))
+        failure("cannot signal watch process");
+    return 0;
+}
+
+namespace {
+template <class T> T pe_read(const string &bytes, size_t offset) {
+    if (offset > bytes.size() || sizeof(T) > bytes.size() - offset)
+        fail("pe", "truncated Windows image");
+    T record{};
+    std::memcpy(&record, bytes.data() + offset, sizeof(T));
+    return record;
+}
+} // namespace
+Strings windows_imports(const Path &file) {
+    auto bytes = read(file);
+    auto dos = pe_read<IMAGE_DOS_HEADER>(bytes, 0);
+    if (dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew < 0)
+        fail("pe", "expected PE image " + u8(file));
+    auto offset = static_cast<size_t>(dos.e_lfanew);
+    auto nt = pe_read<IMAGE_NT_HEADERS64>(bytes, offset);
+    if (nt.Signature != IMAGE_NT_SIGNATURE ||
+        nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
+        nt.FileHeader.SizeOfOptionalHeader < sizeof(nt.OptionalHeader) ||
+        nt.FileHeader.NumberOfSections > 1024)
+        fail("pe", "expected 64-bit PE image " + u8(file));
+    auto first =
+        offset + offsetof(IMAGE_NT_HEADERS64, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
+    auto location = [&](DWORD rva) -> size_t {
+        for (size_t i = 0; i < nt.FileHeader.NumberOfSections; ++i) {
+            auto section =
+                pe_read<IMAGE_SECTION_HEADER>(bytes, first + i * sizeof(IMAGE_SECTION_HEADER));
+            if (rva >= section.VirtualAddress &&
+                rva - section.VirtualAddress < section.SizeOfRawData) {
+                size_t at =
+                    static_cast<size_t>(section.PointerToRawData) + (rva - section.VirtualAddress);
+                if (at < bytes.size())
+                    return at;
+            }
+        }
+        fail("pe", "invalid import reference in " + u8(file));
+    };
+    Strings result;
+    if (nt.OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_IMPORT)
+        return result;
+    auto imports = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (imports.VirtualAddress) {
+        auto at = location(imports.VirtualAddress);
+        for (size_t n = 0; n < 4096; ++n, at += sizeof(IMAGE_IMPORT_DESCRIPTOR)) {
+            DWORD ref = pe_read<IMAGE_IMPORT_DESCRIPTOR>(bytes, at).Name;
+            if (!ref)
+                return result;
+            auto pos = location(ref);
+            auto end = bytes.find('\0', pos);
+            if (end == string::npos || end == pos || end - pos > 255)
+                fail("pe", "invalid import name");
+            auto name = bytes.substr(pos, end - pos);
+            if (name.find_first_of(":/\\") != string::npos || name == "." || name == "..")
+                fail("pe", "unexpected DLL name");
+            result.push_back(name);
+        }
+        fail("pe", "too many imports");
+    }
+    return result;
+}
+std::vector<Path> windows_libraries(const Path &image, const std::vector<Path> &roots) {
+    std::vector<Path> pending{image}, result;
+    std::set<string> seen;
+    for (size_t i = 0; i < pending.size(); ++i) {
+        if (i > 1024)
+            fail("pe", "DLL graph exceeds the traversal limit");
+        for (auto name : windows_imports(pending[i])) {
+            auto key = name;
+            std::transform(key.begin(), key.end(), key.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (!seen.insert(key).second || key.starts_with("api-ms-win-") ||
+                key.starts_with("ext-ms-"))
+                continue;
+            for (auto &root : roots) {
+                auto item = root / path(name);
+                if (!fs::is_regular_file(item) || fs::is_symlink(item) || !inside(root, item))
+                    continue;
+                result.push_back(item);
+                pending.push_back(item);
+                break;
+            }
+        }
+    }
+    return result;
+}
+void windows_copy_libraries(const Path &image, const Path &dest) {
+    std::vector<Path> roots{image.parent_path(), this_exe().parent_path()};
+    try {
+        roots.push_back(tool("g++").parent_path());
+    } catch (const Error &) {
+    }
+    for (auto &file : windows_libraries(image, roots)) {
+        auto target = dest / file.filename();
+        if (fs::exists(target)) {
+            if (file_hash(file) != file_hash(target))
+                fail("pe", "conflicting DLL in staging area");
+        } else
+            fs::copy_file(file, target);
+    }
+}
+namespace {
+class Box {
+    std::wstring name_;
+    void access(const Path &file, bool modify) {
+        EXPLICIT_ACCESSW ea{};
+        ea.grfAccessPermissions = GENERIC_READ | GENERIC_EXECUTE;
+        if (modify)
+            ea.grfAccessPermissions |= GENERIC_WRITE | DELETE | FILE_DELETE_CHILD;
+        ea.grfAccessMode = GRANT_ACCESS;
+        ea.grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
+        ea.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        ea.Trustee.TrusteeType = TRUSTEE_IS_GROUP;
+        ea.Trustee.ptstrName = reinterpret_cast<LPWSTR>(sid);
+        auto path = file.wstring();
+        PSECURITY_DESCRIPTOR descriptor = nullptr;
+        PACL old = nullptr, acl = nullptr;
+        DWORD status = GetNamedSecurityInfoW(path.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                                             nullptr, nullptr, &old, nullptr, &descriptor);
+        if (!status)
+            status = SetEntriesInAclW(1, &ea, old, &acl);
+        if (!status)
+            status = SetNamedSecurityInfoW(path.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                                           nullptr, nullptr, acl, nullptr);
+        if (acl)
+            LocalFree(acl);
+        if (descriptor)
+            LocalFree(descriptor);
+        if (status)
+            failure("cannot grant AppContainer access to staging directory", status);
+    }
+
+  public:
+    Temp storage;
+    PSID sid = nullptr;
+    Path root = storage.dir, scratch = root / L"tmp";
+    explicit Box(const string &worker = {}) {
+        name_ = worker.empty() ? L"CX.Job." + path(nonce()).wstring()
+                               : L"CX.Worker." + path(worker).wstring();
+        auto status = CreateAppContainerProfile(name_.c_str(), name_.c_str(),
+                                                L"CX isolated command", nullptr, 0, &sid);
+        if (FAILED(status))
+            failure("cannot create AppContainer profile", status);
+        try {
+            access(root, false);
+            fs::create_directory(scratch);
+            access(scratch, true);
+        } catch (...) {
+            FreeSid(sid);
+            DeleteAppContainerProfile(name_.c_str());
+            throw;
+        }
+    }
+    void prepare(const Path &dir, bool modify) {
+        if (fs::is_symlink(dir))
+            fail("worker", "unexpected reparse point");
+        if (fs::create_directory(dir))
+            access(dir, modify);
+        else if (!fs::is_directory(dir))
+            fail("worker", "expected private directory");
+    }
+    Box(const Box &) = delete;
+    ~Box() {
+        FreeSid(sid);
+        DeleteAppContainerProfile(name_.c_str());
+    }
+    Path program(const Path &original) {
+        auto dest = root / original.filename();
+        fs::copy_file(original, dest);
+        windows_copy_libraries(original, root);
+        return dest;
+    }
+    bool safe_regular(const Path &p) {
+        auto flags = GetFileAttributesW(p.c_str());
+        return flags != INVALID_FILE_ATTRIBUTES &&
+               !(flags & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) &&
+               inside(root, p) && fs::hard_link_count(p) == 1;
+    }
+};
+} // namespace
+namespace {
+bool inside_worker() {
+    if (env("CX_WORKER_ISOLATED") != "1")
+        return false;
+    Handle token;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token.value))
+        failure("cannot inspect worker token");
+    DWORD bytes = 0, sealed = 0;
+    if (!GetTokenInformation(token.value, TokenIsAppContainer, &sealed, sizeof(sealed), &bytes) ||
+        !sealed)
+        return false;
+    TOKEN_GROUPS caps{};
+    return GetTokenInformation(token.value, TokenCapabilities, &caps, sizeof(caps), &bytes) &&
+           caps.GroupCount == 0;
+}
+// The compiler tree contains only materialized files, never links or aliases
+// into the host SDK. This keeps ACL changes inside the private worker directory.
+void provision_worker(const Path &dir) {
+    auto exe = this_exe();
+    auto source = exe.parent_path().parent_path();
+    auto tc = tool("g++").parent_path().parent_path();
+    const auto cxc = source / "lib/cxc";
+    string embedded = file_identity(cxc / "bin/cxc.exe");
+    const auto engines = cxc / "libexec/gcc";
+    if (fs::is_directory(engines) && !fs::is_symlink(engines))
+        for (const auto &target : fs::directory_iterator(engines))
+            if (target.is_directory() && !fs::is_symlink(target))
+                for (const auto &version : fs::directory_iterator(target))
+                    if (version.is_directory() && !fs::is_symlink(version))
+                        embedded += file_identity(version.path() / "cc1plus.exe");
+    auto identity = hash(
+        Json::array({"cx-worker-win-5", u8(source), embedded, file_identity(source / "support"),
+                     file_identity(tc / "bin/g++.exe"), file_identity(tc / "bin/clang++.exe"),
+                     file_identity(tc / "bin"), file_identity(tc / "include"),
+                     file_identity(tc / "lib"), file_identity(tc / "toolchain.json")})
+            .dump());
+    auto marker = dir / "receipt";
+    auto image = dir / "tools";
+    if (!fs::is_symlink(marker) && fs::is_regular_file(marker) && read(marker) == identity &&
+        !fs::is_symlink(image) && fs::is_regular_file(image / "bin/cx.exe")) {
+        if (file_hash(image / "bin/cx.exe") != file_hash(exe)) {
+            auto host = local(image, "bin/cx.exe", "private worker executable");
+            write(host, read(exe));
+        }
+        return;
+    }
+    if (fs::exists(image) || fs::is_symlink(image))
+        fs::remove_all(image);
+    if (!fs::create_directory(image))
+        fail("worker", "cannot reserve the private SDK image");
+    using Copy = std::pair<Path, Path>;
+    std::vector<Copy> files;
+    auto add = [&](const Path &from, const Path &to) {
+        if (fs::is_symlink(from))
+            fail("worker", "reparse point in compiler installation");
+        if (fs::is_regular_file(from))
+            files.emplace_back(from, to);
+    };
+    auto tree = [&](const Path &root, const Path &rel) {
+        if (!fs::is_directory(root / rel))
+            return;
+        if (fs::is_symlink(root / rel))
+            fail("worker", "reparse point at SDK directory");
+        for (auto &e : fs::recursive_directory_iterator(root / rel)) {
+            if (fs::is_symlink(e.path()))
+                fail("worker", "reparse point in SDK files");
+            if (e.is_regular_file())
+                add(e.path(), e.path().lexically_relative(root));
+        }
+    };
+    for (auto part : {"include", "lib/gcc", "lib/clang", "lib/ldscripts", "x86_64-w64-mingw32"})
+        tree(tc, part);
+    for (auto &entry : fs::directory_iterator(tc / "lib")) {
+        auto p = entry.path();
+        auto name = u8(p.filename());
+        if (entry.is_directory() && name.starts_with("python3.")) {
+            tree(tc, Path("lib") / p.filename());
+            continue;
+        }
+        if ((p.extension() == ".a" || p.extension() == ".o" || p.extension() == ".json" ||
+             p.extension() == ".spec") &&
+            !name.starts_with("libLLVM") && !name.starts_with("libclang"))
+            add(p, Path("lib") / p.filename());
+    }
+    for (auto &entry : fs::directory_iterator(tc / "bin")) {
+        auto p = entry.path();
+        auto name = u8(p.filename());
+        static const std::set<string> tools = {"g++.exe",
+                                               "gcc.exe",
+                                               "clang.exe",
+                                               "clang++.exe",
+                                               "clang-scan-deps.exe",
+                                               "ld.exe",
+                                               "ld.lld.exe",
+                                               "lld.exe",
+                                               "ar.exe",
+                                               "as.exe",
+                                               "objcopy.exe",
+                                               "strip.exe",
+                                               "nm.exe",
+                                               "ranlib.exe",
+                                               "python3.exe",
+                                               "python.exe",
+                                               "python3.14.exe",
+                                               "g++-mapper-server.exe",
+                                               "windres.exe"};
+        if (tools.contains(name) || p.extension() == ".dll" || name.starts_with("clang-23.") ||
+            name.starts_with("x86_64-w64-mingw32-"))
+            add(p, Path("bin") / p.filename());
+    }
+    for (auto part : {"support", "third_party/include", "cx-index", "schema", "lib/cxc"})
+        tree(source, part);
+    add(tc / "toolchain.json", "toolchain.json");
+    add(exe, "bin/cx.exe");
+    std::set<Path> dirs;
+    for (auto &item : files)
+        dirs.insert((image / item.second).parent_path());
+    for (auto &d : dirs)
+        fs::create_directories(d);
+    parallel_for(files.size(), 6, [&](size_t i) {
+        auto &[from, relative] = files[i];
+        fs::copy_file(from, image / relative);
+    });
+    windows_copy_libraries(exe, image / "bin");
+    write(marker, identity);
+}
+} // namespace
+Result windows_worker(const Path &state, const Tree &files, const Path &store, Path &workspace,
+                      const Strings &args, unsigned timeout) {
+    auto token = local(state, "namespace", "worker namespace");
+    if (!fs::exists(token))
+        write(token, nonce());
+    auto key = read(token);
+    if (key.size() != 24 || key.find_first_not_of("0123456789abcdef") != string::npos)
+        fail("worker", "invalid worker namespace");
+    Box box(key);
+    auto base = local(state, "w-" + key.substr(0, 12), "worker root");
+    box.prepare(base, false);
+    provision_worker(base);
+    workspace = local(base, "project", "worker project");
+    box.prepare(workspace, false);
+    auto cache = local(workspace, ".cx", "worker build directory");
+    box.prepare(cache, true);
+    fs::create_directories(local(cache, "tmp", "worker temp directory"));
+    std::vector<Path> stale;
+    for (auto &entry : fs::directory_iterator(workspace))
+        if (entry.path().filename() != ".cx")
+            stale.push_back(entry.path());
+    for (auto &file : stale)
+        fs::remove_all(file);
+    stage(files, workspace);
+    stage_packages(store, workspace);
+    auto tools = base / "tools";
+    Temp output;
+    WindowsProcess process;
+    process.start(tools / "bin/cx.exe", args, workspace, false, {}, box.sid, tools, output.dir);
+    if (timeout > 4294967 || !process.wait_for(timeout ? 1000u * timeout : INFINITE)) {
+        process.stop();
+        return {124, {}, "worker timed out"};
+    }
+    for (auto &file : {"out", "err"})
+        if (fs::file_size(output.dir / file) > 64 * 1024 * 1024)
+            fail("worker", "worker report exceeds 64 MiB");
+    return {process.status(), read(output.dir / "out"), read(output.dir / "err")};
+}
+int windows_job(const Strings &args) {
+    if (args.size() < 6)
+        fail("job", "incomplete job specification");
+    unsigned seconds = 0;
+    auto [end, error] = std::from_chars(args[2].data(), args[2].data() + args[2].size(), seconds);
+    if (error != std::errc{} || end != args[2].data() + args[2].size() || seconds > 4294967)
+        fail("timeout", "invalid timeout");
+    auto mode = args.at(3);
+    if (mode != "trace" && mode != "box" && mode != "host" && mode != "generate" &&
+        mode != "inputs" && mode != "header" && mode != "smoke")
+        fail("job", "unsupported job mode");
+    auto session = args.at(4) == "-" ? Path{} : fs::canonical(path(args.at(4)));
+    auto program = fs::canonical(path(args.at(5)));
+    auto cwd = fs::current_path();
+    auto exchange = session;
+    Strings argv(args.begin() + 6, args.end());
+    std::unique_ptr<Box> box;
+    Path output, staged;
+    Path resource;
+    // The worker already runs with a capability-free AppContainer token.
+    // Child processes inherit its network and filesystem restrictions.
+    if ((mode == "box" || mode == "generate") && inside_worker())
+        mode = "host";
+    if (mode == "trace") {
+        if (session.empty() || !fs::is_directory(session))
+            fail("trace", "missing trace output directory");
+        resource = session / "usage.txt";
+        session.clear();
+        exchange.clear();
+    } else if (mode != "host") {
+        box = std::make_unique<Box>();
+        auto source = program;
+        if (mode == "smoke") {
+            // Copy only the verified distribution, with its relative layout. Never search the host
+            // SDK.
+            auto root = fs::canonical(cwd);
+            if (!inside(root, source))
+                fail("pack", "program outside archive");
+            auto dst = box->root / "app";
+            fs::create_directories(dst);
+            for (auto &item : fs::recursive_directory_iterator(root)) {
+                if (fs::is_symlink(item.path()))
+                    fail("pack", "unexpected link");
+                if (!item.is_regular_file())
+                    continue;
+                auto path = dst / item.path().lexically_relative(root);
+                fs::create_directories(path.parent_path());
+                fs::copy_file(item.path(), path);
+            }
+            program = dst / source.lexically_relative(root);
+            cwd = dst;
+        } else {
+            program = box->program(source);
+            cwd = box->root;
+        }
+        if (mode == "box" && argv.size() >= 2 && (argv[0] == "plugin" || argv[0] == "process") &&
+            u8(source.filename()).starts_with("test-cx-boundary-probe")) {
+            argv[1] = u8(box->program(fs::canonical(path(argv[1]))));
+        }
+        if (!session.empty()) {
+            exchange = box->scratch / L"session";
+            fs::create_directory(exchange);
+            if (fs::is_regular_file(session / "input.json"))
+                fs::copy_file(session / "input.json", exchange / L"input.json");
+        }
+        if (mode == "inputs") {
+            if (argv.empty())
+                fail("scenario", "missing input manifest");
+            auto inputs = Json::parse(argv.front());
+            argv.erase(argv.begin());
+            for (auto &[name, digest] : inputs.items()) {
+                auto file = local(fs::current_path(), name, "scenario input");
+                auto dest = local(cwd, name, "staged input");
+                if (fs::exists(dest) || fs::is_symlink(dest) || !fs::is_regular_file(file) ||
+                    fs::is_symlink(file))
+                    fail("scenario", "invalid input " + name);
+                fs::create_directories(dest.parent_path());
+                fs::copy_file(file, dest);
+                if (file_hash(dest) != digest.get<string>())
+                    fail("stale", "input changed during sandbox staging");
+            }
+        }
+        if (mode == "generate") {
+            if (argv.empty())
+                fail("generator", "missing output");
+            output = path(argv.back());
+            staged = box->scratch / output.filename();
+            argv.back() = u8(staged);
+            for (size_t i = 0; i + 1 < argv.size(); ++i) {
+                auto from = path(argv[i]);
+                auto to = box->root / "input" / std::to_string(i) / from.filename();
+                fs::create_directories(to.parent_path());
+                fs::copy_file(from, to);
+                argv[i] = u8(to);
+            }
+        }
+        if (mode == "header") {
+            if (argv.empty())
+                fail("generator", "missing header generator description");
+            auto spec = Json::parse(argv.front());
+            argv.erase(argv.begin());
+            auto project = path(spec.at("root"));
+            cwd = box->root / "src";
+            fs::create_directory(cwd);
+            for (auto &item : spec.at("inputs")) {
+                auto file = path(item);
+                auto rel = u8(file.lexically_relative(project));
+                auto target = local(cwd, rel, "generator input");
+                fs::create_directories(target.parent_path());
+                fs::copy_file(file, target);
+            }
+            auto script = local(cwd, spec.at("script"), "header generator");
+            auto directory = spec.at("cwd").get<string>();
+            if (directory != "." && !directory.empty())
+                cwd = local(cwd, directory, "generator cwd");
+            fs::create_directories(cwd);
+            argv.insert(argv.begin(), u8(script));
+            if (u8(source.stem()).starts_with("python")) {
+                auto lib = source.parent_path().parent_path() / "lib";
+                for (auto &entry : fs::directory_iterator(lib)) {
+                    auto name = u8(entry.path().filename());
+                    if (!entry.is_directory() || !name.starts_with("python3."))
+                        continue;
+                    auto dest = box->root / "lib" / name;
+                    for (auto &file : fs::recursive_directory_iterator(entry.path())) {
+                        auto rel = file.path().lexically_relative(entry.path());
+                        if (!file.is_regular_file() || fs::is_symlink(file.path()) ||
+                            *rel.begin() == "site-packages" || *rel.begin() == "test" ||
+                            *rel.begin() == "idlelib" || u8(rel).contains("__pycache__"))
+                            continue;
+                        if (file.path().extension() != ".py" && file.path().extension() != ".pyd")
+                            continue;
+                        fs::create_directories((dest / rel).parent_path());
+                        fs::copy_file(file.path(), dest / rel);
+                    }
+                }
+                argv.insert(argv.begin(), {"-I", "-B", "-S"});
+            }
+        }
+    }
+    WindowsProcess process;
+    process.start(program, argv, cwd, false, exchange, box ? box->sid : nullptr);
+    if (!resource.empty())
+        process.measure(resource);
+    auto start = GetTickCount64();
+    auto transfer = [&] {
+        if (!box || session.empty())
+            return;
+        auto file = exchange / "state.json";
+        if (!box->safe_regular(file))
+            return;
+        if (fs::file_size(file) > 4 * 1024 * 1024)
+            fail("session", "state exceeds 4 MiB");
+        auto data = read(file);
+        auto next = session / "state.json";
+        if (!fs::is_regular_file(next) || read(next) != data)
+            write(next, data);
+    };
+    for (;;) {
+        if (process.wait_for(box && !session.empty() ? 20 : seconds ? 100 : INFINITE))
+            break;
+        if (seconds && GetTickCount64() - start >= 1000ull * seconds) {
+            process.stop();
+            cerr << "cx[timeout] process exceeded " << seconds << " seconds\n";
+            return 124;
+        }
+        transfer();
+    }
+    transfer();
+    if (!output.empty() && !process.status()) {
+        if (!box->safe_regular(staged))
+            fail("generator", "missing or unsafe output");
+        fs::copy_file(staged, output);
+    }
+    return process.status();
+}
+} // namespace cx
+#endif

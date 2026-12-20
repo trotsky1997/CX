@@ -1,0 +1,15 @@
+/.build/
+/build/
+/bin/*.exe
+/bin/sdk/
+/sdk/
+.cx/
+CMakeUserPresets.json
+*.user
+/build-windows/
+/bin/cx
+/bin/cx-clang-worker
+/dist/
+__pycache__/
+*.py[cod]
+/.cx-index.lock
