@@ -1,0 +1,317 @@
+{
+  "manifest": {
+    "inputs": [
+      "tomlplusplus"
+    ],
+    "reason": "Read TOML manifests with typed values, escapes and source locations. Keep one parser and diagnostics shared by all commands."
+  },
+  "json": {
+    "inputs": [
+      "nlohmann-json"
+    ],
+    "reason": "Serialize the CLI, registries, lock data and protocols. The source form of cx.json uses the same header. Replacing it requires round-trip and compatibility tests."
+  },
+  "index-yaml": {
+    "inputs": [
+      "libyaml"
+    ],
+    "reason": "Stream YAML registry recipes and configuration through event parsing. CX interprets only supported recipe data."
+  },
+  "evidence": {
+    "inputs": [
+      "sqlite"
+    ],
+    "reason": "Store snapshots, cache metadata and queries with transactions and crash recovery."
+  },
+  "archives": {
+    "inputs": [
+      "libarchive"
+    ],
+    "reason": "Validate and read tar and ZIP package inputs. CX owns path, entry type, size and digest policy. Linux can use the reduced reader."
+  },
+  "openssl": {
+    "inputs": [
+      "openssl"
+    ],
+    "reason": "Linux EVP supplies digests and OS tools use TLS. Windows CX uses BCrypt. Check the actual dependency graph before removing a transport library."
+  },
+  "frontend": {
+    "inputs": [
+      "gcc",
+      "gcc-libs",
+      "cc-libs"
+    ],
+    "reason": "Build GNU compatibility projects and provide the driver and runtime files required by the GNU toolchain."
+  },
+  "gnu-runtime": {
+    "inputs": [
+      "libgcc",
+      "libstdc++",
+      "libatomic",
+      "libgomp",
+      "libquadmath"
+    ],
+    "reason": "Supply the selected GNU ABI, the C++ library, atomic fallbacks, parallel runtime and extended arithmetic for compiled applications."
+  },
+  "gnu-sanitizers": {
+    "inputs": [
+      "libasan",
+      "liblsan",
+      "libtsan",
+      "libubsan"
+    ],
+    "reason": "Support sanitizer profiles on the compatibility toolchain. Availability is checked against the selected target."
+  },
+  "host-sysroot": {
+    "inputs": [
+      "glibc",
+      "linux-api-headers",
+      "headers",
+      "crt",
+      "winpthreads",
+      "libwinpthread",
+      "windows-default-manifest"
+    ],
+    "reason": "Provide target headers, start files and OS or threading ABI inputs for linked executables."
+  },
+  "gnu-math": {
+    "inputs": [
+      "gmp",
+      "mpfr",
+      "libmpc",
+      "mpc",
+      "libisl",
+      "isl"
+    ],
+    "reason": "Serve GNU constant evaluation, precision-controlled math and loop optimizers in compiler processes."
+  },
+  "binutils": {
+    "inputs": [
+      "binutils"
+    ],
+    "reason": "Assemble, archive, link and inspect native objects during builds and bootstrap."
+  },
+  "clang": {
+    "inputs": [
+      "clang",
+      "clang-libs",
+      "clang-tools-extra",
+      "llvm",
+      "llvm-libs",
+      "llvm-tools",
+      "lld"
+    ],
+    "reason": "Support module scanning, semantic inspection, formatting, diagnostics and compatibility builds. Keep the Clang API in the worker."
+  },
+  "clang-runtime": {
+    "inputs": [
+      "compiler-rt",
+      "libc++",
+      "libc++-runtime",
+      "libunwind"
+    ],
+    "reason": "Provide target and auxiliary Clang runtimes, stack unwinding and compatibility headers."
+  },
+  "structural": {
+    "inputs": [
+      "ast-grep"
+    ],
+    "reason": "Run structural source searches and rewrite checks as a separate executable."
+  },
+  "debug": {
+    "inputs": [
+      "gdb",
+      "guile",
+      "gc",
+      "source-highlight",
+      "boost-libs"
+    ],
+    "reason": "Support native debugging, its interpreter and source rendering. Excluded from the core profile."
+  },
+  "terminals": {
+    "inputs": [
+      "readline",
+      "libedit",
+      "wineditline",
+      "ncurses",
+      "termcap"
+    ],
+    "reason": "Provide terminal handling and line editing in tools such as the debugger and the shell."
+  },
+  "legacy-build": {
+    "inputs": [
+      "cmake",
+      "cppdap",
+      "jsoncpp",
+      "ninja",
+      "pkgconf",
+      "rhash",
+      "libuv"
+    ],
+    "reason": "Run optional build-tree adapters and tooling. Native CMake and Ninja interpretation, CX process management and native builds do not require these APIs."
+  },
+  "packages": {
+    "inputs": [
+      "git",
+      "curl",
+      "ca-certificates"
+    ],
+    "reason": "Fetch pinned package sources, speak HTTPS and maintain trust roots for online operations."
+  },
+  "transport": {
+    "inputs": [
+      "brotli",
+      "libidn2",
+      "libnghttp2",
+      "libnghttp3",
+      "libngtcp2",
+      "nghttp2",
+      "nghttp3",
+      "ngtcp2",
+      "libpsl",
+      "libssh2",
+      "libunistring",
+      "krb5",
+      "keyutils"
+    ],
+    "reason": "Provide network protocol and character handling for packaged Git or curl clients. These libraries do not define registry resolution."
+  },
+  "tls": {
+    "inputs": [
+      "gnutls",
+      "nettle",
+      "libtasn1",
+      "p11-kit"
+    ],
+    "reason": "Serve certificate and secure transport APIs used by Windows helper binaries."
+  },
+  "compression": {
+    "inputs": [
+      "bzip2",
+      "zlib",
+      "zlib-ng",
+      "zstd",
+      "xz",
+      "lz4",
+      "libb2",
+      "xxhash"
+    ],
+    "reason": "Provide compression, decoding or checksum implementations for archive and tool dependencies."
+  },
+  "extraction": {
+    "inputs": [
+      "gzip",
+      "tar"
+    ],
+    "reason": "Handle package and toolchain archives used by bundled scripts."
+  },
+  "isolation": {
+    "inputs": [
+      "bubblewrap"
+    ],
+    "reason": "Mount the Linux SDK and isolate selected builds through user and mount namespaces."
+  },
+  "shell": {
+    "inputs": [
+      "bash",
+      "dash",
+      "coreutils",
+      "grep",
+      "diffutils",
+      "findutils",
+      "sed",
+      "time",
+      "filesystem",
+      "msys2-runtime"
+    ],
+    "reason": "Support POSIX recipes, subprocesses and setup. Windows legacy shell steps use a separate MSYS runtime."
+  },
+  "python": {
+    "inputs": [
+      "python",
+      "libffi",
+      "mpdecimal",
+      "tzdata"
+    ],
+    "reason": "Enable debugger scripts, selected legacy recipes and Python support libraries in the full SDK."
+  },
+  "legacy-perl": {
+    "inputs": [
+      "perl"
+    ],
+    "reason": "Optional runtime for legacy project generators. Only selected when assembling a Linux SDK with --legacy-perl."
+  },
+  "text": {
+    "inputs": [
+      "pcre2",
+      "libpcre2_8",
+      "gettext-runtime",
+      "libiconv",
+      "libintl",
+      "libsystre",
+      "libtre"
+    ],
+    "reason": "Support regular expressions, locale and text conversion in package tools and shells."
+  },
+  "data": {
+    "inputs": [
+      "libxml2",
+      "expat",
+      "icu",
+      "jansson",
+      "json-c"
+    ],
+    "reason": "Provide data and Unicode handling to external consumers. Keep the reduced Linux archive reader independent of XML and ICU."
+  },
+  "os-libraries": {
+    "inputs": [
+      "acl",
+      "attr",
+      "db5.3",
+      "e2fsprogs",
+      "gdbm",
+      "libcap",
+      "libelf",
+      "libxcrypt",
+      "util-linux-libs"
+    ],
+    "reason": "Provide runtime ABIs for OS utilities, compiler and debugger processes."
+  },
+  "optional-gui": {
+    "inputs": [
+      "fontconfig",
+      "freetype2",
+      "libpng",
+      "libx11",
+      "libxau",
+      "libxcb",
+      "libxdmcp",
+      "libxext",
+      "libxft",
+      "libxrender",
+      "libxss",
+      "tcl",
+      "tk"
+    ],
+    "reason": "Historical GUI bridge dependencies. Omit the unused Linux Tk loader. Distribution input names can survive in the provenance of a pruned profile."
+  },
+  "cxc-math": {
+    "inputs": [
+      "core-math",
+      "softfloat"
+    ],
+    "reason": "Provide floating-point semantics for the cppgm engine and CXC constant evaluation."
+  },
+  "cxc-execution": {
+    "inputs": [
+      "stdexec"
+    ],
+    "reason": "Supply the experimental C++ execution-library implementation for the GNU development snapshot."
+  },
+  "cxc-gnu": {
+    "inputs": [
+      "gnu-snapshot"
+    ],
+    "reason": "Retain the configured GNU frontend, driver inputs and sysroot for the CXC C++29 preview. The native cppgm engine remains separately addressable."
+  }
+}

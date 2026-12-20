@@ -37,6 +37,14 @@ exit $code
 
 `cx build --all-targets --json` 返回 `cx-build-matrix/1`。逐项检查 `targets[].status`，成功的目标提供 `build.outputs`。`cx wasm inspect --json` 返回 `cx-wasm/1`，包含核心导出表或 WIT 接口。`cx wasm run --json` 返回 `cx-process/1`，包括 Wasmtime 的退出码、输出与实际运行限制。[示例与参数](/zh/wasm)包含不授予宿主目录访问权的运行方式。
 
+## 检查离线恢复
+
+```bash
+cx fetch --from ../kit --install-sdk --sha256 "$BUNDLE_SHA" --json
+```
+
+从受信任的渠道获取恢复包摘要。成功时 stdout 输出一个 `cx-restore/1` 对象。检查 `status` 是否为 `restored`，比对 `bundleSha256` 和 `sources`，再从 `tools` 读取主机、目标和已恢复 SDK 的信息。单独执行 `cx toolchain verify` 时，`--sha256` 对应 `toolchain.json`，`--json` 返回数组。
+
 ## 区分一次性结果与事件流
 
 - `cx run --json -- --json` 把第二个同名参数传给应用，外层结果由 CX 生成。

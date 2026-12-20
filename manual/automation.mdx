@@ -37,6 +37,14 @@ exit $code
 
 `cx build --all-targets --json` returns `cx-build-matrix/1`. Check `targets[].status` individually and use `build.outputs` on success. `cx wasm inspect --json` returns `cx-wasm/1` with core exports or a WIT interface. `cx wasm run --json` uses `cx-process/1` with Wasmtime status, streams and guest limits. See the [WebAssembly guide](/wasm) for a run without filesystem grants.
 
+## Verify offline restoration
+
+```bash
+cx fetch --from ../kit --install-sdk --sha256 "$BUNDLE_SHA" --json
+```
+
+Get the bundle digest through a trusted channel. On success, stdout contains one `cx-restore/1` object. Check that `status` is `restored`, compare `bundleSha256` and `sources`, and inspect `tools` for the host, target and restored SDK. For the separate `cx toolchain verify` command, `--sha256` pins `toolchain.json` and `--json` returns an array.
+
 ## Know the stream type
 
 - `cx run --json -- --json` passes the second flag to the application. The outer response belongs to CX.

@@ -1,0 +1,59 @@
+---
+title: "Audit SDK dependencies and size"
+description: "Pick a host SDK, trace its loader imports, and reproduce incremental build measurements."
+---
+
+## Pick a distribution
+
+Start with Core to create a project, build and run with CXC, fetch packages and repeat a build offline. Choose Full if you also need GCC 16 for comparison, Clang semantic queries, formatting, debugging or ast-grep. Preserve the directory tree when moving either SDK. Linux uses a bundled launcher and user space, and requires a kernel policy that permits namespaces. Windows targets x64 with UCRT.
+
+| Component | What it provides | Impact of removing it |
+| --- | --- | --- |
+| CXC, a GNU development snapshot and the cppgm engine | Experimental C++29 profile, target compilation and the native engine | Breaks compilation, linking or bootstrapping. The separate CXC kit still includes `lto-dump` on Linux |
+| Headers, runtimes, assembler and linker | Startup files, target ABI, standard library, unwinding and link inputs | Prevents builds on a clean host. See [runtime](/runtime) for the responsibilities of `cxrt` and `cxabi` |
+| toml++ and nlohmann/json | Manifests, machine-readable output, locks and `cx.json` | Replacements must preserve types, source locations and encoding. Both libraries ship as headers |
+| SQLite | Indexes and transactions for queries and history | Removes concurrent access to versioned records |
+| libyaml | Parses upstream registry YAML as events | Affects YAML-based registries. CX controls how it interprets recipes |
+| libarchive and codecs | Reads tar and ZIP packages | Requires new handling of compression, truncation and entry types. CX still checks paths and digests |
+| OpenSSL EVP on Linux and BCrypt on Windows | Hashes packages, files and build results | Changes require cross-platform lock and content-address tests. Other Windows tools can still depend on OpenSSL |
+| Git, curl and certificates | Remote indexes, source repositories and artifacts | Limits builds to local inputs. Preserve each tool's transport and certificate dependencies |
+| Clang, LLVM, GDB and ast-grep | Module scanning, semantic analysis, debugging and structural search | Use Full for these programs and analysis workers |
+| Python, CMake, Ninja and shell tools | Selected scripts, debugger support, build tree adapters and release tooling | Varies by platform and task. The [migration front ends](/migration) read CMake and Ninja sources directly without executing those build tools |
+
+[CUDA](/cuda) requires a host driver and NVIDIA tools. [Wasm and WASI](/wasm) require a separate target pack. Check those capabilities independently of the host SDK.
+
+## What changed
+
+CX now uses OS interfaces to launch processes, stream data through pipes and obtain random bytes. Its argument table validates options and generates both terminal help and `cx --help --json`. CX handles Base64 locally. This removes direct dependencies on CLI11, libuv and PicoSHA2. Standalone tools such as CMake can still pull in `libuv-1.dll` in the Windows distribution.
+
+When assembling Linux SDKs, `--archive-source` accepts a local [libarchive 3.8.11](https://github.com/libarchive/libarchive/releases/tag/v3.8.11) source archive. The [build script](https://github.com/trotsky1997/CX/blob/main/tools/archive_runtime.py) checks the source digest and shared library dependencies, keeping zlib, bzip2, xz and Zstandard. Add `--legacy-perl` if legacy generator scripts need Perl. These switches apply to SDK assembly. Users of a prebuilt SDK can skip this step.
+
+## Check a release
+
+Run the following from a CX source checkout with Python 3.11 or newer. Use `readelf` for ELF and `objdump` for PE. Obtain each `toolchain.json` digest through a trusted channel. Set `PIN` and `OLD_PIN` to the new and previous digests for the same platform and profile. To inspect a single SDK, omit both baseline flags.
+
+```bash
+python3 -I tools/dependency_audit.py ./new/cx-sdk --sha256 "$PIN" \
+  --baseline ./old/cx-sdk --baseline-sha256 "$OLD_PIN" \
+  --check > dependencies.json
+```
+
+Read the `cx-dependencies/1` report as follows.
+
+- `programs.cx.direct` lists direct loader imports. `loaderFiles` traces imports resolved inside the SDK. Review `externalImports` for system dependencies. Runtime plugins and external drivers require separate checks.
+- `groups` breaks down bytes by file purpose. `installedBytes` counts logical lengths of the manifest and regular files, once per path. Measure compressed size, allocated disk space and memory separately.
+- `providers` maps each upstream package to its rationale in `roles`. Core retains the full provenance record, including some tools it omits. See the `files` in the SDK manifest for the actual payload.
+- `--check` rejects unclassified providers and checks direct imports against the release policy. Add `--max-cli-bytes` to enforce a size budget.
+
+## Measure incremental builds
+
+Use the same environment, compiler, flags and parallelism for both binaries. The first command creates fresh projects and runs each linked executable. These examples interleave four trials per binary.
+
+```bash
+python3 -I tests/lookup.py --cx "$NEW_CX" --reference "$OLD_CX" \
+  --compiler cxc --work "$WORK" -n 12 -j 3 --rounds 4
+python3 -I tests/sdk_timing.py --cx "$NEW_CX" --reference "$OLD_CX" \
+  --sdk ./old/cx-sdk --sha256 "$OLD_PIN" --rounds 4
+```
+
+Compare cold builds, no-op builds, unrelated files, new sources and changed conditional includes separately. `compiled` shows which work CX avoided. Cache warmth and machine load also affect `milliseconds`. CX tracks directory changes for macro-computed include names and skips reuse when it cannot establish `__has_embed` content state. [GCC documents the distinction](https://gcc.gnu.org/onlinedocs/cpp/_005f_005fhas_005fembed.html) between empty and nonempty resources.

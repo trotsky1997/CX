@@ -73,6 +73,8 @@ cx run
 
 SDK 包含 CXC 及配套的 GNU 17 开发快照、GCC 16.1.1、Clang 22.1.6、标准库、链接器、扫描器、Clang 工具、ast-grep、GDB 和项目配套文件。它用静态启动器和 bubblewrap 在子进程中挂载自己的 `/usr`。要求 Linux 内核允许用户和挂载命名空间、`/proc` 可用，安装目录可执行，工程位于 `/usr` 以外。它不会替换宿主的 `/usr`。受限容器中可以使用下面的系统工具链方式。SDK 中的示例在 `$CX_HOME/sdk/usr/lib/cx/examples`。
 
+[发行包依赖说明](manual/zh/dependencies.mdx)列出了 Core 与完整版的分工。运行 [dependency_audit.py](tools/dependency_audit.py) 可以对照两个版本的清单，比较程序、动态库和各类工具的体积，并为 CLI 设置大小上限。
+
 ### 方式二　从源码或宿主二进制运行
 
 `cx-linux-x64.tar.gz` 解开为 `cx/`，含宿主程序、源码、内置索引、示例和测试。预编译程序使用 Arch Linux 的 GCC、LLVM 和运行库。宿主库版本不匹配时从源码编译，或使用上面的 SDK。保留 `bin/` 与 `support/`、`schema/`、`cx-index/` 等目录的相对位置。
@@ -87,7 +89,7 @@ cx run examples/hello.cpp
 cx run examples/import-std.cpp --compiler clang
 ```
 
-从宿主创建初始 CX 需要 CMake 3.24 或更新版本、Ninja、GCC 16、Clang/LLVM 22 开发文件（含 `llvm-config`、`libclang-cpp`、`libLLVM`）、OpenSSL、SQLite、libarchive 和 libyaml 的开发文件。联网查询使用 curl，Git 源需要 Git。源码包含 toml++、CLI11 和 nlohmann/json。使用 GNU/Linux 的 tar、binutils、Python 3.11+。完整测试还用到 bubblewrap、clang-scan-deps、clang-format、clang-tidy、clangd、GDB 和 ast-grep。构建和测试需要足够的并行内存，`-j 4` 是一个保守起点。
+从宿主创建初始 CX 需要 CMake 3.24 或更新版本、Ninja、GCC 16、Clang/LLVM 22 开发文件（含 `llvm-config`、`libclang-cpp`、`libLLVM`）、OpenSSL、SQLite、libarchive 和 libyaml 的开发文件。联网查询使用 curl，Git 源需要 Git。源码包含 toml++ 和 nlohmann/json。使用 GNU/Linux 的 tar、binutils、Python 3.11+。完整测试还用到 bubblewrap、clang-scan-deps、clang-format、clang-tidy、clangd、GDB 和 ast-grep。构建和测试需要足够的并行内存，`-j 4` 是一个保守起点。
 
 ```bash
 # CXC_HOME 指向按 CXC 仓库 sdk/BUILD.md 构建或解包的完整 Linux CXC 前缀

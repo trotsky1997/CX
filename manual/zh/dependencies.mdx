@@ -1,0 +1,59 @@
+---
+title: "检查发行包依赖和体积"
+description: "按用途选择 SDK，核对实际动态库和组件来源，并复现一次增量编译对比。"
+---
+
+## 先选发行包
+
+如果只需创建项目、使用 CXC 编译运行、拉取包和离线重建，先下载对应系统的 Core。需要用 GCC 16 复核结果、运行 Clang 语义查询、格式化、调试或使用 ast-grep 时，选择完整版。两个版本都要保留解压后的目录结构。Linux 使用 SDK 中的启动器和用户态工具，需要内核允许创建命名空间。Windows 使用 x64 的 UCRT 环境。
+
+| 组成 | 用途 | 去掉它会影响什么 |
+| --- | --- | --- |
+| CXC、GNU 开发快照与 cppgm 引擎 | 提供 C++29 实验配置、目标前端和原生引擎 | 编译、链接或重新自举。单独的 CXC 包仍提供 Linux 的 `lto-dump` |
+| 头文件、运行库和汇编链接工具 | 提供启动文件、目标 ABI、标准库、异常处理和链接输入 | 无法在干净机器上完成构建。`cxrt` 和 `cxabi` 的边界见[运行时](/zh/runtime) |
+| toml++、nlohmann/json | 解析清单、输出协议和锁文件，支持 `cx.json` | 需要替代类型、错误位置和编码处理。两者按头文件集成 |
+| SQLite | 为查询和历史证据提供索引与事务 | 丢失按版本查询并发记录的保障 |
+| libyaml | 将上游 YAML 注册表数据读成事件 | 影响支持 YAML 的注册表接入。配方执行仍按 CX 的规则控制 |
+| libarchive 与解码器 | 读取包的 tar 和 ZIP 归档 | 需重新处理压缩、截断、路径及条目类型。路径和摘要校验由 CX 执行 |
+| Linux 的 OpenSSL EVP、Windows 的 BCrypt | 计算包、文件与构建结果的摘要 | 改动需要跨平台测试既有锁和内容地址。Windows 的其他工具仍可能使用 OpenSSL |
+| Git、curl 和证书 | 获取远端索引、仓库与制品 | 只剩已有离线输入。保留各工具的证书和传输依赖 |
+| Clang、LLVM、GDB、ast-grep | 模块扫描、语义分析、调试和结构搜索 | Core 不承诺这些命令可用，完整版提供独立程序或分析进程 |
+| Python、CMake、Ninja 和 shell | 部分脚本、调试支持、构建树适配与发布维护 | 按平台和功能选择。直接读取 CMake 和 Ninja 源码的[迁移前端](/zh/migration)不执行这两个构建工具 |
+
+CUDA 需要主机驱动和 NVIDIA 工具。Wasm 需要单独的目标包。上述组件无法仅凭一份主机 SDK 推断可用性。请参阅 [CUDA](/zh/cuda) 和 [WASI](/zh/wasm)。
+
+## 哪些依赖已经移除
+
+CX 直接通过操作系统接口启动子进程、管理管道和读取随机数。内置参数表负责解析命令、校验选项、生成终端帮助与 `cx --help --json`。Base64 也在 CX 内处理。这样去掉了宿主程序对 CLI11、libuv、PicoSHA2 的直接依赖。检查 Windows 目录时，仍可能看到由 CMake 等附带工具使用的 `libuv-1.dll`。
+
+Linux 组装 SDK 时可以用 `--archive-source` 提供本地 [libarchive 3.8.11](https://github.com/libarchive/libarchive/releases/tag/v3.8.11) 源包。[构建脚本](https://github.com/trotsky1997/CX/blob/main/tools/archive_runtime.py) 核对源文件的 SHA-256，检查读档库依赖，保留 zlib、bzip2、xz 和 Zstandard。Linux 的旧项目生成脚本如需 Perl，组装时增加 `--legacy-perl`。使用完整版进行普通编译无需执行这些组装步骤。
+
+## 复核依赖
+
+在 CX 源码目录中用 Python 3.11 以上版本运行下列命令。分析 ELF 需要宿主的 `readelf`，分析 PE 需要 `objdump`。从可信发布渠道获取 `toolchain.json` 的摘要。`PIN` 与 `OLD_PIN` 分别指向同一系统、同一配置的新旧 SDK。只检查当前版本时，省去两个 `--baseline` 参数。
+
+```bash
+python3 -I tools/dependency_audit.py ./new/cx-sdk --sha256 "$PIN" \
+  --baseline ./old/cx-sdk --baseline-sha256 "$OLD_PIN" \
+  --check > dependencies.json
+```
+
+从 `cx-dependencies/1` 报告中可以查看以下信息。
+
+- `programs.cx.direct` 列出宿主程序直接导入的库。`loaderFiles` 追踪可由 SDK 提供的依赖，`externalImports` 列出需要系统提供的导入。程序在运行时自行加载的插件和外部驱动需另查。
+- `groups` 统计按文件用途分组的字节数。`installedBytes` 包含清单和普通文件的逻辑长度，独立路径各计一次。压缩包长度、文件系统预留和内存占用需要分别测量。
+- `providers` 将各个发行来源映射到 `roles` 的用途说明。Core 会保留完整来源记录，裁掉的工具也可能出现在来源表中。判断实际交付内容应查看清单里的 `files`。
+- `--check` 拒绝未归类的来源和意外的直接动态库依赖。可用 `--max-cli-bytes` 增加团队的体积上限。
+
+## 如何量增量编译
+
+下面的脚本每次建立独立工程，实际运行每次链接出来的程序。每个版本测四轮，交错执行。将两套命令放在同一个干净环境中，保持编译器、参数和并行度一致。
+
+```bash
+python3 -I tests/lookup.py --cx "$NEW_CX" --reference "$OLD_CX" \
+  --compiler cxc --work "$WORK" -n 12 -j 3 --rounds 4
+python3 -I tests/sdk_timing.py --cx "$NEW_CX" --reference "$OLD_CX" \
+  --sdk ./old/cx-sdk --sha256 "$OLD_PIN" --rounds 4
+```
+
+分别看冷构建、无改动、增加无关头文件、增加源文件和有条件包含发生变化时的结果。`compiled` 可判断是否避免了无效工作。`milliseconds` 还受缓存温度和系统负载影响。对动态宏生成的包含名，CX 保守跟踪目录变化。对无法证明内容状态的 `__has_embed`，CX 放弃该次缓存复用。[GCC 的说明](https://gcc.gnu.org/onlinedocs/cpp/_005f_005fhas_005fembed.html)解释了空文件与非空文件返回值的差别。

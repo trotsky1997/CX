@@ -40,7 +40,8 @@
               "checks",
               "safety",
               "automation",
-              "bootstrap"
+              "bootstrap",
+              "dependencies"
             ]
           }
         ]
@@ -74,7 +75,8 @@
               "zh/checks",
               "zh/safety",
               "zh/automation",
-              "zh/bootstrap"
+              "zh/bootstrap",
+              "zh/dependencies"
             ]
           }
         ]

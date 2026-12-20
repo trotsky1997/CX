@@ -114,6 +114,42 @@ def component(name, win):
     return None
 
 
+def imports(path, win, executable):
+    """Read a host or target dynamic table without executing the input binary."""
+    if win and path.suffix.lower() not in {".exe", ".dll"}:
+        return []
+    if not win and not executable and ".so" not in path.name:
+        return []
+    with path.open("rb") as stream:
+        sig = stream.read(4)
+    if win and sig[:2] == b"MZ":
+        cmd, flag, pattern = "objdump", "-p", r"DLL Name:\s*(\S+)"
+    elif not win and sig == b"\x7fELF":
+        cmd, flag, pattern = "readelf", "-dW", r"\(NEEDED\).*?\[([^]]+)\]"
+    else:
+        return []
+    report = subprocess.check_output([cmd, flag, str(path)], text=True, errors="replace",
+                                     env={**os.environ, "LC_ALL": "C"}, timeout=120)
+    return sorted(set(re.findall(pattern, report, re.I)))
+
+
+def loader_path(lookup, name, dep, win):
+    if win:
+        dll = dep.lower()
+        for folder in (posixpath.dirname(name).lower(), "bin", "lib/cxc/bin", "msys/usr/bin"):
+            key = lookup.get(folder + "/" + dll)
+            if key:
+                return key
+        if dll.startswith(("lib", "msys-", "zlib", "python", "llvm")):
+            raise ValueError(f"missing private DLL {dep} required by {name}")
+        return None
+    # The launcher loads bwrap before the compiler's lib64 is mounted.
+    for folder in ("sdk/usr/lib/", "sdk/usr/lib/cx/lib/cxc/lib64/"):
+        if folder + dep in lookup:
+            return folder + dep
+    raise ValueError(f"missing ELF dependency {dep} required by {name}")
+
+
 class Core:
     def __init__(self, source, digest):
         self.root = source.resolve(strict=True)
@@ -201,43 +237,10 @@ class Core:
         return path
 
     def dependencies(self, name, path):
-        # Only host OS tools parse the selected PE or ELF file. A linker
-        # script, static archive or executable script has no dynamic table.
-        if self.win:
-            if not name.lower().endswith((".dll", ".exe")):
-                return
-        elif not self.all[name]["executable"] and ".so" not in path.name:
-            return
-        with path.open("rb") as stream:
-            sig = stream.read(4)
-        if self.win and sig[:2] == b"MZ":
-            text = self.dump("objdump", "-p", path)
-            for dep in re.findall(r"DLL Name:\s*(\S+)", text, re.I):
-                dll = dep.lower()
-                for folder in [posixpath.dirname(name), "bin", "lib/cxc/bin", "msys/usr/bin"]:
-                    key = self.lookup.get(folder + "/" + dll)
-                    if key:
-                        self.include(key, "loader")
-                        break
-                else:
-                    if dll.startswith(("lib", "msys-", "zlib", "python", "llvm")):
-                        raise ValueError(f"missing private DLL {dep} required by {name}")
-        if not self.win and sig == b"\x7fELF":
-            text = self.dump("readelf", "-d", path)
-            for dep in re.findall(r"\(NEEDED\).*?\[([^]]+)\]", text):
-                # The outer launcher loads bwrap before the compiler's lib64
-                # is mounted. Prefer an OS library when both provide a SONAME.
-                for folder in ("sdk/usr/lib/", "sdk/usr/lib/cx/lib/cxc/lib64/"):
-                    if folder + dep in self.all:
-                        self.include(folder + dep, "loader")
-                        break
-                else:
-                    raise ValueError(f"missing ELF dependency {dep} required by {name}")
-
-    @staticmethod
-    def dump(program, flag, path):
-        return subprocess.check_output([program, flag, str(path)], text=True, errors="replace",
-                                       env={**os.environ, "LC_ALL": "C"}, timeout=120)
+        for dep in imports(path, self.win, self.all[name]["executable"]):
+            key = loader_path(self.lookup, name, dep, self.win)
+            if key:
+                self.include(key, "loader")
 
     def stage(self, tree):
         tree.mkdir()

@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import statistics
 import subprocess
 import tempfile
 import time
@@ -85,16 +86,37 @@ def main():
     ap.add_argument("--compiler", choices=("cxc", "gcc", "clang"), default="cxc")
     ap.add_argument("-n", type=int, default=5)
     ap.add_argument("-j", type=int, default=2)
+    ap.add_argument("--rounds", type=int, default=1, help="interleaved samples per binary")
     args = ap.parse_args()
     if not 2 <= args.n <= 1000:
         ap.error("expected 2 to 1000 units")
     result = {"compiler": args.compiler, "n": args.n, "jobs": args.j}
-    for key, tool in [("reference", args.reference), ("trial", args.cx)]:
-        if tool is None:
-            continue
-        with tempfile.TemporaryDirectory(dir=args.work) as root:
-            result[key] = run(tool.resolve(strict=True), Path(root).resolve(), args.n, args.j,
-                              args.compiler, check=key=="trial")
+    if not 1 <= args.rounds <= 100:
+        ap.error("expected 1 to 100 rounds")
+    if args.rounds > 1 and not args.reference:
+        ap.error("a comparison needs --reference")
+    passes = []
+    for iteration in range(args.rounds):
+        versions = [("reference", args.reference), ("trial", args.cx)]
+        if args.rounds > 1 and iteration % 4 in (0, 3):
+            versions.reverse()
+        for key, tool in versions:
+            if tool is None:
+                continue
+            with tempfile.TemporaryDirectory(dir=args.work) as root:
+                steps = run(tool.resolve(strict=True), Path(root).resolve(), args.n, args.j,
+                            args.compiler, check=key=="trial")
+                passes.append({"version": key, "steps": steps})
+                if args.rounds == 1:
+                    result[key] = steps
+    if args.rounds > 1:
+        result.update(rounds=args.rounds, runs=passes, medians={})
+        for name in ("reference", "trial"):
+            times = [entry["steps"] for entry in passes if entry["version"] == name]
+            result["medians"][name] = {
+                steps[0]["name"]: round(statistics.median(s["milliseconds"] for s in steps), 3)
+                for steps in zip(*times, strict=True)
+            }
     print(json.dumps(result, indent=2))
 
 
