@@ -359,6 +359,11 @@ struct Resolver {
             if (provider.empty())
                 continue;
             auto child = visit(provider, native);
+            if (external && n.cfg.contains("native") && n.cfg.at("native").contains("linkOrder")) {
+                for (auto &link : n.cfg["native"]["linkOrder"])
+                    if (link == key)
+                        link = child;
+            }
             auto &resolved = plan.nodes.at(child);
             const auto &other = resolved.cfg;
             if (cfg.contains("origins") && cfg.at("origins").contains(key)) {

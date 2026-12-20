@@ -477,6 +477,10 @@ Compiler::Compiler(const string &selected, const Path &root, const string &targe
         exe = target_root / "bin/aarch64-linux-gnu-g++-16";
     } else
         exe = tool(compiler_tool(selected));
+    // A PATH shim may expose just the CXC driver. Locate gcov and the SDK
+    // inventory relative to its real directory, without changing clang++'s argv[0].
+    if (exe.filename() == binary("cxc") && fs::is_symlink(exe))
+        exe = fs::canonical(exe);
 #ifdef _WIN32
     // The first probe and every reused probe must see the same executable search path.
     auto dirs = env("PATH");

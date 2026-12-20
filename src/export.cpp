@@ -31,7 +31,7 @@ string selected_alias(const Json &notes, const string &target) {
 }
 void block(const string &name, const string &cause) {
     fail("migration-blocked",
-         name + ": " + cause + ". Keep this target in CMake or select a smaller --target closure.");
+         name + ": " + cause + ". Select a smaller --target closure or a single --config.");
 }
 string normalize_dir(const string &raw) {
     string result = u8(path(raw).lexically_normal());
@@ -108,7 +108,75 @@ Json flags_for(const Json &group, const string &name, int &cpp, bool &gnu, const
     return opts;
 }
 using Targets = std::map<string, Json>;
+Targets lower_ir(const Json &graph, Json &notes, const string &version) {
+    Targets result;
+    const string profile = graph.at("name");
+    for (auto &t : graph.at("targets")) {
+        string name = t.at("name"), alias = selected_alias(notes, name);
+        if (result.contains(alias))
+            block(name, "target name collision after normalization");
+        auto rule = custom_package(notes, name);
+        auto config = t.at("config");
+        auto &native = config.at("native");
+        config["name"] = rule.value("name", alias);
+        config["version"] = rule.value("version", version);
+        Json dependencies = Json::object();
+        Strings order, order_only;
+        for (auto &dep : t.at("dependencies").get<Strings>())
+            dependencies[selected_alias(notes, dep)] = "workspace";
+        auto &imports = t.at("imports");
+        for (auto &[key, spec] : imports.items()) {
+            if (dependencies.contains(key) || key == alias)
+                block(name, "import alias collides with " + key);
+            dependencies[key] = spec.at("dependency");
+            if (spec.contains("adapter"))
+                config["adapters"][key] = spec.at("adapter");
+            notes["imports"][key] = spec;
+        }
+        for (auto &dep : t.at("linkOrder").get<Strings>())
+            order.push_back(imports.contains(dep) ? dep : selected_alias(notes, dep));
+        for (auto &dep : t.at("orderOnly").get<Strings>()) {
+            string id = selected_alias(notes, dep);
+            if (dependencies.contains(id))
+                block(name, "ambiguous order-only dependency");
+            dependencies[id] = "workspace";
+            order_only.push_back(id);
+        }
+        if (!dependencies.empty()) {
+            config["dependencies"] = dependencies;
+            native["linkOrder"] = order;
+        }
+        if (!order_only.empty())
+            native["orderOnly"] = order_only;
+        auto &origin = notes["origins"][alias];
+        if (origin.is_null()) {
+            origin = {{"target", name},
+                      {"output", native.at("output")},
+                      {"artifacts", t.at("artifacts")},
+                      {"install", t.at("install")},
+                      {"location", t.at("origin")},
+                      {"auxiliary", t.at("auxiliary")}};
+        } else if (origin.at("target") != name || origin.at("install") != t.at("install") ||
+                   origin.at("auxiliary") != t.at("auxiliary"))
+            block(name, "incompatible target or installation metadata");
+        origin["profiles"][profile] = {{"output", native.at("output")},
+                                       {"artifacts", t.at("artifacts")},
+                                       {"sources", t.at("sources")},
+                                       {"uses", t.at("uses")}};
+        auto &cases = t.at("tests");
+        for (auto &test : cases) {
+            string key = cases.size() > 1 ? alias + "/" + test.at("name").get<string>() : alias;
+            if (notes["tests"].contains(key) && notes["tests"].at(key) != test)
+                block(name, "test contract changes between configurations");
+            notes["tests"][key] = test;
+        }
+        result[alias] = std::move(config);
+    }
+    return result;
+}
 Targets convert(const Json &config, const Json &obs, Json &notes, const string &version) {
+    if (obs.contains("frontend"))
+        return lower_ir(config, notes, version);
     Targets result;
     std::map<string, string> byArtifact, byId, names;
     auto family = obs.value("compiler", "");
@@ -247,7 +315,7 @@ Targets convert(const Json &config, const Json &obs, Json &notes, const string &
     }
     return result;
 }
-void merge(Targets &targets, const Targets &release) {
+void merge(Targets &targets, const Targets &release, bool source) {
     if (targets.size() != release.size())
         block("matrix", "different target sets");
     for (auto &[alias, spec] : targets) {
@@ -277,8 +345,33 @@ void merge(Targets &targets, const Targets &release) {
             if (!common.empty())
                 n["link"] = common;
         };
-        split(a, debug);
-        split(b, optimized);
+        if (source) {
+            for (string key : {"perFile", "link", "output"}) {
+                if (!a.contains(key) && !b.contains(key))
+                    continue;
+                if (a.contains(key) && b.contains(key) && a.at(key) == b.at(key))
+                    continue;
+                if (a.contains(key)) {
+                    auto value = a.at(key);
+                    a.erase(key);
+                    a[key + "Dev"] = value;
+                    b[key + "Dev"] = value;
+                }
+                if (b.contains(key)) {
+                    auto value = b.at(key);
+                    b.erase(key);
+                    a[key + "Release"] = value;
+                    b[key + "Release"] = value;
+                }
+                if (key == "output") {
+                    a[key] = a.at("outputDev");
+                    b[key] = a.at("outputDev");
+                }
+            }
+        } else {
+            split(a, debug);
+            split(b, optimized);
+        }
         if (spec != prod)
             block(alias, "different source groups, test contracts or dependency order");
         a["dev"] = debug;
@@ -301,6 +394,7 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
         fail("cmake",
              "--out must name a new directory outside the original tree, with an existing parent");
     Json notes = {{"schema", 1},
+                  {"format", "cx-migration-candidate/1"},
                   {"state", "candidate"},
                   {"files", Json::object()},
                   {"inputs", Json::object()},
@@ -315,7 +409,25 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
     if (!std::regex_match(notes.at("version").get<string>(),
                           std::regex(R"([0-9]+\.[0-9]+\.[0-9]+)")))
         fail("cmake", "--version-of-project needs a three-part numeric version");
-    notes["cmakeInputs"]["CMakeLists.txt"] = file_hash(source / "CMakeLists.txt");
+    bool direct = findings.at("mode") == "source";
+    if (direct) {
+        notes["frontend"] = findings.at("language");
+        notes["entry"] = findings.at("entry");
+        notes["profile"] = findings.at("profile");
+        notes["requested"] = findings.at("requested");
+        notes["defines"] = findings.at("defines");
+        notes["versionOverride"] = findings.at("versionOverride");
+        notes["sourceInputs"] = findings.at("inputs");
+        notes["buildInputs"] = findings.at("buildInputs");
+        notes["globs"] = findings.at("globs");
+        notes["probes"] = findings.at("probes");
+        notes["notes"] = findings.at("notes");
+        notes["ir"] = findings.at("schema");
+        notes["generated"] = findings.value("generated", Json::object());
+        if (!notes.at("buildInputs").empty())
+            notes["buildId"] = hash(u8(fs::canonical(path(opt.from_builds.at(0)))));
+    } else
+        notes["cmakeInputs"]["CMakeLists.txt"] = file_hash(source / "CMakeLists.txt");
     std::map<string, Targets> choices;
     for (auto &observation : findings.at("builds"))
         for (auto &cfg : observation.at("configs")) {
@@ -335,7 +447,7 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
             block("matrix",
                   "use --config to select a configuration, or supply the Debug/Release pair");
         targets = choices.at("Debug");
-        merge(targets, choices.at("Release"));
+        merge(targets, choices.at("Release"), direct);
     }
     std::set<string> inputs;
     Json members = Json::object();
@@ -346,16 +458,20 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
             (n.at("kind") == "app" && targets.at(default_member).at("native").at("kind") != "app"))
             default_member = alias;
         members[alias] = "cx-members/" + alias;
-        for (auto &file : n.at("sources").get<Strings>())
-            inputs.insert(file);
+        for (auto &file : n.at("sources").get<Strings>()) {
+            if (!direct || !notes.at("generated").contains(file))
+                inputs.insert(file);
+        }
+        if (direct)
+            for (auto &file : notes.at("origins").at(alias).at("auxiliary").get<Strings>())
+                inputs.insert(file);
     }
     if (opt.migration_rules.contains("package"))
         for (auto &[target, _] : opt.migration_rules.at("package").items()) {
             auto alias = selected_alias(notes, target);
             if (!notes.at("origins").contains(alias) ||
                 notes.at("origins").at(alias).at("target") != target)
-                fail("migration",
-                     "package rule selected an unknown or excluded CMake target " + target);
+                fail("migration", "package rule selected an unknown or excluded target " + target);
         }
     if (!opt.migration_targets.empty())
         default_member = selected_alias(notes, opt.migration_targets.front());
@@ -405,16 +521,36 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
                 fail("cmake", "export exceeds snapshot limits");
             persist(stage, relative, read(f), notes, "inputs");
         }
+        if (direct) {
+            for (auto &[file, body] : findings.at("generatedContents").items()) {
+                if (!file.starts_with("cx-generated/") ||
+                    hash(body.get<string>()) != notes.at("generated").at(file).get<string>())
+                    fail("migration", "invalid generated file");
+                persist(stage, file, body.get<string>(), notes, "files");
+            }
+        }
         Json workspace = {{"workspace", {{"default", default_member}, {"members", members}}}};
+        if (opt.migration_rules.contains("registries"))
+            workspace["registries"] = opt.migration_rules.at("registries");
         persist(stage, "cx.toml", emit_toml(manifest_document(workspace, true)), notes, "files");
         for (auto &[alias, spec] : targets)
             persist(stage, "cx-members/" + alias + "/cx.toml", emit_toml(manifest_document(spec)),
                     notes, "files");
         auto validate = run_process(this_exe(), {"plan", "--workspace", "--json"}, stage);
         if (validate.status)
-            fail("cmake", "invalid candidate\n" + validate.err);
-        if (!Json::parse(validate.out).at("blockers").empty())
-            fail("cmake", "the generated plan is blocked");
+            fail("migration", "invalid candidate\n" + validate.err + validate.out);
+        auto plan = Json::parse(validate.out);
+        for (auto &issue : plan.at("blockers").get<Strings>()) {
+            if (!notes.contains("imports") ||
+                !issue.starts_with("run cx fetch to resolve or restore "))
+                fail("migration", "the generated plan is blocked: " + issue);
+            notes["pendingFetch"].push_back(issue);
+        }
+        if (notes.contains("imports")) {
+            for (auto &[key, _] : notes.at("imports").items())
+                if (members.contains(key))
+                    block(key, "dependency alias has the same name as a member");
+        }
         notes["plan"] = hash(notes.dump());
         write(stage / ".cx-migration.json", notes.dump(2) + "\n");
         if (fs::exists(dest) || fs::is_symlink(dest))
@@ -430,6 +566,9 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
     else
         cout << "Candidate " << u8(dest) << "\n  " << targets.size() << " targets, "
              << inputs.size() << " source files\n  Plan  " << notes.at("plan").get<string>()
+             << (notes.contains("pendingFetch") ? "\n  Fetch mapped dependencies inside the "
+                                                  "candidate first with cx fetch --workspace"
+                                                : "")
              << "\n  Verify with cx migrate verify " << u8(dest)
              << " --allow-build --allow-tests\n";
     return 0;

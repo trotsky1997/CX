@@ -670,15 +670,23 @@ int capabilities(const Options &opt) {
         dir = dir.parent_path();
     }
     std::set<string> required;
-    string selected = opt.compiler;
-    if (!root.empty()) {
+    // Use the same compiler identity as check/build, including the selected
+    // runtime and SDK modules. An explicit override can also probe other drivers.
+    auto cc = [&]() -> Compiler {
+        if (root.empty())
+            return Compiler(opt.compiler, root, opt.target);
         Project p(fs::current_path());
         auto plan = plans(p, opt).at(0);
-        if (selected.empty())
-            selected = choose_compiler(plan, opt);
         required = requested(plan);
         root = p.root;
-    }
+        if (!opt.compiler.empty()) {
+            auto active = opt;
+            active.compiler.clear();
+            if (opt.compiler != choose_compiler(plan, active))
+                return Compiler(opt.compiler, root, opt.target);
+        }
+        return compiler_for(plan, opt);
+    }();
     if (!opt.probes.empty()) {
         auto catalog = experiments();
         for (auto &name : opt.probes) {
@@ -692,7 +700,6 @@ int capabilities(const Options &opt) {
                 required.insert(name);
         }
     }
-    Compiler cc(selected, root, opt.target);
     auto data = evidence(cc, required, root, opt.probes.empty(), opt.jobs, !opt.reuse_probes);
     bool ok = true;
     size_t passed = 0, required_count = 0, unavailable = 0, cached = 0;

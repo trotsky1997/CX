@@ -768,6 +768,99 @@
         "gnu": {
           "type": "boolean"
         },
+        "c-standard": {
+          "type": "integer",
+          "minimum": 11,
+          "maximum": 99,
+          "enum": [
+            90,
+            99,
+            11,
+            17,
+            23
+          ],
+          "x-cx-field": "cStandard"
+        },
+        "gnu-c": {
+          "type": "boolean",
+          "x-cx-field": "gnuC"
+        },
+        "tests": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "arguments": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "timeout": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 86400
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "label"
+            ]
+          }
+        },
+        "per-file-dev": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/options"
+          },
+          "x-cx-field": "perFileDev"
+        },
+        "link-dev": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "x-cx-field": "linkDev"
+        },
+        "output-dev": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_+][A-Za-z0-9_.+-]{0,110}$",
+          "x-cx-field": "outputDev"
+        },
+        "per-file-release": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/options"
+          },
+          "x-cx-field": "perFileRelease"
+        },
+        "link-release": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "x-cx-field": "linkRelease"
+        },
+        "output-release": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_+][A-Za-z0-9_.+-]{0,110}$",
+          "x-cx-field": "outputRelease"
+        },
         "cxx-for-c": {
           "type": "boolean",
           "x-cx-field": "cxxForC"
@@ -856,6 +949,14 @@
             "type": "string",
             "minLength": 1
           }
+        },
+        "order-only": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "x-cx-field": "orderOnly"
         },
         "link-order": {
           "type": "array",

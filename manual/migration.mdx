@@ -1,0 +1,85 @@
+---
+title: "Migrate CMake and Ninja projects"
+description: "Compile build definitions into cx.toml and check targets, flags, dependencies, and test results before applying the change."
+---
+
+## Inspect the target graph
+
+Start in the [Aurora example](https://github.com/trotsky1997/CX/tree/main/examples/cmake-aurora). Its CMake project and hand-written Ninja file share the same source files. These commands read the inputs without invoking CMake, Ninja, or Python.
+
+```bash
+cx migrate cmake --json
+cx migrate ninja --json
+cx migrate cmake --config Release -DBUILD_TESTING=OFF --target thumb --json
+cx migrate ninja --target aurora_image --json
+```
+
+Both frontends emit `cx.migration.ir/1`. Inside `builds[0].configs`, compare each target's `sources`, `config.native`, `linkOrder`, `orderOnly`, and `origin`. Check `uses` for edges that pass through a target alias or another build file. On failure, read the exit code and `error.code`. Interpreter diagnostics in `migration.diagnostics` include a file, line, and column.
+
+The `thumb` and `image_test` executables link `aurora_image`. Both inherit its public include directory. Only the library gets `AURORA_CHECKS=1` in Debug. The CMake file also declares a test named `edge.alpha`. Ninja describes how to build the test executable. The hand-written graph has no declaration of how to run that test.
+
+## Generate and verify a workspace
+
+Run these commands from the original source directory. Choose two new output directories.
+
+```bash
+cx migrate cmake --rules migration.toml --out ../from-cmake --json
+cx migrate ninja --out ../from-ninja --json
+cx migrate diff ../from-cmake --json
+cx migrate verify ../from-cmake --allow-build --allow-tests --json
+cx migrate verify ../from-ninja --allow-build --json
+```
+
+Run `cx run -p thumb --offline` in each new directory. Both programs should print `128`. Look for the workspace in `cx.toml` and the members in `cx-members/`. Aurora's `migration.toml` assigns the CMake target `aurora_image` the local alias `image`. Migrated members explicitly select the `legacy` safety mode. Evaluate [Strict mode](/safety) separately.
+
+Review the project before enabling compilation or execution. The `--allow-build` flag permits compilation. The `--allow-tests` flag runs the selected tests. A CMake baseline comparison also executes the original build scripts. Verification covers the selected profiles, products, and tests. Review installation and ABI compatibility separately.
+
+## Map a dependency to a registry
+
+Suppose a project calls `find_package(Math 1.0 REQUIRED)` and links `Math::Math`. Choose a trusted [registry](/registries) and source files in a rules file. The `mathlib` coordinate below belongs to a [test fixture](https://github.com/trotsky1997/CX/blob/main/tests/migration.py).
+
+```toml
+[imports.calc]
+package = "Math"
+target = "Math::Math"
+dependency = "bcr:mathlib@1.0.0"
+
+[imports.calc.adapter]
+includes = ["include"]
+sources = ["src/impl.cpp"]
+defines = ["MEANING=42"]
+```
+
+Use `target = "-lmathlib"` for the corresponding Ninja link option. CX checks numeric version lower bounds and `EXACT`. The person who supplies the mapping is responsible for source and ABI compatibility. Export stays offline and skips package discovery scripts. If `pendingFetch` lists dependencies, run `cx fetch --workspace` in the candidate directory. For an isolated build, point CX to a local mirror and source archive.
+
+```bash
+cx fetch --workspace --offline --index-dir /mirror/bcr \
+  --archive-for bcr:mathlib@1.0.0 --archive /mirror/mathlib.zip
+```
+
+The archive must match the digest in the registry. Return to the source tree to run `verify`. Verification builds mapped dependencies with `--locked --offline`. Applying the change copies the verified `cx.lock` alongside the manifests. The candidate keeps its source cache. Supply a package source or offline bundle when building in a new location.
+
+## Track changes
+
+The `.cx-migration.json` receipt contains the plan digest, dependency graph, files read, glob matches, and generated file digests. A difference produces exit code 1. Replace `PLAN` with the full `plan` value from the candidate. Check for an empty diff and `canStage` set to true before applying.
+
+```bash
+cx migrate apply ../from-cmake --plan PLAN --json
+cx migrate finalize ../from-cmake --check --json
+cx migrate rollback PLAN --json
+```
+
+Apply stops if a destination file already exists. Finalization lists open review items and leaves upstream build files in place. Rollback preserves manual edits and reports conflicts. When the upstream source changes, replay the previous options with `cx migrate refresh ../from-cmake --out ../updated --json` and inspect the new candidate.
+
+## Choose the input
+
+| Invocation | Input and scope |
+| --- | --- |
+| `cx migrate cmake` | Reads `CMakeLists.txt`. Evaluates variables and scopes, functions, macros, conditions, loops, subdirectories, generator expressions, usage requirements, configured headers, and common tests. Defaults to Debug and Release. Use `--config` for a single profile when the target graphs differ. |
+| `cx migrate ninja` | Starts at the default roots in `build.ninja` or an explicit `--target`. Interprets variables, rules, includes, subgraphs, inline response files, implicit inputs, order-only dependencies, and phony targets. Recognizes GNU-style compile, archive, and link commands. |
+| `cx migrate ninja --from-build DIR` | Reads a separate Ninja build tree while keeping the original source root. Pass the same `--from-build DIR` for comparison, refresh, verification, and application. |
+| `cx migrate cmake --from-build DIR` | Reads an existing File API reply, compilation database, and available CTest inventory. Repeat the option to inspect several builds. Verification rebuilds a baseline only when supplied explicitly. |
+
+Source interpretation models x86-64 on the current host OS with GNU-compatible options and the CX generator. Unsupported commands, external code generators, dynamic dependencies, unrepresentable link order, and unmapped required packages block translation of affected targets. Optional packages default to unavailable. Supply compiler probe results with `-DNAME=ON` or `OFF`. Select a different entry point with `--file`. Keep credentials out of cache definitions because the receipt records them.
+
+For upstream semantics see the [CMake language reference](https://cmake.org/cmake/help/latest/manual/cmake-language.7.html), [generator expressions](https://cmake.org/cmake/help/latest/manual/cmake-generator-expressions.7.html), and the [Ninja manual](https://ninja-build.org/manual.html).

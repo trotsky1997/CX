@@ -4,7 +4,7 @@
 
 **从一个 `.cpp` 文件开始。** 第一次写模块、增加依赖或启用测试时，再引入 `cx.toml`。同一个 `cx` 负责解析包、选择编译器、构建、测试、查询语义、生成文档和打包。CX 与 CXC 的发布工作区使用 C++29 预览配置。两套原生宿主共用命令和包格式。本文以 Linux 和 Bash 为例，Windows 用户请先读 [PowerShell 入门、SDK 校验及 Windows 限制](docs/windows.md)。
 
-[安装和自举](#install) · [Aurora 工作区](#aurora) · [依赖与交付](#packages) · [测试与调试](#quality) · [CI 和冻结评审](#ci) · [CMake 迁移](#migration) · [性能数据与复现方法](docs/benchmarks.md)
+[安装和自举](#install) · [Aurora 工作区](#aurora) · [依赖与交付](#packages) · [测试与调试](#quality) · [CI 和冻结评审](#ci) · [CMake 和 Ninja 迁移](#migration) · [性能数据与复现方法](docs/benchmarks.md)
 
 <a id="install"></a>
 ## 自动化与构建证据
@@ -285,23 +285,23 @@ cx test --locked --offline --target linux-arm64 -p image --sandbox
 宿主是 Linux x86-64，交叉工具包提供 GCC 16.2.0、ARM64 用户态库与 QEMU。`cx target list` 中用于生成计划的其他平台描述没有包含相应的执行环境。模拟器上的耗时与实际 ARM 硬件性能应分开解释。
 
 <a id="migration"></a>
-## 从 CMake 迁移
+## 从 CMake 和 Ninja 迁移
 
-迁移读取 CMake File API 的实际配置结果、编译数据库和可选 CTest 清单。先在可信项目中产生这些输入。迁出到新的目录后再核对证据。以下演示使用自带的两种构建配置，需要可运行的 CMake 和 Ninja。
+`cx migrate` 可以直接解释 `CMakeLists.txt` 和 `build.ninja`。两个前端共用目标图和 `cx.toml` 生成器，解释阶段无需运行 CMake、Ninja 或 Python。在 [Aurora 示例目录](examples/cmake-aurora/) 中执行以下命令，分别从两份构建脚本生成独立工作区。
 
 ```bash
-TRIAL=$(mktemp -d)
-python3 "$CX_SRC/examples/cmake-aurora/observe.py" "$TRIAL/original"
-cd "$TRIAL/original/source"
-cx migrate cmake --from-build ../out/dev --from-build ../out/prod \
-  --rules "$CX_SRC/examples/cmake-aurora/migration.toml" \
-  --out "$TRIAL/candidate" --json > "$TRIAL/plan.json"
-cx migrate diff "$TRIAL/candidate"
-cx migrate verify "$TRIAL/candidate" --from-build ../out/dev --from-build ../out/prod \
-  --allow-build --allow-tests -j 4
+cx migrate cmake --target thumb --config Release --json
+cx migrate ninja --target aurora_image --json
+cx migrate cmake --rules migration.toml --out ../from-cmake --json
+cx migrate ninja --out ../from-ninja --json
+cx migrate diff ../from-cmake --json
+cx migrate verify ../from-cmake --allow-build --allow-tests --json
+cx migrate verify ../from-ninja --allow-build --json
 ```
 
-`cx migrate apply DIR --plan ID` 使用已审查的计划摘要应用候选，`cx migrate rollback ID` 回退。`refresh` 用新的观测刷新候选。清理原构建文件前先用 `finalize --check` 查看准备删除的内容。未观测的配置、自定义命令、特殊链接选项或编译器不匹配可能需要人工补充，迁移过程不会静默丢掉无法解释的构建输入。示例见 [CMake 工程和 TOML 规则](examples/cmake-aurora/)。
+在两个候选目录内执行 `cx run -p thumb --offline`，预期均为 `128`。直接解释结果使用 `cx.migration.ir/1`，提供配置、来源位置、目标依赖、编译参数、测试和链接顺序。CX 不执行任意 shell、自定义生成命令或上游包查找脚本。无法表示的语义会产生诊断。通过 `--rules` 将导入目标或 `-l` 参数映射到明确的注册表依赖，取包和构建各自独立执行。
+
+已有 CMake File API 数据时仍可使用 `cx migrate cmake --from-build DIR`。Ninja 文件在独立目录时用 `cx migrate ninja --from-build DIR`。查看[迁移手册](https://trotsky1997.github.io/CX/zh/guide/migration/)了解依赖映射、应用、回滚和配置限制。清理提示 `finalize --check` 只做检查。
 
 ## 缓存、证据与可复现实验
 

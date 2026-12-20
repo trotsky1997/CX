@@ -310,7 +310,7 @@ int cli(cx::Strings args, bool machine) {
         if (name == "lock" || name == "update" || name == "fetch" || name == "check" ||
             name == "build" || name == "run" || name == "test" || name == "graph" ||
             name == "pack" || name == "audit" || name == "ci" || name == "dev" ||
-            name == "diagnostics" || name == "safety")
+            name == "diagnostics" || name == "safety" || name == "change" || name == "compare")
             s->add_option("--runtime", options.runtime, "CXC runtime selection")
                 ->check(CLI::IsMember({"auto", "static", "shared", "freestanding"}));
         if (name != "run")
@@ -396,6 +396,18 @@ int cli(cx::Strings args, bool machine) {
     auto from =
         fetch->add_option("--from", options.source,
                           "Restore packages from an offline bundle matching the project lock");
+    auto archive_for = fetch
+                           ->add_option("--archive-for", options.arg,
+                                        "Exact registry coordinate supplied by --archive")
+                           ->excludes(from);
+    auto source_archive =
+        fetch
+            ->add_option(
+                "--archive", options.archive,
+                "Read one dependency from a local archive and verify it against its registry")
+            ->needs(archive_for)
+            ->excludes(from);
+    archive_for->needs(source_archive);
     auto bundle_out =
         fetch
             ->add_option("--out", options.out,
@@ -634,21 +646,29 @@ int cli(cx::Strings args, bool machine) {
     job("coverage", "Run instrumented tests and report gcov line counts")
         ->add_flag("--json", options.json);
     auto migrate = app.add_subcommand(
-        "migrate", "Inspect a CMake File API snapshot, export or verify a separate CX candidate");
+        "migrate",
+        "Compile CMake or Ninja sources to CX, inspect a File API reply or verify a candidate");
     migrate->add_option("kind", options.arg)
         ->required()
-        ->check(
-            CLI::IsMember({"cmake", "verify", "diff", "apply", "rollback", "finalize", "refresh"}));
+        ->check(CLI::IsMember(
+            {"cmake", "ninja", "verify", "diff", "apply", "rollback", "finalize", "refresh"}));
     migrate->add_option("root", options.source,
-                        "CMake source directory (default current directory)");
+                        "Original source directory, entry file or exported candidate");
+    migrate->add_option("--file", options.migration_entry,
+                        "Entry file relative to the source or Ninja build directory");
+    migrate
+        ->add_option("-D,--define", options.migration_defines,
+                     "Set a frontend variable NAME=VALUE. Repeat as needed")
+        ->expected(1)
+        ->take_all();
     migrate
         ->add_option("--from-build", options.from_builds,
-                     "CMake build tree. Repeat for other configurations")
+                     "CMake File API build tree or the directory containing a separate Ninja graph")
         ->expected(1)
         ->take_all();
     migrate
         ->add_option("--target", options.migration_targets,
-                     "CMake targets with dependencies. Repeat or separate by comma")
+                     "Targets with dependencies. Repeat or separate by comma")
         ->delimiter(',')
         ->expected(1)
         ->take_all();
@@ -982,7 +1002,7 @@ int main(int argc, char **argv) {
         if (machine) {
             auto event = cx::failure(command, e.code, e.what());
             if (e.evidence.is_object()) {
-                event["safety"] = e.evidence;
+                event[command == "migrate" ? "migration" : "safety"] = e.evidence;
                 if (!e.evidence.value("diagnostics", cx::Json::array()).empty())
                     event["diagnostics"] = e.evidence.at("diagnostics");
             }

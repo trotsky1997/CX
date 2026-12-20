@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+#include "cx.hpp"
+#include <algorithm>
+#include <optional>
+#include <string_view>
+
+namespace cx::migration {
+
+using Variables = std::map<string, string>;
+struct Location {
+    string file;
+    int line = 1, column = 1;
+    Json data() const;
+    [[noreturn]] void error(string message, string id = "unsupported") const;
+};
+string lower(string s);
+string upper(string s);
+Strings split(const string &s, char separator = ';', bool empty = false);
+Strings words(std::string_view s, const Location &origin, bool commands = false);
+void unique_add(Strings &into, const string &v);
+void extend(Strings &into, const Strings &more);
+bool credential(const string &text);
+int standard(const string &s, const Location &at);
+int number(const string &s, const Location &at, int min, int max);
+void option(const string &, bool, const Location &);
+Strings glob(const Path &root, const string &pattern, bool recurse, bool directories,
+             const Location &);
+
+// Both language evaluators produce this representation. No command line or
+// shell program is retained in the lowering to the native build schema.
+struct Usage {
+    Strings flags, defines, includes, system;
+    void append(const Usage &other);
+    Json data() const;
+    bool operator==(const Usage &) const = default;
+};
+struct Unit {
+    string file;
+    Location origin;
+    Usage options;
+    bool c = false;
+};
+struct Test {
+    string label;
+    Strings args;
+    int timeout = 0;
+    Strings labels;
+    Location origin;
+};
+struct Target {
+    string name, kind, output;
+    Location origin;
+    int cpp = 23, c = 17;
+    bool gnu = false, gnu_c = false, cpp_for_c = false;
+    Usage common;
+    std::vector<Unit> units;
+    Strings dependencies, order, link, install, artifacts, build_only, auxiliary;
+    std::vector<Test> tests;
+    Json provenance = Json::array(), imports = Json::object();
+    Json config() const;
+    Json data() const;
+};
+struct Graph {
+    string profile;
+    std::map<string, Target> targets;
+    Strings roots;
+    Variables aliases;
+    Json data() const;
+};
+struct Context {
+    const Options &opts;
+    Path root, build;
+    string entry, language, version, project;
+    Variables overrides, import_keys;
+    Json imports = Json::object();
+    void imported(Target &, const string &source, const Location &) const;
+    Json sources = Json::object(), external = Json::object(), generated = Json::object(),
+         globs = Json::array(), probes = Json::object();
+    Strings notes;
+    unsigned long long bytes = 0, operations = 0;
+    explicit Context(const Path &directory, const Options &opt);
+    void tick(const Location &, std::size_t cost = 1);
+    bool available(const Path &candidate, const Location &, bool directory = false);
+    string file(const Path &dir, const string &name, const Location &at,
+                bool directory = false) const;
+    string name(const Path &file) const;
+    string load(const Path &, const Location &);
+    void emit(const string &relative, const string &body, const Location &);
+    void note(const string &text) { unique_add(notes, text); }
+};
+std::vector<Graph> parse_cmake(Context &);
+std::vector<Graph> parse_ninja(Context &);
+int compile(const Path &source, const Options &opt);
+} // namespace cx::migration

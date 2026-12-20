@@ -171,14 +171,13 @@ struct Candidate {
     Json result;
 };
 Json freeze(const Options &o) {
-    return {{"package", o.selector},    {"features", o.features},
-            {"workspace", o.workspace}, {"filter", o.filter},
-            {"compiler", o.compiler},   {"cpp", o.cpp},
-            {"target", o.target},       {"experiment", o.experiment},
-            {"release", o.release},     {"strict", o.strict},
-            {"asan", o.asan},           {"ubsan", o.ubsan},
-            {"tsan", o.tsan},           {"timeout", o.timeout},
-            {"sandbox", o.isolated},    {"locked", o.locked}};
+    return {{"package", o.selector}, {"features", o.features},     {"workspace", o.workspace},
+            {"filter", o.filter},    {"compiler", o.compiler},     {"cpp", o.cpp},
+            {"target", o.target},    {"experiment", o.experiment}, {"runtime", o.runtime},
+            {"cuda", o.cuda},        {"cudaArch", o.cuda_arch},    {"cublas", o.cublas},
+            {"cudnn", o.cudnn},      {"release", o.release},       {"strict", o.strict},
+            {"asan", o.asan},        {"ubsan", o.ubsan},           {"tsan", o.tsan},
+            {"timeout", o.timeout},  {"sandbox", o.isolated},      {"locked", o.locked}};
 }
 Options restore(const Options &original, const Json &cfg) {
     Options o = original;
@@ -192,6 +191,17 @@ Options restore(const Options &original, const Json &cfg) {
     text_setting("compiler", o.compiler);
     text_setting("target", o.target);
     text_setting("experiment", o.experiment);
+    if (cfg.contains("runtime"))
+        text_setting("runtime", o.runtime);
+    auto architectures = cfg.value("cudaArch", Strings{});
+    if ((!o.cuda_arch.empty() && o.cuda_arch != architectures) ||
+        (o.cuda && !cfg.value("cuda", false)) || (o.cublas && !cfg.value("cublas", false)) ||
+        (o.cudnn && !cfg.value("cudnn", false)))
+        fail("change", "CUDA options differ from frozen inputs");
+    o.cuda_arch = std::move(architectures);
+    o.cuda = cfg.value("cuda", false);
+    o.cublas = cfg.value("cublas", false);
+    o.cudnn = cfg.value("cudnn", false);
     if (o.cpp && cfg.at("cpp") != o.cpp)
         fail("change", "C++ mode differs from frozen inputs");
     o.cpp = cfg.at("cpp");
@@ -345,14 +355,30 @@ int review_command(const Options &o) {
         return 0;
     }
     auto opts = restore(o, record.at("options"));
-    Compiler cc(record.at("compiler").at("family"), root, opts.target);
-    if (record.contains("hostCompiler")) {
-        Compiler native(record.at("hostCompiler").at("family"), root);
-        if (native.data() != record.at("hostCompiler"))
+    auto verified = dir / "resolved/.cx/store";
+    auto stage_dependencies = [&](const Path &workspace) { stage_packages(verified, workspace); };
+    // Derive the same SDK/runtime identity that was frozen. Do not trust the
+    // candidate's manifests to select its compiler or its host tools.
+    {
+        Temp scratch;
+        stage(base, scratch.dir);
+        write(scratch.dir / "cx.lock", record.at("testLock"));
+        stage_dependencies(scratch.dir);
+        Project trusted(scratch.dir);
+        auto selection = opts;
+        selection.locked = true;
+        selection.compiler = record.at("compiler").at("family");
+        auto resolved = plans(trusted, selection);
+        auto &plan = resolved.at(0);
+        if (!plan.issues.empty())
+            fail("change", join(plan.issues, ", "));
+        auto cc = compiler_for(plan, selection);
+        if (record.contains("hostCompiler") != bool(cc.generator) ||
+            (cc.generator && cc.generator->data() != record.at("hostCompiler")))
             fail("change", "host compiler differs from baseline");
+        if (record.at("host") != host().id || record.at("compiler") != cc.data())
+            fail("change", "toolchain or host differs from baseline");
     }
-    if (record.at("host") != host().id || record.at("compiler") != cc.data())
-        fail("change", "toolchain or host differs from baseline");
     std::vector<Candidate> pool;
     auto add = [&](const string &name, Tree incoming) {
         auto &c = pool.emplace_back();
@@ -382,8 +408,6 @@ int review_command(const Options &o) {
         fail("change", "choose exactly one --candidate or --overlay to apply");
     if (pool.empty())
         add("workspace", snapshot(root));
-    auto verified = dir / "resolved/.cx/store";
-    auto stage_dependencies = [&](const Path &workspace) { stage_packages(verified, workspace); };
     opts.locked = true;
     auto cores = job_budget(64, o.jobs);
     auto width = std::min({cores, size_t(3), pool.size() + 1});

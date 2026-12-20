@@ -95,7 +95,8 @@ struct Options {
         label, sanitizer;
     Strings passthrough, from_builds, migration_targets, modules, candidates;
     string expected, action, overlay;
-    string rules_file, session;
+    string rules_file, session, migration_entry;
+    Strings migration_defines;
     Json migration_rules = Json::object();
     Json replay_spec;
     Strings replays, input_files, attach_files;

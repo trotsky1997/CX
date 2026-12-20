@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CX automation responses (Linux and Windows)",
-  "description": "Core, additive fields for command discovery, native builds, analysis, test and program results, dependency resolution, package metadata, and diagnostics. Readers should ignore additional fields. Interactive protocol traffic and trace streams are separate.",
+  "description": "Core, additive fields for command discovery, native builds, analysis, test and program results, dependency resolution, package metadata, build language migration, CUDA discovery, and diagnostics. Readers should ignore additional fields. Interactive protocol traffic and trace streams are separate.",
   "$defs": {
     "source": {
       "type": "object",
@@ -203,6 +203,9 @@
           "items": {
             "type": "object"
           }
+        },
+        "migration": {
+          "$ref": "#/$defs/migrationDiagnostic"
         }
       }
     },
@@ -2018,6 +2021,774 @@
           }
         }
       }
+    },
+    "migrationLocation": {
+      "type": "object",
+      "required": [
+        "file",
+        "line",
+        "column"
+      ],
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "migrationDiagnostic": {
+      "type": "object",
+      "required": [
+        "schema",
+        "diagnostics"
+      ],
+      "properties": {
+        "schema": {
+          "const": "cx.migration.diagnostics/1"
+        },
+        "diagnostics": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/migrationLocation"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code",
+                  "message",
+                  "severity"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "severity": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "migrationTarget": {
+      "type": "object",
+      "required": [
+        "name",
+        "config",
+        "origin",
+        "sources",
+        "uses",
+        "dependencies",
+        "imports",
+        "orderOnly",
+        "linkOrder",
+        "auxiliary",
+        "tests",
+        "install",
+        "artifacts"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "config": {
+          "type": "object",
+          "required": [
+            "cpp",
+            "native",
+            "safety"
+          ],
+          "properties": {
+            "cpp": {
+              "type": "integer"
+            },
+            "native": {
+              "type": "object",
+              "required": [
+                "kind",
+                "output",
+                "sources"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "output": {
+                  "type": "string"
+                },
+                "sources": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "safety": {
+              "type": "object"
+            }
+          }
+        },
+        "origin": {
+          "$ref": "#/$defs/migrationLocation"
+        },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "file",
+              "language",
+              "origin"
+            ],
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "language": {
+                "enum": [
+                  "C",
+                  "CXX"
+                ]
+              },
+              "origin": {
+                "$ref": "#/$defs/migrationLocation"
+              }
+            }
+          }
+        },
+        "uses": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "imports": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "orderOnly": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "linkOrder": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "auxiliary": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "install": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "migrationConfig": {
+      "type": "object",
+      "required": [
+        "name",
+        "roots",
+        "aliases",
+        "targets"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "aliases": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationTarget"
+          }
+        }
+      }
+    },
+    "migrationGraph": {
+      "type": "object",
+      "required": [
+        "schema",
+        "mode",
+        "language",
+        "entry",
+        "project",
+        "version",
+        "defines",
+        "requested",
+        "profile",
+        "inputs",
+        "buildInputs",
+        "probes",
+        "globs",
+        "notes",
+        "rules",
+        "builds",
+        "verification"
+      ],
+      "properties": {
+        "schema": {
+          "const": "cx.migration.ir/1"
+        },
+        "mode": {
+          "const": "source"
+        },
+        "language": {
+          "enum": [
+            "cmake",
+            "ninja"
+          ]
+        },
+        "entry": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "defines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requested": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "profile": {
+          "type": "string"
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "buildInputs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "probes": {
+          "type": "object"
+        },
+        "globs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rules": {
+          "type": "object"
+        },
+        "builds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "frontend",
+              "configs"
+            ],
+            "properties": {
+              "frontend": {
+                "enum": [
+                  "cmake",
+                  "ninja"
+                ]
+              },
+              "configs": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/migrationConfig"
+                }
+              }
+            }
+          }
+        },
+        "verification": {
+          "const": "not-run"
+        }
+      }
+    },
+    "migrationObservation": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "mode",
+        "scope",
+        "builds",
+        "verification"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-migration-observation/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "mode": {
+          "const": "read-only"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "builds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object"
+          }
+        },
+        "verification": {
+          "const": "not-run"
+        }
+      }
+    },
+    "migrationCandidate": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "state",
+        "plan",
+        "sourceId",
+        "files",
+        "inputs",
+        "configurations",
+        "origins",
+        "tests",
+        "built",
+        "rules",
+        "version",
+        "selected"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-migration-candidate/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "state": {
+          "const": "candidate"
+        },
+        "plan": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "sourceId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "files": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "configurations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "origins": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "tests": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "built": {
+          "const": false
+        },
+        "rules": {
+          "type": "object"
+        },
+        "version": {
+          "type": "string"
+        },
+        "selected": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "migrationAction": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "command",
+        "action"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-migration-action/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "command": {
+          "const": "migrate"
+        },
+        "action": {
+          "enum": [
+            "diff",
+            "verify",
+            "apply",
+            "rollback",
+            "finalize"
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "plan",
+            "changed"
+          ],
+          "properties": {
+            "action": {
+              "const": "diff"
+            },
+            "plan": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "changed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "plan",
+            "scope",
+            "abiVerified",
+            "installationVerified",
+            "profiles",
+            "canStage",
+            "testsRequired"
+          ],
+          "properties": {
+            "action": {
+              "const": "verify"
+            },
+            "plan": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "abiVerified": {
+              "type": "boolean"
+            },
+            "installationVerified": {
+              "type": "boolean"
+            },
+            "profiles": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            },
+            "canStage": {
+              "type": "boolean"
+            },
+            "testsRequired": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "applied",
+            "cmakeDeleted",
+            "files"
+          ],
+          "properties": {
+            "action": {
+              "const": "apply"
+            },
+            "applied": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "cmakeDeleted": {
+              "const": false
+            },
+            "files": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "rolledBack"
+          ],
+          "properties": {
+            "action": {
+              "const": "rollback"
+            },
+            "rolledBack": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "review",
+            "scope",
+            "cmakeDeleted"
+          ],
+          "properties": {
+            "action": {
+              "const": "finalize"
+            },
+            "review": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "scope": {
+              "type": "string"
+            },
+            "cmakeDeleted": {
+              "const": false
+            }
+          }
+        }
+      ]
+    },
+    "cudaDevice": {
+      "type": "object",
+      "required": [
+        "major",
+        "minor",
+        "memoryBytes",
+        "driverApi",
+        "runtime",
+        "kernelResult"
+      ],
+      "properties": {
+        "major": {
+          "type": "integer"
+        },
+        "minor": {
+          "type": "integer"
+        },
+        "memoryBytes": {
+          "type": "integer"
+        },
+        "driverApi": {
+          "type": "integer"
+        },
+        "runtime": {
+          "type": "integer"
+        },
+        "kernelResult": {
+          "const": 42
+        }
+      }
+    },
+    "cuda": {
+      "type": "object",
+      "required": [
+        "schema",
+        "command",
+        "action",
+        "ok",
+        "nvcc",
+        "standard",
+        "architectures",
+        "libraries",
+        "fastMath",
+        "lineInfo",
+        "hostVersion",
+        "components",
+        "sha256",
+        "path"
+      ],
+      "properties": {
+        "schema": {
+          "const": "cx.cuda/1"
+        },
+        "command": {
+          "const": "cuda"
+        },
+        "action": {
+          "type": "string"
+        },
+        "ok": {
+          "const": true
+        },
+        "nvcc": {
+          "type": "string"
+        },
+        "standard": {
+          "type": "integer"
+        },
+        "architectures": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "libraries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fastMath": {
+          "type": "boolean"
+        },
+        "lineInfo": {
+          "type": "boolean"
+        },
+        "hostVersion": {
+          "type": "string"
+        },
+        "components": {
+          "type": "object"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "if": {
+        "properties": {
+          "action": {
+            "const": "probe"
+          }
+        }
+      },
+      "then": {
+        "type": "object",
+        "required": [
+          "device",
+          "linkerDriver"
+        ],
+        "properties": {
+          "device": {
+            "$ref": "#/$defs/cudaDevice"
+          },
+          "linkerDriver": {
+            "type": "object"
+          }
+        }
+      }
     }
   },
   "oneOf": [
@@ -2116,6 +2887,21 @@
     },
     {
       "$ref": "#/$defs/ciReport"
+    },
+    {
+      "$ref": "#/$defs/migrationGraph"
+    },
+    {
+      "$ref": "#/$defs/migrationObservation"
+    },
+    {
+      "$ref": "#/$defs/migrationCandidate"
+    },
+    {
+      "$ref": "#/$defs/migrationAction"
+    },
+    {
+      "$ref": "#/$defs/cuda"
     }
   ]
 }

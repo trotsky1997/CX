@@ -37,6 +37,18 @@ Strings forward(const Options &o, const string &cmd) {
         return args;
     param("--compiler", o.compiler);
     param("--target", o.target);
+    if (cmd == "check" || cmd == "build" || cmd == "run" || cmd == "test" || cmd == "graph" ||
+        cmd == "pack" || cmd == "audit" || cmd == "ci" || cmd == "dev" || cmd == "diagnostics" ||
+        cmd == "change" || cmd == "compare")
+        param("--runtime", o.runtime);
+    if (o.cuda)
+        args.emplace_back("--cuda");
+    if (o.cudnn)
+        args.emplace_back("--cudnn");
+    if (o.cublas)
+        args.emplace_back("--cublas");
+    if (!o.cuda_arch.empty())
+        param("--cuda-arch", join(o.cuda_arch, ","));
     param("--experiment", o.experiment);
     for (auto &value : o.features)
         param("--feature", value);

@@ -27,7 +27,7 @@ def main(args):
         args.samples.mkdir(parents=True,exist_ok=False)
 
     def call(*arguments,status=0):
-        command=["--json",*arguments]
+        command=["--json",*map(str,arguments)]
         p=subprocess.run([cx,*command],cwd=cwd,env=environment,capture_output=True,timeout=420)
         if p.returncode!=status and not (status is None and p.returncode):
             raise RuntimeError((command,p.returncode,p.stdout[-500:],p.stderr[-1300:]))
@@ -57,6 +57,11 @@ def main(args):
         call("capabilities","--list","--probe","std.expected",status=None)
         call("capabilities","--probe","P2841R99",status=1)
         call("index","check")
+        fixture = ROOT / "examples/cmake-aurora"
+        call("migrate", "cmake", fixture, "--target", "thumb", "--config", "Release")
+        call("migrate", "ninja", fixture, "--target", "thumb")
+        call("migrate", "ninja", fixture, "--target", "absent", status=1)
+        call("migrate", "cmake", fixture, "--out", cwd / "candidate")
         # This fixture explicitly repins to GCC halfway through.
         call("new","contract","--safety","legacy")
         cwd=cwd/"contract"

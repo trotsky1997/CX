@@ -722,8 +722,10 @@ struct NativeBuild {
             inp.file = file;
             inp.label = source;
             inp.args = flags;
-            if (file.extension() == ".c" && !n.value("cxxForC", false)) {
-                inp.args[0] = "-std=c17";
+            bool c_source = file.extension() == ".c" && !n.value("cxxForC", false);
+            if (c_source) {
+                inp.args[0] = string("-std=") + (n.value("gnuC", false) ? "gnu" : "c") +
+                              std::to_string(n.value("cStandard", 17));
                 inp.args.insert(inp.args.end(), {"-x", "c"});
             } else {
                 language_flags(inp.args, cc, node.cfg);
@@ -733,10 +735,13 @@ struct NativeBuild {
             }
             if (n.contains("perFile") && n.at("perFile").contains(source))
                 append_options(inp.args, n.at("perFile").at(source), plan.root, cwd);
+            auto override_key = opt.release ? "perFileRelease" : "perFileDev";
+            if (n.contains(override_key) && n.at(override_key).contains(source))
+                append_options(inp.args, n.at(override_key).at(source), plan.root, cwd);
             enforce_safety(inp.args, opt, cc, node, file, cwd);
             auto identity = hash(Json::array({u8(cwd), u8(file), inp.args}).dump());
             if (auto selected = prefixes_by_file.find(source); selected != prefixes_by_file.end()) {
-                if (inp.args.front() == "-std=c17")
+                if (c_source)
                     fail("precompile", "C++ prefix requested for C source " + source);
                 const auto &preamble = selected->second;
                 inp.prefix = hash(
@@ -795,6 +800,7 @@ struct NativeBuild {
         string name = n.value("output", kind == "static"   ? "lib" + member.alias + ".a"
                                         : kind == "shared" ? "lib" + member.alias + ".so"
                                                            : member.alias);
+        name = n.value(opt.release ? "outputRelease" : "outputDev", name);
 #ifdef _WIN32
         if ((kind == "app" || kind == "test" || kind == "bench") && !name.ends_with(".exe"))
             name += ".exe";
@@ -845,8 +851,11 @@ struct NativeBuild {
             auto gather = [&](auto &&self, const Node &part) -> void {
                 if (!included.insert(part.id).second)
                     return;
-                auto ordered = part.cfg.at("native").value("linkOrder", part.deps);
+                const auto &config = part.cfg.at("native");
+                auto ordered = config.value("linkOrder", part.deps);
+                auto extra = config.value("orderOnly", Strings{});
                 std::set<string> names(ordered.begin(), ordered.end());
+                names.insert(extra.begin(), extra.end());
                 if (names != std::set<string>(part.deps.begin(), part.deps.end()))
                     fail("link", "linkOrder must cover the declared dependencies of " + part.id);
                 for (const auto &id : ordered) {
@@ -869,6 +878,12 @@ struct NativeBuild {
         if (!archive) {
             auto requested = n.value("linkOrder", member.deps);
             std::set<string> seen;
+            for (auto &dep : n.value("orderOnly", Strings{})) {
+                if (std::find(member.deps.begin(), member.deps.end(), dep) == member.deps.end() ||
+                    std::find(requested.begin(), requested.end(), dep) != requested.end() ||
+                    !seen.insert(dep).second)
+                    fail("link", "orderOnly must be a separate declared dependency: " + dep);
+            }
             for (auto &dep : requested) {
                 if (std::find(member.deps.begin(), member.deps.end(), dep) == member.deps.end())
                     fail("link", "linkOrder needs declared dependency " + dep);
@@ -925,6 +940,8 @@ struct NativeBuild {
             }
             cc.runtime_flags(args);
             Strings native_links = n.value("link", Strings{});
+            for (const auto &extra : n.value(opt.release ? "linkRelease" : "linkDev", Strings{}))
+                native_links.push_back(extra);
             for (const auto &extra : target_options.value("link", Strings{}))
                 native_links.push_back(extra);
             for (auto &opt : native_links) {
@@ -1306,8 +1323,15 @@ struct NativeBuild {
             if (n.at("kind") != "test")
                 continue;
             node.dir = relative_dir(plan.root, n.value("directory", "."));
-            suite.run(node, n.value("label", node.alias), products.at(id),
-                      file_hash(products.at(id)));
+            auto digest = file_hash(products.at(id));
+            if (n.contains("tests")) {
+                for (auto &test : n.at("tests")) {
+                    auto instance = node;
+                    instance.cfg["native"].update(test);
+                    suite.run(instance, test.at("label"), products.at(id), digest);
+                }
+            } else
+                suite.run(node, n.value("label", node.alias), products.at(id), digest);
         }
         if (opt.command == "coverage")
             for (auto &u : inputs)
@@ -1354,6 +1378,33 @@ int execute_native(const Plan &p, const Compiler &c, const Options &o) {
         };
         for (auto &dep : n.deps)
             visit(dep);
+        if (n.cfg.contains("native") && n.cfg.at("native").contains("linkOrder")) {
+            auto order = n.cfg.at("native").at("linkOrder").get<Strings>();
+            Strings expanded;
+            for (auto &item : order) {
+                if (std::find(n.deps.begin(), n.deps.end(), item) == n.deps.end())
+                    fail("link", "linkOrder needs declared dependency " + item);
+                auto &child = graph.nodes.at(item);
+                if (!imported_source(child) || child.cfg.contains("native"))
+                    expanded.push_back(item);
+                if (imported_source(child)) {
+                    std::set<string> added;
+                    auto add = [&](auto &self, const string &key) -> void {
+                        if (!added.insert(key).second)
+                            return;
+                        auto &next = graph.nodes.at(key);
+                        if (!imported_source(next) || next.cfg.contains("native"))
+                            expanded.push_back(key);
+                        if (imported_source(next))
+                            for (auto &name : p.nodes.at(key).deps)
+                                self(self, name);
+                    };
+                    for (auto &name : p.nodes.at(item).deps)
+                        add(add, name);
+                }
+            }
+            n.cfg["native"]["linkOrder"] = expanded;
+        }
         n.deps = std::move(deps);
     }
     return NativeBuild(graph, c, o, p).run();

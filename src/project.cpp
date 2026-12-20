@@ -346,13 +346,25 @@ Json Project::package(const string &alias, const Machine &platform, int cpp,
                      "generators");
     if (cfg.contains("native")) {
         const auto &native = cfg.at("native");
-        if (native.contains("perFile"))
-            for (auto &[source, _] : native.at("perFile").items()) {
-                auto &list = native.at("sources");
-                if (std::find(list.begin(), list.end(), source) == list.end())
-                    fail("toml", alias + " has native.per-file settings for an undeclared source " +
-                                     source);
-            }
+        if (native.contains("tests")) {
+            if (native.at("kind") != "test" || native.contains("label") ||
+                native.contains("arguments") || native.contains("timeout"))
+                fail("toml",
+                     alias + " requires kind = test and per-case contracts for native.tests");
+            std::set<string> labels;
+            for (auto &spec : native.at("tests"))
+                if (!labels.insert(spec.at("label").get<string>()).second)
+                    fail("toml", alias + " has duplicate native test names");
+        }
+        for (auto group : {"perFile", "perFileDev", "perFileRelease"})
+            if (native.contains(group))
+                for (auto &[source, _] : native.at(group).items()) {
+                    auto &list = native.at("sources");
+                    if (std::find(list.begin(), list.end(), source) == list.end())
+                        fail("toml", alias +
+                                         " has native.per-file settings for an undeclared source " +
+                                         source);
+                }
     }
     return evaluated[key] = cfg;
 }

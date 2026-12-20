@@ -1,0 +1,550 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Compile upstream build languages without invoking them. Exercise real native workspaces."""
+import argparse
+import base64
+import zipfile
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import tomllib
+
+HERE = Path(__file__).resolve().parents[1]
+EXE = ".exe" if os.name == "nt" else ""
+
+
+def write(root, name, content):
+    p = root / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(content, encoding="utf-8")
+    return p
+
+
+def inventory(root):
+    return {f.relative_to(root).as_posix(): hashlib.sha256(f.read_bytes()).hexdigest()
+            for f in root.rglob("*") if f.is_file() and ".cx" not in f.relative_to(root).parts}
+
+
+def native(root, package):
+    return tomllib.loads((root / "cx-members" / package / "cx.toml").read_text("utf8"))["native"]
+
+
+def targets(report, i=0):
+    return {item["name"]: item for item in report["builds"][0]["configs"][i]["targets"]}
+
+
+def registry_fixture(root):
+    def write(path,text):
+        path.parent.mkdir(exist_ok=True,parents=True)
+        path.write_text(text)
+    original=root/"original"
+    mirror=root/"mirror"
+    metadata=mirror/"modules/mathlib"
+    write(metadata/"metadata.json",'{"versions":["1.0.0"]}\n')
+    api=mirror/"payload.zip"
+    with zipfile.ZipFile(api,"w",compression=zipfile.ZIP_DEFLATED) as zipped:
+        zipped.writestr("include/value.hpp","#pragma once\nint get_value();\n")
+        zipped.writestr("src/impl.cpp",'#include "value.hpp"\nint get_value(){return MEANING;}\n')
+        zipped.writestr("tests/not.cpp","#error unrelated source\n")
+    integrity="sha256-"+base64.b64encode(hashlib.sha256(api.read_bytes()).digest()).decode()
+    write(metadata/"1.0.0/source.json",json.dumps({"url":"https://example.invalid/payload.zip","integrity":integrity}))
+    write(metadata/"1.0.0/MODULE.bazel",'module(name="mathlib",version="1.0.0")\n')
+    write(original/"CMakeLists.txt",'''cmake_minimum_required(VERSION 3.22)
+project(consumer VERSION 1.0.1 LANGUAGES CXX)
+find_package(Math 1.0 EXACT REQUIRED)
+if(NOT Math_VERSION VERSION_EQUAL "1.0.0")
+    message(FATAL_ERROR "wrong package version")
+endif()
+if(NOT TARGET Math::Math)
+    message(FATAL_ERROR "missing target")
+endif()
+add_executable(cli main.cpp)
+target_link_libraries(cli PRIVATE Math::Math)
+''')
+    write(original/"main.cpp",'''#include <value.hpp>
+#include <cstdio>
+int main(){std::printf("%d\\n",get_value());return get_value()!=42;}
+''')
+    rules='''[imports.calc]
+package = "Math"
+target = "Math::Math"
+dependency = "bcr:mathlib@1.0.0"
+[imports.calc.adapter]
+includes = ["include"]
+sources = ["src/impl.cpp"]
+defines = ["MEANING=42"]
+'''
+    write(root/"rules.toml",rules)
+    write(root/"n-rules.toml",rules.replace("Math::Math","-lmathlib"))
+    write(original/"build.ninja",'''rule build
+  command = c++ -std=c++23 $in -lmathlib -o $out
+build cli@EXE@: build main.cpp
+default cli@EXE@
+'''.replace('@EXE@', EXE))
+    return original,mirror,api
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cx", type=Path, required=True)
+    parser.add_argument("--cxc", type=Path)
+    parser.add_argument("--work", type=Path, required=True)
+    parser.add_argument("--json", type=Path)
+    parser.add_argument("--samples", type=Path, help="Save JSON responses in a new directory for offline validation")
+    parser.add_argument("--validate", action="store_true", help="Check all responses against the automation schema")
+    parser.add_argument("--fmt", type=Path, help="Reviewed fmt 11.1.4 source tree")
+    parser.add_argument("--generate", action="store_true", help="Also generate a Ninja fixture with CMake")
+    args = parser.parse_args()
+    args.work.mkdir(exist_ok=True, parents=True)
+    cx = args.cx.resolve(strict=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("CX_")}
+    if args.cxc:
+        env["CX_CXC"] = str(args.cxc.resolve(strict=True))
+    passed = []
+    samples = 0
+    if args.samples:
+        args.samples.mkdir(parents=True, exist_ok=False)
+    if args.validate:
+        from jsonschema import Draft202012Validator
+        schema = json.loads((HERE / "schema/automation.schema.json").read_bytes())
+        Draft202012Validator.check_schema(schema)
+        validator = Draft202012Validator(schema)
+
+    def check(value, label):
+        if not value:
+            raise RuntimeError(label)
+        passed.append(label)
+
+    with tempfile.TemporaryDirectory(dir=args.work, prefix="CX frontend ") as scratch:
+        root = Path(scratch).resolve()
+        empty = root / "no tools"
+        empty.mkdir()
+        env.update(NO_COLOR="1", CX_SDK_STORE=str(root / "store"), CX_TARGET_STORE=str(root / "targets"))
+
+        def call(cwd, *words, status=0, diagnostic=None, build=False):
+            nonlocal samples
+            # The interpreter and plan validator must not start an upstream tool.
+            chosen = env if build else dict(env, PATH=str(empty))
+            run = subprocess.run([cx, "migrate", *map(str, words), "--json"], cwd=cwd, env=chosen,
+                                 capture_output=True, timeout=360)
+            try:
+                data = json.loads(run.stdout)
+            except ValueError as e:
+                raise RuntimeError((words, run.returncode, run.stdout[-600:], run.stderr[-500:])) from e
+            if args.samples:
+                (args.samples / f"{samples:04}.json").write_bytes(run.stdout)
+                samples += 1
+            if args.validate:
+                problems = list(validator.iter_errors(data))
+                if problems:
+                    leaf = [p for p in problems[0].context if p.absolute_path]
+                    details = [(p.json_path, p.message[:170]) for p in leaf[:10]]
+                    raise ValueError((words, str(data)[:220], details))
+            if run.returncode != status:
+                raise RuntimeError((words, status, run.returncode, str(data)[:1300], run.stderr[-650:]))
+            if diagnostic:
+                error = data["error"]
+                if error["code"] != diagnostic:
+                    raise RuntimeError((words, diagnostic, error))
+                if diagnostic.startswith("migration-") and diagnostic not in {"migration-blocked"}:
+                    loc = data["migration"]["diagnostics"][0]
+                    if loc["code"] != diagnostic or min(loc["line"], loc["column"]) < 1:
+                        raise RuntimeError(("bad diagnostic", loc))
+            return data
+
+        def verify(directory, out, *extra):
+            result = call(directory, "verify", out, "--allow-build", "--allow-tests", "-j", 2, *extra, build=True)
+            check(result["canStage"] and all(row["build"] == "pass" for row in result["profiles"].values()),
+                  out.name + " native build")
+            return result
+
+        def run_app(out, name, expected):
+            proc = subprocess.run([cx, "run", "-p", name], cwd=out, env=env,
+                                  capture_output=True, timeout=360)
+            if proc.returncode:
+                raise RuntimeError((out, name, proc.stderr[-1000:]))
+            check(proc.stdout.strip() == expected.encode(), out.name + " app " + name)
+
+        aurora = root / "aurora"
+        shutil.copytree(HERE / "examples/cmake-aurora", aurora, ignore=shutil.ignore_patterns(".cx", "build"))
+        before = inventory(aurora)
+        a = call(aurora, "cmake")
+        check(a["schema"] == "cx.migration.ir/1" and a["mode"] == "source", "typed source graph")
+        check(a["version"] == "1.2.0" and a["project"] == "aurora", "project metadata")
+        check(a == call(root, "cmake", aurora / "CMakeLists.txt"), "positional entry")
+        check(a == call(root, "cmake", aurora, "--file", "CMakeLists.txt"), "relative entry")
+        debug, release = targets(a), targets(a, 1)
+        check(set(debug) == {"thumb", "image_test", "aurora_image"} == set(release), "CMake matrix")
+        check("AURORA_CHECKS=1" in debug["aurora_image"]["config"]["native"]["common"]["defines"],
+              "Debug generator expression")
+        check(release["aurora_image"]["config"]["native"]["common"]["defines"] == ["NDEBUG"],
+              "Release generator expression")
+        check("defines" not in debug["thumb"]["config"]["native"]["common"], "no leaked private macro")
+        check(debug["thumb"]["config"]["native"]["common"]["includes"] == ["include"], "public includes")
+        check(debug["image_test"]["tests"][0]["labels"] == ["image"], "test labels")
+        check(debug["thumb"]["uses"][0]["as"] == "aurora::image", "trace target alias")
+        check(set(targets(call(aurora, "cmake", "-DBUILD_TESTING=OFF"))) ==
+              {"thumb", "aurora_image"}, "cache definition")
+        check(set(targets(call(aurora, "cmake", "--target", "aurora::image"))) ==
+              {"aurora_image"}, "select an alias")
+        private = call(aurora, "cmake", "-DACCESS_TOKEN:STRING=hidden", status=1,
+                       diagnostic="migration-private")
+        check("hidden" not in str(private), "typed cache definition is redacted")
+        hand = call(aurora, "ninja")
+        check(set(targets(hand)) == set(debug), "hand-written Ninja roots")
+        hand_target = targets(call(aurora, "ninja", "--target", "aurora_image"))
+        check(set(hand_target) == {"aurora_image"}, "Ninja alias selects only the archive")
+        for name, item in targets(hand).items():
+            check(item["linkOrder"] == debug[name]["linkOrder"] and
+                  item["config"]["native"]["sources"] == debug[name]["config"]["native"]["sources"],
+                  "hand-written Ninja sources and link order for " + name)
+        output = root / "direct"
+        manifest = call(aurora, "cmake", "--out", output, "--rules", aurora / "migration.toml")
+        check(set(manifest["origins"]) == {"thumb", "image_test", "image"}, "TOML mapping")
+        check(native(output, "thumb")["link-order"] == ["image"], "mapped link order")
+        check(inventory(aurora) == before, "read-only source import")
+        call(aurora, "verify", output, status=1, diagnostic="permission")
+        r = verify(aurora, output)
+        check(all(row["testNames"] == ["edge.alpha"] for row in r["profiles"].values()), "Debug and Release CTest")
+        run_app(output, "thumb", "128")
+        call(aurora, "apply", output, "--plan", "0" * 64, status=1)
+        call(aurora, "apply", output, "--plan", manifest["plan"])
+        check((aurora / "cx.toml").is_file(), "stage candidate")
+        call(aurora, "rollback", manifest["plan"])
+        check(inventory(aurora) == before, "exact CMake rollback")
+
+        spec = root / "scopes"
+        write(spec, "CMakeLists.txt", r'''
+cmake_minimum_required(VERSION 3.24)
+project(projects VERSION 1.2 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_C_EXTENSIONS OFF)
+include(CTest)
+include(cmake/vars.cmake)
+include(cmake/vars.cmake)
+option(PRETEND "Extra option" OFF)
+if(FALSE)
+  execute_process(COMMAND unreachable)
+elseif(DEFINED VERIFY AND (VERIFY STREQUAL "yes" OR PRETEND))
+  set(RESULT 42)
+else()
+  message(FATAL_ERROR "missing cache entry")
+endif()
+configure_file(options.h.in include/options.h @ONLY)
+add_subdirectory(lib)
+add_executable(ui main.cpp)
+target_link_libraries(ui PRIVATE lib::bridge)
+target_include_directories(ui PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/include")
+target_compile_definitions(ui PRIVATE CHECK=$<IF:$<CONFIG:Debug>,1,0>)
+add_executable(probe probe.cpp)
+add_test(NAME first COMMAND probe 1)
+add_test(NAME second COMMAND $<TARGET_FILE:probe> 2)
+set_tests_properties(first second PROPERTIES TIMEOUT 15)
+''')
+        write(spec, "cmake/vars.cmake", r'''
+include_guard(GLOBAL)
+#[=[ disabled
+execute_process(COMMAND ignored)
+]=]
+function(bump n)
+  math(EXPR count "(${n} + 3) * 2")
+  set(ANSWER ${count} PARENT_SCOPE)
+endfunction()
+bump(18)
+macro(add_includes name)
+  target_include_directories(${name} INTERFACE "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
+endmacro()
+''')
+        write(spec, "options.h.in", "#cmakedefine01 PRETEND\n#define ANSWER @ANSWER@\n#define RESULT @RESULT@\n")
+        write(spec, "lib/CMakeLists.txt", r'''
+set(CMAKE_DEBUG_POSTFIX "_debug")
+add_library(api INTERFACE)
+add_includes(api)
+target_compile_definitions(api INTERFACE API=1)
+file(GLOB files CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "*.c" "*.cpp")
+add_library(bridge STATIC ${files})
+add_library(lib::bridge ALIAS bridge)
+target_link_libraries(bridge PUBLIC api)
+set_source_files_properties(core.c PROPERTIES COMPILE_DEFINITIONS "N=40")
+target_compile_definitions(bridge PRIVATE $<$<COMPILE_LANGUAGE:C>:BRIDGE_C> $<$<COMPILE_LANGUAGE:CXX>:BRIDGE_CPP>)
+''')
+        write(spec, "lib/include/contract.h", "#pragma once\nextern \"C\" int core(void);\nint answer();\n")
+        write(spec, "lib/core.c", r'''
+#if !defined(BRIDGE_C) || defined(BRIDGE_CPP) || __STDC_VERSION__ != 201112L
+#error C configuration
+#endif
+int core(void) { return API+N; }
+''')
+        write(spec, "lib/answer.cpp", r'''
+#include "contract.h"
+#if defined(BRIDGE_C) || !defined(BRIDGE_CPP) || __cplusplus != 202002L
+#error CXX configuration
+#endif
+int answer() { return core()+API; }
+''')
+        write(spec, "main.cpp", r'''
+#include <contract.h>
+#include <options.h>
+#include <cstdio>
+#if defined(BRIDGE_CPP) || defined(BRIDGE_C) || !defined(API) || PRETEND
+#error leaked compile definition
+#endif
+#ifdef NDEBUG
+static_assert(CHECK==0);
+#else
+static_assert(CHECK==1);
+#endif
+int main() { std::printf("%d\n", answer()); return !(ANSWER == RESULT && RESULT == answer()); }
+''')
+        write(spec, "probe.cpp", """
+int main(int argc,char** argv) { return !(argc==2&&(argv[1][0]=='1'||argv[1][0]=='2')); }
+""")
+        scope_out = root / "mixed"
+        initial = inventory(spec)
+        s = call(spec, "cmake", "--out", scope_out, "-DVERIFY:STRING=yes")
+        check(inventory(spec) == initial, "no configure writes in source")
+        check(s["version"] == "1.2.0", "partial version")
+        check(s["generated"].keys() == {"cx-generated/include/options.h"}, "configured header")
+        check(native(scope_out, "bridge")["c-standard"] == 11, "preserve C standard")
+        check(native(scope_out, "bridge")["output-dev"] != native(scope_out, "bridge")["output-release"],
+              "profile output names")
+        first_run = verify(spec, scope_out)
+        check(all(v["testNames"] == ["first", "second"] for v in first_run["profiles"].values()), "multiple tests per executable")
+        run_app(scope_out, "ui", "42")
+        call(spec, "apply", scope_out, "--plan", s["plan"])
+        check((spec / "cx-generated/include/options.h").is_file(), "apply generated file")
+        call(spec, "rollback", s["plan"])
+        check(inventory(spec) == initial, "generated header rollback")
+        write(spec, "lib/extra.cpp", "int extra(){return 1;}\n")
+        changes = call(spec, "diff", scope_out, status=1)
+        check(any(n.startswith("glob/") for n in changes["changed"]), "new glob input detected")
+        with (spec / "cmake/vars.cmake").open("a") as stream:
+            stream.write("# altered include\n")
+        changes = call(spec, "diff", scope_out, status=1)
+        check("source/cmake/vars.cmake" in changes["changed"], "include edit detected")
+        refreshed = root / "regenerated"
+        again = call(spec, "refresh", scope_out, "--out", refreshed)
+        check("lib/extra.cpp" in again["inputs"] and again["defines"] == s["defines"], "source refresh with cache replay")
+        verify(spec, refreshed)
+
+        ninja = root / "hand written"
+        write(ninja, "toolchain.ninja", r'''
+pool builders
+  depth = 2
+rule cc
+  command = $driver $flags -c $in -MD -MF $out.d -o $out
+  depfile = $out.d
+  deps = gcc
+  pool = builders
+rule library
+  command = ar rcs $out $in
+rule ld
+  command = $driver @$out.rsp -o $out
+  rspfile = $out.rsp
+  rspfile_content = $in_newline $libs
+rule malicious
+  command = touch unexpected
+''')
+        write(ninja, "engine.ninja", r'''
+flags = -std=c++20 -DUSE=40 -I'private include'
+build value.o: cc value$ source.cpp | private$ include/api.h
+build libengine.a: library value.o
+''')
+        write(ninja, "private include/api.h", "#pragma once\nint value();\n")
+        write(ninja, "value source.cpp", '#include "api.h"\nint value(){return USE+2;}\n')
+        write(ninja, "app.cpp", r'''
+#include <cstdio>
+#include "api.h"
+#if defined(USE) || PROJECT_ID != 20
+#error wrong scope
+#endif
+int main(){std::printf("%d\n", value());}
+''')
+        write(ninja, "other.cpp", "int main(){return 1;}\n")
+        write(ninja, "build.ninja", r'''
+ninja_required_version = 1.10
+driver = c++
+flags = -std=c++20 -DPROJECT_ID=20
+include toolchain.ninja
+subninja engine.ninja
+build app.o: cc app.cpp
+  flags = ${flags} $
+    -I'private include'
+build other.o: cc other.cpp
+build stamp@EXE@: ld other.o
+build bin/hello@EXE@: ld app.o libengine.a || stamp@EXE@
+  libs = -pthread
+build all: phony bin/hello@EXE@
+build forbidden: malicious
+default all
+'''.replace("@EXE@", EXE))
+        nout = root / "Ninja import"
+        seen = inventory(ninja)
+        info = call(root, "ninja", ninja / "build.ninja")
+        check(set(info["inputs"]) == {"build.ninja", "engine.ninja", "toolchain.ninja"}, "included Ninja inputs")
+        app = targets(info)["bin/hello" + EXE]
+        check(app["linkOrder"] == ["engine"] and app["orderOnly"] == ["stamp" + EXE], "order-only edge")
+        check("forbidden" not in targets(info) and not (ninja / "unexpected").exists(), "unreachable rule ignored")
+        n = call(ninja, "ninja", "--out", nout)
+        check(inventory(ninja) == seen, "read-only Ninja import")
+        default = tomllib.loads((nout / "cx.toml").read_text("utf-8"))["workspace"]["default"]
+        check(native(nout, default)["link-order"] == ["engine"], "phony root resolution")
+        check(native(nout, "engine")["sources"] == ["value source.cpp"], "escaped Ninja space")
+        verify(ninja, nout)
+        run_app(nout, default, "42")
+        call(ninja, "apply", nout, "--plan", n["plan"])
+        call(ninja, "rollback", n["plan"])
+        check(inventory(ninja) == seen, "exact Ninja rollback")
+        with (ninja / "engine.ninja").open("a") as stream:
+            stream.write("# new subgraph\n")
+        check(call(ninja, "diff", nout, status=1)["changed"] == ["source/engine.ninja"], "Ninja subgraph edit detected")
+        n2 = call(ninja, "refresh", nout, "--out", root / "Ninja fresh")
+        check(n2["plan"] != n["plan"] and n2["frontend"] == "ninja", "Ninja refresh")
+        bad = call(ninja, "ninja", "--target", "forbidden", status=1, diagnostic="migration-command")
+        check(bad["diagnostics"][0]["file"] == "build.ninja" and not (ninja / "unexpected").exists(), "reject reachable producer")
+
+        if args.generate:
+            generated = root / "upstream Ninja graph"
+            subprocess.run(["cmake", "-S", aurora, "-B", generated, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Debug"],
+                           env=env, capture_output=True, timeout=120, check=True)
+            config = ["--from-build", generated]
+            nx = call(aurora, "ninja", *config)
+            check(set(targets(nx)) == set(debug), "upstream CMake and Ninja target sets")
+            for name, item in targets(nx).items():
+                other = debug[name]
+                check(item["config"]["native"]["sources"] == other["config"]["native"]["sources"] and
+                      item["linkOrder"] == other["linkOrder"] and
+                      item["config"]["native"]["common"] == other["config"]["native"]["common"],
+                      "CMake and Ninja inputs agree for " + name)
+            generated_out = root / "generated Ninja"
+            call(aurora, "ninja", *config, "--out", generated_out)
+            verify(aurora, generated_out, *config)
+            run_app(generated_out, "thumb", "128")
+            call(aurora, "diff", generated_out, status=1)
+            with (generated / "CMakeFiles/rules.ninja").open("a") as stream:
+                stream.write("# changed rule file\n")
+            check("build/CMakeFiles/rules.ninja" in call(aurora, "diff", generated_out, *config, status=1)["changed"],
+                  "external Ninja graph drift")
+
+        project, mirror, archive = registry_fixture(root / "mapping")
+        for language, rule in [("cmake", "rules.toml"), ("ninja", "n-rules.toml")]:
+            imported = root / ("mapped " + language)
+            record = call(project, language, "--rules", project.parent / rule, "--out", imported)
+            check(record["imports"]["calc"]["dependency"] == "bcr:mathlib@1.0.0" and
+                  record["pendingFetch"] and not (imported / "cx.lock").exists(),
+                  language + " package mapping without network access")
+            call(project, "verify", imported, "--allow-build", status=1)
+            fetch = [cx, "fetch", "--workspace", "--archive-for", "bcr:mathlib@1.0.0",
+                     "--index-dir", mirror, "--offline", "--json", "--archive"]
+            corrupt = write(root, "bad.zip", "invalid")
+            denied = subprocess.run([*fetch, corrupt], cwd=imported, env=env, capture_output=True, timeout=90)
+            check(denied.returncode != 0 and not (imported / "cx.lock").exists(),
+                  language + " rejects changed registry archive")
+            subprocess.run([*fetch, archive], cwd=imported, env=env, capture_output=True,
+                           timeout=90, check=True)
+            result = verify(project, imported)
+            check(len(result["lock"]) == 64 and result["dependencies"] == "offline",
+                  language + " locked external source")
+            app = tomllib.loads((imported / "cx.toml").read_text("utf8"))["workspace"]["default"]
+            run_app(imported, app, "42")
+            original_lock = (imported / "cx.lock").read_bytes()
+            plan = record["plan"]
+            write(imported, "cx.lock", "{}")
+            call(project, "apply", imported, "--plan", plan, status=1)
+            check(not (project / "cx.toml").exists(), language + " requires verified lock at apply")
+            (imported / "cx.lock").write_bytes(original_lock)
+            existing = write(project, "cx.lock", "unrelated")
+            call(project, "apply", imported, "--plan", plan, status=1)
+            check(existing.read_text() == "unrelated", language + " protects existing lock")
+            existing.unlink()
+            call(project, "apply", imported, "--plan", plan)
+            check(existing.read_bytes() == original_lock, language + " applies verified lock")
+            existing.write_text("edited")
+            call(project, "rollback", plan, status=1)
+            check(existing.read_text() == "edited" and (project / "cx.toml").exists(),
+                  language + " rollback protects user edits")
+            existing.write_bytes(original_lock)
+            call(project, "rollback", plan)
+            check(not existing.exists() and not (project / "cx.toml").exists(),
+                  language + " rolls back verified lock")
+        source = project / "CMakeLists.txt"
+        body = source.read_text()
+        for constraint in ["2.0", "0.9 EXACT", "1.0 COMPONENTS audio"]:
+            source.write_text(body.replace("1.0 EXACT", constraint))
+            call(project, "cmake", "--rules", project.parent / "rules.toml",
+                 status=1, diagnostic="migration-package")
+            passed.append("reject incompatible package request " + constraint)
+        source.write_text(body)
+
+        if args.fmt:
+            upstream = args.fmt.resolve(strict=True)
+            candidate = root / "fmt"
+            metadata = call(upstream, "cmake", "--target", "fmt", "--config", "Release",
+                            "-DFMT_MASTER_PROJECT=OFF", "-DFMT_INSTALL=OFF", "--out", candidate)
+            check(metadata["version"] == "11.1.4", "computed fmt version from its public header")
+            check(set(metadata["origins"]) == {"fmt"} and
+                  set(native(candidate, "fmt")["sources"]) == {"src/os.cc", "src/format.cc"},
+                  "fmt upstream source program")
+            verify(upstream, candidate)
+            consumer = write(root, "consumer.cpp", r'''
+#include <fmt/format.h>
+int main() { return fmt::format("{} + {} = {}", 17, 25, 42) != "17 + 25 = 42"; }
+''')
+            library = next((candidate / ".cx/native").rglob("libfmt.a"))
+            app_path = root / ("consumer" + EXE)
+            subprocess.run([args.cxc or "cxc", "-std=c++29", consumer, "-I" + str(candidate / "include"),
+                            library, "-o", app_path], cwd=root, env=env, timeout=360, check=True)
+            check(subprocess.run([app_path], env=env, timeout=30).returncode == 0, "C++29 consumer of migrated library")
+
+        failures = [
+            ("CMakeLists.txt", "project(X)\nexecute_process(COMMAND touch escaped)\n", "command"),
+            ("CMakeLists.txt", "project(X)\nadd_custom_command(OUTPUT one COMMAND touch escaped)\n", "command"),
+            ("CMakeLists.txt", "project(X)\nmessage(STATUS \"$ENV{HOME}\")\n", "environment"),
+            ("CMakeLists.txt", "project(X)\ninclude(CMakeLists.txt)\n", "cycle"),
+            ("CMakeLists.txt", "if(ON)\nadd_executable(foo hello.cpp)\n", "syntax"),
+            ("CMakeLists.txt", "add_executable(foo ../consumer.cpp)\n", "path"),
+            ("CMakeLists.txt", "add_executable(foo hello.cpp)\ntarget_compile_options(foo PRIVATE -fplugin=bad)\n", "option"),
+            ("CMakeLists.txt", "add_executable(foo hello.cpp)\ntarget_compile_definitions(foo PRIVATE SECRET=hidden)\n", "private"),
+            ("CMakeLists.txt", "add_executable(foo hello.cpp)\ntarget_compile_options(foo PRIVATE \"$<ABSENT:1>\")\n", "generator"),
+            ("CMakeLists.txt", "file(WRITE escaped body)\n", "side-effect"),
+            ("CMakeLists.txt", "add_library(foo STATIC hello.cpp)\ntarget_link_libraries(foo PRIVATE foo)\n", "cycle"),
+            ("CMakeLists.txt", "add_executable(foo hello.cpp)\nif(1)\ninclude(unknown)\nendif()\n", "include"),
+            ("build.ninja", "include build.ninja\n", "cycle"),
+            ("build.ninja", "rule cc\n  command = c++ -o $out $in\nbuild x: cc hello.cpp || loop\nbuild loop: phony loop\ndefault x\n", "cycle"),
+            ("build.ninja", "rule cc\n  command = c++ $command -o $out $in\nbuild x: cc hello.cpp\n", "cycle"),
+            ("build.ninja", "rule link\n  command = c++ -o $out -lm $in\nbuild x: link hello.cpp\n", "link"),
+            ("build.ninja", "build x: no_rule hello.cpp\n", "rule"),
+            ("build.ninja", "build x: phony x\ndefault x\n", "cycle"),
+            ("build.ninja", "build x: phony\nbuild x: phony\n", "duplicate"),
+            ("build.ninja", "rule r\n  command = touch escaped\nbuild target: r\n", "command"),
+            ("build.ninja", "rule r\n  command = c++ -o $out $in && touch escaped\nbuild target: r hello.cpp\n", "command"),
+            ("build.ninja", "rule r\n  command = c++ -o $out @undeclared\nbuild target: r hello.cpp\n", "command"),
+            ("build.ninja", "rule r\n  command = c++ -o x $in\nbuild y: r hello.cpp\n", "command"),
+            ("build.ninja", "rule r\n  command = c++ -o $out $in\nbuild y: r ../consumer.cpp\n", "path"),
+        ]
+        invalid = root / "broken"
+        write(invalid, "hello.cpp", "int main(){}\n")
+        for i, (name, body, code) in enumerate(failures):
+            language = "cmake" if name.startswith("C") else "ninja"
+            write(invalid, name, body)
+            bad_out = root / "no export on error"
+            info = call(invalid, language, "--out", bad_out, status=1, diagnostic="migration-" + code)
+            check(not (invalid / "escaped").exists() and not bad_out.exists() and
+                  "hidden" not in str(info), f"{language} rejects {code} [{i+1}]")
+
+    result = {"schema": "cx.migration.tests/1", "passed": len(passed), "checks": passed,
+              "includesExternalGraph": args.generate, "includesFmt": bool(args.fmt),
+              "schemaValidated": args.validate}
+    if args.json:
+        args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf8")
+    print(f"Passed {len(passed)} migration checks")
+
+
+if __name__ == "__main__":
+    main()

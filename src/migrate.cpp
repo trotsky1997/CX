@@ -1,4 +1,6 @@
 #include "manifest.hpp"
+#include "migration_ir.hpp"
+#include "upstream.hpp"
 #include <algorithm>
 #include <optional>
 #include <regex>
@@ -323,7 +325,8 @@ static void configure_migration(Options &opt) {
             if (!names.contains(key))
                 fail("migration", "unknown " + context + " field " + key);
     };
-    fields(cfg, {"select", "package", "default-target", "version"}, "migration");
+    fields(cfg, {"select", "package", "default-target", "version", "imports", "registries"},
+           "migration");
     auto string_field = [](const Json &table, const string &key) {
         if (!table.contains(key))
             return string{};
@@ -333,6 +336,45 @@ static void configure_migration(Options &opt) {
             fail("migration", key + " must be a nonempty string");
         return x.get<string>();
     };
+    if (cfg.contains("imports")) {
+        if (!cfg.at("imports").is_object())
+            fail("migration", "imports must map aliases to packages");
+        std::set<string> targets;
+        Json sample = {{"name", "importer"}, {"dependencies", Json::object()}};
+        for (auto &[name, spec] : cfg.at("imports").items()) {
+            if (!std::regex_match(name, std::regex("[a-z][A-Za-z0-9_-]{0,62}")))
+                fail("migration", "invalid dependency alias");
+            fields(spec, {"target", "package", "dependency", "adapter"}, "imports." + name);
+            auto target = string_field(spec, "target"), pkg = string_field(spec, "package");
+            if (target.empty() || !targets.insert(target).second ||
+                (opt.arg == "cmake" && pkg.empty()))
+                fail("migration", "imports need a unique target and a CMake package name");
+            auto coordinate_text = string_field(spec, "dependency");
+            auto locator = coordinate(coordinate_text);
+            if (locator.registry.empty() || locator.version.empty())
+                fail("migration", "imports." + name + " needs a registry-qualified version");
+            sample["dependencies"][name] = coordinate_text;
+            if (spec.contains("adapter"))
+                sample["adapters"][name] = spec.at("adapter");
+            if (migration::credential(spec.dump()))
+                fail("migration-private", "sensitive import rule");
+        }
+        (void)manifest_document(sample);
+    }
+    if (cfg.contains("registries")) {
+        if (!cfg.contains("imports"))
+            fail("migration", "registries require explicit import rules");
+        for (auto &[id, record] : cfg.at("registries").items()) {
+            if (record.contains("git")) {
+                auto git = string_field(record, "git");
+                if (git.find_first_of("@?#") != string::npos || !git.starts_with("https://"))
+                    fail("migration", "migration registry URLs require credential-free HTTPS");
+            }
+        }
+        (void)manifest_document({{"workspace", {{"default", "app"}, {"members", {{"app", "app"}}}}},
+                                 {"registries", cfg.at("registries")}},
+                                true);
+    }
     string_field(cfg, "default-target");
     if (opt.with.empty())
         opt.with = string_field(cfg, "version");
@@ -370,7 +412,7 @@ static void configure_migration(Options &opt) {
     }
 }
 int migrate_cmake(const Options &settings) {
-    if (settings.arg != "cmake") {
+    if (settings.arg != "cmake" && settings.arg != "ninja") {
         if (!settings.rules_file.empty() && settings.arg != "refresh")
             fail("migration", "use --rules when creating or refreshing a candidate");
         return migration_action(settings);
@@ -378,30 +420,27 @@ int migrate_cmake(const Options &settings) {
     Options o = settings;
     configure_migration(o);
     auto source = o.source.empty() ? fs::current_path() : fs::canonical(path(o.source));
+    if (o.arg == "ninja" || o.from_builds.empty()) {
+        if (fs::is_regular_file(source)) {
+            if (!o.migration_entry.empty())
+                fail("migration", "choose the positional entry file or --file");
+            o.migration_entry = u8(source.filename());
+            source = source.parent_path();
+        }
+        return migration::compile(source, o);
+    }
+    if (o.migration_rules.contains("imports"))
+        fail("migration", "imports require direct interpretation. Omit --from-build for CMake");
+    if (!o.migration_defines.empty() || !o.migration_entry.empty())
+        fail("migration",
+             "--file and -D require source interpretation. Omit --from-build for CMake.");
     if (!fs::is_regular_file(source / "CMakeLists.txt"))
         fail("cmake", "CMakeLists.txt missing at " + u8(source));
     std::set<Path> builds;
     for (auto &name : o.from_builds)
         builds.insert(fs::canonical(path(name)));
-    if (builds.empty()) {
-        for (auto name : {"build", "out", "out/build"}) {
-            auto dir = source / name;
-            if (!fs::is_directory(dir) || !inside(source, dir) || fs::is_symlink(dir))
-                continue;
-            if (fs::exists(dir / reply_dir))
-                builds.insert(dir);
-            for (const auto &entry : fs::directory_iterator(dir)) {
-                if (!fs::is_symlink(entry.path()) && entry.is_directory() &&
-                    fs::exists(entry.path() / reply_dir))
-                    builds.insert(entry.path());
-            }
-        }
-    }
-    if (builds.empty())
-        fail("cmake",
-             "no existing File API replies. Use --from-build DIR. Before configuring a trusted "
-             "copy, request .cmake/api/v1/query/client-cx/codemodel-v2 in its build tree.");
     Json result = {{"schema", 1},
+                   {"format", "cx-migration-observation/1"},
                    {"mode", "read-only"},
                    {"verification", "not-run"},
                    {"builds", Json::array()},

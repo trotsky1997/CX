@@ -1,10 +1,17 @@
 #include "cx.hpp"
+#include "migration_ir.hpp"
 #include <algorithm>
 #include <regex>
 
 namespace cx {
 namespace {
-void print_report(const Json &data) { cout << data.dump(2) << "\n"; }
+void print_report(const string &action, Json data) {
+    data["format"] = "cx-migration-action/1";
+    data["schema"] = 1;
+    data["command"] = "migrate";
+    data["action"] = action;
+    cout << data.dump(2) << "\n";
+}
 Json read_receipt(const Path &candidate) {
     auto f = candidate / ".cx-migration.json";
     if (!fs::is_regular_file(f) || fs::is_symlink(f) || fs::file_size(f) > 32 * 1024 * 1024)
@@ -15,13 +22,15 @@ Json read_receipt(const Path &candidate) {
     if (doc.at("schema") != 1 || digest != hash(doc.dump()))
         fail("migration", "changed or invalid plan");
     doc["plan"] = digest;
-    if (!doc.at("files").contains("cx.toml") || doc.at("inputs").empty())
+    if (!doc.at("files").contains("cx.toml") ||
+        (doc.at("inputs").empty() && doc.value("generated", Json::object()).empty()))
         fail("migration", "incomplete plan");
     return doc;
 }
-Path managed(const Path &root, const string &file) {
+Path managed(const Path &root, const string &file, bool staging = false) {
     static const std::regex manifest(R"((cx\.toml|cx-members/[a-z][a-zA-Z0-9_-]*/cx\.toml))");
-    if (!std::regex_match(file, manifest))
+    if (!(staging && file == "cx.lock") && !std::regex_match(file, manifest) &&
+        !file.starts_with("cx-generated/"))
         fail("migration", "invalid managed path " + file);
     auto p = local(root, file, "managed path");
     if (p != root / path(file) || fs::is_symlink(root / path(file)))
@@ -31,13 +40,44 @@ Path managed(const Path &root, const string &file) {
 bool same(const Path &file, const string &expected) {
     return fs::is_regular_file(file) && !fs::is_symlink(file) && file_hash(file) == expected;
 }
-Json differences(const Json &doc, const Path &original, const Path &candidate) {
+Json differences(const Json &doc, const Path &original, const Path &candidate, const Options &opt) {
     Json changes = Json::array();
     for (auto &[file, digest] : doc.at("inputs").items()) {
         if (!same(local(candidate, file, "candidate source"), digest))
             changes.push_back("candidate/" + file);
         if (!same(local(original, file, "original source"), digest))
             changes.push_back("source/" + file);
+    }
+    if (doc.contains("frontend")) {
+        for (auto &[file, digest] : doc.at("sourceInputs").items())
+            if (!same(local(original, file, "source input"), digest))
+                changes.push_back("source/" + file);
+        if (!doc.at("buildInputs").empty()) {
+            if (opt.from_builds.size() != 1)
+                fail("migration", "this candidate needs its original Ninja --from-build directory");
+            auto graph = fs::canonical(path(opt.from_builds.at(0)));
+            if (hash(u8(graph)) != doc.at("buildId").get<string>())
+                fail("migration", "Ninja build tree identity differs");
+            for (auto &[file, digest] : doc.at("buildInputs").items())
+                if (!same(local(graph, file, "Ninja input"), digest))
+                    changes.push_back("build/" + file);
+        }
+        for (auto &[file, kind] : doc.at("probes").items()) {
+            auto f = local(original, file, "source probe");
+            for (auto &[type, expected] : kind.items()) {
+                bool found = type == "directory" ? fs::is_directory(f) : fs::is_regular_file(f);
+                if (found != expected.get<bool>() || fs::is_symlink(original / path(file)))
+                    changes.push_back("probe/" + file);
+            }
+        }
+        for (auto &rule : doc.at("globs")) {
+            auto &at = rule.at("origin");
+            migration::Location origin{at.at("file"), at.at("line"), at.at("column")};
+            auto names = migration::glob(original, rule.at("pattern"), rule.at("recursive"),
+                                         rule.at("directories"), origin);
+            if (Json(names) != rule.at("matches"))
+                changes.push_back("glob/" + rule.at("pattern").get<string>());
+        }
     }
     if (doc.contains("cmakeInputs"))
         for (auto &[file, digest] : doc.at("cmakeInputs").items())
@@ -61,9 +101,19 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
     std::set<string> expected;
     for (auto &[_, t] : doc.at("tests").items())
         expected.insert(t.at("name").get<string>());
+    bool ninja = doc.value("frontend", "") == "ninja";
     for (auto &name : doc.at("configurations").get<Strings>()) {
         Strings flags = {"--workspace"};
-        if (name == "Release" && doc.at("configurations").size() > 1)
+        if (doc.contains("imports")) {
+            if (!fs::is_regular_file(candidate / "cx.lock") ||
+                fs::is_symlink(candidate / "cx.lock"))
+                fail("migration", "run cx fetch --workspace in the candidate to lock the mapped "
+                                  "dependencies first");
+            flags.emplace_back("--offline");
+            flags.emplace_back("--locked");
+            result["dependencies"] = "offline";
+        }
+        if (name == "Release" && (doc.at("configurations").size() > 1 || doc.contains("frontend")))
             flags.emplace_back("--release");
         if (opt.jobs)
             flags.insert(flags.end(), {"-j", std::to_string(opt.jobs)});
@@ -76,15 +126,25 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
         profile["build"] = "pass";
         profile["baseline"] = "not-run";
         auto snapshot = load_snapshot(candidate, "build");
-        if (snapshot.at("outputs").size() != doc.at("origins").size())
-            fail("migration", "target count changed");
+        for (auto &[id, _] : snapshot.at("outputs").items()) {
+            if (doc.at("origins").contains(id))
+                continue;
+            const auto &node = snapshot.at("plan").at("packages").at(id);
+            if (!doc.contains("imports") || !node.at("registry").contains("model"))
+                fail("migration", "unexpected build output " + id);
+            profile["dependencyOutputs"].push_back(id);
+        }
+        if (snapshot.at("outputs").size() < doc.at("origins").size())
+            fail("migration", "incomplete build outputs");
         for (auto &[alias, t] : doc.at("origins").items()) {
             auto output = path(snapshot.at("outputs").at(alias));
+            const auto &product = t.contains("profiles") ? t.at("profiles").at(name) : t;
             if (!inside(candidate, output) ||
-                u8(output.filename()) != t.at("output").get<string>() ||
+                u8(output.filename()) != product.at("output").get<string>() ||
                 !fs::is_regular_file(output))
                 fail("migration", "missing output for " + alias);
-            profile["outputs"][alias] = {{"name", t.at("output")}, {"sha256", file_hash(output)}};
+            profile["outputs"][alias] = {{"name", product.at("output")},
+                                         {"sha256", file_hash(output)}};
         }
         profile["tests"] = expected.empty() ? "none" : "not-run";
         if (opt.allow_tests && !expected.empty()) {
@@ -106,6 +166,8 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
             profile["tests"] = "pass";
             profile["testNames"] = actual;
         }
+        if (ninja)
+            continue;
         for (auto &dir : opt.from_builds) {
             auto base = fs::canonical(path(dir));
             if (!fs::is_directory(base))
@@ -159,10 +221,11 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
                 profile["baseline"] = "build-and-tests-passed";
             }
             for (auto &[alias, t] : doc.at("origins").items()) {
-                for (auto &file : t.at("artifacts").get<Strings>()) {
+                const auto &product = t.contains("profiles") ? t.at("profiles").at(name) : t;
+                for (auto &file : product.at("artifacts").get<Strings>()) {
                     auto old = local(base, file, "baseline artifact");
                     if (fs::is_regular_file(old) &&
-                        u8(old.filename()) == t.at("output").get<string>()) {
+                        u8(old.filename()) == product.at("output").get<string>()) {
                         profile["outputs"][alias]["sameBytes"] =
                             file_hash(old) == profile["outputs"][alias].at("sha256").get<string>();
                         break;
@@ -174,6 +237,8 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
         if (!opt.from_builds.empty() && profile.at("baseline") == "not-run")
             fail("migration", "no baseline for " + name);
     }
+    if (doc.contains("imports"))
+        result["lock"] = file_hash(local(candidate, "cx.lock", "candidate lock"));
     result["testsRequired"] = !expected.empty();
     result["canStage"] = expected.empty() || opt.allow_tests;
     write(local(candidate, ".cx/verified-migration.json", "verification record"),
@@ -185,14 +250,26 @@ Path journal(const Path &root, const string &key) {
         fail("migration", "expected a full plan digest");
     return local(root, ".cx/migrations/" + key + ".json", "migration receipt");
 }
+Json staged_files(const Json &doc) {
+    auto files = doc.at("files");
+    if (files.contains("cx.lock"))
+        fail("migration", "a package lock must be created by fetch and verified before staging");
+    if (doc.contains("stagedLock")) {
+        if (!doc.contains("imports"))
+            fail("migration", "unexpected lock receipt");
+        files["cx.lock"] = doc.at("stagedLock");
+    }
+    return files;
+}
 void rollback(const Path &original, const Json &doc) {
-    for (auto &[name, digest] : doc.at("files").items()) {
-        auto f = managed(original, name);
+    auto files = staged_files(doc);
+    for (auto &[name, digest] : files.items()) {
+        auto f = managed(original, name, true);
         if (fs::exists(f) && !same(f, digest))
             fail("migration", "preserving edits to " + name + ". Review before rollback.");
     }
-    for (auto &[name, digest] : doc.at("files").items()) {
-        auto f = managed(original, name);
+    for (auto &[name, digest] : files.items()) {
+        auto f = managed(original, name, true);
         if (same(f, digest))
             fs::remove(f);
     }
@@ -200,22 +277,31 @@ void rollback(const Path &original, const Json &doc) {
 } // namespace
 int migration_action(const Options &opt) {
     auto root = fs::canonical(fs::current_path());
-    if (!fs::is_regular_file(root / "CMakeLists.txt"))
-        fail("migration", "run this action from the original CMake source root");
     if (opt.arg == "rollback") {
         auto file = journal(root, opt.source);
         if (!fs::is_regular_file(file) || fs::is_symlink(file))
             fail("migration", "missing migration receipt");
         Lock lock(local(root, ".cx/build.lock", "lock"));
         auto doc = Json::parse(read(file));
+        Json lock_hash;
+        if (doc.contains("stagedLock")) {
+            auto receipt = doc.at("receipt");
+            doc.erase("receipt");
+            if (receipt != hash(doc.dump()))
+                fail("migration", "changed staged lock receipt");
+            lock_hash = doc.at("stagedLock");
+            doc.erase("stagedLock");
+        }
         auto version = doc.at("plan");
         doc.erase("plan");
         if (hash(doc.dump()) != opt.source || version != opt.source ||
             doc.at("sourceId") != hash(u8(root)))
             fail("migration", "invalid rollback receipt");
+        if (!lock_hash.is_null())
+            doc["stagedLock"] = lock_hash;
         rollback(root, doc);
         fs::remove(file);
-        print_report({{"rolledBack", opt.source}});
+        print_report(opt.arg, {{"rolledBack", opt.source}});
         return 0;
     }
     if (opt.source.empty())
@@ -224,26 +310,37 @@ int migration_action(const Options &opt) {
     auto doc = read_receipt(candidate);
     if (doc.at("sourceId") != hash(u8(root)))
         fail("migration", "the source directory identity differs");
-    auto changes = differences(doc, root, candidate);
+    auto changes = differences(doc, root, candidate, opt);
     if (opt.arg == "diff") {
-        print_report({{"plan", doc.at("plan")}, {"changed", changes}});
+        print_report(opt.arg, {{"plan", doc.at("plan")}, {"changed", changes}});
         return changes.empty() ? 0 : 1;
     }
     if (opt.arg == "refresh") {
-        if (opt.out.empty() || opt.from_builds.empty())
-            fail("migration", "refresh needs --from-build and a new --out directory");
+        if (opt.out.empty() || (!doc.contains("frontend") && opt.from_builds.empty()))
+            fail("migration", "refresh needs a new --out directory and the original graph inputs");
+        if (doc.value("frontend", "") == "cmake" && !opt.from_builds.empty())
+            fail("migration", "refresh a source-based CMake candidate without --from-build");
         for (auto &[file, digest] : doc.at("files").items())
             if (!same(managed(candidate, file), digest))
                 fail("migration", "candidate manifests were edited. Merge them before refreshing.");
         Options next = opt;
-        next.arg = "cmake";
+        next.arg = doc.value("frontend", "cmake");
+        if (doc.contains("frontend")) {
+            if (next.migration_entry.empty())
+                next.migration_entry = doc.at("entry");
+            if (next.migration_defines.empty())
+                next.migration_defines = doc.at("defines").get<Strings>();
+            if (next.profile.empty() && opt.rules_file.empty())
+                next.profile = doc.at("profile");
+        }
         next.source = u8(root);
         if (opt.rules_file.empty()) {
             next.migration_rules = doc.value("rules", Json::object());
             if (next.migration_targets.empty())
-                next.migration_targets = doc.at("selected").get<Strings>();
+                next.migration_targets =
+                    doc.at(doc.contains("frontend") ? "requested" : "selected").get<Strings>();
             if (next.with.empty())
-                next.with = doc.at("version");
+                next.with = doc.at(doc.contains("frontend") ? "versionOverride" : "version");
         }
         return migrate_cmake(next);
     }
@@ -251,7 +348,7 @@ int migration_action(const Options &opt) {
         fail("migration", "input changed since export: " + changes.dump());
     if (opt.arg == "verify") {
         auto result = verify(candidate, doc, opt);
-        print_report(result);
+        print_report(opt.arg, std::move(result));
         return 0;
     }
     auto report = local(candidate, ".cx/verified-migration.json", "verification record");
@@ -260,24 +357,36 @@ int migration_action(const Options &opt) {
     auto verification = Json::parse(read(report));
     if (verification.at("plan") != doc.at("plan") || !verification.at("canStage").get<bool>())
         fail("migration", "verification incomplete or belongs to another candidate");
+    if (doc.contains("imports") &&
+        (!verification.contains("lock") || !same(candidate / "cx.lock", verification.at("lock"))))
+        fail("migration", "the candidate dependency lock changed. Verify again.");
+    if (doc.contains("stagedLock") || doc.contains("receipt"))
+        fail("migration", "unexpected staging data in candidate");
+    if (doc.contains("imports")) {
+        doc["stagedLock"] = verification.at("lock");
+        doc["receipt"] = hash(doc.dump());
+    }
+    auto files = staged_files(doc);
     if (opt.arg == "finalize") {
         if (!opt.format_check)
             fail("migration", "finalization is read only. Use finalize <candidate> --check");
         Json outstanding = Json::array();
-        for (auto &[name, digest] : doc.at("files").items())
-            if (!same(managed(root, name), digest))
+        for (auto &[name, digest] : files.items())
+            if (!same(managed(root, name, true), digest))
                 outstanding.push_back(name);
         for (auto &[name, config] : verification.at("profiles").items())
             if (config.at("baseline") == "not-run")
                 outstanding.push_back(name + " baseline");
+        if (doc.contains("frontend") && !doc.at("notes").empty())
+            outstanding.push_back("review source interpretation assumptions");
         if (doc.contains("retainedUtilities"))
             outstanding.push_back("review retained CMake utilities");
         for (auto &[name, origin] : doc.at("origins").items())
             if (!origin.at("install").empty())
                 outstanding.push_back(name + " installation");
-        print_report({{"review", outstanding},
-                      {"scope", "selected build and test targets only"},
-                      {"cmakeDeleted", false}});
+        print_report(opt.arg, {{"review", outstanding},
+                               {"scope", "selected build and test targets only"},
+                               {"cmakeDeleted", false}});
         return outstanding.empty() ? 0 : 1;
     }
     if (opt.arg != "apply" || doc.at("plan") != opt.baseline)
@@ -287,17 +396,17 @@ int migration_action(const Options &opt) {
     Lock lock(local(root, ".cx/build.lock", "lock"));
     if (fs::exists(file) || fs::is_symlink(file))
         fail("migration", "plan already staged");
-    for (auto &[name, _] : doc.at("files").items()) {
-        auto f = managed(root, name);
+    for (auto &[name, _] : files.items()) {
+        auto f = managed(root, name, true);
         if (fs::exists(f) || fs::is_symlink(f))
             fail("migration", "will not overwrite " + name);
     }
     write(file, doc.dump(2) + "\n");
     try {
-        for (auto &[name, digest] : doc.at("files").items()) {
-            auto f = managed(root, name);
-            auto body = read(managed(candidate, name));
-            if (hash(body) != digest.get<string>() || fs::exists(f))
+        for (auto &[name, digest] : files.items()) {
+            auto f = managed(root, name, true);
+            auto body = read(managed(candidate, name, true));
+            if (hash(body) != digest.get<string>() || fs::exists(f) || fs::is_symlink(f))
                 fail("migration", "concurrent edit for " + name);
             write(f, body);
         }
@@ -306,8 +415,8 @@ int migration_action(const Options &opt) {
         fs::remove(file);
         throw;
     }
-    print_report(
-        {{"applied", opt.baseline}, {"cmakeDeleted", false}, {"files", doc.at("files").size()}});
+    print_report(opt.arg,
+                 {{"applied", opt.baseline}, {"cmakeDeleted", false}, {"files", files.size()}});
     return 0;
 }
 } // namespace cx

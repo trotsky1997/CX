@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# A hand-written, single-configuration version of the same Aurora project.
+CONFIGURATION = Debug
+cxx = c++
+flags = -std=c++23 -g -Iinclude
+
+rule compile
+  command = $cxx $flags $local -MMD -MF $out.d -c $in -o $out
+  depfile = $out.d
+  deps = gcc
+rule archive
+  command = ar rcs $out $in
+rule link
+  command = $cxx $in -o $out
+
+build image.o: compile src/image.cpp
+  local = -Wall -DAURORA_CHECKS=1
+build libaurora_image.a: archive image.o
+build aurora_image: phony libaurora_image.a
+build cli.o: compile src/cli.cpp
+build test.o: compile tests/edge.cpp
+build thumb: link cli.o libaurora_image.a
+build image_test: link test.o libaurora_image.a
+build all: phony thumb image_test
+default all

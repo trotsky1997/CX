@@ -1,0 +1,85 @@
+---
+title: "把 CMake 和 Ninja 工程迁到 CX"
+description: "从构建脚本生成 cx.toml，用原工程的目标、编译参数和测试验证迁移结果。"
+---
+
+## 先查看目标图
+
+进入 [Aurora 示例](https://github.com/trotsky1997/CX/tree/main/examples/cmake-aurora)。目录里有一份 CMake 工程和一份手写的 Ninja 工程，两者共用源码。以下命令只读取输入，机器上可以没有 CMake、Ninja 和 Python。
+
+```bash
+cx migrate cmake --json
+cx migrate ninja --json
+cx migrate cmake --config Release -DBUILD_TESTING=OFF --target thumb --json
+cx migrate ninja --target aurora_image --json
+```
+
+两种前端都输出 `cx.migration.ir/1`。查看 `builds[0].configs`，比较每个目标的 `sources`、`config.native`、`linkOrder`、`orderOnly` 和 `origin`。加载多个列表文件或经由别名引用目标时，`uses` 记录声明位置和依赖来源。失败时检查退出码、`error.code` 和 `migration.diagnostics`。解释器会给出文件、行和列。
+
+Aurora 的 `thumb` 和 `image_test` 都链接 `aurora_image`。两个程序继承公共头文件目录，只有库本身在 Debug 配置下收到 `AURORA_CHECKS=1`。CMake 还声明了 `edge.alpha` 测试。Ninja 文件只声明了一个可执行目标，CX 会保留它的构建规则，测试语义需要另行提供。
+
+## 在新目录生成和验证工作区
+
+从原工程目录运行以下命令。两个输出目录都应尚未创建。
+
+```bash
+cx migrate cmake --rules migration.toml --out ../from-cmake --json
+cx migrate ninja --out ../from-ninja --json
+cx migrate diff ../from-cmake --json
+cx migrate verify ../from-cmake --allow-build --allow-tests --json
+cx migrate verify ../from-ninja --allow-build --json
+```
+
+在每个新目录执行 `cx run -p thumb --offline`，预期输出 `128`。工作区根目录是 `cx.toml`，各成员位于 `cx-members/`。`migration.toml` 把 CMake 的 `aurora_image` 别名改为 `image`。生成的成员显式采用 `legacy` 安全模式。迁移完成后可单独评估 [Strict 检查](/zh/safety)。
+
+`--allow-build` 授权编译，`--allow-tests` 会执行候选工程的程序。指定 CMake 基线时还会执行原工程的构建脚本。请先检查源码和规则。`verify` 只覆盖选中的配置、产物和测试，安装行为和 ABI 仍需人工核对。
+
+## 接入注册表依赖
+
+例如上游使用 `find_package(Math 1.0 REQUIRED)` 和 `Math::Math`。在规则文件中显式选择受信任的 [注册表](/zh/registries) 和源文件。这里的 `mathlib` 是[测试夹具](https://github.com/trotsky1997/CX/blob/main/tests/migration.py)里的示例坐标。
+
+```toml
+[imports.calc]
+package = "Math"
+target = "Math::Math"
+dependency = "bcr:mathlib@1.0.0"
+
+[imports.calc.adapter]
+includes = ["include"]
+sources = ["src/impl.cpp"]
+defines = ["MEANING=42"]
+```
+
+Ninja 对应的规则用 `target = "-lmathlib"`。CX 检查显式数字版本下限和 `EXACT`，由规则维护者确认源代码与 ABI 兼容。导出时不会执行上游包的查找脚本或联网。`pendingFetch` 为真时，进入候选目录运行 `cx fetch --workspace`。在隔离环境也可以指定本地镜像和源归档。
+
+```bash
+cx fetch --workspace --offline --index-dir /mirror/bcr \
+  --archive-for bcr:mathlib@1.0.0 --archive /mirror/mathlib.zip
+```
+
+归档必须与注册表摘要相符。回到原目录后再执行 `verify`。含映射依赖的候选使用 `--locked --offline` 构建。应用时随清单写入已验证的 `cx.lock`。源码缓存留在候选目录，换机器时仍需要对应的包源或离线包。
+
+## 处理变更
+
+`.cx-migration.json` 记录计划摘要、依赖图、已读文件、文件匹配结果和生成文件的摘要。`diff` 发现输入变化时返回 1。下面的 `PLAN` 代表候选清单里的完整 `plan` 值。应用前先确认比较结果为空，验证结果中 `canStage` 为真。
+
+```bash
+cx migrate apply ../from-cmake --plan PLAN --json
+cx migrate finalize ../from-cmake --check --json
+cx migrate rollback PLAN --json
+```
+
+`apply` 遇到现有同名文件会停止。`finalize --check` 列出待核对项，保留所有原构建脚本。`rollback` 遇到手工修改会保留原文件并报错。上游工程有变更时，用 `cx migrate refresh ../from-cmake --out ../updated --json` 重放原来的选项，并检查新候选。
+
+## 选择输入方式
+
+| 输入 | CX 的处理方式 |
+| --- | --- |
+| `cx migrate cmake` | 读取 `CMakeLists.txt`。解释变量和作用域、函数、宏、条件、循环、子目录、生成器表达式、使用要求、配置头文件和常见测试。默认计算 Debug 与 Release，目标图不同可用 `--config` 分开迁移。 |
+| `cx migrate ninja` | 从 `build.ninja` 的默认目标或 `--target` 出发。解析变量、规则、包含、子图、响应文件、隐式输入、顺序依赖和 phony 目标，识别 GNU 风格的编译、归档与链接命令。 |
+| `cx migrate ninja --from-build DIR` | 在原源码目录读取独立构建目录的 Ninja 文件。后续比较、刷新、验证和应用都传入同一个 `--from-build DIR`。 |
+| `cx migrate cmake --from-build DIR` | 读取已有的 File API 观测结果、编译数据库和可用的 CTest 清单。可多次指定。验证时仅在明确提供基线目录时重建基线。 |
+
+直接解释采用 x86-64、当前宿主操作系统、GNU 兼容参数和 CX 生成器上下文。未知命令、外部代码生成、动态依赖、无法还原的链接顺序和未映射的必需包会阻止相关目标导出。可选包默认视为未找到。编译探测需要显式提供 `-DNAME=ON` 或 `OFF`。自定义入口用 `--file` 选择。缓存定义会进入迁移记录，请勿传入凭证。
+
+支持范围可结合 [CMake 语言手册](https://cmake.org/cmake/help/latest/manual/cmake-language.7.html)、[生成器表达式](https://cmake.org/cmake/help/latest/manual/cmake-generator-expressions.7.html) 和 [Ninja 手册](https://ninja-build.org/manual.html) 核对。
