@@ -31,6 +31,10 @@ cx run --compiler cxc
 
 在已有清单的 `[requires]` 中写 `proposals = ["P2841R7", "P2688R7"]`，可以要求构建前验证概念模板参数和模式匹配实验。历史接口和[实验状态](https://github.com/trotsky1997/CXC/blob/main/sdk/PROFILE.md)可能随提案变化。探测程序通过只说明所测用例可用。C++29 的最终范围尚未确定。
 
+## CUDA、cuBLAS 与 cuDNN
+
+Linux x64 和 WSL 可以用 `cx cuda probe --cuda-arch 89 --cublas --cudnn --json` 编译并执行 GPU 探针。请按设备调整架构。目录版 SDK 通过 `CX_CUDA_SDK=1` 显式接入外部驱动、CUDA Toolkit 和对应的宿主编译器。详见[配置指南](manual/zh/cuda.mdx)与 [LFM2.5-350M 的 C++ DAPO 训练示例](examples/lfm2-dapo/)。模型权重与 NVIDIA 开发包需单独获取。
+
 ## Windows x64
 
 在 SDK 压缩包所在目录使用 PowerShell。默认 ABI 为 MinGW-w64 UCRT64。SDK 可以在没有 WSL、Visual Studio 和系统级开发工具的环境使用。

@@ -138,8 +138,16 @@ def shared_dependencies():
 
 
 def copy_cx():
+    local_input = runpy.run_path(str(source / "tools/release_inputs.py"))["local_input"]
     home = tree / "usr/lib/cx"
     home.mkdir(parents=True, exist_ok=True)
+    # Mount targets for the opt-in external CUDA toolkit and driver.
+    for name in ("cx-host", "cx-nvidia", "wsl"):
+        folder = tree / "usr/lib" / name
+        folder.mkdir(exist_ok=True)
+        if folder.is_symlink() or any(p.name != ".mount" or p.is_symlink() for p in folder.iterdir()):
+            raise SystemExit(f"unexpected files at SDK mount target {folder}")
+        (folder / ".mount").write_text("Reserved for CX_CUDA_SDK=1.\n")
     for tool in ("cx", "cx-clang-worker"):
         src = args.bin / tool
         install(src.resolve(), home / "bin" / tool)
@@ -151,7 +159,8 @@ def copy_cx():
                 raise SystemExit(f"invalid SDK layout at {dest}")
             shutil.rmtree(dest)
         for f in sorted((source / folder).rglob("*")):
-            if not f.is_file() or ".cx" in f.parts or f.name in ("cx.lock", ".cx-index.lock"):
+            if (not f.is_file() or ".cx" in f.parts or f.name in ("cx.lock", ".cx-index.lock")
+                    or local_input(f)):
                 continue
             if f.is_symlink():
                 raise ValueError(f"unexpected symlink in CX inputs: {f}")

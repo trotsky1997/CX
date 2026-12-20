@@ -76,6 +76,18 @@ int cli(cx::Strings args, bool machine) {
         s->callback([&, name] { options.command = name; });
         return s;
     };
+    auto gpu_options = [&](CLI::App *s) {
+        s->add_flag("--cuda", options.cuda, "Use the optional NVIDIA CUDA toolkit");
+        s->add_option("--cuda-arch", options.cuda_arch, "CUDA code targets, e.g. 80,89")
+            ->delimiter(',');
+        s->add_flag("--cudnn", options.cudnn, "Include cuDNN in the CUDA link");
+        s->add_flag("--cublas", options.cublas, "Include cuBLAS in the CUDA link");
+    };
+    auto cuda = sub("cuda", "Inspect or exercise the CUDA device toolchain");
+    cuda->add_option("action", options.action, "info or probe")
+        ->check(CLI::IsMember({"info", "probe"}));
+    cuda->add_flag("--json", options.json);
+    gpu_options(cuda);
     for (std::string name : {"clean", "cache"}) {
         auto s = sub(name, name == "cache"
                                ? "Inspect, verify and exchange the local build cache"
@@ -112,6 +124,7 @@ int cli(cx::Strings args, bool machine) {
     for (auto name : {"new", "init"}) {
         auto s = sub(name, std::string(name) == "new" ? "Create a new project"
                                                       : "Initialize the current directory");
+        gpu_options(s);
         auto a = s->add_option("name", options.arg, "Package name");
         s->add_option("--cpp", options.cpp, "Set the project's C++ mode")
             ->check(CLI::IsMember({23, 26, 29}));
@@ -293,6 +306,7 @@ int cli(cx::Strings args, bool machine) {
 
     auto job = [&](const std::string &name, const std::string &description) {
         auto s = add(name, description);
+        gpu_options(s);
         if (name == "lock" || name == "update" || name == "fetch" || name == "check" ||
             name == "build" || name == "run" || name == "test" || name == "graph" ||
             name == "pack" || name == "audit" || name == "ci" || name == "dev" ||
@@ -731,7 +745,7 @@ int cli(cx::Strings args, bool machine) {
                       : name == "diff"    ? "Compare compiled snapshots"
                       : name == "inspect" ? "Collect Clang AST facts from real build arguments"
                       : name == "expand"  ? "Print a preprocessed translation unit"
-                      : name == "lsp"     ? "Serve clangd over standard I/O"
+                      : name == "lsp" ? "Serve clangd over standard I/O"
                                       : "Explain a compiler diagnostic using captured evidence");
         if (name != "lsp")
             s->add_flag("--json", options.json);

@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "cuda.hpp"
 #include "upstream.hpp"
 #include "output.hpp"
 #include "scenario.hpp"
@@ -25,7 +26,8 @@ bool reserved(const string &name) {
     return name == "std" || name == "cx.runtime" || extension(name);
 }
 bool source(const Path &p) {
-    static const std::set<Path> extensions = {".cpp", ".cc", ".cxx", ".cppm", ".ixx", ".mpp"};
+    static const std::set<Path> extensions = {".cpp", ".cc",  ".cxx", ".cppm",
+                                              ".ixx", ".mpp", ".cu"};
     return extensions.contains(p.extension());
 }
 Paths discover(const Path &folder) {
@@ -81,6 +83,7 @@ struct Unit {
     bool main = false, hit = false, scan_hit = false, compact = false;
     size_t level = 0;
     string reason, scan_key, messages;
+    bool device() const { return file.extension() == ".cu"; }
     Dispatch dispatch;
     int64_t micros = 0;
     enum { pending, visiting, done } state = pending;
@@ -233,6 +236,11 @@ struct Group {
             dispatch_header(plan, node, cc, opt, base / ("dispatch-" + hash(id).substr(0, 20)));
         auto files = discover(node.dir / "src");
         auto entry = node.dir / "src/main.cpp";
+        if (fs::is_regular_file(node.dir / "src/main.cu")) {
+            if (fs::is_regular_file(entry))
+                fail("entry", id + " has both src/main.cpp and src/main.cu");
+            entry = node.dir / "src/main.cu";
+        }
         if (id != root.id && fs::is_regular_file(entry))
             fail("package", id + " is an application. Only library packages can be imported.");
         if (files.empty() && node.cfg.at("generate").empty())
@@ -366,6 +374,24 @@ struct Group {
     }
     Strings arguments(const Unit &unit) const {
         auto args = flags;
+        if (unit.device()) {
+            if (root.is_host || !cc.cuda)
+                fail("cuda", unit.label + " requires [cuda] in cx.toml or --cuda");
+            if (!unit.expected.empty() || unit.owner == "@std")
+                fail("cuda", "device code cannot provide a C++ module");
+            args = cc.cuda->compile;
+            args.emplace_back(opt.release ? "-O3" : "-O0");
+            if (opt.release)
+                args.emplace_back("-DNDEBUG");
+            else
+                args.emplace_back("-g");
+            if (opt.deny_warnings || plan.nodes.at(unit.owner)
+                                         .cfg.value("diagnostics", Json::object())
+                                         .value("strict", false))
+                args.emplace_back("-Xcompiler=-Wall,-Wextra,-Werror");
+        }
+        if (cc.cuda && unit.owner != "@std" && !root.is_host)
+            args.insert(args.end(), cc.cuda->search.begin(), cc.cuda->search.end());
         if (unit.owner != "@std") {
             size_t first = args.size();
             upstream_flags(args, plan, plan.nodes.at(unit.owner), !unit.test.empty());
@@ -373,6 +399,8 @@ struct Group {
                 if (args[i] == "-isystem")
                     args[i + 1] = compiler_path(path(args[i + 1]));
         }
+        if (unit.device())
+            return args;
         auto spelled = compiler_path(unit.file);
         if (spelled != u8(unit.file))
             args.push_back("-fmacro-prefix-map=" + spelled + "=" + u8(unit.file));
@@ -437,6 +465,31 @@ struct Group {
                 u.scan_hit = true;
                 return;
             }
+        }
+        if (u.device()) {
+            // nvcc emits a Make depfile for its host and device inputs. CUDA units
+            // have no C++ BMI edges. Hash the complete header closure, including .cuh.
+            auto depfile = base / (name + ".d");
+            args.insert(args.end(), {"-M", compiler_path(u.file), "-o", u8(depfile.filename()),
+                                     "-Xcompiler=-Wdate-time"});
+            auto calendar = calendar_before();
+            string diagnostic;
+            invoke(cc.cuda->nvcc, args, base, "scanning CUDA input " + u.label, &diagnostic);
+            auto deps = dated_inputs(dependencies(depfile, base), diagnostic, base, calendar);
+            auto version = inputs.key(identity, deps);
+            if (!version.empty()) {
+                u.key = hash("cuda-input-v1" + version);
+                auto data = Json{{"module", ""}, {"imports", Json::array()}, {"key", u.key}}.dump();
+                write(signature, data);
+                Receipt{identity, inputs.directories, version, hash(data), deps}.save(stamp);
+            } else {
+                // Some toolkit releases emit non-portable depfiles for paths
+                // containing spaces. Retain correctness by bypassing reuse.
+                u.key = hash(identity + nonce());
+                if (fs::is_regular_file(stamp))
+                    fs::remove(stamp);
+            }
+            return;
         }
         if (cc.clang) {
             Strings request = {"-format=p1689", "--", u8(cc.exe)};
@@ -733,7 +786,7 @@ struct Group {
                                        : base / "gcm.cache" / (gcm + ".gcm"));
         }
         u.command = arguments(u);
-        if (cc.clang) {
+        if (cc.clang && !u.device()) {
             for (const auto &dep : u.visible) {
                 auto pcm = u8(units.at(providers.at(dep)).object) + ".pcm";
                 u.command.push_back("-fmodule-file=" + dep + "=" + pcm);
@@ -743,7 +796,8 @@ struct Group {
             if (u.owner == "@std")
                 u.command.emplace_back("-Wno-reserved-module-identifier");
         }
-        bool syntax_only = opt.command == "check" && u.module.empty() && !root.is_host;
+        bool syntax_only =
+            opt.command == "check" && u.module.empty() && !root.is_host && !u.device();
         if (syntax_only)
             u.command.insert(u.command.end(), {"-fsyntax-only", compiler_path(u.file)});
         else
@@ -778,7 +832,8 @@ struct Group {
             } else {
                 std::osyncstream(cerr) << " Compile  " << u.label
                                        << (u.module.empty() ? "" : "  [" + u.module + "]") << "\n";
-                invoke(cc.exe, u.command, base, "compiling " + u.label, &u.messages);
+                invoke(u.device() ? cc.cuda->nvcc : cc.exe, u.command, base, "compiling " + u.label,
+                       &u.messages);
                 store_action(plan.root, u.key, outputs);
             }
             record(stamp, u.key, outputs);
@@ -867,6 +922,8 @@ struct Group {
             cc.runtime_flags(args);
         if (root.is_host || !cc.freestanding())
             args.emplace_back("-lstdc++exp");
+        if (cc.cuda && !root.is_host)
+            args.insert(args.end(), cc.cuda->link.begin(), cc.cuda->link.end());
         if (providers.contains("cx.async"))
             args.emplace_back("-pthread");
 #ifdef _WIN32
@@ -930,35 +987,36 @@ struct Builder {
         omitted.insert(omitted.end(), g.omitted.begin(), g.omitted.end());
         for (const auto &unit : g.units) {
             Strings cmd = unit.command;
-            cmd.insert(cmd.begin(), u8(cc.exe));
-            graph.push_back(
-                {{"package", unit.owner},
-                 {"group", g.root.id},
-                 {"executionRole", g.root.is_host ? "host" : "target"},
-                 {"triple", cc.triple},
-                 {"source", u8(unit.file)},
-                 {"label", unit.label},
-                 {"sourceSha256", inputs.digest(u8(unit.file))},
-                 {"module", unit.module},
-                 {"imports", unit.imports},
-                 {"test", unit.test},
-                 {"key", unit.key},
-                 {"localKey", unit.scan_key},
-                 {"schedule",
-                  {{"readyUs", unit.dispatch.ready},
-                   {"startUs", unit.dispatch.started},
-                   {"endUs", unit.dispatch.finished},
-                   {"queueUs", unit.dispatch.started - unit.dispatch.ready},
-                   {"downstreamLevels", unit.dispatch.downstream}}},
-                 {"object", u8(unit.object)},
-                 {"syntaxOnly", opt.command == "check" && unit.module.empty() && !g.root.is_host},
-                 {"cached", unit.hit},
-                 {"scanCached", unit.scan_hit},
-                 {"reason", unit.reason},
-                 {"microseconds", unit.micros},
-                 {"level", unit.level},
-                 {"directory", u8(g.base)},
-                 {"arguments", cmd}});
+            cmd.insert(cmd.begin(), u8(unit.device() ? cc.cuda->nvcc : cc.exe));
+            graph.push_back({{"package", unit.owner},
+                             {"group", g.root.id},
+                             {"executionRole", g.root.is_host ? "host" : "target"},
+                             {"triple", cc.triple},
+                             {"source", u8(unit.file)},
+                             {"label", unit.label},
+                             {"sourceSha256", inputs.digest(u8(unit.file))},
+                             {"module", unit.module},
+                             {"imports", unit.imports},
+                             {"test", unit.test},
+                             {"key", unit.key},
+                             {"localKey", unit.scan_key},
+                             {"schedule",
+                              {{"readyUs", unit.dispatch.ready},
+                               {"startUs", unit.dispatch.started},
+                               {"endUs", unit.dispatch.finished},
+                               {"queueUs", unit.dispatch.started - unit.dispatch.ready},
+                               {"downstreamLevels", unit.dispatch.downstream}}},
+                             {"object", u8(unit.object)},
+                             {"language", unit.device() ? "cuda" : "c++"},
+                             {"syntaxOnly", opt.command == "check" && unit.module.empty() &&
+                                                !g.root.is_host && !unit.device()},
+                             {"cached", unit.hit},
+                             {"scanCached", unit.scan_hit},
+                             {"reason", unit.reason},
+                             {"microseconds", unit.micros},
+                             {"level", unit.level},
+                             {"directory", u8(g.base)},
+                             {"arguments", cmd}});
             if (unit.test == "cx-call")
                 graph.back()["serializer"] = unit.compact ? "compact" : "general";
             compiler_diagnostics(plan.root, graph.back(), unit.messages, opt.json);

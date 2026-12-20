@@ -13,6 +13,7 @@ import sys
 import tomllib
 
 SOURCE = Path(__file__).resolve().parents[1]
+release_ignore = runpy.run_path(str(Path(__file__).with_name("release_inputs.py")))["ignore_patterns"]
 WIN = os.name == "nt"
 EXE = ".exe" if WIN else ""
 CX = "cx" + EXE
@@ -33,7 +34,7 @@ def copy_inputs(dest, groups):
             shutil.copytree(
                 source,
                 output,
-                ignore=shutil.ignore_patterns(
+                ignore=release_ignore(
                     ".cx", "cx.lock", "__pycache__", ".cx-index.lock", "*.pyc", ".git"
                 ),
             )

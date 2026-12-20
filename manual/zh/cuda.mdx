@@ -1,0 +1,58 @@
+---
+title: "在 Linux 和 WSL 构建 CUDA 项目"
+description: "运行真实 GPU 探针，锁定 nvcc、cuBLAS、cuDNN，再用 CX 构建 LFM2.5 训练程序。"
+---
+
+## 先验证设备
+
+使用 x86-64 Linux 或带 NVIDIA 驱动的 WSL。先按 [Linux 安装指南](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html) 或 [WSL 安装指南](https://docs.nvidia.com/cuda/wsl-user-guide/index.html) 准备 CUDA Toolkit 和 nvcc 兼容的宿主编译器。训练示例还需要 [cuDNN 开发包](https://docs.nvidia.com/deeplearning/cudnn/installation/latest/linux.html)。这些组件与模型权重由用户另行安装。
+
+以下命令适用于计算能力 8.9 的 GPU。根据设备更改 `89`，并把目录设为实际路径。使用目录版 SDK 时需要显式开启 `CX_CUDA_SDK=1`，这会把宿主工具目录只读挂载到 SDK 内，允许使用 NVIDIA 驱动。普通 CPU 构建无需这一步。
+
+```bash
+export CX_CUDA_SDK=1
+export CUDA_HOME=/opt/cuda
+export CUDNN_ROOT=/opt/cudnn
+cx cuda info --cuda-arch 89 --cudnn --cublas --json
+cx cuda probe --cuda-arch 89 --cudnn --cublas --json
+```
+
+`info` 读取开发包、目标架构和组件摘要。`probe` 编译并运行 GPU 核函数，校验结果为 42，创建并销毁所选库的句柄。可用 `CX_NVCC` 和 `CX_CUDA_HOST` 分别指定 nvcc 和宿主 C++ 编译器的绝对路径。不要通过环境变量追加隐式 nvcc 参数。
+
+## 构建第一个项目
+
+```bash
+cx new pixels --cuda --cuda-arch 89 --safety legacy
+cd pixels
+cx run --release --offline
+cx build --release --offline --locked --json
+```
+
+项目里的 `.cu` 文件由 nvcc 编译，`.cpp` 和模块单元由所选 C++ 编译器处理，最终由宿主驱动链接。下面这段配置可以放进已有的 `cx.toml`，同名表只保留一份。
+
+```toml
+[safety]
+mode = "legacy"
+
+[cuda]
+architectures = ["80", "89"]
+standard = 20
+libraries = ["cublas", "cudnn"]
+line-info = true
+fast-math = false
+```
+
+`--cuda-arch 89` 可覆盖清单中的架构列表。锁文件记录设备工具、宿主编译器、选用的库和编译参数。修改设备头文件后，CX 会重新编译依赖它的单元。若选择不同的 CUDA 工具包，请检查变更后重新运行 `cx lock`。
+
+## 训练小型语言模型
+
+[完整的 C++ 和 CUDA 示例](https://github.com/trotsky1997/CX/tree/main/examples/lfm2-dapo) 给出模型下载校验、分词、训练、恢复和导出的命令。在示例目录准备权重后，执行以下检查。
+
+```bash
+cx test --release --cuda-arch 89 --offline
+cx run --release --cuda-arch 89 --offline -- verify --model ./model --fp32 --json
+```
+
+## 当前范围
+
+CXC Strict 尚不能验证设备代码。CUDA 项目需要显式选择 `legacy`，也不能用仅覆盖宿主的检查器代表 GPU 检查。当前支持同一编译单元内的设备调用和通过宿主接口组合多个对象。跨单元设备链接、CUDA 模块接口、原生 Windows 的 MSVC 设备对象和交叉编译尚未接入。

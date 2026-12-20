@@ -17,6 +17,47 @@ int error(const string &why) {
     std::fprintf(stderr, "cx[sdk] %s\n", why.c_str());
     return 126;
 }
+// The base SDK does not depend on the host compiler. The optional NVIDIA
+// extension provides a read-only location for nvcc's host tools and driver.
+bool gpu_requested() {
+    const auto value = std::getenv("CX_CUDA_SDK");
+    return value && !std::strcmp(value, "1");
+}
+void gpu_mounts(std::vector<string> &args, string &paths) {
+    const string host = "/usr/lib/cx-host";
+    args.insert(args.end(), {"--ro-bind", "/usr", host});
+    for (const auto *key : {"CX_CUDA_HOST", "CUDA_PATH", "CUDA_HOME", "CX_NVCC", "CUDNN_ROOT"}) {
+        const char *value = std::getenv(key);
+        if (!value)
+            continue;
+        string dir = value;
+        if (dir == "/usr" || dir.starts_with("/usr/"))
+            args.insert(args.end(), {"--setenv", key, host + dir.substr(4)});
+    }
+    if (::access("/usr/lib/wsl/lib/libcuda.so.1", R_OK) == 0) {
+        // dxcore loads the driver by its original absolute path on WSL.
+        args.insert(args.end(), {"--ro-bind", "/usr/lib/wsl", "/usr/lib/wsl"});
+        paths += ":/usr/lib/wsl/lib";
+    } else {
+        // Expose driver libraries individually. Never add all host libraries
+        // to LD_LIBRARY_PATH, which would replace the SDK runtime.
+        const string folder = "/usr/lib/cx-nvidia";
+        args.insert(args.end(), {"--tmpfs", folder});
+        for (const char *name :
+             {"libcuda.so.1", "libnvidia-ml.so.1", "libnvidia-ptxjitcompiler.so.1",
+              "libnvidia-nvvm.so.4", "libnvidia-gpucomp.so.1", "libnvidia-fatbinaryloader.so.1"}) {
+            for (const string root : {"/usr/lib/x86_64-linux-gnu/", "/usr/lib64/", "/usr/lib/",
+                                      "/lib/x86_64-linux-gnu/"}) {
+                if (::access((root + name).c_str(), R_OK))
+                    continue;
+                args.insert(args.end(), {"--ro-bind", root + name, folder + "/" + name});
+                break;
+            }
+        }
+        args.insert(args.end(), {"--remount-ro", folder});
+        paths += ":" + folder;
+    }
+}
 bool is_link(const char *p) {
     struct stat st{};
     return ::lstat(p, &st) == 0 && S_ISLNK(st.st_mode);
@@ -67,9 +108,12 @@ int main(int argc, char **argv) {
             string src = string(p) == "/bin" ? "/usr/bin" : "/usr/lib";
             args.insert(args.end(), {"--ro-bind", src, p});
         }
-    if (::access((tree + "/lib/cx/lib/cxc/bin/cxc").c_str(), X_OK) == 0)
-        args.insert(args.end(), {"--setenv", "LD_LIBRARY_PATH", "/usr/lib/cx/lib/cxc/lib64"});
-    else if (compiler)
+    if (::access((tree + "/lib/cx/lib/cxc/bin/cxc").c_str(), X_OK) == 0) {
+        string paths = "/usr/lib/cx/lib/cxc/lib64";
+        if (!compiler && gpu_requested())
+            gpu_mounts(args, paths);
+        args.insert(args.end(), {"--setenv", "LD_LIBRARY_PATH", paths});
+    } else if (compiler)
         return error("CXC is missing from the selected SDK");
     args.insert(args.end(), {"--setenv", "PATH", "/usr/bin:/bin", "--setenv", "CX_ACTIVE_SDK",
                              prefix, "--setenv", "PYTHONDONTWRITEBYTECODE", "1", "--setenv",

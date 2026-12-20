@@ -145,15 +145,15 @@ Json plan_preview(const Plan &p, const Options &opt) {
                 for (auto &e : fs::recursive_directory_iterator(dir)) {
                     if (fs::is_symlink(e.path()))
                         fail("path", "symlink in source tree " + id);
-                    static const std::set<Path> code = {".cpp",  ".cc",  ".cxx",
-                                                        ".cppm", ".ixx", ".mpp"};
+                    static const std::set<Path> code = {".cpp", ".cc",  ".cxx", ".cppm",
+                                                        ".ixx", ".mpp", ".cu"};
                     if (e.is_regular_file() && code.contains(e.path().extension()))
                         files.push_back(u8(e.path().lexically_relative(n.dir)));
                 }
             std::sort(files.begin(), files.end());
             for (auto &f : files)
                 input(id, n.dir, f, "source");
-            link = fs::is_regular_file(dir / "main.cpp");
+            link = fs::is_regular_file(dir / "main.cpp") || fs::is_regular_file(dir / "main.cu");
             if (files.empty() && prerequisites.empty())
                 blockers.push_back(id + " has no C++ sources");
             auto scan = "scan/" + id;

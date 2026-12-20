@@ -1,0 +1,4 @@
+{"prompt":"What is 2 + 3? Give only the integer.","answer":5}
+{"prompt":"How many minutes are there in five hours? Return only the integer.","answer":300}
+{"prompt":"Solve 7x = 63. Return only the integer x.","answer":9}
+{"prompt":"16 的平方是多少？只输出整数。","answer":256}

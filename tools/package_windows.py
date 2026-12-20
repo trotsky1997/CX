@@ -15,6 +15,7 @@ import tempfile
 import zipfile
 
 HERE = Path(__file__).resolve().parent
+release_ignore = runpy.run_path(str(Path(__file__).with_name("release_inputs.py")))["ignore_patterns"]
 LOCK = HERE / "windows-lock.json"
 INPUTS = json.loads(LOCK.read_text(encoding="utf-8"))
 ROOT = HERE.parent
@@ -171,7 +172,7 @@ def bundle(sdk,build,out):
     for rel in ("support","examples","schema","cx-index","third_party/licenses","third_party/include/nlohmann"):
         src=ROOT/rel
         shutil.copytree(src,sdk/rel,dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns(".cx",".git","cx.lock",".cx-index.lock","__pycache__"))
+                        ignore=release_ignore(".cx",".git","cx.lock",".cx-index.lock","__pycache__"))
     if (ROOT/"docs/windows.md").is_file():
         shutil.copyfile(ROOT/"docs/windows.md",sdk/"README.md")
     compiler = runpy.run_path(str(HERE/"cxc_sdk.py"))["stage"](cxc,sdk/"lib/cxc","windows")

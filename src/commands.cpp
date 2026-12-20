@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "cuda.hpp"
 #include "package.hpp"
 #include "manifest.hpp"
 #include "service.hpp"
@@ -82,6 +83,8 @@ void create(const Options &opt) {
     string mode = opt.safety_mode;
     if (mode.empty() && (opt.strict || opt.command == "new"))
         mode = "strict";
+    if (cuda_requested(opt))
+        cuda_project(files, opt, mode);
     if (!mode.empty())
         for (auto &[file, body] : files)
             if (file.filename() == "cx.toml" && body.starts_with("[package]"))
@@ -127,8 +130,9 @@ Plan standalone(const Options &opt) {
     if (!fs::is_regular_file(file))
         fail("source", "no such file: " + opt.arg);
     file = fs::canonical(file);
-    if (file.extension() != ".cpp" && file.extension() != ".cc" && file.extension() != ".cxx")
-        fail("source", "expected a .cpp, .cc or .cxx file");
+    if (file.extension() != ".cpp" && file.extension() != ".cc" && file.extension() != ".cxx" &&
+        file.extension() != ".cu")
+        fail("source", "expected a .cpp, .cc, .cxx or .cu file");
     auto target = opt.target.empty() ? host() : machine(opt.target);
     if (!target_installed(target.id))
         fail("target", "missing target pack for " + target.id);
@@ -137,6 +141,8 @@ Plan standalone(const Options &opt) {
                 {"generate", Json::object()},
                 {"requires", {{"reflection", false}}},
                 {"file", u8(file)}};
+    if (file.extension() == ".cu")
+        cfg["cuda"] = Json::object();
     Node n = {"single", "single", file.parent_path(), false, cfg, {}, {}};
     return {file.parent_path(), target, {"single"}, {"single"}, {{"single", n}}, {}};
 }
@@ -455,6 +461,7 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
                             compiler.version);
     }
     select_runtime(target, plan, opt);
+    select_cuda(target, plan, opt);
     if (!target.freestanding())
         identify_extensions(target);
     if (target.generator)
@@ -602,6 +609,8 @@ Json Compiler::data() const {
     }
     if (runtime != "auto")
         result["runtime"] = runtime;
+    if (cuda)
+        result["cuda"] = cuda->identity;
     if (!runtime_digest.empty())
         result["runtimeSha256"] = runtime_digest;
     if (!extensions_digest.empty()) {
@@ -616,6 +625,8 @@ Json Compiler::data() const {
 }
 
 int dispatch(const Options &opt) {
+    if (opt.command == "cuda")
+        return cuda_command(opt);
     if (opt.command == "safety") {
         if (opt.action == "explain")
             return explain_safety(opt);

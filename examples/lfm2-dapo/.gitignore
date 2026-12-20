@@ -1,0 +1,6 @@
+/.cx/
+/cx.lock
+/checkpoints/
+/model/
+*.safetensors
+*.partial

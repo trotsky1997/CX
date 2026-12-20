@@ -1,0 +1,16 @@
+[package]
+name = "lfm2-dapo"
+version = "0.1.0"
+cpp = 23
+
+[toolchain]
+compiler = "cxc"
+
+[safety]
+mode = "legacy"
+
+[cuda]
+architectures = ["80", "89"]
+libraries = ["cublas", "cudnn"]
+standard = 20
+line-info = true

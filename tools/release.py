@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 
 SOURCE = Path(__file__).resolve().parents[1]
+release_ignore = runpy.run_path(str(Path(__file__).with_name("release_inputs.py")))["ignore_patterns"]
 
 
 def sha(file: Path) -> str:
@@ -54,7 +55,7 @@ def stage_source(root: Path, host: Path):
                 original,
                 path,
                 symlinks=True,
-                ignore=shutil.ignore_patterns(
+                ignore=release_ignore(
                     ".git",
                     "node_modules",
                     ".mintlify",

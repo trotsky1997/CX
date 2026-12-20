@@ -1,0 +1,8 @@
+{"prompt":"What is 27 + 16? Give only the integer.","answer":43}
+{"prompt":"What is 13 times 9? Give only the integer.","answer":117}
+{"prompt":"Solve 4x - 8 = 28. Give only the integer x.","answer":9}
+{"prompt":"Compute 82 - 99. Return only the signed integer.","answer":-17}
+{"prompt":"Find the sum of the first eight positive odd integers. Give only the integer.","answer":64}
+{"prompt":"Two dozen eggs cost 480 cents. How many cents is one egg? Give only the integer.","answer":20}
+{"prompt":"A clock is 8 minutes fast and reads 12:03. How many minutes before noon is it? Return an integer only.","answer":5}
+{"prompt":"19 + 23 等于多少？只输出整数。","answer":42}

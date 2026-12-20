@@ -1,0 +1,58 @@
+---
+title: "Build CUDA projects on Linux and WSL"
+description: "Exercise a real GPU, lock nvcc and cuDNN, then build the LFM2.5 example with CX."
+---
+
+## Check the device
+
+Start on x86-64 Linux or WSL with an NVIDIA GPU. Follow NVIDIA's [Linux](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html) or [WSL](https://docs.nvidia.com/cuda/wsl-user-guide/index.html) instructions for the driver, CUDA Toolkit and a host compiler compatible with nvcc. The training example also needs the [cuDNN development package](https://docs.nvidia.com/deeplearning/cudnn/installation/latest/linux.html). Install those components and the model weights separately.
+
+The example selects compute capability 8.9. Change `89` for your device and set the actual installation paths. In a relocatable SDK, `CX_CUDA_SDK=1` opts in to a read-only mount of host tools and access to the NVIDIA driver. Ordinary CPU builds work without this setting.
+
+```bash
+export CX_CUDA_SDK=1
+export CUDA_HOME=/opt/cuda
+export CUDNN_ROOT=/opt/cudnn
+cx cuda info --cuda-arch 89 --cudnn --cublas --json
+cx cuda probe --cuda-arch 89 --cudnn --cublas --json
+```
+
+`info` reads the toolkit, device targets and component hashes. `probe` compiles a kernel, runs it, verifies that it produced 42 and opens and closes a handle for each requested library. To select exact executables, set `CX_NVCC` and `CX_CUDA_HOST` to absolute paths. Leave environment-based nvcc flag injection disabled.
+
+## Build a project
+
+```bash
+cx new pixels --cuda --cuda-arch 89 --safety legacy
+cd pixels
+cx run --release --offline
+cx build --release --offline --locked --json
+```
+
+nvcc compiles `.cu` units. The selected host C++ compiler builds ordinary C++ files and modules and performs the final link. Merge these tables into an existing `cx.toml` to use both libraries.
+
+```toml
+[safety]
+mode = "legacy"
+
+[cuda]
+architectures = ["80", "89"]
+standard = 20
+libraries = ["cublas", "cudnn"]
+line-info = true
+fast-math = false
+```
+
+`--cuda-arch 89` overrides the architecture list. The lock records the device tools, host compiler, selected libraries and compilation options. Changing a device header rebuilds the dependent translation units. Review and update the lock with `cx lock` after switching CUDA toolkits.
+
+## Train the language model
+
+The [C++ and CUDA example](https://github.com/trotsky1997/CX/tree/main/examples/lfm2-dapo) explains how to verify downloads, tokenize text, run DAPO training, resume and export. After preparing the model files in the example directory, run the tests and reference check.
+
+```bash
+cx test --release --cuda-arch 89 --offline
+cx run --release --cuda-arch 89 --offline -- verify --model ./model --fp32 --json
+```
+
+## Current scope
+
+CXC Strict cannot verify device code. Select `legacy` explicitly for a CUDA package. Host-only sanitizers do not cover GPU memory operations. Device calls within a translation unit and host interfaces across objects are supported. Cross-unit device linking, CUDA module interfaces, native Windows MSVC device objects and cross-compilation remain unsupported.

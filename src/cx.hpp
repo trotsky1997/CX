@@ -71,6 +71,8 @@ string invoke(const Path &program, const Strings &args, const Path &dir, const s
 struct SafetySession;
 struct Options {
     std::shared_ptr<SafetySession> verifier;
+    bool cuda = false, cudnn = false, cublas = false;
+    Strings cuda_arch;
     bool portable = false, verified = false, safe_fixes = false, deny_warnings = false;
     std::shared_ptr<const Json> checked_examples;
     string safety_mode, safety_baseline, safety_digest;
@@ -164,7 +166,9 @@ struct Plan {
 };
 std::vector<Plan> plans(Project &, const Options &);
 void show(const Plan &, const Options &);
+struct CudaBackend;
 struct Compiler {
+    std::shared_ptr<const CudaBackend> cuda;
     Path exe, std_module, scanner, target_root, frontend;
     string version, triple, family, target_id, engine_version, frontend_digest, driver_digest;
     string runtime = "auto", runtime_digest, extensions_digest;
