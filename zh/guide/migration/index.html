@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN" data-brand="CX" data-base="../../../"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>把 CMake 和 Ninja 工程迁到 CX · CX</title><meta name="description" content="从构建脚本生成 cx.toml，用原工程的目标、编译参数和测试验证迁移结果。">
+<meta property="og:title" content="把 CMake 和 Ninja 工程迁到 CX · CX"><meta property="og:type" content="website">
+<meta property="og:description" content="从构建脚本生成 cx.toml，用原工程的目标、编译参数和测试验证迁移结果。"><meta property="og:url" content="https://trotsky1997.github.io/CX/zh/guide/migration/">
+<link rel="canonical" href="https://trotsky1997.github.io/CX/zh/guide/migration/"><link rel="alternate" hreflang="zh-CN" href="https://trotsky1997.github.io/CX/zh/guide/migration/">
+<link rel="alternate" hreflang="en" href="https://trotsky1997.github.io/CX/guide/migration/">
+<link rel="icon" href="../../../brand.svg" type="image/svg+xml">
+<link rel="preload" href="../../../assets/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../../style.css"><script defer src="../../../app.js"></script></head>
+<body><a class="skip" href="#main">跳至正文</a><header><div class="wrap bar">
+    <a class="logo" aria-label="CX 主页" href="../../../zh/"><svg viewBox="0 0 32 16" role="img" aria-label="CX"><path transform="translate(0)" d="M5 1H15V5H6.5L4.5 8L6.5 11H15V15H5L0 8Z" fill="currentColor"/><path transform="translate(16)" d="M0 1H5L8 5L11 1H16L10.8 8L16 15H11L8 11L5 15H0L5.2 8Z" fill="currentColor"/></svg></a>
+    <nav id="navigation">
+      <a href="../../../zh/" >概览</a>
+      <a href="../../../zh/guide/" aria-current="page">文档</a>
+      <a href="../../../zh/guide/bootstrap/">自举</a>
+      <a href="https://trotsky1997.github.io/CXC/zh/">CXC<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    </nav>
+    <div class="tools"><button class="searchBtn" data-open-search aria-label="搜索"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0"/></svg><span>搜索文档</span><kbd>/</kbd></button>
+    <a class="language" href="../../../guide/migration/" lang="en" hreflang="en"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z"/></svg>EN</a>
+    <a class="git" href="https://github.com/trotsky1997/CX" aria-label="CX on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1a11 11 0 0 0-3.48 21.43c.55.1.75-.24.75-.53v-2.09c-3.07.67-3.71-1.29-3.71-1.29-.5-1.28-1.22-1.61-1.22-1.61-1-.69.07-.67.07-.67 1.1.08 1.68 1.14 1.68 1.14.98 1.68 2.57 1.2 3.2.92.1-.71.39-1.2.7-1.47-2.45-.28-5.03-1.23-5.03-5.45 0-1.2.43-2.18 1.14-2.96-.11-.28-.49-1.4.11-2.92 0 0 .92-.3 3.02 1.13a10.37 10.37 0 0 1 5.51 0c2.1-1.43 3.02-1.13 3.02-1.13.6 1.52.23 2.64.11 2.92.71.78 1.14 1.76 1.14 2.96 0 4.23-2.58 5.16-5.04 5.44.4.34.75 1.01.75 2.04v3.04c0 .29.2.64.76.53A11 11 0 0 0 12 1Z"/></svg></a>
+    <button class="menu" aria-label="菜单" aria-controls="navigation" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 17h18"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+  </div></header><main id="main"><div class="manual wrap">
+      <aside class="chapters" aria-label="文档"><details><summary><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 6 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 2v14"/></svg>所有章节</summary><section><strong>入门</strong><a  href="../../../zh/guide/">运行第一个 C++ 程序</a><a  href="../../../zh/guide/setup/">安装与编译器选择</a><a  href="../../../zh/guide/runtime/">选择运行时并导入内置模块</a><a  href="../../../zh/guide/cuda/">在 Linux 和 WSL 构建 CUDA 项目</a><a  href="../../../zh/guide/project/">项目与工作区</a><a aria-current="page" href="../../../zh/guide/migration/">把 CMake 和 Ninja 工程迁到 CX</a></section><section><strong>包与注册表</strong><a  href="../../../zh/guide/registries/">复用上游注册表</a><a  href="../../../zh/guide/git/">一个库或整座索引</a><a  href="../../../zh/guide/conan/">Conan 与传递依赖</a></section><section><strong>开发与交付</strong><a  href="../../../zh/guide/checks/">检查、测试与文档</a><a  href="../../../zh/guide/safety/">严格模式与 unsafe 审阅</a><a  href="../../../zh/guide/automation/">在 CI 中使用 JSON</a><a  href="../../../zh/guide/bootstrap/">用 CX 和 CXC 联合自举</a></section></details><div class="desktopchapters"><section><strong>入门</strong><a  href="../../../zh/guide/">运行第一个 C++ 程序</a><a  href="../../../zh/guide/setup/">安装与编译器选择</a><a  href="../../../zh/guide/runtime/">选择运行时并导入内置模块</a><a  href="../../../zh/guide/cuda/">在 Linux 和 WSL 构建 CUDA 项目</a><a  href="../../../zh/guide/project/">项目与工作区</a><a aria-current="page" href="../../../zh/guide/migration/">把 CMake 和 Ninja 工程迁到 CX</a></section><section><strong>包与注册表</strong><a  href="../../../zh/guide/registries/">复用上游注册表</a><a  href="../../../zh/guide/git/">一个库或整座索引</a><a  href="../../../zh/guide/conan/">Conan 与传递依赖</a></section><section><strong>开发与交付</strong><a  href="../../../zh/guide/checks/">检查、测试与文档</a><a  href="../../../zh/guide/safety/">严格模式与 unsafe 审阅</a><a  href="../../../zh/guide/automation/">在 CI 中使用 JSON</a><a  href="../../../zh/guide/bootstrap/">用 CX 和 CXC 联合自举</a></section></div></aside>
+      <article><div class="crumb"><a href="../../../zh/">CX</a> / 入门</div>
+        <h1>把 CMake 和 Ninja 工程迁到 CX</h1><p class="intro">从构建脚本生成 cx.toml，用原工程的目标、编译参数和测试验证迁移结果。</p><h2 id="先查看目标图">先查看目标图<a href="#先查看目标图" class="anchor" aria-label="链接到该标题">#</a></h2><p>进入 <a href="https://github.com/trotsky1997/CX/tree/main/examples/cmake-aurora">Aurora 示例</a>。目录里有一份 CMake 工程和一份手写的 Ninja 工程，两者共用源码。以下命令只读取输入，机器上可以没有 CMake、Ninja 和 Python。</p>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>cx migrate cmake <span class="hljs-attr">--json</span>
+cx migrate ninja <span class="hljs-attr">--json</span>
+cx migrate cmake <span class="hljs-attr">--config</span> Release <span class="hljs-attr">-DBUILD_TESTING</span>=OFF <span class="hljs-attr">--target</span> thumb <span class="hljs-attr">--json</span>
+cx migrate ninja <span class="hljs-attr">--target</span> aurora_image <span class="hljs-attr">--json</span></code></pre></div><p>两种前端都输出 <code>cx.migration.ir/1</code>。查看 <code>builds[0].configs</code>，比较每个目标的 <code>sources</code>、<code>config.native</code>、<code>linkOrder</code>、<code>orderOnly</code> 和 <code>origin</code>。加载多个列表文件或经由别名引用目标时，<code>uses</code> 记录声明位置和依赖来源。失败时检查退出码、<code>error.code</code> 和 <code>migration.diagnostics</code>。解释器会给出文件、行和列。</p>
+<p>Aurora 的 <code>thumb</code> 和 <code>image_test</code> 都链接 <code>aurora_image</code>。两个程序继承公共头文件目录，只有库本身在 Debug 配置下收到 <code>AURORA_CHECKS=1</code>。CMake 还声明了 <code>edge.alpha</code> 测试。Ninja 文件只声明了一个可执行目标，CX 会保留它的构建规则，测试语义需要另行提供。</p>
+<h2 id="在新目录生成和验证工作区">在新目录生成和验证工作区<a href="#在新目录生成和验证工作区" class="anchor" aria-label="链接到该标题">#</a></h2><p>从原工程目录运行以下命令。两个输出目录都应尚未创建。</p>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>cx migrate cmake <span class="hljs-attr">--rules</span> migration.toml <span class="hljs-attr">--out</span> ../from-cmake <span class="hljs-attr">--json</span>
+cx migrate ninja <span class="hljs-attr">--out</span> ../from-ninja <span class="hljs-attr">--json</span>
+cx migrate diff ../from-cmake <span class="hljs-attr">--json</span>
+cx migrate verify ../from-cmake <span class="hljs-attr">--allow-build</span> <span class="hljs-attr">--allow-tests</span> <span class="hljs-attr">--json</span>
+cx migrate verify ../from-ninja <span class="hljs-attr">--allow-build</span> <span class="hljs-attr">--json</span></code></pre></div><p>在每个新目录执行 <code>cx run -p thumb --offline</code>，预期输出 <code>128</code>。工作区根目录是 <code>cx.toml</code>，各成员位于 <code>cx-members/</code>。<code>migration.toml</code> 把 CMake 的 <code>aurora_image</code> 别名改为 <code>image</code>。生成的成员显式采用 <code>legacy</code> 安全模式。迁移完成后可单独评估 <a href="../../../zh/guide/safety/">Strict 检查</a>。</p>
+<p><code>--allow-build</code> 授权编译，<code>--allow-tests</code> 会执行候选工程的程序。指定 CMake 基线时还会执行原工程的构建脚本。请先检查源码和规则。<code>verify</code> 只覆盖选中的配置、产物和测试，安装行为和 ABI 仍需人工核对。</p>
+<h2 id="接入注册表依赖">接入注册表依赖<a href="#接入注册表依赖" class="anchor" aria-label="链接到该标题">#</a></h2><p>例如上游使用 <code>find_package(Math 1.0 REQUIRED)</code> 和 <code>Math::Math</code>。在规则文件中显式选择受信任的 <a href="../../../zh/guide/registries/">注册表</a> 和源文件。这里的 <code>mathlib</code> 是<a href="https://github.com/trotsky1997/CX/blob/main/tests/migration.py">测试夹具</a>里的示例坐标。</p>
+<div class="code"><div class="file"><span>toml</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-section">[imports.calc]</span>
+<span class="hljs-attr">package</span> = <span class="hljs-string">&quot;Math&quot;</span>
+<span class="hljs-attr">target</span> = <span class="hljs-string">&quot;Math::Math&quot;</span>
+<span class="hljs-attr">dependency</span> = <span class="hljs-string">&quot;bcr:mathlib@1.0.0&quot;</span>
+
+<span class="hljs-section">[imports.calc.adapter]</span>
+<span class="hljs-attr">includes</span> = [<span class="hljs-string">&quot;include&quot;</span>]
+<span class="hljs-attr">sources</span> = [<span class="hljs-string">&quot;src/impl.cpp&quot;</span>]
+<span class="hljs-attr">defines</span> = [<span class="hljs-string">&quot;MEANING=42&quot;</span>]</code></pre></div><p>Ninja 对应的规则用 <code>target = &quot;-lmathlib&quot;</code>。CX 检查显式数字版本下限和 <code>EXACT</code>，由规则维护者确认源代码与 ABI 兼容。导出时不会执行上游包的查找脚本或联网。<code>pendingFetch</code> 为真时，进入候选目录运行 <code>cx fetch --workspace</code>。在隔离环境也可以指定本地镜像和源归档。</p>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>cx fetch <span class="hljs-attr">--workspace</span> <span class="hljs-attr">--offline</span> <span class="hljs-attr">--index-dir</span> /mirror/bcr \
+  <span class="hljs-attr">--archive-for</span> bcr:mathlib@1.0.0 <span class="hljs-attr">--archive</span> /mirror/mathlib.zip</code></pre></div><p>归档必须与注册表摘要相符。回到原目录后再执行 <code>verify</code>。含映射依赖的候选使用 <code>--locked --offline</code> 构建。应用时随清单写入已验证的 <code>cx.lock</code>。源码缓存留在候选目录，换机器时仍需要对应的包源或离线包。</p>
+<h2 id="处理变更">处理变更<a href="#处理变更" class="anchor" aria-label="链接到该标题">#</a></h2><p><code>.cx-migration.json</code> 记录计划摘要、依赖图、已读文件、文件匹配结果和生成文件的摘要。<code>diff</code> 发现输入变化时返回 1。下面的 <code>PLAN</code> 代表候选清单里的完整 <code>plan</code> 值。应用前先确认比较结果为空，验证结果中 <code>canStage</code> 为真。</p>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>cx migrate apply ../from-cmake <span class="hljs-attr">--plan</span> PLAN <span class="hljs-attr">--json</span>
+cx migrate finalize ../from-cmake <span class="hljs-attr">--check</span> <span class="hljs-attr">--json</span>
+cx migrate rollback PLAN <span class="hljs-attr">--json</span></code></pre></div><p><code>apply</code> 遇到现有同名文件会停止。<code>finalize --check</code> 列出待核对项，保留所有原构建脚本。<code>rollback</code> 遇到手工修改会保留原文件并报错。上游工程有变更时，用 <code>cx migrate refresh ../from-cmake --out ../updated --json</code> 重放原来的选项，并检查新候选。</p>
+<h2 id="选择输入方式">选择输入方式<a href="#选择输入方式" class="anchor" aria-label="链接到该标题">#</a></h2><div class="hscroll"><table>
+<thead>
+<tr>
+<th>输入</th>
+<th>CX 的处理方式</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>cx migrate cmake</code></td>
+<td>读取 <code>CMakeLists.txt</code>。解释变量和作用域、函数、宏、条件、循环、子目录、生成器表达式、使用要求、配置头文件和常见测试。默认计算 Debug 与 Release，目标图不同可用 <code>--config</code> 分开迁移。</td>
+</tr>
+<tr>
+<td><code>cx migrate ninja</code></td>
+<td>从 <code>build.ninja</code> 的默认目标或 <code>--target</code> 出发。解析变量、规则、包含、子图、响应文件、隐式输入、顺序依赖和 phony 目标，识别 GNU 风格的编译、归档与链接命令。</td>
+</tr>
+<tr>
+<td><code>cx migrate ninja --from-build DIR</code></td>
+<td>在原源码目录读取独立构建目录的 Ninja 文件。后续比较、刷新、验证和应用都传入同一个 <code>--from-build DIR</code>。</td>
+</tr>
+<tr>
+<td><code>cx migrate cmake --from-build DIR</code></td>
+<td>读取已有的 File API 观测结果、编译数据库和可用的 CTest 清单。可多次指定。验证时仅在明确提供基线目录时重建基线。</td>
+</tr>
+</tbody></table></div>
+<p>直接解释采用 x86-64、当前宿主操作系统、GNU 兼容参数和 CX 生成器上下文。未知命令、外部代码生成、动态依赖、无法还原的链接顺序和未映射的必需包会阻止相关目标导出。可选包默认视为未找到。编译探测需要显式提供 <code>-DNAME=ON</code> 或 <code>OFF</code>。自定义入口用 <code>--file</code> 选择。缓存定义会进入迁移记录，请勿传入凭证。</p>
+<p>支持范围可结合 <a href="https://cmake.org/cmake/help/latest/manual/cmake-language.7.html">CMake 语言手册</a>、<a href="https://cmake.org/cmake/help/latest/manual/cmake-generator-expressions.7.html">生成器表达式</a> 和 <a href="https://ninja-build.org/manual.html">Ninja 手册</a> 核对。</p>
+
+        <div class="doclinks"><a rel="prev" href="../../../zh/guide/project/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>项目与工作区</a><a rel="next" href="../../../zh/guide/registries/">复用上游注册表<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></div>
+        <a class="source" href="https://github.com/trotsky1997/CX/blob/main/manual/zh/migration.mdx">在 GitHub 查看本页源码<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      </article>
+      <aside class="contents"><strong>本页内容</strong><a href="#先查看目标图">先查看目标图</a><a href="#在新目录生成和验证工作区">在新目录生成和验证工作区</a><a href="#接入注册表依赖">接入注册表依赖</a><a href="#处理变更">处理变更</a><a href="#选择输入方式">选择输入方式</a></aside>
+    </div></main><footer><div class="wrap">
+    <a class="logo" href="../../../zh/"><svg viewBox="0 0 32 16" role="img" aria-label="CX"><path transform="translate(0)" d="M5 1H15V5H6.5L4.5 8L6.5 11H15V15H5L0 8Z" fill="currentColor"/><path transform="translate(16)" d="M0 1H5L8 5L11 1H16L10.8 8L16 15H11L8 11L5 15H0L5.2 8Z" fill="currentColor"/></svg></a><span>C++ 开发工具链</span>
+    <a href="../../../zh/guide/">文档</a>
+    <a href="https://github.com/trotsky1997/CX">GitHub<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    <a href="https://trotsky1997.github.io/CXC/zh/">CXC<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+  </div></footer><dialog aria-label="搜索文档">
+    <div class="searchField"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0"/></svg><input type="search" autocomplete="off" placeholder="搜索文档" aria-label="搜索"><form method="dialog"><button type="submit" aria-label="关闭"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 14 14M5 19 19 5"/></svg></button></form></div>
+    <div class="matches" aria-live="polite"></div></dialog><div id="toast" role="status"></div></body></html>
