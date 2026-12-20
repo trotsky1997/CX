@@ -19,6 +19,7 @@ kind = "app"
 output = "cx"
 sources = [
     "src/main.cpp",
+    "src/arguments.cpp",
     "src/config.cpp",
     "src/manifest.cpp",
     "src/toml.cpp",
