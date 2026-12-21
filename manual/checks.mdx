@@ -31,6 +31,12 @@ Check the exit code at each step. If the format check fails, run `cx fmt` and in
 
 These checks have distinct coverage. A passing test run only covers executed cases. Keep tests for invalid input and error paths alongside the happy path.
 
+## Read Clang-Tidy fix results
+
+`cx fix --preview --json` retains suggestions and a patch. `--apply` checks the build again after editing. Captured source files use project-relative `diagnostics[].path` and `fixes[].FilePath`, so workspace members with the same `main.cpp` remain distinct. Line and column positions come from the captured bytes. Relative file paths use the actual compilation directory, including the default project's directory under `.cx`.
+
+A build directory selects a captured invocation; it cannot authorize new edit targets. Outside files, unselected files and symlink aliases do not become editable sources. CX checks source content before writing and after verification. On failure it restores only files it wrote that still match its candidate, preserving later edits. These checks do not provide an atomic transaction against arbitrary concurrent filesystem changes.
+
 ## Find and replay a test
 
 Use `cx test --list` to inspect cases before running them. A module package is scanned with the configured compiler. A native test source set contributes the labels from `[native]`. Listing skips test execution. A project that generates sources can require approval for its build tools. Use `--locked --offline` to keep discovery on an existing dependency graph.

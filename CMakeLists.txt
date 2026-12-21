@@ -204,6 +204,19 @@ if(BUILD_TESTING)
           --clang "${CX_CLANGXX}" ${CX_CONTEXT_VALIDATE})
         set_tests_properties("cx.${CX_INPUT_TEST_NAME}" PROPERTIES TIMEOUT 900 LABELS "semantic;json")
       endforeach()
+      find_program(CX_CLANG_TIDY NAMES clang-tidy)
+      set(CX_LINT_LEGACY_CX "" CACHE FILEPATH "Optional legacy CX binary for real clang-tidy path regression")
+      if(CX_CLANG_TIDY)
+        set(CX_LINT_LEGACY_ARGS)
+        if(CX_LINT_LEGACY_CX)
+          list(APPEND CX_LINT_LEGACY_ARGS --old-cx "${CX_LINT_LEGACY_CX}")
+        endif()
+        add_test(NAME cx.lint-paths COMMAND "${Python3_EXECUTABLE}" -I
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/lint_paths.py" --cx "$<TARGET_FILE:cx>"
+          --clang "${CX_CLANGXX}" --tidy "${CX_CLANG_TIDY}"
+          ${CX_LINT_LEGACY_ARGS} ${CX_CONTEXT_VALIDATE})
+        set_tests_properties(cx.lint-paths PROPERTIES TIMEOUT 900 LABELS "lint;json")
+      endif()
       set(CX_SEMANTIC_LEGACY_CX "" CACHE FILEPATH "Legacy CX binary for natural semantic cache upgrade regression")
       if(CX_SEMANTIC_LEGACY_CX)
         add_test(NAME cx.analysis-headers-upgrade COMMAND "${Python3_EXECUTABLE}" -I

@@ -4,7 +4,7 @@
 
 保留原 01–16 项的顺序、任务与勾选，在末尾追加第 17、18 项。第 17 项保留来自 [PR #1](https://github.com/trotsky1997/CX/pull/1) 的 Formal 提案，按用户要求延期；第 18 项纳入用户指定的 [PR #2](https://github.com/trotsky1997/CX/pull/2) Core 提案，独立推进，不以第 17 项实现为前置。新增 18 条任务全部未勾选，均为设计计划，尚无实现验收。编号在更新中保持不变，方便讨论和脚本引用。每个勾选只覆盖该行写明的能力。测试通过反映具体平台、版本和输入，不能外推为完整标准支持、任意工程兼容或所有程序安全。
 
-**当前工作**　按原顺序从第 01 项继续。安装对照、多编译上下文、重载实例、场景时效、冻结 Wasm 评审和 GNU 静态迁移已有独立验收。本轮完成语义输入 v2、编译前头文件查找身份及受限 Cpp2 索引复用，下一项修复真实 Clang-Tidy 相对路径导致的建议丢失。分支核对区分已集成补丁、现成未集成实现和未提交草稿，按需复用。第 01 项的逐章覆盖仍在进行，第 02–16 项保留已有成果和未完成任务，待前项验收后依次推进。
+**当前工作**　按原顺序从第 01 项继续。安装对照、多编译上下文、重载实例、场景时效、冻结 Wasm 评审和 GNU 静态迁移已有独立验收。本轮完成语义输入 v2、编译前头文件查找身份、受限 Cpp2 索引复用及真实 Clang-Tidy 路径修复，下一项定向复用内部 diff，移除改写预览的外部依赖。分支核对区分已集成补丁、现成未集成实现和未提交草稿，按需复用。第 01 项的逐章覆盖仍在进行，第 02–16 项保留已有成果和未完成任务，待前项验收后依次推进。
 
 **如何跟踪**　代码仓库里的 `ROADMAP.md` 是任务清单。勾选后保留对应的实现、测试或证明入口。发布记录按工具链摘要区分。执行 `python3 tools/roadmap.py` 可生成面向 CI 的 JSON，`--open` 只列未完成项，`--item 6` 只查 Strict。这个脚本供维护者使用。
 
@@ -28,13 +28,16 @@
 - [x] **01.14** 分离同源文件的编译上下文；逐实例比较重载选择并明确标记证据碰撞；独立重放场景附件并拒绝试验期间过期样本；恢复冻结的 Wasm 评审参数，以宿主和 WASI 的同接口正反例核对未运行与失败的区别。
 - [x] **01.15** 复用已审查的迁移路径身份与库查找补丁，在 Linux 按全局 `-static` 选择声明的归档，保留默认动态查找和单独静态运行库选项的区别。以真实 GNU 链接 map、候选构建运行及完整迁移/安装回归验收；Windows PE 专项保留到 02.3 复验。
 - [x] **01.16** 将语义索引绑定到本次完成构建的输入观察，以 v2 协议拒绝旧索引和污染 facts；native 路径检查实际头文件与查找目录，并将目录身份纳入编译动作。Clang 只读复用本次 CXC 严格检查通过的 native static Cpp2 混合单元，核对原文件、生成物、映射、支持头文件、工具与上下文，失败保留旧索引。模块路径仅建立工作区观察，外部范围未完全核对；Cpp2 模块、PCH、生成器和 LSP replay 明确拒绝，pure 待验。
-- [ ] **01.17** 依据实际编译目录解释 Clang-Tidy 的相对文件路径，保留修复建议及诊断行列；以真实工具和独立修复结果对照，检查同名文件、工作区、预览、源文件变化和允许修改的文件范围。
+- [x] **01.17** 依据实际编译目录解释 Clang-Tidy 的相对文件路径，保留修复建议及诊断行列；以真实工具和独立修复结果对照，检查同名文件、工作区、默认 `.cx` 编译目录、预览、源文件变化和允许修改的文件范围。写入和验证前后核对源码，失败只回滚本次仍保持候选内容的写入。
+- [ ] **01.18** 复用已审查的内部 unified diff 组件，移除 AST 与 Tidy 改写预览对外部 `diff` 的依赖。明确输出预算、控制字符标签和 binary summary 范围，以 Git 正反应用、GNU 对照、组件边界及无 `diff` 环境下的实际预览和应用验收。
 
 核对入口　[注册表约定](docs/registries.md) · [自动化协议](docs/automation.md) · [上游实测](tests/live_registries.py) · [整锁移交](tests/locked_sources.py) · [索引快照](tests/native_snapshot.py) · [Linux 全流程](tests/e2e.py) · [逐章对照](docs/design-coverage.zh.md) · [候选依赖试验](tests/dependency_trials.py) · [重载决议](docs/overload-decisions.zh.md) · [资源预算](docs/resource-budgets.zh.md) · [反馈时间](docs/feedback.zh.md) · [包协议 Schema](schema/package.schema.json) · [跨上游合同](tests/registry_contract.py) · [源码交付](docs/source-delivery.md) · [安装清单对照](tests/migration_install.py) · [实项目迁移对照](tests/migration_upstream.py) · [读取预算回归](tests/codec.py)
 
 01.14 复查入口　[编译上下文](tests/analysis_context.py) · [重载实例](tests/resolutions.py) · [独立场景交接](tests/scenario_handoff.py) · [宿主与 WASI 依赖](tests/dependency_wasi.py)。这些用例限定所选工程、目标与固定后端，不代表跨设备或任意程序的完整验证。
 
 01.16 复查入口　[输入与位置约定](docs/semantic-inputs.zh.md) · [头文件变动](tests/analysis_headers.py) · [旧缓存自然升级](tests/analysis_headers_upgrade.py) · [原生输入边界](tests/analysis_native_inputs.py) · [Cpp2 生成物](tests/cpp2_index_replay.py) · [原始 Cpp2 输入](tests/cpp2_cached_inputs.py) · [编译前同名头文件](tests/cpp2_preexisting_shadow.py)。输入观察与只读缓存的时效范围分别报告，尚未提供任意并发写入下的原子快照保证。
+
+01.17 复查入口　[真实 Tidy 与路径边界](tests/lint_paths.py) · [修复协议](docs/automation.md)。真实 LLVM 正例与合成协议负例分别标记，覆盖 Linux 选定工程；原生 Windows 仍待第 02 项复验。
 
 ## 02　原生 Windows 版 CX
 
