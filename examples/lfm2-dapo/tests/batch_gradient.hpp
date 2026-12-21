@@ -1,9 +1,78 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "training.hpp"
+#include <array>
 #include "../tools/audit_trace.hpp"
 
 namespace dapo {
+// Exercise initialization in the CUDA host translation unit as well as in
+// the C++ tests. Width 16 gives an exactly representable radius of 1/4.
+inline void check_initialization(const Network &model) {
+    constexpr std::array<std::uint32_t, 8> expected{0x3e02a3beu, 0x3d8e5e40u, 0x3e01192cu,
+                                                    0xbe3a3a78u, 0x3e4e7946u, 0xbe4fd647u,
+                                                    0x3d18b850u, 0xbd8229bau};
+    bool checked = false;
+    model.save(
+        [&](const ParamShape &s, std::span<const float> x) {
+            if (s.name == "model.layers.0.conv.in_proj.lora_A.weight") {
+                require(x.size() >= expected.size(), "initial adapter shape");
+                for (std::size_t i = 0; i < expected.size(); ++i)
+                    require(std::bit_cast<std::uint32_t>(x[i]) == expected[i],
+                            "seed 42 produced different initial adapter weights");
+                checked = true;
+            }
+            if (s.name.ends_with(".lora_B.weight"))
+                require(std::all_of(x.begin(), x.end(), [](float v) { return v == 0; }),
+                        "B must start at zero");
+        },
+        false);
+    require(checked, "missing first adapter");
+}
+
+// On the first update B starts at zero, so decay cannot affect B. Use
+// the recorded moments to isolate AdamW rounding from backpropagation.
+// For step two, zero gradients leave momentum and a nonzero old weight.
+inline void check_adam_steps(Network &model, float lr) {
+    std::map<std::string, std::vector<float>> state;
+    auto save = [&] {
+        model.save([&](const ParamShape &s,
+                       std::span<const float> x) { state[s.name].assign(x.begin(), x.end()); },
+                   true);
+    };
+    save();
+    auto initial = state;
+    auto check = [&](int step, float rate) {
+        bool nonzero = false, sensitive = false;
+        auto c1 = float(1. / (1. - std::pow(.9, step)));
+        auto c2 = float(1. / (1. - std::pow(.999, step)));
+        for (auto &s : model.fields(false)) {
+            if (!s.name.ends_with(".lora_B.weight"))
+                continue;
+            auto &m = state.at("optimizer.m." + s.name);
+            auto &v = state.at("optimizer.v." + s.name);
+            auto &b = state.at(s.name);
+            for (std::size_t i = 0; i < b.size(); ++i) {
+                float old = step == 1 ? 0.f : initial.at(s.name).at(i);
+                float denominator = std::sqrt(v.at(i) * c2) + 1.e-8f;
+                float next = (m.at(i) * c1) / denominator;
+                volatile float delta = -rate * next;
+                float expected = old + delta;
+                require(b[i] == expected,
+                        "AdamW step " + std::to_string(step) + " disagrees with scalar reference");
+                nonzero |= delta != 0;
+                sensitive |= std::fma(-rate, next, old) != expected;
+            }
+        }
+        require(nonzero && (step == 1 || sensitive), "ineffective AdamW rounding fixture");
+    };
+    check(1, lr);
+    model.zero_grad();
+    model.step(lr, 1.f, 0.f, 2);
+    save();
+    check(2, lr);
+    model.restore([&](const ParamShape &s) { return initial.at(s.name); }, true);
+}
+
 inline void check_traces(const Options &opt, Object row) {
     Json config =
         Object{{"config", settings({{{1, 4, 5}, "0"}}, opt)}, {"batches", 1}, {"updates", 1}};

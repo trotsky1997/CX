@@ -305,9 +305,14 @@ __global__ void adam(float *param, const float *grad, float *m, float *v, int co
         float g = grad[i] * scale;
         m[i] = .9f * m[i] + .1f * g;
         v[i] = .999f * v[i] + .001f * g * g;
-        float next = (m[i] * corr1) / (sqrtf(v[i] * corr2) + 1.e-8f);
-        delta = -lr * (next + wd * param[i]);
-        param[i] += delta;
+        // Require the same binary32 rounding on both CUDA toolchains.
+        // A one-ulp change here can perturb later on-policy samples.
+        float sigma = __fsqrt_rn(__fmul_rn(v[i], corr2));
+        float next = __fdiv_rn(__fmul_rn(m[i], corr1), __fadd_rn(sigma, 1.e-8f));
+        // Round the update once. The norm must see the same delta as the
+        // parameter addition, even when the compiler can contract an FMA.
+        delta = __fmul_rn(-lr, __fmaf_rn(wd, param[i], next));
+        param[i] = __fadd_rn(param[i], delta);
     }
     float sum = reduce(delta * delta);
     if (threadIdx.x == 0)

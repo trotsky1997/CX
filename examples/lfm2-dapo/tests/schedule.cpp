@@ -1,8 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "training.hpp"
+#include "../src/initialization.hpp"
 #include <array>
 
 using namespace dapo;
+
+static void initialization_test() {
+    require(adapter_unit(0) == 0.f && adapter_unit(1) == 0x1p-64f &&
+                adapter_unit(UINT64_MAX) == 0x1.fffffep-1f,
+            "uniform interval endpoints");
+    auto half = std::uint64_t{1} << 63;
+    auto tie = std::uint64_t{1} << 39;
+    require(adapter_unit(half) == .5f && adapter_unit(half + tie) == .5f &&
+                std::bit_cast<std::uint32_t>(adapter_unit(half + tie + 1)) == 0x3f000001u &&
+                std::bit_cast<std::uint32_t>(adapter_unit(half + 3 * tie)) == 0x3f000002u,
+            "adapter initialization must round ties to even");
+    // A fused multiply-add differs by one ULP for this feed-forward width.
+    float radius = 1.f / std::sqrt(4608.f);
+    require(std::bit_cast<std::uint32_t>(adapter_weight(0xbadfeed012345678ULL, radius)) ==
+                0x3bde07d4u,
+            "adapter product rounding");
+}
 
 static void restore_test() {
     auto opt = test_settings();
@@ -87,6 +105,7 @@ static void sampling_test() {
 }
 
 int main() {
+    initialization_test();
     restore_test();
     sampling_test();
     std::cout << "DAPO cadence, restart and sampling checks passed\n";

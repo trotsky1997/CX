@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#include "initialization.hpp"
 #include "network.hpp"
 #include "ops.cuh"
 #include <cublas_v2.h>
@@ -322,11 +323,10 @@ struct Network::State {
             if (cfg.mode == Tune::lora && s.shape.size() == 2 &&
                 s.name != "model.embed_tokens.weight") {
                 auto left = tensor(cfg.rank, c), right = tensor(r, cfg.rank);
-                std::uniform_real_distribution<float> draw(-1.f / std::sqrt(float(c)),
-                                                           1.f / std::sqrt(float(c)));
+                float radius = 1.f / std::sqrt(float(c));
                 std::vector<float> init(left->size);
                 for (auto &v : init)
-                    v = draw(random);
+                    v = adapter_weight(random(), radius);
                 left->value.upload(init.data());
                 right->value.clear();
                 auto prefix = s.name.substr(0, s.name.size() - 7);

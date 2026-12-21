@@ -25,11 +25,16 @@ int main() {
                 }
                 return data;
             });
+            if (mode == Tune::lora)
+                check_initialization(model);
             std::vector<int> ids = {1, 4, 5, 6, 3, 4, 8};
             std::vector<float> seed = {.35f, -.76f, .5f, .41f};
             auto before = model.score(ids, 3, .9f, true);
             model.backward(seed);
-            auto stats = model.step(.002f, .3f, .01f, 1);
+            constexpr float lr = .002f;
+            auto stats = model.step(lr, .3f, .01f, 1);
+            if (mode == Tune::lora)
+                check_adam_steps(model, lr);
             require(stats.grad_norm > 0 && stats.clip_scale > 0 && stats.clip_scale <= 1 &&
                         stats.delta_norm > 0,
                     "AdamW failed");
