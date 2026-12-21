@@ -1,0 +1,5 @@
+import relay.api;
+probe: () -> forward const int = {
+    local := 42;
+    return identity(local);
+}

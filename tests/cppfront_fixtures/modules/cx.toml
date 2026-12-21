@@ -1,0 +1,11 @@
+[package]
+name = "relay"
+cpp = 23
+
+[cppfront]
+mode = "mixed"
+dialect = "cx"
+language = "cx.cpp2/1"
+
+[safety]
+mode = "strict"

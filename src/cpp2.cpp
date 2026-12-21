@@ -57,6 +57,26 @@ struct LineReader {
     }
 };
 
+enum class ModuleLine { none, global, named };
+
+// The global fragment can use tabs or comments between its tokens. Keep
+// contextual identifiers such as "module_name" and "module_type" intact.
+ModuleLine module_line(const string &tokens) {
+    std::istringstream words(tokens);
+    string first, next;
+    words >> first;
+    bool exporting = first == "export";
+    if (exporting)
+        words >> first;
+    if (!exporting && first == "module;")
+        return words >> next ? ModuleLine::none : ModuleLine::global;
+    if (first != "module" || !(words >> next))
+        return ModuleLine::none;
+    if (!exporting && next == ";")
+        return words >> next ? ModuleLine::none : ModuleLine::global;
+    return ModuleLine::named;
+}
+
 string literal_include(const string &tokens) {
     if (!tokens.starts_with('#'))
         return {};
@@ -106,6 +126,50 @@ unsigned number(std::string_view value, const Path &name) {
     if (parsed.ec != std::errc{} || parsed.ptr != end || !result)
         fail("cppfront", "invalid Cpp2 line number in " + u8(name));
     return result;
+}
+
+// In an interface consisting of C++ directives and a Cpp2 header, the
+// translator emits cpp2util.h only in the header. Its first inclusion
+// inside an export block would attach library declarations to the named
+// module. Load it after the user's global includes but before the module
+// declaration. Give synthetic lines no source location.
+void module_support(string &code, string &table, const Path &path, const Strings &flags) {
+    LineReader reader;
+    size_t pos = 0, line_no = 1;
+    while (pos < code.size()) {
+        auto end = code.find('\n', pos);
+        auto tokens = reader.tokens(code.substr(pos, end - pos));
+        if (module_line(tokens) == ModuleLine::named)
+            break;
+        if (end == string::npos)
+            return;
+        pos = end + 1;
+        ++line_no;
+    }
+    if (pos == code.size())
+        return;
+    string support;
+    for (const auto &flag : flags) {
+        if (flag == "-fno-exceptions")
+            support += "#define CPP2_NO_EXCEPTIONS Yes\n";
+        if (flag == "-fno-rtti")
+            support += "#define CPP2_NO_RTTI Yes\n";
+    }
+    support += "#include <cpp2util.h>\n";
+    code.insert(pos, support);
+    size_t extra = std::count(support.begin(), support.end(), '\n');
+    std::istringstream rows(table);
+    string row;
+    table.clear();
+    while (std::getline(rows, row)) {
+        auto tab = row.find('\t');
+        if (tab == string::npos)
+            fail("cppfront", "malformed Cpp2 source map " + u8(path));
+        size_t generated = number(std::string_view(row).substr(0, tab), path);
+        if (generated >= line_no)
+            generated += extra;
+        table += std::to_string(generated) + row.substr(tab) + "\n";
+    }
 }
 
 struct Input {
@@ -217,12 +281,10 @@ struct Translation {
                 if (!pure && file.extension() == ".cpp2") {
                     // Upstream emits cpp2util.h before the first Cpp1 line.
                     // A global module fragment must precede that include.
-                    if (tokens == "module;" || tokens == "module ;") {
-                        input.global_fragment = true;
+                    auto directive = module_line(tokens);
+                    input.global_fragment = directive != ModuleLine::none;
+                    if (directive == ModuleLine::global)
                         line.clear();
-                    } else if (tokens.starts_with("export module ") ||
-                               tokens.starts_with("module "))
-                        input.global_fragment = true;
                 }
             }
             input.staged += line + '\n';
@@ -260,8 +322,12 @@ struct Translation {
             auto code = read(file);
             auto original = "\"" + input.original + "\"";
             code = replace_text(std::move(code), "\"" + source + "\"", original);
-            if (input.global_fragment)
+            auto rows = read(table);
+            if (input.global_fragment) {
+                if (!input.headers.empty())
+                    module_support(code, rows, table, flags);
                 code.insert(0, "module;\n");
+            }
             // Cppfront 0.8.2 writes the definitions separately under -pure-cpp2.
             // Its .hpp files chain nested definitions. The .cpp entry still
             // needs to pull in the direct ones after all declarations.
@@ -269,7 +335,7 @@ struct Translation {
                 for (const auto &header : input.headers)
                     code += "\n#include \"" + header + "pp\"\n";
             write(dest, code);
-            write(map_file(dest), read(table));
+            write(map_file(dest), rows);
         };
         publish(input.output);
         if (!input.definitions.empty())
@@ -277,7 +343,7 @@ struct Translation {
     }
 
     Json build(const Input &input, const string &tool) {
-        auto key = hash(Json::array({"cppfront-lower/2", input.original, input.digest,
+        auto key = hash(Json::array({"cppfront-lower/3", input.original, input.digest,
                                      hash(input.staged), input.global_fragment, flags, tool})
                             .dump());
         auto receipt = product(directory, input.name + ".json");

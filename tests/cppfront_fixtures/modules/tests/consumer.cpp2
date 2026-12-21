@@ -1,0 +1,23 @@
+#include "../src/ticket.hpp"
+import relay.api;
+main: () -> int = {
+    value := 40;
+    if route(value) != 41 { return 1; }
+    if update(value) != 42 || value != 42 { return 2; }
+    marker: Marker = trace();
+    handle: Owner = acquire(marker);
+    if observe(identity(move handle)) != 42 || observe(handle) != 42 { return 8; }
+    if transfer(move handle, false) != 42 { return 3; }
+    if active(marker) != 0 { return 4; }
+    handle = acquire(marker);
+    try {
+        _ = transfer(move handle, true);
+        return 5;
+    }
+    catch (code: int) {
+        if code != 42 { return 6; }
+    }
+    if active(marker) != 0 { return 7; }
+    handle = acquire(marker);
+    return observe(handle) - 42;
+}

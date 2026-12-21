@@ -1,0 +1,9 @@
+stamp: <T: type> (copy value: T) -> T = value + 1;
+route: (forward value) -> int = classify(value);
+update: <T: type> (inout value: T) -> int = change(value);
+identity: (forward value) -> forward _ = value;
+transfer: <T: type> (copy item: T, fail: bool) -> int = take(move item, fail);
+raise: <T: type> (copy item: T) -> int = {
+    code := inspect_handle(item);
+    throw (code);
+}

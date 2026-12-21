@@ -1,0 +1,9 @@
+module /* global */ ;
+#include "ticket.hpp"
+#include <utility>
+export module relay.api;
+import relay.native;
+
+export {
+#include "templates.h2"
+}

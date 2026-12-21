@@ -1,0 +1,6 @@
+#include "ticket.hpp"
+import relay.api;
+probe: (copy item: Owner) -> int = {
+    _ = transfer(move item, false);
+    return observe(item);
+}
