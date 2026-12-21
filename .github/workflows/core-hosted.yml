@@ -7,7 +7,13 @@ on:
       - 'support/cx/core*'
       - 'support/cx/core/**'
       - 'tests/core/**'
-      - 'tests/core_api.py'
+      - 'tests/core*.py'
+      - 'tools/core_sdk.py'
+      - 'src/build.cpp'
+      - 'src/core_reference.hpp'
+      - 'formal/core/**'
+      - 'docs/core-api.md'
+      - 'CMakeLists.txt'
 permissions:
   contents: read
 concurrency:
@@ -98,7 +104,7 @@ jobs:
             mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-llvm mingw-w64-ucrt-x86_64-clang
             mingw-w64-ucrt-x86_64-libarchive mingw-w64-ucrt-x86_64-sqlite3
-            mingw-w64-ucrt-x86_64-libyaml
+            mingw-w64-ucrt-x86_64-libyaml mingw-w64-ucrt-x86_64-lld
       - name: Build and replay native Windows package
         if: runner.os == 'Windows'
         shell: msys2 {0}

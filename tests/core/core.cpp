@@ -7,6 +7,7 @@
 #include <climits>
 #include <iostream>
 #include <memory_resource>
+#include <optional>
 
 namespace c = cx::core;
 using Index = cx::Bounded<int,0,99>;
@@ -23,6 +24,10 @@ static_assert(!c::try_mul(INT_MIN, -1) && !c::try_sub(INT_MIN, 1));
 static_assert(!c::try_add(UINT_MAX,1u) && !c::try_mul(ULLONG_MAX,2ull));
 static_assert(cx::saturating_add(INT_MAX,1) == INT_MAX);
 static_assert(!c::valid_slice(10,9,SIZE_MAX));
+static_assert(!std::copy_constructible<c::Arena<4>>);
+static_assert(std::is_nothrow_move_constructible_v<c::Arena<4>::Buffer>);
+template<class T> concept BorrowTemporary = requires { T{}.get(0); };
+static_assert(!BorrowTemporary<c::StaticVector<int, 2>>);
 
 template<class T> void arithmetic() {
     for (int i = std::numeric_limits<T>::min(); i <= std::numeric_limits<T>::max(); ++i) {
@@ -38,18 +43,90 @@ template<class T> void arithmetic() {
         }
     }
 }
+// Exercise the failure path using a real allocator. This also detects a
+// fallback to the process-wide default after the first generation.
+class Budget final : public std::pmr::memory_resource {
+    std::pmr::memory_resource* upstream_ = std::pmr::new_delete_resource();
+    void* do_allocate(std::size_t n, std::size_t align) override {
+        if (refuse) throw std::bad_alloc();
+        auto p = upstream_->allocate(n, align);
+        ++live;
+        return p;
+    }
+    void do_deallocate(void* p, std::size_t n, std::size_t align) override {
+        upstream_->deallocate(p, n, align);
+        --live;
+    }
+    bool do_is_equal(const std::pmr::memory_resource& r) const noexcept override {
+        return this == &r;
+    }
+public:
+    bool refuse = false;
+    int live = 0;
+};
+
+void generations() {
+    Budget budget;
+    std::optional<c::Arena<4>::Buffer> pending;
+    {
+        c::Arena<4> arena(budget);
+        auto a = arena.allocate(2);
+        auto b = arena.allocate(2);
+        assert(a && b && !arena.allocate(SIZE_MAX));
+        assert(a->write(1, std::byte{42}) && b->write(0, std::byte{7}));
+        assert(a->read(1) == std::byte{42} && !a->write(2, std::byte{0}));
+        assert(b->read(0) == std::byte{7});
+        budget.refuse = true;
+        bool failed = false;
+        try { arena.reset(); }
+        catch (const std::bad_alloc&) { failed = true; }
+        assert(failed && a->read(1) == std::byte{42} && !arena.allocate(1));
+        budget.refuse = false;
+        arena.reset();
+        assert(a->read(1).error().kind == c::Errc::expired);
+        assert(b->write(1, std::byte{0}).error().kind == c::Errc::expired);
+        auto buffer = arena.allocate(4);
+        assert(buffer && buffer->read(1) == std::byte{0});
+        pending.emplace(std::move(*buffer));
+        assert(buffer->read(1).error().kind == c::Errc::expired);
+    }
+    assert(pending->read(0).error().kind == c::Errc::expired);
+    pending.reset();
+    assert(budget.live == 0);
+}
+
 void memory() {
     int a[100]{}, b[99]{};
     auto last = *Index::make(99);
     // Raw object representations do not carry a proof of the invariant.
     assert(!c::at(std::span(a),std::bit_cast<Index>(101)));
+    assert(!c::at(std::span(a),std::bit_cast<cx::Bounded<int,1,10>>(0)));
     assert(c::at(std::span(a),last) && !c::at(std::span(b),last));
+    assert(!c::at(std::span<int>(b),last));
+    assert(c::slice(std::span(a), 0, 100)->size() == 100);
+    assert(!c::slice(std::span(a), 1, SIZE_MAX));
+    assert(!c::slice(std::span(a), SIZE_MAX, 1));
     assert(c::slice(std::span(a),100,0) && !c::slice(std::span(a),100,1));
     c::StaticVector<std::unique_ptr<int>,1> v;
     assert(v.emplace(std::make_unique<int>(3)) && !v.emplace(nullptr));
     assert(*v.get(0)->front() == 3);
     v.clear();
     assert(!v.get(0));
+    c::StaticVector<int,2> slots;
+    assert(slots.emplace(7));
+    auto first = slots.get(0);
+    assert(first && slots.emplace(9) && first->data() == slots.get(0)->data());
+    assert(first->front() == 7 && slots.get(1)->front() == 9);
+    // The original span is invalid from here on. Always reacquire it.
+    slots.clear();
+    assert(!slots.get(0) && slots.emplace(42) && slots.get(0)->front() == 42);
+    struct Throws {
+        explicit Throws(bool fail) { if (fail) throw 1; }
+    };
+    c::StaticVector<Throws,1> partial;
+    try { (void)partial.emplace(true); }
+    catch (int) {}
+    assert(partial.size() == 0 && !partial.get(0) && partial.emplace(false));
     std::array<std::byte,2048> storage{};
     std::pmr::monotonic_buffer_resource pool(storage.data(),storage.size(),std::pmr::null_memory_resource());
     c::Arena<4> arena(pool);
@@ -152,6 +229,7 @@ int main() {
     arithmetic<signed char>();
     arithmetic<unsigned char>();
     memory();
+    generations();
     files(".");
     concurrency(".");
 }

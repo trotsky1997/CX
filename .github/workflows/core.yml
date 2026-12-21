@@ -6,7 +6,10 @@ on:
       - 'support/cx/core/**'
       - 'src/core_reference.hpp'
       - 'tests/core/**'
-      - 'tests/core_api.py'
+      - 'tests/core*.py'
+      - 'tools/core_sdk.py'
+      - 'src/build.cpp'
+      - 'CMakeLists.txt'
       - 'formal/core/**'
       - 'docs/core-api.md'
       - '.github/workflows/core.yml'
@@ -25,6 +28,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Verify both package layouts
+        run: python tests/core_inventory.py -v
       - name: Linux headers, module, Lean models and sanitizers
         if: runner.os == 'Linux'
         run: |
@@ -32,8 +37,13 @@ jobs:
           sudo apt-get install -y g++-14 elan
           elan toolchain install leanprover/lean4:v4.19.0
           elan default leanprover/lean4:v4.19.0
-          python3 tests/core_api.py --cxx g++-14 --modules --examples --bench --lean lean
+          python3 tests/core_api.py --cxx g++-14 --modules --examples --bench --lean lean --out report-linux.json
           python3 tests/core_api.py --cxx g++-14 --sanitize
       - name: Native Windows headers and module
         if: runner.os == 'Windows'
-        run: python tests/core_api.py --cxx g++ --modules --examples --bench
+        run: python tests/core_api.py --cxx g++ --modules --examples --bench --out report-windows.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: consumer-${{ runner.os }}
+          path: report-*.json
+          if-no-files-found: error

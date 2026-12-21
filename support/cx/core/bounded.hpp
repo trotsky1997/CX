@@ -75,18 +75,28 @@ template<Integer T>
     if (overflow) return std::unexpected<Error>(Error{Errc::overflow});
     return static_cast<T>(a * b);
 }
+// The first argument carries the storage, even though the view itself is
+// passed by value and returned inside expected. Tell CXC about this edge at
+// the declaration so it also survives an SDK/system-header boundary.
 template<class T, std::size_t N>
+#if __has_cpp_attribute(cx::returns_borrowed_from)
+[[cx::returns_borrowed_from(1)]]
+#endif
 [[nodiscard]] constexpr Result<std::span<T>> slice(std::span<T,N> data,
         std::size_t offset, std::size_t count) noexcept {
     if (!valid_slice(data.size(), offset, count)) return std::unexpected<Error>(Error{Errc::range});
     return data.subspan(offset, count);
 }
 template<class T, std::size_t N, Integer U, U Lo, U Hi>
+#if __has_cpp_attribute(cx::returns_borrowed_from)
+[[cx::returns_borrowed_from(1)]]
+#endif
 [[nodiscard]] constexpr Result<std::span<T,1>> at(std::span<T,N> data,
                                                    Bounded<U,Lo,Hi> index) noexcept {
     // A trivially copyable wrapper can be forged with bit_cast. Validate
     // at the use site even for static extents. Inlining can remove redundancy.
-    if (less(index.value(), 0) || !less(index.value(), data.size()))
+    if (!fits<U, Lo, Hi>(index.value()) || less(index.value(), 0) ||
+        !less(index.value(), data.size()))
         return std::unexpected<Error>(Error{Errc::range});
     return std::span<T,1>(data.data() + index.value(), 1);
 }

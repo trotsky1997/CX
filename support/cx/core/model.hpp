@@ -7,14 +7,22 @@
 #include "../../../third_party/include/nlohmann/json.hpp"
 #endif
 #include <charconv>
-#include <tuple>
+#include <limits>
 #include <set>
+#include <stdexcept>
+#include <tuple>
 #ifdef CX_CORE_REFLECTION
+#ifndef __cpp_impl_reflection
+#error "CX_CORE_REFLECTION requires C++26 reflection (CXC: -std=c++26 -freflection)"
+#endif
 #include <meta>
 #endif
 
 namespace cx::core {
-struct Issue { std::string code, pointer; };
+struct Issue {
+    std::string code, pointer;
+    bool operator==(const Issue&) const = default;
+};
 struct Problems { std::vector<Issue> issues; bool truncated = false; };
 template<class T> using Validated = std::expected<T, Problems>;
 enum class Conversion { strict, integer_strings };
@@ -25,6 +33,8 @@ template<class M> struct Field {
     M member;
 };
 template<class M> constexpr Field<M> field(std::string_view name, M member) {
+    static_assert(std::is_member_object_pointer_v<M>, "field requires a data member");
+    if (member == nullptr) throw std::invalid_argument("null member descriptor");
     return {name, member};
 }
 namespace json {
@@ -51,9 +61,19 @@ void members(T& object, Visit visit) {
     }
 #ifdef CX_CORE_REFLECTION
     else {
-        constexpr auto ctx = std::meta::access_context::current();
-        template for (constexpr auto m : std::define_static_array(
-                          std::meta::nonstatic_data_members_of(^^U, ctx))) {
+        // A query using current() silently omits inaccessible members. Inspect
+        // the whole record, then decline records we cannot fully represent.
+        static_assert(std::is_class_v<U> && std::is_aggregate_v<U>,
+                      "Automatic models require a record aggregate");
+        constexpr auto ctx = std::meta::access_context::unchecked();
+        static_assert(std::meta::bases_of(^^U, ctx).empty(),
+                      "Use explicit field descriptors for inherited records");
+        constexpr auto fields = std::define_static_array(
+            std::meta::nonstatic_data_members_of(^^U, ctx));
+        template for (constexpr auto m : fields) {
+            static_assert(std::meta::has_identifier(m) && std::meta::is_public(m) &&
+                          !std::meta::is_bit_field(m),
+                          "Automatic models require public named non-bit-field members");
             visit(std::meta::identifier_of(m), object.[:m:]);
         }
     }
@@ -114,7 +134,9 @@ struct Reader {
                 auto convert = [&](auto value) {
                     auto end = s.data() + s.size();
                     auto parsed = std::from_chars(s.data(), end, value);
-                    if (parsed.ec != std::errc{} || parsed.ptr != end) issue("cx.model.type", path);
+                    if (parsed.ptr != end) issue("cx.model.type", path);
+                    else if (parsed.ec == std::errc::result_out_of_range) issue("cx.core.out_of_range", path);
+                    else if (parsed.ec != std::errc{}) issue("cx.model.type", path);
                     else assign(value);
                 };
                 if (s.starts_with('-')) convert(std::int64_t{});
@@ -191,29 +213,50 @@ template<class T> Value describe() {
 
 template<class T> [[nodiscard]] Validated<T> parse(std::string_view text, Decode options = {}) {
     detail::Reader reader{options,{}};
-    auto fail = [&](const char* code) -> Validated<T> {
-        reader.issue(code, "");
+    auto fail = [&](const char* code, const std::string& location = {}) -> Validated<T> {
+        reader.issue(code, location);
         return std::unexpected(std::move(reader.errors));
     };
     if (text.size() > options.limits.bytes) return fail("cx.core.limit");
     if (text.find(char{}) != text.npos) return fail("cx.model.syntax");
     struct TooDeep {};
     struct Duplicate {};
-    std::vector<std::set<std::string>> keys;
+    // Preserve duplicate keys before the DOM can overwrite them. Key views
+    // point into the owning set, never into the parser's scratch value.
+    struct Frame {
+        std::set<std::string> keys;
+        std::optional<std::string_view> key;
+        std::size_t index = 0;
+    };
+    std::vector<Frame> stack;
+    stack.reserve(std::min(128u, options.limits.depth));
+    auto location = [&] {
+        std::string path;
+        for (const auto& frame : stack)
+            path = detail::pointer(std::move(path), frame.key ? *frame.key : std::to_string(frame.index));
+        return path;
+    };
     Value doc;
     try {
         doc = Value::parse(text, [&](int depth, Value::parse_event_t event, Value& value) {
             using Event = Value::parse_event_t;
-            if ((event == Event::object_start || event == Event::array_start) &&
-                static_cast<unsigned>(depth) >= std::min(128u,options.limits.depth)) throw TooDeep{};
-            if (event == Event::object_start) keys.emplace_back();
-            if (event == Event::object_end) keys.pop_back();
-            if (event == Event::key && !keys.back().insert(value.get<std::string>()).second)
-                throw Duplicate{};
+            if (event == Event::object_start || event == Event::array_start) {
+                if (static_cast<unsigned>(depth) >= std::min(128u,options.limits.depth))
+                    throw TooDeep{};
+                stack.emplace_back();
+            } else if (event == Event::key) {
+                auto& object = stack.back();
+                auto [it, inserted] = object.keys.insert(value.get<std::string>());
+                object.key = *it;
+                if (!inserted) throw Duplicate{};
+            } else {
+                if (event == Event::object_end || event == Event::array_end) stack.pop_back();
+                if (!stack.empty()) ++stack.back().index;
+            }
             return true;
         });
-    } catch (TooDeep&) { return fail("cx.core.limit"); }
-      catch (Duplicate&) { return fail("cx.model.duplicate"); }
+    } catch (TooDeep&) { return fail("cx.core.limit", location()); }
+      catch (Duplicate&) { return fail("cx.model.duplicate", location()); }
       catch (const Value::exception&) { return fail("cx.model.syntax"); }
     auto result = detail::initial<T>();
     reader.read(doc, result, "");
@@ -238,7 +281,12 @@ template<class T> [[nodiscard]] Result<std::string> schema() {
 
 template<class T> auto File::json(Limits limit) const {
     auto s = text(limit);
-    if (!s) return Validated<T>(std::unexpected(Problems{{{std::string(s.error().code()),""}},false}));
+    if (!s) {
+        Problems problems;
+        if (limit.errors) problems.issues.push_back({std::string(s.error().code()), ""});
+        else problems.truncated = true;
+        return Validated<T>(std::unexpected(std::move(problems)));
+    }
     return json::parse<T>(*s, Decode{limit});
 }
 } // namespace cx::core

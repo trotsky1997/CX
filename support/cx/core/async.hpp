@@ -4,6 +4,7 @@
 #include <condition_variable>
 #include <deque>
 #include <future>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -19,8 +20,11 @@ class Channel {
 
     template<class Ready>
     Result<void> wait(std::unique_lock<std::mutex>& lock, Control ctl, Ready ready) {
-        if (ctl.deadline) changed_.wait_until(lock, ctl.stop, *ctl.deadline, ready);
-        else changed_.wait(lock, ctl.stop, ready);
+        const bool available = ctl.deadline
+            ? changed_.wait_until(lock, ctl.stop, *ctl.deadline, ready)
+            : changed_.wait(lock, ctl.stop, ready);
+        if (!available)
+            return std::unexpected(Error{ctl.stop.stop_requested() ? Errc::cancelled : Errc::timeout});
         return ctl.check();
     }
 public:
@@ -92,7 +96,10 @@ class Task {
     std::future<T> value_;
 public:
     explicit Task(std::future<T> f) : value_(std::move(f)) {}
-    [[nodiscard]] T wait() && { return value_.get(); }
+    [[nodiscard]] T wait() && {
+        if (!value_.valid()) throw std::future_error(std::future_errc::no_state);
+        return value_.get();
+    }
 };
 
 // Only owned sources cross this asynchronous boundary.
@@ -102,12 +109,12 @@ template<class Source> requires (std::same_as<Source,Bytes> || std::same_as<Sour
     auto future = answer->get_future();
     auto started = owner.start([answer, path = std::move(path), data = std::move(source), options]
                                (std::stop_token parent) mutable {
-        std::stop_source either;
-        std::stop_callback on_cancel(options.control.stop, [&] { either.request_stop(); });
-        std::stop_callback on_exit(parent, [&] { either.request_stop(); });
-        auto opts = options;
-        opts.control.stop = either.get_token();
         try {
+            std::stop_source either;
+            std::stop_callback on_cancel(options.control.stop, [&] { either.request_stop(); });
+            std::stop_callback on_exit(parent, [&] { either.request_stop(); });
+            auto opts = options;
+            opts.control.stop = either.get_token();
             answer->set_value(core::write(path, std::move(data), opts));
         } catch (...) {
             answer->set_exception(std::current_exception());

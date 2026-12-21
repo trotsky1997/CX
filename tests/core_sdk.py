@@ -12,6 +12,36 @@ import tempfile
 
 WIN = os.name == "nt"
 
+# These are standalone user programs. Supply no checkout include paths,
+# fetched dependencies, test harness or explicit third_party search path.
+CORE_CONSUMER = r"""#include <cx/core.hpp>
+#include <cstdio>
+int main() {
+    using Score = cx::Bounded<int, 0, 99>;
+    auto score = Score::make(21);
+    if (!score || Score::make(100)) return 1;
+    auto twice = cx::core::try_mul(score->value(), 2);
+    if (!twice) return 2;
+    std::printf("%d\n", *twice);
+}
+"""
+
+MODEL_CONSUMER = r"""#include <cx/core/model.hpp>
+#include <cx/core/async.hpp>
+#include <cstdio>
+int main() {
+    using Score = cx::Bounded<int, 0, 99>;
+    auto score = cx::core::json::parse<Score>("42");
+    if (!score || cx::core::json::parse<Score>("100")) return 1;
+    cx::core::async::Channel<int> channel(1);
+    if (!channel.send(score->value())) return 2;
+    channel.close();
+    auto result = channel.receive();
+    if (!result) return 3;
+    std::printf("%d\n", *result);
+}
+"""
+
 
 def require(ok, reason):
     if not ok:
@@ -114,7 +144,17 @@ def exercise(sdk, root, digest):
     thumbnail = call("one/pixels", "run", "--locked", "--offline")
     require(thumbnail["stdout"].strip() == "255,0,0,128" and lock.read_bytes() == expected,
             "bundled Aurora application or lock mismatch")
+    reference = call("one", "doc", "reference", "cx::write", "--offline")
+    require(reference["format"] == "cx-core-reference/1" and
+            len({row["signature"] for row in reference["matches"]}) == 4 and
+            all(row["header"] == "cx/core/io.hpp" for row in reference["matches"]),
+            "missing CX Core overloads")
+    call("one", "doc", "reference", "cx::missing", "--offline", error=True)
     samples = [
+        ("core", CORE_CONSUMER, []),
+        ("core_module", CORE_CONSUMER.replace("#include <cx/core.hpp>\n#include <cstdio>",
+                                               "#include <cstdio>\nimport cx.core;"), []),
+        ("model", MODEL_CONSUMER, []),
         ("standard", 'import std;\nint main(){std::println("{}",42);}\n', []),
         ("embedded", 'import cx.runtime;\nint main(){return cx::rt::println("42") ? 0 : 1;}\n',
          ["--runtime", "freestanding"]),

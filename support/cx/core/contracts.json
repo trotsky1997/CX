@@ -14,10 +14,14 @@
       "contract": "The original value is in [Lo,Hi] and unchanged.",
       "obligations": [
         "CX.Core.accepted",
+        "CX.Core.rejected",
         "CX.Core.preserved",
         "CX.Core.index_bound"
       ],
-      "proofs": []
+      "proofs": [],
+      "aliases": [
+        "cx::core::Bounded::make"
+      ]
     },
     {
       "name": "cx::core::try_add",
@@ -31,7 +35,8 @@
       ],
       "contract": "Exact representable integer result.",
       "obligations": [
-        "CX.Core.add_fails"
+        "CX.Core.add_fails",
+        "CX.Core.add_guard"
       ],
       "proofs": []
     },
@@ -46,7 +51,10 @@
         "cx.core.overflow"
       ],
       "contract": "Exact representable integer result.",
-      "obligations": [],
+      "obligations": [
+        "CX.Core.sub_guard",
+        "CX.Core.sub_fails"
+      ],
       "proofs": []
     },
     {
@@ -60,7 +68,9 @@
         "cx.core.overflow"
       ],
       "contract": "Exact representable integer result.",
-      "obligations": [],
+      "obligations": [
+        "CX.Core.mul_fails"
+      ],
       "proofs": []
     },
     {
@@ -89,9 +99,9 @@
       "errors": [
         "cx.core.out_of_range"
       ],
-      "contract": "One-element subspan. Dynamic extent checked at use.",
+      "contract": "Check the actual extent, including static extents. The borrowed object must remain alive.",
       "obligations": [
-        "CX.Core.index_bound"
+        "CX.Core.at_bounds"
       ],
       "proofs": []
     },
@@ -106,7 +116,10 @@
         "cx.core.exhausted"
       ],
       "contract": "Buffer expires on reset or arena destruction.",
-      "obligations": [],
+      "obligations": [
+        "CX.Core.arena_next",
+        "CX.Core.arena_contained"
+      ],
       "proofs": []
     },
     {
@@ -133,7 +146,10 @@
       "errors": [],
       "contract": "Lazy descriptor. Each open resolves the path again.",
       "obligations": [],
-      "proofs": []
+      "proofs": [],
+      "aliases": [
+        "cx::core::file"
+      ]
     },
     {
       "name": "cx::core::File::text",
@@ -187,7 +203,10 @@
       "obligations": [
         "CX.Core.copy_prefix"
       ],
-      "proofs": []
+      "proofs": [],
+      "aliases": [
+        "cx::core::write"
+      ]
     },
     {
       "name": "cx::write",
@@ -206,7 +225,10 @@
       "obligations": [
         "CX.Core.copy_prefix"
       ],
-      "proofs": []
+      "proofs": [],
+      "aliases": [
+        "cx::core::write"
+      ]
     },
     {
       "name": "cx::write",
@@ -226,7 +248,10 @@
       "obligations": [
         "CX.Core.copy_prefix"
       ],
-      "proofs": []
+      "proofs": [],
+      "aliases": [
+        "cx::core::write"
+      ]
     },
     {
       "name": "cx::write",
@@ -247,7 +272,10 @@
       "obligations": [
         "CX.Core.copy_prefix"
       ],
-      "proofs": []
+      "proofs": [],
+      "aliases": [
+        "cx::core::write"
+      ]
     },
     {
       "name": "cx::core::transfer",
@@ -286,7 +314,7 @@
         "cx.core.cancelled",
         "cx.core.timeout"
       ],
-      "contract": "Executor joins workers. Input ownership transferred.",
+      "contract": "Accept owned Bytes or an Input handle. The executor must join its workers.",
       "obligations": [],
       "proofs": []
     },
@@ -334,7 +362,10 @@
       ],
       "contract": "Join all started workers, including failures.",
       "obligations": [],
-      "proofs": []
+      "proofs": [],
+      "aliases": [
+        "cx::core::async::Executor::join"
+      ]
     },
     {
       "name": "cx::core::json::parse",
@@ -387,6 +418,424 @@
       "contract": "Revalidate the serialized model.",
       "obligations": [],
       "proofs": []
+    },
+    {
+      "name": "cx::core::less",
+      "signature": "cx::core::less(A,B)",
+      "header": "cx/core/scalar.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [],
+      "contract": "Compare signed and unsigned integers without narrowing.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::fits",
+      "signature": "cx::core::fits<T,Lo,Hi>(U)",
+      "header": "cx/core/scalar.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [],
+      "contract": "True for the closed interval, before any conversion.",
+      "obligations": [
+        "CX.Core.accepted"
+      ],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::valid_slice",
+      "signature": "cx::core::valid_slice(size_t,size_t,size_t)",
+      "header": "cx/core/scalar.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [],
+      "contract": "Accept a slice entirely within the given extent.",
+      "obligations": [
+        "CX.Core.slice_bounds"
+      ],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::Error::code",
+      "signature": "cx::core::Error::code()",
+      "header": "cx/core/bounded.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [],
+      "contract": "Return a static identifier independent of the native error number.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::Bounded::value",
+      "signature": "cx::core::Bounded<T,Lo,Hi>::value()",
+      "header": "cx/core/bounded.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [],
+      "contract": "Return a copy of the stored integer.",
+      "obligations": [
+        "CX.Core.preserved"
+      ],
+      "proofs": [],
+      "aliases": [
+        "cx::Bounded::value"
+      ]
+    },
+    {
+      "name": "cx::core::Arena::reset",
+      "signature": "cx::core::Arena<N>::reset()",
+      "header": "cx/core/memory.hpp",
+      "complexity": "O(N)",
+      "allocation": "PMR generation",
+      "blocking": "user-dependent",
+      "errors": [],
+      "contract": "Invalidate all buffers only after the new generation is ready. The resource must outlive outstanding weak references.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::Arena::Buffer::read",
+      "signature": "cx::core::Arena<N>::Buffer::read(size_t)",
+      "header": "cx/core/memory.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [
+        "cx.core.expired",
+        "cx.core.out_of_range"
+      ],
+      "contract": "Copy a single byte from the current generation. Single-thread use.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::Arena::Buffer::write",
+      "signature": "cx::core::Arena<N>::Buffer::write(size_t,byte)",
+      "header": "cx/core/memory.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [
+        "cx.core.expired",
+        "cx.core.out_of_range"
+      ],
+      "contract": "Store one byte in the current generation. Single-thread use.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::StaticVector::size",
+      "signature": "cx::core::StaticVector<T,N>::size()",
+      "header": "cx/core/memory.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [],
+      "contract": "Number of live elements.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::StaticVector::get",
+      "signature": "cx::core::StaticVector<T,N>::get(size_t) &",
+      "header": "cx/core/memory.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [
+        "cx.core.out_of_range"
+      ],
+      "contract": "Borrow an element until clear or destruction. Requires an lvalue.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::StaticVector::clear",
+      "signature": "cx::core::StaticVector<T,N>::clear()",
+      "header": "cx/core/memory.hpp",
+      "complexity": "O(size) plus destructors",
+      "allocation": "element-dependent",
+      "blocking": "user-dependent",
+      "errors": [],
+      "contract": "Destroy live elements in reverse order and invalidate all views.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::Control::check",
+      "signature": "cx::core::Control::check()",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [
+        "cx.core.cancelled",
+        "cx.core.timeout"
+      ],
+      "contract": "Check cancellation first and then the monotonic deadline.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::valid_utf8",
+      "signature": "cx::core::valid_utf8(string_view)",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(bytes)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [],
+      "contract": "Validate scalar encodings without normalization.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::File::path",
+      "signature": "cx::core::File::path() const &",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [],
+      "contract": "Borrow the native path from an lvalue descriptor.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::File::open",
+      "signature": "cx::core::File::open()",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "io",
+      "errors": [
+        "cx.core.invalid_path",
+        "cx.core.io"
+      ],
+      "contract": "Resolve the path on each call. Success returns an owned input handle.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::File::json",
+      "signature": "cx::core::File::json<T>(Limits)",
+      "header": "cx/core/model.hpp",
+      "complexity": "input and validation dependent",
+      "allocation": "DOM and model",
+      "blocking": "io and user-dependent",
+      "errors": [
+        "cx.core.invalid_path",
+        "cx.core.io",
+        "cx.core.invalid_utf8",
+        "cx.core.limit",
+        "cx.core.out_of_range",
+        "cx.model.type",
+        "cx.model.syntax",
+        "cx.model.duplicate",
+        "cx.model.required",
+        "cx.model.alias",
+        "cx.model.extra",
+        "cx.model.rule"
+      ],
+      "contract": "Read, validate UTF-8, parse and validate the model. Reject unknown fields.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::Input::read",
+      "signature": "cx::core::Input::read(span<byte>,Control) &",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(bytes read)",
+      "allocation": "none",
+      "blocking": "io",
+      "errors": [
+        "cx.core.closed",
+        "cx.core.io",
+        "cx.core.timeout",
+        "cx.core.cancelled"
+      ],
+      "contract": "Read at most one chunk. Zero bytes indicate EOF only with a nonempty destination.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::Input::bytes",
+      "signature": "cx::core::Input::bytes(Limits) &&",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(bytes)",
+      "allocation": "bounded output",
+      "blocking": "io",
+      "errors": [
+        "cx.core.closed",
+        "cx.core.io",
+        "cx.core.limit"
+      ],
+      "contract": "Consume the handle and read the remaining bytes within the byte limit.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::Input::text",
+      "signature": "cx::core::Input::text(Limits) &&",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(bytes)",
+      "allocation": "bounded output",
+      "blocking": "io",
+      "errors": [
+        "cx.core.closed",
+        "cx.core.io",
+        "cx.core.limit",
+        "cx.core.invalid_utf8"
+      ],
+      "contract": "Consume the handle and validate the remaining bytes as UTF-8.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::Output::open",
+      "signature": "cx::core::Output::open(Path,bool)",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "io",
+      "errors": [
+        "cx.core.invalid_path",
+        "cx.core.io"
+      ],
+      "contract": "Create exclusively by default or append to an existing file when requested.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::Output::write",
+      "signature": "cx::core::Output::write(ByteView,Control) &",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(bytes written)",
+      "allocation": "none",
+      "blocking": "io",
+      "errors": [
+        "cx.core.closed",
+        "cx.core.io",
+        "cx.core.timeout",
+        "cx.core.cancelled"
+      ],
+      "contract": "One write may accept only a prefix. Retain the buffer until return.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::Output::finish",
+      "signature": "cx::core::Output::finish() &&",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "io",
+      "errors": [
+        "cx.core.closed",
+        "cx.core.io"
+      ],
+      "contract": "Close the owned handle and report close failures. No durability guarantee.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::async::TaskGroup::start",
+      "signature": "cx::core::async::TaskGroup::start(F)",
+      "header": "cx/core/async.hpp",
+      "complexity": "O(1)",
+      "allocation": "thread and closure",
+      "blocking": "submission",
+      "errors": [
+        "cx.core.closed",
+        "cx.core.exhausted",
+        "cx.core.failed"
+      ],
+      "contract": "Start one worker with the group stop token. Only the owner may submit tasks.",
+      "obligations": [],
+      "proofs": [],
+      "aliases": [
+        "cx::core::async::Executor::start"
+      ]
+    },
+    {
+      "name": "cx::core::async::TaskGroup::request_stop",
+      "signature": "cx::core::async::TaskGroup::request_stop()",
+      "header": "cx/core/async.hpp",
+      "complexity": "O(callbacks)",
+      "allocation": "callback-dependent",
+      "blocking": "user-dependent",
+      "errors": [],
+      "contract": "Request cooperative cancellation and invoke registered callbacks.",
+      "obligations": [],
+      "proofs": [],
+      "aliases": [
+        "cx::core::async::Executor::request_stop"
+      ]
+    },
+    {
+      "name": "cx::core::async::Task::wait",
+      "signature": "cx::core::async::Task<T>::wait() &&",
+      "header": "cx/core/async.hpp",
+      "complexity": "O(1) plus wait",
+      "allocation": "none",
+      "blocking": "wait",
+      "errors": [],
+      "contract": "Consume the result once. Stored exceptions propagate to the caller.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::async::Channel::close",
+      "signature": "cx::core::async::Channel<T>::close()",
+      "header": "cx/core/async.hpp",
+      "complexity": "O(waiters)",
+      "allocation": "none",
+      "blocking": "mutex",
+      "errors": [],
+      "contract": "Wake receivers and senders. Queued values remain readable.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::field",
+      "signature": "cx::core::field(string_view,M)",
+      "header": "cx/core/model.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [],
+      "contract": "Use a stable external field name whose storage outlives the descriptor.",
+      "obligations": [],
+      "proofs": []
     }
-  ]
+  ],
+  "diagnostics": {
+    "cx.core.out_of_range": "The value, index or slice lies outside its permitted bounds.",
+    "cx.core.overflow": "The mathematical result cannot be represented in the requested integer type.",
+    "cx.core.expired": "The backing storage was reset or destroyed.",
+    "cx.core.exhausted": "There is no remaining capacity for this operation.",
+    "cx.core.invalid_path": "Provide a nonempty path without embedded NULs.",
+    "cx.core.invalid_utf8": "Text must be valid UTF-8. Use the byte API for binary data.",
+    "cx.core.io": "An operating system call failed. Inspect the native error number.",
+    "cx.core.limit": "The configured input size or nesting limit was exceeded.",
+    "cx.core.cancelled": "A cancellation request interrupted the operation.",
+    "cx.core.timeout": "The operation reached its deadline.",
+    "cx.core.closed": "The handle, channel or task group is closed.",
+    "cx.core.same_file": "Source and destination refer to the same file.",
+    "cx.core.failed": "A worker could not start or threw an exception.",
+    "cx.core.invalid_state": "The model or descriptor violates its contract.",
+    "cx.model.type": "The JSON value has an incompatible type or conversion.",
+    "cx.model.syntax": "The input is not a valid JSON document.",
+    "cx.model.duplicate": "A JSON key occurs more than once in the same object.",
+    "cx.model.required": "A required field is missing.",
+    "cx.model.alias": "Two fields map to the same external key.",
+    "cx.model.extra": "The model has no field for this external key.",
+    "cx.model.rule": "A model-level validation rule failed."
+  }
 }
