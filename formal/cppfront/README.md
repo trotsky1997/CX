@@ -22,7 +22,7 @@ with warnings as errors, asks the kernel for each theorem's dependencies,
 then evaluates [Cases.lean](Cases.lean). Each generated program is compared
 with the checked-in fixture after normalizing Windows line endings. The
 result is a JSON object containing the toolchain version, theorem count,
-logical dependencies and per-file predictions. The current model has 59
+logical dependencies and per-file predictions. The current model has 61
 theorems. Its checked dependencies are `propext` and `Quot.sound`.
 There are no admitted goals or user-defined axioms.
 
@@ -87,7 +87,7 @@ object still has a lifetime and may be destroyed or assigned.
 | [Lifetime](Lifetime.lean) | Defines a source transition by the last update of each slot, and a separate sequential interpretation of lowered checks and writes. `lowering_correct` proves agreement on covered states after successful checking. `exclusive_unique` separates slots in a checked exclusive call. |
 | [Graph](Graph.lean) | Checks a finite table of invariants and graph successors. `verify_sound` constructs a certificate. `path_correct` extends agreement and coverage to every finite legal path, including repeated visits. `outputs_ready` checks normal return obligations. |
 | [Boundary](Boundary.lean) | Models the tested parameter and return types, actual transfer evidence, reference lifetime origins and a shared C++ signature. `bidirectional` proves agreement with a common signature given two successful checks. Category lemmas distinguish named arguments, explicit moves and forwarding. |
-| [Output](Output.lean) | Models a tagged direct or deferred target, successful repeated writes and nested exceptional rollback. `writes_refine_storage` establishes the write simulation. `writes_and_nested_unwind` counts one destruction after any positive number of writes and wrappers on fresh storage. |
+| [Output](Output.lean) | Models a tagged direct or deferred target, successful repeated writes and nested exceptional rollback. `writes_refine_storage` establishes the write simulation. `writes_and_nested_unwind` counts one destruction after any positive number of writes and wrappers on fresh storage. `output_refines_call` connects those writes to the caller's lowered frame. `unwind_preserves_initialization` restores the initialization status on exceptional exit. |
 | [Cases](Cases.lean) | Generates the same source text and certificate obligations for 16 examples. Seven require a diagnostic. The other nine must build and run successfully. |
 
 ### Counterexamples used in the design

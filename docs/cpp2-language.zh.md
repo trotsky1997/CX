@@ -127,7 +127,7 @@ C++ 和 Cpp2 定义，覆盖 C++ 调用 Cpp2 后再回调 C++、整数和布尔�
 | `CX2001` 同次调用禁止冲突访问同一声明 | CXC 分析带类型的借用和输出参数。普通 C++ 引用本身不包含 Cpp2 参数意图 | `exclusive_unique`、`same_argument_is_not_two_objects` |
 | `CX2002` 真实转移后需要恢复 | CXC 识别选中的移动操作和恢复操作 | `transfer_evidence`、`binding_does_not_transfer`、`transfer_requires_recovery` |
 | 到达 C++ 调用边界时保留普通具名实参类别 | CXC 执行实际重载决议和引用绑定 | `last_use_inout_binds`、`external_named_stable`、`implicit_move_changes_overload` |
-| 按当前有效的目标指针写入，按生命期回滚 | 支持库维护有效的联合体成员与首次构造标志 | `stale_selector_counterexample`、`writes_refine_storage`、`writes_and_nested_unwind`、`existing_no_rollback` |
+| 按当前有效的目标指针写入，按生命期回滚 | 支持库维护有效的联合体成员与首次构造标志 | `stale_selector_counterexample`、`output_refines_call`、`writes_and_nested_unwind`、`unwind_preserves_initialization` |
 | 共用声明，引用目标必须存活 | CXC 核对声明并拒绝其能识别的借用逃逸，包含 `CX2004` 的部分情况 | `boundary_sound`、`bidirectional`、`borrowed_lifetime`、`mismatch_hidden_by_name` |
 
 前端能识别简单具名对象及同一声明上下文中参数数量无歧义的 Cpp2 调用。

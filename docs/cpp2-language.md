@@ -162,7 +162,7 @@ parameter or an expired temporary cannot satisfy that requirement.
 | `CX2001` disallows conflicting uses of the same named object | CXC analyzes typed borrows and recognized output arguments. A C++ reference lacks the Cpp2 parameter intent | `exclusive_unique`, `same_argument_is_not_two_objects` |
 | `CX2002` requires recovery after an actual transfer | CXC checks the selected operation, including genuine moves and recovery | `transfer_evidence`, `binding_does_not_transfer`, `transfer_requires_recovery` |
 | Last-use optimization preserves the category of a named argument at a C++ boundary | Actual overloads and reference binding are selected by CXC | `last_use_inout_binds`, `external_named_stable`, `implicit_move_changes_overload` |
-| Storage and rollback follow the active pointer and lifetime | The runtime chooses the active union member and tracks fresh construction | `stale_selector_counterexample`, `writes_refine_storage`, `writes_and_nested_unwind`, `existing_no_rollback` |
+| Storage and rollback follow the active pointer and lifetime | The runtime chooses the active union member and tracks fresh construction | `stale_selector_counterexample`, `output_refines_call`, `writes_and_nested_unwind`, `unwind_preserves_initialization` |
 | Shared declaration and caller lifetime | CXC checks declarations and rejects supported escaping borrows, including `CX2004` cases | `boundary_sound`, `bidirectional`, `borrowed_lifetime`, `mismatch_hidden_by_name` |
 
 The frontend recognizes simple named objects and same-context Cpp2 calls

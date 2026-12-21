@@ -180,4 +180,45 @@ theorem stale_selector_counterexample :
     execute .deferred s (previous .deferred s) 2 = none ∧
     execute .deferred s (select .deferred s) 2 = some ⟨some 2, true, 0⟩ := by decide
 
+/-- Observation made by the caller after a successful output write.
+    Independently of the old abstract phase, the concrete target is ready
+    exactly when its payload has been constructed. -/
+def Storage.observable (s : Storage) : Phase :=
+  if s.current.isSome then .ready else .empty
+
+def commit (slot : Slot) (caller : Frame) (s : Storage) : Frame :=
+  fun i => if i = slot then s.observable else caller i
+
+/-- A successful nonempty sequence of concrete writes implements the
+    lowered output call, including recovery of a previously consumed slot.
+    All other slots are preserved. The source-to-target direction for this
+    call also follows from lowering_correct. -/
+theorem output_refines_call (slot : Slot) (caller : Frame) (arm : Arm)
+    (s : Storage) (first : Nat) (more : List Nat) (ok : admissible arm s = true) :
+    (writeAll arm (first :: more) s).map (commit slot caller) =
+      run (lower (.call [⟨slot, .output⟩] none)) caller := by
+  rw [writes_refine_storage arm s _ ok, Option.map_some]
+  have live : ((first :: more).foldl put s).current.isSome = true :=
+    (live_writes more (put s first) rfl).1
+  change some _ = some (store caller ⟨slot, .ready⟩)
+  apply congrArg some
+  funext i
+  simp only [commit, Storage.observable, live, if_true, store]
+
+/-- Exceptional return restores *initialization status*. For an existing
+    target this statement concerns liveness only. It makes no claim about
+    equality of values or the usability of a previously consumed object. -/
+theorem unwind_preserves_initialization (old : Option Nat) (depth first : Nat) (more : List Nat) :
+    ((writeAll .deferred (first :: more) (start old)).map (propagate (depth + 1))).map
+      Storage.observable = some (start old).observable := by
+  cases old with
+  | none =>
+    rw [writes_and_nested_unwind]
+    rfl
+  | some v =>
+    rw [writes_refine_storage _ _ _ (by rfl), Option.map_some, existing_no_rollback,
+        Option.map_some]
+    simp only [Storage.observable, normal_initializes, if_true]
+    rfl
+
 end Cpp2.Output
