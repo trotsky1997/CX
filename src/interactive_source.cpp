@@ -33,7 +33,6 @@ template <typename T> constexpr std::string_view type() {
     auto end = name.find(';');
     return name.substr(0, end == name.npos ? name.rfind(']') : end);
 }
-inline std::string_view result_type;
 template <typename T> void print(T &&item, int depth = 0) {
     using V = std::remove_cvref_t<T>;
     if (depth >= 16) {
@@ -43,13 +42,24 @@ template <typename T> void print(T &&item, int depth = 0) {
     } else if constexpr (std::ranges::input_range<T>) {
         std::cout << '[';
         unsigned index = 0;
-        for (auto &&entry : item) {
+        auto write_entry = [&](auto &&entry) {
             if (index) std::cout << ", ";
             if (++index > 256) {
                 std::cout << "...";
-                break;
+                return false;
             }
             print(entry, depth + 1);
+            return true;
+        };
+        if constexpr (std::is_pointer_v<std::ranges::iterator_t<T>>) {
+            // A range-for on std::array would generate raw pointer operations.
+            auto entries = std::ranges::ref_view(item);
+            std::ranges::for_each(std::views::take(entries, 257), write_entry);
+        } else {
+            // Keep move-only and single-pass ranges in place. Do not advance
+            // a stream again after detecting its first omitted element.
+            for (auto &&entry : item)
+                if (!write_entry(entry)) break;
         }
         std::cout << ']';
     } else if constexpr (requires { std::tuple_size<V>::value; }) {
@@ -65,10 +75,6 @@ template <typename T> void print(T &&item, int depth = 0) {
     } else {
         std::cout << '<' << type<V>() << '>';
     }
-}
-template <typename T> void describe() {
-    result_type = type<T>();
-    std::cout << result_type << '\n';
 }
 // Render in the original full-expression so that references into temporaries
 // are still valid. A void expression simply uses the built-in comma operator.
@@ -96,15 +102,15 @@ struct state {
     std::size_t next = 0;
     std::size_t elements = 0;
     void put(unsigned value) {
-        constexpr char hex[] = "0123456789abcdef";
+        constexpr std::string_view hex = "0123456789abcdef";
         require(bytes.size() < limit * 2);
-        bytes += hex[value >> 4];
-        bytes += hex[value & 15];
+        bytes += hex.at(value >> 4);
+        bytes += hex.at(value & 15);
     }
     unsigned get() {
         require(next + 2 <= bytes.size());
         auto digit = [this] {
-            char c = bytes[next++];
+            char c = bytes.at(next++);
             return unsigned(c <= '9' ? c - '0' : c - 'a' + 10);
         };
         unsigned high = digit();
@@ -113,20 +119,29 @@ struct state {
     template <typename T> static constexpr bool vector = false;
     template <typename T> static constexpr bool optional = false;
     template <typename T> static constexpr bool tuple = false;
+    template <typename T, std::size_t... I>
+    void save_items(const T &value, std::index_sequence<I...>) {
+        (save(std::get<I>(value)), ...);
+    }
+    template <typename T, std::size_t... I>
+    T load_items(std::index_sequence<I...>) {
+        return T{load<std::tuple_element_t<I, T>>()...};
+    }
     template <typename T> void save(const T &value) {
         if constexpr (std::is_arithmetic_v<T> || std::is_enum_v<T>) {
-            for (auto b : std::bit_cast<std::array<unsigned char, sizeof(T)>>(value))
-                put(b);
+            auto data = std::bit_cast<std::array<unsigned char, sizeof(T)>>(value);
+            for (std::size_t i = 0; i < data.size(); ++i) put(data.at(i));
         } else if constexpr (std::is_same_v<T, std::string> || vector<T>) {
             require(value.size() <= limit - elements);
             elements += value.size();
             save(value.size());
-            for (const auto &e : value) save<typename T::value_type>(e);
+            for (std::size_t i = 0; i < value.size(); ++i)
+                save<typename T::value_type>(value.at(i));
         } else if constexpr (optional<T>) {
             save(value.has_value());
             if (value) save(*value);
         } else if constexpr (tuple<T>) {
-            std::apply([this](const auto &...e) { (save(e), ...); }, value);
+            save_items(value, std::make_index_sequence<std::tuple_size_v<T>>{});
         } else {
             static_assert(!sizeof(T), "CX cannot retain this type between cells; keep it inside a single expression");
         }
@@ -135,7 +150,8 @@ struct state {
         using V = std::remove_cv_t<T>;
         if constexpr (std::is_arithmetic_v<V> || std::is_enum_v<V>) {
             std::array<unsigned char, sizeof(V)> data{};
-            for (auto &b : data) b = static_cast<unsigned char>(get());
+            for (std::size_t i = 0; i < data.size(); ++i)
+                data.at(i) = static_cast<unsigned char>(get());
             return std::bit_cast<V>(data);
         } else if constexpr (std::is_same_v<V, std::string> || vector<V>) {
             auto count = load<std::size_t>();
@@ -150,9 +166,7 @@ struct state {
             if (load<bool>()) return V{load<typename V::value_type>()};
             return V{};
         } else if constexpr (tuple<V>) {
-            return [this]<std::size_t... I>(std::index_sequence<I...>) {
-                return V{load<std::tuple_element_t<I, V>>()...};
-            }(std::make_index_sequence<std::tuple_size_v<V>>{});
+            return load_items<V>(std::make_index_sequence<std::tuple_size_v<V>>{});
         } else {
             static_assert(!sizeof(V), "CX cannot restore this type");
         }
@@ -222,10 +236,11 @@ string binding_name(const string &line) {
 }
 string expression(const string &code, bool type) {
     auto value = "(\n" + code + "\n)";
+    auto result = "cx_interactive_result_type = cx_interactive::type<decltype(" + value +
+                  ")>();\n";
     if (type)
-        return "cx_interactive::describe<decltype(" + value + ")>();";
-    return "cx_interactive::result_type = cx_interactive::type<decltype(" + value +
-           ")>();\n(void)(cx_interactive::display{}, " + value + ");";
+        return result + "std::cout << cx_interactive_result_type << '\\n';";
+    return result + "(void)(cx_interactive::display{}, " + value + ");";
 }
 constexpr std::string_view mark = "\036cx-interactive/1\t";
 } // namespace
@@ -250,7 +265,8 @@ string History::program(const string &body, bool exporting, bool declaring) cons
         file << snapshot_support;
     for (auto &scope : scopes)
         file << scope << '\n';
-    file << "\nint main() {\n    std::cout << std::boolalpha;\n";
+    file << "\nint main() {\n    std::cout << std::boolalpha;\n"
+            "    [[maybe_unused]] std::string_view cx_interactive_result_type{};\n";
     if (exporting) {
         for (auto &line : accepted)
             file << line << '\n';
@@ -281,7 +297,7 @@ string History::program(const string &body, bool exporting, bool declaring) cons
                     "    cx_interactive_out.save("
                  << b.name << ");\n";
     }
-    file << "    std::cerr << \"\\036cx-interactive/1\\t\" << cx_interactive::result_type";
+    file << "    std::cerr << \"\\036cx-interactive/1\\t\" << cx_interactive_result_type";
     for (auto &b : bindings)
         file << "\n              << '\\t' << cx_interactive::type<decltype(" << b.name << ")>()";
     file << "\n              << '\\t'";

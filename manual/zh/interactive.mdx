@@ -43,6 +43,16 @@ std::pair{values, x + 1}
 
 ## 加载项目或临时依赖
 
+可以在空目录中创建一个默认使用严格安全模式的库，直接调用模板导出的函数。
+
+```bash
+cx new sample --lib
+cd sample
+cx eval --project 'answer()' --json
+```
+
+结果是 `42`。项目表达式和保留变量沿用包的安全模式。CX 不会为会话额外授予不安全操作权限。编译器拒绝表达式时，JSON 响应中会给出诊断。
+
 假设一个 CX 库声明了 `exports = ["pkg_calculator"]`，并导出了 `answer(int)` 函数，可以在该工程中运行以下命令。
 
 ```bash

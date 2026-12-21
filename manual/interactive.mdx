@@ -43,6 +43,16 @@ Each cell compiles and runs in a fresh process. Initializers of retained variabl
 
 ## Use a package
 
+To try the generated library in its default strict safety mode, start in an empty directory.
+
+```bash
+cx new sample --lib
+cd sample
+cx eval --project 'answer()' --json
+```
+
+The result is `42`. Project expressions and retained variables use the package's safety mode. CX does not grant unsafe capabilities to the session. A compiler diagnostic from a rejected expression appears in the JSON response.
+
 From a CX library with `exports = ["pkg_calculator"]` and an exported `answer(int)` function, run the following commands.
 
 ```bash

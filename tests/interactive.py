@@ -38,6 +38,8 @@ def run(cx, root):
     check(simple["format"] == "cx-process/1" and simple["rendered"] == "[40, 2]" and
           "vector" in simple["type"] and simple["sandbox"] == bool(sandbox), simple)
     check(call("eval", "std::vector<int>{42}[0]")["rendered"] == "42", "dangling subscript")
+    check(call("eval", "std::ranges::owning_view(std::vector<int>{42})")["rendered"] == "[42]",
+          "display copied a move-only view")
     check(call("eval", "std::cin.get()", source="*")["rendered"] == "42", "stdin not forwarded")
     check(call("eval", "--type", 'std::cout << "side effect"')["stdout"].count("side effect")
           == 0, "unevaluated type inquiry ran code")
@@ -140,6 +142,19 @@ number
     check(before == (lock.read_bytes(), manifest.read_bytes()), "project configuration changed")
     check(call("eval", "from_dep()", *args, status=1)["error"]["code"] == "compiler",
           "temporary dependency survived the session")
+    if first["compiler"]["family"] == "cxc":
+        # A fresh CX library defaults to strict mode. Exercise both generated
+        # support code and user expressions without weakening the safety mode.
+        manifest.write_text(manifest.read_text() + '[safety]\nmode = "strict"\n')
+        call("lock")
+        strict = call("eval", *args, "--script", "-", source=(
+            ":let n = answer(21)\n:type n\n:let xs = std::array{n, 2}\n"
+            ":let both = std::pair{xs, n}\nboth\n"))
+        check(strict["steps"][1]["type"] == "int&" and
+              strict["steps"][-1]["rendered"] == "([42, 2], 42)", strict)
+        rejected = call("eval", "[](){ int n=42; int *p=&n; return *p; }()", *args, status=1)
+        check(rejected["error"]["code"] == "compiler" and
+              "[CX" in rejected["error"]["message"], rejected)
     print(f"Passed {count} interactive commands on {simple['host']}")
 
 
