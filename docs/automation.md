@@ -64,6 +64,8 @@ jq -e '.failed == 0 and .passed > 0' "$results/test.json"
 | `run`、`eval` | `cx-process/1` 给出被执行程序的 `exitCode`、`stdout`、`stderr`、用时和目标。按各流的 `stdoutEncoding` 或 `stderrEncoding` 读取 `utf-8` 或 `base64`。每条流捕获上限 16 MiB，超限会报告错误。`run` 还会返回 `build.linkDetails`，每个目标的 `status` 为 `linked`、`cached` 或 `restored`。可用 `outputSha256` 与 `programSha256` 对照实际运行的文件。 |
 | `capabilities` | `--list` 只返回探测目录。`--probe P2841R7` 运行所选用例，`--cached` 可以复用同一工具链和输入的证据。项目配置声明的要求也会被核验。 |
 | `registry`、`search`、`info` | `registry` 返回 `cx-registry-result/1`。从搜索结果的 `packages[].package` 或单源查询的 `package` 取统一的 `cx-package/1`。多源查询还需检查 `errors`。`provider = conan` 时，`provenance.transport` 区分 `git`、`snapshot` 与 `conan-v2`。详见[上游与 Git](registries.md)。 |
+| `lock --prune-stale` | 先加 `--dry-run` 获取 `cx-lock-prune/1` 中的 `candidates`、`retained`、`differences` 和 `planSha256`。再用 `--plan-sha256 DIGEST` 限定本次操作。`applied` 表示是否写入，`previousSha256` 和 `lockSha256` 对应操作前后的锁文件。若所有选择都已过期，`blocked` 以 1 退出，保留原文件。 |
+| `fetch --check`、`fetch --all-locked` | `cx-locked-sources/1` 的 `requests` 列出锁定选择，`sources` 包含包名、版本、目标、摘要及 Git 提交。检查 `differences` 和每项 `status`，`blocked` 以 1 退出。`counts.distinct` 按源码树去重。导出成功后保留 `bundleSha256`。这些命令只核对本地源码，`compilerChecked` 固定为假。 |
 | `add`、`remove`、`update` | 用 `--dry-run --json` 审阅变化。增删依赖的预览在临时工程中解析，不在原项目创建锁与缓存。把选择依赖和执行项目工具分开授权。 |
 | `dev`、带 `--watch` 的命令 | 标准输出为 JSON Lines，每条 `cx-watch/1` 事件占一行。应用实时输出进入标准错误。以 `event`、`revision`、`ok`、`stale` 和 `steps` 跟踪每次执行。失败后可继续观察下一次编辑。 |
 | `remote`、`worker` | 采用一次一份请求和响应的标准流协议。查看[工作端配置](workers.md)。 |

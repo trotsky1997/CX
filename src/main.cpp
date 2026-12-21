@@ -6,6 +6,7 @@
 #include "doc_reference.hpp"
 #include "interactive.hpp"
 #include "programs.hpp"
+#include "locked_sources.hpp"
 #include <algorithm>
 #ifdef _WIN32
 #include <windows.h>
@@ -437,11 +438,23 @@ int cli(cx::Strings args, bool machine) {
         s->flag("--offline", options.offline,
                 "Require local sources, local Git or cached snapshots");
     }
-    job("lock", "Resolve packages and record the local toolchain");
+    auto lock_command = job("lock", "Resolve packages and record the local toolchain");
+    bool prune_stale = false;
+    auto prune = lock_command->flag("--prune-stale", prune_stale,
+                                    "Remove obsolete lock selections after local manifest changes");
+    lock_command->flag("--dry-run", options.dry, "Preview stale selections without writing files")
+        ->needs(prune);
+    lock_command->option("--plan-sha256", options.expected, "Require a reviewed prune plan")
+        ->needs(prune);
     auto update = job("update", "Reconsider pinned versions within the declared constraints");
     update->option("dependency", options.arg, "Only unlock the selected registry package");
     update->flag("--dry-run", options.dry);
     auto fetch = job("fetch", "Verify and cache resolved sources and exchange offline bundles");
+    cx::LockedSources sources;
+    fetch->flag("--check", sources.check,
+                "Check all locked package sources in this selection without writing files");
+    fetch->flag("--all-locked", sources.all,
+                "Recover or exchange every cx.lock selection locally without a compiler");
     auto from = fetch->option("--from", options.source,
                               "Restore packages from an offline bundle matching the project lock");
     auto archive_for = fetch
@@ -1062,6 +1075,10 @@ int cli(cx::Strings args, bool machine) {
         if (app.selected("test").find("--case")->given() && options.label.empty())
             cx::fail("arguments", "--case requires a case identifier");
     }
+    if (options.command == "lock" && prune_stale)
+        return cx::prune_locked_sources(options);
+    if (options.command == "fetch" && (sources.check || sources.all))
+        return cx::locked_sources(options, sources);
     if (options.command == "eval" || options.command == "repl")
         return cx::interactive(options, interactive);
     return cx::dispatch(options);

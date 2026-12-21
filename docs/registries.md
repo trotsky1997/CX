@@ -47,6 +47,7 @@ json = "vcpkg:nlohmann-json@3.12.0#2"
 - `cx plan --json` 在未取回源码时列出缺项，不会获取 Git 或归档。
 - `cx fetch` 获取源码。`cx update math --dry-run --json` 查看跟随分支的结果，`cx update math` 才会移动选择。
 - `cx fetch --locked` 可在空缓存中按旧提交恢复。上游需仍保留该提交。`--offline` 禁止联网，允许本地 Git 和已缓存的快照。
+- `cx fetch --check --all-locked --json` 一次检查所有目标、工作区成员、开发依赖和功能选择。`cx fetch --all-locked --out ../kit` 导出整份锁对应的源码，目标端用 `cx fetch --all-locked --from ../kit --sha256 DIGEST` 核对并恢复。缺少目标 SDK 时也可执行。详见[完整流程](../manual/zh/registries.mdx)。
 - `cx fetch --locked --offline --out ../bundle` 导出选定的源码。新检出用 `cx fetch --from ../bundle`，再运行 `cx build --locked --offline`。依赖包不包含消费方源码和清单，需一起保留 `cx.lock`。
 - `cx remove math` 只移除项目声明。已发布记录和 Git 历史保持不变。
 

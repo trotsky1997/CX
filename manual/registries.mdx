@@ -75,6 +75,44 @@ An explicit selection must succeed. With automatic selection, inspect `skippedCM
 
 Run `cx registry sync team --offline --json` after adding a registry named `team`. For Git snapshots, `indexes.team.mode` shows how CX read the index. In `archive` mode, CX reads the adapter's entries in memory. `indexes.team.documents` counts retained files, including metadata and embedded archives. In `directory` mode, CX reads an extracted tree. Native single-package repositories and shared CX indexes use this second path. The access method is separate from the commit and source hashes in the lockfile.
 
+## Check and exchange the whole lock
+
+Use `cx fetch --check` to compare the requested package selection to the existing lock and source store. It reads files without writing a cache, invoking Git or a compiler, or contacting a service. Use the same selectors you passed to `cx lock`, such as `-p demo`, `--workspace`, `--target`, `--dev` or `--feature`. To check every recorded selection together, omit those filters and add `--all-locked`.
+
+```bash
+cx fetch --check --locked --json
+cx fetch --check --all-locked --json
+cx fetch --all-locked --out ../kit --json
+```
+
+Run the export on a prepared checkout. Copy the project, its committed `cx.lock` and the new kit directory to the destination. Obtain `bundleSha256` from the export over a trusted channel and set `BUNDLE_SHA` to that value. On the destination, inspect the kit before restoring the missing sources.
+
+```bash
+cx fetch --all-locked --check --from ../kit --sha256 "$BUNDLE_SHA" --json
+cx fetch --all-locked --from ../kit --sha256 "$BUNDLE_SHA" --json
+cx fetch --all-locked --check --json
+cx build --locked --offline
+```
+
+A whole-lock check can reveal selections left behind by an earlier compiler, workspace or feature configuration. For example, `cx lint` can create a Clang selection. Pinning GCC and adding a dependency can then leave that selection out of date. Run `cx lock` with the original options for each selection you still need. To remove obsolete ones, review the proposed changes first.
+
+```sh
+cx lock --prune-stale --dry-run --json
+# Copy planSha256 from the reviewed preview into PLAN_SHA.
+cx lock --prune-stale --plan-sha256 "$PLAN_SHA" --json
+cx fetch --all-locked --check --json
+```
+
+The `cx-lock-prune/1` preview lists `candidates`, changed declarations in `differences`, and the requests to keep in `retained`. The optional plan digest binds the exact lock bytes and list of changed fields. Without `--dry-run`, `cx lock --prune-stale` takes the project build lock and replaces the lock file atomically. Pruning considers local manifest differences only. Offline status, missing cached packages and unavailable compilers never trigger it. A missing declared member manifest or a plan that would remove every request prevents writing. Run from a complete checkout, including all intended `cx.*.toml` fragments. The source store is preserved.
+
+A `cx-offline/2` kit carries the complete lock and a per-request table of source digests. Two targets can select different source trees for the same package and version. Identical trees are stored once. Review the lock for private source locations before sharing the kit. Every selected record must match the receiving lock. CX checks all inputs before publishing staged content. A damaged local entry stops the operation. Review and move that entry aside before retrying. Existing unrelated cache entries are preserved. `--check --from` also understands a single-selection `cx-offline/1` kit.
+
+To recover without a kit, use `cx fetch --all-locked --offline` for Git archives already cached by commit, including independently pinned libraries behind a shared index. For a mirror, use `cx fetch --all-locked --index-dir MIRROR --offline` with upstream bytes in `archives/<archiveSha256>` or native sources under `sources/`. CX verifies both the upstream archive and the reconstructed source tree. For patches that require another server, transfer a verified kit instead.
+
+The `cx-locked-sources/1` response groups packages by `request` and reports the target, role, version, registry, `sourceSha256`, optional `archiveSha256`, `indexCommit` and `sourceCommit`. `counts.packages` counts occurrences and `counts.distinct` counts trees. A blocked result exits with code 1. Check `differences`, `sources[].status`, `via` and `hints`. A cached archive can be available for local recovery while the source tree is still missing. Read-only checking leaves such archives packed.
+
+These operations are local and source-only. They also work with package-only target locks. A successful check cannot certify the installed compiler or SDK. Use the single-selection `cx fetch --with-sdk --out DIR` workflow to transfer a toolchain, and verify the selected build separately.
+
 ## Offline handoff
 
 Run `cx fetch --locked --offline --out ../bundle` after materializing all selected packages. Transfer the project, lockfile and bundle together. On the destination run `cx fetch --from ../bundle`, then `cx build --locked --offline`. Supply the same toolchain separately.

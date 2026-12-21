@@ -1,5 +1,6 @@
 #include "upstream.hpp"
 #include "package_registry.hpp"
+#include "locked_sources.hpp"
 #include "conan.hpp"
 #include "manifest.hpp"
 #include <algorithm>
@@ -71,6 +72,11 @@ Path subdirectory(const Path &base, const string &rel) {
     return dir;
 }
 } // namespace
+string git_archive_key(const Path &root, const string &url, const string &commit) {
+    if (!object_id(commit))
+        fail("locked", "invalid Git commit in lock");
+    return ".cx/registries/" + hash(git_location(url, root)) + "/" + commit;
+}
 const Strings &builtin_registries() {
     static const Strings result = {"cx-index", "vcpkg", "xmake", "bcr", "conan",
                                    "homebrew", "conda-forge", "winget", "choco", "scoop"};

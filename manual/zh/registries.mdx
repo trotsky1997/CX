@@ -75,6 +75,44 @@ ZLIB_BUILD_STATIC = true
 
 登记名为 `team` 的注册表后运行 `cx registry sync team --offline --json`。Git 快照的 `indexes.team.mode` 显示读取方式。值为 `archive` 时，CX 在内存中读取适配器需要的条目，`indexes.team.documents` 统计保留的文件数，包括元数据和内含的归档。值为 `directory` 时，CX 读取解包后的目录。独立的 CX 库仓库和共享 CX 索引走目录方式。选择读取方式不会改变锁文件中的提交和源码摘要。
 
+## 核对和移交全部锁定选择
+
+`cx fetch --check` 对照现有锁文件检查所选包的声明和源码缓存。检查时只读本地文件，不写缓存、不调用 Git 或编译器、不连接注册表。可以沿用 `cx lock` 的 `-p demo`、`--workspace`、`--target`、`--dev` 或 `--feature` 等选项。检查整份锁时，去掉这些筛选条件，改用 `--all-locked`。
+
+```bash
+cx fetch --check --locked --json
+cx fetch --check --all-locked --json
+cx fetch --all-locked --out ../kit --json
+```
+
+在源码完整的工作副本中执行导出。将项目、已提交的 `cx.lock` 和新建的移交目录一起复制到目标机器。通过可信渠道取得导出结果中的 `bundleSha256`，将其保存到变量 `BUNDLE_SHA`。在目标端先核验移交内容，再补齐缺失的源码。
+
+```bash
+cx fetch --all-locked --check --from ../kit --sha256 "$BUNDLE_SHA" --json
+cx fetch --all-locked --from ../kit --sha256 "$BUNDLE_SHA" --json
+cx fetch --all-locked --check --json
+cx build --locked --offline
+```
+
+完整检查也能查出旧编译器、工作区或功能选择遗留的过期记录。例如，`cx lint` 可能创建 Clang 选择，之后固定 GCC 并添加依赖时，旧选择仍记录了之前的声明。还要使用的选择，可以带上原选项执行 `cx lock`。准备清理不再需要的过期选择时，先预览再执行。
+
+```sh
+cx lock --prune-stale --dry-run --json
+# 核对预览，将结果中的 planSha256 存入 PLAN_SHA。
+cx lock --prune-stale --plan-sha256 "$PLAN_SHA" --json
+cx fetch --all-locked --check --json
+```
+
+`cx-lock-prune/1` 的 `candidates` 列出拟移除的记录，`differences` 列出发生变化的声明，`retained` 列出保留项。可选的计划摘要绑定原始锁文件内容和变更字段清单。去掉 `--dry-run` 后，`cx lock --prune-stale` 会取得项目构建锁并原子替换锁文件，保留源码缓存。清理只依据本地项目声明的差异。离线、缓存缺失、编译器不可用都不会导致移除记录。已声明的成员缺失清单，或清理后将不剩任何选择时，CX 会停止写入。请使用包含所有预期 `cx.*.toml` 片段的完整检出目录。
+
+`cx-offline/2` 保存完整锁文件，按请求记录每个包的源码摘要。不同目标可以为同名同版本的包选择不同源码树，摘要相同的树只保存一份。共享前请检查锁中是否有私有源地址。移交记录必须与接收方的锁定选择一致。CX 会先核对所有输入，再从临时目录发布结果。遇到本地缓存损坏时会停止，检查并移开损坏条目后再试。其他项目选择用到的缓存会保留。`--check --from` 也能检查只包含一种选择的 `cx-offline/1` 移交目录。
+
+没有移交目录时，可运行 `cx fetch --all-locked --offline` 从本机已缓存的 Git 提交归档恢复，包括共享索引链接的独立库。另有镜像时可运行 `cx fetch --all-locked --index-dir MIRROR --offline`。上游归档放在 `archives/<archiveSha256>`，原生源码放在 `sources/`。CX 会分别校验上游归档和重建后的源码树。若补丁需要另行从服务器下载，请传递已核验的移交目录。
+
+`cx-locked-sources/1` 按 `request` 列出目标、角色、版本、来源和 `sourceSha256`，按需附带 `archiveSha256`、`indexCommit`、`sourceCommit`。`counts.packages` 统计包出现的总次数，`counts.distinct` 统计去重后的源码树。遇到阻塞项会以 1 退出，可查看 `differences`、`sources[].status`、`via` 和 `hints`。即使有本地归档可用于恢复，只要缓存中的源码树仍然缺失，只读检查就会报告缺失并保留原归档，不做解包。
+
+这些操作只在本地处理源码，也适用于仅锁定包的目标。检查成功无法证明编译器或 SDK 已就绪。移交工具链可针对单一选择使用 `cx fetch --with-sdk --out DIR`，并独立验证目标构建。
+
 ## 离线移交
 
 在依赖全部到位后执行 `cx fetch --locked --offline --out ../bundle`。把项目、锁文件、依赖包一起交给目标机器。在目标端执行 `cx fetch --from ../bundle`，再运行 `cx build --locked --offline`。另外准备匹配的工具链。

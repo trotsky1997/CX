@@ -114,6 +114,20 @@ def main(args):
         call("why","fmt")
         call("update","fmt","--dry-run")
         call("fetch","--offline","--locked","--out","../kit")
+        call("fetch","--check","--from","../kit")
+        preview=call("lock","--prune-stale","--dry-run")
+        if preview["applied"] or preview["previousSha256"]!=preview["lockSha256"]:
+            raise ValueError("a prune preview modified cx.lock")
+        if preview["candidates"]:
+            call("fetch","--check","--all-locked",status=1)
+            pruned=call("lock","--prune-stale","--plan-sha256",preview["planSha256"])
+            if not pruned["applied"] or pruned["retained"]!=preview["retained"]:
+                raise ValueError("unexpected lock pruning")
+        ready=call("fetch","--check","--all-locked")
+        if ready["status"]!="ready" or not ready["counts"]["verified"]:
+            raise ValueError("locked fmt source was not verified")
+        kit=call("fetch","--all-locked","--out","../all-kit")
+        call("fetch","--all-locked","--from","../all-kit","--sha256",kit["bundleSha256"])
         call("remove","fmt")
         cwd=cwd.parent
         call("new","arith","--lib")

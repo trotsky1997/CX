@@ -59,6 +59,7 @@ sources = [
     "src/conan_version.cpp",
     "src/index.cpp",
     "src/dependencies.cpp",
+    "src/locked_sources.cpp",
     "src/cache.cpp",
     "src/environment.cpp",
     "src/interactive.cpp",
