@@ -29,6 +29,23 @@ cx build --release --json
 
 这些检查覆盖的范围不同。运行测试只能观察实际执行过的路径。建议给错误输入和失败分支也写测试。
 
+## 查找并重跑测试
+
+先用 `cx test --list` 检查有哪些用例。模块包按选定的编译器配置扫描导入关系，原生测试从 `[native]` 中读取标签。列出用例不会运行测试。需要生成源码的项目可能要求授权构建工具。配合 `--locked --offline` 可以沿用已有依赖图。
+
+```bash
+cx test --list --json
+cx test --module math.base --tag smoke --list --json
+cx test -m math.base -m vector.ops --filter small
+cx test --case calc/through/small --locked --offline --json
+```
+
+`cx-test-list/1` 报告包括用例总数 `available`、选中数 `selected`、用例编号和参数。测试翻译单元直接或间接导入指定模块时命中。重复传入 `--module` 表示命中任一模块，再与名称、标签条件取交集。`--filter` 匹配子串，`--case` 精确匹配完整编号，有样本时需包含样本名称。
+
+列出和执行测试时，报告都会按用例给出 `imports` 和 `selection`。通过 `source`、`direct`、`reachable`、`matched` 可以追查源文件、直接导入、可达模块和命中的筛选条件。CX 先扫描输入，跳过未选中测试入口的代码生成和链接。共享库源码仍参与构建，预处理错误仍会报告。该导入图只描述 C++ 模块关系，无法识别运行时动态加载的代码。执行测试时还可配合 `--affected` 复用输入已知且已通过的用例。
+
+测试失败时，报告保留参数、样本约定、已声明输入的摘要和 `replay` 对象。在 `cwd` 指定的目录内直接执行 `argv` 数组，即可锁定依赖并离线重跑该用例。重现命令不会覆盖已保存的基线。请把声明过的输入文件与工程一并保留，排查变化时核对文件摘要。
+
 ## 追查为什么重新编译
 
 ```bash

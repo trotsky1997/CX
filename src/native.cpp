@@ -1493,15 +1493,7 @@ struct NativeBuild {
             if (n.at("kind") != "test")
                 continue;
             node.dir = relative_dir(plan.root, n.value("directory", "."));
-            auto digest = file_hash(products.at(id));
-            if (n.contains("tests")) {
-                for (auto &test : n.at("tests")) {
-                    auto instance = node;
-                    instance.cfg["native"].update(test);
-                    suite.run(instance, test.at("label"), products.at(id), digest);
-                }
-            } else
-                suite.run(node, n.value("label", node.alias), products.at(id), digest);
+            suite.run_native(node, products.at(id), file_hash(products.at(id)));
         }
         if (opt.command == "coverage")
             for (auto &u : inputs)
@@ -1511,6 +1503,17 @@ struct NativeBuild {
 };
 } // namespace
 int execute_native(const Plan &p, const Compiler &c, const Options &o) {
+    if (list_tests(o)) {
+        Suite suite{p, o, c};
+        for (const auto &id : p.roots) {
+            const auto &node = p.nodes.at(id);
+            const auto &native = node.cfg.at("native");
+            if (native.at("kind") != "test")
+                continue;
+            suite.run_native(node, {}, {});
+        }
+        return suite.finish();
+    }
     if (std::none_of(p.nodes.begin(), p.nodes.end(),
                      [](auto &item) { return imported_source(item.second); }))
         return NativeBuild(p, c, o, p).run();

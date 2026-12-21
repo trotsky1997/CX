@@ -156,6 +156,14 @@ int launch(const Path &app, const Options &opt, const Path &root, const Json &su
     return execution.status;
 }
 
+Strings matching_modules(const Options &opt, const std::set<string> &reachable) {
+    Strings matched;
+    for (const auto &name : opt.modules)
+        if (reachable.contains(name))
+            matched.push_back(name);
+    return matched;
+}
+
 Suite::Suite(const Plan &p, const Options &o, const Compiler &c) : plan(p), opt(o) {
     if (opt.command != "test" && opt.command != "compare")
         return;
@@ -184,24 +192,103 @@ Suite::Suite(const Plan &p, const Options &o, const Compiler &c) : plan(p), opt(
         !baseline.at("cases").is_object())
         fail("baseline", "no successful test evidence named " + opt.baseline +
                              ". Run cx test --save " + opt.baseline);
+    if (!opt.modules.empty() && !baseline.contains("imports"))
+        fail("baseline", "the baseline has no import graph; save newer test evidence");
     if (baseline.value("measurement", Json(nullptr)) != measurement)
         fail("baseline", "incompatible test target, compiler, SDK or execution profile");
 }
 
-void Suite::run(const Node &node, const string &label, const Path &exe, const string &key) {
-    auto scenarios = node.cfg.value("scenarios", Json::object());
+namespace {
+template <class Visit>
+void test_cases(const Node &node, const string &label, const Options &opt, Visit one) {
+    if (node.cfg.contains("native")) {
+        one("", node.cfg.at("native").value("arguments", Strings{}), node.cfg.at("native"));
+        return;
+    }
+    if (case_directory(opt) != "tests" || !node.cfg.contains("scenarios") ||
+        !node.cfg.at("scenarios").contains(label)) {
+        one("", {}, Json::object());
+        return;
+    }
+    const auto &spec = node.cfg.at("scenarios").at(label);
+    string entry = spec.at("entry");
+    if (spec.contains("cases"))
+        for (const auto &[name, sample] : spec.at("cases").items()) {
+            Json contract = {{"entry", entry}, {"case", sample}};
+            for (auto field : {"budget", "tags", "inputs"})
+                if (spec.contains(field))
+                    contract[field] = spec.at(field);
+            one(name, {name, sample.dump(-1, ' ', true), entry}, contract);
+        }
+    if (spec.contains("sample"))
+        one("sample", {"sample", spec.at("sample").dump(-1, ' ', true), entry}, spec);
+}
+
+string exclusion(const Options &opt, const string &id, const Strings &tags,
+                 const Strings &matched) {
+    if (opt.command == "test" && !opt.modules.empty() && matched.empty())
+        return "excluded by module";
+    if (opt.command == "test" && !opt.label.empty() && id != opt.label)
+        return "excluded by case identifier";
+    if (!opt.filter.empty() && !id.contains(opt.filter))
+        return "excluded by name";
+    if (!opt.tag.empty() && std::find(tags.begin(), tags.end(), opt.tag) == tags.end())
+        return "excluded by tag";
+    return {};
+}
+} // namespace
+
+bool selected_test(const Node &node, const string &label, const Options &opt,
+                   const std::set<string> &reachable) {
+    auto matched = matching_modules(opt, reachable);
+    bool selected = false;
+    test_cases(node, label, opt, [&](const string &name, const Strings &, const Json &contract) {
+        auto id = node.alias + "/" + label + (name.empty() ? "" : "/" + name);
+        if (exclusion(opt, id, contract.value("tags", Strings{}), matched).empty())
+            selected = true;
+    });
+    return selected;
+}
+
+void Suite::run_native(const Node &node, const Path &exe, const string &key) {
+    const auto &native = node.cfg.at("native");
+    if (native.contains("tests")) {
+        for (const auto &test : native.at("tests")) {
+            auto instance = node;
+            instance.cfg["native"].update(test);
+            run(instance, test.at("label"), exe, key);
+        }
+    } else
+        run(node, native.value("label", node.alias), exe, key);
+}
+
+void Suite::run(const Node &node, const string &label, const Path &exe, const string &key,
+                const TestImports &scope) {
     auto one = [&](const string &name, const Strings &args, const Json &contract) {
         auto id = node.alias + "/" + label + (name.empty() ? "" : "/" + name);
         auto tags = contract.value("tags", Strings{});
         auto &decision = selection[id];
-        if (!opt.filter.empty() && !id.contains(opt.filter)) {
-            decision = "excluded by name";
+        auto matched = matching_modules(opt, scope.reachable);
+        if (opt.command == "test")
+            imports[id] = {{"source", scope.source},
+                           {"direct", scope.direct},
+                           {"reachable", scope.reachable},
+                           {"matched", matched}};
+        auto reason = exclusion(opt, id, tags, matched);
+        if (!reason.empty()) {
+            decision = reason;
             return;
         }
-        if (!opt.tag.empty() && std::find(tags.begin(), tags.end(), opt.tag) == tags.end()) {
-            decision = "excluded by tag";
+        if (list_tests(opt)) {
+            decision = "selected";
+            results[id] = {{"tags", tags},
+                           {"inputs", contract.value("inputs", Strings{})},
+                           {"arguments", args},
+                           {"entry", contract.value("entry", "")}};
             return;
         }
+        if (exe.empty())
+            fail("test", "missing executable for selected case " + id);
         Json sources = Json::object();
         for (auto &relative : contract.value("inputs", Strings{})) {
             auto file = local(node.dir, relative, "test input");
@@ -213,7 +300,7 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                                             sources, host().id, measurement})
                                    .dump());
         decision = opt.affected ? "executable or declared inputs changed, or no earlier pass"
-                                : "full selection";
+                                : opt.modules.empty() ? "full selection" : "matched module import";
         bool relative =
             contract.contains("budget") && contract.at("budget").contains("peakIncreaseBytes");
         // A plain executable or a native test may observe undeclared files,
@@ -436,33 +523,30 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
         } else {
             ++failed;
             cerr << "    FAIL  " << id << " (exit " << row.at("status") << ")\n";
-            if (opt.command == "test")
-                cerr << "  Replay  cx test -p " << node.alias << " --filter " << id << "\n";
+            if (opt.command == "test") {
+                auto exact = opt;
+                exact.workspace = exact.affected = false;
+                exact.locked = exact.offline = true;
+                exact.selector = node.alias;
+                exact.label = id;
+                exact.filter.clear();
+                exact.tag.clear();
+                exact.modules.clear();
+                exact.save.clear();
+                auto argv = forward(exact, "test");
+                if (exact.channel_preview)
+                    argv.insert(argv.begin(), "+preview");
+                argv.insert(argv.begin(), "cx");
+                argv.emplace_back("--json");
+                row["replay"] = {{"cwd", u8(plan.root)}, {"argv", argv}};
+                cerr << "  Replay  cx test -p " << node.alias << " --case " << id << "\n";
+            }
         }
         results[id] = row;
         if (opt.command == "test")
             save_snapshot(plan.root, "case/" + id, row);
     };
-    if (node.cfg.contains("native")) {
-        one("", node.cfg.at("native").value("arguments", Strings{}), node.cfg.at("native"));
-        return;
-    }
-    if (case_directory(opt) != "tests" || !scenarios.contains(label)) {
-        one("", {}, Json::object());
-        return;
-    }
-    const auto &spec = scenarios.at(label);
-    string entry = spec.at("entry");
-    if (spec.contains("cases"))
-        for (const auto &[name, sample] : spec.at("cases").items()) {
-            Json contract = {{"entry", entry}, {"case", sample}};
-            for (auto field : {"budget", "tags", "inputs"})
-                if (spec.contains(field))
-                    contract[field] = spec.at(field);
-            one(name, {name, sample.dump(-1, ' ', true), entry}, contract);
-        }
-    if (spec.contains("sample"))
-        one("sample", {"sample", spec.at("sample").dump(-1, ' ', true), entry}, spec);
+    test_cases(node, label, opt, one);
 }
 
 void Suite::report_coverage(const Path &object, const Path &) {
@@ -568,6 +652,32 @@ void summarize_benchmarks(const Plan &plan, const Options &opt, Json &report) {
 }
 } // namespace
 int Suite::finish() {
+    if (list_tests(opt)) {
+        if (opt.json)
+            cout << json_text({{"format", "cx-test-list/1"},
+                               {"schema", 1},
+                               {"target", plan.target.id},
+                               {"available", selection.size()},
+                               {"selected", results.size()},
+                               {"cases", results},
+                               {"selection", selection},
+                               {"imports", imports},
+                               {"moduleFilter", opt.modules}});
+        else {
+            for (const auto &[id, reason] : selection.items())
+                cout << (results.contains(id) ? "* " : "  ") << id << "  " << reason.get<string>()
+                     << '\n';
+            cout << results.size() << " of " << selection.size() << " cases selected\n";
+        }
+        return 0;
+    }
+    if (!passed && !failed && !skipped && opt.command == "test" &&
+        (!opt.modules.empty() || !opt.label.empty())) {
+        Error error("test-selection", "no matching test cases; see cx test --list");
+        error.evidence = {
+            {"cases", selection}, {"imports", imports}, {"moduleFilter", opt.modules}};
+        throw error;
+    }
     if (!passed && !failed && !skipped)
         fail("test", "no matching entries under " + case_directory(opt) + "/");
     Json report = {{"schema", 1},
@@ -577,6 +687,10 @@ int Suite::finish() {
                    {"command", opt.command},
                    {"cases", results},
                    {"selection", selection}};
+    if (opt.command == "test") {
+        report["imports"] = imports;
+        report["moduleFilter"] = opt.modules;
+    }
     if (opt.command == "bench")
         summarize_benchmarks(plan, opt, report);
     if (measurement.is_object())
@@ -586,6 +700,15 @@ int Suite::finish() {
         report["baselineId"] = hash(baseline.dump());
         Json changes = Json::object();
         for (const auto &[id, old] : baseline.at("cases").items()) {
+            if (opt.command == "test" && !opt.label.empty() && id != opt.label)
+                continue;
+            if (opt.command == "test" && !opt.modules.empty()) {
+                if (!baseline.at("imports").contains(id))
+                    fail("baseline", "missing baseline imports for " + id);
+                auto scope = baseline.at("imports").at(id).at("reachable").get<std::set<string>>();
+                if (matching_modules(opt, scope).empty())
+                    continue;
+            }
             if (!opt.filter.empty() && !id.contains(opt.filter))
                 continue;
             if (!opt.tag.empty()) {
