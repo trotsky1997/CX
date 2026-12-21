@@ -1,4 +1,5 @@
 #include "upstream.hpp"
+#include "package_registry.hpp"
 #include <syncstream>
 #include <archive.h>
 #include <archive_entry.h>
@@ -139,7 +140,8 @@ static void read_archive(const Path &file, const Path &dir, bool git, GitDocumen
                 key != "modules.json" && !key.starts_with("versions/") &&
                 !key.starts_with("ports/") && !key.starts_with("git-trees/") &&
                 !key.starts_with("modules/") && !key.starts_with("packages/") &&
-                !key.starts_with("recipes/") && !key.starts_with("archives/"))
+                !key.starts_with("recipes/") && !key.starts_with("archives/") &&
+                !catalog_member(key))
                 continue;
             auto [item, inserted] = documents->try_emplace(key);
             if (!inserted)

@@ -210,6 +210,40 @@ Json package_interface(const Path &root, const Machine &target, Json &binding,
     Json build = {{"format", "cx-upstream-build/1"},
                   {"system", target.id},
                   {"frontend", manual ? "adapter" : "headers"}};
+    const auto &source = record.at("source");
+    if (source.contains("payload")) {
+        // A package containing a program is data. Never discover or run its build
+        // scripts, probe host libraries, or add downloaded binaries to PATH.
+        auto mode = source.at("payload").get<string>();
+        if (mode != "auto" && mode != "headers" && mode != "binary")
+            fail("adapter", "unknown package payload type");
+        if (adapter.contains("cmake") || adapter.contains("sources") ||
+            adapter.contains("cStandard") || adapter.contains("gnuC") ||
+            (mode == "binary" && manual))
+            fail("adapter", "cannot build a prepackaged binary or run its install scripts");
+        Strings includes;
+        if (mode != "binary") {
+            if (adapter.contains("includes"))
+                includes = adapter.at("includes").get<Strings>();
+            else if (source.contains("includeDirs"))
+                includes = source.at("includeDirs").get<Strings>();
+            else
+                for (string dir : {"include", "Library/include"})
+                    if (fs::is_directory(root / path(dir)))
+                        includes.push_back(dir);
+        }
+        if (includes.empty() && mode == "headers")
+            fail("adapter", "no public headers in the package payload for " + alias);
+        Json settings = {{"kind", includes.empty() ? "binary" : "headers"},
+                         {"includes", includes}, {"sources", Json::array()},
+                         {"defines", adapter.value("defines", Strings{})}};
+        auto api = validate_interface(root, settings, alias);
+        build["frontend"] = "payload";
+        build["kind"] = api.at("kind");
+        build["interface"] = api;
+        record["build"] = std::move(build);
+        return api;
+    }
     Json result;
     auto dir = manual ? string{} : project_dir(root, record);
     auto project = dir.empty() ? root : local(root, dir, "build root");

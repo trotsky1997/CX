@@ -1,4 +1,5 @@
 #include "upstream.hpp"
+#include "package_registry.hpp"
 #include "conan.hpp"
 #include "manifest.hpp"
 #include <algorithm>
@@ -71,7 +72,8 @@ Path subdirectory(const Path &base, const string &rel) {
 }
 } // namespace
 const Strings &builtin_registries() {
-    static const Strings result = {"cx-index", "vcpkg", "xmake", "bcr", "conan"};
+    static const Strings result = {"cx-index", "vcpkg", "xmake", "bcr", "conan",
+                                   "homebrew", "conda-forge", "winget", "choco", "scoop"};
     return result;
 }
 bool upstream_locator(const Json &x) {
@@ -82,10 +84,12 @@ Coordinate coordinate(const string &spec) {
     auto pos = spec.find(':'), ver = spec.find('@');
     if (pos == string::npos || pos > ver || spec.size() > 325)
         fail("registry", "expected REGISTRY:NAME[@VERSION]");
-    Coordinate c{spec.substr(0, pos), spec.substr(pos + 1, ver - pos - 1),
+    if (ver != string::npos && spec.find('@', ver + 1) != string::npos)
+        ver = spec.rfind('@');
+    Coordinate c{canonical_registry(spec.substr(0, pos)), spec.substr(pos + 1, ver - pos - 1),
                  ver == string::npos ? "" : spec.substr(ver + 1)};
     static const std::regex alias("^[a-z][a-z0-9_-]{0,62}$"),
-        part("^[A-Za-z0-9_+][a-zA-Z0-9_+.-]{0,127}$"),
+        part("^[A-Za-z0-9_+][a-zA-Z0-9_+.-]{0,127}(@[0-9][a-zA-Z0-9_.-]{0,31})?$"),
         version("^[A-Za-z0-9_+][a-zA-Z0-9_+.-]{0,127}(#([0-9]{1,9}|[0-9a-fA-F]{32}|[0-9a-fA-F]{40}|"
                 "[0-9a-fA-F]{64}))?$");
     if (!std::regex_match(c.registry, alias) || !std::regex_match(c.name, part) ||
@@ -100,13 +104,13 @@ Json registry_specs(const Project &p) {
     auto sources = p.meta.value("registries", Json::object());
     for (auto &[name, _] : sources.items())
         if (std::ranges::find(builtin_registries(), name) != builtin_registries().end() ||
-            name == "all" || name == "git" || name == "host")
+            name == "all" || name == "git" || name == "host" || canonical_registry(name) != name)
             fail("registry", "reserved registry name " + name);
     return sources;
 }
 string detect_registry(const Path &base, const string &requested) {
     if (requested != "auto" && !requested.empty())
-        return requested;
+        return canonical_registry(requested);
     if (fs::is_regular_file(base / "cx-registry.toml")) {
         auto descriptor = local(base, "cx-registry.toml", "registry descriptor");
         if (fs::file_size(descriptor) > 65536)
@@ -137,9 +141,11 @@ string detect_registry(const Path &base, const string &requested) {
     }
     if (fs::is_regular_file(base / "cx.toml"))
         return "cx";
+    if (auto type = catalog_layout(base); !type.empty())
+        return type;
     if (fs::is_directory(base / "packages"))
         return "xmake";
-    fail("registry", "expected a CX project, cx-index, vcpkg, BCR, Conan or Xmake registry");
+    fail("registry", "unrecognized registry layout, select its format explicitly with --format");
 }
 Registry git_snapshot(const Path &root, const Options &o, const string &name, const Json &spec,
                       const string &revision) {
@@ -209,7 +215,7 @@ Registry git_snapshot(const Path &root, const Options &o, const string &name, co
         }
     }
     auto relative = spec.value("path", ".");
-    auto requested = spec.value("format", "auto");
+    auto requested = canonical_registry(spec.value("format", "auto"));
     if (relative != "." && !relative.empty())
         (void)local(here->dir, relative, "Git subdirectory");
     Path dir;
@@ -243,6 +249,8 @@ Registry git_snapshot(const Path &root, const Options &o, const string &name, co
                 if (data.contains("packages") && data.at("packages").is_array())
                     format = "xmake";
             }
+            if (format.empty() && !docs->contains("cx.toml") && !docs->contains("index.json"))
+                format = catalog_layout({}, docs.get());
             if (format.empty() && !docs->contains("cx.toml") && !docs->contains("index.json") &&
                 contains("packages/"))
                 format = "xmake";
@@ -259,7 +267,7 @@ Registry git_snapshot(const Path &root, const Options &o, const string &name, co
     }
     Json origin = {{"transport", "git"}, {"git", url},       {"ref", ref},
                    {"commit", commit},   {"path", relative}, {"format", format}};
-    return {name, format, dir, origin, here, docs};
+    return {name, format, dir, origin, here, docs, {}, true, o.dry};
 }
 Registry open_registry(const Project *p, const Options &o, const string &name, const string &pin) {
     if (p) {
@@ -272,9 +280,11 @@ Registry open_registry(const Project *p, const Options &o, const string &name, c
                     mirror = fs::absolute(path(o.index_dir));
                     if (fs::is_directory(mirror / name))
                         mirror = local(mirror, name, "Conan registry snapshot");
-                    if (!fs::is_directory(mirror / "v2/conans"))
+                    if (spec.at("format") == "conan-v2" && !fs::is_directory(mirror / "v2/conans"))
                         fail("registry", "missing Conan v2 mirror for " + name);
                 }
+                if (spec.at("format") != "conan-v2")
+                    return catalog_registry(p, o, name, spec, mirror);
                 return conan_registry(name, spec, o, mirror);
             }
             return git_snapshot(p->root, o, name, spec, pin);
@@ -289,7 +299,10 @@ Registry open_registry(const Project *p, const Options &o, const string &name, c
             dir = local(dir, name, "registry snapshot");
         if (!fs::is_directory(dir))
             fail("registry", "missing snapshot for " + name);
-    } else if (name != "cx-index" && o.offline)
+    }
+    if (package_registry(name))
+        return catalog_registry(p, o, name, Json::object(), dir);
+    if (dir.empty() && name != "cx-index" && o.offline)
         fail("offline", "provide --index-dir, use a cached Git registry or fetch from a lock");
     if (name == "conan" && (dir.empty() || fs::is_directory(dir / "v2/conans")))
         return conan_registry(name, Json::object(), o, dir);

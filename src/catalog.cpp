@@ -1,4 +1,5 @@
 #include "upstream.hpp"
+#include "package_registry.hpp"
 #include "conan.hpp"
 #include <algorithm>
 #include <regex>
@@ -417,11 +418,17 @@ string registry_text(const Registry &reg, const string &relative) {
     }
     return Source(reg).read_text(relative);
 }
-Json upstream_package(const Registry &reg, const string &name, const string &at, bool installing) {
-    check_name(name);
+Json upstream_package(const Registry &reg, const string &name, const string &at, bool installing,
+                      const Machine &target) {
+    if (reg.format == "homebrew" && name.contains('@'))
+        (void)coordinate(reg.name + ":" + name + "@stable");
+    else
+        check_name(name);
     if (conan_range(at) && reg.format != "conan")
         fail("version", "bracket ranges require a Conan registry");
-    auto row = detail(Source(reg), name, at, installing);
+    auto row = package_registry(reg.format)
+                   ? catalog_detail(reg, name, at, target, installing)
+                   : detail(Source(reg), name, at, installing);
     auto v = row.value("requested_version", row.value("latest_version", ""));
     if (reg.format == "xmake" && row.contains("versions") &&
         std::ranges::find(row.at("versions"), Json("v" + v)) != row.at("versions").end())
@@ -481,7 +488,8 @@ Json upstream_package(const Registry &reg, const string &name, const string &at,
         if (installing && (row.value("yanked", false) ||
                            row.value("release", Json::object()).value("yanked", false)))
             fail("yanked", "withdrawn package: " + name + "@" + v);
-        if (reg.format != "cx-index" && reg.format != "cx" && reg.format != "conan") {
+        if (reg.format != "cx-index" && reg.format != "cx" && reg.format != "conan" &&
+            !package_registry(reg.format)) {
             try {
                 row["recipe"] = translate_recipe(reg, row, v, installing);
             } catch (const Error &err) {
@@ -498,6 +506,17 @@ Json upstream_package(const Registry &reg, const string &name, const string &at,
 
 Json registry_record(const string &registry, const string &name, const string &version,
                      const Path &folder) {
+    if (package_registry(registry)) {
+        (void)coordinate(registry + ":" + name + "@" + version);
+        auto reg = catalog_registry(nullptr, Options{}, registry, Json::object(), folder);
+        auto facts = upstream_package(reg, name, version, false);
+        if (facts.value("yanked", false))
+            fail("catalog", "this release has been withdrawn");
+        auto &package = facts.at("package");
+        Json record = {{"registry", registry}, {"name", name}, {"version", version}};
+        copy_fields(record, package, {"source", "revision", "license", "homepage", registry});
+        return record;
+    }
     check_name(name);
     if (registry != "vcpkg" && registry != "xmake" && registry != "bcr" && registry != "conan")
         fail("catalog", "unknown package registry");
@@ -535,12 +554,13 @@ int catalog(const Options &opt) {
             registries.push_back(name);
     }
     bool standalone = !project && opt.index_dir.empty() && fs::is_regular_file("cx-registry.toml");
-    auto selector = opt.registry, arg = trim(opt.arg);
+    auto selector = canonical_registry(opt.registry), arg = trim(opt.arg);
+    auto target = opt.target.empty() ? host() : machine(opt.target);
     if (standalone && selector == "all" && !arg.contains(':'))
         selector = "cx-index";
     string at;
     if (auto pos = arg.find(':'); pos != string::npos) {
-        auto prefix = arg.substr(0, pos);
+        auto prefix = canonical_registry(arg.substr(0, pos));
         if (std::find(registries.begin(), registries.end(), prefix) == registries.end())
             fail("catalog", "unknown registry: " + prefix);
         if (selector != "all" && selector != prefix)
@@ -559,7 +579,7 @@ int catalog(const Options &opt) {
             if (selector == "conan" || format == "conan" || format == "conan-v2")
                 arg[arg.find('/')] = '@';
         }
-        if (auto pos = arg.find('@'); pos != string::npos) {
+        if (auto pos = arg.rfind('@'); pos != string::npos) {
             at = arg.substr(pos + 1);
             arg.resize(pos);
             if (at.contains('#')) {
@@ -570,7 +590,10 @@ int catalog(const Options &opt) {
             } else if (!conan_range(at))
                 check_name(at);
         }
-        check_name(arg);
+        if (arg.contains('@'))
+            (void)coordinate(selector + ":" + arg + "@stable");
+        else
+            check_name(arg);
     }
     if (selector != "all" && std::ranges::find(registries, selector) == registries.end())
         fail("registry", "unknown registry " + selector);
@@ -594,10 +617,11 @@ int catalog(const Options &opt) {
                 fail("missing", "missing snapshot for " + id);
             Source source(open_registry(project.get(), query_options, id));
             if (!search) {
-                items.push_back(upstream_package(source, arg, at, false));
+                items.push_back(upstream_package(source, arg, at, false, target));
                 continue;
             }
-            auto rows = listing(source, query);
+            auto rows = package_registry(source.format) ? catalog_listing(source, query, target)
+                                                        : listing(source, query);
             counts[id] = rows.size();
             for (auto &row : rows) {
                 auto name = fold(field(row, "name"));

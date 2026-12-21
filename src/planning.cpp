@@ -151,7 +151,8 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
                 Strings needs;
                 for (auto &dep : n.deps)
                     needs.push_back("product/" + dep);
-                steps.push_back({{"id", "product/" + id}, {"kind", "headers"}, {"needs", needs}});
+                steps.push_back({{"id", "product/" + id}, {"kind", api.value("kind", "headers")},
+                                 {"needs", needs}});
                 continue;
             }
         } else if (native) {

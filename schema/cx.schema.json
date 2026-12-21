@@ -1169,7 +1169,7 @@
           },
           "additionalProperties": {
             "type": "string",
-            "pattern": "^(vcpkg|xmake|bcr|conan):[A-Za-z0-9_.+-]+@[A-Za-z0-9_.+#-]+$"
+            "pattern": "^(vcpkg|xmake|bcr|conan|homebrew|conda-forge|winget|scoop|choco):[A-Za-z0-9_.+-]+(@[0-9][a-zA-Z0-9_.-]{0,31})?@[A-Za-z0-9_.+#-]+$"
           }
         },
         "generate": {
@@ -1423,7 +1423,7 @@
           },
           "additionalProperties": {
             "type": "string",
-            "pattern": "^(vcpkg|xmake|bcr|conan):[A-Za-z0-9_.+-]+@[A-Za-z0-9_.+#-]+$"
+            "pattern": "^(vcpkg|xmake|bcr|conan|homebrew|conda-forge|winget|scoop|choco):[A-Za-z0-9_.+-]+(@[0-9][a-zA-Z0-9_.-]{0,31})?@[A-Za-z0-9_.+#-]+$"
           }
         },
         "generate": {
@@ -1622,7 +1622,12 @@
             "format": {
               "type": "string",
               "enum": [
-                "conan-v2"
+                "conan-v2",
+                "homebrew-api",
+                "conda-forge-api",
+                "winget-api",
+                "scoop-api",
+                "choco-api"
               ]
             },
             "url": {
@@ -1672,7 +1677,14 @@
                 "vcpkg",
                 "xmake",
                 "bcr",
-                "conan"
+                "conan",
+                "homebrew",
+                "linuxbrew",
+                "conda-forge",
+                "winget",
+                "scoop",
+                "choco",
+                "chocolatey"
               ]
             }
           }
@@ -1780,7 +1792,7 @@
       "oneOf": [
         {
           "type": "string",
-          "pattern": "^(workspace|\\^?(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)|[a-z][a-z0-9_-]{0,62}:[A-Za-z0-9_+][A-Za-z0-9_+.-]{0,127}(@([a-zA-Z0-9_+][a-zA-Z0-9_+.#-]{0,192}|\\[[A-Za-z0-9 =<>|^~*.,_+-]{1,126}\\]))?)$"
+          "pattern": "^(workspace|\\^?(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)|[a-z][a-z0-9_-]{0,62}:[A-Za-z0-9_+][A-Za-z0-9_+.-]{0,127}(@[0-9][a-zA-Z0-9_.-]{0,31})?(@([a-zA-Z0-9_+][a-zA-Z0-9_+.#-]{0,192}|\\[[A-Za-z0-9 =<>|^~*.,_+-]{1,126}\\]))?)$"
         },
         {
           "type": "object",

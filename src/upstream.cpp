@@ -322,7 +322,7 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
         return finish(publish_source(root, files.directory, binding, id), binding);
     }
     if (locked.is_null()) {
-        auto row = upstream_package(reg, c.name, c.version, true);
+        auto row = upstream_package(reg, c.name, c.version, true, native ? host() : plan.target);
         auto metadata = row.at("package");
         if (adapter.contains("minimum")) {
             bool good = false, selected = false;
@@ -369,6 +369,8 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
                 string spec = c.registry + ":" + name;
                 if (!constraint.empty())
                     spec += "@" + constraint;
+                if (name.contains('@') && constraint.empty())
+                    spec += "@stable";
                 auto parsed = coordinate(spec);
                 apiDeps[name] = parsed.str();
             }
@@ -394,7 +396,8 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
         binding = locked;
     auto settings = opt;
     settings.target = native ? host().id : plan.target.id;
-    if (!opt.archive.empty() && request != opt.arg)
+    if (!opt.archive.empty() && request != opt.arg &&
+        (direct || !opt.arg.contains(':') || c.str() != coordinate(opt.arg).str()))
         settings.archive.clear();
     auto directory = install_upstream(root, reg, settings, binding, adapter);
     if (!locked.is_null() && locked != binding)

@@ -1,6 +1,7 @@
 #include "conan.hpp"
 #include "cmake_frontend.hpp"
 #include "upstream.hpp"
+#include "package_registry.hpp"
 #include <algorithm>
 #include <cctype>
 #include <regex>
@@ -387,6 +388,8 @@ Json normalize_package(const Registry &r, const Json &row) {
                    "optionDefaults", "booleanOptions"})
         if (row.contains(k))
             out[k] = row.at(k);
+    if (package_registry(r.format) && row.contains(r.format))
+        out[r.format] = row.at(r.format);
     auto &deps = out["dependencies"];
     auto recipe = row.value("recipe", Json::object());
     if (!recipe.empty()) {
@@ -433,7 +436,7 @@ Json normalize_package(const Registry &r, const Json &row) {
                 v["condition"] = v.at("platform");
             deps.push_back(v);
         }
-    } else if (r.format == "bcr" || r.format == "conan") {
+    } else if (r.format == "bcr" || r.format == "conan" || package_registry(r.format)) {
         deps = recipe.value("dependencies", Json::array());
         if (r.format == "conan")
             conan_options(out, Json::object());

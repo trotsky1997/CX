@@ -72,7 +72,7 @@ int cli(cx::Strings args, bool machine) {
     auto sub = [&](const std::string &name, const std::string &description) {
         auto s = app.command(name, description);
         s->flag("-v,--verbose", cx::verbose, "Show subprocess invocations");
-        if (name != "search" && name != "info" && name != "index" && name != "new" &&
+        if (name != "search" && name != "info" && name != "show" && name != "index" && name != "new" &&
             name != "init" && name != "worker" && name != "registry")
             s->option("--compiler", options.compiler,
                       "C++ frontend (CXC by default, GCC or Clang when selected)")
@@ -164,11 +164,12 @@ int cli(cx::Strings args, bool machine) {
     auto doctor = sub("doctor", "Check the manifest parser and run a C++23 toolchain probe");
     doctor->flag("--json", options.json);
     doctor->option("--target", options.target, "Check an installed cross compiler and runner");
-    for (std::string name : {"search", "info"}) {
+    for (std::string name : {"search", "info", "show"}) {
         auto s = sub(name, name == "search" ? "Search the public package catalog"
                                             : "Inspect a package without running its recipe");
         s->option(name == "search" ? "query" : "package", options.arg)->required();
         s->option("-r,--registry", options.registry, "Index to query (default all)");
+        s->option("--target", options.target, "Select registry metadata for a target platform");
         s->flag("--offline", options.offline,
                 "Query local indexes and cached registry snapshots only");
         s->option("--index-dir", options.index_dir,
@@ -178,21 +179,25 @@ int cli(cx::Strings args, bool machine) {
             s->option("--limit", options.limit, "Number of matches (default 15)")->between(1, 100);
     }
     auto reg =
-        sub("registry", "Manage Git and Conan v2 registries and standalone registry projects");
+        sub("registry", "Manage Git, HTTPS and standalone package registries");
     reg->option("action", options.action)
         ->required()
         ->choices({"init", "check", "add", "remove", "list", "sync", "link", "audit"});
     reg->option("name-or-dir", options.arg, "Alias, project directory or Git repository for link");
     reg->option("repository", options.git_url,
-                "Git or Conan v2 URL for add, or Git source URL for link");
+                "Git or HTTPS URL for add, or Git source URL for link");
     reg->option("--name", options.project_id, "Registry project name");
     reg->option("--owner", options.owner, "Package owner for link");
-    reg->option("--index-dir", options.index_dir, "Registry directory for check or link");
+    reg->option("--index-dir", options.index_dir, "Registry directory or local catalog snapshot");
+    reg->option("--target", options.target, "Select registry metadata for a target platform");
     reg->option("--ref", options.git_ref, "Tag, branch or full Git commit");
     reg->option("--path", options.git_path, "Select a repository subdirectory");
     reg->option("--scope", options.source, "Conan v2 user/channel");
-    reg->option("--format", options.registry_format, "Registry layout or conan-v2 remote")
-        ->choices({"auto", "cx", "cx-index", "vcpkg", "bcr", "xmake", "conan", "conan-v2"});
+    reg->option("--format", options.registry_format, "Git layout or remote registry protocol")
+        ->choices({"auto", "cx", "cx-index", "vcpkg", "bcr", "xmake", "conan", "conan-v2",
+                   "homebrew", "linuxbrew", "conda-forge", "winget", "scoop", "choco",
+                   "chocolatey", "homebrew-api", "conda-forge-api", "winget-api", "scoop-api",
+                   "choco-api"});
     reg->flag("--offline", options.offline);
     reg->flag("--dry-run", options.dry);
     auto index = sub("index", "Validate or extend a local native metadata index");
@@ -376,6 +381,7 @@ int cli(cx::Strings args, bool machine) {
                                          : "Detach a CX-managed dependency");
         s->option("dependency", options.arg)->required();
         if (name == "add") {
+            s->option("--target", options.target, "Select a dependency for a target platform");
             s->option("--git", options.git_url, "Read this dependency from a Git project");
             s->option("--ref", options.git_ref, "Tag, branch or full Git commit");
             s->option("--path", options.git_path, "Package directory within the Git repository");
@@ -836,7 +842,7 @@ int cli(cx::Strings args, bool machine) {
     }
     try {
         auto &selected = app.selected(args[1]);
-        options.command = selected.name;
+        options.command = selected.name == "show" ? "info" : selected.name;
         if (!selected.parse(args)) {
             if (machine)
                 std::cout << cx::json_text(describe_cli(app, selected.name));

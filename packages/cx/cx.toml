@@ -37,6 +37,7 @@ sources = [
     "src/cross.cpp",
     "src/commands.cpp",
     "src/catalog.cpp",
+    "src/package_registry.cpp",
     "src/conan.cpp",
     "src/conan_recipe.cpp",
     "src/conan_version.cpp",

@@ -1,4 +1,5 @@
 #include "upstream.hpp"
+#include "package_registry.hpp"
 #include "conan.hpp"
 #include "manifest.hpp"
 #include <algorithm>
@@ -9,7 +10,12 @@ namespace cx {
 namespace {
 Json specification(const Options &o, const string &url) {
     if (url.empty())
-        fail("registry", "expected a Git repository or a Conan v2 URL");
+        fail("registry", "expected a Git repository or HTTPS registry URL");
+    if (o.registry_format.ends_with("-api")) {
+        if (o.action != "add" || !o.git_ref.empty() || !o.git_path.empty() || !o.source.empty())
+            fail("arguments", "HTTPS catalogs require registry add without Git options or --scope");
+        return {{"url", url}, {"format", o.registry_format}};
+    }
     if (o.registry_format == "conan-v2") {
         if (o.action != "add" || !o.git_ref.empty() || !o.git_path.empty())
             fail("arguments", "conan-v2 needs registry add without Git options");
@@ -36,7 +42,7 @@ Json specification(const Options &o, const string &url) {
 }
 void check_alias(const string &name) {
     static const std::regex label("^[a-z][a-z0-9_-]{0,62}$");
-    if (!std::regex_match(name, label) || name == "git" || name == "all" || name == "host" ||
+    if (!std::regex_match(name, label) || canonical_registry(name) != name || name == "git" || name == "all" || name == "host" ||
         std::ranges::find(builtin_registries(), name) != builtin_registries().end())
         fail("registry", "invalid or reserved registry name: " + name);
 }
@@ -175,7 +181,7 @@ int registry_audit(const Options &o, Json &report) {
             auto index = binding.at("index").get<string>();
             auto name = node.at("config").at("name").get<string>();
             auto version = release.at("version").get<string>();
-            if (!o.arg.empty() && o.arg != id && o.arg != name && o.arg != index &&
+            if (!o.arg.empty() && o.arg != id && o.arg != name && canonical_registry(o.arg) != index &&
                 (!binding.contains("upstream") ||
                  binding.at("upstream").value("alias", "") != o.arg))
                 continue;
@@ -210,7 +216,9 @@ int registry_audit(const Options &o, Json &report) {
                         const auto &reg = opened.at(index);
                         item["provenance"] = reg.provenance;
                         auto coord = coordinate(index + ":" + name + "@" + version);
-                        auto current = upstream_package(reg, coord.name, coord.version, false);
+                        auto target = id.starts_with("host:") ? host()
+                                              : machine(selection.substr(0, selection.find('/')));
+                        auto current = upstream_package(reg, coord.name, coord.version, false, target);
                         auto &pkg = current.at("package");
                         if (reg.format == "conan" && binding.contains("upstream") &&
                             binding.at("upstream").contains("revision")) {
@@ -304,6 +312,18 @@ int registry_command(const Options &o) {
         else if (registry.provenance.value("transport", "") == "git")
             report["indexes"][registry.name] = {{"mode", "directory"}};
     };
+    auto sync_catalog = [&](const Registry &reg) {
+        auto target = o.target.empty() ? host() : machine(o.target);
+        auto listing = catalog_listing(reg, "", target);
+        if (!listing.is_array() || listing.empty())
+            fail("registry", "no packages in " + reg.name);
+        auto &view = report["indexes"][reg.name];
+        if (!view.contains("mode"))
+            view["mode"] = reg.directory.empty() ? "https" : "directory";
+        view["packages"] = listing.size();
+        view["target"] = target.id;
+        view["offline"] = reg.offline;
+    };
     if (action == "audit")
         return registry_audit(o, report);
     if (action == "init")
@@ -341,18 +361,25 @@ int registry_command(const Options &o) {
         auto specs = registry_specs(p);
         if (action == "list") {
             report["builtin"] = builtin_registries();
+            report["aliases"] = {{"linuxbrew", "homebrew"}, {"brew", "homebrew"},
+                                 {"chocolatey", "choco"}, {"conda", "conda-forge"}};
             report["registries"] = specs;
         } else if (action == "sync") {
-            if (!o.arg.empty() && !specs.contains(o.arg))
+            auto selector = canonical_registry(o.arg);
+            if (!selector.empty() && !specs.contains(selector) && !package_registry(selector))
                 fail("registry", "unknown registry " + o.arg);
             report["registries"] = Json::object();
+            if (package_registry(selector))
+                specs[selector] = Json::object();
             for (auto &[k, _] : specs.items()) {
-                if (!o.arg.empty() && o.arg != k)
+                if (!selector.empty() && selector != k)
                     continue;
                 auto reg = open_registry(&p, o, k);
-                if (reg.provenance.contains("url"))
-                    check_conan_remote(reg);
                 index_view(reg);
+                if (package_registry(reg.format))
+                    sync_catalog(reg);
+                else if (reg.provenance.contains("url"))
+                    check_conan_remote(reg);
                 report["registries"][k] = reg.provenance;
             }
         } else {
@@ -378,8 +405,11 @@ int registry_command(const Options &o) {
                 value = specification(o, o.git_url);
                 Registry reg;
                 if (value.contains("url")) {
-                    reg = conan_registry(o.arg, value, o);
-                    check_conan_remote(reg);
+                    if (value.at("format") == "conan-v2") {
+                        reg = conan_registry(o.arg, value, o);
+                        check_conan_remote(reg);
+                    } else
+                        reg = catalog_registry(&p, o, o.arg, value);
                 } else {
                     auto loc = value.at("git").get<string>();
                     if (!loc.contains("://") && !path(loc).is_absolute())
@@ -394,6 +424,8 @@ int registry_command(const Options &o) {
                 if (reg.format == "cx")
                     git_release(reg.directory);
                 index_view(reg);
+                if (package_registry(reg.format))
+                    sync_catalog(reg);
                 report["source"] = reg.provenance;
             }
             auto next = edit_toml(before, "registries", o.arg, value);
@@ -428,8 +460,11 @@ int registry_command(const Options &o) {
         if (report.contains("registries"))
             for (auto &[n, s] : report.at("registries").items())
                 cout << "  " << n << "  " << s.value("git", s.value("url", "")) << "  "
-                     << (s.contains("url") ? s.value("user", "_") + "/" + s.value("channel", "_")
-                                           : s.value("commit", s.value("ref", "HEAD")))
+                     << (s.contains("url")
+                            ? (s.value("format", "").starts_with("conan")
+                                   ? s.value("user", "_") + "/" + s.value("channel", "_")
+                                   : s.value("format", ""))
+                            : s.value("commit", s.value("ref", "HEAD")))
                      << "\n";
     }
     return 0;

@@ -19,6 +19,11 @@ Path archive_file(const Path &work, const Registry &reg, const Options &o, const
     }
     if (!reg.directory.empty()) {
         Strings files;
+        if (source.contains("archivePath")) {
+            auto rel = source.at("archivePath").get<string>();
+            (void)local(reg.directory, rel, "registry archive");
+            files.push_back(rel);
+        }
         if (source.contains("sha256"))
             files.push_back("archives/" + source.at("sha256").get<string>());
         for (auto &url : urls) {
@@ -124,6 +129,12 @@ Json interface(const Path &root, const Json &adapter, const string &name) {
                 }
             }
     }
+    if (inc.empty() && units.empty() && adapter.value("kind", "") == "binary") {
+        if (!adapter.value("defines", Strings{}).empty())
+            fail("adapter", "a binary payload cannot declare compiler definitions");
+        return {{"kind", "binary"}, {"includes", Json::array()}, {"sources", Json::array()},
+                {"defines", Json::array()}};
+    }
     if (inc.empty() && units.empty())
         fail("adapter", "no public headers automatically discovered for " + name +
                             ". Declare [adapters." + name + "] includes and sources in cx.toml.");
@@ -197,7 +208,19 @@ Path install_upstream(const Path &root, const Registry &reg, const Options &opt,
         verify_integrity(archive, "sha256:" + source.at("sha256").get<string>());
     source["sha256"] = file_hash(archive);
     auto extracted = scratch.dir / "extracted";
-    extract_archive(archive, extracted);
+    auto extraction = source.value("extraction", "archive");
+    if (extraction == "file") {
+        auto filename = source.at("filename").get<string>();
+        static const std::regex leaf("^[A-Za-z0-9_+.-]{1,200}$");
+        if (source.value("payload", "") != "binary" || !std::regex_match(filename, leaf) ||
+            filename == "." || filename == ".." || filename.starts_with('.'))
+            fail("archive", "expected a safe filename for a binary payload");
+        fs::create_directory(extracted);
+        fs::copy_file(archive, local(extracted, filename, "binary payload"));
+    } else if (extraction == "archive")
+        extract_archive(archive, extracted);
+    else
+        fail("archive", "unsupported registry extraction method");
     auto prefix = source.at("stripPrefix").get<string>();
     auto dir = extracted;
     if (prefix == "auto") {

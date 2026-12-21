@@ -298,7 +298,7 @@ int edit_index(const Options &opt) {
     } else {
         if (release->value("yanked", false))
             fail("binding", "cannot bind a withdrawn release");
-        auto colon = opt.source.find(':'), at = opt.source.find('@');
+        auto colon = opt.source.find(':'), at = opt.source.rfind('@');
         if (colon == string::npos || at == string::npos || colon >= at)
             fail("binding", "use REGISTRY:NAME@VERSION");
         string registry = opt.source.substr(0, colon),

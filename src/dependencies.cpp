@@ -1,5 +1,6 @@
 #include "manifest.hpp"
 #include "upstream.hpp"
+#include "package_registry.hpp"
 #include "output.hpp"
 #include "snapshot.hpp"
 #include "sdk.hpp"
@@ -259,10 +260,11 @@ int edit_dependency(const Options &options) {
             arg.erase(0, 9);
         if (arg.contains(':')) {
             auto c = coordinate(arg);
+            arg = opt.arg = c.str();
             if (!opt.direct && opt.dependency_alias.empty() && opt.index_dir.empty() &&
                 opt.archive.empty() &&
                 (c.registry == "bcr" || c.registry == "vcpkg" || c.registry == "xmake" ||
-                 c.registry == "conan")) {
+                 c.registry == "conan" || package_registry(c.registry))) {
                 try {
                     auto choice = origin_binding(native_index({}), arg);
                     arg = choice.at("package").get<string>() + "@" +
@@ -275,6 +277,18 @@ int edit_dependency(const Options &options) {
             }
             if (origin.empty()) {
                 name = opt.dependency_alias.empty() ? c.name : opt.dependency_alias;
+                if (opt.dependency_alias.empty()) {
+                    // Preserve the upstream identity while deriving a valid local TOML key.
+                    for (auto &ch : name)
+                        if (ch == '.' || ch == '+' || ch == '@')
+                            ch = '_';
+                    if (!name.empty() && name[0] >= 'A' && name[0] <= 'Z')
+                        name[0] += 'a' - 'A';
+                    if (!name.empty() && (name[0] < 'a' || name[0] > 'z'))
+                        name = "pkg_" + name;
+                    if (name.size() > 63)
+                        name = name.substr(0, 54) + "_" + hash(c.name).substr(0, 8);
+                }
                 direct = c.str();
             }
         }
