@@ -16,13 +16,13 @@ cx migrate cmake --config Release -DBUILD_TESTING=OFF --target thumb --json
 cx migrate ninja --target aurora_image --json
 ```
 
-Both frontends emit `cx.migration.ir/1`. Inside `builds[0].configs`, compare each target's `sources`, `config.native`, `linkOrder`, `orderOnly`, and `origin`. Check `uses` for edges that pass through a target alias or another build file. On failure, read the exit code and `error.code`. Interpreter diagnostics in `migration.diagnostics` include a file, line, and column.
+All three frontends emit `cx.migration.ir/1`. Inside `builds[0].configs`, compare each target's `sources`, `config.native`, `linkOrder`, `orderOnly`, and `origin`. Check `uses` for edges that pass through a target alias or another build file. On failure, read the exit code and `error.code`. Interpreter diagnostics in `migration.diagnostics` include a file, line, and column.
 
 The `thumb` and `image_test` executables link `aurora_image`. Both inherit its public include directory. Only the library gets `AURORA_CHECKS=1` in Debug. CMake and Xmake also declare a test named `edge.alpha`. Ninja describes how to build the test executable. The hand-written graph has no declaration of how to run that test.
 
 ## Generate and verify a workspace
 
-Run these commands from the original source directory. Choose two new output directories.
+Run these commands from the original source directory. Choose three new output directories.
 
 ```bash
 cx migrate cmake --rules migration.toml --out ../from-cmake --json
@@ -34,9 +34,28 @@ cx migrate verify ../from-ninja --allow-build --json
 cx migrate verify ../from-xmake --allow-build --allow-tests --json
 ```
 
-Run `cx run -p thumb --offline` in each new directory. Both programs should print `128`. Look for the workspace in `cx.toml` and the members in `cx-members/`. Aurora's `migration.toml` assigns the CMake target `aurora_image` the local alias `image`. Migrated members explicitly select the `legacy` safety mode. Evaluate [Strict mode](/safety) separately.
+Run `cx run -p thumb --offline` in each new directory. Each program should print `128`. Look for the workspace in `cx.toml` and the members in `cx-members/`. Aurora's `migration.toml` assigns the CMake target `aurora_image` the local alias `image`. Migrated members explicitly select the `legacy` safety mode. Evaluate [Strict mode](/safety) separately.
 
 Review the project before enabling compilation or execution. The `--allow-build` flag permits compilation. The `--allow-tests` flag runs the selected tests. A CMake baseline comparison also executes the original build scripts. Verification covers the selected profiles, products, and tests. Review installation and ABI compatibility separately.
+
+## Compare recorded compile commands
+
+Use `--reference-commands` to review an existing [JSON compilation database](https://clang.llvm.org/docs/JSONCompilationDatabase.html) from the same original source directory. Filter it to the selected targets and their dependencies. For a single configuration run the first command. For a two-configuration candidate run the second.
+
+```bash
+cx migrate verify ../ported --allow-build --reference-commands ../reference/compile_commands.json --json
+cx migrate verify ../ported --allow-build --reference-commands Debug=../debug/compile_commands.json --reference-commands Release=../release/compile_commands.json --json
+```
+
+CX compiles the candidate. It never executes a database entry, opens a response file or asks the original build system to regenerate the database. Add `--allow-tests` separately for reviewed candidate tests. A CMake `--from-build` comparison runs the original build and cannot be combined with this option. Keep reference files outside the candidate's `.cx` directory and separate from its `cx.lock`.
+
+When trusted reference builds are available, export the records separately. [CMake](https://cmake.org/cmake/help/latest/variable/CMAKE_EXPORT_COMPILE_COMMANDS.html) with Ninja or Makefile generators accepts `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`. [Ninja](https://ninja-build.org/manual.html) can write `ninja -t compdb cc cxx` to standard output. Substitute the actual compile rule names. For [Xmake](https://xmake.io/guide/extensions/builtin-plugins.html), use `xmake project -k compile_commands` after configuring the desired mode. Xmake migration on GNU-compatible x64 hosts carries the selected `-m64` width into compilation and executable or shared-library linking.
+
+Supply `directory` as an absolute path and each `file` relative to it or absolute. Prefer `arguments`. The `command` reader accepts simple POSIX or MinGW quoting on the respective host. A shared file covering several configurations needs the CX extension `configuration` on every entry. Repeated source files in one configuration need unique target names, either in the optional `target` field or in a CMake `output` path such as `CMakeFiles/hello.dir/main.c.o`. CX never assigns records by position.
+
+Inspect `profiles.Release.referenceCommands` or the corresponding profile. A `match` covers selected source names and explicit GNU C/C++ settings, including the language standard, macro changes, include search order, warnings, debug, optimization, machine and code generation options. `different` identifies missing, additional or changed compilations. `incomplete` signals uncertain evidence such as implicit standards, external include paths, unsupported options, response files, wrappers, shell expansion or ambiguous entries. If both kinds occur, `different` takes precedence and `uncovered` still counts gaps. A changed database invalidates the comparison. `referenceCommandsPassed` is false on any discrepancy or gap. The command exits with status 1 and blocks staging until verification succeeds again.
+
+The report stores a digest and at most 128 details per profile. `record` numbers start at 1. Raw reference commands, paths and macro values stay out of the report. The combined input limit is 32 MiB and 50,000 entries. Each command allows up to 4,096 arguments and 64 KiB. A separate path budget counts working directory and operand bytes for each source and include path, with limits of 512 KiB per record and 128 MiB per profile including candidate records. `notChecked` lists remaining checks, including source revision, implicit toolchain defaults, environment, resolved headers, generated bytes, linking, installation and ABI. Run `tests/migration_reference.py --cx CX --generate cmake --generate ninja --generate xmake` to exercise all three reference exporters on a host with those tools installed. Omit `--generate` options to run the fixture checks alone.
 
 ## Map a dependency to a registry
 

@@ -94,6 +94,7 @@ sources = [
     "src/xmake_files.cpp",
     "src/xmake_lower.cpp",
     "src/export.cpp",
+    "src/migration_reference.cpp",
     "src/transition.cpp",
     "src/inputs.cpp",
     "src/native.cpp",

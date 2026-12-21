@@ -1,5 +1,6 @@
 #include "cx.hpp"
 #include "migration_ir.hpp"
+#include "migration_reference.hpp"
 #include <algorithm>
 #include <regex>
 
@@ -98,6 +99,12 @@ Json differences(const Json &doc, const Path &original, const Path &candidate, c
             changes.push_back("candidate/" + file);
     return changes;
 }
+Path verification_file(const Path &candidate) {
+    auto f = local(candidate, ".cx/verified-migration.json", "verification record");
+    if (f != candidate / ".cx/verified-migration.json" || fs::is_symlink(f))
+        fail("migration", "unsafe candidate verification record");
+    return f;
+}
 Json verify(const Path &candidate, const Json &doc, const Options &opt) {
     if (!opt.allow_build)
         fail("permission",
@@ -116,7 +123,31 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
         fail("migration", "unknown source language in receipt");
     if (frontend == "xmake" && !opt.from_builds.empty())
         fail("migration", "xmake.lua verification uses the candidate only. Omit --from-build.");
-    for (auto &name : doc.at("configurations").get<Strings>()) {
+    const auto profiles = doc.at("configurations").get<Strings>();
+    auto record = verification_file(candidate);
+    if (!opt.input_files.empty()) {
+        if (frontend == "cmake" && !opt.from_builds.empty())
+            fail("migration", "choose read-only --reference-commands or a CMake --from-build run");
+        for (auto spec : opt.input_files) {
+            for (const auto &profile : profiles)
+                if (spec.starts_with(profile + "=")) {
+                    spec.erase(0, profile.size() + 1);
+                    break;
+                }
+            if (!spec.empty()) {
+                auto database = fs::weakly_canonical(fs::absolute(path(spec)));
+                if (inside(candidate / ".cx", database) || database == candidate / "cx.lock")
+                    fail("migration", "keep reference records outside the candidate build state");
+            }
+        }
+        result["scope"] = "candidate build, selected tests and recorded compile settings only";
+        // A failed or interrupted comparison must not leave an earlier
+        // approval for this candidate in effect.
+        if (fs::exists(record))
+            write(record, Json{{"plan", doc.at("plan")}, {"canStage", false}}.dump() + "\n");
+    }
+    auto databases = migration::read_command_databases(opt.input_files, profiles);
+    for (const auto &name : profiles) {
         Strings flags = {"--workspace"};
         if (doc.contains("imports")) {
             if (!fs::is_regular_file(candidate / "cx.lock") ||
@@ -160,6 +191,9 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
             profile["outputs"][alias] = {{"name", product.at("output")},
                                          {"sha256", file_hash(output)}};
         }
+        if (!databases.empty())
+            profile["referenceCommands"] = migration::compare_commands(
+                databases, name, fs::canonical(fs::current_path()), candidate, doc, snapshot);
         profile["tests"] = expected.empty() ? "none" : "not-run";
         if (opt.allow_tests && !expected.empty()) {
             args = flags;
@@ -255,8 +289,9 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
         result["lock"] = file_hash(local(candidate, "cx.lock", "candidate lock"));
     result["testsRequired"] = !expected.empty();
     result["canStage"] = expected.empty() || opt.allow_tests;
-    write(local(candidate, ".cx/verified-migration.json", "verification record"),
-          result.dump(2) + "\n");
+    if (!databases.empty())
+        migration::recheck_command_databases(databases, result);
+    write(verification_file(candidate), result.dump(2) + "\n");
     return result;
 }
 Path journal(const Path &root, const string &key) {
@@ -362,10 +397,11 @@ int migration_action(const Options &opt) {
         fail("migration", "input changed since export: " + changes.dump());
     if (opt.arg == "verify") {
         auto result = verify(candidate, doc, opt);
+        const bool compared = result.value("referenceCommandsPassed", true);
         print_report(opt.arg, std::move(result));
-        return 0;
+        return compared ? 0 : 1;
     }
-    auto report = local(candidate, ".cx/verified-migration.json", "verification record");
+    auto report = verification_file(candidate);
     if (!fs::is_regular_file(report))
         fail("migration", "verify this candidate first");
     auto verification = Json::parse(read(report));

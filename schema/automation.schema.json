@@ -5179,6 +5179,145 @@
         }
       }
     },
+    "migrationReferenceCommands": {
+      "type": "object",
+      "required": [
+        "format",
+        "status",
+        "databaseSha256",
+        "executed",
+        "referenceRecords",
+        "otherConfigurations",
+        "candidateUnits",
+        "matched",
+        "differences",
+        "uncovered",
+        "truncated",
+        "items",
+        "scope",
+        "notChecked"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-reference-commands/1"
+        },
+        "status": {
+          "enum": [
+            "match",
+            "different",
+            "incomplete"
+          ]
+        },
+        "databaseSha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "executed": {
+          "const": false
+        },
+        "referenceRecords": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "otherConfigurations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "candidateUnits": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "matched": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "differences": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "uncovered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "candidate-only",
+                  "reference-only",
+                  "uncovered",
+                  "settings"
+                ]
+              },
+              "record": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "source": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "dimensions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "scope": {
+          "type": "string"
+        },
+        "notChecked": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "match"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "differences": {
+            "const": 0
+          },
+          "uncovered": {
+            "const": 0
+          },
+          "matched": {
+            "minimum": 1
+          },
+          "databaseSha256": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "migrationAction": {
       "type": "object",
       "required": [
@@ -5260,10 +5399,14 @@
             "installationVerified": {
               "type": "boolean"
             },
+            "referenceCommandsPassed": { "type": "boolean" },
             "profiles": {
               "type": "object",
               "additionalProperties": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "referenceCommands": { "$ref": "#/$defs/migrationReferenceCommands" }
+                }
               }
             },
             "canStage": {
@@ -5272,7 +5415,27 @@
             "testsRequired": {
               "type": "boolean"
             }
-          }
+          },
+          "allOf": [
+            {
+              "if": { "required": ["referenceCommandsPassed"] },
+              "then": {
+                "properties": {
+                  "profiles": {
+                    "minProperties": 1,
+                    "additionalProperties": { "required": ["referenceCommands"] }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": ["referenceCommandsPassed"],
+                "properties": { "referenceCommandsPassed": { "const": false } }
+              },
+              "then": { "properties": { "canStage": { "const": false } } }
+            }
+          ]
         },
         {
           "type": "object",

@@ -745,6 +745,11 @@ int cli(cx::Strings args, bool machine) {
                  "CMake File API build tree or the directory containing a separate Ninja graph")
         ->list();
     migrate
+        ->option("--reference-commands", options.input_files,
+                 "Verify against an existing compile_commands.json file. Repeat CONFIG=FILE for "
+                 "separate profiles. Commands in these records are never run")
+        ->list();
+    migrate
         ->option("--target", options.migration_targets,
                  "Targets with dependencies. Repeat or separate by comma")
         ->split(',')

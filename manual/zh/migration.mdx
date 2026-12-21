@@ -16,13 +16,13 @@ cx migrate cmake --config Release -DBUILD_TESTING=OFF --target thumb --json
 cx migrate ninja --target aurora_image --json
 ```
 
-两种前端都输出 `cx.migration.ir/1`。查看 `builds[0].configs`，比较每个目标的 `sources`、`config.native`、`linkOrder`、`orderOnly` 和 `origin`。加载多个列表文件或经由别名引用目标时，`uses` 记录声明位置和依赖来源。失败时检查退出码、`error.code` 和 `migration.diagnostics`。解释器会给出文件、行和列。
+三种前端都输出 `cx.migration.ir/1`。查看 `builds[0].configs`，比较每个目标的 `sources`、`config.native`、`linkOrder`、`orderOnly` 和 `origin`。加载多个列表文件或经由别名引用目标时，`uses` 记录声明位置和依赖来源。失败时检查退出码、`error.code` 和 `migration.diagnostics`。解释器会给出文件、行和列。
 
 Aurora 的 `thumb` 和 `image_test` 都链接 `aurora_image`。两个程序继承公共头文件目录，只有库本身在 Debug 配置下收到 `AURORA_CHECKS=1`。CMake 和 Xmake 还声明了 `edge.alpha` 测试。Ninja 文件只声明了一个可执行目标，CX 会保留它的构建规则，测试语义需要另行提供。
 
 ## 在新目录生成和验证工作区
 
-从原工程目录运行以下命令。两个输出目录都应尚未创建。
+从原工程目录运行以下命令。三个输出目录都应尚未创建。
 
 ```bash
 cx migrate cmake --rules migration.toml --out ../from-cmake --json
@@ -37,6 +37,25 @@ cx migrate verify ../from-xmake --allow-build --allow-tests --json
 在每个新目录执行 `cx run -p thumb --offline`，预期输出 `128`。工作区根目录是 `cx.toml`，各成员位于 `cx-members/`。`migration.toml` 把 CMake 的 `aurora_image` 别名改为 `image`。生成的成员显式采用 `legacy` 安全模式。迁移完成后可单独评估 [Strict 检查](/zh/safety)。
 
 `--allow-build` 授权编译，`--allow-tests` 会执行候选工程的程序。指定 CMake 基线时还会执行原工程的构建脚本。请先检查源码和规则。`verify` 只覆盖选中的配置、产物和测试，安装行为和 ABI 仍需人工核对。
+
+## 对照已有编译命令
+
+在原源码目录运行 `--reference-commands`，读取同一工程已有的 [JSON 编译数据库](https://clang.llvm.org/docs/JSONCompilationDatabase.html)。先将记录筛选到所选目标及其依赖。单配置用第一条命令，两个配置分别有文件时用第二条。
+
+```bash
+cx migrate verify ../ported --allow-build --reference-commands ../reference/compile_commands.json --json
+cx migrate verify ../ported --allow-build --reference-commands Debug=../debug/compile_commands.json --reference-commands Release=../release/compile_commands.json --json
+```
+
+CX 编译候选工程。它不会执行数据库里的命令、读取响应文件或调用原构建系统重新生成数据库。候选测试仍需单独指定 `--allow-tests`。CMake 的 `--from-build` 会执行原工程构建，与此选项互斥。参考文件须放在候选工程的 `.cx` 目录之外，且与其 `cx.lock` 分开。
+
+若已有可信的参考工程，可单独导出命令。[CMake](https://cmake.org/cmake/help/latest/variable/CMAKE_EXPORT_COMPILE_COMMANDS.html) 使用 Ninja 或 Makefile 生成器时可加 `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`。[Ninja](https://ninja-build.org/manual.html) 的 `ninja -t compdb cc cxx` 写到标准输出，需把 `cc cxx` 换成实际编译规则名。[Xmake](https://xmake.io/guide/extensions/builtin-plugins.html) 在选定模式后运行 `xmake project -k compile_commands`。迁移 x64 主机上使用 GNU 兼容参数的 Xmake 工程时，CX 会把选定的 `-m64` 位宽写入编译以及可执行文件或动态库的链接设置。
+
+每条记录的 `directory` 应为绝对路径。`file` 可为绝对路径或相对于该目录的路径。优先提供 `arguments` 数组，`command` 只接受所在平台简单的 POSIX 或 MinGW 引号语法。多个配置共用一个文件时，须为每条记录补充 CX 扩展字段 `configuration`。同一配置重复编译同一源文件时，用可选的 `target` 字段或 `CMakeFiles/hello.dir/main.c.o` 形式的 CMake `output` 路径区分目标。CX 不会按记录出现顺序猜测归属。
+
+查看 `profiles.Release.referenceCommands` 或对应配置。`match` 表示所选源文件和显式 GNU C/C++ 编译设置匹配，包括语言标准、宏变更、头文件搜索顺序、警告、调试、优化、体系结构和代码生成选项。`different` 表示缺少、多出或改变了编译项。`incomplete` 表示证据不足，例如隐式标准、外部头文件路径、未知选项、响应文件、包装程序、Shell 展开或歧义记录。两类问题并存时优先显示 `different`，`uncovered` 仍统计未覆盖项。若核对期间数据库内容发生变化，本次核对失效。存在差异或未覆盖项时，`referenceCommandsPassed` 为假，命令退出码为 1，重新验证通过后才可应用。
+
+每个配置记录摘要和至多 128 条明细。`record` 从 1 开始编号。报告不抄录参考命令、路径或宏值。所有输入文件合计上限为 32 MiB 和 50,000 条记录。每条命令最多 4,096 个参数和 64 KiB。每次解析源文件或头文件目录时，会把工作目录和参数的长度计入路径预算，单条记录最多 512 KiB，单个配置含候选记录共 128 MiB。`notChecked` 列出仍需独立验证的源码版本、工具链默认值、环境、实际包含的头文件、生成文件字节、链接、安装和 ABI。安装三种工具后运行 `tests/migration_reference.py --cx CX --generate cmake --generate ninja --generate xmake` 可复测实际导出过程。省略 `--generate` 可只运行内置用例。
 
 ## 接入注册表依赖
 

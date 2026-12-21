@@ -429,6 +429,8 @@ static void configure_migration(Options &opt) {
     }
 }
 int migrate_cmake(const Options &settings) {
+    if (!settings.input_files.empty() && settings.arg != "verify")
+        fail("migration", "--reference-commands is only valid with migrate verify");
     if (settings.arg != "cmake" && settings.arg != "ninja" && settings.arg != "xmake") {
         if (!settings.rules_file.empty() && settings.arg != "refresh")
             fail("migration", "use --rules when creating or refreshing a candidate");

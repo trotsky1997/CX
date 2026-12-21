@@ -415,6 +415,14 @@ struct Lower {
                 language(target, mode, d.at);
         }
         Usage cc, cxx;
+        // The native Xmake project selects an architecture before per-target
+        // options. Retain that choice even when CXC defaults to this width.
+        if (project.arch == "x86_64" || project.arch == "x64") {
+            cc.flags.emplace_back("-m64");
+            cxx.flags.emplace_back("-m64");
+            if (target.kind == "shared" || target.kind == "app")
+                target.link.emplace_back("-m64");
+        }
         compiler_defaults(target, m, project.mode, cc, true);
         compiler_defaults(target, m, project.mode, cxx, false);
 
