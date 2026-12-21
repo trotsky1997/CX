@@ -297,11 +297,20 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                 fail("test", "missing case input " + relative);
             sources[relative] = file_hash(file);
         }
-        string identity = hash(Json::array({key, id, args, contract, opt.timeout, opt.isolated,
-                                            sources, host().id, measurement})
-                                   .dump());
+        auto inputs = Json::array(
+            {key, id, args, contract, opt.timeout, opt.isolated, sources, host().id, measurement});
+        Json binary_bytes;
+        if (contract.contains("budget") && contract.at("budget").contains("testBinaryBytes")) {
+            std::error_code ec;
+            auto size = fs::file_size(exe, ec);
+            if (!ec)
+                binary_bytes = size;
+            inputs.push_back(binary_bytes);
+        }
+        string identity = hash(inputs.dump());
         decision = opt.affected ? "executable or declared inputs changed, or no earlier pass"
-                                : opt.modules.empty() ? "full selection" : "matched module import";
+                   : opt.modules.empty() ? "full selection"
+                                         : "matched module import";
         bool relative =
             contract.contains("budget") && contract.at("budget").contains("peakIncreaseBytes");
         // A plain executable or a native test may observe undeclared files,
@@ -373,7 +382,10 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                         cerr << "invalid test event in " << id << "\n";
                         continue;
                     }
-                    row["observation"] = data;
+                    // File sizes are facts about the selected executable. Never take
+                    // this field from a program under test.
+                    data.erase("testBinaryBytes");
+                    row["observation"] = std::move(data);
                     received = true;
                 } else if (!opt.json)
                     cout << line << "\n";
@@ -441,23 +453,40 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
         if (contract.contains("budget")) {
             auto observation = row.value("observation", Json::object());
             auto &budget = contract.at("budget");
+            if (budget.contains("testBinaryBytes") && !binary_bytes.is_null()) {
+                observation["testBinaryBytes"] = binary_bytes;
+                row["observation"] = observation;
+            }
             for (auto field :
-                 {"peakExtraBytes", "allocationCount", "allocatedBytes", "remainingBytes"}) {
+                 {"peakExtraBytes", "allocationCount", "allocatedBytes", "remainingBytes",
+                  "copiedBytes", "blockingCallCount", "testBinaryBytes"}) {
                 if (!budget.contains(field) &&
                     !(string(field) == "peakExtraBytes" && budget.contains("peakIncreaseBytes")))
                     continue;
+                auto &check = row["resourceChecks"][field];
+                check["source"] = string(field) == "testBinaryBytes" ? "executable" : "reported";
+                if (budget.contains(field))
+                    check["limit"] = budget.at(field);
                 if (!observation.contains(field) || !observation.at(field).is_number_unsigned()) {
+                    check["status"] = "insufficient";
                     cerr << "cx[budget] " << id << " lacks measured " << field << "\n";
                     row["status"] = 1;
                     row["evidence"] = "insufficient";
                     continue;
                 }
-                if (!budget.contains(field))
+                const auto &actual = observation.at(field);
+                check["actual"] = actual;
+                if (!budget.contains(field)) {
+                    check["status"] = "measured";
                     continue;
-                auto actual = observation.at(field), limit = budget.at(field);
-                cerr << "  Memory  " << id << "  " << field << " " << actual << " / " << limit
-                     << " (tracked resource only)\n";
-                if (actual > limit) {
+                }
+                const auto &limit = budget.at(field);
+                const bool exceeded = actual.get<uint64_t>() > limit.get<uint64_t>();
+                check["status"] = exceeded ? "exceeded" : "passed";
+                cerr << "  Budget  " << id << "  " << field << " " << actual << " / " << limit
+                     << (string(field) == "testBinaryBytes" ? " (test executable)" : " (reported)")
+                     << (exceeded ? " exceeded\n" : "\n");
+                if (exceeded) {
                     row["status"] = 1;
                     row["violation"] = field;
                 }

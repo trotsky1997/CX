@@ -421,9 +421,15 @@ int ci_run(const Options &o) {
                                 hash(item.value("inputs", Json::object()).dump());
                             auto data = select_fields(
                                 item, {"elapsedMs", "status", "violation", "evidence"});
-                            auto measured = select_fields(item.value("observation", Json::object()),
-                                                          {"peakExtraBytes", "allocationCount",
-                                                           "allocatedBytes", "remainingBytes"});
+                            auto measured =
+                                select_fields(item.value("observation", Json::object()),
+                                              {"peakExtraBytes", "allocationCount",
+                                               "allocatedBytes", "remainingBytes", "copiedBytes",
+                                               "blockingCallCount", "testBinaryBytes"});
+                            if (item.contains("resourceChecks")) {
+                                data["resourceChecks"] = item.at("resourceChecks");
+                                report["tests"][id]["resourceChecks"] = item.at("resourceChecks");
+                            }
                             for (auto &[k, v] : measured.items())
                                 if (v.is_number_unsigned()) {
                                     data[k] = v;

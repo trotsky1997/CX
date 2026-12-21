@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <regex>
 #include <functional>
+#include <limits>
 #include <sstream>
 
 namespace cx {
@@ -85,18 +86,42 @@ Json compare_cases(const Json &before, const Json &now, bool &eligible) {
         change["before"] = old.value("observation", Json(nullptr));
         change["after"] = item.value("observation", Json(nullptr));
         change["outputChanged"] = change.at("before") != change.at("after");
+        if (item.contains("resourceChecks")) {
+            change["resourceChecks"] = item.at("resourceChecks");
+            for (const auto &check : item.at("resourceChecks")) {
+                if (check.at("status") == "insufficient") {
+                    change["status"] = "insufficient";
+                    eligible = false;
+                } else if (check.at("status") == "exceeded" && change["status"] != "insufficient") {
+                    change["status"] = "budget-exceeded";
+                    eligible = false;
+                }
+            }
+        }
         if (change["before"].contains("peakExtraBytes") &&
-            change["after"].contains("peakExtraBytes"))
-            change["peakDeltaBytes"] = change["after"]["peakExtraBytes"].get<int64_t>() -
-                                       change["before"]["peakExtraBytes"].get<int64_t>();
+            change["after"].contains("peakExtraBytes") &&
+            change["before"].at("peakExtraBytes").is_number_unsigned() &&
+            change["after"].at("peakExtraBytes").is_number_unsigned()) {
+            const auto before_bytes = change["before"].at("peakExtraBytes").get<uint64_t>();
+            const auto after_bytes = change["after"].at("peakExtraBytes").get<uint64_t>();
+            if (after_bytes >= before_bytes)
+                change["peakDeltaBytes"] = after_bytes - before_bytes;
+            else if (before_bytes - after_bytes <= uint64_t((std::numeric_limits<int64_t>::max)()))
+                change["peakDeltaBytes"] = -static_cast<int64_t>(before_bytes - after_bytes);
+            else
+                change["peakDecreaseBytes"] = before_bytes - after_bytes;
+        }
         if (old.at("contract").contains("budget") &&
             old.at("contract").at("budget").contains("peakIncreaseBytes")) {
             auto cap = old.at("contract").at("budget").at("peakIncreaseBytes");
             change["maximumPeakIncreaseBytes"] = cap;
-            if (!change.contains("peakDeltaBytes")) {
+            if (!change.contains("peakDeltaBytes") && !change.contains("peakDecreaseBytes")) {
                 change["status"] = "insufficient";
                 eligible = false;
-            } else if (change.at("peakDeltaBytes") > cap) {
+            } else if (change.contains("peakDeltaBytes") &&
+                       change.at("peakDeltaBytes").is_number_unsigned() &&
+                       change.at("peakDeltaBytes").get<uint64_t>() > cap.get<uint64_t>() &&
+                       change["status"] != "insufficient") {
                 change["status"] = "budget-exceeded";
                 eligible = false;
             }
@@ -533,6 +558,15 @@ int review_command(const Options &o, const DependencySelection &selection) {
         Strings reasons;
         bool insufficient = false;
         int exit_code = result.at("exitCode");
+        for (const auto &[name, row] : cases.items()) {
+            if (row.at("status") == "insufficient" || row.at("status") == "budget-exceeded") {
+                insufficient |= row.at("status") == "insufficient";
+                reasons.push_back("Resource budget " + name + " · " +
+                                  row.at("status").get<string>());
+                if (!exit_code)
+                    exit_code = 1;
+            }
+        }
         if (tests && prior.contains("cases") && prior.at("cases").empty())
             reasons.push_back("The baseline has no selected tests");
         for (auto &[name, call] : scenarios.items()) {

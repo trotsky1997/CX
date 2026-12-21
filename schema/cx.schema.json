@@ -711,6 +711,24 @@
               "minimum": 0,
               "maximum": 9007199254740991,
               "x-cx-field": "remainingBytes"
+            },
+            "copied-bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "x-cx-field": "copiedBytes"
+            },
+            "blocking-call-count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "x-cx-field": "blockingCallCount"
+            },
+            "test-binary-bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "x-cx-field": "testBinaryBytes"
             }
           },
           "additionalProperties": false,
@@ -1376,6 +1394,24 @@
               "minimum": 0,
               "maximum": 9007199254740991,
               "x-cx-field": "remainingBytes"
+            },
+            "copied-bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "x-cx-field": "copiedBytes"
+            },
+            "blocking-call-count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "x-cx-field": "blockingCallCount"
+            },
+            "test-binary-bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "x-cx-field": "testBinaryBytes"
             }
           },
           "additionalProperties": false

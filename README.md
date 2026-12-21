@@ -4,7 +4,7 @@
 
 **从一个 `.cpp` 文件开始。** 第一次写模块、增加依赖或启用测试时，再引入 `cx.toml`。同一个 `cx` 负责解析包、选择编译器、构建、测试、查询语义、生成文档和打包。CX 与 CXC 的发布工作区使用 C++29 预览配置。两套原生宿主共用命令和包格式。本文以 Linux 和 Bash 为例，Windows 用户请先读 [PowerShell 入门、SDK 校验及 Windows 限制](docs/windows.md)。
 
-[从项目开始](#install) · [Aurora 工作区](#aurora) · [依赖与交付](#packages) · [测试与调试](#quality) · [CI 和冻结评审](#ci) · [CMake 和 Ninja 迁移](#migration) · [性能数据与复现方法](docs/benchmarks.md)
+[从项目开始](#install) · [Aurora 工作区](#aurora) · [依赖与交付](#packages) · [测试与调试](#quality) · [CI 和冻结评审](#ci) · [资源预算](docs/resource-budgets.zh.md) · [CMake、Ninja 和 Xmake 迁移](#migration) · [性能数据与复现方法](docs/benchmarks.md)
 
 <a id="install"></a>
 ## 用 CX 开发自己的项目
