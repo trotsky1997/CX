@@ -315,7 +315,7 @@ cx migrate verify ../from-ninja --allow-build --json
 
 ## 开发路线图
 
-[第 17 项](ROADMAP.md)讨论如何用 [CX Formal](docs/formal.md) 检查用户项目的 Lean 4 证明。命令与报告格式尚在设计阶段。
+[第 17 项](ROADMAP.md)讨论如何用 [CX Formal](docs/formal.md) 检查用户项目的 Lean 4 证明。[第 18 项](ROADMAP.md)提出 [CX Core](docs/core.md) 基础库与可选模块的边界。两项均为设计提案。
 
 ## 缓存、证据与可复现实验
 
