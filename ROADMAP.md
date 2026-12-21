@@ -61,6 +61,7 @@
 - [x] **05.1** 公开 CX、CXC 与各自的中英文项目主页，保留 CXC 的上游关系。
 - [x] **05.2** 维护两套 Mintlify 文档源及导航，在 GitHub Pages 提供可访问的上手页。
 - [ ] **05.3** 发布本轮实现、示例、已知限制和下载校验，检查站点链接与实际 CLI 一致，分别注明 GitHub Pages 和 Mintlify 托管状态。
+- [ ] **05.4** 在现有 GitHub Pages 项目路径发布并验收 Bun 风格的 `install.sh` 与 `install.ps1`，关联同版本的完整宿主包、平台要求、来源与摘要、中英文安装及升级说明。固定版本和 preview 渠道指向可核对资产，未部署入口标为计划。见 [安装分发设计](docs/installation-design.zh.md)。
 
 核对入口　[CX 主页](https://trotsky1997.github.io/CX/zh/) · [CXC 主页](https://trotsky1997.github.io/CXC/zh/) · [CX 手册](manual/) · [CXC 手册](https://github.com/trotsky1997/CXC/tree/HEAD/manual)
 
@@ -81,6 +82,7 @@
 - [x] **07.3** 将可选目标、GPU 工具、重建源码和维护者工具与基础安装分离。保留实际采用的系统 ABI、第三方库与许可说明。
 - [ ] **07.4** 扩大自研 libc、标准库、异常与栈展开、链接和目标运行时的实现范围，逐目标验证。现有托管路径仍使用第三方组件。
 - [ ] **07.5** 验证更多受限 Linux 环境下的启动与隔离。当前 Linux 包用到用户命名空间、挂载命名空间和 `/proc`。
+- [ ] **07.6** 提供 Bun 风格的 Linux shell 与 Windows PowerShell 一条命令安装，免管理员权限交付 CX、CXC、宿主标准库、ABI、运行时与链接工具的完整目录包。复用现有摘要安装核心，支持固定版本、stable/preview 发行渠道、原子升级与回退、卸载、PATH、JSON、离线和可选组件；在无系统开发工具环境验收。见 [安装与升级设计](docs/installation-design.zh.md)。
 
 核对入口　[发行包清单检查](tests/core_inventory.py) · [隔离使用测试](tests/core_sdk.py) · [CXC 组件](https://github.com/trotsky1997/CXC/tree/HEAD/sdk/packages) · [自带运行时](tests/runtime.py)
 
