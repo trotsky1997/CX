@@ -1,5 +1,6 @@
 #include "cx.hpp"
 #include "safety.hpp"
+#include "unified_diff.hpp"
 #include <yaml.h>
 #include <algorithm>
 #include <charconv>
@@ -286,16 +287,15 @@ int lint_project(const Options &opt) {
     if (opt.command == "fix") {
         for (auto &[file, p] : patches) {
             p.apply();
-            auto after = temp.dir / "candidate";
-            write(after, p.after);
             auto rel = u8(file.lexically_relative(project.root));
-            auto d = run_process(
-                tool("diff"),
-                {"-u", "--label", "a/" + rel, "--label", "b/" + rel, u8(file), u8(after)},
-                project.root);
-            if (d.status > 1)
-                fail("fix", d.err);
-            diff += d.out;
+            try {
+                diff += preview::unified(rel, p.before, p.after,
+                                         preview::output_limit - diff.size());
+            } catch (const preview::OutputLimit &) {
+                fail("fix", "edit preview exceeds the 16 MiB output limit across files");
+            } catch (const std::invalid_argument &e) {
+                fail("fix", e.what());
+            }
         }
         if (!opt.json)
             cout << diff;

@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include "unified_diff.hpp"
 #include <algorithm>
 #include <optional>
 
@@ -155,20 +156,18 @@ int ast_command(const Options &o) {
             matches.push_back(hit);
         }
     }
-    Temp tmp;
     string diff;
     for (auto &[file, edits] : changes) {
         edits.prepare();
         auto label = u8(file.lexically_relative(root));
-        auto before = tmp.dir / "before", after = tmp.dir / "after";
-        write(before, edits.original);
-        write(after, edits.changed);
-        auto d = run_process(
-            tool("diff"),
-            {"-u", "--label", "a/" + label, "--label", "b/" + label, u8(before), u8(after)}, root);
-        if (d.status > 1)
-            fail("ast", d.err);
-        diff += d.out;
+        try {
+            diff += preview::unified(label, edits.original, edits.changed,
+                                     preview::output_limit - diff.size());
+        } catch (const preview::OutputLimit &) {
+            fail("ast", "edit preview exceeds the 16 MiB output limit across files");
+        } catch (const std::invalid_argument &e) {
+            fail("ast", e.what());
+        }
     }
     bool checked = false, tested = false;
     if (o.apply && !changes.empty()) {
