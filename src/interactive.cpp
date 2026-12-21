@@ -11,6 +11,7 @@
 #include <sstream>
 #ifdef _WIN32
 #include <io.h>
+#include <windows.h>
 #else
 #include <unistd.h>
 #endif
@@ -75,6 +76,25 @@ Json save(const string &name, const History &history) {
     auto file = destination(name);
     auto source = history.program({}, true);
     fs::create_directories(file.parent_path());
+#ifdef _WIN32
+    // Some MinGW streams reject the C++23 exclusive-mode spelling on Windows.
+    // Use CREATE_NEW so a concurrent writer still cannot lose an existing file.
+    HANDLE out = CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                             FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (out == INVALID_HANDLE_VALUE)
+        fail("save", "cannot create " + u8(file) + " (Windows error " +
+                         std::to_string(GetLastError()) + ")");
+    size_t offset = 0;
+    while (offset < source.size()) {
+        auto bytes = static_cast<DWORD>(std::min<size_t>(source.size() - offset, 1024 * 1024));
+        DWORD done = 0;
+        if (!WriteFile(out, source.data() + offset, bytes, &done, nullptr) || !done)
+            break;
+        offset += done;
+    }
+    if (!CloseHandle(out) || offset != source.size())
+        fail("save", "cannot write " + u8(file));
+#else
     std::ofstream out(file, std::ios::binary | std::ios::noreplace);
     if (!out)
         fail("save", "cannot create " + u8(file));
@@ -82,6 +102,7 @@ Json save(const string &name, const History &history) {
     out.close();
     if (!out)
         fail("save", "cannot write " + u8(file));
+#endif
     return {{"path", u8(file)}, {"sha256", hash(source)}};
 }
 Json scratch_dependencies(const Strings &specs) {
