@@ -50,6 +50,17 @@ json = "vcpkg:nlohmann-json@3.12.0#2"
 - `cx fetch --locked --offline --out ../bundle` 导出选定的源码。新检出用 `cx fetch --from ../bundle`，再运行 `cx build --locked --offline`。依赖包不包含消费方源码和清单，需一起保留 `cx.lock`。
 - `cx remove math` 只移除项目声明。已发布记录和 Git 历史保持不变。
 
+## 从离线目录选择 CX 原生包
+
+```sh
+cx add libabc@^1.4.0 --index-dir ./mirror --offline --json
+cx run --locked --offline
+```
+
+`./mirror` 可以直接包含 `index.json` 和 `sources/`，也可以在 `./mirror/cx-index/` 下保存这两项。未写前缀的原生包和同一索引里的传递依赖都使用指定快照。显式指定的目录优先于 `CX_INDEX`、`CX_SOURCE_ROOT` 和安装目录。若指定的快照没有请求的版本，CX 会报告缺失，不会自动改用已安装的同名包。已经按摘要校验过的工程缓存仍可复用。
+
+`cx add` 成功后，清单保留版本约束，锁文件记录选中的具体版本和源码摘要。第二条命令只用锁和本地缓存，不需要保留快照的原始路径。将项目交给其他机器时要同时提供可恢复的依赖，单独复制 `cx.lock` 不会复制源码。
+
 ## 把一个 Git 仓库作为独立注册表
 
 ```sh

@@ -61,6 +61,12 @@ struct Resolver {
     std::map<string, string> owners;
     std::set<string> finished;
     Json frozen = Json::object(), index = nullptr;
+    mutable std::optional<Path> native_directory;
+    const Path &snapshot() const {
+        if (!native_directory)
+            native_directory = native_snapshot(opt);
+        return *native_directory;
+    }
     UpstreamResolver upstream{project, opt, plan, frozen};
     std::map<string, Json> &mounted = upstream.mounted;
     struct External {
@@ -225,7 +231,7 @@ struct Resolver {
         }
         if (!opt.locked) {
             if (index.is_null())
-                index = native_index({});
+                index = native_index(snapshot());
             const auto &entries = index.at("packages");
             if (entries.contains(package)) {
                 const auto &record = entries.at(package);
@@ -302,7 +308,7 @@ struct Resolver {
         try {
             dir = release.at("source").contains("git")
                       ? native_git_source(plan, opt, release)
-                      : native_source(plan.root, release, opt.offline);
+                      : native_source(plan.root, release, opt.offline, snapshot());
         } catch (const Error &e) {
             if (opt.command != "plan" || e.code != "source")
                 throw;
@@ -392,7 +398,7 @@ struct Resolver {
                     if (opt.locked)
                         fail("locked", "missing registry binding for " + origin);
                     if (index.is_null())
-                        index = native_index({});
+                        index = native_index(snapshot());
                     resolved.registry["bindings"][origin] = origin_binding(index, origin);
                 }
                 auto &binding = resolved.registry.at("bindings").at(origin);

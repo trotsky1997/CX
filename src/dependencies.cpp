@@ -25,7 +25,32 @@ string check_id(const string &id) {
 }
 } // namespace
 
+Path native_snapshot(const Options &o, bool requested) {
+    if (o.index_dir.empty() || o.command == "publish" || o.command == "index")
+        return {};
+    auto root = fs::absolute(path(o.index_dir)).lexically_normal();
+    if (fs::is_directory(root / "cx-index"))
+        return local(root, "cx-index", "registry snapshot");
+    if (requested || fs::is_regular_file(root / "cx-registry.toml"))
+        return root;
+    // --index-dir is shared with other registries. Do not reinterpret a
+    // different provider's index.json (e.g. a recipe catalog) as cx-index.
+    if (fs::is_regular_file(root / "index.json")) {
+        auto file = local(root, "index.json", "cx-index");
+        if (fs::file_size(file) <= 32 * 1024 * 1024) {
+            auto doc = Json::parse(read(file), nullptr, false);
+            if (doc.is_object() && doc.contains("format") && doc.at("format") == "cx-index/1")
+                return root;
+        }
+    }
+    return {};
+}
+
 Path native_source(const Path &root, const Json &release, bool offline) {
+    return native_source(root, release, offline, {});
+}
+
+Path native_source(const Path &root, const Json &release, bool offline, const Path &snapshot) {
     const auto &source = release.at("source");
     string expected = source.at("sha256");
     auto cached = store_path(root, expected);
@@ -38,7 +63,9 @@ Path native_source(const Path &root, const Json &release, bool offline) {
     }
     auto project = check_id(source.at("project"));
     Path base;
-    if (!env("CX_SOURCE_ROOT").empty())
+    if (!snapshot.empty())
+        base = local(snapshot, "sources", "cx-index sources");
+    else if (!env("CX_SOURCE_ROOT").empty())
         base = path(env("CX_SOURCE_ROOT"));
     else if (!env("CX_INDEX").empty())
         base = path(env("CX_INDEX")) / "sources";
@@ -55,7 +82,9 @@ Path native_source(const Path &root, const Json &release, bool offline) {
     if (!fs::is_directory(location))
         fail("source", string(offline ? "offline: " : "") + "missing checkout " + u8(location) +
                            " or cached source " + expected +
-                           ". Set CX_SOURCE_ROOT to the directory containing " + project + ".");
+                           (snapshot.empty()
+                                ? ". Set CX_SOURCE_ROOT to the directory containing " + project + "."
+                                : ". Provide the matching sources/ in the selected snapshot."));
     if (source_digest(location) != expected)
         fail("integrity", "source digest mismatch in " + u8(location));
     return location;
@@ -530,7 +559,7 @@ int edit_dependency(const Options &options) {
             fail("dependency", "local members use @workspace");
         req = "workspace";
     } else if (!p.meta.at("sources").contains(name)) {
-        const auto idx = native_index({});
+        const auto idx = native_index(native_snapshot(opt, true));
         const auto &entries = idx.at("packages");
         if (!entries.contains(name))
             fail("dependency", "no native entry for " + name + ". Try cx search " + name + ".");
