@@ -1,4 +1,5 @@
 #include "sdk.hpp"
+#include "cxlib_wait.hpp"
 #include "cross.hpp"
 #include "wasm.hpp"
 #include "parallel.hpp"
@@ -299,6 +300,7 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
         if (files.contains("include/c++/17.0.0/cx/std.cppm"))
             for (auto part : Compiler::cxlib_headers)
                 entrypoints.emplace_back(string("include/c++/17.0.0/") + part);
+        require_wait_headers(entrypoints, root, files, "include/c++/17.0.0/");
         for (auto name : Compiler::runtime_archives)
             entrypoints.emplace_back(string("lib/gcc/x86_64-w64-mingw32/17.0.0/") + name);
     }
@@ -339,6 +341,7 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
             if (files.contains(base + "include/c++/17.0.0/cx/std.cppm"))
                 for (auto part : Compiler::cxlib_headers)
                     entrypoints.push_back(base + "include/c++/17.0.0/" + part);
+            require_wait_headers(entrypoints, root, files, base + "include/c++/17.0.0/");
         }
     }
     Path last_parent;

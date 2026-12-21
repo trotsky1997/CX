@@ -1,4 +1,5 @@
 #include "manifest.hpp"
+#include "cxlib_wait.hpp"
 #include "programs.hpp"
 #include "cross.hpp"
 #include "output.hpp"
@@ -63,10 +64,15 @@ int environment(const Options &opt) {
             if (fs::is_regular_file(headers / "runtime.cppm")) {
                 modes.emplace_back("freestanding");
                 modules.emplace_back("cx.runtime");
-                if (std::ranges::all_of(Compiler::cxlib_headers, [&](auto part) {
-                        return fs::is_regular_file(headers.parent_path() / part);
-                    }))
+                auto available = [&](auto part) {
+                    auto file = headers.parent_path() / part;
+                    return fs::is_regular_file(file) && !fs::is_symlink(file);
+                };
+                if (std::ranges::all_of(Compiler::cxlib_headers, available)) {
                     info["freestandingStd"] = Compiler::cxlib_profile;
+                    info["freestandingConditionVariable"] =
+                        std::ranges::all_of(cxlib_wait_headers, available);
+                }
             }
             for (const auto &name : bundled_modules())
                 if (fs::is_regular_file(headers / path(name.substr(3) + ".cppm")))

@@ -11,7 +11,9 @@ namespace cx {
 // sections or undefined references in a member. A file digest alone cannot
 // tell whether the producer shipped a coherent combination of ABI and headers.
 inline void check_runtime_exports(const Path &file,
-                                  std::initializer_list<std::string_view> required) {
+                                  std::initializer_list<std::string_view> required,
+                                  bool waits = false,
+                                  std::initializer_list<std::string_view> wait_symbols = {}) {
     auto bad = [&] {
         fail("runtime", "invalid CXC runtime archive index in " + u8(file.filename()));
     };
@@ -56,16 +58,27 @@ inline void check_runtime_exports(const Path &file,
         if (!exports.contains(symbol))
             fail("runtime", "cxlibcpp requires " + string(symbol) + " in " + u8(file.filename()) +
                                 ". Install the runtime, headers and CXC from the same SDK.");
+    for (auto symbol : wait_symbols)
+        if (exports.contains(symbol) != waits)
+            fail("runtime", "CXC condition-variable profile mismatch for " + string(symbol) +
+                                " in " + u8(file.filename()) +
+                                ". Install the runtime, headers and CXC from the same SDK.");
 }
-inline void check_cxlib_abi(const Path &libs) {
+inline void check_cxlib_abi(const Path &libs, bool waits) {
     check_runtime_exports(libs / "libcxcabi.a",
                           {"_ZSt9terminatev", "_ZSt13get_terminatev", "_ZSt13set_terminatePFvvE",
                            "__cxa_guard_acquire", "__cxa_guard_abort", "__cxa_guard_release",
                            "__cxa_atexit", "__cxa_finalize", "__cxa_pure_virtual", "__cxa_deleted_virtual",
-                           "__cxa_thread_atexit", "cxcabi_finish_tls"});
+                           "__cxa_thread_atexit", "cxcabi_finish_tls"},
+                          waits, {"cxcabi_after_tls"});
     check_runtime_exports(libs / "libcxlibcpp.a",
                           {"_ZSt15get_new_handlerv", "_ZSt15set_new_handlerPFvvE", "_ZSt7nothrow",
-                           "_ZdlPv", "_ZdaPv"});
+                           "_ZdlPv", "_ZdaPv"},
+                          waits,
+                          {"_ZN2cx6detail4parkERNS0_9wait_nodeENS0_10wait_timerE",
+                           "_ZN2cx6detail6notifyERNS0_10wait_queueEb",
+                           "_ZN2cx6detail7enqueueERNS0_10wait_queueERNS0_9wait_nodeEPKv",
+                           "_ZN2cx6detail12monotonic_nsEv", "_ZN2cx6detail12timed_wait32EPKjjy"});
     check_runtime_exports(libs / "libcxlibc.a",
                           {"memcpy", "memmove", "memset", "memcmp", "memchr", "strlen", "wcslen",
                            "wmemcpy", "wmemmove", "wmemset", "wmemcmp", "wmemchr", "malloc",

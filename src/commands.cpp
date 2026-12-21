@@ -3,6 +3,7 @@
 #include "interactive.hpp"
 #include "native_sources.hpp"
 #include "runtime_archive.hpp"
+#include "cxlib_wait.hpp"
 #include "cross.hpp"
 #include "cuda.hpp"
 #include "wasm.hpp"
@@ -480,6 +481,7 @@ void select_runtime(Compiler &cc, const Plan &plan, const Options &opt) {
     const auto standard = "include/c++/" + cc.engine_version + "/";
     for (auto header : Compiler::cxlib_headers)
         components.emplace_back(standard + header);
+    const bool waits = require_wait_headers(components, prefix, sdk.at("files"), standard);
     cc.freestanding_std = prefix / path(inc + "std.cppm");
     for (const auto &name : components) {
         auto f = prefix / path(name);
@@ -491,7 +493,7 @@ void select_runtime(Compiler &cc, const Plan &plan, const Options &opt) {
         digests[name] = digest;
     }
     if (!cc.freestanding_std.empty())
-        check_cxlib_abi(prefix / path(dir));
+        check_cxlib_abi(prefix / path(dir), waits);
     cc.runtime_digest = hash(digests.dump());
 }
 } // namespace

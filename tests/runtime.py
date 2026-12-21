@@ -127,7 +127,55 @@ def main():
         check_program(call("run", "--offline", "--locked"), "42")
         index_path = private / "share/cxc/sdk.json"
         index = json.loads(index_path.read_bytes())
-        header = next(n for n in index["files"] if n.endswith("/cx/vector.hpp"))
+        wait_api = ("cx/condition_state.hpp", "cx/condition_variable.hpp", "cxlib/condition_variable")
+        vector = next(n for n in index["files"] if n.endswith("/cx/vector.hpp"))
+        wait_api = [vector.removesuffix("cx/vector.hpp") + relative for relative in wait_api]
+        has_waits = all(n in index["files"] for n in wait_api)
+        require(tools.get("freestandingConditionVariable") == has_waits, "wait API capability drift")
+        if has_waits:
+            # Exercise the installed std module. The mutex orders both access to
+            # the value and notification at thread exit. No sleeps or polling.
+            main_file.write_text(
+                'import std;\nint main(){ std::mutex m; std::condition_variable cv; '
+                'int result=0; std::thread worker([&]{ std::unique_lock lock(m); '
+                'result=42; std::notify_all_at_thread_exit(cv,std::move(lock)); }); '
+                '{ std::unique_lock lock(m); cv.wait(lock,[&]{return result!=0;}); } '
+                'worker.join(); std::println("{}", result); return 0; }\n')
+            check_program(call("run", "--release", "--locked", "--offline"), "42")
+            for name in wait_api:
+                file = private / name
+                contents = file.read_bytes()
+                file.write_bytes(contents + b"\n")
+                call("build", "--release", "--locked", error="runtime")
+                file.write_bytes(contents)
+                old_digest = index["files"].pop(name)
+                index_path.write_text(json.dumps(index))
+                call("build", "--release", "--locked", error="runtime")
+                index["files"][name] = old_digest
+                index_path.write_text(json.dumps(index))
+            for name, symbol in (("libcxcabi.a", b"cxcabi_after_tls\0"),
+                                 ("libcxlibcpp.a", b"_ZN2cx6detail12timed_wait32EPKjjy\0")):
+                path = next(n for n in index["files"] if n.endswith("/" + name))
+                contents = (private / path).read_bytes()
+                require(symbol in contents, "incomplete condition-variable ABI")
+                corrupted = contents.replace(symbol, b"X" + symbol[1:], 1)
+                (private / path).write_bytes(corrupted)
+                index["files"][path] = hashlib.sha256(corrupted).hexdigest()
+                index_path.write_text(json.dumps(index))
+                call("build", "--release", error="runtime")
+                (private / path).write_bytes(contents)
+                index["files"][path] = hashlib.sha256(contents).hexdigest()
+                index_path.write_text(json.dumps(index))
+            check_program(call("run", "--release", "--locked", "--offline"), "42")
+        else:
+            # A pinned pre-wait target remains usable until an extra header
+            # appears outside its compiler inventory.
+            stray = private / wait_api[-1]
+            require(not stray.exists(), "unexpected condition-variable compatibility header")
+            stray.write_bytes(b"// untracked\n")
+            call("build", "--release", "--locked", error="runtime")
+            stray.unlink()
+        header = vector
         path = private / header
         original = path.read_bytes()
         path.write_bytes(original + b"\n")
@@ -201,7 +249,7 @@ def main():
         index_path.write_text(json.dumps(index))
         call("build", "--release", "--locked", error="locked")
         result = {"format": "cx-runtime-tests/1", "host": os.name, "passed": len(records),
-                  "executableBytes": size, "stdExecutableBytes": std_size, "runtimeSha256": digest, "tests": records}
+                  "conditionVariable": has_waits, "executableBytes": size, "stdExecutableBytes": std_size, "runtimeSha256": digest, "tests": records}
         if options.json:
             options.json.write_text(json.dumps(result, indent=2) + "\n")
         print("Runtime checks:", len(records), "passed, standalone executable:", size, "bytes")
