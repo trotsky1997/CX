@@ -3,6 +3,7 @@
 """Check native Clang include, PCH, generated-header and volatile-input boundaries."""
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -11,7 +12,11 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-import analysis_headers as common
+_helper = importlib.util.spec_from_file_location(
+    "_cx_analysis_headers_fixture", Path(__file__).with_name("analysis_headers.py"))
+common = importlib.util.module_from_spec(_helper)
+sys.modules[_helper.name] = common
+_helper.loader.exec_module(common)
 
 
 CASES = ("external-header", "include-shadow", "missing-header", "pch-header", "pch-binary", "generated-header")

@@ -3,13 +3,20 @@
 """Compare warm producer output and AST facts after a pre-existing include shadow."""
 import argparse
 import json
+import importlib.util
 import re
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
-import cpp2_index_replay as replay
+sys.dont_write_bytecode = True
+_helper = importlib.util.spec_from_file_location(
+    "_cx_cpp2_replay_fixture", Path(__file__).with_name("cpp2_index_replay.py"))
+replay = importlib.util.module_from_spec(_helper)
+sys.modules[_helper.name] = replay
+_helper.loader.exec_module(replay)
 
 
 def receipt(file):

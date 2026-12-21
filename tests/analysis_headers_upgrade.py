@@ -4,6 +4,7 @@
 """Reject legacy header-poisoned facts after switching to a repaired CX binary."""
 import argparse
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import sys
@@ -11,7 +12,11 @@ import tempfile
 from types import SimpleNamespace
 
 sys.dont_write_bytecode = True
-import analysis_headers as headers
+_helper = importlib.util.spec_from_file_location(
+    "_cx_analysis_headers_fixture", Path(__file__).with_name("analysis_headers.py"))
+headers = importlib.util.module_from_spec(_helper)
+sys.modules[_helper.name] = headers
+_helper.loader.exec_module(headers)
 
 
 def digest(file):

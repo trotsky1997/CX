@@ -3,13 +3,18 @@
 """Require cached Cpp2 facts to track the original .cpp2 and nested .h2 files."""
 import argparse
 import json
+import importlib.util
 import os
 from pathlib import Path
 import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-import cpp2_index_replay as replay
+_helper = importlib.util.spec_from_file_location(
+    "_cx_cpp2_replay_fixture", Path(__file__).with_name("cpp2_index_replay.py"))
+replay = importlib.util.module_from_spec(_helper)
+sys.modules[_helper.name] = replay
+_helper.loader.exec_module(replay)
 
 
 class Prepared(Exception):
