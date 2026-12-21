@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN" data-brand="CX" data-base="../../../"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>检查发行包依赖和体积 · CX</title><meta name="description" content="按用途选择 SDK，核对实际动态库和组件来源，并复现一次增量编译对比。">
+<meta property="og:title" content="检查发行包依赖和体积 · CX"><meta property="og:type" content="website">
+<meta property="og:description" content="按用途选择 SDK，核对实际动态库和组件来源，并复现一次增量编译对比。"><meta property="og:url" content="https://trotsky1997.github.io/CX/zh/guide/dependencies/">
+<link rel="canonical" href="https://trotsky1997.github.io/CX/zh/guide/dependencies/"><link rel="alternate" hreflang="zh-CN" href="https://trotsky1997.github.io/CX/zh/guide/dependencies/">
+<link rel="alternate" hreflang="en" href="https://trotsky1997.github.io/CX/guide/dependencies/">
+<link rel="icon" href="../../../brand.svg" type="image/svg+xml">
+<link rel="preload" href="../../../assets/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../../style.css"><script defer src="../../../app.js"></script></head>
+<body><a class="skip" href="#main">跳至正文</a><header><div class="wrap bar">
+    <a class="logo" aria-label="CX 主页" href="../../../zh/"><svg viewBox="0 0 32 16" role="img" aria-label="CX"><path transform="translate(0)" d="M5 1H15V5H6.5L4.5 8L6.5 11H15V15H5L0 8Z" fill="currentColor"/><path transform="translate(16)" d="M0 1H5L8 5L11 1H16L10.8 8L16 15H11L8 11L5 15H0L5.2 8Z" fill="currentColor"/></svg></a>
+    <nav id="navigation">
+      <a href="../../../zh/" >概览</a>
+      <a href="../../../zh/guide/" aria-current="page">文档</a>
+      <a href="../../../zh/guide/bootstrap/">自举</a>
+      <a href="https://trotsky1997.github.io/CXC/zh/">CXC<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    </nav>
+    <div class="tools"><button class="searchBtn" data-open-search aria-label="搜索"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0"/></svg><span>搜索文档</span><kbd>/</kbd></button>
+    <a class="language" href="../../../guide/dependencies/" lang="en" hreflang="en"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z"/></svg>EN</a>
+    <a class="git" href="https://github.com/trotsky1997/CX" aria-label="CX on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1a11 11 0 0 0-3.48 21.43c.55.1.75-.24.75-.53v-2.09c-3.07.67-3.71-1.29-3.71-1.29-.5-1.28-1.22-1.61-1.22-1.61-1-.69.07-.67.07-.67 1.1.08 1.68 1.14 1.68 1.14.98 1.68 2.57 1.2 3.2.92.1-.71.39-1.2.7-1.47-2.45-.28-5.03-1.23-5.03-5.45 0-1.2.43-2.18 1.14-2.96-.11-.28-.49-1.4.11-2.92 0 0 .92-.3 3.02 1.13a10.37 10.37 0 0 1 5.51 0c2.1-1.43 3.02-1.13 3.02-1.13.6 1.52.23 2.64.11 2.92.71.78 1.14 1.76 1.14 2.96 0 4.23-2.58 5.16-5.04 5.44.4.34.75 1.01.75 2.04v3.04c0 .29.2.64.76.53A11 11 0 0 0 12 1Z"/></svg></a>
+    <button class="menu" aria-label="菜单" aria-controls="navigation" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 17h18"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+  </div></header><main id="main"><div class="manual wrap">
+      <aside class="chapters" aria-label="文档"><details><summary><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 6 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 2v14"/></svg>所有章节</summary><section><strong>入门</strong><a  href="../../../zh/guide/">运行第一个 C++ 程序</a><a  href="../../../zh/guide/setup/">安装与编译器选择</a><a  href="../../../zh/guide/runtime/">选择运行时并导入内置模块</a><a  href="../../../zh/guide/cuda/">在 Linux 和 WSL 构建 CUDA 项目</a><a  href="../../../zh/guide/wasm/">WebAssembly 与 WASI</a><a  href="../../../zh/guide/project/">项目与工作区</a><a  href="../../../zh/guide/migration/">把 CMake 和 Ninja 工程迁到 CX</a></section><section><strong>包与注册表</strong><a  href="../../../zh/guide/registries/">复用上游注册表</a><a  href="../../../zh/guide/git/">一个库或整座索引</a><a  href="../../../zh/guide/conan/">Conan 与传递依赖</a></section><section><strong>开发与交付</strong><a  href="../../../zh/guide/checks/">检查、测试与文档</a><a  href="../../../zh/guide/safety/">严格模式与 unsafe 审阅</a><a  href="../../../zh/guide/automation/">在 CI 中使用 JSON</a><a  href="../../../zh/guide/bootstrap/">用 CX 和 CXC 联合自举</a><a aria-current="page" href="../../../zh/guide/dependencies/">检查发行包依赖和体积</a></section></details><div class="desktopchapters"><section><strong>入门</strong><a  href="../../../zh/guide/">运行第一个 C++ 程序</a><a  href="../../../zh/guide/setup/">安装与编译器选择</a><a  href="../../../zh/guide/runtime/">选择运行时并导入内置模块</a><a  href="../../../zh/guide/cuda/">在 Linux 和 WSL 构建 CUDA 项目</a><a  href="../../../zh/guide/wasm/">WebAssembly 与 WASI</a><a  href="../../../zh/guide/project/">项目与工作区</a><a  href="../../../zh/guide/migration/">把 CMake 和 Ninja 工程迁到 CX</a></section><section><strong>包与注册表</strong><a  href="../../../zh/guide/registries/">复用上游注册表</a><a  href="../../../zh/guide/git/">一个库或整座索引</a><a  href="../../../zh/guide/conan/">Conan 与传递依赖</a></section><section><strong>开发与交付</strong><a  href="../../../zh/guide/checks/">检查、测试与文档</a><a  href="../../../zh/guide/safety/">严格模式与 unsafe 审阅</a><a  href="../../../zh/guide/automation/">在 CI 中使用 JSON</a><a  href="../../../zh/guide/bootstrap/">用 CX 和 CXC 联合自举</a><a aria-current="page" href="../../../zh/guide/dependencies/">检查发行包依赖和体积</a></section></div></aside>
+      <article><div class="crumb"><a href="../../../zh/">CX</a> / 开发与交付</div>
+        <h1>检查发行包依赖和体积</h1><p class="intro">按用途选择 SDK，核对实际动态库和组件来源，并复现一次增量编译对比。</p><h2 id="先选发行包">先选发行包<a href="#先选发行包" class="anchor" aria-label="链接到该标题">#</a></h2><p>如果只需创建项目、使用 CXC 编译运行、拉取包和离线重建，先下载对应系统的 Core。需要用 GCC 16 复核结果、运行 Clang 语义查询、格式化、调试或使用 ast-grep 时，选择完整版。两个版本都要保留解压后的目录结构。Linux 使用 SDK 中的启动器和用户态工具，需要内核允许创建命名空间。Windows 使用 x64 的 UCRT 环境。</p>
+<div class="hscroll"><table>
+<thead>
+<tr>
+<th>组成</th>
+<th>用途</th>
+<th>去掉它会影响什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CXC、GNU 开发快照与 cppgm 引擎</td>
+<td>提供 C++29 实验配置、目标前端和原生引擎</td>
+<td>编译、链接或重新自举。单独的 CXC 包仍提供 Linux 的 <code>lto-dump</code></td>
+</tr>
+<tr>
+<td>头文件、运行库和汇编链接工具</td>
+<td>提供启动文件、目标 ABI、标准库、异常处理和链接输入</td>
+<td>无法在干净机器上完成构建。<code>cxrt</code> 和 <code>cxabi</code> 的边界见<a href="../../../zh/guide/runtime/">运行时</a></td>
+</tr>
+<tr>
+<td>toml++、nlohmann/json</td>
+<td>解析清单、输出协议和锁文件，支持 <code>cx.json</code></td>
+<td>需要替代类型、错误位置和编码处理。两者按头文件集成</td>
+</tr>
+<tr>
+<td>SQLite</td>
+<td>为查询和历史证据提供索引与事务</td>
+<td>丢失按版本查询并发记录的保障</td>
+</tr>
+<tr>
+<td>libyaml</td>
+<td>将上游 YAML 注册表数据读成事件</td>
+<td>影响支持 YAML 的注册表接入。配方执行仍按 CX 的规则控制</td>
+</tr>
+<tr>
+<td>libarchive 与解码器</td>
+<td>读取包的 tar 和 ZIP 归档</td>
+<td>需重新处理压缩、截断、路径及条目类型。路径和摘要校验由 CX 执行</td>
+</tr>
+<tr>
+<td>Linux 的 OpenSSL EVP、Windows 的 BCrypt</td>
+<td>计算包、文件与构建结果的摘要</td>
+<td>改动需要跨平台测试既有锁和内容地址。Windows 的其他工具仍可能使用 OpenSSL</td>
+</tr>
+<tr>
+<td>Git、curl 和证书</td>
+<td>获取远端索引、仓库与制品</td>
+<td>只剩已有离线输入。保留各工具的证书和传输依赖</td>
+</tr>
+<tr>
+<td>Clang、LLVM、GDB、ast-grep</td>
+<td>模块扫描、语义分析、调试和结构搜索</td>
+<td>Core 不承诺这些命令可用，完整版提供独立程序或分析进程</td>
+</tr>
+<tr>
+<td>Python、CMake、Ninja 和 shell</td>
+<td>部分脚本、调试支持、构建树适配与发布维护</td>
+<td>按平台和功能选择。直接读取 CMake 和 Ninja 源码的<a href="../../../zh/guide/migration/">迁移前端</a>不执行这两个构建工具</td>
+</tr>
+</tbody></table></div>
+<p>CUDA 需要主机驱动和 NVIDIA 工具。Wasm 需要单独的目标包。上述组件无法仅凭一份主机 SDK 推断可用性。请参阅 <a href="../../../zh/guide/cuda/">CUDA</a> 和 <a href="../../../zh/guide/wasm/">WASI</a>。</p>
+<h2 id="哪些依赖已经移除">哪些依赖已经移除<a href="#哪些依赖已经移除" class="anchor" aria-label="链接到该标题">#</a></h2><p>CX 直接通过操作系统接口启动子进程、管理管道和读取随机数。内置参数表负责解析命令、校验选项、生成终端帮助与 <code>cx --help --json</code>。Base64 也在 CX 内处理。这样去掉了宿主程序对 CLI11、libuv、PicoSHA2 的直接依赖。检查 Windows 目录时，仍可能看到由 CMake 等附带工具使用的 <code>libuv-1.dll</code>。</p>
+<p>Linux 组装 SDK 时可以用 <code>--archive-source</code> 提供本地 <a href="https://github.com/libarchive/libarchive/releases/tag/v3.8.11">libarchive 3.8.11</a> 源包。<a href="https://github.com/trotsky1997/CX/blob/main/tools/archive_runtime.py">构建脚本</a> 核对源文件的 SHA-256，检查读档库依赖，保留 zlib、bzip2、xz 和 Zstandard。Linux 的旧项目生成脚本如需 Perl，组装时增加 <code>--legacy-perl</code>。使用完整版进行普通编译无需执行这些组装步骤。</p>
+<h2 id="复核依赖">复核依赖<a href="#复核依赖" class="anchor" aria-label="链接到该标题">#</a></h2><p>在 CX 源码目录中用 Python 3.11 以上版本运行下列命令。分析 ELF 需要宿主的 <code>readelf</code>，分析 PE 需要 <code>objdump</code>。从可信发布渠道获取 <code>toolchain.json</code> 的摘要。<code>PIN</code> 与 <code>OLD_PIN</code> 分别指向同一系统、同一配置的新旧 SDK。只检查当前版本时，省去两个 <code>--baseline</code> 参数。</p>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>python3 <span class="hljs-attr">-I</span> tools/dependency_audit.py ./new/cx-sdk <span class="hljs-attr">--sha256</span> <span class="hljs-string">&quot;<span class="hljs-variable">$PIN</span>&quot;</span> \
+  <span class="hljs-attr">--baseline</span> ./old/cx-sdk <span class="hljs-attr">--baseline-sha256</span> <span class="hljs-string">&quot;<span class="hljs-variable">$OLD_PIN</span>&quot;</span> \
+  <span class="hljs-attr">--check</span> &gt; dependencies.json</code></pre></div><p>从 <code>cx-dependencies/1</code> 报告中可以查看以下信息。</p>
+<ul>
+<li><code>programs.cx.direct</code> 列出宿主程序直接导入的库。<code>loaderFiles</code> 追踪可由 SDK 提供的依赖，<code>externalImports</code> 列出需要系统提供的导入。程序在运行时自行加载的插件和外部驱动需另查。</li>
+<li><code>groups</code> 统计按文件用途分组的字节数。<code>installedBytes</code> 包含清单和普通文件的逻辑长度，独立路径各计一次。压缩包长度、文件系统预留和内存占用需要分别测量。</li>
+<li><code>providers</code> 将各个发行来源映射到 <code>roles</code> 的用途说明。Core 会保留完整来源记录，裁掉的工具也可能出现在来源表中。判断实际交付内容应查看清单里的 <code>files</code>。</li>
+<li><code>--check</code> 拒绝未归类的来源和意外的直接动态库依赖。可用 <code>--max-cli-bytes</code> 增加团队的体积上限。</li>
+</ul>
+<h2 id="如何量增量编译">如何量增量编译<a href="#如何量增量编译" class="anchor" aria-label="链接到该标题">#</a></h2><p>下面的脚本每次建立独立工程，实际运行每次链接出来的程序。每个版本测四轮，交错执行。将两套命令放在同一个干净环境中，保持编译器、参数和并行度一致。</p>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>python3 <span class="hljs-attr">-I</span> tests/lookup.py <span class="hljs-attr">--cx</span> <span class="hljs-string">&quot;<span class="hljs-variable">$NEW_CX</span>&quot;</span> <span class="hljs-attr">--reference</span> <span class="hljs-string">&quot;<span class="hljs-variable">$OLD_CX</span>&quot;</span> \
+  <span class="hljs-attr">--compiler</span> cxc <span class="hljs-attr">--work</span> <span class="hljs-string">&quot;<span class="hljs-variable">$WORK</span>&quot;</span> <span class="hljs-attr">-n</span> 12 <span class="hljs-attr">-j</span> 3 <span class="hljs-attr">--rounds</span> 4
+python3 <span class="hljs-attr">-I</span> tests/sdk_timing.py <span class="hljs-attr">--cx</span> <span class="hljs-string">&quot;<span class="hljs-variable">$NEW_CX</span>&quot;</span> <span class="hljs-attr">--reference</span> <span class="hljs-string">&quot;<span class="hljs-variable">$OLD_CX</span>&quot;</span> \
+  <span class="hljs-attr">--sdk</span> ./old/cx-sdk <span class="hljs-attr">--sha256</span> <span class="hljs-string">&quot;<span class="hljs-variable">$OLD_PIN</span>&quot;</span> <span class="hljs-attr">--rounds</span> 4</code></pre></div><p>分别看冷构建、无改动、增加无关头文件、增加源文件和有条件包含发生变化时的结果。<code>compiled</code> 可判断是否避免了无效工作。<code>milliseconds</code> 还受缓存温度和系统负载影响。对动态宏生成的包含名，CX 保守跟踪目录变化。对无法证明内容状态的 <code>__has_embed</code>，CX 放弃该次缓存复用。<a href="https://gcc.gnu.org/onlinedocs/cpp/_005f_005fhas_005fembed.html">GCC 的说明</a>解释了空文件与非空文件返回值的差别。</p>
+
+        <div class="doclinks"><a rel="prev" href="../../../zh/guide/bootstrap/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>用 CX 和 CXC 联合自举</a></div>
+        <a class="source" href="https://github.com/trotsky1997/CX/blob/main/manual/zh/dependencies.mdx">在 GitHub 查看本页源码<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      </article>
+      <aside class="contents"><strong>本页内容</strong><a href="#先选发行包">先选发行包</a><a href="#哪些依赖已经移除">哪些依赖已经移除</a><a href="#复核依赖">复核依赖</a><a href="#如何量增量编译">如何量增量编译</a></aside>
+    </div></main><footer><div class="wrap">
+    <a class="logo" href="../../../zh/"><svg viewBox="0 0 32 16" role="img" aria-label="CX"><path transform="translate(0)" d="M5 1H15V5H6.5L4.5 8L6.5 11H15V15H5L0 8Z" fill="currentColor"/><path transform="translate(16)" d="M0 1H5L8 5L11 1H16L10.8 8L16 15H11L8 11L5 15H0L5.2 8Z" fill="currentColor"/></svg></a><span>C++ 开发工具链</span>
+    <a href="../../../zh/guide/">文档</a>
+    <a href="https://github.com/trotsky1997/CX">GitHub<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    <a href="https://trotsky1997.github.io/CXC/zh/">CXC<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+  </div></footer><dialog aria-label="搜索文档">
+    <div class="searchField"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0"/></svg><input type="search" autocomplete="off" placeholder="搜索文档" aria-label="搜索"><form method="dialog"><button type="submit" aria-label="关闭"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 14 14M5 19 19 5"/></svg></button></form></div>
+    <div class="matches" aria-live="polite"></div></dialog><div id="toast" role="status"></div></body></html>
