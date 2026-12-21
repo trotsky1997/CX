@@ -49,13 +49,17 @@ class Snapshots {
         auto relative = path(label);
         if (relative.has_root_path() || relative.lexically_normal() != relative)
             return {};
-        for (const auto &part : relative)
+        auto file = index.root;
+        std::error_code ec;
+        // The Windows filesystem adapter recognizes directory junctions in
+        // addition to symlinks. Check each component before following it.
+        for (const auto &part : relative) {
             if (part == "." || part == "..")
                 return {};
-        auto file = index.root / relative;
-        std::error_code ec;
-        if (fs::weakly_canonical(file, ec) != file || ec)
-            return {};
+            file /= part;
+            if (fs::is_symlink(file, ec) || ec)
+                return {{}, {}, false, ec == std::errc::no_such_file_or_directory};
+        }
         if (!fs::is_regular_file(file, ec))
             return {{}, {}, false, !ec || ec == std::errc::no_such_file_or_directory};
         auto size = fs::file_size(file, ec);
