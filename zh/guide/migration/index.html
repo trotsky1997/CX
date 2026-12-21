@@ -78,6 +78,7 @@ cx migrate rollback PLAN <span class="hljs-attr">--json</span></code></pre></div
 </tr>
 </tbody></table></div>
 <p>直接解释采用 x86-64、当前宿主操作系统、GNU 兼容参数和 CX 生成器上下文。未知命令、外部代码生成、动态依赖、无法还原的链接顺序和未映射的必需包会阻止相关目标导出。可选包默认视为未找到。编译探测需要显式提供 <code>-DNAME=ON</code> 或 <code>OFF</code>。自定义入口用 <code>--file</code> 选择。缓存定义会进入迁移记录，请勿传入凭证。</p>
+<p>配置时可按字节偏移读取文件，用 <code>file(READ ... HEX)</code> 读取二进制片段。文本支持 <code>file(WRITE)</code> 和 <code>file(APPEND)</code>，输出必须位于虚拟构建目录。后续 <code>configure_file</code> 可直接读取这些临时内容。每种配置独立计算。若两种配置生成的文件不同，用 <code>--config Release</code> 或 <code>--config Debug</code> 选择其一。即使只读取一段，<code>sourceInputs</code> 仍会记录完整文件的摘要。</p>
 <p>支持范围可结合 <a href="https://cmake.org/cmake/help/latest/manual/cmake-language.7.html">CMake 语言手册</a>、<a href="https://cmake.org/cmake/help/latest/manual/cmake-generator-expressions.7.html">生成器表达式</a> 和 <a href="https://ninja-build.org/manual.html">Ninja 手册</a> 核对。</p>
 
         <div class="doclinks"><a rel="prev" href="../../../zh/guide/project/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>项目与工作区</a><a rel="next" href="../../../zh/guide/registries/">复用上游注册表<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></div>
