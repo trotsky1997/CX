@@ -57,6 +57,12 @@ def cxc_component(name, win):
     return name.startswith(("lib/", "include/", "share/cxc/")) or "license" in name.lower()
 
 
+def indexed_source(rel):
+    return rel.startswith("src/") or rel in ("cx.toml", "LICENSE", "LICENSE.md", "LICENSE.txt",
+                                             "COPYING", "NOTICE") or (
+        rel.startswith("cx.") and rel.endswith(".toml") and "/" not in rel)
+
+
 def is_development_file(name):
     return ("/cxc-bootstrap/" in "/" + name or name.endswith("/self-host.json")
             or name == "self-host.json" or name.startswith(("examples/", "sdk/usr/lib/cx/examples/")))
@@ -162,19 +168,27 @@ def loader_path(lookup, name, dep, win):
     raise ValueError(f"missing ELF dependency {dep} required by {name}")
 
 
+def pinned_index(root, digest, profile):
+    manifest = root / "toolchain.json"
+    if manifest.is_symlink() or not manifest.is_file() or manifest.stat().st_size > 64 << 20:
+        raise ValueError("expected a regular toolchain.json")
+    payload = manifest.read_bytes()
+    if hashlib.sha256(payload).hexdigest() != digest:
+        raise ValueError("unexpected " + profile + " SDK manifest digest")
+    index = json.loads(payload)
+    if (index["format"] != "cx-sdk/1" or index.get("profile", "full") != profile or
+            not index.get("cxc") or index["platform"] not in ("windows-x64-gnu", "linux-x64")):
+        raise ValueError(f"expected a {profile} CXC-enabled SDK")
+    return index, len(payload)
+
+
 class Core:
     def __init__(self, source, digest):
         self.root = source.resolve(strict=True)
-        manifest = self.root / "toolchain.json"
-        if manifest.is_symlink() or not manifest.is_file() or manifest.stat().st_size > 64 << 20:
-            raise ValueError("expected a regular toolchain.json")
-        payload = manifest.read_bytes()
-        if hashlib.sha256(payload).hexdigest() != digest:
-            raise ValueError("unexpected full SDK manifest digest")
-        self.index = json.loads(payload)
-        if (self.index["format"] != "cx-sdk/1" or self.index.get("profile", "full") != "full" or
-                not self.index.get("cxc") or self.index["platform"] not in ("windows-x64-gnu", "linux-x64")):
-            raise ValueError("expected a full CXC-enabled SDK")
+        self.index, self.manifest_size = pinned_index(self.root, digest, "full")
+        self.select(digest)
+
+    def select(self, digest):
         self.win = self.index["platform"] == "windows-x64-gnu"
         self.pin = digest
         self.all = self.index["files"]
@@ -266,8 +280,11 @@ class Core:
             if self.pending is not None:
                 self.pending.append(name)
 
+    def source_path(self, name):
+        return self.root, self.root / name
+
     def checked_file(self, name):
-        path = self.root / name
+        origin, path = self.source_path(name)
         if path.parent not in self.checked:
             if path.parent.resolve(strict=True) != path.parent:
                 raise ValueError("aliased SDK directory " + name)
@@ -276,7 +293,7 @@ class Core:
         if "link" in entry:
             target = entry["link"]
             if (self.win or not path.is_symlink() or os.readlink(path) != target or
-                    target.startswith("/") or not path.resolve(strict=True).is_relative_to(self.root)):
+                    target.startswith("/") or not path.resolve(strict=True).is_relative_to(origin)):
                 raise ValueError("changed SDK symlink " + name)
             resolve = valid(posixpath.normpath(posixpath.join(posixpath.dirname(name), target)))
             self.include(resolve, "symlink")
@@ -319,8 +336,7 @@ class Core:
                     if not name.startswith(location):
                         continue
                     rel = valid(name[len(location):])
-                    if not (rel.startswith("src/") or rel in ("cx.toml", "LICENSE", "LICENSE.md", "LICENSE.txt",
-                              "COPYING", "NOTICE") or (rel.startswith("cx.") and rel.endswith(".toml") and "/" not in rel)):
+                    if not indexed_source(rel):
                         continue
                     item = self.all[name]
                     if "link" in item:
@@ -405,8 +421,7 @@ class Core:
                                                  if is_development_file(n)),
                   "fullSha256": self.pin, "manifestSha256": sha(index), "files": len(staged),
                   "unpackedBytes": sum(totals.values()) + index.stat().st_size,
-                  "fullBytes": sum(v.get("size", 0) for v in self.all.values()) +
-                               (self.root / "toolchain.json").stat().st_size,
+                  "fullBytes": sum(v.get("size", 0) for v in self.all.values()) + self.manifest_size,
                   "groups": dict(totals),
                   "nativeBackend": {"entry": "cxc --backend=native", "omitted": self.native,
                                     "omittedBytes": self.all[self.native]["size"],
@@ -450,7 +465,10 @@ def archive(tree, output):
 
 def publish(source, pin, out, *, stage_only=False):
     """Derive the application distribution from verified build inputs."""
-    core = Core(source, pin)
+    return publish_plan(Core(source, pin), out, stage_only=stage_only)
+
+
+def publish_plan(core, out, *, stage_only=False):
     if out.resolve().is_relative_to(core.root):
         raise ValueError("choose an output directory outside the build tree")
     out.mkdir(parents=True, exist_ok=True)
