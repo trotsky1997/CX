@@ -18,7 +18,7 @@ Download one CX archive for your platform. The release builder verifies its inpu
 | OpenSSL EVP on Linux and BCrypt on Windows | Hashes packages, files and build results | Changes require cross-platform lock and content-address tests. Other Windows tools can still depend on OpenSSL |
 | Git, curl and certificates | Remote indexes, source repositories and artifacts | Limits builds to local inputs. Preserve each tool's transport and certificate dependencies |
 | Clang, LLVM, GDB and ast-grep | Module scanning, semantic analysis, debugging and structural search | Use Full for these programs and analysis workers |
-| Python, CMake, Ninja and shell tools | Selected scripts, debugger support, build tree adapters and release tooling | Varies by platform and task. The [migration front ends](/migration) read CMake and Ninja sources directly without executing those build tools |
+| Python, CMake, Ninja and shell tools | Selected scripts, debugger support, build tree adapters and release tooling | Varies by platform and task. The [migration front ends](/migration) read CMake, Ninja and xmake.lua sources directly without running those tools or Lua |
 
 [CUDA](/cuda) requires a host driver and NVIDIA tools. [Wasm and WASI](/wasm) require a separate target pack. Check those capabilities independently of the host SDK.
 

@@ -1,22 +1,24 @@
 ---
-title: "把 CMake 和 Ninja 工程迁到 CX"
+title: "把 CMake、Ninja 和 Xmake 工程迁到 CX"
 description: "从构建脚本生成 cx.toml，用原工程的目标、编译参数和测试验证迁移结果。"
 ---
 
 ## 先查看目标图
 
-进入 [Aurora 示例](https://github.com/trotsky1997/CX/tree/main/examples/cmake-aurora)。目录里有一份 CMake 工程和一份手写的 Ninja 工程，两者共用源码。以下命令只读取输入，机器上可以没有 CMake、Ninja 和 Python。
+进入 [Aurora 示例](https://github.com/trotsky1997/CX/tree/main/examples/cmake-aurora)。三份构建脚本共用源码。读取这些输入无需 CMake、Ninja、Xmake、Lua 或 Python。
 
 ```bash
 cx migrate cmake --json
 cx migrate ninja --json
+cx migrate xmake --json
+cx migrate xmake -DBUILD_TESTING=off --config Release --target thumb --json
 cx migrate cmake --config Release -DBUILD_TESTING=OFF --target thumb --json
 cx migrate ninja --target aurora_image --json
 ```
 
 两种前端都输出 `cx.migration.ir/1`。查看 `builds[0].configs`，比较每个目标的 `sources`、`config.native`、`linkOrder`、`orderOnly` 和 `origin`。加载多个列表文件或经由别名引用目标时，`uses` 记录声明位置和依赖来源。失败时检查退出码、`error.code` 和 `migration.diagnostics`。解释器会给出文件、行和列。
 
-Aurora 的 `thumb` 和 `image_test` 都链接 `aurora_image`。两个程序继承公共头文件目录，只有库本身在 Debug 配置下收到 `AURORA_CHECKS=1`。CMake 还声明了 `edge.alpha` 测试。Ninja 文件只声明了一个可执行目标，CX 会保留它的构建规则，测试语义需要另行提供。
+Aurora 的 `thumb` 和 `image_test` 都链接 `aurora_image`。两个程序继承公共头文件目录，只有库本身在 Debug 配置下收到 `AURORA_CHECKS=1`。CMake 和 Xmake 还声明了 `edge.alpha` 测试。Ninja 文件只声明了一个可执行目标，CX 会保留它的构建规则，测试语义需要另行提供。
 
 ## 在新目录生成和验证工作区
 
@@ -25,9 +27,11 @@ Aurora 的 `thumb` 和 `image_test` 都链接 `aurora_image`。两个程序继�
 ```bash
 cx migrate cmake --rules migration.toml --out ../from-cmake --json
 cx migrate ninja --out ../from-ninja --json
+cx migrate xmake --rules migration.toml --out ../from-xmake --json
 cx migrate diff ../from-cmake --json
 cx migrate verify ../from-cmake --allow-build --allow-tests --json
 cx migrate verify ../from-ninja --allow-build --json
+cx migrate verify ../from-xmake --allow-build --allow-tests --json
 ```
 
 在每个新目录执行 `cx run -p thumb --offline`，预期输出 `128`。工作区根目录是 `cx.toml`，各成员位于 `cx-members/`。`migration.toml` 把 CMake 的 `aurora_image` 别名改为 `image`。生成的成员显式采用 `legacy` 安全模式。迁移完成后可单独评估 [Strict 检查](/zh/safety)。
@@ -76,6 +80,7 @@ cx migrate rollback PLAN --json
 | 输入 | CX 的处理方式 |
 | --- | --- |
 | `cx migrate cmake` | 读取 `CMakeLists.txt`。解释变量和作用域、函数、宏、条件、循环、子目录、生成器表达式、使用要求、配置头文件和常见测试。默认计算 Debug 与 Release，目标图不同可用 `--config` 分开迁移。 |
+| `cx migrate xmake` | 从 `xmake.lua` 静态求值，支持局部函数、表、循环、`is_mode`、`is_plat`、`includes`、`option`、`add_files` 通配及排除、`add_deps`、公开和接口声明、`add_configfiles` 及 `add_tests`。默认处理 Debug 和 Release。 |
 | `cx migrate ninja` | 从 `build.ninja` 的默认目标或 `--target` 出发。解析变量、规则、包含、子图、响应文件、隐式输入、顺序依赖和 phony 目标，识别 GNU 风格的编译、归档与链接命令。 |
 | `cx migrate ninja --from-build DIR` | 在原源码目录读取独立构建目录的 Ninja 文件。后续比较、刷新、验证和应用都传入同一个 `--from-build DIR`。 |
 | `cx migrate cmake --from-build DIR` | 读取已有的 File API 观测结果、编译数据库和可用的 CTest 清单。可多次指定。验证时仅在明确提供基线目录时重建基线。 |
@@ -83,5 +88,11 @@ cx migrate rollback PLAN --json
 直接解释采用 x86-64、当前宿主操作系统、GNU 兼容参数和 CX 生成器上下文。未知命令、外部代码生成、动态依赖、无法还原的链接顺序和未映射的必需包会阻止相关目标导出。可选包默认视为未找到。编译探测需要显式提供 `-DNAME=ON` 或 `OFF`。自定义入口用 `--file` 选择。缓存定义会进入迁移记录，请勿传入凭证。
 
 配置时可按字节偏移读取文件，用 `file(READ ... HEX)` 读取二进制片段。文本支持 `file(WRITE)` 和 `file(APPEND)`，输出必须位于虚拟构建目录。后续 `configure_file` 可直接读取这些临时内容。每种配置独立计算。若生成的文件不同，CX 把两套文件分别放进 `cx-generated/Debug` 和 `cx-generated/Release`，同时调整头文件查找目录和源码路径。源文件列表不同时，开发构建采用 `native.sources`，`--release` 采用 `native.sources-release`。若目标集合或依赖图不同，仍需用 `--config` 选择一种配置。即使只读取一段，`sourceInputs` 仍会记录完整文件的摘要。
+
+## Xmake 描述域
+
+`cx migrate xmake` 把 [Xmake 项目声明](https://xmake.io/api/description/project-target.html) 解析成语法树，按本机平台、GNU 风格编译选项和选定模式求值，再写入同一个 CX 项目模型。`-Dtrace=false` 覆盖选项。`--config Release` 只迁移一个配置。`--target` 可选择非默认目标。`add_requires("Math >=1.0", {alias = "calc_api"})` 配合 `add_packages("calc_api")` 时，沿用上面的依赖规则，把 `target` 改为 `"calc_api"`，`package` 保持 `"Math"`。可选包没有映射时视为未启用。
+
+解释器不启动 Xmake，不加载 Lua 模块，不访问环境变量，不执行自定义构建回调或命令。遇到不支持的规则或动态操作会报告脚本、行和列。`verify` 只验证候选工程。打包、安装和 ABI 仍需单独检查。
 
 支持范围可结合 [CMake 语言手册](https://cmake.org/cmake/help/latest/manual/cmake-language.7.html)、[生成器表达式](https://cmake.org/cmake/help/latest/manual/cmake-generator-expressions.7.html) 和 [Ninja 手册](https://ninja-build.org/manual.html) 核对。

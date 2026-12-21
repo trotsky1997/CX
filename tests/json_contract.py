@@ -70,6 +70,8 @@ def main(args):
         fixture = ROOT / "examples/cmake-aurora"
         call("migrate", "cmake", fixture, "--target", "thumb", "--config", "Release")
         call("migrate", "ninja", fixture, "--target", "thumb")
+        call("migrate", "xmake", fixture, "--target", "thumb")
+        call("migrate", "xmake", fixture, "--target", "absent", status=1)
         call("migrate", "ninja", fixture, "--target", "absent", status=1)
         call("migrate", "cmake", fixture, "--out", cwd / "candidate")
         # This fixture explicitly repins to GCC halfway through.
