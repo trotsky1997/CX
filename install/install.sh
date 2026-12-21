@@ -19,14 +19,14 @@ cx_error_record() {
     cx_code=$1 cx_message=$2 cx_error_exit=${3-1}
     if $cx_json; then
         printf '{"format":"cx-error/1","schema":1,"ok":false,"status":"failed","command":"install","exitCode":%s,"error":{"code":' "$cx_error_exit"
-        cx_quote "$cx_code"; printf ',"message":'; cx_quote "$cx_message"; printf '}}\n'
+        cx_quote "$cx_code"; printf ',"message":'; cx_quote "$cx_message"; printf '},"diagnostics":[]}\n'
     else printf 'cx-install[%s] %s\n' "$cx_code" "$cx_message" >&2; fi
 }
 cx_fail() { cx_failure_reported=true; cx_error_record "$1" "$2"; exit 1; }
 cx_cleanup() {
     cx_exit=$?
     if [ "$cx_exit" -ne 0 ] && ! $cx_failure_reported; then
-        cx_error_record io 'installation I/O or platform operation failed; the active SDK was not intentionally changed' "$cx_exit"
+        cx_error_record io 'installation I/O or platform operation failed; inspect the activation receipt' "$cx_exit"
     fi
     [ -z "$cx_stage" ] || rm -rf -- "$cx_stage" 2>/dev/null || :
     if $cx_locked; then rmdir -- "$cx_prefix/.install-lock" 2>/dev/null || :; fi
@@ -36,7 +36,7 @@ trap cx_cleanup 0
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 cx_sha_valid() { [ ${#1} -eq 64 ] && case $1 in *[!0-9a-f]*) return 1;; *) return 0;; esac; }
-cx_hash() { cx_h=$(sha256sum -- "$1") || cx_fail integrity 'cannot hash installation input'; printf '%s' "${cx_h%% *}"; }
+cx_hash() { cx_h=$(sha256sum -- "$1") || cx_fail integrity 'cannot hash installation input'; printf '%s\n' "${cx_h%% *}"; }
 cx_safe_path() {
     case $1 in ''|/*|*'//'*|../*|*/../*|*/..|./*|*/./*|*/.|*[!A-Za-z0-9_+.,@%=/~-]*) return 1;; *) return 0;; esac
 }
@@ -175,14 +175,14 @@ fi
 if [ "$cx_action" = uninstall ]; then
     rm -f -- "$cx_prefix/state/active" "$cx_prefix/state/previous"
     if [ -f "$cx_prefix/state/selector.sha256" ]; then
-        IFS= read -r cx_selector_sha < "$cx_prefix/state/selector.sha256"
+        IFS= read -r cx_selector_sha < "$cx_prefix/state/selector.sha256" || [ -n "$cx_selector_sha" ]
         for cx_selector in cx cxc; do
             if [ -f "$cx_prefix/bin/$cx_selector" ] && [ "$(cx_hash "$cx_prefix/bin/$cx_selector")" = "$cx_selector_sha" ]; then rm -f -- "$cx_prefix/bin/$cx_selector"; fi
         done
     fi
     if [ -f "$cx_prefix/state/profile" ]; then
         IFS= read -r cx_profile < "$cx_prefix/state/profile"
-        IFS= read -r cx_after < "$cx_prefix/state/profile.sha256"
+        IFS= read -r cx_after < "$cx_prefix/state/profile.sha256" || [ -n "$cx_after" ]
         if [ -f "$cx_profile" ] && [ "$(cx_hash "$cx_profile")" = "$cx_after" ]; then cp -- "$cx_prefix/state/profile.before" "$cx_profile"; cx_path_changed=true; fi
     fi
     if $cx_purge; then

@@ -30,6 +30,7 @@ def main():
     p.add_argument("--version", required=True)
     p.add_argument("--channel", choices=("stable", "preview"), default="preview")
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--selector", type=Path, help="precompiled static Windows selector for the asset")
     args = p.parse_args()
     if not re.fullmatch(r"[0-9a-f]{64}", args.sdk_sha256) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+_-]{0,100}", args.version):
         p.error("provide a lowercase SDK digest and a bounded release version")
@@ -69,18 +70,36 @@ def main():
     args.out.mkdir(parents=True)
     sdk = args.out / "sdk"
     shutil.copytree(source, sdk, symlinks=True)
-    (args.out / "files.tsv").write_text("".join(files))
-    (args.out / "links.tsv").write_text("".join(links))
+    sdk_digest = args.sdk_sha256
+    if host == "windows-x64-gnu":
+        if not args.selector or args.selector.read_bytes()[:2] != b"MZ":
+            raise ValueError("a precompiled Windows PE selector is required")
+        name = "bin/cx-select.exe"
+        if name in data["files"]:
+            raise ValueError("selector input already exists in the original SDK")
+        shutil.copy2(args.selector, sdk / name)
+        item = {"size": args.selector.stat().st_size, "sha256": sha(args.selector), "executable": True}
+        data["files"][name] = item
+        (sdk / "toolchain.json").write_bytes(json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+        sdk_digest = sha(sdk / "toolchain.json")
+        files[0] = sdk_digest + "\t0\ttoolchain.json\n"
+        files.append(item["sha256"] + "\t1\t" + name + "\n")
+        names.append(name)
+    # Publisher host must not change the strict LF-delimited wire format.
+    (args.out / "files.tsv").write_bytes("".join(files).encode("utf-8"))
+    (args.out / "links.tsv").write_bytes("".join(links).encode("utf-8"))
     (args.out / "paths.bin").write_bytes(b"".join(name.encode() + b"\0" for name in sorted(names)))
     shutil.copy2(script, args.out / "installer")
     record = {"format": "cx-install-asset/1", "host": host, "version": args.version,
-              "channel": args.channel, "sdk_sha256": args.sdk_sha256,
+              "channel": args.channel, "sdk_sha256": sdk_digest,
               "files_sha256": sha(args.out / "files.tsv"), "links_sha256": sha(args.out / "links.tsv"),
               "paths_sha256": sha(args.out / "paths.bin"), "script_sha256": sha(args.out / "installer")}
     payload = "".join(key + " " + value + "\n" for key, value in record.items())
-    (args.out / "install.cx").write_text(payload)
-    print(json.dumps({"format": "cx-install-asset-result/1", "ok": True, "path": str(args.out.resolve()),
-                      "recordSha256": sha(args.out / "install.cx"), **record}, sort_keys=True))
+    (args.out / "install.cx").write_bytes(payload.encode("utf-8"))
+    print(json.dumps({"format": "cx-install-asset-result/1", "assetFormat": record["format"],
+                      "ok": True, "path": str(args.out.resolve()), "inputSdkSha256": args.sdk_sha256,
+                      "recordSha256": sha(args.out / "install.cx"),
+                      **{key: value for key, value in record.items() if key != "format"}}, sort_keys=True))
 
 
 if __name__ == "__main__":
