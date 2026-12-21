@@ -313,6 +313,10 @@ cx migrate verify ../from-ninja --allow-build --json
 
 已有 CMake File API 数据时仍可使用 `cx migrate cmake --from-build DIR`。Ninja 文件在独立目录时用 `cx migrate ninja --from-build DIR`。查看[迁移手册](https://trotsky1997.github.io/CX/zh/guide/migration/)了解依赖映射、应用、回滚和配置限制。清理提示 `finalize --check` 只做检查。
 
+## 开发路线图
+
+[第 17 项](ROADMAP.md)讨论如何用 [CX Formal](docs/formal.md) 检查用户项目的 Lean 4 证明。命令与报告格式尚在设计阶段。
+
 ## 缓存、证据与可复现实验
 
 ```bash
