@@ -585,6 +585,10 @@ int cli(cx::Strings args, bool machine) {
     ci->option("--frozen-id", options.tag, "Trusted identifier printed by cx change save")
         ->needs(frozen_ci);
     ci->option("--scenario", options.replays, "Also require a pinned scenario")->list();
+    ci->flag("--feedback", options.ci_feedback,
+             "Time one pinned scenario before and after the full checks");
+    ci->option("--feedback-summary", options.feedback_summary,
+               "Summarize an independent failure handoff list without running code");
     ci->flag("--lint", options.ci_lint, "Require clang-tidy in addition to compiler checks");
     ci->flag("--artifacts", options.ci_artifacts,
              "Include executable and library products in the evidence directory");

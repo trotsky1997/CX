@@ -1,5 +1,6 @@
 #include "cx.hpp"
 #include "diagnostic.hpp"
+#include "feedback.hpp"
 #include "native_sources.hpp"
 #include "cross.hpp"
 #include "sdk.hpp"
@@ -139,6 +140,11 @@ void diagnostic_rows(Json &rows, const Json &messages, const string &stage, cons
 } // namespace
 
 int ci_run(const Options &o) {
+    Feedback feedback;
+    if (!o.feedback_summary.empty())
+        return summarize_feedback(o);
+    if (o.ci_feedback && o.replays.size() != 1)
+        fail("ci", "--feedback needs exactly one pinned --scenario");
     if (o.no_run && !o.arg.empty())
         fail("ci", "--build-only cannot replay frozen tests");
     if (o.no_run && !o.replays.empty())
@@ -228,7 +234,7 @@ int ci_run(const Options &o) {
         report["stages"][label] = code;
         cerr << "      CI  " << label << (code ? " failed" : " passed") << "\n";
     };
-    auto execute = [&](const string &cmd, Options opt) -> Json {
+    auto execute = [&](const string &cmd, Options opt, bool first = false) -> Json {
         auto arg = forward(opt, cmd);
         if (cmd == "test")
             arg.push_back("--observe");
@@ -243,11 +249,13 @@ int ci_run(const Options &o) {
         auto micros = std::chrono::duration_cast<std::chrono::microseconds>(
                           std::chrono::steady_clock::now() - begin)
                           .count();
-        auto name = cmd == "scenario" ? "scenario/" + opt.label : cmd;
+        auto name = cmd == "scenario" ? (first ? "feedback/" : "scenario/") + opt.label : cmd;
         details["steps"].push_back(
             {{"stage", name}, {"status", result.status}, {"timeUs", micros}});
         record(name, result.status);
         auto doc = cmd == "fmt" ? Json(nullptr) : Json::parse(result.out, nullptr, false);
+        if (o.ci_feedback && cmd == "scenario")
+            feedback.observe(project, doc, result.status, first);
         if (doc.is_object() && doc.contains("diagnostics") && doc.at("diagnostics").is_array()) {
             // Store just the allow-listed coordinates, category and digest.
             // Source, template arguments and user messages stay out of CI evidence.
@@ -270,6 +278,16 @@ int ci_run(const Options &o) {
     try {
         string revision;
         std::map<Path, string> compiled;
+        if (o.ci_feedback) {
+            feedback.begin(project, o);
+            auto settings = request;
+            settings.selector.clear();
+            settings.workspace = false;
+            settings.label = o.replays.front();
+            settings.json = true;
+            settings.isolated = true;
+            execute("scenario", settings, true);
+        }
         if (!o.arg.empty()) {
             revision = review_revision(root);
             auto options = request;
@@ -463,6 +481,8 @@ int ci_run(const Options &o) {
                     settings.workspace = false;
                     settings.label = id;
                     settings.json = true;
+                    if (o.ci_feedback)
+                        settings.isolated = true;
                     auto event = execute("scenario", settings);
                     if (event.is_object()) {
                         report["scenarios"][id] =
@@ -493,9 +513,13 @@ int ci_run(const Options &o) {
                 fail("stale", "a compiled unit changed during CI");
         }
     } catch (const Error &e) {
+        if (o.ci_feedback)
+            feedback.blocked(e.code);
         record("error/" + e.code, 1);
         cerr << "cx[" << e.code << "] " << e.what() << "\n";
     } catch (const std::exception &e) {
+        if (o.ci_feedback)
+            feedback.blocked("collect");
         record("error/collect", 1);
         cerr << "cx[ci] " << e.what() << "\n";
     }
@@ -530,6 +554,8 @@ int ci_run(const Options &o) {
         }
         write(stage / "comparison.json", comparison.dump(2) + "\n");
     }
+    if (o.ci_feedback && !feedback.finish(project, o, report, status))
+        record("feedback-validation", 1);
     report["status"] = status;
     write(stage / "details.json", details.dump(2) + "\n");
     write(stage / "report.json", report.dump(2) + "\n");

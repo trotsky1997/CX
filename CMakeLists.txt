@@ -66,7 +66,7 @@ target_sources(cx PRIVATE src/diagnostic.cpp src/diagnostic_facts.cpp src/diagno
 target_sources(cx PRIVATE src/doc_reference.cpp src/doc_declarations.cpp src/doc_standard.cpp)
 target_sources(cx PRIVATE src/interactive.cpp src/interactive_source.cpp src/programs.cpp)
 target_sources(cx PRIVATE src/locked_sources.cpp)
-target_sources(cx PRIVATE src/evidence_scope.cpp src/review_scenarios.cpp)
+target_sources(cx PRIVATE src/evidence_scope.cpp src/review_scenarios.cpp src/feedback.cpp)
 target_include_directories(cx SYSTEM PRIVATE third_party/include)
 target_sources(cx PRIVATE src/xmake_syntax.cpp src/xmake_eval.cpp src/xmake_project.cpp src/xmake_files.cpp src/xmake_lower.cpp)
 target_sources(cx PRIVATE src/homebrew.cpp src/homebrew_tap.cpp)
@@ -164,6 +164,13 @@ if(BUILD_TESTING)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/docs/design-coverage.zh.md")
       add_test(NAME cx.design-coverage COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/design_coverage.py"
         --cx "$<TARGET_FILE:cx>")
+    endif()
+    add_test(NAME cx.feedback COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/feedback.py"
+      --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
+    set(CX_LEAN "" CACHE FILEPATH "Lean 4 executable for optional formal checks")
+    if(CX_LEAN AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/formal/build/Feedback.lean")
+      add_test(NAME cx.feedback-formal COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/feedback_formal.py"
+        --cx "$<TARGET_FILE:cx>" --lean "${CX_LEAN}" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
     endif()
     add_test(NAME cx.review-scenarios COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/review_scenarios.py"
       --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")

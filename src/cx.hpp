@@ -111,6 +111,8 @@ struct Options {
     string trusted_digest;
     Json input_hashes = Json::object();
     bool pause_on_error = false, ci_lint = false, ci_artifacts = false;
+    bool ci_feedback = false;
+    string feedback_summary;
     bool record_baseline = false;
     string evaluation, tag, reason, derive_from;
     double tolerance = 0;

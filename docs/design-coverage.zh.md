@@ -1,6 +1,6 @@
 # Linux 设计覆盖与复查入口
 
-这份表按 `CX-design.md` 的原顺序核对 15 章和 4 个附录，包含导读在内共 80 个二、三级标题。左侧是该版设计稿的行号。复查基于 `99b48c0` 的 Linux 工作树，加上只读证据查询和固定场景评审。命令面从实际构建的 `cx --help --json` 枚举。当前实现以 `cx.toml`、`cx.lock`、CXC 与 CX 运行库为准。Cpp2 走上游 cppfront 转译，能力边界见 [Cpp2 说明](cpp2-language.zh.md)。
+这份表按 `CX-design.md` 的原顺序核对 15 章和 4 个附录，包含导读在内共 80 个二、三级标题。左侧是该版设计稿的行号。复查以表中链接的源码和可执行测试为准。命令面从实际构建的 `cx --help --json` 枚举。当前实现以 `cx.toml`、`cx.lock`、CXC 与 CX 运行库为准。Cpp2 由 CX 维护的 cppfront 派生版转译，能力边界见 [Cpp2 说明](cpp2-language.zh.md)。
 
 设计稿按 UTF-8、LF 归一化后的 SHA-256 为 `e1b3e7064ab34fe4073bcbf2e8fef8f31e21a7875222ccfe0f6fa6dce87f074c`。设计稿存放在仓库外。表中没有依赖维护者机器的绝对路径。
 
@@ -18,7 +18,7 @@
 | 第 6、11 章 | 搜索元数据、预览加包、冻结实现修改 | 将两个只改变依赖的候选放进独立工作树，保留同一组测试和调用判据。仅因像素通道顺序不同的候选必须被拒绝，原清单与锁保持不变。 |
 | 第 7、10 章 | 报告已选中的 Clang 直接调用，回看显式记录的步骤 | 新增不可行重载不得误报为改选。需要完整候选和约束求解轨迹时，后端明确说明缺了什么。 |
 | 第 9、13 章 | 导出样本、约定和一次观察，限制重放权限 | 在没有原始私有图片的另一环境重现或明确列出无法取得的条件。设备与应用状态须由调用方提供恢复器。 |
-| 第 14 章 | 分别测量命令、场景和构建耗时 | 将一次编辑的首个当前结果和完整验证绑定到同一输入标识，保存阻塞和未执行原因，按所有交接任务统计独立复现率。 |
+| 第 14 章 | 同一次 CI 的首个结果、完整验证和交接清单统计 | 跨设备真实交接时核查执行方身份、缺失项和人工成本。对照同一平台上相同输入和缓存条件的分位数。 |
 
 ## 导读与第 1 至 5 章
 
@@ -96,14 +96,14 @@
 | 625 | 应用与库分别交付 | 已实现 | `cx pack --smoke` 在独立目录试启应用。库可用 `--consumer` 和 `--run-consumer` 构建及运行新的下游。验证范围限于选定目标、样例和工具链。 | [distribution](../src/distribution.cpp)、[index](../src/index.cpp) | E27、E34、E57、E67 |
 | 636 | 13. 团队协作与长期维护 | 部分 | 迁移、样本交接、冻结评审、锁定 CI 和离线包均有实现。团队密钥治理、长期存档策略和广泛设备复验仍依赖部署。 | [migrate](../src/migrate.cpp)、[preview](../src/preview.cpp)、[ci](../src/ci.cpp)、[locked_sources](../src/locked_sources.cpp) | E17、E24、E31、E47、[locked_sources](../tests/locked_sources.py) |
 | 640 | 已有 CMake 项目如何迁入 | 部分 | `cx migrate cmake`、Ninja 和 Xmake 有受限翻译，`verify`、`diff`、`apply`、`refresh`、`rollback`、`finalize --check` 分阶段运行。不能把任意脚本视为等价转换。 | [migrate](../src/migrate.cpp)、[migration_ir](../src/migration_ir.cpp)、[transition](../src/transition.cpp) | E17、E22、[migration](../tests/migration.py) |
-| 648 | 交接一次可重复的发现 | 部分 | 可导出获准样本与观测，用冻结判据和 `cx ci --frozen-id` 核对候选。个人调用记录与变更基线分开，尚无自动脱敏和跨团队复现统计。 | [preview](../src/preview.cpp)、[review_scenarios](../src/review_scenarios.cpp)、[ci](../src/ci.cpp) | E31、E47、[review_scenarios](../tests/review_scenarios.py) |
+| 648 | 交接一次可重复的发现 | 部分 | 可导出获准样本与观测，用冻结判据和 `cx ci --frozen-id` 核对候选。个人调用记录与变更基线分开，可汇总显式交接的复现率，尚无自动脱敏和执行方身份验证。 | [preview](../src/preview.cpp)、[review_scenarios](../src/review_scenarios.cpp)、[ci](../src/ci.cpp) | E31、E47、[review_scenarios](../tests/review_scenarios.py) |
 | 656 | 本地、CI 与离线环境 | 部分 | `cx fetch`、`cx ci --since`、`cx remote` 支持离线材料、报告与远程任务。身份认证和传输保密依靠部署环境，不能仅靠摘要保证。 | [locked_sources](../src/locked_sources.cpp)、[ci](../src/ci.cpp)、[remote](../src/remote.cpp) | E24、E58、[locked_sources](../tests/locked_sources.py) |
 | 667 | 信任边界 | 已实现 | 只读查询不执行项目程序。构建工具、远程派工、写入和发布各有显式入口。沙箱按操作系统和执行方式测试，编译不可信源仍需另行隔离。 | [service](../src/service.cpp)、[remote](../src/remote.cpp)、[runner](../src/runner.cpp)、[windows](../src/windows.cpp) | E12、E55、E58、E64、E82、[evidence_scope](../tests/evidence_scope.py) |
 | 673 | 升级、兼容与回退 | 部分 | `cx update`、锁定、作用域工具链、迁移回退和审计已有实现。长期版本留存、兼容性承诺和组织级自动回退政策尚待确定。 | [dependencies](../src/dependencies.cpp)、[plan](../src/plan.cpp)、[sdk](../src/sdk.cpp)、[transition](../src/transition.cpp) | E09、E17、E35、E61、E66 |
 | 681 | 14. 体验与性能验收 | 部分 | 将功能正确性、追溯范围、反馈耗时和误判分开检查。下列关联提供可复测场景，未运行的硬件和性能组合保持未知。 | [audit](../src/audit.cpp)、[runner](../src/runner.cpp)、[review](../src/review.cpp) | E10、E48、E53、E54、[review_scenarios](../tests/review_scenarios.py) |
 | 685 | 以同一份变更验收整条路径 | 部分 | 像素、无关模块失败、重载、峰值限制、并行评审和边界分别有反例。未覆盖通用反射求值回溯及所有目标使用同一获准样本的整链路。 | [preview](../src/preview.cpp)、[review](../src/review.cpp)、[audit](../src/audit.cpp) | E10、E11、E30、E33、E47、E48、E54、[review_scenarios](../tests/review_scenarios.py) |
 | 698 | 工程基础的验收 | 部分 | 仓库有从零建项目、锁定离线恢复、分支切换、生成模块、受影响测试和交付的独立用例。只有瘦客户端时仍需准备编译后端和相应 SDK。 | [build](../src/build.cpp)、[locked_sources](../src/locked_sources.cpp)、[sdk](../src/sdk.cpp)、[distribution](../src/distribution.cpp) | E02、E05、E29、E52、E55、E57、E60、[locked_sources](../tests/locked_sources.py) |
-| 715 | 两个时间点与三项质量指标 | 缺失 | 现有脚本计时范围各异。尚无按同一个编辑快照统一记录局部反馈和完整验证时刻、手动恢复次数、独立重现率及错误结论数的验收报告。 | [preview](../src/preview.cpp)、[ci](../src/ci.cpp) | [latency](../tests/latency.py)、[call_latency](../tests/call_latency.py) |
+| 715 | 两个时间点与三项质量指标 | 部分 | `cx ci --feedback --scenario price` 在同一轮中核对两次观察和完整阶段。`cx ci --feedback-summary batch.json` 按全部交接失败汇总。执行方身份和人工恢复次数由外部记录，不能自动证明独立性。 | [feedback](../src/feedback.cpp)、[ci](../src/ci.cpp)、[范围](feedback.zh.md) | [双检出](../tests/feedback.py)、[Lean 对照](../tests/feedback_formal.py) |
 | 723 | 用于解释耗时的内部性能预算 | 部分 | 启动、无变化构建、语义查询、调用及编译复用有分项测量。下方保留目标和计时边界，未测的 p95、内存、远程组合与设备不能用单次样本填补。 | [inputs](../src/inputs.cpp)、[native](../src/native.cpp)、[runner](../src/runner.cpp) | [latency](../tests/latency.py)、[call_latency](../tests/call_latency.py)、[input_reuse](../tests/input_reuse.py) |
 | 742 | 15. 仍需评审的设计取舍 | 愿景 | 治理、成本分配、SDK 留存、ABI 共存和研究后端属于待决策问题。已交付的机制只按前文明确范围记录。 | [sdk](../src/sdk.cpp)、[remote](../src/remote.cpp)、[review](../src/review.cpp) | E25、E35、E58 |
 | 761 | 实现依赖与承诺边界 | 愿景 | 工程层可以复验已声明输入。逐查询失效、任意常量求值追踪、对象状态延续需要编译器或运行时另行提供证据。 | [analysis](../src/analysis.cpp)、[scenario](../src/scenario.cpp)、[interactive](../src/interactive.cpp) | E20、[interactive](../tests/interactive.py) |
@@ -170,4 +170,4 @@ python3 tests/json_contract.py --cx ./build/bin/cx --tmp tmp --out tmp/contracts
 
 设计稿的热态目标分别为 CLI 启动小于 10 ms，无变化构建和已缓存依赖核对各小于 30 ms，小范围语义检查小于 100 ms，普通增量编译小于 500 ms，完整进程重启到指定就绪信号小于 1 s。它们是目标。首次下载、首次标准库模块构建、链接、现场恢复和完整验证应分开计时。
 
-历史基准见 [Linux 实测](benchmarks.md)，共享头文件的算法与可重放对照见[增量检查](build-proof.md)。补齐第 14 章仍需在同一快照上记录局部结果与完整验证、样本量、中位数、p95、峰值内存、缓存大小、实际重编数和未完成原因。单独一次通过、形式证明或一个平台的数字均不能代替另一平台的实测。
+历史基准见 [Linux 实测](benchmarks.md)，共享头文件的算法与可重放对照见[增量检查](build-proof.md)。同一轮局部与完整结果可按[反馈说明](feedback.zh.md)重放。性能比较还需控制输入、缓存和负载，分别记录样本量、中位数、p95、峰值内存、缓存大小、实际重编数和未完成原因。单独一次通过、形式证明或一个平台的数字均不能代替另一平台的实测。

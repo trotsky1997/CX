@@ -108,6 +108,7 @@ sources = [
     "src/doc_standard.cpp",
     "src/trace.cpp",
     "src/ci.cpp",
+    "src/feedback.cpp",
     "src/tune.cpp",
     "src/snapshot.cpp",
     "src/preview.cpp",

@@ -1,6 +1,10 @@
 # CX 自动化接口
 
-`cx --help --json` 返回 `cx-cli/1` 命令目录。调用方可以先读取 `commands[].json`，再用 `cx <命令> --help --json` 取得选项、取值和说明。`cx --version --json` 报告工具版本。Linux x64 和 Windows x64 都有 68 个顶层命令，其中 62 个提供 JSON。`serve`、`mcp`、`lsp`、`dap` 已有各自的消息协议，`repl` 和 `debug` 使用交互终端。
+`cx --help --json` 返回 `cx-cli/1` 命令目录。调用方可以先读取 `commands[].json`，再用 `cx <命令> --help --json` 取得选项、取值和说明。`cx --version --json` 报告工具版本。当前命令表收录 72 个顶层命令，其中 66 个提供 JSON。实际调用前请查询所用版本的命令表。`serve`、`mcp`、`lsp`、`dap` 已有各自的消息协议，`repl` 和 `debug` 使用交互终端。
+
+## 分开计量局部反馈和完整验证
+
+`cx ci --feedback --scenario price --offline --sandbox --out ../run-01 --json` 先重放固定断言，执行 CI，再核对一次同一场景。读取 `feedback.local.readyUs` 和 `feedback.validation.finishedUs`。观察受阻时前者缺省，完整验证缺项、过期或发生分歧时后者缺省。完整验证也可能重现失败，务必保留退出码。用 `cx ci --feedback-summary batch.json --json` 汇总交接结果。清单、信任前提和可运行的例子见[反馈与交接](feedback.zh.md)。
 
 ## 校验响应
 

@@ -29,6 +29,19 @@ if ($null -ne $report.error) {
 exit $code
 ```
 
+## 同时记录局部结果和完整检查
+
+使用已固定断言的场景、已锁定的依赖、匹配的目标和配置。下面的输出目录需要尚未存在。
+
+```bash
+cx ci --feedback --scenario price --sandbox --offline --out ../run-01 --json
+cx ci --feedback-summary ../review/batch.json --json
+```
+
+第一次调用先重放场景，再运行完整 CI 并复查场景。用 `feedback.local.readyUs` 读取首次可核对结果的时刻。无法求值时只报告原因与 `reasonUs`。只有 `feedback.validation.complete` 为真时才有 `finishedUs`，单位为微秒。两次重放都得到相同失败时，验证可以完整，进程仍返回非零。
+
+第二次调用读取已有的[交接清单](https://github.com/trotsky1997/CX/blob/main/docs/feedback.zh.md)。按全部交接的失败数计算复现率。没有报告的任务仍在分母里。手动恢复次数和错误结论数来自外部复核，缺少记录的分组返回 `null`。
+
 ## 使用查询结果前核对本地输入
 
 ```bash

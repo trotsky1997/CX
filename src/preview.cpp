@@ -73,6 +73,15 @@ Json read_packet(const Path &file) {
 }
 } // namespace
 
+Json scenario_reference(const Path &folder, const Json &spec) {
+    auto file = folder / "reference.json";
+    if (!fs::exists(file) && !fs::is_symlink(file))
+        return nullptr;
+    auto packet = read_packet(file);
+    verify_packet(packet, spec);
+    return packet;
+}
+
 Json scenario_inputs(const Path &pkg, const Json &expected, const Strings &files) {
     if (!expected.is_object() || expected.size() + files.size() > 64)
         fail("scenario", "expected at most 64 data inputs");
@@ -335,12 +344,9 @@ Json preview_call(const Options &o, const Path &root, const Json &overlay, const
     auto pkg = project.dirs.at(package);
     auto src = snapshot(root);
     auto edited = apply_overlay(root, src, overlay, true);
-    Json prior = nullptr, exchange = nullptr;
-    if (fs::exists(folder / "reference.json")) {
-        exchange = read_packet(folder / "reference.json");
-        verify_packet(exchange, spec);
+    Json prior = nullptr, exchange = scenario_reference(folder, spec);
+    if (exchange.is_object())
         prior = exchange.at("observation");
-    }
     if (o.action == "verify" && prior.is_null())
         fail("scenario", "verify requires a reference imported with evidence");
     if (prior.is_null()) {

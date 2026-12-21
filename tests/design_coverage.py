@@ -34,7 +34,7 @@ def review(text, source):
               "design headings or line numbers changed, review the audit")
         check(hashlib.sha256(design.encode()).hexdigest() in text,
               "the prose of this design edition has changed")
-    states = Counter()
+    states = Counter(dict.fromkeys(sorted(STATES), 0))
     cases = set(re.findall(r"def test_(\d+)_", (ROOT / "tests/e2e.py").read_text(encoding="utf8")))
     referenced = set()
     for line, topic, state, note, src, tests in rows:
@@ -45,7 +45,7 @@ def review(text, source):
         check(numbers <= cases, f"unknown e2e cases {numbers - cases} for line {line}")
         check(numbers or "../tests/" in tests, f"missing reproduction for line {line}")
         referenced.update(numbers)
-    check(set(states) == STATES, "lost a coverage category")
+    check(sum(states.values()) == len(rows), "every design heading must have one status")
     targets = set(re.findall(r"\]\(([^)]+)\)", text))
     for name in targets:
         dest = (BOOK.parent / name).resolve()

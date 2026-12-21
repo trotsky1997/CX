@@ -29,6 +29,19 @@ if ($null -ne $report.error) {
 exit $code
 ```
 
+## Time the first observation and the full check
+
+Start with a locked project, a pinned assertion and a matching target and profile. Choose a fresh output directory.
+
+```bash
+cx ci --feedback --scenario price --sandbox --offline --out ../run-01 --json
+cx ci --feedback-summary ../review/batch.json --json
+```
+
+The first command checks the scenario, runs CI and repeats the same observation. Read `feedback.local.readyUs` for the first result. If evaluation is blocked, read the reason and `reasonUs`. A complete run adds `feedback.validation.finishedUs`. All three times measure microseconds since the start of this CI invocation. A complete run can reproduce a failed assertion and exit with a nonzero status.
+
+The second command reads a [handoff manifest](https://github.com/trotsky1997/CX/blob/main/docs/feedback.zh.md). Every handed-off failure counts towards the denominator, including cases without reports. The caller supplies runner identities and observed counts for manual recovery and wrong conclusions. Missing counts produce `null` for the affected group.
+
 ## Check recorded inputs before using a query
 
 ```bash
