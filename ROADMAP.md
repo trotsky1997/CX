@@ -33,7 +33,7 @@
 - [x] **01.15** 复用已审查的迁移路径身份与库查找补丁，在 Linux 按全局 `-static` 选择声明的归档，保留默认动态查找和单独静态运行库选项的区别。以真实 GNU 链接 map、候选构建运行及完整迁移/安装回归验收；Windows PE 专项保留到 02.3 复验。
 - [x] **01.16** 将语义索引绑定到本次完成构建的输入观察，以 v2 协议拒绝旧索引和污染 facts；native 路径检查实际头文件与查找目录，并将目录身份纳入编译动作。Clang 只读复用本次 CXC 严格检查通过的 native static Cpp2 混合单元，核对原文件、生成物、映射、支持头文件、工具与上下文，失败保留旧索引。模块路径仅建立工作区观察，外部范围未完全核对；Cpp2 模块、PCH、生成器和 LSP replay 明确拒绝，pure 待验。
 - [x] **01.17** 依据实际编译目录解释 Clang-Tidy 的相对文件路径，保留修复建议及诊断行列；以真实工具和独立修复结果对照，检查同名文件、工作区、默认 `.cx` 编译目录、预览、源文件变化和允许修改的文件范围。写入和验证前后核对源码，失败只回滚本次仍保持候选内容的写入。
-- [ ] **01.18** 复用已审查的内部 unified diff 组件，移除 AST 与 Tidy 改写预览对外部 `diff` 的依赖。明确输出预算、控制字符标签和 binary summary 范围，以 Git 正反应用、GNU 对照、组件边界及无 `diff` 环境下的实际预览和应用验收。
+- [x] **01.18** 复用已审查的内部 unified diff 组件，移除 AST 与 Tidy 改写预览对外部 `diff` 的依赖。整个多文件 patch 累计限制 16 MiB，追加前拒绝超限；控制字符标签和 binary summary 分别处理。Git 正反应用、GNU 对照、组件及 sanitizer、无 `diff` 的实际预览与应用均已验收；该预算不代表总进程内存上限。
 
 核对入口　[注册表约定](docs/registries.md) · [自动化协议](docs/automation.md) · [上游实测](tests/live_registries.py) · [整锁移交](tests/locked_sources.py) · [索引快照](tests/native_snapshot.py) · [Linux 全流程](tests/e2e.py) · [逐章对照](docs/design-coverage.zh.md) · [候选依赖试验](tests/dependency_trials.py) · [重载决议](docs/overload-decisions.zh.md) · [资源预算](docs/resource-budgets.zh.md) · [反馈时间](docs/feedback.zh.md) · [包协议 Schema](schema/package.schema.json) · [跨上游合同](tests/registry_contract.py) · [源码交付](docs/source-delivery.md) · [安装清单对照](tests/migration_install.py) · [实项目迁移对照](tests/migration_upstream.py) · [读取预算回归](tests/codec.py)
 
@@ -50,6 +50,8 @@
 - [x] **02.1** 提供 x64、UCRT 和原生进程执行，支持 Windows 路径、依赖缓存、离线用户项目和 PowerShell 使用。
 - [x] **02.2** 使用原生 Windows 可执行文件验证构建、JSON、迁移、Strict 和双代自举的已有用例。
 - [ ] **02.3** 在最新发行包上回放 Linux 对应用例，逐条记录平台差异、跳过原因和 Windows 专用功能，修复影响实际项目的差异。
+- [x] **02.4** 原生构建当前 CX 源码，修复 Windows HANDLE 路径封装的错误码重载；运行 132 次 JSON、统一注册表与目录、4 项用户核心用例和 8 项 Win32/COFF/sanitizer 用例。默认 Strict 和 unsafe 逃生舱实际编译运行；旧 CXC 的完整 Strict 缺口明确保留。
+- [ ] **02.5** 生成包含当前 GNU 前端能力及标准库补丁的完整 Windows CXC SDK，修复旧安装树摘要不一致，复验完整 Strict、离线用户首建和独立分发。
 
 核对入口　[Windows 指南](docs/windows.md) · [原生测试](tests/windows.py) · [包目录](tests/windows_catalog.py)
 
@@ -60,6 +62,7 @@
 - [x] **03.1** 保留 cppgm 的 GitHub fork 关系，以 CXC 作为默认驱动，区分 cppgm 原生后端和经修改的 GNU 托管前端。
 - [x] **03.2** 提供 C++29 实验配置及反射、契约、模式匹配等特性的独立编译样例。保留 C++23 和 C++26 回归。
 - [ ] **03.3** 按工作草案与实验提案分别跟踪语言、库、ABI 和负向用例。补齐缺失语义并区分后端支持，不能以接受 `-std=c++29` 代替符合性。
+- [x] **03.4** 复用真实源码基线上的 `any_view` 约束与构造修复、`latch/barrier` 运行库实现，实际编译和运行正反例；将 ranges 纳入可检查库存，官方重建标准头和运行库，并封存、解包复验独立 SDK。该增量不代表全 C++29 或新 GNU 前端。
 
 核对入口　[CXC](https://github.com/trotsky1997/CXC) · [上游 cppgm](https://github.com/vishvananda/cppgm) · [编译器样例](https://github.com/trotsky1997/CXC/tree/HEAD/sdk/tests)
 
@@ -71,6 +74,8 @@
 - [x] **04.2** 在已有 Linux 和 Windows 快照上执行两代构建，比较程序、锁和产物摘要。单独记录 GNU 引擎、引导种子和外部 C 代码的构建边界。
 - [ ] **04.3** 把本轮新增的编译器事实、诊断、Cpp2 和缓存优化纳入双平台两代构建，比较最终用户包和发布证据。
 - [ ] **04.4** 继续消除仍需外部构建系统的引导环节，明确每个后端和目标的可复现范围。
+- [x] **04.5** 用当前 CX 源码和固定 CXC，以 C++29、反射、模块、契约 enforce、模式匹配配置执行两代无缓存构建；CX、worker、launcher、cxabi、cxrt 的对象和产物均一致，并用第二代创建、编译运行用户项目。
+- [ ] **04.6** 在独立冻结源码上用更新的标准库 SDK 执行 CX/CXC 联合双代，分别验证工具链链条、产物及 GNU 托管引擎边界。
 
 核对入口　[自举说明](docs/bootstrap.md) · [双代构建](tools/self_host.py) · [编译器引擎自举](https://github.com/trotsky1997/CXC/blob/HEAD/sdk/bootstrap_full.py)
 
@@ -90,6 +95,7 @@
 - [x] **06.3** 以 Lean 4 描述选定规则，验证模型性质并用实际 CXC 样例对照。区分模型证明、编译器实现与执行测试。
 - [ ] **06.4** 扩大异常、析构、跨模块别名、内部可变性、线程和数据竞争的覆盖。对无法证明的跨边界行为给出可核查的拒绝或运行时检查。
 - [ ] **06.5** 检查从源语言到模型的对应关系，缩小可信边界。尚无覆盖整个 ISO C++、外部库与机器码的内存安全证明。
+- [x] **06.6** 修复 optional 引用跨调用写入与 opaque 调用后的 presence 失效，实际重编 GNU 前端；同组 156 例由 124 例提升至全部通过，修复 22 条漏拒、9 条误拒和 1 条诊断不符，完整 hosted Strict 922 例通过。现有模型随补丁同步，未将本轮称为新 Lean 证明或完整程序安全证明。
 
 核对入口　[Strict 测试](tests/strict.py) · [Lean 模型](https://github.com/trotsky1997/CXC/tree/HEAD/formal) · [范围循环证明](https://github.com/trotsky1997/CXC/blob/HEAD/formal/Strict/Range.lean) · [Safe C++ 参考](https://safecpp.org/draft.html)
 
@@ -103,6 +109,7 @@
 - [ ] **07.4** 扩大自研 libc、标准库、异常与栈展开、链接和目标运行时的实现范围，逐目标验证。现有托管路径仍使用第三方组件。
 - [ ] **07.5** 验证更多受限 Linux 环境下的启动与隔离。当前 Linux 包用到用户命名空间、挂载命名空间和 `/proc`。
 - [ ] **07.6** 提供 Bun 风格的 Linux shell 与 Windows PowerShell 一条命令安装，免管理员权限交付 CX、CXC、宿主标准库、ABI、运行时与链接工具的完整目录包。复用现有摘要安装核心，支持固定版本、stable/preview 发行渠道、原子升级与回退、卸载、PATH、JSON、离线和可选组件；在无系统开发工具环境验收。见 [安装与升级设计](docs/installation-design.zh.md)。
+- [x] **07.7** 实现 Linux 用户目录安装的首个完整流程：固定资产、整树核验、安装、离线 smoke 后原子激活；两个 SDK 的安装升级及无系统 GCC/Clang/CMake/Ninja/Python 路径下的新用户项目实际编译运行。测试明确采用 host-glibc 模式，未自动降低隔离要求。
 
 核对入口　[发行包清单检查](tests/core_inventory.py) · [隔离使用测试](tests/core_sdk.py) · [CXC 组件](https://github.com/trotsky1997/CXC/tree/HEAD/sdk/packages) · [自带运行时](tests/runtime.py)
 
