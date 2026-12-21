@@ -128,4 +128,24 @@ lfm train --model model --mode full --offload --data data/smoke.jsonl \
   --out checkpoints/full --seed 42 --json
 ```
 
+### Check every weight and both Adam moments after a restart
+
+Continue the full run above once, then run two uninterrupted steps in a new directory. Allow another 13 GB for three checkpoints. The C++ auditor runs on the CPU and holds one tensor from each file at a time. Set `CXC` to the compiler inside your CX distribution if it is outside `PATH`.
+
+```bash
+full=(--model model --mode full --offload --data data/smoke.jsonl --plain
+      --max-new-tokens 1 --group-size 4 --max-attempts 5 --epochs 1
+      --lr 0.0000001 --weight-decay 0 --seed 42)
+lfm train "${full[@]}" --steps 1 --out checkpoints/full \
+  --resume checkpoints/full/step-00000001.safetensors --json
+lfm train "${full[@]}" --steps 2 --out checkpoints/continuous --json
+"${CXC:-cxc}" -std=c++23 -O3 -ffp-contract=off tools/audit.cpp -o checkpoints/audit
+checkpoints/audit --model model --checkpoint checkpoints/full/step-00000002.safetensors \
+  --compare checkpoints/continuous/step-00000002.safetensors --exact --json
+```
+
+`--exact` requires matching metadata and identical bit patterns for every FP32 element. A mismatch exits with status 1. An unreadable or invalid input exits with status 2. Omit `--compare` and `--exact` to measure the change relative to the BF16 base alone. The `differentElements` field counts elements whose bit patterns differ.
+
+The embedding, normalization and convolution gradients have one writer per weight. Fixed reduction trees accumulate the norms used for clipping and reporting. Test reproducibility with the same binary, inputs, seed, GPU and library versions. Different CUDA stacks, precision settings and devices can still change the result. This two-step check measures restart behavior. Use a separate evaluation set to measure task quality.
+
 The implementation is single-device. The default total context budget is 512 tokens, with a limit of 2,048. Attention training uses quadratic score storage. Reduce context or response length if memory is tight. No distributed training, PEFT conversion, tool use or general-purpose chat template interpreter is included. The generated Unicode character classes come from [Unicode 16.0](https://www.unicode.org/Public/16.0.0/ucd/) under [its license](UNICODE-LICENSE.txt).

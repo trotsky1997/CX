@@ -55,9 +55,11 @@ __global__ void embed(float *out, const int *tokens, const float *w, const Bf *b
 }
 
 __global__ void d_embed(float *dw, const float *dy, const int *tokens, int width, int n) {
-    int i = index();
-    if (i < n)
-        atomicAdd(dw + tokens[i / width] * width + i % width, dy[i]);
+    // Assign each column to a single lane, even when several tokens share an id.
+    int j = index();
+    if (j < width)
+        for (int i = j; i < n; i += width)
+            dw[tokens[i / width] * width + j] += dy[i];
 }
 
 __global__ void rms(float *out, const float *x, const float *weight, int width, float eps) {
@@ -70,8 +72,8 @@ __global__ void rms(float *out, const float *x, const float *weight, int width, 
         out[i + j] = x[i + j] * inv * weight[j];
 }
 
-__global__ void d_rms(float *dx, float *dw, const float *dy, const float *x, const float *w,
-                      int width, float eps) {
+__global__ void d_rms(float *dx, float *row_inverse, const float *dy, const float *x,
+                      const float *w, int width, float eps) {
     int i = blockIdx.x * width;
     float sq = 0.f, dot = 0.f;
     for (int j = threadIdx.x; j < width; j += block) {
@@ -80,11 +82,24 @@ __global__ void d_rms(float *dx, float *dw, const float *dy, const float *x, con
     }
     float inv = rsqrtf(reduce(sq) / width + eps);
     float proj = reduce(dot) * inv * inv / width;
-    for (int j = threadIdx.x; j < width; j += block) {
+    if (row_inverse && !threadIdx.x)
+        row_inverse[blockIdx.x] = inv;
+    for (int j = threadIdx.x; j < width; j += block)
         dx[i + j] += inv * (dy[i + j] * w[j] - x[i + j] * proj);
-        if (dw)
-            atomicAdd(dw + j, inv * x[i + j] * dy[i + j]);
+}
+
+// Visit rows in input order. One writer owns each shared normalization weight.
+__global__ void d_rms_weight(float *dw, const float *row_inverse, const float *dy, const float *x,
+                             int width, int rows) {
+    int j = index();
+    if (j >= width)
+        return;
+    float sum = dw[j];
+    for (int r = 0; r < rows; ++r) {
+        int i = r * width + j;
+        sum += row_inverse[r] * x[i] * dy[i];
     }
+    dw[j] = sum;
 }
 
 __global__ void swiglu(float *out, const float *gate, const float *up, int n) {
@@ -118,8 +133,8 @@ __global__ void conv(float *out, const float *p, const float *w, int width, int 
     }
     out[i] = p[r + width] * sum;
 }
-__global__ void d_conv(float *dp, float *dw, const float *dy, const float *p, const float *w,
-                       int width, int taps, int n) {
+__global__ void d_conv(float *dp, const float *dy, const float *p, const float *w, int width,
+                       int taps, int n) {
     int i = index();
     if (i >= n)
         return;
@@ -131,8 +146,6 @@ __global__ void d_conv(float *dp, float *dw, const float *dy, const float *p, co
             int b = r - j * 3 * width;
             float v = p[b] * p[b + 2 * width];
             sum += w[k] * v;
-            if (dw)
-                atomicAdd(dw + k, dy[i] * p[r + width] * v);
         }
         if (i + j * width < n)
             dx += dy[i + j * width] * p[r + j * 3 * width + width] * w[k];
@@ -140,6 +153,22 @@ __global__ void d_conv(float *dp, float *dw, const float *dy, const float *p, co
     dp[r] += dx * p[r + 2 * width];
     dp[r + width] += dy[i] * sum;
     dp[r + 2 * width] += dx * p[r];
+}
+
+__global__ void d_conv_weight(float *dw, const float *dy, const float *p, int width, int taps,
+                              int n) {
+    int j = index() / width;
+    if (j >= taps)
+        return;
+    int c = index() % width;
+    int k = (c + 1) * taps - 1 - j;
+    float sum = dw[k];
+    for (int i = j * width + c; i < n; i += width) {
+        int r = 3 * (i / width) * width + c;
+        int b = r - j * 3 * width;
+        sum += dy[i] * p[r + width] * (p[b] * p[b + 2 * width]);
+    }
+    dw[k] = sum;
 }
 
 __global__ void rope(float *y, const float *x, int heads, int dim, float theta, int pairs,
@@ -260,16 +289,16 @@ __global__ void seed_log(float *g, const float *signal, const int *ids, int voca
         g[i * vocab + ids[i]] = signal[i] / temp;
 }
 
-__global__ void norm_squared(const float *x, double *global, int count) {
+__global__ void norm_squared(const float *x, float *partial, int count) {
     int i = index();
     float val = i < count ? x[i] : 0.f;
     float sum = reduce(val * val);
     if (threadIdx.x == 0)
-        atomicAdd(global, double(sum));
+        partial[blockIdx.x] = sum;
 }
 
 __global__ void adam(float *param, const float *grad, float *m, float *v, int count, float scale,
-                     float lr, float wd, float corr1, float corr2, double *total) {
+                     float lr, float wd, float corr1, float corr2, float *partial) {
     int i = index();
     float delta = 0;
     if (i < count) {
@@ -282,7 +311,26 @@ __global__ void adam(float *param, const float *grad, float *m, float *v, int co
     }
     float sum = reduce(delta * delta);
     if (threadIdx.x == 0)
-        atomicAdd(total, double(sum));
+        partial[blockIdx.x] = sum;
+}
+
+// A second pass makes clipping independent of the order in which blocks finish.
+// One block accumulates the partials of each tile on the same stream as AdamW.
+__global__ void finish_sum(const float *partial, int count, double *total) {
+    __shared__ double values[block];
+    int lane = threadIdx.x;
+    double sum = 0.;
+    for (int i = lane; i < count; i += block)
+        sum += partial[i];
+    values[lane] = sum;
+    __syncthreads();
+    for (int d = block / 2; d > 0; d >>= 1) {
+        if (lane < d)
+            values[lane] += values[lane + d];
+        __syncthreads();
+    }
+    if (lane == 0)
+        *total += values[0];
 }
 
 } // namespace dapo::kernels

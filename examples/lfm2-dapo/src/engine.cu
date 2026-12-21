@@ -51,6 +51,7 @@ struct Handles {
     }
     void open() {
         DAPO_CALL(cublasCreate(&blas));
+        DAPO_CALL(cublasSetAtomicsMode(blas, CUBLAS_ATOMICS_NOT_ALLOWED));
         DAPO_CALL(cublasSetMathMode(blas, CUBLAS_DEFAULT_MATH));
         DAPO_CALL(cudnnCreate(&dnn));
         DAPO_CALL(cudnnCreateTensorDescriptor(&desc));
@@ -392,8 +393,12 @@ struct Network::State {
         float eps = a.epsilon;
         k::rms<<<rows, block>>>(y->x(), x->x(), w->x(), d, eps);
         remember([=] {
-            k::d_rms<<<rows, block>>>(x->g(), w->trainable ? w->g() : nullptr, y->g(), x->x(),
-                                      w->x(), d, eps);
+            Array<float> inv;
+            if (w->trainable)
+                inv.alloc(rows);
+            k::d_rms<<<rows, block>>>(x->g(), inv.p, y->g(), x->x(), w->x(), d, eps);
+            if (inv.p)
+                k::d_rms_weight<<<blocks(d), block>>>(w->g(), inv.p, y->g(), x->x(), d, rows);
         });
         return y;
     }
@@ -429,8 +434,9 @@ struct Network::State {
         }
         k::conv<<<blocks(n), block>>>(y->x(), p->x(), w->x(), d, taps, n, history);
         remember([=] {
-            k::d_conv<<<blocks(n), block>>>(p->g(), w->trainable ? w->g() : nullptr, y->g(), p->x(),
-                                            w->x(), d, taps, n);
+            k::d_conv<<<blocks(n), block>>>(p->g(), y->g(), p->x(), w->x(), d, taps, n);
+            if (w->trainable)
+                k::d_conv_weight<<<blocks(d * taps), block>>>(w->g(), y->g(), p->x(), d, taps, n);
         });
         return dense(y, layer + ".out_proj");
     }
@@ -499,9 +505,8 @@ struct Network::State {
         auto x = tensor(rows, d);
         k::embed<<<blocks(x->size), block>>>(x->x(), indices->p, w->x(), w->bf.p, d, x->size);
         if (w->trainable)
-            remember([=] {
-                k::d_embed<<<blocks(x->size), block>>>(w->g(), x->g(), indices->p, d, x->size);
-            });
+            remember(
+                [=] { k::d_embed<<<blocks(d), block>>>(w->g(), x->g(), indices->p, d, x->size); });
         for (std::size_t i = 0; i < a.attention.size(); ++i) {
             auto layer = "model.layers." + std::to_string(i) + ".";
             auto pre = norm(x, layer + "operator_norm");
@@ -660,10 +665,11 @@ Stats Network::step(float lr, float max_norm, float decay, std::uint64_t index) 
     Array<double> total(1);
     total.clear();
     Array<float> m_tile, v_tile, param_tile, grad_tile;
+    int size = 0;
+    for (auto &p : state->params)
+        size = std::max(size, p.value->size);
+    Array<float> partial(blocks(size));
     if (state->cfg.host_optimizer) {
-        int size = 0;
-        for (auto &p : state->params)
-            size = std::max(size, p.value->size);
         m_tile.alloc(std::min(size, State::moment_tile));
         v_tile.alloc(m_tile.n);
         if (state->cfg.offload && state->cfg.mode == Tune::full) {
@@ -678,7 +684,8 @@ Stats Network::step(float lr, float max_norm, float decay, std::uint64_t index) 
         for (int i = 0; i < w->size; i += tile) {
             int n = std::min(tile, w->size - i);
             auto g = w->grad.slice(i, n, grad_tile);
-            k::norm_squared<<<blocks(n), block>>>(g, total.p, n);
+            k::norm_squared<<<blocks(n), block>>>(g, partial.p, n);
+            k::finish_sum<<<1, block>>>(partial.p, blocks(n), total.p);
         }
     }
     DAPO_CALL(cudaGetLastError());
@@ -701,7 +708,8 @@ Stats Network::step(float lr, float max_norm, float decay, std::uint64_t index) 
             auto value = w->value.slice(i, n, param_tile);
             auto grad = w->grad.slice(i, n, grad_tile);
             k::adam<<<blocks(n), block>>>(value, grad, m, v, n, float(stats.clip_scale), lr, decay,
-                                          c1, c2, total.p);
+                                          c1, c2, partial.p);
+            k::finish_sum<<<1, block>>>(partial.p, blocks(n), total.p);
             w->value.commit(i, n, param_tile);
             w->m.commit(i, n, m_tile);
             w->v.commit(i, n, v_tile);
