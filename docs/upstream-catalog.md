@@ -122,6 +122,14 @@ The producer rejects contradictory coverage metadata:
 
 Requires Python 3 with `jsonschema` (Draft 2020-12). Schema validation is mandatory and is never silently skipped.
 
+Publication supports Windows and Linux. Windows directory rename refuses an
+existing target; Linux uses `renameat2(RENAME_NOREPLACE)` through Python's standard
+`ctypes` module. This also preserves an empty directory created by another writer
+immediately before publication. If the platform, C library or filesystem lacks
+exclusive rename, publication fails with the old target preserved. No additional
+user application dependency is introduced. Parent-directory `fsync` is best effort;
+the tool does not promise recovery from storage hardware failure or lost writes.
+
 ```sh
 # Build and publish an immutable snapshot directory (compression: none or gzip)
 # Publish updates to a new output directory; existing identical snapshots succeed idempotently.

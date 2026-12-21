@@ -168,6 +168,9 @@ if(BUILD_TESTING)
   add_test(NAME cx.host-runtime COMMAND cx-host-runtime-test)
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_Interpreter_FOUND)
+    add_test(NAME cx.self-host-cpp2 COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/self_host_cpp2.py")
+    set_tests_properties(cx.self-host-cpp2 PROPERTIES TIMEOUT 180 LABELS "bootstrap;maintainer")
     add_test(NAME cx.arguments COMMAND "${Python3_EXECUTABLE}" -I
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/arguments.py" --cx "$<TARGET_FILE:cx>"
       --work "${CMAKE_CURRENT_BINARY_DIR}")
@@ -177,6 +180,11 @@ if(BUILD_TESTING)
     execute_process(COMMAND "${Python3_EXECUTABLE}" -I -c "import jsonschema"
       RESULT_VARIABLE CX_JSONSCHEMA_STATUS OUTPUT_QUIET ERROR_QUIET)
     if(CX_JSONSCHEMA_STATUS EQUAL 0)
+      add_test(NAME cx.upstream-catalog COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/upstream_catalog.py"
+        --tmp "${CMAKE_CURRENT_BINARY_DIR}/upstream catalog tests"
+        --out "${CMAKE_CURRENT_BINARY_DIR}/upstream-catalog-tests.json")
+      set_tests_properties(cx.upstream-catalog PROPERTIES TIMEOUT 300 LABELS "registry;json;maintainer")
       add_test(NAME cx.registry-contract COMMAND "${Python3_EXECUTABLE}" -I
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/registry_contract.py"
         --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")

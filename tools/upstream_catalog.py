@@ -15,6 +15,7 @@ import argparse
 from collections import Counter
 from copy import deepcopy
 import gzip
+import errno
 import hashlib
 import json
 import os
@@ -274,7 +275,7 @@ def _same_file_identity(st_a: os.stat_result, st_b: os.stat_result) -> bool:
 
 
 def read_regular_file_bounded(path: Path, max_bytes: int, label: str) -> bytes:
-    """Read a verified regular file via an OS file descriptor, strictly bounding allocation to max_bytes + 1."""
+    """Read a verified regular file via an OS descriptor, reading at most max_bytes + 1 bytes."""
     if max_bytes < 0:
         raise CatalogError("bounds", f"{label}: invalid negative byte limit")
     ensure_not_link(path, label)
@@ -1034,6 +1035,26 @@ def _check_existing_immutable_target(
     )
 
 
+def _rename_snapshot_exclusive(staging_dir: Path, output_dir: Path) -> None:
+    """Publish without replacing even an empty directory created by another writer."""
+    if os.name == "nt":
+        # Windows rename fails if any destination entry already exists.
+        os.rename(staging_dir, output_dir)
+        return
+    if not sys.platform.startswith("linux"):
+        raise OSError(errno.ENOTSUP, "exclusive snapshot publication requires Linux or Windows")
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    rename = getattr(libc, "renameat2", None)
+    if rename is None:
+        raise OSError(errno.ENOTSUP, "renameat2(RENAME_NOREPLACE) is unavailable")
+    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    rename.restype = ctypes.c_int
+    if rename(-100, os.fsencode(staging_dir), -100, os.fsencode(output_dir), 1):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), str(output_dir))
+
+
 def publish_staged_snapshot(
     staging_dir: Path,
     output_dir: Path,
@@ -1046,7 +1067,7 @@ def publish_staged_snapshot(
     """Publish a pre-validated immutable snapshot directory with a single rename.
 
     Never removes, moves away, or overwrites an existing directory:
-    - New output_dir: single os.rename(staging_dir, output_dir) -> returns 'created'.
+    - New output_dir: single exclusive directory rename -> returns 'created'.
     - Existing verified identical snapshot: preserves output_dir untouched -> returns 'existing-identical'.
     - Existing different snapshot, corrupt directory, or arbitrary directory:
       preserves output_dir untouched and raises CatalogError('immutable').
@@ -1066,7 +1087,7 @@ def publish_staged_snapshot(
     try:
         if _before_rename is not None:
             _before_rename(staging_dir, output_dir)
-        os.rename(staging_dir, output_dir)
+        _rename_snapshot_exclusive(staging_dir, output_dir)
     except OSError as exc:
         shutil.rmtree(staging_dir, ignore_errors=True)
         if output_dir.exists() or is_link_or_reparse(output_dir):

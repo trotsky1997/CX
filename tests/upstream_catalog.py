@@ -1496,10 +1496,13 @@ def test_bounded_fd_reads(root: Path, checks: list[str]) -> None:
     real_read = os.read
     requested_total = 0
     read_total = 0
+    big_file_name = os.path.normcase(os.path.abspath(big_file))
 
     def stale_lstat(p, *a, **kw):
         st = real_lstat(p, *a, **kw)
-        if Path(p).resolve() == big_file.resolve():
+        # Path.resolve() calls lstat on POSIX and would recursively enter this
+        # simulated stale observation. Compare the lexical absolute names.
+        if os.path.normcase(os.path.abspath(p)) == big_file_name:
             return _fake_stat_with_size(st, 64)
         return st
 
@@ -1763,6 +1766,25 @@ def test_immutable_publication_and_preservation(root: Path, checks: list[str]) -
     require(caught_race_diff is not None and caught_race_diff.code == "immutable", caught_race_diff)
     require(snapshot_tree_bytes(race_diff) == v1_tree, "concurrent winner was modified")
     require(not [p for p in root.iterdir() if p.name.startswith(f".{race_diff.name}.")], "stray staging dir")
+
+    # A racing non-publisher may create an empty directory. POSIX rename alone
+    # would replace that directory, so publication must use exclusive rename.
+    race_empty = root / "race-empty"
+    empty_identity = []
+
+    def simulate_empty_winner(_staging: Path, target: Path) -> None:
+        target.mkdir()
+        empty_identity.append(os.lstat(target).st_ino)
+
+    caught_race_empty = None
+    try:
+        uc.build_snapshot(in_v2 / "ingest.json", race_empty, _before_rename=simulate_empty_winner)
+    except uc.CatalogError as exc:
+        caught_race_empty = exc
+    require(caught_race_empty is not None and caught_race_empty.code == "immutable", caught_race_empty)
+    require(race_empty.is_dir() and not list(race_empty.iterdir()), "concurrent empty directory was modified")
+    require(os.lstat(race_empty).st_ino == empty_identity[0], "concurrent empty directory was replaced")
+    require(not [p for p in root.iterdir() if p.name.startswith(f".{race_empty.name}.")], "stray staging dir")
 
     # 7. Rename I/O fault on fresh target -> fails cleanly with 'publish', leaves target absent & cleans staging
     fault_target = root / "rename-fault-target"
