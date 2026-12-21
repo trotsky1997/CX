@@ -1,5 +1,6 @@
 #include "cx.hpp"
 #include "migration_ir.hpp"
+#include "migration_install.hpp"
 #include "migration_reference.hpp"
 #include <algorithm>
 #include <regex>
@@ -357,6 +358,55 @@ void rollback(const Path &original, const Json &doc) {
     }
 }
 } // namespace
+int migration::install_check(const Options &opt, const InstallInputs &inputs) {
+    if (opt.source.empty() || inputs.reference_prefix.empty() || inputs.candidate_prefix.empty())
+        fail("arguments", "use migrate install-check CANDIDATE --reference-prefix DIR "
+                          "--candidate-prefix DIR");
+    if (opt.allow_build || opt.allow_tests || opt.format_check || !opt.out.empty() ||
+        !opt.baseline.empty() || !opt.migration_entry.empty() || !opt.migration_defines.empty() ||
+        !opt.migration_targets.empty() || !opt.candidates.empty() || !opt.input_files.empty() ||
+        !opt.rules_file.empty() || !opt.with.empty() || opt.jobs)
+        fail("arguments", "install-check only reads a candidate and pre-staged files");
+    auto root = fs::canonical(fs::current_path());
+    auto candidate = install_directory(opt.source);
+    auto doc = read_receipt(candidate);
+    if (doc.at("sourceId") != hash(u8(root)))
+        fail("migration", "run install-check from the original source directory");
+    if (!opt.from_builds.empty() && doc.value("buildInputs", Json::object()).empty())
+        fail("arguments", "only an external Ninja graph needs --from-build for install-check");
+    const auto profiles = doc.at("configurations").get<Strings>();
+    string selected;
+    for (const auto &profile : profiles)
+        if (lower(profile) == lower(opt.profile) || (opt.profile.empty() && profiles.size() == 1))
+            selected = profile;
+    if (selected.empty())
+        fail("arguments", "choose one of the candidate configurations with --config");
+    if (!differences(doc, root, candidate, opt).empty())
+        fail("migration", "source or candidate changed. Inspect migrate diff first");
+    auto report = compare_installations(inputs, doc, selected, verification_file(candidate));
+    if (read_receipt(candidate) != doc || !differences(doc, root, candidate, opt).empty())
+        fail("migration", "source or candidate changed during install-check");
+    if (opt.json) {
+        cout << report.dump(2) << "\n";
+    } else {
+        cout << "Staged files (" << selected << "): " << report.at("status").get<string>() << "\n";
+        auto &counts = report.at("counts");
+        cout << counts.at("identical") << " identical, " << counts.at("changed") << " changed, "
+             << counts.at("missing") << " missing, " << counts.at("extra") << " extra, "
+             << counts.at("absent") << " absent on both sides, " << counts.at("uncovered")
+             << " uncovered, " << counts.at("manifestIssues") << " manifest issues\n";
+        for (const auto &item : report.at("files"))
+            if (item.at("status") != "identical" || !item.at("issues").empty())
+                cout << item.at("status").get<string>() << " " << item.at("path").get<string>()
+                     << " " << join(item.at("issues").get<Strings>(), ", ") << "\n";
+        if (report.at("omitted") != 0)
+            cout << report.at("omitted") << " additional entries omitted\n";
+        cout << "Compared pre-staged files only. ABI, installation and downstream use remain "
+                "unverified. Use --json for digests and product evidence.\n";
+    }
+    return report.at("status") == "match" ? 0 : 1;
+}
+
 int migration_action(const Options &opt) {
     auto root = fs::canonical(fs::current_path());
     if (opt.arg == "rollback") {

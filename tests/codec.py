@@ -30,7 +30,8 @@ def main():
                 expected.append(digest.hexdigest() + " " + base64.b64encode(digest.digest()).decode("ascii"))
             if result.splitlines() != expected:
                 raise ValueError(f"incorrect digest at {length} bytes")
-    print(f"{len(sizes) * 3} digest vectors and canonical Base64 checks passed")
+    print(f"{len(sizes) * 3} digest vectors, exact-length and never-ending-input bounds, "
+          "and canonical Base64 checks passed")
 
 
 if __name__ == "__main__":

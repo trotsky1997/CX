@@ -112,6 +112,20 @@ cx migrate verify ../ported --allow-build \
 
 先处理顶层 `error`，再看各配置的 `profiles.<配置名>.referenceCommands.status`。`match` 表示已比对的源文件和显式选项一致，`different` 表示发现差异，`incomplete` 表示信息不足。后两种状态都会令 `referenceCommandsPassed` 为假，命令退出码为 1。即使匹配，也要分别核对链接、生成文件与运行结果，并在应用前确认 `canStage`。
 
+## 核对暂存安装目录
+
+在原工程目录提供两个独立准备的安装目录，以及可选的原始安装清单。
+
+```sh
+cx migrate install-check ../ported --config Release \
+  --reference-prefix ../reference-install --candidate-prefix ../candidate-install \
+  --reference-manifest ../reference-build/install_manifest.txt --json
+```
+
+成功解析后返回 `cx-install-comparison/1`。`status = match` 仅在非空的普通文件集合、内容、执行位和所给清单相符时退出 0；`different` 和 `incomplete` 均退出 1，并保留完整报告。检查 `counts`、`files[].issues` 及 `omitted`，区分缺失、额外、内容变化、两边均缺失和链接等未覆盖项。
+
+若还要求文件对应本次已验证构建，单独检查 `products.record` 和 `products.outputs[].status`；`same-bytes` 才表示与当前计划、配置的已记录产物摘要相符。同名产物有多个时会标记歧义。目录相同本身不会证明文件由本次构建产生。核对过程只读取现有文件，`executed`、`installationVerified` 和 `abiVerified` 保持为假。支持范围和预算见[迁移手册](../manual/zh/migration.mdx)。
+
 ## 检查增量构建
 
 ```bash

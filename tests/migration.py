@@ -887,6 +887,21 @@ target_include_directories(segments PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
               "configuration inputs stay out of the compilation set")
         check(inventory(staged) == prior, "virtual writes leave source untouched")
         verify(staged, stage_out)
+        original_prefix, ported_prefix = root / "original-files", root / "ported-files"
+        for directory in (original_prefix, ported_prefix):
+            (directory / "include").mkdir(parents=True)
+        (original_prefix / "include/config.h").write_bytes(header)
+        shutil.copyfile(stage_out / "cx-generated/config.h", ported_prefix / "include/config.h")
+        audit_install = ("install-check", stage_out, "--config", "Release",
+                         "--reference-prefix", original_prefix, "--candidate-prefix", ported_prefix)
+        compared = call(staged, *audit_install)
+        check(compared["status"] == "match" and compared["categories"] == {"header": {"identical": 1}}
+              and not compared["installationVerified"] and not compared["abiVerified"],
+              "independent generated header stage comparison preserves verification boundaries")
+        (ported_prefix / "include/config.h").unlink()
+        absent = call(staged, *audit_install, status=1)
+        check(absent["status"] == "different" and absent["counts"]["missing"] == 1 and
+              absent["files"][0]["path"] == "include/config.h", "detect a missing installed header")
         (staged / "bytes.bin").write_bytes(b"\0\xff\x81\x01")
         changed = call(staged, "diff", stage_out, status=1)
         check("source/bytes.bin" in changed["changed"], "unread bytes invalidate a slice input")

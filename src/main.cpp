@@ -7,6 +7,7 @@
 #include "interactive.hpp"
 #include "programs.hpp"
 #include "locked_sources.hpp"
+#include "migration_install.hpp"
 #include "service.hpp"
 #include "review_dependencies.hpp"
 #include <algorithm>
@@ -761,12 +762,22 @@ int cli(cx::Strings args, bool machine) {
         ->flag("--json", options.json);
     auto migrate = app.command(
         "migrate",
-        "Compile CMake, Ninja or xmake.lua into CX, inspect a File API reply or verify a candidate");
+        "Migrate CMake, Ninja or xmake.lua, verify a candidate or compare staged install files");
     migrate->option("kind", options.arg)
         ->required()
-        ->choices({"cmake", "ninja", "xmake", "verify", "diff", "apply", "rollback", "finalize", "refresh"});
+        ->choices({"cmake", "ninja", "xmake", "verify", "diff", "apply", "rollback", "finalize",
+                   "refresh", "install-check"});
     migrate->option("root", options.source,
                     "Original source directory, entry file or exported candidate");
+    cx::migration::InstallInputs install;
+    migrate->option("--reference-prefix", install.reference_prefix,
+                    "Original staged directory for read-only install-check");
+    migrate->option("--candidate-prefix", install.candidate_prefix,
+                    "Candidate staged directory for read-only install-check");
+    migrate->option("--reference-manifest", install.reference_manifest,
+                    "Optional original install_manifest.txt or relative file list");
+    migrate->option("--candidate-manifest", install.candidate_manifest,
+                    "Optional candidate install_manifest.txt or relative file list");
     migrate->option("--file", options.migration_entry,
                     "Entry file relative to the source or Ninja build directory");
     migrate
@@ -1162,6 +1173,22 @@ int cli(cx::Strings args, bool machine) {
             cx::fail("arguments", "--module requires a module name");
         if (app.selected("test").find("--case")->given() && options.label.empty())
             cx::fail("arguments", "--case requires a case identifier");
+    }
+    if (options.command == "migrate") {
+        auto &active = app.selected("migrate");
+        for (auto flag : {"--reference-prefix", "--candidate-prefix", "--reference-manifest",
+                          "--candidate-manifest"}) {
+            if (active.find(flag)->given() && options.arg != "install-check")
+                cx::fail("arguments", "use installation options with migrate install-check");
+        }
+        if (options.arg == "install-check") {
+            if ((active.find("--reference-manifest")->given() &&
+                 install.reference_manifest.empty()) ||
+                (active.find("--candidate-manifest")->given() &&
+                 install.candidate_manifest.empty()))
+                cx::fail("arguments", "a supplied installation manifest needs a file name");
+            return cx::migration::install_check(options, install);
+        }
     }
     if (options.command == "change" && (alternatives.selected() || !options.index_dir.empty()))
         return cx::review_command(options, alternatives);

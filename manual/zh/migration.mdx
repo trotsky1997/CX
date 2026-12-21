@@ -57,6 +57,29 @@ CX 编译候选工程。它不会执行数据库里的命令、读取响应文�
 
 每个配置记录摘要和至多 128 条明细。`record` 从 1 开始编号。报告不抄录参考命令、路径或宏值。所有输入文件合计上限为 32 MiB 和 50,000 条记录。每条命令最多 4,096 个参数和 64 KiB。每次解析源文件或头文件目录时，会把工作目录和参数的长度计入路径预算，单条记录最多 512 KiB，单个配置含候选记录共 128 MiB。`notChecked` 列出仍需独立验证的源码版本、工具链默认值、环境、实际包含的头文件、生成文件字节、链接、安装和 ABI。安装三种工具后运行 `tests/migration_reference.py --cx CX --generate cmake --generate ninja --generate xmake` 可复测实际导出过程。省略 `--generate` 可只运行内置用例。
 
+## 核对已暂存的安装文件
+
+导出候选工程后，在原始源码目录运行 `install-check`，传入两个已有、互不包含的目录。第一个是参考安装目录，例如将审核过的原工程通过 [CMake 安装规则](https://cmake.org/cmake/help/v3.31/command/install.html)安装到临时前缀。第二个目录由候选工程产物和公开文件独立准备。候选工程有多个构建配置时须用 `--config` 指定一个。
+
+```bash
+cx migrate install-check ../ported --reference-prefix ../original-install --candidate-prefix ../ported-install --config Release --json
+```
+
+可按需加上 `--reference-manifest ../build/install_manifest.txt` 和 `--candidate-manifest ../files.txt` 中的一项或两项。每份 UTF-8 清单每行一个文件，使用相对于对应前缀的路径，或前缀内的绝对路径。CX 遍历两棵完整目录树，结合清单可以发现两边都漏装的文件以及未登记的文件。重复路径、父目录跳转、设备名和越界路径会报错。Windows 支持本机分隔符和正斜杠。外部 Ninja 构建图还要传原来的 `--from-build`。
+
+核对时只读取文件，不调用编译器、安装器或 CMake 导出脚本。CX 检查迁移计划，比较相对路径、SHA-256 摘要和 Linux 执行权限位。Windows 文件名忽略大小写。`cx-install-comparison/1` 报告包含以下字段。
+
+| 字段 | 核对要点 |
+| --- | --- |
+| `status` | `match` 要求有常规文件、两棵树一致且符合所给清单。发现明确差异时为 `different`。没有明确差异但两边都为空或存在未覆盖项时为 `incomplete`。仅 `match` 返回退出码 0。 |
+| `files` 和 `counts` | `missing` 和 `extra` 均相对参考目录而言。`absent` 表示清单中的文件两边都没有。`issues` 区分内容、执行位、未登记文件和清单缺项。符号链接、目录联接、硬链接及特殊文件标为 `uncovered`。 |
+| `categories` | 分别核对头文件、库、可执行文件、pkg-config 文件、CMake 包配置、版本文件和导出目标。分类依据文件名和位置，采用特殊命名时也请查看其他分类。 |
+| `products` | 运行过 `migrate verify` 后，可将暂存目录中同名且唯一的文件与当前计划和配置的产物记录比对。仅凭目录一致无法确认文件来自哪次构建。这份证据独立于 `status`。 |
+
+每份清单上限 8 MiB、50,000 项。每棵目录树上限 50,000 项、64 层目录、单文件 256 MiB、合计 1 GiB。总数覆盖所有条目。`files` 最多展示 2,000 项，优先展示差异，`omitted` 记录省略数量。核对期间请保持输入不变。
+
+字节一致也无法证明安装器能重建该目录、CMake 导出可以重定位或下游应用 ABI 兼容。核对不会改写验证记录，也不会关闭 `finalize --check` 的安装审查项。运行 `tests/migration_install.py --cx CX --generate`，可实测本地 CMake 导出并注入差异。省略 `--generate` 即使用预先构造的安装样本。
+
 ## 接入注册表依赖
 
 例如上游使用 `find_package(Math 1.0 REQUIRED)` 和 `Math::Math`。在规则文件中显式选择受信任的 [注册表](/zh/registries) 和源文件。这里的 `mathlib` 是[测试夹具](https://github.com/trotsky1997/CX/blob/main/tests/migration.py)里的示例坐标。
@@ -216,4 +239,4 @@ cx migrate verify ../ported --allow-build --json
 
 `file(WRITE)` 和 `file(APPEND)` 按宿主系统的文本换行习惯生成文件。[`configure_file`](https://cmake.org/cmake/help/v3.31/command/configure_file.html) 支持显式指定 `NEWLINE_STYLE`（`LF`、`UNIX`、`CRLF`、`DOS`、`WIN32`），也支持逐字节 `COPYONLY`。两种方式不能同时使用。输出仅写入候选目录下的 `cx-generated/`。
 
-在 Linux 或 Windows 上把 GNU 编译器、CMake 和 Ninja 加入 `PATH`，运行 `tests/migration_upstream.py --case brotli --archives ARCHIVES --work SCRATCH --cx CX`。脚本在临时参考目录配置并安装固定版本的上游工程。CX 解释构建描述时工具搜索路径为空。核对项覆盖 32 个编译单元、4 个产物、静态库顺序、3 份 pkg-config 文件、3 档压缩往返和独立 C 客户端。客户端使用上游临时安装的头文件和库，再使用候选工程的头文件和库做对照。测试不负责安装 CX 工程，也不提供 ABI 兼容保证。
+在 Linux 或 Windows 上把 GNU 编译器、CMake 和 Ninja 加入 `PATH`，运行 `tests/migration_upstream.py --case brotli --archives ARCHIVES --work SCRATCH --cx CX`。脚本在临时参考目录配置并安装固定版本的上游工程。CX 解释构建描述时工具搜索路径为空。核对项覆盖 32 个编译单元、4 个产物、静态库顺序、3 份 pkg-config 文件、3 档压缩往返和独立 C 客户端。测试独立暂存 4 个候选产物、公开头文件和包说明，对照上游完整安装清单，再故意删去一份包说明。独立客户端分别连接两套已暂存的库。测试不负责安装 CX 工程，也不提供 ABI 兼容保证。

@@ -73,6 +73,7 @@ target_sources(cx PRIVATE src/xmake_syntax.cpp src/xmake_eval.cpp src/xmake_proj
 target_sources(cx PRIVATE src/homebrew.cpp src/homebrew_tap.cpp)
 target_sources(cx PRIVATE src/conda.cpp src/conda_version.cpp src/conda_archive.cpp)
 target_sources(cx PRIVATE src/cmake_presets.cpp)
+target_sources(cx PRIVATE src/migration_install.cpp)
 target_include_directories(cx PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 # Clang's C++ ABI is confined to this short-lived process.
 find_program(CX_CLANGXX NAMES clang++ REQUIRED)
@@ -153,6 +154,14 @@ file(COPY examples/ DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/examples"
 include(CTest)
 set(CX_CPPFRONT_ROOT "" CACHE PATH "Optional unpacked cppfront extension for integration tests")
 if(BUILD_TESTING)
+  add_executable(cx-codec-test tests/codec.cpp src/codec.cpp src/digest.cpp)
+  target_include_directories(cx-codec-test PRIVATE src)
+  target_include_directories(cx-codec-test SYSTEM PRIVATE third_party/include)
+  if(WIN32)
+    target_link_libraries(cx-codec-test PRIVATE bcrypt)
+  else()
+    target_link_libraries(cx-codec-test PRIVATE OpenSSL::Crypto)
+  endif()
   add_executable(cx-host-runtime-test tests/host_runtime.cpp tests/host_abi.c)
   target_link_libraries(cx-host-runtime-test PRIVATE cxabi cxrt)
   target_include_directories(cx-host-runtime-test PRIVATE src)
@@ -274,4 +283,9 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND)
   add_test(NAME cx.cmake-presets COMMAND "${Python3_EXECUTABLE}" -I
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration.py" --cx "$<TARGET_FILE:cx>"
     --work "${CMAKE_CURRENT_BINARY_DIR}/test runs" --presets-only)
+  add_test(NAME cx.migration-install COMMAND "${Python3_EXECUTABLE}" -I
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_install.py" --cx "$<TARGET_FILE:cx>")
+  add_test(NAME cx.codec COMMAND "${Python3_EXECUTABLE}" -I
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/codec.py" "$<TARGET_FILE:cx-codec-test>"
+    "${CMAKE_CURRENT_BINARY_DIR}/test runs")
 endif()

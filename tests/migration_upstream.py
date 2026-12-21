@@ -574,6 +574,56 @@ default final
         for file, expected_digest in self.report["pkgConfig"].items():
             self.check(sha((installed / "lib" / "pkgconfig" / file).read_bytes()) == expected_digest,
                        file + " installed metadata")
+        # Stage the CX outputs independently. Compare the actual files to the
+        # upstream manifest without relying on binary equivalence across compilers.
+        staged = self.root / "candidate-install"
+        shutil.copytree(self.out / "c/include/brotli", staged / "include/brotli")
+        (staged / "bin").mkdir()
+        (staged / "lib/pkgconfig").mkdir(parents=True)
+        for key, output in outputs.items():
+            shutil.copy2(output, staged / ("bin" if key == "brotli" else "lib") / Path(output).name)
+        for file in self.report["pkgConfig"]:
+            shutil.copy2(self.out / "cx-generated" / file, staged / "lib/pkgconfig" / file)
+        proof = json.loads(self.run(self.source, self.args.cx, "migrate", "verify", self.out,
+                                    "--allow-build", "-j", "1", "--json"))
+        self.check(proof["profiles"]["Release"]["build"] == "pass", "verify migrated products")
+        expected_files, actual_files = inventory(installed), inventory(staged)
+        self.check(set(expected_files) == set(actual_files), "staged paths match upstream install")
+        different = sorted(key for key in expected_files if actual_files[key] != expected_files[key])
+        compare = ("migrate", "install-check", self.out, "--reference-prefix", installed,
+                   "--candidate-prefix", staged, "--reference-manifest",
+                   compiled / "install_manifest.txt", "--json")
+        checked = json.loads(self.run(self.source, self.args.cx, *compare,
+                                      static=True, expected=int(bool(different))))
+        observed = {item["path"]: item for item in checked["files"]}
+        self.check(set(observed) == set(expected_files)
+                   and checked["status"] == ("different" if different else "match")
+                   and checked["counts"]["manifestIssues"] == 0
+                   and not checked["omitted"] and not checked["executed"]
+                   and not checked["abiVerified"] and not checked["installationVerified"]
+                   and all(row["reference"]["sha256"] == expected_files[key] and
+                           row["candidate"]["sha256"] == actual_files[key] and
+                           row["status"] == ("changed" if key in different else "identical")
+                           for key, row in observed.items()),
+                   "read-only install inventory and independent digest comparison", checked["counts"])
+        self.check(checked["categories"]["header"] == {"identical": len(public)}
+                   and checked["categories"]["pkg-config"] == {"identical": 3}
+                   and {p["package"] for p in checked["products"]["outputs"]
+                        if p["status"] == "same-bytes" and p["installHint"]} == expected,
+                   "public headers, package metadata and verified candidate products",
+                   checked["products"])
+        self.report["installComparison"] = {"counts": checked["counts"],
+                                             "categories": checked["categories"],
+                                             "differentBytes": different}
+        removed = staged / "lib/pkgconfig/libbrotlienc.pc"
+        backup = removed.read_bytes()
+        removed.unlink()
+        gap = json.loads(self.run(self.source, self.args.cx, *compare, static=True, expected=1))
+        self.check([item["path"] for item in gap["files"] if item["status"] == "missing"]
+                   == ["lib/pkgconfig/libbrotlienc.pc"], "diagnoses a missing package description")
+        removed.write_bytes(backup)
+        self.check(inventory(installed) == expected_files and inventory(staged) == actual_files,
+                   "staged inventories unchanged after comparison")
         # Compile an independent, public-API-only program with the same GNU
         # driver against the two header sets and the two groups of archives.
         source = self.root / "independent.c"
@@ -598,7 +648,8 @@ int main(void) {
         for location, include, archives in [
             (installed, installed / "include",
              [installed / "lib" / Path(outputs[key]).name for key in libraries]),
-            (self.out, self.out / "c/include", [Path(outputs[key]) for key in libraries]),
+            (staged, staged / "include",
+             [staged / "lib" / Path(outputs[key]).name for key in libraries]),
         ]:
             client = location / ("consumer.exe" if win else "consumer")
             self.run(location, gcc, "-std=c11", "-I" + str(include), source, *archives, *link,
@@ -635,7 +686,10 @@ def main():
         args.cxc = args.cxc.resolve(strict=True)
     if args.xmake:
         args.xmake = args.xmake.resolve(strict=True)
-    summary = {"format": "cx-migration-projects/1", "platform": sys.platform, "results": []}
+    summary = {"format": "cx-migration-projects/1", "platform": sys.platform,
+               "cxSha256": sha(args.cx.read_bytes()), "results": []}
+    if args.cxc:
+        summary["cxcSha256"] = sha(args.cxc.read_bytes())
     for name in cases:
         with tempfile.TemporaryDirectory(dir=args.work, prefix="reference " + name + " ") as tmp:
             trial = Trial(args, Path(tmp).resolve(), name)

@@ -92,6 +92,29 @@ string file_digest(const Path &file, Digest algorithm) {
     return digest.finish();
 }
 
+string bounded_digest(std::istream &input, Digest algorithm, uint64_t size) {
+    Context digest(algorithm);
+    std::array<char, 65536> bytes;
+    for (uint64_t remaining = size; remaining;) {
+        auto count = static_cast<std::streamsize>(std::min<uint64_t>(remaining, bytes.size()));
+        input.read(bytes.data(), count);
+        if (input.gcount() != count || input.bad())
+            fail("read", "input is shorter than its expected digest size or cannot be read");
+        digest.update({bytes.data(), static_cast<size_t>(count)});
+        remaining -= static_cast<uint64_t>(count);
+    }
+    if (input.peek() != std::char_traits<char>::eof() || input.bad() || !input.eof())
+        fail("read", "input exceeds its expected digest size or cannot be read");
+    return digest.finish();
+}
+
+string bounded_file_hash(const Path &file, uint64_t size) {
+    std::ifstream input(file, std::ios::binary);
+    if (!input)
+        fail("read", "cannot open the bounded digest input");
+    return hex_bytes(bounded_digest(input, Digest::sha256, size));
+}
+
 #ifdef _WIN32
 // SDK files may be concurrently read by a compiler. Do not follow a final
 // reparse point or allow a writer to replace bytes during verification.
