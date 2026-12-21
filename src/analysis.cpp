@@ -34,14 +34,27 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
     auto resources =
         trim(invoke(cc.exe, {"-print-resource-dir"}, plan.root, "Clang resource directory"));
     std::vector<Json> units;
-    std::set<string> seen;
+    std::map<string, Json> seen;
     for (const auto &u : summary.at("units")) {
         string id = u.at("package");
         if (id == "@std" || plan.nodes.at(id).is_host ||
             (u.at("test") != "" && opts.command != "call"))
             continue;
-        if (seen.insert(u.at("source")).second)
+        // One source can be compiled by several packages or module groups with
+        // different definitions. Keep the context stable across input changes;
+        // the action key is evidence, not the identity used by semantic diffs.
+        auto identity = Json::array({u.at("group"), u.at("package"), u.at("label"),
+                                     u.at("module"), u.at("test")});
+        auto context = hash(identity.dump());
+        auto action = Json::array({u.at("source"), u.at("key"), u.at("arguments")});
+        if (auto found = seen.find(context); found != seen.end()) {
+            if (found->second != action)
+                fail("inspect", "multiple compiler actions have the same semantic context");
+        } else {
+            seen.emplace(context, std::move(action));
             units.push_back(u);
+            units.back()["context"] = context;
+        }
     }
     std::vector<Json> facts(units.size());
     auto worker_id = file_hash(worker);
@@ -51,6 +64,15 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
         auto args = frontend_flags(unit);
         string source = unit.value("generatedSource", unit.at("source").get<string>());
         auto digest = file_hash(path(source));
+        auto logical_digest = unit.contains("generatedSource")
+                                  ? file_hash(path(unit.at("source")))
+                                  : digest;
+        const auto &expected = unit.contains("generatedSource") ? unit.at("generatedSha256")
+                                                              : unit.at("sourceSha256");
+        if (logical_digest != unit.at("sourceSha256").get_ref<const string &>() ||
+            digest != expected.get_ref<const string &>())
+            fail("stale", "source changed after the recorded build: " +
+                              unit.at("source").get<string>());
         args.insert(args.begin(), {u8(cc.exe), source, "-resource-dir=" + resources});
         auto key =
             "facts/" +
@@ -78,6 +100,8 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
         facts.at(i) = std::move(result);
     });
     Json report = {{"schema", 1},
+                   {"contextSchema", 1},
+                   {"contexts", Json::object()},
                    {"compiler", cc.data()},
                    {"target", plan.target.id},
                    {"roots", plan.roots},
@@ -88,11 +112,23 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
                    {"scope", "explicit main-file declarations and direct call facts"}};
     for (size_t i = 0; i < units.size(); ++i) {
         auto &unit = units[i];
-        report["files"][unit.at("source").get<string>()] =
-            unit.contains("generatedSource") ? unit.at("sourceSha256") : facts[i].at("sha256");
+        Json context = Json::object();
+        for (auto key : {"group", "package", "label", "source", "module", "test"})
+            context[key] = unit.at(key);
+        context["unitKey"] = unit.at("key");
+        report["contexts"][unit.at("context").get<string>()] = std::move(context);
+        auto source = unit.at("source").get<string>();
+        auto digest = unit.contains("generatedSource") ? unit.at("sourceSha256")
+                                                     : facts[i].at("sha256");
+        const auto &expected = unit.contains("generatedSource") ? unit.at("generatedSha256")
+                                                              : unit.at("sourceSha256");
+        if (facts[i].at("sha256") != expected || digest != unit.at("sourceSha256") ||
+            (report["files"].contains(source) && report["files"].at(source) != digest))
+            fail("stale", "compilation contexts observed different source contents: " + source);
+        report["files"][source] = std::move(digest);
         for (auto field : {"symbols", "calls", "references"}) {
             for (auto &row : facts[i].at(field)) {
-                for (auto key : {"package", "module", "label", "source"})
+                for (auto key : {"package", "group", "module", "label", "source", "context"})
                     row[key] = unit.at(key);
                 report[field].push_back(std::move(row));
             }
@@ -107,6 +143,8 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
     return report;
 }
 Json changes(const Json &old, const Json &now) {
+    if (old.value("contextSchema", 0) != 1)
+        fail("diff", "the semantic baseline predates compilation contexts. Recapture it with cx inspect --save.");
     for (const auto &key : {"compiler", "target", "roots"})
         if (old.at(key) != now.at(key))
             fail("diff", string(key) + " changed. Capture a comparable baseline.");
@@ -143,7 +181,10 @@ Json changes(const Json &old, const Json &now) {
     };
     compare(
         "calls",
-        [](auto &r) { return Json::array({r.at("label"), r.at("caller"), r.at("expression")}); },
+        [](auto &r) {
+            return Json::array({r.at("label"), r.at("caller"), r.at("expression"),
+                                r.at("context"), r.value("callerUsr", "")});
+        },
         [](auto &r) {
             return Json{{"callee", r.at("qualified")},
                         {"usr", r.at("usr")},
@@ -156,7 +197,9 @@ Json changes(const Json &old, const Json &now) {
         });
     compare(
         "symbols",
-        [](auto &r) { return Json::array({r.at("label"), r.at("qualified"), r.at("kind")}); },
+        [](auto &r) {
+            return Json::array({r.at("label"), r.at("qualified"), r.at("kind"), r.at("context")});
+        },
         [](auto &r) {
             return Json{{"usr", r.at("usr")},
                         {"type", r.at("type")},
@@ -248,6 +291,8 @@ int compare_build(const Plan &plan, const Options &opt, const Json &summary) {
 }
 } // namespace
 Json query_index(const Json &report, const string &kind, const string &name, size_t limit) {
+    if (report.value("contextSchema", 0) != 1)
+        fail("inspect", "the recorded semantic index predates compilation contexts. Refresh it with cx inspect.");
     static const std::set<string> kinds = {"symbol",    "references",  "implementations", "calls",
                                            "callers",   "callees",     "overloads",       "layout",
                                            "constants", "constraints", "annotations"};
@@ -266,11 +311,12 @@ Json query_index(const Json &report, const string &kind, const string &name, siz
                 row.value("name", "") != name && !name.starts_with("c:"))
                 continue;
             Json entry = Json::object();
-            for (const auto &key : {"usr", "label", "line", "column", "signature", "type", "module",
+            for (const auto &key : {"usr", "context", "group", "package", "label", "line", "column", "signature", "type", "module",
                                     "constraint", "exported"})
                 if (row.contains(key))
                     entry[key] = row.at(key);
-            declarations[row.at("qualified").get<string>()].push_back(std::move(entry));
+            auto key = Json::array({row.at("context"), row.at("qualified")}).dump();
+            declarations[key].push_back(std::move(entry));
         }
     }
     std::map<string, size_t> callers;
@@ -298,7 +344,7 @@ Json query_index(const Json &report, const string &kind, const string &name, siz
             if (entry.value("caller", "").empty())
                 continue;
             auto key =
-                Json::array({entry.at("label"), entry.at("caller"), entry.value("callerUsr", "")})
+                Json::array({entry.at("context"), entry.at("label"), entry.at("caller"), entry.value("callerUsr", "")})
                     .dump();
             if (!callers.contains(key)) {
                 if (limit && result.size() >= limit)
@@ -307,6 +353,9 @@ Json query_index(const Json &report, const string &kind, const string &name, siz
                 result.push_back({{"qualified", entry.at("caller")},
                                   {"usr", entry.value("callerUsr", "")},
                                   {"kind", "caller"},
+                                  {"context", entry.at("context")},
+                                  {"group", entry.at("group")},
+                                  {"package", entry.at("package")},
                                   {"label", entry.at("label")},
                                   {"line", entry.at("line")},
                                   {"column", entry.at("column")},
@@ -323,10 +372,10 @@ Json query_index(const Json &report, const string &kind, const string &name, siz
         result.push_back(entry);
         if (kind == "overloads") {
             auto &call = result.back();
-            string q = call.at("qualified");
+            auto q = Json::array({call.at("context"), call.at("qualified")}).dump();
             call["indexedDeclarations"] =
                 declarations.contains(q) ? declarations.at(q) : Json::array();
-            call["lookupScope"] = "same qualified name in indexed source files; visibility, ADL "
+            call["lookupScope"] = "same qualified name in the indexed compilation context; visibility, ADL "
                                   "and rejected candidates are not reconstructed";
             call["candidateSetComplete"] = false;
         }

@@ -4,9 +4,11 @@
 
 按需求原有顺序保留 16 项。编号在更新中保持不变，方便讨论和脚本引用。每个勾选只覆盖该行写明的能力。测试通过反映具体平台、版本和输入，不能外推为完整标准支持、任意工程兼容或所有程序安全。
 
-**当前工作**　按原顺序从第 01 项继续。在 `da95982` 的 Linux 自动化、注册表与共享 presets 基线上，已接入预置安装清单对照及构建产物来源记录，并修复增长文件可能突破摘要读取预算的问题。安装专项、完整迁移回归和真实 Brotli 安装对照已通过；继续处理逐章覆盖表中的部分实现。旧工作树中的未提交修改保留。第 01 项尚未整体完成，第 02–16 项保留已有成果和未完成任务，待前项验收后依次推进。
+**当前工作**　按原顺序从第 01 项继续。在 `6559b03` 的安装对照基线上，已补齐多编译上下文、重载实例归因、场景样本时效性及冻结 Wasm 依赖评审。分支核对已区分已集成补丁、现成未集成实现和未提交草稿，后续按需复用。第 01 项的逐章覆盖仍在进行，第 02–16 项保留已有成果和未完成任务，待前项验收后依次推进。
 
 **如何跟踪**　代码仓库里的 `ROADMAP.md` 是任务清单。勾选后保留对应的实现、测试或证明入口。发布记录按工具链摘要区分。执行 `python3 tools/roadmap.py` 可生成面向 CI 的 JSON，`--open` 只列未完成项，`--item 6` 只查 Strict。这个脚本供维护者使用。
+
+**分支复用**　已核对 CX 的 28 个分支 / 27 个工作树及 CXC 的 23 个分支 / 19 个工作树。已集成的等价补丁不再重复移植；未集成代码、未提交草稿和新包复验分开跟踪。见 [分支成果与复用](docs/branch-reuse.zh.md)。
 
 ## 01　Linux 版 CX、自动化和统一注册表
 
@@ -23,8 +25,11 @@
 - [x] **01.11** 检查源码中的显式构建输入和证据链接，生成带逐文件清单的源码归档；在独立检出和归档还原后拒绝缺件、损坏及混入旧文件的交付。
 - [x] **01.12** 静态读取共享 CMake configure presets，处理受支持的继承、include 和 Debug/Release 选择；在空工具搜索路径下迁移、刷新和检查来源变化，对私有预设、环境依赖及不可解释步骤明确拒绝。
 - [x] **01.13** 读取预先准备的安装清单，与迁移后实测产物及接口对照，核对安装布局与来源；比较入口只读，保留链接、ABI、重定位和安装流程等未覆盖项，参考测试在独立临时目录准备安装树。
+- [x] **01.14** 分离同源文件的编译上下文；逐实例比较重载选择并明确标记证据碰撞；独立重放场景附件并拒绝试验期间过期样本；恢复冻结的 Wasm 评审参数，以宿主和 WASI 的同接口正反例核对未运行与失败的区别。
 
 核对入口　[注册表约定](docs/registries.md) · [自动化协议](docs/automation.md) · [上游实测](tests/live_registries.py) · [整锁移交](tests/locked_sources.py) · [索引快照](tests/native_snapshot.py) · [Linux 全流程](tests/e2e.py) · [逐章对照](docs/design-coverage.zh.md) · [候选依赖试验](tests/dependency_trials.py) · [重载决议](docs/overload-decisions.zh.md) · [资源预算](docs/resource-budgets.zh.md) · [反馈时间](docs/feedback.zh.md) · [包协议 Schema](schema/package.schema.json) · [跨上游合同](tests/registry_contract.py) · [源码交付](docs/source-delivery.md) · [安装清单对照](tests/migration_install.py) · [实项目迁移对照](tests/migration_upstream.py) · [读取预算回归](tests/codec.py)
+
+01.14 复查入口　[编译上下文](tests/analysis_context.py) · [重载实例](tests/resolutions.py) · [独立场景交接](tests/scenario_handoff.py) · [宿主与 WASI 依赖](tests/dependency_wasi.py)。这些用例限定所选工程、目标与固定后端，不代表跨设备或任意程序的完整验证。
 
 ## 02　原生 Windows 版 CX
 

@@ -59,7 +59,7 @@ class Test:
         env = dict(os.environ, NO_COLOR="1", PYTHONDONTWRITEBYTECODE="1",
                    HTTPS_PROXY="http://127.0.0.1:1", ALL_PROXY="http://127.0.0.1:1")
         if readonly:
-            for name in ("CX_CXC", "CX_GXX", "CX_CLANGXX", "CX_CLANG_SCAN_DEPS"):
+            for name in ("CX_CXC", "CX_GXX", "CX_CXX", "CX_SCANNER", "CX_CLANGXX", "CX_CLANG_SCAN_DEPS"):
                 env[name] = str(self.cwd / "forbidden-compiler")
             env["GIT_TRACE"] = str(self.cwd / "unexpected-git.log")
         child = subprocess.run([self.cx, *args], cwd=self.cwd, capture_output=True, env=env,

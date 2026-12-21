@@ -93,6 +93,119 @@ bool match(const Json &event, const string &name) {
     return false;
 }
 
+Json request_evidence(const Json &event, const Json &location, const Json &files) {
+    if (!location.is_object() || !location.contains("file") ||
+        !location.at("file").is_string() || location.at("file").get_ref<const string &>().empty() ||
+        !location.contains("line") || !location.at("line").is_number_integer() ||
+        location.at("line") < 1 || !location.contains("column") ||
+        !location.at("column").is_number_integer() || location.at("column") < 1 ||
+        location.value("columnUnit", "") != "byte" || !files.is_object())
+        return nullptr;
+    const auto &file = location.at("file").get_ref<const string &>();
+    auto input = files.find(file);
+    // The frontend commonly reports a main-file path relative to its compile
+    // directory. Match it to this unit's explicit label, not an arbitrary file
+    // with the same basename. Header requests without recorded bytes stay unknown.
+    if (input == files.end() && event.contains("source") && event.at("source").is_string() &&
+        event.value("label", "") == file)
+        input = files.find(event.at("source").get_ref<const string &>());
+    if (input == files.end() || !input.value().is_string())
+        return nullptr;
+    const auto &sha = input.value().get_ref<const string &>();
+    if (sha.size() != 64 || sha.find_first_not_of("0123456789abcdef") != string::npos)
+        return nullptr;
+    return {{"location", location}, {"sourceSha256", sha}};
+}
+
+Json instance_identity(const Json &event, const Json &files) {
+    Json context = {{"frames", Json::array()}};
+    if (event.contains("inFunction"))
+        context["function"] = event.at("inFunction");
+    bool sufficient = event.contains("instantiations") &&
+                      event.at("instantiations").is_array();
+    bool templated = sufficient && !event.at("instantiations").empty();
+    bool requests = false;
+    if (sufficient)
+        for (const auto &frame : event.at("instantiations")) {
+            Json identity = Json::object();
+            bool binding = false;
+            if (!frame.is_object()) {
+                sufficient = false;
+                context["frames"].push_back(nullptr);
+                continue;
+            }
+            // Declaration locations and parameter/source variable names are
+            // observations, not specialization identity. Prefer the semantic
+            // spelling already provided by CXC, including explicit arguments.
+            for (auto key : {"name", "signature", "owner", "type"})
+                if (frame.contains(key)) {
+                    if (!frame.at(key).is_string() || frame.at(key).get_ref<const string &>().empty())
+                        sufficient = false;
+                    else
+                        identity[key] = frame.at(key);
+                }
+            if (frame.contains("substitution")) {
+                if (!frame.at("substitution").is_boolean())
+                    sufficient = false;
+                else
+                    identity["substitution"] = frame.at("substitution");
+            }
+            if (frame.contains("type") && frame.at("type").is_string() &&
+                !frame.at("type").get_ref<const string &>().empty())
+                binding = true;
+            if (identity.contains("signature") &&
+                identity.at("signature").get_ref<const string &>().contains('<'))
+                binding = true;
+            if (frame.contains("templateTypes")) {
+                const auto &types = frame.at("templateTypes");
+                auto values = Json::array();
+                if (!types.is_array() || types.empty())
+                    sufficient = false;
+                else
+                    for (const auto &type : types) {
+                        if (!type.is_object() || !type.contains("index") ||
+                            (!type.at("index").is_number_unsigned() &&
+                             !type.at("index").is_number_integer()) ||
+                            type.at("index") < 0 || !type.contains("type") ||
+                            !type.at("type").is_string() ||
+                            type.at("type").get_ref<const string &>().empty()) {
+                            sufficient = false;
+                            continue;
+                        }
+                        values.push_back({{"index", type.at("index")}, {"type", type.at("type")}});
+                    }
+                if (!values.empty()) {
+                    identity["templateTypes"] = std::move(values);
+                    binding = true;
+                }
+            }
+            // Static member initializers can have only a name and a request
+            // location in v1. Correlate that observed request only while its
+            // recorded source bytes remain identical. This is not a recovered
+            // complete template argument tuple or a declaration identity.
+            if (!binding && frame.contains("location")) {
+                auto request = request_evidence(event, frame.at("location"), files);
+                if (request.is_object()) {
+                    identity["request"] = std::move(request);
+                    requests = true;
+                    binding = true;
+                }
+            }
+            sufficient = sufficient && binding;
+            context["frames"].push_back(std::move(identity));
+        }
+    Json site = {{"context", context}};
+    for (auto key : {"group", "label", "package", "kind", "location"})
+        if (event.contains(key))
+            site[key] = event.at(key);
+    return {{"id", hash(site.dump())},
+            {"basis", !sufficient ? "insufficient-context"
+                      : requests  ? "instantiation-request"
+                      : templated ? "compiler-reported-context"
+                                  : "source-site"},
+            {"context", std::move(context)}};
+}
+
 // Report the exact question answered by the signatures. Moving a declaration,
 // changing a losing candidate or changing a function body need not change the
 // selected signature. Never infer behavioral or ABI equivalence from a match.
@@ -120,6 +233,58 @@ Json selection_delta(const Json &before, const Json &after) {
     return {{"status", status}, {"before", std::move(a)}, {"after", std::move(b)}};
 }
 
+Json instance_changes(const Strings &before, const Strings &after, const Json &site) {
+    struct Batch {
+        Json identity;
+        Strings before, after;
+    };
+    std::map<string, Batch> instances;
+    auto index = [&](const Strings &entries, bool old) {
+        for (const auto &text : entries) {
+            auto entry = Json::parse(text);
+            auto identity = std::move(entry["instance"]);
+            auto &batch = instances[identity.at("id").get<string>()];
+            batch.identity = std::move(identity);
+            (old ? batch.before : batch.after).push_back(entry.at("evidence").dump());
+        }
+    };
+    index(before, true);
+    index(after, false);
+    Json result = Json::array();
+    for (auto &[_, batch] : instances) {
+        std::ranges::sort(batch.before);
+        std::ranges::sort(batch.after);
+        auto unpack = [](const Strings &rows) {
+            auto result = Json::array();
+            for (const auto &row : rows)
+                result.push_back(Json::parse(row));
+            return result;
+        };
+        string pairing = batch.identity.at("basis") == "insufficient-context" ? "unknown"
+                         : batch.before.empty() || batch.after.empty()         ? "unpaired"
+                         : batch.before.size() != 1 || batch.after.size() != 1  ? "ambiguous"
+                                                                              : "paired";
+        Json item = {{"instance", std::move(batch.identity)},
+                     {"pairing", pairing},
+                     {"change", batch.before.empty()          ? "added"
+                                : batch.after.empty()         ? "removed"
+                                : batch.before == batch.after ? "unchanged"
+                                                               : "changed"},
+                     {"before", unpack(batch.before)},
+                     {"after", unpack(batch.after)}};
+        if (site.at("kind") == "resolution") {
+            auto selection = selection_delta(item.at("before"), item.at("after"));
+            if (pairing == "ambiguous" || pairing == "unknown")
+                selection["status"] = "unknown";
+            else if (pairing == "unpaired")
+                selection["status"] = "unpaired";
+            item["selection"] = std::move(selection);
+        }
+        result.push_back(std::move(item));
+    }
+    return result;
+}
+
 // Compare a multiset per source position, not the stream ordinal. A macro,
 // an implicit constructor and different instantiations may share a position.
 Json compare(const Json &baseline, const Json &next, const string &name) {
@@ -141,7 +306,10 @@ Json compare(const Json &baseline, const Json &next, const string &name) {
                              "candidates", "instantiations"})
                 if (row.contains(key))
                     entry[key] = row.at(key);
-            batches[site.dump()].push_back(entry.dump());
+            batches[site.dump()].push_back(
+                Json{{"evidence", std::move(entry)},
+                     {"instance", instance_identity(row, report.value("files", Json::object()))}}
+                    .dump());
         }
         for (auto &[_, entries] : batches)
             std::ranges::sort(entries);
@@ -153,26 +321,35 @@ Json compare(const Json &baseline, const Json &next, const string &name) {
         for (const auto &[site, _] : *batch)
             all.insert(site);
     auto unpack = [](const Strings &entries) {
+        Strings evidence;
+        for (const auto &entry : entries)
+            evidence.push_back(Json::parse(entry).at("evidence").dump());
+        std::ranges::sort(evidence);
         Json items = Json::array();
-        for (const auto &e : entries)
-            items.push_back(Json::parse(e));
+        for (const auto &entry : evidence)
+            items.push_back(Json::parse(entry));
         return items;
     };
-    Json changes = Json::array();
+    Json changes = Json::array(), comparisons = Json::array();
     for (const auto &site : all) {
-        if (a[site] == b[site])
+        auto location = Json::parse(site);
+        auto instances = instance_changes(a[site], b[site], location);
+        comparisons.push_back({{"site", location}, {"instances", instances}});
+        auto before = unpack(a[site]), after = unpack(b[site]);
+        if (before == after)
             continue;
-        Json diff = {{"site", Json::parse(site)},
+        Json diff = {{"site", std::move(location)},
                      {"change", a[site].empty()   ? "added"
                                 : b[site].empty() ? "removed"
                                                   : "changed"},
-                     {"before", unpack(a[site])},
-                     {"after", unpack(b[site])}};
+                     {"before", std::move(before)},
+                     {"after", std::move(after)}};
         if (diff.at("site").at("kind") == "resolution")
             diff["selection"] = selection_delta(diff.at("before"), diff.at("after"));
+        diff["instances"] = std::move(instances);
         changes.push_back(std::move(diff));
     }
-    return changes;
+    return {{"changes", std::move(changes)}, {"instanceComparisons", std::move(comparisons)}};
 }
 
 void print_decisions(const Json &result) {
@@ -189,6 +366,12 @@ void print_decisions(const Json &result) {
             continue;
         }
         cout << row.at("outcome").get<string>() << "\n";
+        if (row.contains("instance") &&
+            (row.at("instance").at("basis") != "source-site" ||
+             row.at("instance").at("status") != "identified"))
+            cout << "    instance " << row.at("instance").at("id").get<string>().substr(0, 12)
+                 << "  " << row.at("instance").at("basis").get<string>() << "  "
+                 << row.at("instance").at("status").get<string>() << "\n";
         for (const auto &fn : row.at("candidates")) {
             cout << (fn.at("selected").get<bool>() ? "  -> " : "     ")
                  << fn.value("signature", fn.value("name", "<unnamed>"));
@@ -225,9 +408,9 @@ void print_decisions(const Json &result) {
             const auto &selection = row.at("selection");
             string status = selection.at("status");
             if (status == "same-signatures")
-                cout << "    selected signatures unchanged\n";
+                cout << "    aggregate selected signatures unchanged\n";
             else if (status == "changed-signatures")
-                cout << "    selected signatures changed\n";
+                cout << "    aggregate selected signatures changed\n";
             else
                 cout << "    comparison " << status << "\n";
             for (const auto *side : {"before", "after"}) {
@@ -235,6 +418,18 @@ void print_decisions(const Json &result) {
                     continue;
                 for (const auto &fn : selection.at(side))
                     cout << "    " << side << "  " << fn.get<string>() << "\n";
+            }
+            for (const auto &instance : row.value("instances", Json::array())) {
+                const auto &context = instance.at("instance");
+                const auto &choice = instance.at("selection");
+                cout << "    instance " << context.at("id").get<string>().substr(0, 12) << "  "
+                     << instance.at("pairing").get<string>() << "  "
+                     << choice.at("status").get<string>() << "\n";
+                if (choice.at("status") == "same-signatures")
+                    continue;
+                for (const auto *side : {"before", "after"})
+                    for (const auto &fn : choice.at(side))
+                        cout << "      " << side << "  " << fn.get<string>() << "\n";
             }
         }
     }
@@ -277,9 +472,25 @@ Json resolution_rows(const Json &report, const string &name, size_t limit) {
     if (report.value("format", "") != result_id)
         fail("resolutions", "unsupported CXC evidence version");
     Json rows = Json::array();
+    std::map<string, size_t> observations;
+    // Count the full selection before applying a display limit. A one-row
+    // service response must not turn a colliding context into a unique one.
     for (const auto &event : report.at("events"))
         if (match(event, name)) {
-            rows.push_back(event);
+            auto instance = instance_identity(event, report.value("files", Json::object()));
+            ++observations[instance.at("id").get<string>()];
+        }
+    for (const auto &event : report.at("events"))
+        if (match(event, name)) {
+            auto row = event;
+            row["instance"] = instance_identity(event, report.value("files", Json::object()));
+            auto &instance = row["instance"];
+            auto count = observations.at(instance.at("id").get<string>());
+            instance["observations"] = count;
+            instance["status"] = instance.at("basis") == "insufficient-context" ? "unknown"
+                                 : count != 1                                    ? "ambiguous"
+                                                                                 : "identified";
+            rows.push_back(std::move(row));
             if (limit && rows.size() >= limit)
                 break;
         }
@@ -298,7 +509,10 @@ int query_resolutions(const Plan &plan, const Compiler &cc, const Options &o, co
                    {"scope",
                     "Observed CXC named calls and ADL searches outside system headers. "
                     "Candidate lists reflect the work performed, including shortcut decisions. "
-                    "Lookup and resolution are separate events."}};
+                    "Lookup and resolution are separate events. Instance comparisons correlate "
+                    "unique reported contexts or instantiation request sites whose recorded "
+                    "source bytes still match; they do not recover complete template arguments. "
+                    "Collisions and missing context remain unknown."}};
     size_t units = 0, reused = 0;
     for (const auto &unit : summary.at("units")) {
         const string id = unit.at("package");
@@ -344,7 +558,9 @@ int query_resolutions(const Plan &plan, const Compiler &cc, const Options &o, co
         if (!before.is_object())
             fail("resolutions", "No baseline named " + o.baseline + ". Use cx query resolutions " +
                                     o.arg + " --save " + o.baseline + " first.");
-        result["changes"] = compare(before, report, o.arg);
+        auto comparison = compare(before, report, o.arg);
+        result["changes"] = std::move(comparison["changes"]);
+        result["instanceComparisons"] = std::move(comparison["instanceComparisons"]);
         result["since"] = o.baseline;
     }
     derived_evidence(plan.root, "latest/resolutions", report, summary.value("sourceInputId", ""));

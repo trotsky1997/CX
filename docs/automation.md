@@ -159,6 +159,18 @@ cx scenario verify edge --overlay ../edits.json --allow-tools --full --out ../ed
 
 导入不会执行表达式。先审阅表达式、样本和生成器，再选择执行。`--reproduce` 用于检查旧问题是否重现。普通 `verify` 要求当前行为满足单独保存的期望值。`edits.json` 是从工作区相对路径到完整 UTF-8 源码的对象，`null` 表示在预览副本中移除该文件。可改用 `--overlay -` 从标准输入读取。试验在副本中完成，`--full` 另做完整构建。不要把一次局部求值等同于所有目标和测试都通过。
 
+## 编译上下文与场景移交
+
+`cx inspect --workspace --compiler clang --json` 为每个编译组保留独立事实。同一个源码文件可以由多个包以不同宏编译；`contextSchema: 1` 和 `contexts` 映射列出稳定身份、包、组、模块、源码及本次 `unitKey`。符号、调用和引用的 `context` 指向该映射。改变头文件或编译参数会改变动作证据，身份本身仍可用于同一选区的比较。语义差异的原 anchor 前三项保留，追加上下文和调用者 USR；重复的同名表达式仍可能是歧义组。
+
+`query callers` 按上下文分组。`query overloads` 的索引声明提示只取同一编译上下文；其 `candidateSetComplete` 仍为 `false`。只读 CLI 和项目服务保留相同的上下文映射。旧语义索引须用 `cx inspect` 刷新，旧差异基线须用 `cx inspect --save NAME` 重采，避免把缺失上下文解释为没有变化。复查入口为 [多上下文回归](../tests/analysis_context.py)。
+
+场景的原始观察、预览、导入及导出摘要均有 [automation Schema](../schema/automation.schema.json) 定义。预览会独立核对所有显式固定的样本，包含 `.dat` 等通用源码快照不收集的格式。在副本执行期间原样本被改写、删除、改成目录或从缺失变为存在时，结果标记 `stale: true`、`ok: false`。`--reproduce` 同时失去本次重现确认。附件只补缺失文件，不能覆盖本地内容或类型冲突。独立项目移交及并发门控测试见 [scenario_handoff.py](../tests/scenario_handoff.py)；它使用同一台主机和固定 CXC 后端，不代表跨设备复验。
+
+冻结依赖评审保留 `wasmExports`、`wasmExceptions`、`wasmSimd`、`wasmReactor`，比较阶段恢复原选项。`reference` 和候选分别报告 `target`、`execution`。不能编译、链接或运行的试验保持 `not-run`，可用时只保留有界的 CX `errorCode`，不会将它当成行为通过。宿主与 WASI 同接口的正反例见 [dependency_wasi.py](../tests/dependency_wasi.py)。
+
+索引主文件的内容还必须符合对应编译动作记录的 `sourceSha256`。构建完成后再替换源码时，收集返回 `stale`，不会发布混用两版源码事实的新索引。相同物理文件在多个上下文出现时，摘要也必须一致。[确定性时序回归](../tests/analysis_source_binding.py) 在编译完成后的资源查询处替换文件，核对该拒绝路径。此检查不构成整个工程、外部文件和运行环境的原子快照保证。
+
 ## 验证应用交付
 
 ```bash

@@ -184,6 +184,27 @@ if(BUILD_TESTING)
     else()
       message(STATUS "cx.registry-contract requires jsonschema in the selected Python interpreter")
     endif()
+    set(CX_CONTEXT_VALIDATE)
+    if(CX_JSONSCHEMA_STATUS EQUAL 0)
+      set(CX_CONTEXT_VALIDATE --validate)
+    endif()
+    add_test(NAME cx.analysis-context COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/analysis_context.py" --cx "$<TARGET_FILE:cx>"
+      ${CX_CONTEXT_VALIDATE})
+    set_tests_properties(cx.analysis-context PROPERTIES TIMEOUT 600 LABELS "semantic;json")
+    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+      add_test(NAME cx.analysis-source-binding COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/analysis_source_binding.py" --cx "$<TARGET_FILE:cx>"
+        ${CX_CONTEXT_VALIDATE})
+      set_tests_properties(cx.analysis-source-binding PROPERTIES TIMEOUT 600 LABELS "semantic;json")
+    endif()
+    set(CX_HANDOFF_CXC "" CACHE FILEPATH "Fixed Linux CXC backend for scenario handoff regression")
+    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND CX_HANDOFF_CXC)
+      add_test(NAME cx.scenario-handoff COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/scenario_handoff.py" --cx "$<TARGET_FILE:cx>"
+        --cxc "${CX_HANDOFF_CXC}" ${CX_CONTEXT_VALIDATE})
+      set_tests_properties(cx.scenario-handoff PROPERTIES TIMEOUT 900 LABELS "scenario;json")
+    endif()
     if(CX_JSON_CONTRACT_TEST)
       add_test(NAME cx.json-contract COMMAND "${Python3_EXECUTABLE}" -I
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/json_contract.py" --cx "$<TARGET_FILE:cx>"

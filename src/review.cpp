@@ -3,6 +3,7 @@
 #include "review_scenarios.hpp"
 #include "review_dependencies.hpp"
 #include "parallel.hpp"
+#include "cross.hpp"
 #include <algorithm>
 #include <regex>
 #include <functional>
@@ -17,15 +18,34 @@ Json run_snapshot(const Path &dir, const Options &opts, bool fixed_dependencies)
     args.emplace_back("--json");
     auto r = run_process(this_exe(), args, dir);
     auto data = Json::parse(r.out, nullptr, false);
-    if (!data.is_object() || !data.contains("cases"))
-        return Json{
-            {"status", "not-run"}, {"reason", r.err.substr(0, 8192)}, {"exitCode", r.status}};
+    if (!data.is_object() || !data.contains("cases")) {
+        Json result = {{"status", "not-run"},
+                       {"reason", "The selected tests did not produce execution evidence"},
+                       {"exitCode", r.status},
+                       {"host", host().id},
+                       {"target", opts.target.empty() ? host().id : opts.target},
+                       {"execution", target_runner(opts.target)}};
+        // Compiler messages can contain source text, private paths or arbitrary
+        // subprocess output. Retain only the bounded CX diagnostic category.
+        if (data.is_object() && data.contains("format") && data.at("format") == "cx-error/1" &&
+            data.contains("error") && data.at("error").is_object() &&
+            data.at("error").contains("code") && data.at("error").at("code").is_string()) {
+            const auto &code = data.at("error").at("code").get_ref<const string &>();
+            if (code.size() <= 64 && std::regex_match(code, std::regex("[a-z][a-z0-9-]*"))) {
+                result["errorCode"] = code;
+                result["reason"] = "The selected tests could not run (cx[" + code + "])";
+            }
+        }
+        return result;
+    }
     Json result = {{"status", r.status ? "failed" : "passed"},
                    {"exitCode", r.status},
                    {"cases", data.at("cases")},
                    {"passed", data.at("passed")},
                    {"failed", data.at("failed")},
-                   {"host", host().id}};
+                   {"host", host().id},
+                   {"target", opts.target.empty() ? host().id : opts.target},
+                   {"execution", target_runner(opts.target)}};
     auto build = load_snapshot(dir, "build");
     if (build.is_object()) {
         result["compiler"] = build.at("compiler");
@@ -47,7 +67,8 @@ Json run_snapshot(const Path &dir, const Options &opts, bool fixed_dependencies)
             auto facts = Json::parse(response.out);
             Json calls = Json::object();
             for (auto &call : facts.at("calls")) {
-                auto id = Json::array({call.at("label"), call.at("caller"), call.at("expression")})
+                auto id = Json::array({call.at("label"), call.at("caller"), call.at("expression"),
+                                       call.value("context", ""), call.value("callerUsr", "")})
                               .dump();
                 calls[id].push_back({{"usr", call.at("usr")},
                                      {"signature", call.at("signature")},
@@ -226,7 +247,9 @@ Json freeze(const Options &o) {
             {"cuda", o.cuda},        {"cudaArch", o.cuda_arch},    {"cublas", o.cublas},
             {"cudnn", o.cudnn},      {"release", o.release},       {"strict", o.strict},
             {"asan", o.asan},        {"ubsan", o.ubsan},           {"tsan", o.tsan},
-            {"timeout", o.timeout},  {"sandbox", o.isolated},      {"locked", o.locked}};
+            {"timeout", o.timeout},  {"sandbox", o.isolated},      {"locked", o.locked},
+            {"wasmExports", o.wasm_exports}, {"wasmExceptions", o.wasm_exceptions},
+            {"wasmSimd", o.wasm_simd}, {"wasmReactor", o.wasm_reactor}};
 }
 Options restore(const Options &original, const Json &cfg) {
     Options o = original;
@@ -251,6 +274,16 @@ Options restore(const Options &original, const Json &cfg) {
     o.cuda = cfg.value("cuda", false);
     o.cublas = cfg.value("cublas", false);
     o.cudnn = cfg.value("cudnn", false);
+    auto exports = cfg.value("wasmExports", Strings{});
+    if ((!o.wasm_exports.empty() && o.wasm_exports != exports) ||
+        (o.wasm_exceptions && !cfg.value("wasmExceptions", false)) ||
+        (o.wasm_simd && !cfg.value("wasmSimd", false)) ||
+        (o.wasm_reactor && !cfg.value("wasmReactor", false)))
+        fail("change", "WebAssembly options differ from frozen inputs");
+    o.wasm_exports = std::move(exports);
+    o.wasm_exceptions = cfg.value("wasmExceptions", false);
+    o.wasm_simd = cfg.value("wasmSimd", false);
+    o.wasm_reactor = cfg.value("wasmReactor", false);
     if (o.cpp && cfg.at("cpp") != o.cpp)
         fail("change", "C++ mode differs from frozen inputs");
     o.cpp = cfg.at("cpp");
@@ -598,6 +631,9 @@ int review_command(const Options &o, const DependencySelection &selection) {
                     {"exitCode", exit_code},
                     {"testStatus", result.at("status")},
                     {"scenarios", std::move(scenarios)}};
+        for (auto key : {"target", "execution", "errorCode"})
+            if (result.contains(key))
+                row[key] = result.at(key);
         if (opts.semantic && tests) {
             if (prior.contains("calls") && result.contains("calls"))
                 row["callChanges"] = Json::diff(prior.at("calls"), result.at("calls"));

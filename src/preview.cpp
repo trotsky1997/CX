@@ -1,6 +1,7 @@
 #include "scenario.hpp"
 #include "snapshot.hpp"
 #include "codec.hpp"
+#include "digest.hpp"
 #include <algorithm>
 #include <chrono>
 #include <sstream>
@@ -375,25 +376,34 @@ Json preview_call(const Options &o, const Path &root, const Json &overlay, const
     if (spec.contains("expected"))
         report["expected"] = spec.at("expected");
     auto inputs = spec.value("inputs", Json::object());
+    // snapshot() intentionally covers project inputs rather than every data
+    // format. Retain each explicitly pinned sample independently, including
+    // absence when an imported attachment supplies the trial's bytes.
+    Json sample_states = Json::object();
     Strings unavailable;
     for (auto &[name, digest] : inputs.items()) {
         auto file = sample_path(pkg, name);
         auto key = u8(file.lexically_relative(root));
-        if (fs::is_regular_file(file)) {
+        auto state = fs::symlink_status(file);
+        sample_states[name] = {{"type", static_cast<int>(state.type())}};
+        if (fs::is_regular_file(state)) {
             if (fs::file_size(file) > 256 * 1024 * 1024)
                 fail("scenario", "sample exceeds snapshot capacity: " + name);
             if (!edited.contains(key))
                 edited[key] = read(file);
-            if (hash(edited.at(key)) != digest.get<string>()) {
+            auto observed = hash(edited.at(key));
+            sample_states[name]["sha256"] = observed;
+            if (observed != digest.get<string>()) {
                 report["inputs"][name] = "mismatch";
                 unavailable.push_back(name);
             } else
                 report["inputs"][name] = "workspace";
-        } else if (exchange.is_object() && exchange.at("attachments").contains(name)) {
+        } else if (!fs::exists(state) && exchange.is_object() &&
+                   exchange.at("attachments").contains(name)) {
             edited[key] = decode(exchange.at("attachments").at(name).get_ref<const string &>());
             report["inputs"][name] = "attached";
         } else {
-            report["inputs"][name] = "missing";
+            report["inputs"][name] = fs::exists(state) ? "mismatch" : "missing";
             unavailable.push_back(name);
         }
     }
@@ -488,11 +498,36 @@ Json preview_call(const Options &o, const Path &root, const Json &overlay, const
             }
         }
     }
-    if (snapshot(root) != src || read_packet(folder / "scenario.json") != spec) {
+    Strings changed_samples;
+    for (const auto &[name, before] : sample_states.items()) {
+        try {
+            auto file = sample_path(pkg, name);
+            auto state = fs::symlink_status(file);
+            bool changed = before.at("type") != static_cast<int>(state.type());
+            if (!changed && fs::is_regular_file(state)) {
+                auto bytes = fs::file_size(file);
+                changed = bytes > 256 * 1024 * 1024 ||
+                          bounded_file_hash(file, bytes) != before.at("sha256").get<string>();
+            }
+            if (changed)
+                changed_samples.push_back(name);
+        } catch (const std::exception &) {
+            // Removed, unreadable, redirected or concurrently growing samples
+            // must never leave an otherwise successful trial looking current.
+            changed_samples.push_back(name);
+        }
+    }
+    if (!changed_samples.empty() || snapshot(root) != src ||
+        read_packet(folder / "scenario.json") != spec) {
         report["stale"] = true;
         report["ok"] = false;
-        report["reason"] =
-            "Workspace or contract changed while evaluating this snapshot. Refresh the preview.";
+        if (report.contains("failureReproduced"))
+            report["failureReproduced"] = false;
+        report["reason"] = changed_samples.empty()
+                               ? "Workspace or contract changed while evaluating this snapshot. "
+                                 "Refresh the preview."
+                               : "Pinned sample changed while evaluating this snapshot: " +
+                                     join(changed_samples, ", ") + ". Refresh the preview.";
     } else
         report["stale"] = false;
     report["elapsedMs"] =

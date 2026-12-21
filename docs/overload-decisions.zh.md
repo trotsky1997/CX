@@ -62,6 +62,14 @@ cx query resolutions decode --json |
 - 对每个决议位置，`selection.before` 和 `selection.after` 分别列出排序后的胜出签名，保留重复项。`same-signatures` 表示签名集合未变，`changed-signatures` 表示同等数量的调用选中了不同的签名组合。`unpaired` 表示调用数不同或一侧缺失，`unknown` 表示缺少足够的胜出信息。同位置的多个实例仍需查看 `instantiations`。同名签名不能证明定义、行为和 ABI 一致。
 - `--save` 保存当次编译覆盖的所有函数名。`--cached` 只读最近一次已完成记录，支持 `--limit`、`--overlay` 和 `--require-match`。要在自动化里阻止使用已知过期结果，应指定 `--require-match`。检查只涵盖记录在案的输入，外部状态另列。
 
+## 多次实例化的归因
+
+每行的 `instance` 给出 `id`、`basis`、`context`、`observations` 和 `status`。`compiler-reported-context` 使用 CXC 实际提供的实例化上下文；`instantiation-request` 只关联请求位置及其记录的源码摘要，不能当作完整模板实参。缺少足够上下文时为 `insufficient-context`。同一身份有多条观察时保持 `ambiguous`，即使用 `--limit 1` 显示一行也不会被误认为唯一实例。
+
+带 `--since` 的响应还提供 `instanceComparisons`，包含所有匹配位置的逐实例对照，涵盖原始事件集合没有变化的位置。每项分别给出 `pairing`、`change`、前后证据和决议的 `selection`。只有唯一可配对的观察才可报告 `same-signatures` 或 `changed-signatures`。碰撞或缺少上下文时为 `unknown`，一侧缺失或请求源码已变化时为 `unpaired`。原有 `changes` 仍表示原始事件集合的变化，原有位置级 `selection` 仍是签名多重集对照。
+
+例如两个类模板静态初始化在同一源码位置调用 `decode`，头文件变更使两个实例交换 `int` / `long` 重载，位置级签名集合可能相同。逐实例证据可以将唯一请求点的改选分别列出；参数包展开使请求点和上下文都重合时，报告无法归因。即便两个集合完全相同，也不能用它证明各实例、行为或 ABI 未变化。[端到端回归](../tests/resolutions.py) 同时包含这些正反例和缺失摘要、事件重排、请求源码变更。
+
 ## 开销和限制
 
 首次查询会对缺少决议证据的 C++ 单元重编译。CXC 在同一趟编译里写出目标文件和决议记录。再次查询会核对编译动作与记录摘要。对象命中而决议记录缺失或损坏时，CX 会重新取证。记录开关及私有临时文件名不会写进 `compile_commands.json`。

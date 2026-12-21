@@ -1064,7 +1064,25 @@
           }
         },
         "options": {
-          "type": "object"
+          "type": "object",
+          "required": [],
+          "properties": {
+            "wasmExports": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "wasmSimd": {
+              "type": "boolean"
+            },
+            "wasmExceptions": {
+              "type": "boolean"
+            },
+            "wasmReactor": {
+              "type": "boolean"
+            }
+          }
         },
         "compiler": {
           "type": "object"
@@ -1359,6 +1377,20 @@
               }
             }
           ]
+        },
+        "host": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "execution": {
+          "type": "string"
+        },
+        "errorCode": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9-]*$"
         }
       }
     },
@@ -1400,7 +1432,25 @@
           "type": "string"
         },
         "conditions": {
-          "type": "object"
+          "type": "object",
+          "required": [],
+          "properties": {
+            "wasmExports": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "wasmSimd": {
+              "type": "boolean"
+            },
+            "wasmExceptions": {
+              "type": "boolean"
+            },
+            "wasmReactor": {
+              "type": "boolean"
+            }
+          }
         },
         "execution": {
           "type": "object",
@@ -1454,6 +1504,23 @@
                   "pattern": "^[0-9a-f]{64}$"
                 }
               }
+            },
+            "host": {
+              "type": "string"
+            },
+            "target": {
+              "type": "string"
+            },
+            "execution": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "errorCode": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9-]*$"
             }
           }
         },
@@ -3873,7 +3940,8 @@
         "package",
         "source",
         "module",
-        "imports"
+        "imports",
+        "instance"
       ],
       "properties": {
         "schema": {
@@ -3918,6 +3986,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "instance": {
+          "$ref": "#/$defs/resolutionInstance"
         }
       },
       "oneOf": [
@@ -4074,7 +4145,8 @@
               "site",
               "change",
               "before",
-              "after"
+              "after",
+              "instances"
             ],
             "properties": {
               "site": {
@@ -4128,6 +4200,12 @@
                     }
                   }
                 }
+              },
+              "instances": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/resolutionInstanceComparison"
+                }
               }
             },
             "allOf": [
@@ -4167,7 +4245,34 @@
         },
         "saved": {
           "type": "string"
+        },
+        "instanceComparisons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "site",
+              "instances"
+            ],
+            "properties": {
+              "site": {
+                "type": "object"
+              },
+              "instances": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/resolutionInstanceComparison"
+                }
+              }
+            }
+          }
         }
+      },
+      "dependentRequired": {
+        "since": [
+          "changes",
+          "instanceComparisons"
+        ]
       }
     },
     "semanticIndex": {
@@ -4182,7 +4287,9 @@
         "files",
         "symbols",
         "calls",
-        "references"
+        "references",
+        "contextSchema",
+        "contexts"
       ],
       "properties": {
         "schema": {
@@ -4226,19 +4333,152 @@
         "symbols": {
           "type": "array",
           "items": {
-            "type": "object"
+            "type": "object",
+            "required": [
+              "context",
+              "group",
+              "package",
+              "label",
+              "source",
+              "module"
+            ],
+            "properties": {
+              "context": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "group": {
+                "type": "string"
+              },
+              "package": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "module": {
+                "type": "string"
+              }
+            }
           }
         },
         "calls": {
           "type": "array",
           "items": {
-            "type": "object"
+            "type": "object",
+            "required": [
+              "context",
+              "group",
+              "package",
+              "label",
+              "source",
+              "module"
+            ],
+            "properties": {
+              "context": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "group": {
+                "type": "string"
+              },
+              "package": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "module": {
+                "type": "string"
+              }
+            }
           }
         },
         "references": {
           "type": "array",
           "items": {
-            "type": "object"
+            "type": "object",
+            "required": [
+              "context",
+              "group",
+              "package",
+              "label",
+              "source",
+              "module"
+            ],
+            "properties": {
+              "context": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "group": {
+                "type": "string"
+              },
+              "package": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "module": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "contextSchema": {
+          "const": 1
+        },
+        "contexts": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "group",
+              "package",
+              "label",
+              "source",
+              "module",
+              "test",
+              "unitKey"
+            ],
+            "properties": {
+              "group": {
+                "type": "string"
+              },
+              "package": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "module": {
+                "type": "string"
+              },
+              "test": {
+                "type": "string"
+              },
+              "unitKey": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            }
           }
         }
       }
@@ -6591,6 +6831,630 @@
           "type": "string"
         }
       }
+    },
+    "scenarioRecord": {
+      "type": "object",
+      "required": [
+        "schema",
+        "name",
+        "package",
+        "expression",
+        "modules",
+        "compiler",
+        "cpp",
+        "target"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "package": {
+          "type": "string"
+        },
+        "expression": {
+          "type": "string"
+        },
+        "compiler": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cpp": {
+          "type": "integer"
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "tolerance": {
+          "type": "number",
+          "minimum": 0
+        },
+        "evaluation": {
+          "enum": [
+            "runtime",
+            "constexpr",
+            "both"
+          ]
+        }
+      }
+    },
+    "scenarioObservation": {
+      "type": "object",
+      "required": [
+        "schema",
+        "contractId",
+        "program",
+        "binary",
+        "compiler",
+        "host",
+        "profile",
+        "sandbox",
+        "bindingStatus",
+        "calls",
+        "sources",
+        "dependencies",
+        "unixMs",
+        "elapsedMs",
+        "exitCode",
+        "status"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "contractId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "program": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "binary": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "compiler": {
+          "type": "object"
+        },
+        "host": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "bindingStatus": {
+          "type": "string"
+        },
+        "sandbox": {
+          "type": "boolean"
+        },
+        "calls": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "sources": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "dependencies": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "unixMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "elapsedMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "exitCode": {
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "observed",
+            "passed",
+            "failed"
+          ]
+        },
+        "scenario": {
+          "$ref": "#/$defs/scenarioRecord"
+        },
+        "completeApplicationChecked": {
+          "const": false
+        },
+        "constantMatchesRuntime": {
+          "type": "boolean"
+        },
+        "omitted": {
+          "type": "array"
+        }
+      }
+    },
+    "scenarioPreview": {
+      "type": "object",
+      "required": [
+        "format",
+        "name",
+        "contractId",
+        "expression",
+        "workspace",
+        "edited",
+        "reference",
+        "referenceOrigin",
+        "current",
+        "status",
+        "ok",
+        "bindingVerdict",
+        "fullBuild",
+        "inputs",
+        "sandbox",
+        "published"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-scenario-preview/1"
+        },
+        "name": {
+          "type": "string"
+        },
+        "expression": {
+          "type": "string"
+        },
+        "bindingVerdict": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string"
+        },
+        "contractId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "workspace": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "snapshot": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "edited": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reference": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/scenarioObservation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "current": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/scenarioObservation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "referenceOrigin": {
+          "enum": [
+            "imported",
+            "history",
+            "none"
+          ]
+        },
+        "status": {
+          "enum": [
+            "not-run",
+            "observed",
+            "passed",
+            "failed"
+          ]
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "stale": {
+          "type": "boolean"
+        },
+        "matchesObservation": {
+          "type": "boolean"
+        },
+        "failureReproduced": {
+          "type": "boolean"
+        },
+        "sandbox": {
+          "const": true
+        },
+        "published": {
+          "const": false
+        },
+        "fullBuild": {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "not-run",
+                "passed",
+                "failed"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            },
+            "exitCode": {
+              "type": "integer"
+            },
+            "scope": {
+              "type": "string"
+            }
+          }
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "missing",
+              "mismatch",
+              "attached",
+              "workspace"
+            ]
+          }
+        },
+        "elapsedMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "delta": {
+          "type": "object"
+        }
+      }
+    },
+    "scenarioExport": {
+      "type": "object",
+      "required": [
+        "schema",
+        "path",
+        "sha256",
+        "evidence",
+        "attachments"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "path": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "evidence": {
+          "type": "boolean"
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "scenarioImport": {
+      "type": "object",
+      "required": [
+        "schema",
+        "name",
+        "sha256",
+        "hasReference",
+        "executed"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "hasReference": {
+          "type": "boolean"
+        },
+        "executed": {
+          "const": false
+        }
+      }
+    },
+    "resolutionInstanceIdentity": {
+      "type": "object",
+      "required": [
+        "id",
+        "basis",
+        "context"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "basis": {
+          "enum": [
+            "source-site",
+            "compiler-reported-context",
+            "instantiation-request",
+            "insufficient-context"
+          ]
+        },
+        "context": {
+          "type": "object",
+          "required": [
+            "frames"
+          ],
+          "properties": {
+            "frames": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "function": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "resolutionInstance": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/resolutionInstanceIdentity"
+        },
+        {
+          "type": "object",
+          "required": [
+            "observations",
+            "status"
+          ],
+          "properties": {
+            "observations": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "status": {
+              "enum": [
+                "identified",
+                "ambiguous",
+                "unknown"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resolutionInstanceComparison": {
+      "type": "object",
+      "required": [
+        "instance",
+        "pairing",
+        "change",
+        "before",
+        "after"
+      ],
+      "properties": {
+        "instance": {
+          "$ref": "#/$defs/resolutionInstanceIdentity"
+        },
+        "pairing": {
+          "enum": [
+            "paired",
+            "unpaired",
+            "ambiguous",
+            "unknown"
+          ]
+        },
+        "change": {
+          "enum": [
+            "added",
+            "removed",
+            "changed",
+            "unchanged"
+          ]
+        },
+        "before": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "after": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "selection": {
+          "type": "object",
+          "required": [
+            "status",
+            "before",
+            "after"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "same-signatures",
+                "changed-signatures",
+                "unknown",
+                "unpaired"
+              ]
+            },
+            "before": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "after": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "semanticRow": {
+      "type": "object",
+      "required": [
+        "context",
+        "group",
+        "package",
+        "qualified",
+        "usr",
+        "label",
+        "line",
+        "column"
+      ],
+      "properties": {
+        "context": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "group": {
+          "type": "string"
+        },
+        "package": {
+          "type": "string"
+        },
+        "qualified": {
+          "type": "string"
+        },
+        "usr": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "candidateSetComplete": {
+          "const": false
+        }
+      }
+    },
+    "semanticChange": {
+      "type": "object",
+      "required": [
+        "kind",
+        "anchor",
+        "before",
+        "after",
+        "status"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "calls",
+            "symbols"
+          ]
+        },
+        "anchor": {
+          "type": "array",
+          "minItems": 4
+        },
+        "before": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "object"
+          }
+        },
+        "after": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "object"
+          }
+        },
+        "status": {
+          "enum": [
+            "added",
+            "removed",
+            "changed",
+            "ambiguous-group"
+          ]
+        }
+      }
+    },
+    "semanticRows": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/semanticRow"
+          },
+          {
+            "$ref": "#/$defs/semanticChange"
+          }
+        ]
+      }
     }
   },
   "oneOf": [
@@ -6746,6 +7610,24 @@
     },
     {
       "$ref": "#/$defs/buildMatrix"
+    },
+    {
+      "$ref": "#/$defs/scenarioRecord"
+    },
+    {
+      "$ref": "#/$defs/scenarioObservation"
+    },
+    {
+      "$ref": "#/$defs/scenarioPreview"
+    },
+    {
+      "$ref": "#/$defs/scenarioExport"
+    },
+    {
+      "$ref": "#/$defs/scenarioImport"
+    },
+    {
+      "$ref": "#/$defs/semanticRows"
     }
   ]
 }

@@ -23,5 +23,7 @@ class ResolutionCapture {
 };
 
 int query_resolutions(const Plan &, const Compiler &, const Options &, const Json &);
+// Each returned event includes its observed instance context. Request-based
+// contexts are bound to recorded source bytes; absent evidence remains explicit.
 Json resolution_rows(const Json &report, const string &name, size_t limit);
 } // namespace cx

@@ -117,6 +117,8 @@ Json query(const Path &root, const string &name, const Json &params) {
             rows = query_index(record, kind, symbol, limit + 1);
             data = {{"roots", record.at("roots")},
                     {"target", record.at("target")},
+                    {"contextSchema", record.at("contextSchema")},
+                    {"contexts", record.at("contexts")},
                     {"scope", record.at("scope")}};
         }
         bool truncated = rows.size() > limit;
