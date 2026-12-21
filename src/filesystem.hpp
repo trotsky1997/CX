@@ -12,6 +12,7 @@ using namespace std::filesystem;
 // The MinGW implementation may identify junctions and file symlinks as
 // ordinary directories/files. Don't traverse reparse points in project data.
 path canonical(const path &);
+path canonical(const path &, std::error_code &);
 path weakly_canonical(const path &);
 bool is_symlink(const path &p, std::error_code &ec) noexcept;
 bool is_symlink(const path &p);

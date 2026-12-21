@@ -43,6 +43,15 @@ Path canonical(const Path &p) {
         value.erase(0, 4);
     return Path(value);
 }
+Path canonical(const Path &p, std::error_code &ec) {
+    ec.clear();
+    try {
+        return cx::fs::canonical(p);
+    } catch (const filesystem_error &error) {
+        ec = error.code();
+        return {};
+    }
+}
 Path weakly_canonical(const Path &input) {
     auto value = std::filesystem::absolute(input).lexically_normal();
     auto base = value;
