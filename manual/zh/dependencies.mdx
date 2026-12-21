@@ -18,7 +18,7 @@ description: "按用途选择 SDK，核对实际动态库和组件来源，并�
 | Linux 的 OpenSSL EVP、Windows 的 BCrypt | 计算包、文件与构建结果的摘要 | 改动需要跨平台测试既有锁和内容地址。Windows 的其他工具仍可能使用 OpenSSL |
 | Git、curl 和证书 | 获取远端索引、仓库与制品 | 只剩已有离线输入。保留各工具的证书和传输依赖 |
 | Clang、LLVM、GDB、ast-grep | 模块扫描、语义分析、调试和结构搜索 | Core 不承诺这些命令可用，完整版提供独立程序或分析进程 |
-| Python、CMake、Ninja 和 shell | 部分脚本、调试支持、构建树适配与发布维护 | 按平台和功能选择。直接读取 CMake 和 Ninja 源码的[迁移前端](/zh/migration)不执行这两个构建工具 |
+| Python、CMake、Ninja 和 shell | 部分脚本、调试支持、构建树适配与发布维护 | 按平台和功能选择。直接读取 CMake 和 Ninja 源码的[迁移前端](/zh/migration)也可静态读取 xmake.lua，无需运行相应构建工具或 Lua |
 
 CUDA 需要主机驱动和 NVIDIA 工具。Wasm 需要单独的目标包。上述组件无法仅凭一份主机 SDK 推断可用性。请参阅 [CUDA](/zh/cuda) 和 [WASI](/zh/wasm)。
 

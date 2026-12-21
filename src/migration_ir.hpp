@@ -2,6 +2,7 @@
 #pragma once
 #include "cx.hpp"
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <string_view>
 
@@ -27,7 +28,9 @@ void option(const string &, bool, const Location &);
 Strings glob(const Path &root, const string &pattern, bool recurse, bool directories,
              const Location &);
 
-// Both language evaluators produce this representation. No command line or
+Strings xmake_glob(const Path &root, const string &pattern, bool directories, const Location &);
+
+// All language evaluators produce this representation. No command line or
 // shell program is retained in the lowering to the native build schema.
 struct Usage {
     Strings flags, defines, includes, system;
@@ -93,7 +96,10 @@ struct Context {
     void emit(const string &relative, const string &body, const Location &);
     void note(const string &text) { unique_add(notes, text); }
 };
+std::vector<Graph> evaluate_profiles(Context &ctx, const Strings &profiles,
+                                     const std::function<Graph(const string &)> &evaluate);
 std::vector<Graph> parse_cmake(Context &);
 std::vector<Graph> parse_ninja(Context &);
+std::vector<Graph> parse_xmake(Context &);
 int compile(const Path &source, const Options &opt);
 } // namespace cx::migration

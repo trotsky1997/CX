@@ -73,8 +73,11 @@ Json differences(const Json &doc, const Path &original, const Path &candidate, c
         for (auto &rule : doc.at("globs")) {
             auto &at = rule.at("origin");
             migration::Location origin{at.at("file"), at.at("line"), at.at("column")};
-            auto names = migration::glob(original, rule.at("pattern"), rule.at("recursive"),
-                                         rule.at("directories"), origin);
+            auto names = doc.at("frontend") == "xmake"
+                             ? migration::xmake_glob(original, rule.at("pattern"),
+                                                     rule.at("directories"), origin)
+                             : migration::glob(original, rule.at("pattern"), rule.at("recursive"),
+                                               rule.at("directories"), origin);
             if (Json(names) != rule.at("matches"))
                 changes.push_back("glob/" + rule.at("pattern").get<string>());
         }
@@ -101,7 +104,11 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
     std::set<string> expected;
     for (auto &[_, t] : doc.at("tests").items())
         expected.insert(t.at("name").get<string>());
-    bool ninja = doc.value("frontend", "") == "ninja";
+    auto frontend = doc.value("frontend", "cmake");
+    if (frontend != "cmake" && frontend != "ninja" && frontend != "xmake")
+        fail("migration", "unknown source language in receipt");
+    if (frontend == "xmake" && !opt.from_builds.empty())
+        fail("migration", "xmake.lua verification uses the candidate only. Omit --from-build.");
     for (auto &name : doc.at("configurations").get<Strings>()) {
         Strings flags = {"--workspace"};
         if (doc.contains("imports")) {
@@ -166,7 +173,7 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
             profile["tests"] = "pass";
             profile["testNames"] = actual;
         }
-        if (ninja)
+        if (frontend != "cmake")
             continue;
         for (auto &dir : opt.from_builds) {
             auto base = fs::canonical(path(dir));
@@ -318,8 +325,8 @@ int migration_action(const Options &opt) {
     if (opt.arg == "refresh") {
         if (opt.out.empty() || (!doc.contains("frontend") && opt.from_builds.empty()))
             fail("migration", "refresh needs a new --out directory and the original graph inputs");
-        if (doc.value("frontend", "") == "cmake" && !opt.from_builds.empty())
-            fail("migration", "refresh a source-based CMake candidate without --from-build");
+        if (doc.contains("frontend") && doc.at("frontend") != "ninja" && !opt.from_builds.empty())
+            fail("migration", "refresh a source-based candidate without --from-build");
         for (auto &[file, digest] : doc.at("files").items())
             if (!same(managed(candidate, file), digest))
                 fail("migration", "candidate manifests were edited. Merge them before refreshing.");

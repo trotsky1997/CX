@@ -33,6 +33,19 @@ cx test --workspace --allow-tools --locked --offline
 
 Commit `cx.toml`, its fragments and `cx.lock`. Leave `.cx/` on the build machine. It may contain sources, process output and local traces. `--locked` rejects a change to the locked resolution. `--offline` prevents network dependency downloads. Use both when reproducing a build.
 
+## Choose a release source set
+
+A native package can replace the complete source list for `--release`. Keep common files in both lists, in the required order.
+
+```toml
+[native]
+kind = "app"
+sources = ["main.cpp", "checks.cpp"]
+sources-release = ["main.cpp", "fast.cpp"]
+```
+
+Compare `cx plan --json` with `cx plan --release --json`. Use `native.per-file-dev` for settings specific to `checks.cpp` and `native.per-file-release` for `fast.cpp`. Both lists remain part of the same locked package configuration.
+
 ## Precompile a shared header for selected sources
 
 This native target uses CXC for ordinary `.cpp` files. CX loads the explicitly selected header before the two consumers. `main.cpp` keeps its original visibility.

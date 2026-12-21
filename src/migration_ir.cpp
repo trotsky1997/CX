@@ -284,8 +284,9 @@ Context::Context(const Path &directory, const Options &opt)
         if (!fs::is_directory(build))
             fail("migration", "expected a Ninja build directory");
     }
-    entry = opt.migration_entry.empty() ? (language == "ninja" ? "build.ninja" : "CMakeLists.txt")
-                                        : opt.migration_entry;
+    entry = opt.migration_entry;
+    if (entry.empty())
+        entry = language == "ninja" ? "build.ninja" : language == "xmake" ? "xmake.lua" : "CMakeLists.txt";
     local(build, entry, "entry file");
     imports = opt.migration_rules.value("imports", Json::object());
     for (auto &[alias, spec] : imports.items())
@@ -294,8 +295,10 @@ Context::Context(const Path &directory, const Options &opt)
     for (auto &arg : opts.migration_defines) {
         auto i = arg.find('=');
         string k = arg.substr(0, i);
-        if (language != "cmake")
-            fail("migration", "-D is a CMake cache definition");
+        if (language != "cmake" && language != "xmake")
+            fail("migration", "-D sets a CMake cache entry or Xmake option");
+        if (language == "xmake" && k.contains(':'))
+            Location{entry}.error("Xmake options use -DNAME=VALUE without a type suffix", "config");
         if (i == string::npos || k.size() > 128 || !std::regex_match(k, key) ||
             arg.size() > 16384 || arg.find_first_of("\r\n") != string::npos)
             fail("migration", "-D expects NAME=VALUE");
@@ -400,9 +403,66 @@ void Context::emit(const string &relative, const string &body, const Location &a
         at.error("configured text exceeds size limit", "limit");
     generated[relative] = body;
 }
+namespace {
+// Each configuration owns a private binary tree. Preserve
+// relative includes between siblings by moving the *entire* tree together.
+void isolate_generated(Context &ctx, Graph &graph, Json &files, const Location &at) {
+    const string root = "cx-generated", dest = root + "/" + graph.profile;
+    auto relocate = [&](string &file) {
+        if (file == root || file.starts_with(root + "/"))
+            file.replace(0, root.size(), dest);
+    };
+    auto options = [&](Usage &usage) {
+        for (auto *dirs : {&usage.includes, &usage.system})
+            for (auto &dir : *dirs)
+                relocate(dir);
+    };
+    for (auto &[_, target] : graph.targets) {
+        options(target.common);
+        for (auto &unit : target.units) {
+            if (files.contains(unit.file))
+                relocate(unit.file);
+            options(unit.options);
+        }
+    }
+    for (auto &[file, data] : files.items()) {
+        string name = file;
+        relocate(name);
+        auto p = ctx.root / path(name);
+        if (fs::exists(p) || fs::is_symlink(p) || local(ctx.root, name, "generated file") != p)
+            at.error("profile output collides with a source path " + name, "path");
+        ctx.generated[name] = std::move(data);
+    }
+}
+} // namespace
+std::vector<Graph> evaluate_profiles(Context &ctx, const Strings &profiles,
+                                     const std::function<Graph(const string &)> &evaluate) {
+    std::vector<Graph> result;
+    Json generated;
+    for (auto &profile : profiles) {
+        ctx.generated = Json::object();
+        Location start{ctx.entry};
+        auto graph = evaluate(profile);
+        if (profiles.size() == 2) {
+            if (result.empty())
+                generated = std::move(ctx.generated);
+            else if (generated != ctx.generated) {
+                Json second = std::move(ctx.generated);
+                ctx.generated = Json::object();
+                isolate_generated(ctx, result.front(), generated, start);
+                isolate_generated(ctx, graph, second, start);
+                ctx.note("Generated inputs vary by configuration. The candidate keeps separate "
+                         "Debug and Release trees under cx-generated.");
+            }
+        }
+        result.push_back(std::move(graph));
+    }
+    return result;
+}
 int compile(const Path &source, const Options &opt) {
     Context ctx(source, opt);
-    auto graphs = ctx.language == "ninja" ? parse_ninja(ctx) : parse_cmake(ctx);
+    auto graphs = ctx.language == "ninja" ? parse_ninja(ctx)
+                : ctx.language == "xmake" ? parse_xmake(ctx) : parse_cmake(ctx);
     Json obs = {{"frontend", ctx.language}, {"configs", Json::array()}};
     for (auto &graph : graphs)
         obs["configs"].push_back(graph.data());

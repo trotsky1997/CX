@@ -1,4 +1,5 @@
 #include "output.hpp"
+#include "native_sources.hpp"
 #include "cross.hpp"
 #include "wasm.hpp"
 #include "sdk.hpp"
@@ -11,6 +12,7 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
     auto data = dependency_graph(p, opt);
     data["format"] = "cx-plan/1";
     data["readOnly"] = true;
+    data["profile"] = opt.release ? "release" : "dev";
     data["lockScope"] = "package configuration and selected source releases. Compiler identity is "
                         "verified at execution.";
     auto &steps = data["tasks"] = Json::array();
@@ -159,7 +161,7 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
             auto &target = n.cfg.at("native");
             if (target.contains("generateHeader"))
                 prerequisites.push_back(generate(n, "header", target.at("generateHeader"), true));
-            for (auto &f : target.at("sources"))
+            for (auto &f : native_sources(target, opt.release))
                 input(id, p.root, f.get<string>(), "source");
             if (target.contains("precompile")) {
                 auto name = "prefix/" + id;

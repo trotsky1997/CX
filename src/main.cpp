@@ -301,6 +301,7 @@ int cli(cx::Strings args, bool machine) {
     auto plan = add("plan", "Preview package resolution, host tools and unmet requirements");
     plan->flag("--dev", options.dev_dependencies,
                "Include dependencies for tests, examples and benchmarks");
+    plan->flag("--release", options.release, "Preview release inputs and compilation");
     plan->flag("--json", options.json, "Emit machine-readable plans");
     plan->flag("--all-targets", options.all_targets, "Read the release matrix");
     plan->flag("--workspace", options.workspace, "Plan all local members");
@@ -640,10 +641,10 @@ int cli(cx::Strings args, bool machine) {
         ->flag("--json", options.json);
     auto migrate = app.command(
         "migrate",
-        "Compile CMake or Ninja sources to CX, inspect a File API reply or verify a candidate");
+        "Compile CMake, Ninja or xmake.lua into CX, inspect a File API reply or verify a candidate");
     migrate->option("kind", options.arg)
         ->required()
-        ->choices({"cmake", "ninja", "verify", "diff", "apply", "rollback", "finalize", "refresh"});
+        ->choices({"cmake", "ninja", "xmake", "verify", "diff", "apply", "rollback", "finalize", "refresh"});
     migrate->option("root", options.source,
                     "Original source directory, entry file or exported candidate");
     migrate->option("--file", options.migration_entry,

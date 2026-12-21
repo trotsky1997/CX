@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include "native_sources.hpp"
 #include "cross.hpp"
 #include "sdk.hpp"
 #include "wasm.hpp"
@@ -33,7 +34,7 @@ Json public_plan(const Plan &plan) {
     }
     return document;
 }
-Json tests_digest(const Plan &plan) {
+Json tests_digest(const Plan &plan, bool release) {
     Json data = Json::object();
     for (auto &id : plan.roots) {
         auto &root = plan.nodes.at(id);
@@ -53,7 +54,7 @@ Json tests_digest(const Plan &plan) {
             }
         }
         if (root.cfg.contains("native") && root.cfg.at("native").at("kind") == "test")
-            for (auto &file : root.cfg.at("native").at("sources").get<Strings>())
+            for (auto &file : native_sources(root.cfg.at("native"), release).get<Strings>())
                 note(local(plan.root, file, "native test"));
     }
     return data;
@@ -322,7 +323,7 @@ int ci_run(const Options &o) {
             fail("safety", "safety policy or reviewed unsafe regions changed since the baseline");
         }
         if (!o.no_run)
-            report["testSources"] = tests_digest(selected);
+            report["testSources"] = tests_digest(selected, o.release);
         for (auto &[key, item] : plan.at("packages").items())
             report["packages"][key] = item.at("configSha256");
         write(stage / "plan.json", plan.dump(2) + "\n");
@@ -472,7 +473,7 @@ int ci_run(const Options &o) {
             fail("stale", "safety review changed during CI");
         if (file_hash(lock) != lock_id)
             fail("stale", "cx.lock changed during CI");
-        if (!o.no_run && tests_digest(selected) != report.at("testSources"))
+        if (!o.no_run && tests_digest(selected, o.release) != report.at("testSources"))
             fail("stale", "test code changed during CI");
         if (!revision.empty() && review_revision(root) != revision)
             fail("stale", "workspace changed during frozen review");

@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "native_sources.hpp"
 #include "cross.hpp"
 #include "upstream.hpp"
 #include "registry_build.hpp"
@@ -758,7 +759,7 @@ struct NativeBuild {
             flags.push_back("-fPIC");
         std::set<string> seen;
         std::map<string, string> prefixes_by_file;
-        auto source_list = n.at("sources").get<Strings>();
+        auto source_list = native_sources(n, opt.release).get<Strings>();
         const std::set<string> declared(source_list.begin(), source_list.end());
         const bool header_units = n.contains("precompile") && n.value("modules", false);
         if (header_units && cc.clang)

@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include "native_sources.hpp"
 #include "manifest.hpp"
 #include <algorithm>
 #include <regex>
@@ -358,15 +359,16 @@ Json Project::package(const string &alias, const Machine &platform, int cpp,
                 if (!labels.insert(spec.at("label").get<string>()).second)
                     fail("toml", alias + " has duplicate native test names");
         }
-        for (auto group : {"perFile", "perFileDev", "perFileRelease"})
-            if (native.contains(group))
-                for (auto &[source, _] : native.at(group).items()) {
-                    auto &list = native.at("sources");
-                    if (std::find(list.begin(), list.end(), source) == list.end())
-                        fail("toml", alias +
-                                         " has native.per-file settings for an undeclared source " +
-                                         source);
-                }
+        for (bool release : {false, true}) {
+            const auto &list = native_sources(native, release);
+            for (auto group : {"perFile", release ? "perFileRelease" : "perFileDev"})
+                if (native.contains(group))
+                    for (auto &[source, _] : native.at(group).items())
+                        if (std::find(list.begin(), list.end(), source) == list.end())
+                            fail("toml",
+                                 alias + " has native.per-file settings for an undeclared source " +
+                                     source + (release ? " in release" : " in dev"));
+        }
     }
     return evaluated[key] = cfg;
 }
