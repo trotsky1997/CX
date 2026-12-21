@@ -129,9 +129,24 @@ int main() {
 | [ConanCenter](https://center2.conan.io/) | Conan v2 搜索、配方修订与导出文件，或 [ConanCenter Index](https://github.com/conan-io/conan-center-index) 的 `recipes/` 目录 | 版本目录、用户、频道、配方修订号、源码摘要、补丁与依赖角色 |
 | CX | `index.json`、可选的 `cx-registry.toml`，或单库 `cx.toml` | 版本、所有者、导出模块、依赖、来源、提交和最终源码摘要 |
 
+### 在不同上游选择外部 fmt
+
+在新项目运行 `cx add vcpkg:spdlog@1.17.0#1 --direct --as log`，该端口的默认功能会引入外部 fmt。[Xmake 配方](https://github.com/xmake-io/xmake-repo/blob/master/packages/s/spdlog/xmake.lua) 默认使用内置 fmt，外部依赖由 `on_load` 钩子按选项加入。CX 不运行这个钩子。如需使用外部库，可在另一个项目的清单中明确声明依赖后，执行 `cx add xmake:spdlog@v1.17.0 --direct --as log`。
+
+```toml
+[adapters.log.dependencies]
+fmt = "xmake:fmt@12.1.0"
+```
+
+两个示例都能用 `cx tree --locked --offline --json` 核对 spdlog 指向同源 fmt 的依赖边。客户端包含 `<spdlog/spdlog.h>`，可直接调用 `spdlog::info("CX {}", 42)`。
+
 ### Homebrew 与 Linuxbrew
 
 `cx registry sync homebrew --json` 缓存整个 [Formula API](https://formulae.brew.sh/docs/api/) 目录。`cx add linuxbrew:spdlog --direct --as log --json` 自动加入所需的 fmt。`homebrew:`、`linuxbrew:`、`brew:` 统一为 `homebrew` 标识。默认按目标平台选用源码、依赖和补丁。也可以直接登记 Git tap，或显式选择仅导入可重定位 bottle 的头文件。见[中英文手册](../manual/zh/homebrew.mdx)。
+
+### conda-forge
+
+`cx registry sync conda-forge --json` 同步目标平台和 `noarch` 的元数据。通过 `cx add conda-forge:nlohmann_json@3.12.0 --direct --json` 导入经 SHA-256 核验的头文件。CX 读取 `.conda` 和 `.tar.bz2` 归档，也可从 Git 渠道获取索引和归档。构建号和构建字符串可单独指定。详情见 [conda-forge 手册](../manual/zh/conda-forge.mdx)。
 
 ### Conan 的两种入口
 

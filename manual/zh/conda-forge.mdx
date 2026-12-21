@@ -1,0 +1,83 @@
+---
+title: "conda-forge"
+description: "为 Linux 和 Windows 选择渠道构建、核验归档并离线编译 C++ 客户端。"
+---
+
+`conda-forge:` 和别名 `conda:` 都访问 [conda-forge 渠道](https://conda-forge.org/docs/user/introduction/)，锁文件使用同一个包标识。使用这些包无需安装 Conda 或 Python。
+
+## 编译客户端
+
+在新目录中将下列内容分别保存为 `cx.toml` 和 `src/main.cpp`。
+
+```toml
+[package]
+name = "readjson"
+```
+
+```cpp
+#include <nlohmann/json.hpp>
+#include <cstdio>
+int main() {
+    nlohmann::json data = {{"answer", 42}};
+    std::printf("%d\n", data.at("answer").get<int>());
+}
+```
+
+```bash
+cx search nlohmann_json --registry conda-forge --json
+cx show conda:nlohmann_json@3.12.0 --target windows-x64-gnu --json
+cx add conda-forge:nlohmann_json@3.12.0 --direct --json
+cx tree --locked --offline --json
+cx run --locked --offline --sandbox --json
+cx registry audit --offline --json
+```
+
+程序输出 `42`。查看 show 返回的 `package.revision` 可核对构建字符串、构建号和平台。add 返回的 `upstream["conda-forge:nlohmann_json"]` 记录所选归档、SHA-256、元数据和头文件目录。示例中的 show 查询 Windows x64，add 默认选择本机目标，两者可能选中不同的构建。
+
+## 选择构建
+
+CX 同时检查目标平台和通用的 `noarch`。Linux x64、Linux Arm64 和 Windows x64 分别对应 `linux-64`、`linux-aarch64` 和 `win-64`。可以直接指定版本，也可以在版本后跟构建号，例如 `conda-forge:eigen@3.4.0#0`。同一构建号可能对应多个构建。CX 先比较版本，版本相同则依次优先选择目标平台专用构建、更高构建号、`.conda` 格式、较新时间戳，最后按构建字符串排序。如需固定某个构建，可在 add 前按本地依赖名设置 `conda-build`。
+
+```toml
+[adapters.eigen]
+conda-build = "h4bd325d_0"
+```
+
+此例指定 Linux x64 的 Eigen 3.4.0 bzip2 归档。Windows x64 对应的构建字符串是 `h2d74725_0`。客户端可包含 `<eigen3/Eigen/Core>`。如需使用 fmt 的头文件模式，在包含 `<fmt/format.h>` 前定义 `FMT_HEADER_ONLY`。
+
+锁记录保留 `depends` 和 `constrains`。CX 会解析普通包依赖中常见的 [Conda 版本约束](https://docs.conda.io/projects/conda/en/latest/user-guide/concepts/pkg-specs.html)，支持比较符、逗号表示的交集、`|` 表示的备选项、版本前缀和构建通配符。比如 `numbers >=1.9,<2.0a0 h*_0` 限定 numbers 的版本范围和构建字符串。遇到不支持的条件或相互冲突的选择，CX 会报错。CX 不会进行全局环境求解。约束、虚拟包和编译器运行库需求保留在元数据中，客户端仍使用 CX 选中的 SDK 构建。
+
+## 核对传递依赖
+
+在另一个新工程中沿用原清单，保存以下源码并运行 `cx add conda-forge:spdlog@1.17.0#2 --direct --json`。这个构建要求 `fmt >=12.1.0,<12.2.0a0`。用 `cx tree --locked --offline --json` 查看 spdlog 到 fmt 的依赖边。程序使用两个包的头文件模式。
+
+```cpp
+#define SPDLOG_FMT_EXTERNAL
+#define FMT_HEADER_ONLY
+#include <spdlog/spdlog.h>
+int main() {
+    spdlog::set_pattern("%v");
+    spdlog::info("{}", 42);
+}
+```
+
+## 使用渠道快照
+
+```bash
+cx registry sync conda-forge --target linux-arm64 --json
+cx search eigen --registry conda-forge --target linux-arm64 --offline --json
+cx registry add lab ./conda-channel --offline --json
+cx add lab:libabc --offline --json
+```
+
+前两条命令在工程内缓存并查询渠道元数据。单包查询和搜索也可以访问 Anaconda 公共 API。同步时下载目标平台与 `noarch` 的当前元数据，add 时才会取回归档。要在断网后重放锁定构建，请保留已校验的工程源码缓存或导出离线包。
+
+后两条命令假设 Git 渠道已包含 `libabc` 及其依赖。CX 可识别含 `<subdir>/repodata.json` 或 `<subdir>/current_repodata.json` 的仓库，两种文件名都支持 `.zst` 后缀。离线归档可随仓库保存在 `<subdir>/<filename>`。CX 读取 `packages` 和 `packages.conda`，排除 `removed` 中列出的文件。本地目录可用 `--index-dir PATH --offline`。使用 `cx registry add lab https://example.org/channel --format conda-forge-api` 可登记渠道镜像。
+
+## 校验与执行范围
+
+CX 要求 SHA-256。若旧记录未提供摘要，会在渠道索引中查找文件名和子目录完全相同的构建。仍缺少摘要时安装会失败。CX 校验[归档格式](https://docs.conda.io/projects/conda-build/en/latest/resources/package-spec.html)和 `info/index.json` 中的版本、构建标识，并按 `info/paths.json` 提供的摘要与大小逐项核对文件。第二版归档将元数据和内容分成两条 zstd 数据流，CX 分别记录摘要。
+
+CX 向客户端公开 `include/` 或 `Library/include/` 中的头文件，其他内容按数据保存。CX 不运行安装钩子、不激活 Conda 环境、不修改 PATH，也不自动链接预编译二进制文件。需要路径前缀替换的头文件会被拒绝。CX 记录并跳过 `lib/` 下常见的共享库别名，拒绝其他归档链接。编译前仍需核对发布者和将被编译的 C++ 代码。
+
+执行 `python tests/conda_forge.py --cx build/bin/cx --tmp build/tests` 测试两种归档、私有 Git 渠道和传递依赖。追加 `--live` 将下载公共索引并编译 nlohmann_json、Eigen、fmt 和 spdlog 示例，要求示例指定的构建仍可下载。

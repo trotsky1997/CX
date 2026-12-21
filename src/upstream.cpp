@@ -1,5 +1,6 @@
 #include "upstream.hpp"
 #include "homebrew.hpp"
+#include "conda.hpp"
 #include "conan.hpp"
 #include "registry_build.hpp"
 #include "vendor.hpp"
@@ -218,6 +219,18 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
     if (mounted.contains(id)) {
         if (requirements.at(id) != requirement) {
             auto old = requirements.at(id);
+            const auto &chosen = mounted.at(id).at("upstream");
+            if (chosen.at("provider") == "conda-forge" && old.at("spec") == spec) {
+                auto left = old.at("adapter"), right = adapter;
+                left.erase("condaMatch");
+                right.erase("condaMatch");
+                auto v = chosen.at("version").get<string>();
+                auto &build = chosen.at("conda-forge");
+                if (left == right && (c.version.empty() || c.version == v ||
+                                      c.version == v + "#" + build.at("buildNumber").dump()) &&
+                    conda_matches(v, build.at("build"), adapter.value("condaMatch", "")))
+                    return alias;
+            }
             if (!direct && old.at("adapter") == adapter && old.at("spec") == spec &&
                 (c.version.empty() || mounted.at(id).at("release").at("version") == c.version))
                 return alias;
@@ -288,6 +301,8 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
         {"name", c.name},           {"alias", key},           {"spec", spec},
         {"request", request},       {"adapter", adapter},     {"provenance", reg.provenance}};
     Json binding = {{"index", c.registry}};
+    if (reg.format != "conda-forge" && adapter.contains("condaBuild"))
+        fail("adapter", "conda-build needs a conda-forge registry");
     if (reg.format != "conan" && (adapter.contains("options") || conan_range(c.version)))
         fail("adapter", "Conan options and bracket ranges require a Conan registry");
     if (reg.format == "cx" || reg.format == "cx-index") {
@@ -323,7 +338,7 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
         return finish(publish_source(root, files.directory, binding, id), binding);
     }
     if (locked.is_null()) {
-        auto row = upstream_package(reg, c.name, c.version, true, native ? host() : plan.target);
+        auto row = upstream_package(reg, c.name, c.version, true, native ? host() : plan.target, adapter);
         auto metadata = row.at("package");
         if (adapter.contains("minimum")) {
             bool good = false, selected = false;
@@ -362,6 +377,12 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
                     continue;
                 auto name = edge.at("name").get<string>();
                 auto constraint = edge.value("version", "");
+                if (reg.format == "conda-forge" && !edge.value("constraint", "").empty()) {
+                    auto &child = childAdapters[name];
+                    if (child.contains("condaMatch") && child.at("condaMatch") != edge.at("constraint"))
+                        fail("adapter", "conflicting Conda requirements for " + name);
+                    child["condaMatch"] = edge.at("constraint");
+                }
                 if ((reg.format != "vcpkg" && (edge.contains("condition") ||
                                                !edge.value("features", Json::array()).empty())) ||
                     (!constraint.empty() && constraint.find_first_of("><=^~ |*") != string::npos &&

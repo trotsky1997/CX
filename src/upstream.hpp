@@ -38,7 +38,7 @@ void verify_registry(const Registry &, const Path &root, const Options &, Json &
 int registry_command(const Options &);
 string registry_text(const Registry &, const string &relative);
 Json upstream_package(const Registry &, const string &name, const string &version, bool installing,
-                      const Machine &target = host());
+                      const Machine &target = host(), const Json &settings = Json::object());
 Json xmake_manifest(const Registry &, const string &name);
 Json translate_recipe(const Registry &, const Json &row, const string &version, bool installing);
 Json normalize_package(const Registry &, const Json &row);

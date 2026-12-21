@@ -98,6 +98,9 @@ def exercise(provider, coordinate, source, expected, native=False, git=None):
         text = '[package]\nname = "sample"\n'
         if native:
             text += '[native]\nkind = "app"\nsources = ["src/main.cpp"]\n'
+        if provider == "xmake" and source == SPDLOG:
+            # The external fmt option lives in Xmake's on_load script.
+            text += '[adapters.lib.dependencies]\nfmt = "xmake:fmt@12.1.0"\n'
         (root / "cx.toml").write_text(text)
         alias = provider
         if git:
@@ -162,8 +165,9 @@ def exercise(provider, coordinate, source, expected, native=False, git=None):
             transitive = [edge for edge in tree["edges"] if edge["from"] == roots[0]["to"]]
             check(build["frontend"] == "cmake" and "SPDLOG_FMT_EXTERNAL" in build["interface"]["defines"],
                   "spdlog not compiled against its registry dependency")
+            fmt_release = "12.2.1" if provider == "vcpkg" else "12.1.0"
             check(len(transitive) == 1 and transitive[0]["to"] == provider+":fmt"
-                  and transitive[0]["selected"] == "12.1.0", "spdlog fmt mapping was not applied")
+                  and transitive[0]["selected"] == fmt_release, "spdlog fmt mapping was not applied")
             data["dependencies"] = transitive
         report["runs"].append(data)
         print(locator, data["selected"], data["sourceSha256"][:16], answer, flush=True)
@@ -197,6 +201,8 @@ exercise("xmake", "fmt@11.1.4", FMT, "hello 42")
 ports = exercise("vcpkg", "fmt@12.2.1", FMT, "hello 42", native=True)
 check(len(ports["patches"]) == 1, "expected the hashed vcpkg backport")
 exercise("bcr", "spdlog@1.17.0", SPDLOG, "CX 42", native=True)
+exercise("vcpkg", "spdlog@1.17.0#1", SPDLOG, "CX 42")
+exercise("xmake", "spdlog@v1.17.0", SPDLOG, "CX 42")
 exercise("vcpkg", "zlib@1.4", ZLIB, "1.4", native=True)
 exercise("xmake", "zlib@v1.4", ZLIB, "1.4")
 exercise("bcr", "zlib@1.4", ZLIB, "1.4", native=True)

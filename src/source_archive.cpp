@@ -1,5 +1,6 @@
 #include "upstream.hpp"
 #include "package_registry.hpp"
+#include "conda.hpp"
 #include <syncstream>
 #include <archive.h>
 #include <archive_entry.h>
@@ -61,7 +62,7 @@ string safe_member(string name) {
 }
 } // namespace
 static void read_archive(const Path &file, const Path &dir, bool git, GitDocuments *documents,
-                         const string &prefix) {
+                         const string &prefix, Strings *omitted_sonames = nullptr) {
     if (!fs::is_regular_file(file) || fs::file_size(file) > max_archive)
         fail("archive", "invalid archive or exceeds 512 MiB");
     if (!documents && !fs::create_directory(dir))
@@ -110,6 +111,18 @@ static void read_archive(const Path &file, const Path &dir, bool git, GitDocumen
         auto type = archive_entry_filetype(e);
         if (archive_entry_hardlink(e) || archive_entry_symlink(e) ||
             (type != AE_IFREG && type != AE_IFDIR)) {
+            // Some Conda packages ship versioned Unix library aliases. They are
+            // never created, followed or linked. Keep their names for auditing.
+            if (omitted_sonames && type == AE_IFLNK && !archive_entry_hardlink(e) &&
+                rel.starts_with("lib/") && rel.find('/', 4) == string::npos &&
+                (rel.contains(".so") || rel.ends_with(".dylib")) && archive_entry_symlink(e)) {
+                auto leaf = safe_member(archive_entry_symlink(e));
+                if (!leaf.empty() && !leaf.contains('/')) {
+                    omitted_sonames->push_back(rel);
+                    archive_read_data_skip(a);
+                    continue;
+                }
+            }
             if (git && type == AE_IFLNK) {
                 archive_read_data_skip(a);
                 continue;
@@ -190,6 +203,9 @@ static void read_archive(const Path &file, const Path &dir, bool git, GitDocumen
 }
 void extract_archive(const Path &file, const Path &dir, bool git) {
     read_archive(file, dir, git, nullptr, {});
+}
+void extract_conda_payload(const Path &file, const Path &dir, Strings &skipped) {
+    read_archive(file, dir, false, nullptr, {}, &skipped);
 }
 GitDocuments index_git_archive(const Path &file, const string &prefix) {
     GitDocuments docs;

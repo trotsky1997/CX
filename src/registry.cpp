@@ -219,7 +219,15 @@ int registry_audit(const Options &o, Json &report) {
                         auto coord = coordinate(index + ":" + name + "@" + version);
                         auto target = id.starts_with("host:") ? host()
                                               : machine(selection.substr(0, selection.find('/')));
-                        auto current = upstream_package(reg, coord.name, coord.version, false, target);
+                        Json settings = Json::object();
+                        if (reg.format == "conda-forge" && binding.contains("upstream")) {
+                            auto &old = binding.at("upstream");
+                            settings = old.at("adapter");
+                            auto request = coordinate(old.at("request").get<string>());
+                            if (request.version.contains('#'))
+                                coord.version = request.version;
+                        }
+                        auto current = upstream_package(reg, coord.name, coord.version, false, target, settings);
                         auto &pkg = current.at("package");
                         if (reg.format == "homebrew" && binding.contains("upstream") &&
                             pkg.at("source").is_object() && !pkg.value("yanked", false))
