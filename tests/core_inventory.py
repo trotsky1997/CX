@@ -42,13 +42,13 @@ class Fixture:
         includes = "include/c++/17.0.0/"
         for name in ("freestanding.hpp", "runtime.cppm", "std.cppm", "std.hpp", "memory.hpp",
                      "vector.hpp", "string.hpp", "print.hpp", "decimal.hpp", "ranges.hpp", "thread.hpp", "mutex.hpp",
-                     "condition_state.hpp", "condition_variable.hpp"):
+                     "condition_state.hpp", "condition_variable.hpp", "latch.hpp", "barrier.hpp"):
             self.input(includes + "cx/" + name)
         for name in ("async", "http", "json", "net", "process", "testing"):
             for ext in (".hpp", ".cppm"):
                 self.input(includes + "cx/" + name + ext)
         for name in ("memory", "vector", "string", "format", "print", "charconv", "thread", "mutex", "cstdlib",
-                     "condition_variable"):
+                     "condition_variable", "latch", "barrier"):
             self.input(includes + "cxlib/" + name)
         for lib in ("libcxlibc.a", "libcxlibcpp.a", "libcxcabi.a", "libcxcrt.a", "libcxcunwind.a"):
             self.input(f"lib/gcc/{self.triple}/17.0.0/" + lib)
@@ -244,6 +244,38 @@ class InventoryTests(unittest.TestCase):
                     (f.root / f.prefix / rel).unlink()
                     with self.assertRaisesRegex(ValueError, "condition-variable profile"):
                         Core(f.root, f.save())
+
+    def test_coordination_profile(self):
+        root = "include/c++/17.0.0/"
+        waits = ("cx/condition_state.hpp", "cx/condition_variable.hpp", "cxlib/condition_variable")
+        coordination = ("cx/latch.hpp", "cx/barrier.hpp", "cxlib/latch", "cxlib/barrier")
+        for win in (False, True):
+            for part in coordination:
+                with self.subTest(windows=win, missing=part):
+                    f = self.fixture(win)
+                    rel = root + part
+                    del f.compiler["files"][rel]
+                    with self.assertRaisesRegex(ValueError, "coordination profile"):
+                        Core(f.root, f.save())
+                    self.forget_outer(f, rel)
+                    with self.assertRaisesRegex(ValueError, "coordination profile"):
+                        Core(f.root, f.save())
+            for omitted in (waits, coordination, waits + coordination):
+                with self.subTest(windows=win, omitted=omitted):
+                    f = self.fixture(win)
+                    for part in omitted:
+                        del f.compiler["files"][root + part]
+                        self.forget_outer(f, root + part)
+                    if omitted == waits:
+                        with self.assertRaisesRegex(ValueError, "condition-variable profile"):
+                            Core(f.root, f.save())
+                    else:
+                        Core(f.root, f.save())
+
+    @staticmethod
+    def forget_outer(f, rel):
+        del f.outer["files"][f.prefix + rel]
+        (f.root / f.prefix / rel).unlink()
 
     def test_modified_component(self):
         for entry in ("native", "driver", "frontend", "bootstrap"):

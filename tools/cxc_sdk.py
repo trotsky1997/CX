@@ -41,7 +41,15 @@ def inspect(root, host, *, upgrading=False):
     # A pinned host before the standalone wait API has none of these paths.
     wait = ["include/c++/17.0.0/" + name for name in
             ("cx/condition_state.hpp", "cx/condition_variable.hpp", "cxlib/condition_variable")]
-    if any(p in doc["files"] or (root / p).exists() or (root / p).is_symlink() for p in wait):
+    coordination = ["include/c++/17.0.0/" + name for name in
+                    ("cx/latch.hpp", "cx/barrier.hpp", "cxlib/latch", "cxlib/barrier")]
+
+    def installed(group):
+        return any(p in doc["files"] or (root / p).exists() or (root / p).is_symlink() for p in group)
+
+    if installed(coordination):
+        wait += coordination
+    if installed(wait):
         if previous:
             raise ValueError("partial CXC condition-variable profile in legacy destination")
         threaded += wait

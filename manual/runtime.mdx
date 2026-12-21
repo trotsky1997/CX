@@ -112,6 +112,40 @@ int main() {
 
 Each task holds a copy of the shared channel handle. The waiting thread checks the predicate under the mutex. It can proceed even when the worker has already signaled. The worker transfers the lock to `notify_all_at_thread_exit`. The runtime unlocks and notifies after thread-local destructors finish. The profile includes `condition_variable_any` and `wait_for`. Support for arbitrary clocks and cancellation is incomplete.
 
+### Share two stages of work
+
+When `cx toolchain --json` reports `freestandingLatchBarrier` as `true`, save this example as `batch.cpp` and run `cx run batch.cpp --runtime freestanding --strict --release --offline`. It prints `21 -> 42`.
+
+```cpp
+import std;
+
+struct Batch {
+    std::latch ready{1};
+    std::barrier<> stage{2};
+    int value = 0;
+};
+
+int main() {
+    auto batch = std::make_shared<Batch>();
+    std::thread worker([batch] {
+        batch->value = 21;
+        batch->ready.count_down();
+        batch->stage.arrive_and_wait();
+        batch->value *= 2;
+        batch->stage.arrive_and_drop();
+    });
+    batch->ready.wait();
+    int initial = batch->value;
+    batch->stage.arrive_and_wait();
+    batch->stage.arrive_and_wait();
+    worker.join();
+    std::println("{} -> {}", initial, batch->value);
+    return 0;
+}
+```
+
+The latch publishes the first value once. The first barrier keeps the worker from changing that value until the reader has saved it. The worker then writes the second value and drops out of future phases. The reader waits for this final arrival before joining the worker. The same interfaces are available through `<latch>` and `<barrier>`.
+
 ### Libraries in the application
 
 CXC uses `cxlibc` for C memory and string functions, `cxlibcpp` for C++ allocation and wait queues, `cxcabi` for initialization and object lifetime, `cxcrt` for startup and platform operations, and `cxcunwind` for diagnostic stack capture. Startup and link requirements still depend on the target. CX uses `cxrt` and `cxabi` for build task scheduling. Those components stay in the CLI.

@@ -70,8 +70,10 @@ int environment(const Options &opt) {
                 };
                 if (std::ranges::all_of(Compiler::cxlib_headers, available)) {
                     info["freestandingStd"] = Compiler::cxlib_profile;
-                    info["freestandingConditionVariable"] =
-                        std::ranges::all_of(cxlib_wait_headers, available);
+                    const bool waits = std::ranges::all_of(cxlib_wait_headers, available);
+                    info["freestandingConditionVariable"] = waits;
+                    info["freestandingLatchBarrier"] =
+                        waits && std::ranges::all_of(cxlib_coordination_headers, available);
                 }
             }
             for (const auto &name : bundled_modules())

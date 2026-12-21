@@ -281,14 +281,20 @@ class Core:
                    "decimal.hpp", "ranges.hpp", "thread.hpp", "mutex.hpp"}
         for module in ("async", "http", "json", "net", "process", "testing"):
             names.update({module + ".hpp", module + ".cppm"})
-        # Pinned distributions before the standalone wait API contain none of
-        # these paths. A newer profile must retain all three in both inventories.
-        condition = ("cx/condition_state.hpp", "cx/condition_variable.hpp", "cxlib/condition_variable")
-        for_wait = tuple("include/c++/17.0.0/" + path for path in condition)
-        if any(rel in files or prefix + rel in self.all for rel in for_wait):
-            for rel in for_wait:
+        # Each generation adds a group. A barrier also needs the earlier
+        # condition-variable implementation. Validate both inventories.
+        def require_group(label, group, required=False):
+            headers = tuple("include/c++/17.0.0/" + path for path in group)
+            if not required and not any(rel in files or prefix + rel in self.all for rel in headers):
+                return False
+            for rel in headers:
                 if rel not in files or prefix + rel not in self.selected:
-                    raise ValueError("incomplete CXC condition-variable profile: " + rel)
+                    raise ValueError("incomplete CXC " + label + " profile: " + rel)
+            return True
+
+        coordination = require_group("coordination", ("cx/latch.hpp", "cx/barrier.hpp", "cxlib/latch", "cxlib/barrier"))
+        require_group("condition-variable", ("cx/condition_state.hpp", "cx/condition_variable.hpp",
+                                             "cxlib/condition_variable"), coordination)
         for header in ("memory", "vector", "string", "format", "print", "charconv", "thread", "mutex", "cstdlib"):
             rel = "include/c++/17.0.0/cxlib/" + header
             full = prefix + rel

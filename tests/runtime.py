@@ -129,7 +129,11 @@ def main():
         index = json.loads(index_path.read_bytes())
         wait_api = ("cx/condition_state.hpp", "cx/condition_variable.hpp", "cxlib/condition_variable")
         vector = next(n for n in index["files"] if n.endswith("/cx/vector.hpp"))
-        wait_api = [vector.removesuffix("cx/vector.hpp") + relative for relative in wait_api]
+        include = vector.removesuffix("cx/vector.hpp")
+        wait_api = [include + relative for relative in wait_api]
+        coordination = [include + path for path in ("cx/latch.hpp", "cx/barrier.hpp", "cxlib/latch", "cxlib/barrier")]
+        has_coordination = all(n in index["files"] for n in coordination)
+        require(tools.get("freestandingLatchBarrier") == has_coordination, "latch/barrier capability drift")
         has_waits = all(n in index["files"] for n in wait_api)
         require(tools.get("freestandingConditionVariable") == has_waits, "wait API capability drift")
         if has_waits:
@@ -169,7 +173,38 @@ int main() {
 }
 """)
             check_program(call("run", "--strict", "--release", "--offline"), "42")
-            for name in wait_api:
+            if has_coordination:
+                main_file.write_text("""import std;
+
+struct Batch {
+    std::latch ready{1};
+    std::barrier<> stage{2};
+    int value = 0;
+};
+
+int main() {
+    auto batch = std::make_shared<Batch>();
+    std::thread worker([batch] {
+        batch->value = 21;
+        batch->ready.count_down();
+        batch->stage.arrive_and_wait();
+        batch->value *= 2;
+        batch->stage.arrive_and_drop();
+    });
+    batch->ready.wait();
+    int initial = batch->value;
+    batch->stage.arrive_and_wait();
+    batch->stage.arrive_and_wait();
+    worker.join();
+    std::println("{} -> {}", initial, batch->value);
+    return 0;
+}
+""")
+                check_program(call("run", "--strict", "--release", "--offline"), "21 -> 42")
+                cached = call("build", "--strict", "--release", "--locked", "--offline")
+                require(cached["compiled"] == 0 and cached["cached"] == 2, "coordination cache miss")
+                call("check", "--strict", "--offline", "--locked")
+            for name in wait_api + (coordination if has_coordination else []):
                 file = private / name
                 contents = file.read_bytes()
                 file.write_bytes(contents + b"\n")
@@ -193,12 +228,19 @@ int main() {
                 (private / path).write_bytes(contents)
                 index["files"][path] = hashlib.sha256(contents).hexdigest()
                 index_path.write_text(json.dumps(index))
-            check_program(call("run", "--release", "--locked", "--offline"), "42")
+            check_program(call("run", "--release", "--locked", "--offline"),
+                          "21 -> 42" if has_coordination else "42")
         else:
             # A pinned pre-wait target remains usable until an extra header
             # appears outside its compiler inventory.
             stray = private / wait_api[-1]
             require(not stray.exists(), "unexpected condition-variable compatibility header")
+            stray.write_bytes(b"// untracked\n")
+            call("build", "--release", "--locked", error="runtime")
+            stray.unlink()
+        if not has_coordination:
+            stray = private / coordination[-1]
+            require(not stray.exists(), "unexpected coordination compatibility header")
             stray.write_bytes(b"// untracked\n")
             call("build", "--release", "--locked", error="runtime")
             stray.unlink()
@@ -276,7 +318,8 @@ int main() {
         index_path.write_text(json.dumps(index))
         call("build", "--release", "--locked", error="locked")
         result = {"format": "cx-runtime-tests/1", "host": os.name, "passed": len(records),
-                  "conditionVariable": has_waits, "executableBytes": size, "stdExecutableBytes": std_size, "runtimeSha256": digest, "tests": records}
+                  "conditionVariable": has_waits, "latchBarrier": has_coordination,
+                  "executableBytes": size, "stdExecutableBytes": std_size, "runtimeSha256": digest, "tests": records}
         if options.json:
             options.json.write_text(json.dumps(result, indent=2) + "\n")
         print("Runtime checks:", len(records), "passed, standalone executable:", size, "bytes")

@@ -112,6 +112,40 @@ int main() {
 
 工作线程按值捕获共享对象，避免借用本地变量。等待端在持锁时检查条件，即使通知发生在等待之前也能继续执行。工作线程把锁交给 `notify_all_at_thread_exit`。线程局部对象销毁后，运行时才解锁并发出通知。当前实现还提供 `condition_variable_any` 和 `wait_for`，未覆盖所有标准时钟与可取消等待。
 
+### 在线程之间交接两次计算结果
+
+当 `cx toolchain --json` 报告 `freestandingLatchBarrier` 为 `true` 时，把下面的代码保存为 `batch.cpp`，执行 `cx run batch.cpp --runtime freestanding --strict --release --offline`。程序会输出 `21 -> 42`。
+
+```cpp
+import std;
+
+struct Batch {
+    std::latch ready{1};
+    std::barrier<> stage{2};
+    int value = 0;
+};
+
+int main() {
+    auto batch = std::make_shared<Batch>();
+    std::thread worker([batch] {
+        batch->value = 21;
+        batch->ready.count_down();
+        batch->stage.arrive_and_wait();
+        batch->value *= 2;
+        batch->stage.arrive_and_drop();
+    });
+    batch->ready.wait();
+    int initial = batch->value;
+    batch->stage.arrive_and_wait();
+    batch->stage.arrive_and_wait();
+    worker.join();
+    std::println("{} -> {}", initial, batch->value);
+    return 0;
+}
+```
+
+工作线程用 `latch` 通知主线程读取第一个值。第一次经过 `barrier` 时，它要等主线程读完才能改写。第二次，工作线程写完后用 `arrive_and_drop` 抵达并退出后续阶段，主线程等待该阶段结束并回收线程。通过头文件 `<latch>` 和 `<barrier>` 也能使用同一接口。
+
 ### 哪些库随程序链接
 
 CXC 的 `cxlibc` 提供内存和字符串等 C 接口，`cxlibcpp` 提供 C++ 分配和等待队列，`cxcabi` 负责初始化与对象生命周期，`cxcrt` 负责启动和平台操作，`cxcunwind` 提供诊断用栈帧采集。启动、链接和宿主平台仍有不同的系统要求。CX 自己使用 `cxrt` 和 `cxabi` 调度构建任务。这两个组件留在命令行工具中。
