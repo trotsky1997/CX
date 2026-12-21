@@ -47,6 +47,10 @@ class Fixture:
         for name in (self.driver, self.native, self.frontend, "share/cxc/gcc-source.json",
                      "lib/cxc-bootstrap/inputs.json", "share/cxc/library.json"):
             self.input(name)
+        self.put(self.prefix + "lib/cxc-bootstrap/gnu_main.o", b"compiler relink")
+        self.put("examples/demo.cpp" if win else "sdk/usr/lib/cx/examples/demo.cpp", b"example")
+        self.put("self-host.json" if win else "sdk/usr/lib/cx/self-host.json", b"proof")
+        self.outer["selfHost"] = {"driver": "cxc"}
         self.outer.update(cxcDriverSha256=self.compiler["files"][self.driver],
                           cxcFrontendSha256=self.compiler["files"][self.frontend],
                           cxcSourceSha256=self.compiler["files"]["share/cxc/gcc-source.json"])
@@ -96,7 +100,11 @@ class InventoryTests(unittest.TestCase):
                 inner = json.loads((output / metadata).read_bytes())
                 self.assertEqual((actual["parentSha256"], inner["parentSha256"]), (pin, parent))
                 self.assertEqual(inner["profile"], "core")
-                self.assertEqual(set(inner["files"]), f.compiler["files"].keys() - {f.native})
+                self.assertEqual(set(inner["files"]), f.compiler["files"].keys() -
+                                 {f.native, "lib/cxc-bootstrap/inputs.json"})
+                self.assertNotIn("selfHost", actual)
+                self.assertFalse(any(core["is_development_file"](k) for k in actual["files"]))
+                self.assertGreater(report["developmentBytesRemoved"], 0)
                 self.assertEqual(report["nativeBackend"]["omittedBytes"], (f.root / native).stat().st_size)
                 self.assertNotIn(native, actual["files"])
                 for name, item in actual["files"].items():
@@ -106,6 +114,50 @@ class InventoryTests(unittest.TestCase):
                     self.assertEqual(size, report[key])
                 repeat = builder.stage(f.root.parent / "repeat")
                 self.assertEqual(repeat, report)
+
+    def test_minimum_index_sources(self):
+        for win in (False, True):
+            f = self.fixture(win)
+            home = "" if win else "sdk/usr/lib/cx/"
+            package = home + "examples/demo/library/"
+            src = {"cx.toml": b"manifest", "src/lib.cppm": b"export module demo;"}
+            for path, data in src.items():
+                f.put(package + path, data)
+            f.put(package + "tests/test.cpp", b"not part of source digest")
+            hashes = {p: hashlib.sha256(b).hexdigest() for p, b in src.items()}
+            pin = hashlib.sha256(json.dumps(hashes, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            source = dict(project="demo", path="library", sha256=pin)
+            index = dict(packages={"demo": dict(versions=[dict(source=source)])})
+            f.put(home + "cx-index/index.json", encoded(index))
+            tree = f.root.parent / "out"
+            Core(f.root, f.save()).stage(tree)
+            dest = tree / home / "cx-index/sources/demo/library"
+            self.assertFalse((tree / package).exists())
+            self.assertFalse((dest / "tests").exists())
+            for path, data in src.items():
+                self.assertEqual((dest / path).read_bytes(), data)
+            source["sha256"] = "0" * 64
+            f.put(home + "cx-index/index.json", encoded(index))
+            with self.assertRaisesRegex(ValueError, "stale bundled source"):
+                Core(f.root, f.save()).stage(f.root.parent / "wrong")
+
+    def test_application_download(self):
+        import tarfile
+        for win in (False, True):
+            f = self.fixture(win)
+            pin = f.save()
+            out = f.root.parent / "release"
+            result = core["publish"](f.root, pin, out)
+            name = "cx-" + ("windows" if win else "linux") + "-x64.tar.xz"
+            self.assertEqual(result["file"], name)
+            self.assertEqual(result["archiveSha256"], sha(out / name))
+            self.assertEqual({p.suffix for p in out.iterdir()}, {".xz", ".json", ".sha256"})
+            with tarfile.open(out / name) as tar:
+                self.assertTrue(all(m.name.startswith("cx/") for m in tar))
+                index = tar.extractfile("cx/toolchain.json").read()
+                self.assertEqual(hashlib.sha256(index).hexdigest(), result["manifestSha256"])
+                self.assertEqual(set(tar.getnames()), {"cx/toolchain.json"} |
+                                 {"cx/" + k for k in json.loads(index)["files"]})
 
     def test_windows_tools(self):
         keep = core["component"]
@@ -139,11 +191,11 @@ class InventoryTests(unittest.TestCase):
                     Core(f.root, f.save())
 
     def test_modified_component(self):
-        for entry in ("native", "driver", "frontend"):
+        for entry in ("native", "driver", "frontend", "bootstrap"):
             with self.subTest(entry=entry):
                 f = self.fixture()
                 pin = f.save()
-                path = f.root / f.prefix / getattr(f, entry)
+                path = f.root / f.prefix / ("lib/cxc-bootstrap/inputs.json" if entry == "bootstrap" else getattr(f, entry))
                 path.write_bytes(b"!"*path.stat().st_size)
                 with self.assertRaisesRegex(ValueError, "changed SDK file"):
                     Core(f.root, pin).stage(f.root.parent / "bad")

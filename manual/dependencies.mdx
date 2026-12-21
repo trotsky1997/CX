@@ -3,9 +3,9 @@ title: "Audit SDK dependencies and size"
 description: "Pick a host SDK, trace its loader imports, and reproduce incremental build measurements."
 ---
 
-## Pick a distribution
+## Application distribution
 
-Start with Core to create a project, build and run with CXC, fetch packages and repeat a build offline. Choose Full if you also need GCC 16 for comparison, Clang semantic queries, formatting, debugging or ast-grep. Preserve the directory tree when moving either SDK. Linux uses a bundled launcher and user space, and requires a kernel policy that permits namespaces. Windows targets x64 with UCRT.
+Download one CX archive for your platform. The release builder verifies its input tree and the compiler inventory, then selects files for building applications. Driver bootstrap objects, rebuild reports and maintainer examples stay in the build tree. The bundled index contains the verified source files of its offline libraries.
 
 | Component | What it provides | Impact of removing it |
 | --- | --- | --- |
@@ -41,8 +41,8 @@ On Windows, Core keeps the tools needed to extract debug information and create 
 Run the following from a CX source checkout with Python 3.11 or newer. Use `readelf` for ELF and `objdump` for PE. Obtain each `toolchain.json` digest through a trusted channel. Set `PIN` and `OLD_PIN` to the new and previous digests for the same platform and profile. To inspect a single SDK, omit both baseline flags.
 
 ```bash
-python3 -I tools/dependency_audit.py ./new/cx-sdk --sha256 "$PIN" \
-  --baseline ./old/cx-sdk --baseline-sha256 "$OLD_PIN" \
+python3 -I tools/dependency_audit.py ./new/cx --sha256 "$PIN" \
+  --baseline ./old/cx --baseline-sha256 "$OLD_PIN" \
   --check > dependencies.json
 ```
 
@@ -62,7 +62,7 @@ Use the same environment, compiler, flags and parallelism for both binaries. The
 python3 -I tests/lookup.py --cx "$NEW_CX" --reference "$OLD_CX" \
   --compiler cxc --work "$WORK" -n 12 -j 3 --rounds 4
 python3 -I tests/sdk_timing.py --cx "$NEW_CX" --reference "$OLD_CX" \
-  --sdk ./old/cx-sdk --sha256 "$OLD_PIN" --rounds 4
+  --sdk ./old/cx --sha256 "$OLD_PIN" --rounds 4
 ```
 
 Compare cold builds, no-op builds, unrelated files, new sources and changed conditional includes separately. `compiled` shows which work CX avoided. Cache warmth and machine load also affect `milliseconds`. CX tracks directory changes for macro-computed include names and skips reuse when it cannot establish `__has_embed` content state. [GCC documents the distinction](https://gcc.gnu.org/onlinedocs/cpp/_005f_005fhas_005fembed.html) between empty and nonempty resources.

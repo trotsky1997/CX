@@ -13,81 +13,11 @@ import subprocess
 import tempfile
 
 SOURCE = Path(__file__).resolve().parents[1]
-release_ignore = runpy.run_path(str(Path(__file__).with_name("release_inputs.py")))["ignore_patterns"]
 
 
 def sha(file: Path) -> str:
     with file.open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
-
-
-def stage_source(root: Path, host: Path):
-    include = [
-        "manual",
-        "site",
-        "cx-index",
-        "docs",
-        "examples",
-        "packages",
-        "schema",
-        "src",
-        "support",
-        "tests",
-        "third_party",
-        "tools",
-        "cx.toml",
-        "CMakeLists.txt",
-        "bootstrap.sh",
-        "README.md",
-        ".clang-format",
-        ".gitignore",
-    ]
-    root.mkdir()
-    (root / "bin").mkdir()
-    for program in ("cx", "cx-clang-worker", "cx-launcher"):
-        shutil.copyfile(host / "bin" / program, root / "bin" / program)
-    shutil.copyfile(host / "self-host.json", root / "self-host.json")
-    for name in include:
-        original = SOURCE / name
-        path = root / name
-        if original.is_dir():
-            shutil.copytree(
-                original,
-                path,
-                symlinks=True,
-                ignore=release_ignore(
-                    ".git",
-                    "node_modules",
-                    ".mintlify",
-                    "dist",
-                    ".cx",
-                    "__pycache__",
-                    ".ruff_cache",
-                    ".cx-index.lock",
-                    "*.pyc",
-                    "*.new",
-                    "*.tmp",
-                    "cx.lock",
-                    "cx.dispatch.lock",
-                ),
-            )
-        else:
-            shutil.copyfile(original, path)
-    for item in root.rglob("*"):
-        if item.is_symlink():
-            raise ValueError(f"unexpected symlink in source release: {item.relative_to(root)}")
-        executable = (
-            item.is_dir()
-            or item.match("bin/cx")
-            or item.match("bin/cx-clang-worker")
-            or item.match("bin/cx-launcher")
-            or item.suffix == ".sh"
-        )
-        item.chmod(0o755 if executable else 0o644)
-    root.chmod(0o755)
-    output = subprocess.check_output([root / "bin/cx", "schema"], text=True)
-    if json.loads(output) != json.loads((root / "schema/cx.schema.json").read_text()):
-        raise RuntimeError("host binary does not contain the shipped schema")
 
 
 def pack(tree: Path, output: Path):
@@ -175,11 +105,10 @@ def release(args):
         files.mkdir()
         host = args.host.resolve(strict=True)
         proof = runpy.run_path(str(SOURCE / "tools/verify_host.py"))["verify"](host, "linux")
-        stage_source(work / "cx", host)
-        shutil.copyfile(host / "self-host.json", files / "cx-linux-bootstrap.json")
-        pack(work / "cx", files / "cx-linux-x64.tar.gz")
+        if not any((args.sdk, args.target, args.mingw)):
+            raise ValueError("choose an application toolchain or an optional target to publish")
         for origin, folder, filename, format_name in [
-            (args.sdk, "cx-sdk", "cx-linux-x64-sdk", "cx-sdk/1"),
+            (args.sdk, "cx", "cx-linux-x64", "cx-sdk/1"),
             (args.target, "linux-arm64", "cx-linux-arm64-target", "cx-target/1"),
             (args.mingw, "windows-x64-gnu", "cx-linux-x64-to-windows-x64-target", "cx-target/1"),
         ]:
@@ -189,14 +118,18 @@ def release(args):
             info = json.loads((origin / "toolchain.json").read_text())
             if info["format"] != format_name or info["platform"] != "linux-x64":
                 raise ValueError(f"unexpected toolchain type for {folder}")
-            if folder == "cx-sdk":
+            if folder == "cx":
                 if info.get("selfHost") != proof or sha(origin / "bin/cx") != sha(host / "bin/cx-launcher"):
                     raise RuntimeError("SDK was not packaged from this bootstrap")
                 if sha(origin / "sdk/usr/lib/cx/lib/cxc/bin/cxc") != sha(host / "lib/cxc/bin/cxc"):
                     raise RuntimeError("staged compiler does not match the second generation")
                 for driver in ("cx", "cx-clang-worker"):
-                    if sha(origin / "sdk/usr/lib/cx/bin" / driver) != sha(work / "cx/bin" / driver):
+                    if sha(origin / "sdk/usr/lib/cx/bin" / driver) != sha(host / "bin" / driver):
                         raise RuntimeError(f"refresh the staged SDK, {driver} differs")
+                publish = runpy.run_path(str(SOURCE / "tools/core_sdk.py"))["publish"]
+                report = publish(origin, sha(origin / "toolchain.json"), files)
+                print(f"{report['file']}   {report['bytes']:,} bytes", flush=True)
+                continue
             elif folder == "windows-x64-gnu":
                 verify_mingw(origin, host, info)
             elif info["target"] != "linux-arm64":
@@ -219,7 +152,7 @@ def release(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", type=Path, required=True, help="joint CX and CXC stage 2 prefix")
-    parser.add_argument("--sdk", type=Path, help="SDK root with toolchain.json")
+    parser.add_argument("--sdk", type=Path, help="maintainer staging tree from which to select the app toolchain")
     parser.add_argument("--target", type=Path, help="Linux ARM64 pack root with toolchain.json")
     parser.add_argument("--mingw", type=Path, help="Windows x64 pack built by this Linux host pair")
     parser.add_argument("--out", type=Path, required=True, help="new staging directory on Linux")

@@ -12,7 +12,6 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-import zipfile
 
 HERE = Path(__file__).resolve().parent
 release_ignore = runpy.run_path(str(Path(__file__).with_name("release_inputs.py")))["ignore_patterns"]
@@ -195,28 +194,11 @@ def bundle(sdk,build,out):
     index.write_text(json.dumps(json_data,sort_keys=True,separators=(",",":"))+"\n",
                      encoding="utf-8",newline="\n")
     out.mkdir(parents=True,exist_ok=True)
-    archive=out/"cx-windows-x64-sdk.zip"
-    tmp=archive.with_suffix(".zip.pending")
-    with zipfile.ZipFile(tmp,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=5,allowZip64=True) as z:
-        for name,file in package_files(sdk):
-            item=zipfile.ZipInfo("cx-sdk/"+name,(2026,12,20,0,0,0))
-            item.create_system=0
-            item.external_attr=32
-            item.compress_type=zipfile.ZIP_DEFLATED
-            z.writestr(item,file.read_bytes(),compresslevel=5)
-    tmp.replace(archive)
-    output={"file":archive.name,"files":len(entries),"archiveSha256":digest(archive),
-            "manifestSha256":digest(index),"bytes":archive.stat().st_size,
-            "unpackedBytes":index.stat().st_size+sum(e["size"] for e in entries.values())}
-    output["binaryHash"]=digest(sdk/"bin/cx.exe")
-    launcher=(HERE/"use-cx.ps1.in").read_text(encoding="utf-8")
-    for token,key in [("@ARCHIVE@","archiveSha256"),("@MANIFEST@","manifestSha256"),("@BINARY@","binaryHash")]:
-        if launcher.count(token)!=1:
-            raise ValueError(f"wrong number of {token} tokens")
-        launcher=launcher.replace(token,output[key])
-    (out/"use-cx.ps1").write_text(launcher,encoding="utf-8",newline="\n")
-    (out/"windows-delivery.json").write_text(json.dumps(output,indent=2)+"\n")
-    (out/"cx-windows-x64-sdk.toolchain.sha256").write_text(output["manifestSha256"]+"  toolchain.json\n")
+    publish = runpy.run_path(str(HERE / "core_sdk.py"))["publish"]
+    output = publish(sdk, digest(index), out)
+    (out / "SHA256SUMS").write_text("".join(f"{digest(out / name)}  {name}\n"
+        for name in (output["file"], "cx-windows-x64.toolchain.sha256", "cx-windows-x64.json")),
+        encoding="utf-8", newline="\n")
     print(json.dumps(output),flush=True)
 
 

@@ -1,45 +1,39 @@
 ---
 title: "Install and select a compiler"
-description: "Choose an SDK or build the initial CX executable from source."
+description: "Build a first C++ project with a prebuilt CX distribution."
 ---
 
-## Build on Linux
+## Start your own project
 
-For a build from the public checkout, use a Linux x86-64 host with GCC 16, LLVM and Clang 22 development libraries, CMake 3.24+, Ninja, Python 3.11+, OpenSSL, SQLite, libarchive and libyaml development files. The [build notes](https://github.com/trotsky1997/CX#install) list optional tools used by the test suite.
+Choose one archive for the host and verify its SHA-256 against the trusted release record. Keep the extracted `cx` directory together. It includes the prebuilt CXC compiler, C and C++ frontends, headers, libraries, assembler, linker and package tools. Native projects work without a system compiler, Visual Studio, CMake, Ninja or Python. External dependencies need an initial download or a local copy.
 
-```bash
-git clone https://github.com/trotsky1997/CX.git
-cd CX
-./bootstrap.sh -j 4 --build-dir "$PWD/build/host" --prefix "$PWD/build/install"
-export PATH="$PWD/build/install/bin:$PATH"
-cx run examples/hello.cpp
-```
+## Linux x86-64 and WSL
 
-If you have [built CXC](https://github.com/trotsky1997/CXC/blob/main/sdk/BUILD.md), add `--cxc /path/to/cxc-prefix` to the bootstrap command. Without a CXC installation the bootstrap build can use GCC. The full distribution selects CXC by default. Use `cx run hello.cpp --compiler cxc` to require that specific compiler.
-
-## Linux SDK
-
-If you already have an SDK archive, check its SHA-256 against the delivery manifest before extracting it. The launcher requires user and mount namespaces and a mounted `/proc`. It provides a private `/usr` for build processes. Keep the project outside `/usr`.
+Extract on an executable Linux filesystem. The launcher needs `/proc` and permission to use Linux user and mount namespaces.
 
 ```bash
-mkdir cx-tools
-tar --zstd -xf cx-linux-x64-sdk.tar.zst -C cx-tools
-export PATH="$PWD/cx-tools/cx-sdk/bin:$PATH"
-cx doctor --json
+tar -xf cx-linux-x64.tar.xz
+export PATH="$PWD/cx/bin:$PATH"
+cx new hello
+cd hello
+cx run --offline
+cx build --release --offline --json
 ```
 
 ## Windows x64
 
-Put the verified `use-cx.ps1` and `cx-windows-x64-sdk.zip` in one directory. Run this in a PowerShell session. You can also expand the archive yourself and call `cx-sdk\bin\cx.exe`.
+Open PowerShell in the download directory. The target uses MinGW-w64 and UCRT.
 
 ```powershell
-. .\use-cx.ps1
-cx doctor --json
+tar.exe -xf cx-windows-x64.tar.xz
+$env:Path = "$PWD\cx\bin;$env:Path"
+cx new hello
+Set-Location hello
+cx run --offline
+cx build --release --offline --json
 ```
 
-The Windows toolchain uses MinGW-w64 and UCRT. Keep the directory together, including the adjacent libraries, tools, and standard library headers. For source builds, follow [the Windows instructions](https://github.com/trotsky1997/CX/blob/main/docs/windows.md).
-
-In a project, use `cx pin cxc --sdk` to record your SDK choice. Review `cx doctor --json` and `cx toolchain list --json` after moving the installation.
+Run a file with `cx run hello.cpp`. Inspect the selected compiler with `cx doctor --json`. Use `cx pin cxc --sdk` in a project to record the toolchain identity. Cross targets, CUDA, formatters and Clang analysis tools are separate. [Bootstrap](/bootstrap) covers the build environment for maintainers.
 
 ## Target Windows x64 from Linux x64
 

@@ -1,24 +1,19 @@
 # CX for Windows x64
 
-这份 SDK 在 Windows 原生运行。发布版的 CX 与 CXC 使用 CXC 的 C++29 预览配置完成两代自举。普通项目默认选择 C++23，配置使用 TOML。目标名为 `windows-x64-gnu`，编译器和库采用 MinGW-w64 UCRT64。已构建的 Windows 程序、DLL 和静态库使用这一套 ABI。与其他 ABI 交换数据时使用 `cx boundary` 导出的 C 接口或独立工作进程。
+## Windows x64
 
-## 开始开发
-
-在放有 `use-cx.ps1` 和 `cx-windows-x64-sdk.zip` 的目录打开 PowerShell。首次启用会核对压缩包摘要并解压到本地缓存。点号调用只修改当前会话。也可以自行核对 SHA-256，解压到独立空目录，直接使用 `cx-sdk\bin\cx.exe`。工具查找相对于该文件进行，整个 `cx-sdk` 目录可以一起移动。SDK 中的 `gcc.exe`、`g++.exe`、`cc.exe` 和 `c++.exe` 会把所在目录的上一级作为默认 `--sysroot`，再调用同目录下带目标前缀的原版 GCC。这样既可使用带空格的路径，也无需把安装目录命名为 `ucrt64`。
+在下载目录打开 PowerShell。保留 `cx` 目录的完整结构。目标 ABI 为 MinGW-w64 UCRT，原生运行，无需 Visual Studio 或 WSL。
 
 ```powershell
-. .\use-cx.ps1
-cx doctor --json
-cx toolchain list --json
+tar.exe -xf cx-windows-x64.tar.xz
+$env:Path = "$PWD\cx\bin;$env:Path"
 cx new hello
 Set-Location hello
-cx run
-cx fmt --check
-cx check --json
-cx build --json
+cx run --offline
+cx build --release --offline --json
 ```
 
-单文件可用 `cx run hello.cpp`。库项目可用 `cx new math --lib`，在项目内运行 `cx test`、`cx lint`、`cx verify --json` 与 `cx doc --test`。SDK 默认选择随附的 [CXC](https://github.com/trotsky1997/CXC)。`cx doctor --json` 显示驱动、后端和目标三元组。使用 `cx pin cxc --sdk` 将选择和 SDK 身份固定到工程。另有 GCC 16、Clang 23、LLVM 的模块扫描器和分析工具、libFuzzer、GDB、Git、CMake、Ninja、Python 与 ast-grep。Python 用于测试和显式选择的生成脚本。项目通过 `cx.lock` 固定解析结果。需要传统编译器时可单独选择 `cx pin gcc --sdk`。
+直接运行单文件可用 `cx run hello.cpp`。使用 `cx new math --lib` 创建库后，在库目录执行 `cx test --offline`。使用 `cx doctor --json` 查看工具链，`cx check --json` 进行编译检查。以下涉及 Clang、CUDA、调试器和语义分析的操作需要相应的附加工具。
 
 ## CUDA 实验后端
 
@@ -76,15 +71,9 @@ cx add team:libabc@1.2.0
 - `cx run --timeout 10 --sandbox` 使用 Windows 作业对象与无网络能力的 AppContainer，超时退出码为 124。程序、运行库和显式允许的输入复制进隔离目录。`cx pack --smoke --split-debug --json` 测试打包后的程序和资源。可移植的场景输入通过 `--input` 声明。
 - `cx remote` 只发送动作、选择条件和摘要。两端需预置相同源码与锁文件。工作进程以 `cx worker --allow-build --json` 接受单条请求，并按需单独授予 `--allow-tests`、`--allow-tools` 或 `--allow-artifacts`。首次运行会在工作区 `.cx\worker` 建立独立的编译器副本，需预留约 2 GB 和初始化时间。传输程序由 `--via` 指定绝对路径，必须可信。首次运行建议设置较宽的超时。每次最多回传 8 MiB 制品。不得把未经审查的下载文件自动执行。
 
-## 校验和从源码构建
+## 校验
 
-```powershell
-cx toolchain verify --json
-$Sdk = Split-Path -Parent (Split-Path -Parent (Get-Command cx.exe).Source)
-.\tools\build_windows.ps1 -Sdk $Sdk -Jobs 6 -Test
-```
-
-后两行在 CX 源码根目录执行。默认生成 `build-windows\bin\cx.exe` 和 `cx-clang-worker.exe`。源码目录中的 `tests/windows_sdk.py` 可以在清除外部工具路径后运行分发包测试。测试使用临时工程，创建符号链接的用例需要系统允许当前用户创建链接。完整 SDK 校验会读取清单列出的每个文件并检查未列出的文件。SHA-256 需要与可信渠道提供的摘要比较。当前本地交付未做 Authenticode 签名。
+执行 `cx toolchain verify --json` 核对解压目录。下面几段专供维护者使用，需要独立准备完整的构建目录和开发库。请先阅读[联合自举指南](bootstrap.md)。把 `$Sdk` 指向该构建目录。
 
 在源码根目录，可进一步运行以下分发包测试。删除 `--transfer` 可跳过包含完整工具链的离线传递。完整传递会在临时目录展开两个额外的 SDK 副本。`$TrustedManifest` 需替换为交付渠道提供的清单摘要。
 

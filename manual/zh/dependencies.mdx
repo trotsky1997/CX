@@ -3,9 +3,9 @@ title: "检查发行包依赖和体积"
 description: "按用途选择 SDK，核对实际动态库和组件来源，并复现一次增量编译对比。"
 ---
 
-## 先选发行包
+## 应用开发包
 
-如果只需创建项目、使用 CXC 编译运行、拉取包和离线重建，先下载对应系统的 Core。需要用 GCC 16 复核结果、运行 Clang 语义查询、格式化、调试或使用 ast-grep 时，选择完整版。两个版本都要保留解压后的目录结构。Linux 使用 SDK 中的启动器和用户态工具，需要内核允许创建命名空间。Windows 使用 x64 的 UCRT 环境。
+只需下载对应平台的一份 CX。打包器会核对维护者构建目录的文件与编译器清单，从中选取应用开发所需的文件。编译器自举对象、宿主重建记录和维护示例都留在构建目录。内置索引提供的离线库按清单提取包源码并检查摘要。
 
 | 组成 | 用途 | 去掉它会影响什么 |
 | --- | --- | --- |
@@ -41,8 +41,8 @@ Windows Core 在主程序旁保留创建静态库和提取调试信息用的程�
 在 CX 源码目录中用 Python 3.11 以上版本运行下列命令。分析 ELF 需要宿主的 `readelf`，分析 PE 需要 `objdump`。从可信发布渠道获取 `toolchain.json` 的摘要。`PIN` 与 `OLD_PIN` 分别指向同一系统、同一配置的新旧 SDK。只检查当前版本时，省去两个 `--baseline` 参数。
 
 ```bash
-python3 -I tools/dependency_audit.py ./new/cx-sdk --sha256 "$PIN" \
-  --baseline ./old/cx-sdk --baseline-sha256 "$OLD_PIN" \
+python3 -I tools/dependency_audit.py ./new/cx --sha256 "$PIN" \
+  --baseline ./old/cx --baseline-sha256 "$OLD_PIN" \
   --check > dependencies.json
 ```
 
@@ -62,7 +62,7 @@ python3 -I tools/dependency_audit.py ./new/cx-sdk --sha256 "$PIN" \
 python3 -I tests/lookup.py --cx "$NEW_CX" --reference "$OLD_CX" \
   --compiler cxc --work "$WORK" -n 12 -j 3 --rounds 4
 python3 -I tests/sdk_timing.py --cx "$NEW_CX" --reference "$OLD_CX" \
-  --sdk ./old/cx-sdk --sha256 "$OLD_PIN" --rounds 4
+  --sdk ./old/cx --sha256 "$OLD_PIN" --rounds 4
 ```
 
 分别看冷构建、无改动、增加无关头文件、增加源文件和有条件包含发生变化时的结果。`compiled` 可判断是否避免了无效工作。`milliseconds` 还受缓存温度和系统负载影响。对动态宏生成的包含名，CX 保守跟踪目录变化。对无法证明内容状态的 `__has_embed`，CX 放弃该次缓存复用。[GCC 的说明](https://gcc.gnu.org/onlinedocs/cpp/_005f_005fhas_005fembed.html)解释了空文件与非空文件返回值的差别。

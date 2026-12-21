@@ -4,9 +4,41 @@
 
 **从一个 `.cpp` 文件开始。** 第一次写模块、增加依赖或启用测试时，再引入 `cx.toml`。同一个 `cx` 负责解析包、选择编译器、构建、测试、查询语义、生成文档和打包。CX 与 CXC 的发布工作区使用 C++29 预览配置。两套原生宿主共用命令和包格式。本文以 Linux 和 Bash 为例，Windows 用户请先读 [PowerShell 入门、SDK 校验及 Windows 限制](docs/windows.md)。
 
-[安装和自举](#install) · [Aurora 工作区](#aurora) · [依赖与交付](#packages) · [测试与调试](#quality) · [CI 和冻结评审](#ci) · [CMake 和 Ninja 迁移](#migration) · [性能数据与复现方法](docs/benchmarks.md)
+[从项目开始](#install) · [Aurora 工作区](#aurora) · [依赖与交付](#packages) · [测试与调试](#quality) · [CI 和冻结评审](#ci) · [CMake 和 Ninja 迁移](#migration) · [性能数据与复现方法](docs/benchmarks.md)
 
 <a id="install"></a>
+## 用 CX 开发自己的项目
+
+选择一个系统的压缩包，核对可信的 SHA-256 后解压。包内带有 CXC、C 与 C++ 前端、标准库、链接器、运行时、内置索引及包管理工具。可以在没有 GCC、Clang、Visual Studio、CMake、Ninja 或 Python 的机器上创建和运行本机项目。CX 和 CXC 已在发布前编译好。使用外部依赖时，首次拉取需要网络或预先准备的离线依赖。
+
+## Linux x86-64 与 WSL
+
+在可执行的 Linux 文件系统中解压。启动器需要内核允许用户命名空间、挂载命名空间并提供 `/proc`。只需在当前终端把目录加入搜索路径。
+
+```bash
+tar -xf cx-linux-x64.tar.xz
+export PATH="$PWD/cx/bin:$PATH"
+cx new hello
+cd hello
+cx run --offline
+cx build --release --offline --json
+```
+
+## Windows x64
+
+在下载目录打开 PowerShell。保留 `cx` 目录的完整结构。目标 ABI 为 MinGW-w64 UCRT，原生运行，无需 Visual Studio 或 WSL。
+
+```powershell
+tar.exe -xf cx-windows-x64.tar.xz
+$env:Path = "$PWD\cx\bin;$env:Path"
+cx new hello
+Set-Location hello
+cx run --offline
+cx build --release --offline --json
+```
+
+单文件直接运行 `cx run hello.cpp`。`cx doctor --json` 可以检查实际选中的编译器，`cx pin cxc --sdk` 可以在项目中固定当前工具链。跨平台目标单独安装。调试器、Clang 语义分析、格式化、CUDA 和构建 CX 本身使用的工具按需配置。
+
 ## 自动化与构建证据
 
 - [自动化接口与脚本示例](docs/automation.md) 说明 `--json`、监听事件、诊断来源、测试判定和场景交接。用 `cx --help --json` 发现可用调用。
@@ -35,73 +67,7 @@ cx run --compiler cxc
 
 Linux x64、WSL 和原生 Windows x64（实验性 Clang MinGW 后端）可以用 `cx cuda probe --cuda-arch 89 --cublas --cudnn --json` 编译并执行 GPU 探针。请按设备调整架构。目录版 SDK 通过 `CX_CUDA_SDK=1` 显式接入外部驱动、CUDA Toolkit 和对应的宿主编译器。详见[配置指南](manual/zh/cuda.mdx)与 [LFM2.5-350M 的 C++ DAPO 训练示例](examples/lfm2-dapo/)。模型权重与 NVIDIA 开发包需单独获取。
 
-## Windows x64
-
-在 SDK 压缩包所在目录使用 PowerShell。默认 ABI 为 MinGW-w64 UCRT64。SDK 可以在没有 WSL、Visual Studio 和系统级开发工具的环境使用。
-
-```powershell
-. .\use-cx.ps1
-cx doctor --json
-cx new hello
-Set-Location hello
-cx run
-```
-
-## Linux 第一次运行
-
-选择一种安装方式。命令以 Bash 和 Linux x86-64 为例。在 WSL 中建议把 SDK 和工作区解压到 Linux 文件系统。原始目录里的 `bin/cx` 是依赖宿主动态库的 Linux ELF。离线 SDK 里的 `bin/cx` 自带启动器和用户态工具。
-
-### 方式一　解开离线 SDK
-
-在包含下载文件的目录中执行。`sha256sum -c SHA256SUMS` 会检查清单中的全部交付文件。只下载了某个压缩包时，先从清单中筛出该文件再检查。校验值应从可信交付渠道保存。
-
-```bash
-grep '  cx-linux-x64-sdk.tar.zst$' SHA256SUMS | sha256sum -c -
-mkdir -p /var/tmp/cx-demo
-tar --zstd -xf cx-linux-x64-sdk.tar.zst -C /var/tmp/cx-demo
-export CX_HOME=/var/tmp/cx-demo/cx-sdk
-export PATH="$CX_HOME/bin:$PATH"
-export CX_SDK_STORE=/var/tmp/cx-demo/toolchains
-export CX_TARGET_STORE=/var/tmp/cx-demo/targets
-cd /var/tmp/cx-demo
-cx --version
-cx doctor
-cx new hello
-cd hello
-cx run
-```
-
-SDK 包含 CXC 及配套的 GNU 17 开发快照、GCC 16.1.1、Clang 22.1.6、标准库、链接器、扫描器、Clang 工具、ast-grep、GDB 和项目配套文件。它用静态启动器和 bubblewrap 在子进程中挂载自己的 `/usr`。要求 Linux 内核允许用户和挂载命名空间、`/proc` 可用，安装目录可执行，工程位于 `/usr` 以外。它不会替换宿主的 `/usr`。受限容器中可以使用下面的系统工具链方式。SDK 中的示例在 `$CX_HOME/sdk/usr/lib/cx/examples`。
-
-[发行包依赖说明](manual/zh/dependencies.mdx)列出了 Core 与完整版的分工。运行 [dependency_audit.py](tools/dependency_audit.py) 可以对照两个版本的清单，比较程序、动态库和各类工具的体积，并为 CLI 设置大小上限。
-
-### 方式二　从源码或宿主二进制运行
-
-`cx-linux-x64.tar.gz` 解开为 `cx/`，含宿主程序、源码、内置索引、示例和测试。预编译程序使用 Arch Linux 的 GCC、LLVM 和运行库。宿主库版本不匹配时从源码编译，或使用上面的 SDK。保留 `bin/` 与 `support/`、`schema/`、`cx-index/` 等目录的相对位置。
-
-```bash
-tar -xzf cx-linux-x64.tar.gz
-cd cx
-export CX_SRC="$PWD"
-export PATH="$CX_SRC/bin:$PATH"
-cx doctor
-cx run examples/hello.cpp
-cx run examples/import-std.cpp --compiler clang
-```
-
-从宿主创建初始 CX 需要 CMake 3.24 或更新版本、Ninja、GCC 16、Clang/LLVM 22 开发文件（含 `llvm-config`、`libclang-cpp`、`libLLVM`）、OpenSSL、SQLite、libarchive 和 libyaml 的开发文件。联网查询使用 curl，Git 源需要 Git。源码包含 toml++ 和 nlohmann/json。使用 GNU/Linux 的 tar、binutils、Python 3.11+。完整测试还用到 bubblewrap、clang-scan-deps、clang-format、clang-tidy、clangd、GDB 和 ast-grep。构建和测试需要足够的并行内存，`-j 4` 是一个保守起点。
-
-```bash
-# CXC_HOME 指向按 CXC 仓库 sdk/BUILD.md 构建或解包的完整 Linux CXC 前缀
-export CXC_HOME=/var/tmp/cxc-17/linux/stage/opt/cxc
-./bootstrap.sh -j 4 --cxc "$CXC_HOME" --build-dir "$CX_SRC/build/bootstrap" \
-  --test --prefix "$CX_SRC/build/install"
-export PATH="$CX_SRC/build/install/bin:$PATH"
-python3 tools/self_host.py --cx "$CX_SRC/build/install/bin/cx" \
-  --cxc "$CXC_HOME/bin/cxc" --cxc-source "$CX_SRC/../CXC" -j 4 --out "$CX_SRC/build/self-host" --test
-```
-
-`bootstrap.sh` 默认只用已有的工具。通过 `--wheelhouse DIR` 可以从本地校验过的 wheel 加载 CMake 和 Ninja，`--fetch-tools` 才会为这两个工具联网。`tools/self_host.py` 使用两个仓库的工作区清单。第一代 CX 和 CXC 负责第二代的全部编译。校验覆盖命令行、分析进程、启动器、两种编译器驱动和独立运行库，要求全部重新编译，并逐个比较目标文件和最终产物。输出目录应是新路径。初始引导可省略 `--cxc`，完整 C++29 测试和默认自举需要 CXC。详见[两代构建的输入、命令与校验](docs/bootstrap.md)。
+详细步骤见[Windows 指南](docs/windows.md)和[依赖说明](manual/zh/dependencies.mdx)。[联合自举](docs/bootstrap.md)单列了维护者使用的构建环境。
 
 <a id="aurora"></a>
 ## 从单文件到多包工程
@@ -363,24 +329,14 @@ cx clean --dry-run
 |---|---|
 | [tests/e2e.py](tests/e2e.py) | CLI、配置、构建、场景、发布、缓存和迁移回归测试 |
 | [tests/sdk.py](tests/sdk.py) | 在宿主 `/usr` 不可见且无网络的环境中恢复 SDK 和目标包，`--self-host` 还会从源码编译 CX |
-| [tools/release.py](tools/release.py) | 将已构建的源码目录、可选的 SDK 与目标包封装到新目录，输出 SHA-256 清单 |
+| [tools/release.py](tools/release.py) | 从已验证的工具链中选出开发应用所需的文件，生成 `cx-linux-x64.tar.xz` 和摘要 |
 | [tests/real/run.py](tests/real/run.py) | 固定版本的 cppgm、OpenLara 与 fmt 工程 |
 | [tests/latency.py](tests/latency.py) | 用独立进程重复测量启动、编译、还原和运行延迟 |
 | [tools/self_host.py](tools/self_host.py) | 用 CX 和 CXC 重建两代开发工具链 |
 | [tools/package_sdk.py](tools/package_sdk.py) · [tools/package_arm64.py](tools/package_arm64.py) | 从已有 Arch 工具链和校验过的 Debian 目标包组装离线环境 |
 
-### 复现断网自举
+### 维护者发布流程
 
-把源码包和 SDK 解压到同一 Linux 目录。外层测试脚本需要 Python 3.11+ 和 `bwrap`。进入包含 `cx/`、`cx-sdk/`、校验文件和可选 `linux-arm64/` 的目录，选择命令。初始启动器是从已解压 SDK 运行的，运行测试前应先检查压缩包及其来源。
-
-```bash
-sdk_id=$(cut -d ' ' -f1 cx-linux-x64-sdk.toolchain.sha256)
-python3 cx/tests/sdk.py cx-sdk --sha256 "$sdk_id" --self-host -j 4 --report native.json
-arm_id=$(cut -d ' ' -f1 cx-linux-arm64-target.toolchain.sha256)
-python3 cx/tests/sdk.py cx-sdk --sha256 "$sdk_id" --target linux-arm64 \
-  --target-sha256 "$arm_id" --report cross.json
-```
-
-两组测试都会创建一次性工作区，清空环境、隐藏系统工具、断开网络，并从锁恢复一个依赖 fmt 的工程。文件名要使用新路径。第一组另行编译三个宿主程序，输出摘要在 `native.json` 的 `selfHost` 中，可与 `tools/self_host.py` 输出的 `stage2` 比较。第二组用 QEMU 运行 ARM64 测试。这里只传递选中的工程和工具链文件。
+应用包只含开发用户程序所需的组件。维护者按[联合自举](docs/bootstrap.md)准备构建树，再用 `tools/release.py` 或 `tools/package_windows.py` 生成应用包。用 [tests/core_sdk.py](tests/core_sdk.py) 验证解压目录可以独立编译、链接、使用离线索引、运行测试与生成应用发行包。
 
 本版仍是开发版。它使用本地文件目录交换缓存和发布源码，没有托管公共注册服务。构建与样本证据不能替代完整环境中的产品验证。第三方组件及许可证见 [third_party/licenses](third_party/licenses/) 和 SDK 的 `toolchain.json`。

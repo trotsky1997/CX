@@ -17,7 +17,6 @@ import runpy
 import shutil
 import subprocess
 import tempfile
-import zipfile
 
 
 def sha(path):
@@ -34,8 +33,10 @@ def valid(name):
 
 
 def cxc_component(name, win):
-    # Keep the driver, target headers, runtime, GNU bootstrap inputs and
-    # notices. The shared driver embeds the native compiler as a backend.
+    # A user project needs the compiler and target runtime. Rebuilding
+    # the compiler driver is a separate operation in the release tree.
+    if name.startswith("lib/cxc-bootstrap/"):
+        return False
     file = posixpath.basename(name)
     if name.startswith("bin/"):
         if win:
@@ -56,18 +57,25 @@ def cxc_component(name, win):
     return name.startswith(("lib/", "include/", "share/cxc/")) or "license" in name.lower()
 
 
+def is_development_file(name):
+    return ("/cxc-bootstrap/" in "/" + name or name.endswith("/self-host.json")
+            or name == "self-host.json" or name.startswith(("examples/", "sdk/usr/lib/cx/examples/")))
+
+
 def component(name, win):
     prefix = "" if win else "sdk/usr/"
     cxc = "lib/cxc/" if win else "sdk/usr/lib/cx/lib/cxc/"
     if name.startswith(cxc):
         return "compiler" if cxc_component(name[len(cxc):], win) else None
     n = name.removeprefix(prefix)
+    if is_development_file(name):
+        return None
     if n.startswith("share/licenses/") or "license" in n.lower():
         return "notices"
     if win:
-        if n in ("windows-lock.json", "self-host.json", "bin/cx.exe"):
+        if n in ("windows-lock.json", "bin/cx.exe"):
             return "cx"
-        if n.startswith(("cx-index/", "support/", "schema/", "third_party/", "examples/")):
+        if n.startswith(("cx-index/", "support/", "schema/", "third_party/")):
             return "cx"
         # Retain git.exe under GIT_EXEC_PATH too. When users invoke the
         # bundled Git by absolute path, commit can spawn a child without
@@ -83,13 +91,13 @@ def component(name, win):
         if n in {"bin/ar.exe", "bin/objcopy.exe"}:
             return "binutils"
         return None
-    if name in {"bin/cx", "bin/cxc"} or n in {"bin/cx", "bin/bwrap", "lib/cx/bin/cx", "lib/cx/self-host.json"}:
+    if name in {"bin/cx", "bin/cxc"} or n in {"bin/cx", "bin/bwrap", "lib/cx/bin/cx"}:
         return "cx"
     if n in {"lib/libtinfo.so.6", "lib/libgcc_s.so.1"}:
         return "sysroot"
     if n in {"lib/wsl/.mount", "lib/cx-host/.mount", "lib/cx-nvidia/.mount"}:
         return "cx"
-    if n.startswith(("lib/cx/cx-index/", "lib/cx/examples/", "lib/cx/support/", "lib/cx/schema/",
+    if n.startswith(("lib/cx/cx-index/", "lib/cx/support/", "lib/cx/schema/",
                      "lib/cx/third_party/")):
         return "cx"
     if n.startswith("include/"):
@@ -209,19 +217,20 @@ class Core:
                 not {native, "lib/cxc-bootstrap/inputs.json", "share/cxc/library.json",
                      *identity} <= files.keys()):
             raise ValueError("invalid CXC component manifest")
-        # The standalone native entry point is redundant in Core. Verify
-        # its original identity before deriving the smaller inventory.
+        # Validate both inventories, including the inputs used only by the
+        # compiler bootstrap. Bind the child inventory to retained files.
+        self.omitted = {prefix + k for k in files if k == native or k.startswith("lib/cxc-bootstrap/")}
         for rel, digest in files.items():
             full = prefix + valid(rel)
             if (not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest) or
                     self.all.get(full, {}).get("sha256") != digest or "link" in self.all[full] or
                     (rel in identity and self.index.get(identity[rel]) != digest) or
-                    (rel != native and full not in self.selected) or full == metadata):
+                    (full not in self.omitted and full not in self.selected) or full == metadata):
                 raise ValueError("unverified CXC inventory entry " + rel)
         self.native = prefix + native
         self.metadata = metadata
         self.compiler = dict(compiler, profile="core", parentSha256=self.all[metadata]["sha256"],
-                             files={key: digest for key, digest in files.items() if key != native})
+                             files={key: digest for key, digest in files.items() if prefix + key not in self.omitted})
         names = {"libcxc-freestanding.a", "libcxabi.a", "libcxrt.a", "freestanding.hpp", "runtime.cppm",
                    "std.cppm", "std.hpp", "memory.hpp", "vector.hpp", "string.hpp", "print.hpp",
                    "decimal.hpp", "ranges.hpp"}
@@ -284,11 +293,69 @@ class Core:
             if key:
                 self.include(key, "loader")
 
+    def package_sources(self, staged, tree):
+        # Collect exactly the files covered by CX's source_digest. A package
+        # published from a workspace must survive removal of its examples,
+        # benchmarks, tests and neighbouring applications.
+        home = "" if self.win else "sdk/usr/lib/cx/"
+        index = home + "cx-index/index.json"
+        if index not in staged:
+            return {}
+        if "link" in staged[index]:
+            raise ValueError("symlinked built-in index")
+        packages = json.loads((tree / index).read_bytes())["packages"]
+        added = {}
+        for package in packages.values():
+            for release in package["versions"]:
+                data = release["source"]
+                project, path = valid(data["project"]), data["path"]
+                if "/" in project:
+                    raise ValueError("invalid project in built-in index")
+                suffix = project + "/" + (valid(path) + "/" if path != "." else "")
+                target = home + "cx-index/sources/" + suffix
+                location = target if any(n.startswith(target) for n in staged) else home + "examples/" + suffix
+                hashes = {}
+                for name in self.all:
+                    if not name.startswith(location):
+                        continue
+                    rel = valid(name[len(location):])
+                    if not (rel.startswith("src/") or rel in ("cx.toml", "LICENSE", "LICENSE.md", "LICENSE.txt",
+                              "COPYING", "NOTICE") or (rel.startswith("cx.") and rel.endswith(".toml") and "/" not in rel)):
+                        continue
+                    item = self.all[name]
+                    if "link" in item:
+                        raise ValueError("nonregular package input " + name)
+                    hashes[rel] = item["sha256"]
+                    if location == target:
+                        continue
+                    key = target + rel
+                    if key in staged:
+                        raise ValueError("inconsistent bundled package " + key)
+                    if key in added:
+                        if added[key] != item:
+                            raise ValueError("conflicting bundled source " + key)
+                        continue
+                    src = self.checked_file(name)
+                    dest = tree / key
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    with src.open("rb") as stream, dest.open("xb") as f:
+                        shutil.copyfileobj(stream, f)
+                    if sha(dest) != item["sha256"]:
+                        raise ValueError("changed bundled source " + key)
+                    dest.chmod(0o755 if item["executable"] else 0o644)
+                    added[key] = item
+                digest = hashlib.sha256(json.dumps(hashes, sort_keys=True, separators=(",", ":"),
+                                                    ensure_ascii=False).encode()).hexdigest()
+                if not any(k.startswith("src/") for k in hashes) or digest != data["sha256"]:
+                    raise ValueError("missing or stale bundled source " + suffix)
+        return added
+
     def stage(self, tree):
         tree.mkdir()
         self.checked.clear()
         self.pending = deque(self.selected)
-        self.checked_file(self.native)
+        for name in sorted(self.omitted):
+            self.checked_file(name)
         while self.pending:
             name = self.pending.popleft()
             source = self.checked_file(name)
@@ -305,11 +372,14 @@ class Core:
         for name, group in self.selected.items():
             if "link" in self.all[name] and not (tree / name).resolve(strict=True).is_relative_to(tree):
                 raise ValueError("incomplete link " + name)
-        if self.native in self.selected:
-            raise ValueError("a retained component depends on the standalone native driver")
+        if self.omitted.intersection(self.selected) or any(
+                is_development_file(n) for n in self.selected):
+            raise ValueError("a retained component depends on a compiler development file")
         # Only the staged inventory changes. Preserve full sizes and hashes
         # for the parent report, including the original nested descriptor.
         staged = {n: self.all[n] for n in self.selected}
+        additions = self.package_sources(staged, tree)
+        staged.update(additions)
         inner = tree / self.metadata
         inner.write_text(json.dumps(self.compiler, indent=2, sort_keys=True) + "\n",
                          encoding="utf-8", newline="\n")
@@ -317,6 +387,7 @@ class Core:
         manifest = dict(self.index, profile="core", parentSha256=self.pin, compiler="", clang="",
                         files=staged)
         manifest.pop("astGrep", None)
+        manifest.pop("selfHost", None)
         # Keep the provenance of the unmodified CX driver and CXC binaries.
         # The full provider list identifies source packages, not a promise
         # that every external tool in them is available.
@@ -327,8 +398,12 @@ class Core:
         totals = Counter()
         for name, group in self.selected.items():
             totals[group] += staged[name].get("size", 0)
+        if additions:
+            totals["packages"] += sum(v["size"] for v in additions.values())
         report = {"schema": "cx.core/1", "platform": self.index["platform"],
-                  "fullSha256": self.pin, "manifestSha256": sha(index), "files": len(self.selected),
+                  "developmentBytesRemoved": sum(v.get("size", 0) for n, v in self.all.items()
+                                                 if is_development_file(n)),
+                  "fullSha256": self.pin, "manifestSha256": sha(index), "files": len(staged),
                   "unpackedBytes": sum(totals.values()) + index.stat().st_size,
                   "fullBytes": sum(v.get("size", 0) for v in self.all.values()) +
                                (self.root / "toolchain.json").stat().st_size,
@@ -342,45 +417,79 @@ class Core:
         return report
 
 
-def archive(tree, output, win):
-    if not win:
-        runpy.run_path(str(Path(__file__).with_name("release.py")))["pack"](tree, output)
-        return
-    with zipfile.ZipFile(output, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as z:
-        for file in sorted(tree.rglob("*")):
-            if not file.is_file():
+def archive(tree, output):
+    """One self-contained cx/ directory. Only the release builder needs Python."""
+    import lzma
+    import tarfile
+
+    # Solid compression lets cc1 and cc1plus share a dictionary. BCJ only
+    # transforms the byte stream, never the installed executables.
+    filters = [{"id": lzma.FILTER_X86}, {"id": lzma.FILTER_LZMA2, "dict_size": 64 << 20,
+                                          "nice_len": 72}]
+    with lzma.open(output, "xb", filters=filters) as dest, tarfile.open(
+            mode="w|", fileobj=dest, format=tarfile.GNU_FORMAT, bufsize=1 << 20) as tar:
+        for path in sorted(tree.rglob("*"), key=lambda p: p.relative_to(tree).as_posix()):
+            key = valid(path.relative_to(tree).as_posix())
+            if not path.is_symlink() and path.is_dir():
                 continue
-            entry = zipfile.ZipInfo("cx-sdk/" + file.relative_to(tree).as_posix(), (2026, 12, 20, 0, 0, 0))
-            entry.create_system = 0
-            entry.external_attr = 32
-            entry.compress_type = zipfile.ZIP_DEFLATED
-            z.writestr(entry, file.read_bytes(), compresslevel=6)
+            item = tar.gettarinfo(str(path), arcname="cx/" + key)
+            item.uid = item.gid = item.mtime = 0
+            item.uname = item.gname = ""
+            if item.issym():
+                if not path.resolve(strict=True).is_relative_to(tree):
+                    raise ValueError("escaping release link " + key)
+                item.mode = 0o777
+                tar.addfile(item)
+            elif item.isfile():
+                item.mode = 0o755 if item.mode & 0o111 else 0o644
+                with path.open("rb") as content:
+                    tar.addfile(item, content)
+            else:
+                raise ValueError("invalid release entry " + key)
+
+
+def publish(source, pin, out, *, stage_only=False):
+    """Derive the application distribution from verified build inputs."""
+    core = Core(source, pin)
+    if out.resolve().is_relative_to(core.root):
+        raise ValueError("choose an output directory outside the build tree")
+    out.mkdir(parents=True, exist_ok=True)
+    name = "cx-windows-x64" if core.win else "cx-linux-x64"
+    with tempfile.TemporaryDirectory(dir=out.parent) as scratch:
+        tree = Path(scratch) / "cx"
+        result = core.stage(tree)
+        pin_file = name + ".toolchain.sha256"
+        report = name + ".json"
+        files = [pin_file, report, "cx" if stage_only else name + ".tar.xz"]
+        if any((out / f).exists() or (out / f).is_symlink() for f in files):
+            raise ValueError("release output already exists")
+        if not stage_only:
+            path = tree.parent / files[-1]
+            archive(tree, path)
+            result.update(file=path.name, archiveSha256=sha(path), bytes=path.stat().st_size)
+        (tree.parent / pin_file).write_text(result["manifestSha256"] + "  cx/toolchain.json\n",
+                                            encoding="utf-8", newline="\n")
+        (tree.parent / report).write_text(json.dumps(result, sort_keys=True, indent=2) + "\n",
+                                          encoding="utf-8", newline="\n")
+        for filename in files:
+            (tree.parent / filename).rename(out / filename)
+    return result
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("source", type=Path, help="full, unpacked CX SDK")
-    p.add_argument("--sha256", required=True, help="trusted SHA-256 of its toolchain.json")
+    p.add_argument("source", type=Path, help="maintainer staging tree with toolchain.json")
+    p.add_argument("--sha256", required=True, help="trusted SHA-256 of toolchain.json")
     p.add_argument("--out", type=Path, required=True, help="new output directory")
     p.add_argument("--stage-only", action="store_true")
     args = p.parse_args()
-    core = Core(args.source, args.sha256)
     out = args.out.resolve()
-    if out.exists() or out.is_relative_to(core.root):
-        raise ValueError("choose a fresh directory outside the SDK")
+    if out.exists() or args.out.is_symlink():
+        raise ValueError("choose a fresh output directory")
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as scratch:
         pending = Path(scratch) / "product"
-        pending.mkdir()
-        tree = pending / "cx-sdk"
-        result = core.stage(tree)
-        name = "cx-windows-x64-core" if core.win else "cx-linux-x64-core"
-        if not args.stage_only:
-            path = pending / (name + (".zip" if core.win else ".tar.zst"))
-            archive(tree, path, core.win)
-            result.update(file=path.name, archiveSha256=sha(path), bytes=path.stat().st_size)
-        (pending / (name + ".toolchain.sha256")).write_text(result["manifestSha256"] + "  toolchain.json\n")
-        (pending / (name + ".json")).write_text(json.dumps(result, sort_keys=True, indent=2) + "\n")
+        result = publish(args.source, args.sha256, pending, stage_only=args.stage_only)
         pending.rename(out)
     print(json.dumps(result, sort_keys=True))
 

@@ -21,6 +21,11 @@ def require(ok, reason):
 def exercise(sdk, root, digest):
     index = json.loads((sdk / "toolchain.json").read_bytes())
     require(index.get("profile") == "core", "wrong profile")
+    require("selfHost" not in index, "unexpected self-host inputs")
+    for path in index["files"]:
+        require("/cxc-bootstrap/" not in "/" + path and not path.endswith("self-host.json")
+                and not path.startswith(("examples/", "sdk/usr/lib/cx/examples/")),
+                "developer file in application distribution " + path)
     require(hashlib.sha256((sdk / "toolchain.json").read_bytes()).hexdigest() == digest, "wrong manifest")
     evidence = []
     for folder in ("tmp", "home", "one"):
