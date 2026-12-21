@@ -62,9 +62,32 @@ The cached form runs without a compiler. It reads the last local build for `impo
 
 `--require-match` returns exit code 1 with `data: null` for all but the first status. A missing or unreadable record is an error. Refresh with a build or the original query without `--cached`. For a recorded test or diagnostic run, repeat that command.
 
+## Find a change in overload selection
+
+Check that `cxc --version --json` reports `overloadReport` as `cxc.overload.v1`. In a project that calls `decode`, save a baseline before changing the dependency.
+
+```sh
+cx query resolutions decode --save before --json > before.json
+# Edit the dependency or header here.
+cx query resolutions decode --since before --json > after.json
+jq '.changes[] | select(.site.kind == "resolution") |
+    {site, selection}' after.json
+```
+
+A successful comparison exits with 0 even when it finds changes. Read `selection` on resolution events. Lookup events describe the search. With `changed-signatures`, inspect `selection.before` and `selection.after`. With `same-signatures`, the implementation could still have changed. Review `unpaired` and `unknown` separately. One location can contain several template instantiations. Use `--cached --require-match` to check inputs before reusing the most recent observation.
+
 ## Read a migration response
 
 `cx migrate cmake --json`, `cx migrate ninja --json` and `cx migrate xmake --json` return `schema = "cx.migration.ir/1"`. With `--out`, read the `plan` from `format = "cx-migration-candidate/1"`. The `diff`, `verify`, `apply`, `rollback`, and `finalize` steps use `cx-migration-action/1` with an `action` field. When `diff` exits with code 1, inspect `changed`. Handle a response with `error` as an execution failure. See the [migration guide](/migration) for a complete example.
+
+Compare a trusted candidate with the original compilation database for the same configuration. CX reads the recorded commands as data. The flag `--allow-build` permits building the candidate.
+
+```sh
+cx migrate verify ../ported --allow-build \
+  --reference-commands ../upstream/compile_commands.json --json
+```
+
+Handle a top-level `error` first. Read `profiles.<config>.referenceCommands.status` for each configuration. A `match` covers the compared sources and explicit flags. A `different` or `incomplete` result sets `referenceCommandsPassed` to false and exits with 1. Check link order, generated files, program behavior and `canStage` separately.
 
 ## Read cross-target results
 

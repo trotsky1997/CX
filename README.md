@@ -318,9 +318,9 @@ cx test --locked --offline --target linux-arm64 -p image --sandbox
 宿主是 Linux x86-64，交叉工具包提供 GCC 16.2.0、ARM64 用户态库与 QEMU。`cx target list` 中用于生成计划的其他平台描述没有包含相应的执行环境。模拟器上的耗时与实际 ARM 硬件性能应分开解释。
 
 <a id="migration"></a>
-## 从 CMake 和 Ninja 迁移
+## 从 CMake、Ninja 和 Xmake 迁移
 
-`cx migrate` 可以直接解释 `CMakeLists.txt` 和 `build.ninja`。两个前端共用目标图和 `cx.toml` 生成器，解释阶段无需运行 CMake、Ninja 或 Python。在 [Aurora 示例目录](examples/cmake-aurora/) 中执行以下命令，分别从两份构建脚本生成独立工作区。
+`cx migrate` 可直接解释 `CMakeLists.txt`、`build.ninja` 和 `xmake.lua` 的受支持子集。三个前端共用目标图和 `cx.toml` 生成器，解释时无需运行 CMake、Ninja、Xmake、Lua 或 Python。在 [Aurora 示例目录](examples/cmake-aurora/) 中执行以下命令，分别从两份构建脚本生成独立工作区。
 
 ```bash
 cx migrate cmake --target thumb --config Release --json
@@ -333,6 +333,8 @@ cx migrate verify ../from-ninja --allow-build --json
 ```
 
 在两个候选目录内执行 `cx run -p thumb --offline`，预期均为 `128`。直接解释结果使用 `cx.migration.ir/1`，提供配置、来源位置、目标依赖、编译参数、测试和链接顺序。CX 不执行任意 shell、自定义生成命令或上游包查找脚本。无法表示的语义会产生诊断。通过 `--rules` 将导入目标或 `-l` 参数映射到明确的注册表依赖，取包和构建各自独立执行。
+
+在 Xmake 工程的源码目录中执行 `cx migrate xmake --out ../from-xmake --json`。已有同一工程的原始编译数据库时，可用 `cx migrate verify ../from-xmake --allow-build --reference-commands ../upstream/compile_commands.json --json` 核对候选。按配置检查 `referenceCommands.status`。编译项不同或证据不足都会返回 1，详情见[自动化协议](docs/automation.md)。
 
 已有 CMake File API 数据时仍可使用 `cx migrate cmake --from-build DIR`。Ninja 文件在独立目录时用 `cx migrate ninja --from-build DIR`。查看[迁移手册](https://trotsky1997.github.io/CX/zh/guide/migration/)了解依赖映射、应用、回滚和配置限制。清理提示 `finalize --check` 只做检查。
 

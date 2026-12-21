@@ -82,6 +82,33 @@ cx check --watch --json | jq --unbuffered -c \
   'select(.event == "iteration") | {revision, ok, stale, steps}'
 ```
 
+## 检查调用点选中的重载
+
+先确认 `cxc --version --json` 中的 `overloadReport` 为 `cxc.overload.v1`。假设项目调用了 `decode`，下面的命令能记录改动前后的查找结果和决议。
+
+```sh
+cx query resolutions decode --save before --json > before.json
+# 在此处修改依赖或头文件，再执行下一条查询。
+cx query resolutions decode --since before --json > after.json
+jq '.changes[] | select(.site.kind == "resolution") |
+    {site, selection}' after.json
+```
+
+查询成功返回 0。即使发现变化，退出码也相同。先区分 `lookup` 和 `resolution`，后者才有 `selection`。比较 `selection.before` 与 `selection.after` 时，`changed-signatures` 表示选中的签名组合发生变化，`same-signatures` 仍可能对应不同实现。遇到 `unpaired` 或 `unknown` 应保留记录供复核。一个源位置可能对应多个模板实例。复用最近一次记录时加上 `--cached --require-match`。
+
+[复现一次选中签名的变化](overload-decisions.zh.md)
+
+## 核对迁移工程的原始命令
+
+在原工程中用同一配置的编译数据库复查候选目录。CX 解析数据库里的命令，不执行其中的脚本。只对已信任的候选工程启用 `--allow-build`。
+
+```sh
+cx migrate verify ../ported --allow-build \
+  --reference-commands ../upstream/compile_commands.json --json
+```
+
+先处理顶层 `error`，再看各配置的 `profiles.<配置名>.referenceCommands.status`。`match` 表示已比对的源文件和显式选项一致，`different` 表示发现差异，`incomplete` 表示信息不足。后两种状态都会令 `referenceCommandsPassed` 为假，命令退出码为 1。即使匹配，也要分别核对链接、生成文件与运行结果，并在应用前确认 `canStage`。
+
 ## 检查增量构建
 
 ```bash

@@ -62,9 +62,32 @@ JSON-RPC 的 `cx/v1/query` 和 MCP 的 `cx_query` 同样返回 `cx-evidence/1`�
 
 `--require-match` 在后两类状态下返回退出码 1 和 `data: null`。记录缺失或无法安全读取时直接报错。要刷新结果，请重新构建或去掉 `--cached` 运行原查询。测试与诊断需重跑对应命令。
 
+## 检查调用点选中的重载
+
+先确认 `cxc --version --json` 中的 `overloadReport` 为 `cxc.overload.v1`。假设项目调用了 `decode`，下面的命令能记录改动前后的查找结果和决议。
+
+```sh
+cx query resolutions decode --save before --json > before.json
+# 在此处修改依赖或头文件，再执行下一条查询。
+cx query resolutions decode --since before --json > after.json
+jq '.changes[] | select(.site.kind == "resolution") |
+    {site, selection}' after.json
+```
+
+查询成功返回 0。即使发现变化，退出码也相同。先区分 `lookup` 和 `resolution`，后者才有 `selection`。比较 `selection.before` 与 `selection.after` 时，`changed-signatures` 表示选中的签名组合发生变化，`same-signatures` 仍可能对应不同实现。遇到 `unpaired` 或 `unknown` 应保留记录供复核。一个源位置可能对应多个模板实例。复用最近一次记录时加上 `--cached --require-match`。
+
 ## 读取迁移结果
 
 `cx migrate cmake --json`、`cx migrate ninja --json`、`cx migrate xmake --json` 都返回 `schema = "cx.migration.ir/1"`。指定 `--out` 后按 `format = "cx-migration-candidate/1"` 读取 `plan`。`diff`、`verify`、`apply`、`rollback` 和 `finalize` 返回 `cx-migration-action/1`，用 `action` 区分步骤。`diff` 返回 1 时，先查看 `changed`，有 `error` 则按执行错误处理。[迁移手册](/zh/migration)给出了完整示例。
+
+在原工程中用同一配置的编译数据库复查候选目录。CX 解析数据库里的命令，不执行其中的脚本。只对已信任的候选工程启用 `--allow-build`。
+
+```sh
+cx migrate verify ../ported --allow-build \
+  --reference-commands ../upstream/compile_commands.json --json
+```
+
+先处理顶层 `error`，再看各配置的 `profiles.<配置名>.referenceCommands.status`。`match` 表示已比对的源文件和显式选项一致，`different` 表示发现差异，`incomplete` 表示信息不足。后两种状态都会令 `referenceCommandsPassed` 为假，命令退出码为 1。即使匹配，也要分别核对链接、生成文件与运行结果，并在应用前确认 `canStage`。
 
 ## 读取跨平台结果
 
