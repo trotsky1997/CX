@@ -775,6 +775,8 @@ int cli(cx::Strings args, bool machine) {
     mcp->flag("--stdio", options.once);
     app.command("dap", "Start GDB's Debug Adapter Protocol interpreter on standard I/O");
     auto doc = job("doc", "Generate searchable HTML, Markdown and JSON API documentation");
+    doc->option("action", options.action, "Look up an installed CX Core contract")->choices({"reference"});
+    doc->option("symbol", options.arg, "Qualified name or exact signature");
     doc->option("--out", options.out);
     doc->option("--save", options.save, "Keep an API snapshot in the local evidence database");
     auto api_since =

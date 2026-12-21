@@ -444,12 +444,15 @@ struct Group {
         if (unit.owner != "@std" && plan.nodes.at(unit.owner).cfg.contains("tuning"))
             args.insert(args.end(), {"-I", compiler_path(base / ("dispatch-" +
                                                                  hash(unit.owner).substr(0, 20)))});
-        if (!unit.test.empty() ||
-            (unit.owner != "@std" && plan.nodes.at(unit.owner).cfg.contains("session"))) {
+        const bool harness = !unit.test.empty() ||
+                             (unit.owner != "@std" && plan.nodes.at(unit.owner).cfg.contains("session"));
+        if (harness || (unit.owner != "@std" && !unit.c_source())) {
             auto home = this_exe().parent_path().parent_path();
-            for (const auto &dir : {home / "support", home / "third_party/include"})
-                if (fs::is_directory(dir))
-                    args.insert(args.end(), {"-isystem", compiler_path(dir)});
+            if (fs::is_directory(home / "support"))
+                args.insert(args.end(), {"-isystem", compiler_path(home / "support")});
+            // Avoid shadowing an application's own JSON dependency.
+            if (harness && fs::is_directory(home / "third_party/include"))
+                args.insert(args.end(), {"-isystem", compiler_path(home / "third_party/include")});
         }
         if (unit.owner != "@std" && (opt.strict || opt.deny_warnings ||
                                      plan.nodes.at(unit.owner)

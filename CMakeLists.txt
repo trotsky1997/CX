@@ -43,6 +43,10 @@ if(WIN32)
 endif()
 configure_file(support/cx/criteria.hpp support/cx/criteria.hpp COPYONLY)
 configure_file(support/cx/safety.hpp support/cx/safety.hpp COPYONLY)
+foreach(core_file IN ITEMS core.hpp core.cppm core/scalar.hpp core/bounded.hpp core/memory.hpp
+                           core/io.hpp core/async.hpp core/model.hpp core/contracts.json)
+  configure_file(support/cx/${core_file} support/cx/${core_file} COPYONLY)
+endforeach()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cx-index/index.json")
   configure_file(cx-index/index.json cx-index/index.json COPYONLY)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cx-index/sources")
@@ -132,6 +136,10 @@ file(COPY examples/ DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/examples"
 include(CTest)
 if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_test(NAME cx.core COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/core_api.py"
+             --cxx "${CMAKE_CXX_COMPILER}" --cx "$<TARGET_FILE:cx>")
+  endif()
   if(Python3_Interpreter_FOUND AND WIN32)
     add_test(NAME cx.win COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows.py"
       "$<TARGET_FILE:cx>" "${CMAKE_CURRENT_BINARY_DIR}/test runs")

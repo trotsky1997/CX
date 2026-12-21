@@ -1,0 +1,392 @@
+{
+  "format": "cx-core-contracts/1",
+  "symbols": [
+    {
+      "name": "cx::Bounded::make",
+      "signature": "cx::Bounded<T,Lo,Hi>::make(U)",
+      "header": "cx/core/bounded.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [
+        "cx.core.out_of_range"
+      ],
+      "contract": "The original value is in [Lo,Hi] and unchanged.",
+      "obligations": [
+        "CX.Core.accepted",
+        "CX.Core.preserved",
+        "CX.Core.index_bound"
+      ],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::try_add",
+      "signature": "cx::core::try_add(T,T)",
+      "header": "cx/core/bounded.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [
+        "cx.core.overflow"
+      ],
+      "contract": "Exact representable integer result.",
+      "obligations": [
+        "CX.Core.add_fails"
+      ],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::try_sub",
+      "signature": "cx::core::try_sub(T,T)",
+      "header": "cx/core/bounded.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [
+        "cx.core.overflow"
+      ],
+      "contract": "Exact representable integer result.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::try_mul",
+      "signature": "cx::core::try_mul(T,T)",
+      "header": "cx/core/bounded.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [
+        "cx.core.overflow"
+      ],
+      "contract": "Exact representable integer result.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::slice",
+      "signature": "cx::core::slice(span,offset,count)",
+      "header": "cx/core/bounded.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [
+        "cx.core.out_of_range"
+      ],
+      "contract": "Borrowed subspan. Source must outlive view.",
+      "obligations": [
+        "CX.Core.slice_bounds"
+      ],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::at",
+      "signature": "cx::core::at(span,Bounded)",
+      "header": "cx/core/bounded.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [
+        "cx.core.out_of_range"
+      ],
+      "contract": "One-element subspan. Dynamic extent checked at use.",
+      "obligations": [
+        "CX.Core.index_bound"
+      ],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::Arena::allocate",
+      "signature": "cx::core::Arena<N>::allocate(size_t)",
+      "header": "cx/core/memory.hpp",
+      "complexity": "O(1)",
+      "allocation": "none",
+      "blocking": "none",
+      "errors": [
+        "cx.core.exhausted"
+      ],
+      "contract": "Buffer expires on reset or arena destruction.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::StaticVector::emplace",
+      "signature": "cx::core::StaticVector<T,N>::emplace(Args...)",
+      "header": "cx/core/memory.hpp",
+      "complexity": "O(1) plus constructor",
+      "allocation": "element",
+      "blocking": "user-dependent",
+      "errors": [
+        "cx.core.exhausted"
+      ],
+      "contract": "No relocation. clear destroys all elements.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::file",
+      "signature": "cx::file(Path)",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(path length)",
+      "allocation": "path",
+      "blocking": "none",
+      "errors": [],
+      "contract": "Lazy descriptor. Each open resolves the path again.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::File::text",
+      "signature": "cx::core::File::text(Limits)",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(bytes)",
+      "allocation": "bounded output",
+      "blocking": "io",
+      "errors": [
+        "cx.core.invalid_path",
+        "cx.core.io",
+        "cx.core.limit",
+        "cx.core.invalid_utf8"
+      ],
+      "contract": "Validated UTF-8, no normalization.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::File::bytes",
+      "signature": "cx::core::File::bytes(Limits)",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(bytes)",
+      "allocation": "bounded output",
+      "blocking": "io",
+      "errors": [
+        "cx.core.invalid_path",
+        "cx.core.io",
+        "cx.core.limit"
+      ],
+      "contract": "Raw bytes, no decoding.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::write",
+      "signature": "cx::write(Path,File,WriteOptions)",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(bytes)",
+      "allocation": "path and bounded buffer",
+      "blocking": "io",
+      "errors": [
+        "cx.core.io",
+        "cx.core.cancelled",
+        "cx.core.timeout",
+        "cx.core.invalid_path",
+        "cx.core.same_file",
+        "cx.core.closed"
+      ],
+      "contract": "Replace stages before rename. Append may expose a prefix.",
+      "obligations": [
+        "CX.Core.copy_prefix"
+      ],
+      "proofs": []
+    },
+    {
+      "name": "cx::write",
+      "signature": "cx::write(Path,ByteView,WriteOptions)",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(bytes)",
+      "allocation": "path and bounded buffer",
+      "blocking": "io",
+      "errors": [
+        "cx.core.io",
+        "cx.core.cancelled",
+        "cx.core.timeout",
+        "cx.core.invalid_path"
+      ],
+      "contract": "Replace stages before rename. Append may expose a prefix.",
+      "obligations": [
+        "CX.Core.copy_prefix"
+      ],
+      "proofs": []
+    },
+    {
+      "name": "cx::write",
+      "signature": "cx::write(Path,string_view,WriteOptions)",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(bytes)",
+      "allocation": "path and bounded buffer",
+      "blocking": "io",
+      "errors": [
+        "cx.core.io",
+        "cx.core.cancelled",
+        "cx.core.timeout",
+        "cx.core.invalid_path",
+        "cx.core.invalid_utf8"
+      ],
+      "contract": "Replace stages before rename. Append may expose a prefix.",
+      "obligations": [
+        "CX.Core.copy_prefix"
+      ],
+      "proofs": []
+    },
+    {
+      "name": "cx::write",
+      "signature": "cx::write(Path,Input&&,WriteOptions)",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(bytes)",
+      "allocation": "path and bounded buffer",
+      "blocking": "io",
+      "errors": [
+        "cx.core.io",
+        "cx.core.cancelled",
+        "cx.core.timeout",
+        "cx.core.invalid_path",
+        "cx.core.same_file",
+        "cx.core.closed"
+      ],
+      "contract": "Replace stages before rename. Append may expose a prefix.",
+      "obligations": [
+        "CX.Core.copy_prefix"
+      ],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::transfer",
+      "signature": "cx::core::transfer(Input&,Output&,Control,bool)",
+      "header": "cx/core/io.hpp",
+      "complexity": "O(bytes)",
+      "allocation": "none",
+      "blocking": "io",
+      "errors": [
+        "cx.core.same_file",
+        "cx.core.closed",
+        "cx.core.io",
+        "cx.core.timeout",
+        "cx.core.cancelled"
+      ],
+      "contract": "Borrow both handles until return. Failure reports confirmed prefix.",
+      "obligations": [
+        "CX.Core.copy_prefix"
+      ],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::async::write",
+      "signature": "cx::core::async::write(Executor&,Path,Source,WriteOptions)",
+      "header": "cx/core/async.hpp",
+      "complexity": "O(bytes)",
+      "allocation": "owned task",
+      "blocking": "submission",
+      "errors": [
+        "cx.core.io",
+        "cx.core.invalid_path",
+        "cx.core.same_file",
+        "cx.core.failed",
+        "cx.core.closed",
+        "cx.core.exhausted",
+        "cx.core.cancelled",
+        "cx.core.timeout"
+      ],
+      "contract": "Executor joins workers. Input ownership transferred.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::async::Channel::send",
+      "signature": "cx::core::async::Channel<T>::send(T,Control)",
+      "header": "cx/core/async.hpp",
+      "complexity": "O(1) plus wait",
+      "allocation": "queue",
+      "blocking": "wait",
+      "errors": [
+        "cx.core.closed",
+        "cx.core.cancelled",
+        "cx.core.timeout"
+      ],
+      "contract": "Transfers ownership. Close wakes waiters.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::async::Channel::receive",
+      "signature": "cx::core::async::Channel<T>::receive(Control)",
+      "header": "cx/core/async.hpp",
+      "complexity": "O(1) plus wait",
+      "allocation": "none",
+      "blocking": "wait",
+      "errors": [
+        "cx.core.closed",
+        "cx.core.cancelled",
+        "cx.core.timeout"
+      ],
+      "contract": "Drain accepted elements before closed.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::async::TaskGroup::join",
+      "signature": "cx::core::async::TaskGroup::join()",
+      "header": "cx/core/async.hpp",
+      "complexity": "O(tasks) plus wait",
+      "allocation": "none",
+      "blocking": "wait",
+      "errors": [
+        "cx.core.failed"
+      ],
+      "contract": "Join all started workers, including failures.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::json::parse",
+      "signature": "cx::core::json::parse<T>(string_view,Decode)",
+      "header": "cx/core/model.hpp",
+      "complexity": "input and validation dependent",
+      "allocation": "DOM and model",
+      "blocking": "user-dependent",
+      "errors": [
+        "cx.core.limit",
+        "cx.core.out_of_range",
+        "cx.model.type",
+        "cx.model.syntax",
+        "cx.model.duplicate",
+        "cx.model.required",
+        "cx.model.alias",
+        "cx.model.extra",
+        "cx.model.rule"
+      ],
+      "contract": "Returns JSON Pointer issues. Rules run after field checks.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::json::schema",
+      "signature": "cx::core::json::schema<T>()",
+      "header": "cx/core/model.hpp",
+      "complexity": "schema dependent",
+      "allocation": "DOM",
+      "blocking": "user-dependent",
+      "errors": [
+        "cx.core.invalid_state",
+        "cx.core.invalid_utf8"
+      ],
+      "contract": "Runtime-only rules are marked in schema.",
+      "obligations": [],
+      "proofs": []
+    },
+    {
+      "name": "cx::core::json::encode",
+      "signature": "cx::core::json::encode<T>(const T&)",
+      "header": "cx/core/model.hpp",
+      "complexity": "model dependent",
+      "allocation": "DOM and validation",
+      "blocking": "user-dependent",
+      "errors": [
+        "cx.core.invalid_state",
+        "cx.core.invalid_utf8"
+      ],
+      "contract": "Revalidate the serialized model.",
+      "obligations": [],
+      "proofs": []
+    }
+  ]
+}
