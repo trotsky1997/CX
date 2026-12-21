@@ -32,6 +32,8 @@ The first lookup lists two qualified names. The second returns both geometry ove
 
 You can pass a path as the last argument or use `--path PATH`. Use `--file FILE` for a single file. With no path, CX starts at the nearest enclosing `cx.toml` or Git root, or the current directory. Explicit paths take precedence. Hidden directories, symlinks and common build and vendor directories are skipped during recursive source discovery.
 
+For member functions, include the cv and reference qualifiers when they matter. In a class with `get() &`, `get() const &` and `get() &&`, the query `"graph::Reader::get() const &"` selects the second declaration. A query ending in `get()` keeps all three forms. The source reader ignores ordinary parameter names and defaults when comparing signatures. A declaration and its definition can therefore produce two locations with `overloads: false`.
+
 ## Choose sources
 
 | Flag | Result |
@@ -49,6 +51,20 @@ By default CX looks for `.cx/doc/api.json`, `doc/api.json`, `docs/api.json` and 
 
 The source reader recognizes ordinary written declarations and common templates, namespaces, members, aliases, macros and enums. It skips function bodies and string literals. It does not expand macros, resolve types or evaluate general preprocessing conditions. Prefer generated API records when precise compiler semantics matter. Recursive scans stop at 6,000 input files or 96 MiB. A single source file can be up to 4 MiB. Narrow the path if `truncated` is true.
 
+### Check snapshot freshness
+
+Current `cx doc` indexes store a project-relative `sourcePath` and the inspected file's `sourceSha256` when the source is inside the project. Lookup compares the digest with the bytes on disk. It can detect edits that preserve both the file size and modification time. The lookup never rewrites an index or project lock.
+
+| `sourceStatus` | What the citation establishes |
+| --- | --- |
+| `matching` | The current source bytes match the indexed bytes. Options, imported dependencies and the index itself may still differ from a fresh build. |
+| `modified`, `missing` | The indexed file has changed or disappeared. Automatic lookup skips its old entries and reports `reference-stale`. |
+| `unverified` | A legacy record has no digest. For a matching source location, a current attached comment takes precedence. |
+| `not-located` | A readable legacy source no longer contains the queried name. Automatic lookup skips that entry. |
+| `unavailable` | The path cannot be inspected within the local lookup limits. Treat it as a historical citation. |
+
+To examine a previous API, explicitly pass `--source api` or `--api PATH`. An outdated record is marked `historical` and has no jump to current source. Its API index remains available for comparison. With `--api` and local search enabled, current declarations precede historical records.
+
 ## Use cppreference offline
 
 ```bash
@@ -63,8 +79,16 @@ The application includes a compact index of standard names and page links, with 
 
 The last command assumes an unpacked book. You can also supply a local `.tar.xz`, ZIP archive, or Doxygen tag XML file through `--cppreference` or `CX_CPPREFERENCE`. A supplied path takes priority over the cache and disables downloads. An XML index provides links. The corresponding HTML pages provide excerpts. CX reads archive members in memory without extracting or executing them. See the [cppreference archive formats](https://en.cppreference.com/Cppreference%3AArchives). Excerpts belong to the cppreference contributors and remain subject to the [site's terms](https://en.cppreference.com/w/Cppreference:Copyright).
 
+With a Doxygen XML file, CX also searches for the matching HTML page relative to the XML directory. Archive pages are identified by the archive URI and a member name. In `scan.cppreference`, `origin: verified-cache` identifies the pinned cache. A book selected via `--cppreference` or `CX_CPPREFERENCE` has `origin: supplied`, even when its contents are identical to the cached edition. Check the supplied book's provenance separately.
+
 ## Consume the JSON result
 
 A `cx-doc-reference/1` result contains `query`, `status`, `candidates`, `overloads`, `total`, `truncated`, `networkUsed` and `matches`. Each match records the qualified name, kind, signature when known, documentation and `sources`. A citation can identify an API snapshot and digest, a file and line, or a cppreference URL with optional archive and page digests.
+
+Look at each citation's `evidence`. A `source-text` item comes from a lexical scan, `api-snapshot` comes from a saved index, and `reference-page` identifies documentation. `reportedAnalysis: clang-ast` records what the saved index reports. Lookup always reports `compilerUsed: false`. These records cannot establish which overload a compiler selects at a call site.
+
+A citation's `jump` can contain a percent-encoded file URI and one-based `line`, `column` or `endLine` when known. API citations include `indexUri` and may include `htmlUri` when the companion HTML contains the symbol anchor. An ordinary reference page uses `kind: url`, a local HTML page uses `kind: file`, and an archived page uses `kind: archive-member` with `uri` and `member`. CX displays destinations without opening them.
+
+A query such as `"std::vector::push_back(int,int)"` may have a relevant page but no matching declaration. The page appears in `related`, the diagnostic is `reference-signature`, and the command returns exit code 1 when there are no matches. Omit the parameter list to request general documentation.
 
 Both `found` and `ambiguous` return exit code 0. For `ambiguous`, use a qualified name from `candidates`. For overloads, specify parameter types. `not-found` returns exit code 1 and an empty match list. Use `--limit N` to display up to 200 matches. The default is 40. Candidate names and totals are computed before the display limit.

@@ -49,6 +49,24 @@ cx doc reference geometry::area --source comment --json
 
 源码读取器可识别常见的声明、模板、命名空间、成员、别名、宏和枚举，跳过函数体及字符串字面量。它不会展开宏、解析类型语义或求值一般的预处理条件。需核对编译器实际解析的接口时，建议使用已生成的 API 索引。递归扫描上限为 6,000 个输入文件或 96 MiB，单个源文件上限为 4 MiB。若结果中 `truncated` 为真，可缩小查询路径。
 
+### 区分重载和多处声明
+
+如果类中声明了 `get() &`、`get() const &` 和 `get() &&`，查询 `"graph::Reader::get() const &"` 只会选中第二条。以 `get()` 结尾的查询保留全部三条。比较签名时，源码读取器会忽略常见的形参名和默认实参。因此，声明和定义可以分别保留位置，同时返回 `overloads: false`。
+
+### 检查索引时效
+
+新版 `cx doc` 会记录项目内源文件的相对路径 `sourcePath` 和分析时的文件摘要 `sourceSha256`。查询时会校验磁盘上的实际内容，即使修改前后文件大小和修改时间都相同，也能发现差异。查询不会重写索引或项目锁文件。
+
+| `sourceStatus` | 可据此判断的内容 |
+| --- | --- |
+| `matching` | 当前文件内容和索引记录一致。编译选项、依赖和索引自身仍可能与重新生成时不同。 |
+| `modified`、`missing` | 文件已改动或已删除。自动查询跳过旧记录，给出 `reference-stale` 提示。 |
+| `unverified` | 旧索引没有摘要。若找到同一位置的当前声明，优先显示其现有注释。 |
+| `not-located` | 可以读取旧索引引用的文件，但文件里已找不到该名称。自动查询跳过旧记录。 |
+| `unavailable` | 路径或文件不满足本地查询限制，只能作为历史资料。 |
+
+需要查看历史接口时，显式传入 `--source api` 或 `--api PATH`。过期记录会标记为 `historical`，保留指向 API 索引的链接，省略指向当前源码的跳转位置。通过 `--api` 同时查询当前源码时，当前声明排在历史记录之前。
+
 ## 离线使用 cppreference
 
 ```bash
@@ -63,8 +81,16 @@ CX 内置常用标准名称和页面链接，并为常用操作提供简要说�
 
 最后一条命令假设本地已有解包后的文档。还可通过 `--cppreference` 或 `CX_CPPREFERENCE` 指定本地 `.tar.xz`、ZIP 归档或 Doxygen 标签 XML 文件。指定路径优先于缓存，同时禁止下载。XML 索引提供链接，配套 HTML 页面提供摘录。CX 在内存中读取归档成员，不落盘解包，也不执行其中的内容。详见 [cppreference 离线文档格式](https://en.cppreference.com/Cppreference%3AArchives)。页面摘录来自 cppreference 贡献者，使用时遵循[站点许可条款](https://en.cppreference.com/w/Cppreference:Copyright)。
 
+指定 Doxygen XML 文件后，CX 还会在其所在目录下查找配套的 HTML 页面。归档内的页面通过归档 URI 和成员名定位。`scan.cppreference` 中的 `origin: verified-cache` 表示已校验的固定版本缓存。通过 `--cppreference` 或 `CX_CPPREFERENCE` 指定的文档标记为 `origin: supplied`，即使内容与缓存完全相同，也需自行确认文档来源。
+
 ## 处理 JSON 结果
 
 `cx-doc-reference/1` 返回 `query`、`status`、`candidates`、`overloads`、`total`、`truncated`、`networkUsed` 和 `matches`。每条匹配保留限定名、类型、可获取的签名、文档文字和 `sources`。出处可能包括 API 快照及摘要、文件及行号，或者 cppreference 链接及归档和页面摘要。
+
+可逐条查看出处的 `evidence`。`source-text` 表示词法扫描结果，`api-snapshot` 表示保存的 API 索引，`reference-page` 表示参考资料。`reportedAnalysis: clang-ast` 转述索引记录的生成方式。本次查询始终返回 `compilerUsed: false`。这些信息无法证明编译器在某个调用点实际选择了哪个重载。
+
+出处中的 `jump` 可包含经过百分号编码的文件 URI 和已知的 `line`、`column`、`endLine`，行列从 1 开始。API 出处包含 `indexUri`，在配套 HTML 中找到符号锚点时还会给出 `htmlUri`。网页、解包后的 HTML 文件和归档成员分别使用 `kind: url`、`kind: file`、`kind: archive-member`。归档成员由 `uri` 和 `member` 共同定位。CX 只显示目的地，不自动打开文件或网页。
+
+查询 `"std::vector::push_back(int,int)"` 时，可能找到相关页面，但找不到匹配的声明。这时页面列在 `related` 中，并给出 `reference-signature` 提示。如果没有其他匹配，退出码为 1。只想查看一般说明时可去掉参数列表。
 
 `found` 和 `ambiguous` 的退出码均为 0。存在歧义时，可从 `candidates` 中选择限定名。区分重载时可附上参数类型。未命中时返回 `not-found`、空匹配列表和退出码 1。`--limit N` 最多显示 200 条结果，默认显示 40 条。候选名和结果总数在应用显示上限之前统计。
