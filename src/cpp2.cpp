@@ -1,5 +1,6 @@
 #include "cppfront.hpp"
 #include <algorithm>
+#include <charconv>
 #include <sstream>
 
 namespace cx {
@@ -93,20 +94,17 @@ Path product(const Path &dir, const string &name) {
     return wanted;
 }
 
-Path strict_support(const Path &dir, const Path &include) {
-    // This is an upstream test-output stabilizer, not a program directive.
-    // Do not weaken CXC's rejection of source-controlled #line directives.
-    auto bytes = read(include / "cpp2util.h");
-    auto reset = bytes.find("\n#line 9999\n");
-    if (reset == string::npos ||
-        hash(bytes) != "a4d48d7f4115b34a11def9669caa2f04f3ff0bf21651f9623610ce21d6436e57")
-        return include;
-    bytes.replace(reset + 1, 10, "// CX removed cppfront's diagnostic line reset for CXC Strict.");
-    auto headers = product(dir, "strict");
-    auto file = product(headers, "cpp2util.h");
-    if (!fs::is_regular_file(file) || file_hash(file) != hash(bytes))
-        write(file, bytes);
-    return headers;
+Path map_file(const Path &file) {
+    return product(file.parent_path(), u8(file.filename()) + ".cxmap");
+}
+
+unsigned number(std::string_view value, const Path &name) {
+    unsigned result{};
+    auto end = value.data() + value.size();
+    auto parsed = std::from_chars(value.data(), end, result);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || !result)
+        fail("cppfront", "invalid Cpp2 line number in " + u8(name));
+    return result;
 }
 
 struct Input {
@@ -114,6 +112,34 @@ struct Input {
     string original, staged, name, digest;
     bool global_fragment = false;
     Strings headers;
+
+    Cpp2SourceMap mapping(const Path &file) const {
+        Cpp2SourceMap map{source, digest, {}};
+        auto table = map_file(file);
+        std::istringstream rows(read(table));
+        auto code = read(file);
+        const size_t limit = std::count(code.begin(), code.end(), '\n') +
+                             (!code.empty() && code.back() != '\n');
+        const size_t count = std::count(staged.begin(), staged.end(), '\n');
+        unsigned last = 0;
+        string row;
+        while (std::getline(rows, row)) {
+            auto tab = row.find('\t');
+            if (tab == string::npos)
+                fail("cppfront", "malformed Cpp2 source map for " + original);
+            std::string_view view(row);
+            auto output_line = number(view.substr(0, tab), table);
+            auto source_line = number(view.substr(tab + 1), table);
+            // The module preamble was inserted after transcription.
+            if (output_line <= last || output_line + size_t(global_fragment) > limit ||
+                source_line > count)
+                fail("cppfront", "out-of-range Cpp2 source map for " + original);
+            last = output_line;
+            map.lines.emplace_hint(map.lines.end(), output_line + unsigned(global_fragment),
+                                   source_line);
+        }
+        return map;
+    }
 };
 
 struct Translation {
@@ -226,6 +252,9 @@ struct Translation {
             if (fs::is_symlink(file) || !fs::is_regular_file(file))
                 fail("cppfront",
                      "missing generated " + u8(dest.filename()) + " for " + input.original);
+            auto table = map_file(file);
+            if (!fs::is_regular_file(table) || fs::is_symlink(table))
+                fail("cppfront", "missing CX Cpp2 source map for " + input.original);
             auto code = read(file);
             auto original = "\"" + input.original + "\"";
             code = replace_text(std::move(code), "\"" + source + "\"", original);
@@ -238,6 +267,7 @@ struct Translation {
                 for (const auto &header : input.headers)
                     code += "\n#include \"" + header + "pp\"\n";
             write(dest, code);
+            write(map_file(dest), read(table));
         };
         publish(input.output);
         if (!input.definitions.empty())
@@ -245,13 +275,15 @@ struct Translation {
     }
 
     Json build(const Input &input, const string &tool) {
-        auto key = hash(Json::array({"cppfront-lower/1", input.original, input.digest,
+        auto key = hash(Json::array({"cppfront-lower/2", input.original, input.digest,
                                      hash(input.staged), input.global_fragment, flags, tool})
                             .dump());
         auto receipt = product(directory, input.name + ".json");
-        std::vector<Path> products{input.output};
-        if (!input.definitions.empty())
+        std::vector<Path> products{input.output, map_file(input.output)};
+        if (!input.definitions.empty()) {
             products.push_back(input.definitions);
+            products.push_back(map_file(input.definitions));
+        }
         for (const auto &product : products)
             if (fs::is_symlink(product) || (fs::exists(product) && !fs::is_regular_file(product)))
                 fail("path", "unsafe cppfront product " + u8(product));
@@ -284,11 +316,16 @@ struct Translation {
                        {"sourceSha256", input.digest},
                        {"generated", u8(input.output)},
                        {"generatedSha256", outputs.at(input.name)},
+                       {"sourceMap", u8(map_file(input.output))},
+                       {"sourceMapSha256", outputs.at(input.name + ".cxmap")},
+                       {"generatedLineOffset", unsigned(input.global_fragment)},
                        {"key", key},
                        {"cached", cached}};
         if (!input.definitions.empty()) {
             result["definitions"] = u8(input.definitions);
             result["definitionsSha256"] = outputs.at(input.name + "pp");
+            result["definitionsMap"] = u8(map_file(input.definitions));
+            result["definitionsMapSha256"] = outputs.at(input.name + "pp.cxmap");
         }
         return result;
     }
@@ -305,10 +342,13 @@ std::shared_ptr<Cpp2Translation> Cppfront::translate(const Path &root, const Pat
     auto data = inspect(root, config, true);
     bool pure = config.value("mode", "mixed") == "pure";
     bool strict = std::any_of(flags.begin(), flags.end(),
-                              [](const string &arg) { return arg.starts_with("-fcx-safety="); });
-    Strings options{"-quiet", "-format-colon-errors"};
-    if (strict)
-        options.emplace_back("-clean-cpp1");
+                              [](const string &arg) {
+                                  return arg == "-fcx-safety=strict" ||
+                                         arg == "-fcx-safety=verified";
+                              });
+    if (!strict)
+        fail("safety", "CX Cpp2 requires a Strict or Verified CXC invocation");
+    Strings options{"-quiet", "-format-colon-errors", "-cx-map"};
     if (pure)
         options.emplace_back("-pure-cpp2");
     // -pure-cpp2 otherwise asks for std.compat, which is not a CX module.
@@ -334,18 +374,19 @@ std::shared_ptr<Cpp2Translation> Cppfront::translate(const Path &root, const Pat
     fs::create_directories(destination);
     Translation pipeline{scope, destination, executable, include, search, options, pure, force, {}};
     auto &entry = pipeline.collect(source);
+    auto translation = std::make_shared<Cpp2Translation>();
     Json keys = Json::array();
     for (const auto &[_, input] : pipeline.inputs) {
         auto report = pipeline.build(input, data.at("sha256").get<string>());
         keys.push_back(Json::array({report.at("key"), report.at("generatedSha256"),
                                     report.value("definitionsSha256", "")}));
+        translation->locations.emplace(input.output, input.mapping(input.output));
+        if (!input.definitions.empty())
+            translation->locations.emplace(input.definitions, input.mapping(input.definitions));
         pipeline.reports.push_back(std::move(report));
     }
-    auto translation = std::make_shared<Cpp2Translation>();
     translation->source = source;
-    translation->include = strict ? strict_support(destination, include) : include;
-    if (translation->include != include)
-        data["strictSupportSha256"] = file_hash(translation->include / "cpp2util.h");
+    translation->include = include;
     translation->generated = entry.output;
     if (!entry.definitions.empty()) {
         // Standalone cx check header.h2 must check both halves of a pure header.
@@ -361,7 +402,8 @@ std::shared_ptr<Cpp2Translation> Cppfront::translate(const Path &root, const Pat
     data["cached"] = pipeline.hit;
     data["key"] = translation->key;
     data["flags"] = options;
-    data["lineDirectives"] = !strict;
+    data["lineDirectives"] = false;
+    data["sourceMapFormat"] = "cx.cpp2.lines/1";
     data["mode"] = pure ? "pure" : "mixed";
     data["inputs"] = std::move(pipeline.reports);
     translation->data = std::move(data);

@@ -1,4 +1,5 @@
 #include "safety.hpp"
+#include "cppfront.hpp"
 #include "output.hpp"
 #include <algorithm>
 #include <limits>
@@ -19,9 +20,109 @@ struct SafetySession {
     std::mutex guard;
     std::map<string, Unit> units;
     std::shared_ptr<Temp> capture;
+    Cpp2Maps cpp2;
+    std::map<Path, Path> spellings;
 };
 
+// Keep source maps local to the current build. A compiler error must never
+// cause a lookup of a sidecar file selected by the error message itself.
+void register_cpp2(const Options &opt, const Cpp2Translation &result, const Path &cwd) {
+    if (!opt.verifier)
+        fail("safety", "Cpp2 source registration requires a strict compiler session");
+    auto &session = *opt.verifier;
+    std::lock_guard lock(session.guard);
+    for (const auto &[file, map] : result.locations) {
+        auto canonical = fs::canonical(file);
+        session.cpp2.insert_or_assign(canonical, map);
+        for (const auto &key : {file.lexically_normal(), file.lexically_relative(cwd)}) {
+            if (key.empty())
+                continue;
+            auto [entry, inserted] = session.spellings.emplace(key, canonical);
+            // Never guess across ambiguous relative working directories.
+            if (!inserted && entry->second != canonical)
+                entry->second.clear();
+        }
+    }
+}
+
 namespace {
+const Cpp2SourceMap *lookup_map(const SafetySession &session, const Path &file) {
+    auto key = file.lexically_normal();
+    auto spelling = session.spellings.find(key);
+    auto found = session.cpp2.find(spelling == session.spellings.end() ? key : spelling->second);
+    return found == session.cpp2.end() ? nullptr : &found->second;
+}
+
+bool map_position(const SafetySession &session, Json &position, const char *field) {
+    if (!position.is_object() || !position.contains(field) || !position.at(field).is_string() ||
+        !position.contains("line") || !position.at("line").is_number_integer())
+        return false;
+    auto map = lookup_map(session, path(position.at(field).get<string>()));
+    if (!map)
+        return false;
+    auto line = map->lines.find(position.at("line").get<unsigned>());
+    if (line == map->lines.end())
+        return false;
+    // The emitter knows the physical source line. Its generated column may
+    // describe inserted tokens, so expose that column only on the C++ location.
+    position["generatedLocation"] = Json{{"file", position.at(field)},
+                                          {"line", position.at("line")},
+                                          {"column", position.value("column", 0)}};
+    position[field] = u8(map->source);
+    position["line"] = line->second;
+    position["column"] = 1;
+    position["locationPrecision"] = "line";
+    return true;
+}
+
+void map_row(const SafetySession &session, Json &row) {
+    if (session.cpp2.empty())
+        return;
+    map_position(session, row, "source");
+    for (auto name : {"use", "origin", "invalidation"})
+        if (row.contains(name))
+            map_position(session, row.at(name), "file");
+}
+
+string location_prefix(const Json &row) {
+    return row.value("source", "") + ":" + std::to_string(row.value("line", 0)) + ":" +
+           std::to_string(row.value("column", 0)) + ":";
+}
+
+void map_error(const SafetySession &session, Error &error) {
+    if (session.cpp2.empty() || (error.code != "compiler" && error.code != "precompile"))
+        return;
+    string raw = error.what();
+    if (raw.size() > 4 * 1024 * 1024)
+        return;
+    auto rows = compiler_messages(raw);
+    std::map<string, string> changes;
+    for (auto &row : rows) {
+        auto old = location_prefix(row);
+        map_row(session, row);
+        if (row.contains("generatedLocation"))
+            changes.emplace(std::move(old), location_prefix(row));
+    }
+    if (changes.empty())
+        return;
+    std::istringstream stream(raw);
+    string line, message;
+    while (std::getline(stream, line)) {
+        // Only map a complete position at the start of a diagnostic.
+        auto next = changes.upper_bound(line);
+        if (next != changes.begin()) {
+            --next;
+            if (line.starts_with(next->first))
+                line.replace(0, next->first.size(), next->second);
+        }
+        message += line + '\n';
+    }
+    Error mapped(error.code, trim(message));
+    mapped.evidence = std::move(error.evidence);
+    mapped.diagnostics = std::move(rows);
+    error = std::move(mapped);
+}
+
 struct Diagnostic {
     const char *code;
     const char *category;
@@ -90,7 +191,8 @@ Json advice(const string &code) {
 }
 string requested(const Node &n) {
     auto s = n.cfg.value("safety", Json::object());
-    bool requires_strict = s.contains("guarantee") || s.contains("unsafe") ||
+    bool requires_strict = n.cfg.contains("cppfront") || s.contains("guarantee") ||
+                           s.contains("unsafe") ||
                            s.contains("overflow") || s.contains("dependencies") ||
                            s.contains("audit") || s.value("bounds", "") == "checked" ||
                            s.value("lifetime", "") == "enforced";
@@ -453,6 +555,19 @@ struct Audit {
         if (!loc.is_absolute())
             loc = u.cwd / loc;
         loc = fs::weakly_canonical(loc);
+        if (auto map = lookup_map(session, loc)) {
+            if (start.at("file") != end.at("file") ||
+                !map_position(session, start, "file") || !map_position(session, end, "file") ||
+                file_hash(map->source) != map->source_hash)
+                fail("safety", "incomplete or stale unsafe attribution for " + u.id);
+            loc = map->source;
+            // Generated paths can change on relocation. Keep provenance for
+            // consumers, but identify reviewed regions by their source alone.
+            row["generatedStart"] = start.at("generatedLocation");
+            row["generatedEnd"] = end.at("generatedLocation");
+            start.erase("generatedLocation");
+            end.erase("generatedLocation");
+        }
         auto last = end.at("line").get<size_t>(), first = start.at("line").get<size_t>();
         if (!first || last < first || start.at("file") != end.at("file") ||
             !fs::is_regular_file(loc) || !inside(plan.root, loc))
@@ -513,6 +628,7 @@ struct Audit {
                 started = true;
             } else if (kind == "diagnostic") {
                 row["package"] = u.id;
+                map_row(session, row);
                 ++errors;
                 evidence["diagnostics"].push_back(std::move(row));
             } else if (kind == "function" || kind == "block") {
@@ -656,6 +772,14 @@ int run_checked(const Plan &plan, const Compiler &cc, Options &opt) {
     auto &s = *opt.verifier;
     s.compiler = cc.data();
     legacy_paths(plan, s);
+    auto perform = [&](Options &request) {
+        try {
+            return execute(plan, cc, request);
+        } catch (Error &failure) {
+            map_error(s, failure);
+            throw;
+        }
+    };
     bool inspection = opt.command == "safety";
     bool gated = inspection || !opt.safety_baseline.empty();
     for (const auto &[id, cfg] : s.settings.items())
@@ -673,11 +797,11 @@ int run_checked(const Plan &plan, const Compiler &cc, Options &opt) {
         s.capture = std::make_shared<Temp>();
         Json report;
         try {
-            if (execute(plan, cc, check) != 0)
+            if (perform(check) != 0)
                 fail("safety", "safety check failed");
             report = Audit(plan, opt).collect(true);
         } catch (Error &e) {
-            if (e.code != "compiler" && e.code != "precompile")
+            if (e.code != "compiler" && e.code != "precompile" && e.code != "cppfront")
                 throw;
             report = Audit(plan, opt).collect(false, e.what());
             if (!inspection) {
@@ -698,6 +822,6 @@ int run_checked(const Plan &plan, const Compiler &cc, Options &opt) {
             throw error;
         }
     }
-    return execute(plan, cc, opt);
+    return perform(opt);
 }
 } // namespace cx

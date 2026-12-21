@@ -24,7 +24,7 @@ using std::string;
 
 struct Error : std::runtime_error {
     string code;
-    Json evidence;
+    Json evidence, diagnostics;
     Error(string id, const string &msg) : std::runtime_error(msg), code(std::move(id)) {}
 };
 [[noreturn]] inline void fail(const string &id, const string &message) { throw Error(id, message); }

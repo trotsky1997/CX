@@ -109,7 +109,7 @@ int cli(cx::Strings args, bool machine) {
         ->between(1, 86400);
     wasm->flag("--sandbox", options.isolated, "Disallow preopened directories");
     wasm_runtime(wasm);
-    auto cppfront = sub("cppfront", "Inspect the optional Cpp2 frontend and its support headers");
+    auto cppfront = sub("cppfront", "Inspect the CX Cpp2 frontend and its support headers");
     cppfront->option("action", options.action, "Show frontend version and SHA-256")
         ->choices({"info"});
     cppfront->flag("--json", options.json);
@@ -163,7 +163,7 @@ int cli(cx::Strings args, bool machine) {
         s->option("--runtime", options.runtime, "Select a CXC runtime for the new package")
             ->choices({"auto", "static", "shared", "freestanding"});
         s->flag("--cpp2", options.cpp2,
-                "Start with Cpp2 sources for the optional cppfront frontend");
+                "Start a CX Cpp2 project with Strict checks");
         auto lib = s->flag("--lib", options.lib, "Start with a C++ module and a test");
         s->flag("--workspace", options.workspace, "Start with an app and a library")->excludes(lib);
     }
@@ -1044,6 +1044,8 @@ int main(int argc, char **argv) {
     } catch (const cx::Error &e) {
         if (machine) {
             auto event = cx::failure(command, e.code, e.what());
+            if (e.diagnostics.is_array() && !e.diagnostics.empty())
+                event["diagnostics"] = e.diagnostics;
             if (e.evidence.is_object()) {
                 event[command == "migrate" ? "migration" : "safety"] = e.evidence;
                 if (!e.evidence.value("diagnostics", cx::Json::array()).empty())

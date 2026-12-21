@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a relocatable, optional cppfront extension from a local upstream tree.
+"""Build the relocatable CX Cpp2 frontend from the pinned fork.
 
 Never fetches, executes an upstream build script, or changes an installed CX SDK.
 Only the allowlisted, verified bytes are staged for compilation and distribution.
@@ -32,7 +32,7 @@ def checked_sources(origin, dest):
         src = origin / name
         if (src.resolve(strict=True) != src or not src.is_file()
                 or src.stat().st_size > 2 * 1024 * 1024):
-            raise ValueError("expected a regular upstream file: " + name)
+            raise ValueError("expected a regular frontend file: " + name)
         data = src.read_bytes().replace(b"\r\n", b"\n")
         if digest(data) != wanted:
             raise ValueError(f"{name} differs from cppfront {LOCK['commit']}")
@@ -79,11 +79,11 @@ def build(args):
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix="cx-cppfront-") as temp:
         tmp = Path(temp)
-        src, package = tmp / "upstream", tmp / "package"
+        src, package = tmp / "fork", tmp / "package"
         checked_sources(args.source, src)
         (package / "bin").mkdir(parents=True)
         exe = package / "bin" / EXE
-        flags = ["-std=c++23", "-Os", "-g0", "-DNDEBUG", "-s", "-frandom-seed=cppfront",
+        flags = ["-std=c++29", "-Os", "-g0", "-DNDEBUG", "-s", "-frandom-seed=cppfront",
                  "-ffile-prefix-map=" + src.as_posix() + "=/cppfront"]
         if WINDOWS:
             flags += ["-static", "-Wa,-mbig-obj", "-Wl,--no-insert-timestamp", "-Wl,--stack,16777216"]
@@ -99,6 +99,10 @@ def build(args):
                                           encoding="utf-8").strip().splitlines()[0]
         if not version.startswith("cppfront compiler " + LOCK["version"] + " "):
             raise ValueError(f"unexpected frontend version: {version}")
+        language = subprocess.check_output([exe, "-cx-version"], cwd=tmp, text=True,
+                                           encoding="utf-8").strip()
+        if language != LOCK["language"]:
+            raise ValueError(f"unexpected CX Cpp2 dialect: {language}")
         shutil.copytree(src / "include", package / "include")
         shutil.copyfile(src / "LICENSE", package / "LICENSE")
         # Smoke test exactly what the archive will use. Ignore all auxiliary
@@ -106,14 +110,23 @@ def build(args):
         (tmp / "answer.h2").write_text("answer: () -> int = 42;\n", encoding="utf-8")
         (tmp / "main.cpp2").write_text(
             '#include "answer.h2"\nmain: () -> int = answer() - 42;\n', encoding="utf-8")
-        subprocess.run([exe, "-quiet", "answer.h2", "main.cpp2"], cwd=tmp, check=True)
+        subprocess.run([exe, "-quiet", "-cx-map", "answer.h2", "main.cpp2"], cwd=tmp, check=True)
+        for generated in ("answer.h", "main.cpp"):
+            if not (tmp / (generated + ".cxmap")).read_bytes():
+                raise ValueError("missing Cpp2 source map for " + generated)
+        (tmp / "bad.cpp2").write_text(
+            "main: () -> int = {\n    n: int;\n    n = n + 1;\n    return n;\n}\n", encoding="utf-8")
+        denied = subprocess.run([exe, "-quiet", "-cx-map", "bad.cpp2"], cwd=tmp, capture_output=True)
+        if denied.returncode <= 0 or b"[CX2007]" not in denied.stdout + denied.stderr:
+            raise ValueError("CX Cpp2 accepted an uninitialized read")
         smoke = "smoke.exe" if WINDOWS else "smoke"
-        subprocess.run([cxc, "-std=c++23", "-isystem", "package/include", "main.cpp", "-o", smoke],
+        subprocess.run([cxc, "-std=c++29", "--strict", "-isystem", "package/include", "main.cpp", "-o", smoke],
                        cwd=tmp, check=True, env=environment)
         subprocess.run([tmp / smoke], cwd=tmp, check=True)
         files = {p.relative_to(package).as_posix(): digest(p.read_bytes())
                  for p in sorted(package.rglob("*")) if p.is_file()}
-        data = {"format": "cx-cppfront-extension/1", "upstream": LOCK["repository"],
+        data = {"format": "cx-cppfront-extension/2", "repository": LOCK["repository"],
+                "language": language, "upstream": LOCK["upstream"],
                 "revision": LOCK["commit"], "license": LOCK["license"], "version": version,
                 "host": "windows-x64-gnu" if WINDOWS else "linux-x64",
                 "compilerSha256": digest(cxc.read_bytes()), "files": files}

@@ -19,7 +19,8 @@ Json failure(const string &command, const string &code, const string &message, i
             diagnostics = compiler_messages(message);
             if (code == "cppfront")
                 for (auto &row : diagnostics)
-                    row["code"] = "cppfront";
+                    if (row.value("code", "compiler") == "compiler")
+                        row["code"] = "cppfront";
         } catch (const std::exception &) {
         }
     }

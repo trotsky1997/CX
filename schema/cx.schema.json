@@ -1899,6 +1899,18 @@
     "cppfront": {
       "type": "object",
       "properties": {
+        "dialect": {
+          "type": "string",
+          "enum": [
+            "cx"
+          ]
+        },
+        "language": {
+          "type": "string",
+          "enum": [
+            "cx.cpp2/1"
+          ]
+        },
         "mode": {
           "enum": [
             "mixed",

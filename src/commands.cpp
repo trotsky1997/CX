@@ -69,6 +69,11 @@ void create(const Options &opt) {
     if (opt.cpp2) {
         if (cuda_requested(opt) || opt.runtime == "freestanding")
             fail("arguments", "--cpp2 requires a hosted C++ project without a CUDA template");
+        if (opt.safety_mode == "legacy")
+            fail("safety", "CX Cpp2 requires strict or verified mode");
+        for (auto &[file, body] : files)
+            if (file.filename() == "cx.toml" && body.starts_with("[package]"))
+                body += "\n[cppfront]\ndialect = \"cx\"\nlanguage = \"" + string(cpp2_language) + "\"\n";
         Path app = opt.workspace ? "apps/app/src/main.cpp" : "src/main.cpp";
         Path lib = opt.workspace ? "packages/core" : "";
         if (files.erase(app)) {
@@ -109,7 +114,7 @@ void create(const Options &opt) {
     // A fresh CX project carries its policy in source control. The choice
     // never depends on which compilers happen to be on the creator's PATH.
     string mode = opt.safety_mode;
-    if (mode.empty() && (opt.strict || opt.command == "new"))
+    if (mode.empty() && (opt.cpp2 || opt.strict || opt.command == "new"))
         mode = "strict";
     if (cuda_requested(opt))
         cuda_project(files, opt, mode);
@@ -173,6 +178,7 @@ Plan standalone(const Options &opt) {
     if (file.extension() == ".cu")
         cfg["cuda"] = Json::object();
     Node n = {"single", "single", file.parent_path(), false, cfg, {}, {}};
+    select_cpp2(n);
     return {file.parent_path(), target, {"single"}, {"single"}, {{"single", n}}, {}};
 }
 int work(const Plan &plan, const Options &opt, bool single) {

@@ -836,9 +836,7 @@ struct NativeBuild {
                 inp.file = inp.cpp2->generated;
                 inp.args.insert(inp.args.end(), {"-iquote", u8(file.parent_path()), "-isystem",
                                                  u8(inp.cpp2->include)});
-                if (inp.cpp2->data.contains("strictSupportSha256"))
-                    inp.args.insert(inp.args.end(),
-                                    {"-isystem", inp.cpp2->data.at("include").get<string>()});
+                register_cpp2(opt, *inp.cpp2, cwd);
             }
             // A shared prefix can grant permissions only within its owner.
             // Attach evidence paths after deriving stable artifact names.

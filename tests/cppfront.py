@@ -54,6 +54,8 @@ def suite(cx, extension, tmp):
     tools = run(tmp, "cppfront", "info")
     assert tools["format"] == "cx-cppfront/1" and tools["executed"]
     assert tools["version"].startswith("cppfront compiler ")
+    assert tools["language"] == "cx.cpp2/1" and tools["dialect"] == "cx"
+    assert tools["minimumSafety"] == "strict"
     assert tools["executableSha256"] == sha(Path(tools["path"]))
     assert tools["headers"]["cpp2util.h"] == sha(extension / "include/cpp2util.h")
     pin = tools["sha256"]
@@ -100,7 +102,10 @@ def suite(cx, extension, tmp):
     assert Path(diagnostic["source"]) == detail and diagnostic["line"] > 0, failure
     write(detail, "detail: () -> int = missing_cpp_name;\n")
     downstream = run(single, "check", entry, reject="compiler")
-    assert any(Path(d.get("source", "")) == detail for d in downstream["diagnostics"]), downstream
+    origin = next(d for d in downstream["diagnostics"] if Path(d.get("source", "")) == detail)
+    assert origin["line"] == 1 and origin["locationPrecision"] == "line"
+    assert origin["generatedLocation"]["line"] > 1
+    assert Path(origin["generatedLocation"]["file"]).suffix in (".h", ".hpp")
     run(single, "run", right, reject="source")
 
     project = tmp / "project"
@@ -130,6 +135,9 @@ def suite(cx, extension, tmp):
     assert main_unit["imports"] == ["greetings"] and main_unit["language"] == "cpp2"
     assert Path(main_unit["source"]) == main and main_unit["sourceSha256"] == sha(main)
     assert main_unit["frontend"]["sha256"] == pin
+    assert main_unit["frontend"]["sourceMapFormat"] == "cx.cpp2.lines/1"
+    assert "-cx-map" in main_unit["frontend"]["flags"]
+    assert "-fcx-safety=strict" in main_unit["arguments"]
     generated = Path(main_unit["generatedSource"])
     assert generated.is_relative_to(project / ".cx") and sha(generated) == main_unit["generatedSha256"]
     assert len(main_unit["frontend"]["inputs"]) == 2
@@ -140,6 +148,12 @@ def suite(cx, extension, tmp):
     assert all(item["frontend"]["cached"] and item["scanCached"] for item in warm["units"])
     output(project, "42")
     assert run(project, "test")["passed"] == 1
+    mapping = next(e for e in main_unit["frontend"]["inputs"] if Path(e["source"]) == header)
+    table = Path(mapping["sourceMap"])
+    assert sha(table) == mapping["sourceMapSha256"]
+    write(table, "7\t4000\n")
+    repaired_map = run(project, "build")
+    assert sha(table) == mapping["sourceMapSha256"] and repaired_map["compiled"] == 0
     write(header, "answer: () -> int = 30;\n")
     changed = run(project, "build")
     assert changed["compiled"] == changed["cached"] == 1
@@ -199,13 +213,41 @@ def suite(cx, extension, tmp):
     # code must not acquire a way to inject a trusted source location.
     run(tmp, "new", "modern", "--cpp2")
     scaffold = tmp / "modern"
-    assert 'mode = "strict"' in (scaffold / "cx.toml").read_text()
+    config = (scaffold / "cx.toml").read_text()
+    assert 'mode = "strict"' in config
+    assert 'dialect = "cx"' in config and 'language = "cx.cpp2/1"' in config
     output(scaffold, "Hello, modern!")
     strict = run(scaffold, "check")["units"][0]
     assert not strict["frontend"]["lineDirectives"]
     assert "-fcx-safety=strict" in strict["arguments"]
     write(scaffold / "src/main.cpp2", '#line 5 "forged.cpp"\nint main(){}\n')
     assert "CX1110" in run(scaffold, "check", reject="compiler")["error"]["message"]
+    run(tmp, "new", "legacy", "--cpp2", "--safety", "legacy", reject="safety")
+    assert not (tmp / "legacy").exists()
+    policy = tmp / "align"
+    project_file = write(policy / "cx.toml", '[package]\nname="align"\n')
+    source = write(policy / "src/main.cpp2",
+                   'main: () -> int = {\n    local: int;\n    local = local + 1;\n    return local;\n}\n')
+    problem = run(policy, "check", reject="cppfront")["diagnostics"][0]
+    assert problem["code"] == "CX2007" and problem["category"] == "initialization"
+    assert Path(problem["source"]) == source and problem["line"] == 3
+    assert problem["use"]["line"] == 3 and problem["suggestions"]
+    write(source, 'init: (out a: int, out b: int) = { a = 1; b = 2; }\n'
+                  'main: () -> int = { v: int; init(out v, out v); return 0; }\n')
+    conflict = run(policy, "build", reject="cppfront")["diagnostics"][0]
+    assert conflict["code"] == "CX2001" and conflict["line"] == 2
+    write(source, 'int read_raw(int* p) { return *p; }\nmain: () -> int = 1;\n')
+    rejected = run(policy, "check", reject="compiler")["diagnostics"][0]
+    assert rejected["code"] == "CX1003" and Path(rejected["source"]) == source
+    assert rejected["line"] == 1 and rejected["generatedLocation"]["line"] > 1
+    write(project_file, '[package]\nname="align"\n[safety]\nmode="legacy"\n')
+    run(policy, "check", reject="safety")
+    write(project_file, '[package]\nname="align"\n[cppfront]\ndialect="upstream"\n')
+    run(policy, "check", reject="toml")
+    write(project_file, '[package]\nname="align"\n[safety]\nmode="verified"\n')
+    write(source, 'main: () -> int = 0;\n')
+    verified = run(policy, "check")
+    assert "-fcx-safety=verified" in verified["units"][0]["arguments"]
     run(tmp, "new", "values", "--lib", "--cpp2")
     assert run(tmp / "values", "test")["passed"] == 1
     run(tmp, "new", "multiple", "--workspace", "--cpp2")

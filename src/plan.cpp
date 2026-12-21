@@ -1,4 +1,5 @@
 #include "vendor.hpp"
+#include "cppfront.hpp"
 #include "upstream.hpp"
 #include "sdk.hpp"
 #include "service.hpp"
@@ -347,6 +348,7 @@ struct Resolver {
                 deps.size() != r.at("dependencies").size())
                 fail("index", "dependency metadata does not cover this platform for " + alias);
         }
+        select_cpp2(n);
         auto identity = (native ? "host:" : "target:") + name;
         if (owners.contains(identity) && owners[identity] != id)
             fail("identity", name + " is declared by both " + id + " and " + owners.at(identity));

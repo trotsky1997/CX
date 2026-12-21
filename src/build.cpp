@@ -445,9 +445,6 @@ struct Group {
         if (unit.cpp2) {
             args.insert(args.end(), {"-iquote", compiler_path(unit.cpp2->source.parent_path()),
                                      "-isystem", compiler_path(unit.cpp2->include)});
-            if (unit.cpp2->data.contains("strictSupportSha256"))
-                args.insert(args.end(),
-                            {"-isystem", compiler_path(path(unit.cpp2->data.at("include")))});
         }
         auto spelled = compiler_path(unit.file);
         if (spelled != u8(unit.file))
@@ -737,6 +734,7 @@ struct Group {
                 fail("cppfront", "cppfront support headers require a hosted C++ runtime");
             unit.cpp2 = frontend.translate(plan.root, base, plan.nodes.at(unit.owner), unit.file,
                                            base, arguments(unit), opt.force);
+            register_cpp2(opt, *unit.cpp2, base);
             unit.file = unit.cpp2->generated;
         }
         bool uses_std = false;

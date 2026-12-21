@@ -164,6 +164,8 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
             steps.push_back(
                 {{"id", step},
                  {"kind", "cppfront"},
+                 {"language", cpp2_language},
+                 {"minimumSafety", "strict"},
                  {"needs", prerequisites},
                  {"sources", cpp2},
                  {"mode", n.cfg.value("cppfront", Json::object()).value("mode", "mixed")}});

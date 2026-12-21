@@ -1,6 +1,11 @@
 {
-  "repository": "https://github.com/hsutter/cppfront",
-  "commit": "086c43db03c6654d079d8ef57947772789078145",
+  "repository": "https://github.com/trotsky1997/cppfront",
+  "commit": "db1bcd98cbbbf16d2bcbdb74203c893a8a5a6f26",
+  "language": "cx.cpp2/1",
+  "upstream": {
+    "repository": "https://github.com/hsutter/cppfront",
+    "commit": "086c43db03c6654d079d8ef57947772789078145"
+  },
   "version": "v0.8.2",
   "license": "Apache-2.0 WITH LLVM-exception",
   "files": {
@@ -10,19 +15,21 @@
     "include/cpp2regex.h2": "4fe090be22f5d379ba9205a6d6a8afd325d84f2a70d5c07fc8dbbd695d70cec4",
     "include/cpp2taylor.h": "9f19e68582087df54474b561d1cfd93eba936b10b7647df8806ecf739185cfcc",
     "include/cpp2taylor.h2": "438b73437c6bf54dfa06f875adab1e4766aa6bcf8efc1d8be89edbdbfb99027b",
-    "include/cpp2util.h": "a4d48d7f4115b34a11def9669caa2f04f3ff0bf21651f9623610ce21d6436e57",
+    "include/cpp2util.h": "c3881064a6cce5a47e9f604c79d354687e2fb85838a5d1ff364fc2cc2481b580",
     "source/build.info": "a7b71489a2f3318864b0cd1186024620ef733a0ceaab84c6dd62ff1b61e2a322",
     "source/common.h": "9e2b63617623d4fc5172906354394c734fe4ca303ec14cbf0e6521f896b8dbb5",
     "source/cpp2regex.h": "3cb374dcf33f87adbe73f68878b320dd2e70ebca88a8b00067caf99e44f4ecde",
     "source/cpp2util.h": "85f7536efd3b492b87c11c8fcdcbea161150ccf2bff2d2a6002a5e54d1544624",
-    "source/cppfront.cpp": "fb7b57b29b77d8daf47f8053952d92df36539d560863edd7e830457d4f56c5e1",
+    "source/cppfront.cpp": "c0db6b0782810302992f6a65a6133336bcbde265d0127c50404bc0387932a4f2",
+    "source/cx_language.h": "727245ce207e4967e4cd8abac946ca2381ec8e8887042b7a3da67b2792f8659f",
+    "source/cx_source_map.h": "45053c84c734cc272815769944f4e8b6321907b88c702f04593e4965452db7de",
     "source/io.h": "93206439aa1e0e54f0cb5f06f2c564606dfc4373fac41c11c157b4739dde247e",
     "source/lex.h": "28d1f0b504ccb7c5136c72585293a89dcdca645ff3ceaebe871a9294a076ca4d",
     "source/parse.h": "d1e5f83bb6d06e23704db7b2df167a3ff9a9dbe8a245746aa306acd04f967694",
     "source/reflect.h": "87fe0caacdcc378011eae6f66c85bc44d76a32c38033574b402b9264b53d27cd",
     "source/reflect.h2": "e5ab7d8abee0a4f592e5b8892293c198196558ec95eea308ce074be81dc5b67c",
-    "source/sema.h": "e1cf976de6c8316dc063d4d5b51bbfb19de2b73ada690bd3d041a315f5cdd5ab",
-    "source/to_cpp1.h": "5f098751ebcdf685b68893f655de2d1a99522847553eeeabbe86ea0880794d66",
+    "source/sema.h": "2cb514e8b7465ce85655333855073bdd0f9c9e35b314bd015a3154cec89a5b4f",
+    "source/to_cpp1.h": "7d098b0217e519430ca41d793522628e014a43dbf642f1e25d2f0e56ad03c66d",
     "source/version.info": "f5ba531724e11f80766cbc3518a0c22ebe4974f442bd47b3f340711335d863e6"
   }
 }
