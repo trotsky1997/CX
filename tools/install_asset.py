@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Prepare pinned local installer metadata for an existing complete host SDK."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def safe(name):
+    if not re.fullmatch(r"[A-Za-z0-9_+.,@%=/~-]+", name) or name.startswith("/") or any(x in ("", ".", "..") for x in name.split("/")):
+        raise ValueError("unsupported SDK member name: " + repr(name))
+    return name
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--sdk", type=Path, required=True)
+    p.add_argument("--sdk-sha256", required=True)
+    p.add_argument("--version", required=True)
+    p.add_argument("--channel", choices=("stable", "preview"), default="preview")
+    p.add_argument("--out", type=Path, required=True)
+    args = p.parse_args()
+    if not re.fullmatch(r"[0-9a-f]{64}", args.sdk_sha256) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+_-]{0,100}", args.version):
+        p.error("provide a lowercase SDK digest and a bounded release version")
+    source = args.sdk.resolve(strict=True)
+    if args.out.exists() or args.out.is_symlink():
+        p.error("output must be a new directory")
+    if sha(source / "toolchain.json") != args.sdk_sha256:
+        p.error("SDK manifest digest mismatch")
+    data = json.loads((source / "toolchain.json").read_bytes())
+    host = data["platform"]
+    if host not in ("linux-x64", "windows-x64-gnu") or data.get("profile") != "core" or not data.get("cxc"):
+        p.error("a complete CXC core application SDK is required")
+    files, links, names = [], [], ["toolchain.json"]
+    files.append(sha(source / "toolchain.json") + "\t0\ttoolchain.json\n")
+    for name, item in sorted(data["files"].items()):
+        safe(name)
+        path = source / name
+        mode = path.lstat().st_mode
+        if "link" in item:
+            target = item["link"]
+            if not re.fullmatch(r"[A-Za-z0-9_+.,@%=/~-]+", target) or target.startswith("/"):
+                raise ValueError("unsupported link target " + repr(target))
+            if not stat.S_ISLNK(mode) or os.readlink(path) != target or not path.resolve(strict=True).is_relative_to(source):
+                raise ValueError("changed or external SDK link " + name)
+            links.append(name + "\t" + target + "\n")
+        else:
+            if not stat.S_ISREG(mode) or path.parent.resolve() != path.parent or path.stat().st_size != item["size"] or sha(path) != item["sha256"]:
+                raise ValueError("changed SDK file " + name)
+            if host == "linux-x64" and os.access(path, os.X_OK) != item["executable"]:
+                raise ValueError("changed executable mode " + name)
+            files.append(item["sha256"] + "\t" + str(int(item["executable"])) + "\t" + name + "\n")
+        names.append(name)
+    actual = {path.relative_to(source).as_posix() for path in source.rglob("*") if path.is_symlink() or not path.is_dir()}
+    if actual != set(names):
+        raise ValueError("untracked or missing SDK members")
+    script = ROOT / "install" / ("install.sh" if host == "linux-x64" else "install.ps1")
+    args.out.mkdir(parents=True)
+    sdk = args.out / "sdk"
+    shutil.copytree(source, sdk, symlinks=True)
+    (args.out / "files.tsv").write_text("".join(files))
+    (args.out / "links.tsv").write_text("".join(links))
+    (args.out / "paths.bin").write_bytes(b"".join(name.encode() + b"\0" for name in sorted(names)))
+    shutil.copy2(script, args.out / "installer")
+    record = {"format": "cx-install-asset/1", "host": host, "version": args.version,
+              "channel": args.channel, "sdk_sha256": args.sdk_sha256,
+              "files_sha256": sha(args.out / "files.tsv"), "links_sha256": sha(args.out / "links.tsv"),
+              "paths_sha256": sha(args.out / "paths.bin"), "script_sha256": sha(args.out / "installer")}
+    payload = "".join(key + " " + value + "\n" for key, value in record.items())
+    (args.out / "install.cx").write_text(payload)
+    print(json.dumps({"format": "cx-install-asset-result/1", "ok": True, "path": str(args.out.resolve()),
+                      "recordSha256": sha(args.out / "install.cx"), **record}, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
