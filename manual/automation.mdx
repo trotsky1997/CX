@@ -65,3 +65,13 @@ cx capabilities --probe P3424R2 --probe P3154R3 --cached --json
 The catalog lists `requiresRejection` on each probe. Read `requiredSatisfied` and `probes[].status` before inspecting individual exit codes. An example can compile, link and run yet fail because the compiler accepts its paired invalid input. The last check on a passing pair records `expected` as `"reject"`, `exitCode` as `1`, `matched` as `true` and the required diagnostic fragments in `diagnostics`. A crash, missing header, unrelated failure or ordinary warning cannot establish the expected rejection. The signed-character stream check promotes just its deprecation category to an error.
 
 The cache includes both example programs and their headers. A paper revision in `[requires].proposals` also enables any reflection and contract flags required by the project. An explicit conflicting setting fails during planning. A probe covers the selected example in the listed language mode. It cannot certify a whole paper.
+
+## Select a smaller set for continuous integration
+
+```bash
+cx capabilities --probe P3658R1 --probe P3899R3 --probe P4354R0 --json
+```
+
+The Unicode check accepts `∂x` and a subscript after a letter, then requires a diagnostic for a superscript at the start. The floating-point check distinguishes runtime infinity on the tested targets from overflow during constant evaluation. The sender check decomposes and runs all three `let` adaptors. It uses C++29 mode.
+
+Use `P2414R12`, `P2434R5` and `P3347R6` for examples involving volatile access, reconstructed addresses and transport of pointer values. They do not authorize dereferencing released storage. Keep [project safety checks](/safety) in the same pipeline.

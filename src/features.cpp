@@ -563,6 +563,145 @@ int main(){})cpp",
          {},
          {"-pthread"},
          "P4453R1"},
+        {"math-identifiers",
+         "c++23",
+         R"cpp(constexpr int ∂x=3, Δ₁=39;
+static_assert(\u2202x+\u0394\u2081==42);
+int main(){return ∂x+Δ₁!=42;})cpp",
+         {},
+         {"-pedantic-errors"},
+         "P3658R1",
+         R"cpp(int ²x=42;)cpp",
+         {"not valid at the start of an identifier"}},
+        {"normalized-identifiers",
+         "c++23",
+         R"cpp(constexpr int é=42;
+int main(){return \u00E9!=42;})cpp",
+         {},
+         {"-pedantic-errors"},
+         "P1949R6",
+         R"cpp(constexpr int e\u0301=42;)cpp",
+         {"not in NFC"}},
+        {"unicode-name",
+         "c++23",
+         R"cpp(constexpr int \N{GREEK SMALL LETTER PI}=42;
+static_assert(U'\N{CJK UNIFIED IDEOGRAPH-4E2D}'==0x4e2d);
+int main(){return π!=42;})cpp",
+         {},
+         {},
+         "P2071R2",
+         R"cpp(int k=U'\N{NO SUCH CHARACTER NAME}';)cpp",
+         {"not a valid universal character"}},
+        {"delimited-escapes",
+         "c++23",
+         R"cpp(static_assert('\x{2A}'==42 && '\o{52}'==42 && U'\u{1F600}'==0x1f600);
+int main(){return "\x{2A}0"[1]!='0';})cpp",
+         {},
+         {},
+         "P2290R3",
+         R"cpp(int x='\x{}';)cpp",
+         {"empty delimited escape sequence"}},
+        {"floating-overflow",
+         "c++23",
+         R"cpp(#include <limits>
+#include <cmath>
+using L = std::numeric_limits<double>;
+static_assert(L::is_iec559 && L::has_infinity);
+static_assert(L::infinity()+1.0==L::infinity());
+static_assert(-L::infinity()*1.0 < L::lowest());
+static_assert(L::max()*1.0 == L::max());
+int main(){
+    volatile double value = L::max();
+    double pos = value*2.0, neg = value*-2.0;
+    return pos!=L::infinity() || neg!=-L::infinity() || !std::isnan(pos+neg);
+})cpp",
+         {},
+         {},
+         "P3899R3",
+         R"cpp(#include <limits>
+constexpr double invalid = std::numeric_limits<double>::max()*2.0;)cpp",
+         {"not a constant expression"}},
+        {"let-children",
+         "c++29",
+         R"cpp(#include <execution>
+#include <concepts>
+#include <memory>
+#include <tuple>
+#include <utility>
+namespace ex=std::execution;
+template<class Tag,class Sender> bool check(Sender sender) {
+    auto& [tag, fn, child] = sender;
+    static_assert(std::same_as<std::remove_cvref_t<decltype(tag)>,Tag>);
+    static_assert(ex::sender<decltype(child)>);
+    static_assert(!std::copy_constructible<decltype(fn)>);
+    auto result=std::this_thread::sync_wait(std::move(sender));
+    return result && *result == std::tuple{42};
+}
+int main(){
+    auto plus=[v=std::make_unique<int>(40)](int& i) { return ex::just(i + *v); };
+    auto recover=[v=std::make_unique<int>(6)](int& i) { return ex::just(i * *v); };
+    auto resume=[v=std::make_unique<int>(42)] { return ex::just(*v); };
+    if (!check<ex::let_value_t>(ex::let_value(ex::just(2),std::move(plus)))) return 1;
+    if (!check<ex::let_error_t>(ex::let_error(ex::just_error(7),std::move(recover)))) return 2;
+    return !check<ex::let_stopped_t>(ex::let_stopped(ex::just_stopped(),std::move(resume)));
+})cpp",
+         {},
+         {"-pthread"},
+         "P4354R0"},
+        {"pointer-volatile-lifetime",
+         "c++29",
+         R"cpp(#include <memory>
+#include <cstddef>
+struct R { unsigned n; };
+int main(){
+    alignas(R) std::byte storage[sizeof(R)];
+    auto* p = std::construct_at(reinterpret_cast<R*>(storage),R{7});
+    R* volatile slot=p;
+    std::destroy_at(p);
+    auto q=std::construct_at(reinterpret_cast<R*>(storage),R{41});
+    ++slot->n;
+    unsigned n=q->n;
+    std::destroy_at(q);
+    return n!=42;
+})cpp",
+         {},
+         {},
+         "P2414R12"},
+        {"integer-pointer-roundtrip",
+         "c++29",
+         R"cpp(#include <cstdint>
+int exchange(int *a,int *b){
+    auto x = reinterpret_cast<std::uintptr_t>(a);
+    auto y = reinterpret_cast<std::uintptr_t>(b);
+    x ^= y; y ^= x; x ^= y;
+    *reinterpret_cast<int*>(x) = 40;
+    *reinterpret_cast<int*>(y) = 2;
+    return *a+*b;
+}
+int main(){
+    int a=7,b=9;
+    return exchange(&a,&b)!=42 || a!=2 || b!=40;
+})cpp",
+         {},
+         {},
+         "P2434R5"},
+        {"invalid-pointer-transport",
+         "c++29",
+         R"cpp(#include <atomic>
+#include <bit>
+#include <cstdint>
+int main(){
+    auto p = new int(42);
+    auto before=std::bit_cast<std::uintptr_t>(p);
+    delete p;
+    std::atomic<int*> storage{p};
+    auto copy=storage.exchange(nullptr);
+    auto after=std::bit_cast<std::uintptr_t>(copy);
+    return before!=after || storage.load()!=nullptr;
+})cpp",
+         {},
+         {},
+         "P3347R6"},
         {"constant-wrapper-core",
          "c++29",
          R"cpp(#include <type_traits>

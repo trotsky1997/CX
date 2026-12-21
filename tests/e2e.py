@@ -2893,11 +2893,11 @@ int main() {
         self.save("cx.toml",'[package]\nname = "draft"\ncpp = 29\n')
         self.save("src/main.cpp","int main(){}\n")
         editions = {
-            23: ["P3950R1", "P3847R1", "P3733R1"],
+            23: ["P3658R1", "P1949R6", "P2071R2", "P2290R3", "P3899R3", "P3950R1", "P3847R1", "P3733R1"],
             26: ["P4466R2", "P4101R1", "P3861R1", "P4451R2", "P4453R1"],
-            29: ["P3822R2", "P2953R5", "P3424R2", "P3248R5", "P4206R0", "P3154R3"],
+            29: ["P4354R0", "P2414R12", "P2434R5", "P3347R6", "P3822R2", "P2953R5", "P3424R2", "P3248R5", "P4206R0", "P3154R3"],
         }
-        rejected = {"P4466R2", "P4101R1", "P2953R5", "P3424R2", "P4206R0", "P3154R3"}
+        rejected = {"P3658R1", "P1949R6", "P2071R2", "P2290R3", "P3899R3", "P4466R2", "P4101R1", "P2953R5", "P3424R2", "P4206R0", "P3154R3"}
         catalog = {t.get("reference"):t for t in self.data("capabilities", "--list")["probes"]}
         args = ["capabilities", "-j", "2"]
         for mode, proposals in editions.items():
@@ -2907,7 +2907,7 @@ int main() {
                 self.assertEqual(row["requiresRejection"], paper in rejected)
                 args.extend(["--probe", paper])
         actual = self.data(*args)
-        self.assertEqual(actual["summary"]["passed"], 14)
+        self.assertEqual(actual["summary"]["passed"], sum(map(len, editions.values())))
         for row in actual["probes"]:
             self.assertTrue(row["required"])
             checks = row["checks"]
@@ -2920,7 +2920,7 @@ int main() {
                 self.assertTrue(checks[-1]["diagnostics"])
             else:
                 self.assertEqual(len(checks), 3)
-        self.assertEqual(self.data(*args, "--cached")["summary"]["cached"], 14)
+        self.assertEqual(self.data(*args, "--cached")["summary"]["cached"], sum(map(len, editions.values())))
 
     def test_86_cpp_draft_wrong_rejection(self):
         self.save("cx.toml", '[package]\nname = "wrongreason"\ncpp = 29\n')
