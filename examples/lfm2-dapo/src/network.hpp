@@ -85,6 +85,7 @@ struct Device {
     std::string name;
     std::uint64_t free_bytes{}, total_bytes{}, parameters{}, trainable{}, cudnn{};
     int major{}, minor{};
+    std::uint64_t peak_pool_used{}, peak_pool_reserved{};
 };
 struct LayerError {
     std::string name;

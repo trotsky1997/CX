@@ -29,6 +29,7 @@ int main() {
                 check_initialization(model);
             std::vector<int> ids = {1, 4, 5, 6, 3, 4, 8};
             std::vector<float> seed = {.35f, -.76f, .5f, .41f};
+            auto initial = model.inspect();
             auto before = model.score(ids, 3, .9f, true);
             model.backward(seed);
             constexpr float lr = .002f;
@@ -40,6 +41,11 @@ int main() {
                     "AdamW failed");
             auto after = model.score(ids, 3, .9f, false);
             require(before != after, "weights did not change output");
+            auto memory = model.inspect();
+            require(initial.peak_pool_used > 0 && memory.peak_pool_used >= initial.peak_pool_used &&
+                        memory.peak_pool_reserved >= memory.peak_pool_used &&
+                        memory.peak_pool_reserved >= initial.peak_pool_reserved,
+                    "unexpected CUDA memory pool high-water marks");
             for (std::size_t i = 0; i < after.size(); ++i) {
                 auto next = model.next(std::span(ids).first(3 + i), .9f);
                 require(std::abs(next[ids[3 + i]] - after[i]) < 1e-4f, "noncausal scoring");

@@ -199,6 +199,10 @@ An RTX 4050 Laptop GPU with CUDA 13.3 on Linux in WSL and CUDA 13.1 on native Wi
 | 2 | 12 | `c6a3d43f9e016f92fc2a3377f7a272ef92cc71802b50385f02292ca69174a2bf` |
 | 4 | 24 | `c2f9d64411b40855534dc3e556dd58bdd2c8d38e5492b52ca83f4aad634e2e42` |
 
+A separate run with pool counters reproduced the batch 2 and 4 digests on both hosts. CUDA's default pool peaked at 844,533,440 bytes in use and 872,415,232 reserved. An independent three-update full training run with CPU offload under Linux used a different batch size and reached 609,283,768 and 637,534,208 bytes respectively. These figures describe this pool only. They cannot predict the full device footprint or rank the two methods.
+
+补测的两端 LoRA 都复现了第二批和第四批的摘要。CUDA 默认内存池的在用峰值为 844,533,440 字节，保留峰值为 872,415,232 字节。Linux 全参数训练另跑了三次更新，启用主机卸载，批量设置也不同，分别为 609,283,768 和 637,534,208 字节。统计范围只含这个池，无法据此推断整卡占用或比较两种训练方法的显存需求。
+
 Of 938 sampled tokens, filtering retained 100 actions, including 71 non-EOS tokens. Fourteen responses contained at least two non-EOS tokens. Both epochs together scored 200 actions. The four held-out questions gave **2/4 both before and after training**. These runs check the mechanics of training and transfer. They establish no quality gain. Only LoRA crossed hosts during optimization. The separate [full-parameter comparison](REPLAY.md) covers Linux restart and read-only Windows inference.
 
 共采样 938 个 token，保留 100 个动作，其中 71 个为非 EOS token。14 条响应包含至少两个非 EOS token。两个训练轮次合计评分 200 次。四题独立评估中，**基座和训练后模型都是 2/4**。这些结果用于核验训练和迁移流程，无法据此断言质量提升。跨系统续训仅实测了 LoRA。[全参数对照](REPLAY.md) 只覆盖 Linux 本机续训和 Windows 只读前向。

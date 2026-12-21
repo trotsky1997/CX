@@ -560,6 +560,13 @@ Device Network::inspect() const {
     auto d = state->info;
     std::size_t free{}, total{};
     DAPO_CALL(cudaMemGetInfo(&free, &total));
+    int id = 0;
+    cudaMemPool_t pool{};
+    DAPO_CALL(cudaGetDevice(&id));
+    DAPO_CALL(cudaDeviceGetMemPool(&pool, id));
+    // These counters retain the maxima across prior cudaFreeAsync calls.
+    DAPO_CALL(cudaMemPoolGetAttribute(pool, cudaMemPoolAttrUsedMemHigh, &d.peak_pool_used));
+    DAPO_CALL(cudaMemPoolGetAttribute(pool, cudaMemPoolAttrReservedMemHigh, &d.peak_pool_reserved));
     d.free_bytes = free;
     d.total_bytes = total;
     return d;

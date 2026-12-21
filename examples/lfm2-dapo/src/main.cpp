@@ -115,6 +115,10 @@ Object run(const Options &opt) {
             record["lastBatch"] = std::move(report);
         }
     }
+    // Process-local memory measurements do not enter the replay trace or optimizer state.
+    auto peak = net.inspect();
+    record["cudaPool"] = Object{{"peakUsedBytes", peak.peak_pool_used},
+                                {"peakReservedBytes", peak.peak_pool_reserved}};
     return record;
 }
 } // namespace dapo

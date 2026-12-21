@@ -113,6 +113,8 @@ Each batch writes a JSON record to stderr. `--json` emits a single result or err
 
 ## Fit the model in memory
 
+Use `train --json` to read `cudaPool.peakUsedBytes` and `cudaPool.peakReservedBytes`. These are high-water marks for live allocations and reserved storage in the CUDA default memory pool over this process. They exclude the driver context, other pools and allocations made outside that pool. See [CUDA memory pool attributes](https://docs.nvidia.com/cuda/cuda-runtime-api/cuda_runtime_api/group__CUDART__MEMORY__POOLS.html). The [cross-host replay](CROSS-REPLAY.md) gives a measured example and its limits.
+
 | Setting | Effect |
 | --- | --- |
 | Default LoRA | Frozen base projections, rank-four FP32 adapters, FP32 activations |
