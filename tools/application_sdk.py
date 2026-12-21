@@ -158,6 +158,10 @@ class Application(core["Core"]):
                 path = home + "lib/cxc/" + valid(name)
                 self.sources[path] = (kit, kit / name)
                 inputs[path] = item
+        # cx coverage must decode the data written by this exact compiler.
+        reader = home + "lib/cxc/bin/gcov" + (".exe" if self.win else "")
+        if reader not in inputs or not inputs[reader].get("executable"):
+            raise ValueError("missing executable coverage reader " + reader)
         for name, original in resources(source):
             self.add(home + name, source, original)
         # The parent is a recipe for this release, independent of checkout paths.

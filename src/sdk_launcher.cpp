@@ -84,12 +84,39 @@ int main(int argc, char **argv) {
     char cwd[8192];
     if (!::getcwd(cwd, sizeof(cwd)))
         return error("working directory is unavailable");
-    if (string(cwd).starts_with("/usr/") || string(cwd) == "/usr")
+    const char *mode = std::getenv("CX_LINUX_MODE");
+    bool portable = mode && !std::strcmp(mode, "host-glibc");
+    if (mode && *mode && !portable && std::strcmp(mode, "namespace"))
+        return error("CX_LINUX_MODE must be namespace or host-glibc");
+    if (!portable && (string(cwd).starts_with("/usr/") || string(cwd) == "/usr"))
         return error("use a workspace outside /usr, which is supplied by the SDK");
     for (auto name : {"LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "CX_CXX", "CX_CXC", "CX_SCANNER",
                       "CX_CURL", "CPLUS_INCLUDE_PATH", "C_INCLUDE_PATH", "CPATH", "GCC_EXEC_PREFIX",
-                      "LIBRARY_PATH", "COMPILER_PATH"})
+                      "LIBRARY_PATH", "COMPILER_PATH", "LD_ORIGIN_PATH", "GIT_EXEC_PATH",
+                      "GCC_COLORS", "COLLECT_GCC", "GXX_INCLUDE_PATH", "LD_RUN_PATH"})
         ::unsetenv(name);
+    // The caller must explicitly select the system loader. This does not
+    // relax sandbox requests made by the project or the command line.
+    if (portable) {
+        const string root = library + "/cx";
+        const string engine = root + "/lib/cxc";
+        const string path = root + "/host-glibc";
+        string entry = compiler ? engine + "/bin/cxc" : root + "/bin/cx";
+        if (::access((path + "/libgcc_s.so.1").c_str(), R_OK) ||
+            ::access((tree + "/include/stdint.h").c_str(), R_OK) ||
+            ::access((tree + "/lib/Scrt1.o").c_str(), R_OK))
+            return error("host-glibc needs the application distribution and its target sysroot");
+        if (::setenv("CX_ACTIVE_SDK", prefix.c_str(), 1) ||
+            ::setenv("PATH", (tree + "/bin").c_str(), 1) ||
+            ::setenv("LD_LIBRARY_PATH", (engine + "/lib64:" + path).c_str(), 1) ||
+            ::setenv("GIT_EXEC_PATH", (library + "/git-core").c_str(), 1) ||
+            ::setenv("LC_ALL", "C.UTF-8", 1))
+            return error("cannot configure the host-glibc process");
+        argv[0] = entry.data();
+        ::execv(argv[0], argv);
+        return error("host-glibc needs a compatible x86-64 Linux loader and an executable CX tree. " +
+                     string(std::strerror(errno)));
+    }
     std::vector<string> args = {loader,
                                 "--inhibit-cache",
                                 "--library-path",

@@ -159,6 +159,7 @@ def exercise(sdk, root, digest):
         require(run["stdout"].strip() == "42", (name, run))
     call("one", "new", "widget", "--lib")
     require(call("one/widget", "test", "--offline")["passed"] > 0, "no passing tests")
+    require(call("one/widget", "coverage", "--offline")["lineCounts"], "no instrumented lines")
     call("one", "new", "app")
     # Git creates the fixture only. CX must resolve it with the packaged Git.
     repo = root / "one/widget"

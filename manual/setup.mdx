@@ -9,7 +9,7 @@ Choose one archive for the host and verify its SHA-256 against the trusted relea
 
 ## Linux x86-64 and WSL
 
-Extract on an executable Linux filesystem. The launcher needs `/proc` and permission to use Linux user and mount namespaces.
+Extract on an executable Linux filesystem. The default launcher needs `/proc` and permission to use Linux user and mount namespaces.
 
 ```bash
 tar -xf cx-linux-x64.tar.xz
@@ -19,6 +19,16 @@ cd hello
 cx run --offline
 cx build --release --offline --json
 ```
+
+### Linux hosts with user namespaces disabled
+
+On a trusted project, if the host supplies a compatible glibc and `/proc`, select this mode before running `cx new`.
+
+```bash
+export CX_LINUX_MODE=host-glibc
+```
+
+The launcher uses the host dynamic loader and glibc. CXC, target headers, libraries and the linker still come from the distribution. We tested glibc 2.43 with no host development tools, no network and nested user namespaces disabled. Older glibc releases may lack required symbols. This mode runs on the host filesystem. Requests for `--sandbox` fail when isolation is unavailable. Use `unset CX_LINUX_MODE` to restore the default.
 
 ## Windows x64
 

@@ -40,8 +40,8 @@ def cxc_component(name, win):
     file = posixpath.basename(name)
     if name.startswith("bin/"):
         if win:
-            return file not in {"gcov.exe", "gcov-tool.exe", "gcov-dump.exe", "cpp.exe", "cxc-native.exe"}
-        return file in {"cxc", "gcc", "g++"}
+            return file not in {"gcov-tool.exe", "gcov-dump.exe", "cpp.exe", "cxc-native.exe"}
+        return file in {"cxc", "gcc", "g++", "gcov"}
     if name.startswith("libexec/gcc/"):
         return file in {"cc1", "cc1plus", "collect2", "liblto_plugin.so", "lto-wrapper",
                         "cc1.exe", "cc1plus.exe", "collect2.exe", "lto-wrapper.exe"} or file.endswith(".dll")
@@ -125,11 +125,42 @@ def component(name, win):
                          "libasan", "libtsan", "liblsan", "libubsan", "libsanitizer",
                          "libitm", "libquadmath", "libLLVM", "libclang")):
             return None
-        if f.endswith((".o", ".a")) or f.startswith((
-                "ld-linux-", "libc.", "libm.", "libmvec.", "libutil.", "libanl.", "libnss_",
-                "libdl.", "librt.", "libpthread.", "libresolv.", "libBrokenLocale.", "libthread_db.")):
+        if f.endswith((".o", ".a")) or f.startswith(GLIBC_NAMES):
             return "sysroot"
     return None
+
+
+GLIBC_NAMES = ("ld-linux-", "libc.", "libm.", "libmvec.", "libutil.", "libanl.", "libnss_",
+               "libdl.", "librt.", "libpthread.", "libresolv.", "libBrokenLocale.", "libthread_db.")
+
+
+def host_glibc_links(staged, tree):
+    """Expose just the non-libc part of the verified Linux runtime by relative symlinks."""
+    tree = tree.resolve(strict=True)
+    directory = "sdk/usr/lib/cx/host-glibc"
+    aliases = {}
+    for key in sorted(staged):
+        if posixpath.dirname(key) != "sdk/usr/lib":
+            continue
+        name = posixpath.basename(key)
+        if ".so" not in name or name.startswith(GLIBC_NAMES):
+            continue
+        alias = directory + "/" + name
+        if alias in staged:
+            raise ValueError("unexpected host runtime alias " + alias)
+        parent = tree / directory
+        parent.mkdir(parents=True, exist_ok=True)
+        if parent.resolve(strict=True) != parent:
+            raise ValueError("aliased runtime directory")
+        actual = (tree / key).resolve(strict=True)
+        if (actual.parent != tree / "sdk/usr/lib" or actual.name.startswith(GLIBC_NAMES)
+                or not actual.is_file()):
+            raise ValueError("runtime alias does not reference a private library")
+        target = "../../" + name
+        link = tree / alias
+        link.symlink_to(target)
+        aliases[alias] = {"link": target}
+    return aliases
 
 
 def imports(path, win, executable):
@@ -396,6 +427,8 @@ class Core:
         staged = {n: self.all[n] for n in self.selected}
         additions = self.package_sources(staged, tree)
         staged.update(additions)
+        if not self.win:
+            staged.update(host_glibc_links(staged, tree))
         inner = tree / self.metadata
         inner.write_text(json.dumps(self.compiler, indent=2, sort_keys=True) + "\n",
                          encoding="utf-8", newline="\n")

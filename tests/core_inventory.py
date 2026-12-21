@@ -47,6 +47,13 @@ class Fixture:
         for name in (self.driver, self.native, self.frontend, "share/cxc/gcc-source.json",
                      "lib/cxc-bootstrap/inputs.json", "share/cxc/library.json"):
             self.input(name)
+        self.reader = self.prefix + "bin/gcov" + suffix
+        for tool in ("gcov", "gcov-dump", "gcov-tool"):
+            path = self.prefix + "bin/" + tool + suffix
+            self.put(path, b"coverage")
+            if not win:
+                (self.root / path).chmod(0o755)
+                self.outer["files"][path]["executable"] = True
         self.put(self.prefix + "lib/cxc-bootstrap/gnu_main.o", b"compiler relink")
         self.put("examples/demo.cpp" if win else "sdk/usr/lib/cx/examples/demo.cpp", b"example")
         self.put("self-host.json" if win else "sdk/usr/lib/cx/self-host.json", b"proof")
@@ -81,6 +88,29 @@ class InventoryTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         return Fixture(Path(tmp.name).resolve() / "full", win)
 
+    @unittest.skipIf(os.name == "nt", "ELF application distribution")
+    def test_host_glibc_runtime_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp).resolve()
+            lib = tree / "sdk/usr/lib"
+            lib.mkdir(parents=True)
+            names = {"libc.so.6", "ld-linux-x86-64.so.2", "libdl.so.2", "libresolv.so.2",
+                     "libgcc_s.so.1", "libm.so.6", "libmvec.so.1", "librt.so.1", "libpthread.so.0",
+                     "libcrypto.so.3", "libc.a", "Scrt1.o", "libarchive.so.13.8"}
+            for name in names:
+                (lib / name).write_bytes(b"library")
+            (lib / "libarchive.so.13").symlink_to("libarchive.so.13.8")
+            files = {p.relative_to(tree).as_posix(): {} for p in lib.iterdir()}
+            links = core["host_glibc_links"](files, tree)
+            self.assertEqual({Path(k).name for k in links},
+                             {"libcrypto.so.3", "libarchive.so.13.8", "libarchive.so.13", "libgcc_s.so.1"})
+            for name, row in links.items():
+                self.assertEqual(row["link"], os.readlink(tree / name))
+                self.assertTrue((tree / name).samefile(lib / Path(name).name))
+            (lib / "libbad.so.1").symlink_to("libc.so.6")
+            with self.assertRaisesRegex(ValueError, "private library"):
+                core["host_glibc_links"]({"sdk/usr/lib/libbad.so.1": {}}, tree)
+
     def test_parent_and_derived_identity(self):
         for win in (False, True):
             with self.subTest(win=win):
@@ -103,6 +133,8 @@ class InventoryTests(unittest.TestCase):
                 self.assertEqual(set(inner["files"]), f.compiler["files"].keys() -
                                  {f.native, "lib/cxc-bootstrap/inputs.json"})
                 self.assertNotIn("selfHost", actual)
+                self.assertIn(f.reader, actual["files"])
+                self.assertFalse(any("/gcov-" in path for path in actual["files"]))
                 self.assertFalse(any(core["is_development_file"](k) for k in actual["files"]))
                 self.assertGreater(report["developmentBytesRemoved"], 0)
                 self.assertEqual(report["nativeBackend"]["omittedBytes"], (f.root / native).stat().st_size)

@@ -121,6 +121,13 @@ class DirectTests(unittest.TestCase):
             again = data.plan().stage(root / "again")
             self.assertEqual(report, again)
 
+    def test_missing_reader(self):
+        for data, root in self.fixtures():
+            reader = data.kit / ("bin/gcov.exe" if data.system == "windows" else "bin/gcov")
+            reader.unlink()
+            with self.assertRaisesRegex(ValueError, "coverage reader"):
+                data.plan()
+
     def test_pin_inputs(self):
         for data, root in self.fixtures():
             with self.assertRaisesRegex(ValueError, "digest"):

@@ -9,7 +9,7 @@ description: "下载与平台匹配的 CX，编译自己的第一个 C++ 工程�
 
 ## Linux x86-64 与 WSL
 
-在可执行的 Linux 文件系统中解压。启动器需要内核允许用户命名空间、挂载命名空间并提供 `/proc`。只需在当前终端把目录加入搜索路径。
+在可执行的 Linux 文件系统中解压。默认启动器需要内核允许用户命名空间、挂载命名空间并提供 `/proc`。只需在当前终端把目录加入搜索路径。
 
 ```bash
 tar -xf cx-linux-x64.tar.xz
@@ -19,6 +19,16 @@ cd hello
 cx run --offline
 cx build --release --offline --json
 ```
+
+### 禁止用户命名空间的 Linux 主机
+
+如果内核禁止创建用户命名空间，而主机提供兼容的 glibc 和 `/proc`，可在执行 `cx new` 之前显式选择以下模式。
+
+```bash
+export CX_LINUX_MODE=host-glibc
+```
+
+程序会用主机的动态加载器和 glibc，继续使用发行包内的 CXC、目标头文件、库和链接器。已在 glibc 2.43、无主机开发工具、关闭网络和嵌套用户命名空间的环境测试。较早的 glibc 可能缺少所需符号。此模式在主机文件系统中运行，只用于可信项目。若无法建立隔离，`--sandbox` 会报错。执行 `unset CX_LINUX_MODE` 恢复默认模式。
 
 ## Windows x64
 
