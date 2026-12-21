@@ -53,6 +53,10 @@ Path binutil(const Compiler &compiler, const string &name) {
 // Preserve the input identity of restored, byte-for-byte identical CXC tools.
 // In particular, a Windows file's ChangeTime can move without any write.
 string tool_identity(const Compiler &compiler, const Path &tool) {
+    // target_bundle verified the driver and llvm-ar bytes against this digest.
+    if (compiler.wasm && !compiler.target_id.empty() &&
+        (tool == compiler.exe || tool == binary(compiler.target_root / "bin/llvm-ar")))
+        return compiler.target_id;
     if (compiler.family == "cxc" && !compiler.driver_digest.empty()) {
         if (tool == compiler.exe)
             return compiler.driver_digest;
@@ -64,29 +68,53 @@ string tool_identity(const Compiler &compiler, const Path &tool) {
     return file_identity(tool);
 }
 
+// wasm-ld and wasm-component-ld do not return a GNU ld dependency file.
+// Check the selected sysroot and compiler resource libraries against the
+// pinned manifest. A timestamp-only restore must not change the receipt.
+// Conversely, checking just size and mtime could reuse a modified library.
+string wasm_search_key(const Compiler &cc, const string &environment) {
+    auto contents = read(cc.target_root / "toolchain.json");
+    if (cc.target_id.empty() || hash(contents) != cc.target_id)
+        fail("integrity", "WebAssembly target manifest changed before linking");
+    auto manifest = Json::parse(contents);
+    auto library = [](const string &name) {
+        return name.ends_with(".a") || name.ends_with(".o") || name.ends_with(".so");
+    };
+    auto sysroot = "share/wasi-sysroot/lib/" + cc.wasm->triple + "/";
+    std::map<string, string> pending;
+    for (const auto &[name, item] : manifest.at("files").items())
+        if ((name.starts_with(sysroot) || name.starts_with("lib/clang/")) && library(name))
+            pending.emplace(name, item.at("sha256").get<string>());
+    for (const auto &dir : {cc.target_root / "share/wasi-sysroot/lib" / path(cc.wasm->triple),
+                            cc.target_root / "lib/clang"}) {
+        if (!fs::is_directory(dir))
+            continue;
+        if (fs::weakly_canonical(dir) != dir)
+            fail("integrity", "redirected WebAssembly library directory " + u8(dir));
+        for (const auto &entry : fs::recursive_directory_iterator(dir)) {
+            auto name = u8(entry.path().lexically_relative(cc.target_root));
+            if (entry.is_symlink())
+                fail("integrity", "redirected WebAssembly library input " + name);
+            if (!library(name))
+                continue;
+            auto expected = pending.find(name);
+            if (expected == pending.end() || !entry.is_regular_file() ||
+                file_hash(entry.path()) != expected->second)
+                fail("integrity", "unverified WebAssembly library input " + name);
+            pending.erase(expected);
+        }
+    }
+    if (!pending.empty())
+        fail("integrity", "missing WebAssembly library input " + pending.begin()->first);
+    return hash("wasm-link-search-v2\n" + cc.target_id + environment);
+}
+
 // Detect additions to the library search path (including previously absent directories).
 // Persist only the driver's search list. Recompute all directory identities on every invocation.
 string search_key(const Path &root, const Compiler &cc, const string &environment,
                   const Path &cwd) {
-    if (cc.wasm) {
-        // wasm-ld and wasm-component-ld do not implement GNU ld depfiles.
-        // The pack contains all implicit link inputs. Include their identities
-        // so an in-place edit cannot return a previous product.
-        auto seed = cc.target_id + environment;
-        auto sysroot = cc.target_root / "share/wasi-sysroot/lib" / path(cc.wasm->triple);
-        auto resource = cc.target_root / "lib/clang";
-        std::map<string, string> files;
-        for (auto dir : {sysroot, resource}) {
-            if (!fs::is_directory(dir))
-                continue;
-            for (auto &entry : fs::recursive_directory_iterator(dir)) {
-                auto ext = entry.path().extension();
-                if (ext == ".a" || ext == ".o" || ext == ".so")
-                    files[u8(entry.path())] = file_identity(entry.path());
-            }
-        }
-        return hash(seed + Json(files).dump());
-    }
+    if (cc.wasm)
+        return wasm_search_key(cc, environment);
     auto linker = binutil(cc, "ld");
 #ifdef _WIN32
     if (cc.clang || (cc.cuda && cc.cuda->clang))

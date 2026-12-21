@@ -374,6 +374,10 @@ Inputs::Inputs(const Path &root, const Compiler &cc, bool background)
         auto assembler = binary(cc.exe.parent_path() / "as");
         auto pass = fs::is_regular_file(assembler) ? file_hash(assembler) : identity;
         environment = hash("cxc-inputs-v2\n" + settings + config + pass);
+    } else if (cc.wasm && !cc.target_id.empty()) {
+        // target_bundle checks the Wasm tools against the pinned manifest.
+        // Keep the probe sensitive to metadata, the build to verified bytes.
+        environment = hash("wasm-inputs-v1\n" + settings + config + cc.target_id);
     } else
         environment = hash(settings + config + identity);
     auto prepare = [this, root, paths = std::move(paths)] {
