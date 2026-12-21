@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "resolutions.hpp"
 #include "diagnostic.hpp"
 #include "native_sources.hpp"
 #include "cppfront.hpp"
@@ -32,7 +33,7 @@ struct Input {
     std::shared_ptr<Cpp2Translation> cpp2;
     Strings args, command;
     std::function<void()> require_prefix;
-    bool hit = false;
+    bool hit = false, c_source = false, host = false;
     long long micros = 0;
 };
 void validate_native_option(const string &a, bool link) {
@@ -316,6 +317,9 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
                 recover(Receipt::shared(p.root, id, in.directories));
         }
     }
+    ResolutionCapture capture(wants_resolutions(opt) && !unit.c_source && !unit.host);
+    if (unit.hit && !capture.reusable(p.root, unit.key, unit.file))
+        unit.hit = false;
     if (!unit.hit) {
         unit.reason = opt.force                         ? "forced rebuild"
                       : previous.id.empty()             ? "new translation unit"
@@ -330,6 +334,7 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
         // One frontend invocation generates the object and the complete dependency list.
         // -pipe lets the assembler consume output as the frontend emits it.
         Strings args = unit.command;
+        capture.instrument(args);
         if (unit.require_prefix)
             unit.require_prefix();
         args.insert(args.end(), {"-pipe", "-MD", "-MF", u8(depfile), "-MT", "cx", "-Wdate-time",
@@ -352,6 +357,7 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
             if (files.size() == 1)
                 complete.share(p.root);
         }
+        capture.finish(p.root, unit.key, unit.file);
     }
     unit.micros =
         std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
@@ -803,6 +809,8 @@ struct NativeBuild {
             inp.label = source;
             inp.args = flags;
             bool c_source = file.extension() == ".c" && !n.value("cxxForC", false);
+            inp.c_source = c_source;
+            inp.host = node.is_host;
             if (c_source) {
                 inp.args[0] = string("-std=") + (n.value("gnuC", false) ? "gnu" : "c") +
                               std::to_string(n.value("cStandard", 17));
@@ -1381,6 +1389,10 @@ struct NativeBuild {
                              {"cached", u.hit},
                              {"microseconds", u.micros},
                              {"level", 0}});
+            if (wants_resolutions(opt)) {
+                graph.back()["language"] = u.c_source ? "c" : "c++";
+                graph.back()["executionRole"] = u.host ? "host" : "target";
+            }
             if (u.cpp2)
                 u.cpp2->describe(graph.back());
             compiler_diagnostics(plan.root, graph.back(), u.messages, opt.json, u.diagnostics);

@@ -3687,6 +3687,351 @@
         }
       }
     },
+    "overloadLocation": {
+      "type": "object",
+      "required": [
+        "file",
+        "line",
+        "column",
+        "columnUnit",
+        "system"
+      ],
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "columnUnit": {
+          "const": "byte"
+        },
+        "system": {
+          "type": "boolean"
+        }
+      }
+    },
+    "overloadCandidate": {
+      "type": "object",
+      "required": [
+        "viability",
+        "selected"
+      ],
+      "properties": {
+        "viability": {
+          "enum": [
+            "viable",
+            "extension",
+            "rejected"
+          ]
+        },
+        "selected": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "template": {
+          "type": "boolean"
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "declaration": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/overloadLocation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "conversions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "slot",
+              "rank"
+            ],
+            "properties": {
+              "slot": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rank": {
+                "type": "string"
+              },
+              "object": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "overloadEvent": {
+      "type": "object",
+      "required": [
+        "schema",
+        "event",
+        "location",
+        "instantiations",
+        "kind",
+        "label",
+        "group",
+        "package",
+        "source",
+        "module",
+        "imports"
+      ],
+      "properties": {
+        "schema": {
+          "const": "cxc.overload.v1"
+        },
+        "event": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "location": {
+          "$ref": "#/$defs/overloadLocation"
+        },
+        "instantiations": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "kind": {
+          "enum": [
+            "resolution",
+            "lookup"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "package": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "module": {
+          "type": "string"
+        },
+        "imports": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "name",
+            "ordinary",
+            "combined",
+            "searched"
+          ],
+          "properties": {
+            "kind": {
+              "const": "lookup"
+            },
+            "name": {
+              "type": "string"
+            },
+            "ordinary": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "combined": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "searched": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "outcome",
+            "callKind",
+            "candidates"
+          ],
+          "properties": {
+            "kind": {
+              "const": "resolution"
+            },
+            "outcome": {
+              "enum": [
+                "selected",
+                "ambiguous",
+                "no-viable-candidate"
+              ]
+            },
+            "callKind": {
+              "enum": [
+                "member",
+                "function"
+              ]
+            },
+            "candidates": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/overloadCandidate"
+              },
+              "minItems": 1
+            }
+          }
+        }
+      ]
+    },
+    "overloadDecisions": {
+      "type": "object",
+      "required": [
+        "format",
+        "kind",
+        "name",
+        "scope",
+        "compiler",
+        "target",
+        "roots",
+        "profile",
+        "index",
+        "excluded",
+        "rows"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-overload-decisions/1"
+        },
+        "kind": {
+          "const": "resolutions"
+        },
+        "name": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "compiler": {
+          "type": "object"
+        },
+        "target": {
+          "type": "string"
+        },
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "profile": {
+          "enum": [
+            "dev",
+            "release"
+          ]
+        },
+        "index": {
+          "$ref": "#/$defs/semanticIndex/properties/index"
+        },
+        "excluded": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "reason"
+            ],
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/overloadEvent"
+          }
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "site",
+              "change",
+              "before",
+              "after"
+            ],
+            "properties": {
+              "site": {
+                "type": "object"
+              },
+              "change": {
+                "enum": [
+                  "added",
+                  "removed",
+                  "changed"
+                ]
+              },
+              "before": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "after": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "since": {
+          "type": "string"
+        },
+        "saved": {
+          "type": "string"
+        }
+      }
+    },
     "semanticIndex": {
       "type": "object",
       "required": [
@@ -5467,6 +5812,9 @@
     },
     {
       "$ref": "#/$defs/semanticIndex"
+    },
+    {
+      "$ref": "#/$defs/overloadDecisions"
     },
     {
       "$ref": "#/$defs/feedbackSummary"

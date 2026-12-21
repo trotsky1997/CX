@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include "resolutions.hpp"
 #include "diagnostic.hpp"
 #include "safety.hpp"
 #include "parallel.hpp"
@@ -339,7 +340,8 @@ int trace_compile(const Plan &, const Compiler &, const Options &, const Json &)
 bool clang_index(const Options &o) {
     return o.command == "lsp" || o.command == "inspect" || o.command == "doc" ||
            (o.command == "diff" && o.semantic) ||
-           (o.command == "query" && o.query != "importers" && o.query != "affected");
+           (o.command == "query" && o.query != "importers" && o.query != "affected" &&
+            !wants_resolutions(o));
 }
 int analyze(const Plan &plan, const Compiler &cc, const Options &o, const Json &summary) {
     if (o.verifier && cc.family == "cxc" && clang_index(o)) {
@@ -400,6 +402,8 @@ int analyze(const Plan &plan, const Compiler &cc, const Options &o, const Json &
         render(o, graph_rows(plan.root, summary, o.query, o.arg));
         return 0;
     }
+    if (wants_resolutions(o))
+        return query_resolutions(plan, cc, o, summary);
     auto report = collect(plan, cc, o, summary);
     if (o.command == "doc") {
         report["examples"] =

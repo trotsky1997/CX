@@ -846,9 +846,11 @@ int cli(cx::Strings args, bool machine) {
             s->option("kind", options.query)
                 ->required()
                 ->choices({"symbol", "references", "implementations", "calls", "callers", "callees",
-                           "overloads", "layout", "constants", "constraints", "annotations",
+                           "overloads", "resolutions", "layout", "constants", "constraints", "annotations",
                            "importers", "affected"});
             s->option("name", options.arg)->required();
+            s->option("--save", options.save, "Save CXC resolutions for all names");
+            s->option("--since", options.baseline, "Compare CXC resolutions to a named snapshot");
             auto cached = s->flag("--cached", cached_query.enabled,
                                   "Read the last graph or index without running a compiler");
             s->flag("--require-match", cached_query.require_match,
@@ -1039,13 +1041,19 @@ int cli(cx::Strings args, bool machine) {
         !(options.command == "wasm" && options.action == "run") &&
         !(options.command == "pack" && options.smoke))
         cx::fail("arguments", "this command does not accept -- arguments");
+    if (options.command == "query" && (!options.save.empty() || !options.baseline.empty()) &&
+        (options.query != "resolutions" || cached_query.enabled))
+        cx::fail("arguments", "--save and --since require a live query resolutions command");
+    if (options.command == "query" && options.query == "resolutions" && !cached_query.enabled &&
+        options.compiler.empty())
+        options.compiler = "cxc";
     if (options.command == "query" && cached_query.enabled)
         return cx::cached_query(options, cached_query);
     if ((options.command == "fuzz" || options.command == "doc" || options.command == "inspect" ||
          options.command == "lsp" ||
          ((options.command == "diff" || options.command == "audit") && options.semantic) ||
          (options.command == "query" && options.query != "importers" &&
-          options.query != "affected")) &&
+          options.query != "affected" && options.query != "resolutions")) &&
         options.compiler.empty())
         options.compiler = "clang";
     if (options.command == "boundary") {

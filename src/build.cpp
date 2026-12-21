@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "resolutions.hpp"
 #include "diagnostic.hpp"
 #include "interactive.hpp"
 #include "programs.hpp"
@@ -956,7 +957,10 @@ struct Group {
             u.command.insert(u.command.end(), {"-fsyntax-only", compiler_path(u.file)});
         else
             u.command.insert(u.command.end(), {"-c", compiler_path(u.file), "-o", obj});
-        if (!opt.force && current(stamp, u.key, outputs)) {
+        ResolutionCapture capture(wants_resolutions(opt) && !root.is_host && u.owner != "@std" &&
+                                  u.test.empty() && !u.c_source() && !u.device());
+        const bool reuse = !opt.force && capture.reusable(plan.root, u.key, u.file);
+        if (reuse && current(stamp, u.key, outputs)) {
             u.hit = true;
             u.reason = "verified outputs";
         } else if (syntax_only) {
@@ -981,7 +985,7 @@ struct Group {
                 u.reason = "source, preprocessing, options or imported module changed";
             else
                 u.reason = "missing or damaged output";
-            if (!opt.force && restore_action(plan.root, u.key, outputs)) {
+            if (reuse && restore_action(plan.root, u.key, outputs)) {
                 u.hit = true;
                 u.reason = "restored verified content";
             } else {
@@ -997,7 +1001,13 @@ struct Group {
                         << (u.module.empty() ? "" : "  [" + u.module + "]") << "\n";
                     if (u.device())
                         invoke(cc.cuda->driver, u.command, base, "compiling " + u.label, &u.messages);
-                    else
+                    else if (wants_resolutions(opt)) {
+                        auto instrumented = u.command;
+                        capture.instrument(instrumented);
+                        u.messages = compile_source(cc, plan.root, base, u.file, instrumented,
+                                                    "compiling " + u.label, u.diagnostics, opt);
+                        capture.finish(plan.root, u.key, u.file);
+                    } else
                         u.messages = compile_source(cc, plan.root, base, u.file, u.command,
                                                     "compiling " + u.label, u.diagnostics, opt);
                 }

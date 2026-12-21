@@ -209,6 +209,7 @@ CX_INDEX="$(realpath ../registry)" cx index check
 | 性能 | `cx bench -p image --warmup 2 --repeat 10 --save local`、`cx profile -p thumb` | 包含进程启动的采样分布和 gprof 分析 |
 | 编译过程 | `cx trace packages/image/src/lib.cppm -p image --save local`、`cx expand -p image packages/image/src/lib.cppm` | 前端耗时、模板相关事件与预处理输出 |
 | 语义查询 | `cx inspect -p image --save api`、`cx query symbol shrink2 -p image`、`cx diff --semantic -p image --since api` | Clang 解析的声明、调用、类型布局、转换和跨版本差异 |
+| [重载决议](docs/overload-decisions.zh.md) | `cx query resolutions decode --save before`、`cx query resolutions decode --since before --json` | 核对普通查找、ADL、候选拒绝原因和最终选中的函数。需要 CXC 声明 `cxc.overload.v1` 能力 |
 | 结构操作 | `cx ast 'aurora::shrink2($A, $B)' packages/image` | ast-grep 的结构匹配。加 `-r` 预览改写，`--symbol` 可限制语义目标 |
 | 文档 | `cx doc -p image --test --out ../image-docs` | 可离线浏览的 HTML、Markdown、API JSON 和示例测试结果 |
 

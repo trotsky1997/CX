@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "resolutions.hpp"
 #include "interactive.hpp"
 #include "native_sources.hpp"
 #include "runtime_archive.hpp"
@@ -497,6 +498,8 @@ void select_runtime(Compiler &cc, const Plan &plan, const Options &opt) {
 
 Compiler compiler_for(const Plan &plan, const Options &opt) {
     Compiler target(choose_compiler(plan, opt), plan.root, plan.target.id);
+    if (wants_resolutions(opt))
+        require_resolutions(target);
     if (semantic_safety(plan, opt) && !target.has_safety)
         fail("safety", "CXC lacks the cxc.safety.v1 frontend. Install the matching CXC SDK.");
     if (!target.target_root.empty()) {

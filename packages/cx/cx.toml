@@ -98,6 +98,7 @@ sources = [
     "src/inputs.cpp",
     "src/native.cpp",
     "src/analysis.cpp",
+    "src/resolutions.cpp",
     "src/service.cpp",
     "src/sdk.cpp",
     "src/safety.cpp",

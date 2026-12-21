@@ -1,4 +1,5 @@
 #include "service.hpp"
+#include "resolutions.hpp"
 #include "evidence_scope.hpp"
 #include "scenario.hpp"
 #include "snapshot.hpp"
@@ -31,12 +32,12 @@ Json descriptions() {
     add("metadata",
         "Get the last compiled package selection, compiler and target from local CX evidence.");
     add("graph", "Read module and source relationships from the last build.");
-    add("query", "Read recorded imports, package impact or the last local Clang semantic index.",
+    add("query", "Read recorded imports, package impact, CXC overload decisions or the Clang semantic index.",
         {{"kind",
           {{"type", "string"},
            {"enum", Strings{"symbol", "references", "implementations", "calls", "callers",
                             "callees", "overloads", "layout", "constants", "constraints",
-                            "annotations", "importers", "affected"}}}},
+                            "annotations", "importers", "affected", "resolutions"}}}},
          {"name", {{"type", "string"}, {"minLength", 1}}},
          {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 1000}}}},
         {"kind", "name"});
@@ -104,6 +105,12 @@ Json query(const Path &root, const string &name, const Json &params) {
                     {"scope", kind == "importers" ? "Direct imports in recorded translation units"
                                                   : "Package dependency closure. Tests and units "
                                                     "are limited to the recorded build."}};
+        } else if (kind == "resolutions") {
+            read_required("latest/resolutions", "cx query resolutions <name>");
+            files = record.at("files");
+            rows = resolution_rows(record, symbol, limit + 1);
+            data = {{"roots", record.at("roots")}, {"target", record.at("target")},
+                    {"excluded", record.at("excluded")}, {"scope", record.at("scope")}};
         } else {
             read_required("latest/semantic", "cx inspect");
             files = record.at("files");
