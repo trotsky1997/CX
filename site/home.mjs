@@ -22,7 +22,7 @@ export function home({name,zh,T,guide,url,code,desc,repo}) {
   const isCX=name==="CX", data=isCX?cx:cxc
   const title=isCX?T("The C++<br>Experience","从源码到<br>可执行程序"):T("The C++<br>Compiler","看清编译的<br>每一步")
   const cards = isCX ? [
-    ["01","Registries","上游注册表","Read from vcpkg, BCR, Xmake, Conan, cx-index or a Git repository. Lock a source and build it offline.","从 vcpkg、BCR、Xmake、Conan、cx-index 和 Git 仓库选择依赖，并离线复现。","registries"],
+    ["01","Registries","上游注册表","Query vcpkg, BCR, Xmake, Conan, Homebrew, conda-forge and Windows catalogs through one package record. Lock supported source dependencies for offline builds.","统一查询 vcpkg、BCR、Xmake、Conan、Homebrew、conda-forge 及 Windows 包目录。区分源码、二进制和元数据，锁定支持的源码依赖供离线构建。","registries"],
     ["02","Checks","质量检查","Check formatting, compile, lint and run executable tests with separate commands and exit codes.","独立执行格式检查、编译、静态分析和可执行测试，分别查看退出状态。","checks"],
     ["03","Build graph","构建图","Inspect package settings, plan a workspace and trace a dependency back to the file that changed.","查看有效包配置，预览工作区计划，追踪引起重编译的文件。","project"]
   ] : [

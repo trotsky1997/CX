@@ -6,7 +6,7 @@
 
 **执行方式**　编号用于跟踪，不表示阻塞关系。各路线并行推进，只遵守具体技术前置条件：发布资产需要相应构建验收，自举需要可用种子，安装器可先使用已验证的固定版本资产。Linux 未完成的设计边界不阻塞 Windows、CXC、自举、安装或其他功能。CX Formal 单独延期。
 
-**当前工作**　并行推进原生 Windows 当前源码构建、CXC C++29 实质能力补齐、CX/CXC 的 C++29 自举，以及 Bun 风格安装的可运行流程。Linux 只整合已经完成的内部 diff 改动，不继续扩展第 01 项的边角任务。已有分支成果优先复用，分别记录各路线的源码、工具和验证结果。
+**当前工作**　并行推进 Linux 与原生 Windows 的 CX/CXC 联合 C++29 自举、Cpp2 与 Strict 的真实互操作、Bun 风格安装生命周期及公开站点。当前 Windows 编译器 SDK、标准库增量和跨调用 optional 安全修复已分别交付。Linux 不继续扩展第 01 项的边角任务。已有分支成果优先复用，分别记录各路线的源码、工具和验证结果。
 
 **如何跟踪**　代码仓库里的 `ROADMAP.md` 是任务清单。勾选后保留对应的实现、测试或证明入口。发布记录按工具链摘要区分。执行 `python3 tools/roadmap.py` 可生成面向 CI 的 JSON，`--open` 只列未完成项，`--item 6` 只查 Strict。这个脚本供维护者使用。
 
@@ -51,7 +51,7 @@
 - [x] **02.2** 使用原生 Windows 可执行文件验证构建、JSON、迁移、Strict 和双代自举的已有用例。
 - [ ] **02.3** 在最新发行包上回放 Linux 对应用例，逐条记录平台差异、跳过原因和 Windows 专用功能，修复影响实际项目的差异。
 - [x] **02.4** 原生构建当前 CX 源码，修复 Windows HANDLE 路径封装的错误码重载；运行 132 次 JSON、统一注册表与目录、4 项用户核心用例和 8 项 Win32/COFF/sanitizer 用例。默认 Strict 和 unsafe 逃生舱实际编译运行；旧 CXC 的完整 Strict 缺口明确保留。
-- [ ] **02.5** 生成包含当前 GNU 前端能力及标准库补丁的完整 Windows CXC SDK，修复旧安装树摘要不一致，复验完整 Strict、离线用户首建和独立分发。
+- [x] **02.5** 生成包含当前 GNU 前端能力及标准库补丁的完整 Windows CXC SDK，修复旧安装树摘要不一致。原生通过 922 项 safety、290 项 hosted、156 项 optional、39 项诊断事实及 CX 101 项 Strict；封存并在中文空格路径解包，以无开发工具 PATH 完成最激进 C++29、Strict 的离线编译运行和负例拒绝。该归档是 CXC SDK，CX 联合分发另行验收。
 
 核对入口　[Windows 指南](docs/windows.md) · [原生测试](tests/windows.py) · [包目录](tests/windows_catalog.py)
 
@@ -80,6 +80,8 @@
 核对入口　[自举说明](docs/bootstrap.md) · [双代构建](tools/self_host.py) · [编译器引擎自举](https://github.com/trotsky1997/CXC/blob/HEAD/sdk/bootstrap_full.py)
 
 ## 05　公开仓库、Mintlify 文档与项目主页
+
+执行安排　active · 两套文档通过官方 Mintlify 校验；源码、Pages 与预览下载按实际发布结果更新。
 
 - [x] **05.1** 公开 CX、CXC 与各自的中英文项目主页，保留 CXC 的上游关系。
 - [x] **05.2** 维护两套 Mintlify 文档源及导航，在 GitHub Pages 提供可访问的上手页。
@@ -147,6 +149,8 @@
 核对入口　[依赖用途表](tools/dependency-roles.json) · [审计工具](tools/dependency_audit.py) · [回归测试](tests/dependency_audit.py)
 
 ## 12　CX 自主定义 Cpp2 和原生互操作
+
+执行安排　active · 以当前 Strict SDK 编译真实 Cpp2 生成物，修复已定位的 optional 引用转发边界，不等待第 01 项完成。
 
 - [x] **12.1** 维护 [CX 的 cppfront 分支](https://github.com/trotsky1997/cppfront/tree/cx-language-v1)，以 CX Strict 为语言规则基准。走 Cpp2 转译、生成 C++、CXC 检查及原生链接，不提供直接编译 Cpp2 的后端。
 - [x] **12.2** 锁定方言、前端及头文件，验证 C++ 与 Cpp2 的双向调用、静态库、移动、输出参数与错误源行。
