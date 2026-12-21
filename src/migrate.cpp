@@ -412,7 +412,7 @@ static void configure_migration(Options &opt) {
     }
 }
 int migrate_cmake(const Options &settings) {
-    if (settings.arg != "cmake" && settings.arg != "ninja") {
+    if (settings.arg != "cmake" && settings.arg != "ninja" && settings.arg != "xmake") {
         if (!settings.rules_file.empty() && settings.arg != "refresh")
             fail("migration", "use --rules when creating or refreshing a candidate");
         return migration_action(settings);
@@ -420,6 +420,9 @@ int migrate_cmake(const Options &settings) {
     Options o = settings;
     configure_migration(o);
     auto source = o.source.empty() ? fs::current_path() : fs::canonical(path(o.source));
+    if (o.arg == "xmake" && !o.from_builds.empty())
+        migration::Location{o.migration_entry.empty() ? "xmake.lua" : o.migration_entry}.error(
+            "xmake.lua is a source language. Omit --from-build.", "config");
     if (o.arg == "ninja" || o.from_builds.empty()) {
         if (fs::is_regular_file(source)) {
             if (!o.migration_entry.empty())

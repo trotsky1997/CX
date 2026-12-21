@@ -635,10 +635,10 @@ int cli(cx::Strings args, bool machine) {
         ->flag("--json", options.json);
     auto migrate = app.command(
         "migrate",
-        "Compile CMake or Ninja sources to CX, inspect a File API reply or verify a candidate");
+        "Compile CMake, Ninja or xmake.lua into CX, inspect a File API reply or verify a candidate");
     migrate->option("kind", options.arg)
         ->required()
-        ->choices({"cmake", "ninja", "verify", "diff", "apply", "rollback", "finalize", "refresh"});
+        ->choices({"cmake", "ninja", "xmake", "verify", "diff", "apply", "rollback", "finalize", "refresh"});
     migrate->option("root", options.source,
                     "Original source directory, entry file or exported candidate");
     migrate->option("--file", options.migration_entry,

@@ -284,8 +284,9 @@ Context::Context(const Path &directory, const Options &opt)
         if (!fs::is_directory(build))
             fail("migration", "expected a Ninja build directory");
     }
-    entry = opt.migration_entry.empty() ? (language == "ninja" ? "build.ninja" : "CMakeLists.txt")
-                                        : opt.migration_entry;
+    entry = opt.migration_entry;
+    if (entry.empty())
+        entry = language == "ninja" ? "build.ninja" : language == "xmake" ? "xmake.lua" : "CMakeLists.txt";
     local(build, entry, "entry file");
     imports = opt.migration_rules.value("imports", Json::object());
     for (auto &[alias, spec] : imports.items())
@@ -294,8 +295,10 @@ Context::Context(const Path &directory, const Options &opt)
     for (auto &arg : opts.migration_defines) {
         auto i = arg.find('=');
         string k = arg.substr(0, i);
-        if (language != "cmake")
-            fail("migration", "-D is a CMake cache definition");
+        if (language != "cmake" && language != "xmake")
+            fail("migration", "-D sets a CMake cache entry or Xmake option");
+        if (language == "xmake" && k.contains(':'))
+            Location{entry}.error("Xmake options use -DNAME=VALUE without a type suffix", "config");
         if (i == string::npos || k.size() > 128 || !std::regex_match(k, key) ||
             arg.size() > 16384 || arg.find_first_of("\r\n") != string::npos)
             fail("migration", "-D expects NAME=VALUE");
@@ -458,7 +461,8 @@ std::vector<Graph> evaluate_profiles(Context &ctx, const Strings &profiles,
 }
 int compile(const Path &source, const Options &opt) {
     Context ctx(source, opt);
-    auto graphs = ctx.language == "ninja" ? parse_ninja(ctx) : parse_cmake(ctx);
+    auto graphs = ctx.language == "ninja" ? parse_ninja(ctx)
+                : ctx.language == "xmake" ? parse_xmake(ctx) : parse_cmake(ctx);
     Json obs = {{"frontend", ctx.language}, {"configs", Json::array()}};
     for (auto &graph : graphs)
         obs["configs"].push_back(graph.data());

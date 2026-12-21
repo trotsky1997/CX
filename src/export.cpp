@@ -470,7 +470,13 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
         targets = choices.at("Debug");
         merge(targets, choices.at("Release"), direct);
     }
-    std::set<string> inputs;
+    std::set<string> inputs, include_dirs;
+    auto collect_dirs = [&](const Json &usage) {
+        for (auto key : {"includes", "systemIncludes"})
+            for (const auto &dir : usage.value(key, Strings{}))
+                if (!dir.empty() && dir != ".")
+                    include_dirs.insert(dir);
+    };
     Json members = Json::object();
     string default_member;
     for (auto &[alias, t] : targets) {
@@ -483,9 +489,17 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
             for (const auto &file : n.value(key, Strings{}))
                 if (!direct || !notes.at("generated").contains(file))
                     inputs.insert(file);
-        if (direct)
+        if (direct) {
             for (auto &file : notes.at("origins").at(alias).at("auxiliary").get<Strings>())
                 inputs.insert(file);
+            for (auto key : {"common", "dev", "release"})
+                if (n.contains(key))
+                    collect_dirs(n.at(key));
+            for (auto key : {"perFile", "perFileDev", "perFileRelease"})
+                if (n.contains(key))
+                    for (auto &[file, usage] : n.at(key).items())
+                        collect_dirs(usage);
+        }
     }
     if (opt.migration_rules.contains("package"))
         for (auto &[target, _] : opt.migration_rules.at("package").items()) {
@@ -549,6 +563,18 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
                     fail("migration", "invalid generated file");
                 persist(stage, file, body.get<string>(), notes, "files");
             }
+        }
+        // An empty but valid search path still has to exist in a standalone
+        // candidate. Do not copy unrelated files merely to create a directory.
+        for (auto &relative : include_dirs) {
+            auto dir = local(stage, relative, "include directory");
+            if (fs::is_directory(dir))
+                continue;
+            auto original = local(source, relative, "source include directory");
+            if (original != source / path(relative) || !fs::is_directory(original))
+                fail("migration", "missing include directory " + relative);
+            fs::create_directories(dir);
+            notes["probes"][relative]["directory"] = true;
         }
         Json workspace = {{"workspace", {{"default", default_member}, {"members", members}}}};
         if (opt.migration_rules.contains("registries"))

@@ -80,12 +80,172 @@ defines = ["MEANING=42"]
 '''
     write(root/"rules.toml",rules)
     write(root/"n-rules.toml",rules.replace("Math::Math","-lmathlib"))
+    write(root/"x-rules.toml",rules.replace("Math::Math","calc_api"))
+    write(original/"xmake.lua",'''set_project("consumer")
+set_version("1.0.1")
+set_languages("cxx23")
+add_requires("Math >=1.0.0 <2.0.0", {alias = "calc_api"})
+add_requires("optional_api", {optional = true})
+target("cli")
+    set_kind("binary")
+    add_files("main.cpp")
+    if has_package("calc_api") then
+        add_packages("calc_api")
+    end
+    if has_package("optional_api") then
+        add_files("unavailable.cpp")
+    end
+''')
     write(original/"build.ninja",'''rule build
   command = c++ -std=c++23 $in -lmathlib -o $out
 build cli@EXE@: build main.cpp
 default cli@EXE@
 '''.replace('@EXE@', EXE))
     return original,mirror,api
+
+
+def xmake_fixture(root):
+    write(root, "xmake.lua", r'''--[=[
+This is a description. A call in a long comment does not run.
+os.exec("touch escaped")
+]=]
+set_project("scores")
+set_version("2.7.4")
+set_languages("c11", "cxx20")
+set_warnings("allextra")
+add_rules("mode.debug", "mode.release")
+option("trace")
+    set_default(true)
+    set_showmenu(true)
+    add_defines("USE_TRACE=1")
+option_end()
+includes("packages/*")
+
+local function pub(name, ...)
+    local deps = {...}
+    target(name, function()
+        set_kind("static")
+        add_files(path.join("src", name .. ".cpp"))
+        add_deps(table.unpack(deps))
+        add_defines("BUILD_" .. name:upper())
+    end)
+end
+for _, item in ipairs({"left", "right"}) do
+    pub(item, "base")
+end
+
+target("scores")
+    set_kind("binary")
+    add_deps("left", "right")
+    add_files("main.cpp")
+    add_options("trace")
+    set_configdir("$(builddir)/cfg")
+    set_configvar("WEIGHT", 4)
+    set_configvar("BUILD_DEBUG", is_mode("debug"))
+    add_configfiles("score.h.in")
+    add_includedirs("$(builddir)/cfg")
+    if is_mode("debug") then
+        add_files("dev.cpp", {defines = {"LOCAL_VALUE=2"}})
+    else
+        add_files("release.c", {cflags = {"-DLOCAL_VALUE=3"}})
+    end
+    if is_plat("linux", "windows") and not is_cross() then
+        add_defines("SUPPORTED_HOST")
+    end
+    for n = 1, 2 do
+        add_defines(string.format("VALUE%d=%d", n, n * 2))
+    end
+''')
+    write(root, "packages/core/xmake.lua", r'''
+target("api")
+    set_kind("headeronly")
+    add_includedirs("include", {public = true})
+    add_defines("API_VERSION=1", {interface = true})
+
+target("base")
+    set_kind("static")
+    add_deps("api")
+    add_includedirs("empty")
+    add_files("src/**.cpp|bad.cpp|legacy/skip.cpp")
+    remove_files("src/gone.cpp")
+    add_files("src/*.c")
+    add_defines("PRIVATE_BASE")
+    add_defines("PUBLIC_BASE", {public = true})
+    add_cflags("-DC_LANG")
+    add_cxxflags("-DCPP_LANG")
+''')
+    write(root, "packages/core/include/api.hpp", r'''#pragma once
+#if !defined(API_VERSION) || !defined(PUBLIC_BASE)
+#error missing public interface
+#endif
+int base();
+int left();
+int right();
+''')
+    (root / "packages/core/empty").mkdir()
+    write(root, "packages/core/src/number.c", r'''
+#if !defined(C_LANG) || defined(CPP_LANG) || __STDC_VERSION__ != 201112L
+#error C settings
+#endif
+int c_number(void) { return 8; }
+''')
+    write(root, "packages/core/src/nested/base.cpp", r'''#include "api.hpp"
+#if !defined(PRIVATE_BASE) || !defined(CPP_LANG) || defined(C_LANG)
+#error private settings
+#endif
+extern "C" int c_number();
+int base() { return c_number() + API_VERSION; }
+''')
+    for excluded in ["bad.cpp", "legacy/skip.cpp", "gone.cpp"]:
+        write(root, "packages/core/src/" + excluded, "#error removed source\n")
+    for component in ["left", "right"]:
+        write(root, f"src/{component}.cpp", f'''#include "api.hpp"
+#if !defined(BUILD_{component.upper()}) || defined(PRIVATE_BASE)
+#error private define leaked
+#endif
+int {component}() {{ return base(); }}
+''')
+    write(root, "score.h.in", r'''#pragma once
+${define WEIGHT}
+${define BUILD_DEBUG}
+#define PROJECT_MAJOR ${VERSION_MAJOR}
+''')
+    write(root, "dev.cpp", 'extern "C" int increment() { return LOCAL_VALUE; }\n')
+    write(root, "release.c", 'int increment(void) { return LOCAL_VALUE; }\n')
+    write(root, "main.cpp", r'''#include "api.hpp"
+#include "score.h"
+#include <cstdio>
+#if !defined(SUPPORTED_HOST) || defined(PRIVATE_BASE) || defined(BUILD_LEFT) || defined(LOCAL_VALUE)
+#error use requirements
+#endif
+#if defined(NDEBUG) == defined(BUILD_DEBUG)
+#error bad mode
+#endif
+#ifndef USE_TRACE
+#define USE_TRACE 0
+#endif
+extern "C" int increment();
+int main() {
+    std::printf("%d\n", left() + right() + VALUE1 + VALUE2 + WEIGHT
+                       + PROJECT_MAJOR + USE_TRACE + increment());
+}
+''')
+
+
+def reference_xmake(exe, fixture, root, env, expected, name, check):
+    # Opt-in differential test on a fresh copy of the authored fixture only.
+    # No caller-provided project or migration input is ever run with Xmake.
+    baseline = root / ("upstream " + name)
+    shutil.copytree(fixture, baseline, ignore=shutil.ignore_patterns("build", ".cx"))
+    for mode, output in expected.items():
+        for command in [[exe, "f", "-c", "-y", "-m", mode], [exe, "-j2", name]]:
+            run = subprocess.run(command, cwd=baseline, env=env, capture_output=True, timeout=180)
+            if run.returncode:
+                raise RuntimeError((command, run.stdout[-1500:], run.stderr[-800:]))
+        program, = (baseline / "build").glob(f"*/*/{mode}/{name}{EXE}")
+        proc = subprocess.run([program], cwd=baseline, env=env, capture_output=True,
+                              timeout=30, check=True)
+        check(proc.stdout.strip() == output.encode(), "Xmake reference " + name + " " + mode)
 
 
 def main():
@@ -97,6 +257,7 @@ def main():
     parser.add_argument("--samples", type=Path, help="Save JSON responses in a new directory for offline validation")
     parser.add_argument("--validate", action="store_true", help="Check all responses against the automation schema")
     parser.add_argument("--fmt", type=Path, help="Reviewed fmt 11.1.4 source tree")
+    parser.add_argument("--xmake", type=Path, help="Compare two authored fixtures with this Xmake executable")
     parser.add_argument("--generate", action="store_true", help="Also generate a Ninja fixture with CMake")
     args = parser.parse_args()
     args.work.mkdir(exist_ok=True, parents=True)
@@ -218,6 +379,79 @@ def main():
         check((aurora / "cx.toml").is_file(), "stage candidate")
         call(aurora, "rollback", manifest["plan"])
         check(inventory(aurora) == before, "exact CMake rollback")
+
+        x = call(aurora, "xmake")
+        check(x["language"] == "xmake" and x["schema"] == a["schema"], "Xmake uses shared IR")
+        check(x == call(root, "xmake", aurora / "xmake.lua") ==
+              call(root, "xmake", aurora, "--file", "xmake.lua"), "Xmake entry selection")
+        check(set(targets(x)) == set(debug) == set(targets(x, 1)), "Xmake matrix")
+        for name, item in targets(x).items():
+            check(item["linkOrder"] == debug[name]["linkOrder"] and
+                  item["config"]["native"]["sources"] == debug[name]["config"]["native"]["sources"],
+                  "Xmake and CMake sources and link order for " + name)
+        check(set(targets(call(aurora, "xmake", "-DBUILD_TESTING=off"))) ==
+              {"thumb", "aurora_image"}, "Xmake boolean option")
+        check(set(targets(call(aurora, "xmake", "--target", "thumb"))) ==
+              {"thumb", "aurora_image"}, "Xmake selected dependency closure")
+        xout = root / "Xmake Aurora"
+        xreceipt = call(aurora, "xmake", "--out", xout, "--rules", aurora / "migration.toml")
+        check(xreceipt["frontend"] == "xmake" and native(xout, "thumb")["link-order"] == ["image"],
+              "Xmake shared TOML mapping")
+        check(native(xout, "image_test")["timeout"] == 10, "Xmake milliseconds become seconds")
+        v = verify(aurora, xout)
+        check(all(row["testNames"] == ["edge.alpha"] for row in v["profiles"].values()),
+              "Xmake declared tests verify in both modes")
+        run_app(xout, "thumb", "128", "--offline")
+        call(aurora, "apply", xout, "--plan", xreceipt["plan"])
+        call(aurora, "rollback", xreceipt["plan"])
+        check(inventory(aurora) == before, "Xmake exact rollback preserves all three scripts")
+
+        scores = root / "Xmake description"
+        xmake_fixture(scores)
+        original = inventory(scores)
+        if args.xmake:
+            exe = args.xmake.resolve(strict=True)
+            reference_xmake(exe, aurora, root, env, {"debug": "128", "release": "128"}, "thumb", check)
+            reference_xmake(exe, scores, root, env, {"debug": "33", "release": "34"}, "scores", check)
+        score_ir = call(scores, "xmake")
+        check(score_ir["project"] == "scores" and score_ir["version"] == "2.7.4", "Xmake metadata")
+        tree = targets(score_ir)
+        check(set(tree) == {"scores", "base", "left", "right"}, "Xmake closures and include scopes")
+        check(tree["scores"]["linkOrder"] == ["left", "right", "base"], "Xmake diamond order")
+        check(tree["base"]["origin"]["file"] == "packages/core/xmake.lua", "Xmake included origins")
+        check(tree["base"]["config"]["native"]["sources"] ==
+              ["packages/core/src/nested/base.cpp", "packages/core/src/number.c"],
+              "Xmake recursive glob, two exclusions and remove_files")
+        check(tree["base"]["config"]["native"]["cStandard"] == 11 and
+              tree["left"]["config"]["cpp"] == 20, "Xmake language standards")
+        macros = tree["scores"]["config"]["native"]["common"]["defines"]
+        check({"PUBLIC_BASE", "API_VERSION=1", "USE_TRACE=1", "VALUE1=2", "VALUE2=4"} <= set(macros)
+              and "PRIVATE_BASE" not in macros, "Xmake public, interface and local definitions")
+        off = call(scores, "xmake", "-Dtrace=false", "--config", "debug")
+        check(len(off["builds"][0]["configs"]) == 1 and
+              "USE_TRACE=1" not in targets(off)["scores"]["config"]["native"]["common"]["defines"],
+              "Xmake option scope and profile filter")
+        cout = root / "Xmake scores"
+        scores_receipt = call(scores, "xmake", "--out", cout)
+        check(inventory(scores) == original, "Xmake evaluation leaves source checkout untouched")
+        check(set(scores_receipt["generated"]) ==
+              {"cx-generated/Debug/cfg/score.h", "cx-generated/Release/cfg/score.h"},
+              "Xmake configuration templates are isolated by mode")
+        check((cout / "packages/core/empty").is_dir(), "standalone candidate keeps empty include paths")
+        native_scores = native(cout, "scores")
+        check(native_scores["sources"] == ["main.cpp", "dev.cpp"] and
+              native_scores["sources-release"] == ["main.cpp", "release.c"],
+              "Xmake Debug and Release replace a translation unit")
+        verify(scores, cout)
+        run_app(cout, "scores", "33", "--offline")
+        run_app(cout, "scores", "34", "--offline", "--release")
+        write(scores, "packages/core/src/nested/extra.cpp", "int extra() { return 4; }\n")
+        changed = call(scores, "diff", cout, status=1)["changed"]
+        check(any(s.startswith("glob/packages/core/src/**.cpp") for s in changed), "Xmake glob drift")
+        fresh = root / "scores refreshed"
+        refreshed_scores = call(scores, "refresh", cout, "--out", fresh)
+        check("packages/core/src/nested/extra.cpp" in native(fresh, "base")["sources"]
+              and refreshed_scores["plan"] != scores_receipt["plan"], "Xmake refresh re-evaluates Lua")
 
         spec = root / "scopes"
         write(spec, "CMakeLists.txt", r'''
@@ -547,7 +781,8 @@ default all
                   "external Ninja graph drift")
 
         project, mirror, archive = registry_fixture(root / "mapping")
-        for language, rule in [("cmake", "rules.toml"), ("ninja", "n-rules.toml")]:
+        for language, rule in [("cmake", "rules.toml"), ("ninja", "n-rules.toml"),
+                               ("xmake", "x-rules.toml")]:
             imported = root / ("mapped " + language)
             record = call(project, language, "--rules", project.parent / rule, "--out", imported)
             check(record["imports"]["calc"]["dependency"] == "bcr:mathlib@1.0.0" and
@@ -594,6 +829,16 @@ default all
             call(project, "cmake", "--rules", project.parent / "rules.toml",
                  status=1, diagnostic="migration-package")
             passed.append("reject incompatible package request " + constraint)
+        source.write_text(body)
+
+        call(project, "xmake", status=1, diagnostic="migration-package")
+        source = project / "xmake.lua"
+        body = source.read_text()
+        for constraint in ["^2.1.0", "1.2.x", "<1.0", "branch-master"]:
+            source.write_text(body.replace(">=1.0.0 <2.0.0", constraint))
+            call(project, "xmake", "--rules", project.parent / "x-rules.toml",
+                 status=1, diagnostic="migration-package")
+            passed.append("reject incompatible Xmake package " + constraint)
         source.write_text(body)
 
         if args.fmt:
@@ -654,7 +899,7 @@ int main() { return fmt::format("{} + {} = {}", 17, 25, 42) != "17 + 25 = 42"; }
 
     result = {"schema": "cx.migration.tests/1", "passed": len(passed), "checks": passed,
               "includesExternalGraph": args.generate, "includesFmt": bool(args.fmt),
-              "schemaValidated": args.validate}
+              "includesXmakeReference": bool(args.xmake), "schemaValidated": args.validate}
     if args.json:
         args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf8")
     print(f"Passed {len(passed)} migration checks")
