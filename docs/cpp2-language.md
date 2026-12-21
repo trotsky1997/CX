@@ -156,10 +156,14 @@ parameter or an expired temporary cannot satisfy that requirement.
 
 ## Exporting template definitions from a named module
 
-Use the ordinary `[package]` build for named modules. The separate `[native]`
-source list currently has no module graph and rejects `-fmodules` in its
-compile flags. The [module project](../tests/cppfront_fixtures/modules)
-uses the package graph and mixed mode.
+Use the ordinary `[package]` graph to build and order named modules.
+The [module project](../tests/cppfront_fixtures/modules) uses this path in mixed
+mode. With a separate `[native]` source list, use `modules = true` to enable
+module compilation. A single interface can build as a static archive this
+way. Its consumers still need the matching module interface file. This
+setting does not schedule an import graph. Putting the three sources below
+in a manual list can fail with `CX4012` when an importer runs first. The
+`flags` list rejects a literal `-fmodules` option.
 A C++ interface provides overloads and templates in `relay.native`.
 An interface in `relay.cpp2` imports that module and exports the definitions
 in a Cpp2 header. Consumers in C++ and Cpp2 both write `import relay.api;`.
