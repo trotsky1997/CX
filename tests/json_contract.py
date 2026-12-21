@@ -73,6 +73,9 @@ def main(args):
         call("registry","add","bad","http://example.invalid","--format","conan-v2",status=1)
         call("capabilities","--probe","std.expected","--probe","P2841R7","-j","2")
         call("capabilities","--probe","std.expected","--cached")
+        rejection=call("capabilities","--probe","P3424R2")["probes"][0]["checks"][-1]
+        if rejection.get("matched") is not True or rejection.get("exitCode") != 1:
+            raise ValueError("C++29 negative probe is missing")
         call("plan")
         call("fmt","--check")
         call("check")

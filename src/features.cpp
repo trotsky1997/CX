@@ -11,9 +11,11 @@ struct Trial {
     string name, standard, source, consumer;
     Strings gcc_flags;
     string revision;
+    string reject{};
+    Strings diagnostics{};
 };
-std::vector<Trial> experiments() {
-    return {
+const std::vector<Trial> &experiments() {
+    static const std::vector<Trial> probes = {
         {"std.expected",
          "c++23",
          "#include <expected>\nint main(){std::expected<int,int> v(23);return *v!=23;}",
@@ -394,6 +396,196 @@ std::vector<Trial> experiments() {
          {},
          {"-pthread"},
          "P2530R3"},
+        {"compound-noexcept",
+         "c++29",
+         R"cpp(template<class F, bool MustNotThrow>
+concept CanCall = requires(F f) { { f() } noexcept(MustNotThrow); };
+struct Checked { int operator()() const noexcept { return 42; } };
+struct Other { void operator()() const {} };
+static_assert(CanCall<Checked, true> && CanCall<Other, false> && !CanCall<Other, true>);
+int main(){return Checked{}() != 42;})cpp",
+         {},
+         {},
+         "P3822R2"},
+        {"coroutine-dual-return",
+         "c++23",
+         R"cpp(#include <coroutine>
+struct Task {
+    static inline int result = 0;
+    struct promise_type {
+        Task get_return_object() { return {}; }
+        std::suspend_never initial_suspend() noexcept { return {}; }
+        std::suspend_never final_suspend() noexcept { return {}; }
+        void return_void() noexcept { result = 1; }
+        void return_value(int x) noexcept { result = x; }
+        void unhandled_exception() noexcept { result = -1; }
+    };
+};
+Task perform(bool has_value) {
+    if (has_value) co_return 42;
+    co_return;
+}
+int main() {
+    perform(false);
+    if (Task::result != 1) return 1;
+    perform(true);
+    return Task::result != 42;
+})cpp",
+         {},
+         {},
+         "P3950R1"},
+        {"transparent-using-reflection",
+         "c++26",
+         R"cpp(namespace api {
+inline namespace version { constexpr int read(){return 42;} }
+using version::read;
+}
+static_assert(^^api::read == ^^api::version::read);
+int main() { return api::read() != 42; })cpp",
+         {},
+         {"-freflection"},
+         "P4466R2",
+         R"cpp(namespace storage { int value; }
+namespace facade { using storage::value; }
+constexpr auto alias = ^^facade::value;)cpp",
+         {"using-declaration", "cannot be applied"}},
+        {"consteval-only-values",
+         "c++26",
+         R"cpp(struct Type { decltype(^^int) value; };
+constexpr Type tag{^^long};
+static_assert(tag.value == ^^long);
+int main(){ Type runtime{}; (void)runtime; })cpp",
+         {},
+         {"-freflection"},
+         "P4101R1",
+         R"cpp(struct Type { decltype(^^int) value; };
+Type escaped{^^long};)cpp",
+         {"consteval-only value"}},
+        {"library-structural-types",
+         "c++26",
+         R"cpp(#include <span>
+#include <tuple>
+#include <string_view>
+template<auto Key> struct Token { static constexpr auto value = Key; };
+inline constexpr char word[] = "cx";
+inline constexpr int digits[] = {4,2};
+using Name = Token<std::string_view{word, 2}>;
+using Slice = Token<std::span{digits}>;
+using Parts = Token<std::tuple{4,2}>;
+static_assert(Name::value == "cx" && Slice::value[1] == 2 && std::get<0>(Parts::value) == 4);
+int main() {return Slice::value.size() != Name::value.size();})cpp",
+         {},
+         {},
+         "P3861R1"},
+        {"lambda-lexical-order",
+         "c++23",
+         R"cpp(int main(){
+    int x=1, y=2, z=3;
+    auto check = [z,x,y]{return &z < &x && &x < &y;};
+    return !check();
+})cpp",
+         {},
+         {},
+         "P3847R1"},
+        {"defaulted-assignment-signature",
+         "c++29",
+         R"cpp(struct Item { int id; Item& operator=(const Item&) & = default; };
+int main(){Item a{0};a=Item{42};return a.id!=42;})cpp",
+         {},
+         {},
+         "P2953R5",
+         R"cpp(struct Item { int id; Item& operator=(const Item&) && = default; };)cpp",
+         {"defaulted", "expected signature"}},
+        {"nothrow-deallocation",
+         "c++29",
+         R"cpp(struct Storage { static void operator delete(void*) noexcept; };
+static_assert(noexcept(Storage::operator delete(nullptr)));
+int main(){})cpp",
+         {},
+         {},
+         "P3424R2",
+         R"cpp(struct Storage { static void operator delete(void*) noexcept(false); };)cpp",
+         {"deallocation function", "possibly throwing"}},
+        {"enforced-contract-label",
+         "c++26",
+         R"cpp(#include <contracts>
+int checks;
+bool count(int value){++checks;return value==42;}
+int answer(int x)
+    pre<std::contracts::controls::enforced>(count(x))
+    post<std::contracts::controls::enforced>(result: count(result))
+{
+    contract_assert<std::contracts::controls::enforced>(count(x));
+    return x;
+}
+int main(){return answer(42)!=42 || checks!=3;})cpp",
+         {},
+         {"-fcontracts", "-fcontract-evaluation-semantic=ignore"},
+         "P4451R2"},
+        {"required-intptr",
+         "c++29",
+         R"cpp(#include <cstdint>
+#include <type_traits>
+static_assert(std::is_signed_v<std::intptr_t> && std::is_unsigned_v<std::uintptr_t>);
+int main(){
+    int x=42;
+    void* p=&x;
+    auto bits = reinterpret_cast<std::uintptr_t>(p);
+    return reinterpret_cast<void*>(bits) != p;
+})cpp",
+         {},
+         {},
+         "P3248R5"},
+        {"named-escape-aliases",
+         "c++23",
+         R"cpp(static_assert(U'\N{NBSP}' == 0xA0 && U'\N{HIGH OCTET PRESET}' == 0x81);
+int main(){})cpp",
+         {},
+         {},
+         "P3733R1"},
+        {"scheduler-allocator",
+         "c++26",
+         R"cpp(#include <execution>
+#include <memory>
+namespace ex = std::execution;
+struct Environment {
+    std::allocator<long> query(ex::get_allocator_t) const noexcept {return {};}
+};
+struct Override : Environment {
+    using Environment::query;
+    std::allocator<int> query(ex::get_scheduler_allocator_t) const noexcept {return {};}
+};
+static_assert(noexcept(ex::get_scheduler_allocator(Environment{})));
+static_assert(std::same_as<decltype(ex::get_scheduler_allocator(Environment{})),std::allocator<long>>);
+static_assert(std::same_as<decltype(ex::get_scheduler_allocator(Override{})),std::allocator<int>>);
+int main(){})cpp",
+         {},
+         {"-pthread"},
+         "P4453R1"},
+        {"constant-wrapper-core",
+         "c++29",
+         R"cpp(#include <type_traits>
+#include <utility>
+static_assert(__cpp_lib_constant_wrapper >= 202606L);
+template<int N> constexpr int unwrap(std::constant_wrapper<N>){return N;}
+static_assert(unwrap(std::cw<40> + std::cw<2>) == 42);
+int main(){return unwrap(std::cw<42>) != 42;})cpp",
+         {},
+         {},
+         "P4206R0",
+         R"cpp(#include <utility>
+constexpr auto label = std::cw<"cx">;)cpp",
+         {"string literal"}},
+        {"signed-char-stream-warning",
+         "c++29",
+         R"cpp(#include <sstream>
+int main(){std::ostringstream s;s<<static_cast<int>(42);return s.str()!="42";})cpp",
+         {},
+         {"-Werror=deprecated-declarations"},
+         "P3154R3",
+         R"cpp(#include <ostream>
+void write(std::ostream& o){o<<static_cast<signed char>(42);})cpp",
+         {"deprecated", "signed char"}},
         {"pattern-matching",
          "c++29",
          "constexpr int f(int x){ return match (x) { case 0 => 42; case _ => 1; }; "
@@ -401,6 +593,32 @@ std::vector<Trial> experiments() {
          {},
          {"-fpattern-matching"},
          "P2688R7"}};
+    return probes;
+}
+// An expected failure must point at the test program and describe the
+// requested rule. A missing compiler, a bad flag or a crash is never proof.
+bool rejected_for(const Result &result, const Strings &diagnostics) {
+    if (result.status != 1 || diagnostics.empty())
+        return false;
+    auto log = result.err + "\n" + result.out;
+    if (log.contains("internal compiler error") || log.contains("fatal error:") ||
+        log.contains("PLEASE submit a bug report") || log.contains("Stack dump:"))
+        return false;
+    std::istringstream lines(log);
+    string line;
+    bool matched = false;
+    while (std::getline(lines, line)) {
+        const auto pos = line.find(": error: ");
+        if (pos == string::npos)
+            continue;
+        const auto message = line.substr(pos + 9);
+        if (!line.starts_with("reject.cpp:") || message.starts_with("#error") ||
+            !std::all_of(diagnostics.begin(), diagnostics.end(),
+                         [&](const auto &part) { return message.contains(part); }))
+            return false;
+        matched = true;
+    }
+    return matched;
 }
 Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fresh,
                  const string &driverHash) {
@@ -413,14 +631,15 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
             continue;
         if (f.starts_with("-l") || f == "-pthread")
             libs.push_back(f);
-        if (f == "-pthread" || (!f.starts_with("-l") && !cc.clang))
+        if (f == "-pthread" || f.starts_with("-Werror=") || (!f.starts_with("-l") && !cc.clang))
             common.push_back(f);
     }
     if (modules && !cc.clang)
         common.emplace_back("-fmodules");
     auto cache = "capability/" +
-                 hash(Json::array({"probe-v4", t.name, t.revision, cc.data(), u8(cc.exe),
+                 hash(Json::array({"probe-v5", t.name, t.revision, cc.data(), u8(cc.exe),
                                    driverHash, host().id, common, libs, t.source, t.consumer,
+                                   t.reject, t.diagnostics, env("LC_ALL"), env("LANG"),
                                    env("CPLUS_INCLUDE_PATH"), env("CPATH"), env("LIBRARY_PATH")})
                           .dump());
     if (!root.empty() && !fresh) {
@@ -490,6 +709,27 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
     };
     bool cacheable = true;
     Json header_inputs = Json::object();
+    auto record_inputs = [&](const string &name) {
+        auto depfile = scratch.dir / name;
+        if (!cacheable || !fs::is_regular_file(depfile)) {
+            cacheable = false;
+            return;
+        }
+        auto files = dependencies(depfile, scratch.dir);
+        cacheable = !files.empty();
+        std::istringstream stream(files);
+        string filename;
+        while (std::getline(stream, filename)) {
+            auto file = path(filename);
+            if (file.parent_path() == scratch.dir || header_inputs.contains(filename))
+                continue;
+            if (!fs::is_regular_file(file)) {
+                cacheable = false;
+                break;
+            }
+            header_inputs[filename] = file_hash(file);
+        }
+    };
     auto compile = [&](bool provider, const string &source) {
         auto name = provider ? "probe.cppm" : "main.cpp";
         write(scratch.dir / name, source + "\n");
@@ -511,26 +751,8 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
                   : modules ? "compile importer"
                             : "compile"))
             return false;
-        if (collect) {
-            auto depfile = scratch.dir / "trial.d";
-            cacheable = fs::is_regular_file(depfile);
-            if (cacheable) {
-                auto files = dependencies(depfile, scratch.dir);
-                cacheable = !files.empty();
-                std::istringstream stream(files);
-                string filename;
-                while (std::getline(stream, filename)) {
-                    auto file = path(filename);
-                    if (file.parent_path() == scratch.dir)
-                        continue;
-                    if (!fs::is_regular_file(file)) {
-                        cacheable = false;
-                        break;
-                    }
-                    header_inputs[filename] = file_hash(file);
-                }
-            }
-        }
+        if (collect)
+            record_inputs("trial.d");
         return true;
     };
     if (modules && !compile(true, t.source))
@@ -548,6 +770,36 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
         return out;
     if (!step(probe_path, {}, "compile+link+run"))
         return out;
+    if (!t.reject.empty()) {
+        write(scratch.dir / "reject.cpp", t.reject + "\n");
+        auto args = common;
+        // Ordinary warnings must not turn an accepted language extension
+        // into an apparent rejection. Preserve targeted -Werror=... tests.
+        std::erase(args, "-Werror");
+        args.insert(args.end(), {"-fsyntax-only", "reject.cpp"});
+        if (!root.empty())
+            args.insert(args.end(), {"-MD", "-MF", "reject.d", "-MT", "reject.o"});
+        out["arguments"].push_back(args);
+        auto failure = run_process(cc.exe, args, scratch.dir);
+        bool matched = rejected_for(failure, t.diagnostics);
+        out["tested"] = "compile+link+run+reject";
+        out["checks"].push_back({{"step", "reject invalid program"},
+                                 {"exitCode", failure.status},
+                                 {"expected", "reject"},
+                                 {"matched", matched},
+                                 {"diagnostics", t.diagnostics}});
+        if (!matched) {
+            out["reason"] =
+                failure.status == 0
+                    ? "compiler accepted the negative example"
+                    : "expected rejection for " + join(t.diagnostics, " / ") + ", got: " +
+                          trim(failure.err.empty() ? failure.out : failure.err).substr(0, 2500);
+            out["exitCode"] = failure.status;
+            return out;
+        }
+        if (!root.empty())
+            record_inputs("reject.d");
+    }
     out["status"] = "pass";
     if (!root.empty()) {
         auto meta = cc.std_module.parent_path();
@@ -566,20 +818,20 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
 Json evidence(const Compiler &cc, const std::set<string> &requirements, const Path &root, bool all,
               int jobs, bool refresh = false) {
     Json entries = Json::array();
-    std::vector<Trial> selected;
+    std::vector<const Trial *> selected;
     std::set<string> missing = requirements;
     for (auto &t : experiments()) {
         if (!all && !requirements.contains(t.name))
             continue;
         missing.erase(t.name);
-        selected.push_back(std::move(t));
+        selected.push_back(&t);
     }
     if (!selected.empty()) {
         auto driver_hash = file_hash(cc.exe);
         std::vector<Json> rows(selected.size());
         // Each probe has a private work directory. Keep JSON order independent of scheduling.
         parallel_for(selected.size(), jobs, [&](size_t i) {
-            const auto &trial = selected[i];
+            const auto &trial = *selected[i];
             rows[i] = try_feature(cc, trial, root, refresh, driver_hash);
             rows[i]["required"] = requirements.contains(trial.name);
         });
@@ -623,12 +875,20 @@ std::set<string> requested(const Plan &plan, bool host_tools = false) {
     return features;
 }
 } // namespace
-int proposal_edition(const string &id) {
-    static const auto trials = experiments();
-    for (const auto &t : trials)
-        if (t.revision == id && !id.empty())
-            return t.standard == "c++29" ? 29 : t.standard == "c++26" ? 26 : 0;
-    return 0;
+std::pair<int, Strings> proposal_requirements(const string &id) {
+    for (const auto &t : experiments()) {
+        if (t.revision != id || id.empty())
+            continue;
+        Strings switches;
+        for (const auto &flag : t.gcc_flags) {
+            if (flag == "-freflection")
+                switches.emplace_back("reflection");
+            else if (flag == "-fcontracts")
+                switches.emplace_back("contracts");
+        }
+        return {t.standard == "c++29" ? 29 : t.standard == "c++26" ? 26 : 23, switches};
+    }
+    return {};
 }
 void enforce_features(const Plan &plan, const Compiler &cc, const Options &opt) {
     auto require_for = [&](const Compiler &backend, bool host_tools) {
@@ -659,6 +919,7 @@ int capabilities(const Options &opt) {
             if (opt.json) {
                 Json row = {
                     {"feature", t.name}, {"mode", t.standard}, {"modules", !t.consumer.empty()}};
+                row["requiresRejection"] = !t.reject.empty();
                 if (!t.revision.empty())
                     row["reference"] = t.revision;
                 probes.push_back(std::move(row));
@@ -704,7 +965,7 @@ int capabilities(const Options &opt) {
         return compiler_for(plan, opt);
     }();
     if (!opt.probes.empty()) {
-        auto catalog = experiments();
+        const auto &catalog = experiments();
         for (auto &name : opt.probes) {
             bool matched = false;
             for (auto &t : catalog)

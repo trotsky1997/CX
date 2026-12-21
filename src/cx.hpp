@@ -192,7 +192,7 @@ struct Compiler {
 const Strings &bundled_modules();
 string compiler_tool(const string &);
 void language_flags(Strings &, const Compiler &, const Json &);
-int proposal_edition(const string &);
+std::pair<int, Strings> proposal_requirements(const string &);
 string choose_compiler(const Plan &, const Options &);
 Compiler compiler_for(const Plan &, const Options &);
 void update_lock(const Plan &, const Compiler &, const Options &);

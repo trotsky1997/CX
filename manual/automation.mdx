@@ -52,3 +52,14 @@ Get the bundle digest through a trusted channel. On success, stdout contains one
 - LSP, DAP and MCP speak their own protocols.
 
 Use the [response schema](https://github.com/trotsky1997/CX/blob/main/schema/automation.schema.json) with the [contract tests](https://github.com/trotsky1997/CX/blob/main/tests/json_contract.py). Real responses can contain local paths and captured output. Remove sensitive material before sharing a sample.
+
+## Verify a required rejection
+
+```bash
+cx capabilities --list --json
+cx capabilities --probe P3424R2 --probe P3154R3 --cached --json
+```
+
+The catalog lists `requiresRejection` on each probe. Read `requiredSatisfied` and `probes[].status` before inspecting individual exit codes. An example can compile, link and run yet fail because the compiler accepts its paired invalid input. The last check on a passing pair records `expected` as `"reject"`, `exitCode` as `1`, `matched` as `true` and the required diagnostic fragments in `diagnostics`. A crash, missing header, unrelated failure or ordinary warning cannot establish the expected rejection. The signed-character stream check promotes just its deprecation category to an error.
+
+The cache includes both example programs and their headers. A paper revision in `[requires].proposals` also enables any reflection and contract flags required by the project. An explicit conflicting setting fails during planning. A probe covers the selected example in the listed language mode. It cannot certify a whole paper.

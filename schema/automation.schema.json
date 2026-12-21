@@ -1486,7 +1486,8 @@
             "required": [
               "feature",
               "mode",
-              "modules"
+              "modules",
+              "requiresRejection"
             ],
             "properties": {
               "feature": {
@@ -1500,6 +1501,9 @@
               },
               "reference": {
                 "type": "string"
+              },
+              "requiresRejection": {
+                "type": "boolean"
               }
             }
           }
@@ -1640,7 +1644,33 @@
                     },
                     "exitCode": {
                       "type": "integer"
+                    },
+                    "expected": {
+                      "const": "reject"
+                    },
+                    "matched": {
+                      "type": "boolean"
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
                     }
+                  },
+                  "dependentRequired": {
+                    "expected": [
+                      "matched",
+                      "diagnostics"
+                    ],
+                    "matched": [
+                      "expected"
+                    ],
+                    "diagnostics": [
+                      "expected"
+                    ]
                   }
                 }
               },

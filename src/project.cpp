@@ -80,9 +80,9 @@ void check_language(Json &cfg, const Json &rules, int cpp, const string &name) {
     if (required.contains("proposals"))
         for (const auto &item : required.at("proposals")) {
             const auto proposal = item.get<string>();
-            minimum = std::max(minimum, proposal_edition(proposal));
-            if (proposal == "P3097R3" || proposal == "P2996R13") {
-                const string key = proposal == "P3097R3" ? "contracts" : "reflection";
+            auto [edition, switches] = proposal_requirements(proposal);
+            minimum = std::max(minimum, edition);
+            for (const auto &key : switches) {
                 if (!required.value(key, true))
                     fail("toml", proposal + " also needs requires." + key);
                 required[key] = true;

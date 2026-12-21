@@ -52,3 +52,14 @@ cx fetch --from ../kit --install-sdk --sha256 "$BUNDLE_SHA" --json
 - LSP、DAP 和 MCP 使用各自的通信协议。
 
 将[响应 Schema](https://github.com/trotsky1997/CX/blob/main/schema/automation.schema.json)与[接口测试](https://github.com/trotsky1997/CX/blob/main/tests/json_contract.py)一起使用。真实响应可能含本机路径和程序输出。对外提供样本前先清除敏感内容。
+
+## 判断编译器是否拒绝了指定反例
+
+```bash
+cx capabilities --list --json
+cx capabilities --probe P3424R2 --probe P3154R3 --cached --json
+```
+
+目录中的 `requiresRejection` 表示这项探测需要反例。自动化流程先看 `requiredSatisfied` 和 `probes[].status`，再读单步退出码。有些正例能够编译、链接和运行，但编译器错误地接受了反例，整项仍会失败。反例通过时，最后一项检查包含 `expected = "reject"`、`exitCode = 1` 和 `matched = true`，`diagnostics` 给出必须匹配的诊断片段。编译器崩溃、缺头文件、无关错误和普通警告都不能作为正确拒绝的依据。带符号字符流测试仅把指定的弃用警告提升为错误。
+
+缓存同时跟踪正反例及其使用的头文件。`[requires].proposals` 声明的具体修订会按需为项目打开反射和契约选项。显式关闭必要选项会在规划时失败。探测结果只说明该语言模式下的代表性程序满足检查条件。

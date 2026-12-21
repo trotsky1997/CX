@@ -2889,6 +2889,76 @@ int main() {
         self.assertIn("conan:libabc@[>=1 <2]",(self.cwd/"cx.toml").read_text())
         self.assertEqual(self.cmd("run","--locked","--offline").stdout,"42\n")
 
+    def test_85_cpp_draft_probes(self):
+        self.save("cx.toml",'[package]\nname = "draft"\ncpp = 29\n')
+        self.save("src/main.cpp","int main(){}\n")
+        editions = {
+            23: ["P3950R1", "P3847R1", "P3733R1"],
+            26: ["P4466R2", "P4101R1", "P3861R1", "P4451R2", "P4453R1"],
+            29: ["P3822R2", "P2953R5", "P3424R2", "P3248R5", "P4206R0", "P3154R3"],
+        }
+        rejected = {"P4466R2", "P4101R1", "P2953R5", "P3424R2", "P4206R0", "P3154R3"}
+        catalog = {t.get("reference"):t for t in self.data("capabilities", "--list")["probes"]}
+        args = ["capabilities", "-j", "2"]
+        for mode, proposals in editions.items():
+            for paper in proposals:
+                row = catalog[paper]
+                self.assertEqual(row["mode"], "c++" + str(mode))
+                self.assertEqual(row["requiresRejection"], paper in rejected)
+                args.extend(["--probe", paper])
+        actual = self.data(*args)
+        self.assertEqual(actual["summary"]["passed"], 14)
+        for row in actual["probes"]:
+            self.assertTrue(row["required"])
+            checks = row["checks"]
+            self.assertEqual([c["exitCode"] for c in checks[:3]], [0, 0, 0])
+            if row["reference"] in rejected:
+                self.assertEqual(row["tested"], "compile+link+run+reject")
+                self.assertEqual(checks[-1]["exitCode"], 1)
+                self.assertTrue(checks[-1]["matched"])
+                self.assertEqual(checks[-1]["expected"], "reject")
+                self.assertTrue(checks[-1]["diagnostics"])
+            else:
+                self.assertEqual(len(checks), 3)
+        self.assertEqual(self.data(*args, "--cached")["summary"]["cached"], 14)
+
+    def test_86_cpp_draft_wrong_rejection(self):
+        self.save("cx.toml", '[package]\nname = "wrongreason"\ncpp = 29\n')
+        self.save("src/main.cpp", "int main(){}\n")
+        path = self.cwd / "shadow/ostream"
+        def exercise(replacement, status):
+            # Only the negative example includes <ostream> directly.
+            self.save("shadow/ostream", "#if __INCLUDE_LEVEL__ == 1\n" + replacement +
+                      "\n#else\n#include_next <ostream>\n#endif\n")
+            return self.data("capabilities", "--probe", "P3154R3", "--cached",
+                             env={"CPLUS_INCLUDE_PATH":str(path.parent)}, status=status)["probes"][0]
+        self.assertTrue(exercise("#include_next <ostream>", 0)["checks"][-1]["matched"])
+        self.assertTrue(exercise("#include_next <ostream>", 0)["cached"])
+        for header, code in (("namespace std{struct ostream{void operator<<(signed char);};}", 0),
+                             ('#error "deprecated signed char"', 1)):
+            row = exercise(header, 1)
+            self.assertFalse(row["cached"])
+            self.assertEqual(row["status"], "unsupported")
+            self.assertEqual(row["checks"][-1]["exitCode"], code)
+            self.assertFalse(row["checks"][-1]["matched"])
+        self.assertTrue(exercise("#include_next <ostream>", 0)["checks"][-1]["matched"])
+
+    def test_87_proposal_inferred_switches(self):
+        base = '[package]\nname = "switches"\n[requires]\nproposals = ["P4466R2","P4451R2"]\n'
+        self.save("cx.toml", base)
+        self.save("src/main.cpp",
+                  "#include <contracts>\nnamespace one{inline namespace two{constexpr int n=42;}"
+                  "using two::n;}\nstatic_assert(^^one::n == ^^one::two::n);\n"
+                  "int read(int i) pre<std::contracts::controls::enforced>(i>0){return i;}\n"
+                  "int main(){return read(one::n) != 42;}\n")
+        self.cmd("run")
+        for key in ("contracts", "reflection"):
+            self.save("cx.toml", base + key + " = false\n")
+            self.assertIn("requires."+key, self.cmd("plan", status=1).stderr)
+        self.save("cx.toml", base.replace("[requires]", "cpp = 26\n[requires]")
+                  .replace("P4466R2", "P3424R2"))
+        self.assertIn("C++29", self.cmd("plan", status=1).stderr)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
