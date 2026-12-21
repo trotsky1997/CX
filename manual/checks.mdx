@@ -77,3 +77,24 @@ By default, the original test selection and **all** named calls must pass. Add r
 - Review replays each call offline with the frozen lock and a sandbox in a private project copy. It preserves the original history, even if a local call is later changed or forgotten. The original tests follow the saved sandbox policy. Treat the sources, executed tests and any explicitly authorized build tools as trusted inputs.
 - Read `candidates[].scenarios` by name. Compare the expected value, `before.actual`, `after.actual`, optional constant and `bindingVerdict`. A completed failing baseline can demonstrate a fix. Missing observations prevent approval. `--semantic` also requires binding evidence from Clang. Parallel timings provide no performance verdict.
 - `apply` reruns the selected checks after writing the changes and rolls back its own edits on failure. `cx ci --frozen fix-red --frozen-id ID --json` reports the number of calls and ordinary cases reviewed. Treat these reports as private because they include observed and expected values. Keep the baseline outside the candidate's control.
+
+## Compare a dependency replacement
+
+Suppose `codec` is an existing Git dependency with a tag named `good`. The registered `team` index offers another implementation of the same module. The sample calls `decode(42, 19, 7, 255)` and expects the red channel. An implementation that treats this as BGRA returns 7, with the same C++ signature. Pin the expected value independently, even if the current implementation fails.
+
+```bash
+cx scenario pin red 'sample()' --expect 42 --sandbox
+cx change save decoder --scenario red --dependency codec=git@good \
+  --dependency codec=team:replacement@2.0.0 --json
+cx change compare decoder --require-id ID --all-dependencies --offline --json
+cx change apply decoder --require-id ID --dependency codec=git@good --offline --json
+```
+
+Replace `ID` with the trusted `id` from the save response. Review `dependencyCandidates` and keep the ID separate from the workspace. Save resolves each alternative independently. `git@REF` changes only the ref in the existing repository. A registry locator names the exact proposed source. Saved data includes the original and proposed source hashes, any available Git commits, all transitive changes, the proposed manifest and its lock. Supply `--index-dir DIR --offline` at save time to use local metadata and archives.
+
+Compare runs the original tests and frozen calls offline in separate sandboxed copies. Use `--scenarios-only` at save time when calls are the entire criterion. To run a subset of the proposals, repeat `--dependency` with the exact saved strings. A mixed result exits with code 1. Review each row even if another candidate passed.
+
+- Check `dependency.coverage.shared`. At least one selected test or call must import or include the reviewed dependency on both sides. A passing unrelated test cannot authorize a swap. Header evidence comes from the compiler's dependency list for a reachable unit. This does not prove which function ran or validate a different target.
+- `dependency.behavior` may be `passed`, `failed` or `insufficient`. Check `scenarios` and `cases` for the observed difference. `--out FILE` adds an HTML review. Missing evidence blocks application.
+- Apply accepts one authorized proposal, compares it again, checks for edited workspace files and verifies the selected source trees. It installs the proposed declaration and lock, reruns the checks and rolls back its own changes on failure.
+- Select one member with `-p`. The supported declarations are unconditional direct entries in `dependencies`, `dev-dependencies` or `private-dependencies`. Each baseline permits up to 16 alternatives. Keep source edits, tool invocation, generators, workspace overrides and origin changes separate. Use only trusted sources. A sandbox cannot establish that an arbitrary compiler input is safe.

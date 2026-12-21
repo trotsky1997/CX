@@ -66,7 +66,7 @@ target_sources(cx PRIVATE src/diagnostic.cpp src/diagnostic_facts.cpp src/diagno
 target_sources(cx PRIVATE src/doc_reference.cpp src/doc_declarations.cpp src/doc_standard.cpp)
 target_sources(cx PRIVATE src/interactive.cpp src/interactive_source.cpp src/programs.cpp)
 target_sources(cx PRIVATE src/locked_sources.cpp)
-target_sources(cx PRIVATE src/evidence_scope.cpp src/review_scenarios.cpp src/feedback.cpp)
+target_sources(cx PRIVATE src/evidence_scope.cpp src/review_scenarios.cpp src/review_dependencies.cpp src/feedback.cpp)
 target_include_directories(cx SYSTEM PRIVATE third_party/include)
 target_sources(cx PRIVATE src/xmake_syntax.cpp src/xmake_eval.cpp src/xmake_project.cpp src/xmake_files.cpp src/xmake_lower.cpp)
 target_sources(cx PRIVATE src/homebrew.cpp src/homebrew_tap.cpp)
@@ -172,6 +172,8 @@ if(BUILD_TESTING)
       add_test(NAME cx.feedback-formal COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/feedback_formal.py"
         --cx "$<TARGET_FILE:cx>" --lean "${CX_LEAN}" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
     endif()
+    add_test(NAME cx.dependency-trials COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/dependency_trials.py"
+      --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
     add_test(NAME cx.review-scenarios COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/review_scenarios.py"
       --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
     add_test(NAME cx.evidence-scope COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence_scope.py"

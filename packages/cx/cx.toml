@@ -62,6 +62,7 @@ sources = [
     "src/locked_sources.cpp",
     "src/evidence_scope.cpp",
     "src/review_scenarios.cpp",
+    "src/review_dependencies.cpp",
     "src/cache.cpp",
     "src/environment.cpp",
     "src/interactive.cpp",

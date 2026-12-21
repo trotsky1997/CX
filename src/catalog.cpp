@@ -239,14 +239,19 @@ Json listing(const Source &s, const string &query) {
     Json out = Json::array();
     if (s.format == "cx") {
         auto rel = git_release(s.directory);
-        out.push_back({{"name", rel.at("name")}, {"latest_version", rel.at("version")}});
+        out.push_back({{"name", rel.at("name")}, {"latest_version", rel.at("version")},
+                       {"exports", rel.at("exports")}});
     } else if (s.format == "cx-index") {
         auto doc = native_index(s.directory);
         for (const auto &[key, p] : doc.at("packages").items()) {
             Json item = {{"name", key}, {"owner", p.at("owner")}};
             for (const auto &v : p.at("versions"))
-                if (!v.value("yanked", false))
+                if (!v.value("yanked", false)) {
                     item["latest_version"] = v.at("version");
+                    item.erase("exports");
+                    if (v.contains("exports"))
+                        item["exports"] = v.at("exports");
+                }
             out.push_back(item);
         }
     } else if (s.format == "vcpkg") {
@@ -538,7 +543,90 @@ Json registry_record(const string &registry, const string &name, const string &v
             record[key] = facts.at(key);
     return record;
 }
+namespace {
+struct Shortlist {
+    const Options &settings;
+    std::set<string> required;
+    size_t unknown = 0, excluded = 0, warnings = 0;
+    explicit Shortlist(const Options &options) : settings(options) {
+        if (!options.dependency_alias.empty() &&
+            !std::regex_match(options.dependency_alias, std::regex("[a-z][a-zA-Z0-9_-]{0,62}")))
+            fail("arguments", "--for-dependency expects a local TOML dependency name");
+        static const std::regex module(R"([a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*)");
+        if (options.modules.size() > 64)
+            fail("arguments", "select up to 64 exported modules");
+        for (const auto &name : options.modules) {
+            if (name.size() > 256 || !std::regex_match(name, module))
+                fail("arguments", "--provides expects a C++ module name");
+            required.insert(name);
+        }
+    }
+
+    bool active() const { return !required.empty() || !settings.dependency_alias.empty(); }
+
+    // Keep module requests and the project's chosen alias local. Metadata
+    // can shortlist a package. Only a separate trusted trial executes it.
+    int annotate(Json &row) {
+        const auto &package = row.at("package");
+        auto release = row.value("release", Json::object());
+        if (!release.is_object())
+            release = Json::object();
+        auto exports = release.value("exports", row.value("exports", Json(nullptr)));
+        bool known = exports.is_array() &&
+                     std::ranges::all_of(exports, [](const auto &item) { return item.is_string(); });
+        Strings missing;
+        if (known)
+            for (const auto &name : required)
+                if (std::find(exports.begin(), exports.end(), Json(name)) == exports.end())
+                    missing.push_back(name);
+        bool warning = row.contains("recipeWarning") || row.contains("metadataWarning");
+        warnings += warning;
+        Json hint = {{"exportsStatus", !known ? "unknown" : !missing.empty() ? "conflict" : "declared"},
+                     {"required", required},
+                     {"exports", known ? exports : Json(nullptr)},
+                     {"missing", missing},
+                     {"metadataWarning", warning},
+                     {"behavior", "not-run"},
+                     {"targetVerification", "not-run"},
+                     {"alternative", nullptr}};
+        if (!known)
+            ++unknown;
+        if (!missing.empty())
+            ++excluded;
+        if (!settings.dependency_alias.empty() && missing.empty() && !package.value("yanked", false) &&
+            !release.value("yanked", false) && !package.value("version", "").empty()) {
+            try {
+                auto c = coordinate(package.at("locator"));
+                if (!c.version.empty())
+                    hint["alternative"] = settings.dependency_alias + "=" + c.str();
+            } catch (const Error &) {
+                // Some descriptive upstream records are not installable locators.
+                hint["metadataWarning"] = true;
+                if (!warning)
+                    ++warnings;
+            }
+        }
+        row["review"] = std::move(hint);
+        return !missing.empty() ? -1 : known || required.empty() ? 0 : 1;
+    }
+
+    Json summary(const Json &errors, size_t available, size_t shown) const {
+        return {{"scope", "catalog metadata only"},
+                {"dependency", settings.dependency_alias},
+                {"required", required},
+                {"unknownExports", unknown},
+                {"conflictingExports", excluded},
+                {"metadataWarnings", warnings},
+                {"sourceErrors", errors.size()},
+                {"incomplete", !errors.empty() || warnings || unknown || shown < available},
+                {"truncated", shown < available},
+                {"behavior", "not-run"}};
+    }
+};
+} // namespace
+
 int catalog(const Options &opt) {
+    Shortlist shortlist(opt);
     const bool search = opt.command == "search";
     Strings registries = builtin_registries();
     std::unique_ptr<Project> project;
@@ -568,8 +656,8 @@ int catalog(const Options &opt) {
         selector = prefix;
         arg.erase(0, pos + 1);
     }
-    if (arg.empty())
-        fail("catalog", "enter a package name or keyword");
+    if (arg.empty() && (!search || shortlist.required.empty()))
+        fail("catalog", "enter a package name, keyword or --provides MODULE");
     if (!search) {
         if (arg.contains('/') && !arg.contains('@')) {
             auto format =
@@ -617,7 +705,10 @@ int catalog(const Options &opt) {
                 fail("missing", "missing snapshot for " + id);
             Source source(open_registry(project.get(), query_options, id));
             if (!search) {
-                items.push_back(upstream_package(source, arg, at, false, target));
+                auto item = upstream_package(source, arg, at, false, target);
+                if (shortlist.active())
+                    shortlist.annotate(item);
+                items.push_back(std::move(item));
                 continue;
             }
             auto rows = package_registry(source.format) ? catalog_listing(source, query, target)
@@ -635,12 +726,18 @@ int catalog(const Options &opt) {
                     continue;
                 row["registry"] = id;
                 row["package"] = normalize_package(source, row);
+                if (shortlist.active()) {
+                    auto rank = shortlist.annotate(row);
+                    if (rank < 0 || (rank > 0 && query.empty()))
+                        continue;
+                    score += rank * 4;
+                }
                 hits.push_back({score, name, id, std::move(row)});
             }
         } catch (const Error &e) {
             if (!all)
                 throw;
-            if (e.code != "missing" || search)
+            if (e.code != "missing" || search || shortlist.active())
                 errors[id] = clean(e.what());
         } catch (const std::exception &e) {
             if (!all)
@@ -670,10 +767,18 @@ int catalog(const Options &opt) {
                 result["matches"] = hits.size();
                 result["catalogSizes"] = counts;
             }
+            if (shortlist.active())
+                result["review"] = shortlist.summary(errors, search ? hits.size() : items.size(), items.size());
             cout << result.dump(2) << "\n";
         }
     } else {
         for (const auto &item : items) {
+            if (shortlist.active()) {
+                const auto &hint = item.at("review");
+                cout << "  exports " << hint.at("exportsStatus").get<string>() << "  ";
+                if (hint.at("alternative").is_string())
+                    cout << "--dependency " << hint.at("alternative").get<string>() << "  ";
+            }
             if (!search) {
                 print_info(item);
                 continue;
@@ -690,6 +795,10 @@ int catalog(const Options &opt) {
         else
             cout << "Catalog metadata only. Conditional dependencies have not been resolved.\n";
     }
+    if (!opt.json && shortlist.active())
+        cout << "Metadata only. Behavior not run. Unknown exports " << shortlist.unknown
+             << ", conflicting exports " << shortlist.excluded
+             << ", metadata warnings " << shortlist.warnings << "\n";
     for (const auto &[id, error] : errors.items())
         cerr << "cx[partial] " << id << ": " << error.get<string>() << "\n";
     return 0;

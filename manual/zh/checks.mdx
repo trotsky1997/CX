@@ -77,3 +77,24 @@ cx change apply fix-red --candidate ../variant --require-id ID --json
 - 每次评审在独立项目副本中用冻结的锁离线重放，调用始终使用沙箱。本地场景后来被修改或删除也不影响重放，原场景历史保持不变。原测试按保存的沙箱配置执行。只评审来源可信的代码、测试和显式授权的构建工具。
 - 在 `candidates[].scenarios` 下按名称读取期望值、`before.actual`、`after.actual`、可选的常量结果和 `bindingVerdict`。已执行但结果错误的基线可以用来验证修复。观测缺失时不允许应用。`--semantic` 还要求 Clang 提供绑定证据。并行运行的时间样本不足以判断性能变化。
 - `apply` 写入后再次检查，失败时回滚本次修改。`cx ci --frozen fix-red --frozen-id ID --json` 报告评审覆盖的调用和测试数量。报告包含观测值与期望值，请按私有数据管理，并保持基线独立于候选。
+
+## 评审依赖替换
+
+设 `codec` 是已有的 Git 依赖，仓库中有标签 `good`。已注册的 `team` 索引还提供另一种同模块实现。样本 `sample()` 调用 `decode(42, 19, 7, 255)` 取红色分量。把 RGBA 当作 BGRA 解读的实现会返回 7，C++ 类型仍然相同。即使当前实现失败，也要按独立判据把预期值固定为 42。
+
+```bash
+cx scenario pin red 'sample()' --expect 42 --sandbox
+cx change save decoder --scenario red --dependency codec=git@good \
+  --dependency codec=team:replacement@2.0.0 --json
+cx change compare decoder --require-id ID --all-dependencies --offline --json
+cx change apply decoder --require-id ID --dependency codec=git@good --offline --json
+```
+
+将 `ID` 换成保存时得到并单独保管的 `id`。先审阅 `dependencyCandidates`。保存时分别解析每个方案，`git@REF` 仅改变原仓库的引用，注册表坐标指明要替换到的来源。保存内容包括两端源码摘要、可用的 Git 提交、所有传递依赖变化、新清单和锁。要用本地元数据与归档，可在保存时指定 `--index-dir DIR --offline`。
+
+比较会在不同沙箱副本中离线运行原测试和固定调用。如判据仅含调用，保存时加 `--scenarios-only`。比较部分候选时，重复指定保存时的 `--dependency` 原文。只要有候选不合格，命令就返回 1，仍可逐项查看结果。
+
+- 查看 `dependency.coverage.shared`。至少一项相同的测试或调用需要在两端分别导入或包含被评审的依赖。头文件按可达编译单元的编译器依赖清单核对。无关测试通过不能授权替换。这些证据不能证明某个函数在运行期一定被调用，也不覆盖其他目标。
+- `dependency.behavior` 的值为 `passed`、`failed` 或 `insufficient`。具体差异见 `scenarios` 和 `cases`。`--out FILE` 还会生成 HTML 评审页。证据不足时无法应用。
+- 应用只接受一个获准方案。CX 会重新比较，检查工作区是否有新编辑并核实源码。写入指定的依赖声明和锁后会再次验证，失败时回滚本次改动。
+- 工作区用 `-p` 选择一个成员。只支持 `dependencies`、`dev-dependencies` 或 `private-dependencies` 的无条件直接依赖。每份基线最多 16 个独立方案。源码修改、构建工具、生成器、工作区覆盖和来源绑定变更需单独处理。只选择可信来源，沙箱不能证明任意编译器输入都安全。

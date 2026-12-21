@@ -324,6 +324,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "review": {
+          "$ref": "#/$defs/packageShortlist"
         }
       }
     },
@@ -352,6 +355,9 @@
               },
               "package": {
                 "$ref": "#/$defs/package"
+              },
+              "review": {
+                "$ref": "#/$defs/packageShortlist"
               }
             }
           }
@@ -370,6 +376,9 @@
           "additionalProperties": {
             "type": "integer"
           }
+        },
+        "review": {
+          "$ref": "#/$defs/shortlistSummary"
         }
       }
     },
@@ -672,6 +681,326 @@
         }
       }
     },
+    "packageShortlist": {
+      "type": "object",
+      "properties": {
+        "exportsStatus": {
+          "enum": [
+            "declared",
+            "unknown",
+            "conflict"
+          ]
+        },
+        "required": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "exports": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "metadataWarning": {
+          "type": "boolean"
+        },
+        "behavior": {
+          "const": "not-run"
+        },
+        "targetVerification": {
+          "const": "not-run"
+        },
+        "alternative": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "exportsStatus",
+        "required",
+        "exports",
+        "missing",
+        "metadataWarning",
+        "behavior",
+        "targetVerification",
+        "alternative"
+      ]
+    },
+    "shortlistSummary": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "const": "catalog metadata only"
+        },
+        "dependency": {
+          "type": "string"
+        },
+        "required": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unknownExports": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "conflictingExports": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "metadataWarnings": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sourceErrors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "incomplete": {
+          "type": "boolean"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "behavior": {
+          "const": "not-run"
+        }
+      },
+      "required": [
+        "scope",
+        "dependency",
+        "required",
+        "unknownExports",
+        "conflictingExports",
+        "metadataWarnings",
+        "sourceErrors",
+        "incomplete",
+        "truncated",
+        "behavior"
+      ]
+    },
+    "reviewedSource": {
+      "type": "object",
+      "properties": {
+        "package": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "sourceSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "selectionId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "exports": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "transport": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string"
+        },
+        "sourceCommit": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package",
+        "name",
+        "version",
+        "provider",
+        "sourceSha256",
+        "selectionId",
+        "exports"
+      ]
+    },
+    "dependencyCandidate": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "request": {
+          "type": "string"
+        },
+        "package": {
+          "type": "string"
+        },
+        "alias": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "dependencies",
+            "dev-dependencies",
+            "private-dependencies"
+          ]
+        },
+        "manifest": {
+          "type": "string"
+        },
+        "manifestSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "lockSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "before": {
+          "$ref": "#/$defs/reviewedSource"
+        },
+        "after": {
+          "$ref": "#/$defs/reviewedSource"
+        },
+        "sourceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "closureId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "changes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "before": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/reviewedSource"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "after": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/reviewedSource"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "before",
+              "after"
+            ]
+          }
+        },
+        "behavior": {
+          "enum": [
+            "not-run",
+            "passed",
+            "failed",
+            "insufficient"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "slot",
+        "request",
+        "package",
+        "alias",
+        "role",
+        "manifest",
+        "manifestSha256",
+        "lockSha256",
+        "before",
+        "after",
+        "sourceIds",
+        "closureId",
+        "changes",
+        "behavior"
+      ]
+    },
+    "dependencyCoverage": {
+      "type": "object",
+      "required": [
+        "before",
+        "after",
+        "shared",
+        "scope",
+        "runtimePath"
+      ],
+      "properties": {
+        "before": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(test|scenario)/.+"
+          }
+        },
+        "after": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(test|scenario)/.+"
+          }
+        },
+        "shared": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(test|scenario)/.+"
+          }
+        },
+        "scope": {
+          "const": "selected module imports and includes"
+        },
+        "runtimePath": {
+          "const": "unverified"
+        }
+      }
+    },
     "changeBaseline": {
       "type": "object",
       "required": [
@@ -730,6 +1059,19 @@
           "$ref": "#/$defs/frozenCalls",
           "minProperties": 1,
           "maxProperties": 32
+        },
+        "dependencyCandidates": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 16,
+          "additionalProperties": {
+            "$ref": "#/$defs/dependencyCandidate",
+            "properties": {
+              "behavior": {
+                "const": "not-run"
+              }
+            }
+          }
         }
       },
       "allOf": [
@@ -792,6 +1134,16 @@
         "elapsedMs": {
           "type": "number",
           "minimum": 0
+        },
+        "registryInputs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
         }
       },
       "allOf": [
@@ -941,6 +1293,46 @@
         },
         "reason": {
           "type": "string"
+        },
+        "dependency": {
+          "$ref": "#/$defs/dependencyCandidate",
+          "properties": {
+            "behavior": {
+              "enum": [
+                "passed",
+                "failed",
+                "insufficient"
+              ]
+            },
+            "coverage": {
+              "$ref": "#/$defs/dependencyCoverage"
+            }
+          },
+          "required": [
+            "coverage"
+          ],
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "behavior": {
+                    "const": "passed"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "coverage": {
+                    "properties": {
+                      "shared": {
+                        "minItems": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
         }
       }
     },
@@ -1026,6 +1418,16 @@
               "additionalProperties": {
                 "$ref": "#/$defs/reviewCall"
               }
+            },
+            "registryInputs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
             }
           }
         },
@@ -1050,6 +1452,9 @@
         },
         "appliedScenarios": {
           "$ref": "#/$defs/reviewCallChanges"
+        },
+        "appliedCoverage": {
+          "$ref": "#/$defs/dependencyCoverage"
         }
       },
       "allOf": [

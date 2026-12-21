@@ -14,7 +14,8 @@ class FrozenScenarios {
   public:
     FrozenScenarios(const Path &dir, const Json &record, const Tree &source);
     void stage_samples(const Path &trial) const { stage(samples, trial); }
-    Json run(const Tree &, const Json &record, const Path &store, const Options &) const;
+    Json run(const Tree &, const Json &record, const Path &store, const Options &,
+             const string &lock, bool trace_inputs) const;
     Json compare(const Json &prior, const Json &now, bool &eligible) const;
 };
 } // namespace cx

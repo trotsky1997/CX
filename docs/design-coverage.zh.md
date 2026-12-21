@@ -15,7 +15,7 @@
 
 | 对应设计 | 目前能做什么 | 下一个可证伪的验收条件 |
 | --- | --- | --- |
-| 第 6、11 章 | 搜索元数据、预览加包、冻结实现修改 | 将两个只改变依赖的候选放进独立工作树，保留同一组测试和调用判据。仅因像素通道顺序不同的候选必须被拒绝，原清单与锁保持不变。 |
+| 第 6、11 章 | 按模块检索元数据，预先授权直接依赖替换，离线评审场景和测试，拒绝通道顺序错误或未覆盖的候选 | 进一步比较保持所有权和取消行为的适配器。对同一接口分别在宿主与 WASI 上编译、链接、运行，明确列出仅在其中一端可用的证据。 |
 | 第 7、10 章 | 报告已选中的 Clang 直接调用，回看显式记录的步骤 | 新增不可行重载不得误报为改选。需要完整候选和约束求解轨迹时，后端明确说明缺了什么。 |
 | 第 9、13 章 | 导出样本、约定和一次观察，限制重放权限 | 在没有原始私有图片的另一环境重现或明确列出无法取得的条件。设备与应用状态须由调用方提供恢复器。 |
 | 第 14 章 | 同一次 CI 的首个结果、完整验证和交接清单统计 | 跨设备真实交接时核查执行方身份、缺失项和人工成本。对照同一平台上相同输入和缓存条件的分位数。 |
@@ -32,8 +32,8 @@
 | 86 | 一次调用就能开始 | 已实现 | `cx scenario pin` 保存带判据的表达式，运行期实际值与期望分开。首次错误值可以成为可重现的基线。 | [scenario](../src/scenario.cpp) | E32、E59、[review_scenarios](../tests/review_scenarios.py) |
 | 101 | 让同一个问题贯穿开发与交付 | 部分 | 重放、导入导出、预览、全量复验和冻结评审共用调用约定。发布包不会默认外发私有现场。 | [preview](../src/preview.cpp)、[review_scenarios](../src/review_scenarios.cpp) | E47、E48、[review_scenarios](../tests/review_scenarios.py) |
 | 105 | 工程随需求生长 | 已实现 | `cx eval`、`cx repl`、`cx run hello.cpp`、新项目、多入口、工作区和目标选择可逐步使用。自动迁移任意单文件项目结构不在此判定内。 | [interactive](../src/interactive.cpp)、[programs](../src/programs.cpp)、[project](../src/project.cpp) | E02、E06、[interactive](../tests/interactive.py)、[programs](../tests/programs.py) |
-| 124 | 3. 程序、场景与变更 | 部分 | 程序身份、场景约定及变更基线有独立摘要。变更主要允许实现文件，不能把任意部署环境当成另一个候选。 | [scenario](../src/scenario.cpp)、[snapshot](../src/snapshot.cpp)、[review](../src/review.cpp) | E11、E31 |
-| 126 | 三个对象怎样协同 | 部分 | `cx change save` 可同时固定原测试与多次调用，`cx change compare` 在私有副本分别重跑。替换整个依赖图需另建工程。 | [review](../src/review.cpp)、[review_scenarios](../src/review_scenarios.cpp) | E11、[review_scenarios](../tests/review_scenarios.py) |
+| 124 | 3. 程序、场景与变更 | 部分 | 程序身份、场景约定及变更基线有独立摘要。可评审实现文件或预先授权的依赖替换，尚不能把任意部署环境当成另一个候选。 | [scenario](../src/scenario.cpp)、[snapshot](../src/snapshot.cpp)、[review](../src/review.cpp) | E11、E31 |
+| 126 | 三个对象怎样协同 | 部分 | `cx change save` 可同时固定原测试与多次调用，`cx change compare` 在私有副本分别重跑。替换一项依赖可同时比较其传递依赖变化。整张图的任意修改仍需另建工程。 | [review](../src/review.cpp)、[review_scenarios](../src/review_scenarios.cpp) | E11、[review_scenarios](../tests/review_scenarios.py) |
 | 144 | 代码搬家时，哪些东西应当跟着走 | 部分 | `cx scenario derive` 保留前身标识和变更理由，调用、二进制和绑定证据分开。重命名、拆分函数不会自动迁移历史身份。 | [scenario](../src/scenario.cpp)、[analysis](../src/analysis.cpp) | E12、E47 |
 | 154 | 工程的组织与交付 | 已实现 | 库、应用、示例及生成器按工作区成员、导出、公共和私有依赖组织。主机工具与目标库分开求解。 | [plan](../src/plan.cpp)、[programs](../src/programs.cpp) | E05、E21、E55、[programs](../tests/programs.py) |
 | 166 | 建议的目录约定 | 已实现 | `cx new --lib`、`cx new --workspace` 和自动发现的源码、测试、示例目录有固定约定，模块身份仍由声明决定。 | [commands](../src/commands.cpp)、[project](../src/project.cpp) | E01、E03、[programs](../tests/programs.py) |
@@ -52,7 +52,7 @@
 | ---: | --- | --- | --- | --- | --- |
 | 282 | 6. 包生态与版本解析 | 部分 | 搜索、元数据、依赖解析、锁定、取回和发布有共同入口。上游脚本格式的可消费范围取决于静态适配器和可验证的制品。 | [package_registry](../src/package_registry.cpp)、[registry](../src/registry.cpp)、[plan](../src/plan.cpp) | E08、E63、E64 |
 | 284 | 同一个包模型，多个来源 | 已实现 | 支持 CX 索引、私有 Git 注册表、单独 Git 库与 `cx registry link`。xmake、vcpkg、BCR、Conan、Homebrew/Linuxbrew、conda-forge、WinGet、Chocolatey、Scoop 可走同一组命令。未覆盖的配方须明确报错。 | [registry_git](../src/registry_git.cpp)、[package_registry](../src/package_registry.cpp)、[homebrew](../src/homebrew.cpp)、[conda](../src/conda.cpp)、[windows_catalog](../src/windows_catalog.cpp) | E61、E62、E63、E79、[homebrew](../tests/homebrew.py)、[conda_forge](../tests/conda_forge.py)、[windows_catalog](../tests/windows_catalog.py) |
-| 299 | 从需要的行为找到实现 | 缺失 | `cx search` 和 `cx info` 以名称和元数据检索，`cx add --dry-run` 可预览。未提供依据行为样本、所有权和取消语义寻找实现并验证适配器的检索入口。 | [catalog](../src/catalog.cpp)、[package_registry](../src/package_registry.cpp)、[dependencies](../src/dependencies.cpp) | E08、E30、E64 |
+| 299 | 从需要的行为找到实现 | 部分 | `cx search --provides --for-dependency` 基于模块声明筛选，保留来源不全提示。`cx change save --dependency` 锁定独立方案，`cx change compare --all-dependencies` 离线对照固定调用和测试。需同一判据分别导入或包含两端依赖。尚不能从样本推导适配器、指针所有权和取消语义，未核实进程中具体函数的执行路径。 | [catalog](../src/catalog.cpp)、[review_dependencies](../src/review_dependencies.cpp)、[review](../src/review.cpp) | E08、E30、E64、[dependency_trials](../tests/dependency_trials.py) |
 | 321 | 版本与二进制兼容性 | 部分 | 锁优先、依赖路径、目标、版本冲突及主机构建工具有专门处理。`cx tree` 和 `cx why` 不能证明任意第三方二进制的 ABI 兼容。 | [plan](../src/plan.cpp)、[dependencies](../src/dependencies.cpp)、[module_cache](../src/module_cache.cpp) | E09、E55、E84、[module_cache](../tests/module_cache.py) |
 | 329 | 库作者与使用者的双向流程 | 部分 | `cx pack --consumer`、`cx publish --dry-run`、下游试用、不可变源及撤回审计已有覆盖。尚无跨团队征集与汇总全部获准下游结果的服务。 | [distribution](../src/distribution.cpp)、[index](../src/index.cpp)、[registry](../src/registry.cpp) | E27、E34、E66、E67 |
 | 340 | 7. 统一项目服务与语义查询 | 部分 | `cx metadata`、`cx graph`、`cx diagnostics`、`cx query --cached`、`cx serve` 和 `cx mcp` 共享本地证据。每次请求验证本地输入，外部 SDK 和运行环境不随只读查询复验。 | [service](../src/service.cpp)、[evidence_scope](../src/evidence_scope.cpp)、[analysis](../src/analysis.cpp) | E12、E48、[evidence_scope](../tests/evidence_scope.py) |
@@ -82,8 +82,8 @@
 | 522 | 同一套工程约定覆盖开发、测试和分析 | 部分 | 格式、静态检查、修复、模块筛选、基准、剖析、模糊测试、覆盖率、调试、文档与 `cx doc reference` 都有入口。具体能力依赖平台和外部工具。 | [lint](../src/lint.cpp)、[runner](../src/runner.cpp)、[doc](../src/doc.cpp)、[doc_reference](../src/doc_reference.cpp) | E14、E15、E27、E41、[doc_reference](../tests/doc_reference.py)、[test_selection](../tests/test_selection.py) |
 | 536 | 安全策略与诊断 | 部分 | `cx safety`、`cx explain`、严格子集、插桩、诊断位置与受审例外可以组合。有限静态分析和一次动态执行无法证明全部内存安全。 | [strict](../src/strict.cpp)、[safety](../src/safety.cpp)、[diagnostic](../src/diagnostic.cpp) | E15、E42、[diagnostics](../tests/diagnostics.py)、[strict](../tests/strict.py) |
 | 546 | 11. 编辑器、智能助手与并行评审 | 部分 | JSON-RPC 与 MCP 默认只读。显式授权的场景预览核对摘要和编辑版本。LSP、DAP 依赖外部工具，编辑器选择任意调用并恢复交互状态还需客户端。 | [service](../src/service.cpp)、[analysis](../src/analysis.cpp)、[preview](../src/preview.cpp) | E12、E48、[evidence_scope](../tests/evidence_scope.py) |
-| 560 | 先比较证据，再决定是否应用变更 | 已实现 | `cx change save --scenario` 保存由调用与测试共同组成的基线。并行比较保持判据，拒绝改测试、样本或配置，`cx change apply` 再核实工作区并复验。 | [review](../src/review.cpp)、[review_scenarios](../src/review_scenarios.cpp)、[snapshot](../src/snapshot.cpp) | E11、E31、[review_scenarios](../tests/review_scenarios.py) |
-| 566 | 一次没有胜者的评审 | 部分 | 多个候选都可被拒。测试相对峰值、缺失观测和固定调用各自报告。尚无强制轮换设备、隔离时段和汇总所有异构目标的统一评审。 | [review](../src/review.cpp)、[runner](../src/runner.cpp)、[tune](../src/tune.cpp) | E11、E25、E33、[review_scenarios](../tests/review_scenarios.py) |
+| 560 | 先比较证据，再决定是否应用变更 | 已实现 | `cx change save --scenario` 保存由调用与测试共同组成的基线。并行比较保持判据，拒绝改测试、样本或未授权的配置，`cx change apply` 再核实工作区并复验。 | [review](../src/review.cpp)、[review_scenarios](../src/review_scenarios.cpp)、[snapshot](../src/snapshot.cpp) | E11、E31、[review_scenarios](../tests/review_scenarios.py) |
+| 566 | 一次没有胜者的评审 | 部分 | 多个候选都可被拒。测试相对峰值、缺失观测、固定调用和依赖覆盖各自报告。尚无强制轮换设备、隔离时段和汇总所有异构目标的统一评审。 | [review](../src/review.cpp)、[runner](../src/runner.cpp)、[tune](../src/tune.cpp) | E11、E25、E33、[review_scenarios](../tests/review_scenarios.py) |
 
 ## 第 12 至 15 章
 
@@ -154,17 +154,19 @@
 python3 tests/design_coverage.py --cx ./build/bin/cx --json
 python3 tests/evidence_scope.py --cx ./build/bin/cx --tmp tmp --semantic --validate
 python3 tests/review_scenarios.py --cx ./build/bin/cx --tmp tmp --semantic --ci --validate
+python3 tests/dependency_trials.py --cx ./build/bin/cx --tmp tmp --validate
 python3 tests/json_contract.py --cx ./build/bin/cx --tmp tmp --out tmp/contracts.json --validate
 ```
 
-本轮复查针对上表的两个补齐点，运行仓库当时的测试和本地构建。计数来自测试脚本的命令调用和捕获响应，包括预期拒绝。Windows 端保存响应后也交给同一份 [JSON Schema](../schema/automation.schema.json) 校验。
+本轮复查针对上表的补齐点，运行仓库当时的测试和本地构建。计数来自测试脚本的命令调用和捕获响应，包括预期拒绝。Windows 端保存响应后也交给同一份 [JSON Schema](../schema/automation.schema.json) 校验。
 
 | 检查 | Linux 与 Windows 各自运行 | 需要保持的结果 |
 | --- | --- | --- |
 | 查询与证据 | 56 次命令，45 份结构化响应 | 头文件改动即使同长度且恢复时间戳仍过期。测试、诊断与索引各自关联旧输入。活跃 WAL 只读已提交事务，缺共享索引时拒绝。 |
 | 受信任的调用评审 | 25 次命令，19 份结构化响应 | 入参 1 读取私有样本，原结果 34，期望 42。替换松散样本的候选被拒，新增重载的候选得到 42 并报告改选。常量和运行期结果均保留 5。应用后原测试失败时回滚，完整 CI 再核对标识和覆盖数量。 |
+| 依赖候选评审 | 38 次命令，34 份结构化响应 | 对同一组通道值，Git 两个版本输出 42、7，只有前者获准。移走 Git 索引、传递源码和本地归档后仍能离线比较。Homebrew 头文件未进入所选测试时不批准替换。试验只针对宿主环境和本地可复现的注册表。 |
 
-第一项比较方法、过期状态、变化清单和错误码。第二项比较原测试状态、候选资格、写保护、绑定、观测和期望。平台、工具链、二进制摘要及时间不要求相同。上述试验在两端分别运行，不能充当跨设备独立交接率的分子。Linux 另核对 132 项命令响应与既有 E03、E10、E11、E12、E15、E31、E33、E46、E48、E53、E55 回归。
+第一项比较方法、过期状态、变化清单和错误码。第二项比较原测试状态、候选资格、写保护、绑定、观测和期望。第三项比较检索提示、依赖身份、传递变化、判据覆盖与最终应用结果。复测时可在一端向 `tests/dependency_trials.py` 传 `--responses FILE`，在另一端传 `--against FILE`。平台、工具链、二进制摘要及时间不要求相同。上述试验在两端分别运行，不能充当跨设备独立交接率的分子。Linux 另核对 132 项命令响应与既有 E03、E10、E11、E12、E15、E31、E33、E46、E48、E53、E55 回归。
 
 ## 性能目标与证据的边界
 

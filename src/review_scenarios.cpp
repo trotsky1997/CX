@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "review_scenarios.hpp"
+#include "review_dependencies.hpp"
 #include "scenario.hpp"
 #include "../support/cx/criteria.hpp"
 #include <algorithm>
@@ -146,7 +147,7 @@ FrozenScenarios::FrozenScenarios(const Path &dir, const Json &record, const Tree
 }
 
 Json FrozenScenarios::run(const Tree &source, const Json &record, const Path &store,
-                          const Options &opts) const {
+                          const Options &opts, const string &lock, bool trace_inputs) const {
     Json results = Json::object();
     if (contracts.empty())
         return results;
@@ -156,7 +157,7 @@ Json FrozenScenarios::run(const Tree &source, const Json &record, const Path &st
     Temp trial;
     stage(source, trial.dir);
     stage(samples, trial.dir);
-    write(trial.dir / "cx.lock", record.at("testLock"));
+    write(trial.dir / "cx.lock", lock);
     stage_packages(store, trial.dir);
     for (const auto &[name, spec] : contracts) {
         const auto contract = hash(spec.dump());
@@ -197,6 +198,9 @@ Json FrozenScenarios::run(const Tree &source, const Json &record, const Path &st
                          "constantMatchesRuntime", "sandbox", "profile", "binary"})
             if (facts.contains(key))
                 result[key] = facts.at(key);
+        if (trace_inputs)
+            result["registryInputs"] =
+                review_inputs(trial.dir, load_snapshot(trial.dir, "build"), facts);
         if (result.contains("calls"))
             for (auto &call : result.at("calls"))
                 call.erase("expression");

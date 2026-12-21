@@ -18,6 +18,19 @@ See [conda-forge](/conda-forge) to select a Linux or Windows build, read a priva
 
 See [WinGet, Scoop and Chocolatey](/windows-packages) for portable files and headers on Windows and Linux hosts.
 
+## Find an implementation by module
+
+In a project where the `team` index is configured, look for providers of `colors` without guessing a package name. The project's `codec` alias is used locally to prepare the suggested change.
+
+```bash
+cx search --registry team --provides colors --for-dependency codec --json
+cx info team:replacement@2.0.0 --provides colors --for-dependency codec --json
+```
+
+Repeat `--provides` to require multiple module names. Search excludes known conflicts. With no keyword it shows declared matches only. Add a keyword to include packages that lack export metadata after the declared matches. Check `review.incomplete`, `unknownExports`, `metadataWarnings`, `sourceErrors` and `truncated` before drawing conclusions. Search uses the displayed release of each package. Use `info` for one specific version.
+
+A suggested `review.alternative` is a proposal. Target validation and behavior remain `not-run` during discovery. Inspect provenance before authorizing [an isolated dependency review](/checks#compare-a-dependency-replacement).
+
 ## Choose an integration
 
 CX can use a curated binding in `cx-index`, such as `vcpkg:fmt`. Request `--direct` to consume the upstream source record. In a package directory, install one of the four choices above.

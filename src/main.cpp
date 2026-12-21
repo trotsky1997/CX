@@ -8,6 +8,7 @@
 #include "programs.hpp"
 #include "locked_sources.hpp"
 #include "service.hpp"
+#include "review_dependencies.hpp"
 #include <algorithm>
 #ifdef _WIN32
 #include <windows.h>
@@ -179,7 +180,13 @@ int cli(cx::Strings args, bool machine) {
     for (std::string name : {"search", "info", "show"}) {
         auto s = sub(name, name == "search" ? "Search the public package catalog"
                                             : "Inspect a package without running its recipe");
-        s->option(name == "search" ? "query" : "package", options.arg)->required();
+        auto query = s->option(name == "search" ? "query" : "package", options.arg);
+        if (name != "search")
+            query->required();
+        s->option("--provides", options.modules, "Require a declared C++ module, repeat for more")
+            ->list();
+        s->option("--for-dependency", options.dependency_alias,
+                  "Suggest replacement arguments for an existing project dependency");
         s->option("-r,--registry", options.registry, "Index to query (default all)");
         s->option("--target", options.target, "Select registry metadata for a target platform");
         s->flag("--offline", options.offline,
@@ -638,6 +645,15 @@ int cli(cx::Strings args, bool machine) {
     change->option("--require-id", options.expected,
                    "Require this exact frozen identifier before executing code");
     change->option("--candidate", options.candidates, "Source checkout(s)")->list();
+    cx::DependencySelection alternatives;
+    auto dependency = change->option("--dependency", alternatives.requests,
+                                     "Freeze or select ALIAS=REGISTRY:NAME@VERSION or ALIAS=git@REF")
+                          ->list();
+    change->flag("--all-dependencies", alternatives.all,
+                 "Compare every dependency alternative authorized at save time")
+        ->excludes(dependency);
+    change->option("--index-dir", options.index_dir,
+                   "Registry snapshot for resolving dependency alternatives at save time");
     change->option("--overlay", options.overlay, "Unsaved edits JSON file");
     change->option("--out", options.out);
     change->option("--filter", options.filter);
@@ -1097,6 +1113,8 @@ int cli(cx::Strings args, bool machine) {
         if (app.selected("test").find("--case")->given() && options.label.empty())
             cx::fail("arguments", "--case requires a case identifier");
     }
+    if (options.command == "change" && (alternatives.selected() || !options.index_dir.empty()))
+        return cx::review_command(options, alternatives);
     if (options.command == "lock" && prune_stale)
         return cx::prune_locked_sources(options);
     if (options.command == "fetch" && (sources.check || sources.all))

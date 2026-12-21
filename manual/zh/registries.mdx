@@ -18,6 +18,19 @@ cx info conan:magic_enum@0.10.0 --json
 
 查阅 [WinGet、Scoop 与 Chocolatey](/zh/windows-packages)，了解如何在 Linux 或 Windows 上提取便携软件和头文件。
 
+## 按模块查找实现
+
+在已配置 `team` 索引的项目中，可以直接按模块名 `colors` 搜索。项目的 `codec` 别名仅在本地用于形成替换建议。
+
+```bash
+cx search --registry team --provides colors --for-dependency codec --json
+cx info team:replacement@2.0.0 --provides colors --for-dependency codec --json
+```
+
+重复指定 `--provides` 可要求多个模块同时存在。搜索会排除已知冲突项。没有关键词时只展示明确声明匹配的记录。提供关键词后，缺少导出信息的包也会排在声明匹配的记录之后。判断结果前请查看 `review.incomplete`、`unknownExports`、`metadataWarnings`、`sourceErrors` 和 `truncated`。搜索按每个包显示的版本筛选，指定某个版本请用 `info`。
+
+`review.alternative` 仅是建议。发现阶段的目标验证和行为验证均为 `not-run`。核实来源后再授权[隔离评审](/zh/checks#评审依赖替换)。
+
 ## 选择接入方式
 
 已有审核绑定的库可以使用 `cx-index` 里的映射，例如 `vcpkg:fmt`。也可以给出 `--direct`，直接读取上游源码记录。在项目目录中选择上面的一个来源。

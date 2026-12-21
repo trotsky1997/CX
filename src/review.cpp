@@ -1,6 +1,7 @@
 #include "cx.hpp"
 #include "snapshot.hpp"
 #include "review_scenarios.hpp"
+#include "review_dependencies.hpp"
 #include "parallel.hpp"
 #include <algorithm>
 #include <regex>
@@ -9,7 +10,7 @@
 
 namespace cx {
 namespace {
-Json run_snapshot(const Path &dir, const Options &opts) {
+Json run_snapshot(const Path &dir, const Options &opts, bool fixed_dependencies) {
     auto args = forward(opts, "test");
     args.emplace_back("--observe");
     args.emplace_back("--json");
@@ -28,11 +29,13 @@ Json run_snapshot(const Path &dir, const Options &opts) {
     if (build.is_object()) {
         result["compiler"] = build.at("compiler");
         result["target"] = build.at("plan").at("target");
+        if (fixed_dependencies)
+            result["registryInputs"] = review_inputs(dir, build, data);
     }
     if (opts.semantic) {
         Options clang = opts;
         clang.compiler = "clang";
-        clang.locked = false;
+        clang.locked = fixed_dependencies;
         auto query = forward(clang, "inspect");
         query.push_back("--json");
         auto response = run_process(this_exe(), query, dir);
@@ -151,8 +154,20 @@ i{display:inline-block;width:32px;height:26px;vertical-align:middle;margin-right
         out << "<section><h2>" << html_escape(candidate.at("name")) << "</h2><b>"
             << html_escape(candidate.at("status")) << "</b><p>Changed source files · "
             << candidate.at("changed").size() << " · Protected edits · "
-            << candidate.at("protected").size() << "</p>"
-            << "<table><thead><tr><th>Scenario</th><th>Baseline</th><th>Candidate</th><th>Result</"
+            << candidate.at("protected").size() << "</p>";
+        if (candidate.contains("dependency")) {
+            const auto &dep = candidate.at("dependency");
+            auto source = [](const Json &entry) {
+                return html_escape(entry.at("package").get<string>() + "@" +
+                                   entry.at("version").get<string>());
+            };
+            out << "<p>" << source(dep.at("before")) << " → " << source(dep.at("after")) << " · "
+                << dep.at("changes").size() << " package changes · "
+                << dep.at("coverage").at("shared").size() << " shared import or include paths"
+                << "<small>Proposed source SHA-256 · "
+                << html_escape(dep.at("after").at("sourceSha256")) << "</small></p>";
+        }
+        out << "<table><thead><tr><th>Scenario</th><th>Baseline</th><th>Candidate</th><th>Result</"
                "th></tr></thead><tbody>";
         for (auto &[id, c] : candidate.at("cases").items())
             out << "<tr><td>" << html_escape(id) << "</td><td>"
@@ -176,6 +191,7 @@ struct Candidate {
     string name;
     Tree files;
     Strings changed, protected_edits;
+    DependencyTrial alternative;
     Json result;
 };
 Json freeze(const Options &o) {
@@ -252,7 +268,10 @@ void apply_changes(const Path &root, const Tree &base, const Candidate &chosen,
     if (snapshot(root) != base)
         fail("change", "workspace changed relative to frozen source. Create a new baseline");
     std::vector<std::pair<string, Path>> touched;
+    ReviewInstall install;
     try {
+        if (chosen.alternative.active())
+            install.prepare(root, chosen.alternative);
         for (auto &key : chosen.changed) {
             auto dest = local(root, key, "edit path");
             if (dest != root / path(key) || !matches(base, key, dest))
@@ -264,6 +283,7 @@ void apply_changes(const Path &root, const Tree &base, const Candidate &chosen,
         verify();
         if (snapshot(root) != files)
             fail("change", "workspace changed during verification of the applied result");
+        install.commit();
     } catch (...) {
         for (auto it = touched.rbegin(); it != touched.rend(); ++it) {
             auto &[key, dest] = *it;
@@ -278,7 +298,19 @@ void apply_changes(const Path &root, const Tree &base, const Candidate &chosen,
 } // namespace
 
 string review_revision(const Path &root) { return hash(digests(snapshot(root)).dump()); }
-int review_command(const Options &o) {
+int review_command(const Options &o) { return review_command(o, {}); }
+int review_command(const Options &o, const DependencySelection &selection) {
+    if (selection.all && o.action != "compare")
+        fail("arguments", "--all-dependencies is only for comparing frozen alternatives");
+    if (!o.index_dir.empty() && (o.action != "save" || !selection.selected()))
+        fail("arguments", "--index-dir is only for resolving alternatives at save time");
+    if (selection.selected()) {
+        if (o.action == "show" || !o.candidates.empty() || !o.overlay.empty() || o.allow_tools)
+            fail("arguments",
+                 "select dependency alternatives separately from edits and build tools");
+        if (o.action == "apply" && (o.expected.empty() || selection.requests.size() != 1))
+            fail("arguments", "apply one frozen --dependency with the trusted --require-id");
+    }
     if (!std::regex_match(o.baseline, std::regex("[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}")))
         fail("change", "invalid baseline name");
     if (o.action != "save" && (!o.replays.empty() || o.no_run))
@@ -299,6 +331,8 @@ int review_command(const Options &o) {
         if (fs::exists(dir))
             fail("change", "name already exists. Use a fresh baseline name");
         auto opts = o;
+        if (selection.selected())
+            opts.isolated = true;
         if (opts.selector.empty() && !opts.workspace)
             opts.selector = project.current;
         auto resolved = plans(project, opts);
@@ -335,6 +369,7 @@ int review_command(const Options &o) {
             update_lock(frozen, cc, opts);
             record["testLock"] = read(frozen.root / "cx.lock");
             freeze_scenarios(plan, opts, tmp, source, record);
+            freeze_dependencies(plan, cc, opts, tmp, source, selection, record);
             record["id"] = hash(record.dump());
             if (snapshot(root) != source)
                 fail("change", "workspace changed while freezing source");
@@ -365,6 +400,7 @@ int review_command(const Options &o) {
     auto base = snapshot(dir / "source");
     if (digests(base) != record.at("source"))
         fail("change", "frozen source changed");
+    auto dependencies = dependency_trials(dir, record, base, selection);
     const FrozenScenarios calls(dir, record, base);
     const bool tests = record.value("testsRequired", true);
     if (o.action == "show") {
@@ -372,6 +408,9 @@ int review_command(const Options &o) {
         return 0;
     }
     auto opts = restore(o, record.at("options"));
+    if (selection.selected() && (!opts.isolated || (opts.semantic && opts.compiler != "clang")))
+        fail("change", "dependency trials require sandboxed baselines. Save with --compiler clang "
+                       "for --semantic");
     if (!tests && !opts.filter.empty())
         fail("arguments", "--filter cannot select tests for a calls-only baseline");
     auto verified = dir / "resolved/.cx/store";
@@ -386,7 +425,9 @@ int review_command(const Options &o) {
         Project trusted(scratch.dir);
         auto selection = opts;
         selection.locked = true;
-        selection.compiler = record.at("compiler").at("family");
+        // Preserve the request spelling. "auto" and an explicitly named
+        // compiler have different lock keys even when both resolve to CXC.
+        // The resulting compiler identity is checked below.
         auto resolved = plans(trusted, selection);
         auto &plan = resolved.at(0);
         if (!plan.issues.empty())
@@ -415,6 +456,15 @@ int review_command(const Options &o) {
                 c.files.erase(key);
         }
     };
+    for (auto &trial : dependencies) {
+        auto &item = pool.emplace_back();
+        item.name = trial.request;
+        item.files = base;
+        item.files[trial.manifest] = trial.contents;
+        item.files["cx.lock"] = trial.lock;
+        item.changed = modified(base, item.files);
+        item.alternative = std::move(trial);
+    }
     if (o.candidates.size() > 16)
         fail("change", "compare up to 16 source trees in one run");
     for (auto &name : o.candidates)
@@ -431,14 +481,21 @@ int review_command(const Options &o) {
     auto cores = job_budget(64, o.jobs);
     auto width = std::min({cores, size_t(3), pool.size() + 1});
     opts.jobs = std::max<int>(1, static_cast<int>(cores / width));
-    auto evaluate = [&](const Path &workspace, const Tree &source, const Options &settings) {
+    const auto &original_lock = record.at("testLock").get_ref<const string &>();
+    auto evaluate = [&](const Path &workspace, const Tree &source, const Options &settings,
+                        const DependencyTrial &trial) {
+        if (trial.active())
+            check_dependency_trial(workspace, settings, record, trial);
         Json result =
-            tests ? run_snapshot(workspace, settings)
+            tests ? run_snapshot(workspace, settings, selection.selected())
                   : Json{{"status", "not-selected"}, {"exitCode", 0}, {"cases", Json::object()}};
-        result["scenarios"] = calls.run(source, record, verified, settings);
+        result["scenarios"] =
+            calls.run(source, record, trial.active() ? trial.store : verified, settings,
+                      trial.active() ? trial.lock : original_lock, selection.selected());
         return result;
     };
     Json prior;
+    const DependencyTrial original;
     parallel_for(pool.size() + 1, static_cast<int>(width), [&](size_t index) {
         Temp scratch;
         auto &inputs = index ? pool[index - 1].files : base;
@@ -446,11 +503,12 @@ int review_command(const Options &o) {
         stage(inputs, scratch.dir);
         if (snapshot(scratch.dir) != inputs)
             fail("change", "cannot reproduce proposed inputs");
-        write(scratch.dir / "cx.lock", record.at("testLock"));
-        stage_dependencies(scratch.dir);
+        const auto &alternative = index ? pool[index - 1].alternative : original;
+        write(scratch.dir / "cx.lock", alternative.active() ? alternative.lock : original_lock);
+        stage_packages(alternative.active() ? alternative.store : verified, scratch.dir);
         if (tests)
             calls.stage_samples(scratch.dir);
-        output = evaluate(scratch.dir, inputs, opts);
+        output = evaluate(scratch.dir, inputs, opts, alternative);
     });
     Json report = {
         {"schema", 1},
@@ -516,10 +574,26 @@ int review_command(const Options &o) {
                     result.value("semanticReason", prior.value("semanticReason", "")));
             }
         }
+        if (c.alternative.active()) {
+            row["dependency"] = c.alternative.evidence;
+            auto coverage = review_coverage(prior, result, c.alternative.evidence);
+            if (coverage.at("shared").empty()) {
+                eligible = false;
+                insufficient = true;
+                reasons.push_back("No common selected test or call imported or included both "
+                                  "reviewed implementations");
+            }
+            row["dependency"]["coverage"] = std::move(coverage);
+        }
         row["status"] = eligible ? "eligible"
                         : (insufficient || !prior.contains("cases") || !result.contains("cases"))
                             ? "not-run"
                             : "rejected";
+        if (c.alternative.active()) {
+            row["dependency"]["behavior"] = eligible                        ? "passed"
+                                            : row.at("status") == "not-run" ? "insufficient"
+                                                                            : "failed";
+        }
         row["reason"] = join(reasons, "\n");
         all = all && eligible;
         report["candidates"].push_back(std::move(row));
@@ -528,20 +602,30 @@ int review_command(const Options &o) {
         review_page(report, o.out);
     if (o.action == "apply" && all) {
         auto &edited = pool.at(0);
-        auto locked = record.at("testLock").get<string>();
-        if (!base.contains("cx.lock") || base.at("cx.lock") != locked) {
-            edited.files["cx.lock"] = locked;
-            edited.changed.push_back("cx.lock");
+        if (edited.alternative.active()) {
+            recheck_dependency(dir, record, base, edited.alternative);
             report["lockUpdated"] = true;
+        } else {
+            if (!base.contains("cx.lock") || base.at("cx.lock") != original_lock) {
+                edited.files["cx.lock"] = original_lock;
+                edited.changed.push_back("cx.lock");
+                report["lockUpdated"] = true;
+            }
+            stage_dependencies(root);
         }
-        stage_dependencies(root);
         try {
             apply_changes(root, base, edited, [&] {
                 auto verify = opts;
                 verify.semantic = false;
                 verify.force = true;
-                auto checked = evaluate(root, snapshot(root), verify);
+                auto checked = evaluate(root, snapshot(root), verify, edited.alternative);
                 bool ok = !tests || checked.at("status") == "passed";
+                if (edited.alternative.active()) {
+                    auto coverage = review_coverage(prior, checked, edited.alternative.evidence);
+                    if (coverage != report.at("candidates").at(0).at("dependency").at("coverage"))
+                        fail("change", "the selected tests reached different dependency inputs");
+                    report["appliedCoverage"] = std::move(coverage);
+                }
                 report["appliedEvidence"] = checked;
                 report["appliedCases"] = compare_cases(prior, checked, ok);
                 report["appliedScenarios"] = calls.compare(prior, checked, ok);
