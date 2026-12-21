@@ -654,7 +654,7 @@ target_include_directories(segments PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
         prior = inventory(staged)
         call(staged, "cmake", status=1, diagnostic="migration-probe")
         receipt = call(staged, "cmake", "-DSIZE_T=8", "--out", stage_out)
-        header = b"//abc\n//wx\n#define N 8\n#define TOKEN 0xff81\n"
+        header = b"//abc\n//wx\n#define N 8\n#define TOKEN 0xff81\n".replace(b"\n", os.linesep.encode())
         check(receipt["generated"]["cx-generated/config.h"] == hashlib.sha256(header).hexdigest(),
               "partial reads and append preserve virtual files in both profiles")
         check(receipt["sourceInputs"]["bytes.bin"] == prior["bytes.bin"], "hex read hashes the entire input")
@@ -733,6 +733,164 @@ int main(){std::printf("%s/%s/%d\n", TAG, label(), value());}
               "a release-only input invalidates the migration plan")
         call(matrix, "cmake", "--config", "Debug", "-DCMAKE_BUILD_TYPE=Release",
              status=1, diagnostic="migration-config")
+
+        # A CMake diamond with direct, repeated and transitive libraries.
+        # The probe is an explicit answer. The frontend runs no compiler.
+        order = root / "CMake order"
+        prefix = "C:/cx-toolchain" if os.name == "nt" else "/opt/cx-toolchain"
+        write(order, "packages/core/CMakeLists.txt", r"""
+function(check_parent)
+  get_directory_property(outer PARENT_DIRECTORY)
+  get_directory_property(folder SOURCE_DIR)
+  get_property(binary DIRECTORY PROPERTY BINARY_DIR)
+  if(NOT outer STREQUAL CMAKE_SOURCE_DIR OR NOT folder STREQUAL CMAKE_CURRENT_SOURCE_DIR OR NOT binary STREQUAL CMAKE_CURRENT_BINARY_DIR)
+    message(FATAL_ERROR "Wrong directory scope")
+  endif()
+endfunction()
+check_parent()
+add_library(core STATIC core.c)
+target_compile_definitions(core INTERFACE CORE_VALUE=21)
+target_link_libraries(core PUBLIC m)
+""")
+        write(order, "packages/core/core.c", "int value(void) { return 21; }\n")
+        for name in ("first", "second"):
+            write(order, name + ".c", "#if CORE_VALUE != 21\n#error bad usage\n#endif\n"
+                  "int value(void);\nint " + name + "(void) { return value(); }\n")
+        write(order, "bundle.c", "#if SECOND_USAGE != 17\n#error missing usage\n#endif\n"
+              "int bundle(void) {return 0;}\n")
+        write(order, "main.c", r"""#include <stdio.h>
+#if defined(BUNDLE_CLIENT) && defined(SECOND_USAGE)
+#error private compile settings leaked
+#endif
+int first(void);
+int second(void);
+int main(void) {printf("%d\n", first() + second());}
+""")
+        template = r"""cmake_minimum_required(VERSION 3.15)
+project(order VERSION 1.1.0 LANGUAGES C)
+include(CheckFunctionExists)
+check_function_exists(log2 HAS_MATH)
+if(NOT HAS_MATH)
+  message(FATAL_ERROR "need a reviewed math library")
+endif()
+get_directory_property(parent PARENT_DIRECTORY)
+if(parent)
+  message(FATAL_ERROR "unexpected top-level parent")
+endif()
+include(GNUInstallDirs)
+get_filename_component(where "${CMAKE_INSTALL_FULL_LIBDIR}" ABSOLUTE)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/order.pc" "${where}|${CMAKE_INSTALL_FULL_INCLUDEDIR}")
+add_subdirectory(packages/core)
+foreach(name first second)
+  add_library(${name} STATIC ${name}.c)
+endforeach()
+target_link_libraries(first PRIVATE core)
+target_link_libraries(second PUBLIC core)
+target_compile_definitions(second INTERFACE SECOND_USAGE=17)
+add_library(bundle STATIC bundle.c)
+target_link_libraries(bundle PUBLIC first PRIVATE second PUBLIC core)
+add_executable(outer main.c)
+target_compile_definitions(outer PRIVATE BUNDLE_CLIENT=1)
+target_link_libraries(outer PRIVATE bundle)
+add_executable(combine main.c)
+target_link_libraries(combine PRIVATE first second core m)
+add_executable(repeated main.c)
+target_link_libraries(repeated PRIVATE core first second)
+add_executable(indirect main.c)
+target_link_libraries(indirect PRIVATE first second)
+"""
+        script = write(order, "CMakeLists.txt", template)
+        blocked = call(order, "cmake", status=1, diagnostic="migration-probe")
+        check("-DHAS_MATH" in blocked["error"]["message"], "check_function_exists is explicit")
+        options = ["--config", "Release", "-DHAS_MATH=ON", "-DCMAKE_INSTALL_PREFIX=" + prefix,
+                   "-DCMAKE_INSTALL_LIBDIR=lib64"]
+        graph = targets(call(order, "cmake", *options))
+        expected_orders = dict(combine=["first", "second", "core"],
+                               repeated=["core", "first", "second", "core"],
+                               indirect=["first", "second", "core"],
+                               outer=["bundle", "first", "second", "core"])
+        for app, expected in expected_orders.items():
+            cfg = graph[app]["config"]["native"]
+            check(graph[app]["linkOrder"] == expected and cfg["link"] == ["-lm"] and
+                  cfg["common"]["defines"].count("CORE_VALUE=21") == 1,
+                  app + " local archive order, common usage and math library")
+        folder = root / "CMake ordered workspace"
+        call(order, "cmake", *options, "--out", folder)
+        check((folder / "cx-generated/order.pc").read_text("utf8") ==
+              prefix + "/lib64|" + prefix + "/include", "lexical install paths and child scopes")
+        verify(order, folder)
+        command = [cx, "build", "--workspace", "--offline", "--release", "-j", "1", "--json"]
+        result = subprocess.run(command, cwd=folder, env=env, capture_output=True, timeout=360)
+        if result.returncode:
+            raise RuntimeError(("native link comparison", result.stdout[-450:], result.stderr[-350:]))
+        emitted = json.loads(result.stdout)
+        details = emitted["linkDetails"]
+        if args.validate:
+            validator.evolve(schema=schema["$defs"]["linkResults"]).validate(details)
+        by_path = {Path(value): key for key, value in emitted["outputs"].items()}
+        for app, expected in expected_orders.items():
+            actual = [by_path.get(Path(arg), arg) for arg in emitted["links"][app]
+                      if Path(arg) in by_path or arg == "-lm"]
+            check(actual == [*expected, "-lm"] and details[app]["orderedLibraries"] == expected and
+                  set(details[app]["libraries"]) == set(expected), app + " actual native linker order")
+            run_app(folder, app, "42", "--offline", "--release")
+        check(all(details[name]["orderedLibraries"] == [] for name in ("first", "second", "core", "bundle")),
+              "archive actions have no library operands")
+        for old, new, code in [
+            ("PRIVATE first second core m", "PRIVATE first m second core", "link"),
+            ("PARENT_DIRECTORY", "UNKNOWN_PROPERTY", "property"),
+            ("ABSOLUTE)", "REALPATH)", "path"),
+        ]:
+            script.write_text(template.replace(old, new), encoding="utf8")
+            denied = call(order, "cmake", *options, status=1, diagnostic="migration-" + code)
+            check(denied["diagnostics"][0]["file"] == "CMakeLists.txt", "reject " + new)
+        script.write_text(template, encoding="utf8")
+        call(order, "cmake", *options, "-DCMAKE_LINK_LIBRARIES_STRATEGY=REORDER_FREELY",
+             status=1, diagnostic="migration-link")
+
+        # Host text output, explicit styles and byte-preserving copies.
+        lines = root / "CMake line endings"
+        source = write(lines, "template.in", "")
+        source.write_bytes(b"#define VALUE @N@\r\n#define NEXT 1")
+        binary = lines / "blob.dat"
+        binary.write_bytes(b"\x00\xff\n\r\n\x81\x00")
+        write(lines, "main.c", '#include "native.h"\nint main(void) {return VALUE + NEXT != 42;}\n')
+        template = r"""cmake_minimum_required(VERSION 3.15)
+project(endings C)
+set(N 41)
+configure_file(template.in native.h @ONLY)
+configure_file(template.in unix.h @ONLY NEWLINE_STYLE LF)
+configure_file(template.in dos.h NEWLINE_STYLE WIN32 @ONLY)
+configure_file(blob.dat copy.dat COPYONLY)
+file(READ "${CMAKE_CURRENT_BINARY_DIR}/copy.dat" copied HEX)
+if(NOT copied STREQUAL "00ff0a0d0a8100")
+  message(FATAL_ERROR "byte copy changed")
+endif()
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/joined.txt" "first\n")
+file(APPEND "${CMAKE_CURRENT_BINARY_DIR}/joined.txt" "second\n")
+file(STRINGS "${CMAKE_CURRENT_BINARY_DIR}/joined.txt" second REGEX "^second$")
+if(NOT second STREQUAL "second")
+  message(FATAL_ERROR "line matching failed")
+endif()
+configure_file("${CMAKE_CURRENT_BINARY_DIR}/joined.txt" normalized.txt NEWLINE_STYLE UNIX)
+add_executable(endings main.c)
+target_include_directories(endings PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+"""
+        script = write(lines, "CMakeLists.txt", template)
+        out = root / "Configured output"
+        call(lines, "cmake", "--config", "Release", "--out", out)
+        lf = b"#define VALUE 41\n#define NEXT 1\n"
+        sep = os.linesep.encode("ascii")
+        expected = {"native.h": lf.replace(b"\n", sep), "dos.h": lf.replace(b"\n", b"\r\n"),
+                    "unix.h": lf, "copy.dat": binary.read_bytes(), "normalized.txt": b"first\nsecond\n",
+                    "joined.txt": b"first" + sep + b"second" + sep}
+        for name, data in expected.items():
+            check((out / "cx-generated" / name).read_bytes() == data, name + " exact generated bytes")
+        verify(lines, out)
+        binary.write_bytes(b"changed")
+        check("source/blob.dat" in call(lines, "diff", out, status=1)["changed"], "binary copy drift")
+        script.write_text(template.replace("COPYONLY", "COPYONLY NEWLINE_STYLE LF"), encoding="utf8")
+        call(lines, "cmake", status=1, diagnostic="migration-syntax")
 
         # A local archive passed through -L/-l and a pinned, static byte-string
         # transform. Only the candidate compiler runs. Never run the driver.

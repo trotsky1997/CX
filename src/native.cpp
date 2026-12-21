@@ -955,7 +955,7 @@ struct NativeBuild {
                         {"-shared", pe ? "-Wl,--export-all-symbols" : "-Wl,-soname," + name});
         if (kind == "objects" && !coff_group)
             args.insert(args.end(), {"-r", "-nostdlib"});
-        Strings keys;
+        Strings keys, ordered_libraries;
         for (auto idx : units.at(member.id)) {
             auto &item = inputs.at(idx);
             // The linker sees ordered paths and object bytes. Source-only edits
@@ -1010,6 +1010,7 @@ struct NativeBuild {
                 if (whole)
                     args.emplace_back("-Wl,--whole-archive");
                 args.push_back(u8(lib));
+                ordered_libraries.push_back(dep);
                 if (whole)
                     args.emplace_back("-Wl,--no-whole-archive");
                 keys.push_back(product_hashes.at(dep));
@@ -1134,6 +1135,9 @@ struct NativeBuild {
         product_hashes.at(member.id) = report.digest;
         link_state.at(member.id) = report.status;
         report.details["libraries"] = member.deps;
+        // Match the actual linker operands, including repeats. Order-only
+        // prerequisites and archive construction do not add library operands.
+        report.details["orderedLibraries"] = std::move(ordered_libraries);
         link_details.at(member.id) = std::move(report.details);
         args.insert(args.begin(), u8(driver));
         link_commands.at(member.id) = args;

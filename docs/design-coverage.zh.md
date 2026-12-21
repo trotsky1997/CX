@@ -95,7 +95,7 @@
 | 616 | 用相同的场景比较不同后端 | 部分 | `cx tune --approve` 记录审核选择，`cx boundary --since` 比较实现。不同后端缺少同一授权设备池的通用实测与回退验证。 | [tune](../src/tune.cpp)、[boundary](../src/boundary.cpp)、[cuda](../src/cuda.cpp) | E25、E30、[cuda](../tests/cuda.py) |
 | 625 | 应用与库分别交付 | 已实现 | `cx pack --smoke` 在独立目录试启应用。库可用 `--consumer` 和 `--run-consumer` 构建及运行新的下游。验证范围限于选定目标、样例和工具链。 | [distribution](../src/distribution.cpp)、[index](../src/index.cpp) | E27、E34、E57、E67 |
 | 636 | 13. 团队协作与长期维护 | 部分 | 迁移、样本交接、冻结评审、锁定 CI 和离线包均有实现。团队密钥治理、长期存档策略和广泛设备复验仍依赖部署。 | [migrate](../src/migrate.cpp)、[preview](../src/preview.cpp)、[ci](../src/ci.cpp)、[locked_sources](../src/locked_sources.cpp) | E17、E24、E31、E47、[locked_sources](../tests/locked_sources.py) |
-| 640 | 已有 CMake 项目如何迁入 | 部分 | `cx migrate cmake`、Ninja 和 Xmake 有受限翻译，`verify`、`diff`、`apply`、`refresh`、`rollback`、`finalize --check` 分阶段运行。不能把任意脚本视为等价转换。 | [migrate](../src/migrate.cpp)、[migration_ir](../src/migration_ir.cpp)、[transition](../src/transition.cpp) | E17、E22、[migration](../tests/migration.py) |
+| 640 | 已有 CMake 项目如何迁入 | 部分 | `cx migrate cmake`、Ninja 和 Xmake 有受限翻译，`verify`、`diff`、`apply`、`refresh`、`rollback`、`finalize --check` 分阶段运行。不能把任意脚本视为等价转换。 | [migrate](../src/migrate.cpp)、[migration_ir](../src/migration_ir.cpp)、[transition](../src/transition.cpp) | E17、E22、[migration](../tests/migration.py)、[migration_upstream](../tests/migration_upstream.py) |
 | 648 | 交接一次可重复的发现 | 部分 | 可导出获准样本与观测，用冻结判据和 `cx ci --frozen-id` 核对候选。个人调用记录与变更基线分开，可汇总显式交接的复现率，尚无自动脱敏和执行方身份验证。 | [preview](../src/preview.cpp)、[review_scenarios](../src/review_scenarios.cpp)、[ci](../src/ci.cpp) | E31、E47、[review_scenarios](../tests/review_scenarios.py) |
 | 656 | 本地、CI 与离线环境 | 部分 | `cx fetch`、`cx ci --since`、`cx remote` 支持离线材料、报告与远程任务。身份认证和传输保密依靠部署环境，不能仅靠摘要保证。 | [locked_sources](../src/locked_sources.cpp)、[ci](../src/ci.cpp)、[remote](../src/remote.cpp) | E24、E58、[locked_sources](../tests/locked_sources.py) |
 | 667 | 信任边界 | 已实现 | 只读查询不执行项目程序。构建工具、远程派工、写入和发布各有显式入口。沙箱按操作系统和执行方式测试，编译不可信源仍需另行隔离。 | [service](../src/service.cpp)、[remote](../src/remote.cpp)、[runner](../src/runner.cpp)、[windows](../src/windows.cpp) | E12、E55、E58、E64、E82、[evidence_scope](../tests/evidence_scope.py) |
@@ -167,6 +167,18 @@ python3 tests/json_contract.py --cx ./build/bin/cx --tmp tmp --out tmp/contracts
 | 依赖候选评审 | 40 次命令，36 份结构化响应 | 对同一组通道值，Git 两个版本输出 42、7，只有前者获准。移走 Git 索引、传递源码和本地归档后仍能离线比较。Homebrew 头文件未进入所选测试时不批准替换。试验只针对宿主环境和本地可复现的注册表。 |
 
 第一项比较方法、过期状态、变化清单和错误码。第二项比较原测试状态、候选资格、写保护、绑定、观测和期望。第三项比较检索提示、依赖身份、传递变化、判据覆盖与最终应用结果。复测时可在一端向 `tests/dependency_trials.py` 传 `--responses FILE`，在另一端传 `--against FILE`。平台、工具链、二进制摘要及时间不要求相同。上述试验在两端分别运行，不能充当跨设备独立交接率的分子。Linux 另核对 132 项命令响应与既有 E03、E10、E11、E12、E15、E31、E33、E46、E48、E53、E55 回归。
+
+## 迁移的真实工程对照
+
+[实战脚本](../tests/migration_upstream.py) 的 `--list` 列出版本、归档名和 SHA-256。脚本只读取已准备好的归档。原系统仅在参考树中求值和构建。CX 在工具搜索路径为空时解释输入，在新目录生成 TOML 并核对源树未改动，然后另行离线构建。
+
+| 主机与输入 | 本次通过 | 对照范围 |
+| --- | --- | --- |
+| Linux，Xmake v3.1.2 的 libsv 和 LZ4 | 29、9 项 | 14、4 个编译单元，8、1 个目标。libsv 的七个任务逐一比较输出与本地库顺序。LZ4 校验源码排除和独立 C 客户端。 |
+| Linux，Ninja v1.12.1 自身 | 16 项 | 29 个编译单元和 2 个目标。核对归档查找、生成头文件字节、选定编译参数、版本、命令展开和模拟构建。 |
+| Linux 与 Windows UCRT64，Brotli v1.1.0 | 各 32 项 | 各 32 个编译单元和 4 个目标。比较三份 pkg-config、静态库顺序、宿主数学库、三档二进制压缩往返，以及独立客户端使用上游安装与候选工程两套头文件和库后的行为。 |
+
+这些测试使用选定配置和功能子集。Linux、Windows 还各跑了 13 项 Xmake 任务、20 项 Ninja 归档和 27 项 CMake 链接与文件内容用例。Windows 的 Xmake、Ninja 未运行上述 Linux 上游工程。候选工程本身的安装流程、完整 ABI、所有编译器默认值和任意生成脚本的等价性未验证。
 
 ## 性能目标与证据的边界
 

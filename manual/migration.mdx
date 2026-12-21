@@ -141,3 +141,22 @@ cx migrate verify ../ported --allow-build --json
 CX matches `SCRIPT IDENTIFIER < INPUT > HEADER` against one source input, one implicit script dependency and one header output. The consumer must have an implicit or order-only dependency and a matching include path. CX emits a `const char` array of hexadecimal escapes under `cx-generated/`, in groups of sixteen input bytes. Inputs over 1,000,000 bytes, mismatched digests and pre-existing generated outputs are rejected. Changing the script or payload invalidates the plan. The rule does not grant permission to execute scripts.
 
 Use `python3 tests/migration_upstream.py --list` to locate the pinned archives. For the Linux comparison use `--case ninja`, `--archives`, `--work` and `--cx` as in the Xmake example. The reference build runs the release's configuration and generator scripts in a separate directory. CX reads the resulting build description with an empty tool search path. The comparison checks the generated header byte by byte, compilation settings, archive linkage, version, command expansion and a dry run.
+
+## Check a CMake project with several archives
+
+[Brotli 1.1.0](https://github.com/google/brotli/blob/v1.1.0/CMakeLists.txt) has an encoder, a decoder, a common archive, and a command-line program. In a Linux GNU reference build the first `log2` link check failed and the second succeeded with `libm`. From an unmodified source directory, supply those answers explicitly.
+
+```sh
+cx migrate cmake --config Release -DBUILD_SHARED_LIBS=OFF -DBROTLI_DISABLE_TESTS=ON \
+  -DBROTLI_EMSCRIPTEN=OFF -DLOG2_RES=OFF -DLOG2_LIBM_RES=ON \
+  -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_INSTALL_LIBDIR=lib --out ../ported --json
+cx migrate verify ../ported --allow-build --json
+```
+
+These answers describe that particular toolchain. A Windows UCRT64 reference build succeeded on the first check. There we used `-DLOG2_RES=ON`, omitted `LOG2_LIBM_RES` and chose a Windows install prefix. CX reads the supplied [function probe](https://cmake.org/cmake/help/v3.31/module/CheckFunctionExists.html) results without running a compiler during translation. It recognizes `PARENT_DIRECTORY`, `SOURCE_DIR` and `BINARY_DIR` in the current directory, including inside functions. `GNUInstallDirs` supplies common relative and absolute directory strings. Set the prefix and library directory explicitly for the intended layout.
+
+The [minimal link ordering strategy](https://cmake.org/cmake/help/v3.31/prop_tgt/LINK_LIBRARIES_STRATEGY.html) keeps direct operands, then appends outstanding indirect libraries. A shared prerequisite of two static libraries must follow both. A static archive's private dependency participates in the final link without exporting its macros. A system library interleaved between local archives still requires review. In `cx build --json` the dependency list is `linkDetails.<target>.libraries`. The `orderedLibraries` field lists the actual project library operands including repetitions, excluding order-only inputs. Archive creation has no such operands. Inspect `links.<target>` for the full driver command and system flags.
+
+`file(WRITE)` and `file(APPEND)` use the host text line endings. [`configure_file`](https://cmake.org/cmake/help/v3.31/command/configure_file.html) supports `NEWLINE_STYLE` (`LF`, `UNIX`, `CRLF`, `DOS`, `WIN32`) or byte-exact `COPYONLY`. The two modes cannot be combined. Output remains in the candidate's `cx-generated/` directory.
+
+For an independent comparison on Linux or Windows, run `tests/migration_upstream.py` with `--case brotli --archives ARCHIVES --work SCRATCH --cx CX` and a GNU compiler, CMake and Ninja on `PATH`. The harness configures and installs the pinned upstream build only in its temporary reference directories, then runs CX with an empty tool search path for translation. It checks 32 translation units, four products, archive ordering, three pkg-config files, three compression levels and a standalone C client. The test compares candidate headers and libraries with the reference installation. CX does not install the migrated project or certify ABI compatibility.

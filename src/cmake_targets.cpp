@@ -110,6 +110,15 @@ void target_arguments(Model &t, const string &cmd, const Strings &a, const Locat
             t.own.add(key, values, at, dir, before);
         if (mode != "PRIVATE")
             t.exposed.add(key, values, at, dir, before);
+        else if (links && (t.kind == "static" || t.kind == "objects")) {
+            // Keep private link operands in the declared interface position.
+            // They resolve symbols at the final link without exporting headers,
+            // macros or other compile settings to downstream targets.
+            Strings private_links;
+            for (const auto &item : values)
+                private_links.push_back("$<LINK_ONLY:" + item + ">");
+            t.exposed.add(key, private_links, at, dir, before);
+        }
         values.clear();
     };
     string qualifier;

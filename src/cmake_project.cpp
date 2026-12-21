@@ -45,6 +45,7 @@ bool known(const string &id) {
                                            "check_c_source_compiles",
                                            "check_cxx_source_compiles",
                                            "check_type_size",
+                                           "check_function_exists",
                                            "check_symbol_exists",
                                            "check_cxx_symbol_exists",
                                            "check_include_file",
@@ -66,6 +67,7 @@ bool known(const string &id) {
                                            "add_link_options",
                                            "link_libraries",
                                            "get_target_property",
+                                           "get_directory_property",
                                            "get_property",
                                            "set_target_properties",
                                            "set_property",
@@ -259,16 +261,33 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
             if (truth(sc.value("BUILD_TESTING")))
                 testing = true;
         } else if (name == "GNUInstallDirs") {
+            // Derive directory strings lexically. Never inspect an installation
+            // on the host. A different distro layout can be selected with -D.
+            sc.vars.try_emplace("CMAKE_INSTALL_PREFIX",
+                                truth(sc.value("WIN32"))
+                                    ? "C:/Program Files/" + sc.value("PROJECT_NAME")
+                                    : "/usr/local");
+            const auto prefix = sc.value("CMAKE_INSTALL_PREFIX");
             for (auto &[id, value] : Variables{{"BINDIR", "bin"},
                                                {"LIBDIR", "lib"},
                                                {"INCLUDEDIR", "include"},
                                                {"DATADIR", "share"},
                                                {"DATAROOTDIR", "share"},
-                                               {"DOCDIR", "share/doc/" + sc.value("PROJECT_NAME")}})
-                sc.vars.try_emplace("CMAKE_INSTALL_" + id, value);
+                                               {"DOCDIR", "share/doc/" + sc.value("PROJECT_NAME")}}) {
+                auto key = "CMAKE_INSTALL_" + id;
+                sc.vars.try_emplace(key, value);
+                auto dir = sc.value(key);
+                if (prefix == "/" && !dir.starts_with("/") && !dir.starts_with("usr/"))
+                    sc.put(key, dir = "usr/" + dir);
+                const bool absolute = dir.starts_with("/") ||
+                                      (dir.size() > 2 && dir[1] == ':' && dir[2] == '/');
+                sc.put("CMAKE_INSTALL_FULL_" + id,
+                       absolute ? dir : u8((path(prefix) / path(dir)).lexically_normal()));
+            }
         } else if (name == "CMakeParseArguments" || name == "CMakeDependentOption" ||
                    name == "CheckCXXCompilerFlag" || name == "CheckCCompilerFlag" ||
                    name == "CheckIncludeFile" || name == "CheckSymbolExists" ||
+                   name == "CheckFunctionExists" ||
                    name == "CheckCXXSymbolExists" || name == "CMakePackageConfigHelpers" ||
                    name == "CheckTypeSize" || name == "CheckCSourceCompiles" ||
                    name == "CheckCXXSourceCompiles" || name == "CheckIncludeFileCXX" ||
@@ -280,6 +299,27 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
             at.error("missing include or unsupported built-in module " + name, "include");
         if (!output.empty())
             sc.put(output, found ? (chosen.empty() ? name : u8(chosen)) : "NOTFOUND");
+        return true;
+    }
+    if (cmd == "get_directory_property" ||
+        (cmd == "get_property" && a.size() >= 2 && a[1] == "DIRECTORY")) {
+        const bool general = cmd == "get_property";
+        if ((general && (a.size() != 4 || a[2] != "PROPERTY")) ||
+            (!general && a.size() != 2) || a[0].empty())
+            at.error("expected a property of the current directory", "property");
+        if (a.back() == "PARENT_DIRECTORY") {
+            // A function or block introduces a variable scope but no directory.
+            auto parent = sc.parent;
+            while (parent && parent->dir == sc.dir)
+                parent = parent->parent;
+            sc.put(a[0], parent ? u8(parent->dir)
+                                : ctx.consumer ? top.value("CMAKE_SOURCE_DIR") : "");
+        } else if (a.back() == "SOURCE_DIR")
+            sc.put(a[0], u8(sc.dir));
+        else if (a.back() == "BINARY_DIR")
+            sc.put(a[0], u8(sc.binary));
+        else
+            at.error("unsupported directory property " + a.back(), "property");
         return true;
     }
     if (cmd == "get_property") {
@@ -378,6 +418,7 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
     }
     if (cmd == "check_cxx_compiler_flag" || cmd == "check_c_compiler_flag" ||
         cmd == "check_include_file" || cmd == "check_include_file_cxx" ||
+        cmd == "check_function_exists" ||
         cmd == "check_c_source_compiles" || cmd == "check_cxx_source_compiles") {
         expect(a, 2, at, cmd);
         if (a.size() != 2 || a[1].empty())

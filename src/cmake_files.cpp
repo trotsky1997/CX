@@ -88,6 +88,13 @@ Strings glob(const Path &root, const string &pattern, bool recurse, bool directo
 } // namespace cx::migration
 
 namespace cx::migration::cmake {
+namespace {
+#ifdef _WIN32
+constexpr bool host_crlf = true;
+#else
+constexpr bool host_crlf = false;
+#endif
+} // namespace
 string Project::configured(Scope &scope, string body, const Location &at, bool at_only,
                            bool escape) {
     string output;
@@ -192,7 +199,10 @@ bool Project::files(Scope &sc, const string &cmd, const Strings &a, const Locati
             else if (a.size() != 3)
                 at.error("invalid get_filename_component() base", "syntax");
             auto absolute = (base / f).lexically_normal();
-            relative(absolute);
+            // ABSOLUTE operates on strings, including virtual install prefixes.
+            // REALPATH and all later filesystem queries still require a local path.
+            if (a[2] == "REALPATH")
+                relative(absolute);
             value = u8(absolute);
         } else
             at.error("unsupported file component " + a[2]);
@@ -200,16 +210,40 @@ bool Project::files(Scope &sc, const string &cmd, const Strings &a, const Locati
         return true;
     }
     if (cmd == "configure_file") {
-        for (auto &flag : slice(a, 2))
-            if (flag != "@ONLY" && flag != "COPYONLY" && flag != "ESCAPE_QUOTES" &&
-                flag != "NO_SOURCE_PERMISSIONS")
+        bool crlf = host_crlf, style_seen = false;
+        const bool copy = has("COPYONLY");
+        for (size_t i = 2; i < a.size(); ++i) {
+            const auto &flag = a[i];
+            if (flag == "NEWLINE_STYLE") {
+                if (copy || style_seen || ++i == a.size())
+                    at.error("invalid configure_file NEWLINE_STYLE", "syntax");
+                style_seen = true;
+                if (a[i] == "LF" || a[i] == "UNIX")
+                    crlf = false;
+                else if (a[i] == "CRLF" || a[i] == "DOS" || a[i] == "WIN32")
+                    crlf = true;
+                else
+                    at.error("unknown configure_file NEWLINE_STYLE", "syntax");
+            } else if (flag != "@ONLY" && flag != "COPYONLY" && flag != "ESCAPE_QUOTES" &&
+                       flag != "NO_SOURCE_PERMISSIONS")
                 at.error("unsupported configure_file mode " + flag);
+        }
         auto file = sc.dir / path(a[0]);
         auto rel = relative(file);
-        auto body =
-            ctx.generated.contains(rel) ? ctx.generated.at(rel).get<string>() : ctx.load(file, at);
-        if (!has("COPYONLY"))
+        auto body = ctx.generated.contains(rel) ? ctx.generated.at(rel).get<string>()
+                                                : ctx.load(file, at, copy);
+        if (!copy) {
+            if (body.contains('\0'))
+                at.error("binary configure_file input requires COPYONLY", "syntax");
+            // file(WRITE) may already have materialized native line endings.
+            if (ctx.generated.contains(rel))
+                replace_all(body, "\r\n", "\n");
+            if (!body.empty() && body.back() != '\n')
+                body += '\n';
             body = configured(sc, std::move(body), at, has("@ONLY"), has("ESCAPE_QUOTES"));
+            if (crlf)
+                replace_all(body, "\n", "\r\n");
+        }
         string output = a[1];
         if (output == "." || output.ends_with("/") ||
             (sc.binary / path(output)).lexically_normal() == sc.binary)
@@ -328,6 +362,8 @@ bool Project::files(Scope &sc, const string &cmd, const Strings &a, const Locati
             }
             Strings lines;
             for (auto line : split(body, '\n')) {
+                if (line.ends_with('\r'))
+                    line.pop_back();
                 if (!filter.empty() && match(filter, line, at, ctx).start == string::npos)
                     continue;
                 replace_all(line, ";", "\\;");
@@ -354,6 +390,10 @@ bool Project::files(Scope &sc, const string &cmd, const Strings &a, const Locati
             body = ctx.generated.at(rel).get<string>();
         ctx.generated.erase(rel);
         for (auto &piece : slice(a, 2)) {
+            // Translate new text only. Previous virtual APPEND output already
+            // contains the native byte sequence.
+            if (host_crlf)
+                replace_all(piece, "\n", "\r\n");
             if (body.size() + piece.size() > 4 * 1024 * 1024)
                 at.error("generated file exceeds size limit", "limit");
             body += piece;

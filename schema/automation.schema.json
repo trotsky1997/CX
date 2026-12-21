@@ -2367,7 +2367,9 @@
           "outputSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
           "microseconds": { "type": "integer", "minimum": 0 },
           "inputs": { "type": "integer", "minimum": 0 },
-          "externalInputs": { "type": "integer", "minimum": 0 }
+          "externalInputs": { "type": "integer", "minimum": 0 },
+          "libraries": { "type": "array", "items": { "type": "string" } },
+          "orderedLibraries": { "type": "array", "items": { "type": "string" } }
         }
       }
     },

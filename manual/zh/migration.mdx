@@ -141,3 +141,22 @@ cx migrate verify ../ported --allow-build --json
 CX 按 `SCRIPT IDENTIFIER < INPUT > HEADER` 检查命令、唯一输入、唯一隐式脚本依赖和唯一头文件输出。编译单元需要列出相应的隐式依赖或顺序依赖，并有匹配的头文件目录。CX 将输入的每 16 字节写为一组十六进制转义，在 `cx-generated/` 下生成 `const char` 数组。输入超过 1,000,000 字节、脚本摘要不符或原工程已有同名生成文件时，迁移会停止。修改脚本或输入内容会使原方案失效。该规则不授权执行脚本。
 
 用 `python3 tests/migration_upstream.py --list` 查看固定版本的归档。在 Linux 上沿用 Xmake 示例中的 `--archives`、`--work` 和 `--cx`，将用例改为 `--case ninja`。仅参考构建在独立目录中运行上游的配置与生成脚本。CX 在工具搜索路径为空时读取构建描述。对照项包含头文件逐字节比较、编译选项、本地库链接、版本输出、命令展开和模拟构建。
+
+## 核对含多个静态库的 CMake 工程
+
+[Brotli 1.1.0](https://github.com/google/brotli/blob/v1.1.0/CMakeLists.txt) 包含编码库、解码库、公共库和命令行程序。一次 Linux GNU 参考构建中，第一次链接 `log2` 失败，加上 `libm` 后第二次成功。在未修改的上游源码目录中可显式传入这些结果。
+
+```sh
+cx migrate cmake --config Release -DBUILD_SHARED_LIBS=OFF -DBROTLI_DISABLE_TESTS=ON \
+  -DBROTLI_EMSCRIPTEN=OFF -DLOG2_RES=OFF -DLOG2_LIBM_RES=ON \
+  -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_INSTALL_LIBDIR=lib --out ../ported --json
+cx migrate verify ../ported --allow-build --json
+```
+
+这些探测值随工具链而变。Windows UCRT64 的参考构建第一次就能链接 `log2`，因此使用 `-DLOG2_RES=ON`，省略 `LOG2_LIBM_RES` 并指定 Windows 安装前缀。迁移时 CX 不调用编译器，会读取显式给出的[函数探测](https://cmake.org/cmake/help/v3.31/module/CheckFunctionExists.html)结果。当前目录的 `PARENT_DIRECTORY`、`SOURCE_DIR` 和 `BINARY_DIR` 在函数内部也可用。`GNUInstallDirs` 提供常用目录和相应的完整路径。若目标有特定布局，请显式给出安装前缀和库目录。
+
+按 [CMake 的最少重排策略](https://cmake.org/cmake/help/v3.31/prop_tgt/LINK_LIBRARIES_STRATEGY.html)，先保留直接依赖顺序，再补齐间接依赖。两个静态库共同依赖的归档需排在两者之后。静态库的私有依赖参加最终链接，但其私有编译设置不向下游传播。两个本地库间穿插系统库的命令仍需人工处理。`cx build --json` 中的 `linkDetails.<目标>.libraries` 保留依赖列表。`orderedLibraries` 给出传给链接器的工程库顺序，保留重复项，排除仅需先构建的目标。打包静态库时此字段为空。完整驱动命令和系统库选项见 `links.<目标>`。
+
+`file(WRITE)` 和 `file(APPEND)` 按宿主系统的文本换行习惯生成文件。[`configure_file`](https://cmake.org/cmake/help/v3.31/command/configure_file.html) 支持显式指定 `NEWLINE_STYLE`（`LF`、`UNIX`、`CRLF`、`DOS`、`WIN32`），也支持逐字节 `COPYONLY`。两种方式不能同时使用。输出仅写入候选目录下的 `cx-generated/`。
+
+在 Linux 或 Windows 上把 GNU 编译器、CMake 和 Ninja 加入 `PATH`，运行 `tests/migration_upstream.py --case brotli --archives ARCHIVES --work SCRATCH --cx CX`。脚本在临时参考目录配置并安装固定版本的上游工程。CX 解释构建描述时工具搜索路径为空。核对项覆盖 32 个编译单元、4 个产物、静态库顺序、3 份 pkg-config 文件、3 档压缩往返和独立 C 客户端。客户端使用上游临时安装的头文件和库，再使用候选工程的头文件和库做对照。测试不负责安装 CX 工程，也不提供 ABI 兼容保证。

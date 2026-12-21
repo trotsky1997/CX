@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Opt-in comparisons with pinned third-party releases on Linux.
+"""Opt-in comparisons with pinned third-party releases on Linux and Windows.
 
 All inputs are local archives. No updater or package manager runs. Original
 project scripts run only in a separate reference tree. Use --list to inspect
@@ -23,6 +23,8 @@ import tempfile
 
 # Submodule commits are taken from the Xmake v3.1.2 source tree.
 PINS = {
+    "brotli": ("google/brotli", "v1.1.0",
+               "e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff"),
     "ninja": ("ninja-build/ninja", "v1.12.1",
               "821bdff48a3f683bc4bb3b6f0b5fe7b2d647cf65d52aeb63328c91a6c6df285a"),
     "xmake": ("xmake-io/xmake", "v3.1.2",
@@ -126,6 +128,8 @@ class Trial:
 
     def prepare(self, language, *argv):
         before = inventory(self.source)
+        require(not any(self.empty.iterdir()), "interpreter PATH must be empty")
+        self.report["interpreterToolPathEntries"] = 0
         report = self.migrate(language, *argv)
         self.check(report["schema"] == "cx.migration.ir/1", "source interpretation")
         self.migrate(language, *argv, "--out", self.out)
@@ -215,7 +219,7 @@ class Trial:
             self.report["tests"] = suite["passed"]
             for target, order in sorted(links.items()):
                 reified = targets[target]
-                self.check(order == reified["linkOrder"] == build["linkDetails"][target]["libraries"]
+                self.check(order == reified["linkOrder"] == build["linkDetails"][target]["orderedLibraries"]
                            == ["sv"], f"{target} local library order")
                 self.check(reified["tests"][0]["origin"]["file"] == "test/xmake.lua",
                            f"{target} task location")
@@ -261,6 +265,7 @@ script = "src/inline.sh"
 sha256 = "261c279f257152c42c150d6023651d798a3afbd7f0719123d88fc55f8af07233"
 """, encoding="utf8")
         targets = self.prepare("ninja", "--target", "ninja", "--rules", rules, "--config", "Release")
+        self.report["reference"] = "ninja " + clean(self.run(original, "ninja", "--version")).strip()
         self.run(original, "ninja", "-j1", "ninja")
         commands = clean(self.run(original, "ninja", "-t", "commands", "ninja"))
         original_units = {}
@@ -288,7 +293,7 @@ sha256 = "261c279f257152c42c150d6023651d798a3afbd7f0719123d88fc55f8af07233"
         outputs = build["outputs"]
         core, = [key for key in outputs if key != "ninja"]
         self.check(Path(outputs[core]).name == Path(archive).name and
-                   build["linkDetails"]["ninja"]["libraries"] == [core],
+                   build["linkDetails"]["ninja"]["orderedLibraries"] == [core],
                    "native link order and archive name", list(outputs))
         keys = ("-std=", "-Wall", "-Wextra", "-Wno-", "-fno-exceptions", "-fno-rtti",
                 "-fvisibility=", "-O", "-D", "-I.", "-g")
@@ -314,6 +319,141 @@ default final
         self.output(left, right, "dry run", "-f", sample, "-n", "-v", "final")
 
 
+    def brotli(self):
+        original = self.original
+        compiled = self.root / "build"
+        win = sys.platform == "win32"
+        for key in ("CC", "CXX", "AR", "CFLAGS", "CXXFLAGS", "LDFLAGS", "CMAKE_GENERATOR",
+                    "CMAKE_TOOLCHAIN_FILE", "CMAKE_PREFIX_PATH", "CMAKE_PROJECT_INCLUDE"):
+            self.env.pop(key, None)
+        self.env.pop("DESTDIR", None)
+        self.env.pop("CMAKE_INSTALL_MODE", None)
+        self.env.update(CMAKE_BUILD_PARALLEL_LEVEL="1")
+        settings = ["-DBUILD_SHARED_LIBS=OFF", "-DBROTLI_DISABLE_TESTS=ON",
+                    "-DCMAKE_INSTALL_PREFIX=" + ("C:/cx-brotli" if win else "/usr/local"),
+                    "-DCMAKE_INSTALL_LIBDIR=lib"]
+        gcc = shutil.which("gcc", path=self.env["PATH"])
+        require(gcc, "A GNU C compiler is required for the reference build")
+        self.report["reference"] = clean(self.run(original, "cmake", "--version")).splitlines()[0]
+        self.report["referenceGCC"] = clean(
+            self.run(original, gcc, "-dumpfullversion", "-dumpversion")).strip()
+        self.run(original, "cmake", "-G", "Ninja", "-S", original, "-B", compiled,
+                 "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+                 "-DCMAKE_C_COMPILER=" + Path(gcc).as_posix(), *settings)
+        self.run(original, "cmake", "--build", compiled, "--parallel", "1", "--target", "brotli")
+        # The compiler probes belong solely to the upstream comparison. Supply
+        # each observed answer explicitly, without passing a CMake cache to CX.
+        observed = {}
+        for line in (compiled / "CMakeCache.txt").read_text(encoding="utf8").splitlines():
+            probe = re.fullmatch(r"(BROTLI_EMSCRIPTEN|LOG2_RES|LOG2_LIBM_RES):INTERNAL=(.*)", line)
+            if probe:
+                require(probe[2] in {"", "0", "1"}, ("unexpected probe result", line))
+                observed[probe[1]] = "ON" if probe[2] == "1" else "OFF"
+        self.check(observed.get("BROTLI_EMSCRIPTEN") == "OFF" and "LOG2_RES" in observed and
+                   (observed["LOG2_RES"] == "ON" or "LOG2_LIBM_RES" in observed),
+                   "explicit compiler probe answers", observed)
+        self.report["probeAnswers"] = observed
+        settings.extend("-D" + key + "=" + value for key, value in sorted(observed.items()))
+        targets = self.prepare("cmake", "--config", "Release", *settings)
+        expected = {"brotli", "brotlicommon", "brotlidec", "brotlienc"}
+        self.check(set(targets) == expected, "three static libraries and one command-line tool",
+                   sorted(targets))
+        self.report["targets"] = sorted(expected)
+        for name in sorted(expected - {"brotli"}):
+            file = "lib" + name + ".pc"
+            left = (compiled / file).read_bytes()
+            right = (self.out / "cx-generated" / file).read_bytes()
+            self.check(left == right, file + " exact bytes", (left[:120], right[:120]))
+            self.report.setdefault("pkgConfig", {})[file] = sha(left)
+        build = self.build(release=True)
+        outputs = build["outputs"]
+        self.check(set(outputs) == expected, "native build target identities", list(outputs))
+        original_units = {}
+        database = (compiled / "compile_commands.json").read_bytes()
+        for entry in json.loads(database):
+            filename = Path(entry["file"]).relative_to(original).as_posix()
+            require(filename not in original_units, ("duplicate compile", filename))
+            command = entry["command"].replace("\\", "/") if win else entry["command"]
+            tokens = shlex.split(command)
+            # Compare include search paths relative to the respective source tree.
+            for i, word in enumerate(tokens):
+                if word.startswith("-I"):
+                    tokens[i] = "-I" + Path(word[2:]).relative_to(original).as_posix()
+            original_units[filename] = tokens
+        keys = ("-D", "-I", "-O", "-fPIC", "-fPIE")
+        self.report["implicitDefaults"] = ["C dialect"]
+        self.compare_units(build, original_units, keys)
+        reference = clean(self.run(compiled, "ninja", "-t", "commands", "brotli")).splitlines()[-1]
+        libraries = re.findall(r"\blib(brotli(?:enc|dec|common))\.a\b", reference)
+        link = targets["brotli"]["config"]["native"].get("link", [])
+        self.check(libraries == ["brotlienc", "brotlidec", "brotlicommon"] and
+                   libraries == targets["brotli"]["linkOrder"] and
+                   libraries == build["linkDetails"]["brotli"]["orderedLibraries"] and
+                   link == re.findall(r"(?<!\S)-lm(?=\s|$)", reference),
+                   "ordered archives and math library", (libraries, link))
+        by_path = {Path(value): key for key, value in outputs.items()}
+        actual_link = [by_path.get(Path(arg), arg) for arg in build["links"]["brotli"]
+                       if Path(arg) in by_path or arg == "-lm"]
+        self.check(actual_link == libraries + link and
+                   all(not build["linkDetails"][lib]["orderedLibraries"] for lib in libraries),
+                   "linker arguments match, archiver has no library operands", actual_link)
+        self.report["linkOrder"] = actual_link
+        for key, output in outputs.items():
+            self.check((compiled / Path(output).name).is_file(), key + " output name")
+        left = compiled / ("brotli.exe" if win else "brotli")
+        right = Path(outputs["brotli"])
+        self.check(b"1.1.0" in self.output(left, right, "version", "--version"), "release version")
+        clear = b"red / orange / blue\n" * 160 + bytes(range(256)) * 9
+        for level in (1, 6, 11):
+            quality = f"-{level}" if level < 11 else "-Z"
+            encoded = self.output(left, right, f"compress q{level}", "-c", quality, stdin=clear)
+            decoded = self.output(left, right, f"decompress q{level}", "-d", "-c", stdin=encoded)
+            self.check(decoded == clear and 0 < len(encoded) < len(clear),
+                       f"binary round trip at quality {level}")
+
+        # Install only the reviewed upstream CMake project, under the temporary
+        # test root. Do not assume that the CX output implements installation.
+        installed = self.root / "reference-install"
+        self.run(original, "cmake", "--install", compiled, "--prefix", installed)
+        public = inventory(installed / "include" / "brotli")
+        self.check(public == inventory(self.out / "c/include/brotli") and
+                   {"encode.h", "decode.h"} <= public.keys(), "installed public header bytes")
+        for file, expected_digest in self.report["pkgConfig"].items():
+            self.check(sha((installed / "lib" / "pkgconfig" / file).read_bytes()) == expected_digest,
+                       file + " installed metadata")
+        # Compile an independent, public-API-only program with the same GNU
+        # driver against the two header sets and the two groups of archives.
+        source = self.root / "independent.c"
+        source.write_text(r"""#include <brotli/encode.h>
+#include <brotli/decode.h>
+#include <stdio.h>
+#include <string.h>
+int main(void) {
+    const unsigned char input[] = "stone/sand/stone/sand/stone/sand/stone/sand";
+    unsigned char encoded[256], output[sizeof input];
+    size_t size = sizeof encoded, length = sizeof output;
+    if (!BrotliEncoderCompress(5, BROTLI_DEFAULT_WINDOW, BROTLI_MODE_TEXT,
+                               sizeof input, input, &size, encoded)) return 1;
+    if (BrotliDecoderDecompress(size, encoded, &length, output) != BROTLI_DECODER_RESULT_SUCCESS ||
+        length != sizeof input || memcmp(input, output, length)) return 2;
+    printf("%u %u %u %s\n", (unsigned)BrotliEncoderVersion(), (unsigned)BrotliDecoderVersion(),
+           (unsigned)size, (const char *)output);
+    return 0;
+}
+""", encoding="utf8")
+        programs = []
+        for location, include, archives in [
+            (installed, installed / "include",
+             [installed / "lib" / Path(outputs[key]).name for key in libraries]),
+            (self.out, self.out / "c/include", [Path(outputs[key]) for key in libraries]),
+        ]:
+            client = location / ("consumer.exe" if win else "consumer")
+            self.run(location, gcc, "-std=c11", "-I" + str(include), source, *archives, *link,
+                     "-o", client)
+            programs.append(client)
+        self.output(*programs, "independent C consumer")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="print expected archives without running anything")
@@ -322,14 +462,16 @@ def main():
     parser.add_argument("--xmake", type=Path)
     parser.add_argument("--archives", type=Path)
     parser.add_argument("--work", type=Path)
-    parser.add_argument("--case", choices=("sv", "lz4", "ninja"), action="append")
+    parser.add_argument("--case", choices=("sv", "lz4", "ninja", "brotli"), action="append")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     if args.list:
         print(json.dumps({name: pin(name) for name in PINS}, indent=2))
         return
-    if not sys.platform.startswith("linux"):
-        parser.error("the reference compiler flag comparison requires Linux")
+    cases = args.case or (["brotli"] if sys.platform == "win32" else ["sv", "lz4", "ninja", "brotli"])
+    if not (sys.platform.startswith("linux") or
+            sys.platform == "win32" and set(cases) == {"brotli"}):
+        parser.error("use Linux for all projects or Windows with --case brotli")
     if not args.cx or not args.archives or not args.work:
         parser.error("provide --cx, --archives and --work to run reference builds")
     args.work.mkdir(parents=True, exist_ok=True)
@@ -339,11 +481,13 @@ def main():
     if args.xmake:
         args.xmake = args.xmake.resolve(strict=True)
     summary = {"format": "cx-migration-projects/1", "platform": sys.platform, "results": []}
-    for name in args.case or ["sv", "lz4", "ninja"]:
+    for name in cases:
         with tempfile.TemporaryDirectory(dir=args.work, prefix="reference " + name + " ") as tmp:
             trial = Trial(args, Path(tmp).resolve(), name)
             if name == "ninja":
                 trial.ninja()
+            elif name == "brotli":
+                trial.brotli()
             else:
                 trial.xmake(name)
             summary["results"].append(trial.report)

@@ -101,7 +101,8 @@ class Lower {
                 flags(u, {"-fvisibility=" + visibility}, model.dir, model.at);
             if (lang == "CXX" && truth(val(model, "VISIBILITY_INLINES_HIDDEN")))
                 unique_add(u.flags, "-fvisibility-inlines-hidden");
-            if (truth(val(model, "POSITION_INDEPENDENT_CODE")))
+            if (truth(val(model, "POSITION_INDEPENDENT_CODE")) &&
+                val(model, "SYSTEM_NAME") != "Windows")
                 unique_add(u.flags, t.kind == "app" ? "-fPIE" : "-fPIC");
             if (truth(val(model, "INTERPROCEDURAL_OPTIMIZATION")))
                 unique_add(u.flags, "-flto");
@@ -174,9 +175,63 @@ class Lower {
             }
         });
     }
-    void dependencies(Target &t, Properties &usage, const Properties &props,
-                      std::set<string> &inherited, std::set<string> &chain, bool propagate,
-                      bool &external) {
+    struct Link {
+        string name;
+        bool flag = false;
+        auto operator<=>(const Link &) const = default;
+    };
+    struct LinkGraph {
+        std::map<Link, std::vector<Link>> after;
+        std::map<Link, Location> origins;
+        std::set<string> chain, expanded, inherited;
+
+        void add(const string &from, Link item, const Location &at) {
+            origins.try_emplace(item, at);
+            after[{from}].push_back(std::move(item));
+        }
+
+        // CMake's REORDER_MINIMALLY preserves all direct occurrences, then
+        // appends unresolved prerequisites. An archive before its user may
+        // need to appear again. Reverse postorder preserves sibling order
+        // while placing a diamond's common archive after both consumers.
+        std::vector<Link> order(const string &root, Context &ctx, const Location &at) const {
+            auto find = [&](const Link &item) -> const std::vector<Link> & {
+                static const std::vector<Link> empty;
+                auto i = after.find(item);
+                return i == after.end() ? empty : i->second;
+            };
+            auto direct = find({root});
+            std::vector<Link> required, tail;
+            std::set<Link> pending, discovered, marked;
+            for (const auto &item : direct) {
+                pending.erase(item);
+                for (const auto &child : find(item)) {
+                    ctx.tick(at);
+                    if (discovered.insert(child).second)
+                        required.push_back(child);
+                    pending.insert(child);
+                }
+            }
+            auto append = [&](auto &&self, const Link &item, unsigned depth) -> void {
+                ctx.tick(at);
+                if (depth > 120)
+                    at.error("excessive link graph depth", "limit");
+                if (!marked.insert(item).second)
+                    return;
+                auto &children = find(item);
+                for (auto i = children.rbegin(); i != children.rend(); ++i)
+                    self(self, *i, depth + 1);
+                tail.push_back(item);
+            };
+            for (auto i = required.rbegin(); i != required.rend(); ++i)
+                if (pending.contains(*i))
+                    append(append, *i, 0);
+            direct.insert(direct.end(), tail.rbegin(), tail.rend());
+            return direct;
+        }
+    };
+    void collect_links(Target &t, Properties &usage, const Properties &props, const string &from,
+                       LinkGraph &links, bool record, bool propagate) {
         each(props, "LINK_LIBRARIES", "CXX", t.name, [&](const string &name, const Piece &spec) {
             auto &at = spec.at;
             auto id = p.resolve(name, at);
@@ -185,45 +240,48 @@ class Lower {
                     at.error("unresolved imported target " + name, "package");
                 auto flag = id.starts_with("-") ? id : "-l" + id;
                 option(flag, true, at);
-                t.link.push_back(flag);
-                if (flag.starts_with("-l"))
-                    external = true;
+                if (record)
+                    links.add(from, {flag, true}, at);
                 return;
             }
             auto &dep = p.models.at(id);
+            if (record)
+                links.add(from, {id}, at);
             if (dep.kind == "import") {
-                if (external)
-                    at.error("mapped library after system flags requires explicit link grouping",
-                             "link");
-                ctx.imported(t, id, at);
+                if (record)
+                    ctx.imported(t, id, at);
                 return;
             }
             if (dep.kind == "app")
                 at.error("cannot link executable " + name, "dependency");
-            if (!chain.insert(id).second || chain.size() > 120)
+            if (!links.chain.insert(id).second || links.chain.size() > 120)
                 at.error("link interface cycle through " + id, "cycle");
-            if (propagate && inherited.insert(id).second) {
+            const bool visible = propagate && !spec.value.starts_with("$<LINK_ONLY:");
+            const bool expose = visible && links.inherited.insert(id).second;
+            const bool expand = links.expanded.insert(id).second;
+            if (expose) {
                 usage.append(dep.exposed);
                 link_args(t, dep.exposed);
             }
-            if (dep.kind != "interface") {
-                if (external)
-                    at.error(
-                        "interleaved workspace and system libraries require explicit link grouping",
-                        "link");
+            if (expand && dep.kind != "interface")
                 build(id);
-                unique_add(t.dependencies, id);
-                t.order.push_back(id);
-            }
-            t.provenance.push_back(
-                {{"target", id}, {"as", name}, {"origin", at.data()}, {"compileUsage", propagate}});
-            if (dep.kind == "static" || dep.kind == "objects") {
-                // A static archive cannot resolve private references at archive creation.
-                // Public dependencies are present in both lists. Forward them only once.
+            if (record)
+                t.provenance.push_back({{"target", id},
+                                        {"as", name},
+                                        {"origin", at.data()},
+                                        {"compileUsage", visible}});
+            if (expand && (dep.kind == "static" || dep.kind == "objects")) {
+                // Plain LINK_LIBRARIES properties and directory defaults may
+                // supply private links outside target_link_libraries().
                 Properties private_only;
                 std::multiset<string> public_items;
-                for (auto &entry : dep.exposed.get("LINK_LIBRARIES"))
-                    public_items.insert(entry.value);
+                for (auto &entry : dep.exposed.get("LINK_LIBRARIES")) {
+                    constexpr std::string_view prefix = "$<LINK_ONLY:";
+                    const auto &s = entry.value;
+                    public_items.insert(s.starts_with(prefix) && s.ends_with(">")
+                                            ? s.substr(prefix.size(), s.size() - prefix.size() - 1)
+                                            : s);
+                }
                 for (auto &entry : dep.own.get("LINK_LIBRARIES")) {
                     auto it = public_items.find(entry.value);
                     if (it != public_items.end())
@@ -231,11 +289,51 @@ class Lower {
                     else
                         private_only.values["LINK_LIBRARIES"].push_back(entry);
                 }
-                dependencies(t, usage, private_only, inherited, chain, false, external);
+                collect_links(t, usage, private_only, id, links, true, false);
             }
-            dependencies(t, usage, dep.exposed, inherited, chain, propagate, external);
-            chain.erase(id);
+            if (expand || expose)
+                collect_links(t, usage, dep.exposed, id, links, expand, expose);
+            links.chain.erase(id);
         });
+    }
+    void dependencies(Target &t, Properties &usage, const Properties &props) {
+        const auto &model = p.models.at(t.name);
+        if (val(model, "LINK_LIBRARIES_STRATEGY", "REORDER_MINIMALLY") != "REORDER_MINIMALLY")
+            t.origin.error("unsupported link ordering strategy", "link");
+        LinkGraph links;
+        links.chain.insert(t.name);
+        collect_links(t, usage, props, t.name, links, true, true);
+        // imported() also records its traversal order. Replace that provisional
+        // sequence with the final order for both local and imported libraries.
+        t.order.clear();
+        bool external = false;
+        for (const auto &item : links.order(t.name, ctx, t.origin)) {
+            auto &id = item.name;
+            if (item.flag) {
+                if (t.kind == "static")
+                    unique_add(t.link, id);
+                else
+                    t.link.push_back(id);
+                if (id.starts_with("-l") || id.starts_with("-Wl,"))
+                    external = true;
+                continue;
+            }
+            const auto &kind = p.models.at(id).kind;
+            if (kind == "interface")
+                continue;
+            // An archiver consumes only object files. At a final link the
+            // native schema places all system flags after local libraries.
+            if (external && t.kind != "static")
+                links.origins.at(item).error(
+                    "interleaved workspace and system libraries require explicit link grouping",
+                    "link");
+            if (kind == "import")
+                t.order.push_back(ctx.import_keys.at(id));
+            else {
+                unique_add(t.dependencies, id);
+                t.order.push_back(id);
+            }
+        }
     }
     void sources(Target &t, const Model &model, const Properties &usage) {
         std::set<string> seen;
@@ -335,9 +433,7 @@ class Lower {
             if (truth(val(model, "INTERPROCEDURAL_OPTIMIZATION")))
                 unique_add(t.link, "-flto");
         }
-        std::set<string> inherited, chain{id};
-        bool external = false;
-        dependencies(t, usage, model.own, inherited, chain, true, external);
+        dependencies(t, usage, model.own);
         sources(t, model, usage);
         active.erase(id);
         graph.targets.emplace(id, std::move(t));
@@ -364,10 +460,8 @@ class Lower {
         consumer.kind = "interface";
         consumer.origin = model.at;
         Properties usage = model.exposed;
-        std::set<string> inherited, chain{id};
-        bool external = false;
         link_args(consumer, model.exposed);
-        dependencies(consumer, usage, model.exposed, inherited, chain, true, external);
+        dependencies(consumer, usage, model.exposed);
         if (!usage.get("SOURCES").empty())
             model.at.error("an interface contributing source files needs an adapter", "target");
         consumer.common = options(consumer, model, usage, "CXX", false);
