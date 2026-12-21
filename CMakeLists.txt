@@ -161,6 +161,10 @@ if(BUILD_TESTING)
       add_test(NAME cx.core-inventory COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/core_inventory.py")
       add_test(NAME cx.application-inventory COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/application_sdk.py")
     endif()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/docs/design-coverage.zh.md")
+      add_test(NAME cx.design-coverage COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/design_coverage.py"
+        --cx "$<TARGET_FILE:cx>")
+    endif()
     add_test(NAME cx.review-scenarios COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/review_scenarios.py"
       --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
     add_test(NAME cx.evidence-scope COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/evidence_scope.py"
