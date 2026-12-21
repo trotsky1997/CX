@@ -64,12 +64,15 @@ seal_cpp2_index(const Plan &, const Compiler &, const Options &, const Json &sum
                const std::vector<Cpp2CompileEvidence> &);
 
 class Cppfront {
-    Path executable, include;
+    Path compiler, executable, include;
     Json identity;
     void locate(const Path &root);
     void probe();
 
   public:
+    explicit Cppfront(const Compiler *cc = nullptr)
+        : compiler(cc && cc->family == "cxc" && cc->target_root.empty() ? cc->exe : Path{}) {}
+    explicit Cppfront(Path cxc) : compiler(std::move(cxc)) {}
     Json inspect(const Path &root, const Json &config, bool execute);
     std::shared_ptr<Cpp2Translation> translate(const Path &root, const Path &base, const Node &node,
                                                const Path &source, const Path &cwd,

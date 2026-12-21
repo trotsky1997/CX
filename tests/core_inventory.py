@@ -69,6 +69,21 @@ class Fixture:
         self.outer.update(cxcDriverSha256=self.compiler["files"][self.driver],
                           cxcFrontendSha256=self.compiler["files"][self.frontend],
                           cxcSourceSha256=self.compiler["files"]["share/cxc/gcc-source.json"])
+        self.cpp2_program = "libexec/cxc/cppfront" + suffix
+        self.cpp2_manifest = "share/cxc/cpp2.json"
+        cpp2_files = core["CPP2"]["required"]("windows" if win else "linux") - {self.cpp2_manifest}
+        for name in cpp2_files:
+            self.input(name)
+        if not win:
+            (self.root / self.prefix / self.cpp2_program).chmod(0o755)
+            self.outer["files"][self.prefix + self.cpp2_program]["executable"] = True
+        self.cpp2 = dict(schema="cxc.cpp2.v1", language="cx.cpp2/1", revision="3" * 40,
+            version="test", executable=self.cpp2_program, include="include/cxc/cpp2",
+            files={name: self.compiler["files"][name] for name in cpp2_files})
+        self.put(self.prefix + self.cpp2_manifest, encoded(self.cpp2))
+        self.compiler["files"][self.cpp2_manifest] = sha(self.root / self.prefix / self.cpp2_manifest)
+        self.outer.update(core["CPP2"]["inspect"](self.root / self.prefix,
+            "windows" if win else "linux", self.compiler))
         self.put("bin/clang.exe" if win else "sdk/usr/bin/clang", bytes(4096))
 
     def input(self, name):
@@ -142,6 +157,8 @@ class InventoryTests(unittest.TestCase):
                                  {f.native, "lib/cxc-bootstrap/inputs.json"})
                 self.assertNotIn("selfHost", actual)
                 self.assertIn(f.reader, actual["files"])
+                self.assertIn(f.prefix + f.cpp2_program, actual["files"])
+                self.assertIn("cppfront", actual["tools"])
                 self.assertFalse(any("/gcov-" in path for path in actual["files"]))
                 self.assertFalse(any(core["is_development_file"](k) for k in actual["files"]))
                 self.assertGreater(report["developmentBytesRemoved"], 0)
@@ -286,6 +303,31 @@ class InventoryTests(unittest.TestCase):
                 path.write_bytes(b"!"*path.stat().st_size)
                 with self.assertRaisesRegex(ValueError, "changed SDK file"):
                     Core(f.root, pin).stage(f.root.parent / "bad")
+
+    def test_cpp2_cannot_be_omitted_from_the_base(self):
+        for win in profiles():
+            for name in core["CPP2"]["required"]("windows" if win else "linux"):
+                with self.subTest(windows=win, omitted=name):
+                    f = self.fixture(win)
+                    del f.compiler["files"][name]
+                    self.forget_outer(f, name)
+                    with self.assertRaisesRegex(ValueError, "CXC"):
+                        Core(f.root, f.save())
+
+    def test_cpp2_program_and_version_are_bound(self):
+        for win in profiles():
+            f = self.fixture(win)
+            pin = f.save()
+            program = f.root / f.prefix / f.cpp2_program
+            program.write_bytes(b"!" * program.stat().st_size)
+            with self.assertRaisesRegex(ValueError, "CXC Cpp2 input has changed"):
+                Core(f.root, pin)
+            f = self.fixture(win)
+            f.cpp2["version"] = "another-cxc"
+            f.put(f.prefix + f.cpp2_manifest, encoded(f.cpp2))
+            f.compiler["files"][f.cpp2_manifest] = sha(f.root / f.prefix / f.cpp2_manifest)
+            with self.assertRaisesRegex(ValueError, "incompatible CXC Cpp2 inventory"):
+                Core(f.root, f.save())
 
 
 if __name__ == "__main__":

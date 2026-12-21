@@ -695,7 +695,7 @@ struct NativeBuild {
     string compiler;
     Path base;
     explicit NativeBuild(const Plan &p, const Compiler &c, const Options &o, const Plan &source)
-        : plan(p), original(source), cc(c), opt(o) {
+        : plan(p), original(source), cc(c), opt(o), frontend(&c) {
         compiler = hash(Json::array({cc.data(), u8(cc.exe), file_hash(cc.exe)}).dump());
         base = artifact(p.root, "native/" + compiler.substr(0, 12), "native build");
         fs::create_directories(base / "obj");

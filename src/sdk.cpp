@@ -1,5 +1,6 @@
 #include "sdk.hpp"
 #include "cxlib_wait.hpp"
+#include "cppfront.hpp"
 #include "cross.hpp"
 #include "wasm.hpp"
 #include "parallel.hpp"
@@ -244,6 +245,8 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
         fail("sdk", "unsupported SDK profile");
     if (core && (!doc.contains("cxc") || !valid_id(doc.value("parentSha256", ""))))
         fail("sdk", "a core SDK requires CXC and the full SDK identity");
+    if (!cross && !doc.contains("cxc"))
+        fail("sdk", "a complete CX SDK requires CXC and its built-in Cpp2 frontend");
 #ifdef _WIN32
     Strings entrypoints{"bin/cx.exe",
                         "bin/cx-clang-worker.exe",
@@ -323,6 +326,22 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
         };
         check_digest(cxc_driver, "cxcDriverSha256");
         check_digest(entrypoints.back(), "cxcFrontendSha256");
+        const auto cpp2 = Cppfront(root / cxc_driver).inspect(root, Json::object(), false);
+        if (doc.at("cxc") != cpp2.at("cxcVersion") ||
+            doc.value("cxcCpp2ManifestSha256", Json()) != cpp2.at("componentManifestSha256") ||
+            doc.value("cxcCpp2Sha256", Json()) != cpp2.at("executableSha256") ||
+            doc.value("cxcCpp2Language", Json()) != cpp2.at("language") ||
+            doc.value("cxcCpp2Revision", Json()) != cpp2.at("revision"))
+            fail("integrity", "the built-in Cpp2 frontend differs from the complete CX SDK");
+        const auto cxc_base = cxc_driver.substr(0, cxc_driver.size() - u8(binary("bin/cxc")).size());
+        entrypoints.push_back(cxc_base + "share/cxc/sdk.json");
+        entrypoints.push_back(cxc_base + "share/cxc/cpp2.json");
+        for (const auto &[name, digest] : cpp2.at("componentFiles").items()) {
+            const auto entry = cxc_base + name;
+            if (!files.contains(entry) || files.at(entry).value("sha256", Json()) != digest)
+                fail("integrity", "missing built-in CXC Cpp2 input in CX inventory: " + entry);
+            entrypoints.push_back(entry);
+        }
         if (core) {
 #ifdef _WIN32
             const string base = "lib/cxc/";

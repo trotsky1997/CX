@@ -18,6 +18,8 @@ import shutil
 import subprocess
 import tempfile
 
+CPP2 = runpy.run_path(str(Path(__file__).with_name("cxc_cpp2.py")))
+
 
 def sha(path):
     with path.open("rb") as stream:
@@ -38,6 +40,8 @@ def cxc_component(name, win):
     if name.startswith("lib/cxc-bootstrap/"):
         return False
     file = posixpath.basename(name)
+    if name == "libexec/cxc/cppfront" + (".exe" if win else ""):
+        return True
     if name.startswith("bin/"):
         if win:
             return file not in {"gcov-tool.exe", "gcov-dump.exe", "cpp.exe", "cxc-native.exe"}
@@ -272,6 +276,10 @@ class Core:
                     (rel in identity and self.index.get(identity[rel]) != digest) or
                     (full not in self.omitted and full not in self.selected) or full == metadata):
                 raise ValueError("unverified CXC inventory entry " + rel)
+        cpp2 = CPP2["inspect"](self.root / prefix, "windows" if self.win else "linux", compiler)
+        for key, value in cpp2.items():
+            if self.index.get(key) != value:
+                raise ValueError("CXC Cpp2 identity differs from the full SDK: " + key)
         self.native = prefix + native
         self.metadata = metadata
         self.compiler = dict(compiler, profile="core", parentSha256=self.all[metadata]["sha256"],
@@ -454,7 +462,7 @@ class Core:
         # Keep the provenance of the unmodified CX driver and CXC binaries.
         # The full provider list identifies source packages, not a promise
         # that every external tool in them is available.
-        manifest["tools"] = ["cx", "cxc", "git", "curl", "ar", "ld"]
+        manifest["tools"] = ["cx", "cxc", "cppfront", "git", "curl", "ar", "ld"]
         index = tree / "toolchain.json"
         index.write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n",
                          encoding="utf-8", newline="\n")

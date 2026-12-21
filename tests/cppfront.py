@@ -21,10 +21,10 @@ def write(path, text):
     return path
 
 
-def suite(cx, extension, tmp):
-    env = dict(os.environ, CX_CPPFRONT_ROOT=str(extension))
-    for name in ("CX_CPPFRONT", "CX_CPPFRONT_INCLUDE", "CX_CPPFRONT_SHA256"):
-        env.pop(name, None)
+def suite(cx, sdk, tmp):
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith("CX_CPPFRONT") and key != "CPPFRONT_INCLUDE"}
+    env["CX_CXC"] = str(sdk / "bin" / ("cxc.exe" if os.name == "nt" else "cxc"))
     count = 0
 
     def run(cwd, *args, reject=None, variables=None):
@@ -57,15 +57,16 @@ def suite(cx, extension, tmp):
     assert tools["language"] == "cx.cpp2/1" and tools["dialect"] == "cx"
     assert tools["minimumSafety"] == "strict"
     assert tools["executableSha256"] == sha(Path(tools["path"]))
-    assert tools["headers"]["cpp2util.h"] == sha(extension / "include/cpp2util.h")
+    assert tools["builtin"] and tools["provider"] == "cxc"
+    assert tools["headers"]["cpp2util.h"] == sha(sdk / "include/cxc/cpp2/cpp2util.h")
     pin = tools["sha256"]
     assert len(pin) == 64
-    run(tmp, "cppfront", "info", reject="pin", variables={"CX_CPPFRONT_SHA256": "0" * 64})
-    run(tmp, "cppfront", "info", reject="cppfront", variables={"CX_CPPFRONT_ROOT": "./tools"})
+    assert run(tmp, "cppfront", "info", variables={"CX_CPPFRONT_SHA256": "0" * 64})["sha256"] == pin
+    assert run(tmp, "cppfront", "info", variables={"CX_CPPFRONT_ROOT": "./tools"})["sha256"] == pin
     explicit = {"CX_CPPFRONT_ROOT": "", "CX_CPPFRONT": tools["path"],
                 "CX_CPPFRONT_INCLUDE": tools["include"]}
     assert run(tmp, "cppfront", "info", variables=explicit)["sha256"] == pin
-    # Plain C++ works with no optional frontend, even with an invalid setting.
+    # Retired standalone frontend settings cannot redirect either language.
     plain = write(tmp / "plain.cpp", "int main() {}\n")
     ordinary = run(tmp, "check", plain, variables={"CX_CPPFRONT_ROOT": "invalid"})
     assert "frontend" not in ordinary["units"][0]
@@ -253,15 +254,19 @@ def suite(cx, extension, tmp):
     run(tmp, "new", "multiple", "--workspace", "--cpp2")
     output(tmp / "multiple", "Hello, multiple!\n42" if os.name != "nt" else "Hello, multiple!\r\n42")
 
-    # Exercise integrity checking before any tool invocation and avoid
-    # changing an installed or user-supplied extension.
-    if (extension / "extension.json").is_file():
-        copy = tmp / "damaged"
-        shutil.copytree(extension, copy)
-        with (copy / "include/cpp2util.h").open("ab") as stream:
-            stream.write(b"// damaged\n")
-        run(tmp, "cppfront", "info", reject="integrity",
-            variables={"CX_CPPFRONT_ROOT": str(copy)})
+    # Copy only the files used by frontend inspection, without changing an
+    # installed SDK or claiming this inspection fixture is a full compiler.
+    copy = tmp / "damaged-cxc"
+    driver = "bin/" + ("cxc.exe" if os.name == "nt" else "cxc")
+    for relative in {driver, "share/cxc/sdk.json", "share/cxc/cpp2.json", *tools["componentFiles"]}:
+        dest = copy / relative
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(sdk / relative, dest)
+    selected = {"CX_CXC": str(copy / driver)}
+    assert run(tmp, "cppfront", "info", variables=selected)["sha256"] == pin
+    with (copy / "include/cxc/cpp2/cpp2util.h").open("ab") as stream:
+        stream.write(b"// damaged\n")
+    run(tmp, "cppfront", "info", reject="integrity", variables=selected)
     print(json.dumps({"format": "cx-cppfront-tests/1", "commands": count, "host": tools["host"],
                       "version": tools["version"], "sha256": pin, "status": "passed"}))
 
@@ -269,7 +274,7 @@ def suite(cx, extension, tmp):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--cx", type=Path, required=True)
-    ap.add_argument("--root", type=Path, required=True, help="extension with bin and include")
+    ap.add_argument("--root", type=Path, required=True, help="CXC SDK with the builtin Cpp2 frontend")
     ap.add_argument("--work", type=Path, help="parent of the private temporary workspace")
     args = ap.parse_args()
     if args.work:

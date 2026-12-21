@@ -711,9 +711,9 @@ seal_cpp2_index(const Plan &plan, const Compiler &cc, const Options &opt, const 
         if (!current_action)
             fail("evidence", "the Cpp2 action is not part of this successful CXC build");
         if (frontend.value("language", "") != cpp2_language || frontend.value("dialect", "") != "cx" ||
-            !frontend.contains("revision") || !frontend.contains("extensionManifestSha256") ||
-            !frontend.contains("extensionFiles"))
-            fail("evidence", "verified Cpp2 replay requires a pinned CX frontend extension");
+            frontend.value("provider", "") != "cxc" || !frontend.contains("revision") ||
+            !frontend.contains("componentManifestSha256") || !frontend.contains("componentFiles"))
+            fail("evidence", "verified Cpp2 replay requires the pinned built-in CXC frontend");
         auto key = replay_context(unit.at("package"), unit.at("label"), action.translation->source);
         if (state->entries.contains(key))
             fail("evidence", "ambiguous CXC action for Cpp2 index replay");
@@ -729,10 +729,12 @@ seal_cpp2_index(const Plan &plan, const Compiler &cc, const Options &opt, const 
         state->pin(action.translation->source, unit.at("sourceSha256"));
         state->pin(action.translation->generated, unit.at("generatedSha256"));
         state->pin(path(frontend.at("path")), frontend.at("executableSha256"));
-        auto extension = path(frontend.at("extensionManifest"));
-        state->pin(extension, frontend.at("extensionManifestSha256"));
-        for (const auto &[name, digest] : frontend.at("extensionFiles").items())
-            state->pin(local(extension.parent_path(), name, "verified frontend input"), digest);
+        state->pin(path(frontend.at("cxcDriver")), frontend.at("cxcDriverSha256"));
+        state->pin(path(frontend.at("cxcSdkManifest")), frontend.at("cxcSdkManifestSha256"));
+        state->pin(path(frontend.at("componentManifest")), frontend.at("componentManifestSha256"));
+        const auto component_root = path(frontend.at("cxcRoot"));
+        for (const auto &[name, digest] : frontend.at("componentFiles").items())
+            state->pin(local(component_root, name, "verified CXC frontend input"), digest);
         for (const auto &input : frontend.at("inputs")) {
             for (auto fields : {std::pair{"source", "sourceSha256"}, {"generated", "generatedSha256"},
                                 {"sourceMap", "sourceMapSha256"}, {"definitions", "definitionsSha256"},
@@ -745,7 +747,7 @@ seal_cpp2_index(const Plan &plan, const Compiler &cc, const Options &opt, const 
                            "generatedSha256", "key", "arguments"})
             proof[field] = unit.at(field);
         proof["translation"] = frontend.at("key");
-        proof["extension"] = frontend.at("extensionManifestSha256");
+        proof["component"] = frontend.at("componentManifestSha256");
         proof["settings"] = replay_arguments(action.translation_arguments, path(unit.at("directory")));
         auto accepted = std::make_shared<const Cpp2Translation>(*action.translation);
         state->entries.emplace(key, Cpp2IndexReplay::State::Entry{
@@ -756,7 +758,7 @@ seal_cpp2_index(const Plan &plan, const Compiler &cc, const Options &opt, const 
                                   [](const Json &unit) { return unit.contains("generatedSource"); });
     if (static_cast<size_t>(expected) != state->entries.size())
         fail("evidence", "not every Cpp2 action has current CXC replay evidence");
-    state->id = hash(Json::array({"cpp2-index-replay/1", state->compiler, hash(state->plan.dump()),
+    state->id = hash(Json::array({"cpp2-index-replay/2", state->compiler, hash(state->plan.dump()),
                                   proofs, state->pins, state->names, state->search.identity,
                                   state->include_namespaces}).dump());
     state->validate();

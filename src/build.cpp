@@ -783,7 +783,7 @@ struct Group {
         }
         // Translate before scanning so P1689 sees ordinary C++ module edges
         // and native compiler depfiles track every generated header.
-        Cppfront frontend;
+        Cppfront frontend(&cc);
         for (auto &unit : units) {
             if (unit.file.extension() != ".cpp2" && unit.file.extension() != ".h2")
                 continue;

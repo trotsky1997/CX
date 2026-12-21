@@ -8,7 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-stage = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tools/cxc_sdk.py"))["stage"]
+module = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tools/cxc_sdk.py"))
+stage = module["stage"]
 host = "windows" if os.name == "nt" else "linux"
 
 
@@ -41,11 +42,20 @@ class StageTests(unittest.TestCase):
                      for name in ("memory", "vector", "string", "format", "print")]
         self.numeric = ["include/c++/17.0.0/" + name
                         for name in ("cx/decimal.hpp", "cx/ranges.hpp", "cxlib/charconv")]
-        for name in self.original + self.runtime + self.lib + self.numeric:
+        self.cpp2 = sorted(module["CPP2"]["required"](host))
+        for name in self.original + self.runtime + self.lib + self.numeric + self.cpp2:
             file = self.root / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(name.encode())
             files[name] = hashlib.sha256(file.read_bytes()).hexdigest()
+        component = dict(schema="cxc.cpp2.v1", language="cx.cpp2/1", version="0.1.0",
+            revision="3" * 40, executable="libexec/cxc/cppfront" + suffix, include="include/cxc/cpp2",
+            files={name: files[name] for name in self.cpp2 if name != "share/cxc/cpp2.json"})
+        metadata = self.root / "share/cxc/cpp2.json"
+        metadata.write_text(json.dumps(component))
+        files["share/cxc/cpp2.json"] = hashlib.sha256(metadata.read_bytes()).hexdigest()
+        if os.name != "nt":
+            (self.root / component["executable"]).chmod(0o755)
         (self.root / "share/cxc/sdk.json").write_text(json.dumps({
             "host": host, "schema": "cxc.sdk.v1", "version": "0.1.0",
             "triple": triple, "frontend": frontend, "files": files,
@@ -63,10 +73,20 @@ class StageTests(unittest.TestCase):
         path.write_text(json.dumps(doc))
 
     def test_upgrade_legacy_destination(self):
-        self.drop(self.out, self.runtime + self.lib + self.numeric)
+        self.drop(self.out, self.runtime + self.lib + self.numeric + self.cpp2)
         self.assertEqual(self.metadata, stage(self.root, self.out, host))
         self.assertEqual((self.out / self.runtime[0]).read_bytes(), self.runtime[0].encode())
         self.assertEqual(self.metadata, stage(None, self.out, host))
+
+    def test_upgrade_pre_cpp2_destination(self):
+        self.drop(self.out, self.cpp2)
+        self.assertEqual(self.metadata, stage(self.root, self.out, host))
+        self.assertTrue((self.out / "share/cxc/cpp2.json").is_file())
+
+    def test_cpp2_is_mandatory_for_a_new_source(self):
+        self.drop(self.root, self.cpp2)
+        with self.assertRaisesRegex(ValueError, "artifact has changed"):
+            stage(self.root, self.out, host)
 
     def drop(self, root, names):
         self.rewrite(root, names)

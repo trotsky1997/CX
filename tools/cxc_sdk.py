@@ -4,9 +4,12 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import stat
 import tempfile
+
+CPP2 = runpy.run_path(str(Path(__file__).with_name("cxc_cpp2.py")))
 
 
 def digest(path):
@@ -80,6 +83,10 @@ def inspect(root, host, *, upgrading=False):
         required += runtime
     if not upgrading or (root / "share/cxc/library.json").exists():
         required.append("share/cxc/library.json")
+    cpp2 = CPP2["required"](host)
+    builtin = not upgrading or installed(cpp2)
+    if builtin:
+        required += sorted(cpp2)
     # Include every advertised file, even when it belongs to a newer SDK.
     # Never read an untrusted relative path before checking its spelling.
     for file in sorted(set(required).union(doc["files"])):
@@ -90,9 +97,10 @@ def inspect(root, host, *, upgrading=False):
                 path.is_symlink() or not path.is_file() or path.resolve(strict=True) != path or
                 digest(path) != doc["files"][file]):
             raise ValueError(f"CXC artifact has changed at {file}")
+    component = CPP2["inspect"](root, host, doc) if builtin else {}
     return {"cxc":doc["version"], "cxcFrontendSha256":doc["files"][frontend],
             "cxcDriverSha256":doc["files"]["bin/cxc"+suffix],
-            "cxcSourceSha256":doc["files"]["share/cxc/gcc-source.json"]}
+            "cxcSourceSha256":doc["files"]["share/cxc/gcc-source.json"], **component}
 
 
 def inventory(root, host):
