@@ -1,0 +1,38 @@
+name: CX Core
+on:
+  pull_request:
+    paths:
+      - 'support/cx/core*'
+      - 'support/cx/core/**'
+      - 'src/core_reference.hpp'
+      - 'tests/core/**'
+      - 'tests/core_api.py'
+      - 'formal/core/**'
+      - '.github/workflows/core.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  consumer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Linux headers, module, Lean models and sanitizers
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-14 elan
+          elan toolchain install leanprover/lean4:v4.19.0
+          elan default leanprover/lean4:v4.19.0
+          python3 tests/core_api.py --cxx g++-14 --modules --bench --lean lean
+          python3 tests/core_api.py --cxx g++-14 --sanitize
+      - name: Native Windows headers and module
+        if: runner.os == 'Windows'
+        run: python tests/core_api.py --cxx g++ --modules --bench
