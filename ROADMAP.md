@@ -4,7 +4,7 @@
 
 按需求原有顺序保留 16 项。编号在更新中保持不变，方便讨论和脚本引用。每个勾选只覆盖该行写明的能力。测试通过反映具体平台、版本和输入，不能外推为完整标准支持、任意工程兼容或所有程序安全。
 
-**当前工作**　本轮已在 Linux 和原生 Windows 验证多目标离线源码恢复、只读检查和过期锁预览。正在继续核查设计覆盖、源码证据时效、跨语言所有权和项目集成。两个系统的发布包要用同一批已记录的源码重建。编译器、Strict 和 Cpp2 的独立研究分支可以并行推进，合并后重跑关联项。
+**当前工作**　编译器和 CX 已接通重载决议记录。保持调用者不变，仅改变头文件或模块定义，就能比较查找范围、候选、转换和实际绑定。正在重建带这项能力的工具链，核对跨函数借用、真实项目迁移和两端发行包。已经完成的短程训练和跨系统续训只验证执行与复现，暂未观察到留出题准确率提升。
 
 **如何跟踪**　代码仓库里的 `ROADMAP.md` 是任务清单。勾选后保留对应的实现、测试或证明入口。发布记录按工具链摘要区分。执行 `python3 tools/roadmap.py` 可生成面向 CI 的 JSON，`--open` 只列未完成项，`--item 6` 只查 Strict。这个脚本供维护者使用。
 
@@ -19,7 +19,7 @@
 - [x] **01.7** 通过 `cx fetch --all-locked --check` 只读核对锁中的多目标、多配置依赖，使用 `--out` 和 `--from` 收集及恢复 `cx-offline/2` 源码包。覆盖缺包、损坏、重复内容和索引移动。用 `cx lock --prune-stale --dry-run` 预览过期声明。
 - [ ] **01.8** 逐节核对完整设计中的程序与场景、跨编辑器语义、增量决策、协作评审和性能预算。把缺口落实为具体命令和端到端测试。
 
-核对入口　[注册表约定](docs/registries.md) · [自动化协议](docs/automation.md) · [上游实测](tests/live_registries.py) · [整锁移交](tests/locked_sources.py) · [索引快照](tests/native_snapshot.py) · [Linux 全流程](tests/e2e.py)
+核对入口　[注册表约定](docs/registries.md) · [自动化协议](docs/automation.md) · [上游实测](tests/live_registries.py) · [整锁移交](tests/locked_sources.py) · [索引快照](tests/native_snapshot.py) · [Linux 全流程](tests/e2e.py) · [逐章对照](docs/design-coverage.zh.md) · [候选依赖试验](tests/dependency_trials.py) · [重载决议](docs/overload-decisions.zh.md) · [资源预算](docs/resource-budgets.zh.md) · [反馈时间](docs/feedback.zh.md)
 
 ## 02　原生 Windows 版 CX
 
@@ -72,14 +72,14 @@
 - [ ] **07.4** 扩大自研 libc、标准库、异常与栈展开、链接和目标运行时的实现范围，逐目标验证。现有托管路径仍使用第三方组件。
 - [ ] **07.5** 验证更多受限 Linux 环境下的启动与隔离。当前 Linux 包用到用户命名空间、挂载命名空间和 `/proc`。
 
-核对入口　[发行包清单检查](tests/core_inventory.py) · [隔离使用测试](tests/core_sdk.py) · [CXC 组件](https://github.com/trotsky1997/CXC/tree/HEAD/sdk/packages)
+核对入口　[发行包清单检查](tests/core_inventory.py) · [隔离使用测试](tests/core_sdk.py) · [CXC 组件](https://github.com/trotsky1997/CXC/tree/HEAD/sdk/packages) · [自带运行时](tests/runtime.py)
 
 ## 08　CUDA、cuDNN 和 LFM2.5-350M 的 DAPO
 
 - [x] **08.1** 在 Linux 与 Windows 提供 CUDA 项目构建、cuDNN 检查和运行库发现。GPU 驱动、相应开发组件及模型权重单独准备。
 - [x] **08.2** 提供 C++ 和 CUDA 实现的 [LFM2.5-350M](https://huggingface.co/LiquidAI/LFM2.5-350M) 训练项目，包含权重读取、采样、奖励、策略更新、全参数训练、LoRA 与恢复。
 - [x] **08.3** 用真实模型跑短程检查。分别记录数值对照、更新和恢复一致性，单 token 恢复样例只回答能否续训。
-- [ ] **08.4** 扩大多 token、多轮训练和跨平台断点验证，记录奖励分布、策略变化、峰值显存和失败恢复。区分数值正确性和训练质量。
+- [x] **08.4** 用四批多 token LoRA 训练核对 Linux 与原生 Windows 的连续执行、同系统续训和互换检查点。保留采样、奖励、更新、默认 CUDA 内存池峰值和中断恢复记录。另在 Linux 对照三次全参数更新。
 
 核对入口　[训练项目](examples/lfm2-dapo/README.md) · [CUDA 适配测试](tests/cuda.py)
 
@@ -89,7 +89,7 @@
 - [x] **09.2** 对已支持的条件、源文件、目标、选项、依赖及生成规则测试迁移后构建。区分静态解释、外部图导入和未支持的动态行为。
 - [ ] **09.3** 扩大真实工程差分，比较原始构建图与生成项目的目标、编译参数、链接顺序、生成文件及程序行为。遇到不可表示的命令要指出源位置。
 
-核对入口　[CMake](src/cmake_lower.cpp) · [Ninja](src/ninja_lower.cpp) · [xmake Lua](src/xmake_lower.cpp) · [迁移测试](tests/migration.py)
+核对入口　[CMake](src/cmake_lower.cpp) · [Ninja](src/ninja_lower.cpp) · [xmake Lua](src/xmake_lower.cpp) · [迁移测试](tests/migration.py) · [上游差分](tests/migration_upstream.py)
 
 ## 10　WebAssembly 与 WASI
 
@@ -97,7 +97,7 @@
 - [x] **10.2** 在 Linux 检查 WASI Preview 1、2、3 的目标识别、构建和适用的执行路径，核对导入导出与运行权限。
 - [ ] **10.3** 在同一版 Windows 包上重跑各目标的冷缓存、增量与运行权限测试，追踪间歇性失败。按实际支持范围列出组件模型和宿主限制。
 
-核对入口　[目标实现](src/wasm.cpp) · [示例工程](examples/wasm-aurora/) · [宿主测试](tests/wasm.py)
+核对入口　[目标实现](src/wasm.cpp) · [示例工程](examples/wasm-aurora/) · [宿主测试](tests/wasm.py) · [冷启动、复用和恢复](tests/wasm_matrix.py)
 
 ## 11　依赖必要性与二进制体积
 
@@ -114,7 +114,7 @@
 - [x] **12.3** 在 Lean 4 中为声明、初始化、所有权和调用边界建模，使用编译器与反例核对选定规则。
 - [ ] **12.4** 在更多异常路径、跨语言引用、区间和模板场景中寻找误拒及漏拒。对兼容矩阵逐项给证据，保留未覆盖的 ABI 情形。
 
-核对入口　[语言规则](docs/cpp2-language.zh.md) · [Lean 4](formal/cppfront/) · [互操作测试](tests/cppfront_interop.py) · [所有权与异常](tests/cppfront_ownership.py) · [上游语法参考](https://github.com/hsutter/cppfront)
+核对入口　[语言规则](docs/cpp2-language.zh.md) · [Lean 4](formal/cppfront/) · [互操作测试](tests/cppfront_interop.py) · [所有权与异常](tests/cppfront_ownership.py) · [上游语法参考](https://github.com/hsutter/cppfront) · [双向模块调用](tests/cppfront_modules.py)
 
 ## 13　符号参考和出处
 
@@ -131,7 +131,7 @@
 - [ ] **14.3** 把形式化结果接回正式构建。按冷启动、热缓存、单文件与公共头变更分别报告耗时和波动，检查结果等价和回退成本。
 - [ ] **14.4** 对真实大型工程继续剖析调度、剪枝、预取和优化生成代码的成本。实测提速与理论上界分开记录。
 
-核对入口　[构建证明](docs/build-proof.md) · [测量记录](formal/build/measurements.json) · [运行时证明](https://github.com/trotsky1997/CXC/tree/HEAD/formal/Division)
+核对入口　[构建证明](docs/build-proof.md) · [测量记录](formal/build/measurements.json) · [运行时证明](https://github.com/trotsky1997/CXC/tree/HEAD/formal/Division) · [冷、热和增量对照](tests/performance_matrix.py)
 
 ## 15　人和 Agent 共用的诊断
 
