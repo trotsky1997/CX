@@ -108,7 +108,7 @@ struct Group {
     bool example() const { return opt.examples && !root.is_host; }
     Path base;
     Strings flags, c_flags;
-    std::vector<Unit> units;
+    std::vector<Unit> units, filtered;
     Strings omitted;
     std::map<string, size_t> providers;
     std::set<string> members;
@@ -687,6 +687,36 @@ struct Group {
         }
         units = std::move(selected);
     }
+    // Retain the observed import closure before moving any units. A test that
+    // does not match the requested modules needs no code generation or link.
+    // Scan every source first, so preprocessing failures cannot turn a missing
+    // edge into a claim that a test was unrelated.
+    void select_tests() {
+        std::map<string, Strings> graph;
+        for (const auto &unit : units)
+            if (!unit.module.empty())
+                graph[unit.module] = unit.imports;
+        std::vector<Unit> keep;
+        for (auto &unit : units) {
+            if (!unit.test.empty()) {
+                auto pending = unit.imports;
+                while (!pending.empty()) {
+                    auto name = std::move(pending.back());
+                    pending.pop_back();
+                    if (!unit.visible.insert(name).second)
+                        continue;
+                    if (auto it = graph.find(name); it != graph.end())
+                        pending.insert(pending.end(), it->second.begin(), it->second.end());
+                }
+                if (!selected_test(root, unit.test, opt, unit.visible)) {
+                    filtered.push_back(std::move(unit));
+                    continue;
+                }
+            }
+            keep.push_back(std::move(unit));
+        }
+        units = std::move(keep);
+    }
     void prepare() {
         collect(root.id);
         // The safety audit uses the same source set as the later test run,
@@ -775,6 +805,10 @@ struct Group {
         });
         if (local_call)
             select_call_units(scan_errors);
+        if (testing && opt.command == "test" &&
+            (!opt.modules.empty() || !opt.filter.empty() || !opt.label.empty() ||
+             !opt.tag.empty() || list_tests(opt)))
+            select_tests();
         for (auto &u : units) {
             for (const auto &name : u.imports) {
                 if (name == "std")
@@ -1180,7 +1214,8 @@ struct Builder {
                     ++suite.failed;
                 suite.results[g.root.alias + "/" + unit.test] = std::move(evidence);
             } else
-                suite.run(g.root, unit.test, exe, file_hash(exe));
+                suite.run(g.root, unit.test, exe, file_hash(exe),
+                          {unit.label, unit.imports, unit.visible});
         }
         if (opt.command == "coverage")
             for (const auto &u : g.units)
@@ -1201,6 +1236,17 @@ struct Builder {
             return {};
         Group group(plan, cc, opt, pkg, testing, tools, inputs, hits, compiled, link_details);
         group.prepare();
+        for (auto &test : group.filtered)
+            suite.run(pkg, test.test, {}, {}, {test.label, test.imports, test.visible});
+        if (testing && list_tests(opt)) {
+            for (const auto &unit : group.units)
+                if (!unit.test.empty())
+                    suite.run(pkg, unit.test, {}, {}, {unit.label, unit.imports, unit.visible});
+            return {};
+        }
+        if (!group.filtered.empty() && std::none_of(group.units.begin(), group.units.end(),
+                                                    [](const Unit &u) { return !u.test.empty(); }))
+            return {};
         group.compile_all();
         remember(group);
         if (testing && opt.command == "boundary") {
@@ -1253,6 +1299,8 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
         return plan.nodes.at(id).cfg.contains("native");
     });
     if (special) {
+        if (opt.command == "test" && !opt.modules.empty())
+            fail("test", "--module requires a CX package with a module import graph");
         if (!opt.entry.empty())
             fail("entry", "a native source set declares its entry in [native]");
         if (static_cast<size_t>(special) != plan.roots.size())
@@ -1295,6 +1343,8 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
     Path program;
     for (const auto &id : plan.roots)
         program = builder.build(id);
+    if (list_tests(opt))
+        return builder.suite.finish();
     auto summary = Json{{"schema", 1},
                         {"host", host().id},
                         {"compiler", cc.data()},

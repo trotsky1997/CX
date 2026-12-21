@@ -116,6 +116,9 @@ Strings forward(const Options &o, const string &cmd) {
         if (o.affected)
             args.push_back("--affected");
         if (o.command == "test") {
+            param("--case", o.label);
+            for (const auto &name : o.modules)
+                param("--module", name);
             param("--save", o.save);
             param("--since", o.baseline);
             if (o.record_baseline)

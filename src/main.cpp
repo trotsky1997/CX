@@ -580,6 +580,12 @@ int cli(cx::Strings args, bool machine) {
         ->excludes(build_only);
     ci->flag("--json", options.json);
     auto test = job("test", "Build and run C++ and Cpp2 tests and declared scenario runners");
+    bool list_tests = false;
+    test->flag("--list", list_tests,
+               "Show selected cases and import evidence without running tests");
+    test->option("-m,--module", options.modules, "Match direct or transitive module imports")
+        ->repeat();
+    test->option("--case", options.label, "Match the exact package/test[/case] identifier");
     test->flag("--watch", options.watch);
     test->flag("--affected", options.affected);
     test->option("--filter", options.filter, "Only matching case paths");
@@ -1039,6 +1045,22 @@ int cli(cx::Strings args, bool machine) {
             return cx::list_programs(options);
         }
     }
+    if (options.command == "test") {
+        if (list_tests) {
+            if (options.watch || options.affected || !options.save.empty() ||
+                !options.baseline.empty() || options.record_baseline)
+                cx::fail("arguments",
+                         "--list is an inventory and cannot watch, replay or save a run");
+            options.action = "list";
+        }
+        std::sort(options.modules.begin(), options.modules.end());
+        options.modules.erase(std::unique(options.modules.begin(), options.modules.end()),
+                              options.modules.end());
+        if (std::find(options.modules.begin(), options.modules.end(), "") != options.modules.end())
+            cx::fail("arguments", "--module requires a module name");
+        if (app.selected("test").find("--case")->given() && options.label.empty())
+            cx::fail("arguments", "--case requires a case identifier");
+    }
     if (options.command == "eval" || options.command == "repl")
         return cx::interactive(options, interactive);
     return cx::dispatch(options);
@@ -1099,9 +1121,9 @@ int main(int argc, char **argv) {
             if (e.diagnostics.is_array() && !e.diagnostics.empty())
                 event["diagnostics"] = e.diagnostics;
             if (e.evidence.is_object()) {
-                event[command == "migrate" ? "migration"
-                      : e.code == "entry"  ? "selection"
-                                           : "safety"] = e.evidence;
+                event[command == "migrate"                              ? "migration"
+                      : e.code == "entry" || e.code == "test-selection" ? "selection"
+                                                                        : "safety"] = e.evidence;
                 if (!e.evidence.value("diagnostics", cx::Json::array()).empty())
                     event["diagnostics"] = e.evidence.at("diagnostics");
             }

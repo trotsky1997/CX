@@ -31,6 +31,23 @@ Check the exit code at each step. If the format check fails, run `cx fmt` and in
 
 These checks have distinct coverage. A passing test run only covers executed cases. Keep tests for invalid input and error paths alongside the happy path.
 
+## Find and replay a test
+
+Use `cx test --list` to inspect cases before running them. A module package is scanned with the configured compiler. A native test source set contributes the labels from `[native]`. Listing skips test execution. A project that generates sources can require approval for its build tools. Use `--locked --offline` to keep discovery on an existing dependency graph.
+
+```bash
+cx test --list --json
+cx test --module math.base --tag smoke --list --json
+cx test -m math.base -m vector.ops --filter small
+cx test --case calc/through/small --locked --offline --json
+```
+
+The `cx-test-list/1` report gives `available` and `selected` counts, case IDs and arguments. A module matches a direct or transitive import in a test translation unit. Repeat `--module` to match any requested module. Name and tag filters narrow that set. `--filter` matches a substring. `--case` matches the entire identifier, including the sample name when present.
+
+Both discovery and execution expose `imports` and `selection` by case. Check `source`, `direct`, `reachable` and `matched` to trace a choice. CX scans the inputs first, then skips code generation and linking for excluded test drivers. Shared library sources still participate. Preprocessing errors remain visible. The import graph describes C++ module imports. It cannot identify code loaded at runtime. Combine `--affected` with a normal test run to reuse passing cases with known inputs.
+
+A failed test reports its arguments, contract, declared input digests and `replay` object. Run the `argv` array directly in `cwd` to retry that exact case with locked, offline dependencies. The command does not overwrite a saved baseline. Preserve the named input files alongside the project. Compare their digests when investigating a change.
+
 ## Investigate a rebuild
 
 ```bash
