@@ -35,6 +35,7 @@ class Check:
         self.cx = args.cx.resolve(strict=True)
         self.parent = parent
         self.count = self.verified = 0
+        self.responses = []
         self.validate = None
         if args.validate:
             from jsonschema import Draft202012Validator
@@ -66,9 +67,11 @@ class Check:
         self.count += 1
         check(p.returncode == status, (args, p.returncode, out[:680], err[-920:]))
         data = json.loads(out)
-        if self.validate and data.get("format") in ("cx-ci/1", "cx.feedback-summary/1"):
-            self.validate(data)
-            self.verified += 1
+        if data.get("format") in ("cx-ci/1", "cx.feedback-summary/1"):
+            self.responses.append(data)
+            if self.validate:
+                self.validate(data)
+                self.verified += 1
         return data
 
     def project(self, name):
@@ -194,11 +197,16 @@ def main():
     parser.add_argument("--tmp", type=Path)
     parser.add_argument("--validate", action="store_true")
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--responses", type=Path, help="local raw responses for cross-host schema checks")
     args = parser.parse_args()
     if args.tmp:
         args.tmp.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=args.tmp, prefix="feedback ") as directory:
-        result = Check(args, Path(directory).resolve()).suite()
+        test = Check(args, Path(directory).resolve())
+        result = test.suite()
+    if args.responses:
+        with args.responses.open("x", encoding="utf8") as output:
+            print(json.dumps(test.responses), file=output)
     if args.out:
         with args.out.open("x", encoding="utf8") as output:
             json.dump(result, output, indent=2)
