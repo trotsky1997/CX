@@ -1,22 +1,6 @@
 name: CX Core
+# Run locally by default. Owner opt-in only, no PR or push trigger.
 on:
-  pull_request:
-    paths:
-      - 'support/cx/core*'
-      - 'support/cx/core/**'
-      - 'src/core_reference.hpp'
-      - 'tests/core/**'
-      - 'tests/core*.py'
-      - 'tools/core_sdk.py'
-      - 'src/build.cpp'
-      - 'src/commands.cpp'
-      - 'src/main.cpp'
-      - 'docs/formal/check.example.json'
-      - 'examples/core/**'
-      - 'CMakeLists.txt'
-      - 'formal/core/**'
-      - 'docs/core-api.md'
-      - '.github/workflows/core.yml'
   workflow_dispatch:
 permissions:
   contents: read

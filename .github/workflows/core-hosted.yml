@@ -1,23 +1,7 @@
 name: CX Core hosted SDK
+# Run locally by default. Owner opt-in only, no PR or push trigger.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - '.github/workflows/core-hosted.yml'
-      - 'support/cx/core*'
-      - 'support/cx/core/**'
-      - 'tests/core/**'
-      - 'tests/core*.py'
-      - 'tools/core_sdk.py'
-      - 'src/build.cpp'
-      - 'src/commands.cpp'
-      - 'src/main.cpp'
-      - 'docs/formal/check.example.json'
-      - 'examples/core/**'
-      - 'src/core_reference.hpp'
-      - 'formal/core/**'
-      - 'docs/core-api.md'
-      - 'CMakeLists.txt'
 permissions:
   contents: read
 concurrency:
