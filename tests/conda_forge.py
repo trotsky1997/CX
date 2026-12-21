@@ -37,6 +37,14 @@ def call(root, *cmd, code=0):
           f"{r.stdout[-1800:]}\n{r.stderr[-1400:]}")
     return json.loads(r.stdout)
 
+def git(root, *cmd):
+    result = subprocess.run(["git", "-c", "user.name=CX Test", "-c",
+                             "user.email=cx-test@example.invalid", "-c", "core.autocrlf=false",
+                             "-c", "core.hooksPath=disabled", *cmd], cwd=root, capture_output=True,
+                            text=True, timeout=45)
+    check(result.returncode == 0, result.stderr)
+    return result.stdout.strip()
+
 def project(root, program, metadata=""):
     (root / "src").mkdir(parents=True)
     (root / "cx.toml").write_text('[package]\nname="sample"\n' + metadata)
@@ -126,6 +134,14 @@ FMT = r"""#define FMT_HEADER_ONLY
 #include <cstdio>
 int main(){std::puts(fmt::format("{}",42).c_str());}
 """
+SPDLOG = r"""#define SPDLOG_FMT_EXTERNAL
+#define FMT_HEADER_ONLY
+#include <spdlog/spdlog.h>
+int main() {
+    spdlog::set_pattern("%v");
+    spdlog::info("{}", 42);
+}
+"""
 EIGEN = r"""#include <eigen3/Eigen/Core>
 #include <cstdio>
 int main(){Eigen::Vector2i a{2,4}, b{3,9}; std::printf("%d\n",a.dot(b));}
@@ -204,10 +220,24 @@ def local(tmp):
     entry = call(pin, "add", "conda-forge:libabc", *opts)["upstream"]["conda-forge:libabc"]
     check(entry["revision"]["build"] == "custom_0", "build string not pinned")
     call(pin, "registry", "audit", *opts)
+    git(channel, "init", "-q", "-b", "main")
+    git(channel, "add", ".")
+    git(channel, "commit", "-qm", "Publish a complete offline channel")
+    checkout = git(channel, "rev-parse", "HEAD")
+    mirror = project(tmp / "git consumer", PROGRAM)
+    source = call(mirror, "registry", "add", "inhouse", channel, "--offline")["source"]
+    check(source["format"] == "conda-forge" and source["commit"] == checkout,
+          "git channel was not detected or pinned")
     channel.rename(tmp / "unavailable")
     run(pin)
+    preview = call(mirror, "add", "inhouse:libabc", "--offline", "--dry-run")
+    check(not preview["applied"] and not (mirror / "cx.lock").exists(), "Git preview wrote lock")
+    via_git = call(mirror, "add", "inhouse:libabc", "--offline")["upstream"]
+    check(via_git["inhouse:libabc"]["source"]["sha256"] == record["source"]["sha256"] and
+          via_git["inhouse:numbers"]["version"] == "1.10.0", "Git selected different archives")
+    run(mirror)
     report["local"] = {"noarch": "1.10.0", "pinnedBuild": "custom_0",
-                       "negativeChecks": 9, "subdirs": list(sections)}
+                       "git": True, "negativeChecks": 9, "subdirs": list(sections)}
 
 def online(tmp):
     client = project(tmp / "public", JSON)
@@ -218,7 +248,7 @@ def online(tmp):
     check(count > 5000, "incomplete channel")
     binary = []
     for name, spec, program in [("nlohmann_json", "3.12.0", JSON), ("eigen", "3.4.0#0", EIGEN),
-                                ("fmt", "12.2.1", FMT)]:
+                                ("fmt", "12.2.1", FMT), ("spdlog", "1.17.0#2", SPDLOG)]:
         # One project fixture per package keeps their header roots isolated.
         # Build number zero appears in both archive formats for Eigen 3.4.
         # Pin the exact legacy build to cover the bzip2 reader on each host.
@@ -235,10 +265,18 @@ def online(tmp):
               "unexpected Conda build mode")
         expected = "tar.bz2" if name == "eigen" else "conda"
         check(pkg["conda-forge"]["archiveFormat"] == expected, f"unexpected archive type for {name} {pkg['revision']}")
-        run(root)
-        check(not call(root, "registry", "audit", "--offline")["alerts"], "false offline alert")
+        tree = run(root)
+        if name == "spdlog":
+            check(result["resolved"]["conda-forge:fmt"] == "12.1.0",
+                  "spdlog failed to restrict the transitive fmt dependency")
+            check(any(edge["from"] == coord and edge["to"] == "conda-forge:fmt"
+                      for edge in tree["edges"]), "missing spdlog → fmt edge")
+        audit = call(root, "registry", "audit", "--offline")
+        check(not audit["alerts"] and not audit["unavailable"], "false or incomplete offline audit")
         binary.append({"name": name, "version": pkg["version"], "sha256": pkg["source"]["sha256"],
-                       "build": pkg["revision"], "format": expected})
+                       "build": pkg["revision"], "format": expected,
+                       "dependencies": {k: v for k, v in result["resolved"].items()
+                                        if k.startswith("conda-forge:") and k != coord}})
     report["public"] = {"catalog": count, "builds": binary, "stdout": "42"}
 
 with tempfile.TemporaryDirectory(dir=args.tmp, prefix="CX conda ") as tmp:

@@ -1,0 +1,83 @@
+---
+title: "conda-forge"
+description: "Select a channel build for Linux or Windows, verify its package and compile a C++ client offline."
+---
+
+Use `conda-forge:` or its alias `conda:` to read the [conda-forge channel](https://conda-forge.org/docs/user/introduction/). Both spellings use one lock identity. No Conda or Python installation is required to consume a package.
+
+## Compile a client
+
+In a fresh directory save the following as `cx.toml` and `src/main.cpp`.
+
+```toml
+[package]
+name = "readjson"
+```
+
+```cpp
+#include <nlohmann/json.hpp>
+#include <cstdio>
+int main() {
+    nlohmann::json data = {{"answer", 42}};
+    std::printf("%d\n", data.at("answer").get<int>());
+}
+```
+
+```bash
+cx search nlohmann_json --registry conda-forge --json
+cx show conda:nlohmann_json@3.12.0 --target windows-x64-gnu --json
+cx add conda-forge:nlohmann_json@3.12.0 --direct --json
+cx tree --locked --offline --json
+cx run --locked --offline --sandbox --json
+cx registry audit --offline --json
+```
+
+The program prints `42`. Inspect `package.revision` in the show response for the build string, build number and platform. In the add response, `upstream["conda-forge:nlohmann_json"]` records the selected archive, SHA-256, metadata and header directories. The two commands can describe different builds when the host differs from the requested target.
+
+## Select a build
+
+CX checks the target platform and the shared `noarch` index. Linux x64, Linux Arm64 and Windows x64 map to `linux-64`, `linux-aarch64` and `win-64`. Use an exact version or a version with a build number such as `conda-forge:eigen@3.4.0#0`. Multiple builds can have the same number. CX first compares versions, then prefers a target-specific build, higher build number, `.conda`, later timestamp and the build string. To require a particular build, set `conda-build` under the local dependency name before running add.
+
+```toml
+[adapters.eigen]
+conda-build = "h4bd325d_0"
+```
+
+For example, this selects the Linux x64 Eigen 3.4.0 bzip2 build. The Windows x64 counterpart uses `h2d74725_0`. A client includes `<eigen3/Eigen/Core>`. To use fmt headers, define `FMT_HEADER_ONLY` before including `<fmt/format.h>`.
+
+The lock includes the build's `depends` and `constrains` fields. CX follows regular package dependencies using simple [Conda version constraints](https://docs.conda.io/projects/conda/en/latest/user-guide/concepts/pkg-specs.html), including comparisons, comma intersections, alternatives separated by `|`, version prefixes and wildcard build strings. A requirement such as `numbers >=1.9,<2.0a0 h*_0` selects a matching build of numbers. CX rejects unsupported conditions and conflicting selections. It does not perform a global environment solve. Constraints, virtual packages and compiler runtime requirements remain visible as metadata. CX builds the client with its selected SDK.
+
+## Check a transitive dependency
+
+In a fresh client with the same manifest, use this program and run `cx add conda-forge:spdlog@1.17.0#2 --direct --json`. That build requires `fmt >=12.1.0,<12.2.0a0`. Inspect `cx tree --locked --offline --json` for the edge from spdlog to fmt. The client uses both packages in header-only mode.
+
+```cpp
+#define SPDLOG_FMT_EXTERNAL
+#define FMT_HEADER_ONLY
+#include <spdlog/spdlog.h>
+int main() {
+    spdlog::set_pattern("%v");
+    spdlog::info("{}", 42);
+}
+```
+
+## Use a channel snapshot
+
+```bash
+cx registry sync conda-forge --target linux-arm64 --json
+cx search eigen --registry conda-forge --target linux-arm64 --offline --json
+cx registry add lab ./conda-channel --offline --json
+cx add lab:libabc --offline --json
+```
+
+The first two commands populate and query the project metadata cache. Searches and direct lookups can also read the public Anaconda API. A sync downloads current metadata for the target and `noarch`. The archive itself is fetched on add. Keep the verified project source cache or export a bundle for locked offline builds.
+
+The last two commands assume a Git channel with `libabc` and its dependencies. CX recognizes a repository containing `<subdir>/repodata.json` or `<subdir>/current_repodata.json`. Both support a `.zst` suffix. Include `<subdir>/<filename>` for offline archives. The provider reads the `packages` and `packages.conda` tables and excludes entries in `removed`. A local directory works with `--index-dir PATH --offline`. To register a channel mirror use `cx registry add lab https://example.org/channel --format conda-forge-api`.
+
+## Check the trust boundary
+
+CX requires SHA-256. For older records missing a hash, CX checks the exact filename and subdirectory against the channel index. A missing digest still blocks installation. CX verifies the [package format](https://docs.conda.io/projects/conda-build/en/latest/resources/package-spec.html), version and build in `info/index.json`, and checks file hashes and sizes when supplied by `info/paths.json`. Format 2 archives contain separate metadata and payload zstd streams. Both digests enter the source record.
+
+CX exposes headers in `include/` or `Library/include/`. It keeps other payloads as data. It never executes link hooks, activates a Conda environment, modifies PATH or automatically links prebuilt binaries. Headers requiring prefix replacement are rejected. Conventional shared-library aliases in `lib/` are recorded and omitted. Other archive links fail verification. Review the publisher and any C++ code you compile.
+
+Run `python tests/conda_forge.py --cx build/bin/cx --tmp build/tests` to test both archive formats, a private Git channel and a transitive dependency. Add `--live` to download the public index and compile nlohmann_json, Eigen, fmt and spdlog examples. The online test requires the named builds to remain available.

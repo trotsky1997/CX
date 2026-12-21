@@ -133,6 +133,10 @@ int main() {
 
 `cx registry sync homebrew --json` 缓存整个 [Formula API](https://formulae.brew.sh/docs/api/) 目录。`cx add linuxbrew:spdlog --direct --as log --json` 自动加入所需的 fmt。`homebrew:`、`linuxbrew:`、`brew:` 统一为 `homebrew` 标识。默认按目标平台选用源码、依赖和补丁。也可以直接登记 Git tap，或显式选择仅导入可重定位 bottle 的头文件。见[中英文手册](../manual/zh/homebrew.mdx)。
 
+### conda-forge
+
+`cx registry sync conda-forge --json` 同步目标平台和 `noarch` 的元数据。通过 `cx add conda-forge:nlohmann_json@3.12.0 --direct --json` 导入经 SHA-256 核验的头文件。CX 读取 `.conda` 和 `.tar.bz2` 归档，也可从 Git 渠道获取索引和归档。构建号和构建字符串可单独指定。详情见 [conda-forge 手册](../manual/zh/conda-forge.mdx)。
+
 ### Conan 的两种入口
 
 内置名 `conan` 连接 [Conan 2 的公共远端](https://blog.conan.io/2024/09/30/Conan-Center-will-stop-receiving-updates-for-Conan-1.html)。这里沿用前面的 `Color` 示例。

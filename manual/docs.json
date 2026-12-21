@@ -31,6 +31,7 @@
             "pages": [
               "registries",
               "homebrew",
+              "conda-forge",
               "git",
               "conan"
             ]
@@ -67,6 +68,7 @@
             "pages": [
               "zh/registries",
               "zh/homebrew",
+              "zh/conda-forge",
               "zh/git",
               "zh/conan"
             ]
