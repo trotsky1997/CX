@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trotsky1997.github.io/CX/schema/install-release.schema.json",
+  "title": "CX installer release manifest; release.cx is generated from this object",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "host", "version", "channel", "archive_format", "archive_url", "archive_sha256", "archive_size", "expanded_size", "members", "record_sha256"],
+  "properties": {
+    "format": {"const": "cx-install-release/1"},
+    "host": {"enum": ["linux-x64", "windows-x64-gnu"]},
+    "version": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9.+_-]{0,100}$"},
+    "channel": {"enum": ["stable", "preview"]},
+    "archive_format": {"enum": ["tar-gzip-regular/1", "zip-regular/1"]},
+    "archive_url": {"type": "string", "pattern": "^https://[A-Za-z0-9._~:/?&=+%!-]+$", "maxLength": 2048},
+    "archive_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "archive_size": {"type": "integer", "minimum": 1, "maximum": 2147483648},
+    "expanded_size": {"type": "integer", "minimum": 1, "maximum": 8589934592},
+    "members": {"type": "integer", "minimum": 1, "maximum": 100000},
+    "record_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  },
+  "allOf": [
+    {"if": {"properties": {"host": {"const": "linux-x64"}}}, "then": {"properties": {"archive_format": {"const": "tar-gzip-regular/1"}}}, "else": {"properties": {"archive_format": {"const": "zip-regular/1"}}}}
+  ]
+}

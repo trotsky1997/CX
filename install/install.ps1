@@ -3,6 +3,7 @@
 [CmdletBinding()]
 param(
     [string]$From, [string]$RecordSha256, [string]$Version,
+    [string]$Index, [string]$IndexSha256, [string]$Archive,
     [ValidateSet('stable','preview')][string]$Channel,
     [string]$Prefix = $env:CX_INSTALL,
     [switch]$Offline, [switch]$NoModifyPath, [switch]$Json,
@@ -51,6 +52,121 @@ function Safe-CxRelative([string]$Name) {
         ($Name.Split('/') | Where-Object { $_ -eq '' -or $_ -eq '.' -or $_ -eq '..' }).Count) {
         Fail-Cx integrity 'invalid SDK relative path'
     }
+}
+function Fetch-Cx([string]$Url, [string]$Destination, [long]$Limit) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $uri = New-Object Uri($Url)
+    for ($redirect=0; $redirect -le 5; $redirect++) {
+        if ($uri.Scheme -cne 'https' -or $uri.UserInfo -or $uri.Fragment) { Fail-Cx download 'download URL must use HTTPS without credentials or fragments' }
+        $request = [Net.HttpWebRequest]::Create($uri)
+        $request.AllowAutoRedirect=$false; $request.Timeout=30000; $request.ReadWriteTimeout=30000
+        $response=$request.GetResponse()
+        try {
+            $status=[int]$response.StatusCode
+            if ($status -ge 300 -and $status -lt 400) {
+                if ($redirect -eq 5 -or !$response.Headers['Location']) { Fail-Cx download 'too many or invalid HTTPS redirects' }
+                $uri=New-Object Uri($uri,$response.Headers['Location']); continue
+            }
+            if ($status -ne 200 -or $response.ContentLength -gt $Limit) { Fail-Cx integrity 'download status or declared size is invalid' }
+            $input=$response.GetResponseStream()
+            $output=New-Object IO.FileStream(($Destination+'.part'),[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+            try {
+                $buffer=New-Object byte[] 65536; [long]$total=0; $watch=[Diagnostics.Stopwatch]::StartNew()
+                while (($count=$input.Read($buffer,0,$buffer.Length)) -gt 0) {
+                    $total+=$count
+                    if ($total -gt $Limit -or $watch.Elapsed.TotalSeconds -gt 1800) { Fail-Cx download 'download exceeded its size or time limit' }
+                    $output.Write($buffer,0,$count)
+                }
+            } finally { $input.Dispose(); $output.Dispose() }
+            [IO.File]::Move(($Destination+'.part'),$Destination); return
+        } finally { $response.Dispose() }
+    }
+    Fail-Cx download 'HTTPS download did not complete'
+}
+function Read-CxRelease([string]$File) {
+    if ((Get-Item -LiteralPath $File).Length -gt 4096) { Fail-Cx integrity 'release record is too large' }
+    $allowed=@('format','host','version','channel','archive_format','archive_url','archive_sha256','archive_size','expanded_size','members','record_sha256')
+    $release=@{}
+    foreach($line in [IO.File]::ReadAllText($File,$CxUtf8).Split([char]10)) {
+        if($line -eq ''){continue}
+        if($line -cnotmatch '^([a-z_0-9]+) ([A-Za-z0-9_+./:?&=%!~-]+)$'){Fail-Cx integrity 'invalid release record field'}
+        $key=$Matches[1];$value=$Matches[2]
+        if($allowed -cnotcontains $key -or $release.ContainsKey($key)){Fail-Cx integrity 'unknown or duplicate release record field'}
+        $release[$key]=$value
+    }
+    if($release.Count -ne $allowed.Count -or $release['format'] -cne 'cx-install-release/1' -or $release['host'] -cne 'windows-x64-gnu' -or $release['archive_format'] -cne 'zip-regular/1'){Fail-Cx unsupported-platform 'release must provide a Windows x64 regular ZIP asset'}
+    if($release['version'] -cnotmatch '^[A-Za-z0-9][A-Za-z0-9.+_-]{0,100}$' -or @('stable','preview') -cnotcontains $release['channel']){Fail-Cx integrity 'invalid release version or channel'}
+    foreach($key in @('archive_sha256','record_sha256')){if(!(Is-CxDigest $release[$key])){Fail-Cx integrity 'invalid release digest'}}
+    foreach($key in @('archive_size','expanded_size','members')){if($release[$key] -cnotmatch '^[1-9][0-9]{0,9}$'){Fail-Cx integrity 'invalid release size or member count'}}
+    if([long]$release['archive_size'] -gt 2147483648 -or [long]$release['expanded_size'] -gt 8589934592 -or [long]$release['members'] -gt 100000){Fail-Cx integrity 'release exceeds bootstrap limits'}
+    $uri=New-Object Uri($release['archive_url'])
+    if($uri.Scheme -cne 'https' -or $uri.UserInfo -or $uri.Fragment){Fail-Cx integrity 'release download URL must use HTTPS without credentials or fragments'}
+    if($Version -and $release['version'] -cne $Version){Fail-Cx version 'release does not match requested version'}
+    if($release['channel'] -cne $Channel){Fail-Cx channel 'release does not match requested channel'}
+    return $release
+}
+function Unpack-CxRelease([string]$File,[hashtable]$Release) {
+    Add-Type -AssemblyName System.IO.Compression
+    $stream=New-Object IO.FileStream($File,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    $zip=New-Object IO.Compression.ZipArchive($stream,[IO.Compression.ZipArchiveMode]::Read)
+    $destination=Join-Path $CxStage 'asset'
+    try {
+        if($zip.Entries.Count -ne [int]$Release['members']){Fail-Cx integrity 'ZIP member count disagrees with release'}
+        $names=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        [long]$total=0
+        foreach($entry in $zip.Entries){
+            $name=$entry.FullName; Safe-CxRelative $name
+            if($name -cnotmatch '^(?:install\.cx|files\.tsv|links\.tsv|paths\.bin|installer|sdk/.+)$' -or !$names.Add($name)){Fail-Cx integrity 'unexpected or case-colliding ZIP member'}
+            $mode=($entry.ExternalAttributes -shr 16) -band 0xffff
+            if(($mode -band 0xf000) -ne 0x8000 -or @([int]0x1a4,[int]0x1ed) -notcontains ($mode -band 0xfff) -or ($entry.ExternalAttributes -band 0x410)){Fail-Cx integrity 'ZIP must contain regular files with supported modes only'}
+            if($entry.Length -gt 1073741824){Fail-Cx integrity 'ZIP member exceeds size limit'}
+            $total+=$entry.Length
+            if($total -gt [long]$Release['expanded_size']){Fail-Cx integrity 'ZIP exceeds release expansion budget'}
+        }
+        if($total -ne [long]$Release['expanded_size']){Fail-Cx integrity 'ZIP expansion disagrees with release'}
+        $null=[IO.Directory]::CreateDirectory($destination)
+        foreach($entry in $zip.Entries){
+            $target=Join-Path $destination $entry.FullName.Replace('/','\')
+            $null=[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+            $input=$entry.Open();$output=New-Object IO.FileStream($target,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+            try{
+                $buffer=New-Object byte[] 65536;[long]$written=0
+                while(($count=$input.Read($buffer,0,$buffer.Length)) -gt 0){$written+=$count;if($written -gt $entry.Length){Fail-Cx integrity 'ZIP member exceeded declared size'};$output.Write($buffer,0,$count)}
+                if($written -ne $entry.Length){Fail-Cx integrity 'ZIP member is truncated'}
+            }finally{$input.Dispose();$output.Dispose()}
+        }
+    }finally{$zip.Dispose();$stream.Dispose()}
+    return $destination
+}
+function Resolve-CxRelease {
+    if(!$script:Channel){
+        $script:Channel='stable'
+        if($CxCurrent){$meta=Join-Path $Prefix ('state\versions\'+$CxCurrent);$old=Read-CxRecord $meta ([IO.File]::ReadAllText((Join-Path $meta 'record.sha256')).Trim());$script:Channel=$old['channel']}
+    }
+    if(!$Index){
+        $ref=$Channel;if($Version){if($Version -cnotmatch '^[A-Za-z0-9][A-Za-z0-9.+_-]{0,100}$'){Fail-Cx arguments 'invalid version selector'};$ref=$Version}
+        $script:Index='https://trotsky1997.github.io/CX/releases/'+$ref+'/windows-x64-gnu.cx'
+    }
+    $file=Join-Path $CxStage 'release.cx'
+    if($Index.StartsWith('https://',[StringComparison]::Ordinal)){
+        if($Offline){Fail-Cx offline 'offline release installation needs a local pinned index and archive'}
+        Fetch-Cx $Index $file 4096
+    }else{
+        Reject-CxLink $Index
+        if(!$IndexSha256){Fail-Cx arguments 'a local index requires -IndexSha256'}
+        if(!(Test-Path -LiteralPath $Index -PathType Leaf) -or (Get-Item -LiteralPath $Index).Length -gt 4096){Fail-Cx integrity 'local release index is missing or too large'}
+        Copy-Item -LiteralPath $Index -Destination $file
+    }
+    if($IndexSha256 -and (!(Is-CxDigest $IndexSha256) -or (Hash-Cx $file) -cne $IndexSha256)){Fail-Cx integrity 'release index digest mismatch'}
+    $release=Read-CxRelease $file
+    $archiveFile=$Archive
+    if(!$archiveFile){if($Offline){Fail-Cx offline 'offline release installation requires -Archive'};$archiveFile=Join-Path $CxStage 'archive.zip';Fetch-Cx $release['archive_url'] $archiveFile ([long]$release['archive_size'])}
+    Reject-CxLink $archiveFile
+    if(!(Test-Path -LiteralPath $archiveFile -PathType Leaf) -or (Get-Item -LiteralPath $archiveFile).Length -ne [long]$release['archive_size'] -or (Hash-Cx $archiveFile) -cne $release['archive_sha256']){Fail-Cx integrity 'archive size or digest mismatch'}
+    $directory=Unpack-CxRelease $archiveFile $release
+    $asset=Read-CxRecord $directory $release['record_sha256']
+    if($asset['version'] -cne $release['version'] -or $asset['channel'] -cne $release['channel']){Fail-Cx integrity 'asset identity disagrees with release'}
+    return @{directory=$directory;pin=$release['record_sha256'];releaseSha256=(Hash-Cx $file);archiveSha256=$release['archive_sha256'];archiveBytes=[long]$release['archive_size']}
 }
 function Read-CxRecord([string]$Meta, [string]$Pin) {
     Reject-CxLink $Meta
@@ -244,7 +360,9 @@ try {
         }
         $CxCurrent = ''; $CxPrevious = ''
     } else {
-        if (!$From -or !$RecordSha256) { Fail-Cx arguments 'local installation requires -From and -RecordSha256' }
+        if ($From -and ($Index -or $IndexSha256 -or $Archive)) { Fail-Cx arguments 'choose a local asset directory or a release index' }
+        if (!$From) { $resolved=Resolve-CxRelease; $From=$resolved.directory; $RecordSha256=$resolved.pin }
+        if (!$RecordSha256) { Fail-Cx arguments 'local installation requires -From and -RecordSha256' }
         $From = [IO.Path]::GetFullPath($From)
         $record = Read-CxRecord $From $RecordSha256
         if ($Version -and $Version -cne $record['version']) { Fail-Cx version 'asset does not match requested version' }
@@ -264,6 +382,7 @@ try {
         $meta = Join-Path $Prefix ('state\versions\' + $record['sdk_sha256'])
         $null = [IO.Directory]::CreateDirectory($meta)
         foreach ($name in @('install.cx','files.tsv','links.tsv','paths.bin')) { Copy-Item -LiteralPath (Join-Path $From $name) -Destination (Join-Path $meta $name) -Force }
+        if ($resolved) { Copy-Item -LiteralPath (Join-Path $CxStage 'release.cx') -Destination (Join-Path $meta 'release.cx') -Force }
         Write-CxText (Join-Path $meta 'record.sha256') ($RecordSha256 + [char]10)
         Copy-Item -LiteralPath (Join-Path $CxStage 'smoke.stdout') -Destination (Join-Path $meta 'smoke.log') -Force
         Copy-Item -LiteralPath (Join-Path $From 'installer') -Destination (Join-Path $Prefix 'libexec\install.ps1') -Force
@@ -290,6 +409,7 @@ try {
         Activate-Cx $record['sdk_sha256']
     }
     $CxResult = [ordered]@{format='cx-install/1';ok=($CxPending.Count -eq 0);status=$(if ($CxPending.Count) {'pending-cleanup'} else {'complete'});exitCode=$(if ($CxPending.Count) {1} else {0});action=$CxAction;host='windows-x64-gnu';version=[string]$record['version'];channel=[string]$record['channel'];sdkSha256=[string]$record['sdk_sha256'];prefix=$Prefix;current=$CxCurrent;previous=$CxPrevious;pathChanged=$CxPathChanged;smokeTested=$CxSmoke;pendingCleanup=@($CxPending.ToArray())}
+    if ($resolved) { $CxResult.releaseRecordSha256=$resolved.releaseSha256; $CxResult.archiveSha256=$resolved.archiveSha256; $CxResult.archiveBytes=$resolved.archiveBytes }
     if ($Json) { $CxResult | ConvertTo-Json -Depth 8 -Compress } else { Write-Output ('CX ' + $CxAction + ': ' + $Prefix + '\bin') }
     if ($CxPending.Count) { throw 'Some installed files remain in use; pending cleanup was recorded.' }
 } catch {

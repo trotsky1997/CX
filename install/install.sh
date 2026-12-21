@@ -5,8 +5,9 @@ set -eu
 cx_json=false
 for cx_argument do [ "$cx_argument" != --json ] || cx_json=true; done
 cx_action=install cx_prefix=${CX_INSTALL-} cx_from= cx_pin= cx_version= cx_channel= cx_no_path=false cx_purge=false
+cx_index= cx_index_pin= cx_archive= cx_offline=false
 cx_failure_reported=false
-cx_stage= cx_locked=false cx_path_changed=false cx_current= cx_previous= cx_smoke=false
+cx_stage= cx_locked=false cx_path_changed=false cx_current= cx_previous= cx_smoke=false cx_gzip_pid=
 cx_quote() {
     printf '"'; cx_text=$1
     while [ -n "$cx_text" ]; do
@@ -25,6 +26,7 @@ cx_error_record() {
 cx_fail() { cx_failure_reported=true; cx_error_record "$1" "$2"; exit 1; }
 cx_cleanup() {
     cx_exit=$?
+    if [ -n "$cx_gzip_pid" ]; then kill "$cx_gzip_pid" 2>/dev/null || :; wait "$cx_gzip_pid" 2>/dev/null || :; fi
     if [ "$cx_exit" -ne 0 ] && ! $cx_failure_reported; then
         cx_error_record io 'installation I/O or platform operation failed; inspect the activation receipt' "$cx_exit"
     fi
@@ -39,6 +41,126 @@ cx_sha_valid() { [ ${#1} -eq 64 ] && case $1 in *[!0-9a-f]*) return 1;; *) retur
 cx_hash() { cx_h=$(sha256sum -- "$1") || cx_fail integrity 'cannot hash installation input'; printf '%s\n' "${cx_h%% *}"; }
 cx_safe_path() {
     case $1 in ''|/*|*'//'*|../*|*/../*|*/..|./*|*/./*|*/.|*[!A-Za-z0-9_+.,@%=/~-]*) return 1;; *) return 0;; esac
+}
+cx_fetch() {
+    command -v curl >/dev/null 2>&1 || cx_fail bootstrap 'HTTPS installation requires curl; use a pinned offline asset instead'
+    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 1800 --max-filesize "$3" --output "$2.part" "$1" || cx_fail download 'HTTPS download failed; activation was not changed'
+    [ "$(wc -c < "$2.part")" -le "$3" ] || cx_fail integrity 'download exceeded its declared size limit'
+    mv -- "$2.part" "$2"
+}
+cx_release() {
+    cx_release_file=$1
+    [ "$(wc -c < "$cx_release_file")" -le 4096 ] || cx_fail integrity 'release record is too large'
+    cx_r_seen=' ' cx_r_format= cx_r_host= cx_r_version= cx_r_channel= cx_r_archive_format= cx_r_url= cx_r_sha= cx_r_size= cx_r_expanded= cx_r_members= cx_r_record=
+    while IFS=' ' read -r cx_key cx_value cx_extra; do
+        [ -n "$cx_key" ] && [ -n "$cx_value" ] && [ -z "$cx_extra" ] || cx_fail integrity 'invalid release record field'
+        case $cx_r_seen in *" $cx_key "*) cx_fail integrity 'duplicate release record field';; esac
+        cx_r_seen="$cx_r_seen$cx_key "
+        case $cx_key in format) cx_r_format=$cx_value;; host) cx_r_host=$cx_value;; version) cx_r_version=$cx_value;; channel) cx_r_channel=$cx_value;;
+            archive_format) cx_r_archive_format=$cx_value;; archive_url) cx_r_url=$cx_value;; archive_sha256) cx_r_sha=$cx_value;;
+            archive_size) cx_r_size=$cx_value;; expanded_size) cx_r_expanded=$cx_value;; members) cx_r_members=$cx_value;; record_sha256) cx_r_record=$cx_value;;
+            *) cx_fail integrity 'unknown release record field';; esac
+    done < "$cx_release_file"
+    [ "$cx_r_format" = cx-install-release/1 ] && [ "$cx_r_host" = linux-x64 ] && [ "$cx_r_archive_format" = tar-gzip-regular/1 ] || cx_fail unsupported-platform 'release must provide a Linux x64 regular gzip tar asset'
+    cx_sha_valid "$cx_r_sha" && cx_sha_valid "$cx_r_record" || cx_fail integrity 'invalid release digest'
+    case $cx_r_version in ''|*[!A-Za-z0-9.+_-]*) cx_fail integrity 'invalid release version';; esac
+    [ ${#cx_r_version} -le 101 ] || cx_fail integrity 'release version is too long'
+    case $cx_r_channel in stable|preview) :;; *) cx_fail integrity 'invalid release channel';; esac
+    case $cx_r_url in https://*) :;; *) cx_fail integrity 'release download URL must use HTTPS';; esac
+    case $cx_r_url in *[!A-Za-z0-9._~:/?\&=+%!-]*) cx_fail integrity 'invalid release download URL';; esac
+    for cx_number in "$cx_r_size" "$cx_r_expanded" "$cx_r_members"; do
+        case $cx_number in ''|0|0*|*[!0-9]*) cx_fail integrity 'invalid release size or member count';; esac
+        [ ${#cx_number} -le 10 ] || cx_fail integrity 'release size exceeds bootstrap limits'
+    done
+    [ "$cx_r_size" -le 2147483648 ] && [ "$cx_r_expanded" -le 8589934592 ] && [ "$cx_r_members" -le 100000 ] || cx_fail integrity 'release exceeds bootstrap limits'
+    [ -z "$cx_version" ] || [ "$cx_r_version" = "$cx_version" ] || cx_fail version 'release does not match requested version'
+    [ "$cx_r_channel" = "$cx_channel" ] || cx_fail channel 'release does not match requested channel'
+}
+cx_unpack_release() {
+    for cx_tool in tar gzip ln mkfifo head; do command -v "$cx_tool" >/dev/null 2>&1 || cx_fail bootstrap "archive installation requires $cx_tool"; done
+    tar --version > "$cx_stage/tar-version" 2>/dev/null || cx_fail bootstrap 'GNU tar is required for bounded regular-file extraction'
+    grep -Fq 'GNU tar' "$cx_stage/tar-version" || cx_fail bootstrap 'GNU tar is required for bounded regular-file extraction'
+    # Bound gzip output before asking tar to inspect it. The publisher's USTAR
+    # contract needs at most one header and 511 padding bytes per regular file,
+    # plus tar's final blocking record. Never decompress an unbounded tar stream.
+    cx_tar_limit=$((cx_r_expanded + cx_r_members * 1024 + 10240))
+    mkfifo -- "$cx_stage/gzip.pipe"
+    gzip -dc -- "$cx_archive" > "$cx_stage/gzip.pipe" 2> "$cx_stage/gzip.err" &
+    cx_gzip_pid=$!
+    head -c "$((cx_tar_limit + 1))" "$cx_stage/gzip.pipe" > "$cx_stage/archive.tar" || cx_fail integrity 'cannot spool bounded archive data'
+    if wait "$cx_gzip_pid"; then cx_gzip_pid=; else cx_gzip_pid=; cx_fail integrity 'gzip payload is invalid or exceeds its expansion limit'; fi
+    [ "$(wc -c < "$cx_stage/archive.tar")" -le "$cx_tar_limit" ] || cx_fail integrity 'tar stream exceeds its expansion limit'
+    rm -- "$cx_stage/gzip.pipe"
+    # Bound the listing file as well as the payload. GNU tar handles the wire
+    # format; no archive entry is written until every displayed entry passes.
+    (ulimit -f 65536; LC_ALL=C TZ=UTC tar --numeric-owner --full-time --quoting-style=literal -tvf "$cx_stage/archive.tar") > "$cx_stage/tar-list" 2> "$cx_stage/tar-list.err" || cx_fail integrity 'archive listing failed or exceeded its limit'
+    cx_count=0 cx_total=0
+    : > "$cx_stage/archive-names"
+    while read -r cx_mode cx_owner cx_size cx_date cx_time cx_name cx_extra; do
+        case $cx_mode in -rw-r--r--|-rwxr-xr-x) :;; *) cx_fail integrity 'archive must contain regular files with supported modes only';; esac
+        cx_safe_path "$cx_name" && [ -z "$cx_extra" ] || cx_fail integrity 'invalid archive member name'
+        case $cx_name in install.cx|files.tsv|links.tsv|paths.bin|installer|sdk/*) :;; *) cx_fail integrity 'unexpected archive member';; esac
+        case $cx_size in ''|*[!0-9]*) cx_fail integrity 'invalid archive member size';; esac
+        [ ${#cx_size} -le 10 ] && [ "$cx_size" -le 1073741824 ] || cx_fail integrity 'archive member exceeds size limit'
+        cx_count=$((cx_count + 1)); cx_total=$((cx_total + cx_size))
+        [ "$cx_count" -le "$cx_r_members" ] && [ "$cx_total" -le "$cx_r_expanded" ] || cx_fail integrity 'archive exceeds release expansion budget'
+        printf '%s\n' "$cx_name" >> "$cx_stage/archive-names"
+    done < "$cx_stage/tar-list"
+    [ "$cx_count" -eq "$cx_r_members" ] && [ "$cx_total" -eq "$cx_r_expanded" ] || cx_fail integrity 'archive inventory does not match release limits'
+    LC_ALL=C sort -u "$cx_stage/archive-names" > "$cx_stage/archive-unique"
+    [ "$(wc -l < "$cx_stage/archive-unique")" -eq "$cx_count" ] || cx_fail integrity 'duplicate archive member'
+    mkdir -- "$cx_stage/asset"
+    tar --no-same-owner --same-permissions --keep-old-files -xf "$cx_stage/archive.tar" -C "$cx_stage/asset" > "$cx_stage/extract.log" 2>&1 || cx_fail integrity 'regular-file archive extraction failed'
+    cx_meta=$cx_stage/asset cx_pin=$cx_r_record
+    cx_read_record "$cx_meta" "$cx_pin"
+    [ "$cx_release" = "$cx_r_version" ] && [ "$cx_release_channel" = "$cx_r_channel" ] || cx_fail integrity 'asset identity disagrees with release'
+    cx_tab=$(printf '\t')
+    # Links are excluded from the archive. Reconstruct only after the metadata
+    # digest is checked, with no linked ancestor and a contained resolved target.
+    while IFS="$cx_tab" read -r cx_link cx_target cx_extra; do
+        cx_safe_path "$cx_link" && [ -n "$cx_target" ] && [ -z "$cx_extra" ] || cx_fail integrity 'invalid release symlink'
+        case $cx_target in /*|*[!A-Za-z0-9_+.,@%=/~-]*) cx_fail integrity 'invalid release symlink target';; esac
+        cx_parent=$(dirname -- "$cx_meta/sdk/$cx_link")
+        mkdir -p -- "$cx_parent"
+        [ "$(readlink -f -- "$cx_parent")" = "$cx_parent" ] || cx_fail integrity 'release link has a linked ancestor'
+        [ ! -e "$cx_meta/sdk/$cx_link" ] && [ ! -L "$cx_meta/sdk/$cx_link" ] || cx_fail integrity 'release link collides with an existing member'
+        cx_resolved=$(readlink -m -- "$cx_parent/$cx_target")
+        case $cx_resolved in "$cx_meta/sdk"/*) :;; *) cx_fail integrity 'release link escapes its SDK';; esac
+        ln -s -- "$cx_target" "$cx_meta/sdk/$cx_link"
+    done < "$cx_meta/links.tsv"
+    cx_from=$cx_meta
+}
+cx_resolve() {
+    [ -z "$cx_from" ] || cx_fail arguments 'choose a local asset directory or a release index'
+    if [ -z "$cx_channel" ]; then
+        cx_channel=stable
+        if [ -n "$cx_current" ]; then
+            cx_meta=$cx_prefix/state/versions/$cx_current
+            IFS= read -r cx_saved_pin < "$cx_meta/record.sha256"
+            cx_read_record "$cx_meta" "$cx_saved_pin"
+            cx_channel=$cx_release_channel
+        fi
+    fi
+    case $cx_channel in stable|preview) :;; *) cx_fail arguments 'channel must be stable or preview';; esac
+    case $cx_version in *[!A-Za-z0-9.+_-]*) cx_fail arguments 'invalid version selector';; esac
+    if [ -z "$cx_index" ]; then
+        cx_ref=$cx_channel; [ -z "$cx_version" ] || cx_ref=$cx_version
+        cx_index=https://trotsky1997.github.io/CX/releases/$cx_ref/linux-x64.cx
+    fi
+    case $cx_index in https://*) $cx_offline && cx_fail offline 'offline release installation needs a local pinned index and archive'; cx_fetch "$cx_index" "$cx_stage/release.cx" 4096;;
+        *) [ -f "$cx_index" ] && [ ! -L "$cx_index" ] && [ "$(wc -c < "$cx_index")" -le 4096 ] || cx_fail integrity 'local release index is missing or too large'
+            [ -n "$cx_index_pin" ] || cx_fail arguments 'a local index requires --index-sha256'; cp -- "$cx_index" "$cx_stage/release.cx";; esac
+    if [ -n "$cx_index_pin" ]; then cx_sha_valid "$cx_index_pin" && [ "$(cx_hash "$cx_stage/release.cx")" = "$cx_index_pin" ] || cx_fail integrity 'release index digest mismatch'; fi
+    cx_release "$cx_stage/release.cx"
+    cx_release_pin=$(cx_hash "$cx_stage/release.cx")
+    if [ -z "$cx_archive" ]; then
+        $cx_offline && cx_fail offline 'offline release installation requires --archive'
+        cx_archive=$cx_stage/archive.tar.gz
+        cx_fetch "$cx_r_url" "$cx_archive" "$cx_r_size"
+    fi
+    [ -f "$cx_archive" ] && [ ! -L "$cx_archive" ] && [ "$(wc -c < "$cx_archive")" -eq "$cx_r_size" ] && [ "$(cx_hash "$cx_archive")" = "$cx_r_sha" ] || cx_fail integrity 'archive size or digest mismatch'
+    cx_archive=$(readlink -f -- "$cx_archive")
+    cx_unpack_release
 }
 cx_read_record() {
     cx_meta=$1 cx_record_pin=$2
@@ -120,17 +242,22 @@ cx_result() {
         printf ',"sdkSha256":'; cx_quote "${cx_sdk-}"
         printf ',"prefix":'; cx_quote "$cx_prefix"; printf ',"current":'; cx_quote "$cx_current"
         printf ',"previous":'; cx_quote "$cx_previous"; printf ',"pathChanged":%s,"smokeTested":%s,"linuxMode":' "$cx_path_changed" "$cx_smoke"
-        cx_quote "${CX_LINUX_MODE-default}"; printf '}\n'
+        cx_quote "${CX_LINUX_MODE-default}"
+        if [ -n "${cx_r_sha-}" ]; then
+            printf ',"releaseRecordSha256":'; cx_quote "$cx_release_pin"
+            printf ',"archiveSha256":'; cx_quote "$cx_r_sha"; printf ',"archiveBytes":%s' "$cx_r_size"
+        fi
+        printf '}\n'
     else printf 'CX %s: %s\n%s/bin\n' "$cx_action" "${cx_release-}" "$cx_prefix"; fi
 }
 while [ $# -gt 0 ]; do
     case $1 in
-        --from|--record-sha256|--version|--channel|--prefix)
+        --from|--record-sha256|--version|--channel|--prefix|--index|--index-sha256|--archive)
             [ $# -ge 2 ] || cx_fail arguments 'missing option value'
-            case $1 in --from) cx_from=$2;; --record-sha256) cx_pin=$2;; --version) cx_version=$2;; --channel) cx_channel=$2;; --prefix) cx_prefix=$2;; esac; shift 2;;
-        --offline|--json) shift;; --no-modify-path) cx_no_path=true; shift;; --rollback) cx_action=rollback; shift;;
+            case $1 in --from) cx_from=$2;; --record-sha256) cx_pin=$2;; --version) cx_version=$2;; --channel) cx_channel=$2;; --prefix) cx_prefix=$2;; --index) cx_index=$2;; --index-sha256) cx_index_pin=$2;; --archive) cx_archive=$2;; esac; shift 2;;
+        --offline) cx_offline=true; shift;; --json) shift;; --no-modify-path) cx_no_path=true; shift;; --rollback) cx_action=rollback; shift;;
         --uninstall) cx_action=uninstall; shift;; --purge) cx_purge=true; shift;;
-        --help) printf '%s\n' 'CX user installer: --offline --from ASSET_DIR --record-sha256 SHA [--version VERSION] [--channel stable|preview] [--prefix DIR] [--no-modify-path] [--json]' 'Lifecycle: --rollback | --uninstall [--purge]. Local assets contain a complete verified host SDK. No administrator or compiler is required.'; exit 0;;
+        --help) printf '%s\n' 'CX user installer: [--version VERSION] [--channel stable|preview] [--prefix DIR] [--no-modify-path] [--json]' 'Pinned directory: --offline --from ASSET_DIR --record-sha256 SHA' 'Pinned archive: --offline --index RELEASE.cx --index-sha256 SHA --archive HOST_ARCHIVE' 'Lifecycle: --rollback | --uninstall [--purge]. No administrator or compiler is required.'; exit 0;;
         *) cx_fail arguments 'unknown installer option';;
     esac
 done
@@ -198,6 +325,7 @@ if [ "$cx_action" = uninstall ]; then
     cx_current= cx_previous= cx_sdk= cx_release= cx_release_channel=
     cx_result; exit 0
 fi
+[ -n "$cx_from" ] && [ -z "$cx_index$cx_archive$cx_index_pin" ] || cx_resolve
 [ -n "$cx_from" ] && [ -n "$cx_pin" ] || cx_fail arguments 'local installation requires --from and --record-sha256'
 [ -d "$cx_from" ] && [ ! -L "$cx_from" ] || cx_fail integrity 'asset directory is missing or linked'
 cx_meta=$(CDPATH= cd -P -- "$cx_from" && pwd)
@@ -218,6 +346,7 @@ mkdir -p -- "$cx_prefix/state/versions/$cx_sdk"
 for cx_file in install.cx files.tsv links.tsv paths.bin; do cp -- "$cx_meta/$cx_file" "$cx_prefix/state/versions/$cx_sdk/$cx_file"; done
 printf '%s\n' "$cx_pin" > "$cx_prefix/state/versions/$cx_sdk/record.sha256"
 for cx_file in smoke.log source-verify.json installed-verify.json; do cp -- "$cx_stage/$cx_file" "$cx_prefix/state/versions/$cx_sdk/$cx_file"; done
+if [ -f "$cx_stage/release.cx" ]; then cp -- "$cx_stage/release.cx" "$cx_prefix/state/versions/$cx_sdk/release.cx"; fi
 cp -- "$cx_meta/installer" "$cx_stage/installer"
 chmod 755 "$cx_stage/installer"
 mv -f -- "$cx_stage/installer" "$cx_prefix/libexec/install.sh"

@@ -24,7 +24,10 @@
         "pathChanged": {"type": "boolean"},
         "smokeTested": {"type": "boolean"},
         "linuxMode": {"enum": ["default", "namespace", "host-glibc"]},
-        "pendingCleanup": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+        "pendingCleanup": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "releaseRecordSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "archiveSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "archiveBytes": {"type": "integer", "minimum": 1, "maximum": 2147483648}
       },
       "allOf": [
         {"if": {"properties": {"status": {"const": "complete"}}}, "then": {"properties": {"ok": {"const": true}, "exitCode": {"const": 0}, "pendingCleanup": {"maxItems": 0}}}, "else": {"required": ["pendingCleanup"], "properties": {"ok": {"const": false}, "exitCode": {"const": 1}, "pendingCleanup": {"minItems": 1}}}},

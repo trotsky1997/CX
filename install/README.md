@@ -1,8 +1,12 @@
 # CX user installer implementation
 
-The current implementation installs a **pinned local asset directory**. It has
-no default online resolver yet; do not publish these scripts as functioning
-one-command online installers until the release resolver and real assets exist.
+The implementation accepts a **pinned local asset directory**, a **pinned host
+archive**, or an HTTPS release record. The default resolver uses the existing
+Pages project at `https://trotsky1997.github.io/CX/releases/CHANNEL/HOST.cx`.
+Exact versions replace `CHANNEL` in this path. These endpoints and the final
+current host assets must be deployed and tested before advertising a working
+one-command online install. There is no implicit preview fallback when stable
+is unavailable.
 
 The Linux and Windows lifecycle evidence initially uses explicitly identified
 historical complete SDKs. It does not certify the newest CX commands or the
@@ -25,6 +29,18 @@ selector to a copy of the SDK and regenerates its file manifest and identity.
 The original SDK remains unchanged. The emitted record digest identifies the
 exact asset metadata, including the platform installer payload.
 
+Publish the asset with `tools/install_release.py --asset ASSET --record-sha256
+RECORD_SHA --archive-url FINAL_HTTPS_URL --out NEW_RELEASE_DIRECTORY`. It emits
+an archive, `release.json` and a strict `release.cx` record from the same data.
+Archive bytes, archive size, expanded regular-file bytes, member count, and asset
+record identity are pinned separately. Release records permit at most 4 KiB,
+2 GiB of archive bytes, 8 GiB expanded data, 100,000 members and 1 GiB per file.
+The publisher uses gzip tar on Linux and ZIP on Windows. Both contain only
+regular files: no directory records, links, devices or archive traversal names.
+Linux internal SDK links are reconstructed from the checked `links.tsv` after
+regular extraction. This deliberately restricted archive protocol lets the
+shell use GNU tar without implementing a general archive interpreter.
+
 Install a prepared asset:
 
 ```sh
@@ -36,6 +52,29 @@ sh install/install.sh --offline --from /absolute/asset --record-sha256 RECORD_SH
 & .\install\install.ps1 -Offline -From C:\absolute\asset -RecordSha256 RECORD_SHA `
   -Channel preview -Prefix "$env:LOCALAPPDATA\CX" -Json
 ```
+
+The corresponding pinned offline archive interfaces are:
+
+```sh
+sh install/install.sh --offline --index /absolute/release.cx \
+  --index-sha256 RELEASE_RECORD_SHA --archive /absolute/host.tar.gz \
+  --channel preview --no-modify-path --json
+```
+
+```powershell
+& .\install\install.ps1 -Offline -Index C:\absolute\release.cx `
+  -IndexSha256 RELEASE_RECORD_SHA -Archive C:\absolute\host.zip `
+  -Channel preview -NoModifyPath -Json
+```
+
+`--index` / `-Index` also accepts an HTTPS record. A local record always needs
+its explicit digest. An HTTPS record can additionally be pinned; otherwise its
+initial provenance is the chosen TLS source. The archive digest from that record
+proves byte integrity relative to the record, and is not a publisher signature.
+HTTPS downloads use bounded `.part` files, reject protocol downgrade redirects,
+and finish before SDK activation. `--offline` never resolves a remote index or
+downloads an omitted archive. Channel defaults to stable initially and preserves
+the installed release channel on subsequent upgrades.
 
 The scripts verify the strict record, every inventory digest, the SDK manifest,
 all file contents and types, and the complete member namespace before executing
@@ -63,14 +102,16 @@ processes to finish cleanup; the installer never kills user build processes.
 Linux currently requires the GNU base utilities listed in `install.sh`, procfs
 and an executable filesystem. SDK namespace availability is tested by the SDK;
 `CX_LINUX_MODE=host-glibc` is an explicit alternative with a different boundary.
-It is never selected automatically. Windows uses PowerShell 5.1 and system .NET
+It is never selected automatically. Archive installation additionally requires
+GNU tar and gzip; HTTPS installation requires curl. Windows uses PowerShell 5.1 and system .NET
 for filesystem operations and SHA-256, and a precompiled native selector.
 `--no-modify-path` / `-NoModifyPath` keeps the installation portable.
 
 With `--json` / `-Json`, progress goes to stderr and stdout contains one result.
 `result.schema.json` specifies success, pending cleanup and the existing
-`cx-error/1` error envelope. Archive and SDK manifest digests are distinct;
-the local protocol currently carries the SDK and metadata identities.
+`cx-error/1` error envelope. Archive and SDK manifest digests are distinct.
+Archive installs report the release record digest, archive digest and archive
+byte count, and save the release record with the SDK receipt.
 
 `tests/install_windows.ps1` is an opt-in real two-SDK lifecycle test. Supply an
 existing prefix with an older SDK installed, a second complete asset and an
@@ -78,3 +119,9 @@ ordinary `first-windows` project. It records every child exit/output and tests
 System32-only PATH, idempotence, negative selection, locking, native selectors,
 rollback, a real user program, purge, preserved project hashes and exact User
 PATH restoration. It writes only its named installation and result paths.
+
+`tests/install_archives.py` tests offline release and extraction failures for
+each platform: invalid index/archive digests, declared sizes and expansion
+budgets, wrong version/channel/platform, duplicate/unknown fields, plaintext
+URLs, traversal, spaces, links, directories and duplicate members. It checks
+both the expected preflight diagnostic and unchanged activation/user data.

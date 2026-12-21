@@ -65,10 +65,12 @@ int wmain(int argc, wchar_t **argv) {
             else if (value == L"--uninstall") args.push_back(L"-Uninstall");
             else if (value == L"--purge") args.push_back(L"-Purge");
             else if (value == L"--no-modify-path") args.push_back(L"-NoModifyPath");
-            else if (value == L"--from" || value == L"--record-sha256" || value == L"--version" || value == L"--channel") {
+            else if (value == L"--from" || value == L"--record-sha256" || value == L"--version" || value == L"--channel" ||
+                     value == L"--index" || value == L"--index-sha256" || value == L"--archive") {
                 if (++i == argc) return 1;
                 args.push_back(value == L"--from" ? L"-From" : value == L"--record-sha256" ? L"-RecordSha256" :
-                               value == L"--version" ? L"-Version" : L"-Channel");
+                               value == L"--version" ? L"-Version" : value == L"--channel" ? L"-Channel" :
+                               value == L"--index" ? L"-Index" : value == L"--index-sha256" ? L"-IndexSha256" : L"-Archive");
                 args.push_back(argv[i]);
             } else {
                 std::fprintf(stderr, "cx: unsupported installer option\n");
