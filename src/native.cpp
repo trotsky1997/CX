@@ -1435,6 +1435,9 @@ struct NativeBuild {
             {"jobs", job_budget(inputs.size(), opt.jobs)},
             {"hashed", in.reads.load()},
             {"digestHits", in.hits.load()},
+            {"dependencyBlockHits", in.block_hits.load()},
+            {"dependencyBlockMisses", in.block_misses.load()},
+            {"reusedInputRecords", in.reused_paths.load()},
             {"prefetchHints", in.prefetched.load()}};
         summary["timings"] = timings;
         if (opt.json)

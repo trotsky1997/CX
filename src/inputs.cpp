@@ -1,5 +1,6 @@
 #include "build_state.hpp"
 #include "inputs.hpp"
+#include "dependency_blocks.hpp"
 #include "lookup.hpp"
 #include <algorithm>
 #include <chrono>
@@ -20,6 +21,11 @@
 #endif
 
 namespace cx {
+struct InputBlocks {
+    dependency_blocks::Table<> entries;
+};
+Inputs::~Inputs() = default;
+
 namespace {
 string lookup_key(const string &name) {
 #ifdef _WIN32
@@ -295,6 +301,8 @@ string file_identity(const Path &file) {
 }
 Inputs::Inputs(const Path &root, const Compiler &cc, bool background)
     : prefetch_enabled(env("CX_PREFETCH") != "0") {
+    if (env("CX_DEPENDENCY_BLOCKS") != "0")
+        blocks = std::make_unique<InputBlocks>();
     string settings = u8(root) + "\n" + u8(cc.exe) + "\n" + cc.version + "\n" + cc.frontend_digest +
                       "\n" + cc.driver_digest + "\n";
     std::set<string> paths;
@@ -461,7 +469,7 @@ string Inputs::input_digest(const string &name) {
 namespace {
 // A calendar token is not a filesystem path. Depfiles are normalized to
 // absolute paths, so this synthetic first line cannot alias a real header.
-constexpr auto calendar_token = "@cx/calendar-v1";
+using dependency_blocks::calendar_token;
 string calendar_day() {
     auto now = std::time(nullptr);
     std::tm local{}, utc{};
@@ -526,26 +534,19 @@ string Inputs::key(const string &identity, const string &deps) {
         return {};
     string sum = identity + environment + directories;
     sum.reserve(sum.size() + deps.size() * 2);
-    size_t pos = 0;
-    while (pos < deps.size()) {
-        auto end = deps.find('\n', pos);
-        if (end == string::npos || end == pos)
-            return {};
-        auto file = deps.substr(pos, end - pos);
-        string value;
-        if (file.starts_with(calendar_token)) {
-            value = calendar_day();
-            if (file != string(calendar_token) + "/" + value)
-                return {};
-        } else
-            value = input_digest(file);
-        if (value.empty())
-            return {};
-        sum += file;
-        sum += '\0';
-        sum += value;
-        pos = end + 1;
+    dependency_blocks::Statistics stats;
+    auto lookup = [this](const string &name) { return input_digest(name); };
+    auto table = blocks ? &blocks->entries : nullptr;
+    bool complete = dependency_blocks::append(sum, deps, table, lookup, calendar_day, stats);
+    if (stats.hits) {
+        block_hits.fetch_add(stats.hits, std::memory_order_relaxed);
+        reused_paths.fetch_add(stats.reused, std::memory_order_relaxed);
+        hits.fetch_add(stats.reused, std::memory_order_relaxed);
     }
+    if (stats.misses)
+        block_misses.fetch_add(stats.misses, std::memory_order_relaxed);
+    if (!complete)
+        return {};
     return hash(sum);
 }
 void Inputs::prefetch(const Path &file) {
@@ -584,6 +585,8 @@ void Inputs::prefetch(const Path &file) {
 }
 string dependencies(const Path &depfile, const Path &cwd) {
     auto text = read(depfile);
+    if (text.contains('\0') || u8(cwd).find_first_of("\r\n") != string::npos)
+        return {};
     auto sep = text.find(": ");
     if (sep == string::npos)
         return {};
@@ -600,6 +603,13 @@ string dependencies(const Path &depfile, const Path &cwd) {
     };
     for (size_t i = sep + 1; i < text.size(); i++) {
         char c = text[i];
+        // Only escaped line continuations may precede another record.
+        // A second target or a literal newline cannot be encoded unambiguously.
+        if (c == '\n' || c == '\r') {
+            if (text.find_first_not_of(" \t\r\n", i) != string::npos)
+                return {};
+            break;
+        }
         if (c == '\\' && i + 1 < text.size()) {
             auto next = text[++i];
             if (next == '\n') {

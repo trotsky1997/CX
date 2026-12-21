@@ -1384,6 +1384,9 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
                                           .count()},
                           {"hashed", inputs.reads.load()},
                           {"digestHits", inputs.hits.load()},
+                          {"dependencyBlockHits", inputs.block_hits.load()},
+                          {"dependencyBlockMisses", inputs.block_misses.load()},
+                          {"reusedInputRecords", inputs.reused_paths.load()},
                           {"prefetchHints", inputs.prefetched.load()}};
     if (opt.timings || !env("CX_TIMINGS").empty())
         cerr << " Timings  " << summary.at("timings").dump() << "\n";

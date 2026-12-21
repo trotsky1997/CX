@@ -7,6 +7,7 @@
 #include <unordered_map>
 
 namespace cx {
+struct InputBlocks;
 // One instance per build. Files shared by different targets are hashed once.
 // For an unknown header namespace we conservatively invalidate dependency lists.
 struct Inputs {
@@ -20,12 +21,15 @@ struct Inputs {
     string guard(const string &file, const string &contents) const;
     string input_digest(const string &name);
     std::atomic<size_t> reads{0}, hits{0}, prefetched{0};
+    std::unique_ptr<InputBlocks> blocks;
+    std::atomic<size_t> block_hits{0}, block_misses{0}, reused_paths{0};
     bool prefetch_enabled;
     bool system_cached = false, project_cached = false;
     double scan_ms = 0;
     // Declared last so an exceptional exit joins the scan before its data is destroyed.
     std::future<void> scan;
     explicit Inputs(const Path &root, const Compiler &compiler, bool background = false);
+    ~Inputs();
     void ready() {
         if (scan.valid())
             scan.get();
