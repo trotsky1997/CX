@@ -92,8 +92,9 @@ const draw=(id,zh,page)=>{
       code({text,lang}) { return code(text,lang||"") },
       link(item) {
         const {href,tokens}=item
-        if(href.startsWith("/")&&!urls.has(href))throw Error(page.file+" bad link "+href)
-        const link=href.startsWith("/")?url(urls.get(href)):href
+        const [pageId]=href.split("#",1)
+        if(href.startsWith("/")&&!urls.has(pageId))throw Error(page.file+" bad link "+href)
+        const link=href.startsWith("/")?url(urls.get(pageId))+href.slice(pageId.length):href
         if(!href.startsWith("/")&&!href.startsWith("https://")&&!href.startsWith("#"))throw Error(href)
         return `<a href="${escape(link)}">${this.parser.parseInline(tokens)}</a>`
       },
@@ -137,9 +138,15 @@ for(const p of pages)draw(p.id,p.zh,p)
 for(const [url,html] of output) {
   const dir="dist/"+url
   for(const [,href] of html.matchAll(/href="([^"]+)"/g)){
-    if(/^(https?:|#)/.test(href)||/\.(css|svg|woff2)$/.test(href))continue
-    const target=path.posix.join("/",url,href).slice(1)
+    if(/^https?:/.test(href)||/\.(css|svg|woff2)$/.test(href))continue
+    const [file,fragment,extra]=href.split("#")
+    const target=file?path.posix.join("/",url,file).slice(1):url
     if(!output.has(target))throw Error("missing "+url+" -> "+href+" ("+target+")")
+    if(fragment!==undefined){
+      const anchor=decodeURIComponent(fragment)
+      if(!anchor||extra!==undefined||!output.get(target).includes(' id="'+escape(anchor)+'"'))
+        throw Error("missing fragment "+url+" -> "+href)
+    }
   }
   fs.mkdirSync(dir,{recursive:true})
   fs.writeFileSync(dir+"index.html",html+"\n")
