@@ -3100,6 +3100,184 @@
         }
       }
     },
+    "astPosition": {
+      "type": "object",
+      "description": "Zero-based line and column reported by ast-grep. Use byteOffset for source byte positions.",
+      "required": [
+        "line",
+        "column"
+      ],
+      "properties": {
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "astByteOffsets": {
+      "type": "object",
+      "description": "Zero-based source byte offsets, with an exclusive end. CX checks ordering and source bounds at runtime.",
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "astRange": {
+      "type": "object",
+      "required": [
+        "start",
+        "end",
+        "byteOffset"
+      ],
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/astPosition"
+        },
+        "end": {
+          "$ref": "#/$defs/astPosition"
+        },
+        "byteOffset": {
+          "$ref": "#/$defs/astByteOffsets"
+        }
+      }
+    },
+    "astMatch": {
+      "type": "object",
+      "description": "An ast-grep match whose file is rewritten by CX to a project-relative path. Upstream match extensions are preserved.",
+      "required": [
+        "file",
+        "text",
+        "range"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string"
+        },
+        "range": {
+          "$ref": "#/$defs/astRange"
+        },
+        "replacement": {
+          "type": "string"
+        },
+        "replacementOffsets": {
+          "$ref": "#/$defs/astByteOffsets"
+        },
+        "usr": {
+          "type": "string",
+          "description": "The resolved semantic call identifier added by CX when a symbol filter selects this match."
+        }
+      },
+      "dependentRequired": {
+        "replacement": [
+          "replacementOffsets"
+        ],
+        "replacementOffsets": [
+          "replacement"
+        ]
+      }
+    },
+    "astResult": {
+      "type": "object",
+      "required": [
+        "schema",
+        "engine",
+        "matches",
+        "patch",
+        "symbol",
+        "applied",
+        "tested"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "engine": {
+          "const": "ast-grep"
+        },
+        "matches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/astMatch"
+          }
+        },
+        "patch": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "applied": {
+          "type": "boolean",
+          "description": "CX applied the proposed edits and the verification build succeeded."
+        },
+        "tested": {
+          "type": "boolean",
+          "description": "CX also ran the selected project's tests after the verification build."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "tested": {
+                "const": true
+              }
+            },
+            "required": [
+              "tested"
+            ]
+          },
+          "then": {
+            "properties": {
+              "applied": {
+                "const": true
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "symbol": {
+                "minLength": 1
+              }
+            },
+            "required": [
+              "symbol"
+            ]
+          },
+          "then": {
+            "properties": {
+              "matches": {
+                "items": {
+                  "required": [
+                    "usr"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
     "clangTidy": {
       "type": "object",
       "required": [
@@ -7797,6 +7975,9 @@
     },
     {
       "$ref": "#/$defs/clangTidy"
+    },
+    {
+      "$ref": "#/$defs/astResult"
     },
     {
       "$ref": "#/$defs/cacheStats"
