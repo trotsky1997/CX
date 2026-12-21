@@ -116,6 +116,7 @@ double area(double a, double b) { return a * b; }
 
 
 def local(root):
+    (root / ".git").mkdir(parents=True)
     source = save(root / "include/shape.hpp", SOURCE)
     save(root / "docs/guide.md",
          "# Geometry\n\n## ~geom::detail::area~\n\nUses square metres.\n"
@@ -168,6 +169,7 @@ def sha(file):
 
 
 def overloads(root):
+    (root / ".git").mkdir(parents=True)
     source = save(root / "include/member.hpp", """#pragma once
 namespace graph {
 /// Select the first lane.
@@ -307,6 +309,7 @@ def api(root):
 
 
 def pinned_book(root):
+    (root / ".git").mkdir(parents=True)
     archive = options.book.resolve(strict=True)
     digest = "ac50671a1f52d7f0ab0911d14450eb35e8c2f812edd0e426b2cd1e3d9db91d6f"
     check(sha(archive) == digest, "expected cppreference-doc v20250209 html-book.tar.xz")
@@ -344,6 +347,7 @@ def pinned_book(root):
 
 def standard(root):
     root.mkdir()
+    (root / ".git").mkdir()
     for name, suffix in [("std::vector<int>", "container/vector"),
                          ("std::vector<int>::push_back", "container/vector/push_back"),
                          ("std::ranges::sort", "algorithm/ranges/sort"),
@@ -412,6 +416,9 @@ def standard(root):
 
 with tempfile.TemporaryDirectory(dir=options.tmp, prefix="CX reference ") as tmp:
     base = Path(tmp)
+    # An ancestor checkout (including a user's HOME repository) must not
+    # accidentally become the lookup scope of an isolated plain-source fixture.
+    (base / ".git").mkdir()
     local(base / "普通目录")
     overloads(base / "Member #1 % 位置")
     snapshots(base / "Index #1 % 项目")
