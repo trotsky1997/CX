@@ -90,7 +90,7 @@ cx change compare decoder --require-id ID --all-dependencies --offline --json
 cx change apply decoder --require-id ID --dependency codec=git@good --offline --json
 ```
 
-将 `ID` 换成保存时得到并单独保管的 `id`。先审阅 `dependencyCandidates`。保存时分别解析每个方案，`git@REF` 仅改变原仓库的引用，注册表坐标指明要替换到的来源。保存内容包括两端源码摘要、可用的 Git 提交、所有传递依赖变化、新清单和锁。要用本地元数据与归档，可在保存时指定 `--index-dir DIR --offline`。
+将 `ID` 换成保存时得到并单独保管的 `id`。先审阅 `dependencyCandidates`。保存时分别解析每个方案，`git@REF` 仅改变原仓库的引用，切换包名或来源时必须写明注册表名称和版本。保存内容包括两端源码摘要、可用的 Git 提交、所有传递依赖变化、新清单和锁。要用本地元数据与归档，可在保存时指定 `--index-dir DIR --offline`。
 
 比较会在不同沙箱副本中离线运行原测试和固定调用。如判据仅含调用，保存时加 `--scenarios-only`。比较部分候选时，重复指定保存时的 `--dependency` 原文。只要有候选不合格，命令就返回 1，仍可逐项查看结果。
 

@@ -149,6 +149,9 @@ def direct(test, root):
     check(len(chosen["sourceIds"]) == 1, chosen)
     auth = ["release", "--require-id", saved["id"]]
     library_dir.rename(root / "gone")
+    for request in ("codec=colors@2.0.0", "codec=team:replacement"):
+        test.refuse(project, "save", "implicit", "--locked", "--dependency", request)
+        check(not (project / ".cx/changes/implicit").exists(), "a failed save leaked a proposal")
     test.refuse(project, "compare", *auth, "--dependency", "codec=git@old")
     test.refuse(project, "compare", *auth, "--dependency", good, "--allow-tools", codes=("arguments",))
     test.refuse(project, "compare", *auth, "--dependency", good, "--overlay", "forbidden",

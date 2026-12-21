@@ -40,7 +40,13 @@ Json new_spec(const string &alias, const Json &original, const string &request) 
     auto c = coordinate(request.contains(':') ? request : "cx-index:" + request);
     if (c.registry == "git" || c.registry == "host" || c.registry == "all")
         fail("change", "choose a registered package or change the current Git ref");
-    if (!request.contains(':') && c.name == alias && !upstream_locator(original)) {
+    if (c.version.empty())
+        fail("change", "state the reviewed version in REGISTRY:NAME@VERSION");
+    if (!request.contains(':')) {
+        // Bare names are a same-package shorthand, never consent to move an
+        // existing Git or upstream dependency to the default registry.
+        if (c.name != alias || upstream_locator(original))
+            fail("change", "switching packages or registries requires REGISTRY:NAME@VERSION");
         static const std::regex exact("[0-9]+\\.[0-9]+\\.[0-9]+");
         if (!std::regex_match(c.version, exact))
             fail("change", "give an exact native version or use REGISTRY:NAME@VERSION");

@@ -90,7 +90,7 @@ cx change compare decoder --require-id ID --all-dependencies --offline --json
 cx change apply decoder --require-id ID --dependency codec=git@good --offline --json
 ```
 
-Replace `ID` with the trusted `id` from the save response. Review `dependencyCandidates` and keep the ID separate from the workspace. Save resolves each alternative independently. `git@REF` changes only the ref in the existing repository. A registry locator names the exact proposed source. Saved data includes the original and proposed source hashes, any available Git commits, all transitive changes, the proposed manifest and its lock. Supply `--index-dir DIR --offline` at save time to use local metadata and archives.
+Replace `ID` with the trusted `id` from the save response. Review `dependencyCandidates` and keep the ID separate from the workspace. Save resolves each alternative independently. `git@REF` changes only the ref in the existing repository. Switching packages or registries requires a qualified locator with a version. Saved data includes the original and proposed source hashes, any available Git commits, all transitive changes, the proposed manifest and its lock. Supply `--index-dir DIR --offline` at save time to use local metadata and archives.
 
 Compare runs the original tests and frozen calls offline in separate sandboxed copies. Use `--scenarios-only` at save time when calls are the entire criterion. To run a subset of the proposals, repeat `--dependency` with the exact saved strings. A mixed result exits with code 1. Review each row even if another candidate passed.
 
