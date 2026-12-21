@@ -154,6 +154,58 @@ standard libraries, build options or a C boundary. A reference returned to a
 caller must outlive its use. Returning a reference to a local, a by-value
 parameter or an expired temporary cannot satisfy that requirement.
 
+## Exporting template definitions from a named module
+
+The [module project](../tests/cppfront_fixtures/modules) uses mixed mode.
+A C++ interface provides overloads and templates in `relay.native`.
+An interface in `relay.cpp2` imports that module and exports the definitions
+in a Cpp2 header. Consumers in C++ and Cpp2 both write `import relay.api;`.
+Put each declaration and each literal include on its own line.
+
+```cpp
+module;
+#include "ticket.hpp"
+#include <utility>
+export module relay.api;
+import relay.native;
+
+export {
+#include "templates.h2"
+}
+```
+
+Two definitions from the header illustrate forwarding and reference updates.
+
+```cpp2
+route: (forward value) -> int = classify(value);
+update: <T: type> (inout value: T) -> int = change(value);
+```
+
+When the interface contains only C++ directives, its first translated
+Cpp2 definition can come from the header inside the export block. If
+`cpp2util.h` is first included there, library declarations can become
+attached to the named module and conflict with ordinary C++ declarations.
+CX loads the guarded support header in the global fragment before entering
+the named module. Keep dependencies of the exported header, including
+ordinary C++ library headers, in that fragment. CX adjusts the physical
+line map for its added lines. The module interface and its C++ importer
+rebuild when a template definition changes. A failed dependent lookup in
+`stamp(41)` produces `CX4002` at the C++ instantiation and records the
+original `.h2` definition as a related location. A failed `static_assert`
+in the interface reports `CX4009` on the original `.cpp2` line.
+
+The fixture checks `int&`, `const int&` and `int&&` overload selection and
+the identity of the object written through `inout`. A reference returned
+by the forwarding template still borrows its input. Forwarding an owner to
+a read-only observer leaves it usable. Moving it into a by-value parameter
+transfers the payload. A handler that resumes after such a call must
+reinitialize the owner before another read. Both languages exercise that
+contract. The [negative callers](../tests/cppfront_fixtures/module_calls)
+require `CX2002` for stale reads and `CX2004` for escaping references to
+locals or temporaries. The [module checks](../formal/cppfront/README.md#module-checks)
+use one CXC and standard library for the whole graph. Rebuild module
+interfaces with the selected toolchain when distributing sources.
+
 ## Borrowed views and exceptional control flow
 
 The [ownership project](../tests/cppfront_fixtures/ownership) shares a single
@@ -213,6 +265,7 @@ destructors remain outside the exit proof. See the
 | Structured exception exits | CXC follows a move across a throwing call and a resuming handler | `may_continue`, `after_sound`, `read_after_continuation`, `call_before_reset` |
 | Last-use optimization preserves the category of a named argument at a C++ boundary | Actual overloads and reference binding are selected by CXC | `last_use_inout_binds`, `external_named_stable`, `implicit_move_changes_overload` |
 | Storage and rollback follow the active pointer and lifetime | The runtime chooses the active union member and tracks fresh construction | `stale_selector_counterexample`, `output_refines_call`, `writes_and_nested_unwind`, `unwind_preserves_initialization` |
+| Exported Cpp2 template in a named module | Load the guarded support header in the global fragment. Importers preserve forwarding categories and owner lifetime obligations | `global_before_export`, `same_overload`, `relay_lifetime`, `exactly_one_release` |
 | Shared declaration and caller lifetime | CXC checks declarations and rejects supported escaping borrows, including `CX2004` cases | `boundary_sound`, `bidirectional`, `borrowed_lifetime`, `mismatch_hidden_by_name` |
 
 The frontend recognizes simple named objects and same-context Cpp2 calls

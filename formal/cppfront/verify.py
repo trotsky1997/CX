@@ -13,7 +13,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 TESTS = HERE.parents[1] / "tests"
-MODULES = ("Lifetime", "Graph", "Boundary", "Output", "Exits", "Cases")
+MODULES = ("Lifetime", "Graph", "Boundary", "Output", "Exits", "Modules", "Cases")
 ALLOWED = {"propext", "Quot.sound", "Classical.choice"}
 
 
@@ -63,18 +63,21 @@ def prove(lean, work):
     files = {p.stem: p for group in ("initialization", "calls")
              for p in (fixtures / group).glob("*.cpp2")}
     files.update({"exit/" + p.stem: p for p in (fixtures / "exit").glob("*.cpp2")})
-    emitted = {p.relative_to(generated).with_suffix("").as_posix() for p in generated.rglob("*.cpp2")}
-    checked = set(files)
-    if checked != set(classes) or checked != emitted:
+    files.update({"module/" + p.name: p for p in (fixtures / "module_calls").glob("*.cpp*")})
+    # Paired module callers have the same stem in both languages.
+    filenames = {k: k if k.startswith("module/") else k + ".cpp2" for k in files}
+    emitted = {p.relative_to(generated).as_posix() for p in generated.rglob("*") if p.is_file()}
+    if set(files) != set(classes) or set(filenames.values()) != emitted:
         raise SystemExit("Generated corpus does not match the fixture list")
-    for stem in checked:
-        filename = stem + ".cpp2"
-        reference = files[stem].read_bytes().replace(b"\r\n", b"\n")
+    for key, filename in filenames.items():
+        reference = files[key].read_bytes().replace(b"\r\n", b"\n")
         if (generated / filename).read_bytes().replace(b"\r\n", b"\n") != reference:
             raise SystemExit("Generated program differs from fixture " + filename)
     exits = {k.removeprefix("exit/"): v for k, v in classes.items() if k.startswith("exit/")}
+    modules = {k.removeprefix("module/"): v for k, v in classes.items() if k.startswith("module/")}
     return {"lean": version, "theorems": len(names), "dependencies": sorted(allowed),
-            "model": {k: v for k, v in classes.items() if not k.startswith("exit/")}, "exitModel": exits}
+            "model": {k: v for k, v in classes.items() if "/" not in k},
+            "exitModel": exits, "moduleModel": modules}
 
 
 def main():
@@ -128,6 +131,12 @@ def main():
             if ownership["exits"] != report["exitModel"]:
                 raise SystemExit("exception classifications disagree with the Lean model")
             report["ownership"] = ownership
+            command = [sys.executable, "-I", TESTS / "cppfront_modules.py", "--work", work,
+                       "--cx", args.cx.resolve(strict=True), "--root", args.root.resolve(strict=True)]
+            modules = json.loads(run(command, env, timeout=1800))
+            if modules["cases"] != report["moduleModel"]:
+                raise SystemExit("module classifications disagree with the Lean model")
+            report["modules"] = modules
         print(json.dumps(report, ensure_ascii=False, sort_keys=True))
 
 

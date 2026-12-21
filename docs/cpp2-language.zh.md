@@ -119,6 +119,50 @@ C++ 和 Cpp2 定义，覆盖 C++ 调用 Cpp2 后再回调 C++、整数和布尔�
 异常跨库传播要求兼容的本机运行库。这些测试不能证明不同编译器、标准库、构建选项或 C 边界
 之间的 ABI 一致。返回给调用者的引用必须在使用期间保持有效。局部对象、按值形参和生命期已结束的临时对象不能满足此条件。
 
+## 用具名模块导出模板定义
+
+[模块工程](../tests/cppfront_fixtures/modules) 采用混合模式。
+普通 C++ 模块 `relay.native` 提供重载函数和模板。`relay.cpp2` 导入该模块，
+并导出 Cpp2 头文件中的模板。C++ 和 Cpp2 调用方都写 `import relay.api;`。
+模块声明和每条字面量包含指令各占一行。
+
+```cpp
+module;
+#include "ticket.hpp"
+#include <utility>
+export module relay.api;
+import relay.native;
+
+export {
+#include "templates.h2"
+}
+```
+
+头文件里的两个定义分别演示转发和引用写回。
+
+```cpp2
+route: (forward value) -> int = classify(value);
+update: <T: type> (inout value: T) -> int = change(value);
+```
+
+接口文件只有普通 C++ 指令时，最早的 Cpp2 定义可能出现在导出块包含的头文件中。
+若在那里首次包含 `cpp2util.h`，标准库声明可能归属具名模块，与普通 C++ 声明冲突。
+CX 在进入具名模块前，先在全局模块片段中加载带保护的支持头文件。
+导出头文件依赖的普通 C++ 头文件也应放在全局片段中。
+CX 会根据插入位置调整物理行映射。修改头文件中的模板定义后，
+CX 重建模块接口以及实例化该模板的 C++ 调用方。
+若 `stamp(41)` 实例化时查找依赖名称失败，`CX4002` 指向 C++ 调用点，
+关联位置记录原始 `.h2` 定义行。接口文件中的 `static_assert` 失败时，
+`CX4009` 指向原始 `.cpp2` 行。
+
+工程验证 `int&`、`const int&`、`int&&` 三种重载选择以及 `inout` 对原对象的写回。
+转发模板返回的引用仍然借用输入对象。将独占所有者转发给只读观察函数后仍可使用它，
+移动构造按值形参则会转移所有权。若调用抛出异常且处理器继续执行，再次读取前必须恢复所有者。
+两种语言的[反例](../tests/cppfront_fixtures/module_calls) 都要求失效读取报 `CX2002`，
+局部对象或临时对象的引用逃逸报 `CX2004`。
+[复验](../formal/cppfront/README.md#module-checks) 在整个依赖图中共用 CXC 和标准库。
+分发源码后，使用目标工具链重新构建模块接口。
+
 ## 借用视图与异常路径
 
 [所有权工程](../tests/cppfront_fixtures/ownership) 在两种语言间共用一份 C++ 头文件。
@@ -165,6 +209,7 @@ return cpp_observe(s);
 | 区分正常与抛出分支 | CXC 跟踪调用取得所有权后抛出、处理器继续执行的路径 | `may_continue`、`after_sound`、`read_after_continuation`、`call_before_reset` |
 | 到达 C++ 调用边界时保留普通具名实参类别 | CXC 执行实际重载决议和引用绑定 | `last_use_inout_binds`、`external_named_stable`、`implicit_move_changes_overload` |
 | 按当前有效的目标指针写入，按生命期回滚 | 支持库维护有效的联合体成员与首次构造标志 | `stale_selector_counterexample`、`output_refines_call`、`writes_and_nested_unwind`、`unwind_preserves_initialization` |
+| 具名模块导出 Cpp2 模板 | 支持头文件首先归属全局模块片段，导入方保留转发类别和所有者生命期约束 | `global_before_export`、`same_overload`、`relay_lifetime`、`exactly_one_release` |
 | 共用声明，引用目标必须存活 | CXC 核对声明并拒绝其能识别的借用逃逸，包含 `CX2004` 的部分情况 | `boundary_sound`、`bidirectional`、`borrowed_lifetime`、`mismatch_hidden_by_name` |
 
 前端能识别简单具名对象及同一声明上下文中参数数量无歧义的 Cpp2 调用。
