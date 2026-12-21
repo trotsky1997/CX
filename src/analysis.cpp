@@ -5,6 +5,7 @@
 #include "parallel.hpp"
 #include "service.hpp"
 #include "evidence_scope.hpp"
+#include "cppfront.hpp"
 #include <algorithm>
 #ifndef _WIN32
 #include <unistd.h>
@@ -33,6 +34,8 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
         fail("inspect", "cx-clang-worker is missing next to cx");
     auto resources =
         trim(invoke(cc.exe, {"-print-resource-dir"}, plan.root, "Clang resource directory"));
+    if (opts.cpp2_index_replay)
+        opts.cpp2_index_replay->validate();
     std::vector<Json> units;
     std::map<string, Json> seen;
     for (const auto &u : summary.at("units")) {
@@ -57,6 +60,7 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
         }
     }
     std::vector<Json> facts(units.size());
+    std::vector<string> pending_facts(units.size());
     auto worker_id = file_hash(worker);
     std::atomic<size_t> reused = 0;
     parallel_for(units.size(), opts.jobs, [&](size_t i) {
@@ -74,9 +78,10 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
             fail("stale", "source changed after the recorded build: " +
                               unit.at("source").get<string>());
         args.insert(args.begin(), {u8(cc.exe), source, "-resource-dir=" + resources});
-        auto key =
-            "facts/" +
-            hash(Json::array({1, worker_id, cc.data(), unit.at("key"), digest, args}).dump());
+        auto identity = Json::array({1, worker_id, cc.data(), unit.at("key"), digest, args});
+        if (opts.cpp2_index_replay)
+            identity.push_back(opts.cpp2_index_replay->identity());
+        auto key = "facts/" + hash(identity.dump());
         if (!opts.force && opts.command != "call") {
             auto stored = load_snapshot(plan.root, key);
             if (stored.is_object() && stored.contains("value") &&
@@ -94,9 +99,13 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
         if (result.at("clang") != cc.version)
             fail("inspect", "worker and frontend Clang versions differ");
         result["sha256"] = digest;
-        if (opts.command != "call")
-            save_snapshot(plan.root, key,
-                          {{"checksum", hash(key + result.dump())}, {"value", result}});
+        if (opts.command != "call") {
+            if (opts.cpp2_index_replay)
+                pending_facts[i] = key;
+            else
+                save_snapshot(plan.root, key,
+                              {{"checksum", hash(key + result.dump())}, {"value", result}});
+        }
         facts.at(i) = std::move(result);
     });
     Json report = {{"schema", 1},
@@ -110,6 +119,8 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
                    {"references", Json::array()},
                    {"files", Json::object()},
                    {"scope", "explicit main-file declarations and direct call facts"}};
+    if (opts.cpp2_index_replay)
+        report["sourceVerification"] = opts.cpp2_index_replay->provenance();
     for (size_t i = 0; i < units.size(); ++i) {
         auto &unit = units[i];
         Json context = Json::object();
@@ -126,20 +137,33 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
             (report["files"].contains(source) && report["files"].at(source) != digest))
             fail("stale", "compilation contexts observed different source contents: " + source);
         report["files"][source] = std::move(digest);
-        for (auto field : {"symbols", "calls", "references"}) {
-            for (auto &row : facts[i].at(field)) {
-                for (auto key : {"package", "group", "module", "label", "source", "context"})
-                    row[key] = unit.at(key);
-                report[field].push_back(std::move(row));
-            }
-        }
     }
     report["index"] = {{"reused", reused.load()}, {"analyzed", units.size() - reused.load()}};
     for (auto &[file, digest] : report.at("files").items())
         if (file_hash(path(file)) != digest.get<string>())
             fail("stale", "source changed during inspection: " + file);
+    if (opts.cpp2_index_replay)
+        opts.cpp2_index_replay->validate();
+    // No input-dependent checks follow publication of these raw worker facts.
+    // A rejected replay must not leave facts under the accepted action's key.
+    for (size_t i = 0; i < pending_facts.size(); ++i)
+        if (!pending_facts[i].empty())
+            save_snapshot(plan.root, pending_facts[i],
+                          {{"checksum", hash(pending_facts[i] + facts[i].dump())},
+                           {"value", facts[i]}});
+    for (size_t i = 0; i < units.size(); ++i)
+        for (auto field : {"symbols", "calls", "references"})
+            for (auto &row : facts[i].at(field)) {
+                for (auto key : {"package", "group", "module", "label", "source", "context"})
+                    row[key] = units[i].at(key);
+                if (opts.cpp2_index_replay && units[i].contains("generatedSource"))
+                    opts.cpp2_index_replay->map_location(units[i], row);
+                report[field].push_back(std::move(row));
+            }
     if (opts.command != "call")
-        derived_evidence(plan.root, "latest/semantic", report, summary.value("sourceInputId", ""));
+        derived_evidence(plan.root, "latest/semantic", report,
+                         opts.cpp2_index_replay ? "" : summary.value("sourceInputId", ""),
+                         opts.cpp2_index_replay ? opts.cpp2_index_replay->workspace_inputs() : Json(nullptr));
     return report;
 }
 Json changes(const Json &old, const Json &now) {
@@ -394,6 +418,10 @@ bool clang_index(const Options &o) {
 }
 int analyze(const Plan &plan, const Compiler &cc, const Options &o, const Json &summary) {
     if (o.verifier && cc.family == "cxc" && clang_index(o)) {
+        if (!o.cpp2_index_replay &&
+            std::any_of(summary.at("units").begin(), summary.at("units").end(),
+                        [](const Json &unit) { return unit.contains("generatedSource"); }))
+            fail("cppfront", "verified Cpp2 index replay currently supports native targets only");
         // CXC has already checked every production TU, and ran any requested
         // documentation tests. Clang must build its own module index. Never
         // use its products to run tests or replace the verified build record.

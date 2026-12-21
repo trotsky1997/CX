@@ -170,7 +170,8 @@ void Cppfront::locate(const Path &root) {
         if (fs::is_symlink(metadata) || !fs::is_regular_file(metadata) ||
             fs::file_size(metadata) > 65536)
             fail("integrity", "invalid cppfront extension manifest: " + u8(metadata));
-        auto manifest = Json::parse(read(metadata), nullptr, false);
+        auto manifest_text = read(metadata);
+        auto manifest = Json::parse(manifest_text, nullptr, false);
         if (!manifest.is_object() || manifest["format"] != "cx-cppfront-extension/2" ||
             manifest["language"] != cpp2_language ||
             !manifest["revision"].is_string() || !manifest["files"].is_object())
@@ -189,6 +190,9 @@ void Cppfront::locate(const Path &root) {
             fail("integrity", "incomplete cppfront extension: " + u8(metadata.parent_path()));
         details["revision"] = manifest.at("revision");
         details["language"] = manifest.at("language");
+        details["extensionManifest"] = u8(metadata);
+        details["extensionManifestSha256"] = hash(manifest_text);
+        details["extensionFiles"] = std::move(actual);
     }
     identity = std::move(details);
 }

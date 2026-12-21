@@ -8,6 +8,11 @@
 
 namespace cx {
 struct InputBlocks;
+struct InputSearchObservation {
+    std::set<string> roots;
+    string watch, identity;
+    bool matches() const;
+};
 // One instance per build. Files shared by different targets are hashed once.
 // For an unknown header namespace we conservatively invalidate dependency lists.
 struct Inputs {
@@ -17,6 +22,7 @@ struct Inputs {
     };
     std::array<Part, 61> parts;
     string directories, environment, all_names, symlinks;
+    InputSearchObservation search;
     std::unordered_map<string, string> names;
     string guard(const string &file, const string &contents) const;
     string input_digest(const string &name);
@@ -36,6 +42,9 @@ struct Inputs {
     }
     string digest(const string &name);
     string key(const string &identity, const string &deps);
+    // Copy only digests already observed while validating this action's deps.
+    // Missing/volatile evidence is rejected instead of hashing a new input now.
+    Json observed(const string &deps);
     void prefetch(const Path &file);
 };
 string calendar_before();

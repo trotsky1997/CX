@@ -27,11 +27,11 @@
 namespace cx {
 using Clock = std::chrono::steady_clock;
 struct Input {
-    string id, label, key, reason, content, prefix, prefix_key, messages;
+    string id, label, key, reason, content, prefix, prefix_key, messages, replay_deps;
     Json diagnostics;
     Path cwd, file, obj, header_unit;
-    std::shared_ptr<Cpp2Translation> cpp2;
-    Strings args, command;
+    std::shared_ptr<const Cpp2Translation> cpp2;
+    Strings args, command, translation_arguments;
     std::function<void()> require_prefix;
     bool hit = false, c_source = false, host = false;
     long long micros = 0;
@@ -281,10 +281,12 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
         unit.hit = true;
         unit.reason = "verified dependency closure";
         unit.content = previous.output;
+        unit.replay_deps = previous.deps;
     } else if (valid && !unit.key.empty() && restore_action(p.root, unit.key, files)) {
         unit.hit = true;
         unit.reason = "restored verified content";
         unit.content = file_hash(unit.obj);
+        unit.replay_deps = previous.deps;
         Receipt{id, in.directories, unit.key, unit.content, previous.deps}.save(stamp);
     } else {
         if (!opt.force && !previous.id.empty() && files.size() == 1) {
@@ -301,6 +303,7 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
                 if (unit.content != alt.output)
                     return false;
                 unit.key = alt.key;
+                unit.replay_deps = alt.deps;
                 unit.hit = true;
                 unit.reason = "restored previous dependency closure";
                 alt.remember(stamp, previous);
@@ -351,6 +354,7 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
             if (fs::exists(stamp))
                 fs::remove(stamp);
         } else {
+            unit.replay_deps = deps;
             store_action(p.root, unit.key, files);
             Receipt complete{id, in.directories, unit.key, unit.content, deps};
             complete.remember(stamp, previous);
@@ -834,12 +838,20 @@ struct NativeBuild {
             if (file.extension() == ".cpp2") {
                 if (cc.freestanding())
                     fail("cppfront", "cppfront support headers require a hosted C++ runtime");
-                inp.cpp2 =
-                    frontend.translate(plan.root, base, node, file, cwd, inp.args, opt.force);
+                inp.translation_arguments = inp.args;
+                if (opt.cpp2_index_replay) {
+                    if (!cc.clang || opt.verifier)
+                        fail("evidence", "Cpp2 replay is limited to a read-only Clang index");
+                    inp.cpp2 = opt.cpp2_index_replay->translation(plan, node.id, inp.label,
+                                                                 file, cwd, inp.args);
+                } else
+                    inp.cpp2 = frontend.translate(plan.root, base, node, file, cwd, inp.args,
+                                                   opt.force);
                 inp.file = inp.cpp2->generated;
                 inp.args.insert(inp.args.end(), {"-iquote", u8(file.parent_path()), "-isystem",
                                                  u8(inp.cpp2->include)});
-                register_cpp2(opt, *inp.cpp2, cwd);
+                if (!opt.cpp2_index_replay)
+                    register_cpp2(opt, *inp.cpp2, cwd);
             }
             // A shared prefix can grant permissions only within its owner.
             // Attach evidence paths after deriving stable artifact names.
@@ -1332,6 +1344,8 @@ struct NativeBuild {
         if (opt.command == "call")
             fail("call", "use a package with exported modules for call expressions");
         auto start = Clock::now();
+        if (opt.cpp2_index_replay)
+            opt.cpp2_index_replay->validate();
         Inputs in(plan.root, cc, opt.jobs != 1);
         EvidenceInputs evidence(plan, opt);
         auto prepared = Clock::now();
@@ -1346,6 +1360,21 @@ struct NativeBuild {
                         opt.command == "expand" || opt.command == "graph" ||
                         opt.command == "query" || opt.command == "diff" || opt.command == "doc" ||
                         opt.command == "lsp";
+        const bool replay_capture = cc.family == "cxc" && opt.verifier && clang_index(opt) &&
+                                    std::any_of(inputs.begin(), inputs.end(),
+                                                [](const Input &u) { return u.cpp2 != nullptr; });
+        Json replay_namespaces = Json::object();
+        if (replay_capture)
+            for (const auto &u : inputs) {
+                if (!u.prefix.empty())
+                    fail("cppfront", "verified Cpp2 index replay does not yet support native PCH");
+                auto namespaces = index_include_names(u.file, u.cwd, u.args);
+                for (const auto &[name, observed] : namespaces.items()) {
+                    if (replay_namespaces.contains(name) && replay_namespaces.at(name) != observed)
+                        fail("stale", "native include lookup changed before compilation: " + name);
+                    replay_namespaces[name] = observed;
+                }
+            }
         schedule(in, opt.command != "check" && !analysis);
         auto built = Clock::now();
         for (auto &[key, prefix] : prefixes)
@@ -1360,6 +1389,8 @@ struct NativeBuild {
                            {"recalledInputs", prefix.recalled},
                            {"binaryChecked", prefix.checked}});
         int cached = 0;
+        std::vector<Cpp2CompileEvidence> replay_actions;
+        Json replay_inputs = Json::object();
         Json graph = Json::array(), db = Json::array();
         for (auto &u : inputs) {
             if (u.hit)
@@ -1395,6 +1426,19 @@ struct NativeBuild {
             }
             if (u.cpp2)
                 u.cpp2->describe(graph.back());
+            if (replay_capture) {
+                if (!u.prefix.empty())
+                    fail("cppfront", "verified Cpp2 index replay does not yet support native PCH");
+                auto observed = in.observed(u.replay_deps);
+                for (const auto &[name, digest] : observed.items()) {
+                    if (replay_inputs.contains(name) && replay_inputs.at(name) != digest)
+                        fail("stale", "native actions observed different input contents: " + name);
+                    replay_inputs[name] = digest;
+                }
+                if (u.cpp2)
+                    replay_actions.push_back({graph.back(), std::move(observed),
+                                              u.translation_arguments, u.cpp2});
+            }
             compiler_diagnostics(plan.root, graph.back(), u.messages, opt.json, u.diagnostics);
             if (!u.prefix.empty()) {
                 const auto &prefix = prefixes.at(u.prefix);
@@ -1460,7 +1504,8 @@ struct NativeBuild {
         summary["timings"] = timings;
         if (opt.json)
             build_diagnostics(summary);
-        evidence.record(in, opt, summary);
+        Json observed_workspace;
+        evidence.record(in, opt, summary, replay_capture ? &observed_workspace : nullptr);
         write(artifact_root(plan.root) / "compile_commands.json", db.dump(2) + "\n");
         timings["reportMs"] = ms(built, Clock::now());
         if (opt.timings || !env("CX_TIMINGS").empty())
@@ -1469,7 +1514,13 @@ struct NativeBuild {
         if (analysis) {
             if (opt.doc_test)
                 fail("doc", "native targets need explicit tests. Use cx test --workspace.");
-            return analyze(plan, cc, opt, summary);
+            auto request = opt;
+            if (replay_capture)
+                request.cpp2_index_replay = seal_cpp2_index(plan, cc, opt, summary,
+                                                           observed_workspace, in.all_names,
+                                                           replay_inputs, in.search, replay_namespaces,
+                                                           replay_actions);
+            return analyze(plan, cc, request, summary);
         }
         if (opt.command == "check" || (opt.command == "build" && opt.json)) {
             summary["timings"] = timings;

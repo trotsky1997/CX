@@ -787,6 +787,8 @@ struct Group {
         for (auto &unit : units) {
             if (unit.file.extension() != ".cpp2" && unit.file.extension() != ".h2")
                 continue;
+            if (opt.cpp2_index_replay)
+                fail("cppfront", "verified Cpp2 index replay currently supports native targets only");
             if (cc.freestanding() && !root.is_host)
                 fail("cppfront", "cppfront support headers require a hosted C++ runtime");
             unit.cpp2 = frontend.translate(plan.root, base, plan.nodes.at(unit.owner), unit.file,

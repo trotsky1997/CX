@@ -70,6 +70,7 @@ string invoke(const Path &program, const Strings &args, const Path &dir, const s
 
 struct SafetySession;
 struct InteractiveBuild;
+class Cpp2IndexReplay;
 struct Options {
     std::shared_ptr<InteractiveBuild> interaction;
     std::shared_ptr<SafetySession> verifier;
@@ -82,6 +83,8 @@ struct Options {
     std::uint64_t wasm_fuel = 0, wasm_memory = 0;
     bool portable = false, verified = false, safe_fixes = false, deny_warnings = false;
     std::shared_ptr<const Json> checked_examples;
+    // Issued only by a successful CXC action in this process, never by CLI input.
+    std::shared_ptr<const Cpp2IndexReplay> cpp2_index_replay;
     string safety_mode, safety_baseline, safety_digest;
     string command, arg, selector, target, experiment;
     Path target_root, coverage_tool;

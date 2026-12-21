@@ -1686,7 +1686,13 @@
             }
           }
         },
-        "data": {},
+        "data": {
+          "properties": {
+            "sourceVerification": {
+              "$ref": "#/$defs/cpp2SourceVerification"
+            }
+          }
+        },
         "exitCode": {
           "const": 1
         },
@@ -4362,7 +4368,12 @@
               "module": {
                 "type": "string"
               }
-            }
+            },
+            "allOf": [
+              {
+                "$ref": "#/$defs/cpp2LocationMetadata"
+              }
+            ]
           }
         },
         "calls": {
@@ -4397,7 +4408,12 @@
               "module": {
                 "type": "string"
               }
-            }
+            },
+            "allOf": [
+              {
+                "$ref": "#/$defs/cpp2LocationMetadata"
+              }
+            ]
           }
         },
         "references": {
@@ -4432,7 +4448,12 @@
               "module": {
                 "type": "string"
               }
-            }
+            },
+            "allOf": [
+              {
+                "$ref": "#/$defs/cpp2LocationMetadata"
+              }
+            ]
           }
         },
         "contextSchema": {
@@ -4480,6 +4501,9 @@
               }
             }
           }
+        },
+        "sourceVerification": {
+          "$ref": "#/$defs/cpp2SourceVerification"
         }
       }
     },
@@ -7393,7 +7417,12 @@
         "candidateSetComplete": {
           "const": false
         }
-      }
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/cpp2LocationMetadata"
+        }
+      ]
     },
     "semanticChange": {
       "type": "object",
@@ -7455,6 +7484,149 @@
           }
         ]
       }
+    },
+    "cpp2GeneratedLocation": {
+      "type": "object",
+      "required": [
+        "file",
+        "line",
+        "column",
+        "logicalSource",
+        "logicalLabel"
+      ],
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "logicalSource": {
+          "type": "string"
+        },
+        "logicalLabel": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "endOffset": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "cpp2SourceVerification": {
+      "type": "object",
+      "required": [
+        "format",
+        "proof",
+        "compiler",
+        "units",
+        "inputs",
+        "scope"
+      ],
+      "description": "CXC acceptance evidence captured for this index. Cached projections do not re-run CXC or re-verify external tools.",
+      "properties": {
+        "format": {
+          "const": "cx-cpp2-index-replay/1"
+        },
+        "proof": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "compiler": {
+          "type": "object",
+          "required": [
+            "family"
+          ],
+          "properties": {
+            "family": {
+              "const": "cxc"
+            }
+          }
+        },
+        "units": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "inputs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "scope": {
+          "type": "string"
+        }
+      }
+    },
+    "cpp2LocationMetadata": {
+      "type": "object",
+      "properties": {
+        "locationPrecision": {
+          "enum": [
+            "line",
+            "generated"
+          ]
+        },
+        "generatedLocation": {
+          "$ref": "#/$defs/cpp2GeneratedLocation"
+        }
+      },
+      "dependentRequired": {
+        "generatedLocation": [
+          "locationPrecision"
+        ],
+        "locationPrecision": [
+          "generatedLocation"
+        ]
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "generatedLocation"
+            ]
+          },
+          "then": {
+            "required": [
+              "locationPrecision"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "locationPrecision": {
+                      "const": "line"
+                    }
+                  }
+                },
+                "then": {
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "offset"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "endOffset"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   },
   "oneOf": [

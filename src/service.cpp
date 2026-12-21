@@ -120,6 +120,8 @@ Json query(const Path &root, const string &name, const Json &params) {
                     {"contextSchema", record.at("contextSchema")},
                     {"contexts", record.at("contexts")},
                     {"scope", record.at("scope")}};
+            if (record.contains("sourceVerification"))
+                data["sourceVerification"] = record.at("sourceVerification");
         }
         bool truncated = rows.size() > limit;
         if (truncated)

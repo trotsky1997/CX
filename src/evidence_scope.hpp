@@ -19,7 +19,7 @@ class EvidenceInputs {
   public:
     EvidenceInputs(const Plan &, const Options &);
     void include(Inputs &);
-    void record(Inputs &, const Options &, Json &summary);
+    void record(Inputs &, const Options &, Json &summary, Json *observed = nullptr);
 };
 void derived_evidence(const Path &, const string &key, Json &, const string &input_id,
                       Json fallback = nullptr);

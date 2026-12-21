@@ -1,5 +1,8 @@
 #include "cppfront.hpp"
 #include "diagnostic.hpp"
+#include "digest.hpp"
+#include "evidence_scope.hpp"
+#include "inputs.hpp"
 #include <algorithm>
 #include <charconv>
 #include <sstream>
@@ -476,5 +479,287 @@ std::shared_ptr<Cpp2Translation> Cppfront::translate(const Path &root, const Pat
     data["inputs"] = std::move(pipeline.reports);
     translation->data = std::move(data);
     return translation;
+}
+
+namespace {
+bool replay_digest(const Json &value) {
+    return value.is_string() && value.get_ref<const string &>().size() == 64 &&
+           value.get_ref<const string &>().find_first_not_of("0123456789abcdef") == string::npos;
+}
+string replay_context(const string &package, const string &label, const Path &source) {
+    return Json::array({package, package, label, "", "", u8(source)}).dump();
+}
+// These options affect translation or what its generated C++ includes. Retain
+// their order, but exclude CXC-only checks and Clang's indexing diagnostics.
+Json replay_arguments(const Strings &arguments, const Path &cwd) {
+    Json result = Json::array();
+    for (size_t i = 0; i < arguments.size(); ++i) {
+        const auto &arg = arguments[i];
+        if (arg == "-I" || arg == "-isystem" || arg == "-iquote") {
+            if (++i == arguments.size())
+                fail("evidence", "incomplete verified Cpp2 include argument");
+            result.push_back(Json::array({arg, u8((cwd / path(arguments[i])).lexically_normal())}));
+        } else if (arg.starts_with("-I") && arg.size() > 2)
+            result.push_back(Json::array({"-I", u8((cwd / path(arg.substr(2))).lexically_normal())}));
+        else if (arg.starts_with("-D") || arg.starts_with("-U") || arg.starts_with("-std=") ||
+                 arg == "-fno-exceptions" || arg == "-fno-rtti")
+            result.push_back(arg);
+    }
+    return result;
+}
+} // namespace
+
+Json index_include_names(const Path &source, const Path &cwd, const Strings &arguments) {
+    std::set<Path> directories{source.parent_path()};
+    for (const auto &argument : replay_arguments(arguments, cwd))
+        if (argument.is_array())
+            directories.insert(path(argument.at(1)));
+    Json result = Json::object();
+    for (const auto &directory : directories) {
+        bool complete = false;
+        auto names = project_names_readonly(directory, complete);
+        if (!complete)
+            fail("evidence", "cannot observe the verified include directory: " + u8(directory));
+        result[u8(directory)] = {{"canonical", u8(fs::canonical(directory))}, {"names", names}};
+    }
+    return result;
+}
+
+struct Cpp2IndexReplay::State {
+    struct Entry {
+        std::shared_ptr<const Cpp2Translation> translation;
+        Json arguments, proof;
+    };
+    Path root;
+    Json plan, compiler, workspace, include_namespaces, pins = Json::object();
+    InputSearchObservation search;
+    std::map<string, Entry> entries;
+    string names, id;
+    uint64_t bytes = 0;
+    static constexpr uint64_t byte_limit = 2ull << 30, file_limit = 512ull << 20;
+
+    void pin(const Path &file, const Json &digest) {
+        if (!file.is_absolute() || !replay_digest(digest) || u8(file).find_first_of("\r\n") != string::npos)
+            fail("evidence", "invalid input in verified Cpp2 replay");
+        auto key = u8(file);
+        if (pins.contains(key)) {
+            if (pins.at(key).at("sha256") != digest)
+                fail("stale", "CXC actions observed different contents: " + key);
+            return;
+        }
+        if (pins.size() >= 80000 || !fs::is_regular_file(file))
+            fail("evidence", "missing or excessive verified Cpp2 inputs: " + key);
+        auto size = fs::file_size(file);
+        if (size > file_limit || size > byte_limit - bytes)
+            fail("evidence", "verified Cpp2 inputs exceed the replay size limit");
+        pins[key] = {{"sha256", digest}, {"canonical", u8(fs::canonical(file))}, {"size", size}};
+        bytes += size;
+    }
+    void validate() const {
+        bool complete = false;
+        auto current = project_names_readonly(root, complete);
+        if (!complete || current != names || !search.matches())
+            fail("stale", "workspace include names changed after the CXC build");
+        for (const auto &[name, observed] : include_namespaces.items()) {
+            try {
+                bool readable = false;
+                auto now = project_names_readonly(path(name), readable);
+                if (!readable || now != observed.at("names").get_ref<const string &>() ||
+                    u8(fs::canonical(path(name))) != observed.at("canonical").get_ref<const string &>())
+                    fail("stale", "verified Cpp2 include lookup changed after the CXC build: " + name);
+            } catch (const Error &) {
+                throw;
+            } catch (const std::exception &) {
+                fail("stale", "cannot revalidate the CXC include directory: " + name);
+            }
+        }
+        for (const auto &[name, pin] : pins.items()) {
+            try {
+                auto file = path(name);
+                auto before = file_identity(file);
+                if (!fs::is_regular_file(file) ||
+                    u8(fs::canonical(file)) != pin.at("canonical").get_ref<const string &>() ||
+                    fs::file_size(file) != pin.at("size").get<uint64_t>() ||
+                    bounded_file_hash(file, pin.at("size").get<uint64_t>()) !=
+                        pin.at("sha256").get_ref<const string &>() ||
+                    before != file_identity(file))
+                    fail("stale", "verified Cpp2 input changed after the CXC build: " + name);
+            } catch (const Error &error) {
+                if (error.code == "stale")
+                    throw;
+                fail("stale", "cannot revalidate the CXC input: " + name);
+            } catch (const std::exception &) {
+                fail("stale", "cannot revalidate the CXC input: " + name);
+            }
+        }
+    }
+};
+
+Cpp2IndexReplay::Cpp2IndexReplay(std::shared_ptr<const State> value) : state(std::move(value)) {}
+void Cpp2IndexReplay::validate() const { state->validate(); }
+const Json &Cpp2IndexReplay::workspace_inputs() const { return state->workspace; }
+const string &Cpp2IndexReplay::identity() const { return state->id; }
+void Cpp2IndexReplay::map_location(const Json &unit, Json &row) const {
+    auto found = state->entries.find(replay_context(unit.at("package"), unit.at("label"),
+                                                     path(unit.at("source"))));
+    if (found == state->entries.end())
+        fail("evidence", "no accepted Cpp2 source map for the indexed action");
+    const auto &translation = *found->second.translation;
+    row["generatedLocation"] = {{"file", u8(translation.generated)},
+                                 {"line", row.at("line")}, {"column", row.at("column")},
+                                 {"logicalSource", unit.at("source")},
+                                 {"logicalLabel", unit.at("label")}};
+    for (auto key : {"offset", "endOffset"})
+        if (row.contains(key))
+            row["generatedLocation"][key] = row.at(key);
+    auto mapping = translation.locations.find(translation.generated);
+    if (mapping != translation.locations.end()) {
+        auto line = mapping->second.lines.find(row.at("line").get<unsigned>());
+        if (line != mapping->second.lines.end()) {
+            row["source"] = u8(mapping->second.source);
+            row["line"] = line->second;
+            row["column"] = 1;
+            row["locationPrecision"] = "line";
+            row.erase("offset");
+            row.erase("endOffset");
+            return;
+        }
+    }
+    // Inserted declarations have no original line. Keep their actual C++
+    // location instead of attributing a generated line to the user's .cpp2.
+    row["source"] = u8(translation.generated);
+    row["label"] = u8(translation.generated.lexically_relative(state->root));
+    row["locationPrecision"] = "generated";
+}
+Json Cpp2IndexReplay::provenance() const {
+    return {{"format", "cx-cpp2-index-replay/1"}, {"proof", state->id},
+            {"compiler", state->compiler}, {"units", state->entries.size()},
+            {"inputs", state->pins.size()},
+            {"scope", "Clang observations of unchanged generated C++ accepted by this CXC "
+                      "Strict build. Clang does not supply the CXC safety proof. Cpp2 positions "
+                      "use validated line maps; synthetic rows retain generated C++ locations."}};
+}
+std::shared_ptr<const Cpp2Translation>
+Cpp2IndexReplay::translation(const Plan &plan, const string &package, const string &label,
+                            const Path &source, const Path &cwd, const Strings &arguments) const {
+    if (state->plan != plan.data())
+        fail("stale", "the indexed plan differs from the successful CXC build");
+    auto found = state->entries.find(replay_context(package, label, source));
+    if (found == state->entries.end() || found->second.arguments != replay_arguments(arguments, cwd))
+        fail("evidence", "no matching CXC-accepted Cpp2 action for " + label);
+    return found->second.translation;
+}
+
+std::shared_ptr<const Cpp2IndexReplay>
+seal_cpp2_index(const Plan &plan, const Compiler &cc, const Options &opt, const Json &summary,
+               const Json &workspace_inputs, const string &namespace_id,
+               const Json &compilation_inputs,
+               const InputSearchObservation &search,
+               const Json &include_namespaces,
+               const std::vector<Cpp2CompileEvidence> &actions) {
+    if (cc.family != "cxc" || !opt.verifier || opt.cpp2_index_replay ||
+        summary.at("compiler") != cc.data() || actions.empty())
+        fail("evidence", "Cpp2 replay requires the current successful CXC build");
+    if (opt.command == "lsp" || !workspace_inputs.is_object() ||
+        !workspace_inputs.value("complete", false) || !workspace_inputs.contains("files"))
+        fail("evidence", "Cpp2 replay requires a bounded index and complete workspace evidence");
+    auto state = std::make_shared<Cpp2IndexReplay::State>();
+    state->root = plan.root;
+    state->plan = plan.data();
+    state->compiler = cc.data();
+    state->workspace = workspace_inputs;
+    state->names = namespace_id;
+    state->search = search;
+    state->include_namespaces = include_namespaces;
+    for (const auto &[id, node] : plan.nodes) {
+        const auto model = node.cfg.value("native", Json::object());
+        if (model.contains("generateHeader") || model.value("modules", false))
+            fail("cppfront", "verified Cpp2 index replay does not yet support native generators or modules");
+    }
+    state->pin(cc.exe, cc.driver_digest);
+    state->pin(cc.frontend, cc.frontend_digest);
+    for (const auto &[name, digest] : workspace_inputs.at("files").items())
+        state->pin(local(plan.root, name, "verified workspace input"), digest);
+    for (const auto &[name, digest] : compilation_inputs.items())
+        state->pin(path(name), digest);
+    Json proofs = Json::object();
+    for (const auto &action : actions) {
+        const auto &unit = action.unit;
+        if (!action.translation || unit.at("module") != "" || unit.at("test") != "" ||
+            unit.at("group") != unit.at("package") || unit.at("key").get<string>().empty())
+            fail("cppfront", "verified Cpp2 index replay currently requires native, non-module actions");
+        const auto &frontend = action.translation->data;
+        if (unit.at("source") != Json(u8(action.translation->source)) ||
+            unit.at("generatedSource") != Json(u8(action.translation->generated)) ||
+            unit.at("sourceSha256") != frontend.at("sourceSha256") ||
+            unit.at("generatedSha256") != frontend.at("generatedSha256"))
+            fail("evidence", "the accepted Cpp2 translation does not match its compiler action");
+        auto arguments = unit.at("arguments").get<Strings>();
+        if (std::none_of(arguments.begin(), arguments.end(), [](const string &arg) {
+                return arg == "-fcx-safety=strict" || arg == "-fcx-safety=verified";
+            }))
+            fail("evidence", "the CXC action did not enforce the Cpp2 safety profile");
+        const bool current_action = std::any_of(summary.at("units").begin(), summary.at("units").end(),
+                                                [&](const Json &candidate) {
+            if (!candidate.contains("generatedSource"))
+                return false;
+            for (auto field : {"group", "package", "label", "source", "generatedSource", "key", "arguments"})
+                if (candidate.at(field) != unit.at(field))
+                    return false;
+            return true;
+        });
+        if (!current_action)
+            fail("evidence", "the Cpp2 action is not part of this successful CXC build");
+        if (frontend.value("language", "") != cpp2_language || frontend.value("dialect", "") != "cx" ||
+            !frontend.contains("revision") || !frontend.contains("extensionManifestSha256") ||
+            !frontend.contains("extensionFiles"))
+            fail("evidence", "verified Cpp2 replay requires a pinned CX frontend extension");
+        auto key = replay_context(unit.at("package"), unit.at("label"), action.translation->source);
+        if (state->entries.contains(key))
+            fail("evidence", "ambiguous CXC action for Cpp2 index replay");
+        bool compiled_generated = false;
+        for (const auto &[name, digest] : action.inputs.items()) {
+            state->pin(path(name), digest);
+            if (fs::canonical(path(name)) == fs::canonical(action.translation->generated) &&
+                digest == unit.at("generatedSha256"))
+                compiled_generated = true;
+        }
+        if (!compiled_generated)
+            fail("evidence", "the CXC dependency record does not contain the accepted generated source");
+        state->pin(action.translation->source, unit.at("sourceSha256"));
+        state->pin(action.translation->generated, unit.at("generatedSha256"));
+        state->pin(path(frontend.at("path")), frontend.at("executableSha256"));
+        auto extension = path(frontend.at("extensionManifest"));
+        state->pin(extension, frontend.at("extensionManifestSha256"));
+        for (const auto &[name, digest] : frontend.at("extensionFiles").items())
+            state->pin(local(extension.parent_path(), name, "verified frontend input"), digest);
+        for (const auto &input : frontend.at("inputs")) {
+            for (auto fields : {std::pair{"source", "sourceSha256"}, {"generated", "generatedSha256"},
+                                {"sourceMap", "sourceMapSha256"}, {"definitions", "definitionsSha256"},
+                                {"definitionsMap", "definitionsMapSha256"}})
+                if (input.contains(fields.first))
+                    state->pin(path(input.at(fields.first)), input.at(fields.second));
+        }
+        Json proof;
+        for (auto field : {"group", "package", "label", "source", "sourceSha256", "generatedSource",
+                           "generatedSha256", "key", "arguments"})
+            proof[field] = unit.at(field);
+        proof["translation"] = frontend.at("key");
+        proof["extension"] = frontend.at("extensionManifestSha256");
+        proof["settings"] = replay_arguments(action.translation_arguments, path(unit.at("directory")));
+        auto accepted = std::make_shared<const Cpp2Translation>(*action.translation);
+        state->entries.emplace(key, Cpp2IndexReplay::State::Entry{
+                                        std::move(accepted), proof.at("settings"), proof});
+        proofs[key] = std::move(proof);
+    }
+    auto expected = std::count_if(summary.at("units").begin(), summary.at("units").end(),
+                                  [](const Json &unit) { return unit.contains("generatedSource"); });
+    if (static_cast<size_t>(expected) != state->entries.size())
+        fail("evidence", "not every Cpp2 action has current CXC replay evidence");
+    state->id = hash(Json::array({"cpp2-index-replay/1", state->compiler, hash(state->plan.dump()),
+                                  proofs, state->pins, state->names, state->search.identity,
+                                  state->include_namespaces}).dump());
+    state->validate();
+    return std::shared_ptr<const Cpp2IndexReplay>(new Cpp2IndexReplay(std::move(state)));
 }
 } // namespace cx

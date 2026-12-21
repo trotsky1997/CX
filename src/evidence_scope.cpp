@@ -123,9 +123,11 @@ void EvidenceInputs::include(Inputs &state) {
     }
 }
 
-void EvidenceInputs::record(Inputs &state, const Options &opt, Json &summary) {
+void EvidenceInputs::record(Inputs &state, const Options &opt, Json &summary, Json *observed) {
     include(state);
     auto record = bundle(std::move(files), names, external, complete, false);
+    if (observed)
+        *observed = record;
     summary["sourceInputId"] = hash(record.dump());
     summary["recordedInputs"] = std::move(record);
     record_build(root, opt, summary);

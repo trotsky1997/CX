@@ -284,6 +284,9 @@ string project_names_readonly(const Path &root, bool &complete) {
     list_names(u8(root), tree, nullptr, 0, nullptr, &complete);
     return hash(tree);
 }
+bool InputSearchObservation::matches() const {
+    return !roots.empty() && watch.size() <= 64 * 1024 * 1024 && unchanged(watch, roots);
+}
 
 string file_identity(const Path &file) {
 #ifdef _WIN32
@@ -380,6 +383,7 @@ Inputs::Inputs(const Path &root, const Compiler &cc, bool background)
         environment = hash("wasm-inputs-v1\n" + settings + config + cc.target_id);
     } else
         environment = hash(settings + config + identity);
+    search.roots = paths;
     auto prepare = [this, root, paths = std::move(paths)] {
         auto started = std::chrono::steady_clock::now();
         string dirs;
@@ -396,6 +400,7 @@ Inputs::Inputs(const Path &root, const Compiler &cc, bool background)
             auto listing = read(tree);
             if (unchanged(listing, paths)) {
                 directories = listing.substr(0, 64);
+                search.watch = listing;
                 system_cached = true;
             }
         }
@@ -412,9 +417,11 @@ Inputs::Inputs(const Path &root, const Compiler &cc, bool background)
                 list_names(dir, dirs, nullptr, 0, &watch);
             }
             directories = hash(dirs);
+            search.watch = directories + "\n" + watch;
             if (!watch.empty())
                 write(tree, directories + "\n" + watch);
         }
+        search.identity = directories;
         scan_ms =
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started)
                 .count();
@@ -569,6 +576,25 @@ string Inputs::key(const string &identity, const string &deps) {
     if (!complete)
         return {};
     return hash(sum);
+}
+Json Inputs::observed(const string &deps) {
+    if (deps.empty() || deps.size() > 64 * 1024 * 1024)
+        fail("evidence", "a complete, bounded compiler dependency record is required");
+    Json result = Json::object();
+    std::istringstream paths(deps);
+    for (string name; std::getline(paths, name);) {
+        if (name.empty() || !path(name).is_absolute() || result.size() >= 80000)
+            fail("evidence", "incomplete or volatile compiler dependency evidence");
+        auto &part = parts.at(std::hash<string>{}(name) % parts.size());
+        std::scoped_lock lock(part.lock);
+        auto found = part.digests.find(name);
+        if (found == part.digests.end() || found->second.size() != 64)
+            fail("evidence", "compiler input was not observed by this action: " + name);
+        result[name] = found->second;
+    }
+    if (result.empty())
+        fail("evidence", "the compiler action has no observed inputs");
+    return result;
 }
 void Inputs::prefetch(const Path &file) {
     if (!prefetch_enabled)

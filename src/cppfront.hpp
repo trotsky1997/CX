@@ -26,6 +26,43 @@ struct Cpp2Translation {
     void describe(Json &unit) const;
 };
 
+struct Cpp2CompileEvidence {
+    Json unit, inputs;
+    Strings translation_arguments;
+    std::shared_ptr<const Cpp2Translation> translation;
+};
+struct InputSearchObservation;
+Json index_include_names(const Path &source, const Path &cwd, const Strings &arguments);
+// A current successful CXC build can lend its exact generated products to one
+// read-only Clang index. Translation receipts and user JSON cannot create this.
+class Cpp2IndexReplay {
+    struct State;
+    std::shared_ptr<const State> state;
+    explicit Cpp2IndexReplay(std::shared_ptr<const State>);
+    friend std::shared_ptr<const Cpp2IndexReplay>
+    seal_cpp2_index(const Plan &, const Compiler &, const Options &, const Json &,
+                   const Json &, const string &, const Json &,
+                   const InputSearchObservation &, const Json &,
+                   const std::vector<Cpp2CompileEvidence> &);
+
+  public:
+    void validate() const;
+    std::shared_ptr<const Cpp2Translation> translation(const Plan &, const string &package,
+                                                     const string &label, const Path &source,
+                                                     const Path &cwd, const Strings &) const;
+    const Json &workspace_inputs() const;
+    void map_location(const Json &unit, Json &row) const;
+    Json provenance() const;
+    const string &identity() const;
+};
+std::shared_ptr<const Cpp2IndexReplay>
+seal_cpp2_index(const Plan &, const Compiler &, const Options &, const Json &summary,
+               const Json &workspace_inputs, const string &namespace_id,
+               const Json &compilation_inputs,
+               const InputSearchObservation &,
+               const Json &include_namespaces,
+               const std::vector<Cpp2CompileEvidence> &);
+
 class Cppfront {
     Path executable, include;
     Json identity;
