@@ -34,11 +34,14 @@ exit $code
 
 在一次性命令中将标准输出当作一份完整的 UTF-8 JSON 文档解析。不要合并标准错误，不要依赖缩进、字段次序或进度文字。`--json` 可以写在命令名前或命令之后。`--` 以后的参数只交给子程序。
 
+`--json` 等同于 `--json=true`；也接受 `1`、`on`、`yes`。`--json=false`、`0`、`off`、`no` 选择终端输出。重复指定时最后一个有效值生效，成功、帮助、版本和失败路径使用同一规则。无效值（如 `--json=maybe`）返回退出码 `104` 和 `cx-error/1` 参数错误，便于调用方直接解析；`--` 后面的同名参数不会改变 CX 的输出模式。
+
 ```bash
 cx --help --json | jq -r '.commands[] | select(.json) | .name'
 cx --json check --locked --offline > check.json 2> check.log
 cx test --json --locked --offline > test.json
 cx run --json -- --json 'argument with spaces'
+cx --json=true check --locked --offline > check.json
 ```
 
 始终检查进程退出码。配置错误、编译失败、测试失败、进程非零返回和规则不符合都会有非零退出码。命令有原生结果格式时仍会返回该格式，例如测试失败时保留 `cases`，矩阵部分失败时保留 `targets`，退出码也会反映失败。通用错误有 `format = "cx-error/1"`、`ok = false`、`command`、`status`、`exitCode`、`error.code`、`error.message` 和 `diagnostics`。编译器提供位置的诊断有 `source`、`line` 和 `column`。遇到未知版本时保存原始结果并停止自动修改。

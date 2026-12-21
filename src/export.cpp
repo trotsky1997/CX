@@ -433,6 +433,8 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
     bool direct = findings.at("mode") == "source";
     if (direct) {
         notes["frontend"] = findings.at("language");
+        if (findings.contains("configurePresets"))
+            notes["configurePresets"] = findings.at("configurePresets");
         notes["entry"] = findings.at("entry");
         notes["profile"] = findings.at("profile");
         notes["requested"] = findings.at("requested");

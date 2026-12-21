@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cmake_frontend.hpp"
+#include "cmake_presets.hpp"
 #include "upstream.hpp"
 #include <array>
 namespace cx::migration::cmake {
@@ -520,7 +521,8 @@ void Project::command(Scope &sc, const Command &cmd, const Strings &a) {
 }
 } // namespace cx::migration::cmake
 namespace cx::migration {
-std::vector<Graph> parse_cmake(Context &ctx) {
+std::vector<Graph> parse_cmake(Context &ctx) { return parse_cmake(ctx, {}); }
+std::vector<Graph> parse_cmake(Context &ctx, const PresetChoices &presets) {
     Strings profiles = {"Debug", "Release"};
     auto config = ctx.opts.profile;
     if (ctx.overrides.contains("CMAKE_BUILD_TYPE")) {
@@ -537,8 +539,20 @@ std::vector<Graph> parse_cmake(Context &ctx) {
         if (profiles.empty())
             Location{ctx.entry}.error("unknown CMake profile " + config, "config");
     }
+    if (!presets.empty()) {
+        profiles.clear();
+        for (const auto &[name, _] : presets)
+            profiles.push_back(name);
+    }
+    const auto original = ctx.overrides;
     return evaluate_profiles(ctx, profiles, [&](const string &profile) {
+        if (!presets.empty())
+            ctx.overrides = presets.at(profile).cache;
         cmake::Project p(ctx, profile);
+        if (!presets.empty()) {
+            ctx.overrides = original;
+            p.top.put("CMAKE_GENERATOR", presets.at(profile).generator);
+        }
         Location start{ctx.entry};
         p.run(p.top, ctx.root / path(ctx.entry), start);
         if (p.top.value("CMAKE_BUILD_TYPE") != profile)

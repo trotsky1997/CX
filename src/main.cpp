@@ -19,6 +19,34 @@
 #endif
 
 namespace {
+bool json_argument(std::string_view arg) {
+    return arg == "--json" || arg.starts_with("--json=");
+}
+struct JsonOutput {
+    bool enabled = false;
+    bool invalid = false;
+};
+JsonOutput json_output(const cx::Strings &args) {
+    JsonOutput result;
+    for (auto it = args.begin() + 1; it != args.end() && *it != "--"; ++it) {
+        if (*it == "--json")
+            result.enabled = true;
+        else if (it->starts_with("--json=")) {
+            if (!cx::cli::boolean_value(std::string_view(*it).substr(7), result.enabled))
+                result.invalid = true;
+        }
+    }
+    // An invalid output request still needs a machine-readable argument error.
+    if (result.invalid)
+        result.enabled = true;
+    return result;
+}
+void command_before_json(cx::Strings &args) {
+    auto first = args.begin() + 1;
+    auto command = std::find_if_not(first, args.end(), json_argument);
+    if (command != args.end() && *command != "--")
+        std::rotate(first, command, command + 1);
+}
 bool protocol(const std::string &name) {
     static const std::set<std::string> manual = {"serve", "mcp", "dap", "lsp", "repl", "debug"};
     return manual.contains(name);
@@ -66,12 +94,17 @@ int cli(cx::Strings args, bool machine) {
         options.channel_preview = true;
         args.erase(args.begin() + 1);
     }
-    if (!machine && args.size() == 2 && args[1] == "--version") {
+    command_before_json(args);
+    bool version_request =
+        std::find(args.begin() + 1, args.end(), "--version") != args.end() &&
+        std::all_of(args.begin() + 1, args.end(), [](const auto &arg) {
+            return arg == "--version" || json_argument(arg);
+        });
+    bool output_only = std::all_of(args.begin() + 1, args.end(), json_argument);
+    if (!machine && version_request) {
         std::cout << "cx " << CX_VERSION << '\n';
         return 0;
     }
-    if (machine && args.size() > 2 && args[1] == "--json")
-        std::swap(args[1], args[2]);
     // Discard inactive commands as they are declared. Full catalog construction
     // is reserved for top-level help and command discovery.
     cx::cli::Catalog app{args.size() > 1 && !args[1].starts_with('-') ? std::string_view(args[1])
@@ -754,6 +787,10 @@ int cli(cx::Strings args, bool machine) {
                  "Targets with dependencies. Repeat or separate by comma")
         ->split(',')
         ->list();
+    migrate
+        ->option("--preset", options.candidates,
+                 "Read a shared CMake configure preset statically. Repeat for Debug and Release")
+        ->list();
     migrate->option("--config", options.profile, "Filter build configuration");
     migrate->option("--rules", options.rules_file, "TOML selection and package naming rules");
     migrate->option("--out", options.out,
@@ -936,7 +973,7 @@ int cli(cx::Strings args, bool machine) {
         bool help = std::find(args.begin(), end, "--help") != end ||
                     std::find(args.begin(), end, "-h") != end;
         bool version = std::find(args.begin(), end, "--version") != end;
-        if (args.size() == 2 || help || (args.size() == 3 && version)) {
+        if (output_only || help || version_request) {
             std::string selection;
             for (auto it = args.begin() + 1; it != end; ++it)
                 if (!it->starts_with('-')) {
@@ -970,7 +1007,7 @@ int cli(cx::Strings args, bool machine) {
         options.passthrough = {sep + 1, args.end()};
         args.erase(sep, args.end());
     }
-    if (args.size() == 1 || args[1] == "-h" || args[1] == "--help") {
+    if (args.size() == 1 || output_only || args[1] == "-h" || args[1] == "--help") {
         std::cout << app.usage();
         return 0;
     }
@@ -1176,16 +1213,24 @@ int main(int argc, char **argv) {
 #else
         args.assign(argv, argv + argc);
 #endif
+        auto output = json_output(args);
+        machine = output.enabled;
         auto end = std::find(args.begin() + 1, args.end(), "--");
-        machine = std::find(args.begin() + 1, end, "--json") != end;
         for (auto it = args.begin() + 1; it != end; ++it)
             if (!it->starts_with('+') && !it->starts_with('-')) {
                 command = *it;
                 break;
             }
-        if (args.size() > 2 && args[1] == "--json" && args[2].starts_with('+'))
-            std::swap(args[1], args[2]);
+        if (output.invalid)
+            throw cx::cli::Invalid{104, "--json expects true or false"};
+        command_before_json(args);
         return cli(std::move(args), machine);
+    } catch (const cx::cli::Invalid &e) {
+        if (machine)
+            std::cout << cx::json_text(cx::failure(command, "arguments", e.message, e.status));
+        else
+            std::cerr << e.message << "\nRun with --help for more information.\n";
+        return e.status;
     } catch (const cx::Error &e) {
         auto records = e.diagnostics;
         if (records.empty() && (e.code == "compiler" || e.code == "cppfront" || e.code == "precompile")) {

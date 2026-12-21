@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "migration_reference.hpp"
 #include "migration_ir.hpp"
+#include "migration_json.hpp"
 #include <algorithm>
 #include <fstream>
 #include <regex>
@@ -27,70 +28,18 @@ string database_bytes(const Path &file) {
         fail("migration-reference", "cannot read a consistent compilation database");
     return bytes;
 }
-// The DOM callback parser in the bundled nlohmann/json scans all previous
-// array elements after every object. Preflight via SAX to enforce limits and
-// reject duplicate keys, then build the DOM without callbacks.
-class DatabaseCheck final : public nlohmann::json_sax<Json> {
-    size_t depth = 0, records = 0, events = 0;
-    std::vector<std::set<string_t>> keys;
-    bool event() {
-        if (depth > 6 || ++events > 2000000)
-            fail("migration-reference", "compilation database exceeds the parser limits");
-        return true;
-    }
-    bool value(bool array = false) {
-        if ((!depth && !array) || (depth == 1 && ++records > entry_limit))
-            fail("migration-reference", "expected an array of at most 50000 compile commands");
-        return event();
-    }
-
-  public:
-    bool null() override { return value(); }
-    bool boolean(bool) override { return value(); }
-    bool number_integer(number_integer_t) override { return value(); }
-    bool number_unsigned(number_unsigned_t) override { return value(); }
-    bool number_float(number_float_t, const string_t &) override { return value(); }
-    bool string(string_t &) override { return value(); }
-    bool binary(binary_t &) override { return value(); }
-    bool start_array(size_t) override {
-        value(true);
-        ++depth;
-        return true;
-    }
-    bool end_array() override {
-        --depth;
-        return event();
-    }
-    bool start_object(size_t) override {
-        value();
-        ++depth;
-        keys.emplace_back();
-        return true;
-    }
-    bool key(string_t &name) override {
-        if (!keys.back().insert(name).second)
-            fail("migration-reference", "duplicate key in compilation database");
-        return event();
-    }
-    bool end_object() override {
-        keys.pop_back();
-        --depth;
-        return event();
-    }
-    bool parse_error(size_t, const std::string &, const Json::exception &) override {
-        return false;
-    }
-};
-
 Json parse_database(const string &bytes) {
-    DatabaseCheck check;
     try {
-        if (Json::sax_parse(bytes, &check))
-            return Json::parse(bytes);
-    } catch (const Json::exception &) {
-        // The parser's message can contain a private command or argument.
+        return parse_migration_json(bytes, {JsonRoot::array, entry_limit, 6, 2000000});
+    } catch (JsonIssue issue) {
+        if (issue == JsonIssue::limit)
+            fail("migration-reference", "compilation database exceeds the parser limits");
+        if (issue == JsonIssue::root)
+            fail("migration-reference", "expected an array of at most 50000 compile commands");
+        if (issue == JsonIssue::duplicate)
+            fail("migration-reference", "duplicate key in compilation database");
+        fail("migration-reference", "invalid compilation database JSON");
     }
-    fail("migration-reference", "invalid compilation database JSON");
 }
 bool sensitive_syntax(const string &value) {
     if (value.find_first_of("\r\n$\x60") != string::npos || value.contains('\0'))

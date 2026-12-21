@@ -154,7 +154,9 @@ Project::Project(Context &context, string config)
     }
     cache["CMAKE_BUILD_TYPE"] = profile;
     top.put("CMAKE_BUILD_TYPE", profile);
-    ctx.note("CMake source evaluation in the CX generator context, 3.31 language model, x86_64 " +
+    string generator =
+        ctx.opts.candidates.empty() ? "the CX generator" : "the selected preset generator";
+    ctx.note("CMake source evaluation in " + generator + " context, 3.31 language model, x86_64 " +
              top.value("CMAKE_SYSTEM_NAME") +
              ", CXC GNU-compatible flags. Compiler probes and external commands are disabled.");
 }

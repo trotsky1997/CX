@@ -248,6 +248,217 @@ def reference_xmake(exe, fixture, root, env, expected, name, check):
         check(proc.stdout.strip() == output.encode(), "Xmake reference " + name + " " + mode)
 
 
+def check_presets(root, args, env, call, verify, run_app, check):
+    # Static shared configure presets and existing command databases.
+    suite = root / "Preset check"
+    source = suite / "aurora"
+    shutil.copytree(HERE / "examples/cmake-aurora", source,
+                    ignore=shutil.ignore_patterns(".cx", "build"))
+    base = source / "CMakePresets.json"
+    original = base.read_bytes()
+    config = ("--preset", "dev", "--preset", "prod")
+    inputs = inventory(source)
+    graph = call(source, "cmake", *config)
+    view = graph["configurePresets"]
+    check(not view["executed"] and not view["userPresets"] and
+          view["binaryDirectory"] == "cx-generated" and
+          view["inputs"] == {"CMakePresets.json": hashlib.sha256(original).hexdigest()} and
+          [(p["configuration"], p["name"], p["ancestors"]) for p in view["selected"]] ==
+          [("Debug", "dev", ["base"]), ("Release", "prod", ["base"])],
+          "presets resolve inherited Debug and Release profiles")
+    check(inventory(source) == inputs and not (suite / "out").exists(),
+          "preset preview never creates configured binary directories")
+    out = suite / "candidate"
+    exported = call(source, "cmake", *config, "--out", out)
+    check(exported["configurePresets"] == view and
+          exported["configurations"] == ["Debug", "Release"] and
+          not (suite / "out").exists() and not (out / "CMakePresets.json").exists(),
+          "preset candidate is independent of CMake state")
+    databases = []
+    if args.generate:
+        for name, profile in [("dev", "Debug"), ("prod", "Release")]:
+            reference = suite / "out" / name
+            query = reference / ".cmake/api/v1/query"
+            query.mkdir(parents=True)
+            for kind in ("codemodel-v2", "toolchains-v1"):
+                (query / kind).touch()
+            proc = subprocess.run(["cmake", "--preset", name], cwd=source, env=env,
+                                  capture_output=True, timeout=300)
+            if proc.returncode:
+                raise RuntimeError((proc.returncode, proc.stdout[-320:], proc.stderr[-640:]))
+            observed = call(source, "cmake", "--from-build", reference)
+            check(observed["builds"][0]["configs"][0]["name"] == profile,
+                  "File API observes the original " + name + " configuration")
+            databases += ["--reference-commands", profile + "=" + str(reference / "compile_commands.json")]
+    hidden = "preset-private-8731"
+    write(source, "CMakeUserPresets.json", hidden + " invalid user JSON")
+    check(call(source, "cmake", *config) == graph,
+          "user presets are not loaded, even in a configured source tree")
+    report = verify(source, out, *databases)
+    checks = report["profiles"]
+    check({key: row.get("configurePreset") for key, row in checks.items()} ==
+          {"Debug": "dev", "Release": "prod"}, "verified presets remain identifiable")
+    if args.generate:
+        check(report["referenceCommandsPassed"] and
+              all(r["referenceCommands"]["matched"] == 3 for r in checks.values()),
+              "six generated C++ commands match actual migrated compilations")
+    replay = call(source, "refresh", out, "--out", suite / "refreshed")
+    check(replay["plan"] == exported["plan"] and replay["configurePresets"] == view,
+          "refresh recovers both preset choices")
+    single = call(source, "refresh", out, "--out", suite / "single", "--preset", "prod")
+    check(single["configurations"] == ["Release"] and
+          single["configurePresets"]["selected"][0]["name"] == "prod",
+          "refresh can select a single preset")
+    base.write_bytes(original + b"\n")
+    check("source/CMakePresets.json" in call(source, "diff", out, status=1)["changed"],
+          "shared preset digest invalidates the candidate")
+    call(source, "apply", out, "--plan", exported["plan"], status=1, diagnostic="migration")
+    base.write_bytes(original)
+    for denied in [("xmake", "--preset", "dev"), ("ninja", "--preset", "dev"),
+                   ("cmake", "--preset", "dev", "--from-build", suite / "unused"),
+                   ("verify", out, "--preset", "dev")]:
+        call(source, *denied, status=1, diagnostic="migration")
+    for choice in [("base",), ("missing",), ("dev", "--preset", "dev"),
+                   ("prod", "--config", "Debug"), ("dev", "--preset", "prod", "--preset", "prod")]:
+        call(source, "cmake", "--preset", *choice, status=1, diagnostic="migration-preset")
+    check(not (source / "cx.toml").exists(), "invalid choices cannot modify the source tree")
+    fake = suite / "ambiguous" / ".cmake/api/v1/reply"
+    write(fake, "index-20301231.json", '{"objects":[],"objects":["' + hidden + '"]}')
+    denied = call(source, "cmake", "--from-build", suite / "ambiguous", status=1,
+                  diagnostic="cmake")
+    check("duplicate" in denied["error"]["message"] and hidden not in str(denied),
+          "File API duplicate fields are rejected without revealing the entry")
+
+    # Inherited preset conditions, command-line overrides and included files.
+    suite = root / "Preset inheritance"
+    source = suite / "input"
+    nested = source / "tools"
+    entry = "tools/CMakeLists.txt"
+    preset_options = ("cmake", "--file", entry, "--preset", "ci", "-DVALUE=40")
+    write(source, entry, r"""cmake_minimum_required(VERSION 3.24)
+project(Selection VERSION 1.0.0 LANGUAGES C)
+if(NOT GENERATOR STREQUAL CMAKE_GENERATOR OR NOT SELECTION STREQUAL "ci")
+  message(FATAL_ERROR "preset identity mismatch")
+endif()
+if(NOT DECLARING STREQUAL CMAKE_SOURCE_DIR OR NOT SOURCE STREQUAL CMAKE_SOURCE_DIR OR
+   NOT SUBDIR STREQUAL "tools")
+  message(FATAL_ERROR "preset macro expansion mismatch")
+endif()
+if(DEFINED MASKED OR NOT SWITCH STREQUAL "TRUE" OR NOT TYPED STREQUAL "FALSE")
+  message(FATAL_ERROR "typed or masked preset variables mismatch")
+endif()
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_EXTENSIONS OFF)
+add_executable(choice ../app.c)
+target_compile_definitions(choice PRIVATE VALUE=${VALUE} OFFSET=${OFFSET})
+configure_file(summary.in selected.txt @ONLY)
+""")
+    write(nested, "summary.in", "@SELECTION@ @OFFSET@ @VALUE@ @GENERATOR@\n")
+    write(source, "app.c", r"""#include <stdio.h>
+int main(void) { printf("%d\n", OFFSET + VALUE); return 0; }
+""")
+    cache = {"CMAKE_BUILD_TYPE": "Release", "CMAKE_EXPORT_COMPILE_COMMANDS": True,
+             "VALUE": "10", "OFFSET": "2", "MASKED": "old", "SWITCH": True,
+             "TYPED": {"type": "BOOL", "value": False}, "SELECTION": "${presetName}",
+             "SOURCE": "${sourceDir}", "DECLARING": "${fileDir}",
+             "SUBDIR": "${sourceDirName}", "GENERATOR": "${generator}"}
+    control = {"type": "allOf", "conditions": [
+        {"type": "equals", "lhs": "${presetName}", "rhs": "ci"},
+        {"type": "matches", "string": "${hostSystemName}", "regex": "^(Linux|Windows)$"},
+        {"type": "inList", "string": "${generator}", "list": ["Ninja"]},
+        {"type": "not", "condition": {"type": "const", "value": False}}]}
+    inherited = {"name": "base", "hidden": True, "generator": "Ninja", "condition": control,
+                 "binaryDir": "${sourceDir}/../../reference", "cacheVariables": cache}
+    fallback = {"name": "fallback", "hidden": True,
+                "cacheVariables": {"OFFSET": "99", "MASKED": "older"}}
+    shared = {"version": 5, "configurePresets": [inherited, fallback]}
+    included = write(source, "shared/base.json", json.dumps(shared))
+    choice = {"name": "ci", "inherits": ["base", "fallback"], "cacheVariables": {"MASKED": None}}
+    selected = {"version": 5, "include": ["../shared/base.json"], "configurePresets": [choice]}
+    main = write(nested, "CMakePresets.json", json.dumps(selected))
+    before = inventory(source)
+    out = suite / "candidate"
+    plan = call(source, *preset_options, "--out", out)
+    info = plan["configurePresets"]
+    item, = info["selected"]
+    check(item["name"] == "ci" and item["conditionChecked"] and
+          item["ancestors"] == ["base", "fallback"] and item["commandLineOverrides"] == ["VALUE"] and
+          "MASKED" not in item["cacheVariables"] and set(info["inputs"]) ==
+          {"tools/CMakePresets.json", "shared/base.json"}, "preset ancestry, cache precedence and masking")
+    summary = out / "cx-generated/selected.txt"
+    check(summary.read_text(encoding="utf8") == "ci 2 40 Ninja\n" and
+          not (suite / "reference").exists() and inventory(source) == before,
+          "inherited CMake values, static binary directory and no source writes")
+    reference = suite / "reference"
+    databases = []
+    if args.generate:
+        proc = subprocess.run(["cmake", "--preset", "ci", "-DVALUE=40"], cwd=nested, env=env,
+                              capture_output=True, timeout=300)
+        if proc.returncode:
+            raise RuntimeError((proc.returncode, proc.stdout[-320:], proc.stderr[-640:]))
+        check(summary.read_bytes() == (reference / "selected.txt").read_bytes(),
+              "original CMake agrees on expansion and inheritance")
+        databases = ["--reference-commands", reference / "compile_commands.json"]
+    verify(source, out, *databases)
+    run_app(out, "choice", "42", "--release")
+    wrong = suite / "other generator"
+    write(wrong, "CMakeCache.txt", "CMAKE_HOME_DIRECTORY:INTERNAL=" + nested.as_posix() +
+          "\nCMAKE_BUILD_TYPE:STRING=Release\nCMAKE_GENERATOR:INTERNAL=Other\n")
+    denied = call(source, "verify", out, "--allow-build", "-j", "1", "--from-build", wrong,
+                  status=1, diagnostic="migration", build=True)
+    check("baseline generator" in denied["error"]["message"], "preset requires the selected generator")
+    call(source, *preset_options, "-DCMAKE_PROJECT_INCLUDE=untrusted.cmake",
+         status=1, diagnostic="migration-preset")
+    cache["OFFSET"] = "3"
+    included.write_text(json.dumps(shared), encoding="utf8")
+    check("source/shared/base.json" in call(source, "diff", out, status=1)["changed"],
+          "included preset edits invalidate exported plans")
+    fresh = suite / "refreshed"
+    replay = call(source, "refresh", out, "--out", fresh)
+    check(replay["plan"] != plan["plan"] and
+          (fresh / "cx-generated/selected.txt").read_text(encoding="utf8") == "ci 3 40 Ninja\n",
+          "refresh re-evaluates inherited values and restores -D overrides")
+    if args.generate:
+        drift = call(source, "verify", fresh, "--allow-build", "-j", "1", *databases,
+                     status=1, build=True)
+        report = drift["profiles"]["Release"]["referenceCommands"]
+        check(not drift["canStage"] and report["items"][0]["dimensions"] == ["definitions"],
+              "stale compilation database exposes changed inherited macro")
+    run_app(fresh, "choice", "43", "--release")
+
+    def reject(preset, label, **changes):
+        doc = dict(selected, configurePresets=[preset], **changes)
+        main.write_text(json.dumps(doc), encoding="utf8")
+        denied = call(source, *preset_options, status=1, diagnostic="migration-preset")
+        check(hidden not in str(denied), label)
+
+    hidden = "preset-private-8731"
+    for change, label in [
+        ({"inherits": "ci"}, "cyclic shared presets"),
+        ({"condition": False}, "disabled preset"),
+        ({"condition": {"type": "unknown"}}, "unknown condition"),
+        ({"condition": {"type": "equals", "lhs": "$penv{HOME}", "rhs": hidden}},
+         "no parent environment expansion"),
+        ({"toolchainFile": hidden}, "no external toolchain file"),
+        ({"generator": "Ninja Multi-Config"}, "ambiguous generator context"),
+        ({"environment": {"PRIVATE": hidden}}, "no implicit preset environment"),
+        ({"binaryDir": "$env{HOME}/" + hidden}, "no binary location expansion from environment"),
+        ({"cacheVariables": {"PASSWORD": hidden}}, "no credentials in presets"),
+        ({"cacheVariables": {"CMAKE_PROJECT_INCLUDE": hidden}}, "no startup hook"),
+    ]:
+        reject(dict(choice, **change), label)
+    write(nested, "CMakeUserPresets.json", hidden)
+    reject(choice, "private preset include rejected", include=["CMakeUserPresets.json"])
+    reject(choice, "preset include cycle", include=["CMakePresets.json"])
+    reject(choice, "unsupported preset version", version=999)
+    main.write_text('{"version":5,"version":6}', encoding="utf8")
+    call(source, *preset_options, status=1, diagnostic="migration-preset")
+    main.write_text(json.dumps(dict(selected, include=["../../other.json"])), encoding="utf8")
+    call(source, *preset_options, status=1, diagnostic="migration-path")
+    check(not (source / "cx.toml").exists(), "unsupported presets cannot modify source manifests")
+
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cx", type=Path, required=True)
@@ -259,6 +470,7 @@ def main():
     parser.add_argument("--fmt", type=Path, help="Reviewed fmt 11.1.4 source tree")
     parser.add_argument("--xmake", type=Path, help="Compare two authored fixtures with this Xmake executable")
     parser.add_argument("--generate", action="store_true", help="Also generate a Ninja fixture with CMake")
+    parser.add_argument("--presets-only", action="store_true", help="Only run shared configure preset interpretation, rebuild and refresh checks")
     args = parser.parse_args()
     args.work.mkdir(exist_ok=True, parents=True)
     cx = args.cx.resolve(strict=True)
@@ -279,6 +491,14 @@ def main():
         if not value:
             raise RuntimeError(label)
         passed.append(label)
+
+    def finish():
+        result = {"schema": "cx.migration.tests/1", "passed": len(passed), "checks": passed,
+                  "includesExternalGraph": args.generate, "includesFmt": bool(args.fmt),
+                  "includesXmakeReference": bool(args.xmake), "schemaValidated": args.validate, "presetsOnly": args.presets_only}
+        if args.json:
+            args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf8")
+        print(f"Passed {len(passed)} migration checks")
 
     with tempfile.TemporaryDirectory(dir=args.work, prefix="CX frontend ") as scratch:
         root = Path(scratch).resolve()
@@ -331,6 +551,11 @@ def main():
             if proc.returncode:
                 raise RuntimeError((out, name, proc.stderr[-1000:]))
             check(proc.stdout.strip() == expected.encode(), " ".join([out.name, "app", name, *extra]))
+
+        if args.presets_only:
+            check_presets(root, args, env, call, verify, run_app, check)
+            finish()
+            return
 
         aurora = root / "aurora"
         shutil.copytree(HERE / "examples/cmake-aurora", aurora, ignore=shutil.ignore_patterns(".cx", "build"))
@@ -733,6 +958,8 @@ int main(){std::printf("%s/%s/%d\n", TAG, label(), value());}
               "a release-only input invalidates the migration plan")
         call(matrix, "cmake", "--config", "Debug", "-DCMAKE_BUILD_TYPE=Release",
              status=1, diagnostic="migration-config")
+
+        check_presets(root, args, env, call, verify, run_app, check)
 
         # A nested CMake entry controls CMake's source directory. Input
         # access is still limited to the explicitly selected source tree.
@@ -1353,12 +1580,7 @@ int main() { return fmt::format("{} + {} = {}", 17, 25, 42) != "17 + 25 = 42"; }
             check(not (invalid / "escaped").exists() and not bad_out.exists() and
                   "hidden" not in str(info), f"{language} rejects {code} [{i+1}]")
 
-    result = {"schema": "cx.migration.tests/1", "passed": len(passed), "checks": passed,
-              "includesExternalGraph": args.generate, "includesFmt": bool(args.fmt),
-              "includesXmakeReference": bool(args.xmake), "schemaValidated": args.validate}
-    if args.json:
-        args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf8")
-    print(f"Passed {len(passed)} migration checks")
+    finish()
 
 
 if __name__ == "__main__":

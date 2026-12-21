@@ -27,6 +27,60 @@ def exercise(cx, where, reference):
     assert doc["format"] == "cx-cli/1"
     commands = {entry["name"]: entry for entry in doc["commands"]}
     assert len(commands) == len(doc["commands"]) >= 70
+    # Output selection precedes argument validation, help, SDK lookup and
+    # dispatch. Every spelling must keep errors just as parseable as success.
+    for value in ("true", "1", "on", "yes"):
+        flag = "--json=" + value
+        assert run(flag, "--help") == root
+        assert json.loads(run(flag, "--version"))["format"] == "cx-version/1"
+        for args in ([flag, "check", "--absent"], ["check", flag, "--absent"],
+                     ["--absent", flag, "check"]):
+            expected = 106 if args[0] == "--absent" else 109
+            row = json.loads(run(*args, status=expected))
+            assert row["format"] == "cx-error/1" and row["exitCode"] == expected, row
+        row = json.loads(run("check", flag, status=1))
+        assert row["command"] == "check" and row["error"]["code"] == "project", row
+        assert json.loads(run("check", flag, "--help"))["commands"] == [commands["check"]]
+        for args in ([flag, "+preview", "--version"], ["+preview", flag, "--version"]):
+            assert json.loads(run(*args))["format"] == "cx-version/1"
+        row = json.loads(run(flag, "+not-a-sdk", "check", status=1))
+        assert row["command"] == "check" and row["error"]["code"] == "sdk", row
+    human_help = run("--help")
+    human_version = run("--version")
+    human_check = run("check", "--help")
+    for value in ("false", "0", "off", "no"):
+        flag = "--json=" + value
+        assert run(flag) == human_help
+        assert run(flag, "--version") == human_version
+        assert run("--version", flag) == human_version
+        assert run(flag, "check", "--help") == human_check
+        assert run("check", flag, "--help") == human_check
+        assert run("--json", flag, "--version") == human_version
+        assert run("check", "--json", flag, "--help") == human_check
+        assert run("+preview", "--json", flag, "--version") == human_version
+        assert json.loads(run(flag, "--json", "--version"))["format"] == "cx-version/1"
+        row = json.loads(run("check", flag, "--json=yes", "--absent", status=109))
+        assert row["exitCode"] == 109 and row["command"] == "check", row
+        # No later JSON flag means a human error: stdout stays empty.
+        assert run("check", "--json", flag, "--absent", status=109) == b""
+        assert run("check", "--json", flag, status=1) == b""
+    for value in ("", "maybe", "TRUE", "2"):
+        flag = "--json=" + value
+        for args in ([flag, "check"], ["check", flag], [flag, "--help"],
+                     [flag, "--version"], [flag, "--json=false", "check"]):
+            row = json.loads(run(*args, status=104))
+            assert row["format"] == "cx-error/1" and row["status"] == "invalid", row
+            assert row["exitCode"] == 104 and row["error"]["code"] == "arguments", row
+    # Moving a global output flag must never erase an option/value boundary.
+    for args in (["migrate", "cmake", "--out", "--json=true", "candidate"],
+                 ["--json=true", "migrate", "cmake", "--out"]):
+        row = json.loads(run(*args, status=114))
+        assert row["error"]["message"].startswith("--out expects"), row
+    for flag in ("--json=true", "--json=maybe", "--json=false"):
+        assert run("--", flag) == human_help
+        assert run("run", "--absent", "--", flag, "-h", status=109) == b""
+        row = json.loads(run("run", "--json=true", "--absent", "--", flag, status=109))
+        assert row["command"] == "run" and row["exitCode"] == 109, row
     signatures = 0
     for name, entry in commands.items():
         signatures += len(entry["options"])

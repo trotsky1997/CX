@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "migration_ir.hpp"
+#include "cmake_presets.hpp"
 #include <charconv>
 #include <cctype>
 #include <regex>
@@ -461,8 +462,12 @@ std::vector<Graph> evaluate_profiles(Context &ctx, const Strings &profiles,
 }
 int compile(const Path &source, const Options &opt) {
     Context ctx(source, opt);
+    Json preset_report;
+    PresetChoices presets;
+    if (ctx.language == "cmake" && !opt.candidates.empty())
+        presets = read_presets(ctx, preset_report);
     auto graphs = ctx.language == "ninja" ? parse_ninja(ctx)
-                : ctx.language == "xmake" ? parse_xmake(ctx) : parse_cmake(ctx);
+                : ctx.language == "xmake" ? parse_xmake(ctx) : parse_cmake(ctx, presets);
     Json obs = {{"frontend", ctx.language}, {"configs", Json::array()}};
     for (auto &graph : graphs)
         obs["configs"].push_back(graph.data());
@@ -483,6 +488,8 @@ int compile(const Path &source, const Options &opt) {
                      {"rules", opt.migration_rules},
                      {"builds", Json::array({obs})},
                      {"verification", "not-run"}};
+    if (!presets.empty())
+        findings["configurePresets"] = std::move(preset_report);
     for (auto &[name, body] : ctx.generated.items())
         findings["generated"][name] = hash(body.get<string>());
     if (!opt.out.empty()) {

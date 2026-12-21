@@ -85,6 +85,7 @@ sources = [
     "src/cmake_match.cpp",
     "src/cmake_targets.cpp",
     "src/cmake_lower.cpp",
+    "src/cmake_presets.cpp",
     "src/cmake_project.cpp",
     "src/ninja_frontend.cpp",
     "src/ninja_lower.cpp",

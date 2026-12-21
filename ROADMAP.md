@@ -4,7 +4,7 @@
 
 按需求原有顺序保留 16 项。编号在更新中保持不变，方便讨论和脚本引用。每个勾选只覆盖该行写明的能力。测试通过反映具体平台、版本和输入，不能外推为完整标准支持、任意工程兼容或所有程序安全。
 
-**当前工作**　编译器和 CX 已接通重载决议记录。保持调用者不变，仅改变头文件或模块定义，就能比较查找范围、候选、转换和实际绑定。正在重建带这项能力的工具链，核对跨函数借用、真实项目迁移和两端发行包。已经完成的短程训练和跨系统续训只验证执行与复现，暂未观察到留出题准确率提升。
+**当前工作**　按原顺序从第 01 项继续。2026-12-22 从完整 Git 提交 `7622ac778099ff53cbded3ae801f55bd0c709c18` 建立独立副本，修复旧交付源码缺件问题，保留上一轮工作树中的未提交修改。本轮已在 Linux 验证 JSON 参数与失败输出、独立包协议、十上游合同、Homebrew 受限静态语法、共享 CMake presets 和源码归档还原。接下来补预置安装清单对照，并继续处理逐章覆盖表中的部分实现。第 01 项尚未整体完成，第 02–16 项保留已有成果和未完成任务，待前项验收后依次推进。
 
 **如何跟踪**　代码仓库里的 `ROADMAP.md` 是任务清单。勾选后保留对应的实现、测试或证明入口。发布记录按工具链摘要区分。执行 `python3 tools/roadmap.py` 可生成面向 CI 的 JSON，`--open` 只列未完成项，`--item 6` 只查 Strict。这个脚本供维护者使用。
 
@@ -18,8 +18,13 @@
 - [x] **01.6** 支持按程序或示例选取构建、选择测试和重跑失败用例，提供 C++ 交互会话、项目求值和片段保存。
 - [x] **01.7** 通过 `cx fetch --all-locked --check` 只读核对锁中的多目标、多配置依赖，使用 `--out` 和 `--from` 收集及恢复 `cx-offline/2` 源码包。覆盖缺包、损坏、重复内容和索引移动。用 `cx lock --prune-stale --dry-run` 预览过期声明。
 - [ ] **01.8** 逐节核对完整设计中的程序与场景、跨编辑器语义、增量决策、协作评审和性能预算。把缺口落实为具体命令和端到端测试。
+- [x] **01.9** 统一 `--json` 布尔值、全局位置、帮助、版本与失败路径，重复指定时最后一个值生效，保留 `--` 之后的子程序参数；在 Linux 新构建上运行参数回归和机器接口验收。
+- [x] **01.10** 为统一的 `cx-package/1` 提供独立 Schema，并以全部内置上游的真实适配器响应核对协议；明确源码、二进制材料和仅元数据的不同支持范围。
+- [x] **01.11** 检查源码中的显式构建输入和证据链接，生成带逐文件清单的源码归档；在独立检出和归档还原后拒绝缺件、损坏及混入旧文件的交付。
+- [x] **01.12** 静态读取共享 CMake configure presets，处理受支持的继承、include 和 Debug/Release 选择；在空工具搜索路径下迁移、刷新和检查来源变化，对私有预设、环境依赖及不可解释步骤明确拒绝。
+- [ ] **01.13** 读取预先准备的安装清单，与迁移后实测产物及接口对照，核对安装布局与来源；在验证过程中不执行安装器，保留未覆盖项。
 
-核对入口　[注册表约定](docs/registries.md) · [自动化协议](docs/automation.md) · [上游实测](tests/live_registries.py) · [整锁移交](tests/locked_sources.py) · [索引快照](tests/native_snapshot.py) · [Linux 全流程](tests/e2e.py) · [逐章对照](docs/design-coverage.zh.md) · [候选依赖试验](tests/dependency_trials.py) · [重载决议](docs/overload-decisions.zh.md) · [资源预算](docs/resource-budgets.zh.md) · [反馈时间](docs/feedback.zh.md)
+核对入口　[注册表约定](docs/registries.md) · [自动化协议](docs/automation.md) · [上游实测](tests/live_registries.py) · [整锁移交](tests/locked_sources.py) · [索引快照](tests/native_snapshot.py) · [Linux 全流程](tests/e2e.py) · [逐章对照](docs/design-coverage.zh.md) · [候选依赖试验](tests/dependency_trials.py) · [重载决议](docs/overload-decisions.zh.md) · [资源预算](docs/resource-budgets.zh.md) · [反馈时间](docs/feedback.zh.md) · [包协议 Schema](schema/package.schema.json) · [跨上游合同](tests/registry_contract.py) · [源码交付](docs/source-delivery.md)
 
 ## 02　原生 Windows 版 CX
 

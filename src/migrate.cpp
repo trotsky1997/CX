@@ -1,5 +1,6 @@
 #include "manifest.hpp"
 #include "migration_ir.hpp"
+#include "migration_json.hpp"
 #include "upstream.hpp"
 #include <algorithm>
 #include <optional>
@@ -26,11 +27,16 @@ struct Reader {
             fail("cmake", "reply exceeds analysis limits");
         remaining -= n;
         auto body = read(file);
-        return Json::parse(body, [](int depth, Json::parse_event_t, Json &) {
-            if (depth > 96)
-                fail("cmake", "reply is nested too deeply");
-            return true;
-        });
+        try {
+            return migration::parse_migration_json(
+                body, {migration::JsonRoot::object, 100000, 96, 3000000});
+        } catch (migration::JsonIssue issue) {
+            if (issue == migration::JsonIssue::duplicate)
+                fail("cmake", "duplicate key in CMake reply");
+            if (issue == migration::JsonIssue::limit)
+                fail("cmake", "reply exceeds parser limits");
+            fail("cmake", "invalid CMake reply JSON object");
+        }
     }
     Json load(const Json &ref) { return json(reply, ref.at("jsonFile").get<string>()); }
     Json current() {
@@ -429,6 +435,9 @@ static void configure_migration(Options &opt) {
     }
 }
 int migrate_cmake(const Options &settings) {
+    if (!settings.candidates.empty() &&
+        ((settings.arg != "cmake" && settings.arg != "refresh") || !settings.from_builds.empty()))
+        fail("migration", "--preset requires direct CMake source interpretation or refresh");
     if (!settings.input_files.empty() && settings.arg != "verify")
         fail("migration", "--reference-commands is only valid with migrate verify");
     if (settings.arg != "cmake" && settings.arg != "ninja" && settings.arg != "xmake") {

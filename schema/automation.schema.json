@@ -227,13 +227,16 @@
           "const": "cx-package/1"
         },
         "registry": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "provider": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "name": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "version": {
           "type": "string"
@@ -247,14 +250,11 @@
         "dependencies": {
           "type": "array",
           "items": {
-            "type": "object"
+            "$ref": "#/$defs/packageDependency"
           }
         },
         "source": {
-          "type": [
-            "object",
-            "null"
-          ]
+          "$ref": "#/$defs/packageSource"
         },
         "releases": {
           "type": "array",
@@ -298,6 +298,9 @@
         },
         "sourceProvenance": {
           "$ref": "#/$defs/source"
+        },
+        "revision": {
+          "description": "Provider-specific identity: e.g. port/formula revision, Conan recipe revision, or Conda build tuple. Kept in the original JSON type."
         }
       }
     },
@@ -424,13 +427,33 @@
           "type": "object",
           "additionalProperties": {
             "type": "object",
-            "required": ["mode"],
+            "required": [
+              "mode"
+            ],
             "properties": {
-              "mode": {"enum": ["archive", "directory"]},
-              "documents": {"type": "integer", "minimum": 0}
+              "mode": {
+                "enum": [
+                  "archive",
+                  "directory"
+                ]
+              },
+              "documents": {
+                "type": "integer",
+                "minimum": 0
+              }
             },
-            "if": {"properties": {"mode": {"const": "archive"}}},
-            "then": {"required": ["documents"]}
+            "if": {
+              "properties": {
+                "mode": {
+                  "const": "archive"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "documents"
+              ]
+            }
           }
         },
         "checks": {
@@ -2359,17 +2382,54 @@
     "linkResults": {
       "type": "object",
       "additionalProperties": {
-        "type": ["object", "null"],
-        "required": ["status", "cacheable", "outputSha256"],
+        "type": [
+          "object",
+          "null"
+        ],
+        "required": [
+          "status",
+          "cacheable",
+          "outputSha256"
+        ],
         "properties": {
-          "status": { "enum": ["linked", "cached", "restored"] },
-          "cacheable": { "type": "boolean" },
-          "outputSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-          "microseconds": { "type": "integer", "minimum": 0 },
-          "inputs": { "type": "integer", "minimum": 0 },
-          "externalInputs": { "type": "integer", "minimum": 0 },
-          "libraries": { "type": "array", "items": { "type": "string" } },
-          "orderedLibraries": { "type": "array", "items": { "type": "string" } }
+          "status": {
+            "enum": [
+              "linked",
+              "cached",
+              "restored"
+            ]
+          },
+          "cacheable": {
+            "type": "boolean"
+          },
+          "outputSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "microseconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "inputs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "externalInputs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "orderedLibraries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         }
       }
     },
@@ -2425,10 +2485,20 @@
         "build": {
           "type": "object",
           "properties": {
-            "compiled": { "type": "integer", "minimum": 0 },
-            "cached": { "type": "integer", "minimum": 0 },
-            "linkDetails": { "$ref": "#/$defs/linkResults" },
-            "timings": { "type": "object" }
+            "compiled": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "cached": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "linkDetails": {
+              "$ref": "#/$defs/linkResults"
+            },
+            "timings": {
+              "type": "object"
+            }
           }
         }
       }
@@ -2816,7 +2886,9 @@
         "outputs": {
           "type": "object"
         },
-        "linkDetails": { "$ref": "#/$defs/linkResults" },
+        "linkDetails": {
+          "$ref": "#/$defs/linkResults"
+        },
         "plan": {
           "type": "object"
         }
@@ -2996,9 +3068,15 @@
         "checkedContent": {
           "type": "boolean"
         },
-        "scope": { "const": "sdk-modules" },
-        "enabled": { "type": "boolean" },
-        "directory": { "type": "string" }
+        "scope": {
+          "const": "sdk-modules"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "directory": {
+          "type": "string"
+        }
       }
     },
     "packageOutput": {
@@ -4935,6 +5013,113 @@
         }
       }
     },
+    "migrationConfigurePresets": {
+      "type": "object",
+      "required": [
+        "format",
+        "selected",
+        "inputs",
+        "executed",
+        "userPresets",
+        "binaryDirectory"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-cmake-presets/1"
+        },
+        "selected": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "configuration",
+              "file",
+              "generator",
+              "ancestors",
+              "cacheVariables",
+              "commandLineOverrides",
+              "conditionChecked"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.+][A-Za-z0-9_+.-]{0,127}$"
+              },
+              "configuration": {
+                "enum": [
+                  "Debug",
+                  "Release",
+                  "MinSizeRel",
+                  "RelWithDebInfo"
+                ]
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "generator": {
+                "enum": [
+                  "Ninja",
+                  "Unix Makefiles",
+                  "MinGW Makefiles"
+                ]
+              },
+              "ancestors": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "cacheVariables": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "commandLineOverrides": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "conditionChecked": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "inputs": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 32,
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "executed": {
+          "const": false
+        },
+        "userPresets": {
+          "const": false
+        },
+        "binaryDirectory": {
+          "const": "cx-generated"
+        }
+      },
+      "additionalProperties": false
+    },
     "migrationGraph": {
       "type": "object",
       "required": [
@@ -4957,6 +5142,9 @@
         "verification"
       ],
       "properties": {
+        "configurePresets": {
+          "$ref": "#/$defs/migrationConfigurePresets"
+        },
         "schema": {
           "const": "cx.migration.ir/1"
         },
@@ -5112,6 +5300,9 @@
         "selected"
       ],
       "properties": {
+        "configurePresets": {
+          "$ref": "#/$defs/migrationConfigurePresets"
+        },
         "format": {
           "const": "cx-migration-candidate/1"
         },
@@ -5399,13 +5590,21 @@
             "installationVerified": {
               "type": "boolean"
             },
-            "referenceCommandsPassed": { "type": "boolean" },
+            "referenceCommandsPassed": {
+              "type": "boolean"
+            },
             "profiles": {
               "type": "object",
               "additionalProperties": {
                 "type": "object",
                 "properties": {
-                  "referenceCommands": { "$ref": "#/$defs/migrationReferenceCommands" }
+                  "configurePreset": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "referenceCommands": {
+                    "$ref": "#/$defs/migrationReferenceCommands"
+                  }
                 }
               }
             },
@@ -5418,22 +5617,42 @@
           },
           "allOf": [
             {
-              "if": { "required": ["referenceCommandsPassed"] },
+              "if": {
+                "required": [
+                  "referenceCommandsPassed"
+                ]
+              },
               "then": {
                 "properties": {
                   "profiles": {
                     "minProperties": 1,
-                    "additionalProperties": { "required": ["referenceCommands"] }
+                    "additionalProperties": {
+                      "required": [
+                        "referenceCommands"
+                      ]
+                    }
                   }
                 }
               }
             },
             {
               "if": {
-                "required": ["referenceCommandsPassed"],
-                "properties": { "referenceCommandsPassed": { "const": false } }
+                "required": [
+                  "referenceCommandsPassed"
+                ],
+                "properties": {
+                  "referenceCommandsPassed": {
+                    "const": false
+                  }
+                }
               },
-              "then": { "properties": { "canStage": { "const": false } } }
+              "then": {
+                "properties": {
+                  "canStage": {
+                    "const": false
+                  }
+                }
+              }
             }
           ]
         },
@@ -5746,8 +5965,12 @@
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
         },
-        "freestandingStd": { "const": "cxlibcpp/2" },
-        "freestandingConditionVariable": { "type": "boolean" },
+        "freestandingStd": {
+          "const": "cxlibcpp/2"
+        },
+        "freestandingConditionVariable": {
+          "type": "boolean"
+        },
         "runtimeModes": {
           "type": "array",
           "items": {
@@ -5864,7 +6087,10 @@
           "type": "string"
         },
         "deviceCompiler": {
-          "enum": ["nvcc", "clang-mingw"]
+          "enum": [
+            "nvcc",
+            "clang-mingw"
+          ]
         },
         "standard": {
           "type": "integer"
@@ -5921,6 +6147,99 @@
           "linkerDriver": {
             "type": "object"
           }
+        }
+      }
+    },
+    "packageDependency": {
+      "type": "object",
+      "required": [
+        "name",
+        "role"
+      ],
+      "description": "An upstream requirement. Roles and original conditions remain explicit; runtime/build metadata is not a resolved target edge.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "enum": [
+            "target",
+            "host",
+            "build",
+            "dev",
+            "test",
+            "runtime",
+            "optional",
+            "constraint",
+            "platform"
+          ]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "alias": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "string",
+            "object"
+          ]
+        },
+        "condition": {
+          "type": "string"
+        },
+        "constraint": {
+          "type": "string"
+        },
+        "matchSpec": {
+          "type": "string"
+        }
+      }
+    },
+    "packageSource": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Null means that the record does not currently provide a usable source or payload. An object may describe CX source, a verified source archive, or a portable/header payload; inspect provider metadata and payload/extraction fields before use.",
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "recipeSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "urls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "integrity": {
+          "type": "string"
+        },
+        "git": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^([a-f0-9]{40}|[a-f0-9]{64})$"
+        },
+        "payload": {
+          "type": "string"
+        },
+        "extraction": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
         }
       }
     }

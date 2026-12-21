@@ -169,6 +169,13 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
         if (build.status)
             fail("migration", "candidate build failed for " + name + "\n" + build.err);
         auto &profile = result["profiles"][name];
+        string preset_generator;
+        if (doc.contains("configurePresets"))
+            for (const auto &preset : doc.at("configurePresets").at("selected"))
+                if (preset.at("configuration") == name) {
+                    profile["configurePreset"] = preset.at("name");
+                    preset_generator = preset.at("generator");
+                }
         profile["build"] = "pass";
         profile["baseline"] = "not-run";
         auto snapshot = load_snapshot(candidate, "build");
@@ -227,6 +234,7 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
             constexpr std::string_view marker = "CMAKE_HOME_DIRECTORY:INTERNAL=";
             constexpr std::string_view multi = "CMAKE_CONFIGURATION_TYPES:";
             Path home;
+            string generator;
             bool found_home = false, supports = false;
             std::istringstream entries(read(cache));
             for (string line; std::getline(entries, line);) {
@@ -237,6 +245,10 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
                         fail("migration", "ambiguous baseline source directory");
                     home = path(line.substr(marker.size()));
                     found_home = true;
+                } else if (line.starts_with("CMAKE_GENERATOR:INTERNAL=")) {
+                    if (!generator.empty())
+                        fail("migration", "ambiguous baseline generator");
+                    generator = line.substr(line.find('=') + 1);
                 } else if (line == "CMAKE_BUILD_TYPE:STRING=" + name) {
                     supports = true;
                 } else if (line.starts_with(multi) && line.contains('=')) {
@@ -256,6 +268,8 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
                 fail("migration", "baseline source root differs from the selected project");
             if (!supports)
                 continue;
+            if (!preset_generator.empty() && generator != preset_generator)
+                fail("migration", "baseline generator differs from the selected preset");
             Strings baseline = {"--build", u8(base), "--config", name, "--target"};
             for (auto &[_, origin] : doc.at("origins").items())
                 baseline.emplace_back(origin.at("target").get<string>());
@@ -398,8 +412,11 @@ int migration_action(const Options &opt) {
                 next.migration_entry = doc.at("entry");
             if (next.migration_defines.empty())
                 next.migration_defines = doc.at("defines").get<Strings>();
-            if (next.profile.empty() && opt.rules_file.empty())
+            if (next.profile.empty() && opt.rules_file.empty() && opt.candidates.empty())
                 next.profile = doc.at("profile");
+            if (next.candidates.empty() && doc.contains("configurePresets"))
+                for (const auto &preset : doc.at("configurePresets").at("selected"))
+                    next.candidates.push_back(preset.at("name").get<string>());
         }
         next.source = u8(root);
         if (opt.rules_file.empty()) {

@@ -195,6 +195,74 @@ def tap(root):
              f'    File.write("{marker}", "unsafe")\n  end\nend\n')
     (folder / "libabc.rb").write_text(lines)
     (folder / "literal.rb").write_text(lines.replace("api-v1.2.3", "api-#{version}"))
+    # Ruby does not require a space between a control keyword and its condition.
+    # None of these branches may silently become an unconditional dependency.
+    controls = {
+            "if_parens": "if(false)", "unless_parens": "unless(true)",
+            "case_parens": "case(1)", "while_parens": "while(false)",
+            "until_parens": "until(true)", "for_loop": "for item in []",
+            "begin_block": "begin"}
+    for name, control in controls.items():
+        branch = '  ' + control + '\n    depends_on "unselected"\n  end\n'
+        file = source / "Formula" / name[0] / (name + ".rb")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(lines.replace("  def install", branch + "  def install"))
+    computed = {
+        "since_modifier": '  uses_from_macos "leaf", since: :big_sur if(false)\n',
+        "since_computed": '  uses_from_macos "leaf", since: computed_version\n',
+        "disable_modifier": '  disable! date: "2020-01-01", because: :unsupported if(false)\n',
+        "deprecate_modifier": '  deprecate! because: :unmaintained unless(true)\n',
+        "status_expression": '  disable! because: "unsupported" + computed_reason\n',
+        "opaque_guard": '  test && depends_on("unselected")\n',
+        "cellar_modifier": '  bottle do\n    sha256 cellar: :any_skip_relocation if(false), '
+                           'all: "' + sha + '"\n  end\n',
+        "unindented": 'depends_on "unselected"\n',
+        "eval_string": '  eval(\'depends_on "unselected"\')\n',
+        "unknown_macro": '  declare_runtime_dependencies("unselected")\n',
+        "unknown_bottle": '  bottle do\n    customize("unselected")\n  end\n',
+        "guarded_and": '  true && depends_on("unselected")\n',
+        "guarded_or": '  false || depends_on("unselected")\n',
+        "wrapped_dep": '  wrapper(depends_on("unselected"))\n',
+        "bottle_url": '  bottle do\n    root_url("https://example.invalid/v1" + "/v2")\n  end\n',
+        "bottle_hash": '  bottle do\n    sha256 x86_64_linux: "' + sha + '" + "bad"\n  end\n',
+        "bottle_manifest": '  bottle do\n    manifest_sha256("' + sha + '" + "bad")\n  end\n',
+        "patch_url": '  patch do\n    url("https://example.invalid/base" + "/patch")\n'
+                     '    sha256("' + sha + '")\n  end\n',
+        "patch_hash": '  patch do\n    url("https://example.invalid/patch")\n'
+                      '    sha256("' + sha + '" + "bad")\n  end\n'}
+    for name, snippet in computed.items():
+        file = source / "Formula" / name[0] / (name + ".rb")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(lines.replace("  def install", snippet + "  def install"))
+    calls = lines.replace('desc "API"', 'desc("API")').replace(
+        'url "https://example.invalid/api-v1.2.3.zip"',
+        'url("https://example.invalid/api-v1.2.3.zip")').replace(
+        f'sha256 "{sha}"', f'sha256("{sha}")').replace(
+        'depends_on "cmake" => :build', 'depends_on("cmake" => :build)')
+    parenthesized = source / "Formula/p/parenthesized.rb"
+    parenthesized.parent.mkdir(parents=True, exist_ok=True)
+    parenthesized.write_text(calls)
+    opaque = calls.replace('desc("API")', 'desc("API # depends_on is text") # comment').replace(
+        'depends_on("cmake" => :build)', 'depends_on("cmake" => :build) # comment')
+    opaque = opaque.replace("  def install", (
+        '  uses_from_macos("helper" => :build, since: :big_sur) # comment\n'
+        '  head "https://example.invalid/head.git", branch: "main" # comment\n'
+        '  resource "extra" do |value| # comment\n    unknown_resource_content\n  end\n'
+        '  bottle do # comment\n    root_url("https://example.invalid/root") # comment\n'
+        '    sha256 cellar: :any_skip_relocation, all: "' + sha + '" # comment\n  end\n'
+        '  patch do # comment\n    url("https://example.invalid/patch") # comment\n'
+        '    sha256("' + sha + '") # comment\n  end\n'
+        '  test do |value| # comment\n    if(false)\n'
+        '      depends_on("must_not_leak")\n    end\n  end\n  def install'))
+    opaque_file = source / "Formula/o/opaque.rb"
+    opaque_file.parent.mkdir(parents=True, exist_ok=True)
+    opaque_file.write_text(opaque)
+    for name, declaration in {
+            "disabled_literal": 'disable!(date: "2020-01-01", because: :unsupported)',
+            "deprecated_literal": 'deprecate!(date: "2020-01-01", because: :unmaintained)'}.items():
+        file = source / "Formula" / name[0] / (name + ".rb")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(calls.replace("  def install", '  ' + declaration + ' # comment\n  def install'))
     git(source, "init", "-q", "-b", "main")
     git(source, "add", ".")
     git(source, "commit", "-qm", "A literal formula")
@@ -208,13 +276,38 @@ def tap(root):
     check(not info["homebrew"]["recipeExecuted"], "Ruby must not run")
     failure = call(app, "add", "tap:literal", "--offline", code=1)
     check(failure["error"]["code"] == "recipe", "a dynamic URL was accepted")
+    for name in [*controls, *computed]:
+        failure = call(app, "add", "tap:" + name, "--offline", code=1)
+        check(failure["error"]["code"] == "recipe", f"wrong control-flow failure for {name}: {failure}")
+        check(not (app / "cx.lock").exists(), "rejected control flow modified the lock")
+    simple = call(app, "info", "tap:parenthesized", "--offline")["package"]
+    check(simple["source"]["sha256"] == sha and
+          any(edge["name"] == "cmake" and edge["role"] == "build"
+              for edge in simple["dependencies"]), "literal call parentheses changed the recipe")
+    ignored = call(app, "info", "tap:opaque", "--offline")["package"]
+    check(ignored["description"] == "API # depends_on is text" and
+          {edge["name"] for edge in ignored["dependencies"]} == {"cmake", "helper"},
+          "an opaque block leaked declarations or literal comments were lost")
+    check(ignored["source"]["patches"][0]["url"] == "https://example.invalid/patch" and
+          ignored["homebrew"]["bottle"]["selected"]["url"].startswith("https://example.invalid/root/"),
+          "literal bottle/patch declarations changed")
+    for name, flag in (("disabled_literal", "disabled"), ("deprecated_literal", "deprecated")):
+        status = call(app, "info", "tap:" + name, "--offline")["package"]
+        check(status["homebrew"][flag], "literal status keyword arguments were rejected")
     source.rename(root / "unavailable tap")
     preview = call(app, "add", "tap:libabc@1.2.3", "--offline", "--dry-run")
     check(not preview["applied"] and not (app / "cx.lock").exists(), "preview moved the lock")
     call(app, "add", "tap:libabc@1.2.3", "--offline")
     run(app, "42")
     check(not Path(marker).exists(), "a Formula hook ran")
-    results["tap"] = {"snapshot": True, "dynamicUrlRejected": True}
+    results["tap"] = {"snapshot": True, "dynamicUrlRejected": True,
+                      "dynamicControlRejected": True, "literalParentheses": True,
+                      "guardedDependenciesRejected": True, "computedBottlePatchRejected": True,
+                      "opaqueBlockParameters": True, "comments": True,
+                      "unknownDeclarationsRejected": True,
+                      "literalKeywordArguments": True, "opaqueHeaderValidated": True,
+                      "cellarValidated": True, "indentationValidated": True,
+                      "rejectedDeclarations": len(controls) + len(computed)}
 
 def online(root):
     app = project(root / "brew api", LOG)

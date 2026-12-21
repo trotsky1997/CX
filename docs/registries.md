@@ -2,6 +2,48 @@
 
 CX 用同一套依赖图处理本地源码、Git 仓库和公共注册表。决定入口的关键是维护者已经提供了什么。
 
+## 自动化使用的统一包记录
+
+所有内置上游和已登记的 Git 注册表都返回 `cx-package/1`。可用独立的
+[`schema/package.schema.json`](../schema/package.schema.json) 校验一个包对象，无需联网解析其他
+Schema。它和 [`automation.schema.json`](../schema/automation.schema.json) 中的包定义来自同一份
+定义；后者仍是可离线使用的完整命令响应 Schema。维护者运行 `python tools/package_schema.py`
+检查一致性，修改包定义后用 `--write` 更新独立文件。
+
+| 调用 | 包对象位置 | 内容范围 |
+| --- | --- | --- |
+| `cx info REGISTRY:NAME --json`、`cx show … --json` | `package` | 选定版本的来源、配方、修订、依赖及不可消费原因 |
+| `cx search NAME --registry REGISTRY --json` | `packages[].package` | 搜索摘要；可能没有版本或可用源码。多源查询还需读取 `errors` |
+| `cx add REGISTRY:NAME --json` | `upstream` 各值 | 实际选择的来源、适配设置、请求和材料信息 |
+| `cx tree --locked --json` | `packages` 各节点的 `registry.upstream`，若存在 | 锁定的上游记录；配合节点、依赖边和 `matchesLock` 判断本次构建 |
+
+`registry` 是项目使用的名字，`provider` 是记录的格式。例如自定义 Git tap `tap:libabc`
+保留 `registry = "tap"` 和 `provider = "homebrew"`。`homebrew:`、`linuxbrew:`、`brew:`
+统一为 `homebrew`；`conda:` 统一为 `conda-forge`，`chocolatey:` 统一为 `choco`。
+`name`、`version`、`locator` 表达所选包，`locator` 由注册表名、包名和可用的版本组成。
+独立 Git 库使用 `git:包名` 身份，`provider = "cx"`；索引 Git 提交和库源码 Git 提交分别在
+`provenance.commit`、`sourceProvenance.commit` 中保留。存在后者时，二者不能互换。
+
+统一记录保留各上游的真实语义。`revision` 的 JSON 类型依上游而定：Homebrew 可以是整数，
+Conda 是包含构建字符串、构建号和子目录的对象。`dependencies` 中的 `role` 区分目标、宿主、
+构建、开发/测试、运行时、可选、约束和平台要求；`active`、`condition`、`matchSpec` 等字段
+保留原来的条件。记录里出现一条依赖，并不表示它已进入可构建的目标依赖图；应核对 `tree.edges`。
+
+`source = null` 表示当前记录没有提供可用源码或载荷。非空对象也需继续区分普通源码配方与
+`payload` 指明的头文件或便携文件：一个可查询的 MSI 包、一个源码归档和一个 Windows EXE
+不具有相同的构建或 ABI 含义。`recipeWarning`、`metadataWarning` 和上游专属对象保留限制。
+调用方应接受新增字段，并核对 `format`；通过 Schema 只确认记录结构，实际安装仍由 CX 校验
+归档、路径、摘要和适配规则。
+
+```sh
+python tools/package_schema.py
+python tests/registry_contract.py --cx build/bin/cx --tmp build/tests --out registry-contract.json
+```
+
+合同测试用断网代理和本地快照实际执行十种内置上游的 `info`、`search`，检查别名、仅元数据的
+记录和源码/载荷差异，并对独立 Git 库、Git 注册表执行添加和锁定恢复。测试报告保留实际包记录，
+不需要从终端文案重新推断包身份。
+
 | 已有内容 | 从消费工程执行 | 版本从哪里来 |
 |---|---|---|
 | 一个独立的 CX 库仓库 | `cx add ../libabc --ref v1.2.0` | 指定提交中的 `cx.toml` |
@@ -155,6 +197,23 @@ fmt = "xmake:fmt@12.1.0"
 ### Homebrew 与 Linuxbrew
 
 `cx registry sync homebrew --json` 缓存整个 [Formula API](https://formulae.brew.sh/docs/api/) 目录。`cx add linuxbrew:spdlog --direct --as log --json` 自动加入所需的 fmt。`homebrew:`、`linuxbrew:`、`brew:` 统一为 `homebrew` 标识。默认按目标平台选用源码、依赖和补丁。也可以直接登记 Git tap，或显式选择仅导入可重定位 bottle 的头文件。见[中英文手册](../manual/zh/homebrew.mdx)。
+
+Git tap 的字面量声明支持 `depends_on("fmt")`、`url("https://…")` 等括号调用。
+声明区出现无法解释的 Ruby 条件或循环时，CX 要求提供 Formula JSON 快照；`if(false)`、
+`unless(...)`、`case(...)` 等紧贴括号的写法遵守同一规则，条件内的依赖不会被当成无条件依赖。
+`true && depends_on(...)` 等受逻辑表达式控制的已知声明同样会被拒绝。源码、bottle 和补丁中的
+URL、校验值必须是完整字面量，不能只取字符串拼接表达式的第一段。尾注释可以保留，引号内的
+`#` 仍属于字符串。`install`、`test` 等不执行的方法体仍作为不透明内容处理，也识别
+`test do |value|` 这样的块参数。
+
+Git tap 是受限的静态前端。声明区只接受已识别的字面量 DSL；未知调用、宏和 Ruby 元编程
+（包括字符串中的 `eval`）会明确返回 `recipe` 错误，并提示提供 Formula JSON 快照。
+它不会把未知语句当作无效果的元数据跳过，也不会执行 Ruby 来猜测被隐藏的依赖。
+`uses_from_macos` 的 `since:` 和禁用/弃用声明的关键字参数只接受完整的字符串或符号；
+`if` 等尾随修饰符和计算值会被拒绝。opaque 块的整个头部必须匹配受支持的 `do` 形式，
+`head` 也可以使用字面量 URL 与分支参数。bottle 的 `cellar` 接受完整字符串、`:any` 或
+`:any_skip_relocation`。这些规则要求声明缩进在同一个 Formula 类内；未缩进的声明和类外修改
+需要转成 Formula JSON，不能默默丢失。
 
 ### conda-forge
 

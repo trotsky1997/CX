@@ -49,6 +49,15 @@ void line(string &output, string key, const string &text) {
     output += '\n';
 }
 } // namespace
+bool boolean_value(std::string_view text, bool &value) {
+    if (text == "true" || text == "1" || text == "on" || text == "yes")
+        value = true;
+    else if (text == "false" || text == "0" || text == "off" || text == "no")
+        value = false;
+    else
+        return false;
+    return true;
+}
 Field::Field(string names, Destination target, string help_text)
     : destination(target), description(std::move(help_text)) {
     auto pos = names.find(',');
@@ -87,11 +96,7 @@ void Field::assign(const string &v) {
     if (rule == Check::choices && std::find(allowed.begin(), allowed.end(), v) == allowed.end())
         usage_error(105, name + ": " + v + " not in {" + joined(allowed, ',') + "}");
     if (auto p = std::get_if<bool *>(&destination)) {
-        if (v == "true" || v == "1" || v == "on" || v == "yes")
-            **p = true;
-        else if (v == "false" || v == "0" || v == "off" || v == "no")
-            **p = false;
-        else
+        if (!boolean_value(v, **p))
             usage_error(104, name + " expects true or false");
     } else if (auto p = std::get_if<string *>(&destination)) {
         **p = v;

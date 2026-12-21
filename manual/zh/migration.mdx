@@ -125,6 +125,25 @@ cx migrate verify ../ported --allow-build --json
 
 `tests/migration_upstream.py` 的 `lz4-cmake` 用例使用 [LZ4 1.10.0](https://github.com/lz4/lz4/blob/v1.10.0/build/cmake/CMakeLists.txt)、`--file build/cmake/CMakeLists.txt` 和内嵌构建模式。通过 `--list` 查看固定归档和摘要后，用 `--case lz4-cmake --archives ARCHIVES --work SCRATCH --cx CX` 运行。测试选用 GNU C11，从独立参考构建中取得 11 个编译器探测结果，显式传给迁移器。它核对 17 组目标与源文件，其中 5 个 C 文件使用不同命名空间宏各编译两次，另核对 `liblz4.pc`、等级 1 和 9 的压缩与解压结果，以及分别链接两个静态库的独立 C 客户端。内嵌模式跳过了上游打包和安装。
 
+## 读取共享 CMake 预设
+
+在 `examples/cmake-aurora` 目录运行以下命令。该示例的[共享配置预设](https://cmake.org/cmake/help/v3.31/manual/cmake-presets.7.html)从一个隐藏的基础预设派生出两个构建配置。
+
+```bash
+cx migrate cmake --preset dev --preset prod --out ../ported --json
+cx migrate refresh ../ported --out ../updated --json
+```
+
+CX 从所选入口文件旁读取 `CMakePresets.json`，也可以搭配 `--file` 指定入口。支持源码树内相对路径引用的 JSON 文件、预设继承、显式缓存变量以及部分宏和条件。多个父级按声明先后取值。子级可用 null 屏蔽继承的变量，命令行 `-DNAME=VALUE` 具有更高优先级。请勿把凭据写入变量或生成文件。
+
+单个预设可选择 Debug、Release、RelWithDebInfo 或 MinSizeRel，两个预设须分别对应 Debug 和 Release。缺少构建类型时可传 `--config`，冲突时会报错。支持的单配置生成器为 Ninja、Linux 上的 Unix Makefiles 和 Windows 上的 MinGW Makefiles。CX 检查预设中的 `binaryDir` 表达式，将生成文件保留在 `cx-generated` 下。它忽略 `CMakeUserPresets.json`，拒绝依赖环境值、工具链文件或启动钩子的选中预设。读取预设时不会调用 CMake，也不会执行构建、测试、打包或工作流预设。若要读取实际配置过的构建树，请单独使用 `--from-build`。
+
+目标图和迁移收据的 `configurePresets.selected` 记录所选预设，`configurePresets.inputs` 记录共享文件摘要。文件变化会出现在 `diff` 中。刷新时 CX 按原名称重新解析预设，也可传入新选择。验证报告在 `profiles` 下按 `configurePreset` 标明各配置的来源。若已通过可信的原工程生成两个配置的编译数据库，可在同一源码目录执行以下核对。
+
+```bash
+cx migrate verify ../ported --allow-build --allow-tests --reference-commands Debug=../out/dev/compile_commands.json --reference-commands Release=../out/prod/compile_commands.json --json
+```
+
 ## Xmake 描述域
 
 `cx migrate xmake` 把 [Xmake 项目声明](https://xmake.io/api/description/project-target.html) 解析成语法树，按本机平台、GNU 风格编译选项和选定模式求值，再写入同一个 CX 项目模型。`-Dtrace=false` 覆盖选项。`--config Release` 只迁移一个配置。`--target` 可选择非默认目标。`add_requires("Math >=1.0", {alias = "calc_api"})` 配合 `add_packages("calc_api")` 时，沿用上面的依赖规则，把 `target` 改为 `"calc_api"`，`package` 保持 `"Math"`。可选包没有映射时视为未启用。

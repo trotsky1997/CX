@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED YES)
 set(CMAKE_CXX_EXTENSIONS NO)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+option(CX_JSON_CONTRACT_TEST "Register compilation-based JSON interface integration tests" OFF)
 
 set(CX_CXC_SDK "" CACHE PATH "Native CXC prefix to include in the build and install tree")
 if(CX_CXC_SDK)
@@ -71,6 +72,7 @@ target_include_directories(cx SYSTEM PRIVATE third_party/include)
 target_sources(cx PRIVATE src/xmake_syntax.cpp src/xmake_eval.cpp src/xmake_project.cpp src/xmake_files.cpp src/xmake_lower.cpp)
 target_sources(cx PRIVATE src/homebrew.cpp src/homebrew_tap.cpp)
 target_sources(cx PRIVATE src/conda.cpp src/conda_version.cpp src/conda_archive.cpp)
+target_sources(cx PRIVATE src/cmake_presets.cpp)
 target_include_directories(cx PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 # Clang's C++ ABI is confined to this short-lived process.
 find_program(CX_CLANGXX NAMES clang++ REQUIRED)
@@ -157,6 +159,30 @@ if(BUILD_TESTING)
   add_test(NAME cx.host-runtime COMMAND cx-host-runtime-test)
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_Interpreter_FOUND)
+    add_test(NAME cx.arguments COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/arguments.py" --cx "$<TARGET_FILE:cx>"
+      --work "${CMAKE_CURRENT_BINARY_DIR}")
+    set_tests_properties(cx.arguments PROPERTIES TIMEOUT 180 LABELS "cli;json")
+    add_test(NAME cx.package-schema COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tools/package_schema.py")
+    execute_process(COMMAND "${Python3_EXECUTABLE}" -I -c "import jsonschema"
+      RESULT_VARIABLE CX_JSONSCHEMA_STATUS OUTPUT_QUIET ERROR_QUIET)
+    if(CX_JSONSCHEMA_STATUS EQUAL 0)
+      add_test(NAME cx.registry-contract COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/registry_contract.py"
+        --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
+      set_tests_properties(cx.registry-contract PROPERTIES TIMEOUT 300 LABELS "registry;json")
+    else()
+      message(STATUS "cx.registry-contract requires jsonschema in the selected Python interpreter")
+    endif()
+    if(CX_JSON_CONTRACT_TEST)
+      add_test(NAME cx.json-contract COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/json_contract.py" --cx "$<TARGET_FILE:cx>"
+        --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs"
+        --out "${CMAKE_CURRENT_BINARY_DIR}/json-contract-results.json")
+      set_tests_properties(cx.json-contract PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE
+        LABELS "integration;json")
+    endif()
     if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" OR WIN32)
       add_test(NAME cx.core-inventory COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/core_inventory.py")
       add_test(NAME cx.application-inventory COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/application_sdk.py")
@@ -240,3 +266,12 @@ install(DIRECTORY support schema cx-index examples
         PATTERN ".cx" EXCLUDE PATTERN ".cx-index.lock" EXCLUDE PATTERN "cx.lock" EXCLUDE)
 install(DIRECTORY third_party/licenses DESTINATION third_party COMPONENT Runtime)
 install(FILES third_party/include/nlohmann/json.hpp DESTINATION third_party/include/nlohmann COMPONENT Runtime)
+
+# This delivery check runs without a compiler, SDK, bin/ or generated headers.
+if(BUILD_TESTING AND Python3_Interpreter_FOUND)
+  add_test(NAME cx.source-inputs COMMAND "${Python3_EXECUTABLE}" -I
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/source_check.py")
+  add_test(NAME cx.cmake-presets COMMAND "${Python3_EXECUTABLE}" -I
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration.py" --cx "$<TARGET_FILE:cx>"
+    --work "${CMAKE_CURRENT_BINARY_DIR}/test runs" --presets-only)
+endif()

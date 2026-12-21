@@ -125,6 +125,25 @@ To compare with an existing trusted CMake build add `--from-build ../reference` 
 
 The `lz4-cmake` case in `tests/migration_upstream.py` uses [LZ4 1.10.0](https://github.com/lz4/lz4/blob/v1.10.0/build/cmake/CMakeLists.txt), `--file build/cmake/CMakeLists.txt` and bundled mode. Supply the pinned archive listed by `--list`, then run with `--case lz4-cmake --archives ARCHIVES --work SCRATCH --cx CX`. This check selects GNU C11 and passes eleven compiler probe results from a separate reference build as explicit inputs. It compares 17 target and source pairs, including five C files compiled twice with different namespace definitions. The checks also cover `liblz4.pc`, compression and decompression at levels 1 and 9, and an independent C client linked to each archive. The selected bundled mode skips upstream packaging and installation.
 
+## Use shared CMake presets
+
+Run these commands in `examples/cmake-aurora`. Its [shared configure presets](https://cmake.org/cmake/help/v3.31/manual/cmake-presets.7.html) select two build types through a hidden base.
+
+```bash
+cx migrate cmake --preset dev --preset prod --out ../ported --json
+cx migrate refresh ../ported --out ../updated --json
+```
+
+CX reads `CMakePresets.json` beside the selected list file. You can combine `--file` with `--preset`. It resolves relative JSON includes inside the source tree, inheritance, explicit cache values, supported macros and conditions. Earlier parents take precedence. A null cache value masks an inherited key. Use `-DNAME=VALUE` to override the result. Keep credentials out of definitions and generated files.
+
+Choose one preset for Debug, Release, RelWithDebInfo or MinSizeRel, or two for Debug and Release. Use `--config` to supply a missing build type. A conflicting type fails. The supported single-configuration generators are Ninja, Unix Makefiles on Linux and MinGW Makefiles on Windows. CX checks the preset's `binaryDir` expression and keeps outputs under `cx-generated`. It ignores `CMakeUserPresets.json` and rejects selected presets that require environment values, toolchain files or startup hooks. It never launches CMake or runs build, test, package or workflow presets when reading a shared file. Use `--from-build` separately to inspect a configured tree.
+
+The graph and the receipt record `configurePresets.selected` and the shared files' digests in `configurePresets.inputs`. A changed input appears in `diff`. Refresh reads the presets again and reuses the recorded names unless you supply a new selection. Verification identifies each `profiles` entry by `configurePreset`. If you already configured both trusted reference builds and exported their compile commands, compare the two databases from the same source directory.
+
+```bash
+cx migrate verify ../ported --allow-build --allow-tests --reference-commands Debug=../out/dev/compile_commands.json --reference-commands Release=../out/prod/compile_commands.json --json
+```
+
 ## Xmake descriptions
 
 `cx migrate xmake` parses [Xmake project declarations](https://xmake.io/api/description/project-target.html) into syntax trees and evaluates them for the host platform with GNU-style flags and the selected modes. It writes the same CX project model. Use `-Dtrace=false` to override an option, `--config Release` to select one mode or `--target` to include a non-default target. For `add_requires("Math >=1.0", {alias = "calc_api"})` with `add_packages("calc_api")`, change `target` in the package mapping above to `"calc_api"` and keep `package = "Math"`. Unmapped optional packages are treated as disabled.

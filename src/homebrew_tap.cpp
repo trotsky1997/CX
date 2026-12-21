@@ -4,10 +4,141 @@
 #include <algorithm>
 #include <charconv>
 #include <regex>
+#include <set>
 #include <sstream>
 
 namespace cx {
 namespace {
+const std::set<string> &declaration_names() {
+    static const std::set<string> names = {
+        "depends_on", "uses_from_macos", "url", "sha256", "mirror", "version", "desc",
+        "homepage", "license", "revision", "version_scheme", "root_url", "manifest_sha256",
+        "rebuild", "stable", "bottle", "patch", "disable!", "deprecate!", "on_linux",
+        "on_macos", "on_arm", "on_intel", "def", "test", "resource", "head", "livecheck",
+        "service", "caveats"};
+    return names;
+}
+
+bool word_character(unsigned char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_';
+}
+
+// Only scan declaration tokens outside quoted strings. An unsupported wrapper
+// or logical guard must not silently hide a dependency or a download URL.
+bool declaration_reference(const string &text) {
+    char quote = 0;
+    bool escaped = false;
+    for (size_t pos = 0; pos < text.size(); ++pos) {
+        char c = text[pos];
+        if (quote) {
+            if (escaped)
+                escaped = false;
+            else if (c == '\\')
+                escaped = true;
+            else if (c == quote)
+                quote = 0;
+        } else if (c == '"' || c == '\'')
+            quote = c;
+        else if (word_character(static_cast<unsigned char>(c))) {
+            auto first = pos;
+            while (pos + 1 < text.size() &&
+                   (word_character(static_cast<unsigned char>(text[pos + 1])) ||
+                    text[pos + 1] == '!' || text[pos + 1] == '?'))
+                ++pos;
+            if (declaration_names().contains(text.substr(first, pos - first + 1)))
+                return true;
+        }
+    }
+    return false;
+}
+
+string uncomment(const string &line) {
+    char quote = 0;
+    bool escaped = false;
+    for (size_t pos = 0; pos < line.size(); ++pos) {
+        char c = line[pos];
+        if (quote) {
+            if (escaped)
+                escaped = false;
+            else if (c == '\\')
+                escaped = true;
+            else if (c == quote)
+                quote = 0;
+        } else if (c == '"' || c == '\'')
+            quote = c;
+        else if (c == '#')
+            return trim(line.substr(0, pos));
+    }
+    return trim(line);
+}
+
+bool opaque_block(const string &text) {
+    static const std::regex block(
+        R"(^do([ \t]*\|[ \t]*([A-Za-z_][A-Za-z0-9_]*([ \t]*,[ \t]*[A-Za-z_][A-Za-z0-9_]*)*)?[ \t]*\|)?$)");
+    return std::regex_match(text, block);
+}
+
+bool control_statement(const string &text) {
+    for (string word : {"if", "unless", "case", "while", "until", "for", "begin", "else",
+                        "elsif", "when", "rescue", "ensure", "class", "module"}) {
+        if (!text.starts_with(word))
+            continue;
+        if (text.size() == word.size())
+            return true;
+        auto next = static_cast<unsigned char>(text[word.size()]);
+        if (!((next >= 'a' && next <= 'z') || (next >= 'A' && next <= 'Z') ||
+              (next >= '0' && next <= '9') || next == '_'))
+            return true;
+    }
+    return false;
+}
+
+// Parentheses around literal arguments do not make a declaration dynamic.
+// Strip only a complete call to a recognized declaration, then let the same
+// literal parser validate its arguments. Trailing control flow is rejected.
+string literal_call(string text) {
+    auto end = text.find_first_of("( \t");
+    if (end == string::npos)
+        return text;
+    auto name = text.substr(0, end);
+    static const std::set<string> declarations = {
+        "depends_on", "uses_from_macos", "url", "sha256", "mirror", "version", "desc",
+        "homepage", "license", "revision", "version_scheme", "root_url", "manifest_sha256",
+        "rebuild", "disable!", "deprecate!"};
+    if (!declarations.contains(name))
+        return text;
+    auto opening = text.find_first_not_of(" \t", end);
+    if (opening == string::npos || text[opening] != '(')
+        return text;
+    size_t depth = 0;
+    char quote = 0;
+    bool escaped = false;
+    for (size_t pos = opening; pos < text.size(); ++pos) {
+        char c = text[pos];
+        if (quote) {
+            if (escaped)
+                escaped = false;
+            else if (c == '\\')
+                escaped = true;
+            else if (c == quote)
+                quote = 0;
+            continue;
+        }
+        if (c == '"' || c == '\'')
+            quote = c;
+        else if (c == '(')
+            ++depth;
+        else if (c == ')' && --depth == 0) {
+            auto tail = trim(text.substr(pos + 1));
+            if (!tail.empty() && !tail.starts_with('#'))
+                fail("recipe", "dynamic Homebrew declarations require a formula JSON snapshot");
+            return name + " " + text.substr(opening + 1, pos - opening - 1);
+        }
+    }
+    fail("recipe", "unterminated Homebrew declaration " + name);
+}
+
 string quoted(string &rest, const string &field) {
     rest = trim(rest);
     if (rest.empty() || (rest.front() != '"' && rest.front() != '\''))
@@ -20,6 +151,40 @@ string quoted(string &rest, const string &field) {
         fail("recipe", "computed Homebrew " + field);
     rest = trim(rest.substr(end + 1));
     return value;
+}
+string literal(string &rest, const string &field) {
+    auto value = quoted(rest, field);
+    if (!rest.empty())
+        fail("recipe", "computed Homebrew " + field);
+    return value;
+}
+
+void keyword_arguments(string rest, const string &field, const std::set<string> &allowed) {
+    std::set<string> seen;
+    rest = trim(rest);
+    while (!rest.empty()) {
+        auto colon = rest.find(':');
+        auto key = trim(rest.substr(0, colon));
+        if (colon == string::npos || !allowed.contains(key) || !seen.insert(key).second)
+            fail("recipe", "unsupported Homebrew " + field + " keyword argument");
+        rest = trim(rest.substr(colon + 1));
+        if (rest.starts_with('"') || rest.starts_with('\''))
+            (void)quoted(rest, field);
+        else if (rest.starts_with(':')) {
+            size_t end = 1;
+            while (end < rest.size() && word_character(static_cast<unsigned char>(rest[end])))
+                ++end;
+            if (end == 1)
+                fail("recipe", "expected a literal Homebrew " + field + " symbol");
+            rest = trim(rest.substr(end));
+        } else
+            fail("recipe", "expected a literal Homebrew " + field + " keyword value");
+        if (rest.empty())
+            return;
+        if (!rest.starts_with(','))
+            fail("recipe", "computed Homebrew " + field + " keyword arguments");
+        rest = trim(rest.substr(1));
+    }
 }
 int decimal(const string &text) {
     int n = 0;
@@ -44,20 +209,31 @@ string inferred_version(string url) {
     return m[2];
 }
 void bottle_statement(Json &bottle, const string &field, string value) {
-    if (field == "rebuild")
+    if (field == "rebuild") {
         bottle["rebuild"] = decimal(value);
-    if (field == "manifest_sha256")
-        bottle[field] = quoted(value, field);
-    if (field == "root_url")
-        bottle["root_url"] = quoted(value, field);
-    if (field != "sha256")
         return;
+    }
+    if (field == "manifest_sha256") {
+        bottle[field] = literal(value, field);
+        return;
+    }
+    if (field == "root_url") {
+        bottle["root_url"] = literal(value, field);
+        return;
+    }
+    if (field != "sha256")
+        fail("recipe", "unsupported Homebrew bottle declaration " + field +
+                           ". Provide a formula JSON snapshot.");
     string cellar;
     if (value.starts_with("cellar:")) {
         auto comma = value.find(',');
         if (comma == string::npos)
             fail("recipe", "invalid Homebrew bottle declaration");
         cellar = trim(value.substr(7, comma - 7));
+        if (cellar.starts_with('"') || cellar.starts_with('\''))
+            cellar = literal(cellar, "bottle cellar");
+        else if (cellar != ":any" && cellar != ":any_skip_relocation")
+            fail("recipe", "expected a literal Homebrew bottle cellar");
         value = trim(value.substr(comma + 1));
     }
     auto split = value.find(':');
@@ -66,7 +242,7 @@ void bottle_statement(Json &bottle, const string &field, string value) {
         tag.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != string::npos)
         fail("recipe", "invalid Homebrew bottle tag");
     value = trim(value.substr(split + 1));
-    auto sha = quoted(value, "bottle checksum");
+    auto sha = literal(value, "bottle checksum");
     if (bottle["files"].contains(tag))
         fail("recipe", "duplicate Homebrew bottle tag");
     bottle["files"][tag] = {{"sha256", sha}, {"cellar", cellar}};
@@ -85,12 +261,23 @@ void dependency(Json &out, const string &field, string tail) {
     if (tail.starts_with('#'))
         tail.clear();
     if (field == "uses_from_macos") {
-        if (tail.empty() || tail.starts_with(", since:"))
+        string role;
+        if (tail.starts_with("=> :build") || tail.starts_with("=> :test")) {
+            auto end = tail.find_first_of(", \t", 4);
+            role = tail.substr(4, end - 4);
+            if (role != "build" && role != "test")
+                fail("recipe", "unsupported uses_from_macos dependency role");
+            tail = end == string::npos ? "" : trim(tail.substr(end));
+        }
+        if (!tail.empty()) {
+            if (!tail.starts_with(',') || trim(tail.substr(1)).empty())
+                fail("recipe", "unsupported uses_from_macos condition");
+            keyword_arguments(tail.substr(1), field, {"since"});
+        }
+        if (role.empty())
             out[field].push_back(name);
-        else if (tail == "=> :build" || tail == "=> :test")
-            out[field].push_back({{name, tail.substr(4)}});
         else
-            fail("recipe", "unsupported uses_from_macos condition");
+            out[field].push_back({{name, role}});
         return;
     }
     string list = "dependencies";
@@ -124,7 +311,7 @@ Json tap_formula(const Registry &reg, const string &file, const string &name,
     };
     std::vector<Scope> stack;
     for (string line; std::getline(lines, line);) {
-        auto text = trim(line);
+        auto text = uncomment(line);
         if (text.empty() || text.starts_with('#'))
             continue;
         auto depth = line.find_first_not_of(" \t");
@@ -140,17 +327,42 @@ Json tap_formula(const Registry &reg, const string &file, const string &name,
                 out["patches"].push_back(std::move(patch));
             stack.pop_back();
         }
-        if (text == "end" || depth <= indent || (!stack.empty() && stack.back().kind == "skip"))
+        if (text == "end")
+            continue;
+        if (depth <= indent)
+            fail("recipe", "Homebrew declarations must be indented inside one Formula class");
+        if (!stack.empty() && stack.back().kind == "skip")
             continue;
         if (stack.size() >= 32 || text.size() > 8192)
             fail("recipe", "Homebrew declaration exceeds the parser limit");
+        if (control_statement(text))
+            fail("recipe", "dynamic Homebrew declarations require a formula JSON snapshot");
+        text = literal_call(std::move(text));
         auto space = text.find_first_of(" \t");
         auto field = text.substr(0, space);
         string value = space == string::npos ? "" : trim(text.substr(space + 1));
-        if (field == "def" || field == "test" || field == "resource" || field == "head" ||
+        if (!declaration_names().contains(field) && declaration_reference(text))
+            fail("recipe", "dynamic Homebrew declarations require a formula JSON snapshot");
+        if (field == "def") {
+            stack.push_back({depth, "skip"});
+            continue;
+        }
+        if (field == "test" || field == "resource" || field == "head" ||
             field == "livecheck" || field == "service" || field == "caveats") {
-            if (field == "def" || text.ends_with(" do"))
+            if (field == "resource")
+                (void)quoted(value, field);
+            if (opaque_block(value))
                 stack.push_back({depth, "skip"});
+            else if (field == "head" && (value.starts_with('"') || value.starts_with('\''))) {
+                (void)quoted(value, field);
+                if (!value.empty()) {
+                    if (!value.starts_with(',') || trim(value.substr(1)).empty())
+                        fail("recipe", "computed Homebrew head declaration");
+                    keyword_arguments(value.substr(1), field, {"branch", "tag", "revision", "using"});
+                }
+            } else
+                fail("recipe", "unsupported Homebrew opaque block header " + field +
+                                   ". Provide a formula JSON snapshot.");
             continue;
         }
         if (field.starts_with("on_") && value == "do") {
@@ -185,35 +397,34 @@ Json tap_formula(const Registry &reg, const string &file, const string &name,
         if (!stack.empty() && stack.back().kind == "patch") {
             if (field != "url" && field != "sha256")
                 fail("recipe", "unsupported Homebrew patch block");
-            patch[field] = quoted(value, field);
+            patch[field] = literal(value, field);
             continue;
         }
         if (field == "depends_on" || field == "uses_from_macos")
             dependency(out, field, value);
         else if (field == "url" || field == "sha256" || field == "mirror" || field == "version") {
-            auto literal = quoted(value, field);
-            if (!value.empty() && !value.starts_with('#'))
-                fail("recipe", "computed Homebrew " + field);
+            auto scalar = literal(value, field);
             if (field == "version")
-                version = literal;
+                version = scalar;
             else if (field == "mirror")
-                stable["mirrors"].push_back(literal);
+                stable["mirrors"].push_back(scalar);
             else {
                 string key = field == "sha256" ? "checksum" : "url";
                 if (stable.contains(key))
                     fail("recipe", "duplicate Homebrew " + field);
-                stable[key] = literal;
+                stable[key] = scalar;
             }
         } else if (field == "desc" || field == "homepage" || field == "license") {
-            if (value.starts_with('"') || value.starts_with('\''))
-                out[field] = quoted(value, field);
+            out[field] = literal(value, field);
         } else if (field == "revision" || field == "version_scheme")
             out[field] = decimal(value);
-        else if (field == "disable!" || field == "deprecate!")
+        else if (field == "disable!" || field == "deprecate!") {
+            keyword_arguments(value, field, {"date", "because", "replacement_formula", "replacement_cask"});
             out[field == "disable!" ? "disabled" : "deprecated"] = true;
-        else if (field == "if" || field == "unless" || field == "case" || text.ends_with(" do") ||
-                 field.starts_with("depends_on") || field.starts_with("url("))
-            fail("recipe", "dynamic Homebrew declarations require a formula JSON snapshot");
+        }
+        else
+            fail("recipe", "unsupported Homebrew declaration " + field +
+                               ". Provide a formula JSON snapshot.");
     }
     if (!declared || !stable.contains("url") || !stable.contains("checksum"))
         fail("recipe", "incomplete Homebrew source declarations in " + file);
