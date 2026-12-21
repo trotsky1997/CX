@@ -11,7 +11,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $CxStage = $null; $CxLock = $null; $CxResult = $null
-$CxAction = 'install'; $CxPathChanged = $false; $CxSmoke = $false
+$CxAction = 'install'; $CxPathChanged = $false; $CxSmoke = $false; $CxCpp2Smoke = $false
 $CxCurrent = ''; $CxPrevious = ''
 $CxPending = New-Object 'System.Collections.Generic.List[string]'
 $CxUtf8 = New-Object System.Text.UTF8Encoding($false, $true)
@@ -251,6 +251,7 @@ function Invoke-Cx([string]$Exe, [string[]]$Arguments, [string]$Directory, [stri
     $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true
     $start.StandardOutputEncoding = $CxUtf8; $start.StandardErrorEncoding = $CxUtf8
     $start.EnvironmentVariables['CX_SDK_STORE'] = Join-Path $Prefix 'toolchains'
+    foreach ($key in @('CX_CXC','CX_CXX','CX_SCANNER','CX_CPPFRONT_ROOT','CX_CPPFRONT','CX_CPPFRONT_INCLUDE','CX_CPPFRONT_SHA256','CPATH','CPLUS_INCLUDE_PATH','C_INCLUDE_PATH','GCC_EXEC_PREFIX','COMPILER_PATH','LIBRARY_PATH')) { $start.EnvironmentVariables.Remove($key) }
     $process = New-Object Diagnostics.Process; $process.StartInfo = $start
     $null = $process.Start()
     $output = $process.StandardOutput.ReadToEndAsync(); $errors = $process.StandardError.ReadToEndAsync()
@@ -378,6 +379,10 @@ try {
         if ((Hash-Cx (Join-Path $From 'installer')) -cne $record['script_sha256']) { Fail-Cx integrity 'installer payload digest mismatch' }
         $source = Join-Path $From 'sdk'
         Verify-CxTree $source $From $record
+        $builtin = Join-Path $source 'lib\cxc'
+        foreach ($component in @('libexec/cxc/cppfront.exe','share/cxc/sdk.json','share/cxc/cpp2.json','share/cxc/licenses/cppfront-LICENSE','include/cxc/cpp2/cpp2ad_stack.h','include/cxc/cpp2/cpp2regex.h','include/cxc/cpp2/cpp2regex.h2','include/cxc/cpp2/cpp2taylor.h','include/cxc/cpp2/cpp2taylor.h2','include/cxc/cpp2/cpp2util.h')) {
+            if (!(Test-Path -LiteralPath (Join-Path $builtin $component) -PathType Leaf)) { Fail-Cx capability 'complete host SDK must include CXC built-in Cpp2 and all support files; use a current complete host asset' }
+        }
         [Console]::Error.WriteLine('Verifying and installing complete CX ' + $record['version'] + ' SDK...')
         $null = Invoke-Cx (Join-Path $source 'bin\cx.exe') @('toolchain','verify',$source,'--sha256',$record['sdk_sha256'],'--json') $CxStage 'source-verify'
         $null = Invoke-Cx (Join-Path $source 'bin\cx.exe') @('toolchain','install',$source,'--sha256',$record['sdk_sha256'],'--json') $CxStage 'install'
@@ -386,13 +391,18 @@ try {
         $null = Invoke-Cx (Join-Path $sdk 'bin\cx.exe') @('toolchain','verify',$sdk,'--sha256',$record['sdk_sha256'],'--json') $CxStage 'installed-verify'
         $null = Invoke-Cx (Join-Path $sdk 'bin\cx.exe') @('new','smoke') $CxStage 'new'
         $null = Invoke-Cx (Join-Path $sdk 'bin\cx.exe') @('run','--offline','-j1') (Join-Path $CxStage 'smoke') 'smoke'
-        $CxSmoke = $true
+        $frontend = (Invoke-Cx (Join-Path $sdk 'bin\cx.exe') @('cppfront','--json') $CxStage 'cpp2') | ConvertFrom-Json
+        if ($frontend.provider -cne 'cxc' -or $frontend.builtin -ne $true) { Fail-Cx capability 'Cpp2 frontend must be built into the selected CXC SDK' }
+        $null = Invoke-Cx (Join-Path $sdk 'bin\cx.exe') @('new','smoke-cpp2','--cpp2','--cpp','29') $CxStage 'cpp2-new'
+        $null = Invoke-Cx (Join-Path $sdk 'bin\cx.exe') @('run','--offline','-j1') (Join-Path $CxStage 'smoke-cpp2') 'cpp2-smoke'
+        $CxSmoke = $true; $CxCpp2Smoke = $true
         $meta = Join-Path $Prefix ('state\versions\' + $record['sdk_sha256'])
         $null = [IO.Directory]::CreateDirectory($meta)
         foreach ($name in @('install.cx','files.tsv','links.tsv','paths.bin')) { Copy-Item -LiteralPath (Join-Path $From $name) -Destination (Join-Path $meta $name) -Force }
         if ($resolved) { Copy-Item -LiteralPath (Join-Path $CxStage 'release.cx') -Destination (Join-Path $meta 'release.cx') -Force }
         Write-CxText (Join-Path $meta 'record.sha256') ($RecordSha256 + [char]10)
         Copy-Item -LiteralPath (Join-Path $CxStage 'smoke.stdout') -Destination (Join-Path $meta 'smoke.log') -Force
+        foreach ($name in @('cpp2.stdout','cpp2-smoke.stdout')) { Copy-Item -LiteralPath (Join-Path $CxStage $name) -Destination (Join-Path $meta $name) -Force }
         Copy-Item -LiteralPath (Join-Path $From 'installer') -Destination (Join-Path $Prefix 'libexec\install.ps1') -Force
         $selector = Join-Path $sdk 'bin\cx-select.exe'
         if (!(Test-Path -LiteralPath $selector)) { Fail-Cx bootstrap 'asset must contain precompiled native cx-select.exe' }
@@ -427,7 +437,7 @@ try {
         }
         Activate-Cx $record['sdk_sha256']
     }
-    $CxResult = [ordered]@{format='cx-install/1';ok=($CxPending.Count -eq 0);status=$(if ($CxPending.Count) {'pending-cleanup'} else {'complete'});exitCode=$(if ($CxPending.Count) {1} else {0});action=$CxAction;host='windows-x64-gnu';version=[string]$record['version'];channel=[string]$record['channel'];sdkSha256=[string]$record['sdk_sha256'];prefix=$Prefix;current=$CxCurrent;previous=$CxPrevious;pathChanged=$CxPathChanged;smokeTested=$CxSmoke;pendingCleanup=@($CxPending.ToArray())}
+    $CxResult = [ordered]@{format='cx-install/2';ok=($CxPending.Count -eq 0);status=$(if ($CxPending.Count) {'pending-cleanup'} else {'complete'});exitCode=$(if ($CxPending.Count) {1} else {0});action=$CxAction;host='windows-x64-gnu';version=[string]$record['version'];channel=[string]$record['channel'];sdkSha256=[string]$record['sdk_sha256'];prefix=$Prefix;current=$CxCurrent;previous=$CxPrevious;pathChanged=$CxPathChanged;smokeTested=$CxSmoke;cpp2SmokeTested=$CxCpp2Smoke;pendingCleanup=@($CxPending.ToArray())}
     if ($resolved) { $CxResult.releaseRecordSha256=$resolved.releaseSha256; $CxResult.archiveSha256=$resolved.archiveSha256; $CxResult.archiveBytes=$resolved.archiveBytes }
     if ($Json) { $CxResult | ConvertTo-Json -Depth 8 -Compress } else { Write-Output ('CX ' + $CxAction + ': ' + $Prefix + '\bin') }
     if ($CxPending.Count) { throw 'Some installed files remain in use; pending cleanup was recorded.' }

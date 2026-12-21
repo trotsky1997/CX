@@ -23,6 +23,27 @@ def safe(name):
     return name
 
 
+def require_builtin_cpp2(source, data, host):
+    prefix = "sdk/usr/lib/cx/lib/cxc/" if host == "linux-x64" else "lib/cxc/"
+    compiler = source / prefix
+    required = ["libexec/cxc/cppfront" + (".exe" if host == "windows-x64-gnu" else ""),
+                "share/cxc/cpp2.json", "share/cxc/licenses/cppfront-LICENSE"]
+    required += ["include/cxc/cpp2/" + name for name in (
+        "cpp2ad_stack.h", "cpp2regex.h", "cpp2regex.h2", "cpp2taylor.h", "cpp2taylor.h2", "cpp2util.h")]
+    if any(not (compiler / name).is_file() for name in required):
+        raise ValueError("complete host SDK must include CXC's built-in Cpp2 frontend and all support files")
+    sdk = json.loads((compiler / "share/cxc/sdk.json").read_bytes())
+    component = json.loads((compiler / "share/cxc/cpp2.json").read_bytes())
+    if component.get("schema") != "cxc.cpp2.v1" or component.get("language") != "cx.cpp2/1" or component.get("executable") != required[0] or component.get("include") != "include/cxc/cpp2":
+        raise ValueError("CXC built-in Cpp2 component identity is invalid")
+    for name in required:
+        digest = sha(compiler / name)
+        if sdk.get("files", {}).get(name) != digest or data["files"].get(prefix + name, {}).get("sha256") != digest:
+            raise ValueError("CXC built-in Cpp2 file is not pinned by both SDK inventories: " + name)
+        if name != "share/cxc/cpp2.json" and component.get("files", {}).get(name) != digest:
+            raise ValueError("CXC built-in Cpp2 file is not pinned by its component: " + name)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--sdk", type=Path, required=True)
@@ -43,6 +64,7 @@ def main():
     host = data["platform"]
     if host not in ("linux-x64", "windows-x64-gnu") or data.get("profile") != "core" or not data.get("cxc"):
         p.error("a complete CXC core application SDK is required")
+    require_builtin_cpp2(source, data, host)
     files, links, names = [], [], ["toolchain.json"]
     files.append(sha(source / "toolchain.json") + "\t0\ttoolchain.json\n")
     for name, item in sorted(data["files"].items()):

@@ -9,7 +9,7 @@
       "additionalProperties": false,
       "required": ["format", "ok", "status", "exitCode", "action", "host", "version", "channel", "sdkSha256", "prefix", "current", "previous", "pathChanged", "smokeTested"],
       "properties": {
-        "format": {"const": "cx-install/1"},
+        "format": {"enum": ["cx-install/1", "cx-install/2"]},
         "ok": {"type": "boolean"},
         "status": {"enum": ["complete", "pending-cleanup"]},
         "exitCode": {"enum": [0, 1]},
@@ -23,6 +23,7 @@
         "previous": {"$ref": "#/$defs/digestOrEmpty"},
         "pathChanged": {"type": "boolean"},
         "smokeTested": {"type": "boolean"},
+        "cpp2SmokeTested": {"type": "boolean"},
         "linuxMode": {"enum": ["default", "namespace", "host-glibc"]},
         "pendingCleanup": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
         "releaseRecordSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
@@ -30,6 +31,8 @@
         "archiveBytes": {"type": "integer", "minimum": 1, "maximum": 2147483648}
       },
       "allOf": [
+        {"if": {"properties": {"format": {"const": "cx-install/2"}}}, "then": {"required": ["cpp2SmokeTested"]}},
+        {"if": {"properties": {"format": {"const": "cx-install/2"}, "action": {"const": "install"}, "status": {"const": "complete"}}}, "then": {"properties": {"smokeTested": {"const": true}, "cpp2SmokeTested": {"const": true}}}},
         {"if": {"properties": {"status": {"const": "complete"}}}, "then": {"properties": {"ok": {"const": true}, "exitCode": {"const": 0}, "pendingCleanup": {"maxItems": 0}}}, "else": {"required": ["pendingCleanup"], "properties": {"ok": {"const": false}, "exitCode": {"const": 1}, "pendingCleanup": {"minItems": 1}}}},
         {"if": {"properties": {"host": {"const": "linux-x64"}}}, "then": {"required": ["linuxMode"]}, "else": {"required": ["pendingCleanup"]}}
       ]

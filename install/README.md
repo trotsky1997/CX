@@ -8,12 +8,13 @@ current host assets must be deployed and tested before advertising a working
 one-command online install. There is no implicit preview fallback when stable
 is unavailable.
 
-The Linux and Windows lifecycle evidence initially uses explicitly identified
-historical complete SDKs. It does not certify the newest CX commands or the
-final required CXC distribution. The final basic host SDK must contain the CX
-fork of cppfront **inside CXC**, with ordinary C++ and `cx new --cpp2` / offline
-run tested without external frontend overrides. It is not an optional component
-or a separate installation.
+The earlier Linux and Windows lifecycle evidence uses explicitly identified
+historical SDKs and the `/1` installer result protocol. It does not certify the
+newest CX commands or final distribution. The current publisher and installer
+require the CX fork of cppfront **inside CXC**, with the frontend, six support
+headers, component inventory and license pinned by the complete SDK. There is
+no optional component or separate frontend installation. Earlier SDKs missing
+these files are now rejected before any SDK program runs.
 
 Create an asset on the maintainer machine:
 
@@ -82,6 +83,9 @@ the SDK. Linux also verifies executable bits and internal symbolic links;
 Windows rejects reparse points and case collisions. The SDK's existing
 `toolchain verify` and `toolchain install` perform the core installation. A real
 ordinary project is created and run offline before the active record changes.
+The installer then validates the CXC-owned frontend and creates, compiles and
+runs `new smoke-cpp2 --cpp2 --cpp 29` offline, with external compiler/frontend
+overrides removed from the probe environment. Both smokes must succeed.
 Neither script installs system packages or needs administrator access.
 
 `bin/cx` and `bin/cxc` select the immutable directory named by `state/active`.
@@ -117,7 +121,10 @@ fixture launches the real shell with a fresh HOME, so merely sourcing an
 otherwise unread login file cannot pass the startup check.
 
 With `--json` / `-Json`, progress goes to stderr and stdout contains one result.
-`result.schema.json` specifies success, pending cleanup and the existing
+Current success/lifecycle results use `cx-install/2`, always including
+`cpp2SmokeTested`; complete installs require it and `smokeTested` to be true.
+`result.schema.json` retains historical `/1` reports and specifies success,
+pending cleanup and the existing
 `cx-error/1` error envelope. Archive and SDK manifest digests are distinct.
 Archive installs report the release record digest, archive digest and archive
 byte count, and save the release record with the SDK receipt.
@@ -139,3 +146,7 @@ or unknown remaining files, safe retry and repeated cleanup.
 `tests/install_windows_selector.ps1` covers two real SDK generations with
 different native selector bytes, occupied/modified rejection, an external
 upgrade, execution, rollback and final purge.
+`tests/install_builtin.py --expect-missing` proves legacy SDK rejection and
+unchanged selected/user data. Without that flag it requires a current complete
+asset, validates both pre-activation smokes, then creates and runs another real
+Cpp2 C++29 user project with no external frontend installation.

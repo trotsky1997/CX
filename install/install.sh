@@ -7,7 +7,7 @@ for cx_argument do [ "$cx_argument" != --json ] || cx_json=true; done
 cx_action=install cx_prefix=${CX_INSTALL-} cx_from= cx_pin= cx_version= cx_channel= cx_no_path=false cx_purge=false
 cx_index= cx_index_pin= cx_archive= cx_offline=false
 cx_failure_reported=false
-cx_stage= cx_locked=false cx_path_changed=false cx_current= cx_previous= cx_smoke=false cx_gzip_pid=
+cx_stage= cx_locked=false cx_path_changed=false cx_current= cx_previous= cx_smoke=false cx_cpp2_smoke=false cx_gzip_pid=
 cx_quote() {
     printf '"'; cx_text=$1
     while [ -n "$cx_text" ]; do
@@ -236,12 +236,12 @@ cx_activate() {
 }
 cx_result() {
     if $cx_json; then
-        printf '{"format":"cx-install/1","ok":true,"status":"complete","exitCode":0,"action":'; cx_quote "$cx_action"
+        printf '{"format":"cx-install/2","ok":true,"status":"complete","exitCode":0,"action":'; cx_quote "$cx_action"
         printf ',"host":"linux-x64","version":'; cx_quote "${cx_release-}"
         printf ',"channel":'; cx_quote "${cx_release_channel-}"
         printf ',"sdkSha256":'; cx_quote "${cx_sdk-}"
         printf ',"prefix":'; cx_quote "$cx_prefix"; printf ',"current":'; cx_quote "$cx_current"
-        printf ',"previous":'; cx_quote "$cx_previous"; printf ',"pathChanged":%s,"smokeTested":%s,"linuxMode":' "$cx_path_changed" "$cx_smoke"
+        printf ',"previous":'; cx_quote "$cx_previous"; printf ',"pathChanged":%s,"smokeTested":%s,"cpp2SmokeTested":%s,"linuxMode":' "$cx_path_changed" "$cx_smoke" "$cx_cpp2_smoke"
         cx_quote "${CX_LINUX_MODE-default}"
         if [ -n "${cx_r_sha-}" ]; then
             printf ',"releaseRecordSha256":'; cx_quote "$cx_release_pin"
@@ -334,6 +334,12 @@ cx_read_record "$cx_meta" "$cx_pin"
 [ -z "$cx_channel" ] || [ "$cx_channel" = "$cx_release_channel" ] || cx_fail channel 'the asset does not match the requested channel'
 [ "$(cx_hash "$cx_meta/installer")" = "$cx_script_sha" ] || cx_fail integrity 'installer payload digest mismatch'
 cx_verify_tree "$cx_meta/sdk"
+cx_builtin=$cx_meta/sdk/sdk/usr/lib/cx/lib/cxc
+for cx_component in libexec/cxc/cppfront share/cxc/sdk.json share/cxc/cpp2.json share/cxc/licenses/cppfront-LICENSE include/cxc/cpp2/cpp2ad_stack.h include/cxc/cpp2/cpp2regex.h include/cxc/cpp2/cpp2regex.h2 include/cxc/cpp2/cpp2taylor.h include/cxc/cpp2/cpp2taylor.h2 include/cxc/cpp2/cpp2util.h; do
+    [ -f "$cx_builtin/$cx_component" ] && [ ! -L "$cx_builtin/$cx_component" ] || cx_fail capability 'complete host SDK must include CXC built-in Cpp2 and all support files; use a current complete host asset'
+done
+# These probes must demonstrate the selected bundle, not an external frontend.
+unset CX_CPPFRONT_ROOT CX_CPPFRONT CX_CPPFRONT_INCLUDE CX_CPPFRONT_SHA256
 printf 'Verifying and installing complete CX %s SDK...\n' "$cx_release" >&2
 CX_SDK_STORE=$cx_prefix/toolchains "$cx_meta/sdk/bin/cx" toolchain verify "$cx_meta/sdk" --sha256 "$cx_sdk" --json > "$cx_stage/source-verify.json" 2> "$cx_stage/source-verify.err" || cx_fail probe 'the verified SDK cannot run on this host; no active version was changed'
 CX_SDK_STORE=$cx_prefix/toolchains "$cx_meta/sdk/bin/cx" toolchain install "$cx_meta/sdk" --sha256 "$cx_sdk" --json > "$cx_stage/install.json" 2> "$cx_stage/install.err" || cx_fail sdk 'SDK installation failed; no active version was changed'
@@ -341,11 +347,13 @@ cx_dest=$cx_prefix/toolchains/$cx_sdk
 cx_verify_tree "$cx_dest"
 CX_SDK_STORE=$cx_prefix/toolchains "$cx_dest/bin/cx" toolchain verify "$cx_dest" --sha256 "$cx_sdk" --json > "$cx_stage/installed-verify.json" 2> "$cx_stage/installed-verify.err" || cx_fail integrity 'installed SDK verification failed'
 (cd "$cx_stage" && "$cx_dest/bin/cx" new smoke && cd smoke && CX_SDK_STORE=$cx_prefix/toolchains "$cx_dest/bin/cx" run --offline -j1) > "$cx_stage/smoke.log" 2>&1 || cx_fail smoke 'offline first project failed; the previous active version was preserved'
-cx_smoke=true
+CX_SDK_STORE=$cx_prefix/toolchains "$cx_dest/bin/cx" cppfront --json > "$cx_stage/cpp2.json" 2> "$cx_stage/cpp2.err" || cx_fail capability 'the selected CXC built-in Cpp2 frontend cannot run; the previous active version was preserved'
+(cd "$cx_stage" && "$cx_dest/bin/cx" new smoke-cpp2 --cpp2 --cpp 29 && cd smoke-cpp2 && CX_SDK_STORE=$cx_prefix/toolchains "$cx_dest/bin/cx" run --offline -j1) > "$cx_stage/cpp2-smoke.log" 2>&1 || cx_fail smoke 'offline CXC built-in Cpp2 C++29 project failed; the previous active version was preserved'
+cx_smoke=true cx_cpp2_smoke=true
 mkdir -p -- "$cx_prefix/state/versions/$cx_sdk"
 for cx_file in install.cx files.tsv links.tsv paths.bin; do cp -- "$cx_meta/$cx_file" "$cx_prefix/state/versions/$cx_sdk/$cx_file"; done
 printf '%s\n' "$cx_pin" > "$cx_prefix/state/versions/$cx_sdk/record.sha256"
-for cx_file in smoke.log source-verify.json installed-verify.json; do cp -- "$cx_stage/$cx_file" "$cx_prefix/state/versions/$cx_sdk/$cx_file"; done
+for cx_file in smoke.log cpp2.json cpp2-smoke.log source-verify.json installed-verify.json; do cp -- "$cx_stage/$cx_file" "$cx_prefix/state/versions/$cx_sdk/$cx_file"; done
 if [ -f "$cx_stage/release.cx" ]; then cp -- "$cx_stage/release.cx" "$cx_prefix/state/versions/$cx_sdk/release.cx"; fi
 cp -- "$cx_meta/installer" "$cx_stage/installer"
 chmod 755 "$cx_stage/installer"
