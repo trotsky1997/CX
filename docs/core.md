@@ -2,7 +2,7 @@
 
 [路线图 18](../ROADMAP.md) · [现有安全辅助库](../support/cx/safety.hpp) · [CX Formal](formal.md)
 
-本文讨论拟议的 C++ 基础库。所有新名称、模块、示例和命令输出均为设计草案。现有工具链无需安装新组件。首期以两个可独立验证的用户任务决定 API 边界。
+本文保留设计目标。已实现的签名、后端限制、安装方式及测试以 [CX Core API](core-api.md) 为准。HTTP、GPU 和数据库属于可选应用包设计。
 
 - 从不可信输入获得合法的数组下标，在调用点保留范围信息。
 - 将一个文件复制到另一个文件，随后把同一份文件内容接到可选的 HTTP 响应，调用方不必先把整个文件读进内存。
@@ -34,7 +34,7 @@
 
 using Index = cx::Bounded<int, 0, 99>;
 
-cx::Result<int> lookup(const std::array<int, 100>& table, int raw) {
+cx::core::Result<int> lookup(const std::array<int, 100>& table, int raw) {
     auto index = Index::make(raw);
     if (!index) return std::unexpected(index.error());
     return table[static_cast<std::size_t>(index->value())];
@@ -43,7 +43,7 @@ cx::Result<int> lookup(const std::array<int, 100>& table, int raw) {
 
 ### 值、缺失与失败
 
-`cx::Result<T>` 拟为托管配置下的 `std::expected<T, cx::Error>` 别名。没有值且无需解释时用 `std::optional<T>`。返回结果的 API 标记 `[[nodiscard]]`。错误含稳定的域与编号，可附原生错误码、源码位置和有限的上下文。默认避免记录原始用户数据。机器判断使用编号，终端消息可翻译。
+`cx::core::Result<T>` 拟为托管配置下的 `std::expected<T, cx::core::Error>` 别名。没有值且无需解释时用 `std::optional<T>`。返回结果的 API 标记 `[[nodiscard]]`。错误含稳定的域与编号，可附原生错误码、源码位置和有限的上下文。默认避免记录原始用户数据。机器判断使用编号，终端消息可翻译。
 
 热路径和内存耗尽路径用固定大小的错误记录，格式化延迟到展示时。接口分别声明是否可能抛出、分配、阻塞和部分写入。`Result` 本身不承诺 `noexcept`。普通分配遵循所选分配器的失败策略；另列可恢复的定容量接口，禁用异常时不偷偷把分配失败改为成功。
 
@@ -65,9 +65,9 @@ cx::Result<int> lookup(const std::array<int, 100>& table, int raw) {
 
 ```cpp
 // 拟议接口，调用者保留失败后的处理权
-auto src = cx::fs::open_read(path);
+auto src = cx::file(path).open();
 if (!src) return std::unexpected(src.error());
-auto result = cx::io::transfer(*src, destination);
+auto result = cx::core::transfer(*src, destination);
 ```
 
 | 值 | 语义 |

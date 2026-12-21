@@ -706,11 +706,13 @@ Json Compiler::data() const {
 }
 
 int dispatch(const Options &opt) {
+    if (opt.command == "doc" && !opt.source.empty() && opt.action != "reference")
+        fail("arguments", "--proof-report requires doc reference");
     if (opt.command == "doc" && opt.action == "reference") {
         if (opt.arg.empty() || !opt.out.empty() || !opt.save.empty() || !opt.baseline.empty() ||
             opt.doc_test || opt.deny_breaking || opt.include_tests)
             fail("arguments", "use cx doc reference SYMBOL [--json]");
-        auto report = core_reference(this_exe().parent_path().parent_path() / "support", opt.arg);
+        auto report = core_reference(this_exe().parent_path().parent_path() / "support", opt.arg, path(opt.source));
         if (opt.json)
             cout << report.dump() << "\n";
         else

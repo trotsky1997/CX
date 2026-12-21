@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import tempfile
@@ -29,6 +30,12 @@ def run_suite(args, work):
         raise RuntimeError(f"missing compiler: {args.cxx}")
     report["compiler"] = run(cxx, "--version").splitlines()[0]
     base = Path(args.sdk).resolve() if args.sdk else ROOT
+    if not args.sdk:
+        # Exercise the relocatable public surface with no include search path
+        # into the checkout. A real staged SDK can be passed with --sdk.
+        base = work / "SDK offline"
+        shutil.copytree(ROOT / "support", base / "support")
+        shutil.copytree(ROOT / "third_party/include/nlohmann", base / "third_party/include/nlohmann")
     support = base / "support"
     headers = support / "cx/core"
     files = [*headers.glob("*.hpp"), support / "cx/core.hpp", support / "cx/core.cppm",
@@ -87,6 +94,15 @@ static_assert(cx::core::fits<int,0,99>(98u) && !cx::core::valid_slice(99,99,1));
               ROOT/"tests/core/header.cpp","core-module.o")
     else:
         report["skipped"].append("mixed module / header")
+    if args.examples:
+        (work / "port.json").write_text("443")
+        docs = (ROOT / "docs/core-api.md").read_text(encoding="utf-8")
+        examples = re.findall(r"```cpp\n(.*?)```", docs, re.S)
+        assert len(examples) >= 3
+        for i, source in enumerate(examples):
+            example = work / f"doc{i}.cpp"
+            example.write_text(source, encoding="utf-8")
+            build(f"doc{i}", example)
     if args.bench:
         build("copy", ROOT/"tests/core/bench.cpp", "-O2")
         raw = report["checks"].pop("copy")
@@ -104,6 +120,15 @@ static_assert(cx::core::fits<int,0,99>(98u) && !cx::core::valid_slice(99,99,1));
         data = json.loads(run(*cmd,"cx::write","--json"))
         assert data["format"] == "cx-core-reference/1" and len(data["matches"]) == 4
         run(*cmd,"cx::missing","--json",reject=True)
+        sample = json.loads((ROOT / "docs/formal/check.example.json").read_text())
+        sample["results"][0]["theorem"] = "CX.Core.accepted"
+        attachment = work / "evidence.json"
+        attachment.write_text(json.dumps(sample))
+        query = [*cmd, "cx::Bounded::make", "--json", "--proof-report", attachment]
+        hit = json.loads(run(*query))["matches"][0]
+        assert hit["reported"][0]["trusted"] is False and hit["proofs"] == []
+        attachment.write_text("{}")
+        run(*query, reject=True)
         report["checks"]["cli"] = "passed"
     else:
         report["skipped"].append("installed CLI")
@@ -138,7 +163,7 @@ if __name__ == "__main__":
     parser.add_argument("--cxx",default="g++")
     for flag in ("sdk","cx","cxc","lean","out"):
         parser.add_argument("--"+flag)
-    for flag in ("modules","sanitize","bench","require-all"):
+    for flag in ("modules","sanitize","bench","examples","require-all"):
         parser.add_argument("--"+flag,action="store_true")
     opts = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="cx core ") as temp:

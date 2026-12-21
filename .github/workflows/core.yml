@@ -8,6 +8,7 @@ on:
       - 'tests/core/**'
       - 'tests/core_api.py'
       - 'formal/core/**'
+      - 'docs/core-api.md'
       - '.github/workflows/core.yml'
   workflow_dispatch:
 permissions:
@@ -21,7 +22,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Linux headers, module, Lean models and sanitizers
@@ -31,8 +32,8 @@ jobs:
           sudo apt-get install -y g++-14 elan
           elan toolchain install leanprover/lean4:v4.19.0
           elan default leanprover/lean4:v4.19.0
-          python3 tests/core_api.py --cxx g++-14 --modules --bench --lean lean
+          python3 tests/core_api.py --cxx g++-14 --modules --examples --bench --lean lean
           python3 tests/core_api.py --cxx g++-14 --sanitize
       - name: Native Windows headers and module
         if: runner.os == 'Windows'
-        run: python tests/core_api.py --cxx g++ --modules --bench
+        run: python tests/core_api.py --cxx g++ --modules --examples --bench
