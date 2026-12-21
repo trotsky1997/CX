@@ -347,6 +347,26 @@ void merge(Targets &targets, const Targets &release, bool source) {
                 n["link"] = common;
         };
         if (source) {
+            if (a.at("sources") != b.at("sources")) {
+                // Keep the complete sequence, including replacements and moves.
+                // A mode used by only one side is irrelevant on the other one.
+                auto has_c_filename = [](const Json &n) {
+                    for (const auto &file : n.at("sources"))
+                        if (file.get_ref<const string &>().ends_with(".c"))
+                            return true;
+                    return false;
+                };
+                if (has_c_filename(a) != has_c_filename(b)) {
+                    auto &with_c = has_c_filename(a) ? a : b;
+                    auto &without_c = has_c_filename(a) ? b : a;
+                    for (auto key : {"cStandard", "gnuC", "cxxForC"})
+                        if (with_c.contains(key))
+                            without_c[key] = with_c.at(key);
+                }
+                a["sourcesRelease"] = b.at("sources");
+                b["sourcesRelease"] = b.at("sources");
+                b["sources"] = a.at("sources");
+            }
             for (string key : {"perFile", "link", "output"}) {
                 if (!a.contains(key) && !b.contains(key))
                     continue;
@@ -459,10 +479,10 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
             (n.at("kind") == "app" && targets.at(default_member).at("native").at("kind") != "app"))
             default_member = alias;
         members[alias] = "cx-members/" + alias;
-        for (auto &file : n.at("sources").get<Strings>()) {
-            if (!direct || !notes.at("generated").contains(file))
-                inputs.insert(file);
-        }
+        for (auto key : {"sources", "sourcesRelease"})
+            for (const auto &file : n.value(key, Strings{}))
+                if (!direct || !notes.at("generated").contains(file))
+                    inputs.insert(file);
         if (direct)
             for (auto &file : notes.at("origins").at(alias).at("auxiliary").get<Strings>())
                 inputs.insert(file);
@@ -545,12 +565,19 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
         preview.command = "plan";
         preview.workspace = preview.offline = true;
         auto resolved = plans(project, preview);
-        auto plan = plan_preview(resolved.at(0), preview, ToolDiscovery::deferred);
-        for (auto &issue : plan.at("blockers").get<Strings>()) {
-            if (!notes.contains("imports") ||
-                !issue.starts_with("run cx fetch to resolve or restore "))
-                fail("migration", "the generated plan is blocked: " + issue);
-            notes["pendingFetch"].push_back(issue);
+        for (bool release : {false, true}) {
+            if (release && choices.size() < 2)
+                break;
+            preview.release = release;
+            auto plan = plan_preview(resolved.at(0), preview, ToolDiscovery::deferred);
+            for (auto &issue : plan.at("blockers").get<Strings>()) {
+                if (!notes.contains("imports") ||
+                    !issue.starts_with("run cx fetch to resolve or restore "))
+                    fail("migration", "the generated plan is blocked: " + issue);
+                auto &pending = notes["pendingFetch"];
+                if (std::find(pending.begin(), pending.end(), issue) == pending.end())
+                    pending.push_back(issue);
+            }
         }
         if (notes.contains("imports")) {
             for (auto &[key, _] : notes.at("imports").items())

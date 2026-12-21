@@ -33,6 +33,19 @@ cx test --workspace --allow-tools --locked --offline
 
 请提交 `cx.toml`、配置分片和 `cx.lock`。将 `.cx/` 留在本地，它可能包含源码、程序输出和运行记录。`--locked` 拒绝偏离锁定结果的解析，`--offline` 禁止联网下载依赖。复现构建时两者可以一起使用。
 
+## 选择发布构建的源文件
+
+原生包可以用 `sources-release` 指定 `--release` 的完整文件列表。两份列表都要按预期顺序列出共用文件。
+
+```toml
+[native]
+kind = "app"
+sources = ["main.cpp", "checks.cpp"]
+sources-release = ["main.cpp", "fast.cpp"]
+```
+
+用 `cx plan --json` 和 `cx plan --release --json` 比较实际输入。只适用于 `checks.cpp` 的参数放在 `native.per-file-dev`，`fast.cpp` 的参数放在 `native.per-file-release`。两份列表都属于同一份锁定的包配置。
+
 ## 给一组源文件预编译公共头
 
 下面的目标用 CXC 编译普通 `.cpp` 文件。把需要共享的头明确列出来，CX 会在指定的两个源文件之前加载它。`main.cpp` 保持原来的可见性。

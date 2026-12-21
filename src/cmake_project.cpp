@@ -459,7 +459,7 @@ std::vector<Graph> parse_cmake(Context &ctx) {
     if (ctx.overrides.contains("CMAKE_BUILD_TYPE")) {
         auto value = ctx.overrides.at("CMAKE_BUILD_TYPE");
         if (!config.empty() && lower(config) != lower(value))
-            fail("migration-config", "--config conflicts with -DCMAKE_BUILD_TYPE");
+            Location{ctx.entry}.error("--config conflicts with -DCMAKE_BUILD_TYPE", "config");
         config = value;
     }
     if (!config.empty()) {
@@ -468,12 +468,9 @@ std::vector<Graph> parse_cmake(Context &ctx) {
             if (lower(config) == lower(mode))
                 profiles.push_back(mode);
         if (profiles.empty())
-            fail("migration-config", "unknown CMake profile " + config);
+            Location{ctx.entry}.error("unknown CMake profile " + config, "config");
     }
-    std::vector<Graph> result;
-    Json generated;
-    for (auto &profile : profiles) {
-        ctx.generated = Json::object();
+    return evaluate_profiles(ctx, profiles, [&](const string &profile) {
         cmake::Project p(ctx, profile);
         Location start{ctx.entry};
         p.run(p.top, ctx.root / path(ctx.entry), start);
@@ -490,13 +487,7 @@ std::vector<Graph> parse_cmake(Context &ctx) {
                 }))
                 ctx.version = candidate;
         }
-        auto graph = p.lower_graph();
-        if (!generated.is_null() && generated != ctx.generated)
-            start.error("profile-dependent configured files require --config", "matrix");
-        if (generated.is_null() && profiles.size() > 1)
-            generated = ctx.generated;
-        result.push_back(std::move(graph));
-    }
-    return result;
+        return p.lower_graph();
+    });
 }
 } // namespace cx::migration

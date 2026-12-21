@@ -296,6 +296,7 @@ int cli(cx::Strings args, bool machine) {
     auto plan = add("plan", "Preview package resolution, host tools and unmet requirements");
     plan->flag("--dev", options.dev_dependencies,
                "Include dependencies for tests, examples and benchmarks");
+    plan->flag("--release", options.release, "Preview release inputs and compilation");
     plan->flag("--json", options.json, "Emit machine-readable plans");
     plan->flag("--all-targets", options.all_targets, "Read the release matrix");
     plan->flag("--workspace", options.workspace, "Plan all local members");

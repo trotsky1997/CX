@@ -164,12 +164,12 @@ def main():
                   out.name + " native build")
             return result
 
-        def run_app(out, name, expected):
-            proc = subprocess.run([cx, "run", "-p", name], cwd=out, env=env,
+        def run_app(out, name, expected, *extra):
+            proc = subprocess.run([cx, "run", "-p", name, *extra], cwd=out, env=env,
                                   capture_output=True, timeout=360)
             if proc.returncode:
                 raise RuntimeError((out, name, proc.stderr[-1000:]))
-            check(proc.stdout.strip() == expected.encode(), out.name + " app " + name)
+            check(proc.stdout.strip() == expected.encode(), " ".join([out.name, "app", name, *extra]))
 
         aurora = root / "aurora"
         shutil.copytree(HERE / "examples/cmake-aurora", aurora, ignore=shutil.ignore_patterns(".cx", "build"))
@@ -380,9 +380,72 @@ target_include_directories(segments PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
         check("source/bytes.bin" in changed["changed"], "unread bytes invalidate a slice input")
         with (staged / "CMakeLists.txt").open("a") as stream:
             stream.write('file(APPEND "${CMAKE_CURRENT_BINARY_DIR}/cfg.in" "${CMAKE_BUILD_TYPE}")\n')
-        call(staged, "cmake", "-DSIZE_T=8", status=1, diagnostic="migration-matrix")
+        varied = call(staged, "cmake", "-DSIZE_T=8")
+        check(len(varied["generated"]) == 4 and
+              varied["generated"]["cx-generated/Debug/cfg.in"] !=
+              varied["generated"]["cx-generated/Release/cfg.in"],
+              "profile-specific virtual binary trees")
         chosen = call(staged, "cmake", "-DSIZE_T=8", "--config", "Release")
         check(len(chosen["builds"][0]["configs"]) == 1, "explicit profile resolves generated differences")
+
+        matrix = root / "matrix project"
+        matrix_out = root / "profiled"
+        write(matrix, "CMakeLists.txt", r'''
+cmake_minimum_required(VERSION 3.21)
+project(matrix LANGUAGES C CXX)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_EXTENSIONS OFF)
+configure_file(version.h.in cfg/version.h @ONLY)
+configure_file(label.cpp.in cfg/label.cpp @ONLY)
+add_executable(layout main.cpp "${CMAKE_CURRENT_BINARY_DIR}/cfg/label.cpp"
+    "$<$<CONFIG:Debug>:dev.cpp>" "$<$<CONFIG:Release>:prod.c>")
+set_source_files_properties(dev.cpp PROPERTIES COMPILE_DEFINITIONS N=17)
+set_source_files_properties(prod.c PROPERTIES COMPILE_DEFINITIONS N=23)
+target_include_directories(layout SYSTEM PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/cfg")
+''')
+        write(matrix, "version.h.in", '#define TAG "@CMAKE_BUILD_TYPE@"\n')
+        write(matrix, "label.cpp.in", '#include "version.h"\nconst char* label(){return TAG;}\n// @CMAKE_BUILD_TYPE@\n')
+        write(matrix, "main.cpp", r'''
+#include <version.h>
+#include <cstdio>
+extern "C" int value();
+const char* label();
+int main(){std::printf("%s/%s/%d\n", TAG, label(), value());}
+''')
+        write(matrix, "dev.cpp", 'extern "C" int value() {return N;}\n')
+        write(matrix, "prod.c", '_Static_assert(__STDC_VERSION__ == 201112L, "C11"); int value(void){return N;}\n')
+        before_matrix = inventory(matrix)
+        receipt = call(matrix, "cmake", "--out", matrix_out)
+        cfg = native(matrix_out, "layout")
+        check(cfg["sources"] == ["main.cpp", "cx-generated/Debug/cfg/label.cpp", "dev.cpp"] and
+              cfg["sources-release"] == ["main.cpp", "cx-generated/Release/cfg/label.cpp", "prod.c"],
+              "independent source sequences for Debug and Release")
+        check("prod.c" in receipt["inputs"] and "dev.cpp" in receipt["inputs"] and
+              "prod.c" in cfg["per-file-release"] and "dev.cpp" in cfg["per-file-dev"],
+              "profile-specific input receipt and compiler options")
+        for profile, args_, key in [("dev", [], "sources"), ("release", ["--release"], "sources-release")]:
+            preview = json.loads(subprocess.run(
+                [cx, "plan", "--json", *args_], cwd=matrix_out, env=env,
+                capture_output=True, timeout=60, check=True).stdout)
+            check(preview["profile"] == profile and
+                  [item["file"] for item in preview["inputs"] if item["kind"] == "source"] == cfg[key],
+                  "planned source order for " + profile)
+        verify(matrix, matrix_out)
+        run_app(matrix_out, "layout", "Debug/Debug/17")
+        run_app(matrix_out, "layout", "Release/Release/23", "--release")
+        run_app(matrix_out, "layout", "Debug/Debug/17", "--offline")
+        call(matrix, "apply", matrix_out, "--plan", receipt["plan"])
+        run_app(matrix, "layout", "Release/Release/23", "--release")
+        call(matrix, "rollback", receipt["plan"])
+        # Native builds may have created their own lock during the staged run.
+        if (matrix / "cx.lock").is_file():
+            (matrix / "cx.lock").unlink()
+        check(inventory(matrix) == before_matrix, "profiled rollback restores original contents")
+        write(matrix, "prod.c", "int value(void){return 42;}\n")
+        check("source/prod.c" in call(matrix, "diff", matrix_out, status=1)["changed"],
+              "a release-only input invalidates the migration plan")
+        call(matrix, "cmake", "--config", "Debug", "-DCMAKE_BUILD_TYPE=Release",
+             status=1, diagnostic="migration-config")
 
         ninja = root / "hand written"
         write(ninja, "toolchain.ninja", r'''

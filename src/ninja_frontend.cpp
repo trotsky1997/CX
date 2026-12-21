@@ -387,7 +387,8 @@ File parse(Context &ctx) {
         parser.graph.profile = "Ninja";
     if (!ctx.opts.profile.empty() && !root->get("CONFIGURATION").empty() &&
         root->get("CONFIGURATION") != ctx.opts.profile)
-        fail("migration-config", "Ninja build graph already specifies a different configuration");
+        Location{ctx.entry}.error("Ninja build graph already specifies a different configuration",
+                                  "config");
     return std::move(parser.graph);
 }
 } // namespace cx::migration::ninja

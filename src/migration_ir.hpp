@@ -2,6 +2,7 @@
 #pragma once
 #include "cx.hpp"
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <string_view>
 
@@ -93,6 +94,8 @@ struct Context {
     void emit(const string &relative, const string &body, const Location &);
     void note(const string &text) { unique_add(notes, text); }
 };
+std::vector<Graph> evaluate_profiles(Context &ctx, const Strings &profiles,
+                                     const std::function<Graph(const string &)> &evaluate);
 std::vector<Graph> parse_cmake(Context &);
 std::vector<Graph> parse_ninja(Context &);
 int compile(const Path &source, const Options &opt);

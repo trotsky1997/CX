@@ -769,6 +769,16 @@
           },
           "minItems": 1
         },
+        "sources-release": {
+          "type": "array",
+          "description": "Complete ordered source list for release builds. Defaults to native.sources.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "x-cx-field": "sourcesRelease"
+        },
         "gnu": {
           "type": "boolean"
         },

@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "native_sources.hpp"
 #include "runtime_archive.hpp"
 #include "cross.hpp"
 #include "cuda.hpp"
@@ -483,10 +484,10 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
     for (const auto &[id, n] : plan.nodes) {
         auto &compiler = n.is_host && target.generator ? *target.generator : target;
         if (!compiler.clang && compiler.c_frontend_digest.empty()) {
-            auto has_c = [](const Json &model) {
+            auto has_c = [&](const Json &model) {
                 if (!model.contains("sources") || model.value("cxxForC", false))
                     return false;
-                return std::ranges::any_of(model.at("sources"), [](const Json &source) {
+                return std::ranges::any_of(native_sources(model, opt.release), [](const Json &source) {
                     return source.get_ref<const string &>().ends_with(".c");
                 });
             };
