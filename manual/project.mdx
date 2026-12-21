@@ -15,6 +15,35 @@ cpp = 23
 
 Use `cx config --toml` to inspect the combined input of `cx.toml` and its sibling `cx.*.toml` files. Defining the same key twice is an error. Use `cx config --json` to inspect the effective settings.
 
+## Select a program or an example
+
+A package can have several applications. CX names `src/main.cpp` (or its `.cc`, `.cxx`, `.cu` or `.cpp2` equivalent) `main`. Each program file directly under `apps/` takes its name from its filename, so `apps/viewer.cpp` is `viewer`. List additional entry files under `[programs]`. Use `default-run` in `[package]` to choose between them.
+
+```toml
+[package]
+name = "pictures"
+default-run = "viewer"
+
+[programs]
+convert = "src/tools/convert.cpp"
+```
+
+For the following commands, assume the package also has `apps/viewer.cpp` and `examples/resize.cpp`.
+
+```bash
+cx run --list --json
+cx run
+cx run --bin convert -- input.png
+cx check --bin viewer
+cx build --example resize
+cx run --example resize
+cx dev run --bin viewer --once
+```
+
+`cx run --list` reads local configuration and source names without building or resolving dependencies. Its `cx-programs/1` report includes each entry's kind, name, package-relative path and default flag. With several programs and no default, choose `--bin`. A failed automatic selection includes `selection.choices` in the JSON error. An explicit name selects a single package, optionally with `-p`.
+
+Each entry gets its own executable. Other entries are excluded from the selected program. Shared files in `src/` and the package's modules participate in its build. A C++ file directly under `examples/` is selected with `--example`. Examples can use development dependencies, so run `cx lock --dev` before using `--locked` with them. Native source sets retain their entry in `[native]`. Only use trusted programs, including examples.
+
 ## Trace a workspace
 
 The [Aurora example](https://github.com/trotsky1997/CX/tree/main/examples/aurora) contains five members including an image library, a tool that generates source, and a viewer. Start at the repository root. Review the generator before allowing it to run.

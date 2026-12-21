@@ -3,6 +3,7 @@
 #include "output.hpp"
 #include "arguments.hpp"
 #include "interactive.hpp"
+#include "programs.hpp"
 #include <algorithm>
 #ifdef _WIN32
 #include <windows.h>
@@ -619,7 +620,16 @@ int cli(cx::Strings args, bool machine) {
     auto run = job("run", "Build and run an app or a standalone file [-- arguments...]");
     run->option("file", options.arg, "Standalone C++ source or .cpp2");
     run->flag("--watch", options.watch);
+    bool list_programs = false;
+    run->flag("--list", list_programs, "List named programs and examples without compiling");
     auto dev = job("dev", "Watch edits and rerun checks, tests or the program");
+    for (auto *command : {run, build, check, dev}) {
+        auto program = command->option("--bin", options.entry, "Select a package program by name");
+        command
+            ->option("--example", options.entry,
+                     "Select an example and its development dependencies")
+            ->excludes(program);
+    }
     dev->option("mode", options.arg)->choices({"run", "test", "check", "all"});
     dev->option("--session", options.session,
                 "Restore application-owned state across successful starts");
@@ -975,6 +985,23 @@ int cli(cx::Strings args, bool machine) {
                               "--target, --workspace or -p.");
     if (options.tsan && options.asan)
         cx::fail("arguments", "ASan and TSan cannot run together");
+    if (options.command == "run" || options.command == "check" || options.command == "build" ||
+        options.command == "dev") {
+        auto &active = app.selected(options.command);
+        if (active.find("--example")->given())
+            options.examples = options.dev_dependencies = true;
+        if (options.examples || active.find("--bin")->given()) {
+            if (options.entry.empty() || options.workspace || options.all_targets ||
+                (options.command == "dev" ? options.arg == "test" : !options.arg.empty()))
+                cx::fail("arguments", "choose one named program or example in a single package");
+        }
+        if (list_programs) {
+            if (!options.entry.empty() || !options.arg.empty() || pass || options.watch)
+                cx::fail("arguments",
+                         "use --list without a file, selected entry, --watch or program arguments");
+            return cx::list_programs(options);
+        }
+    }
     if (options.command == "eval" || options.command == "repl")
         return cx::interactive(options, interactive);
     return cx::dispatch(options);
@@ -1033,7 +1060,9 @@ int main(int argc, char **argv) {
         if (machine) {
             auto event = cx::failure(command, e.code, e.what());
             if (e.evidence.is_object()) {
-                event[command == "migrate" ? "migration" : "safety"] = e.evidence;
+                event[command == "migrate" ? "migration"
+                      : e.code == "entry"  ? "selection"
+                                           : "safety"] = e.evidence;
                 if (!e.evidence.value("diagnostics", cx::Json::array()).empty())
                     event["diagnostics"] = e.evidence.at("diagnostics");
             }

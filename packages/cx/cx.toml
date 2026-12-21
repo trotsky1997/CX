@@ -58,6 +58,7 @@ sources = [
     "src/environment.cpp",
     "src/interactive.cpp",
     "src/interactive_source.cpp",
+    "src/programs.cpp",
     "src/features.cpp",
     "src/distribution.cpp",
     "src/runner.cpp",

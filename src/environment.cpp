@@ -1,4 +1,5 @@
 #include "manifest.hpp"
+#include "programs.hpp"
 #include "cross.hpp"
 #include "output.hpp"
 #include "sdk.hpp"
@@ -210,6 +211,13 @@ int format_project(const Project &project, const Options &opt) {
         };
         auto declared = read_manifest(dir);
         include_native(declared);
+        if (!declared.contains("native") &&
+            (declared.contains("programs") || fs::is_directory(dir / "apps"))) {
+            Programs entries(dir, declared, false);
+            for (const auto &entry : entries.files)
+                if (entry.extension() != ".cpp2" && entry.extension() != ".cu")
+                    files.insert(entry);
+        }
         for (auto key : {"target", "feature"})
             if (declared.contains(key))
                 for (auto &[_, overlay] : declared.at(key).items())

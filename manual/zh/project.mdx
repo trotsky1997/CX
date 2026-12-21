@@ -15,6 +15,35 @@ cpp = 23
 
 `cx config --toml` 可以查看 `cx.toml` 与同目录 `cx.*.toml` 的合并结果。重复定义字段会报错。`cx config --json` 展示应用所有选择后的有效配置。
 
+## 选择程序和示例
+
+同一个包可以包含多个应用。`src/main.cpp` 对应名称 `main`，也接受 `.cc`、`.cxx`、`.cu` 和 `.cpp2` 后缀。`apps/` 直属目录中的程序使用文件名作为名称，例如 `apps/viewer.cpp` 对应 `viewer`。其他入口可以在 `[programs]` 中声明。多个程序并存时，用 `[package]` 下的 `default-run` 指定默认程序。
+
+```toml
+[package]
+name = "pictures"
+default-run = "viewer"
+
+[programs]
+convert = "src/tools/convert.cpp"
+```
+
+下面的命令假设包里还有 `apps/viewer.cpp` 和 `examples/resize.cpp`。
+
+```bash
+cx run --list --json
+cx run
+cx run --bin convert -- input.png
+cx check --bin viewer
+cx build --example resize
+cx run --example resize
+cx dev run --bin viewer --once
+```
+
+`cx run --list` 只读取本地配置和文件名，不执行构建或依赖解析。`cx-programs/1` 报告包含各入口的类别、名称、相对包目录的路径和默认标记。多个程序没有默认值时，用 `--bin` 选择。自动选择失败时，JSON 错误中的 `selection.choices` 会列出候选项。具名选择作用于单个包，可以配合 `-p` 选择工作区成员。
+
+各入口分别生成可执行文件。构建当前程序时会排除其他入口，共享 `src/` 下的支持文件和包内模块。`--example` 按名称运行 `examples/` 直属目录中的示例。示例可以使用开发依赖，配合 `--locked` 时请先执行 `cx lock --dev`。原生源文件集仍在 `[native]` 中声明入口。示例也是可执行代码，运行前请确认可信。
+
 ## 追踪工作区中的包
 
 [Aurora 示例](https://github.com/trotsky1997/CX/tree/main/examples/aurora)包含五个成员，涉及图像库、源码生成工具和查看器。从仓库根目录开始，先检查源码生成器的行为。

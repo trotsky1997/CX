@@ -131,6 +131,8 @@ int launch(const Path &app, const Options &opt, const Path &root, const Json &su
         result = process_event(opt, execution, ms);
         result["executable"] = u8(app);
         result["programSha256"] = file_hash(app);
+        if (summary.contains("programs") && summary.at("programs").size() == 1)
+            result["program"] = summary.at("programs").begin().value();
         result["compiler"] = summary.at("compiler");
         result["build"] = {{"compiled", summary.at("compiled")},
                            {"cached", summary.at("cached")},

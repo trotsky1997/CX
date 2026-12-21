@@ -63,6 +63,10 @@
         "description": {
           "type": "string"
         },
+        "default-run": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,79}$"
+        },
         "exports": {
           "type": "array",
           "items": {
@@ -1370,6 +1374,17 @@
       "properties": {
         "package": {
           "$ref": "#/$defs/package"
+        },
+        "programs": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,79}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "toolchain": {
           "$ref": "#/$defs/toolchain"

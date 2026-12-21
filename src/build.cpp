@@ -1,5 +1,6 @@
 #include "build_state.hpp"
 #include "interactive.hpp"
+#include "programs.hpp"
 #include "cppfront.hpp"
 #include "module_cache.hpp"
 #include "cross.hpp"
@@ -103,6 +104,8 @@ struct Group {
     const Options &opt;
     const Node &root;
     bool testing;
+    Program entry;
+    bool example() const { return opt.examples && !root.is_host; }
     Path base;
     Strings flags, c_flags;
     std::vector<Unit> units;
@@ -240,7 +243,8 @@ struct Group {
         const auto &node = plan.nodes.at(id);
         for (const auto &dep : node.deps)
             collect(dep);
-        if ((testing || (opt.verifier && opt.command == "check" && opt.include_tests)) &&
+        if ((testing || example() ||
+             (opt.verifier && opt.command == "check" && opt.include_tests)) &&
             id == root.id)
             for (auto &dep : node.dev_deps)
                 collect(dep);
@@ -258,24 +262,29 @@ struct Group {
         if (node.cfg.contains("tuning"))
             dispatch_header(plan, node, cc, opt, base / ("dispatch-" + hash(id).substr(0, 20)));
         auto files = discover(node.dir / "src");
-        auto entry = node.dir / "src/main.cpp";
-        for (auto next : {"src/main.cu", "src/main.cpp2"})
-            if (fs::is_regular_file(node.dir / next)) {
-                if (fs::is_regular_file(entry))
-                    fail("entry", id + " has both " + u8(entry.lexically_relative(node.dir)) +
-                                      " and " + next);
-                entry = node.dir / next;
-            }
-        if (id != root.id && fs::is_regular_file(entry))
+        Programs programs(node.dir, node.cfg, id == root.id && example());
+        if (id != root.id && !programs.files.empty())
             fail("package", id + " is an application. Only library packages can be imported.");
-        if (files.empty() && node.cfg.at("generate").empty())
+        if (id == root.id && !testing)
+            entry = programs.select(root.is_host ? string{} : opt.entry, example());
+        if (files.empty() && programs.files.empty() && programs.examples.empty() &&
+            node.cfg.at("generate").empty())
             fail("source", "no sources under " + u8(node.dir / "src") + " for " + id);
+        // A sibling entry may define its own main and global state. Compile it
+        // only when selected or when checking every entry for a strict test.
+        bool verify_all = id == root.id && opt.verifier && opt.command == "test";
+        if (verify_all)
+            files.insert(files.end(), programs.files.begin(), programs.files.end());
+        if (id == root.id && !entry.file.empty())
+            files.push_back(entry.file);
+        std::sort(files.begin(), files.end());
+        files.erase(std::unique(files.begin(), files.end()), files.end());
         for (const auto &f : files) {
-            // Strict project entry points must be verified even when the
-            // consumer selects a test binary with its own main function.
-            if (testing && f == entry && !(opt.verifier && opt.command == "test"))
+            bool program = programs.files.contains(f);
+            bool chosen = id == root.id && !entry.file.empty() && f == entry.file;
+            if (program && !chosen && !verify_all)
                 continue;
-            add(id, f, f == entry);
+            add(id, f, chosen || program);
         }
         for (const auto &[label, gen] : node.cfg.at("generate").items()) {
             if (!opt.allow_tools)
@@ -432,7 +441,8 @@ struct Group {
             args.insert(args.end(), cc.cuda->search.begin(), cc.cuda->search.end());
         if (unit.owner != "@std") {
             size_t first = args.size();
-            upstream_flags(args, plan, plan.nodes.at(unit.owner), !unit.test.empty());
+            upstream_flags(args, plan, plan.nodes.at(unit.owner),
+                           !unit.test.empty() || (unit.main && example()));
             for (size_t i = first; i + 1 < args.size(); ++i)
                 if (args[i] == "-isystem")
                     args[i + 1] = compiler_path(path(args[i + 1]));
@@ -848,7 +858,8 @@ struct Group {
                         fail("private", u.label + " imports implementation-only dependency " +
                                             other.owner + " in a public module");
                 }
-                if (!contains(owner.deps) && (u.test.empty() || !contains(owner.dev_deps)))
+                if (!contains(owner.deps) &&
+                    ((u.test.empty() && !(u.main && example())) || !contains(owner.dev_deps)))
                     fail("import",
                          u.label + " needs a direct dependency on " + other.owner + " for " + name);
                 auto exposed = plan.nodes.at(other.owner).cfg.value("exports", Strings{});
@@ -1000,7 +1011,8 @@ struct Group {
         }
     }
     Path link(const string &test = {}) {
-        auto label = test.empty() ? root.cfg.at("name").get<string>() : "test-" + test;
+        auto label =
+            test.empty() ? entry.product(root.cfg.at("name").get<string>()) : "test-" + test;
         auto out = cc.wasm             ? base / path(label + ".wasm")
                    : windows_cross(cc) ? base / path(label + ".exe")
                                        : binary(base / path(label));
@@ -1035,7 +1047,7 @@ struct Group {
             args.emplace_back("-lstdc++exp");
         if (cc.cuda && !root.is_host)
             args.insert(args.end(), cc.cuda->link.begin(), cc.cuda->link.end());
-        if (providers.contains("cx.async") || upstream_threads(plan, root, testing))
+        if (providers.contains("cx.async") || upstream_threads(plan, root, testing || example()))
             args.emplace_back("-pthread");
         if ((root.is_host ? host().os : plan.target.os) == "windows" &&
             (providers.contains("cx.net") || providers.contains("cx.http")))
@@ -1094,8 +1106,10 @@ struct Builder {
         : plan(p), cc(c), opt(o), inputs(in), suite{p, o, c} {}
     Strings omitted;
     Json graph = Json::array(), database = Json::array(), outputs = Json::object(),
-         link_details = Json::object();
+         link_details = Json::object(), programs = Json::object();
     void remember(const Group &g) {
+        if (!g.root.is_host && !g.entry.file.empty())
+            programs[g.root.id] = g.entry.data(g.root.dir);
         omitted.insert(omitted.end(), g.omitted.begin(), g.omitted.end());
         for (const auto &unit : g.units) {
             Strings cmd = unit.command;
@@ -1241,6 +1255,8 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
         return plan.nodes.at(id).cfg.contains("native");
     });
     if (special) {
+        if (!opt.entry.empty())
+            fail("entry", "a native source set declares its entry in [native]");
         if (static_cast<size_t>(special) != plan.roots.size())
             fail("mode", "select native source sets and module packages separately");
         return execute_native(plan, cc, opt);
@@ -1290,6 +1306,8 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
                         {"linkDetails", builder.link_details},
                         {"compiled", builder.compiled},
                         {"cached", builder.hits}};
+    if (!builder.programs.empty())
+        summary["programs"] = builder.programs;
     if (opt.command == "call")
         summary["omitted"] = builder.omitted;
     if (split)
