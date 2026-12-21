@@ -1,0 +1,946 @@
+{
+  "host": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "machine": "x86_64",
+  "checks": {
+    "empty": "passed",
+    "lookup": "passed",
+    "freestanding": "passed",
+    "core": "accelerated=1\naccelerated=0",
+    "model": "passed",
+    "strict_arithmetic": "passed",
+    "transfer": "passed",
+    "reference": "passed",
+    "named": "passed",
+    "incompatible_bmi": "rejected",
+    "mixed": "passed",
+    "doc0": "443",
+    "doc1": "passed",
+    "doc2": "passed",
+    "model_theorems": 14,
+    "proof_links": 14,
+    "cli": "passed",
+    "strict -DCX_EXPECT_REJECTION": "CX3003",
+    "strict_negative": "CX2008",
+    "strict_escape": "CX2004",
+    "strict_escape -DCX_ESCAPE_AT": "CX2004",
+    "cxc_arithmetic": "passed",
+    "reflection": "passed",
+    "offline_consumer": "passed",
+    "offline_module": "passed"
+  },
+  "skipped": [],
+  "measurements": {
+    "empty": {
+      "build_seconds": 0.04935568099972443,
+      "binary_bytes": 15832,
+      "run_seconds": 0.0011343090009177104
+    },
+    "lookup": {
+      "build_seconds": 0.24932250999700045,
+      "binary_bytes": 15888,
+      "run_seconds": 0.0014034189989615697
+    },
+    "core": {
+      "build_seconds": 4.94668028399974,
+      "binary_bytes": 592920,
+      "run_seconds": 0.073335937999218
+    },
+    "model": {
+      "build_seconds": 10.910151673000655,
+      "binary_bytes": 1660088,
+      "run_seconds": 0.003767538000829518
+    },
+    "strict_arithmetic": {
+      "build_seconds": 0.7829576009971788,
+      "binary_bytes": 28384,
+      "run_seconds": 0.025669458002084866
+    },
+    "transfer": {
+      "build_seconds": 3.8001686989991867,
+      "binary_bytes": 471632,
+      "run_seconds": 0.03516295900044497
+    },
+    "reference": {
+      "build_seconds": 8.441954830999748,
+      "binary_bytes": 1305368,
+      "run_seconds": 0.2961198429984506
+    },
+    "mixed": {
+      "build_seconds": 1.2152741680001782,
+      "binary_bytes": 24280,
+      "run_seconds": 0.0009392279971507378
+    },
+    "doc0": {
+      "build_seconds": 5.5874858959978155,
+      "binary_bytes": 748224,
+      "run_seconds": 0.002608503000374185
+    },
+    "doc1": {
+      "build_seconds": 3.7459131779978634,
+      "binary_bytes": 276456,
+      "run_seconds": 0.005548679000639822
+    },
+    "doc2": {
+      "build_seconds": 5.8994645699967805,
+      "binary_bytes": 992576,
+      "run_seconds": 0.002562017998570809
+    },
+    "copy": {
+      "build_seconds": 3.4600531030009734,
+      "binary_bytes": 42768,
+      "run_seconds": 0.10140210699682939
+    }
+  },
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+  "installed": true,
+  "inputs": {
+    "support/cx/core/async.hpp": "9fec3acfc8df86c7a2d7a13ebc6fa48a74b6b5ff43ec3026953355a2bd0943e1",
+    "support/cx/core/bounded.hpp": "8a10abaef1fb486d1b196fee062869ebcfe900e115e6140f3b067cfdc225c901",
+    "support/cx/core/contracts.json": "dc91d422090f586d9e7bdfd8ac83f9ffcb4b5cc477d61a86854a1c288b311270",
+    "support/cx/core/io.hpp": "384aae9ca55ff6eb4b19248395d34bab0550906258b6277c5eac371dcf88dacb",
+    "support/cx/core/memory.hpp": "8c0148989cff4b5c3e0825620d1ed70ccc031d17be7ea1f99e0eaaf79c7468bd",
+    "support/cx/core/model.hpp": "20fc9eb8234561bb94b531bebf99b38afc41781e1bb6bbf7f1297af810239909",
+    "support/cx/core/scalar.hpp": "ba0761de26ed6330833d4e730a102f3f3ffee907e1b6c1491ddda21e8616a86d",
+    "support/cx/core.cppm": "fdb1572f7c47e1d2d69cc7d3d1347b8906b36a6e1d519ce9d49211c5cf9a968f",
+    "support/cx/core.hpp": "cdde91b89e64d5dc19dbdd3466a0b63447502974073572fd73c3de5402af8035",
+    "third_party/include/nlohmann/json.hpp": "aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63"
+  },
+  "coreBytes": 69369,
+  "sdkBytes": 348048866,
+  "arithmetic": {
+    "operations": 393216,
+    "sha256": "ce6ace9e078422392080f57d1452197ed7a46640bcb88851a7d9a835f5b0c981",
+    "compared": [
+      "host",
+      "wide-int",
+      "Lean",
+      "CXC"
+    ]
+  },
+  "copy": {
+    "4096:std": {
+      "samples": [
+        {
+          "ns": 58307,
+          "accelerated": false,
+          "peak_buffered_bytes": 4096,
+          "bytes_per_second": 70248855
+        },
+        {
+          "ns": 8262,
+          "accelerated": false,
+          "peak_buffered_bytes": 4096,
+          "bytes_per_second": 495763737
+        },
+        {
+          "ns": 6430,
+          "accelerated": false,
+          "peak_buffered_bytes": 4096,
+          "bytes_per_second": 637013996
+        },
+        {
+          "ns": 5739,
+          "accelerated": false,
+          "peak_buffered_bytes": 4096,
+          "bytes_per_second": 713713190
+        },
+        {
+          "ns": 5789,
+          "accelerated": false,
+          "peak_buffered_bytes": 4096,
+          "bytes_per_second": 707548799
+        }
+      ],
+      "median_ns": 6430
+    },
+    "4096:auto": {
+      "samples": [
+        {
+          "ns": 39639,
+          "accelerated": true,
+          "peak_buffered_bytes": 0,
+          "bytes_per_second": 103332576
+        },
+        {
+          "ns": 7301,
+          "accelerated": true,
+          "peak_buffered_bytes": 0,
+          "bytes_per_second": 561019038
+        },
+        {
+          "ns": 6730,
+          "accelerated": true,
+          "peak_buffered_bytes": 0,
+          "bytes_per_second": 608618127
+        },
+        {
+          "ns": 6290,
+          "accelerated": true,
+          "peak_buffered_bytes": 0,
+          "bytes_per_second": 651192368
+        },
+        {
+          "ns": 6430,
+          "accelerated": true,
+          "peak_buffered_bytes": 0,
+          "bytes_per_second": 637013996
+        }
+      ],
+      "median_ns": 6730
+    },
+    "4096:buffered": {
+      "samples": [
+        {
+          "ns": 9544,
+          "accelerated": false,
+          "peak_buffered_bytes": 4096,
+          "bytes_per_second": 429170159
+        },
+        {
+          "ns": 6570,
+          "accelerated": false,
+          "peak_buffered_bytes": 4096,
+          "bytes_per_second": 623439878
+        },
+        {
+          "ns": 6469,
+          "accelerated": false,
+          "peak_buffered_bytes": 4096,
+          "bytes_per_second": 633173597
+        },
+        {
+          "ns": 6460,
+          "accelerated": false,
+          "peak_buffered_bytes": 4096,
+          "bytes_per_second": 634055727
+        },
+        {
+          "ns": 5589,
+          "accelerated": false,
+          "peak_buffered_bytes": 4096,
+          "bytes_per_second": 732868133
+        }
+      ],
+      "median_ns": 6469
+    },
+    "8388608:std": {
+      "samples": [
+        {
+          "ns": 5753615,
+          "accelerated": false,
+          "peak_buffered_bytes": 65536,
+          "bytes_per_second": 1457971727
+        },
+        {
+          "ns": 2296028,
+          "accelerated": false,
+          "peak_buffered_bytes": 65536,
+          "bytes_per_second": 3653530357
+        },
+        {
+          "ns": 2272423,
+          "accelerated": false,
+          "peak_buffered_bytes": 65536,
+          "bytes_per_second": 3691481735
+        },
+        {
+          "ns": 2302857,
+          "accelerated": false,
+          "peak_buffered_bytes": 65536,
+          "bytes_per_second": 3642696007
+        },
+        {
+          "ns": 2535063,
+          "accelerated": false,
+          "peak_buffered_bytes": 65536,
+          "bytes_per_second": 3309033345
+        }
+      ],
+      "median_ns": 2302857
+    },
+    "8388608:auto": {
+      "samples": [
+        {
+          "ns": 1736565,
+          "accelerated": true,
+          "peak_buffered_bytes": 0,
+          "bytes_per_second": 4830575302
+        },
+        {
+          "ns": 1724978,
+          "accelerated": true,
+          "peak_buffered_bytes": 0,
+          "bytes_per_second": 4863023180
+        },
+        {
+          "ns": 1645178,
+          "accelerated": true,
+          "peak_buffered_bytes": 0,
+          "bytes_per_second": 5098906015
+        },
+        {
+          "ns": 1703586,
+          "accelerated": true,
+          "peak_buffered_bytes": 0,
+          "bytes_per_second": 4924088364
+        },
+        {
+          "ns": 1847540,
+          "accelerated": true,
+          "peak_buffered_bytes": 0,
+          "bytes_per_second": 4540420234
+        }
+      ],
+      "median_ns": 1724978
+    },
+    "8388608:buffered": {
+      "samples": [
+        {
+          "ns": 2394374,
+          "accelerated": false,
+          "peak_buffered_bytes": 65536,
+          "bytes_per_second": 3503466041
+        },
+        {
+          "ns": 2239182,
+          "accelerated": false,
+          "peak_buffered_bytes": 65536,
+          "bytes_per_second": 3746282347
+        },
+        {
+          "ns": 2210099,
+          "accelerated": false,
+          "peak_buffered_bytes": 65536,
+          "bytes_per_second": 3795580197
+        },
+        {
+          "ns": 2177752,
+          "accelerated": false,
+          "peak_buffered_bytes": 65536,
+          "bytes_per_second": 3851957431
+        },
+        {
+          "ns": 2514934,
+          "accelerated": false,
+          "peak_buffered_bytes": 65536,
+          "bytes_per_second": 3335518148
+        }
+      ],
+      "median_ns": 2239182
+    }
+  },
+  "compilation": {
+    "compiler": "/usr/bin/g++",
+    "target": "x86_64-linux-gnu",
+    "json_header_sha256": "aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63",
+    "cache": "fixture input hashes, fresh build directory, OS page cache not flushed",
+    "peak": "maximum child RSS including compiler descendants",
+    "dependencies": "ldd closure",
+    "cases": {
+      "empty": {
+        "dependencies": [
+          "ld-linux-x86-64.so.2",
+          "libc.so.6",
+          "linux-vdso.so.1"
+        ],
+        "flags": [
+          "-std=c++23",
+          "-pthread",
+          "-O2",
+          "-DNDEBUG"
+        ],
+        "samples": {
+          "cold": {
+            "build_ns": 63260450,
+            "peak_bytes": 13369344,
+            "rebuilt": [
+              "main.o",
+              "app"
+            ],
+            "run_ns": 1432232,
+            "bytes": 15832,
+            "source_sha256": "bc8bb8e433bf65214540115414c821c904b2a30d60a3ac0424bf9b77a00024b7",
+            "executable_sha256": "6c6130bd1e1fe35103d1bd01706a7d8ecc5caa6ae13d3c2878ba08a3f92302b2"
+          },
+          "warm": {
+            "build_ns": 152728,
+            "peak_bytes": 0,
+            "rebuilt": [],
+            "run_ns": 941682,
+            "bytes": 15832,
+            "source_sha256": "bc8bb8e433bf65214540115414c821c904b2a30d60a3ac0424bf9b77a00024b7",
+            "executable_sha256": "6c6130bd1e1fe35103d1bd01706a7d8ecc5caa6ae13d3c2878ba08a3f92302b2"
+          },
+          "edited": {
+            "build_ns": 66040303,
+            "peak_bytes": 13893632,
+            "rebuilt": [
+              "main.o",
+              "app"
+            ],
+            "run_ns": 1249560,
+            "bytes": 15832,
+            "source_sha256": "4c5dcdf0faf53cefd8495774e0603f446f6403f6ec39eaf840774160a5d41808",
+            "executable_sha256": "f67575accf01cca812f6c149afb0c2566f65b0013c3c03a089afca2652ad7936"
+          }
+        }
+      },
+      "std_lookup": {
+        "dependencies": [
+          "ld-linux-x86-64.so.2",
+          "libc.so.6",
+          "linux-vdso.so.1"
+        ],
+        "flags": [
+          "-std=c++23",
+          "-pthread",
+          "-O2",
+          "-DNDEBUG"
+        ],
+        "samples": {
+          "cold": {
+            "build_ns": 228416091,
+            "peak_bytes": 33947648,
+            "rebuilt": [
+              "main.o",
+              "app"
+            ],
+            "run_ns": 979397,
+            "bytes": 15888,
+            "source_sha256": "4afb762efa43aa6acd76943f89685b7e2637025e1ed28feb4fbd2a9c1768d5ba",
+            "executable_sha256": "b0c12c2415825b9e804cf51d1439c6acf0d52abfcc078d59138209fe90c830c1"
+          },
+          "warm": {
+            "build_ns": 146859,
+            "peak_bytes": 0,
+            "rebuilt": [],
+            "run_ns": 1382428,
+            "bytes": 15888,
+            "source_sha256": "4afb762efa43aa6acd76943f89685b7e2637025e1ed28feb4fbd2a9c1768d5ba",
+            "executable_sha256": "b0c12c2415825b9e804cf51d1439c6acf0d52abfcc078d59138209fe90c830c1"
+          },
+          "edited": {
+            "build_ns": 150125021,
+            "peak_bytes": 34078720,
+            "rebuilt": [
+              "main.o",
+              "app"
+            ],
+            "run_ns": 1110063,
+            "bytes": 15888,
+            "source_sha256": "41d8f75c3a6eb6e6d9847ae4d657120d9925047037c9164d6597ba25b637e7f1",
+            "executable_sha256": "ace0947929590e5f32ea173ff1e1b3c9bd86ce3a9b6e65d2db777fb0a9e6bdf8"
+          }
+        }
+      },
+      "lookup": {
+        "dependencies": [
+          "ld-linux-x86-64.so.2",
+          "libc.so.6",
+          "linux-vdso.so.1"
+        ],
+        "flags": [
+          "-std=c++23",
+          "-pthread",
+          "-O2",
+          "-DNDEBUG",
+          "-I",
+          "$SDK/support"
+        ],
+        "samples": {
+          "cold": {
+            "build_ns": 300817366,
+            "peak_bytes": 43515904,
+            "rebuilt": [
+              "main.o",
+              "app"
+            ],
+            "run_ns": 1139415,
+            "bytes": 15888,
+            "source_sha256": "075c782a86a9762b791b9102ba15623f3ad18d7d2f1cd4eedac15001b4956188",
+            "executable_sha256": "5bb84a5999020f97b2c6f797b444829495ccaa6b5322833ce6c92a2315bafdd4"
+          },
+          "warm": {
+            "build_ns": 187639,
+            "peak_bytes": 0,
+            "rebuilt": [],
+            "run_ns": 1002562,
+            "bytes": 15888,
+            "source_sha256": "075c782a86a9762b791b9102ba15623f3ad18d7d2f1cd4eedac15001b4956188",
+            "executable_sha256": "5bb84a5999020f97b2c6f797b444829495ccaa6b5322833ce6c92a2315bafdd4"
+          },
+          "edited": {
+            "build_ns": 790580120,
+            "peak_bytes": 43515904,
+            "rebuilt": [
+              "main.o",
+              "app"
+            ],
+            "run_ns": 1185084,
+            "bytes": 15888,
+            "source_sha256": "405afc41f530ad9239853c1572c9d97381a616ed1a977999738d74b20bbfd84a",
+            "executable_sha256": "93cdc5bb5c9bb82b2b1ee62a27da385121606bce30fddafb96803686a7c503b5"
+          }
+        }
+      },
+      "module": {
+        "dependencies": [
+          "ld-linux-x86-64.so.2",
+          "libc.so.6",
+          "linux-vdso.so.1"
+        ],
+        "flags": [
+          "-std=c++23",
+          "-pthread",
+          "-O2",
+          "-DNDEBUG",
+          "-I",
+          "$SDK/support",
+          "-fmodules-ts"
+        ],
+        "samples": {
+          "cold": {
+            "build_ns": 2800472827,
+            "peak_bytes": 138006528,
+            "rebuilt": [
+              "core.o",
+              "main.o",
+              "app"
+            ],
+            "run_ns": 1174959,
+            "bytes": 15960,
+            "source_sha256": "e9a4114585d321ea96626e1d0700d954835b9eed5a1814307eeede1f48460cc2",
+            "executable_sha256": "3c3bce712c01f54bf9b1fdcafe4a5a301e7bb1d3ba3fe8b15612cace6050752f"
+          },
+          "warm": {
+            "build_ns": 420566,
+            "peak_bytes": 0,
+            "rebuilt": [],
+            "run_ns": 1184383,
+            "bytes": 15960,
+            "source_sha256": "e9a4114585d321ea96626e1d0700d954835b9eed5a1814307eeede1f48460cc2",
+            "executable_sha256": "3c3bce712c01f54bf9b1fdcafe4a5a301e7bb1d3ba3fe8b15612cace6050752f"
+          },
+          "edited": {
+            "build_ns": 547434239,
+            "peak_bytes": 92614656,
+            "rebuilt": [
+              "main.o",
+              "app"
+            ],
+            "run_ns": 1215915,
+            "bytes": 15960,
+            "source_sha256": "f9f76cd89541a66eaa1296fb3c7bbba57c3c7e7a7e6891d1952c3313ebcfcda4",
+            "executable_sha256": "e91a6d591e375bcc15776bdc073556c6b890ff903e47110977ac921051ee6cc6"
+          }
+        }
+      },
+      "std_full": {
+        "dependencies": [
+          "ld-linux-x86-64.so.2",
+          "libc.so.6",
+          "libgcc_s.so.1",
+          "libm.so.6",
+          "libstdc++.so.6",
+          "linux-vdso.so.1"
+        ],
+        "flags": [
+          "-std=c++23",
+          "-pthread",
+          "-O2",
+          "-DNDEBUG"
+        ],
+        "samples": {
+          "cold": {
+            "build_ns": 1784503599,
+            "peak_bytes": 145506304,
+            "rebuilt": [
+              "main.o",
+              "app"
+            ],
+            "run_ns": 3041367,
+            "bytes": 17576,
+            "source_sha256": "aefa28fcf48a4b1cc504dcb90f4ffe22028182374b2ae059290d62c8a8de315e",
+            "executable_sha256": "9a55b68b0f68abdf2b6017cee91e70ac3adc0bc5b9e62c4794c59e74e62c0b1f"
+          },
+          "warm": {
+            "build_ns": 179326,
+            "peak_bytes": 0,
+            "rebuilt": [],
+            "run_ns": 3680479,
+            "bytes": 17576,
+            "source_sha256": "aefa28fcf48a4b1cc504dcb90f4ffe22028182374b2ae059290d62c8a8de315e",
+            "executable_sha256": "9a55b68b0f68abdf2b6017cee91e70ac3adc0bc5b9e62c4794c59e74e62c0b1f"
+          },
+          "edited": {
+            "build_ns": 1712926891,
+            "peak_bytes": 145506304,
+            "rebuilt": [
+              "main.o",
+              "app"
+            ],
+            "run_ns": 2456036,
+            "bytes": 17576,
+            "source_sha256": "89bc90c9c4fdd299e63c009c3609a0e0a9a1d2b714786e9f7e56d341b5c8a09d",
+            "executable_sha256": "e56d3648a19557b517b013c80595a1dfd2d4d8e2c39efdc699baf31101cc0617"
+          }
+        }
+      },
+      "full": {
+        "dependencies": [
+          "ld-linux-x86-64.so.2",
+          "libc.so.6",
+          "libgcc_s.so.1",
+          "libm.so.6",
+          "libstdc++.so.6",
+          "linux-vdso.so.1"
+        ],
+        "flags": [
+          "-std=c++23",
+          "-pthread",
+          "-O2",
+          "-DNDEBUG",
+          "-I",
+          "$SDK/support"
+        ],
+        "samples": {
+          "cold": {
+            "build_ns": 7439028583,
+            "peak_bytes": 397324288,
+            "rebuilt": [
+              "main.o",
+              "app"
+            ],
+            "run_ns": 2349067,
+            "bytes": 147640,
+            "source_sha256": "05d859950a5377a69fe106c6a3b214d55458ef04d656a22ea532216199d88f66",
+            "executable_sha256": "abd037509aae71dedc53bdde3f22447773d58752933ae776a25246f80e926b4e"
+          },
+          "warm": {
+            "build_ns": 1512331,
+            "peak_bytes": 0,
+            "rebuilt": [],
+            "run_ns": 5054534,
+            "bytes": 147640,
+            "source_sha256": "05d859950a5377a69fe106c6a3b214d55458ef04d656a22ea532216199d88f66",
+            "executable_sha256": "abd037509aae71dedc53bdde3f22447773d58752933ae776a25246f80e926b4e"
+          },
+          "edited": {
+            "build_ns": 7449645765,
+            "peak_bytes": 397078528,
+            "rebuilt": [
+              "main.o",
+              "app"
+            ],
+            "run_ns": 2663023,
+            "bytes": 147640,
+            "source_sha256": "28a8e08eda96550828035f69835380d60fd7b16694315b0b5cbb82449e9cad53",
+            "executable_sha256": "2a47d4289e509dc3653bf50c90a986ce3837909fbe3d8973c12a4cc09c902455"
+          }
+        }
+      }
+    }
+  },
+  "lean": "Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)",
+  "proofReport": {
+    "format": "cx-formal-check/1",
+    "command": "formal check",
+    "selection": "subset",
+    "toolchainDigest": "dc5b954a4d6ad1c2373d818e971296e1e4cf569596dcd224f277c23981f226d1",
+    "policyDigest": "118dbe3070706ccab3cf3c2b619838c8b87613556f4cb9e0b80a8c874e29f1d8",
+    "ok": true,
+    "exitCode": 0,
+    "results": [
+      {
+        "package": "core",
+        "id": "CX.Core.accepted",
+        "instance": "model",
+        "theorem": "CX.Core.accepted",
+        "statement": "CX.Core.Claims.accepted",
+        "minimum": "model",
+        "achieved": "model",
+        "status": "passed",
+        "axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "proofDigest": "a62b96ff0ec18fddf88b3a07a6dc8b75ecbd89dd3f03ddd5c34fd6c3984ce227",
+        "bindingDigest": null,
+        "diagnostics": []
+      },
+      {
+        "package": "core",
+        "id": "CX.Core.add_fails",
+        "instance": "model",
+        "theorem": "CX.Core.add_fails",
+        "statement": "CX.Core.Claims.add_fails",
+        "minimum": "model",
+        "achieved": "model",
+        "status": "passed",
+        "axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "proofDigest": "81a93d01dba401fa278e0fee4db27abc7dfada8087fce33733d235b6f50c3d0a",
+        "bindingDigest": null,
+        "diagnostics": []
+      },
+      {
+        "package": "core",
+        "id": "CX.Core.add_guard",
+        "instance": "model",
+        "theorem": "CX.Core.add_guard",
+        "statement": "CX.Core.Claims.add_guard",
+        "minimum": "model",
+        "achieved": "model",
+        "status": "passed",
+        "axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "proofDigest": "f1c040179465eaa1e0ac46c6ad44f5b541c78a2fb84003ebe8f8a3fe502f228c",
+        "bindingDigest": null,
+        "diagnostics": []
+      },
+      {
+        "package": "core",
+        "id": "CX.Core.arena_contained",
+        "instance": "model",
+        "theorem": "CX.Core.arena_contained",
+        "statement": "CX.Core.Claims.arena_contained",
+        "minimum": "model",
+        "achieved": "model",
+        "status": "passed",
+        "axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "proofDigest": "8a426de085c4517c42cb2f5db4b1f2764a9bd4e5891cf8a8b498d68205c8a75a",
+        "bindingDigest": null,
+        "diagnostics": []
+      },
+      {
+        "package": "core",
+        "id": "CX.Core.arena_next",
+        "instance": "model",
+        "theorem": "CX.Core.arena_next",
+        "statement": "CX.Core.Claims.arena_next",
+        "minimum": "model",
+        "achieved": "model",
+        "status": "passed",
+        "axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "proofDigest": "24025c2550956c2791a12c3fec9664ef40fc6f3837b3be1a0e7ba3f2060eace5",
+        "bindingDigest": null,
+        "diagnostics": []
+      },
+      {
+        "package": "core",
+        "id": "CX.Core.at_bounds",
+        "instance": "model",
+        "theorem": "CX.Core.at_bounds",
+        "statement": "CX.Core.Claims.at_bounds",
+        "minimum": "model",
+        "achieved": "model",
+        "status": "passed",
+        "axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "proofDigest": "02b98beb0fead91427775ca9c864b39d455243893ee91ed87c1fed6dba456967",
+        "bindingDigest": null,
+        "diagnostics": []
+      },
+      {
+        "package": "core",
+        "id": "CX.Core.copy_prefix",
+        "instance": "model",
+        "theorem": "CX.Core.copy_prefix",
+        "statement": "CX.Core.Claims.copy_prefix",
+        "minimum": "model",
+        "achieved": "model",
+        "status": "passed",
+        "axioms": [
+          "propext"
+        ],
+        "proofDigest": "5f805aa03de52adfc0cdbcb052751426fd5a1e0f4a340240457b8a4bd0b5abb4",
+        "bindingDigest": null,
+        "diagnostics": []
+      },
+      {
+        "package": "core",
+        "id": "CX.Core.index_bound",
+        "instance": "model",
+        "theorem": "CX.Core.index_bound",
+        "statement": "CX.Core.Claims.index_bound",
+        "minimum": "model",
+        "achieved": "model",
+        "status": "passed",
+        "axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "proofDigest": "381cc75d94fdaaf433398d3d249bd64e5d87eab91917a8289b8da0d9468b11c6",
+        "bindingDigest": null,
+        "diagnostics": []
+      },
+      {
+        "package": "core",
+        "id": "CX.Core.mul_fails",
+        "instance": "model",
+        "theorem": "CX.Core.mul_fails",
+        "statement": "CX.Core.Claims.mul_fails",
+        "minimum": "model",
+        "achieved": "model",
+        "status": "passed",
+        "axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "proofDigest": "14dbf60316dd46ece15e4f708be442b29f92473c676bdf7a400fef935ad5cc2b",
+        "bindingDigest": null,
+        "diagnostics": []
+      },
+      {
+        "package": "core",
+        "id": "CX.Core.preserved",
+        "instance": "model",
+        "theorem": "CX.Core.preserved",
+        "statement": "CX.Core.Claims.preserved",
+        "minimum": "model",
+        "achieved": "model",
+        "status": "passed",
+        "axioms": [
+          "propext"
+        ],
+        "proofDigest": "85eee2cee87748399d7390dede652944da9403aba6e21cedc7f1bbda2007a9fc",
+        "bindingDigest": null,
+        "diagnostics": []
+      },
+      {
+        "package": "core",
+        "id": "CX.Core.rejected",
+        "instance": "model",
+        "theorem": "CX.Core.rejected",
+        "statement": "CX.Core.Claims.rejected",
+        "minimum": "model",
+        "achieved": "model",
+        "status": "passed",
+        "axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "proofDigest": "d0c625dc4c69c9c23adc4d4e7d7954e51cf298a33055e3d031ff41acbe126116",
+        "bindingDigest": null,
+        "diagnostics": []
+      },
+      {
+        "package": "core",
+        "id": "CX.Core.slice_bounds",
+        "instance": "model",
+        "theorem": "CX.Core.slice_bounds",
+        "statement": "CX.Core.Claims.slice_bounds",
+        "minimum": "model",
+        "achieved": "model",
+        "status": "passed",
+        "axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "proofDigest": "9516c81958f1b3ef72ccc17ffd88d0f02a0b813b2d15d63f71213393c9fcc96d",
+        "bindingDigest": null,
+        "diagnostics": []
+      },
+      {
+        "package": "core",
+        "id": "CX.Core.sub_fails",
+        "instance": "model",
+        "theorem": "CX.Core.sub_fails",
+        "statement": "CX.Core.Claims.sub_fails",
+        "minimum": "model",
+        "achieved": "model",
+        "status": "passed",
+        "axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "proofDigest": "7d3c5898400c3d925480f7c297f23e6bac3fdd9b7d9270e00c45416724dbfe48",
+        "bindingDigest": null,
+        "diagnostics": []
+      },
+      {
+        "package": "core",
+        "id": "CX.Core.sub_guard",
+        "instance": "model",
+        "theorem": "CX.Core.sub_guard",
+        "statement": "CX.Core.Claims.sub_guard",
+        "minimum": "model",
+        "achieved": "model",
+        "status": "passed",
+        "axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "proofDigest": "d582841842c721785f65bc35548216e172f75d7d85c1abf2b45f9973ca2e7158",
+        "bindingDigest": null,
+        "diagnostics": []
+      }
+    ],
+    "producer": "tests/core_proofs.py"
+  },
+  "cxSha256": "481d16616a77d88c7d04456d14e2352be164e82165fa73f6b6d33b25208e454e",
+  "cxcSha256": "277a2936bababb98c5b88cb946b85d655803df1eb60e14098db67dcb9c2fbeda",
+  "cxc": {
+    "schema": "cxc.driver.v1",
+    "driver": "cxc",
+    "version": "0.1.0",
+    "upstream": "4ce048f93c9e00461b22ef3942136948da35275e",
+    "backend": "gcc",
+    "inProcess": true,
+    "gnuDriver": "17-20261213",
+    "runtime": "auto",
+    "standard": "c++23",
+    "executable": "$SDK/lib/cxc/bin/cxc",
+    "argv0": "$SDK/lib/cxc/bin/g++",
+    "safety": "legacy",
+    "safetyFrontend": "cxc.safety.v1",
+    "draft": "C++29",
+    "conformance": "partial",
+    "available": true,
+    "dialects": [
+      "c++11",
+      "c++14",
+      "c++17",
+      "c++20",
+      "c++23",
+      "c++26",
+      "c++29"
+    ],
+    "experimental": [
+      "reflection",
+      "contracts",
+      "modules",
+      "pattern-matching"
+    ],
+    "argv": [
+      "$SDK/lib/cxc/bin/g++",
+      "-std=c++23",
+      "-D__CXC__=100",
+      "-D__CXC_HOSTED__=1"
+    ]
+  }
+}

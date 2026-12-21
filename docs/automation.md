@@ -1,6 +1,12 @@
 # CX 自动化接口
 
-`cx --help --json` 返回 `cx-cli/1` 命令目录。调用方可以先读取 `commands[].json`，再用 `cx <命令> --help --json` 取得选项、取值和说明。`cx --version --json` 报告工具版本。Linux x64 和 Windows x64 都有 68 个顶层命令，其中 62 个提供 JSON。`serve`、`mcp`、`lsp`、`dap` 已有各自的消息协议，`repl` 和 `debug` 使用交互终端。
+`cx --help --json` 返回 `cx-cli/1` 命令目录。调用方可以先读取 `commands[].json`，再用 `cx <命令> --help --json` 取得选项、取值和说明。`cx --version --json` 报告工具版本。命令数和支持 JSON 的集合以当前安装的命令目录为准。`serve`、`mcp`、`lsp`、`dap` 已有各自的消息协议，`repl` 和 `debug` 使用交互终端。
+
+## 形式化验证
+
+`cx formal --help --json` 列出可选操作。默认执行 `check`。调用方用[检查协议](formal/check.schema.json)校验 `cx-formal-check/1`，同步核对进程状态、受保护清单、选择范围和每项证据等级。缺工具、配置错误或空选择返回 `cx-error/1`。可以枚举义务时，失败报告保留其余各项结果。
+
+`audit` 和 `coverage` 都重新执行全量检查。`audit` 还要求已存在与当前输入匹配的证据。搜索得到候选或反例时，退出码 0 表示该操作成功。只有全量检查才能用于验收。参见[证据等级、诊断与本地回归](formal.md)。
 
 ## 校验响应
 
