@@ -1,5 +1,6 @@
 #include "upstream.hpp"
 #include "homebrew.hpp"
+#include "conda.hpp"
 #include "conan.hpp"
 #include "registry_build.hpp"
 #include <algorithm>
@@ -222,7 +223,9 @@ Path install_upstream(const Path &root, const Registry &reg, const Options &opt,
             fail("archive", "expected a safe filename for a binary payload");
         fs::create_directory(extracted);
         fs::copy_file(archive, local(extracted, filename, "binary payload"));
-    } else if (extraction == "archive")
+    } else if (extraction == "conda" && reg.format == "conda-forge")
+        extract_conda(archive, extracted, record);
+    else if (extraction == "archive")
         extract_archive(archive, extracted);
     else
         fail("archive", "unsupported registry extraction method");

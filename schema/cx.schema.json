@@ -1695,6 +1695,11 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "conda-build": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_+][a-zA-Z0-9_.+-]{0,127}$",
+          "x-cx-field": "condaBuild"
+        },
         "bottle": {
           "type": "string",
           "enum": [

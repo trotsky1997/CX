@@ -243,13 +243,17 @@ string catalog_layout(const Path &directory, const GitDocuments *docs) {
 Json catalog_listing(const Registry &reg, const string &query, const Machine &target) {
     if (reg.format == "homebrew")
         return homebrew_listing(reg, query, target);
+    if (reg.format == "conda-forge")
+        return conda_listing(reg, query, target);
     return windows_catalog_listing(reg, query, target);
 }
 Json catalog_detail(const Registry &reg, const string &name, const string &version,
-                    const Machine &target, bool installing) {
+                    const Machine &target, bool installing, const Json &settings) {
     Json row;
     if (reg.format == "homebrew")
         row = homebrew_detail(reg, name, version, target, installing);
+    else if (reg.format == "conda-forge")
+        row = conda_detail(reg, name, version, target, installing, settings);
     else
         row = windows_catalog_detail(reg, name, version, target, installing);
     if (row.at("name") != name || row.at("registry") != reg.name)

@@ -17,7 +17,7 @@ string catalog_layout(const Path &directory, const GitDocuments *docs = nullptr)
 bool catalog_member(const string &path);
 Json catalog_listing(const Registry &, const string &query, const Machine &);
 Json catalog_detail(const Registry &, const string &name, const string &version, const Machine &,
-                    bool installing);
+                    bool installing, const Json &settings);
 Json windows_catalog_listing(const Registry &, const string &query, const Machine &);
 Json windows_catalog_detail(const Registry &, const string &name, const string &version,
                             const Machine &, bool installing);
@@ -26,5 +26,5 @@ Json homebrew_detail(const Registry &, const string &name, const string &version
                      bool installing);
 Json conda_listing(const Registry &, const string &query, const Machine &);
 Json conda_detail(const Registry &, const string &name, const string &version, const Machine &,
-                  bool installing);
+                  bool installing, const Json &settings);
 } // namespace cx

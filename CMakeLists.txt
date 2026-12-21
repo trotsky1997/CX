@@ -53,6 +53,7 @@ configure_file(third_party/include/nlohmann/json.hpp third_party/include/nlohman
 add_executable(cx src/main.cpp src/arguments.cpp src/config.cpp src/manifest.cpp src/toml.cpp src/system.cpp src/child.cpp src/codec.cpp src/digest.cpp src/project.cpp src/plan.cpp src/build.cpp src/module_cache.cpp src/link.cpp src/cuda.cpp src/wasm.cpp src/cross.cpp src/commands.cpp src/catalog.cpp src/package_registry.cpp src/conan.cpp src/conan_recipe.cpp src/conan_version.cpp src/index.cpp src/dependencies.cpp src/cache.cpp src/environment.cpp src/features.cpp src/distribution.cpp src/runner.cpp src/scenario.cpp src/review.cpp src/developer.cpp src/lint.cpp src/migrate.cpp src/migration_ir.cpp src/cmake_syntax.cpp src/cmake_eval.cpp src/cmake_values.cpp src/cmake_files.cpp src/cmake_run.cpp src/cmake_match.cpp src/cmake_targets.cpp src/cmake_lower.cpp src/cmake_project.cpp src/ninja_frontend.cpp src/ninja_lower.cpp src/export.cpp src/transition.cpp src/inputs.cpp src/native.cpp src/analysis.cpp src/service.cpp src/sdk.cpp src/safety.cpp src/strict.cpp src/ast.cpp src/doc.cpp src/trace.cpp src/ci.cpp src/tune.cpp src/snapshot.cpp src/preview.cpp src/output.cpp src/explain.cpp src/audit.cpp src/planning.cpp src/remote.cpp src/source_archive.cpp src/registry_git.cpp src/registry.cpp src/upstream.cpp src/recipe.cpp src/source_patch.cpp src/materialize.cpp src/registry_build.cpp src/vendor.cpp src/boundary.cpp)
 target_include_directories(cx SYSTEM PRIVATE third_party/include)
 target_sources(cx PRIVATE src/homebrew.cpp src/homebrew_tap.cpp)
+target_sources(cx PRIVATE src/conda.cpp src/conda_version.cpp src/conda_archive.cpp)
 target_include_directories(cx PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 # Clang's C++ ABI is confined to this short-lived process.
 find_program(CX_CLANGXX NAMES clang++ REQUIRED)
@@ -134,6 +135,8 @@ include(CTest)
 if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_Interpreter_FOUND)
+    add_test(NAME cx.conda-forge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/conda_forge.py"
+      --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
     add_test(NAME cx.homebrew COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/homebrew.py"
       --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
   endif()

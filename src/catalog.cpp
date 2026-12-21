@@ -419,7 +419,7 @@ string registry_text(const Registry &reg, const string &relative) {
     return Source(reg).read_text(relative);
 }
 Json upstream_package(const Registry &reg, const string &name, const string &at, bool installing,
-                      const Machine &target) {
+                      const Machine &target, const Json &settings) {
     if (reg.format == "homebrew" && name.contains('@'))
         (void)coordinate(reg.name + ":" + name + "@stable");
     else
@@ -427,7 +427,7 @@ Json upstream_package(const Registry &reg, const string &name, const string &at,
     if (conan_range(at) && reg.format != "conan")
         fail("version", "bracket ranges require a Conan registry");
     auto row = package_registry(reg.format)
-                   ? catalog_detail(reg, name, at, target, installing)
+                   ? catalog_detail(reg, name, at, target, installing, settings)
                    : detail(Source(reg), name, at, installing);
     auto v = row.value("requested_version", row.value("latest_version", ""));
     if (reg.format == "xmake" && row.contains("versions") &&
