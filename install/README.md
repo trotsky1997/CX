@@ -88,6 +88,11 @@ Neither script installs system packages or needs administrator access.
 `cx upgrade --offline --from ASSET --record-sha256 SHA --json` runs the installed
 controller. `cx upgrade --rollback --json` verifies and reactivates the previous
 SDK. Explicit project `+SDK_SHA` selection remains the responsibility of CX.
+An updated Windows selector can replace only the exact old bytes recorded as
+installer-owned. Replacement uses a same-volume atomic file operation; occupied
+files report `busy` and changed bytes report `managed`, retaining the selected
+SDK. After closing the relevant CX/CXC process, the external PowerShell installer
+can perform the replacement. Normal SDK updates reuse unchanged selectors.
 
 `cx uninstall --json` withdraws the owned selectors and activation and preserves
 SDK payloads. Add `--purge` to remove verified owned SDK payloads. Both modes
@@ -125,3 +130,8 @@ each platform: invalid index/archive digests, declared sizes and expansion
 budgets, wrong version/channel/platform, duplicate/unknown fields, plaintext
 URLs, traversal, spaces, links, directories and duplicate members. It checks
 both the expected preflight diagnostic and unchanged activation/user data.
+`tests/install_windows_cleanup.ps1` covers occupied payloads, rejected modified
+or unknown remaining files, safe retry and repeated cleanup.
+`tests/install_windows_selector.ps1` covers two real SDK generations with
+different native selector bytes, occupied/modified rejection, an external
+upgrade, execution, rollback and final purge.

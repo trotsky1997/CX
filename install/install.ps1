@@ -398,7 +398,18 @@ try {
         if (!(Test-Path -LiteralPath $selector)) { Fail-Cx bootstrap 'asset must contain precompiled native cx-select.exe' }
         foreach ($name in @('cx.exe','cxc.exe')) {
             $destination = Join-Path $Prefix ('bin\' + $name)
-            if ((Test-Path -LiteralPath $destination) -and (Hash-Cx $destination) -cne (Hash-Cx $selector)) { Fail-Cx managed 'selector ABI update needs an external installer after closing running CX commands' }
+            Reject-CxLink $destination
+            if ((Test-Path -LiteralPath $destination) -and (Hash-Cx $destination) -cne (Hash-Cx $selector)) {
+                $receipt = Join-Path $Prefix 'state\selector.sha256'
+                Reject-CxLink $receipt
+                if (!(Test-Path -LiteralPath $receipt)) { Fail-Cx managed 'existing selector has no ownership receipt' }
+                $owned = [IO.File]::ReadAllText($receipt).Trim()
+                if (!(Is-CxDigest $owned) -or (Hash-Cx $destination) -cne $owned) { Fail-Cx managed 'existing selector was modified; refusing to overwrite it' }
+                $next = Join-Path $CxStage ('selector-' + $name)
+                Copy-Item -LiteralPath $selector -Destination $next
+                try { [IO.File]::Replace($next, $destination, (Join-Path $CxStage ('selector-before-' + $name))) }
+                catch { Fail-Cx busy 'selector update is blocked; close running CX/CXC commands and rerun the external installer' }
+            }
             if (!(Test-Path -LiteralPath $destination)) { Copy-Item -LiteralPath $selector -Destination $destination }
         }
         Write-CxText (Join-Path $Prefix 'state\selector.sha256') ((Hash-Cx $selector) + [char]10)
