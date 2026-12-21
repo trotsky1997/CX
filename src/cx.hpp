@@ -147,7 +147,7 @@ struct Project {
     std::map<string, Json> evaluated;
     explicit Project(const Path &cwd, bool cache = false);
     Json package(const string &alias, const Machine &, int cpp, const string &experiment,
-                 const Strings &features = {});
+                 const Strings &features = {}, const Json &consumer = nullptr);
 
   private:
     Json rules = Json::object(), experiments = Json::object();

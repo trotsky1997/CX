@@ -100,6 +100,15 @@ struct Resolver {
     static string binding_id(const string &name, bool native) {
         return scope("cx-index:" + name, native);
     }
+    // Keep a single module mode per node. Every edge is checked on visit,
+    // including a second parent with different requirements in a diamond.
+    std::map<string, Json> consumers;
+    void remember_mode(const string &alias, bool native, const Json *parent) {
+        if (!parent || parent->contains("native") || (!native && top.contains(alias)))
+            return;
+        consumers.try_emplace(scope(alias, native),
+                              Json{{"cpp", parent->at("cpp")}, {"requires", parent->at("requires")}});
+    }
     Json config(const string &alias, bool native) {
         auto key = scope(alias, native);
         if (mounted.contains(key) && mounted.at(key).contains("model")) {
@@ -117,7 +126,8 @@ struct Resolver {
         }
         return project.package(mounted.contains(key) ? key : alias, native ? host() : plan.target,
                                native ? 0 : opt.cpp, native ? "" : opt.experiment,
-                               !native && top.contains(alias) ? opt.features : Strings{});
+                               !native && top.contains(alias) ? opt.features : Strings{},
+                               consumers.contains(key) ? consumers.at(key) : Json(nullptr));
     }
     Json dependencies(const Json &cfg, const string &alias, bool native) {
         auto all = cfg.at("dependencies");
@@ -136,9 +146,10 @@ struct Resolver {
         }
         return all;
     }
-    void gather(const string &alias, bool native) {
+    void gather(const string &alias, bool native, const Json *parent = nullptr) {
         if (!visited.insert((native ? "host:" : "") + alias).second)
             return;
+        remember_mode(alias, native, parent);
         auto cfg = config(alias, native);
         auto deps = dependencies(cfg, alias, native);
         for (auto &[name, range] : deps.items()) {
@@ -167,9 +178,9 @@ struct Resolver {
                 pending.push_back({alias, native, name, request});
             } else if (range == "workspace") {
                 require_member(name, alias);
-                gather(name, native);
+                gather(name, native, &cfg);
             } else if (project.meta.at("sources").contains(name))
-                gather(name, native);
+                gather(name, native, &cfg);
             else
                 constraints[binding_id(name, native)].push_back(range);
         }
@@ -260,10 +271,11 @@ struct Resolver {
             if (i >= 4096)
                 fail("registry", "upstream dependency graph exceeds 4096 edges");
             auto [parent, native, key, request] = pending[i];
-            auto package = upstream.mount(key, request, native, config(parent, native));
+            auto cfg = config(parent, native);
+            auto package = upstream.mount(key, request, native, cfg);
             upstream_edges[{scope(parent, native), key}] = package;
             if (!package.empty())
-                gather(package, native);
+                gather(package, native, &cfg);
         }
         if (solve(constraints))
             return true;
@@ -381,6 +393,7 @@ struct Resolver {
                 provider = mount(key, dep.get<string>(), native);
             if (provider.empty())
                 continue;
+            remember_mode(provider, native, &cfg);
             auto child = visit(provider, native);
             if (external && n.cfg.contains("native") && n.cfg.at("native").contains("linkOrder")) {
                 for (auto &link : n.cfg["native"]["linkOrder"])

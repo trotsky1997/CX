@@ -67,7 +67,8 @@ void constrain(Json &cfg, const Json &rule, const string &context) {
     }
 }
 bool enabled(const Json &flags, const string &k) { return flags.value(k, false); }
-void check_language(Json &cfg, const Json &rules, int cpp, const string &name) {
+void check_language(Json &cfg, const Json &rules, int cpp, const string &name,
+                    const Json &consumer) {
     auto &required = cfg.at("requires");
     auto &toolchain = cfg.at("toolchain");
     if (!toolchain.contains("channel"))
@@ -93,6 +94,41 @@ void check_language(Json &cfg, const Json &rules, int cpp, const string &name) {
                 required[key] = true;
             }
         }
+    // Only a library that ships its module sources can opt into recompilation.
+    // Check constraints before defaulting missing switches to false. An explicit
+    // negative requirement must never be silently enabled by an importer.
+    if (cfg.contains("consumer-cpp")) {
+        const auto &modes = cfg.at("consumer-cpp");
+        if (!cfg.contains("cpp") || !cfg.contains("exports") || cfg.contains("native"))
+            fail("toml", name + ": consumer-cpp needs package.cpp and module exports");
+        std::set<int> supported;
+        for (const auto &mode : modes)
+            if (!supported.insert(mode.get<int>()).second || mode < cfg.at("cpp"))
+                fail("toml", name + ": consumer-cpp requires distinct modes at or above package.cpp");
+        if (!supported.contains(cfg.at("cpp").get<int>()))
+            fail("toml", name + ": consumer-cpp must include package.cpp");
+        if (cpp || !consumer.is_null()) {
+            int effective = consumer.is_null() ? cpp : consumer.at("cpp").get<int>();
+            if (!supported.contains(effective) || (cpp && effective != cpp))
+                fail("mode", name + ": C++" + std::to_string(effective) +
+                                 " is not supported by consumer-cpp " + modes.dump());
+            cfg["cpp"] = effective;
+        }
+        if (!consumer.is_null()) {
+            const auto &requested = consumer.at("requires");
+            for (const auto &[key, value] : required.items()) {
+                if (key == "proposals") {
+                    auto active = requested.value(key, Strings{});
+                    for (const auto &item : value)
+                        if (std::find(active.begin(), active.end(), item.get<string>()) == active.end())
+                            fail("mode", name + " needs proposal " + item.get<string>() +
+                                             " enabled by its importer");
+                } else if (!requested.contains(key) || requested.at(key) != value)
+                    fail("mode", name + " requires." + key + " conflicts with its importer");
+            }
+            required = requested;
+        }
+    }
     for (auto k : {"reflection", "annotations", "importedAnnotations", "contracts"})
         if (!required.contains(k))
             required[k] = false;
@@ -221,10 +257,10 @@ Project::Project(const Path &cwd, bool) {
 }
 
 Json Project::package(const string &alias, const Machine &platform, int cpp,
-                      const string &experiment, const Strings &features) {
+                      const string &experiment, const Strings &features, const Json &consumer) {
     if (!dirs.contains(alias))
         fail("member", "unknown package '" + alias + "' in " + u8(root));
-    auto key = Json::array({alias, platform.id, cpp, experiment, features}).dump();
+    auto key = Json::array({alias, platform.id, cpp, experiment, features, consumer}).dump();
     if (auto hit = evaluated.find(key); hit != evaluated.end())
         return hit->second;
     auto file = dirs.at(alias) / "cx.toml";
@@ -291,7 +327,7 @@ Json Project::package(const string &alias, const Machine &platform, int cpp,
             constrain(cfg, Json{{k, rules.at(k)}}, "policy");
     if (rules.contains("target") && rules.at("target").contains(platform.id))
         constrain(cfg, rules.at("target").at(platform.id), "policy.target." + platform.id);
-    check_language(cfg, rules, cpp, alias);
+    check_language(cfg, rules, cpp, alias, consumer);
     if (cfg.contains("boundary")) {
         if (cfg.contains("native"))
             fail("toml", "a boundary needs a package with a public module");

@@ -33,6 +33,20 @@
             29
           ]
         },
+        "consumer-cpp": {
+          "type": "array",
+          "description": "Supported C++ modes for recompiling this source module in its importer's language mode. Include package.cpp as the minimum.",
+          "items": {
+            "enum": [
+              20,
+              23,
+              26,
+              29
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
         "edition": {
           "enum": [
             "2026"
