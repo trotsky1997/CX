@@ -46,3 +46,9 @@ $Cxc = Join-Path $Sdk 'lib\cxc'
 4. `--test` 还会使用第二代工具运行两个仓库的测试。构建记录能检查一致性，种子和外部库的可信性仍需单独评估。
 
 默认联合构建复用 CXC SDK 中的 GNU 前端、GNU 驱动链接输入和目标系统库。原生 cppgm 引擎保留独立入口。要重建 GNU 编译阶段和目标运行库，见 [CXC 的完整 Linux 自举](https://github.com/trotsky1997/CXC/blob/main/sdk/BOOTSTRAP.md)。GNU 与第三方源码沿用各自构建规则。
+
+## 发现过旧的宿主编译器
+
+第一代编译前，CX 会先检查 CXC 编译器前端和 GNU 链接输入的摘要，并把 GCC 来源锁、全部补丁和前端扩展、标准库生成脚本、上游源码及生成的头文件与指定的 CXC 源码目录比对。`self-host.json` 中的两份 `cxc.stageN.hosted` 必须与发行包内的文件一致。仅比较两代产物有可能让相同的旧输入连续通过两次。
+
+在可信的 CXC 源码目录旁运行 `python3 -I tests/hosted_inputs.py ../CXC`，可以在临时副本中测试这两条校验路径。如果前端或生成的标准库发生变化，应先更新宿主 SDK，再启动联合自举。Linux 完整自举仍可使用旧版编译器生成新种子。

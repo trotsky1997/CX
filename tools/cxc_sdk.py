@@ -37,6 +37,8 @@ def inspect(root, host, *, upgrading=False):
                  for suffix in (".hpp", ".cppm")]
     if not previous:
         required += runtime
+    if "share/cxc/library.json" in doc["files"]:
+        required.append("share/cxc/library.json")
     for file in required:
         path = root/file
         if (file not in doc["files"] or path.is_symlink() or not path.is_file() or

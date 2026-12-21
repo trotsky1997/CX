@@ -44,3 +44,9 @@ $Cxc = Join-Path $Sdk 'lib\cxc'
 4. The `--test` option runs both test suites with the second generation. The bootstrap still trusts its seed and host libraries.
 
 The joint build uses GNU driver link inputs, compiler passes and target libraries from the SDK. The [full Linux comparison](https://github.com/trotsky1997/CXC/blob/main/sdk/BOOTSTRAP.md) rebuilds the GNU passes and target runtime as well. Third-party code uses its own build rules.
+
+## Detect an old hosted compiler
+
+Before generation one, CX checks that the CXC pass and GNU link inputs match the SDK inventory. It compares the GCC lock, every patch and frontend include, the library installer, vendor contents, and generated headers against the supplied CXC checkout. The two `cxc.stageN.hosted` objects in `self-host.json` must match the shipped files. Comparing generations alone would allow both builds to use the same stale input.
+
+Use `python3 -I tests/hosted_inputs.py ../CXC` with a trusted CXC checkout to exercise both verification paths on temporary copies. If the source or generated library has changed, rebuild the hosted SDK before starting a joint build. A full Linux bootstrap can still start from an older producer.

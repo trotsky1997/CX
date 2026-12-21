@@ -159,6 +159,12 @@ def main():
     if dest.exists() or dest.is_relative_to(cxc.parents[1]):
         parser.error("choose a new destination outside the seed")
     # Keep a failed build for inspection. Only the verified stage is promoted.
+    if source:
+        # Reject a stale compiler before building the entire first CX generation.
+        sdk = cxc.parents[1]
+        index = json.loads((sdk / "share/cxc/sdk.json").read_bytes())
+        validate = runpy.run_path(str(SOURCE / "tools/verify_host.py"))["verify_hosted"]
+        validate(sdk, index, "windows" if WIN else "linux", source)
     scratch = dest.with_name(dest.name + ".build")
     scratch.mkdir(parents=True)
     report = dict(format="cx-self-host/2", host=sys.platform, seed=sha(cx), cxcSeed=sha(cxc),
@@ -200,7 +206,8 @@ def main():
     if source:
         a, b = report["cxc"]["stage1"], report["cxc"]["stage2"]
         report["identical"]["cxc"] = (a["products"] == b["products"] and a["objects"] == b["objects"]
-                                        and a["sourceSha256"] == b["sourceSha256"])
+                                        and a["sourceSha256"] == b["sourceSha256"]
+                                        and a["hosted"] == b["hosted"])
         check(a["producer"] == report["cxcSeed"] and b["producer"] == a["products"][CXC]
               and b["cx"] == report["stage1"]["cx"]["sha256"], "wrong second-generation producers")
     save()

@@ -43,6 +43,86 @@ def require(valid, reason):
         raise ValueError("self-host: " + reason)
 
 
+def check_files(root, entries):
+    root = root.resolve(strict=True)
+    for name, expected in entries.items():
+        part = root / name
+        require(part.is_file() and not part.is_symlink() and part.resolve().is_relative_to(root)
+                and part.relative_to(root).as_posix() == name and digest(part) == expected,
+                "changed input " + name)
+
+
+def verify_library(sdk, manifest, compiler_source):
+    lib = json.loads((sdk / manifest).read_bytes())
+    inc = "include/c++/17.0.0/"
+    required = {inc + name for name in ("bits/std.cc", "hive", "linalg", "bits/cxc/execution_config.h")}
+    require(lib["schema"] == "cxc.library.v1" and required.issubset(lib["files"])
+            and "share/cxc/licenses/sources.json" in lib["files"], "incomplete CXC library inventory")
+    check_files(sdk, lib["files"])
+    if compiler_source:
+        source = compiler_source / "sdk"
+        needed = {p.relative_to(source).as_posix()
+                  for p in (source / "libstdcxx").rglob("*") if p.is_file()}
+        require(needed and set(lib["sources"]) == needed | {"install_support.py", "vendor/sources.json"},
+                "CXC library source set changed")
+        check_files(source, lib["sources"])
+        for item in json.loads((source / "vendor/sources.json").read_bytes()):
+            package = item["project"]
+            base = source / "vendor" / package
+            require(Path(package).name == package and not base.is_symlink() and base.is_dir()
+                    and base.resolve().is_relative_to(source.resolve()), "invalid vendor " + package)
+            checksum = hashlib.sha256()
+            for p in sorted(base.rglob("*"), key=lambda f: f.as_posix()):
+                require(not p.is_symlink(), "indirect vendor input " + str(p))
+                if p.is_file():
+                    checksum.update(p.relative_to(base).as_posix().encode() + b"\0")
+                    checksum.update(bytes.fromhex(digest(p)))
+            require(checksum.hexdigest() == item["treeSha256"], "changed vendor source " + package)
+
+
+def verify_hosted(sdk, index, platform, compiler_source=None):
+    """Compare the installed compiler with both generations and the declared patch set."""
+    win = platform == "windows"
+    triple = "x86_64-w64-mingw32" if win else "x86_64-pc-linux-gnu"
+    frontend = f"libexec/gcc/{triple}/17.0.0/cc1plus" + (".exe" if win else "")
+    require(platform in ("linux", "windows") and index["schema"] == "cxc.sdk.v1"
+            and index["host"] == platform and index["triple"] == triple and index["frontend"] == frontend,
+            "wrong hosted frontend location")
+    names = {"librarySha256": "share/cxc/library.json",
+             "gccSourceSha256": "share/cxc/gcc-source.json",
+             "driverInputsSha256": "lib/cxc-bootstrap/inputs.json",
+             "frontendSha256": frontend}
+    result = {}
+    for key, name in names.items():
+        part = sdk / name
+        require(part.is_file() and not part.is_symlink()
+                and part.resolve().is_relative_to(sdk.resolve()), "invalid hosted input " + name)
+        result[key] = digest(part)
+        require(index["files"].get(name) == result[key], "hosted input changed " + name)
+    inputs = json.loads((sdk / names["driverInputsSha256"]).read_bytes())
+    require(inputs["schema"] == "cxc.bootstrap.inputs.v1" and inputs["target"] == platform
+            and inputs["link"] and set(inputs["sha256"]) == set(inputs["link"]) | {"cppgm_builtin_host_config.h"}
+            and all(Path(name).name == name for name in inputs["sha256"]), "invalid hosted link inputs")
+    check_files(sdk / "lib/cxc-bootstrap", inputs["sha256"])
+    verify_library(sdk, names["librarySha256"], compiler_source)
+    if compiler_source:
+        source = compiler_source / "sdk"
+        lock = json.loads((source / "gcc.lock.json").read_bytes())
+        require(set(lock) == {"snapshot", "sha256", "url"}, "wrong GCC source lock")
+        patches = {}
+        for pattern in ("gcc/*.inc", "patches/*.patch"):
+            matching = list(source.glob(pattern))
+            require(bool(matching), "no files for " + pattern)
+            for p in matching:
+                require(p.is_file() and not p.is_symlink()
+                        and p.resolve().is_relative_to(source.resolve()), "invalid input " + str(p))
+                patches[p.relative_to(source).as_posix()] = digest(p)
+        expected = {"schema": "cxc.source.v1", **lock, "patches": patches}
+        actual = json.loads((sdk / names["gccSourceSha256"]).read_bytes())
+        require(actual == expected, "CXC hosted sources and checkout differ")
+    return result
+
+
 def verify(root, platform, source=SOURCE, compiler_source=None):
     root = root.resolve(strict=True)
     windows = platform == "windows"
@@ -62,8 +142,8 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
     sdk = root / "lib/cxc"
     index = json.loads((sdk / "share/cxc/sdk.json").read_bytes())
     require(index["schema"] == "cxc.sdk.v1" and index["host"] == platform, "wrong SDK")
-    frontend = digest(sdk / index["frontend"])
-    require(index["files"][index["frontend"]] == frontend, "hosted frontend changed")
+    hosted = verify_hosted(sdk, index, platform, compiler_source)
+    frontend = hosted["frontendSha256"]
     cxc = data["cxc"]
     a, b = cxc["stage1"], cxc["stage2"]
     require(a["products"] == b["products"] and a["objects"] == b["objects"], "CXC outputs differ")
@@ -77,6 +157,7 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
             "the second build did not use the first pair")
     for phase in ("stage1", "stage2"):
         build = cxc[phase]
+        require(build.get("hosted") == hosted, "hosted compiler proof differs for " + phase)
         require(build["flags"] == FLAGS and build["compiled"] == len(build["objects"]) > 0
                 and build["cached"] == 0 and build["frontend"] == frontend, "wrong CXC inputs")
         for key in TOOLS:
@@ -117,7 +198,7 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
         if name in installed and compiler_source:
             require(digest(compiler_source / "sdk/runtime/include/cx" / name) == b["products"][name],
                     "installed header and source differ")
-    return {"cpp": 29, "driver": "cxc", "flags": FLAGS, "proofSha256": digest(proof),
+    return {"cpp": 29, "driver": "cxc", "flags": FLAGS, "proofSha256": digest(proof), "hosted": hosted,
             "cxUnits": sum(data["stage2"][key]["units"] for key in TOOLS), "cxcUnits": b["compiled"]}
 
 
