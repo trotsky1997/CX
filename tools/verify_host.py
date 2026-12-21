@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 import runpy
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import tomllib
 
 SOURCE = Path(__file__).resolve().parents[1]
@@ -17,7 +17,7 @@ FLAGS = ["-std=c++29", "-fmodules", "-freflection", "-fcontracts",
 def source_fingerprint(root, project):
     groups = (["cx.toml", "src", "packages", "schema", "support", "third_party/include"]
               if project == "cx" else
-              ["cx.toml", "sdk/packages", "sdk/runtime", "sdk/libstdcxx/cxlib", "dev/src",
+              ["cx.toml", "sdk/packages", "sdk/runtime", "sdk/libstdcxx/cxlib", "sdk/frontends/cpp2", "dev/src",
                "dev/cppgm.cpp", "dev/cxc.cpp", "dev/cxc.manifest", "dev/cxc_platform.h"])
     files = {}
     for name in groups:
@@ -26,7 +26,11 @@ def source_fingerprint(root, project):
             rel = p.relative_to(root)
             if any(x in rel.parts for x in (".cx", "__pycache__", "gcm.cache", ".git")):
                 continue
-            if name != "sdk/libstdcxx/cxlib" and p.suffix not in {".cpp", ".cc", ".h", ".hpp", ".in", ".inc", ".ipp", ".manifest", ".def",
+            if project == "cxc" and p.is_symlink():
+                raise ValueError("linked source input " + str(rel))
+            if p.is_dir():
+                continue
+            if name not in ("sdk/libstdcxx/cxlib", "sdk/frontends/cpp2") and p.suffix not in {".cpp", ".cc", ".h", ".hpp", ".in", ".inc", ".ipp", ".manifest", ".def",
                                 ".tpp", ".cppm", ".toml", ".json", ".c", ".ixx"}:
                 continue
             if not p.is_file() or p.is_symlink():
@@ -53,6 +57,136 @@ def check_files(root, entries):
         require(part.is_file() and not part.is_symlink() and part.resolve().is_relative_to(root)
                 and part.relative_to(root).as_posix() == name and digest(part) == expected,
                 "changed input " + name)
+
+
+def cpp2_file(root, name):
+    require(isinstance(name, str), "invalid Cpp2 path")
+    part = PurePosixPath(name)
+    require(isinstance(name, str) and name and part.as_posix() == name and not part.is_absolute()
+            and ".." not in part.parts and not any(c in name for c in "\\:\0\r\n"), "invalid Cpp2 path")
+    path = root / name
+    require(path.is_file() and not path.is_symlink() and path.resolve(strict=True) == path,
+            "missing or indirect Cpp2 input " + name)
+    return path
+
+
+def verify_cpp2_source(root, component):
+    """Bind every source extension and support file to the installed component."""
+    base = root.resolve(strict=True) / "sdk/frontends/cpp2"
+    source = cpp2_file(base, "source.json")
+    require(digest(source) == component["sourceSha256"], "Cpp2 source inventory changed")
+    data = json.loads(source.read_bytes())
+    require(isinstance(data, dict) and data["schema"] == "cxc.cpp2.source.v1" and data["language"] == component["language"]
+            and data["revision"] == component["revision"] and isinstance(data["files"], dict),
+            "wrong Cpp2 source inventory")
+    actual = set()
+    for path in base.rglob("*"):
+        require(not path.is_symlink(), "linked Cpp2 source")
+        if path.is_file():
+            actual.add(path.relative_to(base).as_posix())
+    require(actual == {*data["files"], "source.json"}, "Cpp2 source file set changed")
+    for name, expected in data["files"].items():
+        require(digest(cpp2_file(base, name)) == expected, "Cpp2 source changed: " + name)
+    for name, expected in component["files"].items():
+        if name.startswith("include/cxc/cpp2/"):
+            origin = "include/" + name.removeprefix("include/cxc/cpp2/")
+        elif name == "share/cxc/licenses/cppfront-LICENSE":
+            origin = "LICENSE"
+        else:
+            continue
+        require(data["files"].get(origin) == expected, "Cpp2 installed source differs: " + name)
+    recipe = cpp2_file(root.resolve(strict=True), "sdk/packages/cpp2/cx.toml")
+    require(digest(recipe) == component["build"]["recipeSha256"], "Cpp2 target recipe changed")
+    return data
+
+
+def verify_cpp2_component(sdk, index, platform, compiler_source=None, *, allow_missing=False):
+    api = runpy.run_path(str(Path(__file__).with_name("cxc_cpp2.py")))
+    sdk = sdk.resolve(strict=True)
+    present = any((sdk / n).exists() or (sdk / n).is_symlink() or n in index["files"]
+                  for n in api["required"](platform))
+    if allow_missing and not present:
+        return None
+    api["inspect"](sdk, platform, index)
+    component = json.loads((sdk / api["MANIFEST"]).read_bytes())
+    require(set(component["files"]) == api["required"](platform) - {api["MANIFEST"]},
+            "unexpected Cpp2 component files")
+    recipe = component.get("build", {})
+    require(isinstance(recipe, dict) and set(recipe) == {"schema", "sourceSha256", "recipeSha256", "flags"}
+            and recipe["schema"] == "cxc.cpp2.recipe.v1" and recipe["flags"] == FLAGS
+            and recipe["sourceSha256"] == component.get("sourceSha256")
+            and all(isinstance(recipe.get(k), str) and re.fullmatch("[0-9a-f]{64}", recipe[k])
+                    for k in ("sourceSha256", "recipeSha256")), "noncanonical Cpp2 build recipe")
+    if compiler_source:
+        verify_cpp2_source(compiler_source, component)
+    return component
+
+
+def verify_cpp2_receipt(receipt, sdk, index, platform, build, compiler_source=None):
+    """Recheck live build evidence; JSON hashes alone are not a build receipt."""
+    component = verify_cpp2_component(sdk, index, platform, compiler_source)
+    require(isinstance(receipt, dict) and receipt.get("schema") == "cxc.cpp2.build-receipt.v1" and receipt.get("mode") == "cx-workspace"
+            and receipt.get("recipe") == component["build"], "wrong Cpp2 receipt recipe")
+    tools = receipt.get("tools", {})
+    require(isinstance(tools, dict) and set(tools) == {"cx", "compiler", "frontend"}, "missing Cpp2 producer evidence")
+    paths = {}
+    for name, item in {**tools, **{n: receipt[n] for n in ("source", "object", "product")}}.items():
+        require(isinstance(item, dict) and set(item) == {"path", "sha256"}
+                and isinstance(item["path"], str) and isinstance(item["sha256"], str),
+                "invalid Cpp2 evidence " + name)
+        path = Path(item["path"])
+        require(path.is_absolute() and path.is_file() and not path.is_symlink()
+                and path.resolve(strict=True) == path and digest(path) == item["sha256"],
+                "changed Cpp2 evidence " + name)
+        paths[name] = path
+    require(all(tools[n]["sha256"] == build[k] for n, k in
+                (("cx", "cx"), ("compiler", "producer"), ("frontend", "frontend"))),
+            "Cpp2 receipt used another producer")
+    exe = "cppfront" + (".exe" if platform == "windows" else "")
+    require(receipt["product"]["sha256"] == build["products"][exe]
+            == component["files"][component["executable"]], "Cpp2 product and SDK differ")
+    label = "sdk/frontends/cpp2/source/cppfront.cpp"
+    units = [u for u in build["objects"] if u["name"] == "cxc-cpp2/" + label]
+    require(len(units) == 1 and units[0]["source"] == label
+            and units[0]["sourceSha256"] == receipt["source"]["sha256"]
+            and units[0]["sha256"] == receipt["object"]["sha256"], "Cpp2 target object is unbound")
+    require(len(paths["source"].parents) > 4, "invalid Cpp2 source location")
+    workspace = paths["source"].parents[4]
+    require(paths["source"] == workspace / label and paths["object"].is_relative_to(workspace)
+            and paths["product"].is_relative_to(workspace), "Cpp2 build escaped its workspace")
+    sources = verify_cpp2_source(workspace, component)
+    require(sources["files"].get("source/cppfront.cpp") == receipt["source"]["sha256"],
+            "Cpp2 compiled source differs")
+    directory = Path(receipt["directory"])
+    require(directory.is_absolute() and directory.is_dir() and directory.resolve(strict=True) == directory
+            and directory.is_relative_to(workspace), "invalid Cpp2 working directory")
+    commands = receipt["commands"]
+    invocation, compile_args, link = (commands[n] for n in ("invocation", "compile", "link"))
+    require(all(isinstance(args, list) and args and all(isinstance(a, str) and a for a in args)
+                for args in (invocation, compile_args, link)), "invalid Cpp2 command evidence")
+    require(invocation == build["command"] and Path(invocation[0]).samefile(paths["cx"])
+            and "build" in invocation and "--offline" in invocation and "--rebuild" in invocation,
+            "Cpp2 receipt has another CX invocation")
+    require(Path(compile_args[0]).samefile(paths["compiler"]) and Path(link[0]).samefile(paths["compiler"])
+            and all(f in compile_args for f in FLAGS) and [a for a in compile_args if a.startswith("-std=")] == [FLAGS[0]]
+            and "-O2" in compile_args and "-c" in compile_args, "wrong Cpp2 compilation profile")
+    def argument(name):
+        path = Path(name)
+        return path if path.is_absolute() else directory / path
+    require("-o" in compile_args and compile_args.index("-o") + 1 < len(compile_args)
+            and argument(compile_args[compile_args.index("-o") + 1]).samefile(paths["object"])
+            and any(not a.startswith("-") and argument(a).is_file()
+                    and argument(a).samefile(paths["source"]) for a in compile_args[1:]),
+            "Cpp2 command does not compile the recorded source and object")
+    require(any(Path(a).is_absolute() and Path(a).is_file() and Path(a).samefile(paths["object"])
+                for a in link[1:]) and "-o" in link and link.index("-o") + 1 < len(link),
+            "Cpp2 command does not link the recorded object")
+    output = argument(link[link.index("-o") + 1])
+    require(output in (paths["product"], Path(str(paths["product"]) + ".pending")),
+            "Cpp2 command links another product")
+    return {"manifestSha256": digest(sdk / "share/cxc/cpp2.json"),
+            "productSha256": receipt["product"]["sha256"], "language": component["language"],
+            "revision": component["revision"]}
 
 
 def verify_library(sdk, manifest, compiler_source):
@@ -83,7 +217,7 @@ def verify_library(sdk, manifest, compiler_source):
             require(checksum.hexdigest() == item["treeSha256"], "changed vendor source " + package)
 
 
-def verify_hosted(sdk, index, platform, compiler_source=None):
+def verify_hosted(sdk, index, platform, compiler_source=None, *, allow_missing_cpp2=False):
     """Compare the installed compiler with both generations and the declared patch set."""
     win = platform == "windows"
     triple = "x86_64-w64-mingw32" if win else "x86_64-pc-linux-gnu"
@@ -108,6 +242,8 @@ def verify_hosted(sdk, index, platform, compiler_source=None):
             and all(Path(name).name == name for name in inputs["sha256"]), "invalid hosted link inputs")
     check_files(sdk / "lib/cxc-bootstrap", inputs["sha256"])
     verify_library(sdk, names["librarySha256"], compiler_source)
+    verify_cpp2_component(sdk, index, platform, None if allow_missing_cpp2 else compiler_source,
+                          allow_missing=allow_missing_cpp2)
     if compiler_source:
         source = compiler_source / "sdk"
         lock = json.loads((source / "gcc.lock.json").read_bytes())
@@ -156,6 +292,7 @@ def verify(root, platform, source=SOURCE, compiler_source=None, *, compiler_file
     suffix = ".exe" if windows else ""
     driver = "cxc" + suffix
     native = "cxc-native" + suffix
+    cppfront = "cppfront" + suffix
     archives = ("libcxlibc.a", "libcxlibcpp.a", "libcxcabi.a", "libcxcrt.a", "libcxcunwind.a")
     headers = {"freestanding.hpp", "runtime.cppm",
                    "std.cppm", "std.hpp", "memory.hpp", "vector.hpp", "string.hpp", "print.hpp",
@@ -177,11 +314,9 @@ def verify(root, platform, source=SOURCE, compiler_source=None, *, compiler_file
     cxc = data["cxc"]
     a, b = cxc["stage1"], cxc["stage2"]
     require(a["products"] == b["products"] and a["objects"] == b["objects"], "CXC outputs differ")
-    tree = {}
-    if "compilerTree" in a or "compilerTree" in b:
-        tree = compiler_tree(sdk, platform, records=compiler_files)
-        require(a.get("compilerTree") == b.get("compilerTree") == tree,
-                "compiler sysroot or support files differ")
+    tree = compiler_tree(sdk, platform, records=compiler_files)
+    require(a.get("compilerTree") == b.get("compilerTree") == tree,
+            "compiler sysroot or support files differ")
     libs = a.get("compilerLibraries", {})
     require(set(libs) == {"libcxc", "cxclinker"} and libs == b.get("compilerLibraries")
             and all(isinstance(h, str) and re.fullmatch("[0-9a-f]{64}", h) for h in libs.values()),
@@ -197,15 +332,17 @@ def verify(root, platform, source=SOURCE, compiler_source=None, *, compiler_file
     installed = {name[len(public):] for name in index["files"] if name.startswith(public)}
     require(installed.issuperset(headers) and all(Path(n).name == n and Path(n).suffix in
             (".hpp", ".cppm") for n in installed), "invalid CXC runtime headers")
-    require(set(b["products"]) == {driver, native, *archives, *installed}, "missing CXC product")
+    require(set(b["products"]) == {driver, native, cppfront, *archives, *installed}, "missing CXC product")
     require(data["seed"] == a["cx"] and data["cxcSeed"] == a["producer"]
             and b["cx"] == data["stage1"]["cx"]["sha256"] and b["producer"] == a["products"][driver],
             "the second build did not use the first pair")
+    cpp2 = None
     for phase in ("stage1", "stage2"):
         build = cxc[phase]
         require(build.get("hosted") == hosted, "hosted compiler proof differs for " + phase)
         require(build["flags"] == FLAGS and build["compiled"] == len(build["objects"]) > 0
                 and build["cached"] == 0 and build["frontend"] == frontend, "wrong CXC inputs")
+        cpp2 = verify_cpp2_receipt(build.get("cpp2"), sdk, index, platform, build, compiler_source)
         for key in TOOLS:
             item = data[phase][key]
             cc = item["compiler"]
@@ -235,11 +372,13 @@ def verify(root, platform, source=SOURCE, compiler_source=None, *, compiler_file
             require(digest(compiler_source / unit["source"]) == unit["sourceSha256"],
                     "CXC source changed after bootstrap")
     engine = data["stage2"]["cx"]["compiler"]["engineVersion"]
-    for name in (native, driver, *archives, *installed):
+    for name in (native, driver, cppfront, *archives, *installed):
         if name in archives:
             program = sdk / "lib/gcc" / index["triple"] / engine / name
         elif name in installed:
             program = sdk / "include/c++" / engine / "cx" / name
+        elif name == cppfront:
+            program = sdk / "libexec/cxc" / name
         else:
             program = sdk / "bin" / name
         require(digest(program) == b["products"][name] == index["files"][program.relative_to(sdk).as_posix()],
@@ -248,7 +387,7 @@ def verify(root, platform, source=SOURCE, compiler_source=None, *, compiler_file
             require(digest(compiler_source / "sdk/runtime/include/cx" / name) == b["products"][name],
                     "installed header and source differ")
     return {"cpp": 29, "driver": "cxc", "flags": FLAGS, "proofSha256": hashlib.sha256(payload).hexdigest(), "hosted": hosted,
-            **({"compilerTree": tree} if tree else {}),
+            "compilerTree": tree, "cpp2": cpp2,
             "cxUnits": sum(data["stage2"][key]["units"] for key in TOOLS), "cxcUnits": b["compiled"]}
 
 

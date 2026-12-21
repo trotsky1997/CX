@@ -133,11 +133,23 @@ def compiler_stage(source, cx, cxc, out, dest, options):
     evidence = record["stages"][0]
     check(evidence["cx"] == sha(cx) and evidence["producer"] == sha(cxc) and evidence["cached"] == 0
           and evidence["flags"] == PROFILE, "CXC was not built by the requested pair")
+    sdk = out / "stage1"
+    index = json.loads((sdk / "share/cxc/sdk.json").read_bytes())
+    platform = "windows" if WIN else "linux"
+    verification["verify_hosted"](sdk, index, platform, source)
+    verification["verify_cpp2_receipt"](evidence.get("cpp2"), sdk, index, platform, evidence, source)
     (dest / "lib").mkdir()
     (out / "stage1").rename(dest / "lib/cxc")
     check(sha(dest / "lib/cxc/bin" / CXC) == evidence["products"][CXC], "CXC changed after build")
-    evidence["compilerTree"] = verification["compiler_tree"](dest / "lib/cxc", "windows" if WIN else "linux")
+    evidence["compilerTree"] = verification["compiler_tree"](dest / "lib/cxc", platform)
     return evidence
+
+
+def copy_compiler_sdk(cxc, target):
+    subprocess.run([sys.executable, "-I", SOURCE / "tools/cxc_sdk.py",
+                    cxc.parents[1], target / "lib/cxc", "windows" if WIN else "linux"], check=True)
+    index = json.loads((target / "lib/cxc/share/cxc/sdk.json").read_bytes())
+    verification["verify_cpp2_component"](target / "lib/cxc", index, "windows" if WIN else "linux")
 
 
 def main():
@@ -172,12 +184,15 @@ def main():
     if dest.exists() or dest.is_relative_to(cxc.parents[1]):
         parser.error("choose a new destination outside the seed")
     # Keep a failed build for inspection. Only the verified stage is promoted.
+    sdk = cxc.parents[1]
+    index = json.loads((sdk / "share/cxc/sdk.json").read_bytes())
+    platform = "windows" if WIN else "linux"
     if source:
         # Reject a stale compiler before building the entire first CX generation.
-        sdk = cxc.parents[1]
-        index = json.loads((sdk / "share/cxc/sdk.json").read_bytes())
         validate = runpy.run_path(str(SOURCE / "tools/verify_host.py"))["verify_hosted"]
-        validate(sdk, index, "windows" if WIN else "linux", source)
+        validate(sdk, index, platform, source, allow_missing_cpp2=True)
+    else:
+        verification["verify_cpp2_component"](sdk, index, platform)
     scratch = dest.with_name(dest.name + ".build")
     scratch.mkdir(parents=True)
     report = dict(format="cx-self-host/2", host=sys.platform, seed=sha(cx), cxcSeed=sha(cxc),
@@ -228,11 +243,10 @@ def main():
               and b["cx"] == report["stage1"]["cx"]["sha256"], "wrong second-generation producers")
     save()
     check(all(report["identical"].values()), f"stage 1/2 comparison failed, see {scratch}")
+    if not source:
+        copy_compiler_sdk(cxc, target)
     if options.test:
-        if not source:
-            subprocess.run([sys.executable, "-I", SOURCE / "tools/cxc_sdk.py",
-                            cxc.parents[1], target / "lib/cxc", "windows" if WIN else "linux"], check=True)
-        else:
+        if source:
             subprocess.run([sys.executable, "-I", source / "sdk/tests/run.py", "--cxc", cxc,
                             "--jobs", str(options.jobs), "--opt=-O2", "--json", target / "cxc-tests.json"],
                            cwd=source, check=True)
