@@ -78,3 +78,35 @@ theorem copy_prefix (done chunk rest : List UInt8) :
   exact List.append_assoc done chunk rest
 
 end CX.Core
+
+-- Public propositions used by the Core catalogue. The replay harness checks
+-- each proof against this separate type, including all premises.
+namespace CX.Core.Claims
+
+def accepted : Prop := ∀ lo hi x, make lo hi x = some x ↔ lo ≤ x ∧ x ≤ hi
+def preserved : Prop := ∀ lo hi x y, make lo hi x = some y → x = y
+def rejected : Prop := ∀ lo hi x, make lo hi x = none ↔ x < lo ∨ hi < x
+def add_fails : Prop := ∀ (lo hi a b : Int),
+    make lo hi (a + b) = none ↔ a + b < lo ∨ hi < a + b
+def sub_fails : Prop := ∀ (lo hi a b : Int),
+    make lo hi (a - b) = none ↔ a - b < lo ∨ hi < a - b
+def mul_fails : Prop := ∀ (lo hi a b : Int),
+    make lo hi (a * b) = none ↔ a * b < lo ∨ hi < a * b
+def add_guard : Prop := ∀ (lo hi a b : Int), (lo ≤ a ∧ a ≤ hi) →
+    (((0 < b ∧ hi - b < a) ∨ (b < 0 ∧ a < lo - b)) ↔ make lo hi (a + b) = none)
+def sub_guard : Prop := ∀ (lo hi a b : Int), (lo ≤ a ∧ a ≤ hi) →
+    (((0 < b ∧ a < lo + b) ∨ (b < 0 ∧ hi + b < a)) ↔ make lo hi (a - b) = none)
+def at_bounds : Prop := ∀ (lo hi size i : Int), make lo hi i = some i →
+    0 ≤ lo → hi < size → 0 ≤ i ∧ i < size
+def slice_bounds : Prop := ∀ (size start count : Nat),
+    start ≤ size ∧ count ≤ size - start ↔ start + count ≤ size
+def arena_next : Prop := ∀ (capacity used count : Nat), used ≤ capacity →
+    count ≤ capacity - used → used ≤ used + count ∧ used + count ≤ capacity
+def arena_contained : Prop := ∀ (capacity used count i : Nat), used ≤ capacity →
+    count ≤ capacity - used → i < count → used ≤ used + i ∧ used + i < capacity
+def index_bound : Prop := ∀ (i : Int), make 0 99 i = some i →
+    0 ≤ 2 * i + 1 ∧ 2 * i + 1 < 200
+def copy_prefix : Prop := ∀ (done chunk rest : List UInt8),
+    (done ++ chunk) ++ rest = done ++ (chunk ++ rest)
+
+end CX.Core.Claims

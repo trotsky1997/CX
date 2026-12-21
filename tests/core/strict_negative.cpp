@@ -2,7 +2,7 @@
 #include <span>
 int example() {
     int data[2]{};
-    std::span<const int> r(data);
+    std::span<const int, 2> r(data);
     data[0] = 42;
     return r[0];
 }

@@ -24,6 +24,8 @@ def run_suite(args, work):
         text = (result.stdout + result.stderr).decode("utf-8", "replace")
         if (result.returncode == 0) == reject:
             raise RuntimeError(f"{cmd} returned {result.returncode}\n{text[-4000:]}")
+        if not reject and "--json" in cmd:
+            return result.stdout.decode("utf-8")
         return text
 
     cxx = shutil.which(args.cxx)
@@ -202,31 +204,31 @@ static_assert(cx::core::fits<int,0,99>(98u) && !cx::core::valid_slice(99,99,1));
         cxc = Path(args.cxc).resolve()
         if args.sdk:
             assert cxc == (base / "lib/cxc/bin" / ("cxc" + suffix)).resolve()
+        runtime = os.environ.copy()
+        key = "PATH" if suffix else "LD_LIBRARY_PATH"
+        lib = cxc.parent if suffix else cxc.parent.parent / "lib64"
+        runtime[key] = os.pathsep.join(filter(None, [str(lib), runtime.get(key)]))
         report["cxcSha256"] = hashlib.sha256(cxc.read_bytes()).hexdigest()
-        report["cxc"] = json.loads(run(cxc, "--version", "--json"))
+        report["cxc"] = json.loads(run(cxc, "--version", "--json", env=runtime))
         strict = [cxc, "-std=c++23", "--strict", "--portable", "-isystem", support,
                   "-fsyntax-only"]
         cases = ROOT / "tests/core"
-        run(*strict, cases / "strict.cpp")
+        run(*strict, cases / "strict.cpp", env=runtime)
         for name, extra, code in [
             ("strict", ["-DCX_EXPECT_REJECTION"], "CX3003"),
             ("strict_negative", [], "CX2008"),
             ("strict_escape", [], "CX2004"),
             ("strict_escape", ["-DCX_ESCAPE_AT"], "CX2004"),
         ]:
-            diagnostic = run(*strict, *extra, cases / f"{name}.cpp", reject=True)
+            diagnostic = run(*strict, *extra, cases / f"{name}.cpp", reject=True, env=runtime)
             assert code in diagnostic, diagnostic[-1800:]
             report["checks"][" ".join([name, *extra])] = code
-        runtime = os.environ.copy()
-        key = "PATH" if suffix else "LD_LIBRARY_PATH"
-        lib = cxc.parent if suffix else cxc.parent.parent / "lib64"
-        runtime[key] = os.pathsep.join(filter(None, [str(lib), runtime.get(key)]))
         for test, source, options in [
             ("cxc_arithmetic", "strict_arithmetic", ["-std=c++23"]),
             ("reflection", "model", ["-std=c++26", "-freflection", "-DCX_CORE_REFLECTION"]),
         ]:
             target = work / (test + suffix)
-            run(cxc, *options, "-isystem", support, cases / f"{source}.cpp", "-o", target)
+            run(cxc, *options, "-isystem", support, cases / f"{source}.cpp", "-o", target, env=runtime)
             run(target, env=runtime)
             report["checks"][test] = "passed"
         if args.cx and args.sdk:
@@ -244,8 +246,11 @@ int main() {
 }
 """)
             cmd = [cx, "run", module.name, "--compiler", "cxc", "--offline", "--json"]
-            for _ in range(2):
-                assert json.loads(run(*cmd))["stdout"].strip() == "42"
+            for attempt in range(2):
+                payload = json.loads(run(*cmd))
+                assert payload["stdout"].strip() == "42"
+                if attempt:
+                    assert payload["build"]["compiled"] == 0, payload["build"]
             report["checks"]["offline_consumer"] = "passed"
             report["checks"]["offline_module"] = "passed"
     else:

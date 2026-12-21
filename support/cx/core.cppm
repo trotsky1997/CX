@@ -3,7 +3,17 @@
 // CX tracks named modules in the build graph. Keep the definitions in the
 // global module so header and module consumers share the same C++ types.
 module;
+// Older MinGW headers use static inline for this wrapper in C++ too.
+// A named module cannot expose it through libstdc++'s inline gthread calls.
+#if defined(__MINGW32__) && !defined(WINPTHREAD_COND_DECL)
+#define WINPTHREAD_COND_DECL inline
+#define CX_CORE_UNDEF_COND_DECL
+#endif
 #include "core.hpp"
+#ifdef CX_CORE_UNDEF_COND_DECL
+#undef WINPTHREAD_COND_DECL
+#undef CX_CORE_UNDEF_COND_DECL
+#endif
 export module cx.core;
 export namespace cx {
     using ::cx::Bounded;
