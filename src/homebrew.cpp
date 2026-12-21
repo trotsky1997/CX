@@ -194,7 +194,7 @@ Json bottle_info(const Json &formula, const string &variant, const Machine &targ
 string requirement_problem(const Json &row, const Machine &target) {
     for (const auto &item : row.value("requirements", Json::array())) {
         auto specs = item.value("specs", Strings{});
-        if (!specs.empty() && std::ranges::find(specs, "stable") == specs.end())
+        if (!specs.empty() && std::ranges::find(specs, string("stable")) == specs.end())
             continue;
         auto kind = item.value("name", ""), version = optional_string(item, "version");
         if ((kind == "macos" || kind == "linux") && kind != target.os)

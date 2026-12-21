@@ -181,7 +181,7 @@ Json dependency_graph(const Plan &plan, const Options &o) {
         if (n.registry.contains("upstream") && n.registry.contains("model") && !n.dir.empty()) {
             auto source = (n.dir / "src").lexically_relative(plan.root);
             if (!source.empty() && *source.begin() != "..")
-                output["sourceRoot"] = source.generic_string();
+                output["sourceRoot"] = u8(source);
         }
         output["sourceKind"] = n.registry.is_null() ? "workspace" : "registry";
         bool pinned = previous.contains(id) && previous.at(id) == resolved.at(id);

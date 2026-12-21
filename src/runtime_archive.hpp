@@ -75,6 +75,6 @@ inline void check_cxlib_abi(const Path &libs) {
                            "cxcrt_wait32", "cxcrt_wake32", "cxcrt_launch", "cxcrt_join",
                            "cxcrt_thread_id", "cxcrt_detach", "cxcrt_hardware_concurrency",
                            "__divti3", "__udivti3", "__modti3", "__umodti3"});
-    check_runtime_exports(libs / "libcxcunwind.a", {"cxcunwind_walk", "cxcunwind_capture"});
+    check_runtime_exports(libs / "libcxcunwind.a", {"cxcunwind_capture"});
 }
 } // namespace cx

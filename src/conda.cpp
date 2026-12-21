@@ -153,7 +153,7 @@ void api_builds(const Json &doc, const string &name, const string &platform, Jso
             file.value("owner", "conda-forge") != "conda-forge")
             continue;
         auto labels = file.value("labels", Strings{"main"});
-        if (std::ranges::find(labels, "main") == labels.end())
+        if (std::ranges::find(labels, string("main")) == labels.end())
             continue;
         const auto &attrs = file.at("attrs");
         auto dir = text(attrs, "subdir");
@@ -323,7 +323,7 @@ Json conda_listing(const Registry &reg, const string &query, const Machine &targ
             if (latest.empty())
                 latest = text(item, "latest_version");
             if (!platforms.empty() && std::ranges::find(platforms, platform) == platforms.end() &&
-                std::ranges::find(platforms, "noarch") == platforms.end())
+                std::ranges::find(platforms, string("noarch")) == platforms.end())
                 continue;
             auto name = text(item, "name");
             if (!token(name))
