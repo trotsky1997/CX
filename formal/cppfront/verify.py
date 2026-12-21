@@ -117,17 +117,17 @@ def main():
                 if observed != outcome:
                     raise SystemExit(f"{case}: model expected {outcome}, compiler reported {observed}")
             report["native"] = native
+            command = [sys.executable, "-I", TESTS / "cppfront_ownership.py", "--work", work,
+                       "--cx", args.cx.resolve(strict=True), "--root", args.root.resolve(strict=True)]
             if args.exit_root:
-                command = [sys.executable, "-I", TESTS / "cppfront_ownership.py", "--work", work,
-                           "--cx", args.cx.resolve(strict=True), "--root", args.root.resolve(strict=True),
-                           "--exit-root", args.exit_root.resolve(strict=True)]
-                env = os.environ.copy()
-                if args.cxc:
-                    env["CX_CXC"] = str(args.cxc.resolve(strict=True))
-                ownership = json.loads(run(command, env, timeout=1800))
-                if ownership["exits"] != report["exitModel"]:
-                    raise SystemExit("exception classifications disagree with the Lean model")
-                report["ownership"] = ownership
+                command.extend(["--exit-root", args.exit_root.resolve(strict=True)])
+            env = os.environ.copy()
+            if args.cxc:
+                env["CX_CXC"] = str(args.cxc.resolve(strict=True))
+            ownership = json.loads(run(command, env, timeout=1800))
+            if ownership["exits"] != report["exitModel"]:
+                raise SystemExit("exception classifications disagree with the Lean model")
+            report["ownership"] = ownership
         print(json.dumps(report, ensure_ascii=False, sort_keys=True))
 
 

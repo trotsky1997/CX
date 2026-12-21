@@ -136,7 +136,7 @@ separately. Different projects can use different builds implementing
 The [CX fork](https://github.com/trotsky1997/cppfront/tree/cx-language-v1) publishes the language implementation
 on `cx-language-v1`. A checkout of its default branch can contain only
 upstream sources. The [source lock](https://github.com/trotsky1997/CX/blob/main/tools/cppfront-lock.json)
-pins [db1bcd98cb](https://github.com/trotsky1997/cppfront/tree/db1bcd98cbbbf16d2bcbdb74203c893a8a5a6f26)
+pins [3370abdc74](https://github.com/trotsky1997/cppfront/tree/3370abdc74383f97324197359d2541316ac19381)
 and a SHA-256 digest for every packaged header, compiler source and license.
 
 From a CX source checkout, maintainers can build an extension with CX,
@@ -161,7 +161,7 @@ Git commands prepare that checkout without relying on the default branch.
 
 ```bash
 git clone --single-branch --branch cx-language-v1 https://github.com/trotsky1997/cppfront.git cppfront-src
-git -C cppfront-src switch --detach db1bcd98cbbbf16d2bcbdb74203c893a8a5a6f26
+git -C cppfront-src switch --detach 3370abdc74383f97324197359d2541316ac19381
 python3 -I tools/cppfront.py --source cppfront-src \
   --cx "$(command -v cx)" \
   --out build/offline/cppfront --archive build/offline/cppfront-linux.tar.gz

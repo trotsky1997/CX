@@ -70,7 +70,7 @@ python3 -I formal/cppfront/verify.py \
   builds, native linking, ABI failures and diagnostic maps, run
   `tests/cppfront_interop.py` with the corresponding native options and
   `--interop-only`. The proof runner always checks the complete fixture set.
-* The [fork's own tests](https://github.com/trotsky1997/cppfront/blob/db1bcd98cbbbf16d2bcbdb74203c893a8a5a6f26/cx-tests/check.py)
+* The [fork's own tests](https://github.com/trotsky1997/cppfront/blob/3370abdc74383f97324197359d2541316ac19381/cx-tests/check.py)
   additionally check the original last-use counterexample and the runtime
   output protocol, including throwing construction and a null target.
 
@@ -90,41 +90,33 @@ python3 -I tests/cppfront_ownership.py \
   --cx "$(command -v cx)" --root "$CX_CPPFRONT_ROOT"
 ```
 
-To test the structured exit revision, set `EXIT_ROOT` to a separate,
-trusted build of the CX fork implementing that revision. Use the same
-`bin/cppfront` and `include/` layout as the ordinary extension. The
-experiment keeps the existing package lock. With a checkout containing
-the revision, a developer can build a private extension as follows.
+The locked extension includes the exception checks. The following command
+compares both source suites to the Lean predictions and executes the
+accepted functions across a C++ translation-unit boundary.
 
 ```sh
-mkdir -p "$EXIT_ROOT/bin"
-cp -R "$FORK_SOURCE/include" "$EXIT_ROOT/include"
-cxc -std=c++23 -O2 -DNDEBUG "$FORK_SOURCE/source/cppfront.cpp" \
-  -o "$EXIT_ROOT/bin/cppfront"
 python3 -I formal/cppfront/verify.py \
   --cx "$(command -v cx)" --cxc "$(command -v cxc)" \
-  --root "$CX_CPPFRONT_ROOT" --exit-root "$EXIT_ROOT"
+  --root "$CX_CPPFRONT_ROOT"
 ```
 
-Choose a new directory outside the installed SDK. On Windows with a
-native CXC and the two already-built extensions, run the ownership suite
-from PowerShell.
+On Windows the ownership suite also runs independently.
 
 ```powershell
 $env:CX_CXC = (Get-Command cxc.exe).Source
 python -I tests/cppfront_ownership.py `
   --cx (Get-Command cx.exe).Source `
-  --root $env:CX_CPPFRONT_ROOT --exit-root $env:EXIT_ROOT
+  --root $env:CX_CPPFRONT_ROOT
 ```
 
-`--exit-root` records source classifications from both builds. The five
-accepted functions run from C++ under all four combinations of two Boolean
-inputs. The tests distinguish ordinary returns, a Cpp2 throw of 42, a C++
-throw of 77 during a by-value call, and a fresh assignment after a catch.
-The remaining four cases must fail before C++ emission with `CX2002`.
-The proof runner compares the candidate results directly with the Lean
-predictions. Omitting `--exit-root` only checks the nine new generated
-sources and their proofs alongside the original sixteen source predictions.
+Use `--exit-root` to compare the extension in `--root` to another
+trusted build for these nine cases. Only the latter must agree with every
+exit prediction when comparing different versions. By default the pinned
+extension must match all nine. Five accepted functions run from C++ under
+all four combinations of two Boolean inputs. The tests distinguish ordinary
+returns, a Cpp2 throw of 42, a C++ throw of 77 during a by-value call, and a
+fresh assignment after a catch. The remaining four cases must fail before
+C++ emission with `CX2002`.
 
 At the original fork revision `db1bcd98cb`, the positive cases
 `throw_true`, `throw_false`, `throw_nested` and `catch_exit` were rejected.
@@ -181,15 +173,14 @@ for those particular programs and targets.
 ## 中文复验说明
 
 Lean 仅供开发者核验。`--proof-only` 验证全部模型及 25 个同源程序，并输出定理数量、
-依赖和逐例预测。普通运行会增加最初 16 个样例的编译与执行。使用独立上游作对照时，
+依赖和逐例预测。普通运行还将检查编译结果并执行正例。使用独立上游作对照时，
 固定 CXC、Strict、标准和运行库头文件，比较符号并交叉链接。可用 `--baseline-cxc`
 记录旧版检查结果。`--require-strict-init` 与 `--require-typed-calls` 分别要求下游
 初始化和调用检查达到预期。
 
 [所有权复验命令](#ownership-and-exception-checks) 使用已支持带类型调用检查的 CXC。
-`--root` 指向现有扩展。独立的 `--exit-root` 指向实现异常路径修订的候选扩展。
-两者放在 SDK 外的不同目录，保留原始锁定。复验记录两版在九个异常路径样例上的差异，
-逐项对照 Lean 结果。五个正例由 C++ 端分别执行四组输入，另四个在转译阶段拒绝。
+`--root` 指向当前扩展，默认逐项对照 Lean 的九个异常路径预测。可另加 `--exit-root`
+比较另一版扩展，此时要求另一版符合全部异常路径预测。五个正例由 C++ 端分别执行四组输入，另四个在转译阶段拒绝。
 八个独立的借用和所有权反例由 CXC 检查诊断码及原始源码行。所有负例都不运行。
 
 证明以名称绑定和副作用摘要正确为前提，覆盖控制流证书、语义投影、引用来源、

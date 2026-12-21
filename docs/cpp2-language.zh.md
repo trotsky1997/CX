@@ -8,7 +8,7 @@ CX 自主定义此版本的 Cpp2。首先对齐 CX C++ Strict 的初始化、借
 
 ## 版本与编译
 
-[CX 派生版](https://github.com/trotsky1997/cppfront/tree/db1bcd98cbbbf16d2bcbdb74203c893a8a5a6f26) 从
+[CX 派生版](https://github.com/trotsky1997/cppfront/tree/3370abdc74383f97324197359d2541316ac19381) 从
 [上游 086c43d](https://github.com/hsutter/cppfront/tree/086c43db03c6654d079d8ef57947772789078145)
 起步。转译器解析 Cpp2、绑定名称，在语法树上检查 CX 规则，然后生成标准 C++。
 CXC 用相同的目标平台、标准库、ABI 和链接配置编译生成文件及普通 C++ 编译单元。
@@ -144,14 +144,14 @@ if flag {
 return cpp_observe(s);
 ```
 
-派生版 `db1bcd98cb` 会在最后一行误报 `CX2002`。它还会在一种相反的情形中漏报。
+旧版 `db1bcd98cb` 会在最后一行误报 `CX2002`。它还会在一种相反的情形中漏报。
 若 `take(move s)` 已取得所有权并抛出异常，紧随其后的重新赋值就不会执行。
 异常被捕获且处理器能继续执行时，后续读取需要恢复。CXC Strict 会在生成的 C++ 中拦截这个反例。
-通过 `--exit-root` 测试的修订版在转译前处理这两种情况。对可能继续执行的处理器，
+当前锁定的 `3370abdc74`在转译前处理这两种情况。对可能继续执行的处理器，
 前端保留进入保护块时和块内发生的转移。末尾无条件返回或抛出的分支不参与正常汇合。
 若控制跳转可绕开末尾语句，则不作这个推断。
 
-本次试验不改扩展锁定。源级检查无法根据尚未绑定的处理器内名称推断对象已经恢复，
+源级检查无法根据尚未绑定的处理器内名称推断对象已经恢复，
 因此可能保守地拒绝处理器内重新赋值的程序。完整重载决议、异常类型、处理器内部副作用、
 任意循环和析构函数均不在异常路径证明范围内。详见[复验步骤](../formal/cppfront/README.md#ownership-and-exception-checks)。
 
@@ -162,7 +162,7 @@ return cpp_observe(s);
 | `CX2007` 首次赋值先算右侧，分支必须完成初始化 | CXC 跟踪可识别的输出及延迟存储操作 | `rhs_first`、`weak_admits_self_read`、`join_rejects_partial`、`outputs_ready` |
 | `CX2001` 同次调用禁止冲突访问同一声明 | CXC 分析带类型的借用和输出参数。普通 C++ 引用本身不包含 Cpp2 参数意图 | `exclusive_unique`、`same_argument_is_not_two_objects` |
 | `CX2002` 真实转移后需要恢复 | CXC 识别选中的移动操作和恢复操作 | `transfer_evidence`、`binding_does_not_transfer`、`transfer_requires_recovery` |
-| 异常路径修订版区分正常与抛出分支 | CXC 跟踪调用取得所有权后抛出、处理器继续执行的路径 | `may_continue`、`after_sound`、`read_after_continuation`、`call_before_reset` |
+| 区分正常与抛出分支 | CXC 跟踪调用取得所有权后抛出、处理器继续执行的路径 | `may_continue`、`after_sound`、`read_after_continuation`、`call_before_reset` |
 | 到达 C++ 调用边界时保留普通具名实参类别 | CXC 执行实际重载决议和引用绑定 | `last_use_inout_binds`、`external_named_stable`、`implicit_move_changes_overload` |
 | 按当前有效的目标指针写入，按生命期回滚 | 支持库维护有效的联合体成员与首次构造标志 | `stale_selector_counterexample`、`output_refines_call`、`writes_and_nested_unwind`、`unwind_preserves_initialization` |
 | 共用声明，引用目标必须存活 | CXC 核对声明并拒绝其能识别的借用逃逸，包含 `CX2004` 的部分情况 | `boundary_sound`、`bidirectional`、`borrowed_lifetime`、`mismatch_hidden_by_name` |

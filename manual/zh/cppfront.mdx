@@ -127,7 +127,7 @@ CX_CPPFRONT_ROOT="$PWD/../tools/compiler-a/cppfront" cx build --locked
 [CX 派生仓库](https://github.com/trotsky1997/cppfront/tree/cx-language-v1) 的语言实现位于
 `cx-language-v1` 分支。直接检出默认分支可能只得到上游源码。
 [源码锁文件](https://github.com/trotsky1997/CX/blob/main/tools/cppfront-lock.json)
-固定到 [db1bcd98cb](https://github.com/trotsky1997/cppfront/tree/db1bcd98cbbbf16d2bcbdb74203c893a8a5a6f26)，
+固定到 [3370abdc74](https://github.com/trotsky1997/cppfront/tree/3370abdc74383f97324197359d2541316ac19381)，
 同时记录每份编译器源码、支持头文件和许可证的 SHA-256。
 
 维护者可以在 CX 源码目录中使用 CX、CXC、Git 和原生 Python 3.11 或更新版本构建扩展。
@@ -150,7 +150,7 @@ python -I tools/cppfront.py --fetch `
 
 ```bash
 git clone --single-branch --branch cx-language-v1 https://github.com/trotsky1997/cppfront.git cppfront-src
-git -C cppfront-src switch --detach db1bcd98cbbbf16d2bcbdb74203c893a8a5a6f26
+git -C cppfront-src switch --detach 3370abdc74383f97324197359d2541316ac19381
 python3 -I tools/cppfront.py --source cppfront-src \
   --cx "$(command -v cx)" \
   --out build/offline/cppfront --archive build/offline/cppfront-linux.tar.gz

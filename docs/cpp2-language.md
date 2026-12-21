@@ -11,7 +11,7 @@ and a test for legal neighboring cases.
 
 ## Selection and compilation
 
-The [CX fork](https://github.com/trotsky1997/cppfront/tree/db1bcd98cbbbf16d2bcbdb74203c893a8a5a6f26) starts from
+The [CX fork](https://github.com/trotsky1997/cppfront/tree/3370abdc74383f97324197359d2541316ac19381) starts from
 [upstream 086c43d](https://github.com/hsutter/cppfront/tree/086c43db03c6654d079d8ef57947772789078145).
 It parses and resolves Cpp2, checks the syntax tree and emits ISO C++.
 CXC compiles the resulting C++ translation units and ordinary C++ files into
@@ -186,17 +186,17 @@ if flag {
 return cpp_observe(s);
 ```
 
-The fork at `db1bcd98cb` rejects this valid program with `CX2002`. It
-also misses a source-level rejection when `take(move s)` throws before
+The earlier fork at `db1bcd98cb` rejected this valid program with `CX2002`. It
+also missed a source-level rejection when `take(move s)` throws before
 the next assignment and a catch handler resumes execution. CXC Strict
-catches the latter case in generated C++. The flow revision tested by
-`--exit-root` accounts for both outcomes before emission. It keeps the
+catches the latter case in generated C++. The pinned fork at `3370abdc74` accounts for
+both outcomes before emission. It keeps the
 incoming transfers and those observed in a protected block for handlers
 that may resume. A final unconditional return or throw removes an arm
 from normal continuation. A jump that can bypass that final statement
 prevents this inference.
 
-This revision leaves the package lock unchanged. The source checker
+The source checker
 cannot infer restoration from an unbound name in a handler. It can be
 conservative about a handler that reassigns a variable. Full C++ overload
 resolution, exception types, handler effects, arbitrary loops and
@@ -210,7 +210,7 @@ destructors remain outside the exit proof. See the
 | `CX2007` evaluates the RHS before first publication and checks branch initialization | CXC checks recognized `out` and deferred payload operations in generated C++ | `rhs_first`, `weak_admits_self_read`, `join_rejects_partial`, `outputs_ready` |
 | `CX2001` disallows conflicting uses of the same named object | CXC analyzes typed borrows and recognized output arguments. A C++ reference lacks the Cpp2 parameter intent | `exclusive_unique`, `same_argument_is_not_two_objects` |
 | `CX2002` requires recovery after an actual transfer | CXC checks the selected operation, including genuine moves and recovery | `transfer_evidence`, `binding_does_not_transfer`, `transfer_requires_recovery` |
-| Structured exception exits in the flow candidate | CXC follows a move across a throwing call and a resuming handler | `may_continue`, `after_sound`, `read_after_continuation`, `call_before_reset` |
+| Structured exception exits | CXC follows a move across a throwing call and a resuming handler | `may_continue`, `after_sound`, `read_after_continuation`, `call_before_reset` |
 | Last-use optimization preserves the category of a named argument at a C++ boundary | Actual overloads and reference binding are selected by CXC | `last_use_inout_binds`, `external_named_stable`, `implicit_move_changes_overload` |
 | Storage and rollback follow the active pointer and lifetime | The runtime chooses the active union member and tracks fresh construction | `stale_selector_counterexample`, `output_refines_call`, `writes_and_nested_unwind`, `unwind_preserves_initialization` |
 | Shared declaration and caller lifetime | CXC checks declarations and rejects supported escaping borrows, including `CX2004` cases | `boundary_sound`, `bidirectional`, `borrowed_lifetime`, `mismatch_hidden_by_name` |

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Exercise bidirectional owner/view calls and an optional Cpp2 flow candidate."""
+"""Exercise bidirectional owner/view calls and Cpp2 exceptional control flow."""
 import argparse
 import json
 import os
@@ -75,46 +75,47 @@ def run(args, work):
             require(issue["generatedLocation"]["line"] > line, file, issue)
         report["borrows"][file.stem] = {"code": code, "line": line}
 
-    if args.exit_root:
-        folder = work / "flow"
-        shutil.copytree(BASE / "exit", folder)
-        shutil.copyfile(app / "src/owner.hpp", folder / "owner.hpp")
-        cases = sorted(folder.glob("*.cpp2"))
-        require({p.stem for p in cases} == CONTINUE | REJECT, "unexpected exit corpus")
+    folder = work / "flow"
+    shutil.copytree(BASE / "exit", folder)
+    shutil.copyfile(app / "src/owner.hpp", folder / "owner.hpp")
+    cases = sorted(folder.glob("*.cpp2"))
+    require({p.stem for p in cases} == CONTINUE | REJECT, "unexpected exit corpus")
 
-        def classify(root):
-            outcomes = {}
-            exe = root / "bin" / ("cppfront.exe" if os.name == "nt" else "cppfront")
-            for file in cases:
-                generated = file.with_suffix(".cpp")
-                generated.unlink(missing_ok=True)
-                proc = invoke([exe, "-quiet", "-cx-map", file.name], folder)
-                if proc.returncode == 0:
-                    require(generated.is_file(), file, "missing generated C++")
-                    outcomes[file.stem] = "accept"
-                else:
-                    require(proc.returncode == 1 and b"[CX2002]" in proc.stderr and not generated.exists(),
-                            file, proc.stderr[:1000])
-                    outcomes[file.stem] = "CX2002"
-            return outcomes
+    def classify(root):
+        outcomes = {}
+        exe = root / "bin" / ("cppfront.exe" if os.name == "nt" else "cppfront")
+        for file in cases:
+            generated = file.with_suffix(".cpp")
+            generated.unlink(missing_ok=True)
+            proc = invoke([exe, "-quiet", "-cx-map", file.name], folder)
+            if proc.returncode == 0:
+                require(generated.is_file(), file, "missing generated C++")
+                outcomes[file.stem] = "accept"
+            else:
+                require(proc.returncode == 1 and b"[CX2002]" in proc.stderr and not generated.exists(),
+                        file, proc.stderr[:1000])
+                outcomes[file.stem] = "CX2002"
+        return outcomes
 
+    if args.exit_root and args.exit_root != args.root:
         report["baseline"] = classify(args.root)
-        candidate = report["exits"] = classify(args.exit_root)
-        for name, status in candidate.items():
-            require(status == ("accept" if name in CONTINUE else "CX2002"), name, status)
-        # Only accepted definitions are compiled or executed. Cross a real
-        # C++ translation-unit boundary for all four input combinations.
-        env["CX_CPPFRONT_ROOT"] = str(args.exit_root)
-        for name in ("exits.hpp", "exits.cpp"):
-            shutil.copyfile(folder / name, app / "src" / name)
-        definitions = ['#include "exits.hpp"\n']
-        definitions.extend(file.read_text(encoding="utf-8") for file in cases if file.stem in CONTINUE)
-        (app / "src/flows.cpp2").write_text("\n".join(definitions), encoding="utf-8")
-        (app / "tests/exceptions.cpp2").write_text(
-            '#include "../src/exits.hpp"\nmain: () -> int = check_exits();\n', encoding="utf-8")
-        check = cx(app, "test")
-        require(check["passed"] == 2, check)
-        report.update(exitTests=check["passed"], exitCalls=len(CONTINUE) * 4)
+    current = args.exit_root or args.root
+    candidate = report["exits"] = classify(current)
+    for name, status in candidate.items():
+        require(status == ("accept" if name in CONTINUE else "CX2002"), name, status)
+    # Only accepted definitions are compiled or executed. Cross a real
+    # C++ translation-unit boundary for all four input combinations.
+    env["CX_CPPFRONT_ROOT"] = str(current)
+    for name in ("exits.hpp", "exits.cpp"):
+        shutil.copyfile(folder / name, app / "src" / name)
+    definitions = ['#include "exits.hpp"\n']
+    definitions.extend(file.read_text(encoding="utf-8") for file in cases if file.stem in CONTINUE)
+    (app / "src/flows.cpp2").write_text("\n".join(definitions), encoding="utf-8")
+    (app / "tests/exceptions.cpp2").write_text(
+        '#include "../src/exits.hpp"\nmain: () -> int = check_exits();\n', encoding="utf-8")
+    check = cx(app, "test")
+    require(check["passed"] == 2, check)
+    report.update(exitTests=check["passed"], exitCalls=len(CONTINUE) * 4)
     report["status"] = "passed"
     return report
 
@@ -123,7 +124,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cx", required=True, type=Path)
     parser.add_argument("--root", required=True, type=Path, help="current CX cppfront extension")
-    parser.add_argument("--exit-root", type=Path, help="also test this fork build's exceptional control flow")
+    parser.add_argument("--exit-root", type=Path, help="compare --root with this alternative fork for the exit corpus")
     parser.add_argument("--work", type=Path, help="parent for the temporary test directory")
     args = parser.parse_args()
     for key in ("cx", "root", "exit_root"):
