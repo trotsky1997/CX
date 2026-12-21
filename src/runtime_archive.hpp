@@ -68,6 +68,7 @@ inline void check_cxlib_abi(const Path &libs) {
                            "wmemcpy", "wmemmove", "wmemset", "wmemcmp", "wmemchr"});
     check_runtime_exports(libs / "libcxrt.a",
                           {"cxrt_allocate", "cxrt_deallocate", "cxrt_exit", "cxrt_write",
+                           "cxrt_wait32", "cxrt_wake32",
                            "__divti3", "__udivti3", "__modti3", "__umodti3"});
 }
 } // namespace cx

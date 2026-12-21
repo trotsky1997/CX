@@ -190,10 +190,11 @@ class Core:
         if compiler.get("schema") != "cxc.sdk.v1" or compiler.get("host") != ("windows" if self.win else "linux"):
             raise ValueError("invalid CXC component manifest")
         names = {"libcxc-freestanding.a", "libcxabi.a", "libcxrt.a", "freestanding.hpp", "runtime.cppm",
-                   "std.cppm", "std.hpp", "memory.hpp", "vector.hpp", "string.hpp", "print.hpp"}
+                   "std.cppm", "std.hpp", "memory.hpp", "vector.hpp", "string.hpp", "print.hpp",
+                   "decimal.hpp", "ranges.hpp"}
         for module in ("async", "http", "json", "net", "process", "testing"):
             names.update({module + ".hpp", module + ".cppm"})
-        for header in ("memory", "vector", "string", "format", "print"):
+        for header in ("memory", "vector", "string", "format", "print", "charconv"):
             rel = "include/c++/17.0.0/cxlib/" + header
             full = prefix + rel
             if (rel not in compiler["files"] or full not in self.selected

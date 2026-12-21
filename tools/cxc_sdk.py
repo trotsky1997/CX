@@ -39,6 +39,12 @@ def inspect(root, host, *, upgrading=False):
              ("std.cppm", "std.hpp", "memory.hpp", "vector.hpp", "string.hpp", "print.hpp")]
     cxlib += ["include/c++/17.0.0/cxlib/" + name for name in
               ("memory", "vector", "string", "format", "print")]
+    # Permit replacing a complete old destination. Every new source and
+    # any destination with part of the numeric layer needs all three files.
+    numeric = ["include/c++/17.0.0/" + name for name in
+               ("cx/decimal.hpp", "cx/ranges.hpp", "cxlib/charconv")]
+    if not upgrading or any(p in doc["files"] or (root / p).exists() for p in numeric):
+        cxlib += numeric
     # An older destination can be upgraded, but never accept part of a new profile.
     if not upgrading or any(p in doc["files"] or (root / p).exists() for p in cxlib):
         required += cxlib

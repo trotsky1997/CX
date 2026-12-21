@@ -131,7 +131,8 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
     native = "cxc-native" + suffix
     archives = ("libcxc-freestanding.a", "libcxabi.a", "libcxrt.a")
     headers = {"freestanding.hpp", "runtime.cppm",
-                   "std.cppm", "std.hpp", "memory.hpp", "vector.hpp", "string.hpp", "print.hpp"}
+                   "std.cppm", "std.hpp", "memory.hpp", "vector.hpp", "string.hpp", "print.hpp",
+                   "decimal.hpp", "ranges.hpp"}
     proof = root / "self-host.json"
     data = json.loads(proof.read_bytes())
     require(data["format"] == "cx-self-host/2" and data["cpp"] == 29 and data["flags"] == FLAGS,
@@ -149,7 +150,7 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
     a, b = cxc["stage1"], cxc["stage2"]
     require(a["products"] == b["products"] and a["objects"] == b["objects"], "CXC outputs differ")
     public = "include/c++/17.0.0/cx/"
-    for name in ("memory", "vector", "string", "format", "print"):
+    for name in ("memory", "vector", "string", "format", "print", "charconv"):
         rel = "include/c++/17.0.0/cxlib/" + name
         require(rel in index["files"] and index["files"][rel] == digest(sdk / rel),
                 "wrong standard header " + name)

@@ -185,7 +185,17 @@ def main():
         index_path.write_text(json.dumps(index))
         archive = next(n for n in index["files"] if n.endswith("/libcxrt.a"))
         path = private / archive
-        path.write_bytes(path.read_bytes() + b"\n")
+        original = path.read_bytes()
+        for symbol in (b"cxrt_wait32\0", b"cxrt_wake32\0"):
+            require(symbol in original, "missing synchronization runtime")
+            invalid = original.replace(symbol, b"X" + symbol[1:], 1)
+            path.write_bytes(invalid)
+            index["files"][archive] = hashlib.sha256(invalid).hexdigest()
+            index_path.write_text(json.dumps(index))
+            call("build", "--release", error="runtime")
+        index["files"][archive] = hashlib.sha256(original).hexdigest()
+        index_path.write_text(json.dumps(index))
+        path.write_bytes(original + b"\n")
         call("build", "--release", "--locked", error="runtime")
         index["files"][archive] = hashlib.sha256(path.read_bytes()).hexdigest()
         index_path.write_text(json.dumps(index))

@@ -73,10 +73,28 @@ Check `freestandingStd` for `cxlib++/1`. CX builds the interface on demand and r
 
 ### Scope
 
-- Use C++23 or later. The `<memory>`, `<vector>`, `<string>`, `<format>` and `<print>` headers expose the corresponding interfaces. Both `-nostdinc` and `-nostdinc++` suppress this header path.
+- Use C++23 or later. The `<charconv>`, `<memory>`, `<vector>`, `<string>`, `<format>` and `<print>` headers expose the corresponding interfaces. Both `-nostdinc` and `-nostdinc++` suppress this header path.
 - CX implements the default allocator, `make_unique`, dynamic arrays, basic strings, format string checking and output. The SDK uses freestanding GNU library headers for `array`, `span`, `unique_ptr`, `optional`, `expected` and selected algorithms. See the [module interface](https://github.com/trotsky1997/CXC/blob/main/sdk/runtime/include/cx/std.cppm) for the exports.
-- `print`, `println`, `format` and `format_to` accept narrow text, `char`, booleans and integers up to 64 bits. Format strings support escaped braces, positional fields, integer bases, signs and zero padding such as `"{0:#06x}"`. Invalid literals fail at compile time.
-- This subset omits floating-point formatting, user formatters, `vector<bool>`, custom allocators and hosted streams. Out-of-range vector access, unrecoverable allocation failure and output failure terminate the process. Select the default runtime for the full hosted library or exceptions.
+- `print`, `println`, `format`, `format_to`, `format_to_n` and `formatted_size` accept narrow text, characters, booleans, integers up to 64 bits, `float` and `double`. Fields support positional arguments, alignment, zero padding and dynamic width and precision. Invalid format string literals fail at compile time.
+- `to_chars` and `from_chars` convert integers and both floating-point types. For floats, choose hexadecimal, fixed or scientific notation. The shortest default representation of some values depends on the dialect. Specify a format and precision for a stable wire representation.
+- Use `make_shared`, `weak_ptr` and `enable_shared_from_this` for shared ownership. The `atomic<shared_ptr<T>>` and `atomic<weak_ptr<T>>` specializations support wait and notify and use internal locking. Synchronize writes to the pointee separately.
+- Select the default runtime for `long double` text conversion, locales, custom formatters, `vector<bool>`, hosted streams or exceptions. The width estimate covers common Unicode characters. Complex grapheme clusters may align differently. Out-of-range vector access, unrecoverable allocation failure and output failure terminate the process.
+
+### Compute the mean of a range
+
+Replace `hello.cpp` above with this program. It collects a range in a vector and prints `mean = 2.00`.
+
+```cpp
+import std;
+
+int main() {
+    auto values = std::views::iota(1, 4) | std::ranges::to<std::vector>();
+    auto total = std::make_shared<int>(0);
+    for (auto value : values)
+        *total += value;
+    std::println("mean = {:.2f}", double(*total) / double(values.size()));
+}
+```
 
 ## Reuse SDK modules across projects
 
