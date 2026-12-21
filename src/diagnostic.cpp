@@ -1,0 +1,535 @@
+#include "diagnostic.hpp"
+#include "safety.hpp"
+#include "output.hpp"
+#include <algorithm>
+#include <charconv>
+#include <cctype>
+#include <fstream>
+#include <sstream>
+#include <syncstream>
+
+namespace cx {
+namespace {
+const Json &field(const Json &object, const char *key) {
+    static const Json empty;
+    return object.is_object() && object.contains(key) ? object.at(key) : empty;
+}
+const Json &first(const Json &list) {
+    static const Json empty;
+    return list.is_array() && !list.empty() ? list.front() : empty;
+}
+string text(const Json &obj, const char *key) {
+    auto &value = field(obj, key);
+    return value.is_string() ? value.get<string>() : string();
+}
+int number(const Json &value, int fallback = 0) {
+    if (value.is_number_integer() && value > 0 && value <= 0x7fffffff)
+        return value.get<int>();
+    return fallback;
+}
+
+string normal_uri(string uri, const Path &cwd) {
+    // File locations are metadata. They never authorize reading a different
+    // file, and the renderer does not load a path named by the compiler.
+    if (uri.empty())
+        return {};
+    // GCC 17 uses literal file names for its relative and absolute paths.
+    // Percent escapes have meaning only in an actual file URI.
+    if (!uri.starts_with("file://"))
+        return u8((cwd / path(uri)).lexically_normal());
+    if (uri.starts_with("file://")) {
+        uri.erase(0, 7);
+#ifdef _WIN32
+        if (uri.size() > 2 && uri[0] == '/' && uri[2] == ':')
+            uri.erase(0, 1);
+#endif
+    }
+    string value;
+    for (size_t i = 0; i < uri.size(); ++i) {
+        if (uri[i] == '%' && i + 2 < uri.size()) {
+            unsigned char c = 0;
+            const char *start = uri.data() + i + 1;
+            auto r = std::from_chars(start, start + 2, c, 16);
+            if (r.ec == std::errc{} && r.ptr == start + 2) {
+                if (c == 0)
+                    return {};
+                value += static_cast<char>(c);
+                i += 2;
+                continue;
+            }
+        }
+        value += uri[i];
+    }
+    return u8((cwd / path(value)).lexically_normal());
+}
+
+// Retain positions and small annotated excerpts. Discard invocations,
+// environment variables, complete source artifacts and unrelated headers.
+Json position(const Json &physical, const Path &cwd) {
+    auto &r = field(physical, "region");
+    auto line = number(field(r, "startLine"));
+    auto col = number(field(r, "startColumn"));
+    auto source = normal_uri(text(field(physical, "artifactLocation"), "uri"), cwd);
+    if (source.empty() || !line)
+        return nullptr;
+    Json p = {{"source", source}, {"line", line}, {"column", col}};
+    if (number(field(r, "endColumn"))) {
+        p["endLine"] = number(field(r, "endLine"), line);
+        p["endColumn"] = number(field(r, "endColumn"));
+    }
+    auto &context = field(physical, "contextRegion");
+    auto snippet = text(field(context, "snippet"), "text");
+    auto start = number(field(context, "startLine"), line);
+    if (!snippet.empty() && snippet.size() <= 16384 && start <= line) {
+        std::istringstream lines(snippet);
+        string s;
+        while (start <= line && std::getline(lines, s)) {
+            if (s.ends_with('\r'))
+                s.pop_back();
+            if (start++ == line && !s.empty() && s.size() <= 2048)
+                p["excerpt"] = s;
+        }
+    }
+    return p;
+}
+
+Json fixes(const Json &result, const Path &cwd, const string &source) {
+    Json actions = Json::array();
+    // A backend edit is a proposal. Even a syntactically valid spelling
+    // substitution may silently select the wrong declaration.
+    for (const auto &fix : field(result, "fixes")) {
+        Json changes = Json::array();
+        bool applicable = true;
+        for (const auto &file : field(fix, "artifactChanges")) {
+            auto name = normal_uri(text(field(file, "artifactLocation"), "uri"), cwd);
+            if (name != source || name.empty()) {
+                applicable = false;
+                break;
+            }
+            for (const auto &replacement : field(file, "replacements")) {
+                const auto &r = field(replacement, "deletedRegion");
+                const auto &insert = field(field(replacement, "insertedContent"), "text");
+                int from = number(field(r, "startLine")), col = number(field(r, "startColumn"));
+                int last = number(field(r, "endLine"), from), end = number(field(r, "endColumn"));
+                if (!from || !col || !end || from > last || (from == last && col > end) ||
+                    !insert.is_string() || insert.get_ref<const string &>().size() > 2048 ||
+                    changes.size() >= 12) {
+                    applicable = false;
+                    break;
+                }
+                changes.push_back({{"file", name}, {"line", from}, {"column", col},
+                                   {"endLine", last}, {"endColumn", end}, {"replacement", insert}});
+            }
+        }
+        if (applicable && !changes.empty() && actions.size() < 4)
+            actions.push_back({{"title", text(field(fix, "description"), "text")},
+                               {"applicability", "review"}, {"edits", std::move(changes)}});
+    }
+    return actions;
+}
+
+Json read_sarif(const Path &stream, const Path &cwd) {
+    if (!fs::is_regular_file(stream) || fs::is_symlink(stream) ||
+        fs::file_size(stream) > 8 * 1024 * 1024)
+        return nullptr;
+    // These files are from the same compiler invocation, never from stdout
+    // of a program, a build script or a previously cached .sarif artifact.
+    auto data = Json::parse(read(stream), nullptr, false);
+    auto &run = first(field(data, "runs"));
+    auto &results = field(run, "results");
+    if (!results.is_array() || results.size() > 4096)
+        return nullptr;
+    Json rows = Json::array();
+    for (const auto &result : results) {
+        auto loc = position(field(first(field(result, "locations")), "physicalLocation"), cwd);
+        auto message = text(field(result, "message"), "text");
+        if (message.empty())
+            continue;
+        auto id = text(result, "ruleId");
+        Json row{{"severity", text(result, "level")}, {"message", message.substr(0, 4096)},
+                 {"code", id.starts_with("-W") ? id : "compiler"}, {"backendRule", id},
+                 {"provenance", "sarif"}};
+        if (!loc.is_null()) {
+            row.update(loc);
+            auto actions = fixes(result, cwd, row.at("source").get<string>());
+            if (!actions.empty())
+                row["actions"] = std::move(actions);
+        }
+        rows.push_back(std::move(row));
+        // GCC represents overloads and failed constraints as related locations
+        // but produces independent records for Strict notes. Normalize both.
+        for (const auto &note : field(result, "relatedLocations")) {
+            auto explanation = text(field(note, "message"), "text");
+            if (explanation.empty())
+                continue;
+            auto site = position(field(note, "physicalLocation"), cwd);
+            Json related{{"severity", "note"}, {"code", "compiler"},
+                         {"message", explanation.substr(0, 2048)}, {"provenance", "sarif"}};
+            if (site.is_object())
+                related.update(site);
+            rows.push_back(std::move(related));
+        }
+    }
+    annotate_safety(rows);
+    return rows;
+}
+
+int positive(std::string_view digits) {
+    int value = 0;
+    auto end = digits.data() + digits.size();
+    auto result = std::from_chars(digits.data(), end, value);
+    return result.ec == std::errc{} && result.ptr == end && value > 0 ? value : 0;
+}
+
+string source_line(const Path &input, int n) {
+    std::error_code ec;
+    if (n < 1 || n > 1000000 || !fs::is_regular_file(input, ec) ||
+        fs::file_size(input, ec) > 8 * 1024 * 1024)
+        return {};
+    std::ifstream in(input, std::ios::binary);
+    string item;
+    for (int i = 0; i < n; ++i)
+        if (!std::getline(in, item))
+            return {};
+    if (item.ends_with('\r'))
+        item.pop_back();
+    return item.size() <= 2048 ? item : string{};
+}
+
+// Some GCC releases omit the template instantiation stack from SARIF. A
+// project call in that stack is a place to start, not a cause inferred by
+// proximity. Never join a call site to a different backend error.
+void template_site(Json &rows, const string &raw, const Path &cwd, const Path &input) {
+    Json *root = nullptr;
+    for (auto &r : rows) {
+        if (r.value("severity", "") != "note") {
+            root = r.value("severity", "") == "error" ? &r : nullptr;
+            continue;
+        }
+        if (!root || root->contains("frontendOrdinal") ||
+            text(*root, "source") == u8(input) || text(r, "source") != u8(input))
+            continue;
+        auto msg = text(r, "message");
+        if (!msg.starts_with("in instantiation of ") || !msg.ends_with("requested here"))
+            continue;
+        (*root)["instantiation"] = {{"source", u8(input)}, {"line", r.at("line")},
+                                   {"column", r.value("column", 0)}, {"columnUnit", "byte"},
+                                   {"provenance", "template-trace"}};
+    }
+    if (std::count_if(rows.begin(), rows.end(), [](const Json &r) {
+            return r.value("severity", "") == "error";
+        }) != 1 || raw.size() > 4 * 1024 * 1024)
+        return;
+    auto primary = std::find_if(rows.begin(), rows.end(), [](const Json &r) {
+        return r.value("severity", "") == "error";
+    });
+    if (primary == rows.end() || primary->contains("instantiation") ||
+        !primary->contains("source") ||
+        path(primary->at("source").get<string>()) == input)
+        return;
+    std::istringstream stream(raw);
+    string row;
+    while (std::getline(stream, row)) {
+        if (row.find(": error: ") != string::npos || row.find(": fatal error: ") != string::npos)
+            break;
+        auto tag = row.find("required from");
+        if (tag == string::npos || row.size() > 8192)
+            continue;
+        auto loc = trim(row.substr(0, tag));
+        if (!loc.ends_with(':'))
+            continue;
+        loc.pop_back();
+        auto after = loc.rfind(':');
+        if (!after || after == string::npos)
+            continue;
+        auto before = loc.rfind(':', after - 1);
+        if (before == string::npos)
+            continue;
+        auto line = positive(std::string_view(loc).substr(before + 1, after - before - 1));
+        auto column = positive(std::string_view(loc).substr(after + 1));
+        if (line && column && (cwd / path(loc.substr(0, before))).lexically_normal() == input) {
+            (*primary)["instantiation"] = {{"source", u8(input)}, {"line", line},
+                                            {"column", column}, {"provenance", "template-trace"},
+                                            {"excerpt", source_line(input, line)}};
+        }
+    }
+}
+
+// Use a separate, private stream for one frontend job. Compiler failures
+// and compiler bugs must remain visible even if this extra output is missing.
+struct Capture {
+    Path file, facts;
+    Strings command;
+    string columns;
+    Capture(const Compiler &cc, const Strings &args, const Path &input)
+        : command(args), columns(cc.clang ? "byte" : "display") {
+        for (const auto &arg : args)
+            if (arg.starts_with("-fdiagnostics-column-"))
+                columns = "backend";
+        // Older GCC drivers record temporary -fdiagnostics-add-output paths
+        // in DW_AT_producer and .GCC.command.line. Only the paired CXC
+        // frontend excludes them. Never change an object's bytes for display.
+        if (!cc.has_diagnostic_facts || cc.family != "cxc" || cc.wasm || cc.clang ||
+            std::any_of(args.begin(), args.end(), [](const string &arg) {
+                return arg.starts_with("-fdiagnostics-") &&
+                       (arg.contains("-output=") || arg.contains("-format="));
+            }))
+            return;
+        // A thread processes one frontend at a time. A private directory
+        // avoids polluting a watched project and amortizes mkdir on Windows.
+        static thread_local Temp scratch;
+        auto name = scratch.dir / (nonce() + ".sarif");
+        if (u8(name).find_first_of(",\r\n") != string::npos)
+            return;
+        file = name;
+        command.insert(command.begin(),
+                       "-fdiagnostics-add-output=sarif:version=2.1,file=" + u8(file));
+        if (cc.has_diagnostic_facts && input.extension() != ".c" &&
+            std::none_of(args.begin(), args.end(), [](auto &a) {
+                return a.starts_with("-fcx-diagnostic-facts=");
+            })) {
+            facts = name;
+            facts.replace_extension(".jsonl");
+            command.insert(command.begin(), "-fcx-diagnostic-facts=" + u8(facts));
+        }
+    }
+    ~Capture() {
+        std::error_code ignored;
+        if (!file.empty())
+            fs::remove(file, ignored);
+        if (!facts.empty())
+            fs::remove(facts, ignored);
+    }
+    Json collect(const Result &result, const Path &cwd, const Path &src) const {
+        Json rows;
+        if (!file.empty()) {
+            try {
+                rows = read_sarif(file, cwd);
+            } catch (const std::exception &) {
+                rows = nullptr;
+            }
+        }
+        if (!rows.is_array() || rows.empty() ||
+            (result.status && std::none_of(rows.begin(), rows.end(), [](const auto &r) {
+                return r.value("severity", "") == "error";
+            }))) {
+            rows = compiler_messages(result.err + "\n" + result.out);
+            for (auto &r : rows) {
+                if (r.contains("source"))
+                    r["source"] = u8((cwd / path(r.at("source").get<string>())).lexically_normal());
+                r["provenance"] = "compiler-text";
+                if (r.contains("column"))
+                    r["columnUnit"] = columns;
+            }
+        }
+        if (!rows.empty()) {
+            const auto origin = (cwd / src).lexically_normal();
+            if (!facts.empty())
+                join_diagnostic_facts(facts, cwd, origin, rows);
+            template_site(rows, result.err, cwd, origin);
+        }
+        return rows;
+    }
+};
+} // namespace
+
+// A later spelling may be a different binding or be in a different
+// branch. It only makes a suggested move more risky. It cannot establish
+// a safety violation, authorize an edit, or change the backend diagnosis.
+void describe_ownership(Json &records, const Path &input) {
+    for (auto &row : records) {
+        auto code = row.value("code", "");
+        if ((code != "CX4007" && code != "CX4015") || text(row, "source") != u8(input) ||
+            row.contains("generatedLocation"))
+            continue;
+        auto call = text(row, "excerpt");
+        auto col = row.value("column", 0);
+        if (col < 1 || call.empty())
+            continue;
+        string name;
+        size_t start = 0;
+        bool immutable = false;
+        auto &arg = field(field(row, "operation"), "argument");
+        if (arg.is_object()) {
+            if (text(arg, "source") != u8(input) || arg.at("line") != row.at("line") ||
+                arg.value("column", 0) < 1)
+                continue;
+            start = arg.at("column").get<size_t>() - 1;
+            name = text(arg, "name");
+            if (name.empty() || start >= call.size() || call.substr(start, name.size()) != name)
+                continue;
+            immutable = arg.value("const", false);
+            row["callLocation"] = {{"file", u8(input)}, {"line", row.at("line")}, {"column", col},
+                                   {"columnUnit", "byte"}};
+            row["columnUnit"] = "byte";
+            row["primaryRole"] = "argument";
+        } else {
+            // Limited fallback for an old frontend with only a call caret.
+            auto paren = call.find('(');
+            if (paren == string::npos || !std::string_view(call).substr(0, paren).ends_with("push_back") ||
+                call.find_first_of("\t\r\n") != string::npos ||
+                std::any_of(call.begin(), call.end(), [](unsigned char c) { return c >= 128; }))
+                continue;
+            start = call.find_first_not_of(' ', paren + 1);
+            if (start == string::npos)
+                continue;
+            size_t end = start;
+            while (end < call.size() && (std::isalnum(static_cast<unsigned char>(call[end])) || call[end] == '_'))
+                ++end;
+            if (end == start || std::isdigit(static_cast<unsigned char>(call[start])) ||
+                !trim(call.substr(end)).starts_with(')') || size_t(col - 1) > end ||
+                size_t(col - 1) < call.find("push_back"))
+                continue;
+            name = call.substr(start, end - start);
+            row["callLocation"] = {{"file", u8(input)}, {"line", row.at("line")}, {"column", col},
+                                   {"columnUnit", row.value("columnUnit", "backend")}};
+            row["columnUnit"] = "display";
+            row["primaryRole"] = "argumentSpelling";
+        }
+        row["column"] = start + 1;
+        row["endLine"] = row.at("line");
+        row["endColumn"] = start + name.size() + 1;
+        row["argument"] = name;
+        if (code != "CX4007")
+            continue;
+        row["title"] = "push_back would copy '" + name + "', a std::unique_ptr";
+        row["explanation"] = "This overload copies the element. A std::unique_ptr has one owner.";
+        if (immutable)
+            continue;
+        auto at = row.at("line").get<int>();
+        std::error_code ec;
+        if (at <= 0 || at > 1000000 || fs::file_size(input, ec) > 8 * 1024 * 1024)
+            continue;
+        std::ifstream file(input, std::ios::binary);
+        string s;
+        for (int n = 1; n <= at && file; ++n)
+            std::getline(file, s);
+        if (s.ends_with('\r'))
+            s.pop_back();
+        if (!file || s != call)
+            continue;
+        for (int n = at + 1; n <= at + 12 && std::getline(file, s); ++n) {
+            if (s.ends_with('\r'))
+                s.pop_back();
+            if (s.size() > 2048 || s.contains('\t') ||
+                std::any_of(s.begin(), s.end(), [](unsigned char c) { return c >= 128; }))
+                break;
+            auto boundary = s.find_first_of("{}#\"'\\");
+            boundary = std::min({boundary, s.find("/*"), s.find("//")});
+            auto tokens = std::string_view(s).substr(0, boundary);
+            auto ident = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
+            auto pos = tokens.find(name);
+            while (pos != string::npos) {
+                auto next = pos + name.size();
+                if ((!pos || (!ident(tokens[pos - 1]) && tokens[pos - 1] != '.' &&
+                              tokens[pos - 1] != '>' && tokens[pos - 1] != ':')) &&
+                    (next == tokens.size() || !ident(tokens[next])))
+                    break;
+                pos = tokens.find(name, next);
+            }
+            if (pos == string::npos) {
+                if (boundary != string::npos && !std::string_view(s).substr(boundary).starts_with("//"))
+                    break;
+                continue;
+            }
+            row["related"].push_back({{"source", u8(input)}, {"line", n}, {"column", pos + 1},
+                                       {"endColumn", pos + name.size() + 1}, {"endLine", n},
+                                       {"columnUnit", "display"}, {"role", "possibleLaterUse"},
+                                       {"provenance", "spelling"}, {"excerpt", s},
+                                       {"message", "The same name appears again here."}});
+            row["suggestions"] = Json::array({
+                "Check the later use of '" + name + "' before moving it. If the container should own it, read through the stored owner after insertion."});
+            break;
+        }
+    }
+}
+
+[[noreturn]] void fail_source(const string &kind, const string &message, const Path &input,
+                              const Path &cwd, const Options *options) {
+    Error failure(kind, message);
+    try {
+        auto rows = compiler_messages(message);
+        auto file = (cwd / input).lexically_normal();
+        for (auto &row : rows) {
+            auto name = text(row, "source");
+            if (name.empty())
+                continue;
+            auto where = (cwd / path(name)).lexically_normal();
+            row["source"] = u8(where);
+            row["provenance"] = kind == "cppfront" ? "cppfront" : "compiler-text";
+            if (where == file)
+                row["excerpt"] = source_line(file, row.value("line", 0));
+        }
+        if (options)
+            remap_cpp2_diagnostics(*options, rows);
+        auto records = diagnostic_rows(kind, message, std::move(rows));
+        for (auto &row : records)
+            if (kind == "compiler")
+                row["stage"] = "preprocess";
+        describe_locations(records);
+        failure.diagnostics = std::move(records);
+    } catch (const std::exception &) {
+        // Never replace the original frontend failure with a formatting failure.
+    }
+    throw failure;
+}
+
+string compile_source(const Compiler &cc, const Path &project, const Path &cwd, const Path &source,
+                      const Strings &args, const string &action, Json &records,
+                      const Options &opt) {
+    Capture output(cc, args, source);
+    auto result = run_process(cc.exe, output.command, cwd);
+    if (!result.status && result.err.empty())
+        return {};
+    string details = action + " failed (exit " + std::to_string(result.status) + ")\n" +
+                     trim(result.err + "\n" + result.out);
+    try {
+        records = output.collect(result, cwd, source);
+        auto absolute = (cwd / source).lexically_normal();
+        for (auto &record : records) {
+            auto name = text(record, "source");
+            if (!name.empty() && path(name) == absolute && !record.contains("excerpt"))
+                record["excerpt"] = source_line(absolute, record.value("line", 0));
+            if (!name.empty() && !inside(project, path(name)))
+                record.erase("excerpt");
+            if (record.contains("instantiation")) {
+                auto &site = record["instantiation"];
+                if (text(site, "source") == u8(absolute) && inside(project, absolute))
+                    site["excerpt"] = source_line(absolute, site.value("line", 0));
+            }
+        }
+        if (!records.empty())
+            remap_cpp2_diagnostics(opt, records);
+        records = diagnostic_rows("compiler", result.err, std::move(records));
+        for (auto &r : records) {
+            int at = r.value("line", 0);
+            if (at > 1 && r.value("code", "") == "CX4013" && r.value("primaryRole", "") == "detectedAt"
+                && text(r, "source") == u8(absolute)
+                && !r.contains("generatedLocation") && inside(project, absolute)) {
+                auto previous = source_line(absolute, at - 1);
+                if (!trim(previous).empty())
+                    r["related"].push_back({{"role", "context"}, {"source", u8(absolute)},
+                                            {"message", "Previous line"},
+                                            {"line", at - 1}, {"locationPrecision", "line"},
+                                            {"excerpt", previous}});
+            }
+        }
+        if (inside(project, absolute))
+            describe_ownership(records, absolute);
+        describe_locations(records);
+    } catch (const std::exception &) {
+        // Decoding a diagnostic can never convert a failure to success.
+        records = nullptr;
+    }
+    if (result.status) {
+        Error failure("compiler", details);
+        failure.diagnostics = std::move(records);
+        throw failure;
+    }
+    if (verbose || records.empty())
+        std::osyncstream(cerr) << result.err;
+    else if (!opt.json)
+        print_diagnostics(records);
+    return result.err;
+}
+} // namespace cx

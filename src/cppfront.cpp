@@ -76,6 +76,18 @@ void select_cpp2(Node &node) {
                     return true;
             return false;
         }
+        if (cfg.contains("programs"))
+            for (auto &entry : cfg.at("programs"))
+                if (cpp2(entry.get_ref<const string &>()))
+                    return true;
+        for (auto &name : {"apps", "examples"}) {
+            auto dir = node.dir / name;
+            if (fs::is_directory(dir) && !fs::is_symlink(dir))
+                for (const auto &entry : fs::directory_iterator(dir))
+                    if (entry.path().extension() == ".cpp2" && !entry.is_symlink() &&
+                        entry.is_regular_file())
+                        return true;
+        }
         for (auto &name : {"src", "tests"}) {
             auto dir = node.dir / name;
             if (!fs::is_directory(dir) || fs::is_symlink(dir))

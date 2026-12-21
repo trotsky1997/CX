@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "diagnostic.hpp"
 #include "native_sources.hpp"
 #include "cppfront.hpp"
 #include "cross.hpp"
@@ -25,6 +26,7 @@ namespace cx {
 using Clock = std::chrono::steady_clock;
 struct Input {
     string id, label, key, reason, content, prefix, prefix_key, messages;
+    Json diagnostics;
     Path cwd, file, obj, header_unit;
     std::shared_ptr<Cpp2Translation> cpp2;
     Strings args, command;
@@ -248,14 +250,10 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
                 if (unit.require_prefix)
                     unit.require_prefix();
                 auto calendar = calendar_before();
-                auto r = run_process(cc.exe, args, unit.cwd);
-                if (r.status)
-                    fail("compiler", "checking " + unit.label + " failed\n" + r.err + r.out);
-                if (!r.err.empty())
-                    std::osyncstream(cerr) << r.err;
-                unit.messages = r.err;
+                unit.messages = compile_source(cc, p.root, unit.cwd, unit.file, args,
+                                               "checking " + unit.label, unit.diagnostics, opt);
                 auto deps =
-                    dated_inputs(native_dependencies(unit, depfile), r.err, unit.cwd, calendar);
+                    dated_inputs(native_dependencies(unit, depfile), unit.messages, unit.cwd, calendar);
                 unit.key = in.key(check_id, deps);
                 if (!unit.key.empty())
                     Receipt{check_id, in.directories, unit.key, hash("checked"), deps}.save(
@@ -336,13 +334,9 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
         args.insert(args.end(), {"-pipe", "-MD", "-MF", u8(depfile), "-MT", "cx", "-Wdate-time",
                                  "-Wno-error=date-time"});
         auto calendar = calendar_before();
-        auto r = run_process(cc.exe, args, unit.cwd);
-        if (r.status)
-            fail("compiler", "compiling " + unit.label + " failed\n" + r.err + r.out);
-        if (!r.err.empty())
-            std::osyncstream(cerr) << r.err;
-        unit.messages = r.err;
-        auto deps = dated_inputs(native_dependencies(unit, depfile), r.err, unit.cwd, calendar);
+        unit.messages = compile_source(cc, p.root, unit.cwd, unit.file, args,
+                                       "compiling " + unit.label, unit.diagnostics, opt);
+        auto deps = dated_inputs(native_dependencies(unit, depfile), unit.messages, unit.cwd, calendar);
         unit.content = file_hash(unit.obj);
         unit.key = in.key(id, deps);
         if (unit.key.empty()) {
@@ -1383,7 +1377,7 @@ struct NativeBuild {
                              {"level", 0}});
             if (u.cpp2)
                 u.cpp2->describe(graph.back());
-            compiler_diagnostics(plan.root, graph.back(), u.messages, opt.json);
+            compiler_diagnostics(plan.root, graph.back(), u.messages, opt.json, u.diagnostics);
             if (!u.prefix.empty()) {
                 const auto &prefix = prefixes.at(u.prefix);
                 auto materialized = prefix.modular ? prefix.relative_name(prefix.header)

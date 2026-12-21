@@ -1,4 +1,5 @@
 #include "output.hpp"
+#include "diagnostic.hpp"
 #include "cross.hpp"
 #include "wasm.hpp"
 #include "codec.hpp"
@@ -75,15 +76,16 @@ Json process_event(const Options &o, const Result &execution, double wall_ms) {
     attach_stream(result, "stderr", execution.err);
     return result;
 }
-void compiler_diagnostics(const Path &root, Json &unit, const string &messages, bool restore) {
+void compiler_diagnostics(const Path &root, Json &unit, const string &messages, bool restore,
+                          const Json &structured) {
     auto key = unit.at("key").get<string>();
-    auto record = "compiler-messages-v1/" + key;
+    auto record = "compiler-messages-v2/" + key;
     bool hit = unit.at("cached");
     if (!hit) {
         Json rows = Json::array();
         if (!messages.empty()) {
             try {
-                rows = compiler_messages(messages);
+                rows = structured.is_array() ? structured : diagnostic_rows("compiler", messages);
             } catch (const std::exception &) {
                 rows = Json::array();
             }
@@ -125,6 +127,7 @@ void build_diagnostics(Json &data) {
             }
     }
     data["diagnostics"] = std::move(rows);
+    data["diagnosticSchema"] = "cx.diagnostics.v1";
     data["diagnosticScope"] = {{"stage", "translation units"}, {"unavailableUnits", unknown}};
 }
 void build_event(const Options &opt, const Json &data) {

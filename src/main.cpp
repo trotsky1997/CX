@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "diagnostic.hpp"
 #include "sdk.hpp"
 #include "output.hpp"
 #include "arguments.hpp"
@@ -1116,10 +1117,23 @@ int main(int argc, char **argv) {
             std::swap(args[1], args[2]);
         return cli(std::move(args), machine);
     } catch (const cx::Error &e) {
+        auto records = e.diagnostics;
+        if (records.empty() && (e.code == "compiler" || e.code == "cppfront" || e.code == "precompile")) {
+            try {
+                records = cx::diagnostic_rows(e.code, e.what());
+            } catch (const std::exception &) {
+                records = nullptr;
+            }
+        }
+        bool rich = cx::user_diagnostic(e.code, records);
         if (machine) {
-            auto event = cx::failure(command, e.code, e.what());
-            if (e.diagnostics.is_array() && !e.diagnostics.empty())
-                event["diagnostics"] = e.diagnostics;
+            auto event = cx::failure(command, e.code, rich && !cx::verbose
+                                                           ? cx::diagnostic_summary(records)
+                                                           : e.what());
+            if (records.is_array() && !records.empty()) {
+                event["diagnosticSchema"] = "cx.diagnostics.v1";
+                event["diagnostics"] = records;
+            }
             if (e.evidence.is_object()) {
                 event[command == "migrate"                              ? "migration"
                       : e.code == "entry" || e.code == "test-selection" ? "selection"
@@ -1129,7 +1143,11 @@ int main(int argc, char **argv) {
             }
             std::cout << cx::json_text(event);
         }
-        std::cerr << "cx[" << e.code << "] " << e.what() << "\n";
+        if (rich && !cx::verbose) {
+            if (!machine)
+                cx::print_diagnostics(records);
+        } else
+            std::cerr << "cx[" << e.code << "] " << e.what() << "\n";
     } catch (const std::exception &e) {
         if (machine)
             std::cout << cx::json_text(cx::failure(command, "error", e.what()));

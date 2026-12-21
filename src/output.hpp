@@ -5,7 +5,8 @@ string json_text(const Json &data, bool compact = false);
 Json failure(const string &command, const string &code, const string &message, int exit_code = 1);
 Json process_event(const Options &o, const Result &execution, double wall_ms);
 Result run_capture(const Path &program, const Strings &args, const Path &dir);
-void compiler_diagnostics(const Path &, Json &unit, const string &, bool restore);
+void compiler_diagnostics(const Path &, Json &unit, const string &, bool restore,
+                          const Json &structured = nullptr);
 void build_diagnostics(Json &);
 int audit_build(const Project &, const Options &);
 void build_event(const Options &, const Json &);

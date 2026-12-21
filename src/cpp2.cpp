@@ -1,4 +1,5 @@
 #include "cppfront.hpp"
+#include "diagnostic.hpp"
 #include <algorithm>
 #include <charconv>
 #include <sstream>
@@ -241,8 +242,9 @@ struct Translation {
         auto r = run_process(program, args, stage.dir);
         if (r.status) {
             auto text = replace_text(r.err + r.out, source, input.original);
-            fail("cppfront", "translating " + input.original + " failed (status " +
-                                 std::to_string(r.status) + ")\n" + trim(text));
+            fail_source("cppfront", "translating " + input.original + " failed (status " +
+                                        std::to_string(r.status) + ")\n" + trim(text),
+                        input.source, root);
         }
         auto script = stage.dir / "cpp2_post_build.sh";
         if (fs::is_regular_file(script) && fs::file_size(script))
@@ -303,7 +305,7 @@ struct Translation {
         }
         if (!cached) {
             hit = false;
-            cerr << "Cppfront  " << input.original << "\n";
+            cerr << "Cppfront  " << u8(input.source.lexically_relative(root)) << "\n";
             lower(input);
             for (const auto &file : products)
                 outputs[u8(file.filename())] = file_hash(file);

@@ -62,6 +62,7 @@ target_link_libraries(cxrt PRIVATE Threads::Threads)
 target_link_libraries(cxabi PRIVATE cxrt)
 target_link_libraries(cx PRIVATE cxabi)
 target_sources(cx PRIVATE src/cppfront.cpp src/cpp2.cpp)
+target_sources(cx PRIVATE src/diagnostic.cpp src/diagnostic_facts.cpp src/diagnostic_rules.cpp src/diagnostic_view.cpp)
 target_sources(cx PRIVATE src/doc_reference.cpp src/doc_declarations.cpp src/doc_standard.cpp)
 target_sources(cx PRIVATE src/interactive.cpp src/interactive_source.cpp src/programs.cpp)
 target_include_directories(cx SYSTEM PRIVATE third_party/include)
@@ -167,12 +168,21 @@ if(BUILD_TESTING)
     add_test(NAME cx.windows-catalog COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_catalog.py"
       --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs" --validate)
   endif()
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cx.doc-reference COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/doc_reference.py"
+      --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
+    add_test(NAME cx.diagnostics COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/diagnostics.py" --cx "$<TARGET_FILE:cx>"
+      --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
+  endif()
   if(Python3_Interpreter_FOUND AND CX_CPPFRONT_ROOT)
     add_test(NAME cx.cppfront COMMAND "${Python3_EXECUTABLE}" -I
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/cppfront.py" --cx "$<TARGET_FILE:cx>"
       --root "${CX_CPPFRONT_ROOT}" --work "${CMAKE_CURRENT_BINARY_DIR}/cppfront tests")
-    add_test(NAME cx.doc-reference COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/doc_reference.py"
-      --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
+    add_test(NAME cx.cppfront-interop COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/cppfront_interop.py" --cx "$<TARGET_FILE:cx>"
+      --root "${CX_CPPFRONT_ROOT}" --work "${CMAKE_CURRENT_BINARY_DIR}/cppfront tests"
+      --interop-only)
   endif()
   if(Python3_Interpreter_FOUND AND WIN32)
     add_test(NAME cx.win COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows.py"

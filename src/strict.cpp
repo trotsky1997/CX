@@ -1,4 +1,5 @@
 #include "safety.hpp"
+#include "diagnostic.hpp"
 #include "cppfront.hpp"
 #include "output.hpp"
 #include <algorithm>
@@ -78,7 +79,36 @@ bool map_position(const SafetySession &session, Json &position, const char *fiel
 void map_row(const SafetySession &session, Json &row) {
     if (session.cpp2.empty())
         return;
-    map_position(session, row, "source");
+    if (map_position(session, row, "source")) {
+        row.erase("endLine");
+        row.erase("endColumn");
+        row.erase("excerpt");
+        row.erase("actions");
+        row.erase("fixits");
+        row["columnUnit"] = "line";
+        auto file = path(row.at("source").get<string>());
+        auto map = lookup_map(session, path(row.at("generatedLocation").at("file").get<string>()));
+        if (map && fs::is_regular_file(file) && fs::file_size(file) <= 8 * 1024 * 1024) {
+            auto source = read(file);
+            if (hash(source) == map->source_hash) {
+                std::istringstream lines(source);
+                string line;
+                for (auto n = 1u; n <= row.at("line").get<unsigned>() && std::getline(lines, line); ++n)
+                    if (n == row.at("line").get<unsigned>() && line.size() <= 2048)
+                        row["excerpt"] = line;
+            }
+        }
+    }
+    if (row.contains("instantiation"))
+        map_row(session, row.at("instantiation"));
+    if (row.contains("operation") && row.at("operation").contains("argument")) {
+        auto &arg = row.at("operation").at("argument");
+        map_row(session, arg);
+        if (arg.contains("declaration"))
+            map_row(session, arg.at("declaration"));
+    }
+    if (row.contains("fact") && row.at("fact").contains("declaration"))
+        map_row(session, row.at("fact").at("declaration"));
     for (auto name : {"use", "origin", "invalidation"})
         if (row.contains(name))
             map_position(session, row.at(name), "file");
@@ -90,7 +120,8 @@ string location_prefix(const Json &row) {
 }
 
 void map_error(const SafetySession &session, Error &error) {
-    if (session.cpp2.empty() || (error.code != "compiler" && error.code != "precompile"))
+    if (session.cpp2.empty() || !error.diagnostics.empty() ||
+        (error.code != "compiler" && error.code != "precompile"))
         return;
     string raw = error.what();
     if (raw.size() > 4 * 1024 * 1024)
@@ -271,6 +302,16 @@ std::shared_ptr<SafetySession> configuration(const Plan &plan, const Options &op
     return session;
 }
 } // namespace
+
+void remap_cpp2_diagnostics(const Options &opt, Json &rows) {
+    if (!opt.verifier)
+        return;
+    auto &session = *opt.verifier;
+    std::lock_guard lock(session.guard);
+    if (!session.cpp2.empty())
+        for (auto &row : rows)
+            map_row(session, row);
+}
 
 void annotate_safety(Json &rows) {
     if (!rows.is_array())

@@ -627,6 +627,7 @@ Compiler::Compiler(const string &selected, const Path &root, const string &targe
                         frontend_digest = r.at("frontendSha256");
                         driver_digest = r.at("driverSha256");
                         has_safety = r.value("hasSafety", false);
+                        has_diagnostic_facts = r.value("hasDiagnosticFacts", false);
                         engine_version = r.at("engineVersion");
                     }
                     return;
@@ -661,6 +662,8 @@ Compiler::Compiler(const string &selected, const Path &root, const string &targe
             fail("compiler", "CX requires a CXC SDK with the hosted GNU backend");
         has_safety =
             info.contains("safetyFrontend") && info.at("safetyFrontend") == "cxc.safety.v1";
+        has_diagnostic_facts = info.contains("diagnosticFacts") &&
+                               info.at("diagnosticFacts") == "cxc.diagnostic-facts.v1";
         version = info.at("version");
         engine_version = query("-dumpfullversion");
         frontend = path(query("-print-prog-name=cc1plus"));
@@ -699,6 +702,7 @@ Compiler::Compiler(const string &selected, const Path &root, const string &targe
             r["frontendPath"] = u8(frontend);
             r["frontendId"] = file_identity(frontend);
             r["hasSafety"] = has_safety;
+            r["hasDiagnosticFacts"] = has_diagnostic_facts;
         }
         r["scanner"] = u8(scanner);
         r["scanId"] = file_identity(scanner);

@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include "diagnostic.hpp"
 #include "native_sources.hpp"
 #include "cross.hpp"
 #include "sdk.hpp"
@@ -233,7 +234,7 @@ int ci_run(const Options &o) {
             arg.push_back("--observe");
         if (cmd == "fmt")
             arg.push_back("--check");
-        else if (cmd != "check" && cmd != "scenario")
+        else if (cmd != "scenario" && std::find(arg.begin(), arg.end(), "--json") == arg.end())
             arg.push_back("--json");
         if (opt.channel_preview)
             arg.insert(arg.begin(), "+preview");
@@ -246,19 +247,24 @@ int ci_run(const Options &o) {
         details["steps"].push_back(
             {{"stage", name}, {"status", result.status}, {"timeUs", micros}});
         record(name, result.status);
-        diagnostic_rows(details["diagnostics"], compiler_messages(result.err), name, root);
+        auto doc = cmd == "fmt" ? Json(nullptr) : Json::parse(result.out, nullptr, false);
+        if (doc.is_object() && doc.contains("diagnostics") && doc.at("diagnostics").is_array()) {
+            // Store just the allow-listed coordinates, category and digest.
+            // Source, template arguments and user messages stay out of CI evidence.
+            diagnostic_rows(details["diagnostics"], doc.at("diagnostics"), name, root);
+            if (result.status && !o.json && cmd == "check")
+                print_diagnostics(doc.at("diagnostics"));
+        } else
+            diagnostic_rows(details["diagnostics"], compiler_messages(result.err), name, root);
         if (result.status && !result.err.empty())
             cerr << result.err;
-        if (cmd == "fmt" || cmd == "check")
+        if (cmd == "fmt")
             return nullptr;
-        auto doc = Json::parse(result.out, nullptr, false);
         if (!doc.is_object()) {
             if (!result.status)
                 fail("ci", cmd + " returned no data");
             return nullptr;
         }
-        if (cmd == "lint" && doc.contains("diagnostics"))
-            diagnostic_rows(details["diagnostics"], doc.at("diagnostics"), name, root);
         return doc;
     };
     try {

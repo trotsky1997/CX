@@ -22,9 +22,14 @@ Json call(const Strings &args, const Path &exe, const Path &cwd, bool allow_fail
         fail("audit", "could not read a build report (exit " + std::to_string(result.status) +
                           ")\n" + result.err);
     if (result.status && (!allow_failed_tests || !data.contains("cases"))) {
-        if (data.contains("error"))
-            fail(data.at("error").value("code", "audit"),
-                 data.at("error").value("message", "audit step failed"));
+        if (data.contains("error")) {
+            Error issue(data.at("error").value("code", "audit"),
+                        data.at("error").value("message", "audit step failed"));
+            if (data.value("diagnosticSchema", "") == "cx.diagnostics.v1" &&
+                data.contains("diagnostics") && data.at("diagnostics").is_array())
+                issue.diagnostics = std::move(data["diagnostics"]);
+            throw issue;
+        }
         fail("audit", "step failed\n" + result.out);
     }
     return data;

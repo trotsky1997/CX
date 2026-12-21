@@ -196,7 +196,7 @@ struct Compiler {
             args.push_back("--runtime=" + runtime);
     }
     std::shared_ptr<Compiler> generator;
-    bool clang = false, has_safety = false;
+    bool clang = false, has_safety = false, has_diagnostic_facts = false;
     explicit Compiler(const string &name = "", const Path &root = {}, const string &target = {});
     Json data() const;
 };

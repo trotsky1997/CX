@@ -1,0 +1,415 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trotsky1997.github.io/CX/schema/diagnostics.schema.json",
+  "title": "CX v1 diagnostic payload",
+  "description": "Additive fields in compilation, execution failure and diagnostic reports. Code and role identify meaning. Messages are for readers. Source coordinates are one-based. End offsets are exclusive. A missing range carries no permission to edit.",
+  "type": "object",
+  "required": [
+    "diagnosticSchema"
+  ],
+  "properties": {
+    "diagnosticSchema": {
+      "const": "cx.diagnostics.v1"
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diagnostic"
+      },
+      "minItems": 0
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "command",
+          "diagnostics"
+        ],
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/stepDiagnostic"
+            },
+            "minItems": 0
+          }
+        }
+      },
+      "minItems": 0
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "diagnostics"
+      ]
+    },
+    {
+      "required": [
+        "steps"
+      ]
+    }
+  ],
+  "$defs": {
+    "position": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "excerpt": {
+          "type": "string"
+        },
+        "columnUnit": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "endLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endColumn": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "byteColumn": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endByteColumn": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "displayColumn": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endDisplayColumn": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "locationPrecision": {
+          "type": "string"
+        },
+        "system": {
+          "type": "boolean"
+        }
+      }
+    },
+    "edit": {
+      "type": "object",
+      "required": [
+        "file",
+        "line",
+        "column",
+        "endLine",
+        "endColumn",
+        "replacement"
+      ],
+      "properties": {
+        "column": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "replacement": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/position"
+        }
+      ]
+    },
+    "action": {
+      "type": "object",
+      "required": [
+        "title",
+        "applicability"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "applicability": {
+          "enum": [
+            "review",
+            "machine",
+            "manual"
+          ]
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 0
+        },
+        "edits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/edit"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "related": {
+      "type": "object",
+      "required": [
+        "role",
+        "message"
+      ],
+      "properties": {
+        "role": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "generatedLocation": {
+          "$ref": "#/$defs/position"
+        },
+        "fact": {
+          "$ref": "#/$defs/fact"
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/position"
+        }
+      ]
+    },
+    "fact": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "actualType": {
+          "type": "string"
+        },
+        "expectedType": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "expression": {
+          "type": "string"
+        },
+        "declaration": {
+          "$ref": "#/$defs/position"
+        },
+        "evaluatedTo": {
+          "type": "boolean"
+        },
+        "invalidRequirement": {
+          "type": "boolean"
+        },
+        "types": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 0
+        }
+      }
+    },
+    "operation": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "binding": {
+          "type": "string"
+        },
+        "parameterType": {
+          "type": "string"
+        },
+        "argument": {
+          "$ref": "#/$defs/position"
+        },
+        "deletedCopy": {
+          "$ref": "#/$defs/position"
+        }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": [
+        "severity",
+        "code",
+        "message"
+      ],
+      "properties": {
+        "severity": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "primaryRole": {
+          "type": "string"
+        },
+        "classification": {
+          "type": "string"
+        },
+        "actual": {
+          "type": "string"
+        },
+        "expected": {
+          "type": "string"
+        },
+        "failedRequirement": {
+          "type": "string"
+        },
+        "argument": {
+          "type": "string"
+        },
+        "header": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "explanation": {
+          "type": "string"
+        },
+        "backendRule": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "frontendOrdinal": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "generatedLocation": {
+          "$ref": "#/$defs/position"
+        },
+        "fact": {
+          "$ref": "#/$defs/fact"
+        },
+        "operation": {
+          "$ref": "#/$defs/operation"
+        },
+        "related": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/related"
+          },
+          "minItems": 0
+        },
+        "suggestions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 0
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/action"
+          },
+          "minItems": 0
+        },
+        "omittedNotes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "$ref": "#/$defs/position"
+        },
+        "invalidation": {
+          "$ref": "#/$defs/position"
+        },
+        "use": {
+          "$ref": "#/$defs/position"
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/position"
+        }
+      ]
+    },
+    "stepDiagnostic": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "severity": {
+          "type": "string"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/action"
+          },
+          "minItems": 0
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/position"
+        }
+      ]
+    }
+  }
+}

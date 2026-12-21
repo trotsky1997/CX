@@ -1,4 +1,5 @@
 #include "runner.hpp"
+#include "diagnostic.hpp"
 #include "output.hpp"
 #include "sdk.hpp"
 #include "inputs.hpp"
@@ -570,7 +571,8 @@ int diagnose(const Options &opt) {
     bool semantic = std::any_of(selected.begin(), selected.end(),
                                 [&](const Plan &plan) { return semantic_safety(plan, opt); });
     Strings steps = gate ? Strings{"fmt", "check", "lint", "test"} : Strings{"check"};
-    Json report = {{"schema", 1}, {"steps", Json::array()}};
+    Json report = {{"schema", 1}, {"diagnosticSchema", "cx.diagnostics.v1"},
+                   {"steps", Json::array()}};
     int status = 0;
     for (const auto &cmd : steps) {
         Options request = opt;
@@ -585,18 +587,39 @@ int diagnose(const Options &opt) {
         auto args = forward(request, cmd);
         if (cmd == "fmt")
             args.push_back("--check");
+        if (cmd == "check" && std::find(args.begin(), args.end(), "--json") == args.end())
+            args.push_back("--json");
         auto r = run_process(this_exe(), args, fs::current_path());
         if (r.status)
             status = 1;
-        auto messages = compiler_messages(r.err + "\n" + r.out);
+        Json messages;
+        bool structured = false;
+        if (cmd == "check") {
+            auto detail = Json::parse(r.out, nullptr, false);
+            if (detail.is_object() && detail.contains("diagnostics") &&
+                detail.at("diagnostics").is_array()) {
+                messages = std::move(detail["diagnostics"]);
+                structured = detail.value("diagnosticSchema", "") == "cx.diagnostics.v1";
+                r.out.clear();
+            }
+        }
+        if (!messages.is_array())
+            messages = compiler_messages(r.err + "\n" + r.out);
+        // Keep the command's original human-readable stderr field for
+        // consumers of v1 while retaining its machine-readable diagnostics.
+        auto saved = r.err;
+        if (structured && !messages.empty())
+            saved += render_diagnostics(messages);
         report["steps"].push_back({{"command", cmd},
                                    {"arguments", args},
                                    {"status", r.status},
                                    {"diagnostics", messages},
                                    {"stdout", r.out},
-                                   {"stderr", r.err}});
+                                   {"stderr", saved}});
         if (!opt.json) {
             cerr << "[" << cmd << "] " << (r.status ? "failed" : "ok") << "\n" << r.err;
+            if (structured && !messages.empty())
+                print_diagnostics(messages);
             cout << r.out;
         }
     }

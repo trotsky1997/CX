@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include "diagnostic.hpp"
 #include "safety.hpp"
 #include "parallel.hpp"
 #include "service.hpp"
@@ -502,6 +503,18 @@ int explain_diagnostic(const Options &o) {
         {"module",
          "Inspect providers, exported module names and imports with cx graph and cx plan."},
         {"lock", "Resolve the selected package and toolchain using cx lock, then review cx.lock."}};
+    if (auto item = diagnostic_help(o.arg); item.is_object()) {
+        item["format"] = "cx-diagnostic-explanation/1";
+        if (o.json)
+            cout << item.dump(2) << "\n";
+        else
+            cout << o.arg << "  " << item.at("title").get<string>() << "\n\n"
+                 << item.at("explanation").get<string>() << "\n"
+                 << item.at("suggestions").front().get<string>() << "\n";
+        return 0;
+    }
+    if (o.arg.starts_with("CX") && o.arg.size() == 6 && o.arg[2] >= '1' && o.arg[2] <= '3')
+        return explain_safety(o);
     auto key = o.arg;
     if (key.starts_with("W"))
         key = "-" + key;

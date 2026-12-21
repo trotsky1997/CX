@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "diagnostic.hpp"
 #include "interactive.hpp"
 #include "programs.hpp"
 #include "cppfront.hpp"
@@ -91,6 +92,7 @@ struct Unit {
     bool main = false, hit = false, scan_hit = false, compact = false;
     size_t level = 0;
     string reason, scan_key, messages;
+    Json diagnostics;
     bool device() const { return file.extension() == ".cu"; }
     bool c_source() const { return file.extension() == ".c"; }
     Dispatch dispatch;
@@ -604,8 +606,15 @@ struct Group {
             Strings request = {"-format=p1689", "--", u8(cc.exe)};
             request.insert(request.end(), args.begin(), args.end());
             request.insert(request.end(), {"-c", compiler_path(u.file), "-o", name});
-            auto info = invoke(cc.scanner, request, base, "scanning " + u.label);
-            write(base / (name + ".ddi"), info);
+            auto scan = run_process(cc.scanner, request, base);
+            if (scan.status)
+                fail_source("compiler", "scanning " + u.label + " failed (exit " +
+                                            std::to_string(scan.status) + ")\n" +
+                                            trim(scan.err + "\n" + scan.out),
+                            u.file, base, &opt);
+            if (!scan.err.empty())
+                std::osyncstream(cerr) << scan.err;
+            write(base / (name + ".ddi"), scan.out);
         }
         args.insert(args.end(),
                     {"-E", "-MD", "-MF", name + ".d", "-Wdate-time", "-Wno-error=date-time"});
@@ -616,7 +625,8 @@ struct Group {
         auto calendar = calendar_before();
         auto prep = run_process(cc.exe, args, base);
         if (prep.status)
-            fail("compiler", "preprocessing " + u.label + "\n" + prep.err);
+            fail_source("compiler", "preprocessing " + u.label + "\n" + prep.err, u.file, base,
+                        &opt);
         if (!prep.err.empty())
             std::osyncstream(cerr) << prep.err;
         if (!u.c_source())
@@ -953,7 +963,8 @@ struct Group {
                 u.reason = "verified syntax and type check";
             } else {
                 std::osyncstream(cerr) << "   Check  " << u.label << "\n";
-                invoke(cc.exe, u.command, base, "checking " + u.label, &u.messages);
+                u.messages = compile_source(cc, plan.root, base, u.file, u.command,
+                                            "checking " + u.label, u.diagnostics, opt);
                 record(receipt, u.key, {});
                 u.reason = "checked without code generation";
             }
@@ -981,8 +992,11 @@ struct Group {
                     std::osyncstream(cerr)
                         << " Compile  " << u.label
                         << (u.module.empty() ? "" : "  [" + u.module + "]") << "\n";
-                    invoke(u.device() ? cc.cuda->driver : cc.exe, u.command, base,
-                           "compiling " + u.label, &u.messages);
+                    if (u.device())
+                        invoke(cc.cuda->driver, u.command, base, "compiling " + u.label, &u.messages);
+                    else
+                        u.messages = compile_source(cc, plan.root, base, u.file, u.command,
+                                                    "compiling " + u.label, u.diagnostics, opt);
                 }
                 store_action(plan.root, u.key, outputs);
             }
@@ -1186,7 +1200,7 @@ struct Builder {
             }
             if (unit.test == "cx-call")
                 graph.back()["serializer"] = unit.compact ? "compact" : "general";
-            compiler_diagnostics(plan.root, graph.back(), unit.messages, opt.json);
+            compiler_diagnostics(plan.root, graph.back(), unit.messages, opt.json, unit.diagnostics);
             if (unit.owner != "@std")
                 database.push_back({{"directory", u8(g.base)},
                                     {"file", u8(unit.file)},
