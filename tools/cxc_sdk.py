@@ -38,6 +38,13 @@ def inspect(root, host, *, upgrading=False):
     runtime = [f"lib/gcc/{triple}/17.0.0/lib{name}.a" for name in names]
     threaded = ["include/c++/17.0.0/" + name for name in
                 ("cx/thread.hpp", "cx/mutex.hpp", "cxlib/thread", "cxlib/mutex", "cxlib/cstdlib")]
+    # A pinned host before the standalone wait API has none of these paths.
+    wait = ["include/c++/17.0.0/" + name for name in
+            ("cx/condition_state.hpp", "cx/condition_variable.hpp", "cxlib/condition_variable")]
+    if any(p in doc["files"] or (root / p).exists() or (root / p).is_symlink() for p in wait):
+        if previous:
+            raise ValueError("partial CXC condition-variable profile in legacy destination")
+        threaded += wait
     # A complete older destination may be replaced. Mixed profiles never
     # supply the new source or hide a missing archive from a current profile.
     if upgrading and not any(p in doc["files"] or (root / p).exists() for p in runtime + threaded):

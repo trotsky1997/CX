@@ -41,12 +41,14 @@ class Fixture:
                           cxc="test", files={})
         includes = "include/c++/17.0.0/"
         for name in ("freestanding.hpp", "runtime.cppm", "std.cppm", "std.hpp", "memory.hpp",
-                     "vector.hpp", "string.hpp", "print.hpp", "decimal.hpp", "ranges.hpp", "thread.hpp", "mutex.hpp"):
+                     "vector.hpp", "string.hpp", "print.hpp", "decimal.hpp", "ranges.hpp", "thread.hpp", "mutex.hpp",
+                     "condition_state.hpp", "condition_variable.hpp"):
             self.input(includes + "cx/" + name)
         for name in ("async", "http", "json", "net", "process", "testing"):
             for ext in (".hpp", ".cppm"):
                 self.input(includes + "cx/" + name + ext)
-        for name in ("memory", "vector", "string", "format", "print", "charconv", "thread", "mutex", "cstdlib"):
+        for name in ("memory", "vector", "string", "format", "print", "charconv", "thread", "mutex", "cstdlib",
+                     "condition_variable"):
             self.input(includes + "cxlib/" + name)
         for lib in ("libcxlibc.a", "libcxlibcpp.a", "libcxcabi.a", "libcxcrt.a", "libcxcunwind.a"):
             self.input(f"lib/gcc/{self.triple}/17.0.0/" + lib)
@@ -227,6 +229,21 @@ class InventoryTests(unittest.TestCase):
                     f.compiler["files"]["share/cxc/extra"] = "0"*64
                 with self.assertRaisesRegex(ValueError, "CXC"):
                     Core(f.root, f.save())
+
+    def test_wait_profile(self):
+        for win in (False, True):
+            for missing in ("cx/condition_state.hpp", "cx/condition_variable.hpp", "cxlib/condition_variable"):
+                with self.subTest(windows=win, missing=missing):
+                    f = self.fixture(win)
+                    rel = "include/c++/17.0.0/" + missing
+                    del f.compiler["files"][rel]
+                    with self.assertRaisesRegex(ValueError, "condition-variable profile"):
+                        Core(f.root, f.save())
+                    # Matching omissions in both inventories must still be rejected.
+                    del f.outer["files"][f.prefix + rel]
+                    (f.root / f.prefix / rel).unlink()
+                    with self.assertRaisesRegex(ValueError, "condition-variable profile"):
+                        Core(f.root, f.save())
 
     def test_modified_component(self):
         for entry in ("native", "driver", "frontend", "bootstrap"):
