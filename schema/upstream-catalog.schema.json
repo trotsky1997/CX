@@ -1,0 +1,378 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trotsky1997.github.io/CX/schema/upstream-catalog.schema.json",
+  "title": "CX upstream catalog snapshot manifest (cx-upstream-catalog/1)",
+  "description": "Versioned reproducible snapshot manifest for normalized upstream and native cx-package/1 records partitioned into canonical verified shards. Designed as a non-breaking companion to cx-index/1. No network references are required.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "schema",
+    "recordFormat",
+    "packageFormat",
+    "snapshotId",
+    "producer",
+    "compression",
+    "bounds",
+    "coverage",
+    "summary",
+    "sources",
+    "shards"
+  ],
+  "properties": {
+    "format": {
+      "const": "cx-upstream-catalog/1"
+    },
+    "schema": {
+      "const": 1
+    },
+    "recordFormat": {
+      "const": "cx-upstream-record/1"
+    },
+    "packageFormat": {
+      "const": "cx-package/1"
+    },
+    "snapshotId": {
+      "$ref": "#/$defs/sha256"
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "version"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "compression": {
+      "enum": [
+        "none",
+        "gzip"
+      ]
+    },
+    "bounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maxManifestBytes",
+        "maxShardCount",
+        "maxShardCompressedBytes",
+        "maxShardUncompressedBytes",
+        "maxRecordsPerShard",
+        "maxRecordBytes",
+        "maxTotalRecords"
+      ],
+      "properties": {
+        "maxManifestBytes": { "type": "integer", "minimum": 1024 },
+        "maxShardCount": { "type": "integer", "minimum": 1 },
+        "maxShardCompressedBytes": { "type": "integer", "minimum": 1024 },
+        "maxShardUncompressedBytes": { "type": "integer", "minimum": 1024 },
+        "maxRecordsPerShard": { "type": "integer", "minimum": 1 },
+        "maxRecordBytes": { "type": "integer", "minimum": 256 },
+        "maxTotalRecords": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scopeBasis",
+        "status",
+        "totalSources",
+        "completeSources",
+        "partialSources",
+        "blockedSources",
+        "sampleSources",
+        "hasTruncatedSources",
+        "hasBlockedSources",
+        "hasGaps",
+        "declaredProviders",
+        "declaredRegistries",
+        "notes"
+      ],
+      "properties": {
+        "scopeBasis": {
+          "const": "declared-sources-only"
+        },
+        "status": {
+          "enum": [
+            "complete",
+            "partial",
+            "blocked",
+            "sample"
+          ]
+        },
+        "totalSources": { "type": "integer", "minimum": 1 },
+        "completeSources": { "type": "integer", "minimum": 0 },
+        "partialSources": { "type": "integer", "minimum": 0 },
+        "blockedSources": { "type": "integer", "minimum": 0 },
+        "sampleSources": { "type": "integer", "minimum": 0 },
+        "hasTruncatedSources": { "type": "boolean" },
+        "hasBlockedSources": { "type": "boolean" },
+        "hasGaps": { "type": "boolean" },
+        "declaredProviders": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "declaredRegistries": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "notes": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "totalRecords",
+        "uniquePackages",
+        "duplicateRecordsCollapsed",
+        "yankedRecords",
+        "shardCount",
+        "totalCompressedBytes",
+        "totalUncompressedBytes",
+        "byProvider",
+        "byRegistry",
+        "byCapability"
+      ],
+      "properties": {
+        "totalRecords": { "type": "integer", "minimum": 0 },
+        "uniquePackages": { "type": "integer", "minimum": 0 },
+        "duplicateRecordsCollapsed": { "type": "integer", "minimum": 0 },
+        "yankedRecords": { "type": "integer", "minimum": 0 },
+        "shardCount": { "type": "integer", "minimum": 0 },
+        "totalCompressedBytes": { "type": "integer", "minimum": 0 },
+        "totalUncompressedBytes": { "type": "integer", "minimum": 0 },
+        "byProvider": { "$ref": "#/$defs/countMap" },
+        "byRegistry": { "$ref": "#/$defs/countMap" },
+        "byCapability": { "$ref": "#/$defs/countMap" }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/catalogSource"
+      }
+    },
+    "shards": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/catalogShard"
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "gitOid": {
+      "type": "string",
+      "pattern": "^([a-f0-9]{40}|[a-f0-9]{64})$"
+    },
+    "countMap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "sourceSnapshot": {
+      "type": "object",
+      "required": [
+        "transport"
+      ],
+      "anyOf": [
+        { "required": ["commit"] },
+        { "required": ["snapshotSha256"] },
+        { "required": ["revision"] },
+        { "required": ["exportId"] }
+      ],
+      "properties": {
+        "transport": {
+          "enum": [
+            "installed",
+            "snapshot",
+            "git",
+            "https",
+            "export"
+          ]
+        },
+        "commit": { "$ref": "#/$defs/gitOid" },
+        "snapshotSha256": { "$ref": "#/$defs/sha256" },
+        "revision": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "exportId": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "url": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "ref": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "channel": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "subdir": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "adapterVersion": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "sourceCoverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "scope",
+        "currentCatalog",
+        "historicalVersions",
+        "targets",
+        "truncated"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "complete",
+            "partial",
+            "blocked",
+            "sample"
+          ]
+        },
+        "scope": {
+          "enum": [
+            "current",
+            "history",
+            "targets",
+            "current-and-history",
+            "subset"
+          ]
+        },
+        "currentCatalog": { "type": "boolean" },
+        "historicalVersions": { "type": "boolean" },
+        "targets": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "requestedScope": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "actualScope": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "truncated": { "type": "boolean" },
+        "expectedRecords": { "type": "integer", "minimum": 0 },
+        "expectedPackages": { "type": "integer", "minimum": 0 },
+        "gaps": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        },
+        "errors": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        }
+      }
+    },
+    "catalogSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "provider",
+        "registry",
+        "snapshot",
+        "coverage",
+        "stats"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+        },
+        "provider": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "registry": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "snapshot": { "$ref": "#/$defs/sourceSnapshot" },
+        "coverage": { "$ref": "#/$defs/sourceCoverage" },
+        "stats": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "inputRecords",
+            "uniqueRecords",
+            "uniquePackages",
+            "duplicateRecordsCollapsed",
+            "recordsSha256"
+          ],
+          "properties": {
+            "inputRecords": { "type": "integer", "minimum": 0 },
+            "uniqueRecords": { "type": "integer", "minimum": 0 },
+            "uniquePackages": { "type": "integer", "minimum": 0 },
+            "duplicateRecordsCollapsed": { "type": "integer", "minimum": 0 },
+            "recordsSha256": { "$ref": "#/$defs/sha256" }
+          }
+        }
+      }
+    },
+    "shardBoundKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version",
+        "id"
+      ],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "type": "string" },
+        "id": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "catalogShard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "path",
+        "provider",
+        "registry",
+        "compression",
+        "recordCount",
+        "compressedBytes",
+        "uncompressedBytes",
+        "sha256",
+        "uncompressedSha256",
+        "firstKey",
+        "lastKey"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,191}$"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 256,
+          "pattern": "^shards/[a-z0-9][a-z0-9._-]{0,191}\\.jsonl(\\.gz)?$"
+        },
+        "provider": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "registry": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "compression": {
+          "enum": [
+            "none",
+            "gzip"
+          ]
+        },
+        "recordCount": { "type": "integer", "minimum": 1 },
+        "compressedBytes": { "type": "integer", "minimum": 1 },
+        "uncompressedBytes": { "type": "integer", "minimum": 1 },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "uncompressedSha256": { "$ref": "#/$defs/sha256" },
+        "firstKey": { "$ref": "#/$defs/shardBoundKey" },
+        "lastKey": { "$ref": "#/$defs/shardBoundKey" }
+      }
+    }
+  }
+}

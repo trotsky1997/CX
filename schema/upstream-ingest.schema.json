@@ -1,0 +1,284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trotsky1997.github.io/CX/schema/upstream-ingest.schema.json",
+  "title": "CX upstream catalog ingestion specification (cx-upstream-ingest/1)",
+  "description": "Maintainer-side input manifest describing already-normalized cx-package/1 record batches and explicit source snapshot/coverage metadata. No network references are required.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "schema",
+    "sources"
+  ],
+  "properties": {
+    "format": {
+      "const": "cx-upstream-ingest/1"
+    },
+    "schema": {
+      "const": 1
+    },
+    "compression": {
+      "enum": [
+        "none",
+        "gzip"
+      ]
+    },
+    "sharding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxRecordsPerShard": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200000
+        },
+        "maxUncompressedShardBytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 134217728
+        }
+      }
+    },
+    "bounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxInputFileBytes": {
+          "type": "integer",
+          "minimum": 128,
+          "maximum": 536870912
+        },
+        "maxRecordBytes": {
+          "type": "integer",
+          "minimum": 256,
+          "maximum": 16777216
+        },
+        "maxTotalRecords": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000000
+        },
+        "maxShardCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "maxManifestBytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 67108864
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4096,
+      "items": {
+        "$ref": "#/$defs/ingestSource"
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "gitOid": {
+      "type": "string",
+      "pattern": "^([a-f0-9]{40}|[a-f0-9]{64})$"
+    },
+    "sourceSnapshot": {
+      "type": "object",
+      "required": [
+        "transport"
+      ],
+      "anyOf": [
+        { "required": ["commit"] },
+        { "required": ["snapshotSha256"] },
+        { "required": ["revision"] },
+        { "required": ["exportId"] }
+      ],
+      "properties": {
+        "transport": {
+          "enum": [
+            "installed",
+            "snapshot",
+            "git",
+            "https",
+            "export"
+          ]
+        },
+        "commit": {
+          "$ref": "#/$defs/gitOid"
+        },
+        "snapshotSha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "exportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "channel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "subdir": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "adapterVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "sourceCoverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "scope",
+        "currentCatalog",
+        "historicalVersions",
+        "targets",
+        "truncated"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "complete",
+            "partial",
+            "blocked",
+            "sample"
+          ]
+        },
+        "scope": {
+          "enum": [
+            "current",
+            "history",
+            "targets",
+            "current-and-history",
+            "subset"
+          ]
+        },
+        "currentCatalog": {
+          "type": "boolean"
+        },
+        "historicalVersions": {
+          "type": "boolean"
+        },
+        "targets": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "requestedScope": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "actualScope": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "expectedRecords": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expectedPackages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gaps": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          }
+        },
+        "errors": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          }
+        }
+      }
+    },
+    "ingestSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "provider",
+        "registry",
+        "snapshot",
+        "coverage",
+        "files"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "registry": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "snapshot": {
+          "$ref": "#/$defs/sourceSnapshot"
+        },
+        "coverage": {
+          "$ref": "#/$defs/sourceCoverage"
+        },
+        "files": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        }
+      }
+    }
+  }
+}

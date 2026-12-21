@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trotsky1997.github.io/CX/schema/upstream-shard-record.schema.json",
+  "title": "CX upstream catalog shard record (cx-upstream-record/1)",
+  "description": "One canonical normalized entry stored per line in a cx-upstream-catalog/1 shard. Wraps an unmodified cx-package/1 record with its deterministic namespaced identity, contributing sources, capability flags, and content digest. No network references are required.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "id",
+    "sourceIds",
+    "identity",
+    "capability",
+    "recordSha256",
+    "package"
+  ],
+  "properties": {
+    "format": {
+      "const": "cx-upstream-record/1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "sourceIds": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "registry",
+        "name",
+        "version",
+        "revision",
+        "variant"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "registry": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "revision": {
+          "description": "Original provider revision JSON value, or null when absent."
+        },
+        "variant": {
+          "type": "object",
+          "description": "Target, architecture, subdir, build, payload, feature, or scope discriminators distinguishing non-equivalent entries with the same provider/registry/name/version/revision."
+        }
+      }
+    },
+    "capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "indexed",
+        "kind",
+        "sourceAvailable",
+        "binaryPayload",
+        "headerPayload",
+        "metadataOnly",
+        "yanked",
+        "hasRecipeWarning",
+        "hasMetadataWarning",
+        "recipeExecution"
+      ],
+      "properties": {
+        "indexed": {
+          "const": true
+        },
+        "kind": {
+          "enum": [
+            "native-source",
+            "source",
+            "binary",
+            "headers",
+            "auto-payload",
+            "payload",
+            "metadata-only"
+          ]
+        },
+        "sourceAvailable": {
+          "type": "boolean"
+        },
+        "binaryPayload": {
+          "type": "boolean"
+        },
+        "headerPayload": {
+          "type": "boolean"
+        },
+        "metadataOnly": {
+          "type": "boolean"
+        },
+        "yanked": {
+          "type": "boolean"
+        },
+        "hasRecipeWarning": {
+          "type": "boolean"
+        },
+        "hasMetadataWarning": {
+          "type": "boolean"
+        },
+        "recipeExecution": {
+          "const": "not-run"
+        }
+      }
+    },
+    "recordSha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "package": {
+      "type": "object",
+      "description": "Preserved cx-package/1 record; validated separately against schema/package.schema.json.",
+      "required": [
+        "format"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-package/1"
+        }
+      }
+    }
+  }
+}
