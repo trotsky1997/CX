@@ -3,6 +3,7 @@
 #include <yaml.h>
 #include <algorithm>
 #include <charconv>
+#include <optional>
 #include <set>
 #include <tuple>
 
@@ -54,6 +55,42 @@ Json diagnostics(const Path &file) {
     return decode(&doc, top).value("Diagnostics", Json::array());
 }
 using Edit = std::tuple<size_t, size_t, string>;
+Path from_directory(const Path &directory, const string &name) {
+    if (name.empty() || name.contains('\0'))
+        return {};
+    auto file = path(name);
+    return file.is_absolute() ? file : directory / file;
+}
+bool selected_path(const Path &root, const Path &file, bool directory = false) {
+    auto relative = file.lexically_relative(root);
+    auto final = file.lexically_normal().lexically_relative(root);
+    if (file.empty() || relative.empty() || relative.has_root_path() || final.empty() ||
+        (!directory && *final.begin() == ".cx"))
+        return false;
+    std::error_code error;
+    auto current = root;
+    if (fs::is_symlink(current, error) || error)
+        return false;
+    for (const auto &part : relative) {
+        if (part == "..") {
+            if (current == root)
+                return false;
+            current = current.parent_path();
+        } else
+            current /= part;
+        if (fs::is_symlink(current, error) || error)
+            return false;
+    }
+    return directory ? fs::is_directory(file, error) && !error
+                     : fs::is_regular_file(file, error) && !error;
+}
+size_t byte_offset(const string &value) {
+    size_t result = 0;
+    auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), result);
+    if (error != std::errc{} || end != value.data() + value.size())
+        fail("lint", "invalid clang-tidy byte offset");
+    return result;
+}
 struct Patch {
     string before, after;
     std::set<Edit> edits;
@@ -102,6 +139,7 @@ int lint_project(const Options &opt) {
     std::map<Path, Patch> patches;
     std::set<Path> scanned;
     std::map<Path, string> originals;
+    std::map<Path, std::set<Path>> directories;
     auto database = Json::parse(read(db / "compile_commands.json"));
     if (checked) {
         auto clang = tool("clang++");
@@ -138,12 +176,20 @@ int lint_project(const Options &opt) {
     if (opt.safe_fixes)
         rules = "-*,modernize-use-nullptr,modernize-use-override";
     for (const auto &cmd : database) {
-        auto file = path(cmd.at("file"));
-        if (!inside(project.root, file) || inside(project.root / ".cx", file) ||
-            fs::is_symlink(file))
+        auto directory = from_directory(project.root, cmd.at("directory").get<string>());
+        auto file = from_directory(directory, cmd.at("file").get<string>());
+        if (!selected_path(project.root, file))
             continue;
-        originals[file] = read(file);
+        if (!selected_path(project.root, directory, true))
+            fail("lint", "compiler command directory is outside the selected project or linked");
+        file = file.lexically_normal();
+        directory = directory.lexically_normal();
+        originals.try_emplace(file, read(file));
+        directories[file].insert(directory);
     }
+    auto unchanged = [&](const Path &file, const string &text) {
+        return selected_path(project.root, file) && read(file) == text;
+    };
     for (const auto &[file, _] : originals) {
         if (!scanned.insert(file).second)
             continue;
@@ -159,26 +205,55 @@ int lint_project(const Options &opt) {
             fail("lint", result.out + result.err);
         auto rows = diagnostics(diagnostics_file);
         for (const auto &row : rows) {
+            const auto &allowed = directories.at(file);
+            std::optional<Path> directory;
+            auto reported = row.value("BuildDirectory", "");
+            if (!reported.empty()) {
+                directory = from_directory(project.root, reported);
+                if (!selected_path(project.root, *directory, true))
+                    fail("lint", "clang-tidy reported an unsafe build directory");
+                directory = directory->lexically_normal();
+                if (!allowed.contains(*directory))
+                    fail("lint", "clang-tidy reported an unexpected build directory");
+            }
+            auto resolve = [&](const string &name) -> Path {
+                if (name.empty() || name.contains('\0'))
+                    return {};
+                auto target = path(name);
+                if (!target.is_absolute() && !directory && allowed.size() != 1)
+                    fail("lint", "relative clang-tidy path has an ambiguous build directory");
+                target = from_directory(directory ? *directory : *allowed.begin(), name);
+                // The reported directory selects an invocation, never new files.
+                // Do not follow a symlink alias to enlarge this captured set.
+                return originals.contains(target.lexically_normal()) &&
+                               selected_path(project.root, target)
+                           ? target.lexically_normal()
+                           : Path{};
+            };
             const auto &msg = row.at("DiagnosticMessage");
-            auto target = path(msg.value("FilePath", ""));
-            auto location = msg.value("FileOffset", "0");
-            Json event = {{"rule", row.at("DiagnosticName")},
-                          {"message", msg.at("Message")},
-                          {"path", u8(target)},
-                          {"byteOffset", std::stoull(location)},
-                          {"fixes", Json::array()}};
-            if (originals.contains(target)) {
+            const auto spelling = msg.value("FilePath", "");
+            auto target = resolve(spelling);
+            auto location = byte_offset(msg.value("FileOffset", "0"));
+            Json event = {
+                {"rule", row.at("DiagnosticName")},
+                {"message", msg.at("Message")},
+                {"path", target.empty() ? spelling : u8(target.lexically_relative(project.root))},
+                {"byteOffset", location},
+                {"fixes", Json::array()}};
+            if (!target.empty()) {
                 auto &text = originals.at(target);
-                auto length = std::min<size_t>(text.size(), std::stoull(location));
+                if (location > text.size())
+                    fail("lint", "clang-tidy diagnostic offset exceeds the captured source");
+                auto length = location;
                 event["line"] = 1 + std::count(text.begin(),
                                                text.begin() + static_cast<ptrdiff_t>(length), '\n');
-                auto last = text.rfind('\n', length);
+                auto last = length ? text.rfind('\n', length - 1) : string::npos;
                 event["column"] = last == string::npos ? length + 1 : length - last;
             }
             if (msg.contains("Replacements"))
                 for (const auto &fix : msg.at("Replacements")) {
-                    auto to = path(fix.at("FilePath"));
-                    if (!originals.contains(to) || fs::is_symlink(to) || !inside(project.root, to))
+                    auto to = resolve(fix.at("FilePath").get<string>());
+                    if (to.empty())
                         continue;
                     if (opt.safe_fixes) {
                         const auto replacement = fix.at("ReplacementText").get<string>();
@@ -191,14 +266,22 @@ int lint_project(const Options &opt) {
                     }
                     auto &p = patches[to];
                     p.before = originals.at(to);
-                    auto start = std::stoull(fix.at("Offset").get<string>());
-                    auto size = std::stoull(fix.at("Length").get<string>());
+                    auto start = byte_offset(fix.at("Offset").get<string>());
+                    auto size = byte_offset(fix.at("Length").get<string>());
+                    if (start > p.before.size() || size > p.before.size() - start)
+                        fail("fix", "clang-tidy replacement exceeds the captured source");
                     p.edits.emplace(start, size, fix.at("ReplacementText").get<string>());
-                    event["fixes"].push_back(fix);
+                    auto resolved = fix;
+                    resolved["FilePath"] = u8(to.lexically_relative(project.root));
+                    event["fixes"].push_back(std::move(resolved));
                 }
             events.push_back(event);
         }
     }
+    for (const auto &[file, text] : originals)
+        if (!unchanged(file, text))
+            fail(opt.command == "fix" ? "fix" : "lint",
+                 "source changed during analysis: " + u8(file));
     string diff;
     if (opt.command == "fix") {
         for (auto &[file, p] : patches) {
@@ -218,18 +301,30 @@ int lint_project(const Options &opt) {
             cout << diff;
         if (opt.apply && !patches.empty()) {
             for (const auto &[file, p] : patches)
-                if (read(file) != p.before)
+                if (!unchanged(file, p.before))
                     fail("fix", "source changed during analysis: " + u8(file));
+            std::vector<Path> written;
             try {
-                for (const auto &[file, p] : patches)
+                for (const auto &[file, p] : patches) {
+                    if (!unchanged(file, p.before))
+                        fail("fix", "source changed before writing: " + u8(file));
                     write(file, p.after);
+                    written.push_back(file);
+                }
                 auto verify = run_process(this_exe(), args, fs::current_path());
                 if (verify.status)
                     fail("fix", "rebuild failed. Restoring sources.\n" + verify.err);
+                for (const auto &[file, text] : originals) {
+                    const auto expected = patches.contains(file) ? patches.at(file).after : text;
+                    if (!unchanged(file, expected))
+                        fail("fix", "source changed during verification: " + u8(file));
+                }
             } catch (...) {
-                for (const auto &[file, p] : patches)
-                    if (read(file) == p.after)
+                for (const auto &file : written) {
+                    const auto &p = patches.at(file);
+                    if (unchanged(file, p.after))
                         write(file, p.before);
+                }
                 throw;
             }
         }
