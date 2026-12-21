@@ -93,6 +93,33 @@ bool match(const Json &event, const string &name) {
     return false;
 }
 
+// Report the exact question answered by the signatures. Moving a declaration,
+// changing a losing candidate or changing a function body need not change the
+// selected signature. Never infer behavioral or ABI equivalence from a match.
+Json selection_delta(const Json &before, const Json &after) {
+    auto signatures = [](const Json &batch) {
+        Strings names;
+        for (const auto &event : batch)
+            for (const auto &candidate : event.at("candidates"))
+                if (candidate.at("selected").get<bool>()) {
+                    auto name = candidate.value("signature", "");
+                    if (!name.empty())
+                        names.push_back(std::move(name));
+                }
+        std::ranges::sort(names);
+        return names;
+    };
+    auto a = signatures(before), b = signatures(after);
+    string status;
+    if (before.empty() || before.size() != after.size())
+        status = "unpaired";
+    else if (a.size() != before.size() || b.size() != after.size())
+        status = "unknown";
+    else
+        status = a == b ? "same-signatures" : "changed-signatures";
+    return {{"status", status}, {"before", std::move(a)}, {"after", std::move(b)}};
+}
+
 // Compare a multiset per source position, not the stream ordinal. A macro,
 // an implicit constructor and different instantiations may share a position.
 Json compare(const Json &baseline, const Json &next, const string &name) {
@@ -135,12 +162,15 @@ Json compare(const Json &baseline, const Json &next, const string &name) {
     for (const auto &site : all) {
         if (a[site] == b[site])
             continue;
-        changes.push_back({{"site", Json::parse(site)},
-                           {"change", a[site].empty()   ? "added"
-                                      : b[site].empty() ? "removed"
-                                                        : "changed"},
-                           {"before", unpack(a[site])},
-                           {"after", unpack(b[site])}});
+        Json diff = {{"site", Json::parse(site)},
+                     {"change", a[site].empty()   ? "added"
+                                : b[site].empty() ? "removed"
+                                                  : "changed"},
+                     {"before", unpack(a[site])},
+                     {"after", unpack(b[site])}};
+        if (diff.at("site").at("kind") == "resolution")
+            diff["selection"] = selection_delta(diff.at("before"), diff.at("after"));
+        changes.push_back(std::move(diff));
     }
     return changes;
 }
@@ -190,13 +220,22 @@ void print_decisions(const Json &result) {
             cout << "  " << row.at("change").get<string>() << " "
                  << row.at("site").at("kind").get<string>() << " " << where.at("file").get<string>()
                  << ":" << where.at("line") << ":" << where.at("column") << "\n";
-            for (const auto *side : {"before", "after"})
-                for (const auto &entry : row.at(side))
-                    if (entry.contains("candidates"))
-                        for (const auto &fn : entry.at("candidates"))
-                            if (fn.at("selected").get<bool>())
-                                cout << "    " << side << "  "
-                                     << fn.value("signature", fn.value("name", "?")) << "\n";
+            if (!row.contains("selection"))
+                continue;
+            const auto &selection = row.at("selection");
+            string status = selection.at("status");
+            if (status == "same-signatures")
+                cout << "    selected signatures unchanged\n";
+            else if (status == "changed-signatures")
+                cout << "    selected signatures changed\n";
+            else
+                cout << "    comparison " << status << "\n";
+            for (const auto *side : {"before", "after"}) {
+                if (status == "same-signatures" && std::string_view(side) == "before")
+                    continue;
+                for (const auto &fn : selection.at(side))
+                    cout << "    " << side << "  " << fn.get<string>() << "\n";
+            }
         }
     }
 }

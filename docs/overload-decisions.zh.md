@@ -58,7 +58,8 @@ cx query resolutions decode --json |
 - `resolution` 展示重载决议。`selected` 标记胜出者。没有胜出的可行函数仍保留 `viability = "viable"`。`ignored` 表示编译器走了捷径，未继续尝试该候选。不能由此断言某个约束不满足。
 - `conversions[].slot`、`argument` 从零计数。隐含对象参数有独立标记。`location.column` 从一开始按字节计算，缺失声明位置可以是 `null`。模块归属可能显示为 `decode@codec`。
 - `imports` 是编译单元记录的导入项。`instantiations` 记录实例化上下文。一个位置可能有多个实例。查找与决议由不同编译阶段产生，位置可能分别落在一对括号的两端。
-- `changes` 按源位置、调用方、事件种类与编译组比较。报告增加、移除和改变。移动代码、修改声明行号也可能造成差异。核对 `before` 和 `after` 内 `selected` 所指声明和签名，才能判断是否真的换了函数。
+- `changes` 按源位置、调用方、事件种类与编译组比较。报告增加、移除和改变。增加一个参数个数不对的函数，或者把声明下移一行，都可能改变候选记录。
+- 对每个决议位置，`selection.before` 和 `selection.after` 分别列出排序后的胜出签名，保留重复项。`same-signatures` 表示签名集合未变，`changed-signatures` 表示同等数量的调用选中了不同的签名组合。`unpaired` 表示调用数不同或一侧缺失，`unknown` 表示缺少足够的胜出信息。同位置的多个实例仍需查看 `instantiations`。同名签名不能证明定义、行为和 ABI 一致。
 - `--save` 保存当次编译覆盖的所有函数名。`--cached` 只读最近一次已完成记录，支持 `--limit`、`--overlay` 和 `--require-match`。要在自动化里阻止使用已知过期结果，应指定 `--require-match`。检查只涵盖记录在案的输入，外部状态另列。
 
 ## 开销和限制

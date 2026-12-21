@@ -129,6 +129,16 @@ def exercise(args, folder):
                     "--require-match", cached=True)
         require(selected(exact["data"]["rows"]) == picks, exact)
         require("decode" in query(human=True), "missing human presentation")
+        # Moving a declaration and adding a nonviable candidate must not
+        # produce a false claim that an unchanged caller now selects another function.
+        inactive = "inline int decode(int, int, int) { return 4; }\n"
+        write(decls, pre+"// declaration moved\n"+DECLS+inactive+post)
+        delta = query("--since", "before")
+        stable = [c["selection"] for c in delta["changes"] if c["site"]["kind"] == "resolution"]
+        require(len(stable) == 2 and all(s["status"] == "same-signatures" and
+                s["before"] == s["after"] == [picks[0]["signature"]] for s in stable), stable)
+        require("selected signatures unchanged" in query("--since", "before", human=True),
+                "a losing candidate was reported as a changed selection")
         write(decls, pre+DECLS+NEW+post)
         stale = cached(status=1)
         require(stale["data"] is None and stale["freshness"]["status"] == "stale", stale)
@@ -142,6 +152,13 @@ def exercise(args, folder):
         changed_bindings = [c for c in new["changes"] if c["site"]["kind"] == "resolution"]
         require(len(changed_bindings) == 2 and all(c["change"] == "changed" for c in changed_bindings),
                 changed_bindings)
+        require(all(c["selection"]["status"] == "changed-signatures" and
+                    c["selection"]["before"] != c["selection"]["after"]
+                    for c in changed_bindings), changed_bindings)
+        require(sorted(x for c in changed_bindings for x in c["selection"]["after"]) == signatures,
+                changed_bindings)
+        require("selected signatures changed" in query("--since", "before", human=True),
+                "missing selection delta")
         require(new["index"]["reused"] == (0 if modules else 1), new["index"])
         require(caller.read_bytes() == contents, "caller changed")
         require(cached()["data"]["rows"] == rows, "stale evidence after recompile")
@@ -161,6 +178,7 @@ def exercise(args, folder):
         summaries.append({"workflow":name, "beforeEvents":len(first), "afterEvents":len(rows),
                           "callerSha256":hashlib.sha256(contents).hexdigest(),
                           "changedSites":len(changed_bindings), "selected":signatures,
+                          "unchangedDespiteNewCandidate":len(stable),
                           "reused":new["index"]["reused"]})
         print("Passed", name, "binding changes, caching and stale inputs", flush=True)
     if args.responses:

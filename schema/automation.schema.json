@@ -4020,8 +4020,68 @@
                 "items": {
                   "type": "object"
                 }
+              },
+              "selection": {
+                "type": "object",
+                "required": [
+                  "status",
+                  "before",
+                  "after"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "same-signatures",
+                      "changed-signatures",
+                      "unknown",
+                      "unpaired"
+                    ]
+                  },
+                  "before": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "after": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
-            }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "site": {
+                      "properties": {
+                        "kind": {
+                          "const": "resolution"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "selection"
+                  ]
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "selection"
+                    ]
+                  }
+                }
+              }
+            ]
           }
         },
         "since": {
