@@ -96,3 +96,24 @@ cx migrate rollback PLAN --json
 解释器不启动 Xmake，不加载 Lua 模块，不访问环境变量，不执行自定义构建回调或命令。遇到不支持的规则或动态操作会报告脚本、行和列。`verify` 只验证候选工程。打包、安装和 ABI 仍需单独检查。
 
 支持范围可结合 [CMake 语言手册](https://cmake.org/cmake/help/latest/manual/cmake-language.7.html)、[生成器表达式](https://cmake.org/cmake/help/latest/manual/cmake-generator-expressions.7.html) 和 [Ninja 手册](https://ninja-build.org/manual.html) 核对。
+
+## 迁移具名的 Xmake 测试任务
+
+对只含 `core.project.task` 字面量导入和 `task.run("run", {target = "name"})` 调用的 `task("check")`，用 `--target check` 选择任务。CX 静态读取 `on_run` 的语法，不加载或调用任务。每个指定的可执行程序生成一个独立测试，图中保留任务名和调用的源位置。重复运行同一目标、任务选项和动态代码需要手工迁移。测试之间的执行顺序和共享状态没有保证。
+
+```bash
+cx migrate xmake --config Debug -Dkind=static --target check --out ../ported --json
+cx migrate diff ../ported --json
+cx migrate verify ../ported --allow-build --allow-tests --json
+```
+
+`$(kind)` 默认为 `static`。项目支持动态库时可选 `-Dkind=shared`。如果 `add_linkdirs("$(builddir)")` 和 `add_links` 指向已有 `add_deps` 声明的库，CX 只链接一次本地目标。库没有对应的本地依赖或使用其他搜索目录时，翻译停止。
+
+在 Linux 上复查真实工程时，先在仓库根目录运行 `python3 tests/migration_upstream.py --list`，将匹配的归档放入本地目录。脚本校验 SHA-256，在两个副本中分别进行原始构建和 CX 构建，静态解释时清空 `PATH`。只在信任工程和工具链后运行。
+
+```bash
+python3 tests/migration_upstream.py --archives ./archives --work ./runs \
+  --cx ./build/bin/cx --xmake /path/to/xmake --case sv --case lz4 --out ./results.json
+```
+
+[libsv](https://github.com/xmake-io/xmake-core-sv/tree/bbfd064c5e86cd1fe289e365ec0f0e7d45c40c0a) 的 7 个程序共用一个静态库。[Xmake 的 LZ4 目标](https://github.com/xmake-io/xmake/blob/v3.1.2/core/src/lz4/xmake.lua) 使用源码排除和命名空间宏。测试用同一份独立的 C 客户端分别连接两份归档，对照压缩和解压结果。报告列出实际比较过的编译选项，未核实隐式编译器默认值、安装行为和 ABI 兼容性。

@@ -96,3 +96,24 @@ Use `file(READ ... HEX)` to read a binary slice. Text output from `file(WRITE)` 
 The interpreter does not start Xmake, import Lua modules, read environment variables or run custom build callbacks or commands. Unsupported rules and dynamic operations report the script, line and column. `verify` checks the CX candidate. Review packaging, installation and ABI separately.
 
 For upstream semantics see the [CMake language reference](https://cmake.org/cmake/help/latest/manual/cmake-language.7.html), [generator expressions](https://cmake.org/cmake/help/latest/manual/cmake-generator-expressions.7.html), and the [Ninja manual](https://ninja-build.org/manual.html).
+
+## Migrate a named Xmake test task
+
+Use `--target check` on a project where `task("check")` consists of a literal import of `core.project.task` and calls to `task.run("run", {target = "name"})`. CX reads the syntax of `on_run` without loading or invoking the task. It lowers each named executable to an independent native test. The graph records the task and the source location of the call. Repeated runs of one target, task options and dynamic code require manual translation. No ordering or shared state between tests is assumed.
+
+```bash
+cx migrate xmake --config Debug -Dkind=static --target check --out ../ported --json
+cx migrate diff ../ported --json
+cx migrate verify ../ported --allow-build --allow-tests --json
+```
+
+`$(kind)` defaults to `static`. `-Dkind=shared` selects a shared library when the project permits it. When `add_linkdirs("$(builddir)")` and `add_links` name a library already declared with `add_deps`, CX links the local target once. An unbound local library or another search directory stops translation.
+
+To compare real projects on Linux, run `python3 tests/migration_upstream.py --list` at the repository root. Put the matching archives in a local directory. The harness checks SHA-256 and uses separate trees for the original build and CX. It empties `PATH` during interpretation. Run this only with trusted compilers and trusted projects.
+
+```bash
+python3 tests/migration_upstream.py --archives ./archives --work ./runs \
+  --cx ./build/bin/cx --xmake /path/to/xmake --case sv --case lz4 --out ./results.json
+```
+
+The [libsv source](https://github.com/xmake-io/xmake-core-sv/tree/bbfd064c5e86cd1fe289e365ec0f0e7d45c40c0a) exercises seven calls to the same static library. The [Xmake LZ4 target](https://github.com/xmake-io/xmake/blob/v3.1.2/core/src/lz4/xmake.lua) uses a file exclusion and a namespace definition. The test links an independent compression client against both archives. The JSON report lists the compiler options it compared. Implicit compiler defaults, installation and ABI compatibility are outside this check.

@@ -453,6 +453,58 @@ def main():
         check("packages/core/src/nested/extra.cpp" in native(fresh, "base")["sources"]
               and refreshed_scores["plan"] != scores_receipt["plan"], "Xmake refresh re-evaluates Lua")
 
+        # One task dispatches several binary targets. Its code is inspected
+        # as literal syntax, with no imports or Lua VM active during migration.
+        tasks = root / "explicit run task"
+        write(tasks, "lib.c", "int original(void) { return 42; }\n")
+        write(tasks, "test.c", "int original(void);\nint main(void) { return original() != 42; }\n")
+        template = """set_project("tasks")
+target("localapi")
+    set_kind("$(kind)")
+    add_files("lib.c")
+target("probe")
+    set_kind("binary")
+    set_default(false)
+    add_deps("localapi")
+    add_links("localapi")
+    add_linkdirs("$(builddir)")
+    add_files("test.c")
+task("check")
+    on_run(function ()
+        import("core.project.task")
+        task.run("run", {target="probe"})
+    end)
+    set_menu {usage = "xmake check", description = "Run", options = {}}
+"""
+        write(tasks, "xmake.lua", template)
+        check(set(targets(call(tasks, "xmake"))) == {"localapi"}, "run task requires selection")
+        settings = ["--config", "Debug", "--target", "check"]
+        task_graph = targets(call(tasks, "xmake", *settings))
+        probe = task_graph["probe"]
+        check(task_graph["localapi"]["config"]["native"]["kind"] == "static" and
+              probe["linkOrder"] == ["localapi"] and
+              probe["tests"][0]["name"] == "check.probe" and
+              probe["tests"][0]["origin"]["line"] == 15, "literal run task with local linkage")
+        converted = root / "Xmake task workspace"
+        call(tasks, "xmake", *settings, "--out", converted)
+        verify(tasks, converted)
+        replay = root / "Xmake task refreshed"
+        call(tasks, "refresh", converted, "--out", replay)
+        check(native(replay, "probe")["label"] == "check.probe", "refresh preserves task selection")
+        for old, new, code in [
+            ('"core.project.task"', '"plugin.native"', "task"),
+            ('task.run("run", {target="probe"})', 'os.exec("touch unexpected")', "task"),
+            ('{target="probe"}', '{target="probe", program="shell"}', "task"),
+            ('{target="probe"}', '{target="localapi"}', "task"),
+            ('{target="probe"}', '{target=choose()}', "task"),
+            ('options = {}', 'options = {{"x", "debug"}}', "task"),
+            ('add_links("localapi")', 'add_links("unrelated")', "link"),
+            ('add_linkdirs("$(builddir)")', 'add_linkdirs("../unsafe")', "link"),
+        ]:
+            write(tasks, "xmake.lua", template.replace(old, new))
+            call(tasks, "xmake", *settings, status=1, diagnostic="migration-" + code)
+            check(not (tasks / "unexpected").exists(), "refused task script or external link directory")
+
         spec = root / "scopes"
         write(spec, "CMakeLists.txt", r'''
 cmake_minimum_required(VERSION 3.24)

@@ -13,6 +13,51 @@ bool valid_name(const string &name) {
                string::npos &&
            name.front() != '.' && name.front() != '-';
 }
+// Translate a literal sequence of task.run("run", {target = "..."})
+// declarations. Never invoke a task closure or import a Lua module.
+void read_runs(RunTask &task, const Value &value, const Location &at) {
+    if (value.kind != Value::function || !task.commands.empty())
+        at.error("a run task requires exactly one on_run(function ... end)", "task");
+    const auto &fn = *value.closure->syntax;
+    if (!fn.names.empty() || value.closure->lexical->find("import") ||
+        value.closure->lexical->find("task"))
+        at.error("run tasks require an unshadowed literal task module", "task");
+    const auto &items = fn.children.at(0).children;
+    if (items.size() < 2 || items.size() > 1025)
+        at.error("expected a task import and 1 to 1024 literal run commands", "task");
+    auto named = [](const Node &node, Tag kind, const string &text) {
+        return node.tag == kind && node.text == text;
+    };
+    const auto &first = items.front();
+    if (first.tag != Tag::call || first.children.size() != 2 ||
+        !named(first.children[0], Tag::variable, "import") ||
+        !named(first.children[1], Tag::literal, "core.project.task"))
+        first.at.error("run tasks must begin with a literal core.project.task import", "task");
+    std::set<string> seen;
+    for (size_t i = 1; i < items.size(); ++i) {
+        const auto &item = items[i];
+        if (item.tag != Tag::call || item.children.size() != 3 ||
+            !named(item.children[1], Tag::literal, "run"))
+            item.at.error("expected a literal task.run(\"run\", {target = ...})", "task");
+        const auto &head = item.children[0];
+        const auto &args = item.children[2];
+        if (head.tag != Tag::index || head.children.size() != 2 ||
+            !named(head.children[0], Tag::variable, "task") ||
+            !named(head.children[1], Tag::literal, "run") || args.tag != Tag::table ||
+            args.children.size() != 1)
+            item.at.error("only static task.run calls with one target may be migrated", "task");
+        const auto &pair = args.children[0];
+        if (pair.tag != Tag::pair || pair.children.size() != 2 ||
+            !named(pair.children[0], Tag::literal, "target") ||
+            pair.children[1].tag != Tag::literal || !valid_name(pair.children[1].text))
+            pair.at.error("expected a literal Xmake target name", "task");
+        const auto &name = pair.children[1].text;
+        if (!seen.insert(name).second)
+            pair.at.error("a repeated task invocation cannot be represented by one test", "task");
+        task.commands.emplace_back(name, item.at);
+    }
+}
+
 Value option_value(const string &s) {
     auto v = lower(s);
     if (v == "true" || v == "yes" || v == "on" || v == "y")
@@ -195,6 +240,7 @@ Project::Project(Context &c, string selected)
                                     "config");
         config[key] = option_value(v);
     }
+    config.try_emplace("kind", Value(string("static")));
 }
 void Project::requirement(const Declaration &d) {
     fields(d.attrs, {"optional", "alias", "system"}, d.at);
@@ -246,12 +292,52 @@ Value Project::builtin(const string &name, const Values &args, const Location &a
         ctx.note("Xmake diagnostic output was suppressed during source translation.");
         return {};
     }
+    if (name == "task") {
+        require(1, 1);
+        auto id = arg(0);
+        if (!valid_name(id) || tasks.size() >= 1000 || tasks.contains(id) || targets.contains(id))
+            at.error("invalid, duplicate or ambiguous Xmake task " + id, "task");
+        task = &tasks.emplace(id, RunTask{at, {}}).first->second;
+        current = nullptr;
+        in_option = false;
+        return {};
+    }
+    if (name == "task_end") {
+        require(0, 0);
+        if (!task)
+            at.error("mismatched task_end()", "scope");
+        task = nullptr;
+        return {};
+    }
+    if (task && name != "target" && name != "option") {
+        require(1, 1);
+        if (name == "on_run")
+            read_runs(*task, args[0], at);
+        else if (name == "set_menu") {
+            const auto &menu = args[0].as_table(at);
+            if (!menu.sequence.empty())
+                at.error("expected named Xmake task metadata", "task");
+            for (const auto &[key, value] : menu.fields) {
+                if (key == "options") {
+                    auto &options = value.as_table(at);
+                    if (!options.fields.empty() || !options.sequence.empty())
+                        at.error("task command-line options require manual migration", "task");
+                } else if ((key != "description" && key != "usage") || value.kind != Value::literal)
+                    at.error("unsupported Xmake task metadata " + key, "task");
+            }
+        } else
+            at.error("dynamic Xmake task behavior requires manual translation", "task");
+        return {};
+    }
     if (name == "target" || name == "option") {
+        task = nullptr;
         require(1, 2);
         auto id = arg(0);
         if (!valid_name(id))
             at.error("invalid Xmake " + name + " name", "target");
         bool option = name == "option";
+        if (!option && tasks.contains(id))
+            at.error("a target and run task share the name " + id, "task");
         auto &records = option ? options : targets;
         if (records.size() >= 10000)
             at.error("Xmake declaration limit exceeded", "limit");
@@ -458,7 +544,7 @@ void Project::declare(const string &name, const Values &args, const Location &at
         "add_configfiles",    "set_configvar",    "add_defines",      "add_includedirs",
         "add_sysincludedirs", "add_cflags",       "add_cxxflags",     "add_cxflags",
         "add_ldflags",        "add_shflags",      "add_links",        "add_syslinks",
-        "set_policy"};
+        "add_linkdirs",       "set_policy"};
     if (!metadata.contains(name) && !one.contains(name) && !many.contains(name))
         at.error("cannot statically translate " + name + "(). No Lua callback or process ran.",
                  "command");
@@ -552,7 +638,12 @@ void Project::declare(const string &name, const Values &args, const Location &at
                at);
     else if (name == "add_tests")
         fields(d.attrs, {"runargs", "run_timeout"}, at);
-    else if (name == "add_deps")
+    else if (name == "add_linkdirs") {
+        fields(d.attrs, {}, at);
+        for (const auto &value : d.args)
+            if (value != u8(ctx.root / "cx-generated"))
+                at.error("only the build directory of a declared library is relocatable", "link");
+    } else if (name == "add_deps")
         fields(d.attrs, {"inherit"}, at);
     else if (name == "add_configfiles")
         fields(d.attrs, {"filename", "prefixdir", "variables", "onlycopy", "pattern"}, at);
@@ -588,6 +679,13 @@ void Project::declare(const string &name, const Values &args, const Location &at
 
 Graph Project::run() {
     include(ctx.root / path(ctx.entry), Location{ctx.entry});
+    for (const auto &[id, task] : tasks) {
+        if (task.commands.empty())
+            task.at.error("Xmake run task " + id + " has no literal commands", "task");
+        ctx.note("Select --target " + id +
+                 " to translate its literal run commands into individual tests. "
+                 "No task or Lua module ran.");
+    }
     return lower_graph();
 }
 } // namespace cx::migration::xmake

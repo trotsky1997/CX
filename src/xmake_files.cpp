@@ -134,7 +134,7 @@ string Project::expand(const string &s, const Location &at) {
             value = current->name;
         else if (key == "host" || key == "os")
             value = host_name;
-        else if (key == "plat" || key == "arch" || key == "mode")
+        else if (key == "plat" || key == "arch" || key == "mode" || key == "kind")
             value = config.at(key).str(at);
         else if (key.starts_with("env ") || key.starts_with("shell "))
             at.error("environment or shell substitutions are disabled", "environment");
@@ -159,6 +159,8 @@ void Project::include(const Path &input, const Location &at) {
     }
     auto parent = dir;
     auto previous = current;
+    auto previous_task = task;
+    task = nullptr;
     bool option = in_option;
     auto boundary = defaults.size();
     dir = file.parent_path();
@@ -168,6 +170,7 @@ void Project::include(const Path &input, const Location &at) {
     defaults.resize(boundary);
     dir = parent;
     current = previous;
+    task = previous_task;
     in_option = option;
     active.erase(file);
 }

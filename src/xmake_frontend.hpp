@@ -21,6 +21,10 @@ struct Requirement {
     bool optional = false;
     Location at;
 };
+struct RunTask {
+    Location at;
+    std::vector<std::pair<string, Location>> commands;
+};
 struct Project final : Evaluator {
     string profile, mode, plat, arch, host_name;
     Path dir;
@@ -32,6 +36,8 @@ struct Project final : Evaluator {
     std::map<string, Requirement> packages;
     std::map<string, Value> config;
     Declarations defaults;
+    std::map<string, RunTask> tasks;
+    RunTask *task = nullptr;
     Scope *current = nullptr;
     bool in_option = false;
     Strings target_order;

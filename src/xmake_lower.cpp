@@ -435,6 +435,9 @@ struct Lower {
                 {{"target", edge->id}, {"origin", edge->at.data()}, {"link", link}});
         }
 
+        const bool local_directory = std::ranges::any_of(
+            m.rules, [](const auto &rule) { return rule->name == "add_linkdirs"; });
+        bool local_library = false;
         auto usage = [&](const Model &from, bool inherited) {
             for (auto &ptr : from.rules) {
                 const auto &d = *ptr;
@@ -458,6 +461,28 @@ struct Lower {
                     bool library = d.name == "add_links" || d.name == "add_syslinks";
                     for (auto &value : d.args) {
                         auto arg = library ? "-l" + value : value;
+                        if (arg.starts_with("-l") && !inherited && local_directory) {
+                            auto name = arg.substr(2);
+                            if (std::ranges::find(target.dependencies, name) ==
+                                target.dependencies.end())
+                                d.at.error("library " + name +
+                                               " is not a declared local dependency",
+                                           "link");
+                            Target local;
+                            local.name = name;
+                            local.origin = d.at;
+                            output(local, models.at(name));
+                            if (local.output != "lib" + name + ".a" &&
+                                local.output != "lib" + name + ".so")
+                                d.at.error("nonstandard local library name " + local.output,
+                                           "link");
+                            // The same target is already in the dependency order.
+                            local_library = true;
+                            target.provenance.push_back({{"library", name},
+                                                         {"origin", d.at.data()},
+                                                         {"resolvedBy", "add_deps"}});
+                            continue;
+                        }
                         option(arg, true, d.at);
                         target.link.push_back(arg);
                     }
@@ -465,6 +490,9 @@ struct Lower {
             }
         };
         usage(m, false);
+        if (local_directory && !local_library)
+            target.origin.error("a local link directory requires a matching library dependency",
+                                "link");
         for (auto *dep : order)
             usage(models.at(dep->id), true);
         sources(target, m, cc, cxx);
@@ -488,13 +516,31 @@ struct Lower {
         } else {
             std::set<string> seen;
             for (auto &id : ctx.opts.migration_targets) {
-                select(id, at);
-                roots(id, at, seen);
+                if (auto task = project.tasks.find(id); task != project.tasks.end()) {
+                    for (const auto &[target, where] : task->second.commands) {
+                        if (lookup(target, where).kind != "binary")
+                            where.error("a run task must select binary targets", "task");
+                        select(target, where);
+                        roots(target, where, seen);
+                    }
+                } else {
+                    select(id, at);
+                    roots(id, at, seen);
+                }
             }
         }
         for (auto &id : selected)
             if (models.at(id).compiled())
                 build(id);
+        for (const auto &id : ctx.opts.migration_targets) {
+            if (auto task = project.tasks.find(id); task != project.tasks.end()) {
+                for (const auto &[target, where] : task->second.commands) {
+                    auto &binary = graph.targets.at(target);
+                    add_test(binary, {"add_tests", {id + "." + target}, Json::object(), where, {}});
+                    binary.provenance.push_back({{"task", id}, {"origin", where.data()}});
+                }
+            }
+        }
         if (graph.targets.empty())
             at.error("no compiled targets in " + graph.profile, "empty");
         return std::move(graph);
