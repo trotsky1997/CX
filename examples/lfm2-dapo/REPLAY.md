@@ -4,6 +4,10 @@ Use one binary, GPU, driver, CUDA stack, verified model directory and dataset th
 
 比较时固定程序、GPU、驱动、CUDA 库、已校验的模型目录和数据集。这里使用对话模板、全词表采样和长度惩罚。确认有多个内容 token 时请核对实际响应长度、排除 EOS 后的计数和参与反向传播的评分次数。
 
+For a LoRA restart on a different operating system, start with the [offline transfer walkthrough](CROSS-REPLAY.md). It uses the same schedule and records the results of a two-way transfer.
+
+如需在另一操作系统上继续 LoRA 训练，请先看[脱网迁移示例](CROSS-REPLAY.md)。该流程沿用本文的训练设置，并给出双向续训实测结果。
+
 ## Build once / 一次构建
 
 Follow the [model and GPU setup](README.md) first. Work from the example directory. Set `LFM` to the executable listed under `outputs` by the build command. Make the CUDA, cuDNN and CXC runtime libraries discoverable to that executable. Capture the program's raw stderr so each trace line is a single JSON object.

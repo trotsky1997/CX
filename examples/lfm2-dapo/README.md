@@ -107,7 +107,7 @@ The sampler follows [DAPO](https://arxiv.org/html/2503.14476v1). It samples the 
 - Subtract the group mean reward, then divide by the sample standard deviation. Keep the advantages and old log probabilities fixed during all policy epochs.
 - Minimize the negative clipped surrogate with asymmetric lower and upper bounds. Divide by the number of response tokens in the entire update. Prompt tokens carry no direct loss. Backpropagate through the whole network and clip the global gradient norm before AdamW.
 
-[Replay multi-token batches and audit restarts](REPLAY.md) describes an end-to-end comparison for both LoRA and full-parameter training.
+[Replay multi-token batches and audit restarts](REPLAY.md) describes an end-to-end comparison for both LoRA and full-parameter training. To resume a LoRA run across operating systems, follow the [Linux and Windows walkthrough / 跨系统继续训练](CROSS-REPLAY.md). It covers offline setup, both transfer directions, measured digests and the limits of replay with older checkpoints.
 
 Each batch writes a JSON record to stderr. `--json` emits a single result or error on stdout. Inspect `candidateGroups`, `skippedGroups`, `sampledTokens` and `tokens` to measure filtering. Accuracy is conditional on retained groups. Measure generalization separately with `evaluate`. `approxKl` is a diagnostic against the rollout policy. The loss has no reference-model KL penalty.
 
