@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import re
+import runpy
 from pathlib import Path
 import tomllib
 
@@ -125,7 +126,31 @@ def verify_hosted(sdk, index, platform, compiler_source=None):
     return result
 
 
-def verify(root, platform, source=SOURCE, compiler_source=None):
+def compiler_tree(sdk, platform, *, records=None):
+    """Bind every compiler file, alias and executable bit, including the target sysroot."""
+    inventory = runpy.run_path(str(Path(__file__).with_name("cxc_sdk.py")))["inventory"]
+    sdk = sdk.resolve(strict=True)
+    files = {}
+    for rel, item in inventory(sdk, platform).items():
+        if item[0] == "directory":
+            continue
+        path = sdk / rel
+        name = rel.as_posix()
+        if any(c in name for c in "\\:\0\r\n"):
+            raise ValueError("invalid compiler file name")
+        if item[0] == "link":
+            files[name] = {"link": item[1]}
+        else:
+            executable = name.endswith(".exe") if platform == "windows" else bool(item[1] & 0o111)
+            files[name] = {"executable": executable, "sha256": digest(path), "size": item[2]}
+    if records is not None:
+        records.update(files)
+    encoded = json.dumps(files, separators=(",", ":"), sort_keys=True).encode()
+    return {"format": "cx.compiler-tree/1", "sha256": hashlib.sha256(encoded).hexdigest(),
+            "files": len(files), "bytes": sum(f.get("size", 0) for f in files.values())}
+
+
+def verify(root, platform, source=SOURCE, compiler_source=None, *, compiler_files=None):
     root = root.resolve(strict=True)
     windows = platform == "windows"
     suffix = ".exe" if windows else ""
@@ -136,7 +161,8 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
                    "std.cppm", "std.hpp", "memory.hpp", "vector.hpp", "string.hpp", "print.hpp",
                    "decimal.hpp", "ranges.hpp", "thread.hpp", "mutex.hpp"}
     proof = root / "self-host.json"
-    data = json.loads(proof.read_bytes())
+    payload = proof.read_bytes()
+    data = json.loads(payload)
     require(data["format"] == "cx-self-host/2" and data["cpp"] == 29 and data["flags"] == FLAGS,
             "expected the C++29 preview profile")
     require(data["host"] == ("win32" if windows else "linux"), "wrong host")
@@ -151,6 +177,11 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
     cxc = data["cxc"]
     a, b = cxc["stage1"], cxc["stage2"]
     require(a["products"] == b["products"] and a["objects"] == b["objects"], "CXC outputs differ")
+    tree = {}
+    if "compilerTree" in a or "compilerTree" in b:
+        tree = compiler_tree(sdk, platform, records=compiler_files)
+        require(a.get("compilerTree") == b.get("compilerTree") == tree,
+                "compiler sysroot or support files differ")
     libs = a.get("compilerLibraries", {})
     require(set(libs) == {"libcxc", "cxclinker"} and libs == b.get("compilerLibraries")
             and all(isinstance(h, str) and re.fullmatch("[0-9a-f]{64}", h) for h in libs.values()),
@@ -216,7 +247,8 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
         if name in installed and compiler_source:
             require(digest(compiler_source / "sdk/runtime/include/cx" / name) == b["products"][name],
                     "installed header and source differ")
-    return {"cpp": 29, "driver": "cxc", "flags": FLAGS, "proofSha256": digest(proof), "hosted": hosted,
+    return {"cpp": 29, "driver": "cxc", "flags": FLAGS, "proofSha256": hashlib.sha256(payload).hexdigest(), "hosted": hosted,
+            **({"compilerTree": tree} if tree else {}),
             "cxUnits": sum(data["stage2"][key]["units"] for key in TOOLS), "cxcUnits": b["compiled"]}
 
 

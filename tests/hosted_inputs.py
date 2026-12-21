@@ -54,7 +54,7 @@ class HostedTests(unittest.TestCase):
         cls.source = cls.root / "sdk"
         cls.sdk = base / "tool chain"
         cls.source.mkdir(parents=True)
-        for item in ("bootstrap.py", "install_support.py", "prepare.py", "gcc.lock.json"):
+        for item in ("bootstrap.py", "install_support.py", "runtime_sources.py", "prepare.py", "gcc.lock.json"):
             shutil.copyfile(cls.checkout / "sdk" / item, cls.source / item)
         for directory in ("gcc", "patches", "vendor", "libstdcxx"):
             shutil.copytree(cls.checkout / "sdk" / directory, cls.source / directory)
@@ -97,6 +97,46 @@ class HostedTests(unittest.TestCase):
         for run in [self.compiler, self.packager] + ([lambda: self.packager(False)] if packaging else []):
             with self.assertRaises((ValueError, RuntimeError, OSError)):
                 run()
+
+    def test_platform_inventory(self):
+        tree = verify["compiler_tree"]
+        installed = {}
+        before = tree(self.sdk, HOST, records=installed)
+        self.assertEqual(before["files"], len(installed))
+        self.assertEqual(installed[self.front]["sha256"], sha(self.sdk / self.front))
+        with changed(self.inc / "bits/platform-only.hpp", b"unsigned platform;"):
+            other = tree(self.sdk, HOST)
+            self.assertEqual(other["files"], before["files"] + 1)
+            self.assertNotEqual(other["sha256"], before["sha256"])
+        with changed(self.inc / "bits/version.h", b"versioN"):
+            other = tree(self.sdk, HOST)
+            self.assertEqual(other["bytes"], before["bytes"])
+            self.assertNotEqual(other["sha256"], before["sha256"])
+        self.assertEqual(tree(self.sdk, HOST), before)
+
+    @unittest.skipIf(os.name == "nt", "requires POSIX links and modes")
+    def test_inventory_links_and_modes(self):
+        tree = verify["compiler_tree"]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / "primary"
+            write(target, b"cx")
+            write(root / "second", b"cx")
+            link = root / "link"
+            link.symlink_to("primary")
+            first = tree(root, "linux")
+            link.unlink()
+            link.symlink_to("second")
+            second = tree(root, "linux")
+            self.assertNotEqual(first, second)
+            target.chmod(0o755)
+            self.assertNotEqual(second, tree(root, "linux"))
+            with self.assertRaises(ValueError):
+                tree(root, "windows")
+            link.unlink()
+            link.symlink_to(self.inc)
+            with self.assertRaises(ValueError):
+                tree(root, "linux")
 
     def test_compatible(self):
         marker = self.compiler()

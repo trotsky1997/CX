@@ -47,7 +47,8 @@ TOOLS = {"cx": "cx", "worker": "cx-clang-worker", "launcher": "cx-launcher", **L
 CXC = "cxc" + EXE
 
 
-fingerprint = runpy.run_path(str(SOURCE / "tools/verify_host.py"))["source_fingerprint"]
+verification = runpy.run_path(str(SOURCE / "tools/verify_host.py"))
+fingerprint = verification["source_fingerprint"]
 
 
 def check(value, message):
@@ -135,6 +136,7 @@ def compiler_stage(source, cx, cxc, out, dest, options):
     (dest / "lib").mkdir()
     (out / "stage1").rename(dest / "lib/cxc")
     check(sha(dest / "lib/cxc/bin" / CXC) == evidence["products"][CXC], "CXC changed after build")
+    evidence["compilerTree"] = verification["compiler_tree"](dest / "lib/cxc", "windows" if WIN else "linux")
     return evidence
 
 
@@ -220,7 +222,8 @@ def main():
                                         and set(a["compilerLibraries"]) == {"libcxc", "cxclinker"}
                                         and a["compilerLibraries"] == b["compilerLibraries"]
                                         and a["sourceSha256"] == b["sourceSha256"]
-                                        and a["hosted"] == b["hosted"])
+                                        and a["hosted"] == b["hosted"]
+                                        and a["compilerTree"] == b["compilerTree"])
         check(a["producer"] == report["cxcSeed"] and b["producer"] == a["products"][CXC]
               and b["cx"] == report["stage1"]["cx"]["sha256"], "wrong second-generation producers")
     save()
