@@ -163,7 +163,9 @@ Registry git_snapshot(const Path &root, const Options &o, const string &name, co
     if (o.command == "plan")
         fail("source", "run cx fetch to populate Git sources");
     auto here = std::make_shared<Temp>();
-    auto cache = local(root, ".cx/registries/" + id, "registry cache");
+    // A preview stages the edited manifest in a temporary project. Read its
+    // caller's existing Git snapshots without publishing anything into them.
+    auto cache = local(o.dry ? base : root, ".cx/registries/" + id, "registry cache");
     auto current = cache / ("ref-" + hash(ref));
     if (pin.empty() && o.offline && fs::is_regular_file(current) && !fs::is_symlink(current) &&
         fs::file_size(current) < 128) {

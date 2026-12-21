@@ -1,4 +1,5 @@
 #include "upstream.hpp"
+#include "homebrew.hpp"
 #include "conan.hpp"
 #include "registry_build.hpp"
 #include "vendor.hpp"
@@ -342,6 +343,7 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
         }
         metadata.erase("releases");
         record.update(metadata);
+        select_bottle(record, adapter);
         auto v = record.at("version").get<string>();
         Json childAdapters = Json::object();
         if (reg.format == "vcpkg")

@@ -231,6 +231,7 @@ void download(const Strings &urls, const Path &to, const string &integrity) {
             fail("source", "invalid source URL, use HTTPS with no embedded credentials");
         auto r = run_process(tool("curl"),
                              {"--disable",
+                              "--globoff",
                               "--fail",
                               "--silent",
                               "--show-error",

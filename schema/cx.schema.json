@@ -1695,6 +1695,12 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "bottle": {
+          "type": "string",
+          "enum": [
+            "headers"
+          ]
+        },
         "includes": {
           "type": "array",
           "items": {

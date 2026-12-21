@@ -30,6 +30,7 @@
             "group": "Packages",
             "pages": [
               "registries",
+              "homebrew",
               "git",
               "conan"
             ]
@@ -65,6 +66,7 @@
             "group": "包与注册表",
             "pages": [
               "zh/registries",
+              "zh/homebrew",
               "zh/git",
               "zh/conan"
             ]

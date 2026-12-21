@@ -1,4 +1,5 @@
 #include "upstream.hpp"
+#include "homebrew.hpp"
 #include "conan.hpp"
 #include "registry_build.hpp"
 #include <algorithm>
@@ -56,7 +57,11 @@ Path archive_file(const Path &work, const Registry &reg, const Options &o, const
     if (o.offline)
         fail("offline", "missing verified upstream archive for " + name +
                             ". Supply --archive with cx add or import an offline bundle.");
-    download(urls, work / "input", source.at("integrity"));
+    if (reg.format == "homebrew" && source.value("bottle", false) && urls.size() == 1 &&
+        urls[0].starts_with("https://ghcr.io/v2/homebrew/core/"))
+        download_bottle(urls[0], work / "input");
+    else
+        download(urls, work / "input", source.at("integrity"));
     return work / "input";
 }
 void apply_changes(const Registry &reg, const Options &o, const Path &work, const Path &root,

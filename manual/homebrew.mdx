@@ -1,0 +1,69 @@
+---
+title: "Homebrew and Linuxbrew"
+description: "Read formulae, lock their dependencies and build without a Ruby runtime."
+---
+
+Use `homebrew:`, `linuxbrew:` or `brew:` to read the [Homebrew Formula API](https://formulae.brew.sh/docs/api/). [Linuxbrew](https://docs.brew.sh/Homebrew-on-Linux) is the former name of Homebrew on Linux. All three spellings use one `homebrew` package identity and cache.
+
+## Compile spdlog with external fmt
+
+In an empty directory save the following as `cx.toml` and `src/main.cpp`.
+
+```toml
+[package]
+name = "telemetry"
+```
+
+```cpp
+#include <spdlog/spdlog.h>
+int main() {
+    spdlog::set_pattern("%v");
+    spdlog::info("CX {}", 42);
+}
+```
+
+```bash
+cx registry sync linuxbrew --json
+cx search spdlog --registry brew --offline --json
+cx info homebrew:spdlog --target linux-arm64 --offline --json
+cx add linuxbrew:spdlog --direct --as log --json
+cx tree --locked --offline --json
+cx run --locked --offline
+cx registry audit --offline --json
+```
+
+The program prints `CX 42`. The tree contains an edge from `homebrew:spdlog` to `homebrew:fmt`. Both are built from source. With formulae for spdlog 1.17.0 and fmt 12.2.1, CX compiles nine translation units including the application. Inspect `upstream["homebrew:spdlog"].build.interface` for `SPDLOG_FMT_EXTERNAL`.
+
+`sync` downloads the aggregate formula index. A direct `info` or `add` can use just the requested formula documents. Online requests can observe a newer release. Use `--offline` to use cached metadata or an explicit `--index-dir` mirror. Syncing metadata does not download source archives. After a successful install, transfer the project, lockfile and a [dependency bundle](/registries#offline-handoff) to rebuild on a disconnected machine.
+
+## Read an exact Homebrew tap
+
+```bash
+cx registry add tap https://github.com/Homebrew/homebrew-core.git --ref 6e7c44838eb0d87dcd4188cdee1dd6b10d53bc45
+cx info tap:spdlog --offline --json
+cx add tap:spdlog@1.17.0 --as log --json
+```
+
+Use a fresh client for this example. The Git commit pins the formula collection. CX reads literal declarations under `Formula/` or `Formula/<letter>/`. It recognizes simple stable URLs, SHA-256, version, revision, dependency roles, selected OS and CPU blocks, bottle metadata and external patches. It never evaluates the Ruby code, install hooks, tests or resource scripts. A computed formula can require the JSON API or an explicit reviewed source adapter. Git taps can also carry `formula.json`, individual `formula/<name>.json` files and `archives/<sha256>`. These layouts work with local directory mirrors. To register an HTTPS mirror use `cx registry add team https://example.org/api --format homebrew-api`.
+
+## Select the right release
+
+- The API lists the current stable release. Use `name@1.2.3#2` to require formula revision 2. Use a Git pin for past releases. For versioned formula names, `cx info homebrew:openssl@3@stable --json` queries the formula named `openssl@3`. Its final component can also be a concrete upstream version.
+- Inspect `package.homebrew` for the tap, Ruby source checksum, target, selected variation, disabled state and bottle metadata. Check `package.dependencies` for roles. Stable target and recommended dependencies enter the graph. Build, test, optional and no-linkage records remain metadata. On Linux, `uses_from_macos` adds the declared non-system requirements.
+- The API can specify different dependencies, URLs and patches for `x86_64_linux` and `arm64_linux`. CX selects these by target. Windows can build compatible source archives from the base record. Disabled releases, mismatched platforms, unverifiable sources and invalid patches prevent new installs. An existing lock can still replay verified cached sources.
+
+## Import headers from a bottle
+
+For a library distributed as portable headers, create a separate project with this manifest.
+
+```toml
+[package]
+name = "paint"
+
+[adapters.colors]
+bottle = "headers"
+```
+
+Run `cx add brew:magic_enum --as colors --json`. The application can include `<magic_enum/magic_enum.hpp>`. Check `homebrew.bottle.selected` for the tag and digest. CX accepts matching Linux or universal `all` [bottles](https://docs.brew.sh/Bottles) with `:any_skip_relocation` and verifies the archive SHA-256. Public GHCR requests use a short-lived anonymous pull token. No token is saved in the lock. This mode exposes headers only. It does not link a prebuilt library, install a keg, change PATH, run scripts, or verify a Homebrew builder attestation. Review code and headers before compiling them.
+
+For regression coverage run `python tests/homebrew.py --cx build/bin/cx --tmp build/tests`. Add `--live` for public API, Git tap and GHCR checks. The online test uses specific stable versions. A future formula change can require a new test version.

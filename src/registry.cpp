@@ -1,5 +1,6 @@
 #include "upstream.hpp"
 #include "package_registry.hpp"
+#include "homebrew.hpp"
 #include "conan.hpp"
 #include "manifest.hpp"
 #include <algorithm>
@@ -220,6 +221,9 @@ int registry_audit(const Options &o, Json &report) {
                                               : machine(selection.substr(0, selection.find('/')));
                         auto current = upstream_package(reg, coord.name, coord.version, false, target);
                         auto &pkg = current.at("package");
+                        if (reg.format == "homebrew" && binding.contains("upstream") &&
+                            pkg.at("source").is_object() && !pkg.value("yanked", false))
+                            select_bottle(pkg, binding.at("upstream").at("adapter"));
                         if (reg.format == "conan" && binding.contains("upstream") &&
                             binding.at("upstream").contains("revision")) {
                             item["lockedRevision"] = binding.at("upstream").at("revision");
@@ -322,7 +326,7 @@ int registry_command(const Options &o) {
             view["mode"] = reg.directory.empty() ? "https" : "directory";
         view["packages"] = listing.size();
         view["target"] = target.id;
-        view["offline"] = reg.offline;
+        view["offline"] = o.offline;
     };
     if (action == "audit")
         return registry_audit(o, report);

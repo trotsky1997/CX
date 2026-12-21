@@ -241,11 +241,17 @@ string catalog_layout(const Path &directory, const GitDocuments *docs) {
     return {};
 }
 Json catalog_listing(const Registry &reg, const string &query, const Machine &target) {
+    if (reg.format == "homebrew")
+        return homebrew_listing(reg, query, target);
     return windows_catalog_listing(reg, query, target);
 }
 Json catalog_detail(const Registry &reg, const string &name, const string &version,
                     const Machine &target, bool installing) {
-    auto row = windows_catalog_detail(reg, name, version, target, installing);
+    Json row;
+    if (reg.format == "homebrew")
+        row = homebrew_detail(reg, name, version, target, installing);
+    else
+        row = windows_catalog_detail(reg, name, version, target, installing);
     if (row.at("name") != name || row.at("registry") != reg.name)
         fail("integrity", "registry returned a different package for " + reg.name + ":" + name);
     if (installing && !row.value("yanked", false) && !row.contains("recipe"))

@@ -129,6 +129,10 @@ int main() {
 | [ConanCenter](https://center2.conan.io/) | Conan v2 搜索、配方修订与导出文件，或 [ConanCenter Index](https://github.com/conan-io/conan-center-index) 的 `recipes/` 目录 | 版本目录、用户、频道、配方修订号、源码摘要、补丁与依赖角色 |
 | CX | `index.json`、可选的 `cx-registry.toml`，或单库 `cx.toml` | 版本、所有者、导出模块、依赖、来源、提交和最终源码摘要 |
 
+### Homebrew 与 Linuxbrew
+
+`cx registry sync homebrew --json` 缓存整个 [Formula API](https://formulae.brew.sh/docs/api/) 目录。`cx add linuxbrew:spdlog --direct --as log --json` 自动加入所需的 fmt。`homebrew:`、`linuxbrew:`、`brew:` 统一为 `homebrew` 标识。默认按目标平台选用源码、依赖和补丁。也可以直接登记 Git tap，或显式选择仅导入可重定位 bottle 的头文件。见[中英文手册](../manual/zh/homebrew.mdx)。
+
 ### Conan 的两种入口
 
 内置名 `conan` 连接 [Conan 2 的公共远端](https://blog.conan.io/2024/09/30/Conan-Center-will-stop-receiving-updates-for-Conan-1.html)。这里沿用前面的 `Color` 示例。
