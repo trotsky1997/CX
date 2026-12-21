@@ -50,7 +50,7 @@ def run_suite(args, work):
     report["installed"] = bool(args.sdk)
     if not args.sdk:
         report["skipped"].append("installed SDK")
-    report["inputs"] = {str(p.relative_to(base)): hashlib.sha256(p.read_bytes()).hexdigest()
+    report["inputs"] = {p.relative_to(base).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                         for p in sorted(files)}
     report["coreBytes"] = sum(p.stat().st_size for p in files[:-1])
     if args.sdk:
@@ -77,7 +77,8 @@ def run_suite(args, work):
         report["measurements"][name] = {"build_seconds":time.perf_counter()-start,
                                          "binary_bytes":target.stat().st_size}
         start = time.perf_counter()
-        report["checks"][name] = run(target, support, timeout=45).strip() or "passed"
+        argument = "--table" if name == "strict_arithmetic" else support
+        report["checks"][name] = run(target, argument, timeout=45).strip() or "passed"
         report["measurements"][name]["run_seconds"] = time.perf_counter()-start
         return target
 
@@ -99,6 +100,22 @@ static_assert(cx::core::fits<int,0,99>(98u) && !cx::core::valid_slice(99,99,1));
     report["checks"]["freestanding"] = "passed"
     for name in ("core", "model", "strict_arithmetic", "transfer"):
         build(name, ROOT / f"tests/core/{name}.cpp")
+    table = (work / "arithmetic.bin").read_bytes()
+    assert len(table) == 2 * 256 * 256 * 3 * 2
+    report["arithmetic"] = {"operations": len(table) // 2, "sha256": hashlib.sha256(table).hexdigest(),
+                            "compared": ["host", "wide-int"]}
+
+    def compare_table(label, path):
+        other = path.read_bytes()
+        assert len(other) == len(table), (label, len(other))
+        if other != table:
+            row = next(i // 2 for i, pair in enumerate(zip(table, other)) if pair[0] != pair[1])
+            pair, op = divmod(row, 3)
+            domain, index = divmod(pair, 65536)
+            a, b = divmod(index, 256)
+            raise AssertionError((label, a - domain*128, "+-*"[op], b - domain*128))
+        report["arithmetic"]["compared"].append(label)
+
     build("reference", ROOT / "tests/core/reference.cpp", "-I", ROOT / "src",
           "-I", base / "third_party/include")
     if args.modules:
@@ -115,6 +132,12 @@ static_assert(cx::core::fits<int,0,99>(98u) && !cx::core::valid_slice(99,99,1));
             subprocess.run([*common, *step], cwd=named, check=True, timeout=180)
         run(named / ("mixed" + suffix))
         report["checks"]["named"] = "passed"
+        # Keep the same name and BMI, changing only the consumer dialect.
+        (named / "mismatch.cpp").write_text("import cx.core;\n")
+        wrong = subprocess.run([cxx, "-std=c++20", "-fmodules-ts", "-fsyntax-only", "mismatch.cpp"],
+                               cwd=named, capture_output=True, timeout=45)
+        assert wrong.returncode and b"cx.core" in wrong.stderr, wrong.stderr
+        report["checks"]["incompatible_bmi"] = "rejected"
         # GCC header units must use the same path spelling and options.
         opts = [*flags, "-fmodules-ts"]
         run(cxx,*opts,"-x","c++-header",support / "cx/core.hpp")
@@ -158,6 +181,7 @@ static_assert(cx::core::fits<int,0,99>(98u) && !cx::core::valid_slice(99,99,1));
         report["lean"] = run(args.lean, "--version").strip()
         report["proofReport"] = replay(run, args.lean, lean_file, names, work)
         report["checks"]["model_theorems"] = len(names)
+        compare_table("Lean", work / "lean-arithmetic.bin")
     else:
         report["skipped"].append("Lean")
     if args.cx:
@@ -229,7 +253,12 @@ static_assert(cx::core::fits<int,0,99>(98u) && !cx::core::valid_slice(99,99,1));
         ]:
             target = work / (test + suffix)
             run(cxc, *options, "-isystem", support, cases / f"{source}.cpp", "-o", target, env=runtime)
-            run(target, env=runtime)
+            if test == "cxc_arithmetic":
+                (work / "arithmetic.bin").unlink()
+                run(target, "--table", env=runtime)
+                compare_table("CXC", work / "arithmetic.bin")
+            else:
+                run(target, env=runtime)
             report["checks"][test] = "passed"
         if args.cx and args.sdk:
             shutil.copyfile(ROOT / "examples/core/lookup.cpp", work / "lookup.cpp")

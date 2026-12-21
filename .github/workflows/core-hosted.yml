@@ -130,3 +130,17 @@ jobs:
           name: core-evidence-${{ matrix.host }}
           path: report-*.json
           if-no-files-found: warn
+
+  compare:
+    needs: replay
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: core-evidence-*
+          merge-multiple: true
+          path: results
+      - run: python3 tests/core_compare.py results --hosted

@@ -110,3 +110,27 @@ def copy_prefix : Prop := ∀ (done chunk rest : List UInt8),
     (done ++ chunk) ++ rest = done ++ (chunk ++ rest)
 
 end CX.Core.Claims
+
+-- An executable oracle for the consumer tests, separate from the proofs.
+-- Each operation emits a success byte and the low eight bits of its value.
+namespace CX.Core
+
+private def record8 (out : ByteArray) (lo hi x : Int) : ByteArray :=
+  match make lo hi x with
+  | none => (out.push 0).push 0
+  | some v => (out.push 1).push (v + 256).toNat.toUInt8
+
+def arithmetic8 : ByteArray := Id.run do
+  let mut out := ByteArray.empty
+  for lo in ([0, -128] : List Int) do
+    let hi := lo + 255
+    for i in [:256] do
+      let a := lo + Int.ofNat i
+      for j in [:256] do
+        let b := lo + Int.ofNat j
+        out := record8 out lo hi (a + b)
+        out := record8 out lo hi (a - b)
+        out := record8 out lo hi (a * b)
+  return out
+
+end CX.Core

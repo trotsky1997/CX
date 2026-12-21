@@ -51,7 +51,9 @@ cx doc reference 'cx::Bounded::make' --json
 | [async.hpp](../support/cx/core/async.hpp) | 任务组、有界队列、异步写入 | 需线程支持，如 GCC 的 `-pthread` |
 | [model.hpp](../support/cx/core/model.hpp) | 字段描述、校验、JSON、Schema | 需要异常和 nlohmann/json，按需启用反射 |
 
-模块 [cx.core](../support/cx/core.cppm) 重导出基础头文件单元。以下为 GCC 14 的独立消费示例。在独立目录运行，每个编译器、目标和配置使用新目录。模块构建选项以实际编译器为准。
+在 CX 托管项目中写 `import cx.core;`。CX 从安装目录定位 [模块接口](../support/cx/core.cppm)，将它作为内置命名模块参与依赖扫描和编译。模块和头文件共享同一组全局声明，可在两个翻译单元之间传递 `cx::Bounded`。模块只导出基础库名称，标准类型请自行包含对应头文件。GCC 14 的命名模块消费者若使用 `Arena` 或 `StaticVector`，需在导入之前包含 `<memory>`。无宿主目标请直接包含 `<cx/core/scalar.hpp>`。
+
+独立使用 GCC 14 时也可以先构建头文件单元，再由同一份接口重导出。每个编译器、目标和配置使用新目录，不要混用两种方式生成的模块缓存。
 
 ```sh
 root="$PWD"
@@ -67,7 +69,7 @@ g++ -std=c++23 -fmodules-ts -I"$root/support" "$root/tests/core/module.cpp" "$ro
 
 - `Result<T>` 是 `std::expected<T, Error>`。检查结果后用 `*result` 或 `result.error()`。错误由 `kind`、原生整数 `native` 和稳定的 `code()` 构成，不保存输入值。语义上的缺值用 `std::optional<T>`。分配失败和用户回调抛出的异常遵循标准库约定。
 - `Bounded<T,Lo,Hi>::make(value)` 校验原整数再窄化，返回闭区间内的值。禁止布尔值、浮点值和字符类型（保留 signed/unsigned char 作为八位整数）。`value()` 按值返回。用 `try_add`、`try_sub`、`try_mul` 处理同类型整数，越界返回 `cx.core.overflow`。终止、饱和与回绕接口仍见 [safety.hpp](../support/cx/safety.hpp)。
-- `slice(span,offset,count)` 先验证偏移再用减法核对长度。`at(span,index)` 返回单元素借用视图，在使用点重新检查实际长度；对未知对象表示也不省略该检查。源容器销毁或重分配后不得继续用旧视图。示例用 `c::at(std::span(table), *index)`。
+- `slice(span,offset,count)` 先验证偏移再用减法核对长度。`at(span,index)` 返回单元素借用视图，在使用点重新检查实际长度；对未知对象表示也不省略该检查。源容器销毁或重分配后不得继续用旧视图。示例用 `c::at(std::span(table), *index)`。当编译器支持 `[[cx::returns_borrowed_from(1)]]` 时，这两个接口都会声明结果借自第一个参数。Strict 回归检查局部数组视图逃逸、借用期间写入和范围证据不足，分别要求 `CX2004`、`CX2008` 和 `CX3003`。
 - `StaticVector<T,N>::emplace(args...)` 在固定容量内构造。失败不增加长度。`get(i)` 在左值上返回借用视图，追加不重定位，`clear()` 销毁所有元素。容器赋值被禁用。
 - `Arena<N>` 是单线程字节区，构造和 `reset()` 通过 PMR 分配整代存储。`allocate(n)` 仅划分空间。缓冲区 `read(i)`、`write(i,b)` 在重置或销毁后返回 `cx.core.expired`。资源须比所有缓冲区和弱引用活得更久。重置可能抛出 `bad_alloc`，失败时保留旧代。
 
@@ -83,7 +85,7 @@ g++ -std=c++23 -fmodules-ts -I"$root/support" "$root/tests/core/module.cpp" "$ro
 | `c::transfer(in,out,control,fast)` | 从当前偏移传输至 EOF，借用两个句柄，不自动关闭。拒绝相同文件身份 |
 | `std::move(output).finish()` | 检查关闭错误；析构只作资源回收。完成不表示数据已持久化 |
 
-默认 `Mode::replace` 在目标目录独占创建临时文件，成功关闭后替换目标。需要可信的父目录，不保留旧文件权限、ACL、硬链接关系或其他元数据。没有跨进程互斥和崩溃持久化承诺。`Mode::create_new` 和 `Mode::append` 直接写入，失败可留下部分结果。所有模式都应检查 `Written`。成功时读取 `bytes` 和 `accelerated`；失败时读取 `cause`、已确认写入数 `confirmed` 和目标是否已直接打开写入的 `committed`。底层 transfer 只报告字节进度，提交由路径接口负责。部分失败时源位置可能领先，不能盲目重试。
+默认 `Mode::replace` 在目标目录独占创建临时文件，成功关闭后替换目标。需要可信的父目录，不保留旧文件权限、ACL、硬链接关系或其他元数据。没有跨进程互斥和崩溃持久化承诺。`Mode::create_new` 和 `Mode::append` 直接写入，失败可留下部分结果。所有模式都应检查 `Written`。成功时读取 `bytes`、`accelerated` 和 `peak_buffered`；失败时读取 `cause`、已确认写入数 `confirmed` 和目标是否已直接打开写入的 `committed`。`peak_buffered` 表示复制循环同时持有的最大有效载荷字节数，不含栈空间、文件系统缓存与流内部缓冲。底层 transfer 只报告传输进度，提交由路径接口负责。部分失败时源位置可能领先，不能盲目重试。
 
 Linux 优先试用 `copy_file_range`，不支持时沿已有偏移切换到 64 KiB 缓冲。Windows 使用缓冲路径。用 `{.fast=false}` 强制走回退。控制项 `Control{.deadline=..., .stop=...}` 使用单调时钟，在系统调用之间协作检查，无法打断已进入内核的阻塞调用。
 
@@ -101,7 +103,7 @@ int main() {
 }
 ```
 
-`Executor` 是 `TaskGroup` 的别名，每个任务一个 jthread，默认最多启动 8 个任务。容量是组的总启动预算。所有者串行调用 `start(fn)` 和 `join()`。函数接收 stop token；`request_stop()` 可跨线程调用。析构请求取消并等待所有线程退出。禁止任务等待或销毁自己的组。回调抛异常时取消同组任务，`join` 返回失败；异步写任务的异常也可由 `wait` 重新抛出。只允许拥有型字节或输入句柄跨线程写入。自定义回调捕获的引用仍由调用者负责。
+`Executor` 是 `TaskGroup` 的别名，每个任务一个 jthread，默认最多启动 8 个任务。容量是组的总启动预算。所有者串行调用 `start(fn)` 和 `join()`。函数接收 stop token；`request_stop()` 可跨线程调用。析构请求取消并等待所有线程退出。禁止任务等待或销毁自己的组。回调抛异常时取消同组任务，`join` 返回失败；异步写任务的异常也可由 `wait` 重新抛出。只允许拥有型字节或输入句柄跨线程写入。自定义回调捕获的引用仍由调用者负责。每个任务只能消费一次结果。再次 `std::move(job).wait()` 会抛出带 `no_state` 的 `std::future_error`。
 
 `Channel<T>(capacity)` 要求无抛移动。队列满时 `send(value,control)` 等待，空时 `receive(control)` 等待。超时或取消会丢弃本次发送的按值参数。容量 0 表示关闭。`close()` 唤醒所有等待者，可继续取完已入队数据。先关闭或取消，再等线程退出，最后销毁队列。
 
@@ -127,19 +129,55 @@ int main() {
 
 严格模式不隐式转换。允许整数字符串时显式传递 `Decode{.conversion=c::Conversion::integer_strings}`。默认深度 64，硬上限 128，最多 32 个问题。`Validated<T>` 返回 `Problems`，逐项含稳定编号和 JSON Pointer，截断时标记 `truncated`。错误不含原始值，路径可能包含输入字段名，不应直接写入公开日志。Schema 描述严格格式；运行时规则以 `x-cx-runtime-rule` 标识。
 
-CXC 实验路径使用 `-std=c++26 -freflection -DCX_CORE_REFLECTION`。无显式描述符的普通公开成员记录走反射；存在描述符时优先采用它。两条路径共用解码与 Schema 逻辑。验收见 [字段及负向测试](../tests/core/model.cpp)。
+CXC 实验路径使用 `-std=c++26 -freflection -DCX_CORE_REFLECTION`。无显式描述符、没有基类、成员均为具名公开非位域的聚合记录可走反射；存在描述符时优先采用它。两条路径共用解码与 Schema 逻辑。验收见 [字段及负向测试](../tests/core/model.cpp)。
 
-## 契约与验证
+## 从错误找到契约和证据
 
 ```sh
+cx doc reference cx.core.out_of_range --json
 cx doc reference 'cx::core::try_add' --json
-cx doc reference 'cx::Bounded::make' --proof-report results.json --json
-python3 tests/core_api.py --modules --examples --bench --out core.json
-python3 tests/core_api.py --cx /path/to/cx --sdk /path/to/sdk-root --cxc /path/to/cxc --lean lean --modules --require-all
+cx doc reference 'cx::Bounded<T,Lo,Hi>::make(U)' --json
+python3 tests/core_api.py --cx /path/to/cx --lean lean --out core.json
+cx doc reference 'cx::Bounded::make' --proof-report core.proof.json --json
 ```
 
-`--sdk` 取包含 support 的实际根目录。模块测试采用 GCC 的头文件单元命令。测试器在独立临时目录执行，编译器路径及工具需由调用方提供。跳过项进入报告；`--require-all` 遇到跳过项会失败。
+[契约目录](../support/cx/core/contracts.json)登记 50 个签名和 21 个错误码。限定名返回相关重载，完整签名只匹配一项。传入诊断码时，结果同时列出触发它的 API、错误含义和头文件位置。`obligations` 给出相关的模型定理。
 
-[契约目录](../support/cx/core/contracts.json)按限定名返回所有已登记重载，按完整签名精确匹配。外部 [检查报告](formal.md) 仅按 theorem 名称关联为 `reported`，标为 `trusted=false`，不会填充 `proofs` 或授权优化。稳定错误码用于对接自动化诊断。[Lean 文件](../formal/core/Core.lean)证明模型性质，不覆盖 C++ 对象表示、编译器、操作系统或机器码。
+`--lean` 在空目录用 Lean 检查 [14 个模型命题](../formal/core/Core.lean)和对应证明，逐项读取传递公理，允许 `propext`、`Classical.choice` 与 `Quot.sound`。测试器对 Lean、已安装的模块、策略和检查输入计算摘要，按[第 17 项报告格式](formal/check.schema.json)输出可单独查询的 `*.proof.json`。该文件由 [Core 测试器](../tests/core_proofs.py)生成。`model` 只覆盖数学模型，未绑定 C++ 实现、编译器或机器码。
 
-`--bench` 对两组文件轮换执行标准库、自动与缓冲复制，每组每种方法取五次原始时间并给出中位数。计时不含内容核对。各目标的编译时间和体积用于本机回归，不跨平台推断速度。单独运行 `--sanitize` 检查内存与未定义行为。
+CLI 校验完整报告和状态汇总，拒绝重复键、重复结果、缺失摘要和矛盾状态。报告须为不超过 16 MiB 的普通文件。外部报告按定理名关联，`reported` 保留状态、摘要、公理和诊断码。即使自称可信或声称已通过变换验证，外来记录一律标为 `trusted=false`，不会填充 `proofs` 或授权移除检查。
+
+## 回归与性能记录
+
+```sh
+python3 tests/core_inventory.py -v
+python3 tests/core_api.py --modules --examples --bench --out consumer.json
+python3 tests/core_api.py --sanitize
+sdk=/absolute/path/to/installed/prefix
+python3 tests/core_api.py --sdk "$sdk" --cx "$sdk/bin/cx" --cxc "$sdk/lib/cxc/bin/cxc" --lean lean --modules --examples --bench --require-all --out installed.json
+```
+
+使用 Python 3.11 以上版本。`--sdk` 指向带有 `support` 和 `third_party` 的安装前缀。Windows 的两个程序加 `.exe`。`--require-all` 会因任何跳过项返回失败。普通头文件消费无需安装 Lean 或 CXC。
+
+| 回归入口 | 检查范围 |
+| --- | --- |
+| [消费者](../tests/core_api.py) | 单头、两种模块入口、混合链接、无宿主整数、三段文档程序、错误路径、编译器和文件摘要 |
+| [算术](../tests/core/strict_arithmetic.cpp) | 对有符号和无符号 8 位值分别枚举全部 65,536 对输入，逐个检查加减乘并覆盖 16、32、64 位边界。结果表含 393,216 个状态与值对，每条占两个字节。与 Lean 或 CXC 同机运行时直接比较字节，跨平台作业核对摘要 |
+| [传输](../tests/core/bench.cpp) | 对 4 KiB 和 8 MiB 文件轮换使用标准流、自动与强制缓冲路径，每项五次。记录原始耗时、吞吐和峰值载荷，计时后逐字节核对 |
+| [编译成本](../tests/core_cost.py) | 空程序、标准库与 Core 下标、模块、标准库备份和完整模型示例分别记录冷构建、缓存命中和更改单文件后的耗时、峰值、二进制大小与动态依赖 |
+| [托管 SDK](../.github/workflows/core-hosted.yml) | 从固定版本的 CXC 和当前 CX 生成 CMake Runtime 安装树，打包再解压，回放离线头文件、命名模块、Strict 和反射。Linux 同时检查证明报告 |
+| [精简包](../tools/core_sdk.py) | 裁剪时检查公开文件与契约并记录体积。用[小型库存](../tests/core_inventory.py)测缺失和篡改。实际自举发行包另由[隔离测试](../tests/core_sdk.py)执行 |
+
+编译成本每阶段取一次样本，缓存由用例自己的输入摘要控制，未清空系统页缓存。Linux 记录子进程的最大常驻集，Windows 记录作业中单进程的最大提交量。不同平台的内存数字不能直接比较。`cx run` 的缓存另外检查，第二次离线运行模块要求 `compiled == 0`。CMake 安装树可能使用宿主动态库。精简包隔离运行需要相应平台的自举产物。
+
+
+### 一次可复查的测量
+
+[双平台消费者运行](https://github.com/trotsky1997/CX/actions/runs/50808419671)在 `-O2 -DNDEBUG` 下记录了以下结果。这里列的是同一组下标输入的冷构建和未剥离可执行文件。原始样本和依赖列表见运行日志。
+
+| 平台与编译器 | 标准库版 | Core 单头版 | 模块版 |
+| --- | ---: | ---: | ---: |
+| Linux x64，GCC 14.2 | 109 ms / 15,832 B | 165 ms / 16,024 B | 1,791 ms / 16,096 B |
+| Windows x64，MinGW 15.2 | 233 ms / 52,912 B | 335 ms / 52,912 B | 1,477 ms / 53,727 B |
+
+这次两种平台的单头版和标准库版使用相同的动态依赖。模块冷构建包含头文件单元和模块接口的编译。样本用于复查本次开销，不代表其他版本的性能上界。

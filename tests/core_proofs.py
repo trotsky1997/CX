@@ -34,6 +34,7 @@ def replay(run, lean, source, names, work):
     commands = []
     for name, statement in statements.items():
         commands += [f"example : {statement} := @{name}", f"#print axioms {name}"]
+    commands.append('#eval IO.FS.writeBinFile "lean-arithmetic.bin" CX.Core.arithmetic8')
     script.write_text(source.read_text(encoding="utf-8") + "\n" + "\n".join(commands) + "\n",
                       encoding="utf-8")
     output = run(lean, script, env=env)
