@@ -50,6 +50,20 @@ Path binutil(const Compiler &compiler, const string &name) {
     return tool(name);
 }
 
+// Preserve the input identity of restored, byte-for-byte identical CXC tools.
+// In particular, a Windows file's ChangeTime can move without any write.
+string tool_identity(const Compiler &compiler, const Path &tool) {
+    if (compiler.family == "cxc" && !compiler.driver_digest.empty()) {
+        if (tool == compiler.exe)
+            return compiler.driver_digest;
+#ifdef _WIN32
+        if (tool.parent_path() == compiler.exe.parent_path() && fs::is_regular_file(tool))
+            return file_hash(tool);
+#endif
+    }
+    return file_identity(tool);
+}
+
 // Detect additions to the library search path (including previously absent directories).
 // Persist only the driver's search list. Recompute all directory identities on every invocation.
 string search_key(const Path &root, const Compiler &cc, const string &environment,
@@ -79,9 +93,9 @@ string search_key(const Path &root, const Compiler &cc, const string &environmen
         linker = binutil(cc, "ld.lld");
 #endif
     auto seed =
-        hash(Json::array({"link-search-v2", environment, u8(cc.exe), file_identity(cc.exe),
-                          u8(linker), file_identity(linker), env("LD_RUN_PATH"), env("LDEMULATION"),
-                          env("GNUTARGET"), env("LD_OPTIONS"), env("TMPDIR"),
+        hash(Json::array({"link-search-v3", environment, u8(cc.exe), tool_identity(cc, cc.exe),
+                          u8(linker), tool_identity(cc, linker), env("LD_RUN_PATH"),
+                          env("LDEMULATION"), env("GNUTARGET"), env("LD_OPTIONS"), env("TMPDIR"),
                           file_identity("/usr/lib/gcc"), file_identity("/usr/lib/clang")})
                  .dump());
     auto record = artifact(root, "search/" + seed + ".libraries", "link search paths");
@@ -369,16 +383,16 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
             fs::remove(file);
     }
     auto strip_tool = strip.empty() ? Path{} : binutil(compiler, "strip");
-    auto id = hash(
-        Json::array({
+    auto id = hash(Json::array({
 #ifdef _WIN32
-                        "coff-link-v6",
+                                   "coff-link-v6",
 #else
-                        "link-v4",
+                                   "link-v4",
 #endif
-                        u8(output), u8(driver), file_identity(driver), compiler.data(), kind,
-                        command, objects, strip, strip.empty() ? "" : file_identity(strip_tool)})
-            .dump());
+                                   u8(output), u8(driver), tool_identity(compiler, driver),
+                                   compiler.data(), kind, command, objects, strip,
+                                   strip.empty() ? "" : tool_identity(compiler, strip_tool)})
+                       .dump());
     auto search =
         archive ? hash("archive-" + environment) : search_key(root, compiler, environment, cwd);
     auto report = [&](const string &state, const string &digest, const string &deps,

@@ -341,7 +341,16 @@ Inputs::Inputs(const Path &root, const Compiler &cc, bool background)
     while (std::getline(stream, line))
         if (!line.empty() && path(line).is_absolute() && path(line) != path(line).root_path())
             paths.insert(line);
-    environment = hash(settings + config + identity);
+    // Metadata changes invalidate the search-path *probe*. Once it has
+    // re-run and verified CXC's driver and frontend bytes, a touch or a
+    // byte-identical toolchain restore need not invalidate every object.
+    // Other compiler families do not always provide these content hashes.
+    if (cc.family == "cxc" && !cc.driver_digest.empty() && !cc.frontend_digest.empty()) {
+        auto assembler = binary(cc.exe.parent_path() / "as");
+        auto pass = fs::is_regular_file(assembler) ? file_hash(assembler) : identity;
+        environment = hash("cxc-inputs-v2\n" + settings + config + pass);
+    } else
+        environment = hash(settings + config + identity);
     auto prepare = [this, root, paths = std::move(paths)] {
         auto started = std::chrono::steady_clock::now();
         string dirs;
