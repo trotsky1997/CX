@@ -1,5 +1,6 @@
 #include "build_state.hpp"
 #include "cross.hpp"
+#include "cuda.hpp"
 #include "link.hpp"
 #include "wasm.hpp"
 #include "inputs.hpp"
@@ -74,7 +75,7 @@ string search_key(const Path &root, const Compiler &cc, const string &environmen
     }
     auto linker = binutil(cc, "ld");
 #ifdef _WIN32
-    if (cc.clang)
+    if (cc.clang || (cc.cuda && cc.cuda->clang))
         linker = binutil(cc, "ld.lld");
 #endif
     auto seed =
@@ -218,7 +219,7 @@ bool trace_coff(const Path &driver, const Strings &args, const Path &cwd, const 
     std::istringstream stream(r.err);
     string message;
     bool complete = true;
-    std::set<string> files, archives, explicit_files;
+    std::set<string> files, archives, explicit_files, imports;
     auto resolve = [&](const string &spelling) {
         auto file = path(spelling);
         return file.is_absolute() ? file : cwd / file;
@@ -259,18 +260,48 @@ bool trace_coff(const Path &driver, const Strings &args, const Path &cwd, const 
         }
         auto label = row.substr(prefix.size());
         auto member = label.rfind('(');
-        if (label.ends_with(')') && member != string::npos &&
-            archives.contains(label.substr(0, member)))
-            continue;
+        if (label.ends_with(')') && member != string::npos) {
+            auto owner = label.substr(0, member);
+            if (archives.contains(owner))
+                continue;
+            // CXC adds winpthreads as a whole archive for static MinGW. Its
+            // members appear without a parent line, outside the caller's argv.
+            if (owner == "libwinpthread.a" && driver.filename() == binary("cxc")) {
+                auto reply = run_process(driver, {"-print-file-name=" + owner}, cwd);
+                auto p = path(trim(reply.out));
+                if (!reply.status && p.is_absolute() && p.filename() == path(owner) &&
+                    fs::is_regular_file(p)) {
+                    std::ifstream input(p, std::ios::binary);
+                    char magic[8];
+                    if (input.read(magic, sizeof magic) &&
+                        std::string_view(magic, sizeof magic) == "!<arch>\n") {
+                        files.insert(u8(p));
+                        archives.insert(owner);
+                        continue;
+                    }
+                }
+            }
+        }
         auto file = resolve(label);
         std::error_code ec;
         if (!fs::is_regular_file(file, ec) || ec) {
+            // LLD first opens a DLL by its real path, then reports one synthetic
+            // import object per symbol with only the DLL basename. The parent
+            // must already be a tracked dependency. Unknown rows disable reuse.
+            if (imports.contains(label) && (!ec || ec == std::errc::no_such_file_or_directory))
+                continue;
             complete = false;
             continue;
         }
-        archives.insert(u8(file.filename()));
-        if (!explicit_files.contains(u8(file)))
+        auto leaf = u8(file.filename());
+        if (file.extension() == ".dll") {
+            imports.insert(leaf);
             files.insert(u8(file));
+        } else {
+            archives.insert(leaf);
+            if (!explicit_files.contains(u8(file)))
+                files.insert(u8(file));
+        }
     }
     if (r.status)
         fail("compiler", "linking " + name + " failed (exit " + std::to_string(r.status) + ")\n" +
@@ -400,8 +431,11 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
     if (!archive && pe)
         args.push_back("-Wl,--no-insert-timestamp");
 #ifdef _WIN32
-    if (!archive && compiler.clang && !compiler.wasm && kind != "objects") {
-        args.insert(args.end(), {"-fuse-ld=lld", "-Wl,--Xlink=/verbose"});
+    if (!archive && !compiler.wasm && kind != "objects" &&
+        (compiler.clang || (compiler.cuda && compiler.cuda->clang))) {
+        if (std::find(args.begin(), args.end(), "-fuse-ld=lld") == args.end())
+            args.push_back("-fuse-ld=lld");
+        args.push_back("-Wl,--Xlink=/verbose");
         traced = trace_coff(driver, args, cwd, name, deps, temp);
     } else
 #endif

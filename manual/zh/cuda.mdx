@@ -1,5 +1,5 @@
 ---
-title: "在 Linux 和 WSL 构建 CUDA 项目"
+title: "在 Linux、WSL 和 Windows 构建 CUDA 项目"
 description: "运行真实 GPU 探针，锁定 nvcc、cuBLAS、cuDNN，再用 CX 构建 LFM2.5 训练程序。"
 ---
 
@@ -19,6 +19,22 @@ cx cuda probe --cuda-arch 89 --cudnn --cublas --json
 
 `info` 读取开发包、目标架构和组件摘要。`probe` 编译并运行 GPU 核函数，校验结果为 42，创建并销毁所选库的句柄。可用 `CX_NVCC` 和 `CX_CUDA_HOST` 分别指定 nvcc 和宿主 C++ 编译器的绝对路径。不要通过环境变量追加隐式 nvcc 参数。
 
+## Windows x64 实验后端
+
+在原生 Windows 上使用完整的 CX SDK，安装 [NVIDIA 驱动和 CUDA Toolkit](https://docs.nvidia.com/cuda/cuda-installation-guide-microsoft-windows/index.html) 以及匹配的 cuDNN。以下 PowerShell 示例需要换成实际安装路径。CUDA 根目录中应有 `bin/nvcc.exe`、`bin/ptxas.exe`、`bin/fatbinary.exe`、`nvvm/libdevice` 以及包含 CCCL、CRT 和 cuRAND 的 `include`。cuDNN 根目录应直接包含 `include/cudnn.h`。动态库可以在各自的 `bin/x64` 或 `bin` 下。
+
+```powershell
+$env:CX_CUDA_SDK = '1'
+$env:CUDA_PATH = 'C:\GPU\CUDA'
+$env:CUDNN_ROOT = 'C:\GPU\cuDNN'
+cx cuda info --cuda-arch 89 --cudnn --cublas --json
+cx cuda probe --cuda-arch 89 --cudnn --cublas --json
+```
+
+CX 用 nvcc 查询版本和架构。`clang++.exe` 为 CPU 与 GPU 编译 `.cu`，使用 NVIDIA 汇编和打包工具。两个编译器共用 CXC 的标准库头文件。CXC 编译普通 C++ 文件并调用 SDK 的 MinGW LLD 链接器连接 NVIDIA DLL。探针 JSON 的 `deviceCompiler` 和 `linker` 应分别显示 `clang-mingw` 和 `ld.lld`。抽取的运行库版本和编译器摘要随 `cx.lock` 保存。`CX_CUDA_CLANG` 可指定支持 NVPTX 的 x64 MinGW Clang。`CUDA_HOME` 已设置时优先于 `CUDA_PATH`。
+
+在 RTX 4050 上测试的组合为 Clang 23.1.8、CUDA 13.1 和 cuDNN 9.29.0。此路径没有使用 Visual Studio。`cx run` 会为子进程设置运行库搜索路径。直接启动生成的程序时，需要在进程的 `PATH` 中提供 NVIDIA 动态库。驱动、开发包和模型权重单独安装。
+
 ## 构建第一个项目
 
 ```bash
@@ -28,7 +44,7 @@ cx run --release --offline
 cx build --release --offline --locked --json
 ```
 
-项目里的 `.cu` 文件由 nvcc 编译，`.cpp` 和模块单元由所选 C++ 编译器处理，最终由宿主驱动链接。下面这段配置可以放进已有的 `cx.toml`，同名表只保留一份。
+Linux 和 WSL 的 `.cu` 文件由 nvcc 编译。Windows 的 Clang 为宿主和每个 GPU 架构分别扫描依赖，确保仅在某个架构下引用的头文件也会触发重编。`.cpp` 和模块由所选 C++ 编译器处理，最终由宿主驱动链接。下面这段配置可以放进已有的 `cx.toml`，同名表只保留一份。
 
 ```toml
 [safety]

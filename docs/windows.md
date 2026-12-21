@@ -20,6 +20,22 @@ cx build --json
 
 单文件可用 `cx run hello.cpp`。库项目可用 `cx new math --lib`，在项目内运行 `cx test`、`cx lint`、`cx verify --json` 与 `cx doc --test`。SDK 默认选择随附的 [CXC](https://github.com/trotsky1997/CXC)。`cx doctor --json` 显示驱动、后端和目标三元组。使用 `cx pin cxc --sdk` 将选择和 SDK 身份固定到工程。另有 GCC 16、Clang 23、LLVM 的模块扫描器和分析工具、libFuzzer、GDB、Git、CMake、Ninja、Python 与 ast-grep。Python 用于测试和显式选择的生成脚本。项目通过 `cx.lock` 固定解析结果。需要传统编译器时可单独选择 `cx pin gcc --sdk`。
 
+## CUDA 实验后端
+
+在原生 Windows 上使用完整的 CX SDK，安装 [NVIDIA 驱动和 CUDA Toolkit](https://docs.nvidia.com/cuda/cuda-installation-guide-microsoft-windows/index.html) 以及匹配的 cuDNN。以下 PowerShell 示例需要换成实际安装路径。CUDA 根目录中应有 `bin/nvcc.exe`、`bin/ptxas.exe`、`bin/fatbinary.exe`、`nvvm/libdevice` 以及包含 CCCL、CRT 和 cuRAND 的 `include`。cuDNN 根目录应直接包含 `include/cudnn.h`。动态库可以在各自的 `bin/x64` 或 `bin` 下。
+
+```powershell
+$env:CX_CUDA_SDK = '1'
+$env:CUDA_PATH = 'C:\GPU\CUDA'
+$env:CUDNN_ROOT = 'C:\GPU\cuDNN'
+cx cuda info --cuda-arch 89 --cudnn --cublas --json
+cx cuda probe --cuda-arch 89 --cudnn --cublas --json
+```
+
+CX 用 nvcc 查询版本和架构。`clang++.exe` 为 CPU 与 GPU 编译 `.cu`，使用 NVIDIA 汇编和打包工具。两个编译器共用 CXC 的标准库头文件。CXC 编译普通 C++ 文件并调用 SDK 的 MinGW LLD 链接器连接 NVIDIA DLL。探针 JSON 的 `deviceCompiler` 和 `linker` 应分别显示 `clang-mingw` 和 `ld.lld`。抽取的运行库版本和编译器摘要随 `cx.lock` 保存。`CX_CUDA_CLANG` 可指定支持 NVPTX 的 x64 MinGW Clang。`CUDA_HOME` 已设置时优先于 `CUDA_PATH`。
+
+在 RTX 4050 上测试的组合为 Clang 23.1.8、CUDA 13.1 和 cuDNN 9.29.0。此路径没有使用 Visual Studio。`cx run` 会为子进程设置运行库搜索路径。直接启动生成的程序时，需要在进程的 `PATH` 中提供 NVIDIA 动态库。驱动、开发包和模型权重单独安装。
+
 ## 自动化
 
 ```powershell

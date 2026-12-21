@@ -390,8 +390,12 @@ struct Group {
                 args.emplace_back("-g");
             if (opt.deny_warnings || plan.nodes.at(unit.owner)
                                          .cfg.value("diagnostics", Json::object())
-                                         .value("strict", false))
-                args.emplace_back("-Xcompiler=-Wall,-Wextra,-Werror");
+                                         .value("strict", false)) {
+                if (cc.cuda->clang)
+                    args.insert(args.end(), {"-Wall", "-Wextra", "-Werror"});
+                else
+                    args.emplace_back("-Xcompiler=-Wall,-Wextra,-Werror");
+            }
         }
         if (cc.cuda && unit.owner != "@std" && !root.is_host)
             args.insert(args.end(), cc.cuda->search.begin(), cc.cuda->search.end());
@@ -475,15 +479,22 @@ struct Group {
             }
         }
         if (u.device()) {
-            // nvcc emits a Make depfile for its host and device inputs. CUDA units
-            // have no C++ BMI edges. Hash the complete header closure, including .cuh.
-            auto depfile = base / (name + ".d");
-            args.insert(args.end(), {"-M", compiler_path(u.file), "-o", u8(depfile.filename()),
-                                     "-Xcompiler=-Wdate-time"});
             auto calendar = calendar_before();
-            string diagnostic;
-            invoke(cc.cuda->nvcc, args, base, "scanning CUDA input " + u.label, &diagnostic);
-            auto deps = dated_inputs(dependencies(depfile, base), diagnostic, base, calendar);
+            string diagnostic, headers;
+            bool portable = true;
+            auto depfile = base / (name + ".d");
+            for (auto &scan : cc.cuda->scans(args)) {
+                scan.insert(scan.end(),
+                            {"-M", compiler_path(u.file), "-o", u8(depfile.filename())});
+                string messages;
+                invoke(cc.cuda->driver, scan, base, "scanning CUDA input " + u.label, &messages);
+                diagnostic += messages;
+                auto files = dependencies(depfile, base);
+                if (files.empty())
+                    portable = false;
+                headers += files;
+            }
+            auto deps = portable ? dated_inputs(headers, diagnostic, base, calendar) : string{};
             auto version = inputs.key(identity, deps);
             if (!version.empty()) {
                 u.key = hash("cuda-input-v1" + version);
@@ -840,8 +851,8 @@ struct Group {
             } else {
                 std::osyncstream(cerr) << " Compile  " << u.label
                                        << (u.module.empty() ? "" : "  [" + u.module + "]") << "\n";
-                invoke(u.device() ? cc.cuda->nvcc : cc.exe, u.command, base, "compiling " + u.label,
-                       &u.messages);
+                invoke(u.device() ? cc.cuda->driver : cc.exe, u.command, base,
+                       "compiling " + u.label, &u.messages);
                 store_action(plan.root, u.key, outputs);
             }
             record(stamp, u.key, outputs);
@@ -1001,7 +1012,7 @@ struct Builder {
         for (const auto &unit : g.units) {
             Strings cmd = unit.command;
             std::erase_if(cmd, [](const auto &a) { return a.starts_with("-fcx-safety-report="); });
-            cmd.insert(cmd.begin(), u8(unit.device() ? cc.cuda->nvcc : cc.exe));
+            cmd.insert(cmd.begin(), u8(unit.device() ? cc.cuda->driver : cc.exe));
             graph.push_back({{"package", unit.owner},
                              {"group", g.root.id},
                              {"executionRole", g.root.is_host ? "host" : "target"},

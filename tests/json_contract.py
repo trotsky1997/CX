@@ -88,8 +88,14 @@ def main(args):
         call("plan")
         call("fmt","--check")
         call("check")
-        call("build")
-        call("run")
+        built=call("build")
+        ran=call("run")
+        products=ran["build"]["linkDetails"]
+        if not products or not any(item and item["outputSha256"]==ran["programSha256"]
+                                   for item in products.values()):
+            raise ValueError("run lacks a link record for the executed program")
+        if set(products)!=set(built["linkDetails"]):
+            raise ValueError("build and run report different link targets")
         call("lint")
         call("fix","--preview")
         call("cache","stats")

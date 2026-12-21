@@ -10,6 +10,7 @@ string invoke_environment(const Path &, Strings, const Path &, const string &,
                           const std::map<string, string> &);
 
 void set_windows_env(const char *, const string &);
+void prepend_windows_path(string &, const Path &);
 void windows_copy_libraries(const Path &, const Path &);
 int windows_watch_signal(const string &, const string &);
 class WindowsProcess {

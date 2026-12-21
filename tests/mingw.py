@@ -105,7 +105,30 @@ def suite(options, root):
     write("src/main.cpp", '#include <windows.h>\n#include <vector>\n#include <print>\n'
           '#ifndef _WIN64\n#error wrong target\n#endif\n'
           'int main(){std::vector<int> a{22,20}; std::println("windows {}", a.at(0)+a.at(1));}\n')
-    write("tests/pe.cpp", '#ifndef _WIN64\n#error wrong target\n#endif\nint main(){return 0;}\n')
+    write("tests/pe.cpp", r"""#ifndef _WIN64
+#error wrong target
+#endif
+#include <filesystem>
+#include <fstream>
+#include <random>
+#include <string>
+int main() {
+    namespace fs = std::filesystem;
+    auto temp = fs::temp_directory_path() / ("cx-excl-" + std::to_string(std::random_device{}()));
+    if (!fs::create_directory(temp)) return 1;
+    const auto file = temp / std::filesystem::path(u8"wide \u03bb.dat");
+    auto mode = std::ios::noreplace | std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc;
+    {
+        std::fstream both(file, mode);
+        if (!both.put('A')) return 2;
+        both.seekg(0);
+        if (both.get() != 'A') return 3;
+    }
+    if (std::fstream(file, mode) || fs::file_size(file) != 1) return 4;
+    fs::remove(file);
+    fs::remove(temp);
+}
+""")
     plan = call("plan", "--target", ALIAS)
     require(plan["requestedCompiler"] == "cxc" and plan["targetPack"]["runner"] == execution
             and not plan["blockers"] and not (app / ".cx").exists(), plan)

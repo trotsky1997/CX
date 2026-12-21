@@ -38,6 +38,8 @@ def main():
             require((proc.returncode != 0) == bool(code), cmd, proc.stderr[-300:], str(d)[:770])
             if code:
                 require(d.get("error", {}).get("code") == code, cmd, d)
+            if "stdout" in d:
+                d["stdout"] = d["stdout"].replace("\r\n", "\n")
             checks.append({"args": list(cmd), "exit": proc.returncode, "expectedError": code})
             return d
 
@@ -45,6 +47,16 @@ def main():
         probed = run("cuda", "probe", *gpu, cwd=root)
         require(probed["device"]["kernelResult"] == 42 and probed["schema"] == "cx.cuda/1" and
                 probed["action"] == "probe" and probed["ok"], probed)
+        if os.name == "nt":
+            require(probed["deviceCompiler"] == "clang-mingw" and
+                    "math-bridge" in probed["components"] and "libdevice" in probed["components"] and
+                    probed.get("linker") == "ld.lld" and "ld.lld" in probed["components"] and
+                    probed.get("cxxHeaders") == probed["linkerDriver"]["engineVersion"], probed)
+            run("cuda", "info", code="cuda", cwd=root, CX_CUDA_CLANG=str(root / "absent.exe"))
+            run("cuda", "info", code="cuda", cwd=root, CCC_OVERRIDE_OPTIONS="-std=c++17")
+            run("cuda", "info", code="cuda", cwd=root, CX_CUDA_HOST=str(cx))
+        else:
+            require(probed["deviceCompiler"] == "nvcc", probed)
         run("cuda", "info", code="cuda", cwd=root, NVCC_CCBIN="/usr/bin/g++")
         run("cuda", "info", "--cuda-arch", "80,arch=anything", code="cuda", cwd=root)
         run("cuda", "info", "--cuda-arch", "999", code="cuda", cwd=root)
@@ -65,7 +77,8 @@ def main():
         initial = run(*command)
         require(initial["stdout"] == "42\n" and initial["build"]["compiled"] == 1, initial)
         warm = run(*command)
-        require(warm["build"]["cached"] == 1, warm)
+        require(warm["build"]["cached"] == 1 and
+                all(link["status"] == "cached" for link in warm["build"]["linkDetails"].values()), warm)
         cfg.write_text(before.replace("[cuda]", "[cuda]\nfast-math = true"))
         run(*command, code="locked")
         cfg.write_text(before)
@@ -91,9 +104,45 @@ def main():
         edited = run(*command)
         require(edited["build"]["compiled"] == 1 and edited["build"]["cached"] == 1 and
                 edited["stdout"] == "63\n", edited)
+        # A change visible only on the device must invalidate the CUDA unit.
+        # An additional target catches drivers which only report the first arch.
+        host_only, device_only, second = [src / (n + ".cuh") for n in ("host", "device", "second")]
+        host_only.write_text("// host\n")
+        device_only.write_text("// device\n")
+        second.write_text("// extra architecture\n")
+        extra = "80" if args.arch.removeprefix("sm_") != "80" else "86"
+        dual = before.replace("architectures = [", f'architectures = ["{extra}",')
+        require(dual != before, before)
+        cfg.write_text(dual)
+        op.write_text(('#if !defined(__CUDA_ARCH__)\n#include "host.cuh"\n'
+                       f'#elif __CUDA_ARCH__ == {extra}0\n#include "second.cuh"\n'
+                       '#else\n#include "device.cuh"\n#endif\n') + op.read_text())
+        run("lock", "--offline")
+        require(run(*command)["stdout"] == "63\n", "mixed architectures")
+        require(run(*command)["build"]["cached"] == 2, "multi-architecture cache miss")
+        for dep in (host_only, device_only, second):
+            dep.write_text("// changed " + dep.name + "\n")
+            changed = run(*command)
+            require(changed["build"]["compiled"] == changed["build"]["cached"] == 1 and
+                    changed["stdout"] == "63\n", dep, changed)
+        cfg.write_text(before)
+        run("lock", "--offline")
         op = op.rename(src / "two words.cu")
         require(run(*command)["stdout"] == "63\n", "CUDA source with spaces")
-        require(run(*command)["build"]["cached"] == 2, "cache for escaped nvcc depfiles")
+        require(run(*command)["build"]["cached"] == 2, "cache for escaped CUDA depfiles")
+        # Objects from both compilers exchange an owning string and an exception.
+        with op.open("a") as f:
+            f.write('\n#include <stdexcept>\n#include <string>\n'
+                    'std::string answer(std::string input){return input + " owned by the host";}\n'
+                    'void raise_error(){throw std::runtime_error("expected");}\n')
+        main.write_text('#include <cstdio>\n#include <stdexcept>\n#include <string>\n#include <typeinfo>\n'
+                        'std::string answer(std::string);\nvoid raise_error();\n'
+                        'int main() { auto v=answer(std::string(96,\'X\'));'
+                        'if(v!=std::string(96,\'X\')+" owned by the host")return 1;'
+                        'try{raise_error();}catch(const std::exception& e){'
+                        'if(typeid(e)!=typeid(std::runtime_error)||std::string(e.what())!="expected")return 2;'
+                        'std::puts("caught");return 0;}return 3;}\n')
+        require(run(*command)["stdout"] == "caught\n", "mixed object exceptions and RTTI")
         header.write_text("#error device-check-failed\n")
         run("check", "--offline", code="compiler")
         header.write_text("#define COEFFICIENT 2\n")
@@ -103,6 +152,7 @@ def main():
         (src / "main.cu").unlink()
         run("build", "--offline", code="cuda")
     record = {"schema": "cx.cuda.tests/1", "device": probed["device"], "nvcc": probed["nvcc"],
+              "deviceCompiler": probed["deviceCompiler"], "hostVersion": probed["hostVersion"],
               "cudnn": probed["cudnn"], "passed": len(checks), "tests": checks}
     if args.json:
         args.json.write_text(json.dumps(record, indent=2) + "\n")

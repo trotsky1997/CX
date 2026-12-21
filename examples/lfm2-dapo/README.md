@@ -20,6 +20,22 @@ cx build --release --offline --cuda-arch "$arch" --json
 
 Choose the installed paths and GPU architecture. The test suite constructs a small network and checks gradients using central finite differences, all three memory layouts, causal scoring, branching generation and AdamW. It also tests the DAPO loss and rewards. The tests run without downloaded model files. Keep the same architecture option on subsequent commands. In a multi-GPU system, `CUDA_VISIBLE_DEVICES` can select one GPU.
 
+### Windows x64
+
+The experimental Windows backend uses the full CX SDK, MinGW Clang and the CUDA tools described in the [GPU guide](https://trotsky1997.github.io/CX/guide/cuda/). Run these PowerShell commands in this directory after adjusting the paths and GPU architecture.
+
+```powershell
+$env:CX_CUDA_SDK = '1'
+$env:CUDA_PATH = 'C:\GPU\CUDA'
+$env:CUDNN_ROOT = 'C:\GPU\cuDNN'
+cx cuda info --cuda-arch 89 --cudnn --cublas --json
+cx cuda probe --cuda-arch 89 --cudnn --cublas --json
+cx test --release --offline --cuda-arch 89
+cx build --release --offline --cuda-arch 89 --json
+```
+
+Run the same training commands below using `cx run --release --offline --cuda-arch 89 --` in place of the Bash `lfm` helper. Put each command on one line in PowerShell.
+
 ## Obtain and verify the model
 
 Read the [LFM Open License](https://huggingface.co/LiquidAI/LFM2.5-350M/blob/main/LICENSE) before obtaining the model. The weights and NVIDIA libraries are external to the example. The commands pin one revision and verify the downloaded bytes against [model.sha256](model.sha256). Use a new directory for a new revision.

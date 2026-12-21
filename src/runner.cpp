@@ -134,6 +134,7 @@ int launch(const Path &app, const Options &opt, const Path &root, const Json &su
         result["compiler"] = summary.at("compiler");
         result["build"] = {{"compiled", summary.at("compiled")},
                            {"cached", summary.at("cached")},
+                           {"linkDetails", summary.value("linkDetails", Json::object())},
                            {"timings", summary.at("timings")}};
     }
     if (profile && !execution.status) {

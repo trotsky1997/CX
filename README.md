@@ -33,7 +33,7 @@ cx run --compiler cxc
 
 ## CUDA、cuBLAS 与 cuDNN
 
-Linux x64 和 WSL 可以用 `cx cuda probe --cuda-arch 89 --cublas --cudnn --json` 编译并执行 GPU 探针。请按设备调整架构。目录版 SDK 通过 `CX_CUDA_SDK=1` 显式接入外部驱动、CUDA Toolkit 和对应的宿主编译器。详见[配置指南](manual/zh/cuda.mdx)与 [LFM2.5-350M 的 C++ DAPO 训练示例](examples/lfm2-dapo/)。模型权重与 NVIDIA 开发包需单独获取。
+Linux x64、WSL 和原生 Windows x64（实验性 Clang MinGW 后端）可以用 `cx cuda probe --cuda-arch 89 --cublas --cudnn --json` 编译并执行 GPU 探针。请按设备调整架构。目录版 SDK 通过 `CX_CUDA_SDK=1` 显式接入外部驱动、CUDA Toolkit 和对应的宿主编译器。详见[配置指南](manual/zh/cuda.mdx)与 [LFM2.5-350M 的 C++ DAPO 训练示例](examples/lfm2-dapo/)。模型权重与 NVIDIA 开发包需单独获取。
 
 ## Windows x64
 

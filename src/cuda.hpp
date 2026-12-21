@@ -4,8 +4,11 @@
 
 namespace cx {
 struct CudaBackend {
-    Path nvcc;
+    Path driver;
+    bool clang = false;
     Strings compile, search, link;
+    // NVCC combines all passes. Clang needs one host and N device scans.
+    std::vector<Strings> scans(const Strings &args) const;
     Json identity;
 };
 

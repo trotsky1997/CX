@@ -1,5 +1,5 @@
 ---
-title: "Build CUDA projects on Linux and WSL"
+title: "Build CUDA projects on Linux, WSL and Windows"
 description: "Exercise a real GPU, lock nvcc and cuDNN, then build the LFM2.5 example with CX."
 ---
 
@@ -19,6 +19,22 @@ cx cuda probe --cuda-arch 89 --cudnn --cublas --json
 
 `info` reads the toolkit, device targets and component hashes. `probe` compiles a kernel, runs it, verifies that it produced 42 and opens and closes a handle for each requested library. To select exact executables, set `CX_NVCC` and `CX_CUDA_HOST` to absolute paths. Leave environment-based nvcc flag injection disabled.
 
+## Windows x64 experimental backend
+
+Use the full CX SDK with the [NVIDIA driver and CUDA Toolkit](https://docs.nvidia.com/cuda/cuda-installation-guide-microsoft-windows/index.html) and matching cuDNN. Point the PowerShell variables below at the actual installation roots. CUDA needs `bin/nvcc.exe`, `bin/ptxas.exe`, `bin/fatbinary.exe`, `nvvm/libdevice` and headers for the CRT, CCCL and cuRAND. The cuDNN root must contain `include/cudnn.h`. Put each component's DLLs under its `bin/x64` or `bin` directory.
+
+```powershell
+$env:CX_CUDA_SDK = '1'
+$env:CUDA_PATH = 'C:\GPU\CUDA'
+$env:CUDNN_ROOT = 'C:\GPU\cuDNN'
+cx cuda info --cuda-arch 89 --cudnn --cublas --json
+cx cuda probe --cuda-arch 89 --cudnn --cublas --json
+```
+
+CX queries nvcc for the toolkit version and target list. Clang compiles both halves of each `.cu` file and invokes NVIDIA's assembler and bundler. The two compilers use the same CXC standard headers. CXC compiles ordinary C++ and uses the SDK's MinGW LLD linker to link against NVIDIA DLLs. Check `deviceCompiler` and `linker` in the probe JSON for `clang-mingw` and `ld.lld`. The lock records compiler and library digests. Set `CX_CUDA_CLANG` to select an x64 MinGW Clang with NVPTX support. `CUDA_HOME` takes priority over `CUDA_PATH`.
+
+The RTX 4050 probe used Clang 23.1.8, CUDA 13.1 and cuDNN 9.29.0 without Visual Studio. `cx run` sets the library search path for child processes. To launch the executable directly, add the NVIDIA DLL directories to the process `PATH`. Install the driver, SDK components and weights separately.
+
 ## Build a project
 
 ```bash
@@ -28,7 +44,7 @@ cx run --release --offline
 cx build --release --offline --locked --json
 ```
 
-nvcc compiles `.cu` units. The selected host C++ compiler builds ordinary C++ files and modules and performs the final link. Merge these tables into an existing `cx.toml` to use both libraries.
+On Linux and WSL, nvcc compiles `.cu` units. On Windows, Clang scans the host and each device architecture separately so device-only headers participate in cache invalidation. The selected host C++ compiler builds ordinary C++ files and modules and performs the final link. Merge these tables into an existing `cx.toml` to use both libraries.
 
 ```toml
 [safety]

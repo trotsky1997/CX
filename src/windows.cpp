@@ -408,29 +408,30 @@ Result child::run(const Path &exe, const Strings &args, const Path &cwd, bool ca
     return {static_cast<int>(status), std::move(out.sink.bytes), std::move(err.sink.bytes)};
 }
 
+void prepend_windows_path(string &search, const Path &dir) {
+    auto value = u8(dir);
+    string tail;
+    for (size_t i = 0; i < search.size();) {
+        auto end = search.find(';', i);
+        auto entry = search.substr(i, end - i);
+        auto normalized = entry;
+        if (entry.size() > 1 && entry.front() == '"' && entry.back() == '"')
+            normalized = entry.substr(1, entry.size() - 2);
+        std::replace(normalized.begin(), normalized.end(), '\\', '/');
+        if (!normalized.empty() && _wcsicmp(path(normalized).c_str(), path(value).c_str()) != 0)
+            tail += ";" + entry;
+        if (end == string::npos)
+            break;
+        i = end + 1;
+    }
+    search = value + tail;
+}
+
 void windows_environment() {
     auto exe = this_exe();
     auto bin = exe.parent_path();
     auto home = bin.parent_path();
     auto search = env("PATH");
-    auto prepend = [&](const Path &dir) {
-        auto value = u8(dir);
-        string tail;
-        for (size_t i = 0; i < search.size();) {
-            auto end = search.find(';', i);
-            auto entry = search.substr(i, end - i);
-            auto normalized = entry;
-            if (entry.size() > 1 && entry.front() == '"' && entry.back() == '"')
-                normalized = entry.substr(1, entry.size() - 2);
-            std::replace(normalized.begin(), normalized.end(), '\\', '/');
-            if (!normalized.empty() && _wcsicmp(path(normalized).c_str(), path(value).c_str()) != 0)
-                tail += ";" + entry;
-            if (end == string::npos)
-                break;
-            i = end + 1;
-        }
-        search = value + tail;
-    };
     if (fs::is_regular_file(home / "toolchain.json") &&
         (fs::is_regular_file(bin / "g++.exe") ||
          fs::is_regular_file(home / "lib/cxc/bin/cxc.exe"))) {
@@ -453,8 +454,8 @@ void windows_environment() {
         }
         auto utils = home / "msys/usr/bin";
         if (fs::is_regular_file(utils / "sh.exe"))
-            prepend(utils);
-        prepend(bin);
+            prepend_windows_path(search, utils);
+        prepend_windows_path(search, bin);
     }
     // Keep the search path nonempty even in a minimal CI environment.
     // The development binary may be running with only an external target pack.

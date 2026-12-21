@@ -793,6 +793,21 @@
         }
       }
     },
+    "linkResults": {
+      "type": "object",
+      "additionalProperties": {
+        "type": ["object", "null"],
+        "required": ["status", "cacheable", "outputSha256"],
+        "properties": {
+          "status": { "enum": ["linked", "cached", "restored"] },
+          "cacheable": { "type": "boolean" },
+          "outputSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "microseconds": { "type": "integer", "minimum": 0 },
+          "inputs": { "type": "integer", "minimum": 0 },
+          "externalInputs": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
     "process": {
       "type": "object",
       "required": [
@@ -841,6 +856,15 @@
         },
         "runner": {
           "type": "string"
+        },
+        "build": {
+          "type": "object",
+          "properties": {
+            "compiled": { "type": "integer", "minimum": 0 },
+            "cached": { "type": "integer", "minimum": 0 },
+            "linkDetails": { "$ref": "#/$defs/linkResults" },
+            "timings": { "type": "object" }
+          }
         }
       }
     },
@@ -1096,6 +1120,7 @@
         "outputs": {
           "type": "object"
         },
+        "linkDetails": { "$ref": "#/$defs/linkResults" },
         "plan": {
           "type": "object"
         }
@@ -3120,6 +3145,9 @@
         },
         "nvcc": {
           "type": "string"
+        },
+        "deviceCompiler": {
+          "enum": ["nvcc", "clang-mingw"]
         },
         "standard": {
           "type": "integer"
