@@ -106,7 +106,7 @@ class DirectTests(unittest.TestCase):
     def test_replace(self):
         for data, root in self.fixtures():
             plan = data.plan()
-            out = root / "cx"
+            out = root / "published"
             report = plan.stage(out)
             self.assertEqual(report["inputs"]["baseSha256"], data.pin)
             self.assertNotIn("fullBytes", report)
