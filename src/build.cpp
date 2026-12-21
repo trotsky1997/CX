@@ -27,7 +27,7 @@ bool extension(const string &name) {
     return std::find(modules.begin(), modules.end(), name) != modules.end();
 }
 bool reserved(const string &name) {
-    return name == "std" || name == "cx.core" || name == "cx.runtime" || extension(name);
+    return name == "std" || name == "cx.runtime" || extension(name);
 }
 bool source(const Path &p) {
     static const std::set<Path> extensions = {".cpp", ".cc",  ".cxx", ".cppm",
@@ -432,8 +432,6 @@ struct Group {
         }
         if (unit.device())
             return args;
-        if (unit.owner == "@std" && unit.expected == "cx.core")
-            args.emplace_back("-DCX_CORE_NAMED_INTERFACE=1");
         if (unit.owner == "@std" && cc.family == "cxc") {
             args.emplace_back("-fno-working-directory");
 #ifndef _WIN32
@@ -446,15 +444,12 @@ struct Group {
         if (unit.owner != "@std" && plan.nodes.at(unit.owner).cfg.contains("tuning"))
             args.insert(args.end(), {"-I", compiler_path(base / ("dispatch-" +
                                                                  hash(unit.owner).substr(0, 20)))});
-        const bool harness = !unit.test.empty() ||
-                             (unit.owner != "@std" && plan.nodes.at(unit.owner).cfg.contains("session"));
-        if (harness || (unit.owner != "@std" && !unit.c_source())) {
+        if (!unit.test.empty() ||
+            (unit.owner != "@std" && plan.nodes.at(unit.owner).cfg.contains("session"))) {
             auto home = this_exe().parent_path().parent_path();
-            if (fs::is_directory(home / "support"))
-                args.insert(args.end(), {"-isystem", compiler_path(home / "support")});
-            // Avoid shadowing an application's own JSON dependency.
-            if (harness && fs::is_directory(home / "third_party/include"))
-                args.insert(args.end(), {"-isystem", compiler_path(home / "third_party/include")});
+            for (const auto &dir : {home / "support", home / "third_party/include"})
+                if (fs::is_directory(dir))
+                    args.insert(args.end(), {"-isystem", compiler_path(dir)});
         }
         if (unit.owner != "@std" && (opt.strict || opt.deny_warnings ||
                                      plan.nodes.at(unit.owner)
@@ -746,23 +741,12 @@ struct Group {
             for (const auto &name : u.imports) {
                 if (name == "std")
                     uses_std = true;
-                else if (reserved(name))
+                if (name == "cx.runtime" || extension(name))
                     extensions.insert(name);
             }
         }
         const auto first_sdk = units.size();
         for (const auto &name : extensions) {
-            // Core ships with CX, independently of the selected CXC SDK.
-            if (name == "cx.core") {
-                if (cc.freestanding() && !root.is_host)
-                    fail("runtime", "import cx.core requires a hosted standard library; "
-                                    "use <cx/core/scalar.hpp> for freestanding builds");
-                auto file = this_exe().parent_path().parent_path() / "support/cx/core.cppm";
-                if (!fs::is_regular_file(file))
-                    fail("module", "import cx.core requires the CX Core interface at " + u8(file));
-                add("@std", file, false, {}, name);
-                continue;
-            }
             if (name == "cx.runtime") {
                 if (!cc.freestanding() || root.is_host)
                     fail("runtime", "import cx.runtime requires --runtime freestanding");

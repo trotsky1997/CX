@@ -9,8 +9,7 @@ import runpy
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
-core = runpy.run_path(str(ROOT / "tools/core_sdk.py"))
+core = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tools/core_sdk.py"))
 Core = core["Core"]
 sha = core["sha"]
 
@@ -23,7 +22,6 @@ class Fixture:
     def __init__(self, root, win):
         self.root = root
         self.win = win
-        self.home = "" if win else "sdk/usr/lib/cx/"
         self.prefix = "lib/cxc/" if win else "sdk/usr/lib/cx/lib/cxc/"
         suffix = ".exe" if win else ""
         self.triple = "x86_64-w64-mingw32" if win else "x86_64-pc-linux-gnu"
@@ -35,10 +33,6 @@ class Fixture:
                              frontend=self.frontend, host="windows" if win else "linux", files={})
         self.outer = dict(format="cx-sdk/1", platform="windows-x64-gnu" if win else "linux-x64",
                           cxc="test", files={})
-        # Use the real public files, including the catalogue and the model
-        # fallback. A compiler header of the same basename must not suffice.
-        for rel in core["CORE_FILES"] | {core["CORE_JSON"]}:
-            self.put(self.home + rel, (ROOT / rel).read_bytes())
         includes = "include/c++/17.0.0/"
         for name in ("freestanding.hpp", "runtime.cppm", "std.cppm", "std.hpp", "memory.hpp",
                      "vector.hpp", "string.hpp", "print.hpp", "decimal.hpp", "ranges.hpp"):
@@ -164,58 +158,6 @@ class InventoryTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(index).hexdigest(), result["manifestSha256"])
                 self.assertEqual(set(tar.getnames()), {"cx/toolchain.json"} |
                                  {"cx/" + k for k in json.loads(index)["files"]})
-                for rel in core["CORE_FILES"] | {core["CORE_JSON"]}:
-                    member = tar.getmember("cx/" + f.home + rel)
-                    self.assertTrue(member.isfile())
-                    self.assertEqual(tar.extractfile(member).read(), (ROOT / rel).read_bytes())
-                api = result["cxCore"]
-                doc = ROOT / core["CORE_CATALOGUE"]
-                self.assertEqual(api["catalogueSha256"], sha(doc))
-                self.assertEqual(api["symbols"], len(json.loads(doc.read_bytes())["symbols"]))
-                self.assertEqual(api["supportBytes"], sum((ROOT / p).stat().st_size for p in core["CORE_FILES"]))
-                self.assertEqual(api["jsonHeaderBytes"], (ROOT / core["CORE_JSON"]).stat().st_size)
-
-    def test_core_api_inputs(self):
-        for win in (False, True):
-            f = self.fixture(win)
-            files = f.outer["files"]
-            for rel in core["CORE_FILES"] | {core["CORE_JSON"]}:
-                with self.subTest(win=win, missing=rel):
-                    key = f.home + rel
-                    saved = files.pop(key)
-                    with self.assertRaisesRegex(ValueError, "CX Core input"):
-                        Core(f.root, f.save())
-                    files[key] = saved
-            key = f.home + "support/cx/core.hpp"
-            files[key]["link"] = "core/bounded.hpp"
-            with self.assertRaisesRegex(ValueError, "CX Core input"):
-                Core(f.root, f.save())
-            del files[key]["link"]
-            pin = f.save()
-            (f.root / key).write_bytes(b"!" * files[key]["size"])
-            with self.assertRaisesRegex(ValueError, "changed SDK file"):
-                Core(f.root, pin).stage(f.root.parent / "bad")
-
-    def test_core_catalogue(self):
-        for win in (False, True):
-            f = self.fixture(win)
-            key = f.home + core["CORE_CATALOGUE"]
-            original = (f.root / key).read_bytes()
-            for case in ("empty", "duplicate", "header", "diagnostic"):
-                with self.subTest(win=win, case=case):
-                    doc = json.loads(original)
-                    rows = doc["symbols"]
-                    if case == "empty":
-                        rows.clear()
-                    elif case == "duplicate":
-                        rows.append(rows[0])
-                    elif case == "header":
-                        rows[0]["header"] = "cx/not-installed.hpp"
-                    else:
-                        rows[0]["errors"] = ["cx.core.unknown_code"]
-                    f.put(key, encoded(doc))
-                    with self.assertRaisesRegex(ValueError, "CX Core"):
-                        Core(f.root, f.save())
 
     def test_windows_tools(self):
         keep = core["component"]

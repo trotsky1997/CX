@@ -1,5 +1,4 @@
 #include "build_state.hpp"
-#include "core_reference.hpp"
 #include "runtime_archive.hpp"
 #include "cross.hpp"
 #include "cuda.hpp"
@@ -706,21 +705,6 @@ Json Compiler::data() const {
 }
 
 int dispatch(const Options &opt) {
-    if (opt.command == "doc" && !opt.source.empty() && opt.action != "reference")
-        fail("arguments", "--proof-report requires doc reference");
-    if (opt.command == "doc" && opt.action == "reference") {
-        if (opt.arg.empty() || !opt.out.empty() || !opt.save.empty() || !opt.baseline.empty() ||
-            opt.doc_test || opt.deny_breaking || opt.include_tests)
-            fail("arguments", "use cx doc reference SYMBOL [--json]");
-        auto report = core_reference(this_exe().parent_path().parent_path() / "support", opt.arg, path(opt.source));
-        if (opt.json)
-            cout << report.dump() << "\n";
-        else
-            for (const auto &entry : report.at("matches"))
-                cout << entry.at("signature").get<string>() << "  "
-                     << entry.at("header").get<string>() << "\n" << entry.dump(2) << "\n";
-        return 0;
-    }
     if (opt.command == "wasm")
         return wasm_command(opt);
     if (opt.command == "cuda")

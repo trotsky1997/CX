@@ -19,16 +19,6 @@ import subprocess
 import tempfile
 
 
-# CX ships these separately from CXC's cx.runtime and extension modules.
-# Keep the public minimum independent of what a particular SDK happened
-# to copy, so a partial install cannot define its own release requirements.
-CORE_HEADERS = {f"cx/core/{part}.hpp" for part in ("scalar", "bounded", "memory", "io", "async", "model")}
-CORE_CATALOGUE = "support/cx/core/contracts.json"
-CORE_JSON = "third_party/include/nlohmann/json.hpp"
-CORE_FILES = {"support/cx/core.hpp", "support/cx/core.cppm", CORE_CATALOGUE,
-              *("support/" + header for header in CORE_HEADERS)}
-
-
 def sha(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -202,37 +192,6 @@ class Core:
             if group:
                 self.include(name, group)
         self.check_runtime()
-        self.core_api = self.check_core_api()
-
-    def check_core_api(self):
-        home = "" if self.win else "sdk/usr/lib/cx/"
-        for rel in sorted(CORE_FILES | {CORE_JSON}):
-            name = home + rel
-            if (name not in self.selected or "link" in self.all[name] or
-                    not self.all[name].get("size") or not self.all[name].get("sha256")):
-                raise ValueError("missing or nonregular CX Core input " + name)
-        # The staging loop checks every retained file and its copied bytes.
-        # Check the catalogue now, before relying on any of its contents.
-        key = home + CORE_CATALOGUE
-        doc = json.loads(self.checked_file(key).read_bytes())
-        if (not isinstance(doc, dict) or doc.get("format") != "cx-core-contracts/1" or
-                not isinstance(doc.get("symbols"), list) or not isinstance(doc.get("diagnostics"), dict)):
-            raise ValueError("invalid CX Core catalogue")
-        headers, signatures = set(), set()
-        for row in doc["symbols"]:
-            if (not isinstance(row, dict) or
-                    not all(isinstance(row.get(k), str) and row[k] for k in ("header", "name", "signature")) or
-                    row["header"] not in CORE_HEADERS or row["signature"] in signatures or
-                    not isinstance(row.get("errors"), list) or
-                    any(not isinstance(code, str) or not doc["diagnostics"].get(code) for code in row["errors"])):
-                raise ValueError("invalid CX Core contract or diagnostic")
-            headers.add(row["header"])
-            signatures.add(row["signature"])
-        if headers != CORE_HEADERS:
-            raise ValueError("incomplete CX Core catalogue: " + ", ".join(sorted(CORE_HEADERS - headers)))
-        return {"catalogueSha256": self.all[key]["sha256"], "symbols": len(signatures),
-                "supportBytes": sum(self.all[home + p]["size"] for p in CORE_FILES),
-                "jsonHeaderBytes": self.all[home + CORE_JSON]["size"]}
 
     def check_runtime(self):
         prefix = "lib/cxc/" if self.win else "sdk/usr/lib/cx/lib/cxc/"
@@ -448,7 +407,7 @@ class Core:
                   "unpackedBytes": sum(totals.values()) + index.stat().st_size,
                   "fullBytes": sum(v.get("size", 0) for v in self.all.values()) +
                                (self.root / "toolchain.json").stat().st_size,
-                  "groups": dict(totals), "cxCore": self.core_api,
+                  "groups": dict(totals),
                   "nativeBackend": {"entry": "cxc --backend=native", "omitted": self.native,
                                     "omittedBytes": self.all[self.native]["size"],
                                     "inventorySha256": staged[self.metadata]["sha256"],
