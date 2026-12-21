@@ -29,7 +29,7 @@
 <span class="hljs-built_in">cd</span> hello
 cx run <span class="hljs-attr">--offline</span>
 cx build <span class="hljs-attr">--release</span> <span class="hljs-attr">--offline</span>
-cx toolchain <span class="hljs-attr">--json</span></code></pre></div><p>程序会输出 <code>Hello, hello!</code>。要同时创建库和应用，给 <code>cx new</code> 加上 <code>--workspace</code>。已有工程可以在 <code>cx.toml</code> 中加入这项设置。</p>
+cx toolchain <span class="hljs-attr">--json</span></code></pre></div><p>模板使用 <code>import std;</code>，运行后会输出 <code>Hello, hello!</code>。要同时创建库和应用，给 <code>cx new</code> 加上 <code>--workspace</code>。已有工程可以在 <code>cx.toml</code> 中加入这项设置。</p>
 <div class="code"><div class="file"><span>toml</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-section">[toolchain]</span>
 <span class="hljs-attr">runtime</span> = <span class="hljs-string">&quot;freestanding&quot;</span></code></pre></div><p>将 <code>src/main.cpp</code> 改为下面的内容。检查乘法或写入失败时，调用方会收到非零退出码。</p>
 <div class="code"><div class="file"><span>cpp</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-keyword">import</span> cx.runtime;
@@ -39,7 +39,7 @@ cx toolchain <span class="hljs-attr">--json</span></code></pre></div><p>程序�
     <span class="hljs-keyword">if</span> (!cx::rt::<span class="hljs-built_in">checked_mul</span>(<span class="hljs-number">6</span>, <span class="hljs-number">7</span>, total) || total != <span class="hljs-number">42</span>)
         <span class="hljs-keyword">return</span> <span class="hljs-number">1</span>;
     <span class="hljs-keyword">return</span> cx::rt::<span class="hljs-built_in">println</span>(<span class="hljs-string">&quot;Hello, cx!&quot;</span>) ? <span class="hljs-number">0</span> : <span class="hljs-number">2</span>;
-}</code></pre></div><p>编译器提供程序入口，执行构造函数，向 <code>main</code> 传递参数，在正常返回时运行已注册的析构函数。请显式写出返回值。Linux x86-64 下该配置直接使用系统调用，Windows x64 入口读取 Unicode 参数并调用 Kernel32。平台和 ABI 边界见 <a href="https://trotsky1997.github.io/CXC/zh/guide/runtime/">CXC 运行时指南</a>。</p>
+}</code></pre></div><p>编译器提供程序入口，执行构造函数，向 <code>main</code> 传递参数，在正常返回时运行已注册的析构函数。在此配置下，<code>int main()</code> 执行至函数末尾会返回零。Linux x86-64 下该配置直接使用系统调用，Windows x64 入口读取 Unicode 参数并调用 Kernel32。平台和 ABI 边界见 <a href="https://trotsky1997.github.io/CXC/zh/guide/runtime/">CXC 运行时指南</a>。</p>
 <h2 id="选择链接方式">选择链接方式<a href="#选择链接方式" class="anchor" aria-label="链接到该标题">#</a></h2><div class="hscroll"><table>
 <thead>
 <tr>
@@ -82,6 +82,37 @@ cx run hello.cpp <span class="hljs-attr">--runtime</span> freestanding <span cla
 <li><code>print</code>、<code>println</code>、<code>format</code> 和 <code>format_to</code> 支持窄字符串、<code>char</code>、布尔和最多 64 位的整数。格式串支持大括号转义、位置参数、整数进制、符号和补零，例如 <code>&quot;{0:#06x}&quot;</code>。无效字面量会在编译期报错。</li>
 <li>该子集未提供浮点格式化、自定义格式化器、<code>vector&lt;bool&gt;</code>、自定义分配器或宿主流。<code>vector</code> 的下标越界、分配失败且无法恢复、输出失败会终止程序。需要完整标准库或异常时选择默认运行环境。</li>
 </ul>
+<h2 id="跨项目复用-sdk-模块">跨项目复用 SDK 模块<a href="#跨项目复用-sdk-模块" class="anchor" aria-label="链接到该标题">#</a></h2><p>在两个使用相同 CXC 和配置的项目中分别执行 <code>cx build --offline --json</code>。在 <code>units</code> 中找到 <code>std</code> 或 SDK 扩展模块，查看 <code>moduleCache.status</code>。首次构建生成目标文件和已编译模块，另一个项目可以一起恢复这两个文件。再次构建相同项目时，CX 优先检查项目自己的产物。</p>
+<div class="hscroll"><table>
+<thead>
+<tr>
+<th>状态</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>built</code></td>
+<td>编译器在私有临时目录生成一对新文件。</td>
+</tr>
+<tr>
+<td><code>restored</code></td>
+<td>CX 校验两个文件的内容摘要后将它们恢复到项目中。</td>
+</tr>
+<tr>
+<td><code>local</code></td>
+<td>使用项目自己的构建路径，包括显式指定 <code>--rebuild</code>。</td>
+</tr>
+<tr>
+<td><code>disabled</code></td>
+<td>已关闭共享功能，或没有配置合适的目录。</td>
+</tr>
+<tr>
+<td><code>bypassed</code></td>
+<td>这次任务无法共享，CX 使用常规项目构建流程。</td>
+</tr>
+</tbody></table></div>
+<p><code>cx cache modules --json</code> 报告目录、条目数和文件对占用的字节数。Linux 默认使用 XDG 缓存下的 <code>cx</code> 目录，未配置时使用 <code>$HOME/.cache/cx</code>。Windows 使用 <code>%LOCALAPPDATA%/CX/cache</code>。可将 <code>CX_MODULE_CACHE</code> 设为源码树之外的可信绝对目录，或设为 <code>off</code> 关闭共享。<code>cx clean</code> 仅影响当前项目。</p>
+<p>缓存键包括编译器和汇编器、目标和运行时、语言和优化选项、预处理结果、查找环境与实际读取的头文件。头文件修改后使用新键，损坏的文件会重新构建。项目模块、导入的项目缓存、外部头文件覆盖、覆盖率插桩和强制重建都不能写入此共享区。每个用户单独保管自己的缓存。更换机器或安装目录后重新生成。</p>
 <h2 id="使用宿主扩展库">使用宿主扩展库<a href="#使用宿主扩展库" class="anchor" aria-label="链接到该标题">#</a></h2><p>在独立运行时项目之外另存为 <code>answer.cpp</code>。C++23 和 CXC 预览模式都可以在默认宿主运行时中导入以下模块，无需访问注册表。</p>
 <div class="code"><div class="file"><span>cpp</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-keyword">import</span> cx.json;
 <span class="hljs-keyword">import</span> cx.testing;
@@ -129,7 +160,7 @@ cx run hello.cpp <span class="hljs-attr">--runtime</span> freestanding <span cla
         <div class="doclinks"><a rel="prev" href="../../../zh/guide/setup/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>安装与编译器选择</a><a rel="next" href="../../../zh/guide/cuda/">在 Linux、WSL 和 Windows 构建 CUDA 项目<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></div>
         <a class="source" href="https://github.com/trotsky1997/CX/blob/main/manual/zh/runtime.mdx">在 GitHub 查看本页源码<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
       </article>
-      <aside class="contents"><strong>本页内容</strong><a href="#从小型可执行程序开始">从小型可执行程序开始</a><a href="#选择链接方式">选择链接方式</a><a href="#在无宿主环境使用标准模块">在无宿主环境使用标准模块</a><a href="#支持范围">支持范围</a><a href="#使用宿主扩展库">使用宿主扩展库</a></aside>
+      <aside class="contents"><strong>本页内容</strong><a href="#从小型可执行程序开始">从小型可执行程序开始</a><a href="#选择链接方式">选择链接方式</a><a href="#在无宿主环境使用标准模块">在无宿主环境使用标准模块</a><a href="#支持范围">支持范围</a><a href="#跨项目复用-sdk-模块">跨项目复用 SDK 模块</a><a href="#使用宿主扩展库">使用宿主扩展库</a></aside>
     </div></main><footer><div class="wrap">
     <a class="logo" href="../../../zh/"><svg viewBox="0 0 32 16" role="img" aria-label="CX"><path transform="translate(0)" d="M5 1H15V5H6.5L4.5 8L6.5 11H15V15H5L0 8Z" fill="currentColor"/><path transform="translate(16)" d="M0 1H5L8 5L11 1H16L10.8 8L16 15H11L8 11L5 15H0L5.2 8Z" fill="currentColor"/></svg></a><span>C++ 开发工具链</span>
     <a href="../../../zh/guide/">文档</a>
