@@ -120,7 +120,7 @@ int cli(cx::Strings args, bool machine) {
         s->flag("--dry-run", options.dry, "Show changes without modifying cache contents");
         if (name == "cache") {
             s->option("action", options.action)
-                ->choices({"stats", "verify", "prune", "clear", "export", "import"});
+                ->choices({"stats", "modules", "verify", "prune", "clear", "export", "import"});
             s->option("--from", options.source,
                       "Trusted cache directory, including a mounted read-only cache");
             s->option("--out", options.out, "Create a new cache directory");

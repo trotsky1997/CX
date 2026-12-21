@@ -1299,7 +1299,10 @@
         },
         "checkedContent": {
           "type": "boolean"
-        }
+        },
+        "scope": { "const": "sdk-modules" },
+        "enabled": { "type": "boolean" },
+        "directory": { "type": "string" }
       }
     },
     "packageOutput": {

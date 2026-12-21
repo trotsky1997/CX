@@ -44,7 +44,8 @@ def main(args):
 
     with tempfile.TemporaryDirectory(dir=args.tmp) as temp:
         cwd=Path(temp)
-        environment.update(CX_SDK_STORE=str(cwd/"sdk"),CX_TARGET_STORE=str(cwd/"targets"))
+        environment.update(CX_SDK_STORE=str(cwd/"sdk"),CX_TARGET_STORE=str(cwd/"targets"),
+                           CX_MODULE_CACHE=str(cwd/"shared-modules"))
         catalog=call("--help")
         for cmd in catalog["commands"]:
             info=call(cmd["name"],"--help")
@@ -99,6 +100,7 @@ def main(args):
         call("lint")
         call("fix","--preview")
         call("cache","stats")
+        call("cache","modules")
         call("pack","--smoke")
         call("pin","gcc")
         call("search","fmt","--registry","cx-index","--offline")

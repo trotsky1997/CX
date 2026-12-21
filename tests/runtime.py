@@ -38,7 +38,8 @@ def main():
         private = root / "private"
         shutil.copytree(sdk, private, symlinks=not WIN)
         env.update(CX_CXC=str(private / "bin" / ("cxc" + EXE)), NO_COLOR="1",
-                   CX_SDK_STORE=str(root / "store"), CX_TARGET_STORE=str(root / "targets"))
+                   CX_SDK_STORE=str(root / "store"), CX_TARGET_STORE=str(root / "targets"),
+                   CX_MODULE_CACHE=str(root / "modules"))
         project = root / "app"
         project.mkdir()
 
@@ -85,6 +86,8 @@ def main():
         pinned = call("pin", "cxc", cwd=root / "starter")
         require(pinned["compiler"]["runtime"] == "freestanding" and
                 len(pinned["compiler"]["runtimeSha256"]) == 64, "pin lost the runtime")
+        header = (root / "starter/src/main.cpp").read_text()
+        require(header.startswith("import std;") and "return " not in header, "unexpected starter")
         sample = call("run", "--locked", "--offline", cwd=root / "starter")
         require(sample["stdout"].strip() == "Hello, starter!", "unexpected starter output")
         call("new", "duo", "--workspace", "--runtime", "freestanding", cwd=root)
@@ -164,6 +167,22 @@ def main():
         check_program(call("run", "--release", "--locked"))
         index_path = private / "share/cxc/sdk.json"
         index = json.loads(index_path.read_bytes())
+        # Simulate a coherent set of file hashes for an incompatible older ABI.
+        # The preflight must inspect the linker index before compiling anything.
+        abi = next(n for n in index["files"] if n.endswith("/libcxabi.a"))
+        original = (private / abi).read_bytes()
+        symbol = b"_ZSt9terminatev\x00"
+        require(symbol in original, "missing ABI symbol in SDK under test")
+        for invalid in (original.replace(symbol, b"_ZSt9terminatXv\x00", 1),
+                        original[:68] + b"\xff\xff\xff\xff" + original[72:],
+                        original[:80], original[:72] + b"\xff\xff\xff\xff" + original[76:]):
+            (private / abi).write_bytes(invalid)
+            index["files"][abi] = hashlib.sha256(invalid).hexdigest()
+            index_path.write_text(json.dumps(index))
+            call("build", "--release", error="runtime")
+        (private / abi).write_bytes(original)
+        index["files"][abi] = hashlib.sha256(original).hexdigest()
+        index_path.write_text(json.dumps(index))
         archive = next(n for n in index["files"] if n.endswith("/libcxrt.a"))
         path = private / archive
         path.write_bytes(path.read_bytes() + b"\n")

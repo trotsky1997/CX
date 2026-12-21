@@ -30,6 +30,7 @@ sources = [
     "src/project.cpp",
     "src/plan.cpp",
     "src/build.cpp",
+    "src/module_cache.cpp",
     "src/link.cpp",
     "src/cuda.cpp",
     "src/wasm.cpp",

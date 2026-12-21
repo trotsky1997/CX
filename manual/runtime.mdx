@@ -15,7 +15,7 @@ cx build --release --offline
 cx toolchain --json
 ```
 
-The generated project prints `Hello, hello!`. Use `--workspace` with `cx new` to include a library package. To select the same runtime for an existing project, put this table in `cx.toml`.
+The starter imports `std` and prints `Hello, hello!`. Use `--workspace` with `cx new` to include a library package. To select the same runtime for an existing project, put this table in `cx.toml`.
 
 ```toml
 [toolchain]
@@ -35,7 +35,7 @@ int main() {
 }
 ```
 
-The compiler supplies the entry point, calls constructors, passes arguments to `main` and runs registered destructors on normal return. Always write an explicit return. Linux x86-64 programs in this profile use system calls. The Windows x64 entry point reads Unicode arguments and calls Kernel32. See [CXC's runtime guide](https://trotsky1997.github.io/CXC/guide/runtime/) for operating system and ABI limits.
+The compiler supplies the entry point, calls constructors, passes arguments to `main` and runs registered destructors on normal return. Reaching the end of `int main()` returns zero in this profile. Linux x86-64 programs in this profile use system calls. The Windows x64 entry point reads Unicode arguments and calls Kernel32. See [CXC's runtime guide](https://trotsky1997.github.io/CXC/guide/runtime/) for operating system and ABI limits.
 
 ## Choose what to link
 
@@ -77,6 +77,22 @@ Check `freestandingStd` for `cxlib++/1`. CX builds the interface on demand and r
 - CX implements the default allocator, `make_unique`, dynamic arrays, basic strings, format string checking and output. The SDK uses freestanding GNU library headers for `array`, `span`, `unique_ptr`, `optional`, `expected` and selected algorithms. See the [module interface](https://github.com/trotsky1997/CXC/blob/main/sdk/runtime/include/cx/std.cppm) for the exports.
 - `print`, `println`, `format` and `format_to` accept narrow text, `char`, booleans and integers up to 64 bits. Format strings support escaped braces, positional fields, integer bases, signs and zero padding such as `"{0:#06x}"`. Invalid literals fail at compile time.
 - This subset omits floating-point formatting, user formatters, `vector<bool>`, custom allocators and hosted streams. Out-of-range vector access, unrecoverable allocation failure and output failure terminate the process. Select the default runtime for the full hosted library or exceptions.
+
+## Reuse SDK modules across projects
+
+Run `cx build --offline --json` in two projects using the same CXC installation and configuration. In `units`, inspect `moduleCache.status` on `std` or an SDK extension. The first builder writes a verified pair of object and compiled module files. Another project can restore both. Subsequent builds check their project-local outputs first.
+
+| Status | Meaning |
+| --- | --- |
+| `built` | The compiler produced a fresh pair in a private staging directory. |
+| `restored` | CX verified both digests before using the shared pair. |
+| `local` | The project used its own build path, including an explicit `--rebuild`. |
+| `disabled` | Sharing was disabled or no suitable cache directory was configured. |
+| `bypassed` | This action could not be shared. CX used its ordinary project build. |
+
+`cx cache modules --json` reports the directory, entry count and bytes used by the pairs. The directory belongs to the current user. Linux uses the XDG cache under `cx` or falls back to `$HOME/.cache/cx`. Windows uses `%LOCALAPPDATA%/CX/cache`. Set `CX_MODULE_CACHE` to a trusted absolute directory outside the source tree, or set it to `off` to disable sharing. `cx clean` only affects the current project.
+
+The key includes the installed compiler and assembler, target and runtime, language and optimization flags, preprocessing result, search environment and actual headers. A changed header produces a new key. A damaged pair gets rebuilt. Project modules, imported project caches, external include overrides, instrumented coverage and forced rebuilds cannot publish to this store. A compiled module belongs to one compatible installation. Keep the cache private and regenerate it when moving between machines.
 
 ## Try the hosted extensions
 

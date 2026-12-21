@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "module_cache.hpp"
 #include "cross.hpp"
 #include "cuda.hpp"
 #include "wasm.hpp"
@@ -87,7 +88,8 @@ struct Unit {
     string reason, scan_key, messages;
     bool device() const { return file.extension() == ".cu"; }
     Dispatch dispatch;
-    int64_t micros = 0;
+    ModuleCache shared;
+    int64_t micros = 0, scan_micros = 0;
     enum { pending, visiting, done } state = pending;
 };
 struct Group {
@@ -408,6 +410,12 @@ struct Group {
         }
         if (unit.device())
             return args;
+        if (unit.owner == "@std" && cc.family == "cxc") {
+            args.emplace_back("-fno-working-directory");
+#ifndef _WIN32
+            args.emplace_back("-fdebug-prefix-map=" + u8(base) + "=.");
+#endif
+        }
         auto spelled = compiler_path(unit.file);
         if (spelled != u8(unit.file))
             args.push_back("-fmacro-prefix-map=" + spelled + "=" + u8(unit.file));
@@ -564,14 +572,20 @@ struct Group {
         // Retain the real scanner output with the exact include closure. An import
         // edge remains a separate input: dependency keys are folded in by compile().
         auto preprocessed = base / (name + ".ii");
+        auto text_id = file_hash(preprocessed);
         u.key =
-            hash(Json::array({context, u8(u.file), file_hash(u.file), file_hash(preprocessed),
+            hash(Json::array({context, u8(u.file), file_hash(u.file), text_id,
                               file_hash(base / (name + ".d")), arguments(u), u.imports, u.module})
                      .dump());
         fs::remove(preprocessed);
         auto deps =
             dated_inputs(dependencies(base / (name + ".d"), base), prep.err, base, calendar);
         auto version_key = inputs.key(identity, deps);
+        if (u.owner == "@std" && cc.family == "cxc" && !opt.force && !opt.checked_examples &&
+            !opt.isolated && opt.command != "coverage" && opt.command != "profile" &&
+            opt.command != "fuzz" && u.imports.empty() && compiler_path(u.file) == u8(u.file) &&
+            prep.err.empty())
+            u.shared.plan(plan.root, cc, inputs, u.file, u.module, arguments(u), text_id, deps);
         if (!version_key.empty()) {
             auto data = Json{{"module", u.module}, {"imports", u.imports}, {"key", u.key}}.dump();
             write(signature, data);
@@ -722,8 +736,14 @@ struct Group {
                 fail("std", "import std requires libstdc++.modules.json and its std source");
             add("@std", minimal ? cc.freestanding_std : cc.std_module, false, {}, "std");
         }
-        parallel_for(units.size() - first_sdk, opt.jobs,
-                     [&](size_t i) { scan(units[first_sdk + i]); });
+        parallel_for(units.size() - first_sdk, opt.jobs, [&](size_t i) {
+            auto begin = std::chrono::steady_clock::now();
+            auto &unit = units[first_sdk + i];
+            scan(unit);
+            unit.scan_micros = std::chrono::duration_cast<std::chrono::microseconds>(
+                                   std::chrono::steady_clock::now() - begin)
+                                   .count();
+        });
         for (size_t i = 0; i < units.size(); ++i) {
             const auto &u = units.at(i);
             if (u.module.empty())
@@ -849,10 +869,19 @@ struct Group {
                 u.hit = true;
                 u.reason = "restored verified content";
             } else {
-                std::osyncstream(cerr) << " Compile  " << u.label
-                                       << (u.module.empty() ? "" : "  [" + u.module + "]") << "\n";
-                invoke(u.device() ? cc.cuda->driver : cc.exe, u.command, base,
-                       "compiling " + u.label, &u.messages);
+                if (u.shared.build(cc, u.command, outputs, u.module, u.messages)) {
+                    if (u.shared.status == "restored") {
+                        u.hit = true;
+                        u.reason = "restored verified SDK module";
+                    } else
+                        u.reason = "compiled SDK module in shared cache";
+                } else {
+                    std::osyncstream(cerr)
+                        << " Compile  " << u.label
+                        << (u.module.empty() ? "" : "  [" + u.module + "]") << "\n";
+                    invoke(u.device() ? cc.cuda->driver : cc.exe, u.command, base,
+                           "compiling " + u.label, &u.messages);
+                }
                 store_action(plan.root, u.key, outputs);
             }
             record(stamp, u.key, outputs);
@@ -1042,6 +1071,10 @@ struct Builder {
                              {"level", unit.level},
                              {"directory", u8(g.base)},
                              {"arguments", cmd}});
+            if (unit.owner == "@std") {
+                graph.back()["moduleCache"] = unit.shared.report();
+                graph.back()["moduleCache"]["scanMicroseconds"] = unit.scan_micros;
+            }
             if (unit.test == "cx-call")
                 graph.back()["serializer"] = unit.compact ? "compact" : "general";
             compiler_diagnostics(plan.root, graph.back(), unit.messages, opt.json);

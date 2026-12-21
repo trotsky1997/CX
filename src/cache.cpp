@@ -1,6 +1,7 @@
 #include "build_state.hpp"
 #include "service.hpp"
 #include "inputs.hpp"
+#include "module_cache.hpp"
 #include <algorithm>
 #include <charconv>
 #include <limits>
@@ -575,7 +576,7 @@ int cache_command(const Path &root, const Options &opt) {
         fail("cache", "use --from and --sha256 with import");
     if (!opt.out.empty() && action != "export")
         fail("cache", "use --out with export");
-    auto result = manage(root, opt, action);
+    auto result = action == "modules" ? module_cache_stats(root) : manage(root, opt, action);
     result["schema"] = 1;
     result["action"] = action;
     result["dryRun"] = opt.dry;

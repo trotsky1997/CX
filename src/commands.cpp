@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "runtime_archive.hpp"
 #include "cross.hpp"
 #include "cuda.hpp"
 #include "wasm.hpp"
@@ -71,10 +72,9 @@ void create(const Options &opt) {
             Path entry = opt.workspace ? "apps/app/src/main.cpp" : "src/main.cpp";
             if (files.contains(entry)) {
                 auto imports = opt.workspace ? "import " + mod + ";\n" : "";
-                auto condition = opt.workspace ? "answer() == 42 && " : "";
-                files[entry] = "import cx.runtime;\n" + imports + "\nint main() {\n    return " +
-                               condition + "cx::rt::println(\"Hello, " + name +
-                               "!\") ? 0 : 1;\n}\n";
+                auto guard = opt.workspace ? "    if (answer() != 42) return 1;\n" : "";
+                files[entry] = "import std;\n" + imports + "\nint main() {\n" + guard +
+                               "    std::println(\"Hello, " + name + "!\");\n}\n";
             }
         }
     }
@@ -454,6 +454,8 @@ void select_runtime(Compiler &cc, const Plan &plan, const Options &opt) {
             fail("runtime", "CXC runtime component was changed: " + name);
         digests[name] = digest;
     }
+    if (!cc.freestanding_std.empty())
+        check_cxlib_abi(prefix / path(dir));
     cc.runtime_digest = hash(digests.dump());
 }
 } // namespace
@@ -815,6 +817,8 @@ int dispatch(const Options &opt) {
     }
     if (opt.command == "config")
         return config_command(opt);
+    if (opt.command == "cache" && opt.action == "modules")
+        return cache_command(fs::current_path(), opt);
     bool cache = (opt.command == "build" || opt.command == "check" || opt.command == "run" ||
                   opt.command == "test" || opt.command == "inspect" || opt.command == "graph" ||
                   opt.command == "doc" || opt.command == "query");

@@ -15,7 +15,7 @@ cx build --release --offline
 cx toolchain --json
 ```
 
-程序会输出 `Hello, hello!`。要同时创建库和应用，给 `cx new` 加上 `--workspace`。已有工程可以在 `cx.toml` 中加入这项设置。
+模板使用 `import std;`，运行后会输出 `Hello, hello!`。要同时创建库和应用，给 `cx new` 加上 `--workspace`。已有工程可以在 `cx.toml` 中加入这项设置。
 
 ```toml
 [toolchain]
@@ -35,7 +35,7 @@ int main() {
 }
 ```
 
-编译器提供程序入口，执行构造函数，向 `main` 传递参数，在正常返回时运行已注册的析构函数。请显式写出返回值。Linux x86-64 下该配置直接使用系统调用，Windows x64 入口读取 Unicode 参数并调用 Kernel32。平台和 ABI 边界见 [CXC 运行时指南](https://trotsky1997.github.io/CXC/zh/guide/runtime/)。
+编译器提供程序入口，执行构造函数，向 `main` 传递参数，在正常返回时运行已注册的析构函数。在此配置下，`int main()` 执行至函数末尾会返回零。Linux x86-64 下该配置直接使用系统调用，Windows x64 入口读取 Unicode 参数并调用 Kernel32。平台和 ABI 边界见 [CXC 运行时指南](https://trotsky1997.github.io/CXC/zh/guide/runtime/)。
 
 ## 选择链接方式
 
@@ -77,6 +77,22 @@ cx run hello.cpp --runtime freestanding --release
 - CX 实现了默认分配器、`make_unique`、动态数组、基础字符串、格式串检查和输出。`array`、`span`、`unique_ptr`、`optional`、`expected` 和部分算法使用随附的 GNU 标准库头文件。具体导出项见[模块接口](https://github.com/trotsky1997/CXC/blob/main/sdk/runtime/include/cx/std.cppm)。
 - `print`、`println`、`format` 和 `format_to` 支持窄字符串、`char`、布尔和最多 64 位的整数。格式串支持大括号转义、位置参数、整数进制、符号和补零，例如 `"{0:#06x}"`。无效字面量会在编译期报错。
 - 该子集未提供浮点格式化、自定义格式化器、`vector<bool>`、自定义分配器或宿主流。`vector` 的下标越界、分配失败且无法恢复、输出失败会终止程序。需要完整标准库或异常时选择默认运行环境。
+
+## 跨项目复用 SDK 模块
+
+在两个使用相同 CXC 和配置的项目中分别执行 `cx build --offline --json`。在 `units` 中找到 `std` 或 SDK 扩展模块，查看 `moduleCache.status`。首次构建生成目标文件和已编译模块，另一个项目可以一起恢复这两个文件。再次构建相同项目时，CX 优先检查项目自己的产物。
+
+| 状态 | 含义 |
+| --- | --- |
+| `built` | 编译器在私有临时目录生成一对新文件。 |
+| `restored` | CX 校验两个文件的内容摘要后将它们恢复到项目中。 |
+| `local` | 使用项目自己的构建路径，包括显式指定 `--rebuild`。 |
+| `disabled` | 已关闭共享功能，或没有配置合适的目录。 |
+| `bypassed` | 这次任务无法共享，CX 使用常规项目构建流程。 |
+
+`cx cache modules --json` 报告目录、条目数和文件对占用的字节数。Linux 默认使用 XDG 缓存下的 `cx` 目录，未配置时使用 `$HOME/.cache/cx`。Windows 使用 `%LOCALAPPDATA%/CX/cache`。可将 `CX_MODULE_CACHE` 设为源码树之外的可信绝对目录，或设为 `off` 关闭共享。`cx clean` 仅影响当前项目。
+
+缓存键包括编译器和汇编器、目标和运行时、语言和优化选项、预处理结果、查找环境与实际读取的头文件。头文件修改后使用新键，损坏的文件会重新构建。项目模块、导入的项目缓存、外部头文件覆盖、覆盖率插桩和强制重建都不能写入此共享区。每个用户单独保管自己的缓存。更换机器或安装目录后重新生成。
 
 ## 使用宿主扩展库
 
