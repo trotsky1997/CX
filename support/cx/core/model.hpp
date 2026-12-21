@@ -68,7 +68,7 @@ void members(T& object, Visit visit) {
         constexpr auto ctx = std::meta::access_context::unchecked();
         static_assert(std::meta::bases_of(^^U, ctx).empty(),
                       "Use explicit field descriptors for inherited records");
-        constexpr auto fields = std::define_static_array(
+        static constexpr auto fields = std::define_static_array(
             std::meta::nonstatic_data_members_of(^^U, ctx));
         template for (constexpr auto m : fields) {
             static_assert(std::meta::has_identifier(m) && std::meta::is_public(m) &&

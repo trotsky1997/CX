@@ -157,7 +157,7 @@ sdk=/absolute/path/to/installed/prefix
 python3 tests/core_api.py --sdk "$sdk" --cx "$sdk/bin/cx" --cxc "$sdk/lib/cxc/bin/cxc" --lean lean --modules --examples --bench --require-all --out installed.json
 ```
 
-使用 Python 3.11 以上版本。`--sdk` 指向带有 `support` 和 `third_party` 的安装前缀。Windows 的两个程序加 `.exe`。`--require-all` 会因任何跳过项返回失败。普通头文件消费无需安装 Lean 或 CXC。
+默认在本机执行。两份 GitHub 工作流仅支持手动触发，推送代码或更新 PR 不会启动它们。使用 Python 3.11 以上版本。`--sdk` 指向带有 `support` 和 `third_party` 的安装前缀。Windows 的两个程序加 `.exe`。`--require-all` 会因任何跳过项返回失败。普通头文件消费无需安装 Lean 或 CXC。
 
 | 回归入口 | 检查范围 |
 | --- | --- |
@@ -170,6 +170,20 @@ python3 tests/core_api.py --sdk "$sdk" --cx "$sdk/bin/cx" --cxc "$sdk/lib/cxc/bi
 
 编译成本每阶段取一次样本，缓存由用例自己的输入摘要控制，未清空系统页缓存。Linux 记录子进程的最大常驻集，Windows 记录作业中单进程的最大提交量。不同平台的内存数字不能直接比较。`cx run` 的缓存另外检查，第二次离线运行模块要求 `compiled == 0`。CMake 安装树可能使用宿主动态库。精简包隔离运行需要相应平台的自举产物。
 
+
+### Linux x64 本机验收
+
+[本机记录](core-validation.json)来自一次解包后的托管 SDK 回放。CX CLI 用 GCC 14.2 编译，编译器取自 [CXC 固定提交](https://github.com/trotsky1997/CXC/commit/18ad946023ecd7d27a814e30a8f86d2a0a01149e)。校验编译器归档摘要后，用 `tools/cxc_sdk.py` 装配编译器，把 CLI、公共头、模块和 JSON 依赖一起打包，解压到有空格的新路径。测试只向独立消费者传入解包后的头文件搜索路径。
+
+| 项目 | 本次结果 |
+| --- | --- |
+| 离线构建 | `cx run` 分别执行头文件和命名模块程序。模块初次编译两个单元，再次编译零个，复用两个。基础库和模型加通道两个发行配置样例均输出 `42` |
+| Strict | 长度为 100 的数组通过。改为 99 报 `CX3003`。借用期间修改所有者报 `CX2008`。从 `slice` 和 `at` 返回局部数组视图均报 `CX2004` |
+| 反射 | CXC 的 C++26 反射与显式成员描述对同批输入生成相同的 JSON、Schema 和错误列表 |
+| 算术 | 本机 CXC 与 GCC 的结果逐字节一致。整表 SHA-256 与[此前的 Lean 和原生 Windows 记录](https://github.com/trotsky1997/CX/actions/runs/50809489031)一致 |
+| 契约 | 把此前 Lean 4.19 生成的报告交给解包后的 CLI，逐个核对全部 50 个签名，对应 14 个模型定理。外部证据仍标记为未受信 |
+
+本机没有安装 Lean，沿用同一份 `Core.lean` 的前次结果。此前 Windows 测试使用 MinGW 15.2，仅覆盖普通消费者和库存用例。此后只在反射分支为成员列表增加了静态存储期。Windows 版 CXC 的 Strict 和反射回放、双平台完整自举包的隔离测试仍未执行。这里的 SDK 大小只描述本次组装的测试目录。
 
 ### 一次可复查的测量
 
