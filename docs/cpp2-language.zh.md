@@ -121,7 +121,9 @@ C++ 和 Cpp2 定义，覆盖 C++ 调用 Cpp2 后再回调 C++、整数和布尔�
 
 ## 用具名模块导出模板定义
 
-[模块工程](../tests/cppfront_fixtures/modules) 采用混合模式。
+具名模块请使用常规 `[package]` 工程构建。单独指定 `[native]` 源清单的路径
+目前不生成模块依赖图，也不接受编译选项 `-fmodules`。
+[模块工程](../tests/cppfront_fixtures/modules) 使用常规工程依赖图和混合模式。
 普通 C++ 模块 `relay.native` 提供重载函数和模板。`relay.cpp2` 导入该模块，
 并导出 Cpp2 头文件中的模板。C++ 和 Cpp2 调用方都写 `import relay.api;`。
 模块声明和每条字面量包含指令各占一行。

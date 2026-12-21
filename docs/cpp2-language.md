@@ -156,7 +156,10 @@ parameter or an expired temporary cannot satisfy that requirement.
 
 ## Exporting template definitions from a named module
 
-The [module project](../tests/cppfront_fixtures/modules) uses mixed mode.
+Use the ordinary `[package]` build for named modules. The separate `[native]`
+source list currently has no module graph and rejects `-fmodules` in its
+compile flags. The [module project](../tests/cppfront_fixtures/modules)
+uses the package graph and mixed mode.
 A C++ interface provides overloads and templates in `relay.native`.
 An interface in `relay.cpp2` imports that module and exports the definitions
 in a Cpp2 header. Consumers in C++ and Cpp2 both write `import relay.api;`.
