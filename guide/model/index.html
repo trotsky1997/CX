@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en" data-brand="CX" data-base="../../"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Validate JSON with cx.model · CX</title><meta name="description" content="Read nested C++ values, report errors at their exact field paths and generate JSON Schema.">
+<meta property="og:title" content="Validate JSON with cx.model · CX"><meta property="og:type" content="website">
+<meta property="og:description" content="Read nested C++ values, report errors at their exact field paths and generate JSON Schema."><meta property="og:url" content="https://trotsky1997.github.io/CX/guide/model/">
+<link rel="canonical" href="https://trotsky1997.github.io/CX/guide/model/"><link rel="alternate" hreflang="zh-CN" href="https://trotsky1997.github.io/CX/zh/guide/model/">
+<link rel="alternate" hreflang="en" href="https://trotsky1997.github.io/CX/guide/model/">
+<link rel="icon" href="../../brand.svg" type="image/svg+xml">
+<link rel="preload" href="../../assets/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../style.css"><script defer src="../../app.js"></script></head>
+<body><a class="skip" href="#main">Skip to content</a><header><div class="wrap bar">
+    <a class="logo" aria-label="CX home" href="../../"><svg viewBox="0 0 32 16" role="img" aria-label="CX"><path transform="translate(0)" d="M5 1H15V5H6.5L4.5 8L6.5 11H15V15H5L0 8Z" fill="currentColor"/><path transform="translate(16)" d="M0 1H5L8 5L11 1H16L10.8 8L16 15H11L8 11L5 15H0L5.2 8Z" fill="currentColor"/></svg></a>
+    <nav id="navigation">
+      <a href="../../" >Overview</a>
+      <a href="../../guide/" aria-current="page">Documentation</a>
+      <a href="../../guide/bootstrap/">Self-hosting</a>
+      <a href="https://trotsky1997.github.io/CXC/">CXC<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    </nav>
+    <div class="tools"><button class="searchBtn" data-open-search aria-label="Search"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0"/></svg><span>Search docs</span><kbd>/</kbd></button>
+    <a class="language" href="../../zh/guide/model/" lang="zh-CN" hreflang="zh-CN"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z"/></svg>中文</a>
+    <a class="git" href="https://github.com/trotsky1997/CX" aria-label="CX on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1a11 11 0 0 0-3.48 21.43c.55.1.75-.24.75-.53v-2.09c-3.07.67-3.71-1.29-3.71-1.29-.5-1.28-1.22-1.61-1.22-1.61-1-.69.07-.67.07-.67 1.1.08 1.68 1.14 1.68 1.14.98 1.68 2.57 1.2 3.2.92.1-.71.39-1.2.7-1.47-2.45-.28-5.03-1.23-5.03-5.45 0-1.2.43-2.18 1.14-2.96-.11-.28-.49-1.4.11-2.92 0 0 .92-.3 3.02 1.13a10.37 10.37 0 0 1 5.51 0c2.1-1.43 3.02-1.13 3.02-1.13.6 1.52.23 2.64.11 2.92.71.78 1.14 1.76 1.14 2.96 0 4.23-2.58 5.16-5.04 5.44.4.34.75 1.01.75 2.04v3.04c0 .29.2.64.76.53A11 11 0 0 0 12 1Z"/></svg></a>
+    <button class="menu" aria-label="Menu" aria-controls="navigation" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 17h18"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+  </div></header><main id="main"><div class="manual wrap">
+      <aside class="chapters" aria-label="Manual"><details><summary><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 6 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 2v14"/></svg>All chapters</summary><section><strong>First steps</strong><a  href="../../guide/">Your first C++ program</a><a  href="../../guide/setup/">Install and select a compiler</a><a  href="../../guide/runtime/">Choose a runtime and import bundled modules</a><a  href="../../guide/cppfront/">Run Cpp2 with cppfront</a><a aria-current="page" href="../../guide/model/">Validate JSON with cx.model</a><a  href="../../guide/cuda/">Build CUDA projects on Linux, WSL and Windows</a><a  href="../../guide/wasm/">WebAssembly and WASI</a><a  href="../../guide/project/">Projects and workspaces</a><a  href="../../guide/migration/">Migrate CMake, Ninja and Xmake projects</a></section><section><strong>Packages</strong><a  href="../../guide/registries/">Reuse upstream registries</a><a  href="../../guide/homebrew/">Homebrew and Linuxbrew</a><a  href="../../guide/conda-forge/">conda-forge</a><a  href="../../guide/windows-packages/">WinGet, Scoop and Chocolatey</a><a  href="../../guide/git/">One library or an entire index</a><a  href="../../guide/conan/">Conan and transitive packages</a></section><section><strong>Development</strong><a  href="../../guide/checks/">Check, test and document</a><a  href="../../guide/reference/">Look up a symbol</a><a  href="../../guide/interactive/">Try C++ expressions</a><a  href="../../guide/safety/">Strict C++ and unsafe reviews</a><a  href="../../guide/automation/">Use JSON from CI</a><a  href="../../guide/bootstrap/">Rebuild CX and CXC together</a><a  href="../../guide/dependencies/">Audit SDK dependencies and size</a></section></details><div class="desktopchapters"><section><strong>First steps</strong><a  href="../../guide/">Your first C++ program</a><a  href="../../guide/setup/">Install and select a compiler</a><a  href="../../guide/runtime/">Choose a runtime and import bundled modules</a><a  href="../../guide/cppfront/">Run Cpp2 with cppfront</a><a aria-current="page" href="../../guide/model/">Validate JSON with cx.model</a><a  href="../../guide/cuda/">Build CUDA projects on Linux, WSL and Windows</a><a  href="../../guide/wasm/">WebAssembly and WASI</a><a  href="../../guide/project/">Projects and workspaces</a><a  href="../../guide/migration/">Migrate CMake, Ninja and Xmake projects</a></section><section><strong>Packages</strong><a  href="../../guide/registries/">Reuse upstream registries</a><a  href="../../guide/homebrew/">Homebrew and Linuxbrew</a><a  href="../../guide/conda-forge/">conda-forge</a><a  href="../../guide/windows-packages/">WinGet, Scoop and Chocolatey</a><a  href="../../guide/git/">One library or an entire index</a><a  href="../../guide/conan/">Conan and transitive packages</a></section><section><strong>Development</strong><a  href="../../guide/checks/">Check, test and document</a><a  href="../../guide/reference/">Look up a symbol</a><a  href="../../guide/interactive/">Try C++ expressions</a><a  href="../../guide/safety/">Strict C++ and unsafe reviews</a><a  href="../../guide/automation/">Use JSON from CI</a><a  href="../../guide/bootstrap/">Rebuild CX and CXC together</a><a  href="../../guide/dependencies/">Audit SDK dependencies and size</a></section></div></aside>
+      <article><div class="crumb"><a href="../../">CX</a> / First steps</div>
+        <h1>Validate JSON with cx.model</h1><p class="intro">Read nested C++ values, report errors at their exact field paths and generate JSON Schema.</p><p><code>cx-model</code> 0.1.0 maps JSON to C++ values. One declaration drives validation, serialization and JSON Schema. Callers receive the requested type or a collection of errors with string keys and integer indices. The application needs neither Python nor a network connection.</p>
+<h2 id="start-with-a-c-23-application">Start with a C++23 application<a href="#start-with-a-c-23-application" class="anchor" aria-label="Link to this heading">#</a></h2><div class="code"><div class="file"><span>sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>cx new account
+<span class="hljs-built_in">cd</span> account
+cx add cx-model <span class="hljs-attr">--offline</span> <span class="hljs-attr">--json</span></code></pre></div><p>Replace <code>src/main.cpp</code> with the following and run <code>cx run --locked --offline</code>. For a type that cannot be edited, define a free <code>constexpr auto cx_fields(std::type_identity&lt;Account&gt;)</code> in the namespace of <code>Account</code>.</p>
+<div class="code"><div class="file"><span>cpp</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-keyword">import</span> std;
+<span class="hljs-keyword">import</span> cx.model;
+
+<span class="hljs-keyword">struct</span> <span class="hljs-title class_">Account</span> {
+    std::string handle;
+    <span class="hljs-type">int</span> level;
+    <span class="hljs-function"><span class="hljs-type">static</span> <span class="hljs-keyword">constexpr</span> <span class="hljs-keyword">auto</span> <span class="hljs-title">cx_fields</span><span class="hljs-params">()</span> </span>{
+        <span class="hljs-keyword">using</span> <span class="hljs-keyword">namespace</span> cx::model;
+        <span class="hljs-keyword">return</span> <span class="hljs-built_in">fields</span>(<span class="hljs-built_in">field</span>&lt;&amp;Account::handle&gt;(<span class="hljs-string">&quot;handle&quot;</span>).<span class="hljs-built_in">length</span>(<span class="hljs-number">2</span>, <span class="hljs-number">12</span>),
+                      <span class="hljs-built_in">field</span>&lt;&amp;Account::level&gt;(<span class="hljs-string">&quot;level&quot;</span>).<span class="hljs-built_in">range</span>(<span class="hljs-number">1</span>, <span class="hljs-number">40</span>));
+    }
+};
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-keyword">auto</span> r = cx::model::<span class="hljs-built_in">validate_json</span>&lt;Account&gt;(<span class="hljs-string">R&quot;({&quot;handle&quot;:&quot;Ada&quot;,&quot;level&quot;:4})&quot;</span>);
+    <span class="hljs-keyword">if</span> (!r) <span class="hljs-keyword">return</span> <span class="hljs-number">1</span>;
+    std::cout &lt;&lt; r-&gt;handle &lt;&lt; <span class="hljs-string">&quot; &quot;</span> &lt;&lt; r-&gt;level &lt;&lt; <span class="hljs-string">&quot;\n&quot;</span>;
+    <span class="hljs-keyword">auto</span> bad = cx::model::<span class="hljs-built_in">validate_json</span>&lt;Account&gt;(<span class="hljs-string">R&quot;({&quot;level&quot;:81})&quot;</span>);
+    <span class="hljs-keyword">if</span> (bad || bad.<span class="hljs-built_in">error</span>().errors.<span class="hljs-built_in">size</span>() != <span class="hljs-number">2</span>) <span class="hljs-keyword">return</span> <span class="hljs-number">2</span>;
+    std::cout &lt;&lt; bad.<span class="hljs-built_in">error</span>().<span class="hljs-built_in">json</span>() &lt;&lt; <span class="hljs-string">&quot;\n&quot;</span>;
+}</code></pre></div><p>The first record prints <code>Ada 4</code>. The second record reports both the missing <code>handle</code> and an out-of-range <code>level</code>.</p>
+<h2 id="use-the-portable-zip">Use the portable ZIP<a href="#use-the-portable-zip" class="anchor" aria-label="Link to this heading">#</a></h2><p>The archive includes the matching <code>cx/json.hpp</code>. With a C++23 compiler and a standard library that provides <code>std::expected</code>, run the following from the extracted <code>cx-model-0.1.0</code> directory.</p>
+<div class="code"><div class="file"><span>sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>c++ <span class="hljs-attr">-std</span>=c++23 <span class="hljs-attr">-Iinclude</span> example.cpp <span class="hljs-attr">-o</span> example
+./example
+c++ <span class="hljs-attr">-std</span>=c++23 <span class="hljs-attr">-Iinclude</span> test.cpp <span class="hljs-attr">-o</span> <span class="hljs-built_in">test</span>
+./test</code></pre></div><p>The header API uses <code>#include &lt;cx/model.hpp&gt;</code>. Choose a single entry point per translation unit. The CXC Strict checks require a toolchain with those checks enabled.</p>
+<h2 id="derive-the-fields-from-an-aggregate">Derive the fields from an aggregate<a href="#derive-the-fields-from-an-aggregate" class="anchor" aria-label="Link to this heading">#</a></h2><p>Enable reflection in the consuming project. CX rebuilds the imported source module using the selected language mode, and records the effective mode in the lock. <code>cx-model</code> opts in to C++23, 26 and 29. For an existing project run <code>cx lock --offline</code> after editing the manifest, then <code>cx run --locked --offline</code>.</p>
+<div class="code"><div class="file"><span>toml</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-section">[package]</span>
+<span class="hljs-attr">name</span> = <span class="hljs-string">&quot;model-team&quot;</span>
+<span class="hljs-attr">version</span> = <span class="hljs-string">&quot;0.1.0&quot;</span>
+<span class="hljs-attr">cpp</span> = <span class="hljs-number">29</span>
+
+<span class="hljs-section">[toolchain]</span>
+<span class="hljs-attr">compiler</span> = <span class="hljs-string">&quot;cxc&quot;</span>
+<span class="hljs-attr">channel</span> = <span class="hljs-string">&quot;preview&quot;</span>
+
+<span class="hljs-section">[requires]</span>
+<span class="hljs-attr">reflection</span> = <span class="hljs-literal">true</span>
+
+<span class="hljs-section">[safety]</span>
+<span class="hljs-attr">mode</span> = <span class="hljs-string">&quot;strict&quot;</span>
+
+<span class="hljs-section">[dependencies]</span>
+<span class="hljs-attr">cx-model</span> = <span class="hljs-string">&quot;^0.1.0&quot;</span></code></pre></div><div class="code"><div class="file"><span>cpp</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-keyword">import</span> std;
+<span class="hljs-keyword">import</span> cx.model;
+
+<span class="hljs-keyword">struct</span> <span class="hljs-title class_">Member</span> {
+    [[=cx::model::<span class="hljs-built_in">alias</span>(<span class="hljs-string">&quot;displayName&quot;</span>)]] [[=cx::model::length{<span class="hljs-number">2</span>, <span class="hljs-number">40</span>}]]
+    std::string name;
+    [[=cx::model::bounds{<span class="hljs-number">1</span>, <span class="hljs-number">150</span>}]] <span class="hljs-type">int</span> age;
+    [[=cx::model::defaulted]] std::optional&lt;std::string&gt; city;
+};
+
+<span class="hljs-keyword">struct</span> <span class="hljs-title class_">Team</span> {
+    [[=cx::model::length{<span class="hljs-number">1</span>, <span class="hljs-number">8</span>}]] std::vector&lt;Member&gt; members;
+    [[=cx::model::bounds{<span class="hljs-number">1</span>, <span class="hljs-number">8</span>}]] <span class="hljs-type">int</span> seats;
+    [[=cx::model::defaulted]] <span class="hljs-type">bool</span> active = <span class="hljs-literal">true</span>;
+
+    <span class="hljs-function"><span class="hljs-type">static</span> <span class="hljs-type">void</span> <span class="hljs-title">cx_validate</span><span class="hljs-params">(<span class="hljs-type">const</span> Team&amp; team, cx::model::issues&amp; errors)</span> </span>{
+        <span class="hljs-keyword">if</span> (team.members.<span class="hljs-built_in">size</span>() &gt; <span class="hljs-keyword">static_cast</span>&lt;std::<span class="hljs-type">size_t</span>&gt;(team.seats))
+            errors.<span class="hljs-built_in">add</span>(<span class="hljs-string">&quot;seats&quot;</span>, <span class="hljs-string">&quot;capacity&quot;</span>, <span class="hljs-string">&quot;Not enough seats for the listed members&quot;</span>);
+    }
+};
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-keyword">auto</span> result = cx::model::<span class="hljs-built_in">validate_json</span>&lt;Team&gt;(
+        <span class="hljs-string">R&quot;({&quot;members&quot;:[{&quot;displayName&quot;:&quot;小满&quot;,&quot;age&quot;:23}],&quot;seats&quot;:2})&quot;</span>);
+    <span class="hljs-keyword">if</span> (!result) {
+        std::cerr &lt;&lt; result.<span class="hljs-built_in">error</span>().<span class="hljs-built_in">json</span>() &lt;&lt; <span class="hljs-string">&#x27;\n&#x27;</span>;
+        <span class="hljs-keyword">return</span> <span class="hljs-number">1</span>;
+    }
+    <span class="hljs-keyword">auto</span> text = cx::model::<span class="hljs-built_in">dump_json</span>(result.<span class="hljs-built_in">value</span>());
+    <span class="hljs-keyword">if</span> (!text) <span class="hljs-keyword">return</span> <span class="hljs-number">2</span>;
+    std::cout &lt;&lt; text.<span class="hljs-built_in">value</span>() &lt;&lt; <span class="hljs-string">&#x27;\n&#x27;</span>;
+
+    <span class="hljs-keyword">auto</span> invalid = cx::model::<span class="hljs-built_in">validate_json</span>&lt;Team&gt;(
+        <span class="hljs-string">R&quot;({&quot;members&quot;:[{&quot;displayName&quot;:&quot;A&quot;,&quot;age&quot;:-1},{&quot;age&quot;:&quot;29&quot;}],&quot;seats&quot;:2})&quot;</span>);
+    <span class="hljs-keyword">if</span> (invalid) <span class="hljs-keyword">return</span> <span class="hljs-number">3</span>;
+    std::cout &lt;&lt; invalid.<span class="hljs-built_in">error</span>().<span class="hljs-built_in">json</span>() &lt;&lt; <span class="hljs-string">&#x27;\n&#x27;</span>;
+    std::cout &lt;&lt; cx::model::<span class="hljs-built_in">schema_json</span>&lt;Team&gt;() &lt;&lt; <span class="hljs-string">&#x27;\n&#x27;</span>;
+}</code></pre></div><p>This example emits the canonical JSON, four field errors and the model schema. Reflection covers public, named, addressable members of aggregates without base classes. Bit-fields and read-only fields cannot be bound. An explicit field list takes precedence, and only members on that list participate.</p>
+<div class="hscroll"><table>
+<thead>
+<tr>
+<th>Purpose</th>
+<th>C++23 descriptors</th>
+<th>CXC reflection</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Wire key</td>
+<td><code>.alias(&quot;displayName&quot;)</code></td>
+<td><code>[[=cx::model::alias(&quot;displayName&quot;)]]</code></td>
+</tr>
+<tr>
+<td>Inclusive limits</td>
+<td><code>.range(1, 10)</code>, <code>.ge(1)</code>, <code>.le(10)</code></td>
+<td><code>[[=cx::model::bounds{1, 10}]]</code></td>
+</tr>
+<tr>
+<td>Length or collection size</td>
+<td><code>.length(2, 20)</code></td>
+<td><code>[[=cx::model::length{2, 20}]]</code></td>
+</tr>
+<tr>
+<td>Accept missing key</td>
+<td><code>.defaulted()</code></td>
+<td><code>[[=cx::model::defaulted]]</code></td>
+</tr>
+<tr>
+<td>Keep scalar type strict</td>
+<td><code>.strict()</code></td>
+<td><code>[[=cx::model::strict]]</code></td>
+</tr>
+<tr>
+<td>Schema description</td>
+<td><code>.describe(&quot;Total seats&quot;)</code></td>
+<td>Use a descriptor</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><code>std::optional&lt;T&gt;</code> accepts <code>null</code>. Presence and nullability are independent. Missing keys need <code>defaulted</code>. The value comes from <code>T{}</code> and is validated on omission. Constructors must initialize every member that will be read.</li>
+<li>Supported fields include booleans, up to 64-bit integers, finite <code>float</code> and <code>double</code>, UTF-8 strings, nested records, vectors, fixed arrays, string-keyed <code>std::map</code> and a single optional layer. Lengths count Unicode code points. Floating-point fields allow rounding within the destination format and reject overflow or underflow to zero.</li>
+<li>Strict integer input excludes booleans, strings, decimals and exponents. Unknown and duplicate keys fail by default. With <code>options{.types = typing::coerce, .extra_fields = extra::ignore}</code>, short numeric strings following JSON grammar and lowercase <code>&quot;true&quot;</code> or <code>&quot;false&quot;</code> can be converted, and unrecognized fields are ignored. Use <code>strict</code> on a scalar field to retain its type check.</li>
+<li>A static or argument-dependent <code>cx_validate</code> runs once a record&#39;s fields pass. Use stable, nonempty codes and wire keys. Custom callbacks are responsible for their own messages and exceptions.</li>
+</ul>
+<h2 id="handle-validation-errors">Handle validation errors<a href="#handle-validation-errors" class="anchor" aria-label="Link to this heading">#</a></h2><p><code>validate_json&lt;T&gt;</code> and <code>validate&lt;T&gt;</code> accept JSON text or a CX JSON value. <code>dump_json</code> and <code>dump</code> revalidate modified objects. Each returns <code>std::expected</code>. Check it before accessing the value.</p>
+<div class="code"><div class="file"><span>json</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;format&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;cx.model.errors/1&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;errors&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;loc&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-punctuation">[</span><span class="hljs-string">&quot;members&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-number">0</span><span class="hljs-punctuation">,</span><span class="hljs-string">&quot;age&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;int_type&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;msg&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;Expected an integer without a decimal point or exponent&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;truncated&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">}</span></code></pre></div><p>A location runs from the root to the field. Strings are keys and integers are zero-based indices. A syntax error can also report a byte <code>offset</code>. Use <code>type</code>, <code>loc</code> and <code>truncated</code> for automation. Built-in messages omit offending values. Paths may contain input keys and custom messages are application-defined. Redact these as appropriate.</p>
+<p>Default limits are 8 MiB each for input and serialized output, 100000 items per collection, path depth 64 and 64 collected errors. At least one error is retained. The model depth ceiling is 128. The JSON reader enforces its own limits. Collection sizes are checked after parsing a tree. Output size is checked after serialization. These options do not bound total process memory.</p>
+<h2 id="export-json-schema">Export JSON Schema<a href="#export-json-schema" class="anchor" aria-label="Link to this heading">#</a></h2><p><code>schema&lt;T&gt;()</code> produces a JSON value. <code>schema_json&lt;T&gt;()</code> produces text. Recursive records and later occurrences of the same record use <code>$ref</code> in a Draft 2020-12 document. Duplicate aliases and inconsistent constraints are compile-time errors. Schema generation throws <code>std::domain_error</code> for invalid declared defaults. The schema describes the canonical wire form. Use the C++ validator for lexical restrictions, floating-point precision, limits and application predicates. <code>x-cx-validator</code> signals an additional predicate.</p>
+<p>Design references include <a href="https://github.com/munich-data-engineering/reflect-cpp">reflect-cpp</a>, <a href="https://docs.pydantic.dev/latest/concepts/models/">Pydantic models</a>, <a href="https://docs.pydantic.dev/latest/errors/errors/">error locations</a> and <a href="https://docs.pydantic.dev/latest/concepts/json_schema/">JSON Schema</a>. CX defines its own conversion rules and wire errors. The implementation uses the C++ standard library and the included CX JSON reader.</p>
+
+        <div class="doclinks"><a rel="prev" href="../../guide/cppfront/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Run Cpp2 with cppfront</a><a rel="next" href="../../guide/cuda/">Build CUDA projects on Linux, WSL and Windows<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></div>
+        <a class="source" href="https://github.com/trotsky1997/CX/blob/main/manual/model.mdx">View this page on GitHub<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      </article>
+      <aside class="contents"><strong>On this page</strong><a href="#start-with-a-c-23-application">Start with a C++23 application</a><a href="#use-the-portable-zip">Use the portable ZIP</a><a href="#derive-the-fields-from-an-aggregate">Derive the fields from an aggregate</a><a href="#handle-validation-errors">Handle validation errors</a><a href="#export-json-schema">Export JSON Schema</a></aside>
+    </div></main><footer><div class="wrap">
+    <a class="logo" href="../../"><svg viewBox="0 0 32 16" role="img" aria-label="CX"><path transform="translate(0)" d="M5 1H15V5H6.5L4.5 8L6.5 11H15V15H5L0 8Z" fill="currentColor"/><path transform="translate(16)" d="M0 1H5L8 5L11 1H16L10.8 8L16 15H11L8 11L5 15H0L5.2 8Z" fill="currentColor"/></svg></a><span>The C++ Experience</span>
+    <a href="../../guide/">Documentation</a>
+    <a href="https://github.com/trotsky1997/CX">GitHub<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    <a href="https://trotsky1997.github.io/CXC/">CXC<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+  </div></footer><dialog aria-label="Search the manual">
+    <div class="searchField"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0"/></svg><input type="search" autocomplete="off" placeholder="Search the manual" aria-label="Search"><form method="dialog"><button type="submit" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 14 14M5 19 19 5"/></svg></button></form></div>
+    <div class="matches" aria-live="polite"></div></dialog><div id="toast" role="status"></div></body></html>

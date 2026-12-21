@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN" data-brand="CX" data-base="../../../"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>用 cppfront 构建 Cpp2 项目 · CX</title><meta name="description" content="在 Linux 和原生 Windows 上运行单文件，检查 .h2 头文件，并让 Cpp2 与标准 C++ 模块共同构建。">
+<meta property="og:title" content="用 cppfront 构建 Cpp2 项目 · CX"><meta property="og:type" content="website">
+<meta property="og:description" content="在 Linux 和原生 Windows 上运行单文件，检查 .h2 头文件，并让 Cpp2 与标准 C++ 模块共同构建。"><meta property="og:url" content="https://trotsky1997.github.io/CX/zh/guide/cppfront/">
+<link rel="canonical" href="https://trotsky1997.github.io/CX/zh/guide/cppfront/"><link rel="alternate" hreflang="zh-CN" href="https://trotsky1997.github.io/CX/zh/guide/cppfront/">
+<link rel="alternate" hreflang="en" href="https://trotsky1997.github.io/CX/guide/cppfront/">
+<link rel="icon" href="../../../brand.svg" type="image/svg+xml">
+<link rel="preload" href="../../../assets/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../../style.css"><script defer src="../../../app.js"></script></head>
+<body><a class="skip" href="#main">跳至正文</a><header><div class="wrap bar">
+    <a class="logo" aria-label="CX 主页" href="../../../zh/"><svg viewBox="0 0 32 16" role="img" aria-label="CX"><path transform="translate(0)" d="M5 1H15V5H6.5L4.5 8L6.5 11H15V15H5L0 8Z" fill="currentColor"/><path transform="translate(16)" d="M0 1H5L8 5L11 1H16L10.8 8L16 15H11L8 11L5 15H0L5.2 8Z" fill="currentColor"/></svg></a>
+    <nav id="navigation">
+      <a href="../../../zh/" >概览</a>
+      <a href="../../../zh/guide/" aria-current="page">文档</a>
+      <a href="../../../zh/guide/bootstrap/">自举</a>
+      <a href="https://trotsky1997.github.io/CXC/zh/">CXC<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    </nav>
+    <div class="tools"><button class="searchBtn" data-open-search aria-label="搜索"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0"/></svg><span>搜索文档</span><kbd>/</kbd></button>
+    <a class="language" href="../../../guide/cppfront/" lang="en" hreflang="en"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z"/></svg>EN</a>
+    <a class="git" href="https://github.com/trotsky1997/CX" aria-label="CX on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1a11 11 0 0 0-3.48 21.43c.55.1.75-.24.75-.53v-2.09c-3.07.67-3.71-1.29-3.71-1.29-.5-1.28-1.22-1.61-1.22-1.61-1-.69.07-.67.07-.67 1.1.08 1.68 1.14 1.68 1.14.98 1.68 2.57 1.2 3.2.92.1-.71.39-1.2.7-1.47-2.45-.28-5.03-1.23-5.03-5.45 0-1.2.43-2.18 1.14-2.96-.11-.28-.49-1.4.11-2.92 0 0 .92-.3 3.02 1.13a10.37 10.37 0 0 1 5.51 0c2.1-1.43 3.02-1.13 3.02-1.13.6 1.52.23 2.64.11 2.92.71.78 1.14 1.76 1.14 2.96 0 4.23-2.58 5.16-5.04 5.44.4.34.75 1.01.75 2.04v3.04c0 .29.2.64.76.53A11 11 0 0 0 12 1Z"/></svg></a>
+    <button class="menu" aria-label="菜单" aria-controls="navigation" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 17h18"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+  </div></header><main id="main"><div class="manual wrap">
+      <aside class="chapters" aria-label="文档"><details><summary><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 6 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 2v14"/></svg>所有章节</summary><section><strong>入门</strong><a  href="../../../zh/guide/">运行第一个 C++ 程序</a><a  href="../../../zh/guide/setup/">安装与编译器选择</a><a  href="../../../zh/guide/runtime/">选择运行时并导入内置模块</a><a aria-current="page" href="../../../zh/guide/cppfront/">用 cppfront 构建 Cpp2 项目</a><a  href="../../../zh/guide/model/">用 cx.model 校验 JSON</a><a  href="../../../zh/guide/cuda/">在 Linux、WSL 和 Windows 构建 CUDA 项目</a><a  href="../../../zh/guide/wasm/">WebAssembly 与 WASI</a><a  href="../../../zh/guide/project/">项目与工作区</a><a  href="../../../zh/guide/migration/">把 CMake、Ninja 和 Xmake 工程迁到 CX</a></section><section><strong>包与注册表</strong><a  href="../../../zh/guide/registries/">复用上游注册表</a><a  href="../../../zh/guide/homebrew/">Homebrew 与 Linuxbrew</a><a  href="../../../zh/guide/conda-forge/">conda-forge</a><a  href="../../../zh/guide/windows-packages/">WinGet、Scoop 与 Chocolatey</a><a  href="../../../zh/guide/git/">一个库或整座索引</a><a  href="../../../zh/guide/conan/">Conan 与传递依赖</a></section><section><strong>开发与交付</strong><a  href="../../../zh/guide/checks/">检查、测试与文档</a><a  href="../../../zh/guide/reference/">查询符号参考文档</a><a  href="../../../zh/guide/interactive/">交互式试用 C++</a><a  href="../../../zh/guide/safety/">严格模式与 unsafe 审阅</a><a  href="../../../zh/guide/automation/">在 CI 中使用 JSON</a><a  href="../../../zh/guide/bootstrap/">用 CX 和 CXC 联合自举</a><a  href="../../../zh/guide/dependencies/">检查发行包依赖和体积</a></section></details><div class="desktopchapters"><section><strong>入门</strong><a  href="../../../zh/guide/">运行第一个 C++ 程序</a><a  href="../../../zh/guide/setup/">安装与编译器选择</a><a  href="../../../zh/guide/runtime/">选择运行时并导入内置模块</a><a aria-current="page" href="../../../zh/guide/cppfront/">用 cppfront 构建 Cpp2 项目</a><a  href="../../../zh/guide/model/">用 cx.model 校验 JSON</a><a  href="../../../zh/guide/cuda/">在 Linux、WSL 和 Windows 构建 CUDA 项目</a><a  href="../../../zh/guide/wasm/">WebAssembly 与 WASI</a><a  href="../../../zh/guide/project/">项目与工作区</a><a  href="../../../zh/guide/migration/">把 CMake、Ninja 和 Xmake 工程迁到 CX</a></section><section><strong>包与注册表</strong><a  href="../../../zh/guide/registries/">复用上游注册表</a><a  href="../../../zh/guide/homebrew/">Homebrew 与 Linuxbrew</a><a  href="../../../zh/guide/conda-forge/">conda-forge</a><a  href="../../../zh/guide/windows-packages/">WinGet、Scoop 与 Chocolatey</a><a  href="../../../zh/guide/git/">一个库或整座索引</a><a  href="../../../zh/guide/conan/">Conan 与传递依赖</a></section><section><strong>开发与交付</strong><a  href="../../../zh/guide/checks/">检查、测试与文档</a><a  href="../../../zh/guide/reference/">查询符号参考文档</a><a  href="../../../zh/guide/interactive/">交互式试用 C++</a><a  href="../../../zh/guide/safety/">严格模式与 unsafe 审阅</a><a  href="../../../zh/guide/automation/">在 CI 中使用 JSON</a><a  href="../../../zh/guide/bootstrap/">用 CX 和 CXC 联合自举</a><a  href="../../../zh/guide/dependencies/">检查发行包依赖和体积</a></section></div></aside>
+      <article><div class="crumb"><a href="../../../zh/">CX</a> / 入门</div>
+        <h1>用 cppfront 构建 Cpp2 项目</h1><p class="intro">在 Linux 和原生 Windows 上运行单文件，检查 .h2 头文件，并让 Cpp2 与标准 C++ 模块共同构建。</p><h2 id="安装-cx-扩展">安装 CX 扩展<a href="#安装-cx-扩展" class="anchor" aria-label="链接到该标题">#</a></h2><p>CX 自主维护 <a href="https://github.com/trotsky1997/CX/blob/main/docs/cpp2-language.zh.md"><code>cx.cpp2/1</code> 语言规范</a>。
+<a href="https://github.com/trotsky1997/cppfront/tree/cx-language-v1">CX 派生转译器</a> 将 <code>.cpp2</code> 和 <code>.h2</code> 转为标准 C++，
+再由 CXC 使用 Strict 或 Verified 检查和编译。普通 C++ 工程无需安装该扩展。
+原版上游只作独立测试对照，不提供 CX 要求的语言号、源级规则及诊断映射。</p>
+<p>把匹配<strong>宿主平台</strong>的扩展包解压到已安装的 SDK 目录之外，以免改变 SDK 文件清单。
+Linux 目录版 SDK 私有挂载 <code>/usr</code>，请使用 <code>/usr</code> 之外允许执行程序的文件系统。
+扩展目录应包含 <code>bin/cppfront</code>（Windows 上为 <code>cppfront.exe</code>）、<code>include/cpp2util.h</code> 和
+<code>extension.json</code>。以下压缩文件名仅作示例。若手头只有源码，可直接阅读<a href="#构建可选扩展">构建可选扩展</a>。
+使用解压后的扩展无需 Python、Git、Lean 或网络。</p>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>tar <span class="hljs-attr">-xzf</span> cppfront-linux.tar.gz
+<span class="hljs-built_in">export</span> CX_CPPFRONT_ROOT=<span class="hljs-string">&quot;<span class="hljs-variable">$PWD</span>/cppfront&quot;</span>
+cx cppfront info <span class="hljs-attr">--json</span></code></pre></div><div class="code"><div class="file"><span>powershell</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-built_in">Expand-Archive</span> <span class="hljs-literal">-LiteralPath</span> .\cppfront<span class="hljs-literal">-windows</span>.zip <span class="hljs-literal">-DestinationPath</span> .\extensions
+<span class="hljs-variable">$env:CX_CPPFRONT_ROOT</span> = (<span class="hljs-built_in">Resolve-Path</span> .\extensions\cppfront).Path
+cx cppfront info <span class="hljs-literal">--json</span></code></pre></div><p>确认 <code>language</code> 为 <code>cx.cpp2/1</code>，<code>minimumSafety</code> 为 <code>strict</code>，<code>revision</code> 为扩展包的源码提交。
+<code>version</code> 单独标识上游基线版本。未显式配置时，CX 先查找随工具链分发的 <code>lib/cppfront</code>，
+再查 PATH 中项目以外的绝对目录。也可用绝对路径一起指定 <code>CX_CPPFRONT</code> 和
+<code>CX_CPPFRONT_INCLUDE</code>，代替 <code>CX_CPPFRONT_ROOT</code>。转译器必须支持 <code>-cx-version</code> 和
+<code>-cx-map</code>。请只使用可信工具。</p>
+<h2 id="从单文件开始">从单文件开始<a href="#从单文件开始" class="anchor" aria-label="链接到该标题">#</a></h2><p>将以下程序保存为 <code>hello.cpp2</code>，运行 <code>cx run hello.cpp2</code>。</p>
+<div class="code"><div class="file"><span>cpp</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;iostream&gt;</span></span>
+
+main: () = {
+    std::cout &lt;&lt; <span class="hljs-string">&quot;Hello from Cpp2!\n&quot;</span>;
+}</code></pre></div><p><code>cx check hello.cpp2</code> 可以检查单文件。<code>cx check detail.h2</code> 可以单独检查头文件。这些命令都无需创建项目清单。要同时试用应用、模块和测试，可以新建工作区。</p>
+<div class="code"><div class="file"><span>sh</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>cx new scoring <span class="hljs-attr">--cpp2</span> <span class="hljs-attr">--workspace</span>
+<span class="hljs-built_in">cd</span> scoring
+cx plan <span class="hljs-attr">--json</span>
+cx check
+cx build <span class="hljs-attr">--json</span>
+cx run
+cx <span class="hljs-built_in">test</span> <span class="hljs-attr">--workspace</span></code></pre></div><p>只需要一个应用时用 <code>cx new demo --cpp2</code>。创建模块库和测试用 <code>cx new scores --lib --cpp2</code>。新项目沿用 CX 的默认严格策略。已有项目可以直接增加 <code>.cpp2</code> 文件。应用入口在 <code>src/main.cpp2</code>、<code>src/main.cpp</code> 和 <code>src/main.cu</code> 中选择一个。<code>tests/</code> 下的测试按文件主名区分。</p>
+<p><a href="https://github.com/trotsky1997/CX/tree/main/examples/cppfront">计分示例</a> 把头文件和模块放在同一个程序里。模块用标准 C++ 声明导出函数，再用 Cpp2 实现。</p>
+<div class="code"><div class="file"><span>cpp</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-keyword">module</span>;
+<span class="hljs-keyword">export</span> <span class="hljs-keyword">module</span> game.bonus;
+<span class="hljs-function"><span class="hljs-keyword">export</span> <span class="hljs-keyword">auto</span> <span class="hljs-title">bonus</span><span class="hljs-params">()</span> -&gt; <span class="hljs-type">int</span></span>;
+
+bonus: () -&gt; <span class="hljs-type">int</span> = <span class="hljs-number">2</span>;</code></pre></div><p>把模块声明放在文件开头。CX 会将全局模块片段放在生成的支持头文件之前，再用已有模块扫描器处理生成的 C++。Cpp2 也可以导入普通 <code>.cppm</code> 文件提供的模块。上例的模块声明和公开函数声明需要使用混合模式。</p>
+<h2 id="头文件和配置">头文件和配置<a href="#头文件和配置" class="anchor" aria-label="链接到该标题">#</a></h2><p>在 <code>.cpp2</code> 或 <code>.h2</code> 文件中写 <code>#include &quot;detail/score.h2&quot;</code> 即可。CX 会递归处理嵌套头文件，并区分不同目录下的同名文件。它先按包含者的目录查找，再查配置的头文件目录，最后查包内的 <code>include/</code> 和 <code>src/</code>。请将头文件保留在包内。运行单文件时，以文件所在目录为边界。</p>
+<p>请为 Cpp2 头文件使用字面量双引号路径。CX 在 C++ 预处理之前解析这类路径，无法按宏展开的结果发现头文件，也不会根据条件编译跳过缺失的 Cpp2 头文件。普通 C++ 头文件的依赖仍由编译器提供。</p>
+<p>显式 <code>[native]</code> 源文件列表可以同时包含 <code>.cpp2</code>、C 和 C++ 文件。把编译单元列入 <code>sources</code>，在源码中包含头文件。显式源文件列表需使用 C++20 或更高版本，标准包需使用 C++23 或更高版本。两者都需要完整的宿主 C++ 运行库。</p>
+<div class="code"><div class="file"><span>toml</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-section">[cppfront]</span>
+<span class="hljs-attr">dialect</span> = <span class="hljs-string">&quot;cx&quot;</span>
+<span class="hljs-attr">language</span> = <span class="hljs-string">&quot;cx.cpp2/1&quot;</span>
+<span class="hljs-attr">mode</span> = <span class="hljs-string">&quot;mixed&quot;</span>
+<span class="hljs-attr">include-std</span> = <span class="hljs-literal">false</span></code></pre></div><p>这些默认设置允许混用已有 C++ 声明和头文件。<code>include-std = true</code> 请求标准库头文件全集。
+<code>mode = &quot;pure&quot;</code> 启用派生版的纯 Cpp2 限制和 <code>-include-std</code>，无需依赖 <code>std.compat</code>。
+CX 会包含纯模式生成的声明和定义头文件，不会运行前端生成的构建脚本。
+项目清单不能指定工具路径、任意命令或任意转译器开关。可用方言为 <code>cx</code>，Cpp2 不能降级到
+<code>legacy</code> 模式。</p>
+<h2 id="为不同工程选择并锁定版本">为不同工程选择并锁定版本<a href="#为不同工程选择并锁定版本" class="anchor" aria-label="链接到该标题">#</a></h2><p>把不同的兼容构建放在独立目录中。多数项目可以沿用默认扩展。若仅为某次调用切换，
+可以在该命令上单独指定路径。</p>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>CX_CPPFRONT_ROOT=<span class="hljs-string">&quot;<span class="hljs-variable">$PWD</span>/../tools/compiler-a/cppfront&quot;</span> cx cppfront info <span class="hljs-attr">--json</span>
+<span class="hljs-comment"># 把上一步的 sha256 值写入项目的 [cppfront] 表，再执行构建。</span>
+CX_CPPFRONT_ROOT=<span class="hljs-string">&quot;<span class="hljs-variable">$PWD</span>/../tools/compiler-a/cppfront&quot;</span> cx build
+CX_CPPFRONT_ROOT=<span class="hljs-string">&quot;<span class="hljs-variable">$PWD</span>/../tools/compiler-a/cppfront&quot;</span> cx build <span class="hljs-attr">--locked</span></code></pre></div><p>首次带锁构建前，把选中版本的 <code>sha256</code> 写入项目的 <code>[cppfront]</code> 表，
+选择该扩展运行 <code>cx build</code> 更新 <code>cx.lock</code>。摘要涵盖方言、程序和支持头文件，
+在不同宿主或不同构建间可能不同。若同一个项目在两个平台分别做原生构建，可分别在
+<code>[target.linux-x64.cppfront]</code> 和 <code>[target.windows-x64-gnu.cppfront]</code> 下填写对应平台的
+<code>sha256</code>。交叉构建时仍运行宿主平台的转译器。
+环境变量 <code>CX_CPPFRONT_SHA256</code> 额外施加本机要求，不能覆盖冲突的项目锁定值。
+清单未锁定时，指定 <code>--locked</code> 也不会固定外部工具。下载压缩包的摘要需要另外核对。
+不同项目可以选择实现 <code>cx.cpp2/1</code> 的不同构建。切换语言版本需要相应的 CX 支持。</p>
+<h2 id="检查结果">检查结果<a href="#检查结果" class="anchor" aria-label="链接到该标题">#</a></h2><ul>
+<li><code>cx plan --json</code> 会列出转译步骤并检查前端是否可用，无需执行 cppfront。</li>
+<li><code>cx check --json</code> 和 <code>cx build --json</code> 分别给出原始 <code>source</code>、编译器实际读取的 <code>generatedSource</code> 及各自摘要。<code>units[].frontend.inputs</code> 包含头文件产物和转译缓存状态。编译单元本身的 <code>cached</code> 对应后续 C++ 编译。</li>
+<li>Cpp2 源码被拒绝时返回 <code>cppfront</code> 和源码位置。CX 使用 <code>-cx-map</code> 获取生成行与原始物理行的对应表，再让 CXC Strict 或 Verified 检查生成的 C++。下游诊断命中映射时保留 <code>generatedLocation</code>，并将 <code>locationPrecision</code> 标为 <code>line</code>。纯生成内容可能没有源码映射。</li>
+<li>CX 会逐个验证 <code>.cx/</code> 内的转译产物，输入改变后重新转译受影响的文件。<code>--rebuild</code> 强制重新转译。<code>cx clean</code> 清理生成的产物。<code>compile_commands.json</code> 保存可直接重放的 C++ 编译命令。调用 clang-format 时，CX 跳过 Cpp2 源文件。</li>
+</ul>
+<h2 id="构建可选扩展">构建可选扩展<a href="#构建可选扩展" class="anchor" aria-label="链接到该标题">#</a></h2><p><a href="https://github.com/trotsky1997/cppfront/tree/cx-language-v1">CX 派生仓库</a> 的语言实现位于
+<code>cx-language-v1</code> 分支。直接检出默认分支可能只得到上游源码。
+<a href="https://github.com/trotsky1997/CX/blob/main/tools/cppfront-lock.json">源码锁文件</a>
+固定到 <a href="https://github.com/trotsky1997/cppfront/tree/3370abdc74383f97324197359d2541316ac19381">3370abdc74</a>，
+同时记录每份编译器源码、支持头文件和许可证的 SHA-256。</p>
+<p>维护者可以在 CX 源码目录中使用 CX、CXC、Git 和原生 Python 3.11 或更新版本构建扩展。
+以下命令显式联网获取锁定提交，只暂存经过核验的文件，不以分支最新提交作为版本依据。</p>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>python3 <span class="hljs-attr">-I</span> tools/cppfront.py <span class="hljs-attr">--fetch</span> \
+  <span class="hljs-attr">--cx</span> <span class="hljs-string">&quot;<span class="hljs-subst">$(command -v cx)</span>&quot;</span> \
+  <span class="hljs-attr">--out</span> build/cppfront <span class="hljs-attr">--archive</span> build/cppfront-linux.tar.gz</code></pre></div><div class="code"><div class="file"><span>powershell</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>python <span class="hljs-literal">-I</span> tools/cppfront.py <span class="hljs-literal">--fetch</span> `
+  <span class="hljs-literal">--cx</span> (<span class="hljs-built_in">Get-Command</span> cx.exe).Source `
+  <span class="hljs-literal">--out</span> build/cppfront <span class="hljs-literal">--archive</span> build/cppfront<span class="hljs-literal">-windows</span>.zip</code></pre></div><p><strong>离线构建</strong>时，先在联网环境检出锁定版本，再将源码目录复制到构建机。
+把 <code>--fetch</code> 换成 <code>--source</code>，此时打包工具无需联网。</p>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>git <span class="hljs-built_in">clone</span> <span class="hljs-attr">--single-branch</span> <span class="hljs-attr">--branch</span> cx-language-v1 https://github.com/trotsky1997/cppfront.git cppfront-src
+git <span class="hljs-attr">-C</span> cppfront-src switch <span class="hljs-attr">--detach</span> 3370abdc74383f97324197359d2541316ac19381
+python3 <span class="hljs-attr">-I</span> tools/cppfront.py <span class="hljs-attr">--source</span> cppfront-src \
+  <span class="hljs-attr">--cx</span> <span class="hljs-string">&quot;<span class="hljs-subst">$(command -v cx)</span>&quot;</span> \
+  <span class="hljs-attr">--out</span> build/offline/cppfront <span class="hljs-attr">--archive</span> build/offline/cppfront-linux.tar.gz</code></pre></div><p>使用目录版 SDK 时，<code>--cx</code> 会找到随附的 CXC。两者分开安装时另传 <code>--cxc /absolute/path/to/cxc</code>。
+在已安装的 SDK 外选择尚不存在的输出路径。脚本将
+<a href="https://github.com/trotsky1997/CX/blob/main/tools/cppfront.cx.toml">CX 原生构建配置</a>
+复制到临时目录，执行 <code>cx build --offline --release</code>。CXC 在 C++29 模式下从普通 C++
+源码构建转译器，无需预装上一版 cppfront。若自举阶段尚无 CX 程序，可省略 <code>--cx</code>，
+直接由指定的 CXC 编译同一批经过核验的源码。脚本检查语言版本与源位置映射，要求非法样例
+触发 <code>CX2007</code>，再用 CXC Strict 编译并运行含转译头文件的程序。扩展包含原始许可证、
+运行库头文件、转译器和文件摘要。</p>
+<p>使用未内置 cppfront 的 CX 时，可在临时目录中核验压缩包并演练安装。将 <code>ARCHIVE_SHA256</code>
+设为可信的压缩包摘要。加上 <code>--other-root /path/to/another/cppfront</code>，即可让两个项目
+分别锁定语言号相同、程序摘要不同的两个构建，检查互换是否会报错。</p>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>python3 <span class="hljs-attr">-I</span> tools/check_cppfront_package.py <span class="hljs-attr">--cx</span> <span class="hljs-string">&quot;<span class="hljs-subst">$(command -v cx)</span>&quot;</span> \
+  <span class="hljs-attr">--archive</span> build/cppfront-linux.tar.gz <span class="hljs-attr">--sha256</span> <span class="hljs-string">&quot;<span class="hljs-variable">$ARCHIVE_SHA256</span>&quot;</span></code></pre></div><p>手动解压后，按上文设置 <code>CX_CPPFRONT_ROOT</code>，用 <code>cx cppfront info --json</code> 查看实际版本。
+在 CX 源码目录可对该安装执行以下测试。</p>
+<div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>python3 <span class="hljs-attr">-I</span> tests/cppfront.py <span class="hljs-attr">--cx</span> <span class="hljs-string">&quot;<span class="hljs-subst">$(command -v cx)</span>&quot;</span> <span class="hljs-attr">--root</span> <span class="hljs-string">&quot;<span class="hljs-variable">$CX_CPPFRONT_ROOT</span>&quot;</span>
+python3 <span class="hljs-attr">-I</span> tests/cppfront_interop.py <span class="hljs-attr">--cx</span> <span class="hljs-string">&quot;<span class="hljs-subst">$(command -v cx)</span>&quot;</span> <span class="hljs-attr">--root</span> <span class="hljs-string">&quot;<span class="hljs-variable">$CX_CPPFRONT_ROOT</span>&quot;</span></code></pre></div><p>使用 CMake 开发构建时，配置阶段传入 <code>-DCX_CPPFRONT_ROOT=/absolute/path/to/cppfront</code>，
+然后在构建目录运行 <code>ctest -R cx.cppfront --output-on-failure</code>。
+上游独立差分和 Lean 模型的操作见<a href="https://github.com/trotsky1997/CX/blob/main/formal/cppfront/README.md">复验说明</a>。</p>
+
+        <div class="doclinks"><a rel="prev" href="../../../zh/guide/runtime/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>选择运行时并导入内置模块</a><a rel="next" href="../../../zh/guide/model/">用 cx.model 校验 JSON<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></div>
+        <a class="source" href="https://github.com/trotsky1997/CX/blob/main/manual/zh/cppfront.mdx">在 GitHub 查看本页源码<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      </article>
+      <aside class="contents"><strong>本页内容</strong><a href="#安装-cx-扩展">安装 CX 扩展</a><a href="#从单文件开始">从单文件开始</a><a href="#头文件和配置">头文件和配置</a><a href="#为不同工程选择并锁定版本">为不同工程选择并锁定版本</a><a href="#检查结果">检查结果</a><a href="#构建可选扩展">构建可选扩展</a></aside>
+    </div></main><footer><div class="wrap">
+    <a class="logo" href="../../../zh/"><svg viewBox="0 0 32 16" role="img" aria-label="CX"><path transform="translate(0)" d="M5 1H15V5H6.5L4.5 8L6.5 11H15V15H5L0 8Z" fill="currentColor"/><path transform="translate(16)" d="M0 1H5L8 5L11 1H16L10.8 8L16 15H11L8 11L5 15H0L5.2 8Z" fill="currentColor"/></svg></a><span>C++ 开发工具链</span>
+    <a href="../../../zh/guide/">文档</a>
+    <a href="https://github.com/trotsky1997/CX">GitHub<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    <a href="https://trotsky1997.github.io/CXC/zh/">CXC<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+  </div></footer><dialog aria-label="搜索文档">
+    <div class="searchField"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0"/></svg><input type="search" autocomplete="off" placeholder="搜索文档" aria-label="搜索"><form method="dialog"><button type="submit" aria-label="关闭"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 14 14M5 19 19 5"/></svg></button></form></div>
+    <div class="matches" aria-live="polite"></div></dialog><div id="toast" role="status"></div></body></html>
