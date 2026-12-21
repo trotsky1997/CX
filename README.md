@@ -63,6 +63,10 @@ cx run --compiler cxc
 
 在已有清单的 `[requires]` 中写 `proposals = ["P2841R7", "P2688R7"]`，可以要求构建前验证概念模板参数和模式匹配实验。历史接口和[实验状态](https://github.com/trotsky1997/CXC/blob/main/sdk/PROFILE.md)可能随提案变化。探测程序通过只说明所测用例可用。C++29 的最终范围尚未确定。
 
+## C++ 数据模型
+
+`cx add cx-model --offline` 把 JSON 校验库加入当前工程。导入 `cx.model` 后，可以从 C++ 结构体生成 JSON Schema、校验嵌套输入，并一次收到带字段路径的多条错误。C++23 可用[显式描述](examples/model-account/)，开启反射的 CXC 还可以从[聚合体及其注解](examples/model-team/)读取字段。见[中文手册](docs/model.zh.md)和 [English guide](docs/model.md)。
+
 ## Cpp2 与 cppfront
 
 CX 自主维护 [`cx.cpp2/1` 语言规则](docs/cpp2-language.zh.md)。[CX 派生转译器](https://github.com/trotsky1997/cppfront/tree/cx-language-v1) 将 Cpp2 转成标准 C++，再由 CXC 至少按 Strict 模式检查和编译。普通 C++ 工程无需安装该扩展。

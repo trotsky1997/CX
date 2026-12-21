@@ -166,6 +166,8 @@ if(BUILD_TESTING)
       --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
     add_test(NAME cx.consumer-modes COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/consumer_modes.py"
       --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
+    add_test(NAME cx.model COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/model.py"
+      --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
     add_test(NAME cx.native-snapshot COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/native_snapshot.py"
       --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
     add_test(NAME cx.roadmap COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/roadmap.py")

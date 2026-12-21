@@ -1,0 +1,10 @@
+[package]
+name = "model-account"
+version = "0.1.0"
+cpp = 23
+
+[safety]
+mode = "strict"
+
+[dependencies]
+cx-model = "^0.1.0"

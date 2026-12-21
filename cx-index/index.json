@@ -97,6 +97,25 @@
         }
       ]
     },
+    "cx-model": {
+      "owner": "cx",
+      "versions": [
+        {
+          "cpp": 23,
+          "dependencies": {},
+          "exports": [
+            "cx.model"
+          ],
+          "metadataTarget": "linux-x64",
+          "source": {
+            "path": ".",
+            "project": "cx-model",
+            "sha256": "8bf8fea0ed442b92c166406bcff388cefa1fe1b863c2d4327ec6f8fc5022779a"
+          },
+          "version": "0.1.0"
+        }
+      ]
+    },
     "fmt": {
       "owner": "fmtlib",
       "versions": [
