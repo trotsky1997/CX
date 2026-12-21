@@ -26,7 +26,9 @@ class StageTests(unittest.TestCase):
         self.original = [self.driver, "bin/cxc-native" + suffix, frontend,
                          "share/cxc/gcc-source.json", "lib/cxc-bootstrap/inputs.json"]
         self.runtime = [f"lib/gcc/{triple}/17.0.0/lib{name}.a"
-                        for name in ("cxc-freestanding", "cxrt", "cxabi")]
+                        for name in ("cxlibc", "cxlibcpp", "cxcabi", "cxcrt", "cxcunwind")]
+        self.runtime += ["include/c++/17.0.0/" + name for name in
+                         ("cx/thread.hpp", "cx/mutex.hpp", "cxlib/thread", "cxlib/mutex", "cxlib/cstdlib")]
         self.runtime += ["include/c++/17.0.0/cx/" + name
                          for name in ("freestanding.hpp", "runtime.cppm")]
         self.runtime += [f"include/c++/17.0.0/cx/{name}.{ext}"

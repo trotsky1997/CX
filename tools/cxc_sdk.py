@@ -34,7 +34,16 @@ def inspect(root, host, *, upgrading=False):
     # accepted only as an existing destination when upgrading from a fully
     # verified source. A partial runtime manifest must never be accepted.
     previous = upgrading and set(doc["files"]) == set(required)
-    runtime = [f"lib/gcc/{triple}/17.0.0/lib{name}.a" for name in ("cxc-freestanding", "cxrt", "cxabi")]
+    names = ("cxlibc", "cxlibcpp", "cxcabi", "cxcrt", "cxcunwind")
+    runtime = [f"lib/gcc/{triple}/17.0.0/lib{name}.a" for name in names]
+    threaded = ["include/c++/17.0.0/" + name for name in
+                ("cx/thread.hpp", "cx/mutex.hpp", "cxlib/thread", "cxlib/mutex", "cxlib/cstdlib")]
+    # A complete older destination may be replaced. Mixed profiles never
+    # supply the new source or hide a missing archive from a current profile.
+    if upgrading and not any(p in doc["files"] or (root / p).exists() for p in runtime + threaded):
+        runtime = [f"lib/gcc/{triple}/17.0.0/lib{name}.a" for name in ("cxc-freestanding", "cxrt", "cxabi")]
+    else:
+        runtime += threaded
     runtime += ["include/c++/17.0.0/cx/" + name for name in ("freestanding.hpp", "runtime.cppm")]
     runtime += ["include/c++/17.0.0/cx/" + name + suffix
                  for name in ("async", "http", "json", "net", "process", "testing")

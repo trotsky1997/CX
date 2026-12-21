@@ -206,6 +206,8 @@ def main():
     if source:
         a, b = report["cxc"]["stage1"], report["cxc"]["stage2"]
         report["identical"]["cxc"] = (a["products"] == b["products"] and a["objects"] == b["objects"]
+                                        and set(a["compilerLibraries"]) == {"libcxc", "cxclinker"}
+                                        and a["compilerLibraries"] == b["compilerLibraries"]
                                         and a["sourceSha256"] == b["sourceSha256"]
                                         and a["hosted"] == b["hosted"])
         check(a["producer"] == report["cxcSeed"] and b["producer"] == a["products"][CXC]

@@ -181,8 +181,11 @@ struct Compiler {
     static constexpr const char *cxlib_headers[] = {
         "cx/std.cppm",  "cx/std.hpp",     "cx/memory.hpp", "cx/vector.hpp", "cx/string.hpp",
         "cx/print.hpp", "cx/decimal.hpp", "cx/ranges.hpp", "cxlib/memory",  "cxlib/vector",
-        "cxlib/string", "cxlib/format",   "cxlib/print",   "cxlib/charconv"};
-    static constexpr const char *cxlib_profile = "cxlib++/1";
+        "cxlib/string", "cxlib/format",   "cxlib/print",   "cxlib/charconv", "cx/thread.hpp",
+        "cx/mutex.hpp", "cxlib/thread",   "cxlib/mutex",   "cxlib/cstdlib"};
+    static constexpr const char *runtime_archives[] = {
+        "libcxlibc.a", "libcxlibcpp.a", "libcxcabi.a", "libcxcrt.a", "libcxcunwind.a"};
+    static constexpr const char *cxlib_profile = "cxlibcpp/2";
     string version, triple, family, target_id, engine_version, frontend_digest, driver_digest;
     string runtime = "auto", runtime_digest, extensions_digest, c_frontend_digest;
     bool freestanding() const { return runtime == "freestanding"; }

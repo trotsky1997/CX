@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import tomllib
 
@@ -14,7 +15,7 @@ FLAGS = ["-std=c++29", "-fmodules", "-freflection", "-fcontracts",
 def source_fingerprint(root, project):
     groups = (["cx.toml", "src", "packages", "schema", "support", "third_party/include"]
               if project == "cx" else
-              ["cx.toml", "sdk/packages", "sdk/runtime", "dev/src",
+              ["cx.toml", "sdk/packages", "sdk/runtime", "sdk/libstdcxx/cxlib", "dev/src",
                "dev/cppgm.cpp", "dev/cxc.cpp", "dev/cxc.manifest", "dev/cxc_platform.h"])
     files = {}
     for name in groups:
@@ -23,7 +24,7 @@ def source_fingerprint(root, project):
             rel = p.relative_to(root)
             if any(x in rel.parts for x in (".cx", "__pycache__", "gcm.cache", ".git")):
                 continue
-            if p.suffix not in {".cpp", ".cc", ".h", ".hpp", ".in", ".inc", ".ipp", ".manifest", ".def",
+            if name != "sdk/libstdcxx/cxlib" and p.suffix not in {".cpp", ".cc", ".h", ".hpp", ".in", ".inc", ".ipp", ".manifest", ".def",
                                 ".tpp", ".cppm", ".toml", ".json", ".c", ".ixx"}:
                 continue
             if not p.is_file() or p.is_symlink():
@@ -129,10 +130,10 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
     suffix = ".exe" if windows else ""
     driver = "cxc" + suffix
     native = "cxc-native" + suffix
-    archives = ("libcxc-freestanding.a", "libcxabi.a", "libcxrt.a")
+    archives = ("libcxlibc.a", "libcxlibcpp.a", "libcxcabi.a", "libcxcrt.a", "libcxcunwind.a")
     headers = {"freestanding.hpp", "runtime.cppm",
                    "std.cppm", "std.hpp", "memory.hpp", "vector.hpp", "string.hpp", "print.hpp",
-                   "decimal.hpp", "ranges.hpp"}
+                   "decimal.hpp", "ranges.hpp", "thread.hpp", "mutex.hpp"}
     proof = root / "self-host.json"
     data = json.loads(proof.read_bytes())
     require(data["format"] == "cx-self-host/2" and data["cpp"] == 29 and data["flags"] == FLAGS,
@@ -149,11 +150,18 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
     cxc = data["cxc"]
     a, b = cxc["stage1"], cxc["stage2"]
     require(a["products"] == b["products"] and a["objects"] == b["objects"], "CXC outputs differ")
+    libs = a.get("compilerLibraries", {})
+    require(set(libs) == {"libcxc", "cxclinker"} and libs == b.get("compilerLibraries")
+            and all(isinstance(h, str) and re.fullmatch("[0-9a-f]{64}", h) for h in libs.values()),
+            "CXC compiler or linker archives differ")
     public = "include/c++/17.0.0/cx/"
-    for name in ("memory", "vector", "string", "format", "print", "charconv"):
+    for name in ("memory", "vector", "string", "format", "print", "charconv", "thread", "mutex", "cstdlib"):
         rel = "include/c++/17.0.0/cxlib/" + name
         require(rel in index["files"] and index["files"][rel] == digest(sdk / rel),
                 "wrong standard header " + name)
+        if compiler_source:
+            require(digest(compiler_source / "sdk/libstdcxx/cxlib" / name) == index["files"][rel],
+                    "header and source differ for " + name)
     installed = {name[len(public):] for name in index["files"] if name.startswith(public)}
     require(installed.issuperset(headers) and all(Path(n).name == n and Path(n).suffix in
             (".hpp", ".cppm") for n in installed), "invalid CXC runtime headers")

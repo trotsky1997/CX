@@ -459,19 +459,16 @@ void select_runtime(Compiler &cc, const Plan &plan, const Options &opt) {
     auto dir = "lib/gcc/" + cc.triple + "/" + cc.engine_version + "/";
     auto inc = "include/c++/" + cc.engine_version + "/cx/";
     Json digests = Json::object();
-    Strings components{dir + "libcxc-freestanding.a", dir + "libcxabi.a", dir + "libcxrt.a",
-                       inc + "freestanding.hpp", inc + "runtime.cppm"};
-    // An older CXC may have only cx.runtime. A partial cxlib++ installation
-    // is an integrity error, including when only the index entry is missing.
+    Strings components{inc + "freestanding.hpp", inc + "runtime.cppm"};
+    for (auto archive : Compiler::runtime_archives)
+        components.push_back(dir + archive);
+    // All target archives and the corresponding standard headers belong to
+    // the same pinned compiler. An incomplete sysroot must not fall back to
+    // headers from the machine running CX.
     const auto standard = "include/c++/" + cc.engine_version + "/";
-    for (auto part : Compiler::cxlib_headers)
-        if (sdk.at("files").contains(standard + part) ||
-            fs::exists(prefix / path(standard + part))) {
-            for (auto header : Compiler::cxlib_headers)
-                components.emplace_back(standard + header);
-            cc.freestanding_std = prefix / path(inc + "std.cppm");
-            break;
-        }
+    for (auto header : Compiler::cxlib_headers)
+        components.emplace_back(standard + header);
+    cc.freestanding_std = prefix / path(inc + "std.cppm");
     for (const auto &name : components) {
         auto f = prefix / path(name);
         if (!fs::is_regular_file(f) || fs::is_symlink(f) || !inside(prefix, fs::canonical(f)))

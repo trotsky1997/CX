@@ -299,8 +299,8 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
         if (files.contains("include/c++/17.0.0/cx/std.cppm"))
             for (auto part : Compiler::cxlib_headers)
                 entrypoints.emplace_back(string("include/c++/17.0.0/") + part);
-        for (auto name : {"cxrt", "cxabi", "cxc-freestanding"})
-            entrypoints.emplace_back(string("lib/gcc/x86_64-w64-mingw32/17.0.0/lib") + name + ".a");
+        for (auto name : Compiler::runtime_archives)
+            entrypoints.emplace_back(string("lib/gcc/x86_64-w64-mingw32/17.0.0/") + name);
     }
     if (!cross && doc.contains("cxc")) {
 #ifdef _WIN32
@@ -332,7 +332,7 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
                                {"sdk/usr/bin/as", "sdk/usr/bin/ld", "sdk/usr/bin/ar",
                                 base + "lib64/libstdc++.modules.json"});
 #endif
-            for (const auto &part : {"libcxrt.a", "libcxabi.a", "libcxc-freestanding.a"})
+            for (auto part : Compiler::runtime_archives)
                 entrypoints.push_back(base + "lib/gcc/" + triple + "/17.0.0/" + part);
             for (const auto &part : {"freestanding.hpp", "runtime.cppm"})
                 entrypoints.push_back(base + "include/c++/17.0.0/cx/" + part);

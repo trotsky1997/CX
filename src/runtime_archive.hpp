@@ -54,21 +54,27 @@ inline void check_runtime_exports(const Path &file,
     }
     for (auto symbol : required)
         if (!exports.contains(symbol))
-            fail("runtime", "cxlib++ requires " + string(symbol) + " in " + u8(file.filename()) +
+            fail("runtime", "cxlibcpp requires " + string(symbol) + " in " + u8(file.filename()) +
                                 ". Install the runtime, headers and CXC from the same SDK.");
 }
 inline void check_cxlib_abi(const Path &libs) {
-    check_runtime_exports(libs / "libcxabi.a",
+    check_runtime_exports(libs / "libcxcabi.a",
                           {"_ZSt9terminatev", "_ZSt13get_terminatev", "_ZSt13set_terminatePFvvE",
-                           "_ZSt15get_new_handlerv", "_ZSt7nothrow", "__cxa_guard_acquire",
-                           "__cxa_guard_abort", "__cxa_guard_release", "__cxa_atexit",
-                           "__cxa_finalize", "__cxa_pure_virtual", "__cxa_deleted_virtual"});
-    check_runtime_exports(libs / "libcxc-freestanding.a",
+                           "__cxa_guard_acquire", "__cxa_guard_abort", "__cxa_guard_release",
+                           "__cxa_atexit", "__cxa_finalize", "__cxa_pure_virtual", "__cxa_deleted_virtual",
+                           "__cxa_thread_atexit", "cxcabi_finish_tls"});
+    check_runtime_exports(libs / "libcxlibcpp.a",
+                          {"_ZSt15get_new_handlerv", "_ZSt15set_new_handlerPFvvE", "_ZSt7nothrow",
+                           "_ZdlPv", "_ZdaPv"});
+    check_runtime_exports(libs / "libcxlibc.a",
                           {"memcpy", "memmove", "memset", "memcmp", "memchr", "strlen", "wcslen",
-                           "wmemcpy", "wmemmove", "wmemset", "wmemcmp", "wmemchr"});
-    check_runtime_exports(libs / "libcxrt.a",
-                          {"cxrt_allocate", "cxrt_deallocate", "cxrt_exit", "cxrt_write",
-                           "cxrt_wait32", "cxrt_wake32",
+                           "wmemcpy", "wmemmove", "wmemset", "wmemcmp", "wmemchr", "malloc",
+                           "free", "realloc", "calloc", "aligned_alloc", "_Exit", "quick_exit"});
+    check_runtime_exports(libs / "libcxcrt.a",
+                          {"cxcrt_allocate", "cxcrt_deallocate", "cxcrt_exit", "cxcrt_write",
+                           "cxcrt_wait32", "cxcrt_wake32", "cxcrt_launch", "cxcrt_join",
+                           "cxcrt_thread_id", "cxcrt_detach", "cxcrt_hardware_concurrency",
                            "__divti3", "__udivti3", "__modti3", "__umodti3"});
+    check_runtime_exports(libs / "libcxcunwind.a", {"cxcunwind_walk", "cxcunwind_capture"});
 }
 } // namespace cx

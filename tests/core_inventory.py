@@ -35,14 +35,14 @@ class Fixture:
                           cxc="test", files={})
         includes = "include/c++/17.0.0/"
         for name in ("freestanding.hpp", "runtime.cppm", "std.cppm", "std.hpp", "memory.hpp",
-                     "vector.hpp", "string.hpp", "print.hpp", "decimal.hpp", "ranges.hpp"):
+                     "vector.hpp", "string.hpp", "print.hpp", "decimal.hpp", "ranges.hpp", "thread.hpp", "mutex.hpp"):
             self.input(includes + "cx/" + name)
         for name in ("async", "http", "json", "net", "process", "testing"):
             for ext in (".hpp", ".cppm"):
                 self.input(includes + "cx/" + name + ext)
-        for name in ("memory", "vector", "string", "format", "print", "charconv"):
+        for name in ("memory", "vector", "string", "format", "print", "charconv", "thread", "mutex", "cstdlib"):
             self.input(includes + "cxlib/" + name)
-        for lib in ("libcxc-freestanding.a", "libcxabi.a", "libcxrt.a"):
+        for lib in ("libcxlibc.a", "libcxlibcpp.a", "libcxcabi.a", "libcxcrt.a", "libcxcunwind.a"):
             self.input(f"lib/gcc/{self.triple}/17.0.0/" + lib)
         for name in (self.driver, self.native, self.frontend, "share/cxc/gcc-source.json",
                      "lib/cxc-bootstrap/inputs.json", "share/cxc/library.json"):

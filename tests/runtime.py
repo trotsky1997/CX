@@ -81,7 +81,7 @@ def main():
         main_file.write_text(source)
         tools = call("toolchain")
         require("freestanding" in tools["runtimeModes"] and len(tools["bundledModules"]) == 7, "incomplete SDK")
-        require(tools["freestandingStd"] == "cxlib++/1", "missing cxlib++ capability")
+        require(tools["freestandingStd"] == "cxlibcpp/2", "missing cxlibcpp capability")
         call("new", "starter", "--runtime", "freestanding", cwd=root)
         pinned = call("pin", "cxc", cwd=root / "starter")
         require(pinned["compiler"]["runtime"] == "freestanding" and
@@ -111,7 +111,7 @@ def main():
                    'for (auto n : v) std::println("{}", n); return 0; }\n')
         main_file.write_text(example)
         std_build = call("build", "--release", "--locked", "--offline")
-        require(std_build["compiler"]["freestandingStd"] == "cxlib++/1", std_build["compiler"])
+        require(std_build["compiler"]["freestandingStd"] == "cxlibcpp/2", std_build["compiler"])
         std_size = check_program(call("run", "--release", "--offline", "--locked"), "Hello, cx!\n1\n2\n3")
         warm_std = call("build", "--release", "--offline", "--locked")
         require(warm_std["compiled"] == 0 and warm_std["cached"] == 2, "cxlib++ cache miss")
@@ -169,7 +169,7 @@ def main():
         index = json.loads(index_path.read_bytes())
         # Simulate a coherent set of file hashes for an incompatible older ABI.
         # The preflight must inspect the linker index before compiling anything.
-        abi = next(n for n in index["files"] if n.endswith("/libcxabi.a"))
+        abi = next(n for n in index["files"] if n.endswith("/libcxcabi.a"))
         original = (private / abi).read_bytes()
         symbol = b"_ZSt9terminatev\x00"
         require(symbol in original, "missing ABI symbol in SDK under test")
@@ -183,10 +183,10 @@ def main():
         (private / abi).write_bytes(original)
         index["files"][abi] = hashlib.sha256(original).hexdigest()
         index_path.write_text(json.dumps(index))
-        archive = next(n for n in index["files"] if n.endswith("/libcxrt.a"))
+        archive = next(n for n in index["files"] if n.endswith("/libcxcrt.a"))
         path = private / archive
         original = path.read_bytes()
-        for symbol in (b"cxrt_wait32\0", b"cxrt_wake32\0"):
+        for symbol in (b"cxcrt_wait32\0", b"cxcrt_wake32\0", b"cxcrt_launch\0", b"cxcrt_join\0"):
             require(symbol in original, "missing synchronization runtime")
             invalid = original.replace(symbol, b"X" + symbol[1:], 1)
             path.write_bytes(invalid)

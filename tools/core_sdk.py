@@ -231,12 +231,12 @@ class Core:
         self.metadata = metadata
         self.compiler = dict(compiler, profile="core", parentSha256=self.all[metadata]["sha256"],
                              files={key: digest for key, digest in files.items() if prefix + key not in self.omitted})
-        names = {"libcxc-freestanding.a", "libcxabi.a", "libcxrt.a", "freestanding.hpp", "runtime.cppm",
+        names = {"libcxlibc.a", "libcxlibcpp.a", "libcxcabi.a", "libcxcrt.a", "libcxcunwind.a", "freestanding.hpp", "runtime.cppm",
                    "std.cppm", "std.hpp", "memory.hpp", "vector.hpp", "string.hpp", "print.hpp",
-                   "decimal.hpp", "ranges.hpp"}
+                   "decimal.hpp", "ranges.hpp", "thread.hpp", "mutex.hpp"}
         for module in ("async", "http", "json", "net", "process", "testing"):
             names.update({module + ".hpp", module + ".cppm"})
-        for header in ("memory", "vector", "string", "format", "print", "charconv"):
+        for header in ("memory", "vector", "string", "format", "print", "charconv", "thread", "mutex", "cstdlib"):
             rel = "include/c++/17.0.0/cxlib/" + header
             full = prefix + rel
             if (rel not in compiler["files"] or full not in self.selected
