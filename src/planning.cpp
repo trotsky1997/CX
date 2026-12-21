@@ -1,5 +1,6 @@
 #include "output.hpp"
 #include "native_sources.hpp"
+#include "cppfront.hpp"
 #include "cross.hpp"
 #include "wasm.hpp"
 #include "sdk.hpp"
@@ -84,10 +85,14 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
     for (auto &[id, n] : p.nodes)
         for (auto &[label, gen] : n.cfg.at("generate").items())
             requested.insert("host:" + gen.at("tool").get<string>());
+    Cppfront frontend;
+    Strings cpp2;
     auto input = [&](const string &owner, const Path &base, const string &relative,
                      const string &kind) {
         auto f = local(base, relative, "planned input");
         bool found = fs::is_regular_file(f);
+        if (kind == "source" && f.extension() == ".cpp2")
+            cpp2.push_back(relative);
         inputs.push_back(
             {{"package", owner}, {"file", relative}, {"kind", kind}, {"present", found}});
         if (!found)
@@ -143,6 +148,27 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
         auto native = n.cfg.contains("native");
         bool link = false;
         Strings prerequisites;
+        cpp2.clear();
+        auto translate = [&] {
+            if (cpp2.empty())
+                return;
+            if (discovery == ToolDiscovery::installed)
+                try {
+                    tools["cppfront"] =
+                        frontend.inspect(p.root, n.cfg.value("cppfront", Json::object()), false);
+                } catch (const Error &e) {
+                    tools["cppfront"] = {{"present", false}, {"executed", false}};
+                    blockers.push_back(e.what());
+                }
+            auto step = "cppfront/" + id;
+            steps.push_back(
+                {{"id", step},
+                 {"kind", "cppfront"},
+                 {"needs", prerequisites},
+                 {"sources", cpp2},
+                 {"mode", n.cfg.value("cppfront", Json::object()).value("mode", "mixed")}});
+            prerequisites = {step};
+        };
         if (imported_source(n)) {
             const auto &api = n.registry.at("interface");
             for (auto &f : api.at("sources"))
@@ -171,6 +197,7 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
                                  {"groups", target.at("precompile")}});
                 prerequisites.push_back(name);
             }
+            translate();
             link = true;
         } else {
             for (auto &[label, gen] : n.cfg.at("generate").items())
@@ -184,14 +211,16 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
                     if (fs::is_symlink(e.path()))
                         fail("path", "symlink in source tree " + id);
                     static const std::set<Path> code = {".cpp", ".cc",  ".cxx", ".cppm",
-                                                        ".ixx", ".mpp", ".cu"};
+                                                        ".ixx", ".mpp", ".cu",  ".cpp2"};
                     if (e.is_regular_file() && code.contains(e.path().extension()))
                         files.push_back(u8(e.path().lexically_relative(n.dir)));
                 }
             std::sort(files.begin(), files.end());
             for (auto &f : files)
                 input(id, n.dir, f, "source");
-            link = fs::is_regular_file(dir / "main.cpp") || fs::is_regular_file(dir / "main.cu");
+            translate();
+            link = fs::is_regular_file(dir / "main.cpp") || fs::is_regular_file(dir / "main.cu") ||
+                   fs::is_regular_file(dir / "main.cpp2");
             if (files.empty() && prerequisites.empty())
                 blockers.push_back(id + " has no C++ sources");
             auto scan = "scan/" + id;
@@ -213,7 +242,7 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
                          {"cpp", n.cfg.at("cpp")}});
         bool root = std::find(p.roots.begin(), p.roots.end(), id) != p.roots.end();
         if (requested.contains(id) && !link)
-            blockers.push_back(id + " requires src/main.cpp for its generator");
+            blockers.push_back(id + " requires src/main.cpp or src/main.cpp2 for its generator");
         steps.push_back({{"id", "product/" + id},
                          {"kind", native ? n.cfg.at("native").value("kind", "native")
                                   : link && (root || requested.contains(id)) ? "link"

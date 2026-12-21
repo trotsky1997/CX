@@ -200,7 +200,8 @@ int publish(const Options &opt) {
         if (!project.dirs.contains(id))
             fail("publish", "unknown workspace member: " + id);
         auto &folder = project.dirs.at(id);
-        if (fs::is_regular_file(folder / "src/main.cpp"))
+        if (fs::is_regular_file(folder / "src/main.cpp") ||
+            fs::is_regular_file(folder / "src/main.cpp2"))
             fail("publish", "use cx pack for executable packages");
         Strings args = {"pack", "-p", id, "--offline", "--release", "--json", "--dry-run"};
         if (!opt.compiler.empty())

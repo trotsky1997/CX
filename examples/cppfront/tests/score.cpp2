@@ -1,0 +1,4 @@
+#include "../src/detail/score.h2"
+import game.bonus;
+
+main: () -> int = score(40, bonus()) - 42;

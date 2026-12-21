@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "cppfront.hpp"
 #include "module_cache.hpp"
 #include "cross.hpp"
 #include "cuda.hpp"
@@ -31,7 +32,7 @@ bool reserved(const string &name) {
 }
 bool source(const Path &p) {
     static const std::set<Path> extensions = {".cpp", ".cc",  ".cxx", ".cppm",
-                                              ".ixx", ".mpp", ".cu"};
+                                              ".ixx", ".mpp", ".cu",  ".cpp2"};
     return extensions.contains(p.extension());
 }
 Paths discover(const Path &folder) {
@@ -82,6 +83,7 @@ void record(const Path &stamp, const string &key, const Paths &files) {
 struct Unit {
     string owner, module, expected, test, key, label;
     Path file, object;
+    std::shared_ptr<Cpp2Translation> cpp2;
     Strings imports, command;
     std::set<string> visible;
     bool main = false, hit = false, scan_hit = false, compact = false;
@@ -254,11 +256,13 @@ struct Group {
             dispatch_header(plan, node, cc, opt, base / ("dispatch-" + hash(id).substr(0, 20)));
         auto files = discover(node.dir / "src");
         auto entry = node.dir / "src/main.cpp";
-        if (fs::is_regular_file(node.dir / "src/main.cu")) {
-            if (fs::is_regular_file(entry))
-                fail("entry", id + " has both src/main.cpp and src/main.cu");
-            entry = node.dir / "src/main.cu";
-        }
+        for (auto next : {"src/main.cu", "src/main.cpp2"})
+            if (fs::is_regular_file(node.dir / next)) {
+                if (fs::is_regular_file(entry))
+                    fail("entry", id + " has both " + u8(entry.lexically_relative(node.dir)) +
+                                      " and " + next);
+                entry = node.dir / next;
+            }
         if (id != root.id && fs::is_regular_file(entry))
             fail("package", id + " is an application. Only library packages can be imported.");
         if (files.empty() && node.cfg.at("generate").empty())
@@ -438,6 +442,13 @@ struct Group {
             args.emplace_back("-fdebug-prefix-map=" + u8(base) + "=.");
 #endif
         }
+        if (unit.cpp2) {
+            args.insert(args.end(), {"-iquote", compiler_path(unit.cpp2->source.parent_path()),
+                                     "-isystem", compiler_path(unit.cpp2->include)});
+            if (unit.cpp2->data.contains("strictSupportSha256"))
+                args.insert(args.end(),
+                            {"-isystem", compiler_path(path(unit.cpp2->data.at("include")))});
+        }
         auto spelled = compiler_path(unit.file);
         if (spelled != u8(unit.file))
             args.push_back("-fmacro-prefix-map=" + spelled + "=" + u8(unit.file));
@@ -532,6 +543,8 @@ struct Group {
         auto signature = base / (name + ".scan.json");
         auto identity =
             hash(Json::array({"scan-v2", context, u8(u.file), args, u.expected}).dump());
+        if (u.cpp2)
+            identity = hash(identity + u.cpp2->key);
         auto prior = Receipt::load(stamp);
         if (!opt.force && prior.id == identity && prior.dirs == inputs.directories &&
             fs::is_regular_file(signature) && file_hash(signature) == prior.output &&
@@ -606,6 +619,8 @@ struct Group {
             hash(Json::array({context, u8(u.file), file_hash(u.file), text_id,
                               file_hash(base / (name + ".d")), arguments(u), u.imports, u.module})
                      .dump());
+        if (u.cpp2)
+            u.key = hash(u.key + u.cpp2->key);
         fs::remove(preprocessed);
         auto deps =
             dated_inputs(dependencies(base / (name + ".d"), base), prep.err, base, calendar);
@@ -711,6 +726,18 @@ struct Group {
                         fail("test", root.id + "/" + name + " needs at least one case");
                 }
             }
+        }
+        // Translate before scanning so P1689 sees ordinary C++ module edges
+        // and native compiler depfiles track every generated header.
+        Cppfront frontend;
+        for (auto &unit : units) {
+            if (unit.file.extension() != ".cpp2" && unit.file.extension() != ".h2")
+                continue;
+            if (cc.freestanding() && !root.is_host)
+                fail("cppfront", "cppfront support headers require a hosted C++ runtime");
+            unit.cpp2 = frontend.translate(plan.root, base, plan.nodes.at(unit.owner), unit.file,
+                                           base, arguments(unit), opt.force);
+            unit.file = unit.cpp2->generated;
         }
         bool uses_std = false;
         std::set<string> extensions;
@@ -1102,6 +1129,8 @@ struct Builder {
                              {"level", unit.level},
                              {"directory", u8(g.base)},
                              {"arguments", cmd}});
+            if (unit.cpp2)
+                unit.cpp2->describe(graph.back());
             if (unit.owner == "@std") {
                 graph.back()["moduleCache"] = unit.shared.report();
                 graph.back()["moduleCache"]["scanMicroseconds"] = unit.scan_micros;
@@ -1181,9 +1210,11 @@ struct Builder {
                                      [](const auto &u) { return u.main; });
         if (!app) {
             if (pkg.is_host || opt.command == "run")
-                fail("entry", id + " is a library. An application needs src/main.cpp.");
+                fail("entry", id + " is a library. An application needs src/main.cpp, "
+                                   "src/main.cpp2 or src/main.cu.");
             if (pkg.cfg.value("exports", Strings{}).empty())
-                fail("entry", id + " needs src/main.cpp or exported library modules");
+                fail("entry", id + " needs src/main.cpp, src/main.cpp2, src/main.cu or exported "
+                                   "library modules");
             return {};
         }
         if (!pkg.is_host &&

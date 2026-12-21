@@ -51,6 +51,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cx-index/index.json")
 endif()
 configure_file(third_party/include/nlohmann/json.hpp third_party/include/nlohmann/json.hpp COPYONLY)
 add_executable(cx src/main.cpp src/arguments.cpp src/config.cpp src/manifest.cpp src/toml.cpp src/system.cpp src/child.cpp src/codec.cpp src/digest.cpp src/project.cpp src/plan.cpp src/build.cpp src/module_cache.cpp src/link.cpp src/cuda.cpp src/wasm.cpp src/cross.cpp src/commands.cpp src/catalog.cpp src/package_registry.cpp src/windows_catalog.cpp src/winget.cpp src/chocolatey.cpp src/scoop.cpp src/conan.cpp src/conan_recipe.cpp src/conan_version.cpp src/index.cpp src/dependencies.cpp src/cache.cpp src/environment.cpp src/features.cpp src/distribution.cpp src/runner.cpp src/scenario.cpp src/review.cpp src/developer.cpp src/lint.cpp src/migrate.cpp src/migration_ir.cpp src/cmake_syntax.cpp src/cmake_eval.cpp src/cmake_values.cpp src/cmake_files.cpp src/cmake_run.cpp src/cmake_match.cpp src/cmake_targets.cpp src/cmake_lower.cpp src/cmake_project.cpp src/ninja_frontend.cpp src/ninja_lower.cpp src/export.cpp src/transition.cpp src/inputs.cpp src/native.cpp src/analysis.cpp src/service.cpp src/sdk.cpp src/safety.cpp src/strict.cpp src/ast.cpp src/doc.cpp src/trace.cpp src/ci.cpp src/tune.cpp src/snapshot.cpp src/preview.cpp src/output.cpp src/explain.cpp src/audit.cpp src/planning.cpp src/remote.cpp src/source_archive.cpp src/registry_git.cpp src/registry.cpp src/upstream.cpp src/recipe.cpp src/source_patch.cpp src/materialize.cpp src/registry_build.cpp src/vendor.cpp src/boundary.cpp)
+target_sources(cx PRIVATE src/cppfront.cpp src/cpp2.cpp)
 target_include_directories(cx SYSTEM PRIVATE third_party/include)
 target_sources(cx PRIVATE src/xmake_syntax.cpp src/xmake_eval.cpp src/xmake_project.cpp src/xmake_files.cpp src/xmake_lower.cpp)
 target_sources(cx PRIVATE src/homebrew.cpp src/homebrew_tap.cpp)
@@ -133,6 +134,7 @@ endif()
 file(COPY examples/ DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/examples"
      PATTERN ".cx" EXCLUDE PATTERN "cx.lock" EXCLUDE PATTERN "target" EXCLUDE)
 include(CTest)
+set(CX_CPPFRONT_ROOT "" CACHE PATH "Optional unpacked cppfront extension for integration tests")
 if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_Interpreter_FOUND)
@@ -140,6 +142,13 @@ if(BUILD_TESTING)
       --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
     add_test(NAME cx.homebrew COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/homebrew.py"
       --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
+    add_test(NAME cx.windows-catalog COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_catalog.py"
+      --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs" --validate)
+  endif()
+  if(Python3_Interpreter_FOUND AND CX_CPPFRONT_ROOT)
+    add_test(NAME cx.cppfront COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/cppfront.py" --cx "$<TARGET_FILE:cx>"
+      --root "${CX_CPPFRONT_ROOT}" --work "${CMAKE_CURRENT_BINARY_DIR}/cppfront tests")
   endif()
   if(Python3_Interpreter_FOUND AND WIN32)
     add_test(NAME cx.win COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows.py"

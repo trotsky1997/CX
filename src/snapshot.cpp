@@ -3,8 +3,9 @@
 
 namespace cx {
 bool implementation(const string &file) {
-    static const std::set<string> code = {".cppm", ".ixx", ".mpp", ".cpp", ".cc",  ".cxx", ".hpp",
-                                          ".hh",   ".h",   ".hxx", ".inc", ".inl", ".ipp", ".c"};
+    static const std::set<string> code = {".cpp2", ".h2",  ".cppm", ".ixx", ".mpp", ".cpp",
+                                          ".cc",   ".cxx", ".hpp",  ".hh",  ".h",   ".hxx",
+                                          ".inc",  ".inl", ".ipp",  ".c"};
     for (auto &p : path(file))
         if (p == "tests" || p == "test" || p == "examples" || p == "fuzz" || p == "benches" ||
             p == "tools")
@@ -27,10 +28,10 @@ Tree snapshot(const Path &dir) {
         if (!i->is_regular_file())
             continue;
         auto key = u8(i->path().lexically_relative(dir));
-        static const std::set<string> data = {".toml", ".cppm", ".ixx", ".mpp",  ".cpp", ".cc",
-                                              ".cxx",  ".hpp",  ".hh",  ".h",    ".c",   ".hxx",
-                                              ".inc",  ".inl",  ".ipp", ".py",   ".pl",  ".txt",
-                                              ".md",   ".json", ".csv", ".rgba", ".png", ".bin"};
+        static const std::set<string> data = {
+            ".toml", ".cpp2", ".h2", ".cppm", ".ixx", ".mpp",  ".cpp", ".cc",  ".cxx",
+            ".hpp",  ".hh",   ".h",  ".c",    ".hxx", ".inc",  ".inl", ".ipp", ".py",
+            ".pl",   ".txt",  ".md", ".json", ".csv", ".rgba", ".png", ".bin"};
         if (name != "cx.lock" && name != "cx.dispatch.lock" &&
             !data.contains(u8(i->path().extension())))
             continue;

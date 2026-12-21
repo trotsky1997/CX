@@ -1,0 +1,97 @@
+---
+title: "Run Cpp2 with cppfront"
+description: "Use the optional frontend on Linux and Windows, check headers and compile mixed C++ and Cpp2 module packages."
+---
+
+## Choose a frontend
+
+[Cppfront](https://github.com/hsutter/cppfront) translates the experimental Cpp2 syntax into C++. CX sends that output to the project's C++ compiler. Ordinary C++ projects work without cppfront. The integration targets [v0.8.2, commit 086c43db](https://github.com/hsutter/cppfront/tree/086c43db03c6654d079d8ef57947772789078145).
+
+Unpack the host extension **outside your SDK**. This keeps the SDK inventory intact. On Linux, choose an executable filesystem outside `/usr`, which the directory SDK mounts privately. Point `CX_CPPFRONT_ROOT` at the directory containing `bin/cppfront` and `include/cpp2util.h`. The Windows executable ends in `.exe`. No Python, network access or extra build system is needed to use an unpacked extension.
+
+```bash
+tar -xzf cppfront-linux.tar.gz
+export CX_CPPFRONT_ROOT="$PWD/cppfront"
+cx cppfront info --json
+```
+
+```powershell
+Expand-Archive -LiteralPath .\cppfront-windows.zip -DestinationPath .\extensions
+$env:CX_CPPFRONT_ROOT = (Resolve-Path .\extensions\cppfront).Path
+cx cppfront info --json
+```
+
+For an existing installation, use absolute `CX_CPPFRONT` and `CX_CPPFRONT_INCLUDE` paths in place of `CX_CPPFRONT_ROOT`. Without overrides, CX looks for a bundled `lib/cppfront` and then an executable in an absolute PATH directory outside the project. It recognizes the upstream `CPPFRONT_INCLUDE` variable and conventional include directories next to the selected executable. Only select a frontend you trust.
+
+## Try one file or a project
+
+Save this as `hello.cpp2` and run `cx run hello.cpp2`.
+
+```cpp
+#include <iostream>
+
+main: () = {
+    std::cout << "Hello from Cpp2!\n";
+}
+```
+
+`cx check hello.cpp2` checks a single file. `cx check detail.h2` checks a standalone header. Both commands run without a project manifest. For an application with tests, use these commands.
+
+```sh
+cx new scoring --cpp2 --workspace
+cd scoring
+cx plan --json
+cx check
+cx build --json
+cx run
+cx test --workspace
+```
+
+Use `cx new demo --cpp2` for an application or `cx new scores --lib --cpp2` for a module library. A new project keeps CX's default strict policy. Existing projects can add `.cpp2` files directly. Use one application entry among `src/main.cpp2`, `src/main.cpp` and `src/main.cu`. Tests under `tests/` use their file stems as case names.
+
+The [score example](https://github.com/trotsky1997/CX/tree/main/examples/cppfront) imports a module and includes a header. Its module starts with ordinary C++ declarations and defines the function in Cpp2.
+
+```cpp
+module;
+export module game.bonus;
+export auto bonus() -> int;
+
+bonus: () -> int = 2;
+```
+
+Keep the module declaration at the start of the file. CX places the global module fragment before the generated support includes and scans the resulting C++ with the normal module scanner. Cpp2 can also import interfaces from ordinary `.cppm` files. The module declaration and its public C++ declaration in this example use mixed mode.
+
+## Headers and options
+
+Write `#include "detail/score.h2"` in a `.cpp2` or `.h2` file. CX translates nested headers and keeps same-named headers from different directories distinct. It resolves literal quoted paths relative to the including file, then configured include directories, then the package's `include/` and `src/`. Keep headers within their package. A standalone file uses its containing directory as its boundary. Headers reached through computed names or conditional preprocessing are outside the Cpp2 discovery model. CX resolves literal Cpp2 includes before preprocessing. Ordinary C++ header dependencies still come from compiler depfiles.
+
+Explicit `[native]` source sets accept `.cpp2` alongside C and C++. List translation units in `sources` and include headers from those units. Use hosted C++20 or newer for native sets and hosted C++23 or newer for standard packages.
+
+```toml
+[cppfront]
+mode = "mixed"
+include-std = false
+```
+
+The defaults above support existing C++ headers and declarations. `include-std = true` requests all standard headers. `mode = "pure"` selects the upstream [pure Cpp2 mode](https://hsutter.github.io/cppfront/cppfront/options/) with `-include-std`, allowing programs to use standard library names without depending on `std.compat`. CX includes the separate definition headers emitted for pure Cpp2. It never executes generated post-build scripts. The manifest cannot supply commands, executable paths or arbitrary cppfront switches.
+
+For a reproducible host selection, copy the `sha256` value from `cx cppfront info --json` to `[cppfront].sha256` or set `CX_CPPFRONT_SHA256`. The value covers the executable and support headers. It differs by host and build. Use target-specific manifest overrides for native builds that require distinct pins. An explicit manifest pin is part of `cx.lock`. An unpinned external frontend remains a host input, including with `--locked`. The archive digest verifies the download separately.
+
+## Inspect the result
+
+- `cx plan --json` reports the translation step and checks tool availability without running cppfront.
+- `cx check --json` and `cx build --json` report the original `source`, the compiler input `generatedSource` and separate digests. `units[].frontend.inputs` records header outputs and translation cache hits. `cached` on the unit refers to the C++ compiler step.
+- A frontend failure uses error code `cppfront`. In mixed builds with line directives enabled, downstream diagnostics also point to the Cpp2 source. CXC Strict forbids line directives. CX selects `-clean-cpp1` in that mode and removes the pinned support header's diagnostic-only line reset in a private build copy. Downstream errors may then name generated C++. The safety policy applies to that compiled C++.
+- CX verifies each translated output under `.cx/` and reruns the affected translations when inputs change. `--rebuild` forces translation. `cx clean` removes generated products. `compile_commands.json` describes replayable C++ commands. CX skips Cpp2 sources when formatting with clang-format.
+
+## Build an extension offline
+
+Maintainers can use a local checkout of the pinned upstream revision and native Python 3.11 or newer. The script checks every source against `tools/cppfront-lock.json`, compiles in a private directory, runs a Cpp2 and header smoke test and writes the upstream license into the package. Select an unused output directory. On Windows use native Python, the Windows CXC executable and a `.zip` destination.
+
+```bash
+python3 -I tools/cppfront.py --source /path/to/cppfront-checkout \
+  --cxc /path/to/bin/cxc --out build/cppfront --archive build/cppfront-linux.tar.gz
+python3 -I tests/cppfront.py --cx /path/to/bin/cx --root build/cppfront
+```
+
+To register the integration test in a CMake development build, configure with `-DCX_CPPFRONT_ROOT=/absolute/path/to/cppfront` and run `ctest -R cx.cppfront --output-on-failure` in the build directory.
