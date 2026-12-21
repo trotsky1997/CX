@@ -83,6 +83,9 @@ for arg in sys.argv:
     elif mode == 'replacement-offset':
         data = re.sub(r'(?m)^(\\s+Offset:)\\s+.*$',
                       lambda m: m[1] + ' ' + str(control['value']), data)
+    elif mode == 'verification-error':
+        data = re.sub(r'(?m)^(\\s+ReplacementText:)\\s+.*$',
+                      lambda m: m[1] + ' ' + quote(control['value']), data)
     record['delivered'] = data
     Path(%r, str(time.monotonic_ns()) + '.json').write_text(json.dumps(record))
     exported.write_text(data)
@@ -98,6 +101,36 @@ sys.stderr.buffer.write(result.stderr)
 raise SystemExit(result.returncode)
 ''' % (str(self.control), str(self.tidy), str(self.raw)), encoding='utf8')
         wrapper.chmod(0o755)
+        self.clang_adapter = self.tools / 'clang++'
+        # This executable stays byte-identical across both checks. Only the
+        # explicit per-command control and trace files change. All invocations
+        # delegate to the real Clang, including its actual verification result.
+        self.clang_adapter.write_text('''#!/usr/bin/python3
+from pathlib import Path
+import json, subprocess, sys
+control = json.loads(Path(%r).read_text())
+source = Path(control['source'])
+matched = '-fsyntax-only' in sys.argv and any(
+    not arg.startswith('-') and Path(arg).name == source.name and
+    (Path.cwd() / arg).resolve() == source.resolve() for arg in sys.argv[1:])
+trace = Path(control['syntaxTrace'])
+number = len(trace.read_text().splitlines()) + 1 if trace.exists() else 1
+record = None
+if matched:
+    record = {'number': number, 'argv': sys.argv[1:], 'before': source.read_text()}
+    if number == 2 and control['mode'] == 'verification-edit':
+        source.write_text(record['before'] + control['editorMarker'])
+result = subprocess.run([%r, *sys.argv[1:]], capture_output=True)
+if record is not None:
+    record.update(after=source.read_text(), exitCode=result.returncode)
+    with trace.open('a') as output:
+        output.write(json.dumps(record) + '\\n')
+sys.stdout.buffer.write(result.stdout)
+sys.stderr.buffer.write(result.stderr)
+raise SystemExit(result.returncode)
+''' % (str(self.control), str(self.clang)), encoding='utf8')
+        self.clang_adapter.chmod(0o755)
+        self.before[str(self.clang_adapter)] = sha(self.clang_adapter)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith('CX_')}
         self.env.update(CX_CXX=str(self.clang), HOME=str(arena), NO_COLOR='1',
                         XDG_CONFIG_HOME=str(arena / 'config'), XDG_CACHE_HOME=str(arena / 'cache'),
@@ -121,9 +154,14 @@ raise SystemExit(result.returncode)
         return root, source
 
     def run(self, root, *, apply=False, mode='real', value=None, status=0, workspace=False,
-            binary=None, change=None):
+            binary=None, change=None, verify_source=None, editor_marker=None):
         index = len(self.responses)
         control = {'mode': mode, 'value': value}
+        env = self.env
+        if verify_source:
+            control.update(source=str(verify_source), syntaxTrace=str(self.arena / f'syntax-{index}.jsonl'),
+                           editorMarker=editor_marker)
+            env = dict(self.env, CX_CXX=str(self.clang_adapter))
         if change:
             control.update(gate=True, ready=str(self.arena / f'ready-{index}'),
                            release=str(self.arena / f'release-{index}'))
@@ -133,7 +171,7 @@ raise SystemExit(result.returncode)
         if workspace:
             command.append('--workspace')
         if change:
-            child = subprocess.Popen(list(map(str, command)), cwd=root, env=self.env,
+            child = subprocess.Popen(list(map(str, command)), cwd=root, env=env,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             try:
                 end = time.monotonic() + 60
@@ -153,12 +191,16 @@ raise SystemExit(result.returncode)
                     child.communicate()
             code = child.returncode
         else:
-            child = subprocess.run(list(map(str, command)), cwd=root, env=self.env,
+            child = subprocess.run(list(map(str, command)), cwd=root, env=env,
                                    capture_output=True, timeout=180)
             out, err, code = child.stdout, child.stderr, child.returncode
         data = json.loads(out)
         self.responses.append({'argv': list(map(str, command)), 'mode': mode,
                                'synthetic': mode != 'real', 'exitCode': code, 'response': data})
+        if verify_source:
+            self.responses[-1]['clangAdapter'] = str(self.clang_adapter)
+            self.responses[-1]['syntaxTrace'] = [json.loads(line) for line in
+                                                Path(control['syntaxTrace']).read_text().splitlines()]
         self.check(code == status, f'command {index} status', (command, code, data, err[-800:]))
         if self.validator:
             self.validator.validate(data)
@@ -304,6 +346,30 @@ raise SystemExit(result.returncode)
             self.check(result['error']['code'] == 'fix' and outside.read_text() == SOURCE and
                        (file.is_symlink() if label == 'linked-source' else file.read_text() == edited),
                        'stale analysis never overwrites the editor or symlink ' + label)
+
+        root, file = self.project('verification compile failure')
+        invalid = SOURCE.replace(' = 0', ' = (').replace(' == 0', ' == (')
+        result = self.run(root, apply=True, mode='verification-error', value='(',
+                          verify_source=file, status=1)
+        trace = self.responses[-1]['syntaxTrace']
+        self.check(len(trace) == 2 and trace[0]['before'] == SOURCE and trace[0]['exitCode'] == 0 and
+                   trace[1]['before'] == invalid and trace[1]['exitCode'] != 0,
+                   'apply wrote the invalid candidate before real verification failed', trace)
+        self.check(result['error']['code'] == 'fix' and 'rebuild failed' in result['error']['message'] and
+                   file.read_text() == SOURCE,
+                   'failed candidate compilation rolls written source back to its original bytes', result)
+
+        root, file = self.project('editor during verification')
+        marker = '// editor changed the applied candidate during verification\n'
+        result = self.run(root, apply=True, mode='verification-edit', verify_source=file,
+                          editor_marker=marker, status=1)
+        trace = self.responses[-1]['syntaxTrace']
+        self.check(len(trace) == 2 and trace[0]['before'] == SOURCE and trace[0]['exitCode'] == 0 and
+                   trace[1]['before'] == FIXED and trace[1]['after'] == FIXED + marker and
+                   trace[1]['exitCode'] == 0,
+                   'stable Clang adapter edits only the second real syntax verification', trace)
+        self.check(result['error']['code'] == 'fix' and file.read_text() == FIXED + marker,
+                   'verification-time editor bytes survive rollback instead of restoring the old source', result)
         self.check(all(sha(Path(file)) == digest for file, digest in self.before.items()),
                    'CX and real LLVM tools remain unchanged')
         return {'format': 'cx-lint-path-tests/1', 'ok': True, 'checks': self.checks,
