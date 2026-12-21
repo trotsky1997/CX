@@ -1,0 +1,31 @@
+[package]
+name = "cxrt"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[requires]
+reflection = true
+contracts = true
+proposals = ["P2688R7", "P2841R7", "P2996R13", "P3097R3"]
+
+[native]
+modules = true
+reproducible = true
+kind = "static"
+output = "libcxrt.a"
+sources = ["src/runtime/cxrt.cpp"]
+
+[native.common]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+flags = ["-Wall", "-Wextra", "-Wpedantic"]
+
+[native.target.windows-x64-gnu.common]
+defines = ["_WIN32_WINNT=0x0A00", "WINVER=0x0A00"]
+
+[native.release]
+flags = ["-Os", "-g0", "-ffunction-sections", "-fdata-sections", "-fvisibility-inlines-hidden"]
+defines = ["NDEBUG"]

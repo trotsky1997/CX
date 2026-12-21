@@ -7,7 +7,8 @@ from pathlib import Path
 import tomllib
 
 SOURCE = Path(__file__).resolve().parents[1]
-TOOLS = {"cx": "cx", "worker": "cx-clang-worker", "launcher": "cx-launcher"}
+LIBRARIES = {"cxabi": "libcxabi.a", "cxrt": "libcxrt.a"}
+TOOLS = {"cx": "cx", "worker": "cx-clang-worker", "launcher": "cx-launcher", **LIBRARIES}
 FLAGS = ["-std=c++29", "-fmodules", "-freflection", "-fcontracts",
          "-fcontract-evaluation-semantic=enforce", "-fpattern-matching"]
 
@@ -183,8 +184,11 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
     for key, name in TOOLS.items():
         first, second = data["stage1"][key], data["stage2"][key]
         require(first["objects"] == second["objects"], key + " object mismatch")
-        require(digest(root / "bin" / (name + suffix)) == second["sha256"] == first["sha256"],
-                name + " differs from stage 2")
+        require(first["sha256"] == second["sha256"] and re.fullmatch("[0-9a-f]{64}", second["sha256"]),
+                name + " differs between stages")
+        if key not in LIBRARIES:
+            require(digest(root / "bin" / (name + suffix)) == second["sha256"],
+                    name + " differs from stage 2")
         with (source / "packages" / key / "cx.toml").open("rb") as manifest:
             pkg = tomllib.load(manifest)
         require(pkg["package"]["cpp"] == 29 and set(pkg["native"]["sources"]) == set(second["objects"]),

@@ -4,6 +4,8 @@ exclude = ["examples", "cx-index", "tests", "build"]
 
 [workspace.members]
 cx = "packages/cx"
+cxrt = "packages/cxrt"
+cxabi = "packages/cxabi"
 worker = "packages/worker"
 launcher = "packages/launcher"
 

@@ -42,7 +42,8 @@ def copy_inputs(dest, groups):
 
 PROFILE = ["-std=c++29", "-fmodules", "-freflection", "-fcontracts",
            "-fcontract-evaluation-semantic=enforce", "-fpattern-matching"]
-TOOLS = {"cx": "cx", "worker": "cx-clang-worker", "launcher": "cx-launcher"}
+LIBRARIES = {"cxabi": "libcxabi.a", "cxrt": "libcxrt.a"}
+TOOLS = {"cx": "cx", "worker": "cx-clang-worker", "launcher": "cx-launcher", **LIBRARIES}
 CXC = "cxc" + EXE
 
 
@@ -80,6 +81,8 @@ def stage(cx, cxc, work, dest, options, locked):
     check(info["compiled"] == len(info["units"]) and info["cached"] == 0,
           "a clean generation reused an object")
     check(set(info["outputs"]) == set(TOOLS), "unexpected workspace targets")
+    ordered = [info["outputs"][key] for key in LIBRARIES]
+    check([p for p in info["links"]["cx"] if p in ordered] == ordered, "CX runtime archive order")
     summary = {}
     for alias, artifact in TOOLS.items():
         with (work / "packages" / alias / "cx.toml").open("rb") as manifest:
@@ -94,13 +97,21 @@ def stage(cx, cxc, work, dest, options, locked):
                   and all(f in args for f in PROFILE), "not a clean C++29 compilation of " + source)
             check(sha(work / source) == unit["sourceSha256"], "changed source " + source)
             objects[source] = dict(sha256=sha(Path(unit["object"])), sourceSha256=unit["sourceSha256"])
-        check(Path(info["links"][alias][0]).samefile(cxc), "wrong link driver")
+        tool = Path(info["links"][alias][0])
         output = Path(info["outputs"][alias])
-        target = dest / "bin" / (artifact + EXE)
-        check(output.resolve().is_relative_to(work.resolve()) and output.name == target.name,
+        library = alias in LIBRARIES
+        if library:
+            check(tool.name in {"ar", "ar.exe", "llvm-ar", "llvm-ar.exe"} or
+                  tool.name.endswith(("-ar", "-ar.exe")), "wrong runtime archiver")
+        else:
+            check(tool.samefile(cxc), "wrong link driver")
+        expected_name = artifact if library else artifact + EXE
+        check(output.resolve().is_relative_to(work.resolve()) and output.name == expected_name,
               "wrong product path for " + alias)
-        shutil.copy2(output, target)
-        summary[alias] = dict(sha256=sha(target), units=len(units), cached=0, compiler=cc,
+        # cxabi and cxrt are in the CLI. Only their proofs travel to stage 2.
+        if not library:
+            shutil.copy2(output, dest / "bin" / expected_name)
+        summary[alias] = dict(sha256=sha(output), units=len(units), cached=0, compiler=cc,
                               producer=producer, objects=objects)
         print(f"{dest.name} {alias} {summary[alias]['sha256']}", flush=True)
     binary = dest / "bin" / CX
