@@ -3,6 +3,7 @@
 """Check direct application staging and isolation of the earlier delivery."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import runpy
 import shutil
@@ -11,7 +12,8 @@ import unittest
 from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
-Fixture = runpy.run_path(str(HERE / "core_inventory.py"))["Fixture"]
+inventory = runpy.run_path(str(HERE / "core_inventory.py"))
+Fixture = inventory["Fixture"]
 tools = runpy.run_path(str(HERE.parent / "tools/application_sdk.py"))
 Application = tools["Application"]
 sha = tools["sha"]
@@ -95,7 +97,7 @@ defines = ['CX_VERSION="0.2.0-dev"']
 
 class DirectTests(unittest.TestCase):
     def fixtures(self):
-        for win in (False, True):
+        for win in inventory["profiles"]():
             temp = tempfile.TemporaryDirectory()
             self.addCleanup(temp.cleanup)
             root = Path(temp.name).resolve()
@@ -125,6 +127,14 @@ class DirectTests(unittest.TestCase):
         for data, root in self.fixtures():
             reader = data.kit / ("bin/gcov.exe" if data.system == "windows" else "bin/gcov")
             reader.unlink()
+            with self.assertRaisesRegex(ValueError, "coverage reader"):
+                data.plan()
+
+    @unittest.skipIf(os.name == "nt", "requires a POSIX execute bit")
+    def test_reader_must_be_executable(self):
+        with tempfile.TemporaryDirectory() as d:
+            data = InputData(Path(d).resolve(), False)
+            (data.kit / "bin/gcov").chmod(0o644)
             with self.assertRaisesRegex(ValueError, "coverage reader"):
                 data.plan()
 

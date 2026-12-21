@@ -14,6 +14,12 @@ Core = core["Core"]
 sha = core["sha"]
 
 
+def profiles():
+    # A Windows filesystem cannot represent the POSIX executable bits
+    # required by the Linux inventory. CI runs both profiles on Linux.
+    return (True,) if os.name == "nt" else (False, True)
+
+
 def encoded(data):
     return (json.dumps(data, sort_keys=True) + "\n").encode()
 
@@ -112,7 +118,7 @@ class InventoryTests(unittest.TestCase):
                 core["host_glibc_links"]({"sdk/usr/lib/libbad.so.1": {}}, tree)
 
     def test_parent_and_derived_identity(self):
-        for win in (False, True):
+        for win in profiles():
             with self.subTest(win=win):
                 f = self.fixture(win)
                 pin = f.save()
@@ -148,7 +154,7 @@ class InventoryTests(unittest.TestCase):
                 self.assertEqual(repeat, report)
 
     def test_minimum_index_sources(self):
-        for win in (False, True):
+        for win in profiles():
             f = self.fixture(win)
             home = "" if win else "sdk/usr/lib/cx/"
             package = home + "examples/demo/library/"
@@ -175,7 +181,7 @@ class InventoryTests(unittest.TestCase):
 
     def test_application_download(self):
         import tarfile
-        for win in (False, True):
+        for win in profiles():
             f = self.fixture(win)
             pin = f.save()
             out = f.root.parent / "release"
