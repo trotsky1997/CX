@@ -117,3 +117,27 @@ python3 tests/migration_upstream.py --archives ./archives --work ./runs \
 ```
 
 The [libsv source](https://github.com/xmake-io/xmake-core-sv/tree/bbfd064c5e86cd1fe289e365ec0f0e7d45c40c0a) exercises seven calls to the same static library. The [Xmake LZ4 target](https://github.com/xmake-io/xmake/blob/v3.1.2/core/src/lz4/xmake.lua) uses a file exclusion and a namespace definition. The test links an independent compression client against both archives. The JSON report lists the compiler options it compared. Implicit compiler defaults, installation and ABI compatibility are outside this check.
+
+## Ninja archives and generated headers
+
+A command such as `c++ main.o -Lbuild -lcore -o sample` can refer to a local static library. Declare `build/libcore.a` as an explicit or implicit input of that link edge, with an archive rule producing it. Search directories must stay inside the build tree. CX checks for undeclared files that may shadow the archive and repeats those checks in `diff` and `apply`. An ambiguous system library, a registry mapping for the same flag, or a positional linker group requires a separate rule. The archive wrapper `rm -f $out && ar crs $out $in` is recognized only for the declared output. The interpreter never runs `rm`.
+
+[Ninja 1.12.1](https://github.com/ninja-build/ninja/blob/v1.12.1/configure.py) embeds a Python source file in its browser implementation. After reviewing the [upstream generator](https://github.com/ninja-build/ninja/blob/v1.12.1/src/inline.sh), save this binding in `embedding.toml`. It applies only to this script digest and this exact transformation.
+
+```toml
+[embed.inline]
+format = "c-hex-string"
+script = "src/inline.sh"
+sha256 = "261c279f257152c42c150d6023651d798a3afbd7f0719123d88fc55f8af07233"
+```
+
+With an unbuilt source tree containing the upstream `build.ninja`, run these commands.
+
+```sh
+cx migrate ninja --target ninja --config Release --rules embedding.toml --out ../ported --json
+cx migrate verify ../ported --allow-build --json
+```
+
+CX matches `SCRIPT IDENTIFIER < INPUT > HEADER` against one source input, one implicit script dependency and one header output. The consumer must have an implicit or order-only dependency and a matching include path. CX emits a `const char` array of hexadecimal escapes under `cx-generated/`, in groups of sixteen input bytes. Inputs over 1,000,000 bytes, mismatched digests and pre-existing generated outputs are rejected. Changing the script or payload invalidates the plan. The rule does not grant permission to execute scripts.
+
+Use `python3 tests/migration_upstream.py --list` to locate the pinned archives. For the Linux comparison use `--case ninja`, `--archives`, `--work` and `--cx` as in the Xmake example. The reference build runs the release's configuration and generator scripts in a separate directory. CX reads the resulting build description with an empty tool search path. The comparison checks the generated header byte by byte, compilation settings, archive linkage, version, command expansion and a dry run.

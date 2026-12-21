@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "ninja_frontend.hpp"
 #include <cctype>
+#include <regex>
 
 namespace cx::migration::ninja {
 namespace {
@@ -14,7 +15,8 @@ bool contains(const Strings &items, const string &v) {
 struct Action {
     string kind, program, mode, language;
     bool gnu = false, cpp_for_c = false;
-    Strings inputs, link;
+    Strings inputs, link, search, headers;
+    std::vector<std::pair<string, string>> libraries;
     Usage usage;
 };
 bool versioned(const string &s, const string &key) {
@@ -40,8 +42,11 @@ Strings command(const Edge &e) {
             at.error("empty command in Ninja rule", "command");
         auto exe = program(group.front());
         if (group == Strings{":"}) {
-        } else if (exe == "cmake" && group.size() == 5 && group[1] == "-E" && group[2] == "rm" &&
-                   group[3] == "-f" && group[4] == e.outputs.front() && result.empty())
+        } else if (exe == "rm" && group.size() == 3 && group[1] == "-f" &&
+                   group[2] == e.outputs.front() && result.empty())
+            pre = true;
+        else if (exe == "cmake" && group.size() == 5 && group[1] == "-E" && group[2] == "rm" &&
+                 group[3] == "-f" && group[4] == e.outputs.front() && result.empty())
             pre = true;
         else if ((exe == "ranlib" || exe == "llvm-ranlib") && group.size() == 2 &&
                  group[1] == e.outputs.front() && !result.empty())
@@ -66,7 +71,7 @@ Strings command(const Edge &e) {
         at.error("archive wrapper on non-archive command", "command");
     return result;
 }
-Action classify(const Edge &e, Context &ctx) {
+Action classify(const Edge &e, Context &ctx, const Strings &headers) {
     auto &at = e.at;
     if (e.outputs.size() != 1 || !e.implicit_outputs.empty())
         at.error("one output per compile or link action is required", "edge");
@@ -116,8 +121,8 @@ Action classify(const Edge &e, Context &ctx) {
         else if (flag == "-r")
             reloc = true;
         else if (flag == "-MD" || flag == "-MMD" || flag == "-MP" || flag == "-pipe" ||
-                 flag == "-fdiagnostics-color=always" || flag == "-fdiagnostics-color=never" ||
-                 flag.starts_with("-Wl,--dependency-file="))
+                 flag == "-fdiagnostics-color" || flag == "-fdiagnostics-color=always" ||
+                 flag == "-fdiagnostics-color=never" || flag.starts_with("-Wl,--dependency-file="))
             continue;
         else if (flag.starts_with("-MF") || flag.starts_with("-MT") || flag.starts_with("-MQ"))
             (void)value(3);
@@ -141,11 +146,33 @@ Action classify(const Edge &e, Context &ctx) {
                     at.error("unsupported C standard " + v, "standard");
                 a.mode = "c" + v;
             }
+        } else if (flag.starts_with("-L")) {
+            auto dir = normalize(value(2), at);
+            if (dir != ".")
+                (void)local(ctx.build, dir, "Ninja library directory");
+            unique_add(a.search, dir);
+        } else if (flag == "-l") {
+            auto library = "-l" + value();
+            option(library, true, at);
+            after_library = true;
+            a.link.push_back(library);
         } else if (flag.starts_with("-I") || flag.starts_with("-isystem")) {
             auto system = flag.starts_with("-isystem");
             auto dir = value(system ? 8 : 2);
-            unique_add(system ? a.usage.system : a.usage.includes,
-                       ctx.file(ctx.build, dir, at, true));
+            auto &dirs = system ? a.usage.system : a.usage.includes;
+            auto name = normalize(dir, at);
+            const auto prefix = name == "." ? string{} : name + "/";
+            bool mapped = false;
+            for (const auto &header : headers) {
+                ctx.tick(at);
+                if (header.starts_with(prefix)) {
+                    unique_add(dirs, name == "." ? "cx-generated" : "cx-generated/" + name);
+                    unique_add(a.headers, header);
+                    mapped = true;
+                }
+            }
+            if (!mapped || fs::is_directory(ctx.build / path(dir)))
+                unique_add(dirs, ctx.file(ctx.build, dir, at, true));
         } else if (flag.starts_with("-D")) {
             auto def = value(2);
             if (def.empty() || credential(def) || def.find_first_of("\n\r") != string::npos)
@@ -212,15 +239,168 @@ class Lower {
     Graph graph;
     std::map<const Edge *, Action> actions;
     std::map<const Edge *, string> names;
-    std::set<const Edge *> pending, expanded;
+    std::set<const Edge *> pending, expanded, embedded;
     std::map<string, std::pair<string, bool>> languages;
     const Edge *get(const string &v) const {
         auto it = file.by_output.find(v);
         return it == file.by_output.end() ? nullptr : it->second.get();
     }
+    // Missing paths can later shadow the reviewed archive or generated header.
+    // Record those negative lookups in the same receipt used by diff and apply.
+    bool present(const string &relative, const Location &at) {
+        const auto file = local(ctx.build, relative, "Ninja build path");
+        if (file != ctx.build / path(relative) || fs::is_symlink(file))
+            at.error("Ninja build path traverses a symlink", "path");
+        auto found = fs::exists(file);
+        ctx.probes[relative][ctx.build == ctx.root ? "entry" : "build-entry"] = found;
+        return found;
+    }
+    // A rule file supplies a reviewed, content-bound data transform.
+    // Check the script and the complete command
+    // shape before reading any bytes. Preserve a dependency on both files.
+    void embed(const Edge &producer, const Json &binding) {
+        if (embedded.contains(&producer))
+            return;
+        const auto &at = producer.at;
+        if (producer.inputs.size() != 1 || producer.outputs.size() != 1 ||
+            producer.implicit != Strings{binding.at("script").get<string>()} ||
+            !producer.implicit_outputs.empty() || !producer.order.empty() ||
+            !producer.validations.empty() || !producer.get("dyndep").empty() ||
+            !producer.get("depfile").empty() || !producer.get("rspfile").empty())
+            at.error("an embedded header needs one input, one output and its script dependency",
+                     "embed");
+        const auto &input = producer.inputs.front();
+        const auto &script = producer.implicit.front();
+        const auto &header = producer.outputs.front();
+        if (!header.ends_with(".h") && !header.ends_with(".hpp") && !header.ends_with(".inc"))
+            at.error("a byte-string generator must produce a header", "embed");
+        auto command = trim(producer.get("command"));
+        auto left = command.find(" < "), right = command.find(" > ");
+        if (left == string::npos || right == string::npos || right < left + 4)
+            at.error("expected SCRIPT IDENTIFIER < INPUT > HEADER", "embed");
+        auto call = words(command.substr(0, left), at);
+        auto from = words(command.substr(left + 3, right - (left + 3)), at);
+        auto to = words(command.substr(right + 3), at);
+        static const std::regex identifier("[A-Za-z_][A-Za-z0-9_]{0,126}");
+        if (call.size() != 2 || normalize(call.front(), at) != script ||
+            !std::regex_match(call[1], identifier) || from.size() != 1 || to.size() != 1 ||
+            normalize(from.front(), at) != input || normalize(to.front(), at) != header)
+            at.error("embedded header command does not match the declared inputs", "embed");
+        auto path_for = [&](const string &relative) {
+            if (relative == "." || path(relative).has_root_path() || relative == ".." ||
+                relative.starts_with("../"))
+                at.error("embed paths must remain inside the Ninja build tree", "path");
+            return ctx.build / path(relative);
+        };
+        (void)path_for(header);
+        if (get(script) || get(input))
+            at.error("embedded script and payload must be source files", "embed");
+        if (present(header, at))
+            at.error("remove the stale generated header or migrate a fresh source tree", "embed");
+        auto driver = ctx.load(path_for(script), at, true);
+        if (hash(driver) != binding.at("sha256").get_ref<const string &>())
+            at.error("the reviewed header generator changed", "integrity");
+        auto bytes = ctx.load(path_for(input), at, true);
+        if (bytes.size() > 1000000)
+            at.error("embedded input exceeds 1000000 bytes", "limit");
+        const char *hex = "0123456789abcdef";
+        string output = "const char " + call[1] + "[] = \n";
+        for (size_t offset = 0;; offset += 16) {
+            output += '"';
+            for (size_t i = offset; i < std::min(offset + 16, bytes.size()); ++i) {
+                auto byte = static_cast<unsigned char>(bytes[i]);
+                output += "\\x";
+                output += hex[byte >> 4];
+                output += hex[byte & 15];
+            }
+            output += '"';
+            if (offset + 16 >= bytes.size())
+                break;
+            output += '\n';
+        }
+        output += ';';
+        ctx.emit("cx-generated/" + header, output, at);
+        embedded.insert(&producer);
+        ctx.note("Embedded header bytes were generated from a reviewed rule. No script ran.");
+    }
+    Strings headers(const Edge &edge) {
+        Strings result;
+        if (!ctx.opts.migration_rules.contains("embed"))
+            return result;
+        const auto &rules = ctx.opts.migration_rules.at("embed");
+        for (auto group : {&edge.implicit, &edge.order})
+            for (const auto &name : *group) {
+                const auto *dep = get(name);
+                if (dep && dep->rule && rules.contains(dep->rule->name)) {
+                    embed(*dep, rules.at(dep->rule->name));
+                    unique_add(result, name);
+                }
+            }
+        return result;
+    }
+    // A search directory does not authorize discovering libraries on disk.
+    // Resolve only archives in the declared Ninja graph and require each one
+    // to be an input of this link edge. Preserve the order of -l operands.
+    void resolve_libraries(Action &a, const Edge &edge) {
+        if (a.search.empty())
+            return;
+        if (a.kind != "app" && a.kind != "shared")
+            edge.at.error("library search directories require an executable or shared link",
+                          "link");
+        Strings remaining;
+        for (const auto &flag : a.link) {
+            if (flag.starts_with("-Wl,"))
+                edge.at.error("positional linker options with local library search need a rule",
+                              "link");
+            if (!flag.starts_with("-l")) {
+                remaining.push_back(flag);
+                continue;
+            }
+            if (ctx.import_keys.contains(flag))
+                edge.at.error("a local search path cannot override a registry mapping", "link");
+            string resolved;
+            for (const auto &dir : a.search) {
+                ctx.tick(edge.at);
+                const auto prefix = path(dir) / path("lib" + flag.substr(2));
+                for (const auto &suffix : {".so", ".a"}) {
+                    auto relative = normalize(u8(prefix) + suffix, edge.at);
+                    const auto *dep = get(relative);
+                    if (!dep) {
+                        // An existing file might shadow a later declared library.
+                        if (present(relative, edge.at))
+                            edge.at.error("undeclared local library " + relative, "link");
+                        continue;
+                    }
+                    if (dep->phony() || !relative.ends_with(".a") ||
+                        (!contains(edge.inputs, relative) && !contains(edge.implicit, relative)))
+                        edge.at.error("local archive " + relative +
+                                          " must be a declared input of the link",
+                                      "link");
+                    resolved = relative;
+                    break;
+                }
+                if (!resolved.empty())
+                    break;
+            }
+            if (resolved.empty())
+                edge.at.error("cannot bind " + flag + " to a declared local archive", "link");
+            a.inputs.push_back(resolved);
+            a.libraries.emplace_back(flag, resolved);
+        }
+        if (a.libraries.empty())
+            edge.at.error("unbound library search directory", "link");
+        a.link = std::move(remaining);
+    }
     const Action &action(const Edge &edge) {
-        if (!actions.contains(&edge))
-            actions.emplace(&edge, classify(edge, ctx));
+        if (!actions.contains(&edge)) {
+            const auto generated = headers(edge);
+            auto parsed = classify(edge, ctx, generated);
+            if (!generated.empty() &&
+                (parsed.kind != "compile" || parsed.headers.size() != generated.size()))
+                edge.at.error("embedded headers require a matching compile include path", "embed");
+            resolve_libraries(parsed, edge);
+            actions.emplace(&edge, std::move(parsed));
+        }
         return actions.at(&edge);
     }
     void add_unit(Target &t, const Action &a, const string &input, const Edge &edge) {
@@ -252,6 +432,13 @@ class Lower {
             t.gnu = mode.second;
         }
         t.units.push_back({file_name, at, a.usage, c});
+        for (const auto &header : a.headers) {
+            const auto *producer = get(header);
+            t.provenance.push_back({{"embeddedHeader", "cx-generated/" + header},
+                                    {"rule", producer->rule->name},
+                                    {"origin", producer->at.data()},
+                                    {"input", producer->inputs.front()}});
+        }
         t.provenance.push_back({{"rule", edge.rule->name},
                                 {"ruleOrigin", edge.rule->at.data()},
                                 {"edge", at.data()},
@@ -277,6 +464,10 @@ class Lower {
             if (contains(actual, name))
                 continue;
             if (auto dep = get(name)) {
+                if (embedded.contains(dep)) {
+                    unique_add(t.auxiliary, "cx-generated/" + name);
+                    continue;
+                }
                 if (dep->phony()) {
                     extra(t, *dep, actual, seen);
                     continue;
@@ -335,6 +526,15 @@ class Lower {
         t.artifacts = {output};
         t.kind = a.kind == "compile" ? "objects" : a.kind;
         t.link = a.link;
+        for (const auto &[flag, archive] : a.libraries) {
+            const auto *dep = get(archive);
+            if (!dep || action(*dep).kind != "static")
+                at.error("a local -l operand must resolve to an archive rule", "link");
+            t.provenance.push_back({{"flag", flag},
+                                    {"archive", archive},
+                                    {"origin", dep->at.data()},
+                                    {"search", a.search}});
+        }
         t.provenance.push_back({{"rule", e.rule->name},
                                 {"ruleOrigin", e.rule->at.data()},
                                 {"edge", at.data()},

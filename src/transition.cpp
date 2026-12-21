@@ -52,10 +52,11 @@ Json differences(const Json &doc, const Path &original, const Path &candidate, c
         for (auto &[file, digest] : doc.at("sourceInputs").items())
             if (!same(local(original, file, "source input"), digest))
                 changes.push_back("source/" + file);
+        Path graph;
         if (!doc.at("buildInputs").empty()) {
             if (opt.from_builds.size() != 1)
                 fail("migration", "this candidate needs its original Ninja --from-build directory");
-            auto graph = fs::canonical(path(opt.from_builds.at(0)));
+            graph = fs::canonical(path(opt.from_builds.at(0)));
             if (hash(u8(graph)) != doc.at("buildId").get<string>())
                 fail("migration", "Ninja build tree identity differs");
             for (auto &[file, digest] : doc.at("buildInputs").items())
@@ -63,11 +64,17 @@ Json differences(const Json &doc, const Path &original, const Path &candidate, c
                     changes.push_back("build/" + file);
         }
         for (auto &[file, kind] : doc.at("probes").items()) {
-            auto f = local(original, file, "source probe");
             for (auto &[type, expected] : kind.items()) {
-                bool found = type == "directory" ? fs::is_directory(f) : fs::is_regular_file(f);
-                if (found != expected.get<bool>() || fs::is_symlink(original / path(file)))
-                    changes.push_back("probe/" + file);
+                const bool external = type == "build-entry";
+                const auto &base = external ? graph : original;
+                if (base.empty())
+                    fail("migration", "missing Ninja tree for a build probe");
+                auto f = local(base, file, "migration probe");
+                bool found = type == "directory" ? fs::is_directory(f)
+                             : type == "entry" || external ? fs::exists(f)
+                                                          : fs::is_regular_file(f);
+                if (found != expected.get<bool>() || f != base / path(file) || fs::is_symlink(f))
+                    changes.push_back((external ? "build-probe/" : "probe/") + file);
             }
         }
         for (auto &rule : doc.at("globs")) {

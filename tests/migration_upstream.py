@@ -23,6 +23,8 @@ import tempfile
 
 # Submodule commits are taken from the Xmake v3.1.2 source tree.
 PINS = {
+    "ninja": ("ninja-build/ninja", "v1.12.1",
+              "821bdff48a3f683bc4bb3b6f0b5fe7b2d647cf65d52aeb63328c91a6c6df285a"),
     "xmake": ("xmake-io/xmake", "v3.1.2",
               "dc7f454725224f4d55f5ac233cb8286fe79fdd4aab0c2eab49fef56030a5cc08"),
     "sv": ("xmake-io/xmake-core-sv", "bbfd064c5e86cd1fe289e365ec0f0e7d45c40c0a",
@@ -243,6 +245,75 @@ int main(void) {
         self.output(original / "roundtrip", self.out / "roundtrip", "archive roundtrip")
 
 
+    def ninja(self):
+        original = self.original
+        for key in ("CC", "CXX", "AR", "CFLAGS", "CXXFLAGS", "LDFLAGS"):
+            self.env.pop(key, None)
+        # Generate an upstream graph in the reference tree. The empty PATH
+        # selects the parser sources shipped in this release even with re2c
+        # installed. Neither this Python script nor inline.sh is run by CX.
+        self.run(original, sys.executable, "-B", "configure.py", "--with-python=python3", static=True)
+        shutil.copyfile(original / "build.ninja", self.source / "build.ninja")
+        rules = self.root / "embed.toml"
+        rules.write_text("""[embed.inline]
+format = "c-hex-string"
+script = "src/inline.sh"
+sha256 = "261c279f257152c42c150d6023651d798a3afbd7f0719123d88fc55f8af07233"
+""", encoding="utf8")
+        targets = self.prepare("ninja", "--target", "ninja", "--rules", rules, "--config", "Release")
+        self.run(original, "ninja", "-j1", "ninja")
+        commands = clean(self.run(original, "ninja", "-t", "commands", "ninja"))
+        original_units = {}
+        for line in commands.splitlines():
+            command = shlex.split(line)
+            if "-c" in command and "-o" in command:
+                source = command[command.index("-c") + 1]
+                require(source not in original_units, ("unexpected duplicate compilation", source))
+                original_units[source] = command
+        link = shlex.split(commands.splitlines()[-1])
+        self.check("-Lbuild" in link and "-lninja" in link, "reference local library lookup")
+        archive = "build/libninja.a"
+        self.check(set(targets) == {"ninja", archive} and targets["ninja"]["linkOrder"] == [archive],
+                   "same base name for application and static archive", sorted(targets))
+        self.check(any(u.get("flag") == "-lninja" and u.get("archive") == archive
+                       for u in targets["ninja"]["uses"]), "resolved -lninja in the build graph")
+        header = "build/browse_py.h"
+        actual = (self.out / "cx-generated" / header).read_bytes()
+        self.check(actual == (original / header).read_bytes(), "byte-exact reference header")
+        self.report["embeddedHeader"] = {"name": header, "sha256": sha(actual), "size": len(actual)}
+        self.check(not (self.source / header).exists() and not (self.out / "src/inline.sh").exists(),
+                   "generator stays in the reference tree")
+        build = self.build(release=True)
+        self.report["targets"] = sorted(targets)
+        outputs = build["outputs"]
+        core, = [key for key in outputs if key != "ninja"]
+        self.check(Path(outputs[core]).name == Path(archive).name and
+                   build["linkDetails"]["ninja"]["libraries"] == [core],
+                   "native link order and archive name", list(outputs))
+        keys = ("-std=", "-Wall", "-Wextra", "-Wno-", "-fno-exceptions", "-fno-rtti",
+                "-fvisibility=", "-O", "-D", "-I.", "-g")
+        self.compare_units(build, original_units, keys)
+        embedded = [Path(u["source"]).name for u in build["units"] if "-Icx-generated" in u["arguments"]]
+        self.check(embedded == ["browse.cc"], "generated include restricted to the consumer")
+        left, right = original / "ninja", Path(outputs["ninja"])
+        self.check(self.output(left, right, "version", "--version").strip() == b"1.12.1",
+                   "release version")
+        # Both programs must resolve the same expansion and prerequisite
+        # order in a small separate graph. Neither invokes a graph command.
+        sample = self.root / "dry-run.ninja"
+        sample.write_text("""rule show
+  command = echo $text $in > $out
+build seed: show
+  text = first
+build final: show seed
+  text = next
+default final
+""", encoding="utf8")
+        out = self.output(left, right, "expanded commands", "-f", sample, "-t", "commands", "final")
+        self.check(b"first" in out and b"next seed" in out, "dependency order and substitution")
+        self.output(left, right, "dry run", "-f", sample, "-n", "-v", "final")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="print expected archives without running anything")
@@ -251,7 +322,7 @@ def main():
     parser.add_argument("--xmake", type=Path)
     parser.add_argument("--archives", type=Path)
     parser.add_argument("--work", type=Path)
-    parser.add_argument("--case", choices=("sv", "lz4"), action="append")
+    parser.add_argument("--case", choices=("sv", "lz4", "ninja"), action="append")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     if args.list:
@@ -268,10 +339,13 @@ def main():
     if args.xmake:
         args.xmake = args.xmake.resolve(strict=True)
     summary = {"format": "cx-migration-projects/1", "platform": sys.platform, "results": []}
-    for name in args.case or ["sv", "lz4"]:
+    for name in args.case or ["sv", "lz4", "ninja"]:
         with tempfile.TemporaryDirectory(dir=args.work, prefix="reference " + name + " ") as tmp:
             trial = Trial(args, Path(tmp).resolve(), name)
-            trial.xmake(name)
+            if name == "ninja":
+                trial.ninja()
+            else:
+                trial.xmake(name)
             summary["results"].append(trial.report)
             print(f"{name} passed {len(trial.report['checks'])} checks "
                   f"over {trial.report['translationUnits']} units and "

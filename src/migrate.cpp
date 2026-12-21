@@ -325,7 +325,7 @@ static void configure_migration(Options &opt) {
             if (!names.contains(key))
                 fail("migration", "unknown " + context + " field " + key);
     };
-    fields(cfg, {"select", "package", "default-target", "version", "imports", "registries"},
+    fields(cfg, {"select", "package", "default-target", "version", "imports", "registries", "embed"},
            "migration");
     auto string_field = [](const Json &table, const string &key) {
         if (!table.contains(key))
@@ -336,6 +336,23 @@ static void configure_migration(Options &opt) {
             fail("migration", key + " must be a nonempty string");
         return x.get<string>();
     };
+    if (cfg.contains("embed")) {
+        const auto &rules = cfg.at("embed");
+        if (opt.arg != "ninja" || !rules.is_object() || rules.empty() || rules.size() > 128)
+            fail("migration", "embed requires a table of reviewed Ninja rule names");
+        static const std::regex id("[A-Za-z0-9_.-]{1,128}"), digest("[0-9a-f]{64}");
+        for (const auto &[name, rule] : rules.items()) {
+            fields(rule, {"format", "script", "sha256"}, "embed." + name);
+            auto script = string_field(rule, "script");
+            if (!std::regex_match(name, id) || name == "phony" ||
+                string_field(rule, "format") != "c-hex-string" || script.empty() ||
+                script.contains('\0') || path(script).has_root_path() ||
+                u8(path(script).lexically_normal()) != script || script.starts_with("../") ||
+                script == ".." || script == "." || script.find_first_of("\\:") != string::npos ||
+                !std::regex_match(string_field(rule, "sha256"), digest))
+                fail("migration", "embed rules need a local script, SHA-256 and c-hex-string format");
+        }
+    }
     if (cfg.contains("imports")) {
         if (!cfg.at("imports").is_object())
             fail("migration", "imports must map aliases to packages");

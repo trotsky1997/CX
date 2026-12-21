@@ -491,7 +491,8 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
                     inputs.insert(file);
         if (direct) {
             for (auto &file : notes.at("origins").at(alias).at("auxiliary").get<Strings>())
-                inputs.insert(file);
+                if (!notes.at("generated").contains(file))
+                    inputs.insert(file);
             for (auto key : {"common", "dev", "release"})
                 if (n.contains(key))
                     collect_dirs(n.at(key));
