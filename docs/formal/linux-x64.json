@@ -1,0 +1,422 @@
+{
+  "format": "cx-formal-regression/1",
+  "mode": "full",
+  "started": "2026-12-21T13:55:22.529318+00:00",
+  "sources": {
+    "CMakeLists.txt": "086fd9bcb80819151875615148e771806cd4b59581cdb05c9b6a6e721f569358",
+    "src/analysis.cpp": "fad5a0164df93efbf57ae5bc8590718c936aedcb8df86c79626b0ce8fe49137a",
+    "src/arguments.cpp": "07a27e5da3aeac272fec78b6cc6f2a11f7cf876b7fd0a8a60f5be1dfe2920a86",
+    "src/ast.cpp": "03ac28a405f8f9bb30e632ac6d2d763bad4421033f61ffad9a8e31f7c1b33965",
+    "src/audit.cpp": "c745e296e5cd42a50115568cd8a2b1e50f87476c10a3ee0c77822cea54f53b12",
+    "src/boundary.cpp": "b97ddca3a49806d5e762a61490a8db059d4ea856ae94764e42342ff41165695f",
+    "src/build.cpp": "626246ae3833763680da276dc6534c49db44b0e9d115d4b69b6016789a2bf1a6",
+    "src/cache.cpp": "5f6e5a67eac94df3f504930ad2c66583b5d01aab87b25a595291fb4e79568cfe",
+    "src/catalog.cpp": "66fef157e88c0bf66d7a0cea2fe595441caea07a0dc000ac95d6fd396500e2d4",
+    "src/child.cpp": "80fb3f98c198667a17b5ce06be479968448f8255d8db22496db4bd77553786dd",
+    "src/ci.cpp": "594f516d1882fc7836d11a0ac8621e1923a6b05836375083cf3bd9837096e996",
+    "src/clang_worker.cpp": "51b68734b0d5e10f24ae92b099d9ad9edd165c7288db81887cb36c5ef61fa23e",
+    "src/cmake_eval.cpp": "da063518fcf85f85be78db5c33bdb9e00098d561dddf190689b485e37e7af9ee",
+    "src/cmake_files.cpp": "56d92928fd72ea1561c71dda628a32c708258d4d09dfceb0264dd479c31f15ea",
+    "src/cmake_lower.cpp": "c4ef84abda7811833f3898af7cf6d6258d100813003eb7fa00c5e41767b6d616",
+    "src/cmake_match.cpp": "1dca912bf6c7d3d3b10048e9033380926904d3ec6c2181aeb5d99982ec01a50a",
+    "src/cmake_project.cpp": "7684f716a49923ef876df86611dbf0f8f7c29d446837a93cf55951c9a5634a75",
+    "src/cmake_run.cpp": "d9c93ff1ae8be96fb381e62f66c93d8e928ce33d98fd79f20c4b49c2e230704a",
+    "src/cmake_syntax.cpp": "7a8c8f34cf47bf34d23cbacc3b41bc93d723bbf21e82c89f14f55351f7643959",
+    "src/cmake_targets.cpp": "1204cd0ee2db68772347c34a850bae73d9eb10d7466188d3cd91dba8adbf0714",
+    "src/cmake_values.cpp": "22dc303085ef87305665ca6d98ba574bed60214d6425260e0aae994fe80fac5e",
+    "src/codec.cpp": "c271e2ce32de443ac1fb5d0c95632cd71f04ec4f783b39cbf7f959c7633b595e",
+    "src/commands.cpp": "7809f4dc6ad61f4e0e173003dae1cd787d7cd26a92f87856aec2a5a08c3cb856",
+    "src/conan.cpp": "1fe4b4b1b2b4be36a35d022720bd20135a3493c2d10a9f94b7b4dfce349c260f",
+    "src/conan_recipe.cpp": "d22febaad9d367c925c4e724907d879a286da55e89f8780d923940506e175b52",
+    "src/conan_version.cpp": "7bb3d04b3fd53dbbb1da8a1b3a46e14232fbc055d1683c08c86f9cc34b7b5631",
+    "src/config.cpp": "44b6c7a1ee12bee4d128223fbf82e84ba9b522111972dc24cc2bbc0fff8f251e",
+    "src/cross.cpp": "b49c7ee7eb0080d8ede17bd0919602193ae200d1cfa126aed6abc9d305a9f8b5",
+    "src/cuda.cpp": "2ae28f54d8d8539a33c54ebe8db304cc039fb00c86b882a6a08fcd6ae99bde02",
+    "src/dependencies.cpp": "7d0831dbcff0b7d0e951c976988aa2188345db365db36e96923a731b332519c6",
+    "src/developer.cpp": "e9dcf919ea3e70eca59b6cb3035d748e54aed2510b567f9300338758bc1eb932",
+    "src/digest.cpp": "c58955b159eb3037b6f14b69969efb5f9db92e7f3aba38414409db3175636b9a",
+    "src/distribution.cpp": "c08ebcca16fdb5d5e612cf9b8058de3daba44334f1cef465d6b872abf83e5fce",
+    "src/doc.cpp": "701bf528fcfba9f2a94cbe7af876f31bbb5625cb739543e95701f3cfdc1dcb36",
+    "src/environment.cpp": "65af447d8f57a253dbf19b5fa3d15dd58892953a75ebbeb8d028218a07a87eda",
+    "src/explain.cpp": "364eebe655c696f29764847b2a04c9b5c4a26a827bcd5e43b3ba3f07ed7197c1",
+    "src/export.cpp": "91a980b4834157564748566c87fc95734e5a770bb49702e8bf7422ccae6a513f",
+    "src/features.cpp": "550bf975ad3007b47edf85caebb75183c42fbe1a625cdc33db19253dabe768f7",
+    "src/index.cpp": "05b6e851c5c80d39336b1fa610c48651adea355082f59078afbe4014a0f9679f",
+    "src/inputs.cpp": "f1a6e0f6700681e0001fbef1ec4d2e2e2ddbb911560a2c05dfe09134ea12f4fb",
+    "src/link.cpp": "1620ed6c9bd510b1f6aa74664de81db5f39311616715dec25a36247705fa3ee8",
+    "src/lint.cpp": "4875de315018861c8a93d1dea441e04bce50843989f4ffc8b289bebf08f2001f",
+    "src/main.cpp": "1e93f295229a7aa61d046b14da5078bad7077140b3da914ca1f65b09d917523a",
+    "src/manifest.cpp": "e270a953a5cabdfcd91434ef25060e62e9969284868374ba7e82f4d2faafe8a4",
+    "src/materialize.cpp": "2ece15bf9b9ff70641dbc3e7ec5937cc1ea951f27d118156ca59af9f74524aaf",
+    "src/migrate.cpp": "9e4eb2bc7b90314b4705aa4593f2e42b069714f7a31d74778ec1a031ce029bcc",
+    "src/migration_ir.cpp": "a26a16f95c0d32d7a176a4361b01419e75abd543f9074d63b9eb654e363e1d8a",
+    "src/module_cache.cpp": "114da7cb13c4cb41365d400e00b131de235ba4ccff2b0f3988a4a0fb463bea5a",
+    "src/native.cpp": "8c2357ca28d1f8ebaf550cb050c798b9312f5b376918b3d9e682ef0481f87b21",
+    "src/ninja_frontend.cpp": "05b022dd1a48c3eb765fac60408510aedf4e3cac8b33bcf4d2d8e0a5fed56c71",
+    "src/ninja_lower.cpp": "9ff54bf1384365ec8920bd4c71c2887370284b4ef0989275a8a5ef6a53bb9c5b",
+    "src/output.cpp": "8fed1d35dfa09a1a26565058c84173ed474e24cc5deacb3368e4546ac2e454ee",
+    "src/plan.cpp": "48d2344c350c4a8d5cb3b603b63f712bbc770cdcc230831ac123c2908485ec61",
+    "src/planning.cpp": "c54dbab952574c39a14fbde77916d32af4eaa6490cdf5908f1d6363eae06db0d",
+    "src/preview.cpp": "a9a31b5d347f97d50d61473b8a642d2bd00d406aa8c61576acc5a9c8b6899bd8",
+    "src/project.cpp": "94c87ad5b4509d238279b6238019e0a3d5368d58c56dffe66a8fc68edbf78a6a",
+    "src/recipe.cpp": "ba73310d69ed8960c6c5c80270c0ae2f8616ad9d395359c68bc241751b34aae3",
+    "src/registry.cpp": "8a653b9694c572c9f5d55816d0bbc592f5ae80da27fde5ed3b9bdf5ac3856f06",
+    "src/registry_build.cpp": "493b9bf0560eab2eb9309e9bbb3e3ebec52b99d7134122eee72f368735e75d6a",
+    "src/registry_git.cpp": "7d15a76c7a1b14a9676fb4e79c97751d20dbecfdb29c74a00c95a1dce207c169",
+    "src/remote.cpp": "62c16a9790a5d7c56b5321e8b7afdf634f2c92e815b276f7c81aa089d1230718",
+    "src/review.cpp": "76d828852f44a5af74517abea56370ef078b52e48c076608afb25edc20a67368",
+    "src/runner.cpp": "77780806d051ee8ba7c402178479b0bfa1bbd80987be399a0328ef5c9df01b2b",
+    "src/safety.cpp": "95e2dacad6c76c9a9d8c3b4650977d0904eeeed2501fb9d2ecf9b8c758f4f58e",
+    "src/scenario.cpp": "93b18052cd5576c98ed2984b478c226ec20278ddd81e61d7225c7026418ad713",
+    "src/sdk.cpp": "244b96dbd1bbc82171c1276c03ba7c2401014d830fac59a1b029445dccae28a4",
+    "src/sdk_launcher.cpp": "cd17a16cbbdfb28b3e01ce0502bad549e524295cf82842cfa4af6e803df41bc4",
+    "src/service.cpp": "b61671734def5208f8ecb4e2266e9512f0135c6d535263d4f1973d0a3802a805",
+    "src/snapshot.cpp": "a3684777d481c795623fc587c297115b2cbf85a83c1c30e2c88fe51be0dc87ce",
+    "src/source_archive.cpp": "d12917eb2b9cff01d67fd9ffa06af4fede842f3be5fb420d416f4c91bfb379d9",
+    "src/source_patch.cpp": "1314784802f16557f161452d0d6d59e7bdd3f44881322e73b5a5f20ab13fbdf2",
+    "src/strict.cpp": "6db05ab77cfa2d363bbeda885cf7edfa479336b42a4460bfc220b7b4162cd25f",
+    "src/system.cpp": "d8ffe951ecd13ad0454e463c9889a69633a71dd057c38503fd20c3eba19fa9c0",
+    "src/toml.cpp": "7c111c54b54dde242dddd90b5608b11d2d42c134e732ecb293bc53b329d6d3fb",
+    "src/trace.cpp": "4f5c3d6cedbf9869fbf513dde7175be072c0cd9d58ccff53c23f8ad2f835698b",
+    "src/transition.cpp": "123d3eb7f272dfcd8ea0ac3ca5254f7459ff0118f632143292637959c60d7f85",
+    "src/tune.cpp": "bce799668efc579954cbc7e22c5e3afa8f744a5117caa09f54bbe951d0711b9b",
+    "src/upstream.cpp": "abe2ee7d086cc010aa7d7da18784254cdb563eab9757310130d9ad56abe968bc",
+    "src/vendor.cpp": "d2eaa20a26ad6996fbb9bee9a49baa93e1bb90aa7f04d658e2cc0ff556e51fdb",
+    "src/wasm.cpp": "abb92f6eca01d23eae577f039dc6c58486464158f30dea094d827b8951d9a26e",
+    "src/windows.cpp": "6f314afdd6f6be5868c5b2348562142469b4893621282218662f725881b0c2eb",
+    "src/windows_driver.cpp": "8ea8511944787fc9865d750169c46b3d399e1885c32a7a1aedcb5403ac40d008",
+    "src/arguments.hpp": "b0297f16d2f073cd3a2f017c6755f46a07ca7e807e8c52a0d741f0e622216911",
+    "src/boundary.hpp": "5d144e58ab701d7b3dd08307dc1ccaf25f75096defbf8ee9654ae6474015e93a",
+    "src/build_state.hpp": "3c0c8d4bebdf5724105350d7fa6d3a33e8c1bb14c9eb5580c84f1f4c79fabf12",
+    "src/child.hpp": "43c0843de4f10c03adc47680dcc269d5250d2d723c9a8c2cdf35d83f16e5d565",
+    "src/cmake_frontend.hpp": "a3e11632aafea545b1a70d6ae1a9a5d7827a8da11718d5189619bca7a84f55a2",
+    "src/codec.hpp": "5b095fc6e9c4ab30c466f7b94d1ded99b15a398a97695653f4713ca17933d5ed",
+    "src/conan.hpp": "146570b0b6f3d5165b15346b9e6c16652cef9ebfb98b3222bfa8fd7e4214ea88",
+    "src/cross.hpp": "053836157bf449728ff426e2e07591be90f610a09804b951263aaa708756dd0a",
+    "src/cuda.hpp": "6124f013258abee0d109ee6094e6dfea19d31eff89f2d472d0a4b8b3b0e0007e",
+    "src/cx.hpp": "cb29d5dd073673b699725c94dfb72b59756ee8712fe0b4408139547642118747",
+    "src/digest.hpp": "5fcbc744ca427a56baa9d3055c8a5fadaa79fb4f624f4383c4a206669a0202d2",
+    "src/filesystem.hpp": "f9d000e204d9c292fea86525fb4e865e6be68396165920d08964ce83bb3e470b",
+    "src/inputs.hpp": "d71416947dbdfe9d51752f64166f414dfdc314bb0f2af2646f95d4d09ffaa1a0",
+    "src/link.hpp": "fee44f7cb3c049d37792120d3b4154ee0161240b424e866a8834e68672f1b7e0",
+    "src/lookup.hpp": "4283a7e2b0cb617e039fef54fce53163d7d28f40a0dd86a07c962c75e74c76af",
+    "src/manifest.hpp": "3911b43c964d0d83ab8a904680833ef673725dfe34c70c811146c7f9a8c22cc9",
+    "src/migration_ir.hpp": "69ad9c54ed9e053b3edc2a7bf37ea048593ce5f40a68d62ea2b70fa2f19642aa",
+    "src/module_cache.hpp": "0f6996970132128d4171d6baf1f9a952587a7d03978f3c61d73cd312ca464ebe",
+    "src/ninja_frontend.hpp": "898a26bb64b4e8fa7a1edb79df5b9247116205da717bf4dc25f36e1b39a1c1ca",
+    "src/output.hpp": "0b03a52a6a8b29a5cd359314b638245bf60276599c92427df19e8e25b44b43e5",
+    "src/package.hpp": "f4428138b4fe0c7e688f6d93972d01cb4201e9b4697d03e807b94d9884bd0545",
+    "src/parallel.hpp": "c67e973ae14e6a6da4007c6a4059e5675fa057aa524d934062665f5af953fa42",
+    "src/ready.hpp": "d39722d47dfb7a2dff852e0b199c2e4fe29cd1078f029b812e675942b9d9eeb8",
+    "src/registry_build.hpp": "5d214d55c105f43243a91c5922e8838e2d50b6b7dda248c28b2fa94658ba3156",
+    "src/remote.hpp": "57804a6f63a0716371a4a682f19e11a2e09fa4ec64eeef2f28a16fcdad9d04cb",
+    "src/runner.hpp": "2e8dc52cee360288be0353574f99f297afd27c078ce36e53e043ec0fe52e6a3d",
+    "src/runtime_archive.hpp": "c09c0b820257b6c2c1d45b3e34970ef769a82cc721c6262fd80a682700242662",
+    "src/safety.hpp": "67f3bf2f5aa8ebab4e41b574bd33182fdbdd4bc2a3cf26dad490baf94e2fd455",
+    "src/sandbox_paths.hpp": "78731543d09df0d4aa8ded2c3f48e5e1a39f44f28e06b295d686087187a49c79",
+    "src/scenario.hpp": "3aa7e49adce1c9d81629432ce97d60b6ed8ef03c8234f944745c22f660cdd69f",
+    "src/sdk.hpp": "ca0a8d9b9e58496acd99ade33f3fd20396a08ccd17e5582798da0d95f3184575",
+    "src/service.hpp": "2b1662bc92a6b79e59ebf4b72ef706237e7ee5616bdbee4a206f4c40bb34694c",
+    "src/snapshot.hpp": "bcb0ce8e7d25248a67b8f4f97225578c96cca0d16764d26215a49d83728e3b51",
+    "src/upstream.hpp": "3d7d07baeafcc22416a1ee0fe112b4043361fc4efefc1d1111daada5bfd4793f",
+    "src/vendor.hpp": "16fd127550f5300c64f50e140367e710754c8765f1f8b55e73e500bb378908fb",
+    "src/wasm.hpp": "6bb02321cee7cfcf5c58d91ccf68494dfb7df41234f9939caa201caaf88d726f",
+    "src/windows.hpp": "7d01825d3b76bdf4a3788cd187881c0036c5cbeed4c86a7d705d8b3f652d1173",
+    "src/schema.hpp.in": "0c548a5a306fea9c0a4b6e85b82ee5c9d8503fc29e31518eb26291dde215d9d1",
+    "schema/automation.schema.json": "888f67f867f71b7168b80ddf85686a3ecd70e498f02d39afc5d7abf42ff6ebb5",
+    "schema/cx.schema.json": "4ed24696fdaa509717446d0e353e88d3affa8e068738c47580892ed17752af87",
+    "support/formal/evidence.py": "c236a226b320dd2c432c030046a8a2a33d3a61a98475dc91e49760cf9bec7770",
+    "support/formal/extract.py": "4fbb3ba3469353b6f58ff658ecdafe603458d0bd944252e9c719d2e46d4a98b5",
+    "support/formal/kernel.py": "000797806899aff3b2a7bd2518632bf43b4e701e461032014c02ed4e5b7709f8",
+    "support/formal/main.py": "eadc78e80f05742bb5cf998960aae7b240a9064ae2eb4b840ebb263d8f5d385b",
+    "support/formal/project.py": "229c5883335fb83dda57465e1949c2326b19e5042f0d641159c8e3cc1a732cf4",
+    "support/formal/runner.py": "c69c24ac59f44da79e11a54f508029919d021f37d26141e481ef69006a6527c9",
+    "support/formal/search.py": "070ae4e2aed202fac3a22d42dc9b3a97b5295b2d91add0d42ddd2ab2dfa286b6",
+    "support/formal/transform.py": "038457d580a6212deec97310efb0125e9a7befe879079f705dce8f751fa40bb2",
+    "support/formal/verify.py": "dbb9d8d9937ec8968408e8c12c4d0c70ddb426f54003d41f1f5d75f2996122f1",
+    "support/formal/Checker.lean": "b3de688f7f816caa0ffd7e5a8667bf51e986a0240daf879da5346b7dffdb6886",
+    "docs/formal/check.schema.json": "609730aca195e04f4114df3adbfd73d5387e28def65ccf012e0f246402bdcddb",
+    "tests/formal.py": "b8680c6067f65731848055764d9072dda628c3cbe21a242180749bbd35776808",
+    "tests/formal_extract.py": "eeba219a0a76c0701e1b8ea9e3adbb5eced58d70dbdef730e176321a779d91bc",
+    "tests/formal_kernel.py": "a0d53309b6a1a03d2be835b21e833138347c8ef9a6be9689761472471fb1fffd",
+    "tests/formal_pair.py": "8c394e389ecc797b5a2c5c2a5b7e229b8e96eee9855546092cd31dded0b7114c",
+    "tests/formal_project.py": "67dbd76d1e47e3e0b2514d6a13b554926267086bbd0961f676dbabde48435cbe",
+    "tests/formal_review.py": "0e3677178384115fec2a92e5d6f15655ddaef09acb068701b34551b69352ee2e",
+    "tests/formal_search.py": "31d9457f710056d6e796870039048ed4ab9a8765640ceb36c65cce19e02bc9c3",
+    "tests/formal_source.py": "9e405695eb9a451693bb6288e95117c8c221c2c4f935071adafa1a7669e5a268",
+    "tests/formal_transform.py": "4a4acfccb5d95108e5610d99204f5415c8119261fe0353d32e0011934e6cba5e",
+    "examples/formal/index.cpp": "7ccc98874a5f8778a9cf8bfd1870eb6a6c3bb038df9eecb180ccf0815e479667",
+    "examples/formal/sat_add.cpp": "c7a892f76b7185076d8bdfa872fe75267122730fd4220193de63bc07d63242a8",
+    "tools/formal_regression.py": "f88f2e60b920203e1fd95dd808d6c2f8cf87eeed14f293d94435de7fe0604402"
+  },
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "release": "6.18.64",
+    "bits": 64
+  },
+  "jobs": 5,
+  "tools": {
+    "cx": {
+      "sha256": "5d43c21138676ee1f9b3f90cd4142dbb7caa587353c371aa0ed5c929616b0548",
+      "version": {
+        "command": [
+          "$cx",
+          "--version",
+          "--json"
+        ],
+        "exitCode": 0,
+        "stdout": "{\n  \"format\": \"cx-version/1\",\n  \"host\": \"linux-x64\",\n  \"manifest\": \"TOML 1.0\",\n  \"name\": \"cx\",\n  \"schema\": 1,\n  \"version\": \"0.1.0-dev\"\n}\n",
+        "stderr": "",
+        "seconds": 0.01
+      }
+    },
+    "cxc": {
+      "sha256": "277a2936bababb98c5b88cb946b85d655803df1eb60e14098db67dcb9c2fbeda",
+      "version": {
+        "command": [
+          "$cxc",
+          "--version",
+          "--json"
+        ],
+        "exitCode": 0,
+        "stdout": "{\"schema\":\"cxc.driver.v1\",\"driver\":\"cxc\",\"version\":\"0.1.0\",\"upstream\":\"4ce048f93c9e00461b22ef3942136948da35275e\",\"backend\":\"gcc\",\"inProcess\":true,\"gnuDriver\":\"17-20261213\",\"runtime\":\"auto\",\"standard\":\"c++23\",\"executable\":\"$cxc_home/bin/cxc\",\"argv0\":\"$cxc_home/bin/g++\",\"safety\":\"legacy\",\"safetyFrontend\":\"cxc.safety.v1\",\"draft\":\"C++29\",\"conformance\":\"partial\",\"available\":true,\"dialects\":[\"c++11\",\"c++14\",\"c++17\",\"c++20\",\"c++23\",\"c++26\",\"c++29\"],\"experimental\":[\"reflection\",\"contracts\",\"modules\",\"pattern-matching\"],\"argv\":[\"$cxc_home/bin/g++\",\"-std=c++23\",\"-D__CXC__=100\",\"-D__CXC_HOSTED__=1\"]}\n",
+        "stderr": "",
+        "seconds": 0.004
+      }
+    },
+    "lean": {
+      "sha256": "92c3d35b5bfaa5e0fea413a775d504cf46cd95e1345df61c2274f76779e7e023",
+      "version": {
+        "command": [
+          "$lean",
+          "--version"
+        ],
+        "exitCode": 0,
+        "stdout": "Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)\n",
+        "stderr": "",
+        "seconds": 0.036
+      }
+    },
+    "lake": {
+      "sha256": "5111aee5c9434ab05d4265606475ef22e8bda69aaf3a0657b61a7eec6e550bed",
+      "version": {
+        "command": [
+          "$lake",
+          "--version"
+        ],
+        "exitCode": 0,
+        "stdout": "Lake version 5.0.0-6caaee8 (Lean version 4.19.0)\n",
+        "stderr": "",
+        "seconds": 0.041
+      }
+    },
+    "python": {
+      "sha256": "ffa91f4fb142089dcfe1b2b874ce8641ef1a6f55c2505b8a81ca687ed7b8e796",
+      "version": {
+        "command": [
+          "$python",
+          "--version"
+        ],
+        "exitCode": 0,
+        "stdout": "Python 3.12.16\n",
+        "stderr": "",
+        "seconds": 0.003
+      }
+    }
+  },
+  "suites": {
+    "formal": {
+      "command": [
+        "$python",
+        "-B",
+        "-X",
+        "utf8",
+        "tests/formal.py"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "....\n----------------------------------------------------------------------\nRan 4 tests in 152.056s\n\nOK\n",
+      "seconds": 152.206
+    },
+    "formal_kernel": {
+      "command": [
+        "$python",
+        "-B",
+        "-X",
+        "utf8",
+        "tests/formal_kernel.py"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "............\n----------------------------------------------------------------------\nRan 12 tests in 67.986s\n\nOK\n",
+      "seconds": 68.052
+    },
+    "formal_project": {
+      "command": [
+        "$python",
+        "-B",
+        "-X",
+        "utf8",
+        "tests/formal_project.py"
+      ],
+      "exitCode": 0,
+      "stdout": "✔ [3/6] Built Shared\n✔ [4/6] Built Spec\n✔ [5/6] Built Proofs\nBuild completed successfully.\n",
+      "stderr": "............\n----------------------------------------------------------------------\nRan 12 tests in 8.383s\n\nOK\n",
+      "seconds": 8.528
+    },
+    "formal_transform": {
+      "command": [
+        "$python",
+        "-B",
+        "-X",
+        "utf8",
+        "tests/formal_transform.py",
+        "--cxc",
+        "$cxc",
+        "--lean",
+        "$lean",
+        "--lake",
+        "$lake"
+      ],
+      "exitCode": 0,
+      "stdout": "{\"verificationNs\": 5826989758, \"measurement\": {\"samplesNs\": [{\"order\": [\"original\", \"candidate\"], \"original\": 9132064, \"candidate\": 6782115}, {\"order\": [\"candidate\", \"original\"], \"candidate\": 7073641, \"original\": 8739540}, {\"order\": [\"original\", \"candidate\"], \"original\": 8842773, \"candidate\": 7220438}, {\"order\": [\"candidate\", \"original\"], \"candidate\": 6693714, \"original\": 8908161}, {\"order\": [\"original\", \"candidate\"], \"original\": 9419381, \"candidate\": 6247440}, {\"order\": [\"candidate\", \"original\"], \"candidate\": 6739302, \"original\": 10778756}, {\"order\": [\"original\", \"candidate\"], \"original\": 10413421, \"candidate\": 6286218}, {\"order\": [\"candidate\", \"original\"], \"candidate\": 8416588, \"original\": 10273132}], \"compileNs\": {\"harness\": 2693654931, \"original\": 82592697, \"candidate\": 61667747}, \"callsPerSample\": 4194304, \"binaryDigests\": {\"original\": \"45256a5ba60a79edcbe5ecfd3a5cf4884ae485e936febe51d7c8d99dfcedd817\", \"candidate\": \"1d7cd71c859174cff0fd08a43889db4a87bd93a576927cda756633f3fdb744b6\"}, \"harnessDigest\": \"cf80d4a57aeadfd147eda500aa65e434a540e6eeec91518c3d3287061fd01314\", \"checksum\": 532676608, \"summary\": {\"original\": {\"medianNs\": 9275722.5, \"madNs\": 484566.0}, \"candidate\": {\"medianNs\": 6760708.5, \"madNs\": 386331.0}}, \"reductionPercent\": 27.113941798064786, \"candidateWins\": 8, \"minSpeedupPercent\": 5, \"decision\": \"candidate\"}}\nFormal equality, proof pinning, counterexamples and performance selection passed\n",
+      "stderr": "",
+      "seconds": 53.57
+    },
+    "formal_extract": {
+      "command": [
+        "$python",
+        "-B",
+        "-X",
+        "utf8",
+        "tests/formal_extract.py"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "......\n----------------------------------------------------------------------\nRan 6 tests in 15.762s\n\nOK\n",
+      "seconds": 15.844
+    },
+    "formal_search": {
+      "command": [
+        "$python",
+        "-B",
+        "-X",
+        "utf8",
+        "tests/formal_search.py"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "..........\n----------------------------------------------------------------------\nRan 10 tests in 16.878s\n\nOK\n",
+      "seconds": 17.071
+    },
+    "formal_source": {
+      "command": [
+        "$python",
+        "-B",
+        "-X",
+        "utf8",
+        "tests/formal_source.py"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "...\n----------------------------------------------------------------------\nRan 3 tests in 79.632s\n\nOK\n",
+      "seconds": 79.718
+    },
+    "formal_pair": {
+      "command": [
+        "$python",
+        "-B",
+        "-X",
+        "utf8",
+        "tests/formal_pair.py"
+      ],
+      "exitCode": 0,
+      "stdout": "Formal CLI checked reviewed equivalence, optimization fallback and invalidation\n",
+      "stderr": "",
+      "seconds": 77.818
+    },
+    "formal_review": {
+      "command": [
+        "$python",
+        "-B",
+        "-X",
+        "utf8",
+        "tests/formal_review.py"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "....\n----------------------------------------------------------------------\nRan 4 tests in 70.705s\n\nOK\n",
+      "seconds": 70.774
+    }
+  },
+  "sample": {
+    "init": {
+      "command": [
+        "$cx",
+        "formal",
+        "init",
+        "--json"
+      ],
+      "exitCode": 0,
+      "stdout": "{\"ok\": true, \"packages\": [{\"package\": \"formal_demo\", \"status\": \"locked\", \"changed\": true, \"dryRun\": false, \"files\": [\"cx.toml\", \"formal/Spec.lean\", \"formal/Proofs.lean\", \"formal/obligations.toml\", \"formal/lakefile.toml\", \"formal/lean-toolchain\", \"formal/lake-manifest.json\", \"formal/formal.lock\"]}], \"status\": \"locked\", \"format\": \"cx-formal-init/1\", \"schema\": 1, \"command\": \"formal init\", \"exitCode\": 0}\n",
+      "stderr": "",
+      "seconds": 1.388
+    },
+    "check": {
+      "command": [
+        "$cx",
+        "formal",
+        "check",
+        "--locked",
+        "--offline",
+        "--fresh",
+        "--json"
+      ],
+      "exitCode": 0,
+      "stdout": "{\"ok\": true, \"status\": \"passed\", \"results\": [{\"id\": \"add.bound\", \"statement\": \"Spec.addBound\", \"theorem\": \"Proofs.addBound\", \"minimum\": \"model\", \"package\": \"formal_demo\", \"instance\": \"model\", \"achieved\": \"model\", \"bindingDigest\": null, \"axioms\": [\"propext\"], \"diagnostics\": [], \"status\": \"passed\", \"protectedDigest\": \"eb3bea0fb409375f8cc5793da686027df417093877bf66df89d2dcbdae4f6a10\", \"proofDigest\": \"6227e61e94b4ac6765de79d1427eb24ea96878f48537fa18b7666efba633c1e3\", \"cachedSources\": 0}], \"selection\": \"package\", \"toolchainDigest\": \"2cc7465443e0af3cc24bcfca0548d00d7c332c858cfc58c399f326f9fc0bb011\", \"policyDigest\": \"378405e192c2034ee2648f6cd43f4a4ae1922cb2e9058014627149dec0caf95b\", \"adapterDigest\": \"81750afcb17099d96510f8855321c1fc8338045b0d57f29bd5893593142ed3c5\", \"trustedBase\": [\"host OS\", \"CX adapter\", \"locked Lean kernel and Std\", \"CXC, extraction and harness for source checks\"], \"format\": \"cx-formal-check/1\", \"schema\": 1, \"command\": \"formal check\", \"exitCode\": 0}\n",
+      "stderr": "",
+      "seconds": 6.169
+    },
+    "audit": {
+      "command": [
+        "$cx",
+        "formal",
+        "audit",
+        "--locked",
+        "--offline",
+        "--json"
+      ],
+      "exitCode": 0,
+      "stdout": "{\"ok\": true, \"status\": \"passed\", \"results\": [{\"id\": \"add.bound\", \"statement\": \"Spec.addBound\", \"theorem\": \"Proofs.addBound\", \"minimum\": \"model\", \"package\": \"formal_demo\", \"instance\": \"model\", \"achieved\": \"model\", \"bindingDigest\": null, \"axioms\": [\"propext\"], \"diagnostics\": [], \"status\": \"passed\", \"protectedDigest\": \"eb3bea0fb409375f8cc5793da686027df417093877bf66df89d2dcbdae4f6a10\", \"proofDigest\": \"6227e61e94b4ac6765de79d1427eb24ea96878f48537fa18b7666efba633c1e3\", \"cachedSources\": 2}], \"selection\": \"package\", \"toolchainDigest\": \"2cc7465443e0af3cc24bcfca0548d00d7c332c858cfc58c399f326f9fc0bb011\", \"policyDigest\": \"378405e192c2034ee2648f6cd43f4a4ae1922cb2e9058014627149dec0caf95b\", \"adapterDigest\": \"81750afcb17099d96510f8855321c1fc8338045b0d57f29bd5893593142ed3c5\", \"trustedBase\": [\"host OS\", \"CX adapter\", \"locked Lean kernel and Std\", \"CXC, extraction and harness for source checks\"], \"format\": \"cx-formal-audit/1\", \"schema\": 1, \"command\": \"formal audit\", \"exitCode\": 0}\n",
+      "stderr": "",
+      "seconds": 6.482
+    },
+    "coverage": {
+      "command": [
+        "$cx",
+        "formal",
+        "coverage",
+        "--locked",
+        "--offline",
+        "--json"
+      ],
+      "exitCode": 0,
+      "stdout": "{\"ok\": true, \"status\": \"passed\", \"results\": [{\"id\": \"add.bound\", \"statement\": \"Spec.addBound\", \"theorem\": \"Proofs.addBound\", \"minimum\": \"model\", \"package\": \"formal_demo\", \"instance\": \"model\", \"achieved\": \"model\", \"bindingDigest\": null, \"axioms\": [\"propext\"], \"diagnostics\": [], \"status\": \"passed\", \"protectedDigest\": \"eb3bea0fb409375f8cc5793da686027df417093877bf66df89d2dcbdae4f6a10\", \"proofDigest\": \"6227e61e94b4ac6765de79d1427eb24ea96878f48537fa18b7666efba633c1e3\", \"cachedSources\": 2}], \"selection\": \"package\", \"toolchainDigest\": \"2cc7465443e0af3cc24bcfca0548d00d7c332c858cfc58c399f326f9fc0bb011\", \"policyDigest\": \"378405e192c2034ee2648f6cd43f4a4ae1922cb2e9058014627149dec0caf95b\", \"adapterDigest\": \"81750afcb17099d96510f8855321c1fc8338045b0d57f29bd5893593142ed3c5\", \"trustedBase\": [\"host OS\", \"CX adapter\", \"locked Lean kernel and Std\", \"CXC, extraction and harness for source checks\"], \"coverage\": {\"obligations\": {\"total\": 1, \"required\": {\"model\": 1, \"bound\": 0, \"source\": 0, \"transform\": 0}, \"statuses\": {\"passed\": 1, \"failed\": 0, \"blocked\": 0, \"stale\": 0, \"unsupported\": 0, \"timeout\": 0, \"error\": 0}}, \"entities\": {\"scope\": \"observed translation units only\", \"complete\": false, \"total\": 0, \"counts\": {\"verified\": 0, \"bound\": 0, \"unsupported\": 0, \"unspecified\": 0}}}, \"format\": \"cx-formal-coverage/1\", \"schema\": 1, \"command\": \"formal coverage\", \"exitCode\": 0}\n",
+      "stderr": "",
+      "seconds": 5.141
+    }
+  },
+  "target": {
+    "command": [
+      "$cxc",
+      "-dumpmachine"
+    ],
+    "exitCode": 0,
+    "stdout": "x86_64-pc-linux-gnu\n",
+    "stderr": "",
+    "seconds": 0.004
+  },
+  "stable": true,
+  "ok": true
+}

@@ -560,6 +560,26 @@
         "cases"
       ]
     },
+    "formalPath": {
+      "type": "string",
+      "description": "Package-local path with forward slashes and no traversal or reserved directories.",
+      "pattern": "^(?!(?:[.]{1,2}|[.](?:cx|git|lake))(?:/|$))[^/\\\\:\\u0000-\\u001f]+(?:/(?!(?:[.]{1,2}|[.](?:cx|git|lake))(?:/|$))[^/\\\\:\\u0000-\\u001f]+)*$"
+    },
+    "formal": {
+      "type": "object",
+      "description": "Optional Lean 4 project. Normal C++ builds do not load its tools or proofs.",
+      "properties": {
+        "directory": {
+          "$ref": "#/$defs/formalPath",
+          "default": "formal"
+        },
+        "manifest": {
+          "$ref": "#/$defs/formalPath",
+          "default": "obligations.toml"
+        }
+      },
+      "additionalProperties": false
+    },
     "session": {
       "type": "object",
       "properties": {
@@ -1455,6 +1475,9 @@
           "additionalProperties": {
             "$ref": "#/$defs/tuning"
           }
+        },
+        "formal": {
+          "$ref": "#/$defs/formal"
         },
         "session": {
           "$ref": "#/$defs/session"

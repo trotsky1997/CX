@@ -3,6 +3,255 @@
   "title": "CX automation responses (Linux and Windows)",
   "description": "Core, additive fields for command discovery, native builds, analysis, test and program results, dependency resolution, package metadata, build language migration, CUDA discovery, and diagnostics. Readers should ignore additional fields. Interactive protocol traffic and trace streams are separate.",
   "$defs": {
+    "formal": {
+      "description": "Common CX Formal envelope. For full obligation validation use docs/formal/check.schema.json.",
+      "type": "object",
+      "required": [
+        "format",
+        "command",
+        "ok",
+        "exitCode"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "exitCode": {
+          "enum": [
+            0,
+            1
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "format": {
+              "const": "cx-formal-init/1"
+            },
+            "command": {
+              "const": "formal init"
+            }
+          }
+        },
+        {
+          "properties": {
+            "format": {
+              "const": "cx-formal-lock/1"
+            },
+            "command": {
+              "const": "formal lock"
+            }
+          }
+        },
+        {
+          "properties": {
+            "format": {
+              "const": "cx-formal-restore/1"
+            },
+            "command": {
+              "const": "formal restore"
+            }
+          }
+        },
+        {
+          "properties": {
+            "format": {
+              "const": "cx-formal-check/1"
+            },
+            "command": {
+              "const": "formal check"
+            }
+          }
+        },
+        {
+          "properties": {
+            "format": {
+              "const": "cx-formal-audit/1"
+            },
+            "command": {
+              "const": "formal audit"
+            }
+          }
+        },
+        {
+          "properties": {
+            "format": {
+              "const": "cx-formal-explain/1"
+            },
+            "command": {
+              "const": "formal explain"
+            }
+          }
+        },
+        {
+          "properties": {
+            "format": {
+              "const": "cx-formal-coverage/1"
+            },
+            "command": {
+              "const": "formal coverage"
+            }
+          }
+        },
+        {
+          "properties": {
+            "format": {
+              "const": "cx-formal-extract/1"
+            },
+            "command": {
+              "const": "formal extract"
+            }
+          }
+        },
+        {
+          "properties": {
+            "format": {
+              "const": "cx-formal-prove/1"
+            },
+            "command": {
+              "const": "formal prove"
+            }
+          }
+        },
+        {
+          "properties": {
+            "format": {
+              "const": "cx-formal-search/1"
+            },
+            "command": {
+              "const": "formal search"
+            }
+          }
+        },
+        {
+          "properties": {
+            "format": {
+              "const": "cx-formal-counterexample/1"
+            },
+            "command": {
+              "const": "formal counterexample"
+            }
+          }
+        },
+        {
+          "properties": {
+            "format": {
+              "const": "cx-formal-equivalence/1"
+            },
+            "command": {
+              "const": "formal equivalence"
+            }
+          }
+        },
+        {
+          "properties": {
+            "format": {
+              "const": "cx-formal-optimize/1"
+            },
+            "command": {
+              "const": "formal optimize"
+            }
+          }
+        }
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "ok": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "exitCode": {
+                "const": 0
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "exitCode": {
+                "const": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "command": {
+                "enum": [
+                  "formal check",
+                  "formal audit"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "selection",
+              "toolchainDigest",
+              "policyDigest",
+              "results"
+            ],
+            "properties": {
+              "selection": {
+                "enum": [
+                  "workspace",
+                  "package",
+                  "subset"
+                ]
+              },
+              "toolchainDigest": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "policyDigest": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "results": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "package",
+                    "id",
+                    "instance",
+                    "statement",
+                    "theorem",
+                    "minimum",
+                    "achieved",
+                    "proofDigest",
+                    "bindingDigest",
+                    "axioms",
+                    "status",
+                    "diagnostics"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "passed",
+                        "failed",
+                        "blocked",
+                        "stale",
+                        "unsupported",
+                        "timeout",
+                        "error"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
     "source": {
       "type": "object",
       "required": [
@@ -3298,6 +3547,9 @@
     }
   },
   "oneOf": [
+    {
+      "$ref": "#/$defs/formal"
+    },
     {
       "$ref": "#/$defs/cli"
     },

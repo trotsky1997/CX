@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include "manifest.hpp"
 #include "snapshot.hpp"
 #include "parallel.hpp"
 #include <algorithm>
@@ -8,6 +9,107 @@
 
 namespace cx {
 namespace {
+struct FormalSelection {
+    std::set<string> manifests, proofs, packages;
+    bool multi = false;
+    bool enabled() const { return !manifests.empty(); }
+};
+
+// Derive editable proof paths solely from the trusted project. The candidate
+// cannot change the obligation list, select a different package or opt out.
+FormalSelection formal_selection(const Project &project, const Options &opts) {
+    FormalSelection result;
+    result.multi = project.multi;
+    const auto &members = project.meta.at("workspace").at("members");
+    size_t selected = 0;
+    for (auto &[alias, dir] : project.dirs) {
+        if (opts.workspace ? !members.contains(alias) : alias != opts.selector)
+            continue;
+        ++selected;
+        auto cfg = read_manifest(dir);
+        if (!cfg.contains("formal"))
+            continue;
+        const auto &settings = cfg.at("formal");
+        auto folder = local(dir, settings.value("directory", "formal"), "formal.directory");
+        auto manifest = local(folder, settings.value("manifest", "obligations.toml"),
+                              "formal.manifest");
+        result.manifests.insert(u8(manifest.lexically_relative(project.root)));
+        result.proofs.insert(u8((folder / "Proofs.lean").lexically_relative(project.root)));
+        result.packages.insert(cfg.at("package").at("name").get<string>());
+    }
+    if (result.enabled() && result.packages.size() != selected)
+        fail("change", "formal review requires distinct enabled packages. Select one with -p");
+    return result;
+}
+
+Json check_formal(const Path &dir, const Options &opts, const FormalSelection &selection,
+                  bool untrusted) {
+    Strings args{"formal", "check", "--locked", "--offline", "--fresh", "--json"};
+    if (opts.workspace && selection.multi)
+        args.push_back("--workspace");
+    else if (selection.multi)
+        args.insert(args.end(), {"-p", opts.selector});
+    // CX target presets and CXC driver triples use different names. For the
+    // native preset let the adapter query the driver and bind its exact triple.
+    if (!opts.target.empty() && opts.target != host().id)
+        args.insert(args.end(), {"--target", opts.target});
+    if (untrusted)
+        args.push_back("--untrusted");
+    auto r = run_process(this_exe(), args, dir);
+    auto data = Json::parse(r.out, nullptr, false);
+    if (!data.is_object() || !data.contains("exitCode") || data.at("exitCode") != r.status)
+        fail("change", "cx formal check returned no valid report");
+    return data;
+}
+
+// Proof bytes may change. The checked statements, required evidence, bindings,
+// policy, toolchain and complete set of instances must remain identical.
+string formal_identity(const Json &report, const FormalSelection &selection, bool workspace) {
+    auto scope = workspace && selection.multi ? "workspace" : "package";
+    if (report.value("format", "") != "cx-formal-check/1" ||
+        report.value("command", "") != "formal check" || !report.value("ok", false) ||
+        report.at("exitCode") != 0 || report.value("selection", "") != scope ||
+        !report.contains("results") || !report.at("results").is_array())
+        return {};
+    auto digest = [](const Json &value) {
+        static const std::regex hex("[0-9a-f]{64}");
+        return value.is_string() && std::regex_match(value.get_ref<const string &>(), hex);
+    };
+    for (auto key : {"toolchainDigest", "policyDigest", "adapterDigest"})
+        if (!digest(report.at(key)))
+            return {};
+    static const Strings levels{"model", "bound", "source", "transform"};
+    std::set<string> packages;
+    Json rows = Json::object();
+    for (auto &item : report.at("results")) {
+        auto required = std::find(levels.begin(), levels.end(), item.value("minimum", ""));
+        auto achieved = std::find(levels.begin(), levels.end(), item.value("achieved", ""));
+        if (item.value("status", "") != "passed" || item.at("diagnostics") != Json::array() ||
+            achieved == levels.end() || achieved < required || !digest(item.at("proofDigest")) ||
+            !digest(item.at("protectedDigest")) ||
+            (achieved != levels.begin() && !digest(item.at("bindingDigest"))))
+            return {};
+        packages.insert(item.at("package").get<string>());
+        auto key = Json::array({item.at("package"), item.at("id"), item.at("instance")}).dump();
+        if (rows.contains(key))
+            return {};
+        rows[key] = Json::array({item.at("statement"), item.at("theorem"), item.at("minimum"),
+                                 item.at("bindingDigest"), item.at("protectedDigest")});
+    }
+    if (packages != selection.packages)
+        return {};
+    return hash(Json::array({report.at("toolchainDigest"), report.at("policyDigest"),
+                             report.at("adapterDigest"), rows}).dump());
+}
+
+string formal_reason(const Json &data) {
+    if (data.contains("error"))
+        return data.at("error").value("message", "formal check failed");
+    if (data.value("ok", false))
+        return "formal verification does not match the frozen obligations or toolchain";
+    return "formal obligations failed. Inspect the formal check report";
+}
+
 Json run_snapshot(const Path &dir, const Options &opts) {
     auto args = forward(opts, "test");
     args.emplace_back("--observe");
@@ -52,6 +154,19 @@ Json run_snapshot(const Path &dir, const Options &opts) {
             result["calls"] = std::move(calls);
         }
     }
+    return result;
+}
+Json review_snapshot(const Path &dir, const Options &opts, const FormalSelection &selection,
+                     const Json &record, bool proof_changed) {
+    if (!selection.enabled())
+        return run_snapshot(dir, opts);
+    auto formal = check_formal(dir, opts, selection, proof_changed);
+    auto identity = formal_identity(formal, selection, opts.workspace);
+    if (identity.empty() || identity != record.at("formal").at("identity").get<string>())
+        return {{"status", "not-run"}, {"exitCode", 1}, {"reason", formal_reason(formal)},
+                {"formal", std::move(formal)}};
+    auto result = run_snapshot(dir, opts);
+    result["formal"] = std::move(formal);
     return result;
 }
 Json compare_cases(const Json &before, const Json &now, bool &eligible) {
@@ -169,6 +284,7 @@ struct Candidate {
     Tree files;
     Strings changed, protected_edits;
     Json result;
+    bool proof_changed = false;
 };
 Json freeze(const Options &o) {
     return {{"package", o.selector}, {"features", o.features},     {"workspace", o.workspace},
@@ -227,6 +343,7 @@ Options restore(const Options &original, const Json &cfg) {
     return o;
 }
 void apply_changes(const Path &root, const Tree &base, const Candidate &chosen,
+                   const FormalSelection &formal,
                    const std::function<void()> &verify) {
     const auto &files = chosen.files;
     auto matches = [](const Tree &expected, const string &key, const Path &dest) {
@@ -241,7 +358,7 @@ void apply_changes(const Path &root, const Tree &base, const Candidate &chosen,
             fail("change", "file disappeared: " + key);
     };
     auto lock = std::make_unique<Lock>(root / ".cx/build.lock");
-    if (snapshot(root) != base)
+    if (snapshot(root, formal.manifests) != base)
         fail("change", "workspace changed relative to frozen source. Create a new baseline");
     std::vector<std::pair<string, Path>> touched;
     try {
@@ -254,7 +371,7 @@ void apply_changes(const Path &root, const Tree &base, const Candidate &chosen,
         }
         lock.reset();
         verify();
-        if (snapshot(root) != files)
+        if (snapshot(root, formal.manifests) != files)
             fail("change", "workspace changed during verification of the applied result");
     } catch (...) {
         for (auto it = touched.rbegin(); it != touched.rend(); ++it) {
@@ -294,7 +411,8 @@ int review_command(const Options &o) {
         if (!plan.issues.empty())
             fail("change", join(plan.issues, ", "));
         auto cc = compiler_for(plan, opts);
-        auto source = snapshot(root);
+        auto formal = formal_selection(project, opts);
+        auto source = snapshot(root, formal.manifests);
         Json record = {{"schema", 1},
                        {"name", o.baseline},
                        {"source", digests(source)},
@@ -320,8 +438,22 @@ int review_command(const Options &o) {
             cache_sources(frozen);
             update_lock(frozen, cc, opts);
             record["testLock"] = read(frozen.root / "cx.lock");
+            if (formal.enabled()) {
+                Temp scratch;
+                stage(source, scratch.dir);
+                write(scratch.dir / "cx.lock", record.at("testLock"));
+                stage_packages(frozen.root / ".cx/store", scratch.dir);
+                auto report = check_formal(scratch.dir, opts, formal, false);
+                auto identity = formal_identity(report, formal, opts.workspace);
+                if (identity.empty())
+                    fail("change", "cannot freeze formal baseline: " + formal_reason(report));
+                record["formal"] = {{"identity", identity},
+                                    {"manifests", formal.manifests},
+                                    {"proofs", formal.proofs},
+                                    {"report", std::move(report)}};
+            }
             record["id"] = hash(record.dump());
-            if (snapshot(root) != source)
+            if (snapshot(root, formal.manifests) != source)
                 fail("change", "workspace changed while freezing source");
             write(tmp / "baseline.json", record.dump(2) + "\n");
             fs::rename(tmp, dir);
@@ -347,7 +479,10 @@ int review_command(const Options &o) {
     if (!o.expected.empty() && o.expected != id)
         fail("integrity", "frozen baseline differs from --require-id");
     record["id"] = id;
-    auto base = snapshot(dir / "source");
+    std::set<string> manifests;
+    if (record.contains("formal"))
+        manifests = record.at("formal").at("manifests").get<std::set<string>>();
+    auto base = snapshot(dir / "source", manifests);
     if (digests(base) != record.at("source"))
         fail("change", "frozen source changed");
     if (o.action == "show") {
@@ -355,6 +490,7 @@ int review_command(const Options &o) {
         return 0;
     }
     auto opts = restore(o, record.at("options"));
+    FormalSelection formal;
     auto verified = dir / "resolved/.cx/store";
     auto stage_dependencies = [&](const Path &workspace) { stage_packages(verified, workspace); };
     // Derive the same SDK/runtime identity that was frozen. Do not trust the
@@ -365,6 +501,10 @@ int review_command(const Options &o) {
         write(scratch.dir / "cx.lock", record.at("testLock"));
         stage_dependencies(scratch.dir);
         Project trusted(scratch.dir);
+        formal = formal_selection(trusted, opts);
+        if (formal.enabled() != record.contains("formal") || formal.manifests != manifests ||
+            (formal.enabled() && record.at("formal").at("proofs") != formal.proofs))
+            fail("change", "formal review policy differs from baseline");
         auto selection = opts;
         selection.locked = true;
         selection.compiler = record.at("compiler").at("family");
@@ -385,7 +525,9 @@ int review_command(const Options &o) {
         c.name = name;
         c.files = base;
         for (auto &key : modified(base, incoming)) {
-            if (!implementation(key)) {
+            if (formal.proofs.contains(key) && base.contains(key) && incoming.contains(key))
+                c.proof_changed = true;
+            else if (!implementation(key) || formal.manifests.contains(key)) {
                 c.protected_edits.push_back(key);
                 continue;
             }
@@ -399,7 +541,7 @@ int review_command(const Options &o) {
     if (o.candidates.size() > 16)
         fail("change", "compare up to 16 source trees in one run");
     for (auto &name : o.candidates)
-        add(name, snapshot(fs::canonical(path(name))));
+        add(name, snapshot(fs::canonical(path(name)), manifests));
     if (!o.overlay.empty()) {
         auto patches = Json::parse(read(path(o.overlay)));
         add(o.overlay, apply_overlay(root, base, patches, false));
@@ -407,7 +549,7 @@ int review_command(const Options &o) {
     if (o.action == "apply" && pool.size() != 1)
         fail("change", "choose exactly one --candidate or --overlay to apply");
     if (pool.empty())
-        add("workspace", snapshot(root));
+        add("workspace", snapshot(root, manifests));
     opts.locked = true;
     auto cores = job_budget(64, o.jobs);
     auto width = std::min({cores, size_t(3), pool.size() + 1});
@@ -418,11 +560,12 @@ int review_command(const Options &o) {
         auto &inputs = index ? pool[index - 1].files : base;
         auto &output = index ? pool[index - 1].result : prior;
         stage(inputs, scratch.dir);
-        if (snapshot(scratch.dir) != inputs)
+        if (snapshot(scratch.dir, manifests) != inputs)
             fail("change", "cannot reproduce proposed inputs");
         write(scratch.dir / "cx.lock", record.at("testLock"));
         stage_dependencies(scratch.dir);
-        output = run_snapshot(scratch.dir, opts);
+        output = review_snapshot(scratch.dir, opts, formal, record,
+                                 index && pool[index - 1].proof_changed);
     });
     Json report = {{"schema", 1},
                    {"baseline", o.baseline},
@@ -451,6 +594,8 @@ int review_command(const Options &o) {
         Json row = {{"name", c.name},       {"sourceId", hash(digests(c.files).dump())},
                     {"changed", c.changed}, {"protected", c.protected_edits},
                     {"cases", cases},       {"exitCode", result.at("exitCode")}};
+        if (result.contains("formal"))
+            row["formal"] = result.at("formal");
         if (opts.semantic) {
             if (prior.contains("calls") && result.contains("calls"))
                 row["callChanges"] = Json::diff(prior.at("calls"), result.at("calls"));
@@ -480,11 +625,11 @@ int review_command(const Options &o) {
         }
         stage_dependencies(root);
         try {
-            apply_changes(root, base, edited, [&] {
+            apply_changes(root, base, edited, formal, [&] {
                 auto verify = opts;
                 verify.semantic = false;
                 verify.force = true;
-                auto checked = run_snapshot(root, verify);
+                auto checked = review_snapshot(root, verify, formal, record, edited.proof_changed);
                 bool ok = checked.at("status") == "passed";
                 report["appliedEvidence"] = checked;
                 report["appliedCases"] = compare_cases(prior, checked, ok);
