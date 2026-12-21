@@ -2,6 +2,7 @@
 #include "homebrew.hpp"
 #include "conan.hpp"
 #include "registry_build.hpp"
+#include "windows_catalog.hpp"
 #include <algorithm>
 #include <regex>
 
@@ -226,6 +227,8 @@ Path install_upstream(const Path &root, const Registry &reg, const Options &opt,
         extract_archive(archive, extracted);
     else
         fail("archive", "unsupported registry extraction method");
+    if (reg.format == "choco")
+        extracted = winfeed::unpack_chocolatey(extracted, scratch.dir, record);
     auto prefix = source.at("stripPrefix").get<string>();
     auto dir = extracted;
     if (prefix == "auto") {

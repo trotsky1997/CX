@@ -1,4 +1,5 @@
 #include "vendor.hpp"
+#include "upstream.hpp"
 #include "sdk.hpp"
 #include "service.hpp"
 #include "output.hpp"
@@ -459,7 +460,11 @@ std::vector<Plan> plans(Project &project, const Options &opt) {
             result.push_back(std::move(solver.plan));
             return;
         }
-        if (!target_installed(target.id))
+        // An upstream package may be inspected and pinned by a different host
+        // before the target compiler is installed. Executable plans still need it.
+        bool packages_only = opt.command == "add" || opt.command == "remove" ||
+                             opt.command == "why" || opt.command == "tree";
+        if (!packages_only && !target_installed(target.id))
             solver.plan.issues.push_back("no native executor for " + target.id + " on " +
                                          host().id);
         for (const auto &alias : selected) {
@@ -605,7 +610,7 @@ Json lock_packages(const Plan &plan) {
     }
     return packages;
 }
-void update_lock(const Plan &plan, const Compiler &c, const Options &opt) {
+static void write_lock(const Plan &plan, const Compiler *compiler, const Options &opt) {
     Path file = plan.root / "cx.lock";
     if (fs::is_symlink(file) || !inside(plan.root, file))
         fail("lock", "cx.lock must be a local regular file");
@@ -624,10 +629,16 @@ void update_lock(const Plan &plan, const Compiler &c, const Options &opt) {
     bool dev = std::any_of(plan.nodes.begin(), plan.nodes.end(),
                            [](const auto &item) { return !item.second.dev_deps.empty(); });
     auto key = request_key(plan.target, plan.roots, opt) + (dev ? "/dev" : "");
-    Json current = {{"manifest", "toml/1.0"}, {"schema", 1},          {"resolver", 2},
-                    {"compiler", c.data()},   {"packages", packages}, {"roots", plan.roots}};
-    if (c.generator)
-        current["hostCompiler"] = c.generator->data();
+    Json current = {{"manifest", "toml/1.0"}, {"schema", 1}, {"resolver", 2},
+                    {"packages", packages}, {"roots", plan.roots}};
+    if (compiler) {
+        current["compiler"] = compiler->data();
+        if (compiler->generator)
+            current["hostCompiler"] = compiler->generator->data();
+    } else {
+        // Never present a source-only lock as a verified build lock.
+        current["packageOnly"] = true;
+    }
     auto trim_compilers = [](Json &record) {
         const auto &items = record.at("packages");
         if (!std::any_of(items.begin(), items.end(),
@@ -697,6 +708,12 @@ void update_lock(const Plan &plan, const Compiler &c, const Options &opt) {
     if (!changed)
         return;
     write(file, lock.dump(2) + "\n");
-    cerr << "  Locked  " << key << "\n";
+    cerr << "  Locked  " << key << (compiler ? "" : " (packages only)") << "\n";
+}
+void update_package_lock(const Plan &plan, const Options &opt) {
+    write_lock(plan, nullptr, opt);
+}
+void update_lock(const Plan &plan, const Compiler &compiler, const Options &opt) {
+    write_lock(plan, &compiler, opt);
 }
 } // namespace cx

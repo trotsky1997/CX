@@ -5,6 +5,7 @@
 #include "snapshot.hpp"
 #include "sdk.hpp"
 #include <algorithm>
+#include <optional>
 #include <regex>
 
 namespace cx {
@@ -365,6 +366,7 @@ int edit_dependency(const Options &options) {
         verify(false);
         auto settings = opt;
         settings.dev_dependencies = role == "dev-dependencies";
+        bool packages_only = !settings.target.empty() && !target_installed(machine(settings.target).id);
         auto emit = [&](const Plan &plan) {
             Json rows = Json::array();
             for (auto &[file, part] : parts)
@@ -391,6 +393,7 @@ int edit_dependency(const Options &options) {
                          {"applied", !opt.dry},
                          {"changes", rows},
                          {"resolved", resolved}};
+            info["packageOnly"] = packages_only;
             if (!origin.empty())
                 info["origin"] = origin;
             for (auto &[id, node] : plan.nodes)
@@ -453,12 +456,17 @@ int edit_dependency(const Options &options) {
                 fail("blocked", join(plan.issues, "\n"));
             if (!remove)
                 cache_sources(plan);
-            auto compiler = compiler_for(plan, settings);
+            std::optional<Compiler> compiler;
+            if (!packages_only)
+                compiler = compiler_for(plan, settings);
             verify(true);
             if (fs::is_symlink(before) || fs::exists(before) != had_lock ||
                 (had_lock && !matches(before, saved)))
                 fail("stale", "lock changed during dependency resolution");
-            update_lock(plan, compiler, settings);
+            if (compiler)
+                update_lock(plan, *compiler, settings);
+            else
+                update_package_lock(plan, settings);
             if (opt.json)
                 emit(plan);
             else if (!remove) {

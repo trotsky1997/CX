@@ -238,6 +238,32 @@ Json package_interface(const Path &root, const Machine &target, Json &binding,
                          {"includes", includes}, {"sources", Json::array()},
                          {"defines", adapter.value("defines", Strings{})}};
         auto api = validate_interface(root, settings, alias);
+        Strings files;
+        for (const auto &entry : fs::recursive_directory_iterator(root)) {
+            if (!entry.is_regular_file() || entry.is_symlink())
+                continue;
+            auto suffix = u8(entry.path().extension());
+            std::ranges::transform(suffix, suffix.begin(), [](unsigned char c) {
+                return char(c >= 'A' && c <= 'Z' ? c + 'a' - 'A' : c);
+            });
+            if (suffix != ".exe" && suffix != ".dll" && suffix != ".lib" && suffix != ".a" &&
+                suffix != ".so" && suffix != ".dylib" && suffix != ".wasm")
+                continue;
+            auto rel = u8(entry.path().lexically_relative(root));
+            std::replace(rel.begin(), rel.end(), '\\', '/');
+            if (files.size() < 4096)
+                files.push_back(std::move(rel));
+            else {
+                // Never publish a traversal-order dependent subset into the lock.
+                build["inventoryOmitted"] = true;
+                files.clear();
+                break;
+            }
+        }
+        if (!files.empty()) {
+            std::ranges::sort(files);
+            build["binaryFiles"] = std::move(files);
+        }
         build["frontend"] = "payload";
         build["kind"] = api.at("kind");
         build["interface"] = api;

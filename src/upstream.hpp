@@ -42,6 +42,7 @@ Json upstream_package(const Registry &, const string &name, const string &versio
 Json xmake_manifest(const Registry &, const string &name);
 Json translate_recipe(const Registry &, const Json &row, const string &version, bool installing);
 Json normalize_package(const Registry &, const Json &row);
+void update_package_lock(const Plan &, const Options &);
 void apply_diff(const Path &, const string &, int);
 void extract_archive(const Path &, const Path &, bool git = false);
 GitDocuments index_git_archive(const Path &, const string &);
