@@ -10,6 +10,8 @@
 
 **自举与最佳实践模范**　CX 和 CXC 项目代码本身必须成为**代表、引领并使用 CX 最佳实践的模范**。自举既包括 CX/CXC 构建自身的工具链闭环，也包括工程、代码、库、Strict、测试、文档和发布的实际采用：新能力在两个项目中获得真实使用反馈，推动 CX 的约定和实现改进，再形成用户可以复用的范例。以源码、日常开发路径及发行流程验收这层要求；两代二进制一致不代表它已经完成。既有偏离、迁移债务和引导边界明确登记，随各路线并行整改，见 04.7–04.12。CX Formal 的延期状态保持不变。
 
+**统一全量上游索引**　对受支持的上游包管理器注册表做全量包元数据索引，规范化引入 **cx-index**，成为统一搜索、版本选择、依赖解析和离线查询的数据基础。按来源分别报告当前目录、可公开取得的历史版本、修订与平台覆盖，保留来源、原始语义和完整性证据；已索引、可构建源码、可消费二进制和仅元数据的能力分别声明。完整目录不可得时明确 partial 或 blocked，不将截断结果报告为全量。见 01.19–01.23；该路线独立推进，不阻塞当前 CXC、内建 Cpp2、自举或安装工作。
+
 **当前工作**　并行推进 Linux 与原生 Windows 的 CX/CXC 联合 C++29 自举、Cpp2 与 Strict 的真实互操作、Bun 风格安装生命周期及公开站点。当前 Windows 编译器 SDK、标准库增量和跨调用 optional 安全修复已分别交付。Linux 不继续扩展第 01 项的边角任务。已有分支成果优先复用，分别记录各路线的源码、工具和验证结果。
 
 **如何跟踪**　代码仓库里的 `ROADMAP.md` 是任务清单。勾选后保留对应的实现、测试或证明入口。发布记录按工具链摘要区分。执行 `python3 tools/roadmap.py` 可生成面向 CI 的 JSON，`--open` 只列未完成项，`--item 6` 只查 Strict。这个脚本供维护者使用。
@@ -38,8 +40,15 @@
 - [x] **01.16** 将语义索引绑定到本次完成构建的输入观察，以 v2 协议拒绝旧索引和污染 facts；native 路径检查实际头文件与查找目录，并将目录身份纳入编译动作。Clang 只读复用本次 CXC 严格检查通过的 native static Cpp2 混合单元，核对原文件、生成物、映射、支持头文件、工具与上下文，失败保留旧索引。模块路径仅建立工作区观察，外部范围未完全核对；Cpp2 模块、PCH、生成器和 LSP replay 明确拒绝，pure 待验。
 - [x] **01.17** 依据实际编译目录解释 Clang-Tidy 的相对文件路径，保留修复建议及诊断行列；以真实工具和独立修复结果对照，检查同名文件、工作区、默认 `.cx` 编译目录、预览、源文件变化和允许修改的文件范围。写入和验证前后核对源码，失败只回滚本次仍保持候选内容的写入。
 - [x] **01.18** 复用已审查的内部 unified diff 组件，移除 AST 与 Tidy 改写预览对外部 `diff` 的依赖。整个多文件 patch 累计限制 16 MiB，追加前拒绝超限；控制字符标签和 binary summary 分别处理。Git 正反应用、GNU 对照、组件及 sanitizer、无 `diff` 的实际预览与应用均已验收；该预算不代表总进程内存上限。
+- [ ] **01.19** 为 vcpkg、BCR、xmake-repo、Conan Center/远端、Homebrew/Linuxbrew、conda-forge、WinGet、Chocolatey、Scoop 和符合约定的 Git 注册表建立全目录采集器。枚举包、公开版本、修订、构建变体及平台，分别记录 current/history/target 的覆盖、计数、边界与失败；不以搜索结果、最新版本子集或分页截断替代全量。
+- [ ] **01.20** 将采集记录规范化引入 cx-index，与 CX 原生发布共同提供统一检索与解析视图；扩展清单和 Schema 并兼容既有原生记录及锁。复用 `cx-package/1` 约定，保留上游坐标、版本规则、条件依赖、来源提交/快照及原始材料；跨上游别名与等价关系另行证实，不把同名包或不同 ABI 版本自动合并。
+- [ ] **01.21** 实现固定快照的全量建立与增量更新流水线，按上游使用 Git 变更、批量 API、repodata/增量资料或批准的批量导出。提供断点恢复、重试、限流、变更/删除/撤回、校验、原子发布和可重放来源。受限 API 或无法枚举的远端明确报告缺口，不通过无界抓取伪造完整性。
+- [ ] **01.22** 为 cx-index 的上游目录提供分片、压缩、版本化发布与客户端本地索引，支持按需获取和完整离线同步；统一搜索、详情、版本及依赖查询提供 JSON 和快照身份。元数据索引与源码/二进制载荷按需获取分离，控制客户端体积、下载量、索引时间与查询资源预算。
+- [ ] **01.23** 对每个支持的上游实际导入并与源快照核对包数、版本、修订、条件及平台；验证增量与重建一致、撤回/删除、恢复、损坏拒绝、混合原生记录、旧锁兼容和离线查询。逐记录区分已索引、可构建、可消费或仅元数据，缺少可验证配方与材料时明确拒绝消费；保留覆盖报告及真实发布证据。
 
 核对入口　[注册表约定](docs/registries.md) · [自动化协议](docs/automation.md) · [上游实测](tests/live_registries.py) · [整锁移交](tests/locked_sources.py) · [索引快照](tests/native_snapshot.py) · [Linux 全流程](tests/e2e.py) · [逐章对照](docs/design-coverage.zh.md) · [候选依赖试验](tests/dependency_trials.py) · [重载决议](docs/overload-decisions.zh.md) · [资源预算](docs/resource-budgets.zh.md) · [反馈时间](docs/feedback.zh.md) · [包协议 Schema](schema/package.schema.json) · [跨上游合同](tests/registry_contract.py) · [源码交付](docs/source-delivery.md) · [安装清单对照](tests/migration_install.py) · [实项目迁移对照](tests/migration_upstream.py) · [读取预算回归](tests/codec.py)
+
+核对入口　[全量上游索引设计](docs/upstream-index.zh.md)。该设计尚待实现；现有单包查询、原始目录缓存与有限快照读取不等同于 cx-index 已完成统一全量导入。
 
 01.14 复查入口　[编译上下文](tests/analysis_context.py) · [重载实例](tests/resolutions.py) · [独立场景交接](tests/scenario_handoff.py) · [宿主与 WASI 依赖](tests/dependency_wasi.py)。这些用例限定所选工程、目标与固定后端，不代表跨设备或任意程序的完整验证。
 
