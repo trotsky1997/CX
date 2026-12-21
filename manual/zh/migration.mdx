@@ -202,6 +202,12 @@ python3 tests/migration_upstream.py --archives ./archives --work ./runs \
 
 `c++ main.o -Lbuild -lcore -o sample` 可以引用工程里的静态库。需要让归档规则生成 `build/libcore.a`，并把它列入这条链接边的显式或隐式输入。搜索目录必须在构建树内。CX 会检查可能优先命中的未声明文件，执行 `diff` 和 `apply` 时重新核对。无法确定来源的系统库、与注册表映射同名的库以及依赖位置的链接分组需要单独处理。CX 识别 `rm -f $out && ar crs $out $in` 时会检查删除目标是否就是声明的输出。解释阶段不会运行 `rm`。
 
+库文件的优先顺序取决于宿主。在默认动态链接模式下，对于 `-lcore`，GNU/Linux 在 `libcore.a` 之前查找 `libcore.so`。[GNU Windows 链接器](https://sourceware.org/binutils/docs/ld/WIN32.html)会先查找 `libcore.dll.a` 和 `core.dll.a`。排在更前面的 `-L` 目录中的 `.lib` 或 `.dll` 也可能被优先选中。CX 记录这些查找，在 Windows 上忽略文件名大小写。如果共享库或导入库可能抢先被选中，迁移会停止。同一目录中优先级较低的文件不影响计划。
+
+在 Linux 上，显式编译器驱动选项 `-static` 会让本地 `-lcore` 只查找 `libcore.a`，即使 `-static` 写在库选项之后也一样。CX 把它保留在候选项目的链接选项中。同目录或更早目录的共享文件不会让静态计划失效，更早出现的未声明归档仍会使计划失效。`-static-libgcc` 和 `-static-libstdc++` 只影响对应运行库，普通库仍使用动态模式查找。依赖位置的 `-Bstatic`/`-Bdynamic`、对应的 `-Wl,` 形式及 `-l:filename` 仍不受支持。这套解释器只建模所选编译器驱动规则，不模拟任意链接器行为。
+
+`tests/migration.py --cx CX --cxc CXC --work SCRATCH --static-only --generate --validate --json REPORT` 检查这些 Linux 情况，实际构建并运行 CX 候选，并对照八个独立 GNU 参考程序及其链接 map。可选参考阶段要求 `PATH` 中的 `gcc` 和 `ar` 已受信任。解释阶段仍使用空工具搜索路径，不运行 Ninja 命令，也不安装文件。
+
 [Ninja 1.12.1](https://github.com/ninja-build/ninja/blob/v1.12.1/configure.py) 的浏览器功能会把 Python 源文件嵌入头文件。审阅[上游生成脚本](https://github.com/ninja-build/ninja/blob/v1.12.1/src/inline.sh)后，可把以下规则保存为 `embedding.toml`。规则限定了脚本摘要和转换格式。
 
 ```toml

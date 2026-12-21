@@ -2,6 +2,7 @@
 #include "migration_install.hpp"
 #include "migration_ir.hpp"
 #include "migration_json.hpp"
+#include "migration_path.hpp"
 #include "digest.hpp"
 #include <algorithm>
 #include <cstdint>
@@ -22,23 +23,7 @@ constexpr uint64_t mib = 1u << 20;
 [[noreturn]] void invalid(const string &message) { fail("migration-install", message); }
 
 // Do not send untrusted paths to a shell or treat them as CMake lists.
-// Compare by native host conventions. Keep original spelling in the report.
-string identity(const string &name) {
-#ifdef _WIN32
-    auto src = path(name).native();
-    if (src.empty())
-        return {};
-    int size = LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_UPPERCASE, src.data(), int(src.size()),
-                             nullptr, 0, nullptr, nullptr, 0);
-    std::wstring key(size, L'\0');
-    if (!size || LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_UPPERCASE, src.data(), int(src.size()),
-                               key.data(), size, nullptr, nullptr, 0) != size)
-        invalid("cannot compare Windows file names");
-    return u8(Path(key));
-#else
-    return name;
-#endif
-}
+string identity(const string &name) { return migration_path_key(name, "migration-install"); }
 void check_component(const string &value) {
     if (value.empty() || value == "." || value == ".." ||
         value.find_first_of("/\\:;|<>*?\"") != string::npos ||

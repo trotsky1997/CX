@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "ninja_frontend.hpp"
+#include "migration_path.hpp"
 #include <cctype>
 #include <regex>
 
@@ -338,6 +339,27 @@ class Lower {
             }
         return result;
     }
+#ifdef _WIN32
+    // A declared import library can outrank a static archive even when the
+    // producing edge uses a different spelling and the output is not built yet.
+    std::map<string, const string *> output_names;
+    void resolve_spelling(string &relative, const Location &at) {
+        if (output_names.empty()) {
+            for (const auto &[name, _] : file.by_output) {
+                ctx.tick(at);
+                auto [entry, unique] = output_names.emplace(migration_path_key(name), &name);
+                if (!unique)
+                    entry->second = nullptr;
+            }
+        }
+        auto entry = output_names.find(migration_path_key(relative));
+        if (entry == output_names.end())
+            return;
+        if (!entry->second)
+            at.error("multiple declared outputs match a Windows library name", "link");
+        relative = *entry->second;
+    }
+#endif
     // A search directory does not authorize discovering libraries on disk.
     // Resolve only archives in the declared Ninja graph and require each one
     // to be an input of this link edge. Preserve the order of -l operands.
@@ -347,6 +369,11 @@ class Lower {
         if (a.kind != "app" && a.kind != "shared")
             edge.at.error("library search directories require an executable or shared link",
                           "link");
+#ifndef _WIN32
+        // Compiler-driver -static is global, even when written after -l.
+        // Runtime-only options such as -static-libgcc do not change this lookup.
+        const bool static_only = contains(a.link, "-static");
+#endif
         Strings remaining;
         for (const auto &flag : a.link) {
             if (flag.starts_with("-Wl,"))
@@ -359,11 +386,25 @@ class Lower {
             if (ctx.import_keys.contains(flag))
                 edge.at.error("a local search path cannot override a registry mapping", "link");
             string resolved;
+            const auto name = flag.substr(2);
+            const auto archive = "lib" + name + ".a";
+#ifdef _WIN32
+            // GNU PE searches import archives before the static archive.
+            // The later names still matter in any earlier -L directory.
+            const Strings names = {
+                "lib" + name + ".dll.a", name + ".dll.a",       archive,      name + ".lib",
+                "lib" + name + ".lib",   "lib" + name + ".dll", name + ".dll"};
+#else
+            const Strings names =
+                static_only ? Strings{archive} : Strings{"lib" + name + ".so", archive};
+#endif
             for (const auto &dir : a.search) {
-                ctx.tick(edge.at);
-                const auto prefix = path(dir) / path("lib" + flag.substr(2));
-                for (const auto &suffix : {".so", ".a"}) {
-                    auto relative = normalize(u8(prefix) + suffix, edge.at);
+                for (const auto &candidate : names) {
+                    ctx.tick(edge.at);
+                    auto relative = normalize(u8(path(dir) / path(candidate)), edge.at);
+#ifdef _WIN32
+                    resolve_spelling(relative, edge.at);
+#endif
                     const auto *dep = get(relative);
                     if (!dep) {
                         // An existing file might shadow a later declared library.
@@ -371,7 +412,11 @@ class Lower {
                             edge.at.error("undeclared local library " + relative, "link");
                         continue;
                     }
-                    if (dep->phony() || !relative.ends_with(".a") ||
+                    if (candidate != archive)
+                        edge.at.error("a shared or import library precedes the local archive: " +
+                                          relative,
+                                      "link");
+                    if (dep->phony() ||
                         (!contains(edge.inputs, relative) && !contains(edge.implicit, relative)))
                         edge.at.error("local archive " + relative +
                                           " must be a declared input of the link",

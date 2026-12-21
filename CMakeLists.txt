@@ -306,6 +306,12 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND)
     --work "${CMAKE_CURRENT_BINARY_DIR}/test runs" --presets-only)
   add_test(NAME cx.migration-install COMMAND "${Python3_EXECUTABLE}" -I
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_install.py" --cx "$<TARGET_FILE:cx>")
+  if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND NOT WIN32)
+    add_test(NAME cx.migration-static COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration.py" --cx "$<TARGET_FILE:cx>"
+      --work "${CMAKE_CURRENT_BINARY_DIR}/test runs" --static-only ${CX_CONTEXT_VALIDATE})
+    set_tests_properties(cx.migration-static PROPERTIES TIMEOUT 600 LABELS "migration;json")
+  endif()
   add_test(NAME cx.codec COMMAND "${Python3_EXECUTABLE}" -I
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/codec.py" "$<TARGET_FILE:cx-codec-test>"
     "${CMAKE_CURRENT_BINARY_DIR}/test runs")

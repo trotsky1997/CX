@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import tomllib
 
@@ -248,6 +249,156 @@ def reference_xmake(exe, fixture, root, env, expected, name, check):
         check(proc.stdout.strip() == output.encode(), "Xmake reference " + name + " " + mode)
 
 
+def check_ninja_static(root, args, env, call, verify, run_app, check):
+    if sys.platform != "linux":
+        return {"executed": False, "reason": "GNU ELF reference requires a Linux host"}
+    source = root / "Ninja static search"
+    write(source, "value.c", "int answer(void) { return 42; }\n")
+    main = '#include <stdio.h>\nint answer(void); int main(void) { int n = answer(); printf("%d\\n", n); return n != 42; }\n'
+    write(source, "main.c", main)
+    (source / "prior").mkdir()
+    (source / "lib").mkdir()
+    template = """rule compile
+  command = gcc -c $in -o $out
+rule pack
+  command = ar crs $out $in
+rule link
+  command = gcc @BEFORE@$in -Lprior -Llib -lvalue @AFTER@-o $out
+build value.o: compile value.c
+build main.o: compile main.c
+build lib/libvalue.a: pack value.o
+build inspect: link main.o | lib/libvalue.a
+default inspect
+"""
+    def graph(before="", after=""):
+        return write(source, "build.ninja", template.replace("@BEFORE@", before)
+                     .replace("@AFTER@", after))
+
+    shared = write(source, "lib/libvalue.so", "unreviewed shared shadow")
+    for before, after in [("-static ", ""), ("", "-static ")]:
+        graph(before, after)
+        plan = call(source, "ninja")
+        app = targets(plan)["inspect"]
+        check(app["config"]["native"]["link"] == ["-static"] and app["linkOrder"] == ["value"],
+              "global -static selects the declared archive before or after -l")
+    for flag in ["", "-static-libgcc ", "-static-libstdc++ "]:
+        graph(flag)
+        call(source, "ninja", status=1, diagnostic="migration-link")
+        check(True, "default and selective runtime static flags still detect shared shadow " + flag)
+    for flag in ["-Bstatic", "-Bdynamic", "-Wl,-Bstatic", "-Wl,-Bdynamic", "-Wl,-static",
+                 "-Xlinker -static", "--static", "-static-pie", "-l:libvalue.a"]:
+        graph(flag + " ")
+        call(source, "ninja", status=1, diagnostic="migration-option")
+        check(True, "static lookup does not expand the accepted option language " + flag)
+    entry = graph("-static ")
+    original = entry.read_text()
+    for old, new in [("main.o | lib/libvalue.a", "main.o"), ("-lvalue", "-lmissing")]:
+        entry.write_text(original.replace(old, new))
+        call(source, "ninja", status=1, diagnostic="migration-link")
+        check(True, "static lookup still requires a declared archive input " + new)
+    entry.write_text(original)
+    baseline = inventory(source)
+    candidate = root / "Ninja static candidate"
+    exported = call(source, "ninja", "--out", candidate)
+    check(not any(name.endswith(".so") for name in exported["probes"]) and
+          "prior/libvalue.a" in exported["probes"] and
+          native(candidate, "inspect")["link"] == ["-static"],
+          "static receipt records eligible archive probes and retains the final driver option")
+    verify(source, candidate)
+    run_app(candidate, "inspect", "42", "--offline")
+    shared.write_text("a changed, still ineligible shared shadow")
+    prior_shared = write(source, "prior/libvalue.so", "earlier ineligible shared shadow")
+    check(not call(source, "diff", candidate)["changed"],
+          "new and changed shared files cannot invalidate a static plan")
+    call(source, "ninja")
+    shared.unlink()
+    shared.symlink_to(root / "unused-shared-target")
+    check(not call(source, "diff", candidate)["changed"],
+          "an ineligible shared symlink cannot invalidate a static plan")
+    call(source, "ninja")
+    shared.unlink()
+    shared.write_text("unreviewed shared shadow")
+    prior_shared.unlink()
+    call(source, "apply", candidate, "--plan", exported["plan"])
+    call(source, "rollback", exported["plan"])
+    check(inventory(source) == baseline, "static candidate applies and rolls back without source edits")
+    earlier = write(source, "prior/libvalue.a", "undeclared earlier archive")
+    check("probe/prior/libvalue.a" in call(source, "diff", candidate, status=1)["changed"],
+          "an earlier archive still invalidates a static plan")
+    call(source, "ninja", status=1, diagnostic="migration-link")
+    call(source, "apply", candidate, "--plan", exported["plan"], status=1, diagnostic="migration")
+    earlier.unlink()
+    check(inventory(source) == baseline, "refused static archive cannot modify source files")
+    if not args.generate:
+        return {"executed": False, "reason": "Enable --generate for independent GNU link maps and programs"}
+
+    # Independent references use only these fixed local sources. Never execute
+    # the Ninja command strings or consume an unreviewed upstream toolchain.
+    reference = root / "GNU static reference"
+    write(reference, "main.c", main)
+    write(reference, "value.c", "int answer(void) { return 42; }\n")
+    write(reference, "other.c", "int answer(void) { return 7; }\n")
+    (reference / "prior").mkdir()
+    (reference / "lib").mkdir()
+    cc = shutil.which("gcc", path=env.get("PATH"))
+    ar = shutil.which("ar", path=env.get("PATH"))
+    if not cc or not ar:
+        raise RuntimeError("--generate GNU ELF references require gcc and ar in PATH")
+    commands = []
+    def run(argv, expected=0, extra=None):
+        result = subprocess.run(list(map(str, argv)), cwd=reference, env=dict(env, **(extra or {})),
+                                capture_output=True, timeout=120)
+        commands.append({"argv": list(map(str, argv)), "exitCode": result.returncode})
+        if result.returncode != expected:
+            raise RuntimeError(("GNU static reference", argv, result.returncode, result.stderr[-800:]))
+        return result.stdout.decode("utf8", "replace")
+    compiler_version = run([cc, "--version"])
+    archiver_version = run([ar, "--version"])
+    linker_name = run([cc, "-print-prog-name=ld"]).strip()
+    linker = linker_name if Path(linker_name).is_absolute() else shutil.which(linker_name, path=env.get("PATH"))
+    if not linker:
+        raise RuntimeError("cannot identify the GNU reference linker")
+    linker_version = run([linker, "--version"])
+    check("GNU ld" in linker_version, "the static reference uses actual GNU ld")
+    run([cc, "-c", "main.c", "-o", "main.o"])
+    run([cc, "-c", "value.c", "-o", "value.o"])
+    run([cc, "-c", "other.c", "-o", "other.o"])
+    run([ar, "crs", "lib/libvalue.a", "value.o"])
+    run([cc, "-shared", "-fPIC", "other.c", "-o", "lib/libvalue.so"])
+    cases = []
+    for name, before, after, loaded, code, earlier in [
+        ("dynamic-default", [], [], "lib/libvalue.so", 1, ""),
+        ("static-leading", ["-static"], [], "lib/libvalue.a", 0, ""),
+        ("static-trailing", [], ["-static"], "lib/libvalue.a", 0, ""),
+        ("static-earlier-shared", ["-static"], [], "lib/libvalue.a", 0, "shared"),
+        ("dynamic-earlier-shared", [], [], "prior/libvalue.so", 1, "shared"),
+        ("static-earlier-archive", ["-static"], [], "prior/libvalue.a", 1, "archive"),
+        ("selective-libgcc", ["-static-libgcc"], [], "lib/libvalue.so", 1, ""),
+        ("selective-libstdcpp", ["-static-libstdc++"], [], "lib/libvalue.so", 1, ""),
+    ]:
+        if earlier == "shared":
+            shutil.copyfile(reference / "lib/libvalue.so", reference / "prior/libvalue.so")
+        elif earlier == "archive":
+            run([ar, "crs", "prior/libvalue.a", "other.o"])
+        executable = reference / name
+        link_map = reference / (name + ".map")
+        run([cc, *before, "main.o", "-Lprior", "-Llib", "-lvalue", *after,
+             "-Wl,-Map," + str(link_map), "-o", executable])
+        output = run([executable], code,
+                     {"LD_LIBRARY_PATH": str(reference / "prior") + ":" + str(reference / "lib")})
+        loads = [line.strip() for line in link_map.read_text().splitlines()
+                 if line.startswith("LOAD ") and "libvalue" in line]
+        check(loads == ["LOAD " + loaded] and output.strip() == ("42" if code == 0 else "7"),
+              "GNU link map and executed value agree for " + name)
+        cases.append({"name": name, "before": before, "after": after, "loaded": loaded,
+                      "exitCode": code, "stdout": output.strip(),
+                      "mapSha256": hashlib.sha256(link_map.read_bytes()).hexdigest()})
+        if earlier:
+            (reference / ("prior/libvalue.so" if earlier == "shared" else "prior/libvalue.a")).unlink()
+    return {"executed": True, "compilerVersion": compiler_version, "archiverVersion": archiver_version,
+            "linkerVersion": linker_version, "cases": cases, "commands": commands}
+
+
 def check_presets(root, args, env, call, verify, run_app, check):
     # Static shared configure presets and existing command databases.
     suite = root / "Preset check"
@@ -469,8 +620,10 @@ def main():
     parser.add_argument("--validate", action="store_true", help="Check all responses against the automation schema")
     parser.add_argument("--fmt", type=Path, help="Reviewed fmt 11.1.4 source tree")
     parser.add_argument("--xmake", type=Path, help="Compare two authored fixtures with this Xmake executable")
-    parser.add_argument("--generate", action="store_true", help="Also generate a Ninja fixture with CMake")
-    parser.add_argument("--presets-only", action="store_true", help="Only run shared configure preset interpretation, rebuild and refresh checks")
+    parser.add_argument("--generate", action="store_true", help="Also compare CMake-generated Ninja and actual GNU ELF library search")
+    selected = parser.add_mutually_exclusive_group()
+    selected.add_argument("--presets-only", action="store_true", help="Only run shared configure preset interpretation, rebuild and refresh checks")
+    selected.add_argument("--static-only", action="store_true", help="Only run Linux static Ninja search, candidate build and optional GNU references")
     args = parser.parse_args()
     args.work.mkdir(exist_ok=True, parents=True)
     cx = args.cx.resolve(strict=True)
@@ -479,6 +632,7 @@ def main():
         env["CX_CXC"] = str(args.cxc.resolve(strict=True))
     passed = []
     samples = 0
+    static_reference = None
     if args.samples:
         args.samples.mkdir(parents=True, exist_ok=False)
     if args.validate:
@@ -495,7 +649,9 @@ def main():
     def finish():
         result = {"schema": "cx.migration.tests/1", "passed": len(passed), "checks": passed,
                   "includesExternalGraph": args.generate, "includesFmt": bool(args.fmt),
-                  "includesXmakeReference": bool(args.xmake), "schemaValidated": args.validate, "presetsOnly": args.presets_only}
+                  "includesXmakeReference": bool(args.xmake), "schemaValidated": args.validate,
+                  "presetsOnly": args.presets_only, "staticOnly": args.static_only,
+                  "gnuStaticReference": static_reference}
         if args.json:
             args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf8")
         print(f"Passed {len(passed)} migration checks")
@@ -554,6 +710,11 @@ def main():
 
         if args.presets_only:
             check_presets(root, args, env, call, verify, run_app, check)
+            finish()
+            return
+
+        static_reference = check_ninja_static(root, args, env, call, verify, run_app, check)
+        if args.static_only:
             finish()
             return
 
@@ -1265,7 +1426,7 @@ add_executable(endings main.c)
 target_include_directories(endings PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 """
         script = write(lines, "CMakeLists.txt", template)
-        out = root / "Configured output"
+        out = root / "Line ending outputs"
         call(lines, "cmake", "--config", "Release", "--out", out)
         lf = b"#define VALUE 41\n#define NEXT 1\n"
         sep = os.linesep.encode("ascii")
@@ -1303,7 +1464,7 @@ rule compile
 rule pack
   command = rm -f $out && ar crs $out $in
 rule link
-  command = c++ $in -L build -l data -o $out
+  command = c++ $in -Lprior -L build -l data -o $out
 build build/data.h: bytes raw.bin | scripts/emit.sh
 build val.o: compile value.cc || build/data.h
 build main.o: compile probe.cc
@@ -1333,7 +1494,7 @@ sha256 = "%s"
               set(plan["inputs"]) == {"build.ninja", "scripts/emit.sh", "raw.bin"},
               "binary input, rule and generator locations")
         candidate = root / "Ninja bytes candidate"
-        call(embed, "ninja", *settings, "--out", candidate)
+        embedded_plan = call(embed, "ninja", *settings, "--out", candidate)
         check(inventory(embed) == snapshot and not (candidate / "scripts/emit.sh").exists() and
               not (candidate / "raw.bin").exists(), "no executable driver in the exported snapshot")
         check((candidate / generated).read_bytes() ==
@@ -1343,11 +1504,33 @@ sha256 = "%s"
         verify(embed, candidate)
         default = tomllib.loads((candidate / "cx.toml").read_text("utf-8"))["workspace"]["default"]
         run_app(candidate, default, "42", "--release", "--offline")
-        shadow = write(embed, "build/libdata.so", "untracked")
-        check("probe/build/libdata.so" in call(embed, "diff", candidate, status=1)["changed"],
-              "a new shadow library invalidates the migration")
-        call(embed, "ninja", *settings, status=1, diagnostic="migration-link")
-        shadow.unlink()
+        preferred = ["libdata.dll.a", "data.dll.a"] if EXE else ["libdata.so"]
+        earlier = preferred + ["libdata.a"]
+        if EXE:
+            earlier.extend(["data.lib", "libdata.lib", "libdata.dll", "data.dll"])
+        for rel in [*("prior/" + name for name in earlier),
+                    *("build/" + name for name in preferred)]:
+            shadow = write(embed, rel, "untracked")
+            check("probe/" + rel in call(embed, "diff", candidate, status=1)["changed"],
+                  "new library invalidates search " + rel)
+            call(embed, "ninja", *settings, status=1, diagnostic="migration-link")
+            call(embed, "apply", candidate, "--plan", embedded_plan["plan"],
+                 status=1, diagnostic="migration")
+            shadow.unlink()
+        ignored = ["data.lib", "libdata.so"] if EXE else ["libdata.dll.a"]
+        for name in ignored:
+            other = write(embed, "build/" + name, "lower priority or foreign format")
+            check(not call(embed, "diff", candidate)["changed"],
+                  "file cannot take precedence over selected archive " + name)
+            other.unlink()
+        check(inventory(embed) == snapshot, "stale library lookup cannot modify the source tree")
+        if EXE:
+            graph.write_text(template + "build prior/LIBDATA.DLL.A: pack main.o\n", encoding="utf8")
+            call(embed, "ninja", *settings, status=1, diagnostic="migration-link")
+            graph.write_text(template + "build build/libDATA.a: pack main.o\n", encoding="utf8")
+            call(embed, "ninja", *settings, status=1, diagnostic="migration-link")
+            check(not (embed / "unexpected").exists(), "case-insensitive Windows output conflicts")
+            graph.write_text(template, encoding="utf8")
         stale = write(embed, "build/data.h", "obsolete")
         check("probe/build/data.h" in call(embed, "diff", candidate, status=1)["changed"],
               "a stale output invalidates the migration")
