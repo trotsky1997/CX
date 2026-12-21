@@ -1,0 +1,154 @@
+# CX 与 CXC 开发路线图
+
+**用 CX 开发自己的 C++ 项目。** 用户取一个对应平台的精简发行包，就能创建、构建、测试和运行自己的程序。重建 CX、CXC 和第三方前端所需的维护工具另行提供。
+
+按需求原有顺序保留 16 项。编号在更新中保持不变，方便讨论和脚本引用。每个勾选只覆盖该行写明的能力。测试通过反映具体平台、版本和输入，不能外推为完整标准支持、任意工程兼容或所有程序安全。
+
+**当前工作**　先补齐 Linux 上的离线依赖恢复、诊断和自动化契约，再以相同用例验证原生 Windows。两个系统的发布包要用同一批已记录的源码重建。编译器、Strict 和 Cpp2 的独立研究分支可以并行推进，合并后重跑关联项。
+
+**如何跟踪**　代码仓库里的 `ROADMAP.md` 是任务清单。勾选后保留对应的实现、测试或证明入口。发布记录按工具链摘要区分。执行 `python3 tools/roadmap.py` 可生成面向 CI 的 JSON，`--open` 只列未完成项，`--item 6` 只查 Strict。这个脚本供维护者使用。
+
+## 01　Linux 版 CX、自动化和统一注册表
+
+- [x] **01.1** 在 Linux x86-64 用 `cx.toml` 从单文件、模块和包扩展到工作区，覆盖构建、运行、检查、测试、文档和缓存。
+- [x] **01.2** 提供命令发现、机器可读的成功与失败记录、JSON Schema 及退出状态测试。记录版本和覆盖命令，避免调用方解析终端文案。
+- [x] **01.3** 统一 CX 索引、vcpkg、BCR、xmake-repo、Conan Center 和 Conan 远端的包身份与来源。保留各家版本、修订、依赖和材料限制。
+- [x] **01.4** 接入 Homebrew / Linuxbrew、conda-forge、WinGet、Chocolatey 和 Scoop。分别识别可构建源码、可消费二进制和仅能查询的元数据。拒绝无法可靠还原的安装步骤。
+- [x] **01.5** 支持 `cx add ../libabc --ref main` 直接加入单库 Git 项目，支持独立 Git 注册表及 `cx registry link` 共享索引。分别锁定索引和库的提交。
+- [x] **01.6** 支持按程序或示例选取构建、选择测试和重跑失败用例，提供 C++ 交互会话、项目求值和片段保存。
+- [ ] **01.7** 让同一锁文件中的多目标、多配置依赖可一次收集、只读检查及离线恢复。验证缺包、损坏、重复内容与索引移动。
+- [ ] **01.8** 逐节核对完整设计中的程序与场景、跨编辑器语义、增量决策、协作评审和性能预算。把缺口落实为具体命令和端到端测试。
+
+核对入口　[注册表约定](docs/registries.md) · [自动化协议](docs/automation.md) · [上游实测](tests/live_registries.py) · [Linux 全流程](tests/e2e.py)
+
+## 02　原生 Windows 版 CX
+
+- [x] **02.1** 提供 x64、UCRT 和原生进程执行，支持 Windows 路径、依赖缓存、离线用户项目和 PowerShell 使用。
+- [x] **02.2** 使用原生 Windows 可执行文件验证构建、JSON、迁移、Strict 和双代自举的已有用例。
+- [ ] **02.3** 在最新发行包上回放 Linux 对应用例，逐条记录平台差异、跳过原因和 Windows 专用功能，修复影响实际项目的差异。
+
+核对入口　[Windows 指南](docs/windows.md) · [原生测试](tests/windows.py) · [包目录](tests/windows_catalog.py)
+
+## 03　CXC、cppgm 与 C++29
+
+- [x] **03.1** 保留 cppgm 的 GitHub fork 关系，以 CXC 作为默认驱动，区分 cppgm 原生后端和经修改的 GNU 托管前端。
+- [x] **03.2** 提供 C++29 实验配置及反射、契约、模式匹配等特性的独立编译样例。保留 C++23 和 C++26 回归。
+- [ ] **03.3** 按工作草案与实验提案分别跟踪语言、库、ABI 和负向用例。补齐缺失语义并区分后端支持，不能以接受 `-std=c++29` 代替符合性。
+
+核对入口　[CXC](https://github.com/trotsky1997/CXC) · [上游 cppgm](https://github.com/vishvananda/cppgm) · [编译器样例](https://github.com/trotsky1997/CXC/tree/HEAD/sdk/tests)
+
+## 04　用 CX 和 CXC 自举并发布
+
+- [x] **04.1** 将两个程序及其运行库声明为 CX 项目。CX 组织构建，CXC 使用 C++29 实验配置编译适用的 C++ 目标。
+- [x] **04.2** 在已有 Linux 和 Windows 快照上执行两代构建，比较程序、锁和产物摘要。单独记录 GNU 引擎、引导种子和外部 C 代码的构建边界。
+- [ ] **04.3** 把本轮新增的编译器事实、诊断、Cpp2 和缓存优化纳入双平台两代构建，比较最终用户包和发布证据。
+- [ ] **04.4** 继续消除仍需外部构建系统的引导环节，明确每个后端和目标的可复现范围。
+
+核对入口　[自举说明](docs/bootstrap.md) · [双代构建](tools/self_host.py) · [编译器引擎自举](https://github.com/trotsky1997/CXC/blob/HEAD/sdk/bootstrap_full.py)
+
+## 05　公开仓库、Mintlify 文档与项目主页
+
+- [x] **05.1** 公开 CX、CXC 与各自的中英文项目主页，保留 CXC 的上游关系。
+- [x] **05.2** 维护两套 Mintlify 文档源及导航，在 GitHub Pages 提供可访问的上手页。
+- [ ] **05.3** 发布本轮实现、示例、已知限制和下载校验，检查站点链接与实际 CLI 一致，分别注明 GitHub Pages 和 Mintlify 托管状态。
+
+核对入口　[CX 主页](https://trotsky1997.github.io/CX/zh/) · [CXC 主页](https://trotsky1997.github.io/CXC/zh/) · [CX 手册](manual/) · [CXC 手册](https://github.com/trotsky1997/CXC/tree/HEAD/manual)
+
+## 06　ISO C++ Strict 与 Lean 4
+
+- [x] **06.1** 使用标准 C++ 属性表达 `[[cx::unsafe]]` 边界。把危险原语、初始化、转换、算术、边界和生命周期诊断接入编译及发布构建。
+- [x] **06.2** 在有类型的表达式与控制流上跟踪部分移动、借用、容器失效和返回值义务。保留可审计的授权范围、错误编号和反例。
+- [x] **06.3** 以 Lean 4 描述选定规则，验证模型性质并用实际 CXC 样例对照。区分模型证明、编译器实现与执行测试。
+- [ ] **06.4** 扩大异常、析构、跨模块别名、内部可变性、线程和数据竞争的覆盖。对无法证明的跨边界行为给出可核查的拒绝或运行时检查。
+- [ ] **06.5** 检查从源语言到模型的对应关系，缩小可信边界。尚无覆盖整个 ISO C++、外部库与机器码的内存安全证明。
+
+核对入口　[Strict 测试](tests/strict.py) · [Lean 模型](https://github.com/trotsky1997/CXC/tree/HEAD/formal) · [Safe C++ 参考](https://safecpp.org/draft.html)
+
+## 07　面向用户项目的自包含工具链
+
+- [x] **07.1** 按平台交付精简目录包。用户解压后可以离线创建、编译、链接和运行自己的项目，基础路径无需预装 GCC、Clang、Visual Studio、CMake 或 Python。
+- [x] **07.2** 将 CX 侧的 `cxrt`、`cxabi` 和 CXC 侧的 `cxcrt`、`cxcabi`、`cxcunwind`、`cxclinker` 分开。标准库及编译器组件使用 `cxlibc`、`cxlibcpp`、`libcxc`。
+- [x] **07.3** 将可选目标、GPU 工具、重建源码和维护者工具与基础安装分离。保留实际采用的系统 ABI、第三方库与许可说明。
+- [ ] **07.4** 扩大自研 libc、标准库、异常与栈展开、链接和目标运行时的实现范围，逐目标验证。现有托管路径仍使用第三方组件。
+- [ ] **07.5** 验证更多受限 Linux 环境下的启动与隔离。当前 Linux 包用到用户命名空间、挂载命名空间和 `/proc`。
+
+核对入口　[发行包清单检查](tests/core_inventory.py) · [隔离使用测试](tests/core_sdk.py) · [CXC 组件](https://github.com/trotsky1997/CXC/tree/HEAD/sdk/packages)
+
+## 08　CUDA、cuDNN 和 LFM2.5-350M 的 DAPO
+
+- [x] **08.1** 在 Linux 与 Windows 提供 CUDA 项目构建、cuDNN 检查和运行库发现。GPU 驱动、相应开发组件及模型权重单独准备。
+- [x] **08.2** 提供 C++ 和 CUDA 实现的 [LFM2.5-350M](https://huggingface.co/LiquidAI/LFM2.5-350M) 训练项目，包含权重读取、采样、奖励、策略更新、全参数训练、LoRA 与恢复。
+- [x] **08.3** 用真实模型跑短程检查。分别记录数值对照、更新和恢复一致性，单 token 恢复样例只回答能否续训。
+- [ ] **08.4** 扩大多 token、多轮训练和跨平台断点验证，记录奖励分布、策略变化、峰值显存和失败恢复。区分数值正确性和训练质量。
+
+核对入口　[训练项目](examples/lfm2-dapo/README.md) · [CUDA 适配测试](tests/cuda.py)
+
+## 09　把 xmake Lua、CMake 和 Ninja 编译到 CX
+
+- [x] **09.1** 为三种输入分别实现语法处理、求值与转换，生成统一的 TOML 项目结构，保留可追踪的源信息。
+- [x] **09.2** 对已支持的条件、源文件、目标、选项、依赖及生成规则测试迁移后构建。区分静态解释、外部图导入和未支持的动态行为。
+- [ ] **09.3** 扩大真实工程差分，比较原始构建图与生成项目的目标、编译参数、链接顺序、生成文件及程序行为。遇到不可表示的命令要指出源位置。
+
+核对入口　[CMake](src/cmake_lower.cpp) · [Ninja](src/ninja_lower.cpp) · [xmake Lua](src/xmake_lower.cpp) · [迁移测试](tests/migration.py)
+
+## 10　WebAssembly 与 WASI
+
+- [x] **10.1** 将裸 `wasm32-unknown-unknown` 与 WASI 分开建模，提供独立的 Linux 和 Windows 目标包及摘要。
+- [x] **10.2** 在 Linux 检查 WASI Preview 1、2、3 的目标识别、构建和适用的执行路径，核对导入导出与运行权限。
+- [ ] **10.3** 在同一版 Windows 包上重跑各目标的冷缓存、增量与运行权限测试，追踪间歇性失败。按实际支持范围列出组件模型和宿主限制。
+
+核对入口　[目标实现](src/wasm.cpp) · [示例工程](examples/wasm-aurora/) · [宿主测试](tests/wasm.py)
+
+## 11　依赖必要性与二进制体积
+
+- [x] **11.1** 记录第三方依赖的用途、交付位置和替代约束。隔离维护者工具、可选目标和默认包。
+- [x] **11.2** 在默认发行包上核对文件、运行依赖与校验清单，保留精简后的离线编译和执行用例。
+- [ ] **11.3** 对保留的第三方组件逐项比较自研替代的收益、兼容性、维护成本及压缩前后体积。替换后重测 ABI、错误路径和干净环境。
+
+核对入口　[依赖用途表](tools/dependency-roles.json) · [审计工具](tools/dependency_audit.py) · [回归测试](tests/dependency_audit.py)
+
+## 12　CX 自主定义 Cpp2 和原生互操作
+
+- [x] **12.1** 维护 [CX 的 cppfront 分支](https://github.com/trotsky1997/cppfront/tree/cx-language-v1)，以 CX Strict 为语言规则基准。走 Cpp2 转译、生成 C++、CXC 检查及原生链接，不提供直接编译 Cpp2 的后端。
+- [x] **12.2** 锁定方言、前端及头文件，验证 C++ 与 Cpp2 的双向调用、静态库、移动、输出参数与错误源行。
+- [x] **12.3** 在 Lean 4 中为声明、初始化、所有权和调用边界建模，使用编译器与反例核对选定规则。
+- [ ] **12.4** 在更多异常路径、跨语言引用、区间和模板场景中寻找误拒及漏拒。对兼容矩阵逐项给证据，保留未覆盖的 ABI 情形。
+
+核对入口　[语言规则](docs/cpp2-language.zh.md) · [Lean 4](formal/cppfront/) · [互操作测试](tests/cppfront_interop.py) · [上游语法参考](https://github.com/hsutter/cppfront)
+
+## 13　符号参考和出处
+
+- [x] **13.1** 实现 `cx doc reference`，通过限定名与签名检索本地 API 文档、源码注释和 [cppreference](https://cppreference.com/) 资料。
+- [x] **13.2** 提供 JSON、来源与位置、重载候选和离线资料查找。找不到精确匹配时明确报告，保留来源限制。
+- [ ] **13.3** 用本轮两个发布包复测索引更新、重名与重载、离线缓存和失效资料，并检查引用跳转。
+
+核对入口　[检索实现](src/doc_reference.cpp) · [来源与离线测试](tests/doc_reference.py)
+
+## 14　用 Lean 4 验证编译提速与代码优化
+
+- [x] **14.1** 对公共头文件依赖块复用证明键输入序列等价，检查重复、重排、失效和并发。交错测量高复用与低复用负载。
+- [x] **14.2** 验证运行时宽整数除法的选定快速路径，保留有符号边界、反例和宿主差分测试。
+- [ ] **14.3** 把形式化结果接回正式构建。按冷启动、热缓存、单文件与公共头变更分别报告耗时和波动，检查结果等价和回退成本。
+- [ ] **14.4** 对真实大型工程继续剖析调度、剪枝、预取和优化生成代码的成本。实测提速与理论上界分开记录。
+
+核对入口　[构建证明](docs/build-proof.md) · [测量记录](formal/build/measurements.json) · [运行时证明](https://github.com/trotsky1997/CXC/tree/HEAD/formal/Division)
+
+## 15　人和 Agent 共用的诊断
+
+- [x] **15.1** 对照 GCC、Clang、Rust、JavaScript 工具和 Python，用项目调用、原因、相关源位置和带前提的修复建议组织第一屏。
+- [x] **15.2** 从 CXC 接收带类型的诊断事实，区分编译器证据、兼容文本和同名线索。终端和 JSON 使用同一份记录。
+- [x] **15.3** 覆盖类型、约束、不可复制所有者、语法、Strict 与 Cpp2 等诊断样例。检查新增诊断不会改变所测目标文件。
+- [ ] **15.4** 为独立 `cxc --json` 编译提供机器协议，覆盖驱动、前端和链接失败、非 UTF-8 输出及兼容模式。
+- [ ] **15.5** 将完整诊断链纳入两个平台的自举及应用包，并持续检查语义归因、降级路径、批量错误和修复风险。
+
+核对入口　[诊断设计](docs/diagnostics.zh.md) · [JSON Schema](schema/diagnostics.schema.json) · [诊断回归](tests/diagnostics.py)
+
+## 16　C++ 数据模型与校验库
+
+- [ ] **16.1** 提供可独立使用的 C++ 库。以普通结构体为模型，支持显式成员描述和 CXC 静态反射，避免重复声明模型或依赖 Python 运行时。
+- [ ] **16.2** 从 JSON 校验嵌套对象、数组、可空字段、必填项、默认值、别名、额外字段、数值范围和自定义跨字段规则。显式区分严格类型与允许的转换。
+- [ ] **16.3** 一次返回多个带稳定编号、字段名和数组下标的错误。限制输入大小、递归与错误数量，默认避免回显敏感数据。
+- [ ] **16.4** 由同一个模型序列化 JSON、生成 JSON Schema，验证往返、边界值和无法静态表达的约束。
+- [ ] **16.5** 接入 CX 内置索引和离线项目，提供 Linux 和原生 Windows 样例、文档、错误协议与兼容说明。
+
+核对入口　[reflect-cpp](https://github.com/munich-data-engineering/reflect-cpp) · [Pydantic 模型](https://docs.pydantic.dev/latest/concepts/models/) · [Pydantic 错误](https://docs.pydantic.dev/latest/errors/errors/)
