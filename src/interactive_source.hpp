@@ -14,7 +14,7 @@ struct History {
     string snapshot;
     Json variables() const;
     string program(const string &body, bool exporting = false, bool declaring = false) const;
-    string submit(const string &input, bool type, bool expression);
+    string submit(const string &input, bool type, bool expression, InteractiveBuild &cell);
     string receive(Result &execution);
 };
 } // namespace cx::session

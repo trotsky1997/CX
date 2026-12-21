@@ -231,6 +231,8 @@ struct Group {
         auto file = local(base, "calls/" + hash(input).substr(0, 20) + ".cpp", "call source");
         if (!fs::is_regular_file(file) || read(file) != input)
             write(file, input);
+        if (opt.interaction)
+            opt.interaction->file = file;
         auto u = make_unit(root.id, file, false, "cx-call");
         u.compact = fast;
         return u;

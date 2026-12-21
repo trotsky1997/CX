@@ -101,6 +101,10 @@ number
           steps[2]["exitCode"] == 7 and not steps[3]["ok"] and
           steps[4]["error"]["code"] == "session" and steps[5]["rendered"] == "42" and
           steps[-1]["error"]["code"] == "compiler", failed)
+    missing = steps[-1]["diagnostics"]
+    check(steps[-1]["line"] == 8 and steps[-1]["diagnosticSchema"] == "cx.diagnostics.v1"
+          and len([r for r in missing if r.get("code") == "CX4002"
+                   and r.get("source") == "<cell>" and r.get("line") == 1]) == 1, failed)
 
     std = call("eval", "--import", "std", "-j", "1", "std::tuple{40, 2}")
     check(std["imports"] == ["std"] and std["rendered"] == "(40, 2)", std)
@@ -154,7 +158,11 @@ number
               strict["steps"][-1]["rendered"] == "([42, 2], 42)", strict)
         rejected = call("eval", "[](){ int n=42; int *p=&n; return *p; }()", *args, status=1)
         check(rejected["error"]["code"] == "compiler" and
-              "[CX" in rejected["error"]["message"], rejected)
+              rejected["diagnosticSchema"] == "cx.diagnostics.v1", rejected)
+        pointers = [r for r in rejected["diagnostics"] if r["code"] == "CX1003"]
+        check(len(pointers) == 1 and pointers[0]["source"] == "<eval>" and
+              pointers[0]["line"] == 1 and "*p" in pointers[0]["excerpt"] and
+              pointers[0]["generatedLocations"], rejected)
     print(f"Passed {count} interactive commands on {simple['host']}")
 
 

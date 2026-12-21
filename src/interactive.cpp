@@ -1,5 +1,7 @@
 #include "interactive_source.hpp"
 #include "boundary.hpp"
+#include "diagnostic.hpp"
+#include <map>
 #include "manifest.hpp"
 #include "output.hpp"
 #include "runner.hpp"
@@ -28,6 +30,75 @@ void InteractiveBuild::run(const Path &program, const Options &opt) {
 
 namespace {
 using session::History;
+
+// An expression appears twice in the generated program, once in decltype and
+// once at its point of evaluation. An error in either belongs to the submitted
+// cell. Never project generated helper code or diagnostics from project files.
+void map_cell(Error &e, const InteractiveBuild &cell) {
+    if (!e.diagnostics.is_array() || cell.file.empty() || cell.line_offsets.empty())
+        return;
+    const auto virtual_name = cell.scripted ? "<cell>" : "<eval>";
+    auto project = [&](Json &where, const char *file_key) {
+        if (!where.is_object() || !where.contains(file_key) ||
+            path(where.value(file_key, "")).lexically_normal() != cell.file.lexically_normal())
+            return false;
+        int n = where.value("line", 0);
+        for (int offset : cell.line_offsets) {
+            if (n <= offset || n > offset + cell.lines)
+                continue;
+            if (where.contains("endLine")) {
+                int end = where.value("endLine", 0);
+                if (end < n || end > offset + cell.lines)
+                    return false;
+                where["endLine"] = end - offset;
+            }
+            where[file_key] = virtual_name;
+            where["line"] = n - offset;
+            return true;
+        }
+        return false;
+    };
+    Json visible = Json::array();
+    std::map<string, size_t> emitted;
+    for (auto row : e.diagnostics) {
+        auto line = row.value("line", 0);
+        if (project(row, "source")) {
+            Json generated{{"source", u8(cell.file)}, {"line", line}};
+            if (row.contains("column"))
+                generated["column"] = row["column"];
+            if (row.contains("columnUnit"))
+                generated["columnUnit"] = row["columnUnit"];
+            // An input cell is not a file that can be patched.
+            row.erase("edits");
+            if (row.contains("actions"))
+                for (auto &action : row["actions"]) {
+                    action.erase("edits");
+                    action["applicability"] = "review";
+                }
+            for (auto key : {"origin", "use", "invalidation", "declaration", "callLocation"}) {
+                if (row.contains(key)) {
+                    project(row[key], "file");
+                    project(row[key], "source");
+                }
+            }
+            if (row.contains("related"))
+                for (auto &note : row["related"])
+                    project(note, "source");
+            auto key = Json::array({row.value("code", ""), row.value("severity", ""),
+                                    row["line"], row.value("column", 0), row.value("endLine", 0),
+                                    row.value("endColumn", 0), row.value("message", "")}).dump();
+            auto [pos, first] = emitted.emplace(key, visible.size());
+            if (!first) {
+                visible[pos->second]["generatedLocations"].push_back(std::move(generated));
+                continue;
+            }
+            row["generatedLocations"] = Json::array({std::move(generated)});
+        }
+        visible.push_back(std::move(row));
+    }
+    e.diagnostics = std::move(visible);
+}
+
 
 bool terminal() {
 #ifdef _WIN32
@@ -166,24 +237,36 @@ class Session {
         if (!plan && !candidate.imports.empty())
             prepare();
         auto cell = std::make_shared<InteractiveBuild>();
-        cell->source = candidate.submit(code, type, !scripted);
+        cell->source = candidate.submit(code, type, !scripted, *cell);
         cell->cwd = fs::current_path();
         cell->scripted = scripted;
         cell->snapshot = history.snapshot;
-        if (plan) {
-            auto active = build;
-            active.interaction = cell;
-            if (build_interaction(*plan, active))
-                fail("session", "package build failed");
-        } else {
-            if (!compiler)
-                compiler = std::make_unique<Compiler>(options.compiler);
-            auto file = scratch.dir / "eval.cpp", exe = binary(scratch.dir / "eval");
-            write(file, cell->source);
-            invoke(compiler->exe, {"-std=c++" + std::to_string(standard), u8(file), "-o", u8(exe)},
-                   scratch.dir, "evaluating expression");
-            cell->compiler = compiler->data();
-            cell->run(exe, options);
+        try {
+            if (plan) {
+                auto active = build;
+                active.interaction = cell;
+                if (build_interaction(*plan, active))
+                    fail("session", "package build failed");
+            } else {
+                if (!compiler)
+                    compiler = std::make_unique<Compiler>(options.compiler);
+                auto exe = binary(scratch.dir / "eval");
+                cell->file = scratch.dir / "eval.cpp";
+                write(cell->file, cell->source);
+                Json records;
+                compile_source(*compiler, scratch.dir, scratch.dir, cell->file,
+                               {"-std=c++" + std::to_string(standard), u8(cell->file), "-o",
+                                u8(exe)}, "evaluating expression", records, options);
+                cell->compiler = compiler->data();
+                cell->run(exe, options);
+            }
+        } catch (Error &e) {
+            try {
+                map_cell(e, *cell);
+            } catch (const std::exception &) {
+                // Projection must never replace the original compiler failure.
+            }
+            throw;
         }
         auto &execution = cell->execution;
         auto result_type = candidate.receive(execution);
@@ -301,9 +384,20 @@ class Session {
                     fail("session", "a cell must be text of at most 32768 bytes");
                 data = step(line);
             } catch (const Error &e) {
-                data = failure(options.command, e.code, e.what());
-                if (!options.json)
-                    cerr << e.code << " at line " << number << ": " << e.what() << '\n';
+                bool pretty = !verbose && user_diagnostic(e.code, e.diagnostics);
+                data = failure(options.command, e.code,
+                               pretty ? diagnostic_summary(e.diagnostics) : e.what());
+                if (e.diagnostics.is_array() && !e.diagnostics.empty()) {
+                    data["diagnosticSchema"] = "cx.diagnostics.v1";
+                    data["diagnostics"] = e.diagnostics;
+                }
+                if (!options.json) {
+                    if (pretty) {
+                        cerr << "Input line " << number << '\n';
+                        print_diagnostics(e.diagnostics);
+                    } else
+                        cerr << e.code << " at line " << number << ": " << e.what() << '\n';
+                }
             }
             if (!data.at("ok").get<bool>())
                 ++errors;

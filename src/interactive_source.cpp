@@ -307,7 +307,7 @@ string History::program(const string &body, bool exporting, bool declaring) cons
     return file.str();
 }
 
-string History::submit(const string &input, bool type, bool direct) {
+string History::submit(const string &input, bool type, bool direct, InteractiveBuild &cell) {
     string code = trim(input);
     bool declaring = false;
     if (code.empty())
@@ -328,13 +328,29 @@ string History::submit(const string &input, bool type, bool direct) {
             declaring = true;
         }
     }
-    if (type || direct || !code.ends_with(';')) {
-        if (code.ends_with(';'))
-            code.pop_back();
+    const bool wrapped = type || direct || !code.ends_with(';');
+    if (wrapped && code.ends_with(';'))
+        code.pop_back();
+    const string original = code;
+    if (wrapped)
         code = expression(code, type);
-    }
     accepted.push_back(code);
-    return program(code, false, declaring);
+    string source = program(code, false, declaring);
+    // Compute positions only inside the body inserted by program(). A matching
+    // token in the prelude or in a restored binding is not part of this cell.
+    auto start = source.rfind("\n" + code + "\n");
+    if (start != string::npos && !original.empty()) {
+        cell.lines = 1 + static_cast<int>(std::count(original.begin(), original.end(), '\n'));
+        auto offset = static_cast<int>(std::count(source.begin(), source.begin() + start + 1, '\n'));
+        if (wrapped) {
+            cell.line_offsets.push_back(offset + 1);
+            if (!type)
+                cell.line_offsets.push_back(offset + cell.lines + 3);
+        } else if (!input.starts_with(":let ")) {
+            cell.line_offsets.push_back(offset);
+        }
+    }
+    return source;
 }
 
 string History::receive(Result &execution) {

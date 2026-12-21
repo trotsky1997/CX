@@ -13,7 +13,9 @@ struct InteractiveOptions {
 struct InteractiveBuild {
     string source, snapshot;
     bool scripted = false;
-    Path cwd;
+    Path cwd, file;
+    std::vector<int> line_offsets;
+    int lines = 0;
     Result execution{};
     Json compiler, build;
     double millis = 0;
