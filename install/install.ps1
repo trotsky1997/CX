@@ -194,10 +194,14 @@ function Read-CxRecord([string]$Meta, [string]$Pin) {
     }
     return $record
 }
-function Verify-CxTree([string]$Sdk, [string]$Meta, [hashtable]$Record) {
+function Verify-CxTree([string]$Sdk, [string]$Meta, [hashtable]$Record, [switch]$AllowMissing) {
     Reject-CxLink $Sdk
-    if (!(Test-Path -LiteralPath $Sdk -PathType Container)) { Fail-Cx integrity 'SDK tree is missing' }
-    if ((Hash-Cx (Join-Path $Sdk 'toolchain.json')) -cne $Record['sdk_sha256']) { Fail-Cx integrity 'SDK manifest digest mismatch' }
+    $present = Test-Path -LiteralPath $Sdk -PathType Container
+    if (!$present -and (!$AllowMissing -or (Test-Path -LiteralPath $Sdk))) { Fail-Cx integrity 'SDK tree is missing or has the wrong type' }
+    $manifest = Join-Path $Sdk 'toolchain.json'
+    if (Test-Path -LiteralPath $manifest) {
+        if ((Hash-Cx $manifest) -cne $Record['sdk_sha256']) { Fail-Cx integrity 'SDK manifest digest mismatch' }
+    } elseif (!$AllowMissing) { Fail-Cx integrity 'SDK manifest is missing' }
     if ([IO.File]::ReadAllBytes((Join-Path $Meta 'links.tsv')).Length) { Fail-Cx integrity 'Windows SDK reparse points are not supported' }
     $expected = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
     $folded = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
@@ -208,10 +212,14 @@ function Verify-CxTree([string]$Sdk, [string]$Meta, [hashtable]$Record) {
         if (!$expected.Add($name) -or !$folded.Add($name)) { Fail-Cx integrity 'duplicate or case-colliding SDK file' }
         $file = Join-Path $Sdk ($name.Replace('/', '\'))
         Reject-CxLink $file
+        # Purge is allowed to resume after Windows removed only part of an
+        # immutable SDK. Every remaining member still needs its pinned digest;
+        # unknown members and changed contents remain hard errors.
+        if ($AllowMissing -and !(Test-Path -LiteralPath $file)) { continue }
         if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Hash-Cx $file) -cne $fields[0]) { Fail-Cx integrity 'SDK file checksum verification failed' }
     }
     $queue = New-Object 'System.Collections.Generic.Queue[string]'
-    $queue.Enqueue($Sdk); $count = 0
+    if ($present) { $queue.Enqueue($Sdk) }; $count = 0
     while ($queue.Count) {
         $folder = $queue.Dequeue(); Reject-CxLink $folder
         foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($folder)) {
@@ -221,7 +229,7 @@ function Verify-CxTree([string]$Sdk, [string]$Meta, [hashtable]$Record) {
             if (!$expected.Contains($name)) { Fail-Cx integrity 'untracked SDK member' }; $count++
         }
     }
-    if ($count -ne $expected.Count) { Fail-Cx integrity 'SDK member inventory mismatch' }
+    if (!$AllowMissing -and $count -ne $expected.Count) { Fail-Cx integrity 'SDK member inventory mismatch' }
     $paths = @($CxUtf8.GetString([IO.File]::ReadAllBytes((Join-Path $Meta 'paths.bin'))).Split([char]0) | Where-Object { $_ -ne '' })
     $unique = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
     foreach ($name in $paths) { if (!$expected.Contains($name) -or !$unique.Add($name)) { Fail-Cx integrity 'SDK path inventory mismatch' } }
@@ -351,8 +359,8 @@ try {
                 if (!(Is-CxDigest $id)) { Fail-Cx integrity 'invalid owned SDK directory' }
                 $saved = Read-CxRecord $meta ([IO.File]::ReadAllText((Join-Path $meta 'record.sha256')).Trim())
                 $sdk = Join-Path $Prefix ('toolchains\' + $id)
-                Verify-CxTree $sdk $meta $saved
-                Remove-CxOwnedTree $sdk
+                Verify-CxTree $sdk $meta $saved -AllowMissing
+                if (Test-Path -LiteralPath $sdk) { Remove-CxOwnedTree $sdk }
                 # A running Windows process can hold payloads open. Keep their
                 # ownership receipt so a later cleanup can still verify them.
                 if (!(Test-Path -LiteralPath $sdk)) { Remove-CxOwnedTree $meta }
