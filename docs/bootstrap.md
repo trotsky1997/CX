@@ -11,7 +11,7 @@ CX 与 CXC 的自举同时要求两个项目的代码本身代表、引领并使
 | 工作区 | 成员 | 生成内容 |
 | --- | --- | --- |
 | CX | `cx`、`cxrt`、`cxabi`、`worker`、`launcher` | 命令行、任务调度及其 ABI、可选的 Clang 语义分析进程、平台启动器 |
-| CXC | `cxc`、`cxc-native`、`libcxc`、`cxclinker`、`cxlibc`、`cxlibcpp`、`cxcabi`、`cxcrt`、`cxcunwind` | 两个驱动、共享引擎、原生链接器及用户程序使用的五个运行库 |
+| CXC | `cxc`、`cxc-native`、`libcxc`、`cxclinker`、`cxlibc`、`cxlibcpp`、`cxcabi`、`cxcrt`、`cxcunwind`、`cxc-cpp2` | 两个驱动、共享引擎、原生链接器、五个运行库及内建 Cpp2 前端 |
 
 每个 C++ 编译单元都启用 `-std=c++29`、`-fmodules`、`-freflection`、`-fcontracts`、`-fcontract-evaluation-semantic=enforce` 和 `-fpattern-matching`。清单要求 P2688R7、P2841R7、P2996R13、P3097R3 对应的探针通过。缺少能力就终止构建。C++29 是工作草案，这些开关与测试只说明当前实现覆盖的范围。
 
@@ -45,10 +45,12 @@ $Cxc = Join-Path $Sdk 'lib\cxc'
 
 1. 初始 CX 和 CXC 分别构建两个工作区。每次都执行 `cx build --workspace --compiler cxc --offline --release --rebuild --json`。CX 直接通过 `#embed` 嵌入清单校验规则。Python 编排工作目录和比较结果。
 2. 第一代 CX 与第一代 CXC 接管第二代的全部构建。每代使用全新目录，编译器身份发生变化时会在离线环境重新解析并锁定。省略 `--cxc-source` 可用固定 CXC 单独重建 CX，此时第二代会加 `--locked`，结果仅供开发。
-3. `self-host.json` 保存两代构建工具、编译器、源码、目标文件和最终产物的 SHA-256。每个目标的 `cached` 都应为零。`cxc.stage2.cx` 必须等于 `stage1.cx.sha256`，CXC 的第二代生产者必须等于第一代 CXC 的摘要。全部一致才会把第二代移动到输出目录。
+3. `self-host.json` 保存两代构建工具、编译器、源码、目标文件和最终产物的 SHA-256。每个目标的 `cached` 都应为零。`cxc.stage2.cx` 必须等于 `stage1.cx.sha256`，CXC 的第二代生产者必须等于第一代 CXC 的摘要。内建 Cpp2 程序、支持文件、两份清单与其余完整编译器目录一起比较，不排除元数据。全部一致才会把第二代移动到输出目录。
 4. `--test` 还会使用第二代工具运行两个仓库的测试。构建记录能检查一致性，种子和外部库的可信性仍需单独评估。
 
 默认联合构建复用 CXC SDK 中的 GNU 前端、GNU 驱动链接输入和目标系统库。原生 cppgm 引擎保留独立入口。要重建 GNU 编译阶段和目标运行库，见 [CXC 的完整 Linux 自举](https://github.com/trotsky1997/CXC/blob/main/sdk/BOOTSTRAP.md)。GNU 与第三方源码沿用各自构建规则。
+
+Cpp2 前端由 CXC 工程内部目标构建，安装到同版 SDK 的私有目录。其 `cpp2.json` 仅保存稳定的源码和构建配方；真实生产者、命令参数和对象摘要保存在 `self-host.json` 的外部构建 receipt 中。维护者验证及打包时会重新读取这些工具、源码、对象与产物，须保留本轮 `.build` 工作目录和输入快照。最终用户执行 Cpp2 不需要这些维护者构建目录，也不需要安装独立转译器。联合模式允许旧种子缺少内建前端，最终 SDK 必须完整；固定 CXC 的 CX-only 模式则要求种子已含该组件。
 
 ## 从精简包直接生成应用发行版
 
