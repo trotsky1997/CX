@@ -1,0 +1,44 @@
+---
+title: "WinGet, Scoop and Chocolatey"
+description: "Resolve Windows packages by target and locate verified files without running installers."
+---
+
+All three providers use the same `cx-package/1` record, dependency graph, lock and project cache. Run these commands from your project. Linux hosts can inspect the Windows package and prepare its files before installing a Windows target pack.
+
+```bash
+cx search jq --registry scoop --target windows-x64-gnu --json
+cx show winget:jqlang.jq --target windows-x64-gnu --json
+cx info choco:ripgrep --target windows-x64-gnu --json
+cx add winget:jqlang.jq --as jsoncli --target windows-x64-gnu --json
+cx tree --target windows-x64-gnu --locked --offline --json
+```
+
+In the graph, the edge named `jsoncli` points to `winget:jqlang.jq`. Read its `sourceRoot` relative to the project. Join that directory with each relative entry in `registry.upstream.build.binaryFiles`. The two catalogs for jq can share the same cached file tree when both carry the same program under the same name. Their provenance and lock entries remain separate.
+
+## What gets imported
+
+| Provider | Metadata | Files CX can use |
+| --- | --- | --- |
+| [WinGet](https://learn.microsoft.com/en-us/windows/package-manager/package/manifest) | The source.msix catalog and the manifest pinned by its SHA-256, or a [manifest tree](https://github.com/microsoft/winget-pkgs) | A matching portable program or a portable ZIP. MSI and setup-only releases remain searchable. |
+| [Scoop](https://github.com/ScoopInstaller/Scoop/wiki/App-Manifests) | Main bucket or a custom `bucket/*.json` repository | Single-file or supported archive releases with a SHA-2 digest. A `#/name.exe` suffix renames the file. A required installer or pre/post hook prevents import. |
+| [Chocolatey](https://docs.chocolatey.org/en-us/create/create-packages/) | OData v2 search and version records, or a local nuspec with its nupkg | Files in a verified package or one matching embedded ZIP. CX checks the inner nuspec identity. A package that only downloads software from PowerShell is rejected. `chocolatey:` is an alias for `choco:`. |
+
+Runtime dependencies are recorded for review. CX exposes the included header tree when present. It never adds downloaded programs to PATH, launches them, installs a Windows service, or guesses that an available DLL is a compatible C++ library. Review each executable before using it. An archive digest identifies bytes and cannot attest to the publisher's intent.
+
+## Prepare a team mirror
+
+A repository can be a WinGet manifest tree, a Scoop bucket, or a directory of nuspec and nupkg pairs. A Scoop or WinGet mirror may include `archives/<sha256>` for disconnected use. Here `tools` names your own project-scoped registry.
+
+```bash
+cx registry add tools ../team-bucket --offline --json
+cx add tools:lamp --offline --target windows-x64-gnu --json
+```
+
+A remote search caches only the metadata it reads. Chocolatey search and sync read a bounded result page. Query an exact identifier for the version list. The public Scoop tree lists names, while `cx info` retrieves an individual manifest. Cache the package itself with `cx add` before disconnecting.
+
+When the target toolchain is absent, `cx add` reports `packageOnly: true`. This entry records the selected sources. To bind the compiler after installing the target pack, run the first command below once. A locked build will reject an incomplete compiler lock.
+
+```bash
+cx lock --target windows-x64-gnu --offline --json
+cx build --target windows-x64-gnu --locked --offline --json
+```

@@ -3,7 +3,7 @@ title: "Reuse upstream registries"
 description: "Select a source, verify a release and preserve the upstream coordinate."
 ---
 
-CX exposes a common package record for its own index, vcpkg, Bazel Central Registry, Xmake and Conan. Preserve the upstream spelling. A version, a vcpkg port revision, a Conan recipe revision and a Git commit are separate parts of the identity.
+CX exposes a common package record for its own index, vcpkg, Bazel Central Registry, Xmake, Conan, Homebrew, conda-forge, WinGet, Scoop and Chocolatey. Preserve the upstream spelling. A version, a vcpkg port revision, a Conan recipe revision and a Git commit are separate parts of the identity.
 
 ```bash
 cx info vcpkg:magic-enum@0.10.0 --json
@@ -15,6 +15,8 @@ cx info conan:magic_enum@0.10.0 --json
 See [Homebrew and Linuxbrew](/homebrew) to lock the fmt dependency of spdlog, pin a tap commit or import headers from a bottle.
 
 See [conda-forge](/conda-forge) to select a Linux or Windows build, read a private channel and compile a C++ client offline.
+
+See [WinGet, Scoop and Chocolatey](/windows-packages) for portable files and headers on Windows and Linux hosts.
 
 ## Choose an integration
 

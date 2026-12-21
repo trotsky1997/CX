@@ -308,3 +308,7 @@ sources = ["src/format.cc", "src/os.cc"]
 - CX 将源码归档、配方、补丁和最终源码目录的校验值分开记录。摘要验证的是内容一致性。公共目录和所选 Git 维护者仍是信任来源。远端经提交固定后仍需保留相应对象或离线包。
 - `cx search --json` 和跨源查询在 `packages[].package` 返回 `cx-package/1`。限定单个源时，`cx info --json` 的路径为 `package`。`cx add --json` 的 `upstream` 按实际的依赖 ID 分组。`registry` 是使用者选择的名字，`provider` 是配方类型，`locator` 保留原生版本，`provenance` 描述传输。搜索摘要可能没有版本、配方或依赖细节，应查阅 `info`。多源返回要检查 `errors`。
 - 离线回归包含在 `tests/e2e.py`。要实际联网取回四个上游的仓库并编译相同用例，可运行 `python tests/live_registries.py --cx bin/cx --tmp /var/tmp/cx-live --out upstream.json`。`--refresh` 还检查分支最新提交。`--conan-only` 单独核对 Conan v2 和 Git 索引，并验证固定修订号的 fmt、spdlog 传递依赖和 zlib 压缩往返。测试使用新建的临时消费工程，不修改当前清单。
+
+### Windows 便携包
+
+`cx show winget:jqlang.jq --target windows-x64-gnu --json` 读取版本和架构。Scoop、Chocolatey 使用相同坐标和锁定流程。通过 `cx tree --json` 的 `sourceRoot` 与 `registry.upstream.build.binaryFiles` 找到文件。参阅[支持范围和离线镜像](../manual/zh/windows-packages.mdx)。

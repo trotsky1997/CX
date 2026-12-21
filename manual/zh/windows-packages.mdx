@@ -1,0 +1,44 @@
+---
+title: "WinGet、Scoop 与 Chocolatey"
+description: "按目标平台查包、锁定版本并找到校验过的文件，全程无需运行安装器。"
+---
+
+三种上游都映射到 `cx-package/1`，共用依赖图、锁文件和项目缓存。在项目目录里执行以下命令。Linux 主机也可以先查询和缓存 Windows 包，稍后再安装对应的目标工具链。
+
+```bash
+cx search jq --registry scoop --target windows-x64-gnu --json
+cx show winget:jqlang.jq --target windows-x64-gnu --json
+cx info choco:ripgrep --target windows-x64-gnu --json
+cx add winget:jqlang.jq --as jsoncli --target windows-x64-gnu --json
+cx tree --target windows-x64-gnu --locked --offline --json
+```
+
+依赖树里，别名 `jsoncli` 指向 `winget:jqlang.jq`。从项目目录出发，取该节点的 `sourceRoot`，拼上 `registry.upstream.build.binaryFiles` 中的相对路径即可定位文件。如果两个上游提供同名同内容的 jq，CX 可以共用缓存中的文件树，各自保留来源和锁记录。
+
+## 可以使用哪些内容
+
+| 上游 | 元数据来源 | CX 可以提取的文件 |
+| --- | --- | --- |
+| [WinGet](https://learn.microsoft.com/en-us/windows/package-manager/package/manifest) | source.msix 中的索引和用 SHA-256 固定的清单，或 [Git 清单树](https://github.com/microsoft/winget-pkgs) | 与架构匹配的便携程序和便携 ZIP。只有 MSI 或安装程序的包可以查询。 |
+| [Scoop](https://github.com/ScoopInstaller/Scoop/wiki/App-Manifests) | Main 或自定义仓库中的 `bucket/*.json` | 具有 SHA-2 摘要的单文件与支持的压缩包。`#/name.exe` 可重命名文件。依赖安装器或安装前后脚本的包会被拒绝。 |
+| [Chocolatey](https://docs.chocolatey.org/en-us/create/create-packages/) | OData v2 的搜索和版本记录，或配套的 nuspec 与 nupkg | 已校验包内的文件或唯一匹配目标架构的内层 ZIP。CX 核对包内 nuspec 身份。只能靠 PowerShell 下载实际程序的包会被拒绝。`chocolatey:` 是 `choco:` 的别名。 |
+
+CX 记录上游声明的运行时依赖以供审查，识别可用的头文件目录。它不会把下载的程序加到 PATH、运行安装器、安装系统服务或猜测一个 DLL 的 C++ ABI。摘要只确认文件内容，使用可执行文件前仍应核对来源。
+
+## 团队镜像与离线构建
+
+Git 仓库可以是 WinGet 清单树、Scoop bucket，或配对的 nuspec 和 nupkg。Scoop 和 WinGet 的镜像可以提供 `archives/<sha256>`，供断网时使用。下面的 `tools` 是项目内自定义的注册表名。
+
+```bash
+cx registry add tools ../team-bucket --offline --json
+cx add tools:lamp --offline --target windows-x64-gnu --json
+```
+
+远程搜索只缓存读到的元数据。Chocolatey 的搜索和同步只取一页结果，指定包名可查版本列表。公开的 Scoop 树先列出名称，`cx info` 再取具体清单。断网前用 `cx add` 将目标包本身放入缓存。
+
+没有安装交叉工具链时，`cx add` 返回 `packageOnly: true`，只锁定已选依赖。装好目标工具链后，先运行一次 `cx lock` 绑定编译器。`--locked` 构建会拒绝缺少编译器身份的锁。
+
+```bash
+cx lock --target windows-x64-gnu --offline --json
+cx build --target windows-x64-gnu --locked --offline --json
+```

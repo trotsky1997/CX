@@ -32,6 +32,7 @@
               "registries",
               "homebrew",
               "conda-forge",
+              "windows-packages",
               "git",
               "conan"
             ]
@@ -69,6 +70,7 @@
               "zh/registries",
               "zh/homebrew",
               "zh/conda-forge",
+              "zh/windows-packages",
               "zh/git",
               "zh/conan"
             ]

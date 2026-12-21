@@ -110,7 +110,7 @@ cx run -p viewer --allow-tools --locked --offline --sandbox
 <a id="packages"></a>
 ## 依赖、离线恢复和发布
 
-CX 内置 `cx-index`、vcpkg、BCR、Xmake 和 Conan。它可以从 Git 直接添加单个 CX 库，也可以把整个仓库用作团队注册表。已有审核绑定的包优先使用该绑定，例如 `vcpkg:fmt` 对应 CX 的模块包。加 `--direct` 可指定读取上游配方。没有绑定的包直接进入上游解析。详见[注册表、Git 依赖和源码适配](docs/registries.md)。
+CX 内置 `cx-index`、vcpkg、BCR、Xmake、Conan、Homebrew（Linuxbrew）、conda-forge、WinGet、Scoop 和 Chocolatey。它可以从 Git 直接添加单个 CX 库，也可以把整个仓库用作团队注册表。已有审核绑定的包优先使用该绑定，例如 `vcpkg:fmt` 对应 CX 的模块包。加 `--direct` 可指定读取上游配方。没有绑定的包直接进入上游解析。详见[注册表、Git 依赖和源码适配](docs/registries.md)。
 
 ```bash
 cx add ../libabc --ref v1.2.0

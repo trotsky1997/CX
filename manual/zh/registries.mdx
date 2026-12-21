@@ -3,7 +3,7 @@ title: "复用上游注册表"
 description: "选择数据源、核对发布记录并保存上游原始坐标。"
 ---
 
-CX 把自己的索引、vcpkg、Bazel Central Registry、Xmake 和 Conan 统一为同一种包记录。上游拼写保持原样。包版本、vcpkg 端口修订、Conan 配方修订和 Git 提交号各自记录。
+CX 把自己的索引、vcpkg、Bazel Central Registry、Xmake、Conan、Homebrew、conda-forge、WinGet、Scoop 和 Chocolatey 统一为同一种包记录。上游拼写保持原样。包版本、vcpkg 端口修订、Conan 配方修订和 Git 提交号各自记录。
 
 ```bash
 cx info vcpkg:magic-enum@0.10.0 --json
@@ -15,6 +15,8 @@ cx info conan:magic_enum@0.10.0 --json
 另见 [Homebrew 与 Linuxbrew](/zh/homebrew)，了解如何锁定 spdlog 的 fmt 依赖、固定配方 Git 提交或从 bottle 引用头文件。
 
 参阅 [conda-forge](/zh/conda-forge)，了解如何选择 Linux 或 Windows 构建、读取私有渠道并离线编译 C++ 客户端。
+
+查阅 [WinGet、Scoop 与 Chocolatey](/zh/windows-packages)，了解如何在 Linux 或 Windows 上提取便携软件和头文件。
 
 ## 选择接入方式
 
