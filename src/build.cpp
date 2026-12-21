@@ -374,7 +374,7 @@ struct Group {
             rel = "./" + rel;
         return rel;
     }
-    Strings arguments(const Unit &unit) const {
+    Strings arguments(const Unit &unit, bool compiling = false) const {
         auto args = flags;
         if (unit.device()) {
             if (root.is_host || !cc.cuda)
@@ -439,8 +439,13 @@ struct Group {
             auto requested = safety_flags(plan.nodes.at(unit.owner), cc);
             args.insert(args.end(), requested.begin(), requested.end());
         }
-        if (unit.owner != "@std")
-            enforce_safety(args, opt, cc, plan.nodes.at(unit.owner), unit.file, base);
+        if (unit.owner != "@std") {
+            const auto &node = plan.nodes.at(unit.owner);
+            // Dependency scans share the dialect, but only the compiling
+            // frontend produces a complete evidence stream for this unit.
+            if (enforce_safety(args, opt, cc, node) && compiling)
+                attach_safety_report(args, opt, node, unit.file, base);
+        }
         bool hint = unit.file.extension() == ".cppm" || unit.file.extension() == ".ixx" ||
                     unit.file.extension() == ".mpp" || unit.owner == "@std";
         bool interface_unit = cc.clang && (!unit.module.empty() || (unit.key.empty() && hint));
@@ -787,7 +792,7 @@ struct Group {
             outputs.push_back(cc.clang ? base / (obj + ".pcm")
                                        : base / "gcm.cache" / (gcm + ".gcm"));
         }
-        u.command = arguments(u);
+        u.command = arguments(u, true);
         if (cc.clang && !u.device()) {
             for (const auto &dep : u.visible) {
                 auto pcm = u8(units.at(providers.at(dep)).object) + ".pcm";
@@ -992,6 +997,7 @@ struct Builder {
         omitted.insert(omitted.end(), g.omitted.begin(), g.omitted.end());
         for (const auto &unit : g.units) {
             Strings cmd = unit.command;
+            std::erase_if(cmd, [](const auto &a) { return a.starts_with("-fcx-safety-report="); });
             cmd.insert(cmd.begin(), u8(unit.device() ? cc.cuda->nvcc : cc.exe));
             graph.push_back({{"package", unit.owner},
                              {"group", g.root.id},

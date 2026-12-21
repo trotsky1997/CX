@@ -32,3 +32,28 @@ cx test --workspace --allow-tools --locked --offline
 `-p viewer` selects the application and its prerequisites. The workspace test selects all members. `--allow-tools` permits project-provided build tools. Grant it only for a project you have reviewed.
 
 Commit `cx.toml`, its fragments and `cx.lock`. Leave `.cx/` on the build machine. It may contain sources, process output and local traces. `--locked` rejects a change to the locked resolution. `--offline` prevents network dependency downloads. Use both when reproducing a build.
+
+## Precompile a shared header for selected sources
+
+This native target uses CXC for ordinary `.cpp` files. CX loads the explicitly selected header before the two consumers. `main.cpp` keeps its original visibility.
+
+```toml
+[package]
+name = "viewer"
+cpp = 29
+
+[native]
+kind = "app"
+modules = true
+sources = ["main.cpp", "decode.cpp", "resize.cpp"]
+
+[[native.precompile]]
+headers = ["shared.hpp"]
+sources = ["decode.cpp", "resize.cpp"]
+```
+
+With `modules = true`, CX builds a C++ header unit for each distinct set of headers, compiler arguments and working directory. Use C++20 or newer with CXC or GCC. Choose headers suitable for import. Check for dependencies on source-local macros, per-file internal state or textual include order. Keep using `export module` and `import` to express dependencies between named modules.
+
+Omit `modules = true` to get a traditional precompiled header, also supported with Clang. Without `precompile`, CX leaves the choice of includes to the source.
+
+Run `cx build --json` and inspect `kind`, `consumers`, `cached` and `binaryChecked` in `precompiledHeaders`. Restoring all objects can skip reading a large header unit. A later compile verifies the binary before use and rebuilds it if damaged. The compiler uses a [private mapper file](https://gcc.gnu.org/onlinedocs/gcc/C_002b_002b-Module-Mapper.html). The editor receives the textual list of includes to avoid reading stale binary caches.

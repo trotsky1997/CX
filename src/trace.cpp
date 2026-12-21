@@ -159,7 +159,12 @@ int trace_compile(const Plan &plan, const Compiler &cc, const Options &o, const 
         args.front() != u8(cc.exe))
         fail("trace", "invalid compile recipe");
     auto recipe = hash(Json(args).dump());
-    bool gcc_modules = !cc.clang && std::find(args.begin(), args.end(), "-fmodules") != args.end();
+    // An explicit CX header-unit mapper is read-only in a consumer.
+    // Its paths and the native project include paths are relative to cwd.
+    bool mapped = std::any_of(args.begin(), args.end(),
+                              [](const auto &s) { return s.starts_with("-fmodule-mapper="); });
+    bool gcc_modules =
+        !mapped && !cc.clang && std::find(args.begin(), args.end(), "-fmodules") != args.end();
     Scratch tmp(gcc_modules ? cwd.parent_path() : plan.root / ".cx");
     if (gcc_modules) {
         auto gcm = cwd / "gcm.cache";

@@ -246,17 +246,18 @@ void describe_checks(Json &evidence, const Plan &plan, const Options &opt) {
     }
 }
 
-void enforce_safety(Strings &args, const Options &opt, const Compiler &cc, const Node &node,
-                    const Path &file, const Path &cwd) {
+bool enforce_safety(Strings &args, const Options &opt, const Compiler &cc, const Node &node) {
     if (!opt.verifier)
-        return;
+        return false;
     auto &s = *opt.verifier;
     auto it = s.modes.find(node.id);
     if (it == s.modes.end() || it->second == "legacy")
-        return;
+        return false;
     if (cc.family != "cxc")
         fail("safety", "the selected compiler cannot enforce the CXC safety profile");
-    if (std::find(args.begin(), args.end(), "-std=c17") != args.end())
+    if (auto lang = std::find(args.begin(), args.end(), "-x");
+        (lang != args.end() && lang + 1 != args.end() && lang[1] == "c") ||
+        std::find(args.begin(), args.end(), "-std=c17") != args.end())
         fail("safety", node.id + " contains C source. Isolate it in a legacy dependency.");
     auto support = this_exe().parent_path().parent_path() / "support";
     if (fs::is_directory(support))
@@ -277,15 +278,21 @@ void enforce_safety(Strings &args, const Options &opt, const Compiler &cc, const
     auto roots = s.roots.find(node.id);
     if (roots != s.roots.end())
         args.push_back("-fcx-legacy-roots=" + u8(roots->second));
-    if (s.capture) {
-        string key = hash(Json::array({node.id, u8(file), u8(cwd)}).dump());
-        auto report = s.capture->dir / (key + ".jsonl");
-        {
-            std::lock_guard lock(s.guard);
-            s.units.emplace(key, SafetySession::Unit{node.id, file, cwd, report});
-        }
-        args.emplace_back("-fcx-safety-report=" + u8(report));
+    return s.capture != nullptr;
+}
+
+// Each frontend that can encounter an unsafe region must have its own
+// stream. CXC opens a report for writing at the start of each invocation.
+void attach_safety_report(Strings &args, const Options &opt, const Node &node, const Path &file,
+                          const Path &cwd) {
+    auto &s = *opt.verifier;
+    string key = hash(Json::array({node.id, u8(file), u8(cwd), args}).dump());
+    auto report = s.capture->dir / (key + ".jsonl");
+    {
+        std::lock_guard lock(s.guard);
+        s.units.emplace(key, SafetySession::Unit{node.id, file, cwd, report});
     }
+    args.emplace_back("-fcx-safety-report=" + u8(report));
 }
 namespace {
 void legacy_paths(const Plan &plan, SafetySession &session) {
@@ -601,7 +608,7 @@ int run_checked(const Plan &plan, const Compiler &cc, Options &opt) {
                 fail("safety", "safety check failed");
             report = Audit(plan, opt).collect(true);
         } catch (Error &e) {
-            if (e.code != "compiler")
+            if (e.code != "compiler" && e.code != "precompile")
                 throw;
             report = Audit(plan, opt).collect(false, e.what());
             if (!inspection) {

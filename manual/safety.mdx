@@ -62,6 +62,10 @@ The attribute uses standard C++ syntax. The grant only applies to its block. It 
 
 Use `[safety.dependencies.name]` with `mode = "legacy"` to check an expected boundary. The dependency's own effective mode must match. Calls across that boundary need an `ffi` grant. An in-process dependency still has access to your address space.
 
+## Count grants in shared headers
+
+`cx safety report --json` counts each precompiled header or header unit as a separate frontend job. If two source files in one package share a prefix, the report lists three translation units. An unsafe block in that header counts once against `max_unsafe_blocks`. With a budget of zero the build fails with `CX1105`, including in release builds. Open the original header at `regions[].start.file` for review.
+
 ## Enforce an independent review
 
 1. Generate a candidate with `cx safety report --json > candidate.json`. An audit failure can produce a complete report with a nonzero exit. Check `complete` and all diagnostics. Never approve a failed compilation.

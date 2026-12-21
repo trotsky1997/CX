@@ -44,6 +44,13 @@ def exercise(args, root, results):
         print(f"{len(results):02}: {cmd[0]} {p.returncode} {obj.get('format')} {codes}", flush=True)
         return obj
 
+    def check_editor_db(base, count):
+        entries = json.loads((base / ".cx/compile_commands.json").read_bytes())
+        assert len(entries) == count, entries
+        for entry in entries:
+            assert "-fcx-safety=strict" in entry["arguments"]
+            assert not any(a.startswith("-fcx-safety-report=") for a in entry["arguments"])
+
     project = root / "example"
     data = call("safety", "explain", "CX2003", work=root)
     assert data["category"] == "lifetime" and data["suggestions"]
@@ -112,6 +119,7 @@ int main(){int x=0;return load(&x);}
     report = call("safety", "report", status=1, code="CX1107")
     assert report["complete"] and report["unsafeBlocks"] == 1 and report["unsafeFunctions"] == 0
     assert report["translationUnits"] == 1 and report["functions"] >= 2
+    check_editor_db(project, 1)
     assert any(r.get("code") == "CX1108" for r in report["diagnostics"])
     region = report["regions"][0]
     assert region["category"] == "pointer_deref" and region["comment"].startswith("the caller")
@@ -162,6 +170,44 @@ int main(){int x=0;return load(&x);}
     native = call("safety", "audit")
     assert native["unsafeBlocks"] == 1 and native["translationUnits"] == 1
     call("run")
+    # A shared prefix is its own frontend job. Neither consumer should
+    # overwrite its report or cause a grant to be counted a second time.
+    for modular in ("false", "true"):
+        directory = root / ("header-" + modular)
+        directory.mkdir()
+        recipe = ('[package]\nname="shared"\ncpp=29\n[safety]\nmode="strict"\n'
+                  '[safety.audit]\nmax_unsafe_blocks=0\n'
+                  '[native]\nkind="app"\nmodules=' + modular + '\n'
+                  'sources=["a.cpp","b.cpp"]\n[native.precompile]\nheaders=["shared.hpp"]\n')
+        shared = directory / "shared.hpp"
+        (directory / "cx.toml").write_text(recipe)
+        (directory / "a.cpp").write_text('int other(); int main(){return get()!=other();}\n')
+        (directory / "b.cpp").write_text('int other(){return get();}\n')
+        shared.write_text('inline int get(){int x=42; int* p=&x;\n'
+                          '[[cx::unsafe("pointer_deref")]] {\n'
+                          '// SAFETY: p points to the live local x.\nreturn *p;}}\n')
+        denied = call("safety", "report", work=directory, status=1, code="CX1105")
+        assert denied["complete"] and denied["translationUnits"] == 3, denied
+        check_editor_db(directory, 2)
+        assert denied["unsafeBlocks"] == 1 and denied["regions"][0]["start"]["file"] == "shared.hpp"
+        assert denied["regions"][0]["comment"] == "p points to the live local x."
+        call("build", "--release", work=directory, status=1, code="CX1105")
+        (directory / "cx.toml").write_text(recipe.replace("blocks=0", "blocks=1"))
+        approved_shared = call("safety", "audit", work=directory)
+        assert approved_shared["unsafeBlocks"] == 1 and approved_shared["complete"]
+        call("run", "--release", work=directory)
+        shared.write_text('inline int get(){int x=42; int* p=&x; return *p;}\n')
+        unsafe = call("safety", "report", work=directory, status=1, code="CX1003")
+        assert not unsafe["complete"]
+    cdir = root / "csource"
+    cdir.mkdir()
+    (cdir / "oops.c").write_text("int main(void){return 0;}\n")
+    for standard in (11, 17, 23):
+        (cdir / "cx.toml").write_text(
+            '[package]\nname="csource"\n[safety]\nmode="strict"\n'
+            '[native]\nkind="app"\nsources=["oops.c"]\ngnu-c=true\n'
+            f'c-standard={standard}\n')
+        call("build", work=cdir, code="safety", status=1)
     call("new", "many", "--workspace", "--strict", work=root)
     workspace = root / "many"
     call("run", work=workspace)

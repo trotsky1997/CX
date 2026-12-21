@@ -62,6 +62,10 @@ int read_local() {
 
 通过 `[safety.dependencies.name]` 的 `mode = "legacy"` 可以声明预期的依赖边界。CX 会检查它与依赖实际生效的模式是否一致。跨过这条边界的调用要求 `ffi` 授权。同一进程内的依赖仍能访问本程序的地址空间。
 
+## 统计共享头文件中的授权
+
+`cx safety report --json` 会单独统计预编译头和头文件单元。同一包内的两个源文件共享一个前缀时，报告会列出三个翻译单元。头文件中同一处 `unsafe` 只占用一份 `max_unsafe_blocks` 预算。若预算为零，调试和发布构建都会报 `CX1105`。审阅时可按 `regions[].start.file` 打开原始头文件。
+
 ## 在 CI 中校验独立审阅
 
 1. 用 `cx safety report --json > candidate.json` 产生候选记录。审计未通过时也可能有完整记录和非零退出码。先核对 `complete` 和全部诊断。编译失败时不能批准。

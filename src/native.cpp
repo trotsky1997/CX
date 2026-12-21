@@ -21,7 +21,7 @@ namespace cx {
 using Clock = std::chrono::steady_clock;
 struct Input {
     string id, label, key, reason, content, prefix, prefix_key, messages;
-    Path cwd, file, obj;
+    Path cwd, file, obj, header_unit;
     Strings args, command;
     std::function<void()> require_prefix;
     bool hit = false;
@@ -165,6 +165,33 @@ Path generated(const Plan &p, const Options &opt, const Path &cwd, const Json &g
     }
     return out;
 }
+// -Mno-modules removes the extra Make targets but keeps mapper and CMI
+// inputs. The prefix receipt already covers the CMI's complete source closure.
+// Checking actual consumption prevents a stale mapper or a path spelling
+// difference from silently reverting to a textual include.
+void consume_generated(string &deps, const Path &input, const string &kind) {
+    const auto name = u8(input) + "\n";
+    size_t i = 0;
+    bool found = false;
+    while ((i = deps.find(name, i)) != string::npos) {
+        if (!i || deps[i - 1] == '\n') {
+            deps.erase(i, name.size());
+            found = true;
+        } else {
+            i += name.size();
+        }
+    }
+    if (!found)
+        fail("precompile", "compiler did not report the expected " + kind + " " + u8(input));
+}
+
+string native_dependencies(const Input &unit, const Path &depfile) {
+    auto deps = dependencies(depfile, unit.cwd);
+    if (!unit.header_unit.empty())
+        consume_generated(deps, unit.header_unit, "header unit");
+    return deps;
+}
+
 void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc, Inputs &in,
              const string &compiler) {
     auto start = Clock::now();
@@ -221,7 +248,7 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
                     std::osyncstream(cerr) << r.err;
                 unit.messages = r.err;
                 auto deps =
-                    dated_inputs(dependencies(depfile, unit.cwd), r.err, unit.cwd, calendar);
+                    dated_inputs(native_dependencies(unit, depfile), r.err, unit.cwd, calendar);
                 unit.key = in.key(check_id, deps);
                 if (!unit.key.empty())
                     Receipt{check_id, in.directories, unit.key, hash("checked"), deps}.save(
@@ -308,7 +335,7 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
         if (!r.err.empty())
             std::osyncstream(cerr) << r.err;
         unit.messages = r.err;
-        auto deps = dated_inputs(dependencies(depfile, unit.cwd), r.err, unit.cwd, calendar);
+        auto deps = dated_inputs(native_dependencies(unit, depfile), r.err, unit.cwd, calendar);
         unit.content = file_hash(unit.obj);
         unit.key = in.key(id, deps);
         if (unit.key.empty()) {
@@ -332,6 +359,20 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
 struct Prefix {
     string text, identity, closure;
     Path header, binary, editor_header, cwd;
+    bool modular = false;
+    Path mapper;
+    string relative_name(const Path &file) const {
+        auto name = u8(file.lexically_relative(cwd));
+        if (name.empty() || name.find_first_of(" \t\n\r?") != string::npos)
+            fail("precompile", "cannot represent a header unit path in the module mapper");
+        return name;
+    }
+    string mapping(const Path &output) const {
+        // GCC adds "./" to a relative -include name. Its tuple reader
+        // expects the resolved spelling, even when it contains "..".
+        return "./" + relative_name(header) + " " + relative_name(output) + "\n";
+    }
+    string mapper_arg(const Path &file) const { return "-fmodule-mapper=" + relative_name(file); }
     Strings args;
     size_t consumers = 0;
     std::vector<size_t> waiting;
@@ -357,8 +398,15 @@ struct Prefix {
     long long micros = 0;
     void prepare(const Compiler &cc, const Options &opt, Inputs &in) {
         auto start = Clock::now();
-        if (!fs::is_regular_file(header) || read(header) != text)
+        if (fs::is_symlink(header) || !fs::is_regular_file(header) || read(header) != text)
             write(header, text);
+        if (modular) {
+            if (!fs::equivalent(cwd / path(relative_name(header)), header))
+                fail("precompile", "ambiguous working directory for header unit");
+            auto contents = mapping(binary);
+            if (fs::is_symlink(mapper) || !fs::is_regular_file(mapper) || read(mapper) != contents)
+                write(mapper, contents);
+        }
         // Editor processes can outlive this build. A sibling .gch would be
         // selected automatically by GCC even after a later input reversal.
         // Give the compilation database a stable textual include instead.
@@ -403,8 +451,19 @@ struct Prefix {
             if (cc.clang)
                 command.insert(command.end(), {"-Xclang", "-fno-pch-timestamp"});
             command.insert(command.end(), {"-c", "-x", "c++-header", "-MD", "-MF", u8(dep), "-MT",
-                                           "cx", "-Werror=date-time", u8(header), "-o", u8(out)});
+                                           "cx", "-Werror=date-time"});
+            auto writing = out;
+            writing += ".mapper";
             try {
+                if (modular) {
+                    // Compile through a separate producer map. No unverified
+                    // CMI is ever exposed at the consumer path.
+                    write(writing, mapping(out));
+                    command.insert(command.end(), {mapper_arg(writing), "-Mno-modules",
+                                                   "./" + relative_name(header)});
+                } else {
+                    command.insert(command.end(), {u8(header), "-o", u8(out)});
+                }
                 auto result = run_process(cc.exe, command, cwd);
                 if (result.status)
                     fail("precompile",
@@ -412,6 +471,13 @@ struct Prefix {
                 if (!result.err.empty())
                     std::osyncstream(cerr) << result.err;
                 auto deps = dependencies(dep, cwd);
+                if (modular) {
+                    consume_generated(deps, cwd / path(relative_name(writing)),
+                                      "header unit mapper");
+                    fs::remove(writing);
+                    if (fs::is_symlink(out) || !fs::is_regular_file(out))
+                        fail("precompile", "compiler did not write the header unit");
+                }
                 closure = in.key(identity, deps);
                 if (closure.empty())
                     fail("precompile", "cannot verify header dependency set");
@@ -423,6 +489,8 @@ struct Prefix {
             } catch (...) {
                 std::error_code ignored;
                 fs::remove(out, ignored);
+                if (modular)
+                    fs::remove(writing, ignored);
                 throw;
             }
         }
@@ -591,7 +659,12 @@ struct NativeBuild {
             auto &input = inputs.at(order.at(rank));
             input.prefix_key = prefix.closure;
             input.require_prefix = [this, &prefix, &in] { prefix.demand(cc, opt, in); };
-            if (cc.clang)
+            if (prefix.modular) {
+                input.header_unit = prefix.cwd / path(prefix.relative_name(prefix.binary));
+                input.args.insert(input.args.end(),
+                                  {prefix.mapper_arg(prefix.mapper), "-Mno-modules", "-include",
+                                   prefix.relative_name(prefix.header)});
+            } else if (cc.clang)
                 input.args.insert(input.args.end(), {"-include-pch", u8(prefix.binary)});
             else
                 input.args.insert(input.args.end(), {"-include", u8(prefix.header), "-fpch-deps",
@@ -685,8 +758,11 @@ struct NativeBuild {
         std::map<string, string> prefixes_by_file;
         auto source_list = n.at("sources").get<Strings>();
         const std::set<string> declared(source_list.begin(), source_list.end());
-        if (n.contains("precompile") && n.value("modules", false))
-            fail("precompile", "native.modules cannot be combined with a precompiled header");
+        const bool header_units = n.contains("precompile") && n.value("modules", false);
+        if (header_units && cc.clang)
+            fail("precompile", "native header units require CXC or GCC");
+        if (header_units && node.cfg.at("cpp").get<int>() < 20)
+            fail("precompile", "native header units require C++20 or newer");
         if (n.contains("precompile")) {
             const auto &config = n.at("precompile");
             if (config.is_object()) {
@@ -740,14 +816,22 @@ struct NativeBuild {
             if (n.contains(override_key) && n.at(override_key).contains(source))
                 append_options(inp.args, n.at(override_key).at(source), plan.root, cwd);
             wasm_compile(cc, inp.args, !c_source);
-            enforce_safety(inp.args, opt, cc, node, file, cwd);
+            const bool capture = enforce_safety(inp.args, opt, cc, node);
+            // A shared prefix can grant permissions only within its owner.
+            // Attach evidence paths after deriving stable artifact names.
             auto identity = hash(Json::array({u8(cwd), u8(file), inp.args}).dump());
+            if (capture)
+                identity = hash(Json::array({"audit", node.id, identity}).dump());
             if (auto selected = prefixes_by_file.find(source); selected != prefixes_by_file.end()) {
                 if (c_source)
                     fail("precompile", "C++ prefix requested for C source " + source);
                 const auto &preamble = selected->second;
-                inp.prefix = hash(
-                    Json::array({"native-pch-v2", compiler, u8(cwd), inp.args, preamble}).dump());
+                inp.prefix =
+                    hash(Json::array({header_units ? "native-header-unit-v1" : "native-pch-v2",
+                                      compiler, u8(cwd), inp.args, preamble})
+                             .dump());
+                if (capture)
+                    inp.prefix = hash(Json::array({"audit", node.id, inp.prefix}).dump());
                 identity = hash(identity + inp.prefix);
                 if (!prefixes.contains(inp.prefix)) {
                     Prefix prefix;
@@ -760,10 +844,18 @@ struct NativeBuild {
                         prefix.args.erase(language, language + 2);
                     prefix.header = local(base, "pch/" + inp.prefix.substr(0, 26) + ".hpp",
                                           "precompiled header");
+                    if (capture)
+                        attach_safety_report(prefix.args, opt, node, prefix.header, cwd);
                     prefix.editor_header = prefix.header;
                     prefix.editor_header += ".text.hpp";
                     prefix.binary = prefix.header;
-                    prefix.binary += cc.clang ? ".pch" : ".gch";
+                    prefix.modular = header_units;
+                    if (header_units) {
+                        prefix.binary += ".gcm";
+                        prefix.mapper = prefix.header;
+                        prefix.mapper += ".mapper";
+                    } else
+                        prefix.binary += cc.clang ? ".pch" : ".gch";
                     prefixes.emplace(inp.prefix, std::move(prefix));
                 }
             }
@@ -774,6 +866,8 @@ struct NativeBuild {
             }
             auto [it, added] = unique.emplace(identity, inputs.size());
             if (added) {
+                if (capture)
+                    attach_safety_report(inp.args, opt, node, file, cwd);
                 if (!inp.prefix.empty())
                     ++prefixes.at(inp.prefix).consumers;
                 auto object_name = "obj/" + identity.substr(0, 26);
@@ -1199,6 +1293,7 @@ struct NativeBuild {
         for (auto &[key, prefix] : prefixes)
             pch.push_back({{"id", key},
                            {"prefix", u8(prefix.header)},
+                           {"kind", prefix.modular ? "header-unit" : "pch"},
                            {"binary", u8(prefix.binary)},
                            {"key", prefix.closure},
                            {"microseconds", prefix.micros},
@@ -1216,6 +1311,7 @@ struct NativeBuild {
             // dependency generation nor its consumer option belongs in the
             // editor recipe. Actual compiles and checks always pass both.
             std::erase(cmd, "-fpch-deps");
+            std::erase_if(cmd, [](const auto &a) { return a.starts_with("-fcx-safety-report="); });
             cmd.insert(cmd.begin(), u8(cc.exe));
             graph.push_back({{"package", u.id},
                              {"group", u.id},
@@ -1238,13 +1334,18 @@ struct NativeBuild {
             compiler_diagnostics(plan.root, graph.back(), u.messages, opt.json);
             if (!u.prefix.empty()) {
                 const auto &prefix = prefixes.at(u.prefix);
-                auto materialized = u8(cc.clang ? prefix.binary : prefix.header);
+                auto materialized = prefix.modular ? prefix.relative_name(prefix.header)
+                                                   : u8(cc.clang ? prefix.binary : prefix.header);
                 auto pos = std::find(cmd.begin(), cmd.end(), materialized);
                 if (pos == cmd.end() || pos == cmd.begin() ||
                     *(pos - 1) != (cc.clang ? "-include-pch" : "-include"))
                     fail("precompile", "missing precompiled header argument for " + u.label);
                 *(pos - 1) = "-include";
                 *pos = u8(prefix.editor_header);
+                if (prefix.modular) {
+                    std::erase(cmd, prefix.mapper_arg(prefix.mapper));
+                    std::erase(cmd, "-Mno-modules");
+                }
             }
             db.push_back({{"directory", u8(u.cwd)},
                           {"arguments", cmd},
