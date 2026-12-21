@@ -300,6 +300,14 @@ int documentation(const Plan &plan, const Options &opts, const Json &report) {
         auto key = Json::array({pkg, mod, row.at("usr"), row.at("qualified")}).dump();
         if (!seen.insert(key).second)
             continue;
+        // Keep the inspected bytes bound to the row without storing a host
+        // absolute path. Source hashes do not participate in the API surface.
+        const auto source = row.at("source").get<string>();
+        const auto file = path(source);
+        if (file.is_absolute() && inside(plan.root, file)) {
+            row["sourcePath"] = u8(file.lexically_relative(plan.root));
+            row["sourceSha256"] = report.at("files").at(source);
+        }
         row.erase("source");
         if (!opts.include_tests && row.contains("layout"))
             for (auto &field : row.at("layout").at("fields"))
@@ -333,6 +341,7 @@ int documentation(const Plan &plan, const Options &opts, const Json &report) {
                 {"failed", failed},
                 {"notRun", examples.size() - passed - failed},
                 {"private", opts.include_tests}};
+    api["analysis"] = "clang-ast";
     api["surfaceSha256"] = hash(api_index(api).dump());
     bool incompatible = false;
     if (!opts.baseline.empty()) {

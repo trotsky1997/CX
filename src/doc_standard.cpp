@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doc_reference.hpp"
+#include "doc_citation.hpp"
 #include "doc_standard.hpp"
 #include <archive.h>
 #include <archive_entry.h>
@@ -370,6 +371,7 @@ bool is_tag(View name) {
 struct Pages {
     string xml;
     std::map<string, string> articles;
+    std::map<string, Path> local_pages;
     size_t bytes = 0;
     void save(const string &name, string data) {
         if (is_tag(name)) {
@@ -468,18 +470,20 @@ string checked(const Path &base_dir, const Path &file, size_t limit) {
     return read(file);
 }
 void folder(const Path &root, Pages &book, const Query &query, Links &links) {
-    for (auto name : {"cppreference-doxygen-web.tag.xml", "cppreference-doxygen-local.tag.xml"}) {
-        if (fs::is_regular_file(root / name)) {
-            book.xml = checked(root, root / name, max_tags);
-            break;
+    if (book.xml.empty())
+        for (auto name : {"cppreference-doxygen-web.tag.xml", "cppreference-doxygen-local.tag.xml"}) {
+            if (fs::is_regular_file(root / name)) {
+                book.xml = checked(root, root / name, max_tags);
+                break;
+            }
         }
-    }
     tags(book.xml, query, links);
     for (auto &article : pages(links, book)) {
         for (auto name : {article, article.substr(10), article.substr(13)}) {
             auto file = root / path(name);
             if (fs::is_regular_file(file)) {
                 book.save(article, checked(root, file, max_article));
+                book.local_pages.emplace(article, file);
                 break;
             }
         }
@@ -558,12 +562,14 @@ void standard_library(Index &index, bool offline) {
     Json metadata = {{"kind", "builtin"}};
     if (!file.empty()) {
         metadata["file"] = reference::relative(index.root, file);
+        metadata["uri"] = citation::uri(file);
+        metadata["origin"] = pinned ? "verified-cache" : "supplied";
         if (fs::is_directory(file)) {
             folder(file, book, index.query, links);
             metadata["kind"] = "directory";
         } else if (file.extension() == ".xml") {
             book.xml = checked(file.parent_path(), file, max_tags);
-            tags(book.xml, index.query, links);
+            folder(file.parent_path(), book, index.query, links);
             metadata["kind"] = "doxygen";
         } else {
             if (!fs::is_regular_file(file) || fs::file_size(file) > max_book)
@@ -596,7 +602,8 @@ void standard_library(Index &index, bool offline) {
         Json info = {{"header", link.header.empty() ? "" : "<" + link.header + ">"},
                      {"example", example},
                      {"index", link.tag ? "doxygen" : "builtin"}};
-        Json source = {{"kind", "cppreference"}, {"url", url}};
+        Json source = {{"kind", "cppreference"}, {"url", url},
+                       {"jump", {{"kind", "url"}, {"uri", url}}}};
         auto page = page_path(link.path);
         if (auto found = book.articles.find(page); found != book.articles.end()) {
             auto &article = found->second;
@@ -604,6 +611,11 @@ void standard_library(Index &index, bool offline) {
             source["book"] = metadata;
             source["page"] = page;
             source["sha256"] = hash(article);
+            if (auto local = book.local_pages.find(page); local != book.local_pages.end())
+                source["jump"] = {{"kind", "file"}, {"uri", citation::uri(local->second)}};
+            else
+                source["jump"] = {{"kind", "archive-member"}, {"uri", metadata.at("uri")},
+                                  {"member", page}};
             source["attribution"] = "cppreference.com contributors";
             source["licenseUrl"] = "https://en.cppreference.com/w/Cppreference:Copyright";
             if (!excerpt.empty()) {

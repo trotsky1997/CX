@@ -23,6 +23,8 @@ struct Index {
     Path root;
     Json results = Json::array();
     Json notes = Json::array();
+    Json related = Json::array();
+    string scanned_digest = {};
     Json stats = Json::object();
     bool truncated = false;
     bool online = false;

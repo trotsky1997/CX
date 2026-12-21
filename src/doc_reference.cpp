@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doc_reference.hpp"
+#include "doc_citation.hpp"
 #include "output.hpp"
 #include <algorithm>
 #include <cctype>
@@ -41,24 +42,60 @@ string without_templates(View name) {
     }
     return depth ? string(name) : result;
 }
-bool arguments_match(const Query &query, const string &signature) {
-    if (query.arguments.empty())
-        return true;
-    auto begin = signature.find(query.leaf);
-    begin = signature.find('(', begin == string::npos ? 0 : begin + query.leaf.size());
-    if (begin == string::npos)
-        return false;
+// Compare written parameter lists. This is deliberately independent of name
+// lookup, implicit conversions, template deduction and overload resolution.
+struct Arguments {
+    string written, types, qualifiers;
+};
+
+string qualifiers(View tail) {
+    auto rest = compact(tail);
+    string result;
+    for (auto token : {"const", "volatile", "const", "&&", "&"}) {
+        if (rest.starts_with(token)) {
+            result += token;
+            rest.erase(0, View(token).size());
+        }
+    }
+    if (result.starts_with("volatileconst"))
+        result.replace(0, 13, "constvolatile");
+    return result;
+}
+
+size_t parameters_end(View text, size_t open) {
     int depth = 1;
-    auto end = begin;
-    for (++end; end < signature.size() && depth; ++end)
-        depth += signature[end] == '(' ? 1 : signature[end] == ')' ? -1 : 0;
-    if (depth)
-        return false;
-    auto params = signature.substr(begin + 1, end - begin - 2);
+    for (size_t i = open + 1; i < text.size(); ++i) {
+        if (text[i] == '(')
+            ++depth;
+        else if (text[i] == ')' && --depth == 0)
+            return i;
+    }
+    return string::npos;
+}
+
+Arguments arguments(const string &leaf, const string &signature) {
+    auto token = signature.find(leaf);
+    auto begin = string::npos;
+    while (token != string::npos) {
+        auto next = signature.find_first_not_of(" \t\r\n", token + leaf.size());
+        if (next != string::npos && signature[next] == '(' &&
+            (!token || !identifier(signature[token - 1]))) {
+            begin = next;
+            break;
+        }
+        token = signature.find(leaf, token + 1);
+    }
+    if (begin == string::npos)
+        begin = signature.find('(');
+    if (begin == string::npos)
+        return {};
+    auto end = parameters_end(signature, begin);
+    if (end == string::npos)
+        return {};
+    auto params = signature.substr(begin + 1, end - begin - 1);
     // Clang indexes can contain a function type. Source declarations often
     // carry names and defaults as well as the parameter types.
-    if ("(" + compact(params) + ")" == query.arguments)
-        return true;
+    int depth = 0;
     Strings types;
     size_t pos = 0, limit = params.size();
     for (size_t i = 0; i <= params.size(); ++i) {
@@ -87,13 +124,43 @@ bool arguments_match(const Query &query, const string &signature) {
         else if (depth && View(")>]}").contains(c))
             --depth;
     }
-    return "(" + join(types, ",") + ")" == query.arguments;
+    return {"(" + compact(params) + ")", "(" + join(types, ",") + ")",
+            qualifiers(View(signature).substr(end + 1))};
+}
+
+bool arguments_match(const Query &query, const string &signature) {
+    if (query.arguments.empty())
+        return true;
+    auto actual = arguments(query.leaf, signature);
+    auto match = [&](const string &list) {
+        return !list.empty() && (query.arguments == list || query.arguments == list + actual.qualifiers);
+    };
+    return match(actual.written) || match(actual.types);
+}
+
+bool has_overloads(const Json &matches) {
+    std::map<string, std::set<string>> forms, identities;
+    for (const auto &item : matches) {
+        auto name = text(item, "qualified");
+        auto kind = text(item, "kind");
+        if (kind != "Function" && kind != "Operator" && kind != "FunctionTemplate" &&
+            kind != "CXXMethod" && kind != "CXXConstructor" && kind != "CXXConversion")
+            continue;
+        auto args = arguments(text(item, "name"), text(item, "signature"));
+        if (!args.types.empty() && forms[name].insert(args.types + args.qualifiers).second &&
+            forms[name].size() > 1)
+            return true;
+        auto usr = text(item, "usr");
+        if (!usr.empty() && identities[name].insert(usr).second && identities[name].size() > 1)
+            return true;
+    }
+    return false;
 }
 
 int rank(const Json &item) {
     auto origin = text(item, "source");
     if (origin == "api")
-        return 0;
+        return item.value("historical", false) ? 4 : 0;
     if (origin == "declaration" || origin == "comment")
         return 1;
     return origin == "markdown" ? 2 : 3;
@@ -102,7 +169,7 @@ bool same_location(const Json &a, const Json &b) {
     string x = text(a, "file"), y = text(b, "file");
     if (x.empty() || y.empty() || a.value("line", 0) != b.value("line", 0))
         return false;
-    if (x != y && !x.ends_with("/" + y) && !y.ends_with("/" + x))
+    if (x != y || a.value("historical", false) || b.value("historical", false))
         return false;
     int c = a.value("column", 0), d = b.value("column", 0);
     return c == 0 || d == 0 || c == d;
@@ -172,10 +239,18 @@ Query parse_query(string value) {
         value.substr(start).starts_with("()"))
         start = value.find('(', start + 2);
     if (start != string::npos) {
-        arguments = compact(value.substr(start));
-        value = trim(value.substr(0, start));
-        if (!arguments.ends_with(')'))
+        auto end = parameters_end(value, start);
+        if (end == string::npos)
             fail("arguments", "expected a complete parenthesized parameter list");
+        auto tail = compact(View(value).substr(end + 1));
+        static const std::set<string> valid = {
+            "", "&", "&&", "const", "const&", "const&&", "volatile", "volatile&", "volatile&&",
+            "constvolatile", "constvolatile&", "constvolatile&&", "volatileconst",
+            "volatileconst&", "volatileconst&&"};
+        if (!valid.contains(tail))
+            fail("arguments", "expected a parameter list with optional cv and reference qualifiers");
+        arguments = compact(View(value).substr(start, end - start + 1)) + qualifiers(tail);
+        value = trim(value.substr(0, start));
     }
     if (value.starts_with('<') && value.ends_with('>'))
         return {value, value, arguments, true};
@@ -209,7 +284,16 @@ void Index::add(const string &name, const string &kind, const string &signature,
         truncated = true;
         return;
     }
+    if (origin != "cppreference" && origin != "api") {
+        source["jump"] = citation::position(root / path(text(source, "file")), source);
+        source["sha256"] = scanned_digest;
+    }
+    string evidence = origin == "api"            ? "api-snapshot"
+                      : origin == "cppreference" ? "reference-page"
+                                                 : "source-text";
+    source["evidence"] = evidence;
     Json item = {{"qualified", name},
+                 {"evidence", evidence},
                  {"name", unqualified(name)},
                  {"kind", kind},
                  {"source", origin},
@@ -220,11 +304,22 @@ void Index::add(const string &name, const string &kind, const string &signature,
         if (source.contains(key))
             item[key] = source.at(key);
     item.update(metadata);
-    if (origin == "declaration" && metadata.contains("commentLine"))
-        item["sources"].push_back({{"kind", "comment"},
-                                   {"file", source.at("file")},
-                                   {"line", metadata.at("commentLine")},
-                                   {"endLine", metadata.at("commentEndLine")}});
+    if (origin == "cppreference" && !query.arguments.empty()) {
+        if (related.empty())
+            note("reference-signature", "A reference page cannot verify a specific overload.");
+        if (related.size() < static_cast<size_t>(request.limit))
+            related.push_back(std::move(item));
+        else
+            truncated = true;
+        return;
+    }
+    if (origin == "declaration" && metadata.contains("commentLine")) {
+        Json comment = {{"kind", "comment"}, {"file", source.at("file")},
+                        {"line", metadata.at("commentLine")}, {"endLine", metadata.at("commentEndLine")},
+                        {"evidence", "source-text"}, {"sha256", scanned_digest}};
+        comment["jump"] = citation::position(root / path(text(source, "file")), comment);
+        item["sources"].push_back(std::move(comment));
+    }
     for (auto &prior : results) {
         if (prior.at("qualified") != name)
             continue;
@@ -242,6 +337,13 @@ void Index::add(const string &name, const string &kind, const string &signature,
             if (std::find(prior.at("sources").begin(), prior.at("sources").end(), part) ==
                 prior.at("sources").end())
                 prior["sources"].push_back(part);
+        // Unstamped legacy snapshots can cite the declaration but cannot
+        // establish that the stored comment is still current.
+        if (origin == "declaration" && text(prior, "source") == "api" &&
+            text(prior.at("sources").front(), "sourceStatus") == "unverified" && !doc.empty()) {
+            prior["documentation"] = item.at("documentation");
+            prior["documentationSource"] = "source-text";
+        }
         for (auto field : {"signature", "documentation"})
             if (prior.at(field) == "")
                 prior[field] = item.at(field);
@@ -277,6 +379,7 @@ void api_index(Index &index, const Path &input, bool supplied, const Options &op
         return;
     }
     auto digest = hash(body);
+    citation::Snapshots sources(index, input);
     index.stats["apiIndexes"].push_back(
         {{"file", source}, {"sha256", digest}, {"symbols", doc.at("symbols").size()}});
     for (const auto &row : doc.at("symbols")) {
@@ -288,7 +391,9 @@ void api_index(Index &index, const Path &input, bool supplied, const Options &op
         auto package = text(row, "package");
         if (!opt.selector.empty() && package != opt.selector)
             continue;
-        auto file = text(row, "file");
+        auto file = text(row, "sourcePath");
+        if (file.empty())
+            file = text(row, "file");
         if (file.empty())
             file = text(row, "label");
         if (file.empty())
@@ -308,6 +413,14 @@ void api_index(Index &index, const Path &input, bool supplied, const Options &op
                        {"column", position(row, "column")}};
         Json metadata = {
             {"package", package}, {"module", text(row, "module")}, {"usr", text(row, "usr")}};
+        if (!sources.attach(origin, file, text(row, "sourceSha256"), supplied))
+            continue;
+        auto status = text(origin, "sourceStatus");
+        metadata["sourceStatus"] = status;
+        if (status != "matching" && status != "unverified")
+            metadata["historical"] = true;
+        if (text(doc, "analysis") == "clang-ast")
+            origin["reportedAnalysis"] = "clang-ast";
         if (row.contains("exported") && row.at("exported").is_boolean())
             metadata["exported"] = row.at("exported");
         index.add(name, text(row, "kind"), signature, docstring, std::move(origin), metadata);
@@ -420,6 +533,7 @@ void local_files(Index &index, const Options &opt, const Path &scope) {
         if (!body.contains(leaf) || body.contains('\0'))
             continue;
         auto name = reference::relative(index.root, file);
+        index.scanned_digest = hash(body);
         if (is_markdown(file)) {
             if (docs)
                 markdown(index, name, body);
@@ -542,6 +656,7 @@ int lookup(const Request &request, const Options &opt) {
             names.insert(text(item, "qualified"));
     const bool found = !matches.empty(), ambiguous = names.size() > 1;
     string status = !found ? "not-found" : ambiguous ? "ambiguous" : "found";
+    bool overloads = has_overloads(matches);
     auto count = matches.size();
     if (count > static_cast<size_t>(request.limit)) {
         matches.erase(matches.begin() + request.limit, matches.end());
@@ -558,12 +673,14 @@ int lookup(const Request &request, const Options &opt) {
                    {"ok", found},
                    {"exitCode", found ? 0 : 1},
                    {"ambiguous", ambiguous},
-                   {"overloads", declarations > names.size()},
+                   {"overloads", overloads},
                    {"candidates", names},
                    {"total", count},
                    {"truncated", index.truncated},
                    {"offline", opt.offline},
                    {"networkUsed", index.online},
+                   {"compilerUsed", false},
+                   {"related", std::move(index.related)},
                    {"refresh", request.refresh},
                    {"scan", index.stats},
                    {"diagnostics", index.notes},
@@ -576,10 +693,15 @@ int lookup(const Request &request, const Options &opt) {
     else {
         if (!found)
             cerr << "No matching reference for " << request.symbol << "\n";
+        for (const auto &item : result.at("related"))
+            cout << "Related page  " << normalized(text(item, "url")) << '\n';
         if (ambiguous)
             cout << "Several symbols match. Use a qualified name.\n";
         for (auto &item : result.at("matches")) {
-            cout << normalized(text(item, "qualified")) << " [" << text(item, "source") << "]\n";
+            cout << normalized(text(item, "qualified")) << " [" << text(item, "source");
+            if (!text(item, "sourceStatus").empty())
+                cout << ", " << text(item, "sourceStatus");
+            cout << "]\n";
             if (!text(item, "header").empty())
                 cout << "  #include " << text(item, "header") << '\n';
             for (auto key : {"signature", "documentation", "example"})
@@ -588,12 +710,25 @@ int lookup(const Request &request, const Options &opt) {
             std::set<string> locations;
             for (auto &source : item.at("sources")) {
                 auto file = text(source, "file");
-                if (!file.empty() &&
+                if (!item.value("historical", false) && !file.empty() &&
                     locations.insert(file + ":" + std::to_string(source.value("line", 0))).second) {
                     cout << "  " << normalized(file);
                     if (source.value("line", 0))
                         cout << ":" << source.at("line");
+                    if (source.value("column", 0))
+                        cout << ":" << source.at("column");
                     cout << '\n';
+                }
+                if (!text(source, "htmlUri").empty())
+                    cout << "  " << text(source, "htmlUri") << '\n';
+                if (text(source, "kind") == "cppreference") {
+                    auto &jump = source.at("jump");
+                    if (text(jump, "kind") != "url") {
+                        cout << "  " << text(jump, "uri");
+                        if (!text(jump, "member").empty())
+                            cout << "  " << text(jump, "member");
+                        cout << '\n';
+                    }
                 }
                 if (!text(source, "index").empty())
                     cout << "  " << normalized(text(source, "index")) << '\n';
