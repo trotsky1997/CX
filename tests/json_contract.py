@@ -92,6 +92,9 @@ def main(args):
         call("fmt","--check")
         call("check")
         built=call("build")
+        impact=call("query","affected","contract","--cached","--require-match")
+        if not impact["data"]["rows"] or impact["freshness"]["status"]!="recorded-inputs-match":
+            raise ValueError("cached package query failed to verify a clean build")
         ran=call("run")
         products=ran["build"]["linkDetails"]
         if not products or not any(item and item["outputSha256"]==ran["programSha256"]

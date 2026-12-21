@@ -1,5 +1,6 @@
 #include "build_state.hpp"
 #include "inputs.hpp"
+#include "evidence_scope.hpp"
 #include "dependency_blocks.hpp"
 #include "lookup.hpp"
 #include <algorithm>
@@ -99,7 +100,7 @@ bool unchanged(const string &tree, const std::set<string> &paths) {
     return true;
 }
 void list_names(const string &folder, string &result, Inputs *project, int depth = 0,
-                string *watch = nullptr) {
+                string *watch = nullptr, bool *readonly = nullptr) {
     if (watch)
         observe(*watch, folder);
     if (depth > 96)
@@ -112,12 +113,14 @@ void list_names(const string &folder, string &result, Inputs *project, int depth
     auto dir = FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &e, FindExSearchNameMatch,
                                 nullptr, FIND_FIRST_EX_LARGE_FETCH);
     if (dir == INVALID_HANDLE_VALUE) {
+        if (readonly)
+            *readonly = false;
         result += "?" + folder + "\n";
         return;
     }
     do {
         auto name = u8(Path(e.cFileName));
-        if (name == "." || name == ".." || (project && (name == ".git" || name == ".cx")))
+        if (name == "." || name == ".." || ((project || readonly) && (name == ".git" || name == ".cx")))
             continue;
         auto type = (e.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ? DT_LNK
                     : (e.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)   ? DT_DIR
@@ -131,6 +134,8 @@ void list_names(const string &folder, string &result, Inputs *project, int depth
 #else
     auto dir = opendir(folder.c_str());
     if (!dir) {
+        if (readonly)
+            *readonly = false;
         result += "?" + folder + "\n";
         return;
     }
@@ -140,7 +145,7 @@ void list_names(const string &folder, string &result, Inputs *project, int depth
             (e->d_name[1] == 0 || (e->d_name[1] == '.' && e->d_name[2] == 0)))
             continue;
         string name(e->d_name);
-        if (project && (name == ".git" || name == ".cx"))
+        if ((project || readonly) && (name == ".git" || name == ".cx"))
             continue;
         auto type = e->d_type;
         if (type == DT_UNKNOWN) {
@@ -169,8 +174,13 @@ void list_names(const string &folder, string &result, Inputs *project, int depth
             locations.push_back(static_cast<char>(type));
         }
         if (type == DT_DIR)
-            list_names(folder + "/" + name, result, project, depth + 1, watch);
+            list_names(folder + "/" + name, result, project, depth + 1, watch, readonly);
         if (type == DT_LNK) {
+            if (readonly) {
+                // Editor queries must never follow a link outside the project.
+                *readonly = false;
+                continue;
+            }
             auto p = folder + "/" + name;
             if (watch)
                 observe(*watch, p, true);
@@ -268,6 +278,13 @@ void project_listing(const Path &root, Inputs &state) {
 }
 
 } // namespace
+string project_names_readonly(const Path &root, bool &complete) {
+    string tree;
+    complete = true;
+    list_names(u8(root), tree, nullptr, 0, nullptr, &complete);
+    return hash(tree);
+}
+
 string file_identity(const Path &file) {
 #ifdef _WIN32
     if (file.empty())

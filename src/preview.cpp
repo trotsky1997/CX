@@ -200,7 +200,6 @@ int import_call(const Options &o, const Path &root) {
     return 0;
 }
 
-namespace {
 Json load_overlay(const string &source) {
     if (source.empty())
         return Json::object();
@@ -220,6 +219,7 @@ Json load_overlay(const string &source) {
         fail("change", "expected an overlay JSON file up to 32 MiB");
     return Json::parse(read(file));
 }
+namespace {
 string html(const string &s) {
     string result;
     for (auto c : s) {

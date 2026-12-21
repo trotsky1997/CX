@@ -1,4 +1,5 @@
 #include "service.hpp"
+#include "evidence_scope.hpp"
 #include "scenario.hpp"
 #include "snapshot.hpp"
 #include <algorithm>
@@ -30,14 +31,12 @@ Json descriptions() {
     add("metadata",
         "Get the last compiled package selection, compiler and target from local CX evidence.");
     add("graph", "Read module and source relationships from the last build.");
-    add("query",
-        "Look up a symbol by exact name, qualified name or Clang USR in the last local semantic "
-        "index.",
+    add("query", "Read recorded imports, package impact or the last local Clang semantic index.",
         {{"kind",
           {{"type", "string"},
-           {"enum",
-            Strings{"symbol", "references", "implementations", "calls", "callers", "callees",
-                    "overloads", "layout", "constants", "constraints", "annotations"}}}},
+           {"enum", Strings{"symbol", "references", "implementations", "calls", "callers",
+                            "callees", "overloads", "layout", "constants", "constraints",
+                            "annotations", "importers", "affected"}}}},
          {"name", {{"type", "string"}, {"minLength", 1}}},
          {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 1000}}}},
         {"kind", "name"});
@@ -46,36 +45,13 @@ Json descriptions() {
                  "streams.");
     return tools;
 }
-Json freshness(const Path &root, const Json &files) {
-    Strings changed, unknown;
-    size_t checked = 0;
-    for (auto &[name, digest] : files.items()) {
-        auto file = path(name);
-        if (!file.is_absolute())
-            file = root / file;
-        if (!inside(root, file) || fs::is_symlink(file)) {
-            unknown.push_back(name);
-            continue;
-        }
-        ++checked;
-        if (!fs::is_regular_file(file) || file_hash(file) != digest.get<string>())
-            changed.push_back(name);
-    }
-    return {{"status", !changed.empty() ? "stale"
-                       : checked        ? "recorded-sources-match"
-                                        : "unchecked"},
-            {"checked", checked},
-            {"changed", changed},
-            {"unverified", unknown},
-            {"scope", "recorded source files only. New files, headers and environment may differ"}};
-}
 Json query(const Path &root, const string &name, const Json &params) {
+    Json record;
     auto read_required = [&](const string &key, const string &action) {
-        auto doc = read_evidence(root, key);
-        if (!doc.is_object())
+        record = read_evidence(root, key);
+        if (!record.is_object())
             fail("unavailable", "No local " + key + " evidence. Run " + action +
                                     " in the desired project selection.");
-        return doc;
     };
     if (!params.is_object())
         fail("params", "expected an object");
@@ -83,73 +59,102 @@ Json query(const Path &root, const string &name, const Json &params) {
         if (name != "query" || (key != "kind" && key != "name" && key != "limit"))
             fail("params", "unrecognized parameter " + key);
     Json data, files = Json::object();
-    string evidence;
+    auto graph = [&] {
+        read_required("build", "cx build");
+        for (const auto &u : record.at("units"))
+            if (u.at("package") != "@std" && u.contains("sourceSha256"))
+                files[u.at("source").get<string>()] = u.at("sourceSha256");
+    };
     if (name == "metadata" || name == "graph") {
-        auto graph = read_required("build", "cx build");
-        evidence = hash(graph.dump());
+        graph();
         if (name == "metadata") {
-            data = Json{{"host", graph.at("host")},
-                        {"compiler", graph.at("compiler")},
-                        {"plan", graph.at("plan")}};
+            data = Json{{"host", record.at("host")},
+                        {"compiler", record.at("compiler")},
+                        {"plan", record.at("plan")}};
             for (auto &[id, p] : data["plan"]["packages"].items())
                 p["config"].erase("scenarios");
-        } else
+        } else {
             data = Json::array();
-        for (auto &u : graph.at("units")) {
-            if (u.at("package") == "@std")
-                continue;
-            if (u.contains("sourceSha256"))
-                files[u.at("source").get<string>()] = u.at("sourceSha256");
-            if (name == "graph")
+            for (const auto &u : record.at("units")) {
+                if (u.at("package") == "@std")
+                    continue;
                 data.push_back({{"package", u.at("package")},
                                 {"group", u.at("group")},
                                 {"label", u.at("label")},
                                 {"module", u.at("module")},
                                 {"imports", u.at("imports")},
                                 {"action", u.at("key")}});
+            }
         }
     } else if (name == "query") {
-        auto index = read_required("latest/semantic", "cx inspect");
-        evidence = hash(index.dump());
-        files = index.at("files");
         string kind = params.at("kind"), symbol = params.at("name");
-        int limit = params.value("limit", 100);
-        if (symbol.empty() || limit < 1 || limit > 1000)
-            fail("params", "invalid symbol or limit");
-        auto rows = query_index(index, kind, symbol, static_cast<size_t>(limit) + 1);
-        bool truncated = rows.size() > static_cast<size_t>(limit);
+        if (params.contains("limit") && (!params.at("limit").is_number_integer() ||
+                                         params.at("limit") < 1 || params.at("limit") > 1000))
+            fail("params", "limit must be an integer from 1 to 1000");
+        size_t limit = params.value("limit", 100u);
+        if (symbol.empty())
+            fail("params", "name must not be empty");
+        Json rows;
+        if (kind == "importers" || kind == "affected") {
+            graph();
+            const auto &plan = record.at("plan");
+            rows = graph_rows(root, record, kind, symbol);
+            data = {{"roots", plan.at("roots")},
+                    {"target", plan.at("target")},
+                    {"scope", kind == "importers" ? "Direct imports in recorded translation units"
+                                                  : "Package dependency closure. Tests and units "
+                                                    "are limited to the recorded build."}};
+        } else {
+            read_required("latest/semantic", "cx inspect");
+            files = record.at("files");
+            rows = query_index(record, kind, symbol, limit + 1);
+            data = {{"roots", record.at("roots")},
+                    {"target", record.at("target")},
+                    {"scope", record.at("scope")}};
+        }
+        bool truncated = rows.size() > limit;
         if (truncated)
-            rows.erase(rows.end() - 1);
-        data = {{"rows", std::move(rows)},
-                {"roots", index.at("roots")},
-                {"scope", index.at("scope")},
-                {"truncated", truncated}};
+            rows.erase(rows.begin() + static_cast<Json::difference_type>(limit), rows.end());
+        data.update({{"rows", std::move(rows)},
+                     {"kind", kind},
+                     {"name", symbol},
+                     {"truncated", truncated}});
     } else if (name == "diagnostics") {
-        auto results = read_required("latest/diagnostics", "cx diagnostics");
-        evidence = hash(results.dump());
+        read_required("latest/diagnostics", "cx diagnostics");
         data = Json::array();
-        for (auto &step : results.at("steps"))
+        for (const auto &step : record.at("steps"))
             data.push_back({{"command", step.at("command")},
                             {"status", step.at("status")},
                             {"diagnostics", step.at("diagnostics")}});
     } else if (name == "tests") {
-        auto results = read_required("latest/test", "cx test");
-        evidence = hash(results.dump());
-        data = {{"passed", results.at("passed")},
-                {"failed", results.at("failed")},
-                {"skipped", results.at("skipped")},
+        read_required("latest/test", "cx test");
+        data = {{"passed", record.at("passed")},
+                {"failed", record.at("failed")},
+                {"skipped", record.at("skipped")},
                 {"cases", Json::object()}};
-        for (auto &[id, row] : results.at("cases").items())
+        for (auto &[id, row] : record.at("cases").items())
             data["cases"][id] = row.at("status");
     } else
         fail("method", "unknown read-only method");
-    return {{"schema", 1},
-            {"snapshot", evidence},
+    return {{"format", "cx-evidence/1"},
+            {"schema", 1},
+            {"method", name},
+            {"snapshot", hash(record.dump())},
             {"provenance", "local cached evidence"},
-            {"freshness", freshness(root, files)},
-            {"data", data}};
+            {"freshness", evidence_freshness(root, record, files)},
+            {"data", std::move(data)}};
 }
 
+void account_for_edits(const Path &root, Json &response, const Json &files) {
+    auto saved = snapshot(root);
+    auto edited = apply_overlay(root, saved, files, true);
+    auto changed = modified(saved, edited);
+    auto &freshness = response["freshness"];
+    freshness["unsaved"] = changed;
+    freshness["editorSnapshot"] = hash(digests(edited).dump());
+    if (!changed.empty())
+        freshness["status"] = "stale";
+}
 // Local, explicit per-contract authorization. MCP and the default server never
 // run project code. Each editor session owns a private, reusable trial cache.
 struct Editor {
@@ -232,20 +237,49 @@ Json request(const Path &root, const Json &message, bool mcp, bool &initialized,
         if (!files.is_null())
             params.erase("files");
         auto result = query(root, method.substr(6), params);
-        if (!files.is_null()) {
-            auto saved = snapshot(root);
-            auto edited = apply_overlay(root, saved, files, true);
-            auto changed = modified(saved, edited);
-            result["freshness"]["unsaved"] = changed;
-            result["freshness"]["editorSnapshot"] = hash(digests(edited).dump());
-            if (!changed.empty())
-                result["freshness"]["status"] = "stale";
-        }
+        if (!files.is_null())
+            account_for_edits(root, result, files);
         return result;
     }
     fail("method", "method is unavailable. This server only reads local CX snapshots");
 }
 } // namespace
+int cached_query(const Options &opt, const CachedQuery &mode) {
+    if (opt.workspace || !opt.selector.empty() || !opt.target.empty() || opt.cpp ||
+        !opt.compiler.empty() || !opt.features.empty() || !opt.experiment.empty() ||
+        opt.channel_preview || opt.force || opt.allow_tools || opt.release || opt.cuda ||
+        opt.cudnn || opt.cublas || !opt.cuda_arch.empty() || opt.wasm_simd || opt.wasm_exceptions ||
+        opt.wasm_reactor || !opt.wasm_exports.empty() || opt.asan || opt.ubsan || opt.tsan ||
+        opt.isolated || opt.strict || opt.jobs || opt.timeout)
+        fail("arguments", "--cached reads the last recorded selection. Omit build options.");
+    auto root = service_root();
+    auto result =
+        query(root, "query", {{"kind", opt.query}, {"name", opt.arg}, {"limit", mode.limit}});
+    if (!opt.overlay.empty())
+        account_for_edits(root, result, load_overlay(opt.overlay));
+    const auto status = result.at("freshness").at("status").get<string>();
+    const bool blocked = mode.require_match && status != "recorded-inputs-match";
+    if (blocked) {
+        result["data"] = nullptr;
+        result["ok"] = false;
+        result["exitCode"] = 1;
+    }
+    if (opt.json)
+        cout << result.dump(2) << "\n";
+    else {
+        cout << status << "  " << result.at("snapshot").get<string>() << "\n"
+             << result.at("freshness").at("scope").get<string>() << "\n";
+        if (blocked)
+            cerr << "Rerun the non-cached query to refresh this selection.\n";
+        else {
+            for (const auto &row : result.at("data").at("rows"))
+                cout << row.dump() << "\n";
+            if (result.at("data").at("truncated").get<bool>())
+                cerr << "Results truncated. Raise --limit to see more rows.\n";
+        }
+    }
+    return blocked ? 1 : 0;
+}
 int project_service(const Options &o) {
     if (o.command == "dap") {
         auto program = u8(tool("gdb"));

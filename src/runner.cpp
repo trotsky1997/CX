@@ -1,4 +1,5 @@
 #include "runner.hpp"
+#include "evidence_scope.hpp"
 #include "sandbox_paths.hpp"
 #include "cross.hpp"
 #include "output.hpp"
@@ -651,7 +652,7 @@ void summarize_benchmarks(const Plan &plan, const Options &opt, Json &report) {
         cout << deltas.dump(2) << "\n";
 }
 } // namespace
-int Suite::finish() {
+int Suite::finish(const string &source_input_id) {
     if (list_tests(opt)) {
         if (opt.json)
             cout << json_text({{"format", "cx-test-list/1"},
@@ -756,7 +757,10 @@ int Suite::finish() {
     report["passed"] = passed;
     report["failed"] = failed;
     report["skipped"] = skipped;
-    save_snapshot(plan.root, "latest/" + opt.command, report);
+    if (opt.command == "test")
+        derived_evidence(plan.root, "latest/test", report, source_input_id);
+    else
+        save_snapshot(plan.root, "latest/" + opt.command, report);
     if (!opt.save.empty() && (opt.command == "test" || opt.command == "bench")) {
         if (failed)
             fail("baseline", "cannot save a failing baseline");

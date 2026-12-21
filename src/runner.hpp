@@ -23,7 +23,7 @@ struct Suite {
              const TestImports &scope = {});
     void run_native(const Node &, const Path &, const string &);
     void report_coverage(const Path &object, const Path &src);
-    int finish();
+    int finish(const string &source_input_id = {});
 };
 void dispatch_header(const Plan &, const Node &, const Compiler &, const Options &, const Path &);
 Json measure_backends(const Plan &, const Node &, const Compiler &, const Options &, const Path &);

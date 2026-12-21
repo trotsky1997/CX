@@ -60,6 +60,7 @@ jq -e '.failed == 0 and .passed > 0' "$results/test.json"
 | `build` | `units` 中有命令参数、输入摘要、缓存原因和耗时。`outputs` 给出产物，`linkDetails` 包含链接状态和产物摘要。`--all-targets` 返回 `cx-build-matrix/1`，每一项单独报告结果。 |
 | `check` | `cx-check/1` 保留模块接口及类型检查证据，不链接最终应用。`diagnostics` 包含成功编译时的单元警告。`units[].diagnosticSource` 区分 `compiler`、`cache` 和 `unavailable`。旧缓存没有记录时检查 `diagnosticScope.unavailableUnits`，需要完整诊断可加 `--rebuild`。 |
 | `why slow`、`why rebuild` | `cx-why/1` 对比最后两次已记录构建。`causes[id].upstream` 可继续追踪有变化的提供者。`timings.buildUs` 是构建阶段墙钟时间。`criticalPath` 是已测编译、预编译头和链接动作的最长依赖链，不包含扫描、生成器和队列等待。并发动作的 `sumQueueUs` 可以相互重叠。 |
+| `query --cached` | `cx-evidence/1` 与 `cx/v1/query`、`cx_query` 共用查询。检查 `data.roots`、`data.target`、`data.truncated` 和 `freshness.status`。只有 `recorded-inputs-match` 通过 `--require-match`，它只确认已记录的本地输入，其他状态下命令返回 1 且 `data` 为 `null`。记录不可读时直接报错。详见[手册](../manual/zh/automation.mdx)。 |
 | `test` | 判定 `passed`、`failed`、`skipped` 和 `cases`。每个执行过的测试带有进程返回值和输出流摘要。普通测试和没有明确场景契约的原生程序可能观察外部文件或动态库，`--affected` 会重新运行它们。跳过的测试沿用旧观察值，检查 `selection` 以区分重新执行和复用。 |
 | `run`、`eval` | `cx-process/1` 给出被执行程序的 `exitCode`、`stdout`、`stderr`、用时和目标。按各流的 `stdoutEncoding` 或 `stderrEncoding` 读取 `utf-8` 或 `base64`。每条流捕获上限 16 MiB，超限会报告错误。`run` 还会返回 `build.linkDetails`，每个目标的 `status` 为 `linked`、`cached` 或 `restored`。可用 `outputSha256` 与 `programSha256` 对照实际运行的文件。 |
 | `capabilities` | `--list` 只返回探测目录。`--probe P2841R7` 运行所选用例，`--cached` 可以复用同一工具链和输入的证据。项目配置声明的要求也会被核验。 |

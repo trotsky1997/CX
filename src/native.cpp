@@ -8,6 +8,7 @@
 #include "parallel.hpp"
 #include "safety.hpp"
 #include "inputs.hpp"
+#include "evidence_scope.hpp"
 #include "link.hpp"
 #include "wasm.hpp"
 #include <condition_variable>
@@ -1320,6 +1321,7 @@ struct NativeBuild {
             fail("call", "use a package with exported modules for call expressions");
         auto start = Clock::now();
         Inputs in(plan.root, cc, opt.jobs != 1);
+        EvidenceInputs evidence(plan, opt);
         auto prepared = Clock::now();
         for (auto &name : plan.order)
             add(plan.nodes.at(name), in);
@@ -1442,7 +1444,7 @@ struct NativeBuild {
         summary["timings"] = timings;
         if (opt.json)
             build_diagnostics(summary);
-        record_build(plan.root, opt, summary);
+        evidence.record(in, opt, summary);
         write(artifact_root(plan.root) / "compile_commands.json", db.dump(2) + "\n");
         timings["reportMs"] = ms(built, Clock::now());
         if (opt.timings || !env("CX_TIMINGS").empty())
@@ -1493,7 +1495,7 @@ struct NativeBuild {
         if (opt.command == "coverage")
             for (auto &u : inputs)
                 suite.report_coverage(u.obj, u.file);
-        return suite.finish();
+        return suite.finish(summary.value("sourceInputId", ""));
     }
 };
 } // namespace

@@ -631,6 +631,212 @@
         }
       }
     },
+    "projectEvidence": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "method",
+        "snapshot",
+        "provenance",
+        "freshness",
+        "data"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-evidence/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "method": {
+          "enum": [
+            "metadata",
+            "graph",
+            "tests",
+            "query",
+            "diagnostics"
+          ]
+        },
+        "snapshot": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "provenance": {
+          "const": "local cached evidence"
+        },
+        "freshness": {
+          "type": "object",
+          "required": [
+            "status",
+            "checked",
+            "changed",
+            "missing",
+            "nameSetChanged",
+            "unverified",
+            "externalInputs",
+            "scope"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "stale",
+                "recorded-inputs-match",
+                "incomplete",
+                "recorded-sources-match",
+                "unchecked"
+              ]
+            },
+            "checked": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "changed": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "missing": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "nameSetChanged": {
+              "type": "boolean"
+            },
+            "unverified": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "externalInputs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "scope": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sourceInputId": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "unsaved": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "editorSnapshot": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "data": {},
+        "exitCode": {
+          "const": 1
+        },
+        "ok": {
+          "const": false
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "query"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "roots",
+                      "target",
+                      "scope",
+                      "kind",
+                      "name",
+                      "truncated",
+                      "rows"
+                    ],
+                    "properties": {
+                      "roots": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "target": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "scope": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "kind": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "truncated": {
+                        "type": "boolean"
+                      },
+                      "rows": {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "data": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "exitCode",
+              "ok"
+            ],
+            "properties": {
+              "method": {
+                "const": "query"
+              }
+            }
+          }
+        }
+      ]
+    },
     "lockPrune": {
       "type": "object",
       "required": [
@@ -3814,6 +4020,9 @@
     },
     {
       "$ref": "#/$defs/resolve"
+    },
+    {
+      "$ref": "#/$defs/projectEvidence"
     },
     {
       "$ref": "#/$defs/lockPrune"

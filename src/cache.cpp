@@ -15,9 +15,57 @@ namespace {
 std::mutex writers;
 class Database {
     sqlite3 *db = nullptr;
+    Path stable_file;
+    string stable_identity;
     void exec(const char *sql) const {
         if (sqlite3_exec(db, sql, nullptr, nullptr, nullptr) != SQLITE_OK)
             fail("cache", sqlite3_errmsg(db));
+    }
+
+    static bool journal(const Path &file, const string &suffix) {
+        auto sidecar = file;
+        sidecar += suffix;
+        if (fs::is_symlink(sidecar) || (fs::exists(sidecar) && !fs::is_regular_file(sidecar)))
+            fail("cache", "unexpected SQLite sidecar in the project cache");
+        return fs::is_regular_file(sidecar) && fs::file_size(sidecar);
+    }
+    // A normal SQLite WAL reader can create -wal and -shm even when opened
+    // read-only. When there is no journal, address only this checkpoint and
+    // discard it if a writer appeared in the meantime. Live WAL readers must
+    // use SQLite's ordinary reader locks to see committed frames.
+    string readonly_location(const Path &file, int &mode) {
+        if (fs::is_symlink(file) || !fs::is_regular_file(file))
+            fail("cache", "expected a regular evidence database");
+        auto identity = file_identity(file);
+        if (journal(file, "-journal"))
+            fail("busy", "the project evidence database needs a recovery checkpoint");
+        const bool shared = journal(file, "-shm");
+        if (journal(file, "-wal")) {
+            if (!shared)
+                fail("busy", "the evidence database has a pending unindexed journal");
+            return u8(file);
+        }
+        if (identity.empty() || identity == "-")
+            fail("cache", "cannot identify the local evidence database");
+        stable_file = file;
+        stable_identity = identity;
+        mode |= SQLITE_OPEN_URI;
+        string uri = "file:";
+        auto full = u8(fs::absolute(file));
+        if (!full.starts_with('/'))
+            uri += '/';
+        for (char c : full) {
+            if (c == '%' || c == '?' || c == '#') {
+                uri += c == '%' ? "%25" : c == '?' ? "%3F" : "%23";
+            } else
+                uri += c;
+        }
+        return uri + "?immutable=1";
+    }
+    void stable() const {
+        if (!stable_file.empty() && (journal(stable_file, "-wal") ||
+            journal(stable_file, "-journal") || file_identity(stable_file) != stable_identity))
+            fail("stale", "the project evidence database changed during this query");
     }
 
   public:
@@ -26,7 +74,8 @@ class Database {
         if (!readonly)
             fs::create_directories(file.parent_path());
         int mode = readonly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE;
-        if (sqlite3_open_v2(u8(file).c_str(), &db, mode | SQLITE_OPEN_NOFOLLOW, nullptr) !=
+        auto name = readonly ? readonly_location(file, mode) : u8(file);
+        if (sqlite3_open_v2(name.c_str(), &db, mode | SQLITE_OPEN_NOFOLLOW, nullptr) !=
             SQLITE_OK) {
             string why = db ? sqlite3_errmsg(db) : "cannot open cache";
             if (db)
@@ -121,6 +170,7 @@ class Database {
                               SQLITE_TRANSIENT);
         }
         auto result = sqlite3_step(stmt);
+        stable();
         if (result == SQLITE_DONE)
             return nullptr;
         if (result != SQLITE_ROW)

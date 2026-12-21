@@ -3,6 +3,7 @@
 #include "safety.hpp"
 #include "parallel.hpp"
 #include "service.hpp"
+#include "evidence_scope.hpp"
 #include <algorithm>
 #ifndef _WIN32
 #include <unistd.h>
@@ -22,60 +23,6 @@ Strings frontend_flags(const Json &unit) {
 bool matches(const Json &obj, const string &query) {
     return obj.value("usr", "") == query || obj.value("name", "") == query ||
            obj.value("qualified", "") == query;
-}
-Json graph_query(const Plan &plan, const Json &summary, const Options &o) {
-    std::set<string> modules{o.arg}, packages, labels;
-    Json result = Json::array();
-    if (plan.nodes.contains(o.arg))
-        packages.insert(o.arg);
-    for (const auto &u : summary.at("units")) {
-        if (u["module"] == o.arg || u["label"] == o.arg || u["source"] == o.arg) {
-            if (!u.at("module").get<string>().empty())
-                modules.insert(u.at("module").get<string>());
-            packages.insert(u.at("package").get<string>());
-        }
-    }
-    bool changed = true;
-    while (changed) {
-        changed = false;
-        for (const auto &u : summary.at("units")) {
-            auto imports = u.at("imports").get<Strings>();
-            if (!std::any_of(imports.begin(), imports.end(),
-                             [&](const string &m) { return modules.contains(m); }))
-                continue;
-            string label = u.at("label");
-            if (!labels.insert(label).second)
-                continue;
-            if (o.query == "importers")
-                result.push_back(
-                    {{"package", u.at("package")}, {"label", label}, {"imports", imports}});
-            else {
-                packages.insert(u.at("package").get<string>());
-                if (!u.at("module").get<string>().empty())
-                    modules.insert(u.at("module").get<string>());
-                changed = true;
-            }
-        }
-    }
-    if (o.query == "affected") {
-        for (auto &id : plan.order) {
-            const auto &pkg = plan.nodes.at(id);
-            auto affected = [&](const string &dep) { return packages.contains(dep); };
-            if (std::any_of(pkg.deps.begin(), pkg.deps.end(), affected) ||
-                std::any_of(pkg.tools.begin(), pkg.tools.end(), affected))
-                packages.insert(id);
-            if (!packages.contains(id))
-                continue;
-            Json scenarios = Json::array();
-            if (pkg.cfg.contains("scenarios"))
-                for (auto &[name, _] : pkg.cfg.at("scenarios").items())
-                    scenarios.push_back(name);
-            result.push_back({{"package", id},
-                              {"scenarios", scenarios},
-                              {"role", pkg.is_host ? "host" : "target"}});
-        }
-    }
-    return result;
 }
 Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Json &summary) {
     if (!cc.clang)
@@ -155,7 +102,7 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
         if (file_hash(path(file)) != digest.get<string>())
             fail("stale", "source changed during inspection: " + file);
     if (opts.command != "call")
-        save_snapshot(plan.root, "latest/semantic", report);
+        derived_evidence(plan.root, "latest/semantic", report, summary.value("sourceInputId", ""));
     return report;
 }
 Json changes(const Json &old, const Json &now) {
@@ -450,7 +397,7 @@ int analyze(const Plan &plan, const Compiler &cc, const Options &o, const Json &
         fail("expand", "the file is outside the selected translation units");
     }
     if (o.command == "query" && (o.query == "importers" || o.query == "affected")) {
-        render(o, graph_query(plan, summary, o));
+        render(o, graph_rows(plan.root, summary, o.query, o.arg));
         return 0;
     }
     auto report = collect(plan, cc, o, summary);

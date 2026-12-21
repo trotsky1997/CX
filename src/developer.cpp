@@ -1,4 +1,5 @@
 #include "runner.hpp"
+#include "evidence_scope.hpp"
 #include "diagnostic.hpp"
 #include "output.hpp"
 #include "sdk.hpp"
@@ -567,6 +568,8 @@ int diagnose(const Options &opt) {
         return ci_run(opt);
     bool gate = opt.command == "verify";
     Project p(fs::current_path());
+    string source_input_id;
+    auto observed = gate ? Json(nullptr) : diagnostic_inputs(p.root);
     auto selected = plans(p, opt);
     bool semantic = std::any_of(selected.begin(), selected.end(),
                                 [&](const Plan &plan) { return semantic_safety(plan, opt); });
@@ -596,6 +599,8 @@ int diagnose(const Options &opt) {
         bool structured = false;
         if (cmd == "check") {
             auto detail = Json::parse(r.out, nullptr, false);
+            if (detail.is_object())
+                source_input_id = detail.value("sourceInputId", "");
             if (detail.is_object() && detail.contains("diagnostics") &&
                 detail.at("diagnostics").is_array()) {
                 messages = std::move(detail["diagnostics"]);
@@ -624,7 +629,10 @@ int diagnose(const Options &opt) {
         }
     }
     report["status"] = status;
-    save_snapshot(p.root, "latest/" + opt.command, report);
+    if (!gate)
+        derived_evidence(p.root, "latest/diagnostics", report, source_input_id, std::move(observed));
+    else
+        save_snapshot(p.root, "latest/" + opt.command, report);
     if (gate && !status) {
         auto state = load_snapshot(p.root, "build");
         if (state.is_object())

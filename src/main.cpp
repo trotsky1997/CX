@@ -7,6 +7,7 @@
 #include "interactive.hpp"
 #include "programs.hpp"
 #include "locked_sources.hpp"
+#include "service.hpp"
 #include <algorithm>
 #ifdef _WIN32
 #include <windows.h>
@@ -802,6 +803,7 @@ int cli(cx::Strings args, bool machine) {
     auto metadata = add("metadata", "Describe configured workspace packages and platforms");
     metadata->flag("--json", options.json);
     metadata->flag("--workspace", options.workspace);
+    cx::CachedQuery cached_query;
     for (std::string name : {"graph", "inspect", "expand", "query", "diff", "lsp", "explain"}) {
         auto s =
             job(name, name == "graph" ? "Inspect the compiler-scanned module graph"
@@ -821,6 +823,14 @@ int cli(cx::Strings args, bool machine) {
                            "overloads", "layout", "constants", "constraints", "annotations",
                            "importers", "affected"});
             s->option("name", options.arg)->required();
+            auto cached = s->flag("--cached", cached_query.enabled,
+                                  "Read the last graph or index without running a compiler");
+            s->flag("--require-match", cached_query.require_match,
+                    "Fail if the recorded project inputs cannot be confirmed")->needs(cached);
+            s->option("--overlay", options.overlay, "Check unsaved C++ files from JSON or stdin (-)")
+                ->needs(cached);
+            s->option("--limit", cached_query.limit, "Maximum number of cached rows")
+                ->between(1, 1000)->needs(cached);
         } else if (name == "inspect" || name == "graph") {
             s->option("--save", options.save);
         } else if (name == "diff") {
@@ -1003,6 +1013,8 @@ int cli(cx::Strings args, bool machine) {
         !(options.command == "wasm" && options.action == "run") &&
         !(options.command == "pack" && options.smoke))
         cx::fail("arguments", "this command does not accept -- arguments");
+    if (options.command == "query" && cached_query.enabled)
+        return cx::cached_query(options, cached_query);
     if ((options.command == "fuzz" || options.command == "doc" || options.command == "inspect" ||
          options.command == "lsp" ||
          ((options.command == "diff" || options.command == "audit") && options.semantic) ||

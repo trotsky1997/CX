@@ -29,6 +29,26 @@ if ($null -ne $report.error) {
 exit $code
 ```
 
+## 使用查询结果前核对本地输入
+
+```bash
+cx build --offline
+cx query affected image --cached --require-match --limit 20 --json
+cx query importers pixel --cached --overlay edits.json --json
+cx inspect
+cx query callers decode --cached --require-match --json
+```
+
+只读查询无需安装编译器。`importers` 和 `affected` 读取上次本地构建，其余语义查询读取上次索引。查询沿用记录的包和构建选项。请先检查 `data.roots`、`data.target`、`data.scope` 和 `data.truncated`，再使用 `data.rows`。`importers` 只查直接导入，`affected` 逆向追踪包依赖，为每个包给出一条最短路径，翻译单元和测试仅覆盖上次选中的范围。
+
+JSON-RPC 的 `cx/v1/query` 和 MCP 的 `cx_query` 同样返回 `cx-evidence/1`。参数为 `kind`、`name` 和可选的 `limit`（1–1000，默认 100）。读取元数据、依赖图、诊断和测试记录时也要检查 `freshness.status`。
+
+- `recorded-inputs-match` 表示已记录的本地文件内容和相关目录名称仍然一致。编译器、外部文件、运行环境和测试行为均未重新验证。
+- `stale` 表示有输入变化或丢失、目录名称变化，或本次提供的编辑与磁盘内容不同。JSON-RPC 接受 `files` 映射，命令行用 `--overlay FILE` 或 `--overlay -` 传入相同的项目相对路径到文本的映射。两者都不落盘。
+- `incomplete`、`unchecked` 和旧版的 `recorded-sources-match` 均不足以确认本地输入一致。检查失败时可能只留有检查开始前的源文件记录。
+
+`--require-match` 在后两类状态下返回退出码 1 和 `data: null`。记录缺失或无法安全读取时直接报错。要刷新结果，请重新构建或去掉 `--cached` 运行原查询。测试与诊断需重跑对应命令。
+
 ## 读取迁移结果
 
 `cx migrate cmake --json`、`cx migrate ninja --json`、`cx migrate xmake --json` 都返回 `schema = "cx.migration.ir/1"`。指定 `--out` 后按 `format = "cx-migration-candidate/1"` 读取 `plan`。`diff`、`verify`、`apply`、`rollback` 和 `finalize` 返回 `cx-migration-action/1`，用 `action` 区分步骤。`diff` 返回 1 时，先查看 `changed`，有 `error` 则按执行错误处理。[迁移手册](/zh/migration)给出了完整示例。

@@ -14,6 +14,7 @@
 #include "ready.hpp"
 #include "safety.hpp"
 #include "inputs.hpp"
+#include "evidence_scope.hpp"
 #include "link.hpp"
 #include "runner.hpp"
 #include "boundary.hpp"
@@ -1326,6 +1327,7 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
     const auto started = std::chrono::steady_clock::now();
     bool split = bool(cc.generator);
     Inputs inputs(plan.root, cc, split && opt.jobs != 1);
+    EvidenceInputs evidence(plan, opt);
     Builder builder(plan, cc, opt, inputs);
     Json generator_cc;
     std::set<string> tool_roots;
@@ -1343,6 +1345,7 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
         for (const auto &id : plan.order)
             if (tool_roots.contains(id))
                 generators.tools[id] = generators.build(id);
+        evidence.include(native_inputs);
         generator_cc = native.data();
         builder.tools = std::move(generators.tools);
         builder.hits = generators.hits;
@@ -1404,7 +1407,7 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
     }
     if (opt.json)
         build_diagnostics(summary);
-    record_build(plan.root, opt, summary);
+    evidence.record(inputs, opt, summary);
     write(artifact_root(plan.root) / "compile_commands.json", builder.database.dump(2) + "\n");
     build_event(opt, summary);
     cerr << "Finished  " << builder.compiled << " compiled, " << builder.hits << " cached\n";
@@ -1413,7 +1416,9 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
     if (opt.command == "call")
         return record_call(plan, cc, opt, summary, program);
     if (!case_directory(opt).empty()) {
-        int status = opt.doc_test && builder.suite.results.empty() ? 0 : builder.suite.finish();
+        int status = opt.doc_test && builder.suite.results.empty()
+                         ? 0
+                         : builder.suite.finish(summary.value("sourceInputId", ""));
         summary["examples"] = builder.suite.results;
         if (opt.command != "doc")
             return status;
