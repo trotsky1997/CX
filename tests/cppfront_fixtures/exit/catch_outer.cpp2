@@ -1,0 +1,19 @@
+#include "owner.hpp"
+
+take_catch_outer: (copy payload: std::string) = { cpp_handoff(payload); }
+catch_outer: (flag: bool, fail: bool) -> int = {
+    s0: std::string = cpp_initial(fail);
+    try {
+        try {
+            if flag {
+                take_catch_outer(move s0);
+                throw (42);
+            } else {
+                _ = flag;
+            }
+        }
+        catch (code: int) { throw (code); }
+    }
+    catch (code: int) { _ = code; }
+    return cpp_observe(s0);
+}

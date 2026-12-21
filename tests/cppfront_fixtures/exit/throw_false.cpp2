@@ -1,0 +1,13 @@
+#include "owner.hpp"
+
+take_throw_false: (copy payload: std::string) = { cpp_handoff(payload); }
+throw_false: (flag: bool, fail: bool) -> int = {
+    s0: std::string = cpp_initial(fail);
+    if flag {
+        _ = flag;
+    } else {
+        take_throw_false(move s0);
+        throw (42);
+    }
+    return cpp_observe(s0);
+}

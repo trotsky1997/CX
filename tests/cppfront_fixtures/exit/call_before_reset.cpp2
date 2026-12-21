@@ -1,0 +1,12 @@
+#include "owner.hpp"
+
+take_call_before_reset: (copy payload: std::string) = { cpp_handoff(payload); }
+call_before_reset: (flag: bool, fail: bool) -> int = {
+    s0: std::string = cpp_initial(fail);
+    try {
+        take_call_before_reset(move s0);
+        s0 = "ready";
+    }
+    catch (code: int) { _ = code; }
+    return cpp_observe(s0);
+}

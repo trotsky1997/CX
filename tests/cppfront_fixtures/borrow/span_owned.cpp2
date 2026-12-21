@@ -1,0 +1,6 @@
+#include "owner.hpp"
+
+escape: () -> Span = {
+    owner: Values = (19, 23);
+    return cpp_span(owner);
+}

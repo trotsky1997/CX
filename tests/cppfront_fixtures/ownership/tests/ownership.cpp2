@@ -1,0 +1,3 @@
+#include "../src/owner.hpp"
+
+main: () -> int = check_owners();

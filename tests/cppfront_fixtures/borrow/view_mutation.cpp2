@@ -1,0 +1,8 @@
+#include "owner.hpp"
+
+stale: () -> int = {
+    owner: Text = "owned";
+    word: View = cpp_view(owner);
+    owner = "changed";
+    return cpp_use(word);
+}

@@ -1,0 +1,12 @@
+#include "owner.hpp"
+
+take_normal_transfer: (copy payload: std::string) = { cpp_handoff(payload); }
+normal_transfer: (flag: bool, fail: bool) -> int = {
+    s0: std::string = cpp_initial(fail);
+    if flag {
+        take_normal_transfer(move s0);
+    } else {
+        _ = flag;
+    }
+    return cpp_observe(s0);
+}

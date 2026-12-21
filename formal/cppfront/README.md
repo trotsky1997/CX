@@ -22,7 +22,7 @@ with warnings as errors, asks the kernel for each theorem's dependencies,
 then evaluates [Cases.lean](Cases.lean). Each generated program is compared
 with the checked-in fixture after normalizing Windows line endings. The
 result is a JSON object containing the toolchain version, theorem count,
-logical dependencies and per-file predictions. The current model has 61
+logical dependencies and per-file predictions. The current model has 75
 theorems. Its checked dependencies are `propext` and `Quot.sound`.
 There are no admitted goals or user-defined axioms.
 
@@ -74,6 +74,64 @@ python3 -I formal/cppfront/verify.py \
   additionally check the original last-use counterexample and the runtime
   output protocol, including throwing construction and a null target.
 
+## Ownership and exception checks
+
+The [ownership runner](../../tests/cppfront_ownership.py) first builds the
+[shared C++ and Cpp2 project](../../tests/cppfront_fixtures/ownership)
+with the extension selected by `--root`. It runs the program and a Cpp2
+test, then checks eight independent negative translation units. The runner
+requires both the expected CXC diagnostic and the source line, including
+the Cpp2 mapping for generated C++. It requires a CXC build with the
+typed call checks. An earlier CXC can misdiagnose a by-value transfer
+of a move-only parameter as another read in that same call.
+
+```sh
+python3 -I tests/cppfront_ownership.py \
+  --cx "$(command -v cx)" --root "$CX_CPPFRONT_ROOT"
+```
+
+To test the structured exit revision, set `EXIT_ROOT` to a separate,
+trusted build of the CX fork implementing that revision. Use the same
+`bin/cppfront` and `include/` layout as the ordinary extension. The
+experiment keeps the existing package lock. With a checkout containing
+the revision, a developer can build a private extension as follows.
+
+```sh
+mkdir -p "$EXIT_ROOT/bin"
+cp -R "$FORK_SOURCE/include" "$EXIT_ROOT/include"
+cxc -std=c++23 -O2 -DNDEBUG "$FORK_SOURCE/source/cppfront.cpp" \
+  -o "$EXIT_ROOT/bin/cppfront"
+python3 -I formal/cppfront/verify.py \
+  --cx "$(command -v cx)" --cxc "$(command -v cxc)" \
+  --root "$CX_CPPFRONT_ROOT" --exit-root "$EXIT_ROOT"
+```
+
+Choose a new directory outside the installed SDK. On Windows with a
+native CXC and the two already-built extensions, run the ownership suite
+from PowerShell.
+
+```powershell
+$env:CX_CXC = (Get-Command cxc.exe).Source
+python -I tests/cppfront_ownership.py `
+  --cx (Get-Command cx.exe).Source `
+  --root $env:CX_CPPFRONT_ROOT --exit-root $env:EXIT_ROOT
+```
+
+`--exit-root` records source classifications from both builds. The five
+accepted functions run from C++ under all four combinations of two Boolean
+inputs. The tests distinguish ordinary returns, a Cpp2 throw of 42, a C++
+throw of 77 during a by-value call, and a fresh assignment after a catch.
+The remaining four cases must fail before C++ emission with `CX2002`.
+The proof runner compares the candidate results directly with the Lean
+predictions. Omitting `--exit-root` only checks the nine new generated
+sources and their proofs alongside the original sixteen source predictions.
+
+At the original fork revision `db1bcd98cb`, the positive cases
+`throw_true`, `throw_false`, `throw_nested` and `catch_exit` were rejected.
+The same revision emitted C++ for `call_before_reset`. CXC Strict then
+rejected the read on the continuation after the handler. The diagnostic
+moved to the source checker in the flow revision.
+
 ## What the model establishes
 
 A slot is a declaration identity. A concrete frame maps each slot to
@@ -88,6 +146,7 @@ object still has a lifetime and may be destroyed or assigned.
 | [Graph](Graph.lean) | Checks a finite table of invariants and graph successors. `verify_sound` constructs a certificate. `path_correct` extends agreement and coverage to every finite legal path, including repeated visits. `outputs_ready` checks normal return obligations. |
 | [Boundary](Boundary.lean) | Models the tested parameter and return types, actual transfer evidence, reference lifetime origins and a shared C++ signature. `bidirectional` proves agreement with a common signature given two successful checks. Category lemmas distinguish named arguments, explicit moves and forwarding. |
 | [Output](Output.lean) | Models a tagged direct or deferred target, successful repeated writes and nested exceptional rollback. `writes_refine_storage` establishes the write simulation. `writes_and_nested_unwind` counts one destruction after any positive number of writes and wrappers on fresh storage. `output_refines_call` connects those writes to the caller's lowered frame. `unwind_preserves_initialization` restores the initialization status on exceptional exit. |
+| [Exits](Exits.lean) | Models transfer, reassignment, sequencing, branches, throws and handlers. `after_sound` bounds the consumed slots of every normal continuation. `lowered_transfer` relates a slot's transfer bit to the prior C++ lowering. Generates another nine programs. |
 | [Cases](Cases.lean) | Generates the same source text and certificate obligations for 16 examples. Seven require a diagnostic. The other nine must build and run successfully. |
 
 ### Counterexamples used in the design
@@ -100,6 +159,8 @@ object still has a lifetime and may be destroyed or assigned.
 | Every rvalue cast transfers ownership | `cast_only_rule_is_too_strong` rejects a read after mere binding | Require evidence of an actual consuming operation and recognize full writes. |
 | A final use can always move | `implicit_move_changes_overload` fails to bind `T&` or selects `T&&` | Preserve ordinary lvalue arguments at unresolved C++ boundaries. |
 | The first construction changes the active target pointer | `stale_selector_counterexample` attempts to use a different union arm | Select storage from its pointer tag and check its current lifetime separately. |
+| Join a throwing arm with every continuation | `old_join_rejects` discards a legal observation | Use only arms that can continue. |
+| Use the state at the end of a protected block for all handlers | `call_before_reset` shows that a call may have consumed its argument when it throws | Include transfers from the protected region when handlers resume. |
 | Matching linker names establish full interface agreement | `mismatch_hidden_by_name` changes a return type, and `lifetime_not_in_signature` changes the origin of a borrow | Share declarations and check lifetime obligations independently. |
 
 ### Evidence boundary
@@ -109,19 +170,29 @@ C++ object layout, allocations, string data, arbitrary alias paths, compiler
 implementation and actual machine instructions are outside this model.
 The graph proof assumes a covered initial frame, valid name resolution,
 correct effect summaries and a legal path. It does not prove program
-termination. The C++ exception model is a separate abstraction of the
-output protocol. The support object and mixed-language tests exercise those
+termination. The output model considers storage and destruction. The exit
+model considers initialized slots in a loop-free language. It abstracts
+handler behavior as continuation, return or rethrow without new hidden
+transfers. It omits type matching and destructor effects. The support
+object and mixed-language tests exercise those
 assumptions on real implementations. A native test result is finite evidence
 for those particular programs and targets.
 
 ## 中文复验说明
 
-Lean 仅供开发者核验。第一条命令验证全部模型和 16 个正式样本，并输出定理数量、
-依赖和逐例预测。第二条命令增加真实的 CX 工程编译与运行。第三条再用独立上游
-转译器生成另一组 C++，固定 CXC、Strict、标准和运行库头文件，比较符号并交叉链接。
-可用 `--baseline-cxc` 记录旧版检查结果，`--require-strict-init` 与
-`--require-typed-calls` 分别要求下游初始化和调用检查达到预期。
+Lean 仅供开发者核验。`--proof-only` 验证全部模型及 25 个同源程序，并输出定理数量、
+依赖和逐例预测。普通运行会增加最初 16 个样例的编译与执行。使用独立上游作对照时，
+固定 CXC、Strict、标准和运行库头文件，比较符号并交叉链接。可用 `--baseline-cxc`
+记录旧版检查结果。`--require-strict-init` 与 `--require-typed-calls` 分别要求下游
+初始化和调用检查达到预期。
+
+[所有权复验命令](#ownership-and-exception-checks) 使用已支持带类型调用检查的 CXC。
+`--root` 指向现有扩展。独立的 `--exit-root` 指向实现异常路径修订的候选扩展。
+两者放在 SDK 外的不同目录，保留原始锁定。复验记录两版在九个异常路径样例上的差异，
+逐项对照 Lean 结果。五个正例由 C++ 端分别执行四组输入，另四个在转译阶段拒绝。
+八个独立的借用和所有权反例由 CXC 检查诊断码及原始源码行。所有负例都不运行。
 
 证明以名称绑定和副作用摘要正确为前提，覆盖控制流证书、语义投影、引用来源、
-调用类别和输出回滚。它没有核验整个解析器、编译器、标准库或硬件。
-故意违反规则的程序只做检查，不运行。
+调用类别、输出回滚及受限异常路径。处理器可以继续、返回或再次抛出。
+证明未处理处理器内新的隐式转移、类型匹配、析构副作用和任意循环。
+实际解析器、编译器、标准库或硬件也不在证明范围内。

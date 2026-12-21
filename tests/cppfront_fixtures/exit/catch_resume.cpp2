@@ -1,0 +1,16 @@
+#include "owner.hpp"
+
+take_catch_resume: (copy payload: std::string) = { cpp_handoff(payload); }
+catch_resume: (flag: bool, fail: bool) -> int = {
+    s0: std::string = cpp_initial(fail);
+    try {
+        if flag {
+            take_catch_resume(move s0);
+            throw (42);
+        } else {
+            _ = flag;
+        }
+    }
+    catch (code: int) { _ = code; }
+    return cpp_observe(s0);
+}

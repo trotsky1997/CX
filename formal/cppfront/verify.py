@@ -13,7 +13,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 TESTS = HERE.parents[1] / "tests"
-MODULES = ("Lifetime", "Graph", "Boundary", "Output", "Cases")
+MODULES = ("Lifetime", "Graph", "Boundary", "Output", "Exits", "Cases")
 ALLOWED = {"propext", "Quot.sound", "Classical.choice"}
 
 
@@ -62,15 +62,19 @@ def prove(lean, work):
     fixtures = TESTS / "cppfront_fixtures"
     files = {p.stem: p for group in ("initialization", "calls")
              for p in (fixtures / group).glob("*.cpp2")}
+    files.update({"exit/" + p.stem: p for p in (fixtures / "exit").glob("*.cpp2")})
+    emitted = {p.relative_to(generated).with_suffix("").as_posix() for p in generated.rglob("*.cpp2")}
     checked = set(files)
-    if checked != set(classes) or checked != {p.stem for p in generated.glob("*.cpp2")}:
+    if checked != set(classes) or checked != emitted:
         raise SystemExit("Generated corpus does not match the fixture list")
     for stem in checked:
         filename = stem + ".cpp2"
         reference = files[stem].read_bytes().replace(b"\r\n", b"\n")
         if (generated / filename).read_bytes().replace(b"\r\n", b"\n") != reference:
             raise SystemExit("Generated program differs from fixture " + filename)
-    return {"lean": version, "theorems": len(names), "dependencies": sorted(allowed), "model": classes}
+    exits = {k.removeprefix("exit/"): v for k, v in classes.items() if k.startswith("exit/")}
+    return {"lean": version, "theorems": len(names), "dependencies": sorted(allowed),
+            "model": {k: v for k, v in classes.items() if not k.startswith("exit/")}, "exitModel": exits}
 
 
 def main():
@@ -78,6 +82,7 @@ def main():
     parser.add_argument("--lean", default="lean", help="pinned Lean executable")
     parser.add_argument("--work", type=Path, help="parent for isolated build and test directories")
     parser.add_argument("--proof-only", action="store_true", help="omit real cppfront and native tests")
+    parser.add_argument("--exit-root", type=Path, help="compare a CX fork build against the exit model")
     parser.add_argument("--require-strict-init", action="store_true")
     parser.add_argument("--require-typed-calls", action="store_true")
     inputs = ("cx", "root", "cxc", "nm", "ar", "oracle_root", "strict_cxc", "baseline_cxc")
@@ -86,7 +91,7 @@ def main():
     args = parser.parse_args()
     if not args.proof_only and not (args.cx and args.root):
         parser.error("supply --cx and --root or request --proof-only")
-    if args.proof_only and (args.require_strict_init or args.require_typed_calls or
+    if args.proof_only and (args.exit_root or args.require_strict_init or args.require_typed_calls or
                             any(getattr(args, name) for name in inputs)):
         parser.error("--proof-only cannot check native options")
     if args.work:
@@ -112,6 +117,17 @@ def main():
                 if observed != outcome:
                     raise SystemExit(f"{case}: model expected {outcome}, compiler reported {observed}")
             report["native"] = native
+            if args.exit_root:
+                command = [sys.executable, "-I", TESTS / "cppfront_ownership.py", "--work", work,
+                           "--cx", args.cx.resolve(strict=True), "--root", args.root.resolve(strict=True),
+                           "--exit-root", args.exit_root.resolve(strict=True)]
+                env = os.environ.copy()
+                if args.cxc:
+                    env["CX_CXC"] = str(args.cxc.resolve(strict=True))
+                ownership = json.loads(run(command, env, timeout=1800))
+                if ownership["exits"] != report["exitModel"]:
+                    raise SystemExit("exception classifications disagree with the Lean model")
+                report["ownership"] = ownership
         print(json.dumps(report, ensure_ascii=False, sort_keys=True))
 
 

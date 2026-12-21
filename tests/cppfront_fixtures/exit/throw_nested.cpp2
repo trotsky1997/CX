@@ -1,0 +1,17 @@
+#include "owner.hpp"
+
+take_throw_nested: (copy payload: std::string) = { cpp_handoff(payload); }
+throw_nested: (flag: bool, fail: bool) -> int = {
+    s0: std::string = cpp_initial(fail);
+    if flag {
+        take_throw_nested(move s0);
+        if flag {
+            throw (42);
+        } else {
+            return 42;
+        }
+    } else {
+        _ = flag;
+    }
+    return cpp_observe(s0);
+}

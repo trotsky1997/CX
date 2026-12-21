@@ -1,0 +1,3 @@
+#include "owner.hpp"
+
+escape: () -> View = cpp_view(Text("temporary"));

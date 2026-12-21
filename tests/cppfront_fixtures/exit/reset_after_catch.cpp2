@@ -1,0 +1,17 @@
+#include "owner.hpp"
+
+take_reset_after_catch: (copy payload: std::string) = { cpp_handoff(payload); }
+reset_after_catch: (flag: bool, fail: bool) -> int = {
+    s0: std::string = cpp_initial(fail);
+    try {
+        if flag {
+            take_reset_after_catch(move s0);
+            throw (42);
+        } else {
+            _ = flag;
+        }
+    }
+    catch (code: int) { _ = code; }
+    s0 = "ready";
+    return cpp_observe(s0);
+}

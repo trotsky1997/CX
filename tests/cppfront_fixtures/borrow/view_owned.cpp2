@@ -1,0 +1,6 @@
+#include "owner.hpp"
+
+escape: () -> View = {
+    owner: Text = "owned";
+    return cpp_view(cpp_ref(owner));
+}

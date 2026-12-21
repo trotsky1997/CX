@@ -1,0 +1,13 @@
+#include "owner.hpp"
+
+stale: (flag: bool) -> int = {
+    item: Token = cpp_make();
+    try {
+        if flag {
+            _ = cpp_take(move item);
+            throw (42);
+        }
+    }
+    catch (code: int) { _ = code; }
+    return cpp_peek(item);
+}

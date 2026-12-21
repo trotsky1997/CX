@@ -1,0 +1,7 @@
+#include "owner.hpp"
+
+stale: () -> int = {
+    item: Token = cpp_make();
+    _ = cpp_take(move item);
+    return cpp_peek(item);
+}

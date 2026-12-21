@@ -1,6 +1,7 @@
 import Graph
 import Output
 import Boundary
+import Exits
 
 /-! The same small initializers produce a Cpp2 fixture and its proof
     obligation. Tests never execute the ill-initialized programs. -/
@@ -238,3 +239,4 @@ def main (args : List String) : IO Unit := do
   for (name, item) in Cpp2.Cases.calls do
     IO.FS.writeFile (directory / (name ++ ".cpp2")) item.render
     IO.println (name ++ " " ++ item.expected)
+  Cpp2.Exits.generate (directory / "exit")

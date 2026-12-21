@@ -1,0 +1,10 @@
+[package]
+name = "ownership"
+cpp = 23
+
+[cppfront]
+dialect = "cx"
+language = "cx.cpp2/1"
+
+[safety]
+mode = "strict"

@@ -154,6 +154,55 @@ standard libraries, build options or a C boundary. A reference returned to a
 caller must outlive its use. Returning a reference to a local, a by-value
 parameter or an expired temporary cannot satisfy that requirement.
 
+## Borrowed views and exceptional control flow
+
+The [ownership project](../tests/cppfront_fixtures/ownership) shares a single
+C++ header between both languages. Its C++ and Cpp2 functions return
+`std::string_view` and `std::span<const int>` borrowed from a caller's
+`const std::string&` and `const std::vector<int>&`. The CXC declaration
+`[[cx::returns_borrowed_from(1)]]` names the first explicit parameter as
+the source. This information must agree with the definition. A copied
+view still depends on its original storage.
+
+The [compile-only cases](../tests/cppfront_fixtures/borrow) cover returns
+through a C++ reference and calls in the opposite direction. CXC Strict
+diagnoses a local or temporary owner escaping via a returned view with
+`CX2004`, replacement of a string with a live view with `CX2008`, and use
+of a span after clearing its vector with `CX2003`. A mutation after the
+last observation is legal in the positive project. The same project
+passes `std::unique_ptr<int>` by value through both languages. A later
+read of the moved owner requires recovery, even on an exceptional path
+that a handler can resume.
+
+The [exit cases](../tests/cppfront_fixtures/exit) distinguish a throwing
+arm from a continuing one. Given a `copy std::string` sink, the following
+read on the normal path uses the original string.
+
+```cpp
+if flag {
+    take(move s);
+    throw (42);
+}
+return cpp_observe(s);
+```
+
+The fork at `db1bcd98cb` rejects this valid program with `CX2002`. It
+also misses a source-level rejection when `take(move s)` throws before
+the next assignment and a catch handler resumes execution. CXC Strict
+catches the latter case in generated C++. The flow revision tested by
+`--exit-root` accounts for both outcomes before emission. It keeps the
+incoming transfers and those observed in a protected block for handlers
+that may resume. A final unconditional return or throw removes an arm
+from normal continuation. A jump that can bypass that final statement
+prevents this inference.
+
+This revision leaves the package lock unchanged. The source checker
+cannot infer restoration from an unbound name in a handler. It can be
+conservative about a handler that reassigns a variable. Full C++ overload
+resolution, exception types, handler effects, arbitrary loops and
+destructors remain outside the exit proof. See the
+[reproduction instructions](../formal/cppfront/README.md#ownership-and-exception-checks).
+
 ## Evidence and diagnostics
 
 | Source rule | C++ side of the contract | Executable Lean results |
@@ -161,6 +210,7 @@ parameter or an expired temporary cannot satisfy that requirement.
 | `CX2007` evaluates the RHS before first publication and checks branch initialization | CXC checks recognized `out` and deferred payload operations in generated C++ | `rhs_first`, `weak_admits_self_read`, `join_rejects_partial`, `outputs_ready` |
 | `CX2001` disallows conflicting uses of the same named object | CXC analyzes typed borrows and recognized output arguments. A C++ reference lacks the Cpp2 parameter intent | `exclusive_unique`, `same_argument_is_not_two_objects` |
 | `CX2002` requires recovery after an actual transfer | CXC checks the selected operation, including genuine moves and recovery | `transfer_evidence`, `binding_does_not_transfer`, `transfer_requires_recovery` |
+| Structured exception exits in the flow candidate | CXC follows a move across a throwing call and a resuming handler | `may_continue`, `after_sound`, `read_after_continuation`, `call_before_reset` |
 | Last-use optimization preserves the category of a named argument at a C++ boundary | Actual overloads and reference binding are selected by CXC | `last_use_inout_binds`, `external_named_stable`, `implicit_move_changes_overload` |
 | Storage and rollback follow the active pointer and lifetime | The runtime chooses the active union member and tracks fresh construction | `stale_selector_counterexample`, `output_refines_call`, `writes_and_nested_unwind`, `unwind_preserves_initialization` |
 | Shared declaration and caller lifetime | CXC checks declarations and rejects supported escaping borrows, including `CX2004` cases | `boundary_sound`, `bidirectional`, `borrowed_lifetime`, `mismatch_hidden_by_name` |

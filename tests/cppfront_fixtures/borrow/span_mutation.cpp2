@@ -1,0 +1,8 @@
+#include "owner.hpp"
+
+stale: () -> int = {
+    owner: Values = (19, 23);
+    pair: Span = cpp_span(owner);
+    owner.clear();
+    return cpp_range(pair);
+}

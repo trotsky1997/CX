@@ -1,0 +1,38 @@
+#include "owner.hpp"
+#include <type_traits>
+
+relay_text: (owner: Text) -> View = cpp_view(cpp_ref(owner));
+relay_span: (owner: Values) -> Span = cpp_span(owner);
+
+last_uses: () -> int = {
+    text: Text = "live";
+    numbers: Values = (19, 23);
+    word: View = cpp_view(text);
+    pair: Span = cpp_span(numbers);
+    result := cpp_use(word) + cpp_range(pair);
+    text = "replaced";
+    numbers.clear();
+    return result;
+}
+
+relay_token: (copy item: Token) -> int = cpp_take(move item);
+
+renew_token: () -> int = {
+    item: Token = cpp_make();
+    _ = cpp_take(move item);
+    item = cpp_make();
+    return cpp_peek(item);
+}
+
+throw_token: (flag: bool) -> int = {
+    item: Token = cpp_make();
+    if flag {
+        _ = cpp_take(move item);
+        throw (42);
+    }
+    return cpp_peek(item);
+}
+
+static_assert(std::is_same_v<decltype(&relay_text), View(*)(const Text&)>);
+static_assert(std::is_same_v<decltype(&relay_span), Span(*)(const Values&)>);
+static_assert(std::is_same_v<decltype(&relay_token), int(*)(Token)>);
