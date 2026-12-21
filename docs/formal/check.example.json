@@ -1,0 +1,44 @@
+{
+  "format": "cx-formal-check/1",
+  "command": "formal check",
+  "ok": false,
+  "exitCode": 1,
+  "selection": "package",
+  "toolchainDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "policyDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "results": [
+    {
+      "package": "math",
+      "id": "add.bound",
+      "instance": "model",
+      "statement": "Spec.addBound",
+      "theorem": "Proofs.addBound",
+      "minimum": "model",
+      "achieved": "model",
+      "proofDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "bindingDigest": null,
+      "axioms": [],
+      "status": "passed",
+      "diagnostics": []
+    },
+    {
+      "package": "math",
+      "id": "add.source",
+      "instance": "math/linux-x64/release",
+      "statement": "Spec.addBound",
+      "theorem": "Proofs.addBound",
+      "minimum": "bound",
+      "achieved": "model",
+      "proofDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "bindingDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "axioms": [],
+      "status": "stale",
+      "diagnostics": [
+        {
+          "code": "CXF103",
+          "message": "src/math.cpp changed after binding review."
+        }
+      ]
+    }
+  ]
+}
