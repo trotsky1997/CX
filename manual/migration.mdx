@@ -137,6 +137,8 @@ python3 tests/migration_upstream.py --archives ./archives --work ./runs \
 
 The [libsv source](https://github.com/xmake-io/xmake-core-sv/tree/bbfd064c5e86cd1fe289e365ec0f0e7d45c40c0a) exercises seven calls to the same static library. The [Xmake LZ4 target](https://github.com/xmake-io/xmake/blob/v3.1.2/core/src/lz4/xmake.lua) uses a file exclusion and a namespace definition. The test links an independent compression client against both archives. The JSON report lists the compiler options it compared. Implicit compiler defaults, installation and ABI compatibility are outside this check.
 
+For these two projects the harness also exports Xmake compilation databases from the separate reference copies. It checks source bytes, then changes only the directory field in a copy of each database to point at the migration input. With Xmake 3.1.2 on Linux the 14 libsv C99 commands matched. All four LZ4 commands lacked an explicit C dialect and returned `incomplete`, even though the independent compression test passed.
+
 ## Ninja archives and generated headers
 
 A command such as `c++ main.o -Lbuild -lcore -o sample` can refer to a local static library. Declare `build/libcore.a` as an explicit or implicit input of that link edge, with an archive rule producing it. Search directories must stay inside the build tree. CX checks for undeclared files that may shadow the archive and repeats those checks in `diff` and `apply`. An ambiguous system library, a registry mapping for the same flag, or a positional linker group requires a separate rule. The archive wrapper `rm -f $out && ar crs $out $in` is recognized only for the declared output. The interpreter never runs `rm`.

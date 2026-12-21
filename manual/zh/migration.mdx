@@ -137,6 +137,8 @@ python3 tests/migration_upstream.py --archives ./archives --work ./runs \
 
 [libsv](https://github.com/xmake-io/xmake-core-sv/tree/bbfd064c5e86cd1fe289e365ec0f0e7d45c40c0a) 的 7 个程序共用一个静态库。[Xmake 的 LZ4 目标](https://github.com/xmake-io/xmake/blob/v3.1.2/core/src/lz4/xmake.lua) 使用源码排除和命名空间宏。测试用同一份独立的 C 客户端分别连接两份归档，对照压缩和解压结果。报告列出实际比较过的编译选项，未核实隐式编译器默认值、安装行为和 ABI 兼容性。
 
+这两个工程还从独立参考副本导出 Xmake 编译数据库。测试核对源文件字节后，另存一份数据库，只把工作目录字段改到迁移输入位置。在 Linux 和 Xmake 3.1.2 下，libsv 的 14 条 C99 命令全部匹配。LZ4 的 4 条命令均缺少显式 C 方言，返回 `incomplete`。独立压缩测试的通过结果另行记录。
+
 ## Ninja 本地静态库与生成头文件
 
 `c++ main.o -Lbuild -lcore -o sample` 可以引用工程里的静态库。需要让归档规则生成 `build/libcore.a`，并把它列入这条链接边的显式或隐式输入。搜索目录必须在构建树内。CX 会检查可能优先命中的未声明文件，执行 `diff` 和 `apply` 时重新核对。无法确定来源的系统库、与注册表映射同名的库以及依赖位置的链接分组需要单独处理。CX 识别 `rm -f $out && ar crs $out $in` 时会检查删除目标是否就是声明的输出。解释阶段不会运行 `rm`。

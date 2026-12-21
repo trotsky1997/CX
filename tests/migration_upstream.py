@@ -196,12 +196,56 @@ class Trial:
             elif "-o" in command:
                 filename = Path(command[command.index("-o") + 1]).name
                 links[filename] = [x[2:] for x in command if x.startswith("-l")]
-        keys = ("-D", "-I", "-Wall", "-Werror")
+        keys = ("-D", "-I", "-Wall", "-Werror", "-m64")
         if name == "sv":
             keys += ("-std=", "-O", "-g")
         else:
             self.report["implicitDefaults"] = ["C dialect", "optimization"]
         self.compare_units(build, original_units, keys)
+        # Export the real command database in the reference tree. The two
+        # trees share the pinned inputs. The verifier only reads this file.
+        record_dir = self.root / "commands"
+        record_dir.mkdir()
+        self.run(original, exe, "project", "-k", "compile_commands", record_dir)
+        exported = record_dir / "compile_commands.json"
+        exported_digest = sha(exported.read_bytes())
+        rows = json.loads(exported.read_bytes())
+        # The receipt binds the original workspace path. Relocate only each
+        # working directory, never the command or source operand, from the
+        # reference copy to its byte-identical, unconfigured source tree.
+        for row in rows:
+            item = Path(row["file"])
+            require(Path(row["directory"]) == original and not item.is_absolute() and
+                    ".." not in item.parts and
+                    (original / item).read_bytes() == (self.source / item).read_bytes(),
+                    ("unexpected Xmake source location", row))
+            row["directory"] = str(self.source)
+        self.report["databaseAdjustment"] = "directory field only, source digests identical"
+        database = record_dir / "relocated.json"
+        database.write_text(json.dumps(rows), encoding="utf8")
+        digest = sha(database.read_bytes())
+        verify = json.loads(self.run(self.source, self.args.cx, "migrate", "verify", self.out,
+                                     "--allow-build", "--reference-commands", database,
+                                     "-j", "1", "--json", expected=0 if name == "sv" else 1))
+        evidence = verify["profiles"]["Debug"]["referenceCommands"]
+        self.check(sha(exported.read_bytes()) == exported_digest and
+                   evidence["databaseSha256"] == digest == sha(database.read_bytes()) and
+                   not evidence["executed"] and
+                   evidence["candidateUnits"] == evidence["referenceRecords"] == len(original_units),
+                   "Xmake database covers each compilation without execution", evidence)
+        if name == "sv":
+            self.check(verify["referenceCommandsPassed"] and not verify["canStage"] and
+                       evidence["matched"] == len(original_units),
+                       "explicit C99 compilation matches, tests require separate approval", evidence)
+        else:
+            self.check(not verify["referenceCommandsPassed"] and not verify["canStage"] and
+                       evidence["status"] == "incomplete" and
+                       evidence["uncovered"] == len(original_units) and
+                       {row.get("reason") for row in evidence["items"]} == {"implicit-standard"},
+                       "compiler default dialect remains uncovered", evidence)
+        self.report["referenceCommands"] = {key: evidence[key] for key in
+                                            ("status", "referenceRecords", "matched",
+                                             "differences", "uncovered", "executed")}
         expected = {"sv", "usage_test", "semvers_test", "match_test", "version_test",
                     "comp_test", "range_test", "utils_test"} if name == "sv" else {"lz4"}
         self.check(set(build["outputs"]) == set(targets) == expected, "target identities")
