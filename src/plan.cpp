@@ -107,12 +107,9 @@ struct Resolver {
             }
             return model;
         }
-        auto cfg = project.package(mounted.contains(key) ? key : alias, native ? host() : plan.target,
-                                   native ? 0 : opt.cpp, native ? "" : opt.experiment,
-                                   !native && top.contains(alias) ? opt.features : Strings{});
-        // Formal has a separate lock. Its location is not a C++ build input.
-        cfg.erase("formal");
-        return cfg;
+        return project.package(mounted.contains(key) ? key : alias, native ? host() : plan.target,
+                               native ? 0 : opt.cpp, native ? "" : opt.experiment,
+                               !native && top.contains(alias) ? opt.features : Strings{});
     }
     Json dependencies(const Json &cfg, const string &alias, bool native) {
         auto all = cfg.at("dependencies");

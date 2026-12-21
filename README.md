@@ -315,9 +315,7 @@ cx migrate verify ../from-ninja --allow-build --json
 
 ## 开发路线图
 
-[第 17 项](ROADMAP.md)提供 [CX Formal](docs/formal.md)。在一个包里执行 `cx formal init`，再用 `cx formal check --locked --offline --json` 重放 Lean 证明。`cx formal audit` 只读核查本地证据。报告区分模型、源码绑定、受限源语义和等价变换。
-
-这组命令使用可选的 Python 3.11+ 与 Lean 4.19 / Lake。将 `CX_LEAN_HOME` 指向安装前缀。源码检查还需要托管 CXC。普通构建不启动这些证明工具。
+[第 17 项](ROADMAP.md)讨论如何用 [CX Formal](docs/formal.md) 检查用户项目的 Lean 4 证明。命令与报告格式尚在设计阶段。
 
 ## 缓存、证据与可复现实验
 

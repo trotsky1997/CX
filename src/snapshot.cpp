@@ -11,8 +11,7 @@ bool implementation(const string &file) {
             return false;
     return code.contains(u8(path(file).extension()));
 }
-Tree snapshot(const Path &dir) { return snapshot(dir, {}); }
-Tree snapshot(const Path &dir, const std::set<string> &formal_manifests) {
+Tree snapshot(const Path &dir) {
     Tree files;
     size_t bytes = 0;
     for (auto i = fs::recursive_directory_iterator(dir); i != fs::recursive_directory_iterator();
@@ -32,11 +31,7 @@ Tree snapshot(const Path &dir, const std::set<string> &formal_manifests) {
                                               ".cxx",  ".hpp",  ".hh",  ".h",    ".c",   ".hxx",
                                               ".inc",  ".inl",  ".ipp", ".py",   ".pl",  ".txt",
                                               ".md",   ".json", ".csv", ".rgba", ".png", ".bin"};
-        bool formal = !formal_manifests.empty() &&
-                      (name == "formal.lock" || name == "bindings.lock" ||
-                       name == "lean-toolchain" || name.ends_with(".lean") ||
-                       formal_manifests.contains(key));
-        if (!formal && name != "cx.lock" && name != "cx.dispatch.lock" &&
+        if (name != "cx.lock" && name != "cx.dispatch.lock" &&
             !data.contains(u8(i->path().extension())))
             continue;
         bytes += i->file_size();

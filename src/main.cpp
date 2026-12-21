@@ -17,70 +17,6 @@ bool protocol(const std::string &name) {
     return manual.contains(name);
 }
 
-// Keep help and machine discovery available without the optional host tools.
-// The adapter owns action-specific validation and receives the original tokens.
-void declare_formal(cx::cli::Catalog &app, cx::Options &o) {
-    auto f = app.command("formal", "Verify project obligations with a locked Lean 4 toolchain");
-    f->option("action", o.action, "Default action is check")
-        ->choices({"init", "lock", "restore", "check", "audit", "explain", "coverage",
-                   "extract", "prove", "search", "counterexample", "equivalence", "optimize"});
-    f->option("ID", o.arg, "Obligation to explain");
-    f->option("-p,--package", o.selector, "Select a workspace package");
-    f->flag("--workspace", o.workspace, "Select all workspace packages");
-    f->option("--id", o.candidates, "Select an obligation by ID")->repeat();
-    f->flag("--dry-run", o.dry, "Preview project initialization");
-    f->option("--directory", o.source, "Package-relative Lean project directory");
-    f->option("--toolchain", o.with, "Lean installation prefix containing bin/lean and bin/lake");
-    f->flag("--locked", o.locked, "Do not update locks");
-    f->flag("--offline", o.offline, "Resolve only from local inputs");
-    f->flag("--fresh", o.full, "Replay proofs in a clean directory");
-    f->flag("--untrusted", o.isolated, "Require isolation for untrusted proofs");
-    f->flag("--review-bindings", o.apply, "Record reviewed source bindings");
-    f->option("--baseline", o.baseline, "Protected verification baseline");
-    f->option("--cxc", o.compiler, "CXC executable for source obligations");
-    f->option("--target", o.target, "Target for source bindings");
-    f->option("--profile", o.profile, "Build profile for source bindings");
-    f->option("--define", o.migration_defines, "Preprocessor definition")->repeat();
-    f->option("--candidate", o.entry, "Candidate implementation to compare");
-    f->option("--replay", o.label, "Path to a recorded counterexample");
-    f->option("--seed", o.seed, "Seed for repeatable search");
-    f->option("--jobs", o.jobs, "Parallel verification budget")->positive();
-    f->option("--timeout", o.timeout, "Wall clock budget in seconds")->positive();
-    f->option("--out", o.out, "Write a report to this path");
-}
-
-int run_formal(const cx::Strings &args, bool machine) {
-    const auto script = cx::this_exe().parent_path().parent_path() / "support/formal/main.py";
-    if (!cx::fs::is_regular_file(script))
-        cx::fail("unavailable", "missing CX Formal adapter at " + cx::u8(script));
-    cx::Path python;
-    if (auto specified = cx::env("CX_FORMAL_PYTHON"); !specified.empty()) {
-        python = cx::path(specified);
-        if (!python.is_absolute() || !cx::fs::is_regular_file(python))
-            cx::fail("tool", "CX_FORMAL_PYTHON must name an absolute Python 3.11+ executable");
-    } else {
-#ifdef _WIN32
-        python = cx::tool("python");
-#else
-        python = cx::tool("python3");
-#endif
-    }
-    cx::Strings forwarded{"-I", "-B", "-X", "utf8", cx::u8(script)};
-    forwarded.insert(forwarded.end(), args.begin() + 2, args.end());
-    auto result = cx::run_process(python, forwarded, cx::fs::current_path());
-    std::cerr << result.err;
-    if (machine) {
-        // Interpreter startup errors must still produce exactly one cx-error/1.
-        auto report = cx::Json::parse(result.out, nullptr, false);
-        if (!report.is_object() || !report.contains("format") || !report.at("format").is_string() ||
-            !report.contains("ok") || report.at("ok") != (result.status == 0) ||
-            !report.contains("exitCode") || report.at("exitCode") != result.status)
-            cx::fail("formal", "CX Formal returned no valid report. Check Python 3.11+ and the adapter.");
-    }
-    std::cout << result.out;
-    return result.status;
-}
-
 cx::Json describe_cli(const cx::cli::Catalog &app, const std::string &selection) {
     auto commands = cx::Json::array();
     for (const auto &command : app.commands) {
@@ -129,12 +65,6 @@ int cli(cx::Strings args, bool machine) {
     }
     if (machine && args.size() > 2 && args[1] == "--json")
         std::swap(args[1], args[2]);
-    if (args.size() == (machine ? 4u : 3u) && args[1] == "help" &&
-        (args[2] == "formal" || args.back() == "formal")) {
-        args = {args.front(), "formal", "--help"};
-        if (machine)
-            args.push_back("--json");
-    }
     // Discard inactive commands as they are declared. Full catalog construction
     // is reserved for top-level help and command discovery.
     cx::cli::Catalog app{args.size() > 1 && !args[1].starts_with('-') ? std::string_view(args[1])
@@ -167,7 +97,6 @@ int cli(cx::Strings args, bool machine) {
         s->option("--wasm-memory", options.wasm_memory, "Limit guest linear memory in bytes")
             ->positive();
     };
-    declare_formal(app, options);
     auto wasm = sub("wasm", "Inspect, validate, run or translate Wasm modules and WASI components");
     wasm->option("action", options.action)
         ->required()
@@ -887,15 +816,6 @@ int cli(cx::Strings args, bool machine) {
         }
         if (protocol(args.at(1)))
             cx::fail("arguments", args.at(1) + " uses an interactive or dedicated stream protocol");
-    }
-    if (args.size() >= 2 && args[1] == "formal") {
-        const auto end = std::find(args.begin() + 2, args.end(), "--");
-        if (std::find(args.begin() + 2, end, "--help") != end ||
-            std::find(args.begin() + 2, end, "-h") != end) {
-            std::cout << app.selected("formal").usage();
-            return 0;
-        }
-        return run_formal(args, machine);
     }
     if (args.size() >= 3 && args[1] == "explain") {
         if (args[2] == "--")
