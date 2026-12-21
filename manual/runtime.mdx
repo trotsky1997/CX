@@ -5,7 +5,7 @@ description: "Build an offline application with the CXC SDK. Inspect its platfor
 
 ## Start with a small executable
 
-Extract the entire [SDK](/setup) and keep its directories together. The core and full packages include CX, CXC, target headers, startup code and linker inputs. The full package also includes the development and analysis tools. Neither package needs a system compiler, CMake or Python to build this example.
+Extract the entire [application toolchain](/setup) and keep its directories together. It includes CX, CXC, target headers, startup code and link tools. This example builds offline on a host with no preinstalled compiler, CMake or Python.
 
 ```bash
 cx new hello --runtime freestanding
@@ -50,7 +50,7 @@ Use `--runtime` on a command to override the manifest. The selected mode and ins
 
 ## Import a freestanding standard module
 
-Save this as `hello.cpp`. On Linux x86-64 and Windows x64, the `cxlib++/1` profile provides a subset of module `std`. Its `std::println` implementation writes through the CX runtime without a system C++ library.
+Save this as `hello.cpp`. On Linux x86-64 and Windows x64, the `cxlibcpp/2` profile provides a subset of module `std`. Its `std::println` implementation writes through the CXC target runtime without a system C++ library.
 
 ```cpp
 import std;
@@ -69,7 +69,7 @@ cx toolchain --json
 cx run hello.cpp --runtime freestanding --release
 ```
 
-Check `freestandingStd` for `cxlib++/1`. CX builds the interface on demand and records the combined digest of the module, headers and runtime archives in `cx.lock`. Build-time tools keep their hosted standard library.
+Check `freestandingStd` for `cxlibcpp/2`. CX builds the interface on demand and records the combined digest of the module, headers and runtime archives in `cx.lock`. Build-time tools keep their hosted standard library.
 
 ### Scope
 
@@ -79,6 +79,42 @@ Check `freestandingStd` for `cxlib++/1`. CX builds the interface on demand and r
 - `to_chars` and `from_chars` convert integers and both floating-point types. For floats, choose hexadecimal, fixed or scientific notation. The shortest default representation of some values depends on the dialect. Specify a format and precision for a stable wire representation.
 - Use `make_shared`, `weak_ptr` and `enable_shared_from_this` for shared ownership. The `atomic<shared_ptr<T>>` and `atomic<weak_ptr<T>>` specializations support wait and notify and use internal locking. Synchronize writes to the pointee separately.
 - Select the default runtime for `long double` text conversion, locales, custom formatters, `vector<bool>`, hosted streams or exceptions. The width estimate covers common Unicode characters. Complex grapheme clusters may align differently. Out-of-range vector access, unrecoverable allocation failure and output failure terminate the process.
+
+### Wait for a worker thread
+
+Run `cx toolchain --json` first. If `freestandingConditionVariable` is `true`, save this example as `signal.cpp` and run `cx run signal.cpp --runtime freestanding --release --offline`. It prints `42`.
+
+```cpp
+import std;
+
+struct Channel {
+    std::mutex mutex;
+    std::condition_variable ready;
+    int result = 0;
+};
+
+int main() {
+    auto channel = std::make_shared<Channel>();
+    std::thread worker([channel] {
+        std::unique_lock lock(channel->mutex);
+        channel->result = 42;
+        std::notify_all_at_thread_exit(channel->ready, std::move(lock));
+    });
+    {
+        std::unique_lock lock(channel->mutex);
+        channel->ready.wait(lock, [channel] { return channel->result != 0; });
+    }
+    worker.join();
+    std::println("{}", channel->result);
+    return 0;
+}
+```
+
+Each task holds a copy of the shared channel handle. The waiting thread checks the predicate under the mutex. It can proceed even when the worker has already signaled. The worker transfers the lock to `notify_all_at_thread_exit`. The runtime unlocks and notifies after thread-local destructors finish. The profile includes `condition_variable_any` and `wait_for`. Support for arbitrary clocks and cancellation is incomplete.
+
+### Libraries in the application
+
+CXC uses `cxlibc` for C memory and string functions, `cxlibcpp` for C++ allocation and wait queues, `cxcabi` for initialization and object lifetime, `cxcrt` for startup and platform operations, and `cxcunwind` for diagnostic stack capture. Startup and link requirements still depend on the target. CX uses `cxrt` and `cxabi` for build task scheduling. Those components stay in the CLI.
 
 ### Compute the mean of a range
 

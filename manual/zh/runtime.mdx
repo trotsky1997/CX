@@ -5,7 +5,7 @@ description: "在离线环境用 CXC 构建应用，检查系统依赖，使用 
 
 ## 从小型可执行程序开始
 
-解压整个 [SDK](/zh/setup)，移动时保留目录结构。核心包和完整版都含 CX、CXC、目标头文件、启动代码和链接所需组件。完整版额外提供开发和分析工具。下面的程序在两种发行包中都可以离线构建，无需预装系统编译器、CMake 或 Python。
+解压整份[应用开发包](/zh/setup)，移动时保留目录结构。CX 带有 CXC、目标头文件、启动代码和链接工具，可以在未安装编译器、CMake 或 Python 的机器上离线构建下面的例子。
 
 ```bash
 cx new hello --runtime freestanding
@@ -50,7 +50,7 @@ int main() {
 
 ## 在无宿主环境使用标准模块
 
-将下列代码保存为 `hello.cpp`。在 Linux x86-64 和 Windows x64 上，`cxlib++/1` 提供 `std` 模块的一个子集。使用 `std::println` 无需安装系统 C++ 标准库。
+将下列代码保存为 `hello.cpp`。在 Linux x86-64 和 Windows x64 上，`cxlibcpp/2` 提供 `std` 模块的一个子集。使用 `std::println` 无需安装系统 C++ 标准库。
 
 ```cpp
 import std;
@@ -69,7 +69,7 @@ cx toolchain --json
 cx run hello.cpp --runtime freestanding --release
 ```
 
-查看 `freestandingStd` 字段，确认当前 CXC 已提供 `cxlib++/1`。CX 会按需编译模块接口，把头文件、接口和运行时归档的摘要计入 `cx.lock`。构建时需要运行的宿主工具仍使用宿主标准库。
+查看 `freestandingStd` 字段，确认当前 CXC 已提供 `cxlibcpp/2`。CX 会按需编译模块接口，把头文件、接口和运行时归档的摘要计入 `cx.lock`。构建时需要运行的宿主工具仍使用宿主标准库。
 
 ### 支持范围
 
@@ -79,6 +79,42 @@ cx run hello.cpp --runtime freestanding --release
 - `to_chars` 和 `from_chars` 支持整数和上述两种浮点类型。可以指定十六进制、定点或科学计数形式。省略格式时，部分浮点值的最短写法随语言模式变化。固定文本协议应显式指定格式和精度。
 - `make_shared`、`weak_ptr` 和 `enable_shared_from_this` 用于共享所有权。`atomic<shared_ptr<T>>` 与 `atomic<weak_ptr<T>>` 支持等待和通知，内部使用锁。共享所有权本身无法防止所指对象上的数据竞争。
 - 需要 `long double` 文本转换、区域设置、自定义格式化器、`vector<bool>`、宿主流或异常时，请选默认运行环境。文本宽度按常见 Unicode 字符估算，组合字符的显示宽度可能有差异。`vector` 下标越界、无法恢复的分配失败和输出失败会终止进程。
+
+### 等待工作线程完成
+
+先运行 `cx toolchain --json`。当 `freestandingConditionVariable` 为 `true` 时，可将下方代码保存为 `signal.cpp`，用 `cx run signal.cpp --runtime freestanding --release --offline` 编译运行。结果应为 `42`。
+
+```cpp
+import std;
+
+struct Channel {
+    std::mutex mutex;
+    std::condition_variable ready;
+    int result = 0;
+};
+
+int main() {
+    auto channel = std::make_shared<Channel>();
+    std::thread worker([channel] {
+        std::unique_lock lock(channel->mutex);
+        channel->result = 42;
+        std::notify_all_at_thread_exit(channel->ready, std::move(lock));
+    });
+    {
+        std::unique_lock lock(channel->mutex);
+        channel->ready.wait(lock, [channel] { return channel->result != 0; });
+    }
+    worker.join();
+    std::println("{}", channel->result);
+    return 0;
+}
+```
+
+工作线程按值捕获共享对象，避免借用本地变量。等待端在持锁时检查条件，即使通知发生在等待之前也能继续执行。工作线程把锁交给 `notify_all_at_thread_exit`。线程局部对象销毁后，运行时才解锁并发出通知。当前实现还提供 `condition_variable_any` 和 `wait_for`，未覆盖所有标准时钟与可取消等待。
+
+### 哪些库随程序链接
+
+CXC 的 `cxlibc` 提供内存和字符串等 C 接口，`cxlibcpp` 提供 C++ 分配和等待队列，`cxcabi` 负责初始化与对象生命周期，`cxcrt` 负责启动和平台操作，`cxcunwind` 提供诊断用栈帧采集。启动、链接和宿主平台仍有不同的系统要求。CX 自己使用 `cxrt` 和 `cxabi` 调度构建任务。这两个组件留在命令行工具中。
 
 ### 用范围计算平均值
 

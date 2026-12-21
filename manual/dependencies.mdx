@@ -10,7 +10,7 @@ Download one CX archive for your platform. The release builder verifies its inpu
 | Component | What it provides | Impact of removing it |
 | --- | --- | --- |
 | CXC, a GNU development snapshot and the cppgm engine | Experimental C++29 profile, target compilation and the native engine | Breaks compilation, linking or bootstrapping. The separate CXC kit still includes `lto-dump` on Linux |
-| Headers, runtimes, assembler and linker | Startup files, target ABI, standard library, unwinding and link inputs | Prevents builds on a clean host. See [runtime](/runtime) for the responsibilities of `cxrt` and `cxabi` |
+| Headers, runtimes, assembler and linker | Startup files, target ABI, standard library, unwinding and link inputs | Prevents builds on a clean host. See [runtime](/runtime) for `cxcrt`, `cxcabi` and the platform boundary |
 | toml++ and nlohmann/json | Manifests, machine-readable output, locks and `cx.json` | Replacements must preserve types, source locations and encoding. Both libraries ship as headers |
 | SQLite | Indexes and transactions for queries and history | Removes concurrent access to versioned records |
 | libyaml | Parses upstream registry YAML as events | Affects YAML-based registries. CX controls how it interprets recipes |

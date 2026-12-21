@@ -4,7 +4,7 @@
 
 **从一个 `.cpp` 文件开始。** 第一次写模块、增加依赖或启用测试时，再引入 `cx.toml`。同一个 `cx` 负责解析包、选择编译器、构建、测试、查询语义、生成文档和打包。CX 与 CXC 的发布工作区使用 C++29 预览配置。两套原生宿主共用命令和包格式。本文以 Linux 和 Bash 为例，Windows 用户请先读 [PowerShell 入门、SDK 校验及 Windows 限制](docs/windows.md)。
 
-[从项目开始](#install) · [Aurora 工作区](#aurora) · [依赖与交付](#packages) · [测试与调试](#quality) · [CI 和冻结评审](#ci) · [资源预算](docs/resource-budgets.zh.md) · [CMake、Ninja 和 Xmake 迁移](#migration) · [性能数据与复现方法](docs/benchmarks.md)
+[从项目开始](#install) · [自包含工具链与运行库](docs/distribution.zh.md) · [Aurora 工作区](#aurora) · [依赖与交付](#packages) · [测试与调试](#quality) · [CI 和冻结评审](#ci) · [资源预算](docs/resource-budgets.zh.md) · [CMake、Ninja 和 Xmake 迁移](#migration) · [性能数据与复现方法](docs/benchmarks.md)
 
 <a id="install"></a>
 ## 用 CX 开发自己的项目
@@ -360,6 +360,6 @@ cx clean --dry-run
 
 ### 维护者发布流程
 
-应用包只含开发用户程序所需的组件。维护者按[联合自举](docs/bootstrap.md)准备构建树，再用 `tools/release.py` 或 `tools/package_windows.py` 生成应用包。用 [tests/core_sdk.py](tests/core_sdk.py) 验证解压目录可以独立编译、链接、使用离线索引、运行测试与生成应用发行包。
+应用包只含开发用户程序所需的组件。维护者按[联合自举](docs/bootstrap.md)准备构建树，使用 [tools/application_sdk.py](tools/application_sdk.py) 从已核验的精简底包和第二代输出生成应用包。用 [tests/core_sdk.py](tests/core_sdk.py) 验证解压目录可以独立编译、链接、使用离线索引、运行测试与生成应用发行包。
 
 本版仍是开发版。它使用本地文件目录交换缓存和发布源码，没有托管公共注册服务。构建与样本证据不能替代完整环境中的产品验证。第三方组件及许可证见 [third_party/licenses](third_party/licenses/) 和 SDK 的 `toolchain.json`。

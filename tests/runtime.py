@@ -142,6 +142,33 @@ def main():
                 '{ std::unique_lock lock(m); cv.wait(lock,[&]{return result!=0;}); } '
                 'worker.join(); std::println("{}", result); return 0; }\n')
             check_program(call("run", "--release", "--locked", "--offline"), "42")
+            denied = call("check", "--strict", "--offline", error="compiler")
+            require("CX1015" in str(denied), "unscoped thread accepted a local borrow")
+            main_file.write_text("""import std;
+
+struct Channel {
+    std::mutex mutex;
+    std::condition_variable ready;
+    int result = 0;
+};
+
+int main() {
+    auto channel = std::make_shared<Channel>();
+    std::thread worker([channel] {
+        std::unique_lock lock(channel->mutex);
+        channel->result = 42;
+        std::notify_all_at_thread_exit(channel->ready, std::move(lock));
+    });
+    {
+        std::unique_lock lock(channel->mutex);
+        channel->ready.wait(lock, [channel] { return channel->result != 0; });
+    }
+    worker.join();
+    std::println("{}", channel->result);
+    return 0;
+}
+""")
+            check_program(call("run", "--strict", "--release", "--offline"), "42")
             for name in wait_api:
                 file = private / name
                 contents = file.read_bytes()

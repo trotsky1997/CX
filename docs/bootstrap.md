@@ -4,8 +4,8 @@
 
 | 工作区 | 成员 | 生成内容 |
 | --- | --- | --- |
-| CX | `cx`、`worker`、`launcher` | 命令行、Clang 语义分析进程、平台启动器 |
-| CXC | `engine`、`cxc`、`cxc-native`、`runtime`、`cxabi`、`cxrt` | 共享引擎、宿主和原生驱动、内存与字符串函数、ABI、启动代码和编译器辅助函数 |
+| CX | `cx`、`cxrt`、`cxabi`、`worker`、`launcher` | 命令行、任务调度及其 ABI、可选的 Clang 语义分析进程、平台启动器 |
+| CXC | `cxc`、`cxc-native`、`libcxc`、`cxclinker`、`cxlibc`、`cxlibcpp`、`cxcabi`、`cxcrt`、`cxcunwind` | 两个驱动、共享引擎、原生链接器及用户程序使用的五个运行库 |
 
 每个 C++ 编译单元都启用 `-std=c++29`、`-fmodules`、`-freflection`、`-fcontracts`、`-fcontract-evaluation-semantic=enforce` 和 `-fpattern-matching`。清单要求 P2688R7、P2841R7、P2996R13、P3097R3 对应的探针通过。缺少能力就终止构建。C++29 是工作草案，这些开关与测试只说明当前实现覆盖的范围。
 
@@ -44,7 +44,19 @@ $Cxc = Join-Path $Sdk 'lib\cxc'
 
 默认联合构建复用 CXC SDK 中的 GNU 前端、GNU 驱动链接输入和目标系统库。原生 cppgm 引擎保留独立入口。要重建 GNU 编译阶段和目标运行库，见 [CXC 的完整 Linux 自举](https://github.com/trotsky1997/CXC/blob/main/sdk/BOOTSTRAP.md)。GNU 与第三方源码沿用各自构建规则。
 
-## 打包第二代
+## 从精简包直接生成应用发行版
+
+维护者在 Linux 上准备与目标平台、系统库和固定组件摘要相符的上一份精简包，使用刚才的第二代构建目录。`BASE_SHA256` 取自经过核验的 `toolchain.json` 摘要。脚本会重新生成用户项目需要的文件清单，校验两代构建证据，替换编译器和应用开发资源，再发布到新目录。
+
+```bash
+python3 -I tools/application_sdk.py \
+  --base ../previous/cx --sha256 "$BASE_SHA256" \
+  --host build/pair --cxc-source ../CXC --out ../application-release
+```
+
+使用 `--stage-only` 可仅生成待验证的解压目录。首次建立受信底包或更换依赖时才需要下面的完整维护环境。普通用户直接使用对应平台的应用发行包，见[自包含工具链](distribution.zh.md)。
+
+## 重建维护环境
 
 Linux SDK 从已经安装好依赖的构建机收集文件。Windows 使用固定的包清单，跨系统打包时先完整复制对应的第二代输出。以下脚本只接受联合自举结果，禁止混入种子二进制。输出目录应在仓库外。
 
