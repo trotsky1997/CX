@@ -171,7 +171,7 @@ void project(Project &p, Scope &sc, const Strings &a, const Location &at) {
         languages = {"C", "CXX"};
     for (auto &lang : languages)
         language(sc, lang, at);
-    bool root = sc.dir == p.ctx.root;
+    const bool root = sc.dir == p.top.dir && sc.binary == p.top.binary;
     sc.put("PROJECT_NAME", id);
     for (auto &prefix : Strings{"PROJECT", id}) {
         sc.put(prefix + "_SOURCE_DIR", u8(sc.dir));
@@ -184,12 +184,19 @@ void project(Project &p, Scope &sc, const Strings &a, const Location &at) {
     if (root && !p.ctx.consumer) {
         p.top_project = true;
         sc.put("CMAKE_PROJECT_NAME", id);
+        sc.put("CMAKE_PROJECT_DESCRIPTION", title);
+        sc.put("CMAKE_PROJECT_HOMEPAGE_URL", url);
         project_version(sc, "CMAKE_PROJECT", version, at);
         if (!p.ctx.project.empty() && p.ctx.project != id)
             at.error("project name varies between profiles", "matrix");
         p.ctx.project = id;
         if (!version.empty()) {
             auto v = split(version, '.');
+            if (v.size() == 4)
+                p.ctx.note("CMake project " + id +
+                           " has a fourth version component. "
+                           "The script sees all four components. CX package versions use the "
+                           "first three.");
             v.resize(3, "0");
             auto normalized = join(v, ".");
             if (!p.ctx.version.empty() && p.ctx.version != normalized)
@@ -202,18 +209,37 @@ void project(Project &p, Scope &sc, const Strings &a, const Location &at) {
 bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Location &at) {
     if (cmd == "add_subdirectory") {
         expect(a, 1, at, cmd);
-        auto dir = (sc.dir / path(a[0])).lexically_normal();
-        if (!ctx.available(dir, at, true))
+        auto directory = [](Path p) {
+            p = p.lexically_normal();
+            return !p.has_filename() && p != p.root_path() ? p.parent_path() : p;
+        };
+        const auto dir = directory(sc.dir / path(a[0]));
+        if (a[0].empty() || !ctx.available(dir, at, true))
             at.error("subdirectory does not exist", "missing");
         Scope child = sc;
         child.parent = &sc;
         child.dir = dir;
-        child.binary = (sc.binary / path(a[0])).lexically_normal();
         size_t i = 1;
-        if (i < a.size() && a[i] != "EXCLUDE_FROM_ALL" && a[i] != "SYSTEM")
-            child.binary = (sc.binary / path(a[i++])).lexically_normal();
-        if (!inside(top.binary, child.binary))
-            at.error("binary subdirectory outside virtual build root", "path");
+        if (i < a.size() && !a[i].empty() && a[i] != "EXCLUDE_FROM_ALL" && a[i] != "SYSTEM") {
+            child.binary = directory(sc.binary / path(a[i++]));
+        } else {
+            // A source outside this directory needs an explicit binary
+            // directory, even when it is still inside the allowed tree.
+            const auto relative = dir.lexically_relative(sc.dir);
+            if (relative.empty() || relative.has_root_path() || *relative.begin() == "..")
+                at.error("an out-of-tree source needs an explicit binary subdirectory", "path");
+            child.binary = directory(sc.binary / relative);
+        }
+        if (child.binary != fs::weakly_canonical(child.binary) || !inside(top.binary, child.binary))
+            at.error("binary subdirectory outside virtual build root or through a symlink", "path");
+        auto bin = u8(child.binary.lexically_relative(top.binary));
+        if (bin != ".")
+            local(top.binary, bin, "binary subdirectory");
+#ifdef _WIN32
+        bin = lower(bin);
+#endif
+        if (bin == "." || !binary_directories.insert(bin).second)
+            at.error("binary directory already assigned by add_subdirectory()", "duplicate");
         for (; i < a.size(); ++i) {
             if (a[i] == "EXCLUDE_FROM_ALL")
                 child.exclude = true;

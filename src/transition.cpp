@@ -3,6 +3,7 @@
 #include "migration_reference.hpp"
 #include <algorithm>
 #include <regex>
+#include <sstream>
 
 namespace cx {
 namespace {
@@ -141,11 +142,11 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
             }
         }
         result["scope"] = "candidate build, selected tests and recorded compile settings only";
-        // A failed or interrupted comparison must not leave an earlier
-        // approval for this candidate in effect.
-        if (fs::exists(record))
-            write(record, Json{{"plan", doc.at("plan")}, {"canStage", false}}.dump() + "\n");
     }
+    // A failed or interrupted verification must not leave an earlier
+    // approval for this candidate in effect.
+    if (fs::exists(record))
+        write(record, Json{{"plan", doc.at("plan")}, {"canStage", false}}.dump() + "\n");
     auto databases = migration::read_command_databases(opt.input_files, profiles);
     for (const auto &name : profiles) {
         Strings flags = {"--workspace"};
@@ -223,19 +224,37 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
             auto cache = base / "CMakeCache.txt";
             if (!fs::is_regular_file(cache) || fs::is_symlink(cache))
                 fail("migration", "missing baseline cache");
-            auto config = read(cache);
-            config.erase(std::remove(config.begin(), config.end(), '\r'), config.end());
             constexpr std::string_view marker = "CMAKE_HOME_DIRECTORY:INTERNAL=";
-            auto pos = config.find(marker);
-            auto offset = pos == string::npos ? string::npos : pos + marker.size();
-            auto home = offset == string::npos
-                            ? Path{}
-                            : path(config.substr(offset, config.find('\n', offset) - offset));
+            constexpr std::string_view multi = "CMAKE_CONFIGURATION_TYPES:";
+            Path home;
+            bool found_home = false, supports = false;
+            std::istringstream entries(read(cache));
+            for (string line; std::getline(entries, line);) {
+                if (line.ends_with('\r'))
+                    line.pop_back();
+                if (line.starts_with(marker)) {
+                    if (found_home)
+                        fail("migration", "ambiguous baseline source directory");
+                    home = path(line.substr(marker.size()));
+                    found_home = true;
+                } else if (line == "CMAKE_BUILD_TYPE:STRING=" + name) {
+                    supports = true;
+                } else if (line.starts_with(multi) && line.contains('=')) {
+                    auto modes = migration::split(line.substr(line.find('=') + 1));
+                    if (std::ranges::find(modes, name) != modes.end())
+                        supports = true;
+                }
+            }
+            auto selected = fs::canonical(fs::current_path());
+            if (doc.contains("frontend")) {
+                // A nested --file selects CMake's home directory without
+                // reducing the source boundary recorded in the receipt.
+                selected = local(selected, doc.at("entry"), "CMake entry").parent_path();
+            }
             std::error_code ec;
-            if (!home.is_absolute() || !fs::equivalent(home, fs::current_path(), ec) || ec)
+            if (!home.is_absolute() || !fs::equivalent(home, selected, ec) || ec)
                 fail("migration", "baseline source root differs from the selected project");
-            if (!config.contains("CMAKE_BUILD_TYPE:STRING=" + name + "\n") &&
-                !config.contains("CMAKE_CONFIGURATION_TYPES:"))
+            if (!supports)
                 continue;
             Strings baseline = {"--build", u8(base), "--config", name, "--target"};
             for (auto &[_, origin] : doc.at("origins").items())

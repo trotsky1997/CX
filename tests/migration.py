@@ -734,6 +734,152 @@ int main(){std::printf("%s/%s/%d\n", TAG, label(), value());}
         call(matrix, "cmake", "--config", "Debug", "-DCMAKE_BUILD_TYPE=Release",
              status=1, diagnostic="migration-config")
 
+        # A nested CMake entry controls CMake's source directory. Input
+        # access is still limited to the explicitly selected source tree.
+        nested = root / "Nested source"
+        entry = "tools/cmake/CMakeLists.txt"
+        where = "tools/cmake"
+        write(nested, "CMakeLists.txt", 'message(FATAL_ERROR "wrong entry")\n')
+        write(nested, where + "/config/where.cmake", r"""
+if(NOT CMAKE_CURRENT_LIST_DIR STREQUAL "${CMAKE_SOURCE_DIR}/config")
+  message(FATAL_ERROR "include directory mismatch")
+endif()
+if(NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+  message(FATAL_ERROR "include changed the source directory")
+endif()
+""")
+        write(nested, where + "/inside/CMakeLists.txt", r"""
+if(NOT CMAKE_CURRENT_BINARY_DIR STREQUAL "${CMAKE_BINARY_DIR}/inside")
+  message(FATAL_ERROR "absolute child source did not map below the current binary directory")
+endif()
+if(NOT PROJECT_IS_TOP_LEVEL OR NOT PROJECT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+  message(FATAL_ERROR "directory without a project lost the parent project")
+endif()
+add_library(inside STATIC part.c)
+""")
+        write(nested, where + "/inside/part.c", "int inside(void) {return 30;}\n")
+        write(nested, "outside/CMakeLists.txt", r"""
+project(Component VERSION 3.8 LANGUAGES C)
+get_directory_property(parent PARENT_DIRECTORY)
+if(PROJECT_IS_TOP_LEVEL OR Component_IS_TOP_LEVEL OR NOT Embedding_IS_TOP_LEVEL)
+  message(FATAL_ERROR "child claims top-level project")
+endif()
+if(NOT parent STREQUAL CMAKE_SOURCE_DIR OR NOT CMAKE_PROJECT_NAME STREQUAL "Embedding")
+  message(FATAL_ERROR "parent project mismatch")
+endif()
+if(NOT PROJECT_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR OR
+   NOT Component_BINARY_DIR STREQUAL "${CMAKE_BINARY_DIR}/deps/component")
+  message(FATAL_ERROR "project directories mismatch")
+endif()
+if(NOT CMAKE_PROJECT_VERSION STREQUAL "1.2.3.4" OR NOT PROJECT_VERSION STREQUAL "3.8")
+  message(FATAL_ERROR "nested project versions leaked")
+endif()
+configure_file(config.h.in include/config.h @ONLY)
+add_library(outside STATIC part.c)
+target_include_directories(outside PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/include")
+""")
+        write(nested, "outside/config.h.in", "#define ANSWER (@PROJECT_VERSION_MINOR@ + @Embedding_VERSION_TWEAK@)\n")
+        write(nested, "outside/part.c", '#include "config.h"\nint outside(void) {return ANSWER;}\n')
+        write(nested, "extra/CMakeLists.txt", "message(FATAL_ERROR \"conflicting binary tree reached\")\n")
+        write(nested, "app.c", r"""#include <stdio.h>
+int inside(void);
+int outside(void);
+int main(void) { printf("%d\n", inside() + outside()); return 0; }
+""")
+        template = r"""cmake_minimum_required(VERSION 3.21)
+project(Embedding VERSION 1.2.3.4 DESCRIPTION "A nested project" HOMEPAGE_URL "https://example.invalid" LANGUAGES C)
+if(NOT PROJECT_IS_TOP_LEVEL OR NOT Embedding_IS_TOP_LEVEL OR
+   NOT CMAKE_CURRENT_LIST_DIR STREQUAL CMAKE_SOURCE_DIR OR
+   NOT PROJECT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR OR
+   NOT Embedding_BINARY_DIR STREQUAL CMAKE_BINARY_DIR)
+  message(FATAL_ERROR "entry project directory mismatch")
+endif()
+if(NOT CMAKE_PROJECT_DESCRIPTION STREQUAL "A nested project" OR
+   NOT CMAKE_PROJECT_HOMEPAGE_URL STREQUAL "https://example.invalid")
+  message(FATAL_ERROR "top-level project metadata mismatch")
+endif()
+include(config/where.cmake)
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/inside/")
+add_subdirectory(../../outside deps/component)
+add_executable(tool ../../app.c)
+target_link_libraries(tool PRIVATE outside inside)
+"""
+        script = write(nested, entry, template)
+        snapshot = inventory(nested)
+        options = ("cmake", "--file", entry, "--config", "Release")
+        info = call(nested, *options)
+        check(info["project"] == "Embedding" and info["version"] == "1.2.3" and
+              any("fourth version" in note for note in info["notes"]),
+              "entry project metadata and explicit four-part version note")
+        check(set(targets(info)) == {"inside", "outside", "tool"} and
+              targets(info)["tool"]["linkOrder"] == ["outside", "inside"],
+              "nested directory target graph")
+        check(info["entry"] == entry and entry in info["inputs"] and
+              "CMakeLists.txt" not in info["inputs"] and "outside/CMakeLists.txt" in info["inputs"] and
+              "outside/part.c" in targets(info)["outside"]["config"]["native"]["sources"],
+              "paths relative to declared input boundary")
+        converted = root / "Nested candidate"
+        receipt = call(nested, *options, "--out", converted)
+        generated = "cx-generated/deps/component/include/config.h"
+        check((converted / generated).read_text(encoding="utf8") == "#define ANSWER (8 + 4)\n" and
+              inventory(nested) == snapshot, "child generated header is isolated and source is unchanged")
+        verify(nested, converted)
+        run_app(converted, "tool", "42", "--release")
+        if args.generate:
+            reference = root / "Nested reference"
+            proc = subprocess.run(["cmake", "-S", nested / where, "-B", reference, "-G", "Ninja",
+                                   "-DCMAKE_BUILD_TYPE=Release"], cwd=nested, env=env,
+                                  capture_output=True, timeout=300)
+            if proc.returncode:
+                raise RuntimeError((proc.stdout[-620:], proc.stderr[-600:]))
+            verified = verify(nested, converted, "--from-build", reference)
+            check(verified["profiles"]["Release"]["baseline"] == "built" and
+                  (reference / "deps/component/include/config.h").read_bytes() ==
+                  (converted / generated).read_bytes(), "real nested CMake baseline and header bytes")
+        wrong = root / "Wrong baseline"
+        cache = "CMAKE_HOME_DIRECTORY:INTERNAL="
+        write(wrong, "CMakeCache.txt", "// " + cache + (nested / where).as_posix() + "\n" +
+              cache + nested.as_posix() + "\nCMAKE_BUILD_TYPE:STRING=Debug\n")
+        denied = call(nested, "verify", converted, "--allow-build", "-j", "1", "--from-build",
+                      wrong, build=True, status=1, diagnostic="migration")
+        check("source root" in denied["error"]["message"], "repository root cannot replace the entry directory")
+        write(wrong, "CMakeCache.txt", (cache + (nested / where).as_posix() + "\n") * 2)
+        denied = call(nested, "verify", converted, "--allow-build", "-j", "1", "--from-build",
+                      wrong, build=True, status=1, diagnostic="migration")
+        check("ambiguous" in denied["error"]["message"], "reject duplicate baseline directories")
+        write(wrong, "CMakeCache.txt", cache + (nested / where).as_posix() +
+              "\n// CMAKE_BUILD_TYPE:STRING=Release\nCMAKE_CONFIGURATION_TYPES:STRING=Debug;MinSizeRel\n")
+        denied = call(nested, "verify", converted, "--allow-build", "-j", "1", "--from-build",
+                      wrong, build=True, status=1, diagnostic="migration")
+        check("no baseline for Release" in denied["error"]["message"], "require exact configuration")
+        call(nested, "apply", converted, "--plan", receipt["plan"], status=1, diagnostic="migration")
+        check(not (nested / "cx.toml").exists(), "a failed baseline check revokes earlier approval")
+        fresh = root / "Nested refresh"
+        refreshed = call(nested, "refresh", converted, "--out", fresh)
+        check(refreshed["entry"] == entry and refreshed["plan"] == receipt["plan"],
+              "refresh retains a nested entry")
+        call(root, "cmake", nested / entry, "--config", "Release", status=1,
+             diagnostic="migration-path")
+        check(inventory(nested) == snapshot, "a positional file cannot grant access to ancestors")
+        original = "add_subdirectory(../../outside deps/component)"
+        for replacement, diagnosis in [
+            ("add_subdirectory(../../outside)", "path"),
+            ("add_subdirectory(../../outside ../escape)", "path"),
+            ("add_subdirectory(../../outside .)", "duplicate"),
+            (original + "\nadd_subdirectory(../../extra deps/a/../component)", "duplicate"),
+            ("add_subdirectory(../../../external deps/component)", "path"),
+        ]:
+            script.write_text(template.replace(original, replacement), encoding="utf8")
+            denied = call(nested, *options, status=1, diagnostic="migration-" + diagnosis)
+            check(denied["diagnostics"][0]["file"] == entry, "nested path guard " + replacement)
+        script.write_text(template, encoding="utf8")
+        if os.name != "nt":
+            linked = nested / "cx-generated/deps"
+            linked.parent.mkdir()
+            linked.symlink_to(nested / "extra", target_is_directory=True)
+            call(nested, *options, status=1, diagnostic="migration-path")
+            check(not (nested / "extra/component").exists(), "reject a linked binary directory")
+
         # A CMake diamond with direct, repeated and transitive libraries.
         # The probe is an explicit answer. The frontend runs no compiler.
         order = root / "CMake order"

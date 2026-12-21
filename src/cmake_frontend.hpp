@@ -69,7 +69,7 @@ struct Project {
     std::map<string, Function> functions;
     std::map<Path, Program> programs;
     std::set<Path> guard, active;
-    std::set<string> knownPackages;
+    std::set<string> knownPackages, binary_directories;
     Scope top;
     bool testing = false, top_project = false;
     int depth = 0;

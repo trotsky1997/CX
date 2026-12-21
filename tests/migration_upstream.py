@@ -25,6 +25,8 @@ import tempfile
 PINS = {
     "brotli": ("google/brotli", "v1.1.0",
                "e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff"),
+    "lz4-cmake": ("lz4/lz4", "v1.10.0",
+                  "537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b"),
     "ninja": ("ninja-build/ninja", "v1.12.1",
               "821bdff48a3f683bc4bb3b6f0b5fe7b2d647cf65d52aeb63328c91a6c6df285a"),
     "xmake": ("xmake-io/xmake", "v3.1.2",
@@ -272,6 +274,9 @@ class Trial:
 
         self.check(not any(s.endswith("/lz4file.c") for s in original_units),
                    "Xmake file exclusion")
+        self.lz4_client(lib, migrated_lib, "lz4/lib")
+
+    def lz4_client(self, lib, migrated_lib, include):
         # Compile the same independent C client against both static archives.
         src = self.root / "roundtrip.c"
         src.write_text(r'''#include <lz4.h>
@@ -287,10 +292,11 @@ int main(void) {
     return 0;
 }
 ''', encoding="utf8")
-        for directory, archive in [(original, lib), (self.out, migrated_lib)]:
-            self.run(directory, self.args.cxc or "cxc", "-x", "c", "-std=c99", "-Ilz4/lib",
-                     src, "-x", "none", archive, "-o", "roundtrip")
-        self.output(original / "roundtrip", self.out / "roundtrip", "archive roundtrip")
+        name = "roundtrip.exe" if sys.platform == "win32" else "roundtrip"
+        for directory, archive in [(self.original, lib), (self.out, migrated_lib)]:
+            self.run(directory, self.args.cxc or "cxc", "-x", "c", "-std=c99", "-I" + include,
+                     src, "-x", "none", archive, "-o", name)
+        self.output(self.original / name, self.out / name, "archive roundtrip")
 
 
     def ninja(self):
@@ -362,6 +368,109 @@ default final
         self.check(b"first" in out and b"next seed" in out, "dependency order and substitution")
         self.output(left, right, "dry run", "-f", sample, "-n", "-v", "final")
 
+
+    def cmake_lz4(self):
+        """A nested top-level CMake entry and two distinct uses of five C files."""
+        original = self.original
+        compiled = self.root / "build"
+        win = sys.platform == "win32"
+        entry = "build/cmake/CMakeLists.txt"
+        for key in ("CC", "CXX", "AR", "CFLAGS", "CXXFLAGS", "LDFLAGS", "CMAKE_GENERATOR",
+                    "CMAKE_TOOLCHAIN_FILE", "CMAKE_PREFIX_PATH", "CMAKE_PROJECT_INCLUDE",
+                    "CMAKE_PROJECT_TOP_LEVEL_INCLUDES"):
+            self.env.pop(key, None)
+        self.env.update(CMAKE_BUILD_PARALLEL_LEVEL="1")
+        gcc = shutil.which("gcc", path=self.env["PATH"])
+        require(gcc, "A GNU C compiler is required for the reference build")
+        settings = ["-DLZ4_BUNDLED_MODE=ON", "-DCMAKE_C_STANDARD=11", "-DCMAKE_C_EXTENSIONS=ON",
+                    "-DCMAKE_C_STANDARD_REQUIRED=ON", "-DCMAKE_INSTALL_LIBDIR=lib",
+                    "-DCMAKE_INSTALL_PREFIX=" + ("C:/cx-lz4" if win else "/usr/local")]
+        self.report["reference"] = clean(self.run(original, "cmake", "--version")).splitlines()[0]
+        self.report["referenceGCC"] = clean(
+            self.run(original, gcc, "-dumpfullversion", "-dumpversion")).strip()
+        self.run(original, "cmake", "-G", "Ninja", "-S", (original / entry).parent, "-B", compiled,
+                 "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+                 "-DCMAKE_C_COMPILER=" + Path(gcc).as_posix(), *settings)
+        self.run(original, "cmake", "--build", compiled, "--parallel", "1")
+        observed = {}
+        for line in (compiled / "CMakeCache.txt").read_text(encoding="utf8").splitlines():
+            probe = re.fullmatch(r"(CFLAG_[A-Za-z_]+):INTERNAL=(.*)", line)
+            if probe:
+                require(probe[2] in {"", "0", "1"}, ("unexpected probe result", line))
+                observed[probe[1]] = "ON" if probe[2] == "1" else "OFF"
+        self.check(len(observed) == 11, "explicit LZ4 compiler probe answers", observed)
+        self.report["probeAnswers"] = observed
+        settings.extend("-D" + key + "=" + value for key, value in sorted(observed.items()))
+        args = ["--config", "Release", "--file", entry, *settings]
+        info = self.migrate("cmake", *args)
+        self.check(info["entry"] == entry and info["project"] == "LZ4" and
+                   info["version"] == "1.10.0" and "lib/lz4.h" in info["inputs"],
+                   "version parsed from the library header above the CMake entry directory")
+        targets = self.prepare("cmake", *args)
+        expected = {"lz4_static", "lz4cli"}
+        self.check(set(targets) == expected and not targets["lz4cli"]["linkOrder"],
+                   "separate static library and self-contained CLI", sorted(targets))
+        self.report["targets"] = sorted(expected)
+        left = (compiled / "liblz4.pc").read_bytes()
+        right = (self.out / "cx-generated/liblz4.pc").read_bytes()
+        self.check(left == right, "liblz4.pc exact bytes", (left[-310:], right[-310:]))
+        self.report["pkgConfig"] = {"liblz4.pc": sha(left)}
+        build = self.build(release=True)
+        outputs = build["outputs"]
+        self.check(set(outputs) == expected, "native build target identities", list(outputs))
+        by_target = {}
+        for entry in json.loads((compiled / "compile_commands.json").read_bytes()):
+            file = Path(entry["file"]).resolve(strict=True).relative_to(original).as_posix()
+            output = Path(entry["output"]).as_posix()
+            identity = re.search(r"(?:^|/)CMakeFiles/(lz4cli|lz4_static)\.dir/", output)
+            require(identity, ("missing target in CMake output", output))
+            command = entry["command"].replace("\\", "/") if win else entry["command"]
+            tokens = shlex.split(command)
+            for i, word in enumerate(tokens):
+                if word.startswith("-I"):
+                    # LZ4 computes its library path from build/cmake/../..
+                    include = Path(word[2:]).resolve(strict=True)
+                    tokens[i] = "-I" + include.relative_to(original).as_posix()
+            key = (identity[1], file)
+            require(key not in by_target, ("duplicate target/source pair", key))
+            by_target[key] = tokens
+        actual = {}
+        for target, indexes in build["targets"].items():
+            for i in indexes:
+                unit = build["units"][i]
+                file = Path(unit["source"]).relative_to(self.out).as_posix()
+                require((target, file) not in actual, ("duplicate migrated pair", target, file))
+                actual[(target, file)] = unit["arguments"]
+        self.check(set(actual) == set(by_target) and len(actual) == 17,
+                   "17 target and source pairs", sorted(set(actual) ^ set(by_target)))
+        self.report["translationUnits"] = len(actual)
+        self.report["sourceNames"] = sorted({file for _, file in actual})
+        self.report["comparedOptions"] = ["-D", "-I", "-O", "-std=", "-fPIC", "-fPIE"]
+        def selected(tokens):
+            return sorted(token for token in tokens if token.startswith(tuple(self.report["comparedOptions"])))
+        for pair, reference in by_target.items():
+            require(selected(reference) == selected(actual[pair]),
+                    (pair, "compiler settings differ", selected(reference), selected(actual[pair])))
+        self.check(True, "per-target GNU C dialect, definitions, include paths and flags")
+        repeated = [file for target, file in actual if target == "lz4_static"]
+        self.check(len(repeated) == 5 and all(
+            "-DXXH_NAMESPACE=LZ4_" in actual[("lz4_static", file)] and
+            "-DXXH_NAMESPACE=LZ4_" not in actual[("lz4cli", file)]
+            for file in repeated), "all five library files retain two distinct compilation contexts")
+        self.report["repeatedSources"] = sorted(repeated)
+        static = Path(outputs["lz4_static"])
+        command = Path(outputs["lz4cli"])
+        self.check(static.name == "liblz4.a" and command.name == ("lz4.exe" if win else "lz4"),
+                   "output names")
+        baseline = compiled / command.name
+        clear = b"oak/elm/ash/willow\n" * 857 + bytes(range(256)) * 41
+        for level in (1, 9):
+            packed = self.output(baseline, command, f"compress q{level}", "-q", "-T1", "-z",
+                                 "-c", f"-{level}", stdin=clear)
+            unpacked = self.output(baseline, command, f"decompress q{level}", "-q", "-d",
+                                   "-c", stdin=packed)
+            self.check(unpacked == clear and len(packed) < len(clear), f"round trip q{level}")
+        self.lz4_client(compiled / static.name, static, "lib")
 
     def brotli(self):
         original = self.original
@@ -506,16 +615,18 @@ def main():
     parser.add_argument("--xmake", type=Path)
     parser.add_argument("--archives", type=Path)
     parser.add_argument("--work", type=Path)
-    parser.add_argument("--case", choices=("sv", "lz4", "ninja", "brotli"), action="append")
+    parser.add_argument("--case", choices=("sv", "lz4", "ninja", "brotli", "lz4-cmake"), action="append")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     if args.list:
         print(json.dumps({name: pin(name) for name in PINS}, indent=2))
         return
-    cases = args.case or (["brotli"] if sys.platform == "win32" else ["sv", "lz4", "ninja", "brotli"])
+    cmake_cases = ["brotli", "lz4-cmake"]
+    cases = args.case or (cmake_cases if sys.platform == "win32" else
+                          ["sv", "lz4", "ninja", *cmake_cases])
     if not (sys.platform.startswith("linux") or
-            sys.platform == "win32" and set(cases) == {"brotli"}):
-        parser.error("use Linux for all projects or Windows with --case brotli")
+            sys.platform == "win32" and set(cases) <= set(cmake_cases)):
+        parser.error("use Linux for all projects or Windows for brotli and lz4-cmake")
     if not args.cx or not args.archives or not args.work:
         parser.error("provide --cx, --archives and --work to run reference builds")
     args.work.mkdir(parents=True, exist_ok=True)
@@ -532,6 +643,8 @@ def main():
                 trial.ninja()
             elif name == "brotli":
                 trial.brotli()
+            elif name == "lz4-cmake":
+                trial.cmake_lz4()
             else:
                 trial.xmake(name)
             summary["results"].append(trial.report)

@@ -59,7 +59,9 @@ Strings iterator_values(const Strings &a, const Scope &sc, const Location &at) {
 } // namespace
 Project::Project(Context &context, string config)
     : ctx(context), profile(std::move(config)), cache(ctx.overrides) {
-    top.dir = ctx.root;
+    // The invocation grants access to ctx.root. CMake's source directory
+    // is the directory containing the entry list file, possibly nested.
+    top.dir = (ctx.root / path(ctx.entry)).parent_path();
     top.binary = ctx.root / "cx-generated";
     string root = u8(top.dir), binary = u8(top.binary);
     top.vars = {{"CMAKE_VERSION", "3.31.0"},

@@ -108,6 +108,23 @@ cx migrate rollback PLAN --json
 
 配置时可按字节偏移读取文件，用 `file(READ ... HEX)` 读取二进制片段。文本支持 `file(WRITE)` 和 `file(APPEND)`，输出必须位于虚拟构建目录。后续 `configure_file` 可直接读取这些临时内容。每种配置独立计算。若生成的文件不同，CX 把两套文件分别放进 `cx-generated/Debug` 和 `cx-generated/Release`，同时调整头文件查找目录和源码路径。源文件列表不同时，开发构建采用 `native.sources`，`--release` 采用 `native.sources-release`。若目标集合或依赖图不同，仍需用 `--config` 选择一种配置。即使只读取一段，`sourceInputs` 仍会记录完整文件的摘要。
 
+## 选择嵌套的 CMake 工程
+
+若仓库将构建描述放在 `tools/cmake/`，库源码放在 `lib/`，可以从仓库根目录指定入口文件，使两个目录都在允许读取的范围内。
+
+```bash
+cx migrate cmake . --file tools/cmake/CMakeLists.txt --config Release --out ../ported --json
+cx migrate verify ../ported --allow-build --json
+```
+
+示例中的 [CMake 源目录](https://cmake.org/cmake/help/v3.31/variable/CMAKE_SOURCE_DIR.html) 是 `tools/cmake`。迁移报告仍使用相对于仓库的路径。若只传入位置参数 `tools/cmake/CMakeLists.txt`，允许读取的范围仅限入口所在目录及其子目录。`include()` 会切换当前列表文件，源目录保持不变。嵌套 [project()](https://cmake.org/cmake/help/v3.31/command/project.html) 拥有自己的工程变量，同时保留顶层工程名和版本。若版本是 `1.2.3.4`，CMake 脚本仍看到完整的四段版本，CX 将 `1.2.3` 作为包版本，并在报告中注明转换。
+
+[add_subdirectory](https://cmake.org/cmake/help/v3.31/command/add_subdirectory.html) 会把子目录映射到当前虚拟构建目录下。仓库内的同级源码树需要显式指定输出目录，例如 `add_subdirectory(../../lib deps/core)`。输出路径必须位于 `cx-generated` 下，不能经过符号链接，也不能让两个子项目占用同一目录。
+
+若已有可信的 CMake 构建，可在 `verify` 时加 `--from-build ../reference`。缓存里的源目录必须指向入口文件所在目录，并覆盖所选配置。此操作会调用 CMake。一次验证失败后，旧的通过记录随之失效。`refresh` 默认复用已记录的入口文件。
+
+`tests/migration_upstream.py` 的 `lz4-cmake` 用例使用 [LZ4 1.10.0](https://github.com/lz4/lz4/blob/v1.10.0/build/cmake/CMakeLists.txt)、`--file build/cmake/CMakeLists.txt` 和内嵌构建模式。通过 `--list` 查看固定归档和摘要后，用 `--case lz4-cmake --archives ARCHIVES --work SCRATCH --cx CX` 运行。测试选用 GNU C11，从独立参考构建中取得 11 个编译器探测结果，显式传给迁移器。它核对 17 组目标与源文件，其中 5 个 C 文件使用不同命名空间宏各编译两次，另核对 `liblz4.pc`、等级 1 和 9 的压缩与解压结果，以及分别链接两个静态库的独立 C 客户端。内嵌模式跳过了上游打包和安装。
+
 ## Xmake 描述域
 
 `cx migrate xmake` 把 [Xmake 项目声明](https://xmake.io/api/description/project-target.html) 解析成语法树，按本机平台、GNU 风格编译选项和选定模式求值，再写入同一个 CX 项目模型。`-Dtrace=false` 覆盖选项。`--config Release` 只迁移一个配置。`--target` 可选择非默认目标。`add_requires("Math >=1.0", {alias = "calc_api"})` 配合 `add_packages("calc_api")` 时，沿用上面的依赖规则，把 `target` 改为 `"calc_api"`，`package` 保持 `"Math"`。可选包没有映射时视为未启用。

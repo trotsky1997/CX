@@ -108,6 +108,23 @@ Source interpretation models x86-64 on the current host OS with GNU-compatible o
 
 Use `file(READ ... HEX)` to read a binary slice. Text output from `file(WRITE)` and `file(APPEND)` stays under the virtual binary directory. A later `configure_file` can read those temporary files. CX evaluates each configuration independently. When they differ, CX puts each configuration's complete generated tree under `cx-generated/Debug` or `cx-generated/Release` and updates its include and source paths. A member with different source sets uses `native.sources` in development and `native.sources-release` for `--release`. Use `--config` to select one profile if the two configurations need different targets or dependency graphs. The candidate receipt records the entire input digest in `sourceInputs` even when the project reads a slice.
 
+## Select a nested CMake project
+
+When a repository keeps its build description under `tools/cmake/` and its library sources under `lib/`, start at the repository root. Name the list file separately so the read boundary includes both directories.
+
+```bash
+cx migrate cmake . --file tools/cmake/CMakeLists.txt --config Release --out ../ported --json
+cx migrate verify ../ported --allow-build --json
+```
+
+The [CMake source directory](https://cmake.org/cmake/help/v3.31/variable/CMAKE_SOURCE_DIR.html) is `tools/cmake` in this example. Paths in the migration report stay relative to the repository. Passing just the positional file `tools/cmake/CMakeLists.txt` grants access only to its own directory and descendants. An `include()` changes the current list file without moving the source directory. A nested [project()](https://cmake.org/cmake/help/v3.31/command/project.html) sets its own project variables and preserves the top-level project name and version. CMake scripts see all four components of a version such as `1.2.3.4`. CX records `1.2.3` as the package version and notes the conversion.
+
+[add_subdirectory](https://cmake.org/cmake/help/v3.31/command/add_subdirectory.html) maps a child source directory below the current virtual binary directory. For a sibling under the repository root, supply a separate output directory such as `add_subdirectory(../../lib deps/core)`. Output paths must remain below `cx-generated`, avoid symbolic links and have a single owner.
+
+To compare with an existing trusted CMake build add `--from-build ../reference` to `verify`. The cache must identify the directory containing the entry list and cover the chosen configuration. This invokes CMake. A failed verification revokes the previous approval. `refresh` reuses the recorded entry unless given a replacement.
+
+The `lz4-cmake` case in `tests/migration_upstream.py` uses [LZ4 1.10.0](https://github.com/lz4/lz4/blob/v1.10.0/build/cmake/CMakeLists.txt), `--file build/cmake/CMakeLists.txt` and bundled mode. Supply the pinned archive listed by `--list`, then run with `--case lz4-cmake --archives ARCHIVES --work SCRATCH --cx CX`. This check selects GNU C11 and passes eleven compiler probe results from a separate reference build as explicit inputs. It compares 17 target and source pairs, including five C files compiled twice with different namespace definitions. The checks also cover `liblz4.pc`, compression and decompression at levels 1 and 9, and an independent C client linked to each archive. The selected bundled mode skips upstream packaging and installation.
+
 ## Xmake descriptions
 
 `cx migrate xmake` parses [Xmake project declarations](https://xmake.io/api/description/project-target.html) into syntax trees and evaluates them for the host platform with GNU-style flags and the selected modes. It writes the same CX project model. Use `-Dtrace=false` to override an option, `--config Release` to select one mode or `--target` to include a non-default target. For `add_requires("Math >=1.0", {alias = "calc_api"})` with `add_packages("calc_api")`, change `target` in the package mapping above to `"calc_api"` and keep `package = "Math"`. Unmapped optional packages are treated as disabled.
