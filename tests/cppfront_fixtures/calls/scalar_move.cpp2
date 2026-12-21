@@ -1,0 +1,10 @@
+take: (copy item: int) = {
+    _ = item + 1;
+}
+
+main: () -> int = {
+    local: int = 1;
+    take(move local);
+    _ = local + 1;
+    return 0;
+}

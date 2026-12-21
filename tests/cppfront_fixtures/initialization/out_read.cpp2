@@ -1,0 +1,9 @@
+fill: (out value: int) = {
+    value = value + 1;
+}
+
+main: () -> int = {
+    local: int;
+    fill(out local);
+    return local;
+}

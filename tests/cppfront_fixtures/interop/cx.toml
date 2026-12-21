@@ -1,0 +1,11 @@
+[package]
+name = "bridge"
+cpp = 23
+
+[cppfront]
+dialect = "cx"
+language = "cx.cpp2/1"
+mode = "mixed"
+
+[safety]
+mode = "strict"

@@ -1,0 +1,11 @@
+update: (inout x: int, inout y: int) = {
+    x += 1;
+    y += 1;
+}
+
+main: () -> int = {
+    a: int = 1;
+    b: int = 2;
+    update(a, b);
+    return a + b - 5;
+}

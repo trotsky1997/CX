@@ -1,0 +1,3 @@
+bridge: namespace = {
+    dispatch: (forward value: int) -> int = cpp_probe(value);
+}

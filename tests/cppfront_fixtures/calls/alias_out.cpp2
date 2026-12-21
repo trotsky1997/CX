@@ -1,0 +1,10 @@
+update: (out x: int, out y: int) = {
+    x = 3;
+    y = 4;
+}
+
+main: () -> int = {
+    a: int = 1;
+    update(out a, out a);
+    return a;
+}

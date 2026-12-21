@@ -1,0 +1,11 @@
+#include <string>
+take: (copy item: std::string) = {
+    _ = item.size();
+}
+
+main: () -> int = {
+    local: std::string = "old";
+    take(move local);
+    _ = local.size();
+    return 0;
+}

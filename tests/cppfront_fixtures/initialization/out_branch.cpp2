@@ -1,0 +1,14 @@
+fill: (out value: int, first: bool) = {
+    if first {
+        value = 41;
+    } else {
+        value = 17;
+    }
+    value += 1;
+}
+
+main: () -> int = {
+    local: int;
+    fill(out local, true);
+    return local - 42;
+}

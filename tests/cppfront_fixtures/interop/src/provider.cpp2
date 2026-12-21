@@ -1,0 +1,63 @@
+#include "api.hpp"
+#include "shared.h2"
+#include <type_traits>
+
+bridge: namespace = {
+    adjust: (value: int, inout total: int, inout enabled: bool) -> int = {
+        total += 3;
+        enabled = !enabled;
+        return cpp_adjust(value, total, enabled);
+    }
+    read_ref: (in_ref value: int) -> int = value;
+    by_copy: (copy value: int) -> int = { value++; return value; }
+    consume: (move value: int) -> int = value;
+    greet: (name: std::string) -> std::string = cpp_greet(name);
+    transfer: (move name: std::string) -> std::string = name;
+
+    initialize: (out result: int) = { result = 40; }
+    with_output: () -> int = {
+        result: int;
+        initialize(out result);
+        return result + 2;
+    }
+    forwarding: () -> int = {
+        value := 40;
+        first := dispatch(value);
+        return value + first + dispatch(0);
+    }
+    route_exception: (status: int) -> int = cpp_raise(status);
+    raise_in_cpp2: (status: int) -> int = { throw (status); }
+    initialize_then_fail: (out item: Tracked, token: Tracked) = {
+        item = token;
+        _ = cpp_rollback(token);
+    }
+    relay: (out result: Tracked, token: Tracked) = {
+        initialize_then_fail(out result, token);
+    }
+    overwrite_then_fail: (out value: int) = {
+        value = 9;
+        _ = cpp_raise(29);
+    }
+    existing_after_exception: () -> int = {
+        original := 1;
+        try {
+            overwrite_then_fail(out original);
+        }
+        catch (code: int) {
+            if code == 29 { return original; }
+        }
+        return 0;
+    }
+    rollback_probe: (token: Tracked) -> int = {
+        resource: Tracked;
+        relay(out resource, token);
+        return 99;
+    }
+}
+
+static_assert(std::is_same_v<decltype(&bridge::adjust), int(*)(int, int&, bool&)>);
+static_assert(std::is_same_v<decltype(&bridge::read_ref), int(*)(const int&)>);
+static_assert(std::is_same_v<decltype(&bridge::by_copy), int(*)(int)>);
+static_assert(std::is_same_v<decltype(&bridge::consume), int(*)(int&&)>);
+static_assert(std::is_same_v<decltype(&bridge::greet), std::string(*)(const std::string&)>);
+static_assert(std::is_same_v<decltype(&bridge::transfer), std::string(*)(std::string&&)>);

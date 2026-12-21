@@ -1,0 +1,6 @@
+#include "api.hpp"
+#include "shared.h2"
+
+bridge: namespace = {
+    second_unit: (value: int) -> int = by_copy(value) + dispatch(2);
+}

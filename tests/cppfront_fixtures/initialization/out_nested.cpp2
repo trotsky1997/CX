@@ -1,0 +1,13 @@
+fill: (out value: int) = {
+    value = 42;
+}
+
+relay: (out result: int) = {
+    fill(out result);
+}
+
+main: () -> int = {
+    local: int;
+    relay(out local);
+    return local - 42;
+}

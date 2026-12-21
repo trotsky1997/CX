@@ -1,0 +1,5 @@
+main: () -> int = {
+    local: int;
+    local = local + 1;
+    return local;
+}
