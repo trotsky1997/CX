@@ -100,6 +100,15 @@ int main(){return f(0) != 42;}
             run(root, *build, "--compiler", "gcc", failure="pin")
             saved = core.read_text()
             core.write_text(saved + '\n[native.precompile]\nheaders = ["<string>"]\n')
+            modular = run(root, *build)
+            unit, = modular["precompiledHeaders"]
+            check(unit["kind"] == "header-unit" and unit["consumers"] == 1
+                  and Path(unit["binary"]).is_file(), "missing modular C++29 header")
+            again = run(root, *build, "--locked")
+            check(again["precompiledHeaders"][0]["cached"] and again["compiled"] == 0,
+                  "C++29 header unit was not reused")
+            subprocess.run([modular["outputs"]["probe"]], cwd=root, env=env, check=True)
+            core.write_text(saved + '\n[native.precompile]\nheaders = ["missing.hpp"]\n')
             run(root, *build, failure="precompile")
             core.write_text(saved.replace("cxc-host-config", "cxc-driver"))
             run(root, *build, failure="sdk")
