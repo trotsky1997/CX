@@ -36,6 +36,7 @@ void assign(Model &t, string key, const string &val, const Location &at, const P
         return;
     }
     static const std::set<string> values = {"OUTPUT_NAME",
+                                            "ARCHIVE_OUTPUT_NAME",
                                             "CXX_STANDARD",
                                             "CXX_EXTENSIONS",
                                             "CXX_STANDARD_REQUIRED",
@@ -62,8 +63,8 @@ void assign(Model &t, string key, const string &val, const Location &at, const P
                                             "WINDOWS_EXPORT_ALL_SYMBOLS",
                                             "INTERPROCEDURAL_OPTIMIZATION"};
     if (!values.contains(k) && !k.starts_with("COMPILE_PDB_") && !k.ends_with("_POSTFIX") &&
-        !k.starts_with("OUTPUT_NAME_") && !k.ends_with("_OUTPUT_DIRECTORY") &&
-        !k.starts_with("VS_"))
+        !k.starts_with("OUTPUT_NAME_") && !k.starts_with("ARCHIVE_OUTPUT_NAME_") &&
+        !k.ends_with("_OUTPUT_DIRECTORY") && !k.starts_with("VS_"))
         at.error("unsupported target property " + key, "property");
     if (append)
         at.error("cannot append a scalar target property", "property");

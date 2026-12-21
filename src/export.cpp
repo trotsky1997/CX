@@ -1,5 +1,6 @@
 #include "manifest.hpp"
 #include "cx.hpp"
+#include "output.hpp"
 #include <algorithm>
 #include <regex>
 #include <sstream>
@@ -536,10 +537,15 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
         for (auto &[alias, spec] : targets)
             persist(stage, "cx-members/" + alias + "/cx.toml", emit_toml(manifest_document(spec)),
                     notes, "files");
-        auto validate = run_process(this_exe(), {"plan", "--workspace", "--json"}, stage);
-        if (validate.status)
-            fail("migration", "invalid candidate\n" + validate.err + validate.out);
-        auto plan = Json::parse(validate.out);
+        // Export is source translation. Validate the same workspace graph
+        // and input paths as cx plan, without a child process or a local
+        // toolchain. The explicit verify phase will enforce the toolchain.
+        Project project(stage);
+        Options preview;
+        preview.command = "plan";
+        preview.workspace = preview.offline = true;
+        auto resolved = plans(project, preview);
+        auto plan = plan_preview(resolved.at(0), preview, ToolDiscovery::deferred);
         for (auto &issue : plan.at("blockers").get<Strings>()) {
             if (!notes.contains("imports") ||
                 !issue.starts_with("run cx fetch to resolve or restore "))

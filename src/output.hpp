@@ -10,7 +10,8 @@ void build_diagnostics(Json &);
 int audit_build(const Project &, const Options &);
 void build_event(const Options &, const Json &);
 Json lock_packages(const Plan &);
-Json plan_preview(const Plan &, const Options &);
+enum class ToolDiscovery { installed, deferred };
+Json plan_preview(const Plan &, const Options &, ToolDiscovery = ToolDiscovery::installed);
 Json dependency_graph(const Plan &plan, const Options &o);
 Json resolution_event(const Plan &, const Options &, const Compiler &, const string &before);
 } // namespace cx

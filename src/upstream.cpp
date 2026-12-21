@@ -1,5 +1,7 @@
 #include "upstream.hpp"
 #include "conan.hpp"
+#include "registry_build.hpp"
+#include "vendor.hpp"
 #include <algorithm>
 #include <functional>
 #include <regex>
@@ -237,6 +239,11 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
     if (opt.locked && locked.is_null())
         fail("locked", "no matching registry lock entry for " + id);
     auto finish = [&](const Path &source, const Json &binding) {
+        if (binding.contains("model")) {
+            const auto &api = binding.at("interface");
+            if (validate_interface(source / "src", api, c.name) != api)
+                fail("integrity", "invalid locked source interface for " + id);
+        }
         if (project.dirs.contains(id) && project.dirs.at(id) != source)
             fail("identity", "multiple source trees for " + id);
         project.dirs[id] = source;
@@ -386,6 +393,7 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
     } else
         binding = locked;
     auto settings = opt;
+    settings.target = native ? host().id : plan.target.id;
     if (!opt.archive.empty() && request != opt.arg)
         settings.archive.clear();
     auto directory = install_upstream(root, reg, settings, binding, adapter);
@@ -401,14 +409,17 @@ void upstream_flags(Strings &flags, const Plan &plan, const Node &node, bool tes
             return;
         if (imported_source(n)) {
             const auto &api = n.registry.at("interface");
-            for (auto &inc : api.at("includes")) {
+            const auto &use = n.id == node.id && api.contains("compile") ? api.at("compile") : api;
+            if (use.value("threads", false))
+                flags.emplace_back("-pthread");
+            for (auto &inc : use.at("includes")) {
                 auto dir = inc == "." ? n.dir / "src"
                                       : local(n.dir / "src", inc.get<string>(), "include path");
                 if (!fs::is_directory(dir))
                     fail("integrity", "missing include tree for " + n.id);
                 flags.insert(flags.end(), {"-isystem", u8(dir)});
             }
-            for (auto &def : api.at("defines"))
+            for (auto &def : use.at("defines"))
                 flags.push_back("-D" + def.get<string>());
         }
         for (auto &dep : n.deps)
@@ -419,5 +430,25 @@ void upstream_flags(Strings &flags, const Plan &plan, const Node &node, bool tes
     if (tests)
         for (auto &dep : node.dev_deps)
             includes(plan.nodes.at(dep));
+}
+bool upstream_threads(const Plan &plan, const Node &node, bool tests) {
+    std::set<string> visited;
+    auto needs = [&](auto &&self, const Node &n) -> bool {
+        if (!visited.insert(n.id).second)
+            return false;
+        if (imported_source(n) && n.registry.at("interface").value("linkThreads", false))
+            return true;
+        for (const auto &dep : n.deps)
+            if (self(self, plan.nodes.at(dep)))
+                return true;
+        return false;
+    };
+    if (needs(needs, node))
+        return true;
+    if (tests)
+        for (const auto &dep : node.dev_deps)
+            if (needs(needs, plan.nodes.at(dep)))
+                return true;
+    return false;
 }
 } // namespace cx

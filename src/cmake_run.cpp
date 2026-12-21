@@ -112,6 +112,33 @@ Project::Project(Context &context, string config)
     top.put("CMAKE_SYSTEM_NAME", "Linux");
 #endif
     top.put("CMAKE_HOST_SYSTEM_NAME", top.value("CMAKE_SYSTEM_NAME"));
+    if (ctx.consumer) {
+        const auto &target = *ctx.consumer;
+        bool win = target.os == "windows";
+        if (!win && target.os != "linux")
+            fail("migration-context", "unsupported CMake package target " + target.id);
+        for (string key : {"WIN32", "MINGW", "UNIX", "LINUX"})
+            top.vars.erase(key);
+        top.put(win ? "WIN32" : "UNIX", "1");
+        top.put(win ? "MINGW" : "LINUX", "1");
+        top.put("CMAKE_SYSTEM_NAME", win ? "Windows" : "Linux");
+        top.put("CMAKE_EXECUTABLE_SUFFIX", win ? ".exe" : "");
+        top.put("CMAKE_SHARED_LIBRARY_SUFFIX", win ? ".dll" : ".so");
+        top.put("CMAKE_SYSTEM_PROCESSOR",
+                target.arch == "arm64" || target.arch == "aarch64" ? "aarch64" : "x86_64");
+        top.put("CMAKE_CROSSCOMPILING", target.id == host().id ? "OFF" : "ON");
+        top.put("CMAKE_SOURCE_DIR", u8(ctx.root.parent_path()));
+        top.put("CMAKE_BINARY_DIR", u8(ctx.root.parent_path() / "build"));
+        top.put("CMAKE_PROJECT_NAME", "cx_consumer");
+        top.put("PROJECT_NAME", "cx_consumer");
+        top.put("PROJECT_SOURCE_DIR", top.value("CMAKE_SOURCE_DIR"));
+        top.put("PROJECT_BINARY_DIR", top.value("CMAKE_BINARY_DIR"));
+        top.put("PROJECT_IS_TOP_LEVEL", "OFF");
+        // The CX profile owns optimization, debug info and NDEBUG.
+        for (string lang : {"C", "CXX"})
+            for (string mode : {"DEBUG", "RELEASE"})
+                top.put("CMAKE_" + lang + "_FLAGS_" + mode, "");
+    }
     for (auto &[key, value] : cache) {
         static const std::set<string> fixed = {
             "CMAKE_BINARY_DIR",         "CMAKE_SOURCE_DIR",    "CMAKE_CURRENT_BINARY_DIR",

@@ -1,4 +1,5 @@
 #include "conan.hpp"
+#include "cmake_frontend.hpp"
 #include "upstream.hpp"
 #include <algorithm>
 #include <cctype>
@@ -6,8 +7,8 @@
 #include <sstream>
 namespace cx {
 namespace {
-// A lexical reader for literal metadata. There is no CMake, Lua or Starlark
-// interpreter here. A non-literal source must be resolved by a separate adapter.
+// A lexical reader for literal Lua and Starlark metadata. Portfiles are
+// parsed with the CMake lexer. None of these recipes are executed.
 struct Call {
     string name;
     Strings args;
@@ -142,10 +143,15 @@ Json lua_info(const Registry &r, const string &name) {
         if (key == "set_homepage" || key == "set_license" || key == "set_description" ||
             key == "set_kind")
             doc[key.substr(4)] = args[0];
-        if (key == "add_urls")
-            for (auto &url : args)
+        if (key == "set_urls")
+            doc["urls"] = Json::array();
+        if (key == "add_urls" || key == "set_urls")
+            for (const auto &url : args) {
+                if (url == "{")
+                    break;
                 if (url.starts_with("https://") && !url.ends_with(".git"))
                     doc["urls"].push_back(url);
+            }
         if (key == "add_deps")
             for (auto &dep : args) {
                 if (dep == "{" || dep == "=")
@@ -201,14 +207,20 @@ Json vcpkg_recipe(const Registry &registry, const Json &row, const string &versi
                            " needs the matching port tree or a registry pinned to its revision");
     auto base = row.value("portDirectory", "ports/" + name + "/");
     auto text = registry_text(registry, base + "portfile.cmake");
-    auto parsed = calls(text);
+    if (text.size() > 2 * 1024 * 1024)
+        fail("recipe", "portfile exceeds 2 MiB");
+    auto parsed = migration::cmake::parse(text, base + "portfile.cmake");
     Json result = {{"recipeSha256", hash(text)},
                    {"stripPrefix", "auto"},
                    {"patches", Json::array()},
                    {"urls", Json::array()}};
     std::map<string, Json> downloads;
     bool found = false;
-    for (auto &[key, args] : parsed) {
+    for (auto &command : parsed) {
+        const auto &key = command.name;
+        Strings args;
+        for (auto &arg : command.args)
+            args.push_back(std::move(arg.text));
         if (key == "vcpkg_download_distfile" && !args.empty()) {
             downloads[string("$") + "{" + args[0] + "}"] = {
                 {"url", after(args, "URLS")},
@@ -311,8 +323,10 @@ Json translate_recipe(const Registry &r, const Json &row, const string &version,
                     fail("registry", "BCR module name disagrees");
                 if (key != "bazel_dep" || package.empty())
                     continue;
-                string role = package == "platforms" || package.starts_with("rules_") ||
-                                      package.starts_with("bazel_")
+                // Bazel toolchains, build rules and license metadata stay in
+                // provenance. They are not libraries for the target linker.
+                string role = package == "platforms" || package == "package_metadata" ||
+                                      package.starts_with("rules_") || package.starts_with("bazel_")
                                   ? "build"
                               : after(args, "dev_dependency") == "True" ? "dev"
                                                                         : "target";

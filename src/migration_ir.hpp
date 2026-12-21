@@ -73,6 +73,10 @@ struct Context {
     Path root, build;
     string entry, language, version, project;
     Variables overrides, import_keys;
+    // A registry package behaves like a subproject. Keep target-specific
+    // decisions separate from the host running the interpreter.
+    std::optional<Machine> consumer;
+    Variables selections;
     Json imports = Json::object();
     void imported(Target &, const string &source, const Location &) const;
     Json sources = Json::object(), external = Json::object(), generated = Json::object(),
@@ -85,7 +89,7 @@ struct Context {
     string file(const Path &dir, const string &name, const Location &at,
                 bool directory = false) const;
     string name(const Path &file) const;
-    string load(const Path &, const Location &);
+    string load(const Path &, const Location &, bool raw_bytes = false);
     void emit(const string &relative, const string &body, const Location &);
     void note(const string &text) { unique_add(notes, text); }
 };

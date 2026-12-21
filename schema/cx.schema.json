@@ -1736,6 +1736,43 @@
           "additionalProperties": {
             "type": "boolean"
           }
+        },
+        "c-standard": {
+          "type": "integer",
+          "minimum": 11,
+          "maximum": 99,
+          "enum": [
+            90,
+            99,
+            11,
+            17,
+            23
+          ],
+          "x-cx-field": "cStandard"
+        },
+        "gnu-c": {
+          "type": "boolean",
+          "x-cx-field": "gnuC"
+        },
+        "cmake": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "target": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_+.:-]{0,159}$"
+            },
+            "options": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,119}$"
+              },
+              "additionalProperties": {
+                "type": "boolean"
+              }
+            }
+          }
         }
       }
     },

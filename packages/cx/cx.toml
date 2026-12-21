@@ -92,6 +92,7 @@ sources = [
     "src/recipe.cpp",
     "src/source_patch.cpp",
     "src/materialize.cpp",
+    "src/registry_build.cpp",
     "src/vendor.cpp",
     "src/boundary.cpp",
     "src/windows.cpp",

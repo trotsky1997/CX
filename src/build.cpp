@@ -4,6 +4,7 @@
 #include "cuda.hpp"
 #include "wasm.hpp"
 #include "upstream.hpp"
+#include "registry_build.hpp"
 #include "output.hpp"
 #include "scenario.hpp"
 #include "ready.hpp"
@@ -87,6 +88,7 @@ struct Unit {
     size_t level = 0;
     string reason, scan_key, messages;
     bool device() const { return file.extension() == ".cu"; }
+    bool c_source() const { return file.extension() == ".c"; }
     Dispatch dispatch;
     ModuleCache shared;
     int64_t micros = 0, scan_micros = 0;
@@ -99,7 +101,7 @@ struct Group {
     const Node &root;
     bool testing;
     Path base;
-    Strings flags;
+    Strings flags, c_flags;
     std::vector<Unit> units;
     Strings omitted;
     std::map<string, size_t> providers;
@@ -126,10 +128,14 @@ struct Group {
             flags.push_back("-g1");
         if (opt.split_debug && !node.is_host)
             flags.emplace_back("-g");
+        const auto cpp_begin = flags.size();
         language_flags(flags, cc, node.cfg);
         if (!root.is_host) {
             cc.runtime_flags(flags);
             wasm_compile(cc, flags);
+        }
+        const auto cpp_end = flags.size();
+        if (!root.is_host) {
             if (opt.command == "boundary")
                 flags.insert(flags.end(), {"-fPIC", "-fvisibility=hidden"});
             if (opt.asan)
@@ -174,6 +180,15 @@ struct Group {
         flags.emplace_back("-fdebug-prefix-map=" +
                            string(reinterpret_cast<const char *>(raw.data()), raw.size()) + "=.");
 #endif
+        // Start C units from the same profile, instrumentation and path
+        // settings, without C++ modules, dialect features or C++ SDK flags.
+        c_flags = flags;
+        c_flags.erase(c_flags.begin() + cpp_begin, c_flags.begin() + cpp_end);
+        std::erase(c_flags, "-fmodules");
+        if (!node.is_host) {
+            cc.runtime_flags(c_flags);
+            wasm_compile(cc, c_flags, false);
+        }
         if (fs::is_symlink(base / "gcm.cache") || !inside(base, base / "gcm.cache"))
             fail("path", "unsafe module cache in " + u8(base));
     }
@@ -227,8 +242,6 @@ struct Group {
         if (imported_source(node)) {
             for (auto &src : node.registry.at("interface").at("sources")) {
                 auto file = local(node.dir / "src", src.get<string>(), "upstream translation unit");
-                if (file.extension() == ".c")
-                    fail("adapter", "C sources require a native project");
                 add(id, file);
             }
             return;
@@ -378,7 +391,16 @@ struct Group {
         return rel;
     }
     Strings arguments(const Unit &unit, bool compiling = false) const {
-        auto args = flags;
+        auto args = unit.c_source() ? c_flags : flags;
+        if (unit.c_source()) {
+            const auto &node = plan.nodes.at(unit.owner);
+            if (!imported_source(node))
+                fail("language", "C sources require a registry adapter or native target");
+            const auto &api = node.registry.at("interface");
+            args.front() = string("-std=") + (api.value("gnuC", false) ? "gnu" : "c") +
+                           std::to_string(api.value("cStandard", 17));
+            args.insert(args.end(), {"-x", "c"});
+        }
         if (unit.device()) {
             if (root.is_host || !cc.cuda)
                 fail("cuda", unit.label + " requires [cuda] in cx.toml or --cuda");
@@ -459,11 +481,48 @@ struct Group {
             if (enforce_safety(args, opt, cc, node) && compiling)
                 attach_safety_report(args, opt, node, unit.file, base);
         }
+        if (unit.c_source())
+            return args;
         bool hint = unit.file.extension() == ".cppm" || unit.file.extension() == ".ixx" ||
                     unit.file.extension() == ".mpp" || unit.owner == "@std";
         bool interface_unit = cc.clang && (!unit.module.empty() || (unit.key.empty() && hint));
         args.insert(args.end(), {"-x", interface_unit ? "c++-module" : "c++"});
         return args;
+    }
+
+    void module_dependencies(Unit &u, const string &name) {
+        auto report = Json::parse(read(base / (name + ".ddi")));
+        auto version = report.at("version").get<int>();
+        if ((version != 1 && (cc.clang || version != 0)) || report.at("revision") != 0 ||
+            report.at("rules").size() != 1)
+            fail("scan", "unsupported dependency report for " + u.label);
+        const auto &rule = report.at("rules").at(0);
+        if (rule.at("primary-output") != name)
+            fail("scan", "unexpected primary output for " + u.label);
+        if (rule.contains("provides")) {
+            if (rule.at("provides").size() != 1)
+                fail("scan", "expected one provider in " + u.label);
+            u.module = rule.at("provides").at(0).at("logical-name");
+            static const std::regex safe("^[a-zA-Z_][a-zA-Z0-9_]*([.][a-zA-Z_][a-zA-Z0-9_]*)*(:[a-"
+                                         "zA-Z_][a-zA-Z0-9_]*([.][a-zA-Z_][a-zA-Z0-9_]*)*)?$");
+            if (!std::regex_match(u.module, safe) || (u.owner != "@std" && reserved(u.module)))
+                fail("module", "unsupported module name " + u.module + " in " + u.label);
+            if (!u.test.empty() || u.main)
+                fail("module", "an executable entry cannot provide " + u.module);
+        }
+        if (!u.expected.empty() && u.module != u.expected)
+            fail("generator", u.label + " must provide " + u.expected + ", got " +
+                                  (u.module.empty() ? "no module" : u.module));
+        if (rule.contains("requires"))
+            for (const auto &r : rule.at("requires")) {
+                if (r.value("lookup-method", "by-name") != "by-name")
+                    fail("scan", "header units are not supported: " + u.label);
+                u.imports.push_back(r.at("logical-name"));
+            }
+        // P1689 lists dependency edges as an unordered set. GCC may enumerate those
+        // edges in a different order on each scan. Source order remains in the .ii hash.
+        std::sort(u.imports.begin(), u.imports.end());
+        u.imports.erase(std::unique(u.imports.begin(), u.imports.end()), u.imports.end());
     }
 
     void scan(Unit &u) {
@@ -518,7 +577,7 @@ struct Group {
             }
             return;
         }
-        if (cc.clang) {
+        if (cc.clang && !u.c_source()) {
             Strings request = {"-format=p1689", "--", u8(cc.exe)};
             request.insert(request.end(), args.begin(), args.end());
             request.insert(request.end(), {"-c", compiler_path(u.file), "-o", name});
@@ -527,7 +586,7 @@ struct Group {
         }
         args.insert(args.end(),
                     {"-E", "-MD", "-MF", name + ".d", "-Wdate-time", "-Wno-error=date-time"});
-        if (!cc.clang)
+        if (!cc.clang && !u.c_source())
             args.insert(args.end(), {"-fdeps-format=p1689r5", "-fdeps-file=" + name + ".ddi",
                                      "-fdeps-target=" + name});
         args.insert(args.end(), {compiler_path(u.file), "-o", name + ".ii"});
@@ -537,38 +596,8 @@ struct Group {
             fail("compiler", "preprocessing " + u.label + "\n" + prep.err);
         if (!prep.err.empty())
             std::osyncstream(cerr) << prep.err;
-        auto report = Json::parse(read(base / (name + ".ddi")));
-        auto version = report.at("version").get<int>();
-        if ((version != 1 && (cc.clang || version != 0)) || report.at("revision") != 0 ||
-            report.at("rules").size() != 1)
-            fail("scan", "unsupported dependency report for " + u.label);
-        const auto &rule = report.at("rules").at(0);
-        if (rule.at("primary-output") != name)
-            fail("scan", "unexpected primary output for " + u.label);
-        if (rule.contains("provides")) {
-            if (rule.at("provides").size() != 1)
-                fail("scan", "expected one provider in " + u.label);
-            u.module = rule.at("provides").at(0).at("logical-name");
-            static const std::regex safe("^[a-zA-Z_][a-zA-Z0-9_]*([.][a-zA-Z_][a-zA-Z0-9_]*)*(:[a-"
-                                         "zA-Z_][a-zA-Z0-9_]*([.][a-zA-Z_][a-zA-Z0-9_]*)*)?$");
-            if (!std::regex_match(u.module, safe) || (u.owner != "@std" && reserved(u.module)))
-                fail("module", "unsupported module name " + u.module + " in " + u.label);
-            if (!u.test.empty() || u.main)
-                fail("module", "an executable entry cannot provide " + u.module);
-        }
-        if (!u.expected.empty() && u.module != u.expected)
-            fail("generator", u.label + " must provide " + u.expected + ", got " +
-                                  (u.module.empty() ? "no module" : u.module));
-        if (rule.contains("requires"))
-            for (const auto &r : rule.at("requires")) {
-                if (r.value("lookup-method", "by-name") != "by-name")
-                    fail("scan", "header units are not supported: " + u.label);
-                u.imports.push_back(r.at("logical-name"));
-            }
-        // P1689 lists dependency edges as an unordered set. GCC may enumerate those
-        // edges in a different order on each scan. Source order remains in the .ii hash.
-        std::sort(u.imports.begin(), u.imports.end());
-        u.imports.erase(std::unique(u.imports.begin(), u.imports.end()), u.imports.end());
+        if (!u.c_source())
+            module_dependencies(u, name);
         // Retain the real scanner output with the exact include closure. An import
         // edge remains a separate input: dependency keys are folded in by compile().
         auto preprocessed = base / (name + ".ii");
@@ -825,7 +854,7 @@ struct Group {
                                        : base / "gcm.cache" / (gcm + ".gcm"));
         }
         u.command = arguments(u, true);
-        if (cc.clang && !u.device()) {
+        if (cc.clang && !u.device() && !u.c_source()) {
             for (const auto &dep : u.visible) {
                 auto pcm = u8(units.at(providers.at(dep)).object) + ".pcm";
                 u.command.push_back("-fmodule-file=" + dep + "=" + pcm);
@@ -976,7 +1005,7 @@ struct Group {
             args.emplace_back("-lstdc++exp");
         if (cc.cuda && !root.is_host)
             args.insert(args.end(), cc.cuda->link.begin(), cc.cuda->link.end());
-        if (providers.contains("cx.async"))
+        if (providers.contains("cx.async") || upstream_threads(plan, root, testing))
             args.emplace_back("-pthread");
         if ((root.is_host ? host().os : plan.target.os) == "windows" &&
             (providers.contains("cx.net") || providers.contains("cx.http")))
@@ -1061,7 +1090,9 @@ struct Builder {
                                {"queueUs", unit.dispatch.started - unit.dispatch.ready},
                                {"downstreamLevels", unit.dispatch.downstream}}},
                              {"object", u8(unit.object)},
-                             {"language", unit.device() ? "cuda" : "c++"},
+                             {"language", unit.device()     ? "cuda"
+                                          : unit.c_source() ? "c"
+                                                            : "c++"},
                              {"syntaxOnly", opt.command == "check" && unit.module.empty() &&
                                                 !g.root.is_host && !unit.device()},
                              {"cached", unit.hit},

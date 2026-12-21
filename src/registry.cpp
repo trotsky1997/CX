@@ -295,6 +295,15 @@ int registry_command(const Options &o) {
                    {"action", action},
                    {"dryRun", o.dry},
                    {"status", "passed"}};
+    // Report how a Git snapshot was accessed. This is execution detail,
+    // separate from the provenance used in the lock.
+    auto index_view = [&](const Registry &registry) {
+        if (registry.documents)
+            report["indexes"][registry.name] = {{"mode", "archive"},
+                                                {"documents", registry.documents->size()}};
+        else if (registry.provenance.value("transport", "") == "git")
+            report["indexes"][registry.name] = {{"mode", "directory"}};
+    };
     if (action == "audit")
         return registry_audit(o, report);
     if (action == "init")
@@ -343,6 +352,7 @@ int registry_command(const Options &o) {
                 auto reg = open_registry(&p, o, k);
                 if (reg.provenance.contains("url"))
                     check_conan_remote(reg);
+                index_view(reg);
                 report["registries"][k] = reg.provenance;
             }
         } else {
@@ -383,6 +393,7 @@ int registry_command(const Options &o) {
                     native_index(reg.directory);
                 if (reg.format == "cx")
                     git_release(reg.directory);
+                index_view(reg);
                 report["source"] = reg.provenance;
             }
             auto next = edit_toml(before, "registries", o.arg, value);

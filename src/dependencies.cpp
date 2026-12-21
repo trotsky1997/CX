@@ -447,6 +447,25 @@ int edit_dependency(const Options &options) {
             update_lock(plan, compiler, settings);
             if (opt.json)
                 emit(plan);
+            else if (!remove) {
+                for (auto &[id, node] : plan.nodes) {
+                    if (!imported_source(node))
+                        continue;
+                    const auto &up = node.registry.at("upstream");
+                    if (!up.contains("build"))
+                        continue;
+                    const auto &build = up.at("build");
+                    if (build.contains("skippedCMake"))
+                        cerr << "  Headers  " << id << "  CMake skipped ("
+                             << build.at("skippedCMake").at("code").get<string>()
+                             << "). Set [adapters." << up.at("alias").get<string>()
+                             << ".cmake] to require target translation.\n";
+                    else if (build.at("frontend") == "cmake")
+                        cerr << "  Imported  " << id << "  CMake "
+                             << build.at("target").get<string>() << " ("
+                             << build.at("interface").at("sources").size() << " sources)\n";
+                }
+            }
         } catch (...) {
             // Only restore our own bytes. A concurrent editor owns its changes.
             for (auto it = touched.rbegin(); it != touched.rend(); ++it) {

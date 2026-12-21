@@ -481,7 +481,24 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
             target.generator = std::make_shared<Compiler>(family, plan.root);
     }
     for (const auto &[id, n] : plan.nodes) {
-        const auto &compiler = n.is_host && target.generator ? *target.generator : target;
+        auto &compiler = n.is_host && target.generator ? *target.generator : target;
+        if (!compiler.clang && compiler.c_frontend_digest.empty()) {
+            auto has_c = [](const Json &model) {
+                if (!model.contains("sources") || model.value("cxxForC", false))
+                    return false;
+                return std::ranges::any_of(model.at("sources"), [](const Json &source) {
+                    return source.get_ref<const string &>().ends_with(".c");
+                });
+            };
+            if ((imported_source(n) && has_c(n.registry.at("interface"))) ||
+                (n.cfg.contains("native") && has_c(n.cfg.at("native")))) {
+                auto pass = path(trim(invoke(compiler.exe, {"-print-prog-name=cc1"}, plan.root,
+                                             "identify C frontend")));
+                if (!pass.is_absolute() || !fs::is_regular_file(pass))
+                    fail("compiler", "cannot locate C frontend for " + id);
+                compiler.c_frontend_digest = file_hash(pass);
+            }
+        }
         if (n.cfg.value("cpp", 23) >= 29 && compiler.family == "gcc" &&
             compiler.version.starts_with("16."))
             fail("compiler",
@@ -664,6 +681,8 @@ Json Compiler::data() const {
         result["frontendSha256"] = frontend_digest;
         result["driverSha256"] = driver_digest;
     }
+    if (!c_frontend_digest.empty())
+        result["cFrontendSha256"] = c_frontend_digest;
     if (runtime != "auto")
         result["runtime"] = runtime;
     if (cuda)

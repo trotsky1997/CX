@@ -1,6 +1,7 @@
 #include "build_state.hpp"
 #include "cross.hpp"
 #include "upstream.hpp"
+#include "registry_build.hpp"
 #include "parallel.hpp"
 #include "safety.hpp"
 #include "inputs.hpp"
@@ -1037,6 +1038,9 @@ struct NativeBuild {
             else if (cc.wasm)
                 args.insert(args.end(), {"--no-default-config", "--target=" + cc.wasm->triple});
             Strings native_links = n.value("link", Strings{});
+            if (kind != "objects" &&
+                upstream_threads(original, original.nodes.at(member.id), kind == "test"))
+                native_links.emplace_back("-pthread");
             for (const auto &extra : n.value(opt.release ? "linkRelease" : "linkDev", Strings{}))
                 native_links.push_back(extra);
             for (const auto &extra : target_options.value("link", Strings{}))
@@ -1500,7 +1504,11 @@ int execute_native(const Plan &p, const Compiler &c, const Options &o) {
         if (units.empty())
             return true;
         node.alias = "dep-" + hash(node.id).substr(0, 16);
-        node.cfg["native"] = {{"kind", "static"}, {"sources", units}};
+        const auto &api = node.registry.at("interface");
+        node.cfg["native"] = {{"kind", "static"},
+                              {"sources", units},
+                              {"cStandard", api.value("cStandard", 17)},
+                              {"gnuC", api.value("gnuC", false)}};
         return false;
     });
     for (auto &id : graph.order) {

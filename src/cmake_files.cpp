@@ -205,7 +205,9 @@ bool Project::files(Scope &sc, const string &cmd, const Strings &a, const Locati
                 flag != "NO_SOURCE_PERMISSIONS")
                 at.error("unsupported configure_file mode " + flag);
         auto file = sc.dir / path(a[0]);
-        auto body = ctx.load(file, at);
+        auto rel = relative(file);
+        auto body =
+            ctx.generated.contains(rel) ? ctx.generated.at(rel).get<string>() : ctx.load(file, at);
         if (!has("COPYONLY"))
             body = configured(sc, std::move(body), at, has("@ONLY"), has("ESCAPE_QUOTES"));
         string output = a[1];
@@ -259,11 +261,59 @@ bool Project::files(Scope &sc, const string &cmd, const Strings &a, const Locati
         auto source = sc.dir / path(a[1]);
         auto rel = relative(source);
         auto body = ctx.generated.contains(rel) ? ctx.generated.at(rel).get<string>()
-                                                : ctx.load(source, at);
+                                                : ctx.load(source, at, op == "READ");
         if (op == "READ") {
-            if (a.size() != 3)
-                at.error("partial and binary file reads need an explicit rule");
-            sc.put(a[2], body);
+            // Seek on the original bytes. Hex mode reads exact bytes, while
+            // the text reader consumes normalized lines (including a newline
+            // at a truncated line boundary).
+            size_t offset = 0, length = string::npos;
+            bool hex = false;
+            for (size_t i = 3; i < a.size(); ++i) {
+                if (a[i] == "HEX")
+                    hex = true;
+                else if (a[i] == "OFFSET" || a[i] == "LIMIT") {
+                    expect(a, i + 2, at, "file(READ)");
+                    auto value = number(a[i + 1], at, 0, 2147483647);
+                    if (a[i] == "OFFSET")
+                        offset = value;
+                    else
+                        length = value;
+                    ++i;
+                } else
+                    at.error("unknown file(READ) option " + a[i], "syntax");
+            }
+            body.erase(0, std::min(offset, body.size()));
+            if (hex) {
+                if (body.size() > length)
+                    body.resize(length);
+                if (body.size() > 4 * 1024 * 1024)
+                    at.error("hex output exceeds variable size limit", "limit");
+                constexpr char digits[] = "0123456789abcdef";
+                string encoded;
+                encoded.reserve(body.size() * 2);
+                for (unsigned char b : body) {
+                    encoded.push_back(digits[b >> 4]);
+                    encoded.push_back(digits[b & 15]);
+                }
+                sc.put(a[2], encoded);
+            } else {
+                string value;
+                value.reserve(std::min(length, body.size()));
+                for (size_t j = 0; j < body.size(); ++j) {
+                    if (value.size() == length) {
+                        if (!value.empty() && value.back() != '\n')
+                            value += '\n';
+                        break;
+                    }
+                    if (body[j] == '\0')
+                        at.error("binary file(READ) input requires HEX", "syntax");
+                    if (body[j] == '\r' && j + 1 < body.size() && body[j + 1] == '\n')
+                        ++j;
+                    value += body[j];
+                }
+                body = std::move(value);
+                sc.put(a[2], body);
+            }
         } else {
             string filter;
             int limit = 100000;
@@ -295,10 +345,20 @@ bool Project::files(Scope &sc, const string &cmd, const Strings &a, const Locati
         string v = a[1];
         std::replace(v.begin(), v.end(), '\\', '/');
         sc.put(a[2], v);
-    } else if (op == "WRITE") {
+    } else if (op == "WRITE" || op == "APPEND") {
         if (!path(a[1]).is_absolute())
-            at.error("file(WRITE) would modify the source directory", "side-effect");
-        emit(a[1], join(slice(a, 2), ""));
+            at.error("file(" + op + ") would modify the source directory", "side-effect");
+        auto rel = relative(path(a[1]));
+        string body;
+        if (op == "APPEND" && ctx.generated.contains(rel))
+            body = ctx.generated.at(rel).get<string>();
+        ctx.generated.erase(rel);
+        for (auto &piece : slice(a, 2)) {
+            if (body.size() + piece.size() > 4 * 1024 * 1024)
+                at.error("generated file exceeds size limit", "limit");
+            body += piece;
+        }
+        ctx.emit(rel, body, at);
     } else if (op == "MAKE_DIRECTORY") {
         for (auto &name : slice(a, 1)) {
             auto f = (sc.dir / path(name)).lexically_normal();

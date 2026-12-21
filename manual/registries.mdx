@@ -24,6 +24,51 @@ cx registry audit --json
 
 Use `enums` as the local dependency name. The C++ header remains `<magic_enum/magic_enum.hpp>`. Compare the registry release, source digest and provenance in the resulting records. A registry audit can report changes without rewriting the lock.
 
+## Compile a C dependency from C++
+
+Create a new directory. Save these files as `cx.toml` and `src/main.cpp`, then run the commands below.
+
+```toml
+[package]
+name = "checksum"
+```
+
+```cpp
+#include <zlib.h>
+#include <cstdio>
+
+int main() {
+    const Bytef bytes[] = {1, 2, 3};
+    std::printf("%08lx\n", crc32(0, bytes, sizeof bytes));
+}
+```
+
+```bash
+cx add bcr:zlib@1.4 --direct --as compression --json
+cx tree --offline --locked --json
+cx run --offline --locked
+```
+
+Expect `55bc801d`. Try `conan:zlib@1.4`, `vcpkg:zlib@1.4` or `xmake:zlib@v1.4` in a fresh project to compare providers. The 15 C files use the C frontend. The client uses the C++ frontend. Treat the C library as a legacy dependency when reviewing [Strict boundaries](/safety).
+
+Inspect `upstream["bcr:zlib"].build` in the add response. Its `cx-upstream-build/1` record names the selected target, `zlibstatic`. It includes the target platform, inputs, configuration decisions, and the checksum of the generated `cx-generated/zconf.h`. For BCR, those paths start in the `zlib-1.4` subdirectory. The public interface and private compile settings are separate. Both are locked.
+
+CX shares the [CMake interpreter](/migration) with the migration command. It accepts static and interface targets with consistent Debug and Release requirements. For a library with a different target name, add an explicit selection to the manifest.
+
+```toml
+[adapters.compression.cmake]
+target = "ZLIB::ZLIBSTATIC"
+
+[adapters.compression.cmake.options]
+ZLIB_BUILD_STATIC = true
+```
+
+An explicit selection must succeed. With automatic selection, inspect `skippedCMake` for diagnostics when CX falls back to header discovery. To supply the inputs manually, replace the CMake table with `[adapters.compression]` and set `sources`, `includes` and `defines` as needed. Optional probe decisions are recorded in `options`. CX does not execute a package's probe programs.
+
+## Inspect Git snapshot access
+
+Run `cx registry sync team --offline --json` after adding a registry named `team`. For Git snapshots, `indexes.team.mode` shows how CX read the index. In `archive` mode, CX reads the adapter's entries in memory. `indexes.team.documents` counts retained files, including metadata and embedded archives. In `directory` mode, CX reads an extracted tree. Native single-package repositories and shared CX indexes use this second path. The access method is separate from the commit and source hashes in the lockfile.
+
 ## Offline handoff
 
 Run `cx fetch --locked --offline --out ../bundle` after materializing all selected packages. Transfer the project, lockfile and bundle together. On the destination run `cx fetch --from ../bundle`, then `cx build --locked --offline`. Supply the same toolchain separately.

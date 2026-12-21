@@ -43,7 +43,7 @@ void apply_diff(const Path &, const string &, int);
 void extract_archive(const Path &, const Path &, bool git = false);
 GitDocuments index_git_archive(const Path &, const string &);
 void verify_integrity(const Path &, const string &);
-void download(const Strings &urls, const Path &to);
+void download(const Strings &urls, const Path &to, const string &integrity = {});
 Path install_upstream(const Path &root, const Registry &, const Options &, Json &binding,
                       const Json &adapter);
 struct UpstreamResolver {

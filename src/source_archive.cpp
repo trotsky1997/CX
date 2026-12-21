@@ -1,4 +1,5 @@
 #include "upstream.hpp"
+#include <syncstream>
 #include <archive.h>
 #include <archive_entry.h>
 #include "codec.hpp"
@@ -138,7 +139,7 @@ static void read_archive(const Path &file, const Path &dir, bool git, GitDocumen
                 key != "modules.json" && !key.starts_with("versions/") &&
                 !key.starts_with("ports/") && !key.starts_with("git-trees/") &&
                 !key.starts_with("modules/") && !key.starts_with("packages/") &&
-                !key.starts_with("archives/"))
+                !key.starts_with("recipes/") && !key.starts_with("archives/"))
                 continue;
             auto [item, inserted] = documents->try_emplace(key);
             if (!inserted)
@@ -215,8 +216,9 @@ void verify_integrity(const Path &file, const string &integrity) {
         fail("integrity",
              "archive or patch checksum mismatch, expected " + integrity + ", received " + actual);
 }
-void download(const Strings &urls, const Path &to) {
+void download(const Strings &urls, const Path &to, const string &integrity) {
     Strings issues;
+    string mismatch;
     if (urls.empty() || urls.size() > 16)
         fail("source", "expected between 1 and 16 HTTPS download locations");
     for (const auto &url : urls) {
@@ -252,10 +254,29 @@ void download(const Strings &urls, const Path &to) {
                               "--url",
                               url},
                              to.parent_path());
-        if (!r.status && fs::is_regular_file(to))
-            return;
-        issues.push_back(url.substr(0, url.find('?')) + " (curl " + std::to_string(r.status) + ")");
+        auto label = url.substr(0, url.find('?'));
+        if (!r.status && fs::is_regular_file(to)) {
+            // An HTTPS mirror can return a 200 response with the wrong
+            // bytes. Only another declared mirror with the *same* digest
+            // can satisfy the request. The caller verifies the final file.
+            if (integrity.empty() || urls.size() == 1)
+                return;
+            try {
+                verify_integrity(to, integrity);
+                return;
+            } catch (const Error &e) {
+                if (e.code != "integrity")
+                    throw;
+                mismatch = e.what();
+                issues.push_back(label + " (integrity)");
+                std::osyncstream(cerr) << "  Rejected  " << label << " (integrity)\n";
+                continue;
+            }
+        }
+        issues.push_back(label + " (curl " + std::to_string(r.status) + ")");
     }
+    if (!mismatch.empty())
+        fail("integrity", mismatch + ". No verified mirror among " + join(issues, ", "));
     fail("source", "cannot fetch " + join(issues, ", "));
 }
 } // namespace cx

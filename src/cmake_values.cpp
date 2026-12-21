@@ -224,6 +224,23 @@ bool Project::variables(Scope &sc, const string &cmd, const Strings &a, const Lo
                 }
             }
         }
+        if (ctx.consumer && !sc.vars.contains(a[0]) && !cache.contains(a[0])) {
+            auto prefix = upper(sc.value("PROJECT_NAME")) + "_";
+            auto key = upper(a[0]);
+            // Apply a static, tests-off subproject policy only to switches
+            // owned by this project and its declared direct dependencies.
+            if (key == prefix + "INSTALL" || key == prefix + "BUILD_TESTS" ||
+                key == prefix + "BUILD_EXAMPLES" || key == prefix + "BUILD_TESTING" ||
+                key == prefix + "BUILD_SHARED")
+                ctx.selections[a[0]] = "OFF";
+            for (auto &[_, spec] : ctx.imports.items()) {
+                auto dep = upper(spec.at("package").get<string>());
+                if (key == prefix + dep + "_EXTERNAL" || key == prefix + "USE_EXTERNAL_" + dep)
+                    ctx.selections[a[0]] = "ON";
+            }
+            if (ctx.selections.contains(a[0]))
+                sc.put(a[0], ctx.selections.at(a[0]));
+        }
         if (!sc.vars.contains(a[0]))
             sc.put(a[0], cache.contains(a[0]) ? cache.at(a[0]) : (truth(val) ? "ON" : "OFF"));
         cache.try_emplace(a[0], sc.value(a[0]));

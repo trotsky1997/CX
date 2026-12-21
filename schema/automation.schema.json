@@ -411,6 +411,19 @@
         "dryRun": {
           "type": "boolean"
         },
+        "indexes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["mode"],
+            "properties": {
+              "mode": {"enum": ["archive", "directory"]},
+              "documents": {"type": "integer", "minimum": 0}
+            },
+            "if": {"properties": {"mode": {"const": "archive"}}},
+            "then": {"required": ["documents"]}
+          }
+        },
         "checks": {
           "type": "array",
           "items": {

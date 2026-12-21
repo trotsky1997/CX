@@ -178,13 +178,12 @@ struct Compiler {
     std::shared_ptr<const WasmBackend> wasm;
     Path exe, std_module, freestanding_std, scanner, target_root, frontend;
     static constexpr const char *cxlib_headers[] = {
-        "cx/std.cppm",   "cx/std.hpp",   "cx/memory.hpp", "cx/vector.hpp",
-        "cx/string.hpp", "cx/print.hpp", "cx/decimal.hpp", "cx/ranges.hpp",
-        "cxlib/memory",  "cxlib/vector", "cxlib/string",   "cxlib/format",
-        "cxlib/print",   "cxlib/charconv"};
+        "cx/std.cppm",  "cx/std.hpp",     "cx/memory.hpp", "cx/vector.hpp", "cx/string.hpp",
+        "cx/print.hpp", "cx/decimal.hpp", "cx/ranges.hpp", "cxlib/memory",  "cxlib/vector",
+        "cxlib/string", "cxlib/format",   "cxlib/print",   "cxlib/charconv"};
     static constexpr const char *cxlib_profile = "cxlib++/1";
     string version, triple, family, target_id, engine_version, frontend_digest, driver_digest;
-    string runtime = "auto", runtime_digest, extensions_digest;
+    string runtime = "auto", runtime_digest, extensions_digest, c_frontend_digest;
     bool freestanding() const { return runtime == "freestanding"; }
     void runtime_flags(Strings &args) const {
         if (runtime != "auto")

@@ -42,10 +42,34 @@ int main(){
 }
 """
 FMT = r"""#include <fmt/format.h>
+#include <fmt/os.h>
 #include <cstdio>
-int main(){std::puts(fmt::format("hello {}",42).c_str());}
+int main(){
+    auto out = fmt::output_file("test.txt");
+    out.print("from os.cc {}", 42);
+    std::puts(fmt::format("hello {}",42).c_str());
+}
+"""
+ZLIB = r"""#include <zlib.h>
+#include <array>
+#include <cstdio>
+#include <cstring>
+int main() {
+    const char message[] = "cx consumes C and C++ dependencies";
+    std::array<Bytef, 128> compressed{}, output{};
+    uLong len = compressed.size(), n = output.size();
+    if (compress2(compressed.data(), &len, reinterpret_cast<const Bytef*>(message),
+                  sizeof(message), Z_BEST_COMPRESSION) != Z_OK ||
+        uncompress(output.data(), &n, compressed.data(), len) != Z_OK ||
+        n != sizeof(message) || std::memcmp(output.data(), message, n) != 0) return 3;
+    std::puts(zlibVersion());
+    return std::strcmp(zlibVersion(), ZLIB_VERSION) != 0;
+}
 """
 SPDLOG = r"""#include <spdlog/spdlog.h>
+#if !defined(SPDLOG_COMPILED_LIB) || !defined(SPDLOG_FMT_EXTERNAL)
+#error expected the external fmt and compiled spdlog interfaces
+#endif
 int main(){
     spdlog::set_pattern("%v");
     spdlog::info("CX {}",42);
@@ -74,11 +98,6 @@ def exercise(provider, coordinate, source, expected, native=False, git=None):
         text = '[package]\nname = "sample"\n'
         if native:
             text += '[native]\nkind = "app"\nsources = ["src/main.cpp"]\n'
-        if source == FMT:
-            text += '[adapters.lib]\nsources = ["src/format.cc"]\n'
-        if source == SPDLOG:
-            text += '[adapters.lib]\ndefines = ["SPDLOG_FMT_EXTERNAL"]\n'
-            text += '[adapters.fmt]\nsources = ["src/format.cc"]\n'
         (root / "cx.toml").write_text(text)
         alias = provider
         if git:
@@ -86,6 +105,9 @@ def exercise(provider, coordinate, source, expected, native=False, git=None):
             alias = "vendor"
             registered = execute(root, "registry", "add", alias, url, "--ref", ref)
             commit = registered["source"]["commit"]
+            view = registered["indexes"][alias]
+            check(view["mode"] == "archive" and view["documents"] > 0,
+                  "upstream Git metadata must not require an extracted checkout")
             check(len(ref) != 40 or commit == ref, "registry ref mismatch")
         locator = alias + ":" + coordinate
         info = execute(root, "add", locator, "--direct", "--as", "lib")
@@ -109,11 +131,38 @@ def exercise(provider, coordinate, source, expected, native=False, git=None):
                 "integrity":record["source"]["integrity"],
                 "patches":[p["sha256"] for p in record["source"]["patches"]],
                 "recipeSha256":record["source"]["recipeSha256"], "lockedOfflineStdout":answer}
+        build = record["build"]
+        check(build["format"] == "cx-upstream-build/1", "unknown package build description")
+        data["build"] = build
+        if source == ZLIB:
+            check(build["frontend"] == "cmake" and build["target"] == "zlibstatic",
+                  "missing automatic zlib static target")
+            files = build["interface"]["sources"]
+            check(len(files) == 15 and all(item.endswith(".c") for item in files),
+                  "wrong C source set")
+            check("ZLIB_BUILD" in build["interface"]["compile"]["defines"] and
+                  "ZLIB_BUILD" not in build["interface"]["defines"], "leaked build definition")
+            base = root / ".cx" / "store" / data["sourceSha256"] / "src" / build.get("directory", "")
+            header = "cx-generated/zconf.h"
+            check(hashlib.sha256((base / header).read_bytes()).hexdigest() == build["generated"][header],
+                  "configured header is missing from provenance")
+            check(not (base / "cx-generated/zlib.map.cmakein").exists(), "leaked intermediate file")
+            if provider == "bcr":
+                check(build["directory"] == "zlib-1.4", "lost BCR overlay prefix")
+                check(any(edge["name"] == "package_metadata" and edge["role"] == "build"
+                          for edge in record["dependencies"]), "lost metadata-only edge")
+        if source == FMT:
+            check(build["frontend"] == "cmake" and build["target"] == "fmt", "missing fmt import")
+            check(set(build["interface"]["sources"]) == {"src/format.cc", "src/os.cc"},
+                  "unexpected fmt implementation sources")
+            check((root / "test.txt").read_text() == "from os.cc 42", "missing fmt OS support")
         if "revision" in record:
             data["revision"] = record["revision"]
         if source == SPDLOG:
             transitive = [edge for edge in tree["edges"] if edge["from"] == roots[0]["to"]]
-            check(len(transitive) == 1 and transitive[0]["to"] == "conan:fmt"
+            check(build["frontend"] == "cmake" and "SPDLOG_FMT_EXTERNAL" in build["interface"]["defines"],
+                  "spdlog not compiled against its registry dependency")
+            check(len(transitive) == 1 and transitive[0]["to"] == provider+":fmt"
                   and transitive[0]["selected"] == "12.1.0", "spdlog fmt mapping was not applied")
             data["dependencies"] = transitive
         report["runs"].append(data)
@@ -131,6 +180,7 @@ for name, repo, branch, pin, spec in REGISTRIES:
 for native in (True,False):
     exercise("conan","fmt@11.1.4#75a01097797653d3b343c703cdf93086",FMT,"hello 42",native)
 exercise("conan","spdlog@1.17.0",SPDLOG,"CX 42")
+exercise("conan", "zlib@1.4", ZLIB, "1.4")
 if args.conan_only:
     report["passed"] = True
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\n")
@@ -143,5 +193,12 @@ for provider,spec in [("vcpkg","nlohmann-json@3.12.0#2"),("bcr","nlohmann_json@3
     check(len(data["patches"]) == 2, "expected both source modifications")
 for native in (True, False):
     exercise("bcr","fmt@11.1.4",FMT,"hello 42",native)
+exercise("xmake", "fmt@11.1.4", FMT, "hello 42")
+ports = exercise("vcpkg", "fmt@12.2.1", FMT, "hello 42", native=True)
+check(len(ports["patches"]) == 1, "expected the hashed vcpkg backport")
+exercise("bcr", "spdlog@1.17.0", SPDLOG, "CX 42", native=True)
+exercise("vcpkg", "zlib@1.4", ZLIB, "1.4", native=True)
+exercise("xmake", "zlib@v1.4", ZLIB, "1.4")
+exercise("bcr", "zlib@1.4", ZLIB, "1.4", native=True)
 report["passed"] = True
 args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\n")

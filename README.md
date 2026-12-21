@@ -151,11 +151,15 @@ cx add ../libabc --ref v1.2.0
 cx add bcr:magic_enum@0.9.7 --as enums --json
 cx info vcpkg:nlohmann-json@3.12.0 --json
 cx info conan:fmt@11.1.4 --json
+cx add conan:spdlog@1.17.0 --as logging --direct --json
+cx add bcr:zlib@1.4 --as compression --direct --json
 cx registry add xrepo https://github.com/xmake-io/xmake-repo.git --ref master
 cx search magic_enum --registry xrepo --offline --json
 ```
 
-这些命令是独立示例。第一条需要已有的 Git 库仓库。普通应用可以这样使用原生模块包并导出离线依赖。
+这些命令是独立示例。第一条需要已有的 Git 库仓库。`cx add --direct` 可以复用 CX 的 CMake 前端，从已校验的源码提取静态库及接口库的编译要求。上例中 spdlog 自动选择外部 fmt，zlib 用 C 前端编译并生成 `zconf.h`。可在 `upstream` 的 `build` 字段核对目标、实现文件、宏和生成文件摘要。详见[完整消费示例和适配限制](docs/registries.md#从上游源码生成构建配置)。
+
+普通应用可以这样使用原生模块包并导出离线依赖。
 
 ```bash
 cx new renderer --lib

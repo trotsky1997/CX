@@ -40,6 +40,15 @@ bool known(const string &id) {
                                            "find_package",
                                            "file",
                                            "configure_file",
+                                           "check_c_compiler_flag",
+                                           "check_cxx_compiler_flag",
+                                           "check_c_source_compiles",
+                                           "check_cxx_source_compiles",
+                                           "check_type_size",
+                                           "check_symbol_exists",
+                                           "check_cxx_symbol_exists",
+                                           "check_include_file",
+                                           "check_include_file_cxx",
                                            "get_filename_component",
                                            "add_executable",
                                            "add_library",
@@ -57,6 +66,7 @@ bool known(const string &id) {
                                            "add_link_options",
                                            "link_libraries",
                                            "get_target_property",
+                                           "get_property",
                                            "set_target_properties",
                                            "set_property",
                                            "set_source_files_properties",
@@ -164,12 +174,12 @@ void project(Project &p, Scope &sc, const Strings &a, const Location &at) {
     for (auto &prefix : Strings{"PROJECT", id}) {
         sc.put(prefix + "_SOURCE_DIR", u8(sc.dir));
         sc.put(prefix + "_BINARY_DIR", u8(sc.binary));
-        sc.put(prefix + "_IS_TOP_LEVEL", root ? "ON" : "OFF");
+        sc.put(prefix + "_IS_TOP_LEVEL", root && !p.ctx.consumer ? "ON" : "OFF");
         sc.put(prefix + "_DESCRIPTION", title);
         sc.put(prefix + "_HOMEPAGE_URL", url);
         project_version(sc, prefix, version, at);
     }
-    if (root) {
+    if (root && !p.ctx.consumer) {
         p.top_project = true;
         sc.put("CMAKE_PROJECT_NAME", id);
         project_version(sc, "CMAKE_PROJECT", version, at);
@@ -258,7 +268,11 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
                 sc.vars.try_emplace("CMAKE_INSTALL_" + id, value);
         } else if (name == "CMakeParseArguments" || name == "CMakeDependentOption" ||
                    name == "CheckCXXCompilerFlag" || name == "CheckCCompilerFlag" ||
-                   name == "CheckIncludeFile" || name == "CMakePackageConfigHelpers") {
+                   name == "CheckIncludeFile" || name == "CheckSymbolExists" ||
+                   name == "CheckCXXSymbolExists" || name == "CMakePackageConfigHelpers" ||
+                   name == "CheckTypeSize" || name == "CheckCSourceCompiles" ||
+                   name == "CheckCXXSourceCompiles" || name == "CheckIncludeFileCXX" ||
+                   (ctx.consumer && name == "CPack")) {
             knownPackages.insert(name);
         } else if (optional)
             found = false;
@@ -267,6 +281,15 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
         if (!output.empty())
             sc.put(output, found ? (chosen.empty() ? name : u8(chosen)) : "NOTFOUND");
         return true;
+    }
+    if (cmd == "get_property") {
+        if (a.size() == 4 && a[1] == "GLOBAL" && a[2] == "PROPERTY" &&
+            a[3] == "GENERATOR_IS_MULTI_CONFIG") {
+            // CX evaluates each configuration in its own single-config context.
+            sc.put(a[0], "0");
+            return true;
+        }
+        at.error("unsupported get_property() query", "property");
     }
     if (cmd == "find_package") {
         expect(a, 1, at, cmd);
@@ -319,11 +342,61 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
         }
         return true;
     }
-    if (cmd == "check_cxx_compiler_flag" || cmd == "check_c_compiler_flag" ||
-        cmd == "check_include_file") {
+    if (cmd == "check_symbol_exists" || cmd == "check_cxx_symbol_exists") {
+        expect(a, 3, at, cmd);
+        if (a.size() != 3 || a[2].empty())
+            at.error("expected symbol, headers and result variable", "syntax");
+        if (!sc.vars.contains(a[2])) {
+            if (!ctx.consumer)
+                at.error("symbol probe requires an explicit -D" + a[2] + "=ON or OFF", "probe");
+            // The package is built without optional capabilities unless
+            // selected explicitly. Never execute a probe on the host.
+            sc.put(a[2], "OFF");
+            ctx.selections[a[2]] = "OFF";
+        }
+        return true;
+    }
+    if (cmd == "check_type_size") {
         expect(a, 2, at, cmd);
-        if (!sc.vars.contains(a[1]))
-            at.error("compiler probe requires an explicit -D" + a[1] + "=ON or OFF", "probe");
+        if (a.size() != 2 || a[1].empty())
+            at.error("expected a type and a size variable", "probe");
+        auto key = "HAVE_" + a[1];
+        if (!sc.vars.contains(a[1])) {
+            if (!ctx.consumer)
+                at.error("size probe requires an explicit -D" + a[1] + "=<bytes>", "probe");
+            // Do not guess a target ABI or infer the existence of an extension type.
+            sc.put(a[1], "");
+            ctx.selections[a[1]] = "";
+        }
+        auto value = sc.value(a[1]);
+        if (!value.empty())
+            (void)number(value, at, 1, 2147483647);
+        sc.put(key, value.empty() ? "OFF" : "ON");
+        if (ctx.consumer)
+            ctx.selections[key] = sc.value(key);
+        return true;
+    }
+    if (cmd == "check_cxx_compiler_flag" || cmd == "check_c_compiler_flag" ||
+        cmd == "check_include_file" || cmd == "check_include_file_cxx" ||
+        cmd == "check_c_source_compiles" || cmd == "check_cxx_source_compiles") {
+        expect(a, 2, at, cmd);
+        if (a.size() != 2 || a[1].empty())
+            at.error("expected a probe and a result variable", "probe");
+        if (!sc.vars.contains(a[1])) {
+            if (!ctx.consumer)
+                at.error("compiler probe requires an explicit -D" + a[1] + "=ON or OFF", "probe");
+            // These C headers are present in the CX Linux and UCRT64 sysroots.
+            // Treat unmodelled optional extensions as absent. No try_compile.
+            static const std::set<string> headers = {
+                "assert.h", "ctype.h",  "errno.h",  "float.h",  "inttypes.h", "limits.h",
+                "locale.h", "math.h",   "setjmp.h", "signal.h", "stdarg.h",   "stdbool.h",
+                "stddef.h", "stdint.h", "stdio.h",  "stdlib.h", "string.h",   "time.h",
+                "unistd.h", "wchar.h",  "wctype.h"};
+            bool present = (cmd == "check_include_file" || cmd == "check_include_file_cxx") &&
+                           headers.contains(a[0]);
+            sc.put(a[1], present ? "ON" : "OFF");
+            ctx.selections[a[1]] = sc.value(a[1]);
+        }
         return true;
     }
     return false;
@@ -398,7 +471,9 @@ std::vector<Graph> parse_cmake(Context &ctx) {
             fail("migration-config", "unknown CMake profile " + config);
     }
     std::vector<Graph> result;
+    Json generated;
     for (auto &profile : profiles) {
+        ctx.generated = Json::object();
         cmake::Project p(ctx, profile);
         Location start{ctx.entry};
         p.run(p.top, ctx.root / path(ctx.entry), start);
@@ -416,6 +491,10 @@ std::vector<Graph> parse_cmake(Context &ctx) {
                 ctx.version = candidate;
         }
         auto graph = p.lower_graph();
+        if (!generated.is_null() && generated != ctx.generated)
+            start.error("profile-dependent configured files require --config", "matrix");
+        if (generated.is_null() && profiles.size() > 1)
+            generated = ctx.generated;
         result.push_back(std::move(graph));
     }
     return result;

@@ -41,6 +41,8 @@ string output_name(Project &p, const Model &m) {
         suffix = val(m, upper(m.kind) + "_LIBRARY_SUFFIX", m.kind == "static" ? ".a" : ".so");
     }
     auto name = val(m, "OUTPUT_NAME_" + config, val(m, "OUTPUT_NAME", m.name));
+    if (m.kind == "static")
+        name = val(m, "ARCHIVE_OUTPUT_NAME_" + config, val(m, "ARCHIVE_OUTPUT_NAME", name));
     name += val(m, config + "_POSTFIX");
     return p.expr(val(m, "PREFIX", prefix) + name + val(m, "SUFFIX", suffix), m.at, "CXX", m.name);
 }
@@ -346,6 +348,39 @@ class Lower {
         graph.profile = p.profile;
         graph.aliases = p.aliases;
     }
+    std::pair<Target, Target> library(const string &requested) {
+        Location at{ctx.entry};
+        auto id = p.resolve(requested, at);
+        if (!p.models.contains(id))
+            at.error("no library target " + requested, "target");
+        const auto &model = p.models.at(id);
+        if (model.kind != "static" && model.kind != "interface")
+            model.at.error("registry target must be STATIC or INTERFACE", "target");
+
+        // Compute the usage of a consumer independently of the options
+        // needed to compile the archive. Private flags never cross the edge.
+        Target consumer;
+        consumer.name = id;
+        consumer.kind = "interface";
+        consumer.origin = model.at;
+        Properties usage = model.exposed;
+        std::set<string> inherited, chain{id};
+        bool external = false;
+        link_args(consumer, model.exposed);
+        dependencies(consumer, usage, model.exposed, inherited, chain, true, external);
+        if (!usage.get("SOURCES").empty())
+            model.at.error("an interface contributing source files needs an adapter", "target");
+        consumer.common = options(consumer, model, usage, "CXX", false);
+        if (model.kind == "interface") {
+            if (!graph.targets.empty())
+                model.at.error("interface references an unregistered compiled library", "target");
+            return {consumer, consumer};
+        }
+        build(id);
+        if (graph.targets.size() != 1)
+            model.at.error("nested compiled libraries need their own adapter", "target");
+        return {std::move(graph.targets.at(id)), std::move(consumer)};
+    }
     Graph run() {
         Location at{ctx.entry};
         if (ctx.opts.migration_targets.empty()) {
@@ -383,4 +418,7 @@ class Lower {
 };
 } // namespace
 Graph Project::lower_graph() { return Lower(*this).run(); }
+std::pair<Target, Target> Project::library(const string &name) {
+    return Lower(*this).library(name);
+}
 } // namespace cx::migration::cmake

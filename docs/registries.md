@@ -148,6 +148,10 @@ cx registry add cci https://github.com/conan-io/conan-center-index.git --ref 1ee
 cx info cci:magic_enum@0.10.0 --offline --json
 ```
 
+运行 `cx registry sync cci --offline --json`，可在 `indexes.cci.mode` 查看 Git 快照读取方式。`archive` 表示直接从归档读取，`documents` 是内存中保留的文件数量，包含配方、元数据和内含归档。`directory` 表示从解包后的目录读取。两者均保留同样的来源证明，读取方式不进入锁文件。目录方式仍适用于带源码的原生 CX 项目和共享 CX 索引。
+
+用上述提交的 34,600,960 字节 Git 快照测量 `cx info team:magic_enum@0.10.0 --offline --json`（别名为 `team`），先用旧程序校准两次，再按 ABBA 和 BAAB 交错运行新旧程序，各取四次中位数。每次都启动独立进程并比对标准输出的全部字节。Linux 的中位耗时从 4,853 毫秒降至 148 毫秒，Windows 从 54,696 毫秒降至 293 毫秒。这个样本只覆盖本机已缓存的 ConanCenter Index 查询。首次下载、源码编译和其他注册表的速度取决于实际项目和环境。
+
 公开可读的自建 Conan v2 服务可以直接登记。URL 指向仓库根，CX 在其后构建 `/v2/conans/…` 请求。默认名称空间为 `_/_`。团队维护的配方可显式限定范围。
 
 ```sh
@@ -172,10 +176,6 @@ channel = "stable"
 ```toml
 [dependencies]
 printing = "conan:fmt@11.1.4#75a01097797653d3b343c703cdf93086"
-
-[adapters.printing]
-includes = ["include"]
-sources = ["src/format.cc"]
 ```
 
 - `package.conan.reference` 保留上游坐标。查询相同修订时，`latest` 返回的时间戳不参与配方摘要。远端选中的修订发生变化时，审计给出 `lockedRevision` 和 `currentRevision`，无权改动锁文件。
@@ -186,17 +186,11 @@ sources = ["src/format.cc"]
 
 #### 用 spdlog 验证传递依赖
 
-下面的清单只指定构建要求。程序设置 spdlog 使用外部 fmt，CX 负责编译 fmt 的实现文件。
+在新目录把以下两行保存为 `cx.toml`。CX 按配方解析外部 fmt，再从两个库的 CMake 目标读取公开编译宏和实现文件。
 
 ```toml
 [package]
 name = "telemetry"
-
-[adapters.lib]
-defines = ["SPDLOG_FMT_EXTERNAL"]
-
-[adapters.fmt]
-sources = ["src/format.cc"]
 ```
 
 保存程序为 `src/main.cpp`。
@@ -219,9 +213,60 @@ cx run --locked --offline
 这个版本的上游配方根据 `use_std_fmt` 条件和 `fmt_version_mapping` 选择 `fmt 12.1.0`。检查 `tree.edges` 中从 `conan:spdlog` 指向 `conan:fmt` 的边，运行应输出 `CX 42`。项目无需再声明一条到 fmt 的直接依赖。
 
 
-### 带编译单元的传统库
+### 从上游源码生成构建配置
 
-CX 默认寻找 `include/`、`single_include/`、`includes/` 或根目录中的公开头文件。用 `[adapters.<本地依赖名>]` 声明要编译的单元和附加设置。默认不会把上游测试、示例和工具一起编进应用。
+在新目录中创建以下 `cx.toml` 和 `src/main.cpp`。示例用 zlib 的 C 接口，项目代码用 C++。
+
+```toml
+[package]
+name = "checksum"
+```
+
+```cpp
+#include <zlib.h>
+#include <cstdio>
+
+int main() {
+    const Bytef bytes[] = {1, 2, 3};
+    std::printf("%08lx\n", crc32(0, bytes, sizeof bytes));
+}
+```
+
+```bash
+cx add bcr:zlib@1.4 --direct --as compression --json
+cx tree --offline --locked --json
+cx run --offline --locked
+```
+
+程序应输出 `55bc801d`。也可以在干净的目录里分别使用 `conan:zlib@1.4`、`vcpkg:zlib@1.4` 和 `xmake:zlib@v1.4`。四个入口都会选择 `zlibstatic`，把 15 个 C 编译单元交给 C 前端，并让 C++ 消费方看到生成的 `zconf.h`。BCR 的覆盖文件在归档顶层，库源码保留在 `zlib-1.4/`。`package_metadata` 等构建期依赖仍出现在上游记录里。
+
+检查 `cx add --json` 中的 `upstream["bcr:zlib"].build`。这里的 `cx-upstream-build/1` 记录和原始 `cx-package/1` 包记录一起进入锁文件。
+
+| 字段 | 用途 |
+|---|---|
+| `frontend`、`system`、`directory` | 解释方式、目标系统及可选的子目录。目录下的文件名以此为基准。 |
+| `target`、`kind`、`origin` | 采用的目标、库类型及声明位置。 |
+| `inputs`、`options` | 各配置实际读取的文件摘要与选定的构建开关。未执行的可选编译探测通常取 `OFF`。部分 C 头文件按目标 SDK 的已知集合判断。 |
+| `generated` | 写入源码树的配置头和源码的 SHA-256。模板、安装脚本和链接脚本留在解释器中。重新解包时重做生成并比对锁定的结果。 |
+| `interface` | 相对于解包目录的头文件目录、编译宏、C 与 C++ 源码和线程选项。`compile` 记录差异化的库内部要求，`privateDependencies` 中的头文件和宏不向消费者传播。 |
+
+CX 复用 `cx migrate cmake` 的解释器。它在项目根或唯一匹配包名和版本的子目录寻找 `CMakeLists.txt`，将上游作为子项目处理。默认关闭测试和共享库，优先匹配包名、同名命名空间别名或唯一的常见静态库名。仅采用 Debug 与 Release 公开接口、私有编译要求和生成源码一致的静态库或接口库。配置阶段只在虚拟构建目录处理文件，禁止运行外部命令。源码依然需要审查。编译或运行下载的代码涉及对上游的信任。
+
+### 选择目标和覆盖输入
+
+项目的库目标名不同或必须启用某项功能时，指定一个目标。以下片段可以加在上面的清单里，再执行 `cx update compression --json`。显式选择的目标无法完整解释时，命令会报错。
+
+```toml
+[adapters.compression.cmake]
+target = "ZLIB::ZLIBSTATIC"
+
+[adapters.compression.cmake.options]
+ZLIB_BUILD_STATIC = true
+```
+
+没有显式指定目标且上游超出可解释范围时，CX 可以继续查找 `include/`、`single_include/`、`includes/` 或根目录中的公开头文件。自动化可检测 `build.skippedCMake` 中的错误码和位置。在需要编译库实现的项目里检查 `build.target` 和 `build.interface.sources`。路径越界、输入变化、敏感值和解释预算超限会直接阻止安装。
+
+对自定义布局，可在 `[adapters.<本地依赖名>]` 直接提供文件。此方式与同一依赖的 `cmake` 设置互斥。`.c` 文件默认按 C17 编译，可用 `c-standard` 选择 90、99、11、17、23，用 `gnu-c = true` 开启 GNU 扩展。C 依赖保留在 legacy 安全域中，Strict 项目需要审计调用边界。
 
 ```toml
 [package]
@@ -232,15 +277,15 @@ printing = "bcr:fmt@11.1.4"
 
 [adapters.printing]
 includes = ["include"]
-sources = ["src/format.cc"]
+sources = ["src/format.cc", "src/os.cc"]
 ```
 
 将 `#include <fmt/format.h>` 写入源文件，使用 `fmt::format("hello {}", 42)`，再执行 `cx fetch` 和 `cx run --locked --offline`。还可声明 `defines = ["FLAG=1"]`、vcpkg 的 `features = ["..."]` 或显式直接依赖，如 `dependencies = { zlib = "bcr:zlib@1.3.1.bcr.5" }`。后者覆盖推导出的目标依赖。API 合约所需的编译宏、生成文件和平台差异仍需工程作者核对。
 
 ### 范围和校验
 
-- CX 静态读取可辨认的源码、版本和依赖声明。它不执行上游的 CMake、Lua、Python 或 Starlark。动态下载地址、条件脚本和需要专用生成器的包可能需要手工适配。查得到元数据不代表可直接构建。`cx info` 中的 `recipeWarning` 和 `metadataWarning` 会说明部分缺项。
-- `cx add --direct` 会跳过预先审核的原生绑定。`--index-dir DIR` 允许本地快照，`--archive FILE` 可替换下载来源，仍会校验上游摘要。完全断网时加 `--offline`。校验不匹配、越界路径、归档链接、特殊文件和无法准确匹配的文本补丁会使安装失败。Git 导出跳过符号链接和子模块。单份输入归档上限 512 MiB，解包上限 2 GiB 和 25 万条记录。
+- CX 静态读取可辨认的源码、版本和依赖声明。CX 自己解释受支持的 CMake 命令，也读取 Lua、Python 和 Starlark 中可识别的声明。它不会启动上游的脚本解释器。动态下载地址、条件脚本和需要专用生成器的包可能需要手工适配。查得到元数据不代表可直接构建。`cx info` 中的 `recipeWarning` 和 `metadataWarning` 会说明部分缺项。
+- `cx add --direct` 会跳过预先审核的原生绑定。`--index-dir DIR` 允许本地快照，`--archive FILE` 可替换下载来源，仍会校验上游摘要。完全断网时加 `--offline`。某个镜像返回错误内容时，CX 只尝试同一配方为同一摘要声明的其他镜像。没有通过校验的归档、越界路径、归档链接、特殊文件和无法准确匹配的文本补丁会使安装失败。Git 导出跳过符号链接和子模块。单份输入归档上限 512 MiB，解包上限 2 GiB 和 25 万条记录。
 - CX 将源码归档、配方、补丁和最终源码目录的校验值分开记录。摘要验证的是内容一致性。公共目录和所选 Git 维护者仍是信任来源。远端经提交固定后仍需保留相应对象或离线包。
 - `cx search --json` 和跨源查询在 `packages[].package` 返回 `cx-package/1`。限定单个源时，`cx info --json` 的路径为 `package`。`cx add --json` 的 `upstream` 按实际的依赖 ID 分组。`registry` 是使用者选择的名字，`provider` 是配方类型，`locator` 保留原生版本，`provenance` 描述传输。搜索摘要可能没有版本、配方或依赖细节，应查阅 `info`。多源返回要检查 `errors`。
-- 离线回归包含在 `tests/e2e.py`。要实际联网取回四个上游的仓库并编译相同用例，可运行 `python tests/live_registries.py --cx bin/cx --tmp /var/tmp/cx-live --out upstream.json`。`--refresh` 还检查分支最新提交。`--conan-only` 单独核对 Conan v2 和 Git 索引，并验证固定修订号的 fmt 和 spdlog 传递依赖。测试使用新建的临时消费工程，不修改当前清单。
+- 离线回归包含在 `tests/e2e.py`。要实际联网取回四个上游的仓库并编译相同用例，可运行 `python tests/live_registries.py --cx bin/cx --tmp /var/tmp/cx-live --out upstream.json`。`--refresh` 还检查分支最新提交。`--conan-only` 单独核对 Conan v2 和 Git 索引，并验证固定修订号的 fmt、spdlog 传递依赖和 zlib 压缩往返。测试使用新建的临时消费工程，不修改当前清单。

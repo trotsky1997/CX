@@ -1,5 +1,6 @@
 #include "upstream.hpp"
 #include "conan.hpp"
+#include "registry_build.hpp"
 #include <algorithm>
 #include <regex>
 
@@ -50,7 +51,7 @@ Path archive_file(const Path &work, const Registry &reg, const Options &o, const
     if (o.offline)
         fail("offline", "missing verified upstream archive for " + name +
                             ". Supply --archive with cx add or import an offline bundle.");
-    download(urls, work / "input");
+    download(urls, work / "input", source.at("integrity"));
     return work / "input";
 }
 void apply_changes(const Registry &reg, const Options &o, const Path &work, const Path &root,
@@ -144,10 +145,41 @@ Json interface(const Path &root, const Json &adapter, const string &name) {
     for (auto &d : defines)
         if (d.size() > 512 || !std::regex_match(d, symbol))
             fail("adapter", "invalid definition " + d);
-    return {{"kind", units.empty() ? "headers" : "sources"},
-            {"includes", inc},
-            {"sources", units},
-            {"defines", defines}};
+    Json result = {{"kind", units.empty() ? "headers" : "sources"},
+                   {"includes", inc},
+                   {"sources", units},
+                   {"defines", defines}};
+    if (adapter.contains("cStandard") || adapter.contains("gnuC")) {
+        int standard = adapter.value("cStandard", 17);
+        if ((standard != 90 && standard != 99 && standard != 11 && standard != 17 &&
+             standard != 23) ||
+            !std::ranges::any_of(units, [](const string &s) { return s.ends_with(".c"); }))
+            fail("adapter", "C settings need a C source and C90, C99, C11, C17 or C23");
+        result["cStandard"] = standard;
+        result["gnuC"] = adapter.value("gnuC", false);
+    }
+    for (auto key : {"threads", "linkThreads"})
+        if (adapter.contains(key) && adapter.at(key).get<bool>())
+            result[key] = true;
+    if (adapter.contains("compile")) {
+        auto &usage = adapter.at("compile");
+        if (units.empty() || usage.contains("compile") || usage.contains("sources") ||
+            !usage.contains("includes") || !usage.contains("defines"))
+            fail("adapter", "invalid compile requirements for " + name);
+        Json local = usage;
+        local["sources"] = units;
+        auto validated = interface(root, local, name);
+        validated.erase("kind");
+        validated.erase("sources");
+        result["compile"] = validated;
+    }
+    if (adapter.contains("privateDependencies")) {
+        auto deps = adapter.at("privateDependencies").get<Strings>();
+        for (auto &key : deps)
+            (void)coordinate("vendor:" + key);
+        result["privateDependencies"] = deps;
+    }
+    return result;
 }
 } // namespace
 Json validate_interface(const Path &dir, const Json &description, const string &name) {
@@ -194,7 +226,10 @@ Path install_upstream(const Path &root, const Registry &reg, const Options &opt,
     for (const auto &file : excluded)
         fs::remove(local(dir, file, "Git metadata"));
     source["excludedGitFiles"] = excluded;
-    auto api = interface(dir, adapter, record.value("alias", name));
+    bool regenerate = record.contains("build") && record.at("build").contains("generated");
+    auto api = binding.contains("interface") && !regenerate
+                   ? interface(dir, binding.at("interface"), name)
+                   : package_interface(dir, machine(opt.target), binding, adapter);
     if (binding.contains("interface") && binding.at("interface") != api)
         fail("integrity", "resolved interface differs from lock");
     binding["interface"] = api;

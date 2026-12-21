@@ -83,6 +83,7 @@ struct Project {
     bool files(Scope &, const string &cmd, const Strings &, const Location &);
     bool packages(Scope &, const string &cmd, const Strings &, const Location &);
     Graph lower_graph();
+    std::pair<Target, Target> library(const string &name);
     string resolve(string id, const Location &) const;
     string expr(const string &, const Location &, const string &language = "CXX",
                 const string &owner = "", int level = 0);

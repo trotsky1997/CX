@@ -129,6 +129,8 @@ def main():
             nonlocal samples
             # The interpreter and plan validator must not start an upstream tool.
             chosen = env if build else dict(env, PATH=str(empty))
+            if not build:
+                chosen.pop("CX_CXC", None)
             run = subprocess.run([cx, "migrate", *map(str, words), "--json"], cwd=cwd, env=chosen,
                                  capture_output=True, timeout=360)
             try:
@@ -332,6 +334,55 @@ int main(int argc,char** argv) { return !(argc==2&&(argv[1][0]=='1'||argv[1][0]=
         again = call(spec, "refresh", scope_out, "--out", refreshed)
         check("lib/extra.cpp" in again["inputs"] and again["defines"] == s["defines"], "source refresh with cache replay")
         verify(spec, refreshed)
+
+        staged = root / "configured input"
+        stage_out = root / "configured output"
+        write(staged, "CMakeLists.txt", r'''
+cmake_minimum_required(VERSION 3.21)
+project(segments VERSION 1.2.3 LANGUAGES CXX)
+include(CheckTypeSize)
+check_type_size(size_t SIZE_T)
+get_property(multi GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(multi OR NOT HAVE_SIZE_T)
+    message(FATAL_ERROR "unexpected context")
+endif()
+file(READ original.txt first LIMIT 3)
+file(READ original.txt last OFFSET 5 LIMIT 2)
+file(READ original.txt tail OFFSET 999 LIMIT 2)
+file(READ bytes.bin raw HEX OFFSET 1 LIMIT 2)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/cfg.in" "unused")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/cfg.in" "//${first}")
+file(APPEND "${CMAKE_CURRENT_BINARY_DIR}/cfg.in" "//${last}" "${tail}")
+file(APPEND "${CMAKE_CURRENT_BINARY_DIR}/cfg.in" "#define N @SIZE_T@\n#define TOKEN 0x@raw@\n")
+configure_file("${CMAKE_CURRENT_BINARY_DIR}/cfg.in" config.h @ONLY)
+if(NOT EXISTS "${CMAKE_CURRENT_BINARY_DIR}/config.h")
+  message(FATAL_ERROR "generated input not visible")
+endif()
+add_executable(segments main.cpp)
+target_include_directories(segments PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+''')
+        (staged / "original.txt").write_bytes(b"abcd\nwxyz\n")
+        (staged / "bytes.bin").write_bytes(b"\0\xff\x81\0")
+        write(staged, "main.cpp", '#include "config.h"\nstatic_assert(N==8 && TOKEN==0xff81);\nint main(){}\n')
+        prior = inventory(staged)
+        call(staged, "cmake", status=1, diagnostic="migration-probe")
+        receipt = call(staged, "cmake", "-DSIZE_T=8", "--out", stage_out)
+        header = b"//abc\n//wx\n#define N 8\n#define TOKEN 0xff81\n"
+        check(receipt["generated"]["cx-generated/config.h"] == hashlib.sha256(header).hexdigest(),
+              "partial reads and append preserve virtual files in both profiles")
+        check(receipt["sourceInputs"]["bytes.bin"] == prior["bytes.bin"], "hex read hashes the entire input")
+        check("main.cpp" in receipt["inputs"] and "bytes.bin" not in receipt["inputs"],
+              "configuration inputs stay out of the compilation set")
+        check(inventory(staged) == prior, "virtual writes leave source untouched")
+        verify(staged, stage_out)
+        (staged / "bytes.bin").write_bytes(b"\0\xff\x81\x01")
+        changed = call(staged, "diff", stage_out, status=1)
+        check("source/bytes.bin" in changed["changed"], "unread bytes invalidate a slice input")
+        with (staged / "CMakeLists.txt").open("a") as stream:
+            stream.write('file(APPEND "${CMAKE_CURRENT_BINARY_DIR}/cfg.in" "${CMAKE_BUILD_TYPE}")\n')
+        call(staged, "cmake", "-DSIZE_T=8", status=1, diagnostic="migration-matrix")
+        chosen = call(staged, "cmake", "-DSIZE_T=8", "--config", "Release")
+        check(len(chosen["builds"][0]["configs"]) == 1, "explicit profile resolves generated differences")
 
         ninja = root / "hand written"
         write(ninja, "toolchain.ninja", r'''

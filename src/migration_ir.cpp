@@ -330,6 +330,13 @@ bool Context::available(const Path &input, const Location &at, bool directory) {
     checked(root, p, at);
     if (p == root)
         return directory;
+    auto rel = u8(p.lexically_relative(root));
+    if (!directory && generated.contains(rel))
+        return true;
+    if (directory)
+        for (const auto &[key, _] : generated.items())
+            if (key.starts_with(rel + "/"))
+                return true;
     bool result = directory ? fs::is_directory(p) : fs::is_regular_file(p);
     probes[u8(p.lexically_relative(root))][directory ? "directory" : "file"] = result;
     return result;
@@ -353,7 +360,7 @@ string Context::file(const Path &dir, const string &value, const Location &at,
     at.error(string(directory ? "include directory " : "file ") + rel + " does not exist",
              "missing");
 }
-string Context::load(const Path &input, const Location &at) {
+string Context::load(const Path &input, const Location &at, bool raw_bytes) {
     auto p = clean_path(input);
     bool ext = build != root && under(build, p);
     auto &base = ext ? build : root;
@@ -365,13 +372,15 @@ string Context::load(const Path &input, const Location &at) {
     if (size > 16 * 1024 * 1024 || bytes > 64 * 1024 * 1024)
         at.error("build language input exceeds size limit", "limit");
     auto contents = read(p);
-    if (contents.find('\0') != string::npos)
+    if (!raw_bytes && contents.find('\0') != string::npos)
         at.error("binary configuration input", "syntax");
     auto &map = ext ? external : sources;
     auto key = u8(p.lexically_relative(base)), digest = hash(contents);
     if (map.contains(key) && map.at(key) != digest)
         at.error("input changed during interpretation", "changed");
     map[key] = digest;
+    if (raw_bytes)
+        return contents;
     if (contents.starts_with("\xef\xbb\xbf"))
         contents.erase(0, 3);
     string normalized;

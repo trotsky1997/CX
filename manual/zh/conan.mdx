@@ -11,19 +11,13 @@ cx info cci:magic_enum@0.10.0 --json
 cx info 'conan:fmt@[>=11 <12]' --json
 ```
 
-## 声明构建输入
+## 创建消费项目
 
-在空目录中创建如下 `cx.toml`。外部格式化选项和 fmt 的编译单元配合使用。项目只会直接添加 `spdlog`。
+在空目录把以下两行保存为 `cx.toml`。项目直接添加 `spdlog`，CX 从配方解析它的依赖，并解释两个源码归档中的 CMake 库目标。
 
 ```toml
 [package]
 name = "telemetry"
-
-[adapters.lib]
-defines = ["SPDLOG_FMT_EXTERNAL"]
-
-[adapters.fmt]
-sources = ["src/format.cc"]
 ```
 
 把调用程序保存为 `src/main.cpp`。
@@ -46,5 +40,7 @@ cx run --locked --offline
 ```
 
 使用该版本配方时，依赖树中应有从 `conan:spdlog` 到 `conan:fmt` 的边，选定版本为 `12.1.0`。程序输出 `CX 42`。后两条命令无需联网。
+
+在添加结果中检查 `upstream["conan:spdlog"].build.interface`。该目标提供六个实现文件，并公开 `SPDLOG_COMPILED_LIB` 和 `SPDLOG_FMT_EXTERNAL`。fmt 目标包含 `format.cc` 和 `os.cc`。这些选择都记录在 `cx.lock`。
 
 CX 识别字面量依赖、简单的布尔选项条件和版本映射表。任意 Python、profiles 和专用构建逻辑可能需要显式适配。锁文件应保留配方修订号。版本范围默认排除预发布版。私有命名空间和精确修订写法见 [Conan 接入说明](https://github.com/trotsky1997/CX/blob/main/docs/registries.md)。

@@ -7,7 +7,7 @@
 #include <functional>
 
 namespace cx {
-Json plan_preview(const Plan &p, const Options &opt) {
+Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
     auto data = dependency_graph(p, opt);
     data["format"] = "cx-plan/1";
     data["readOnly"] = true;
@@ -22,7 +22,7 @@ Json plan_preview(const Plan &p, const Options &opt) {
     auto &blockers = data["blockers"];
     std::set<string> requested;
     auto require_tool = [&](const string &name) {
-        if (tools.contains(name))
+        if (discovery == ToolDiscovery::deferred || tools.contains(name))
             return;
         try {
             auto location = tool(name);
@@ -71,7 +71,7 @@ Json plan_preview(const Plan &p, const Options &opt) {
         if (!installed)
             data["targetPack"]["install"] =
                 Strings{"cx", "target", "add", id, "--from", "DIR", "--sha256", "DIGEST"};
-    } else if (p.target.id == host().id) {
+    } else if (p.target.id == host().id && discovery == ToolDiscovery::installed) {
         const auto name = compiler_tool(family);
         require_tool(name);
         if (family.empty() && name == "cxc")

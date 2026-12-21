@@ -24,6 +24,51 @@ cx registry audit --json
 
 本地依赖名成为 `enums`，C++ 里的头文件仍是 `<magic_enum/magic_enum.hpp>`。在返回结果里核对注册表版本、源码摘要和来源记录。审计可以报告上游变化，锁文件保持不动。
 
+## 在 C++ 项目里使用 C 库
+
+新建目录，将以下文件分别保存为 `cx.toml` 和 `src/main.cpp`，再执行下面的命令。
+
+```toml
+[package]
+name = "checksum"
+```
+
+```cpp
+#include <zlib.h>
+#include <cstdio>
+
+int main() {
+    const Bytef bytes[] = {1, 2, 3};
+    std::printf("%08lx\n", crc32(0, bytes, sizeof bytes));
+}
+```
+
+```bash
+cx add bcr:zlib@1.4 --direct --as compression --json
+cx tree --offline --locked --json
+cx run --offline --locked
+```
+
+结果应为 `55bc801d`。换一个干净的项目，还可分别尝试 `conan:zlib@1.4`、`vcpkg:zlib@1.4` 和 `xmake:zlib@v1.4`。库的 15 个 C 文件由 C 前端编译。消费程序由 C++ 前端编译。使用 [Strict](/zh/safety) 时按 legacy 依赖审查 C 库的调用边界。
+
+检查添加结果里的 `upstream["bcr:zlib"].build`。这个 `cx-upstream-build/1` 记录包含目标名 `zlibstatic`、平台、输入、配置选择和生成头文件 `cx-generated/zconf.h` 的摘要。BCR 包保留 `zlib-1.4` 子目录，配置文件和生成文件相对于它定位。锁文件分别记录公开接口与库内部编译要求。
+
+CX 复用[迁移命令的 CMake 解释器](/zh/migration)，支持 Debug 和 Release 构建要求一致的静态库与接口库。需要不同的目标名时，可以在清单中显式指定。
+
+```toml
+[adapters.compression.cmake]
+target = "ZLIB::ZLIBSTATIC"
+
+[adapters.compression.cmake.options]
+ZLIB_BUILD_STATIC = true
+```
+
+显式指定的目标必须解析成功。自动选择退回头文件发现时，查看 `skippedCMake` 中的原因。手动提供输入时，将 CMake 表替换成 `[adapters.compression]` 并填写所需的 `sources`、`includes` 和 `defines`。可选编译探测的决定会记录在 `options` 中，CX 不运行依赖提供的探测程序。
+
+## 检查 Git 快照的读取方式
+
+登记名为 `team` 的注册表后运行 `cx registry sync team --offline --json`。Git 快照的 `indexes.team.mode` 显示读取方式。值为 `archive` 时，CX 在内存中读取适配器需要的条目，`indexes.team.documents` 统计保留的文件数，包括元数据和内含的归档。值为 `directory` 时，CX 读取解包后的目录。独立的 CX 库仓库和共享 CX 索引走目录方式。选择读取方式不会改变锁文件中的提交和源码摘要。
+
 ## 离线移交
 
 在依赖全部到位后执行 `cx fetch --locked --offline --out ../bundle`。把项目、锁文件、依赖包一起交给目标机器。在目标端执行 `cx fetch --from ../bundle`，再运行 `cx build --locked --offline`。另外准备匹配的工具链。

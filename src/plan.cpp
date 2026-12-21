@@ -94,8 +94,19 @@ struct Resolver {
     }
     Json config(const string &alias, bool native) {
         auto key = scope(alias, native);
-        if (mounted.contains(key) && mounted.at(key).contains("model"))
-            return mounted.at(key).at("model");
+        if (mounted.contains(key) && mounted.at(key).contains("model")) {
+            const auto &binding = mounted.at(key);
+            auto model = binding.at("model");
+            for (const auto &dep :
+                 binding.at("interface").value("privateDependencies", Strings{})) {
+                auto &deps = model.at("dependencies");
+                if (!deps.contains(dep))
+                    fail("integrity", "unknown private dependency for " + key + ": " + dep);
+                model["privateDependencies"][dep] = deps.at(dep);
+                deps.erase(dep);
+            }
+            return model;
+        }
         return project.package(mounted.contains(key) ? key : alias, native ? host() : plan.target,
                                native ? 0 : opt.cpp, native ? "" : opt.experiment,
                                !native && top.contains(alias) ? opt.features : Strings{});

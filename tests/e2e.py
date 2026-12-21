@@ -2725,6 +2725,10 @@ int main() {
         oid = self.git_commit(folder, "Conan index", init=True)
         meta = self.data("registry","add","vendor",folder,"--offline")
         self.assertEqual(meta["source"]["commit"], oid)
+        self.assertEqual(meta["indexes"]["vendor"]["mode"], "archive")
+        self.assertGreaterEqual(meta["indexes"]["vendor"]["documents"], 4)
+        synced = self.data("registry","sync","vendor","--offline")
+        self.assertEqual(synced["indexes"], meta["indexes"])
         rows = self.data("search","libabc","--registry","vendor","--offline")["packages"]
         self.assertEqual(rows[0]["package"]["provider"],"conan")
         record = self.data("info","vendor:libabc","--offline")["package"]
@@ -2958,6 +2962,334 @@ int main() {
         self.save("cx.toml", base.replace("[requires]", "cpp = 26\n[requires]")
                   .replace("P4466R2", "P3424R2"))
         self.assertIn("C++29", self.cmd("plan", status=1).stderr)
+
+    def cmake_registry(self, items):
+        root = self.arena / "catalog"
+        for name, (files, deps) in items.items():
+            recipe = root / "recipes" / name / "all"
+            self.save(recipe.parent / "config.yml", "versions:\n  1.0.0: {folder: all}\n")
+            self.save(recipe / "conanfile.py", 'class Entry(ConanFile):\n    name = "' + name +
+                      '"\n    def requirements(self):\n' +
+                      ''.join('        self.requires("' + d + '/1.0.0")\n' for d in deps) +
+                      '        pass\n    def build(self):\n        raise RuntimeError("not a build driver")\n')
+            payload = self.archive_sample(root / ("archives/" + name + ".zip"),
+                                          {"pkg/" + k: v for k, v in files.items()})
+            self.save(recipe / "conandata.yml",
+                      "sources:\n  1.0.0:\n    url: https://example.invalid/" + name +
+                      '.zip\n    sha256: "' + hashlib.sha256(payload).hexdigest() + '"\n')
+        self.git_commit(root, "upstream catalog", init=True)
+        return root
+
+    def test_88_registry_cmake_subproject(self):
+        catalog = self.cmake_registry({
+            "numbers": ({
+                "CMakeLists.txt": """cmake_minimum_required(VERSION 3.18)
+if(NOT DEFINED PROJECT_NAME)
+  message(FATAL_ERROR "missing consumer")
+endif()
+project(numbers LANGUAGES CXX)
+if(PROJECT_IS_TOP_LEVEL OR CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+  message(FATAL_ERROR "built as top level")
+endif()
+option(NUMBERS_INSTALL "install" ON)
+if(NUMBERS_INSTALL OR BUILD_TESTING)
+  execute_process(COMMAND never-run)
+endif()
+find_package(inner CONFIG REQUIRED)
+find_package(Threads REQUIRED)
+add_library(numbers STATIC code.cpp)
+add_library(numbers::numbers ALIAS numbers)
+target_link_libraries(numbers PRIVATE inner::inner PUBLIC Threads::Threads)
+target_compile_definitions(numbers PRIVATE INSIDE=1 PUBLIC FACTOR=2 INTERFACE PUBLIC_ONLY=4)
+target_include_directories(numbers PRIVATE impl PUBLIC $<BUILD_INTERFACE:api>)
+add_executable(example example.cpp)
+""",
+                "api/numbers.hpp": "#pragma once\nint value();\n",
+                "impl/only.hpp": "#pragma once\ninline int increment(){return 1;}\n",
+                "example.cpp": "#error examples must not be compiled\n",
+                "code.cpp": """#include <numbers.hpp>
+#include <only.hpp>
+#include <inner.hpp>
+#if !INSIDE || defined(PUBLIC_ONLY) || !INNER_MACRO
+#error incorrect implementation usage
+#endif
+int value(){return FACTOR*(inner()+increment());}
+"""}, ["inner"]),
+            "inner": ({
+                "CMakeLists.txt": """project(inner LANGUAGES CXX)
+add_library(inner INTERFACE)
+target_include_directories(inner INTERFACE include)
+target_compile_definitions(inner INTERFACE INNER_MACRO=1)
+""",
+                "include/inner.hpp": "inline int inner(){return 20;}\n"}, [])})
+        root = self.cwd
+        for native in [False, True]:
+            self.cwd = root / ("native" if native else "modules")
+            self.cwd.mkdir()
+            self.save("cx.toml", '[package]\nname="client"\n' +
+                      ('[native]\nkind="app"\nsources=["src/main.cpp"]\n' if native else ''))
+            self.save("src/main.cpp", """#include <numbers.hpp>
+#if defined(INSIDE) || defined(INNER_MACRO) || __has_include(<only.hpp>) || __has_include(<inner.hpp>)
+#error private requirement leaked
+#endif
+static_assert(FACTOR == 2 && PUBLIC_ONLY == 4);
+int main(){return value() != 42;}
+""")
+            self.data("registry", "add", "vendor", catalog, "--offline")
+            add = self.data("add", "vendor:numbers", "--as", "math", "--offline")
+            build = add["upstream"]["vendor:numbers"]["build"]
+            self.assertEqual(build["format"], "cx-upstream-build/1")
+            self.assertEqual(build["frontend"], "cmake")
+            self.assertEqual(build["target"], "numbers")
+            self.assertEqual(build["options"]["Release"]["NUMBERS_INSTALL"], "OFF")
+            self.assertEqual(build["interface"]["privateDependencies"], ["inner"])
+            self.assertEqual(build["interface"]["includes"], ["api"])
+            self.assertEqual(build["interface"]["sources"], ["code.cpp"])
+            self.assertIn("impl", build["interface"]["compile"]["includes"])
+            self.assertTrue(build["interface"]["linkThreads"])
+            self.assertNotIn(str(self.arena), json.dumps(build, ensure_ascii=False))
+            self.assertEqual(add["upstream"]["vendor:inner"]["build"]["kind"], "interface")
+            before = (self.cwd / "cx.lock").read_bytes()
+            self.cmd("run", "--offline", "--locked")
+            self.cmd("run", "--offline", "--locked", "--release")
+            shutil.move(self.cwd / ".cx/store", self.cwd / "old-store")
+            self.data("fetch", "--locked", "--offline")
+            self.cmd("run", "--offline", "--locked")
+            self.assertEqual((self.cwd / "cx.lock").read_bytes(), before)
+
+    def test_89_registry_explicit_cmake_alias_and_options(self):
+        files = {"include/value.hpp": "int answer();\n",
+                 "src/good.cpp": "#include <value.hpp>\nint answer(){return 42;}\n",
+                 "src/bad.cpp": "#error disabled feature\n",
+                 "CMakeLists.txt": """project(api CXX)
+option(FAST "fast library" OFF)
+add_library(values STATIC)
+add_library(api::values ALIAS values)
+if(FAST)
+  target_sources(values PRIVATE src/good.cpp)
+else()
+  target_sources(values PRIVATE src/bad.cpp)
+endif()
+target_include_directories(values PUBLIC include)
+"""}
+        self.cmake_registry({"api": (files, [])})
+        self.save("cx.toml", """[package]
+name="consumer"
+[registries.vendor]
+git="../catalog"
+[adapters.lib.cmake]
+target="api::values"
+[adapters.lib.cmake.options]
+FAST=true
+""")
+        self.save("src/main.cpp", "#include <value.hpp>\nint main(){return answer()!=42;}\n")
+        added = self.data("add", "vendor:api", "--as", "lib", "--offline")
+        model = added["upstream"]["vendor:api"]["build"]
+        self.assertEqual(model["target"], "values")
+        self.assertEqual(model["interface"]["sources"], ["src/good.cpp"])
+        self.cmd("run", "--locked", "--offline")
+        self.save("cx.toml", (self.cwd / "cx.toml").read_text().replace("FAST=true", "FAST=false"))
+        self.cmd("run", "--locked", "--offline", status=1)
+
+    def test_90_registry_cmake_refusals(self):
+        marker = self.arena / "should-not-exist"
+        bad = {
+            "custom": ('execute_process(COMMAND cmake -E touch "' + marker.as_posix() + '")',
+                       "migration-command"),
+            "matrix": ('target_compile_definitions(NAME PUBLIC "$<$<CONFIG:Debug>:ALT=1>")',
+                       "migration-matrix"),
+            "path": ('target_include_directories(NAME PUBLIC "../escape")', "migration-path"),
+            "option": ('target_compile_options(NAME PUBLIC -fno-rtti)', "migration-option"),
+            "cycle": ('target_link_libraries(NAME PUBLIC NAME)', "migration-cycle"),
+        }
+        self.cmake_registry({
+            name: ({"include/demo.hpp": "#pragma once\n", "source.cpp": "#error not selected\n",
+                    "CMakeLists.txt": ("""project(NAME LANGUAGES CXX)
+add_library(NAME STATIC source.cpp)
+target_include_directories(NAME PUBLIC include)
+""" + rule + "\n").replace("NAME", name)}, [])
+            for name, (rule, _) in bad.items()})
+        base = '[package]\nname="client"\n[registries.vendor]\ngit="../catalog"\n'
+        self.save("src/main.cpp", "int main(){}\n")
+        for key, (_, code) in bad.items():
+            with self.subTest(key=key):
+                config = base + '[adapters.lib.cmake]\ntarget="' + key + '"\n'
+                self.save("cx.toml", config)
+                result = self.data("add", "vendor:" + key, "--as", "lib", "--offline", status=1)
+                self.assertEqual(result["error"]["code"], code, result)
+                self.assertEqual((self.cwd / "cx.toml").read_text(), config)
+                self.assertFalse((self.cwd / "cx.lock").exists())
+                self.assertFalse(marker.exists())
+        self.save("cx.toml", base)
+        self.data("add", "vendor:path", "--offline", status=1)
+        auto = self.data("add", "vendor:custom", "--offline")["upstream"]["vendor:custom"]
+        self.assertEqual(auto["build"]["frontend"], "headers")
+        self.assertEqual(auto["build"]["skippedCMake"]["code"], "migration-command")
+        self.assertEqual(auto["build"]["interface"]["sources"], [])
+        self.assertFalse(marker.exists())
+        self.cmd("run", "--locked", "--offline")
+
+    def test_91_portfile_patch_urls_and_xmake_set_urls(self):
+        reg = self.arena / "upstream"
+        xrepo, ports = reg / "xrepo", reg / "ports"
+        url = "https://example.invalid/fancy-$(version).zip"
+        self.save(xrepo / "packages/f/fancy/xmake.lua",
+                  'package("fancy")\nadd_urls("https://example.invalid/obsolete")\n'
+                  'set_urls("' + url + '", "https://example.invalid/fancy.git")\n'
+                  'add_versions("1.2.3","' + "f"*64 + '")\n')
+        info = self.data("info", "xmake:fancy", "--index-dir", xrepo, "--offline")["package"]
+        self.assertEqual(info["source"]["urls"], ["https://example.invalid/fancy-1.2.3.zip"])
+        self.save(ports / "versions/baseline.json", json.dumps(
+            {"default":{"fancy":{"baseline":"1.2.3","port-version":0}}}))
+        self.save(ports / "ports/fancy/vcpkg.json", '{"name":"fancy","version":"1.2.3"}')
+        self.save(ports / "versions/f-/fancy.json", json.dumps(
+            {"versions":[{"version":"1.2.3","port-version":0,"git-tree":"a"*40}]}))
+        patch_url = "https://example.invalid/fix.patch?full_index=1&x=t,u"
+        self.save(ports / "ports/fancy/portfile.cmake",
+                  "#[=[ vcpkg_from_github(REPO wrong/wrong) ]=]\n"
+                  "vcpkg_download_distfile(PATCH URLS " + patch_url +
+                  " FILENAME fix.patch SHA512 " + "d"*128 + ")\n"
+                  'VCPKG_FROM_GITHUB(REPO acme/fancy REF "v${VERSION}" SHA512 '
+                  + "a"*128 + ' PATCHES "${PATCH}")\n')
+        info = self.data("info", "vcpkg:fancy", "--index-dir", ports, "--offline")["package"]
+        self.assertEqual(info["source"]["patches"],
+                         [{"url":patch_url, "integrity":"sha512:"+"d"*128, "strip":1}])
+
+
+    def test_92_generated_registry_c_library(self):
+        package = "base-1.0.0/"
+        inputs = {
+            "BUILD.bazel": "# overlay at archive root\n",
+            package + "header.in": "#pragma once\n#cmakedefine01 FOUND_HEADER\n",
+            package + "blob.bin": b"\0\xde\xad\xbe\xef\xff\0",
+            package + "part.txt": "xyz#define MAGIC 41\n#error not in range\n",
+            package + "CMakeLists.txt": r"""cmake_minimum_required(VERSION 3.20)
+project(base VERSION 1.0.0 LANGUAGES C)
+option(BASE_BUILD_SHARED "shared build" ON)
+option(BASE_BUILD_TESTING "test programs" ON)
+get_property(multi GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(multi OR BASE_BUILD_SHARED OR BASE_BUILD_TESTING)
+  message(FATAL_ERROR "wrong build context")
+endif()
+include(CheckIncludeFile)
+include(CheckTypeSize)
+include(CheckCSourceCompiles)
+check_include_file(stdarg.h FOUND_HEADER)
+check_type_size(an_extension EXTRA)
+check_c_source_compiles("int main() {return 1;}" OPTIONAL_TEST)
+if(HAVE_EXTRA OR OPTIONAL_TEST)
+  message(FATAL_ERROR "invented capabilities")
+endif()
+file(READ header.in begin)
+file(READ blob.bin blob OFFSET 1 LIMIT 4 HEX)
+file(READ part.txt line OFFSET 3 LIMIT 16)
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/options.cmakein "${begin}")
+file(APPEND ${CMAKE_CURRENT_BINARY_DIR}/options.cmakein "${line}")
+file(APPEND ${CMAKE_CURRENT_BINARY_DIR}/options.cmakein "#define DIGEST 0x@blob@u\n")
+configure_file(${CMAKE_CURRENT_BINARY_DIR}/options.cmakein options.h @ONLY)
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/extra.c "int extra(void) {return 1;}\n")
+add_library(base_static STATIC main.c ${CMAKE_CURRENT_BINARY_DIR}/extra.c)
+set_target_properties(base_static PROPERTIES C_STANDARD 17 C_EXTENSIONS OFF ARCHIVE_OUTPUT_NAME base)
+target_include_directories(base_static PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>)
+target_compile_definitions(base_static PRIVATE INTERNAL=1)
+""",
+            package + "main.c": """#include <options.h>
+#if defined(__cplusplus) || !defined(INTERNAL) || __STDC_VERSION__ != 201710L
+#error C17 compilation required
+#endif
+int extra(void);
+int answer(void) { return MAGIC + extra(); }
+"""}
+        catalog = self.cmake_registry({"base": (inputs, [])})
+        client = """#include <options.h>
+#if defined(INTERNAL) || !FOUND_HEADER || DIGEST != 0xdeadbeefu
+#error wrong C interface
+#endif
+extern "C" int answer(void);
+int main() { return answer() != 42; }
+"""
+        root = self.cwd
+        for mode in ["modules", "native"]:
+            self.cwd = root / mode
+            self.cwd.mkdir()
+            self.save("cx.toml", '[package]\nname="example"\n' + (
+                '[native]\nkind="app"\nsources=["src/main.cpp"]\n' if mode=="native" else ''))
+            self.save("src/main.cpp", client)
+            self.data("registry", "add", "up", catalog, "--offline")
+            info = self.data("add", "up:base", "--offline", "--as", "lib")
+            model = info["upstream"]["up:base"]["build"]
+            self.assertEqual(model["directory"], "base-1.0.0")
+            self.assertEqual(model["target"], "base_static")
+            api = model["interface"]
+            self.assertEqual(api["cStandard"], 17)
+            self.assertFalse(api["gnuC"])
+            self.assertEqual(api["includes"], [package+"cx-generated"])
+            self.assertEqual(set(api["sources"]), {package+"main.c",package+"cx-generated/extra.c"})
+            self.assertEqual(model["options"]["Debug"]["HAVE_EXTRA"], "OFF")
+            self.assertEqual(model["options"]["Release"]["FOUND_HEADER"], "ON")
+            expected = b"#pragma once\n#define FOUND_HEADER 1\n#define MAGIC 41\n#define DIGEST 0xdeadbeefu\n"
+            self.assertEqual(model["generated"]["cx-generated/options.h"],
+                             hashlib.sha256(expected).hexdigest())
+            self.assertEqual(set(model["generated"]), {"cx-generated/options.h", "cx-generated/extra.c"})
+            self.assertNotIn(str(self.arena), json.dumps(model, ensure_ascii=False))
+            lock = (self.cwd / "cx.lock").read_bytes()
+            compiler = next(iter(json.loads(lock)["requests"].values()))["compiler"]
+            if "frontendSha256" in compiler:
+                self.assertRegex(compiler["cFrontendSha256"], "^[a-f0-9]{64}$")
+            self.data("check", "--locked", "--offline")
+            self.cmd("run", "--locked", "--offline")
+            self.cmd("run", "--locked", "--offline", "--release")
+            self.assertEqual(self.data("build", "--locked", "--release", "--offline")["compiled"], 0)
+            commands = json.loads((self.cwd / ".cx/compile_commands.json").read_text())
+            units = [item["arguments"] for item in commands if item["file"].endswith(".c")]
+            self.assertEqual(len(units), 2)
+            for args in units:
+                self.assertIn("-std=c17", args)
+                self.assertEqual(args[args.index("-x")+1], "c")
+                self.assertNotIn("-fmodules", args)
+            shutil.move(self.cwd / ".cx/store", self.cwd / "before")
+            self.data("fetch", "--offline", "--locked")
+            self.assertEqual(lock, (self.cwd / "cx.lock").read_bytes())
+            actual, = (self.cwd/".cx/store").glob("*/src/base-*/cx-generated/options.h")
+            self.assertEqual(actual.read_bytes(), expected)
+            self.assertFalse(actual.with_name("options.cmakein").exists())
+            self.cmd("run", "--offline", "--locked")
+            actual.write_bytes(b"#define MAGIC 12\n")
+            self.data("build", "--offline", "--locked", status=1)
+
+    def test_93_registry_generated_files_are_bounded(self):
+        rejected = {
+            "conflict": ('file(WRITE "${PROJECT_BINARY_DIR}/config.hpp" "${CMAKE_BUILD_TYPE}")',
+                         "migration-matrix"),
+            "existing": ('file(APPEND "${PROJECT_BINARY_DIR}/reserved.hpp" "overwritten")',
+                         "migration-path"),
+            "escape": ('file(APPEND "${PROJECT_BINARY_DIR}/../injected.h" "no")',
+                       "migration-path"),
+            "leak": ('file(WRITE "${PROJECT_BINARY_DIR}/bad.h" "${CMAKE_CURRENT_SOURCE_DIR}")',
+                     "migration-path"),
+            "binary": ("file(READ blob.bin payload)", "migration-syntax"),
+        }
+        cases = {}
+        for name, (op, _) in rejected.items():
+            files = {"include/ok.hpp":"#pragma once\n", "blob.bin": b"a\0b",
+                     "CMakeLists.txt": ("project(NAME LANGUAGES CXX)\n" + op +
+                     "\nadd_library(NAME INTERFACE)\ntarget_include_directories(NAME INTERFACE include)\n"
+                     ).replace("NAME", name)}
+            if name == "existing":
+                files["cx-generated/reserved.hpp"] = "unchanged"
+            cases[name] = (files, [])
+        self.cmake_registry(cases)
+        self.save("src/main.cpp", "int main(){}\n")
+        for name, (_, code) in rejected.items():
+            with self.subTest(name=name):
+                toml = ('[package]\nname="consumer"\n[registries.vendor]\ngit="../catalog"\n'
+                        '[adapters.lib.cmake]\ntarget="'+name+'"\n')
+                self.save("cx.toml", toml)
+                result = self.data("add", "vendor:"+name, "--as", "lib", "--offline", status=1)
+                self.assertEqual(result["error"]["code"], code, result)
+                self.assertEqual((self.cwd/"cx.toml").read_text(), toml)
+                self.assertFalse((self.cwd/"cx.lock").exists())
+                self.assertFalse((self.cwd/"injected.h").exists())
 
 
 if __name__ == "__main__":

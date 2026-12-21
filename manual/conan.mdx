@@ -11,19 +11,13 @@ cx info cci:magic_enum@0.10.0 --json
 cx info 'conan:fmt@[>=11 <12]' --json
 ```
 
-## Declare the build inputs
+## Create the consumer
 
-In an empty directory, create `cx.toml` with these adapters. The external formatting option makes the include path and the compiled implementation agree. Only `spdlog` will be added directly.
+In an empty directory, save these two lines as `cx.toml`. Only `spdlog` will be added directly. CX reads the recipe for its dependencies and interprets the CMake library targets in both source archives.
 
 ```toml
 [package]
 name = "telemetry"
-
-[adapters.lib]
-defines = ["SPDLOG_FMT_EXTERNAL"]
-
-[adapters.fmt]
-sources = ["src/format.cc"]
 ```
 
 Save the consumer as `src/main.cpp`.
@@ -46,5 +40,7 @@ cx run --locked --offline
 ```
 
 For this recipe, look for the edge from `conan:spdlog` to `conan:fmt`, with `12.1.0` selected. The program should print `CX 42`. The second and third commands need no network.
+
+Inspect `upstream["conan:spdlog"].build.interface` in the add response. The upstream target supplies six implementation files and exports `SPDLOG_COMPILED_LIB` and `SPDLOG_FMT_EXTERNAL`. The fmt target contributes both `format.cc` and `os.cc`. These decisions are recorded in `cx.lock`.
 
 The reader handles literal dependencies, simple Boolean option guards and version tables. Arbitrary Python, profiles and custom build logic can require an explicit adapter. Preserve the recipe revision in the lock. A version range normally excludes prereleases. Read the [Conan adapter notes](https://github.com/trotsky1997/CX/blob/main/docs/registries.md) for private scopes and revision syntax.
