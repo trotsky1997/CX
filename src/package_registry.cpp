@@ -10,7 +10,7 @@ constexpr size_t max_bytes = 256u * 1024 * 1024;
 const std::map<string, string> endpoints = {
     {"homebrew", "https://formulae.brew.sh/api"},
     {"conda-forge", "https://conda.anaconda.org/conda-forge"},
-    {"winget", "https://raw.githubusercontent.com/microsoft/winget-pkgs/master"},
+    {"winget", "https://cdn.winget.microsoft.com/cache"},
     {"scoop", "https://raw.githubusercontent.com/ScoopInstaller/Main/master"},
     {"choco", "https://community.chocolatey.org/api/v2"}};
 
@@ -198,7 +198,7 @@ string catalog_document(const Registry &reg, const string &rel, const string &ov
 bool catalog_member(const string &key) {
     return key.starts_with("Formula/") || key.starts_with("Patches/") ||
            key.starts_with("formula/") || key.starts_with("api/formula/") ||
-           key == "formula.json" || key == "api/formula.json" || key.starts_with("manifests/") ||
+           key == "formula.json" || key == "api/formula.json" || key == "source.msix" || key.starts_with("manifests/") ||
            key.starts_with("bucket/") || key.ends_with(".nuspec") || key.ends_with(".nupkg") ||
            key.ends_with("repodata.json") || key.ends_with("repodata.json.zst") ||
            key.ends_with(".conda") || key.ends_with(".tar.bz2") ||
@@ -222,7 +222,7 @@ string catalog_layout(const Path &directory, const GitDocuments *docs) {
         return "homebrew";
     if (folder("bucket"))
         return "scoop";
-    if (folder("manifests"))
+    if (exists("source.msix") || folder("manifests"))
         return "winget";
     for (string subdir :
          {"", "linux-64/", "linux-aarch64/", "win-64/", "osx-64/", "osx-arm64/", "noarch/"})
