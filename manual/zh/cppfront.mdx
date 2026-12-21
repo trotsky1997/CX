@@ -1,0 +1,99 @@
+---
+title: "用 cppfront 构建 Cpp2 项目"
+description: "在 Linux 和原生 Windows 上运行单文件，检查 .h2 头文件，并让 Cpp2 与标准 C++ 模块共同构建。"
+---
+
+## 选择前端
+
+[cppfront](https://github.com/hsutter/cppfront) 把实验性的 Cpp2 语法转成 C++，再由项目选定的 C++ 编译器处理。普通 C++ 项目无需安装这个扩展。本指南对应 [v0.8.2 的 086c43db 提交](https://github.com/hsutter/cppfront/tree/086c43db03c6654d079d8ef57947772789078145)。
+
+把宿主平台对应的扩展包解压到 **SDK 以外的目录**，以免改变 SDK 文件清单。Linux 目录版 SDK 会私有挂载 `/usr`，因此请选用 `/usr` 之外、允许执行程序的文件系统。`CX_CPPFRONT_ROOT` 指向同时包含 `bin/cppfront` 和 `include/cpp2util.h` 的目录。Windows 的可执行文件名带 `.exe`。使用已解压的扩展无需 Python、额外构建工具或网络。
+
+```bash
+tar -xzf cppfront-linux.tar.gz
+export CX_CPPFRONT_ROOT="$PWD/cppfront"
+cx cppfront info --json
+```
+
+```powershell
+Expand-Archive -LiteralPath .\cppfront-windows.zip -DestinationPath .\extensions
+$env:CX_CPPFRONT_ROOT = (Resolve-Path .\extensions\cppfront).Path
+cx cppfront info --json
+```
+
+已有其他安装时可以改用 `CX_CPPFRONT` 和 `CX_CPPFRONT_INCLUDE`，分别指定程序和头文件目录的绝对路径。未显式配置时，CX 先找工具链内置的 `lib/cppfront`，再查 PATH 中项目以外的绝对目录。它也能识别上游的 `CPPFRONT_INCLUDE` 环境变量和程序旁的常规头文件目录。请只选用可信前端。
+
+## 从单文件开始
+
+将以下程序保存为 `hello.cpp2`，运行 `cx run hello.cpp2`。
+
+```cpp
+#include <iostream>
+
+main: () = {
+    std::cout << "Hello from Cpp2!\n";
+}
+```
+
+`cx check hello.cpp2` 可以检查单文件。`cx check detail.h2` 可以单独检查头文件。这些命令都无需创建项目清单。要同时试用应用、模块和测试，可以新建工作区。
+
+```sh
+cx new scoring --cpp2 --workspace
+cd scoring
+cx plan --json
+cx check
+cx build --json
+cx run
+cx test --workspace
+```
+
+只需要一个应用时用 `cx new demo --cpp2`。创建模块库和测试用 `cx new scores --lib --cpp2`。新项目沿用 CX 的默认严格策略。已有项目可以直接增加 `.cpp2` 文件。应用入口在 `src/main.cpp2`、`src/main.cpp` 和 `src/main.cu` 中选择一个。`tests/` 下的测试按文件主名区分。
+
+[计分示例](https://github.com/trotsky1997/CX/tree/main/examples/cppfront) 把头文件和模块放在同一个程序里。模块用标准 C++ 声明导出函数，再用 Cpp2 实现。
+
+```cpp
+module;
+export module game.bonus;
+export auto bonus() -> int;
+
+bonus: () -> int = 2;
+```
+
+把模块声明放在文件开头。CX 会将全局模块片段放在生成的支持头文件之前，再用已有模块扫描器处理生成的 C++。Cpp2 也可以导入普通 `.cppm` 文件提供的模块。上例的模块声明和公开函数声明需要使用混合模式。
+
+## 头文件和配置
+
+在 `.cpp2` 或 `.h2` 文件中写 `#include "detail/score.h2"` 即可。CX 会递归处理嵌套头文件，并区分不同目录下的同名文件。它先按包含者的目录查找，再查配置的头文件目录，最后查包内的 `include/` 和 `src/`。请将头文件保留在包内。运行单文件时，以文件所在目录为边界。
+
+请为 Cpp2 头文件使用字面量双引号路径。CX 在 C++ 预处理之前解析这类路径，无法按宏展开的结果发现头文件，也不会根据条件编译跳过缺失的 Cpp2 头文件。普通 C++ 头文件的依赖仍由编译器提供。
+
+显式 `[native]` 源文件列表可以同时包含 `.cpp2`、C 和 C++ 文件。把编译单元列入 `sources`，在源码中包含头文件。显式源文件列表需使用 C++20 或更高版本，标准包需使用 C++23 或更高版本。两者都需要完整的宿主 C++ 运行库。
+
+```toml
+[cppfront]
+mode = "mixed"
+include-std = false
+```
+
+以上是默认设置，可以混用已有 C++ 声明和头文件。`include-std = true` 会请求标准库头文件全集。`mode = "pure"` 使用上游[纯 Cpp2 模式](https://hsutter.github.io/cppfront/cppfront/options/)，同时指定 `-include-std`，因此不依赖 `std.compat` 模块。CX 会包含纯模式另外生成的定义头文件。CX 不执行前端生成的构建脚本。清单中不能指定程序路径、任意命令或任意 cppfront 开关。
+
+要固定宿主前端，将 `cx cppfront info --json` 的 `sha256` 填入 `[cppfront]` 表的 `sha256` 字段，或者设置 `CX_CPPFRONT_SHA256`。该摘要覆盖程序和支持头文件，不同宿主或构建产物可能有不同的值。原生构建可以按目标配置不同的摘要。清单中明确设置的摘要会进入 `cx.lock`。没有固定时，即便加上 `--locked`，外部前端仍由当前宿主提供。下载包的校验值另行核对。
+
+## 检查结果
+
+- `cx plan --json` 会列出转译步骤并检查前端是否可用，无需执行 cppfront。
+- `cx check --json` 和 `cx build --json` 分别给出原始 `source`、编译器实际读取的 `generatedSource` 及各自摘要。`units[].frontend.inputs` 包含头文件产物和转译缓存状态。编译单元本身的 `cached` 对应后续 C++ 编译。
+- 转译失败时错误码为 `cppfront`。启用行号指令时，下游诊断也会指向 Cpp2 源文件。CXC Strict 禁止行号指令。CX 在该模式下使用 `-clean-cpp1`，并在构建目录内为已核对版本的支持头文件生成副本，去掉其中仅用于稳定测试输出的行号重置。此时下游错误可能指向生成的 C++，严格策略检查的是实际参与编译的 C++ 代码。
+- CX 会逐个验证 `.cx/` 内的转译产物，输入改变后重新转译受影响的文件。`--rebuild` 强制重新转译。`cx clean` 清理生成的产物。`compile_commands.json` 保存可直接重放的 C++ 编译命令。调用 clang-format 时，CX 跳过 Cpp2 源文件。
+
+## 离线构建扩展
+
+维护者可以用本地的上游固定版本和原生 Python 3.11 或更高版本构建扩展。脚本先按 `tools/cppfront-lock.json` 逐文件校验，然后在独立目录中编译前端，运行包含 Cpp2 头文件的测试程序，并随包保留上游许可证。输出目录应当尚不存在。Windows 使用原生 Python、Windows 版 CXC 和 `.zip` 目标文件。
+
+```bash
+python3 -I tools/cppfront.py --source /path/to/cppfront-checkout \
+  --cxc /path/to/bin/cxc --out build/cppfront --archive build/cppfront-linux.tar.gz
+python3 -I tests/cppfront.py --cx /path/to/bin/cx --root build/cppfront
+```
+
+采用 CMake 开发构建时，配置阶段可传入 `-DCX_CPPFRONT_ROOT=/absolute/path/to/cppfront`。然后在构建目录中运行 `ctest -R cx.cppfront --output-on-failure`。

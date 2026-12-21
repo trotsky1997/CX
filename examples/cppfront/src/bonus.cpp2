@@ -1,0 +1,5 @@
+module;
+export module game.bonus;
+export auto bonus() -> int;
+
+bonus: () -> int = 2;

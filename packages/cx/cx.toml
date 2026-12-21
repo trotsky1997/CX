@@ -29,6 +29,8 @@ sources = [
     "src/digest.cpp",
     "src/project.cpp",
     "src/plan.cpp",
+    "src/cppfront.cpp",
+    "src/cpp2.cpp",
     "src/build.cpp",
     "src/module_cache.cpp",
     "src/link.cpp",

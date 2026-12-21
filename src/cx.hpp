@@ -71,6 +71,7 @@ string invoke(const Path &program, const Strings &args, const Path &dir, const s
 struct SafetySession;
 struct Options {
     std::shared_ptr<SafetySession> verifier;
+    bool cpp2 = false;
     bool cuda = false, cudnn = false, cublas = false;
     Strings cuda_arch;
     Strings wasm_exports, wasi_dirs, wasi_env;

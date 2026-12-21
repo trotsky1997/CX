@@ -73,7 +73,7 @@ int cli(cx::Strings args, bool machine) {
         auto s = app.command(name, description);
         s->flag("-v,--verbose", cx::verbose, "Show subprocess invocations");
         if (name != "search" && name != "info" && name != "index" && name != "new" &&
-            name != "init" && name != "worker" && name != "registry")
+            name != "init" && name != "worker" && name != "registry" && name != "cppfront")
             s->option("--compiler", options.compiler,
                       "C++ frontend (CXC by default, GCC or Clang when selected)")
                 ->choices({"cxc", "gcc", "clang"});
@@ -108,6 +108,10 @@ int cli(cx::Strings args, bool machine) {
         ->between(1, 86400);
     wasm->flag("--sandbox", options.isolated, "Disallow preopened directories");
     wasm_runtime(wasm);
+    auto cppfront = sub("cppfront", "Inspect the optional Cpp2 frontend and its support headers");
+    cppfront->option("action", options.action, "Show frontend version and SHA-256")
+        ->choices({"info"});
+    cppfront->flag("--json", options.json);
     auto cuda = sub("cuda", "Inspect or exercise the CUDA device toolchain");
     cuda->option("action", options.action, "info or probe")->choices({"info", "probe"});
     cuda->flag("--json", options.json);
@@ -157,6 +161,8 @@ int cli(cx::Strings args, bool machine) {
         s->flag("--strict", options.strict, "Create a project that requires CXC Strict");
         s->option("--runtime", options.runtime, "Select a CXC runtime for the new package")
             ->choices({"auto", "static", "shared", "freestanding"});
+        s->flag("--cpp2", options.cpp2,
+                "Start with Cpp2 sources for the optional cppfront frontend");
         auto lib = s->flag("--lib", options.lib, "Start with a C++ module and a test");
         s->flag("--workspace", options.workspace, "Start with an app and a library")->excludes(lib);
     }
@@ -497,7 +503,7 @@ int cli(cx::Strings args, bool machine) {
     build->flag("--timings", options.timings);
     build->flag("--json", options.json);
     auto check = job("check", "Compile and validate modules without linking applications");
-    check->option("file", options.arg, "Standalone C++ source");
+    check->option("file", options.arg, "Standalone C++ source, .cpp2 or .h2");
     check->flag("--watch", options.watch);
     for (std::string name : {"lint", "fix"}) {
         auto s = job(name, name == "lint" ? "Analyze the project with clang-tidy"
@@ -541,7 +547,7 @@ int cli(cx::Strings args, bool machine) {
         ->excludes(previous_ci)
         ->excludes(build_only);
     ci->flag("--json", options.json);
-    auto test = job("test", "Build and run tests/*.cpp and declared scenario runners");
+    auto test = job("test", "Build and run C++ and Cpp2 tests and declared scenario runners");
     test->flag("--watch", options.watch);
     test->flag("--affected", options.affected);
     test->option("--filter", options.filter, "Only matching case paths");
@@ -581,7 +587,7 @@ int cli(cx::Strings args, bool machine) {
     change->flag("--semantic", options.semantic);
     change->flag("--json", options.json);
     auto run = job("run", "Build and run an app or a standalone file [-- arguments...]");
-    run->option("file", options.arg, "Standalone C++ source");
+    run->option("file", options.arg, "Standalone C++ source or .cpp2");
     run->flag("--watch", options.watch);
     auto dev = job("dev", "Watch edits and rerun checks, tests or the program");
     dev->option("mode", options.arg)->choices({"run", "test", "check", "all"});

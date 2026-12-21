@@ -35,8 +35,9 @@ string slug(const string &source) {
     return s;
 }
 bool doc_file(const Path &f) {
-    return f.extension() == ".cppm" || f.extension() == ".cpp" || f.extension() == ".ixx" ||
-           f.extension() == ".hpp" || f.extension() == ".h" || f.extension() == ".md";
+    return f.extension() == ".cpp2" || f.extension() == ".h2" || f.extension() == ".cppm" ||
+           f.extension() == ".cpp" || f.extension() == ".ixx" || f.extension() == ".hpp" ||
+           f.extension() == ".h" || f.extension() == ".md";
 }
 std::vector<Path> docs(const Path &dir) {
     std::vector<Path> files;
@@ -281,7 +282,8 @@ int documentation(const Plan &plan, const Options &opts, const Json &report) {
                 auto p = file.path();
                 if (!file.is_regular_file() || fs::is_symlink(file.path()) ||
                     !inside(node.dir, p) ||
-                    (p.extension() != ".cpp" && p.extension() != ".cc" && p.extension() != ".cxx"))
+                    (p.extension() != ".cpp" && p.extension() != ".cpp2" &&
+                     p.extension() != ".cc" && p.extension() != ".cxx"))
                     continue;
                 add(u8(p.stem()), u8(p.lexically_relative(node.dir)), read(p), 1);
             }

@@ -9,6 +9,7 @@
 #include "sdk.hpp"
 #include "upstream.hpp"
 #include "safety.hpp"
+#include "cppfront.hpp"
 #include "inputs.hpp"
 #include "scenario.hpp"
 #include "output.hpp"
@@ -63,6 +64,30 @@ void create(const Options &opt) {
         if (!fs::exists(dir / "src"))
             files["src/main.cpp"] =
                 "#include <print>\n\nint main() { std::println(\"Hello, " + name + "!\"); }\n";
+    }
+    if (opt.cpp2) {
+        if (cuda_requested(opt) || opt.runtime == "freestanding")
+            fail("arguments", "--cpp2 requires a hosted C++ project without a CUDA template");
+        Path app = opt.workspace ? "apps/app/src/main.cpp" : "src/main.cpp";
+        Path lib = opt.workspace ? "packages/core" : "";
+        if (files.erase(app)) {
+            auto code = string("#include <print>\n");
+            if (opt.workspace)
+                code += "import " + mod + ";\n";
+            code += "\nmain: () = {\n    std::println(\"Hello, " + name + "!\");\n";
+            if (opt.workspace)
+                code += "    std::println(\"{}\", answer());\n";
+            code += "}\n";
+            files[app.replace_extension(".cpp2")] = std::move(code);
+        }
+        if (files.erase(lib / "src/lib.cppm")) {
+            files[lib / "src/lib.cpp2"] =
+                "module;\nexport module " + mod +
+                ";\nexport auto answer() -> int;\n\nanswer: () -> int = 42;\n";
+            files.erase(lib / "tests/answer.cpp");
+            files[lib / "tests/answer.cpp2"] =
+                "import " + mod + ";\n\nmain: () -> int = answer() - 42;\n";
+        }
     }
     if (!opt.runtime.empty() && opt.runtime != "auto") {
         for (auto &[file, body] : files)
@@ -133,8 +158,9 @@ Plan standalone(const Options &opt) {
         fail("source", "no such file: " + opt.arg);
     file = fs::canonical(file);
     if (file.extension() != ".cpp" && file.extension() != ".cc" && file.extension() != ".cxx" &&
-        file.extension() != ".cu")
-        fail("source", "expected a .cpp, .cc, .cxx or .cu file");
+        file.extension() != ".cu" && file.extension() != ".cpp2" &&
+        !(opt.command == "check" && file.extension() == ".h2"))
+        fail("source", "expected a .cpp, .cc, .cxx, .cu or .cpp2 file (cx check also accepts .h2)");
     auto target = opt.target.empty() ? host() : machine(opt.target);
     if (!target_installed(target.id))
         fail("target", "missing target pack for " + target.id);
@@ -705,6 +731,8 @@ Json Compiler::data() const {
 }
 
 int dispatch(const Options &opt) {
+    if (opt.command == "cppfront")
+        return cppfront_command(opt);
     if (opt.command == "wasm")
         return wasm_command(opt);
     if (opt.command == "cuda")

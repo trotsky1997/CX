@@ -1,0 +1,7 @@
+#include <iostream>
+#include "detail/score.h2"
+import game.bonus;
+
+main: () = {
+    std::cout << score(40, bonus()) << "\n";
+}

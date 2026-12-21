@@ -100,7 +100,7 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
     parallel_for(units.size(), opts.jobs, [&](size_t i) {
         auto &unit = units.at(i);
         auto args = frontend_flags(unit);
-        string source = unit.at("source");
+        string source = unit.value("generatedSource", unit.at("source").get<string>());
         auto digest = file_hash(path(source));
         args.insert(args.begin(), {u8(cc.exe), source, "-resource-dir=" + resources});
         auto key =
@@ -139,7 +139,8 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
                    {"scope", "explicit main-file declarations and direct call facts"}};
     for (size_t i = 0; i < units.size(); ++i) {
         auto &unit = units[i];
-        report["files"][unit.at("source").get<string>()] = facts[i].at("sha256");
+        report["files"][unit.at("source").get<string>()] =
+            unit.contains("generatedSource") ? unit.at("sourceSha256") : facts[i].at("sha256");
         for (auto field : {"symbols", "calls", "references"}) {
             for (auto &row : facts[i].at(field)) {
                 for (auto key : {"package", "module", "label", "source"})
@@ -436,7 +437,7 @@ int analyze(const Plan &plan, const Compiler &cc, const Options &o, const Json &
         for (auto &unit : summary.at("units"))
             if (path(unit.at("source")) == file) {
                 auto args = frontend_flags(unit);
-                args.insert(args.end(), {"-E", "-P", u8(file)});
+                args.insert(args.end(), {"-E", "-P", unit.value("generatedSource", u8(file))});
                 auto data =
                     invoke(cc.exe, args, path(unit.at("directory")), "preprocessing " + o.source);
                 if (o.json)

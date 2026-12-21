@@ -1,0 +1,6 @@
+[package]
+name = "score"
+cpp = 23
+
+[cppfront]
+mode = "mixed"

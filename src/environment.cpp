@@ -248,7 +248,8 @@ int format_project(const Project &project, const Options &opt) {
                 auto owned = local(project.root, name, "native source");
                 if (!fs::is_regular_file(owned) || owned != project.root / path(name))
                     fail("format", "missing or symlinked native source " + name);
-                files.insert(owned);
+                if (owned.extension() != ".cpp2" && owned.extension() != ".h2")
+                    files.insert(owned);
             }
         };
         auto declared = read_manifest(dir);

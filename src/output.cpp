@@ -14,9 +14,12 @@ Json failure(const string &command, const string &code, const string &message, i
         "blocked", "permission", "missing-input", "unavailable", "unsupported", "pin",
         "target",  "lock",       "offline",       "safety",      "busy"};
     Json diagnostics = Json::array();
-    if (code == "compiler" && message.size() <= 4 * 1024 * 1024) {
+    if ((code == "compiler" || code == "cppfront") && message.size() <= 4 * 1024 * 1024) {
         try {
             diagnostics = compiler_messages(message);
+            if (code == "cppfront")
+                for (auto &row : diagnostics)
+                    row["code"] = "cppfront";
         } catch (const std::exception &) {
         }
     }

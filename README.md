@@ -63,6 +63,10 @@ cx run --compiler cxc
 
 在已有清单的 `[requires]` 中写 `proposals = ["P2841R7", "P2688R7"]`，可以要求构建前验证概念模板参数和模式匹配实验。历史接口和[实验状态](https://github.com/trotsky1997/CXC/blob/main/sdk/PROFILE.md)可能随提案变化。探测程序通过只说明所测用例可用。C++29 的最终范围尚未确定。
 
+## Cpp2 与 cppfront
+
+使用 [cppfront](https://github.com/hsutter/cppfront) 的实验语法时，将独立扩展解压到 SDK 目录之外，设置 `CX_CPPFRONT_ROOT` 指向解压出的 `cppfront` 目录。运行 `cx cppfront info --json` 核对版本和摘要。可以直接 `cx run hello.cpp2`，也可以用 `cx new demo --cpp2` 创建项目。`cx check`、`cx build` 和 `cx test` 会处理引用的 `.h2` 头文件。普通 C++ 项目无需安装该扩展。详见[中文手册](manual/zh/cppfront.mdx)、[English guide](manual/cppfront.mdx) 和[模块示例](examples/cppfront/)。
+
 ## CUDA、cuBLAS 与 cuDNN
 
 Linux x64、WSL 和原生 Windows x64（实验性 Clang MinGW 后端）可以用 `cx cuda probe --cuda-arch 89 --cublas --cudnn --json` 编译并执行 GPU 探针。请按设备调整架构。目录版 SDK 通过 `CX_CUDA_SDK=1` 显式接入外部驱动、CUDA Toolkit 和对应的宿主编译器。详见[配置指南](manual/zh/cuda.mdx)与 [LFM2.5-350M 的 C++ DAPO 训练示例](examples/lfm2-dapo/)。模型权重与 NVIDIA 开发包需单独获取。

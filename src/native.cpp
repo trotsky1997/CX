@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "cppfront.hpp"
 #include "cross.hpp"
 #include "upstream.hpp"
 #include "registry_build.hpp"
@@ -24,6 +25,7 @@ using Clock = std::chrono::steady_clock;
 struct Input {
     string id, label, key, reason, content, prefix, prefix_key, messages;
     Path cwd, file, obj, header_unit;
+    std::shared_ptr<Cpp2Translation> cpp2;
     Strings args, command;
     std::function<void()> require_prefix;
     bool hit = false;
@@ -205,6 +207,8 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
     auto depfile = unit.obj;
     depfile += ".d";
     auto id = hash(Json::array({"native-v5", compiler, u8(unit.cwd), rel, unit.args}).dump());
+    if (unit.cpp2)
+        id = hash(id + unit.cpp2->key);
     if (!unit.prefix_key.empty())
         id = hash(id + unit.prefix_key);
     unit.command = unit.args;
@@ -641,6 +645,7 @@ struct NativeBuild {
     std::map<string, Strings> link_commands;
     std::map<string, string> product_hashes;
     std::unordered_map<string, Path> source_paths;
+    Cppfront frontend;
     string link_environment;
     std::map<string, Prefix> prefixes;
     Json pch = Json::array();
@@ -819,9 +824,26 @@ struct NativeBuild {
                 append_options(inp.args, n.at(override_key).at(source), plan.root, cwd);
             wasm_compile(cc, inp.args, !c_source);
             const bool capture = enforce_safety(inp.args, opt, cc, node);
+            if (file.extension() == ".h2")
+                fail("cppfront",
+                     "include an .h2 header from .cpp2 instead of listing it in native.sources");
+            if (file.extension() == ".cpp2") {
+                if (cc.freestanding())
+                    fail("cppfront", "cppfront support headers require a hosted C++ runtime");
+                inp.cpp2 =
+                    frontend.translate(plan.root, base, node, file, cwd, inp.args, opt.force);
+                inp.file = inp.cpp2->generated;
+                inp.args.insert(inp.args.end(), {"-iquote", u8(file.parent_path()), "-isystem",
+                                                 u8(inp.cpp2->include)});
+                if (inp.cpp2->data.contains("strictSupportSha256"))
+                    inp.args.insert(inp.args.end(),
+                                    {"-isystem", inp.cpp2->data.at("include").get<string>()});
+            }
             // A shared prefix can grant permissions only within its owner.
             // Attach evidence paths after deriving stable artifact names.
             auto identity = hash(Json::array({u8(cwd), u8(file), inp.args}).dump());
+            if (inp.cpp2)
+                identity = hash(identity + inp.cpp2->key);
             if (capture)
                 identity = hash(Json::array({"audit", node.id, identity}).dump());
             if (auto selected = prefixes_by_file.find(source); selected != prefixes_by_file.end()) {
@@ -869,7 +891,7 @@ struct NativeBuild {
             auto [it, added] = unique.emplace(identity, inputs.size());
             if (added) {
                 if (capture)
-                    attach_safety_report(inp.args, opt, node, file, cwd);
+                    attach_safety_report(inp.args, opt, node, inp.file, cwd);
                 if (!inp.prefix.empty())
                     ++prefixes.at(inp.prefix).consumers;
                 auto object_name = "obj/" + identity.substr(0, 26);
@@ -1360,6 +1382,8 @@ struct NativeBuild {
                              {"cached", u.hit},
                              {"microseconds", u.micros},
                              {"level", 0}});
+            if (u.cpp2)
+                u.cpp2->describe(graph.back());
             compiler_diagnostics(plan.root, graph.back(), u.messages, opt.json);
             if (!u.prefix.empty()) {
                 const auto &prefix = prefixes.at(u.prefix);

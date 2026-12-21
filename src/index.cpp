@@ -419,7 +419,8 @@ int update_index(const Options &opt, Json *publication) {
             if (!n.registry.is_null())
                 continue;
             if (n.is_host || !n.tools.empty() || !n.cfg.contains("exports") ||
-                fs::is_regular_file(n.dir / "src/main.cpp"))
+                fs::is_regular_file(n.dir / "src/main.cpp") ||
+                fs::is_regular_file(n.dir / "src/main.cpp2"))
                 fail("index", id + " must be a library with exported modules and no build tools");
             string name = n.cfg.at("name"), version = n.cfg.at("version");
             Json deps = Json::object();
