@@ -1,5 +1,6 @@
 #ifdef _WIN32
 #include "windows.hpp"
+#include "cross.hpp"
 #include "snapshot.hpp"
 #include "inputs.hpp"
 #include "parallel.hpp"
@@ -634,91 +635,6 @@ int windows_watch_signal(const string &id, const string &action) {
     return 0;
 }
 
-namespace {
-template <class T> T pe_read(const string &bytes, size_t offset) {
-    if (offset > bytes.size() || sizeof(T) > bytes.size() - offset)
-        fail("pe", "truncated Windows image");
-    T record{};
-    std::memcpy(&record, bytes.data() + offset, sizeof(T));
-    return record;
-}
-} // namespace
-Strings windows_imports(const Path &file) {
-    auto bytes = read(file);
-    auto dos = pe_read<IMAGE_DOS_HEADER>(bytes, 0);
-    if (dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew < 0)
-        fail("pe", "expected PE image " + u8(file));
-    auto offset = static_cast<size_t>(dos.e_lfanew);
-    auto nt = pe_read<IMAGE_NT_HEADERS64>(bytes, offset);
-    if (nt.Signature != IMAGE_NT_SIGNATURE ||
-        nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
-        nt.FileHeader.SizeOfOptionalHeader < sizeof(nt.OptionalHeader) ||
-        nt.FileHeader.NumberOfSections > 1024)
-        fail("pe", "expected 64-bit PE image " + u8(file));
-    auto first =
-        offset + offsetof(IMAGE_NT_HEADERS64, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
-    auto location = [&](DWORD rva) -> size_t {
-        for (size_t i = 0; i < nt.FileHeader.NumberOfSections; ++i) {
-            auto section =
-                pe_read<IMAGE_SECTION_HEADER>(bytes, first + i * sizeof(IMAGE_SECTION_HEADER));
-            if (rva >= section.VirtualAddress &&
-                rva - section.VirtualAddress < section.SizeOfRawData) {
-                size_t at =
-                    static_cast<size_t>(section.PointerToRawData) + (rva - section.VirtualAddress);
-                if (at < bytes.size())
-                    return at;
-            }
-        }
-        fail("pe", "invalid import reference in " + u8(file));
-    };
-    Strings result;
-    if (nt.OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_IMPORT)
-        return result;
-    auto imports = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
-    if (imports.VirtualAddress) {
-        auto at = location(imports.VirtualAddress);
-        for (size_t n = 0; n < 4096; ++n, at += sizeof(IMAGE_IMPORT_DESCRIPTOR)) {
-            DWORD ref = pe_read<IMAGE_IMPORT_DESCRIPTOR>(bytes, at).Name;
-            if (!ref)
-                return result;
-            auto pos = location(ref);
-            auto end = bytes.find('\0', pos);
-            if (end == string::npos || end == pos || end - pos > 255)
-                fail("pe", "invalid import name");
-            auto name = bytes.substr(pos, end - pos);
-            if (name.find_first_of(":/\\") != string::npos || name == "." || name == "..")
-                fail("pe", "unexpected DLL name");
-            result.push_back(name);
-        }
-        fail("pe", "too many imports");
-    }
-    return result;
-}
-std::vector<Path> windows_libraries(const Path &image, const std::vector<Path> &roots) {
-    std::vector<Path> pending{image}, result;
-    std::set<string> seen;
-    for (size_t i = 0; i < pending.size(); ++i) {
-        if (i > 1024)
-            fail("pe", "DLL graph exceeds the traversal limit");
-        for (auto name : windows_imports(pending[i])) {
-            auto key = name;
-            std::transform(key.begin(), key.end(), key.begin(),
-                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            if (!seen.insert(key).second || key.starts_with("api-ms-win-") ||
-                key.starts_with("ext-ms-"))
-                continue;
-            for (auto &root : roots) {
-                auto item = root / path(name);
-                if (!fs::is_regular_file(item) || fs::is_symlink(item) || !inside(root, item))
-                    continue;
-                result.push_back(item);
-                pending.push_back(item);
-                break;
-            }
-        }
-    }
-    return result;
-}
 void windows_copy_libraries(const Path &image, const Path &dest) {
     std::vector<Path> roots{image.parent_path(), this_exe().parent_path()};
     try {

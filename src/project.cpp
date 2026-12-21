@@ -7,6 +7,10 @@ namespace cx {
 namespace {
 const std::map<string, Machine> targets = {
     {"windows-x64-gnu", {"windows-x64-gnu", "windows", "x86_64", "gnu"}},
+    {"x86_64-windows", {"windows-x64-gnu", "windows", "x86_64", "gnu"}},
+    {"x86_64-w64-mingw32", {"windows-x64-gnu", "windows", "x86_64", "gnu"}},
+    {"x86_64-linux", {"linux-x64", "linux", "x86_64", "gnu"}},
+    {"aarch64-linux", {"linux-arm64", "linux", "aarch64", "gnu"}},
     {"windows-x64-msvc", {"windows-x64-msvc", "windows", "x86_64", "msvc"}},
     {"linux-x64", {"linux-x64", "linux", "x86_64", "gnu"}},
     {"linux-arm64", {"linux-arm64", "linux", "aarch64", "gnu"}},
@@ -172,9 +176,6 @@ Project::Project(const Path &cwd, bool) {
     for (auto &[name, _] : experiments.items())
         meta["experiments"].push_back(name);
     rules = meta.at("policy");
-    if (rules.contains("target"))
-        for (auto &[id, _] : rules.at("target").items())
-            machine(id);
     auto &members = meta.at("workspace").at("members");
     if (!members.is_object() || members.empty())
         fail("workspace", "workspace.members cannot be empty");
@@ -240,16 +241,9 @@ Json Project::package(const string &alias, const Machine &platform, int cpp,
     if (cfg.contains("target")) {
         auto selected = cfg.at("target");
         cfg.erase("target");
-        for (auto &[id, _] : selected.items())
-            if (id != "linux" && id != "windows" && id != "macos" && id != "wasi")
-                machine(id);
-        if (selected.contains("wasm32-wasip1") && selected.contains("wasm32-wasi"))
-            fail("target", "use just one spelling of the Preview 1 target");
         for (auto &id : {platform.os, platform.id})
             if (selected.contains(id))
                 cfg.merge_patch(selected.at(id));
-        if (platform.id == "wasm32-wasi" && selected.contains("wasm32-wasip1"))
-            cfg.merge_patch(selected.at("wasm32-wasip1"));
     }
     if (!experiment.empty()) {
         if (!experiments.contains(experiment))

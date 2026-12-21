@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "cross.hpp"
 #include "link.hpp"
 #include "wasm.hpp"
 #include "inputs.hpp"
@@ -12,16 +13,17 @@ namespace cx {
 namespace {
 struct TemporaryFiles {
     Path stage, dependency;
+    Path pending_dir{};
 #ifdef _WIN32
-    Path pending_dir{}, response{};
+    Path response{};
 #endif
     ~TemporaryFiles() {
         std::error_code ec;
         fs::remove(stage, ec);
         fs::remove(dependency, ec);
-#ifdef _WIN32
         if (!pending_dir.empty())
             fs::remove(pending_dir, ec);
+#ifdef _WIN32
         if (!response.empty())
             fs::remove(response, ec);
 #endif
@@ -29,6 +31,8 @@ struct TemporaryFiles {
 };
 
 Path binutil(const Compiler &compiler, const string &name) {
+    if (windows_cross(compiler))
+        return mingw_tool(compiler.target_root, name);
     if (!compiler.target_root.empty()) {
         auto file = compiler.target_root / "bin" / ("aarch64-linux-gnu-" + name);
         if (fs::is_regular_file(file))
@@ -317,17 +321,16 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
     const auto cwd = output.parent_path();
     auto name = u8(output.filename());
     TemporaryFiles temp{cwd / path(name + ".pending"), cwd / path(name + ".link-deps")};
-#ifdef _WIN32
+    const bool pe = !compiler.wasm && (windows_cross(compiler) || host().os == "windows");
     // The PE export directory records the DLL basename. Never embed a staging
     // suffix in an import table consumed by a different linker.
-    if (output.extension() == ".dll") {
+    if (pe && output.extension() == ".dll") {
         auto parent = cwd / (".link-" + nonce());
         if (!fs::create_directory(parent))
             fail("link", "cannot prepare DLL output directory");
         temp.pending_dir = parent;
         temp.stage = parent / output.filename();
     }
-#endif
     for (const auto &file : {temp.stage, temp.dependency}) {
         if (fs::is_symlink(file) || (fs::exists(file) && !fs::is_regular_file(file)))
             fail("link", "invalid staging file");
@@ -388,15 +391,15 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
     Strings args = command;
     string deps, key;
     bool traced = false;
-#ifdef _WIN32
     if (!temp.pending_dir.empty()) {
         auto it = std::find(args.begin(), args.end(), "-o");
         if (it == args.end() || it + 1 == args.end())
             fail("link", "no DLL output in command");
         *(it + 1) = u8(temp.stage);
     }
-    if (!archive && !compiler.wasm)
+    if (!archive && pe)
         args.push_back("-Wl,--no-insert-timestamp");
+#ifdef _WIN32
     if (!archive && compiler.clang && !compiler.wasm && kind != "objects") {
         args.insert(args.end(), {"-fuse-ld=lld", "-Wl,--Xlink=/verbose"});
         traced = trace_coff(driver, args, cwd, name, deps, temp);

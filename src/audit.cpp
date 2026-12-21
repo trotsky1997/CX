@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "sandbox_paths.hpp"
 #include "snapshot.hpp"
 #include "output.hpp"
 #include <chrono>
@@ -122,20 +123,11 @@ struct Audit {
                          "--proc",
                          "/proc",
                          "--dev",
-                         "/dev",
-                         "--bind",
-                         u8(mounted),
-                         u8(cache),
-                         "--bind",
-                         u8(scratch),
-                         u8(scratch),
-                         "--setenv",
-                         "TMPDIR",
-                         u8(scratch),
-                         "--chdir",
-                         u8(fs::current_path()),
-                         "--",
-                         u8(this_exe())};
+                         "/dev"};
+        mount_workspace_tmpfs(shell, {root, this_exe().parent_path(), opt.target_root});
+        shell.insert(shell.end(), {"--bind", u8(mounted), u8(cache), "--bind", u8(scratch),
+                                   u8(scratch), "--setenv", "TMPDIR", u8(scratch), "--chdir",
+                                   u8(fs::current_path()), "--", u8(this_exe())});
         shell.insert(shell.end(), args.begin(), args.end());
         return call(shell, box, fs::current_path(), cmd == "test");
 #endif

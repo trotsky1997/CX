@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "cross.hpp"
 #include "upstream.hpp"
 #include "parallel.hpp"
 #include "safety.hpp"
@@ -900,19 +901,19 @@ struct NativeBuild {
         if (cc.wasm && (kind == "app" || kind == "test" || kind == "bench") &&
             !name.ends_with(".wasm"))
             name += ".wasm";
-#ifdef _WIN32
-        if (!cc.wasm && (kind == "app" || kind == "test" || kind == "bench") &&
-            !name.ends_with(".exe"))
-            name += ".exe";
-        if (!cc.wasm && kind == "objects" && !name.ends_with(".a"))
-            name += ".a";
-        if (kind == "shared") {
-            if (name.ends_with(".so"))
-                name.resize(name.size() - 3);
-            if (!name.ends_with(".dll"))
-                name += ".dll";
+        const bool pe = plan.target.os == "windows";
+        if (pe) {
+            if ((kind == "app" || kind == "test" || kind == "bench") && !name.ends_with(".exe"))
+                name += ".exe";
+            if (kind == "objects" && !name.ends_with(".a"))
+                name += ".a";
+            if (kind == "shared") {
+                if (name.ends_with(".so"))
+                    name.resize(name.size() - 3);
+                if (!name.ends_with(".dll"))
+                    name += ".dll";
+            }
         }
-#endif
         auto dir =
             local(base, "bin/" + member.alias + (opt.release ? "/release" : "/dev"), "output");
         fs::create_directories(dir);
@@ -925,6 +926,7 @@ struct NativeBuild {
         bool archive = kind == "static" || coff_group;
         auto driver = archive
                           ? (cc.wasm                  ? binary(cc.target_root / "bin/llvm-ar")
+                             : windows_cross(cc)      ? mingw_tool(cc.target_root, "ar")
                              : cc.target_root.empty() ? tool("ar")
                                                       : cc.target_root / "bin/aarch64-linux-gnu-ar")
                           : cc.exe;
@@ -932,11 +934,8 @@ struct NativeBuild {
         if (archive)
             args = {"rcsD", u8(staging)};
         if (kind == "shared")
-#ifdef _WIN32
-            args.insert(args.end(), {"-shared", "-Wl,--export-all-symbols"});
-#else
-            args.insert(args.end(), {"-shared", "-Wl,-soname," + name});
-#endif
+            args.insert(args.end(),
+                        {"-shared", pe ? "-Wl,--export-all-symbols" : "-Wl,-soname," + name});
         if (kind == "objects" && !coff_group)
             args.insert(args.end(), {"-r", "-nostdlib"});
         Strings keys;
@@ -998,16 +997,9 @@ struct NativeBuild {
                     args.emplace_back("-Wl,--no-whole-archive");
                 keys.push_back(product_hashes.at(dep));
                 seen.insert(dep);
-                if (plan.nodes.at(dep).cfg.at("native").at("kind") == "shared") {
-#ifdef _WIN32
-                    auto copy = dir / lib.filename();
-                    if (!fs::exists(copy) || file_hash(copy) != file_hash(lib))
-                        write(copy, read(lib));
-#else
+                if (!pe && plan.nodes.at(dep).cfg.at("native").at("kind") == "shared")
                     args.push_back("-Wl,-rpath,$ORIGIN/" +
                                    u8(lib.parent_path().lexically_relative(dir)));
-#endif
-                }
             }
             for (auto &dep : member.deps)
                 if (!seen.contains(dep))
@@ -1084,6 +1076,39 @@ struct NativeBuild {
         }
         auto report = link_product(plan.root, cc, opt, link_environment, out, driver, args, keys,
                                    archive ? "static" : kind, strip);
+        if (pe && !archive) {
+            // PE searches relative to the executable. Include DLLs imported
+            // by other DLLs even when the app only links their public owner.
+            std::set<string> visited;
+            std::map<string, Path> files;
+            auto collect = [&](auto &&walk, const Node &parent) -> void {
+                const auto &cfg = parent.cfg.at("native");
+                for (auto &id : cfg.value("linkOrder", parent.deps)) {
+                    if (!visited.insert(id).second)
+                        continue;
+                    auto &child = plan.nodes.at(id);
+                    if (child.cfg.at("native").at("kind") != "shared")
+                        continue;
+                    const auto &lib = products.at(id);
+                    auto key = u8(lib.filename());
+                    std::transform(key.begin(), key.end(), key.begin(), [](unsigned char ch) {
+                        return static_cast<char>(std::tolower(ch));
+                    });
+                    if (!files.emplace(key, lib).second)
+                        fail("link", "conflicting Windows DLLs named " + key);
+                    walk(walk, child);
+                }
+            };
+            collect(collect, member);
+            for (const auto &[key, lib] : files) {
+                auto copy = dir / lib.filename();
+                if (copy == out || fs::is_symlink(copy))
+                    fail("link", "invalid DLL destination " + key);
+                if (!fs::exists(copy) || file_hash(copy) != file_hash(lib))
+                    write(copy, read(lib));
+            }
+            stage_pe_runtime(cc, out);
+        }
         if (coff_group)
             report.details["representation"] = "coff-archive";
         product_hashes.at(member.id) = report.digest;

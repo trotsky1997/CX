@@ -1,4 +1,6 @@
 #include "runner.hpp"
+#include "sandbox_paths.hpp"
+#include "cross.hpp"
 #include "output.hpp"
 #include "sdk.hpp"
 #include "wasm.hpp"
@@ -20,7 +22,11 @@ std::pair<Path, Strings> job_command(const Path &exe, const Strings &args, const
     }
     Path runner = exe;
     Strings command = args;
-    if (!opt.target_root.empty()) {
+    if (!opt.target_root.empty() && windows_cross(opt.target)) {
+        if (!session.empty())
+            fail("target", "Windows cross execution cannot join a Linux development session");
+        std::tie(runner, command) = windows_command(exe, args, opt);
+    } else if (!opt.target_root.empty()) {
         runner = opt.target_root / "bin/qemu-aarch64-static";
         command.insert(command.begin(),
                        {"-L", u8(opt.target_root / "usr/aarch64-linux-gnu"), u8(exe)});
@@ -60,6 +66,7 @@ std::pair<Path, Strings> job_command(const Path &exe, const Strings &args, const
                        "C.UTF-8",
                        "--chdir",
                        u8(cwd)};
+        mount_workspace_tmpfs(box, {cwd, exe.parent_path(), opt.target_root});
         if (!session.empty())
             box.insert(box.end(),
                        {"--bind", u8(session), u8(session), "--setenv", "CX_DEV_DIR", u8(session)});
@@ -152,9 +159,7 @@ Suite::Suite(const Plan &p, const Options &o, const Compiler &c) : plan(p), opt(
     measurement = {{"compiler", c.data()},
                    {"host", host().id},
                    {"target", plan.target.id},
-                   {"execution", opt.target_root.empty()   ? "native"
-                                 : wasm_target(opt.target) ? "wasmtime"
-                                                           : "qemu-aarch64"},
+                   {"execution", target_runner(opt.target)},
                    {"sdk", active_sdk()},
                    {"release", opt.release},
                    {"asan", opt.asan},
@@ -164,6 +169,8 @@ Suite::Suite(const Plan &p, const Options &o, const Compiler &c) : plan(p), opt(
                    {"experiment", opt.experiment},
                    {"preview", opt.channel_preview},
                    {"features", opt.features}};
+    if (windows_cross(c))
+        measurement["windowsRunner"] = windows_runner_key();
     if (opt.baseline.empty())
         return;
     if (opt.save == opt.baseline)
@@ -563,9 +570,7 @@ int Suite::finish() {
     Json report = {{"schema", 1},
                    {"host", host().id},
                    {"target", plan.target.id},
-                   {"execution", opt.target_root.empty()   ? "native"
-                                 : wasm_target(opt.target) ? "wasmtime"
-                                                           : "qemu-aarch64"},
+                   {"execution", target_runner(opt.target)},
                    {"command", opt.command},
                    {"cases", results},
                    {"selection", selection}};

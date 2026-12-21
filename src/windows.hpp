@@ -8,8 +8,7 @@ Result windows_worker(const Path &state, const std::map<string, string> &files, 
                       Path &workspace, const Strings &args, unsigned timeout);
 string invoke_environment(const Path &, Strings, const Path &, const string &,
                           const std::map<string, string> &);
-Strings windows_imports(const Path &);
-std::vector<Path> windows_libraries(const Path &, const std::vector<Path> &roots);
+
 void set_windows_env(const char *, const string &);
 void windows_copy_libraries(const Path &, const Path &);
 int windows_watch_signal(const string &, const string &);

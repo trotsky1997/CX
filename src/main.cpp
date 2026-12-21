@@ -866,8 +866,8 @@ int cli(cx::Strings args, bool machine) {
         return result;
     }
 #endif
-    if (options.target == "wasm32-wasip1")
-        options.target = "wasm32-wasi";
+    if (!options.target.empty())
+        options.target = cx::machine(options.target).id;
     if (!options.wasm_exports.empty()) {
         cx::Strings names;
         for (auto &arg : options.wasm_exports) {

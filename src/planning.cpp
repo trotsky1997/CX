@@ -1,4 +1,5 @@
 #include "output.hpp"
+#include "cross.hpp"
 #include "wasm.hpp"
 #include "sdk.hpp"
 #include "upstream.hpp"
@@ -52,6 +53,24 @@ Json plan_preview(const Plan &p, const Options &opt) {
         if (!installed)
             data["targetPack"]["install"] = Strings{"cx",     "target", "add",      "wasm32-wasi",
                                                     "--from", "DIR",    "--sha256", "DIGEST"};
+    } else if (windows_cross(p.target.id) ||
+               (host().id == "linux-x64" && p.target.id == "linux-arm64")) {
+        const auto &id = p.target.id;
+        const bool installed = target_installed(id), windows = windows_cross(id);
+        if (!windows && family.empty())
+            data["requestedCompiler"] = "gcc";
+        data["targetPack"] = {{"id", id},
+                              {"installed", installed},
+                              {"runner", installed ? target_runner(id) : "planning"},
+                              {"compiler", windows ? "cxc" : "gcc"},
+                              {"format", "cx-target/1"}};
+        const auto names = windows ? Strings{"cxc", "cc1plus", "as", "ar", "ld", "objcopy", "strip"}
+                                   : Strings{"aarch64-linux-gnu-g++-16", "qemu-aarch64-static"};
+        for (const auto &name : names)
+            tools[name] = {{"present", installed}, {"executed", false}, {"provider", id}};
+        if (!installed)
+            data["targetPack"]["install"] =
+                Strings{"cx", "target", "add", id, "--from", "DIR", "--sha256", "DIGEST"};
     } else if (p.target.id == host().id) {
         const auto name = compiler_tool(family);
         require_tool(name);

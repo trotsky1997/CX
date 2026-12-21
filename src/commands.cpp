@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "cross.hpp"
 #include "cuda.hpp"
 #include "wasm.hpp"
 #include "package.hpp"
@@ -287,6 +288,24 @@ void language_flags(Strings &flags, const Compiler &cc, const Json &cfg) {
 
 string choose_compiler(const Plan &plan, const Options &opt) {
     string selected = opt.compiler;
+    if (windows_cross(plan.target.id)) {
+        if (!selected.empty() && selected != "cxc")
+            fail("target", "the Windows x64 target pack supplies CXC");
+        selected = "cxc";
+        if (opt.isolated)
+            fail("target", "Linux isolation cannot contain Windows probes or tests");
+        if (opt.asan || opt.ubsan || opt.tsan || opt.command == "coverage" ||
+            opt.command == "profile" || opt.command == "fuzz" || opt.command == "boundary")
+            fail("target", "this Windows target pack does not provide cross instrumentation");
+        for (const auto &[id, node] : plan.nodes) {
+            if (node.is_host)
+                continue;
+            auto safety = node.cfg.value("safety", Json::object());
+            for (auto rule : {"bounds", "lifetime", "undefinedBehavior"})
+                if (safety.value(rule, "") == "runtime")
+                    fail("safety", id + " requires sanitizer runtimes unavailable for this target");
+        }
+    }
     if (wasm_target(plan.target.id)) {
         if (semantic_safety(plan, opt))
             fail("safety", "WASI SDK Clang cannot enforce CXC Strict. Use a separate reviewed "
@@ -488,7 +507,11 @@ Compiler::Compiler(const string &selected, const Path &root, const string &targe
         wasm_compiler(*this, target);
         return;
     }
-    if (!target_root.empty()) {
+    if (!target_root.empty() && windows_cross(target)) {
+        if (!selected.empty() && selected != "cxc")
+            fail("target", "the Windows x64 target pack supplies CXC");
+        exe = target_root / "bin/cxc";
+    } else if (!target_root.empty()) {
         if (!selected.empty() && selected != "gcc")
             fail("target", "the selected Linux ARM64 target pack supplies GCC 16");
         exe = target_root / "bin/aarch64-linux-gnu-g++-16";
@@ -639,7 +662,7 @@ Json Compiler::data() const {
     }
     if (!target_id.empty()) {
         result["targetPack"] = target_id;
-        result["runner"] = wasm ? "wasmtime" : "qemu-aarch64";
+        result["runner"] = windows_cross(*this) ? "external" : wasm ? "wasmtime" : "qemu-aarch64";
         if (wasm)
             result["wasm"] = wasm->identity;
     }
@@ -711,7 +734,9 @@ int dispatch(const Options &opt) {
         write(scratch.dir / "probe.cpp",
               "#include <expected>\n#include <print>\n"
               "int main() { std::expected<int,int> ok(23); std::println(\"{}\", *ok); }\n");
-        auto probe = c.wasm ? scratch.dir / "probe.wasm" : binary(scratch.dir / "probe");
+        auto probe = c.wasm             ? scratch.dir / "probe.wasm"
+                     : windows_cross(c) ? scratch.dir / "probe.exe"
+                                        : binary(scratch.dir / "probe");
         auto settings = opt;
         settings.target_root = c.target_root;
         settings.timeout = c.wasm ? 15 : 0;
@@ -738,27 +763,32 @@ int dispatch(const Options &opt) {
         invoke(c.exe, argv, scratch.dir, "C++23 probe");
         if (c.wasm)
             validate_wasm(c.target_root, probe, opt.target);
-        auto rc = run_job(probe, {}, scratch.dir, settings, true);
-        if (rc.status || trim(rc.out) != "23")
-            fail("doctor", "C++23 probe failed with exit " + std::to_string(rc.status) +
-                               ". Expected 23, received " + trim(rc.out).substr(0, 256) +
-                               (rc.err.empty() ? string{} : "\n" + trim(rc.err).substr(0, 1024)));
+        const auto execution = target_runner(opt.target);
+        const bool can_run = execution != "unavailable";
+        if (windows_cross(c))
+            stage_pe_runtime(c, probe);
+        if (can_run) {
+            auto rc = run_job(probe, {}, scratch.dir, settings, true);
+            if (rc.status || trim(rc.out) != "23")
+                fail("doctor",
+                     "C++23 probe failed with exit " + std::to_string(rc.status) +
+                         ". Expected 23, received " + trim(rc.out).substr(0, 256) +
+                         (rc.err.empty() ? string{} : "\n" + trim(rc.err).substr(0, 1024)));
+        }
         if (opt.json) {
-            Json summary = {{"cx", CX_VERSION},
-                            {"host", host().id},
-                            {"manifest", "TOML 1.0"},
-                            {"parser", "toml++ 3.4.0"},
-                            {"compiler", c.data()},
-                            {"cxx", u8(c.exe)},
-                            {"stdModule", u8(c.std_module)},
-                            {"cpp23", true}};
+            Json summary = {
+                {"cx", CX_VERSION},     {"execution", execution}, {"ran", can_run},
+                {"host", host().id},    {"manifest", "TOML 1.0"}, {"parser", "toml++ 3.4.0"},
+                {"compiler", c.data()}, {"cxx", u8(c.exe)},       {"stdModule", u8(c.std_module)},
+                {"cpp23", true}};
             cout << summary.dump(2) << "\n";
         } else {
             cout << "CX " << CX_VERSION << "  " << host().id << "\n"
                  << "  TOML 1.0      toml++ 3.4.0 (built in)\n"
                  << "  " << c.family << " " << c.version << "    " << u8(c.exe) << "  (" << c.triple
                  << ")\n"
-                 << "  C++23         compile, link, run OK\n"
+                 << (can_run ? "  C++23         compile, link, run OK\n"
+                             : "  C++23         compile, link OK (no runner, execution skipped)\n")
                  << "  std module    " << (c.std_module.empty() ? "not located" : u8(c.std_module))
                  << "\n";
         }

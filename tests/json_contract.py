@@ -38,7 +38,8 @@ def main(args):
                 raise ValueError(f"{command!r} failed validation at {errors[0].json_path}")
         if args.samples:
             (args.samples/f"{len(outputs):03}.json").write_bytes(p.stdout)
-        outputs.append(dict(args=command,exitCode=p.returncode,format=data.get("format")))
+        outputs.append(dict(args=command,exitCode=p.returncode,
+                            format=data.get("format") if isinstance(data, dict) else "array"))
         return data
 
     with tempfile.TemporaryDirectory(dir=args.tmp) as temp:
@@ -52,7 +53,15 @@ def main(args):
         call("--version")
         call("unknown-command",status=None)
         call("check","--unknown-option",status=None)
-        call("doctor")
+        doctor = call("doctor")
+        if not doctor["ran"] or doctor["execution"] != "native":
+            raise ValueError("host execution missing")
+        if call("toolchain")["execution"] != "native":
+            raise ValueError("host toolchain misreported")
+        targets = call("target", "list")
+        windows = next(t for t in targets if t["id"] == "windows-x64-gnu")
+        if "x86_64-windows" not in windows["aliases"]:
+            raise ValueError("missing Windows alias")
         call("capabilities","--list")
         call("capabilities","--list","--probe","std.expected",status=None)
         call("capabilities","--probe","P2841R99",status=1)

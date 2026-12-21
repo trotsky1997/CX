@@ -191,6 +191,31 @@ Json project_value(const Json &rule, const Json &v, const string &where, bool re
         invalid(where, "unsupported schema type " + type);
     return v;
 }
+// Normalize each document before overlaying fragments. A managed pin uses
+// the canonical name even when the project uses a target triple.
+void canonical_targets(Json &table, bool families = false) {
+    if (!table.is_object())
+        return; // The schema will diagnose incorrect types.
+    Json entries = Json::object();
+    for (const auto &[key, value] : table.items()) {
+        bool family =
+            families && (key == "linux" || key == "windows" || key == "macos" || key == "wasi");
+        const auto id = family ? key : machine(key).id;
+        if (entries.contains(id))
+            fail("target", "use just one spelling of " + id);
+        entries[id] = value;
+    }
+    table = std::move(entries);
+}
+void canonical_manifest_targets(Json &doc) {
+    if (doc.contains("target"))
+        canonical_targets(doc["target"], true);
+    if (doc.contains("release"))
+        canonical_targets(doc["release"]);
+    for (auto parent : {"policy", "native"})
+        if (doc.contains(parent) && doc.at(parent).contains("target"))
+            canonical_targets(doc[parent]["target"]);
+}
 void merge_file(Json &base, const Json &extra, const string &location) {
     for (auto &[key, value] : extra.items()) {
         if (!base.contains(key))
@@ -223,7 +248,9 @@ Json read_manifest(const Path &folder) {
             fs::file_size(file) > 32 * 1024 * 1024)
             fail("toml", "expected an ordinary manifest file " + u8(file));
         try {
-            merge_file(result, parse_toml(read(file), u8(file)), "");
+            auto part = parse_toml(read(file), u8(file));
+            canonical_manifest_targets(part);
+            merge_file(result, part, "");
         } catch (const FieldError &issue) {
             locate(issue, folder / "cx.toml", file);
         }

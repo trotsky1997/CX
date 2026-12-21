@@ -1,4 +1,5 @@
 #include "output.hpp"
+#include "cross.hpp"
 #include "wasm.hpp"
 #include "codec.hpp"
 #include <algorithm>
@@ -55,9 +56,7 @@ Json process_event(const Options &o, const Result &execution, double wall_ms) {
                    {"sandbox", o.isolated},
                    {"host", host().id},
                    {"target", o.target.empty() ? host().id : o.target},
-                   {"runner", o.target_root.empty()   ? "native"
-                              : wasm_target(o.target) ? "wasmtime"
-                                                      : "qemu-aarch64"}};
+                   {"runner", target_runner(o.target)}};
     if (wasm_target(o.target)) {
         result["wasm"] = {{"network", false},
                           {"directories", o.wasi_dirs.size()},

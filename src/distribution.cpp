@@ -1,4 +1,5 @@
 #include "manifest.hpp"
+#include "cross.hpp"
 #include "wasm.hpp"
 #include "vendor.hpp"
 #ifdef _WIN32
@@ -282,8 +283,9 @@ void split_symbols(const Path &stage, const string &key, const Options &opt, Jso
     string debug = u8(executable.filename()) + ".debug";
     auto folder = stage / "debug";
     fs::create_directories(folder);
-    auto binary = opt.target_root.empty() ? tool("objcopy")
-                                          : opt.target_root / "bin/aarch64-linux-gnu-objcopy";
+    auto binary = windows_cross(opt.target) ? mingw_tool(opt.target_root, "objcopy")
+                  : opt.target_root.empty() ? tool("objcopy")
+                                            : opt.target_root / "bin/aarch64-linux-gnu-objcopy";
     if (!fs::is_regular_file(binary) && !opt.target_root.empty())
         binary = opt.target_root / "usr/aarch64-linux-gnu/bin/objcopy";
     if (!fs::is_regular_file(binary))
@@ -381,9 +383,7 @@ Json smoke_archive(const Path &archive, const Path &folder, const Json &descript
             {"stderrSha256", hash(run.err)},
             {"expectedStdoutChecked", !opt.expected_stdout.empty()},
             {"timeoutSeconds", timeout},
-            {"execution", opt.target_root.empty()   ? "native"
-                          : wasm_target(opt.target) ? "wasmtime"
-                                                    : "qemu-aarch64"}};
+            {"execution", target_runner(opt.target)}};
 }
 } // namespace
 
@@ -396,6 +396,8 @@ int package_output(const Plan &plan, const Options &opt, const Path &app) {
     bool is_app = !app.empty();
     if (!is_app && (opt.smoke || opt.static_runtime || opt.split_debug))
         fail("pack", "--smoke, --split-debug and --static-runtime require an application");
+    if (windows_cross(plan.target.id) && opt.smoke)
+        fail("pack", "use the Windows SDK for --smoke. Linux cannot isolate a Windows program");
     if (is_app && (!opt.with.empty() || opt.allow_tests || !opt.baseline.empty()))
         fail("pack", "consumer and public API checks require a library");
     auto out = opt.out.empty() ? local(plan.root, ".cx/dist", "dist") : fs::absolute(path(opt.out));
@@ -417,10 +419,11 @@ int package_output(const Plan &plan, const Options &opt, const Path &app) {
     description["license"] = cfg.value("license", "NOASSERTION");
     if (is_app) {
         bool web = wasm_target(plan.target.id);
-        string executable = web ? "bin/" + name + ".wasm" : u8(binary("bin/" + name));
+        const bool pe = plan.target.os == "windows";
+        string executable = "bin/" + name + (web ? ".wasm" : pe ? ".exe" : "");
 #ifndef _WIN32
         // Preserve the original relative paths used by $ORIGIN for native shared libraries.
-        if (!web && node.cfg.contains("native")) {
+        if (!web && !pe && node.cfg.contains("native")) {
             for (auto &[member, other] : plan.nodes) {
                 auto &n = other.cfg.at("native");
                 if (n.at("kind") != "shared" || !state.at("outputs").contains(member))
@@ -446,15 +449,20 @@ int package_output(const Plan &plan, const Options &opt, const Path &app) {
             description["runtimeLibraries"] = Json::array();
             description["execution"] = "wasmtime";
             description["wasm"] = state.at("compiler").at("wasm");
-        } else {
+        } else if (pe) {
+            description["runtimeLibraries"] = windows_imports(payload);
 #ifdef _WIN32
-            auto needed = windows_imports(payload);
             windows_copy_libraries(app, payload.parent_path());
+#else
+            for (const auto &dll : windows_libraries(
+                     app, {app.parent_path(), opt.target_root / "x86_64-w64-mingw32/bin"}))
+                fs::copy_file(dll, payload.parent_path() / dll.filename());
+#endif
             for (auto &entry : fs::directory_iterator(payload.parent_path()))
                 if (entry.is_regular_file() && entry.path() != payload)
                     description["bundledLibraries"].push_back(
                         u8(entry.path().lexically_relative(stage)));
-#else
+        } else {
             auto dynamic =
                 invoke(tool("readelf"), {"-d", u8(payload)}, stage, "inspect ELF dependencies");
             Strings needed;
@@ -466,7 +474,6 @@ int package_output(const Plan &plan, const Options &opt, const Path &app) {
                 needed.push_back(dynamic.substr(a + 1, b - a - 1));
                 pos = b + 1;
             }
-#endif
             description["runtimeLibraries"] = needed;
         }
         description["staticCompilerRuntime"] = opt.static_runtime;

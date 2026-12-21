@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "cross.hpp"
 #include "cuda.hpp"
 #include "wasm.hpp"
 #include "upstream.hpp"
@@ -901,7 +902,9 @@ struct Group {
     }
     Path link(const string &test = {}) {
         auto label = test.empty() ? root.cfg.at("name").get<string>() : "test-" + test;
-        auto out = cc.wasm ? base / path(label + ".wasm") : binary(base / path(label));
+        auto out = cc.wasm             ? base / path(label + ".wasm")
+                   : windows_cross(cc) ? base / path(label + ".exe")
+                                       : binary(base / path(label));
         Strings args, keys, labels;
         if (opt.command == "boundary" && test == "cx-boundary-plugin") {
 #ifdef _WIN32
@@ -935,10 +938,9 @@ struct Group {
             args.insert(args.end(), cc.cuda->link.begin(), cc.cuda->link.end());
         if (providers.contains("cx.async"))
             args.emplace_back("-pthread");
-#ifdef _WIN32
-        if (providers.contains("cx.net") || providers.contains("cx.http"))
+        if ((root.is_host ? host().os : plan.target.os) == "windows" &&
+            (providers.contains("cx.net") || providers.contains("cx.http")))
             args.emplace_back("-lws2_32");
-#endif
         if (opt.static_runtime && !root.is_host)
             args.insert(args.end(), {"-static-libstdc++", "-static-libgcc"});
 #ifndef _WIN32
@@ -974,6 +976,7 @@ struct Group {
 #endif
         auto linked = link_product(plan.root, cc, opt, inputs.environment, out, cc.exe, args, keys,
                                    "program", {});
+        stage_pe_runtime(cc, out);
         linked.details["units"] = labels;
         link_details[root.id + (test.empty() ? "" : "/" + test)] = std::move(linked.details);
         return out;

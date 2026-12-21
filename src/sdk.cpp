@@ -1,4 +1,5 @@
 #include "sdk.hpp"
+#include "cross.hpp"
 #include "wasm.hpp"
 #include "parallel.hpp"
 #include <algorithm>
@@ -192,6 +193,11 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
             provided !=
                 Strings{"wasm32-wasi", "wasm32-wasip2", "wasm32-wasip3", "wasm32-unknown-unknown"})
             fail("target", "this target pack cannot build for " + target);
+    } else if (cross && windows_cross(target)) {
+        if (doc.at("format") != "cx-target/1" || doc.at("target") != target ||
+            doc.at("entry") != "bin/cxc" || doc.at("triple") != "x86_64-w64-mingw32" ||
+            doc.at("runner") != "external")
+            fail("target", "this target pack cannot build for " + target);
     } else if (cross) {
         if (target != "linux-arm64" || doc.at("format") != "cx-target/1" ||
             doc.at("target") != target || doc.at("entry") != "bin/aarch64-linux-gnu-g++-16" ||
@@ -266,6 +272,32 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
         for (auto preview : {"wasm32-wasip1", "wasm32-wasip2", "wasm32-wasip3"})
             for (auto part : {"libc.a", "crt1-command.o", "eh/libc++.a", "noeh/libc++.a"})
                 entrypoints.push_back(string("share/wasi-sysroot/lib/") + preview + "/" + part);
+    }
+    if (cross && windows_cross(target)) {
+        entrypoints = {"bin/cxc",
+                       "bin/g++",
+                       "share/cxc/sdk.json",
+                       "share/cxc/library.json",
+                       "share/cxc/gcc-source.json",
+                       "share/cxc/cross-driver.json",
+                       "libexec/gcc/x86_64-w64-mingw32/17.0.0/cc1plus",
+                       "libexec/gcc/x86_64-w64-mingw32/17.0.0/cc1",
+                       "x86_64-w64-mingw32/include",
+                       "x86_64-w64-mingw32/bin/as",
+                       "x86_64-w64-mingw32/bin/ld",
+                       "x86_64-w64-mingw32/bin/ar",
+                       "x86_64-w64-mingw32/bin/objcopy",
+                       "x86_64-w64-mingw32/bin/strip",
+                       "x86_64-w64-mingw32/bin/libgcc_s_seh-1.dll",
+                       "x86_64-w64-mingw32/bin/libstdc++-6.dll",
+                       "x86_64-w64-mingw32/bin/libwinpthread-1.dll",
+                       "x86_64-w64-mingw32/bin/libatomic-1.dll",
+                       "x86_64-w64-mingw32/bin/libgomp-1.dll",
+                       "x86_64-w64-mingw32/lib/libstdc++.modules.json",
+                       "include/c++/17.0.0/bits/std.cc",
+                       "include/c++/17.0.0/cx/runtime.cppm"};
+        for (auto name : {"cxrt", "cxabi", "cxc-freestanding"})
+            entrypoints.emplace_back(string("lib/gcc/x86_64-w64-mingw32/17.0.0/lib") + name + ".a");
     }
     if (!cross && doc.contains("cxc")) {
 #ifdef _WIN32
@@ -346,7 +378,8 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
                 {"target", target},
                 {"compiler", doc.at("compiler")},
                 {"host", host().id},
-                {"runner", doc.at("runnerVersion")},
+                {"runner",
+                 windows_cross(target) ? Json(target_runner(target)) : doc.at("runnerVersion")},
                 {"files", files.size()},
                 {"verification", deep ? "all files" : "entry points"}};
     return {{"id", id},
@@ -414,7 +447,7 @@ void print(const Json &data, bool json) {
 bool target_installed(const string &id) {
     if (id == host().id)
         return true;
-    if (!wasm_target(id) && (id != "linux-arm64" || host().id != "linux-x64"))
+    if (!windows_cross(id) && !wasm_target(id) && (id != "linux-arm64" || host().id != "linux-x64"))
         return false;
     try {
         auto file = targets() / (wasm_pack(id) + ".active");
@@ -564,7 +597,8 @@ int manage_sdk(const Options &o) {
     bool cross = o.command == "target" && !o.target.empty() && o.target != host().id;
     auto store = cross ? targets() : store_dir();
     auto requested = cross ? o.target : string{};
-    if (cross && !wasm_target(o.target) && (o.target != "linux-arm64" || host().id != "linux-x64"))
+    if (cross && !windows_cross(o.target) && !wasm_target(o.target) &&
+        (o.target != "linux-arm64" || host().id != "linux-x64"))
         fail("target", "no target pack provider for " + o.target + " on " + host().id);
     if (o.command == "target" && o.action == "verify") {
         if (!cross)

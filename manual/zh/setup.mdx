@@ -40,3 +40,28 @@ cx doctor --json
 Windows 采用 MinGW-w64 UCRT。移动 SDK 时保留所有相邻的动态库、工具和标准库文件。需要从源码构建时参阅 [Windows 说明](https://github.com/trotsky1997/CX/blob/main/docs/windows.md)。
 
 在工程中使用 `cx pin cxc --sdk` 记录工具链选择。安装位置变化后，用 `cx doctor --json` 和 `cx toolchain list --json` 检查实际生效的版本。
+
+## 从 Linux x64 构建 Windows x64 应用
+
+在 Linux CX SDK 旁安装 `cx-linux-x64-to-windows-x64-target.tar.zst`。先对照可信发布清单核对压缩包和 `.toolchain.sha256` 文件，再在下载目录中运行。
+
+```bash
+tar --zstd -xf cx-linux-x64-to-windows-x64-target.tar.zst
+sha256sum -c cx-linux-x64-to-windows-x64-target.toolchain.sha256
+id=$(cut -d ' ' -f1 cx-linux-x64-to-windows-x64-target.toolchain.sha256)
+cx target add x86_64-windows --from "$PWD/windows-x64-gnu" --sha256 "$id" --json
+cx target verify windows-x64-gnu --json
+cx doctor --target x86_64-windows --json
+```
+
+`windows-x64-gnu`、`x86_64-windows` 和 `x86_64-w64-mingw32` 共用目标包、锁文件记录和缓存。TOML 中每个目标表只选一个拼法。原生 Linux 目标还可写成 `x86_64-linux`，Linux ARM64 可写成 `aarch64-linux`。在工程目录中运行下面的命令。
+
+```bash
+cx pin cxc --target x86_64-windows
+cx build --target x86_64-windows --release --locked --offline --json
+cx pack --target windows-x64-gnu --release --offline --json
+```
+
+生成器在 Linux 上执行。CXC 使用 MinGW-w64 和 UCRT 生成 PE32+。项目选择 `--runtime shared` 时，CX 递归读取导入表，把目标包中需要的 DLL 与应用一起交付。由 `LoadLibrary` 在运行中加载的文件需要项目自行声明和部署。
+
+普通 Linux 主机可以只做编译、链接和打包。WSL 互操作可用时，`cx run --target x86_64-windows` 和 `cx test --target x86_64-windows` 可以直接执行 Windows 程序。也可以设置 `CX_WINDOWS_RUNNER` 为外部执行器的绝对路径，或设为 `none` 禁用执行。使用 Linux 目录 SDK 时，路径必须在 SDK 的私有 `/usr` 之外可见。Windows 进程不受 Linux 沙箱约束。隔离测试、`pack --smoke` 和 Windows 的插桩检查请在原生 Windows SDK 中运行。WSL 互操作也会拒绝 `--timeout`。

@@ -37,6 +37,8 @@ exit $code
 
 `cx build --all-targets --json` 返回 `cx-build-matrix/1`。逐项检查 `targets[].status`，成功的目标提供 `build.outputs`。`cx wasm inspect --json` 返回 `cx-wasm/1`，包含核心导出表或 WIT 接口。`cx wasm run --json` 返回 `cx-process/1`，包括 Wasmtime 的退出码、输出与实际运行限制。[示例与参数](/zh/wasm)包含不授予宿主目录访问权的运行方式。
 
+如果 CI 要求程序实际运行，请对 `cx doctor --target x86_64-windows --json` 同时检查 `cpp23` 和 `ran`。没有执行器的机器可以成功完成编译链接，此时返回 `ran: false` 和 `execution: "unavailable"`。Linux 主机执行 Windows 应用时报告 `wsl-interop` 或 `external-windows`。锁文件里的 `compiler.runner` 固定为 `external`。工程若要求执行运行时特性探测，仍须准备执行器。
+
 ## 检查离线恢复
 
 ```bash

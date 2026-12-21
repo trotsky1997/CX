@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include "cross.hpp"
 #include "wasm.hpp"
 #include "parallel.hpp"
 #include "inputs.hpp"
@@ -637,9 +638,10 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
     if (modules && !cc.clang)
         common.emplace_back("-fmodules");
     auto cache = "capability/" +
-                 hash(Json::array({"probe-v5", t.name, t.revision, cc.data(), u8(cc.exe),
-                                   driverHash, host().id, common, libs, t.source, t.consumer,
-                                   t.reject, t.diagnostics, env("LC_ALL"), env("LANG"),
+                 hash(Json::array({"probe-v6", t.name, t.revision, cc.data(), u8(cc.exe),
+                                   windows_cross(cc) ? windows_runner_key() : "", driverHash,
+                                   host().id, common, libs, t.source, t.consumer, t.reject,
+                                   t.diagnostics, env("LC_ALL"), env("LANG"),
                                    env("CPLUS_INCLUDE_PATH"), env("CPATH"), env("LIBRARY_PATH")})
                           .dump());
     if (!root.empty() && !fresh) {
@@ -677,7 +679,9 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
                 {"inputs", Json::object()}, {"probeId", cache.substr(11)}};
     if (!t.revision.empty())
         out["reference"] = t.revision;
-    const auto probe_file = cc.target_root.empty() ? binary("run") : Path("run");
+    const auto probe_file = windows_cross(cc)        ? Path("run.exe")
+                            : cc.target_root.empty() ? binary("run")
+                                                     : Path("run");
     const auto probe_path = scratch.dir / probe_file;
     auto step = [&](const Path &exe, Strings args, const string &label) {
         out["arguments"].push_back(args);
@@ -692,6 +696,15 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
             program = command.first;
             args = std::move(command.second);
             out["execution"] = "wasmtime";
+        } else if (windows_cross(cc) && exe == probe_path) {
+            out["execution"] = target_runner("windows-x64-gnu");
+            if (out["execution"] == "unavailable") {
+                out["reason"] = "compiled and linked but no Windows runner is available";
+                out["tested"] = "compile+link";
+                return false;
+            }
+            stage_pe_runtime(cc, exe);
+            std::tie(program, args) = windows_command(exe, args, {});
         } else if (!cc.target_root.empty() && exe == probe_path) {
             program = cc.target_root / "bin/qemu-aarch64-static";
             args.insert(args.begin(),

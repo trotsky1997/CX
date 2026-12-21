@@ -33,6 +33,7 @@ sources = [
     "src/link.cpp",
     "src/cuda.cpp",
     "src/wasm.cpp",
+    "src/cross.cpp",
     "src/commands.cpp",
     "src/catalog.cpp",
     "src/conan.cpp",

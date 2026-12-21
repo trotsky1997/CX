@@ -863,6 +863,12 @@
         "cpp23": {
           "type": "boolean"
         },
+        "execution": {
+          "type": "string"
+        },
+        "ran": {
+          "type": "boolean"
+        },
         "cx": {
           "type": "string"
         },
@@ -2951,6 +2957,69 @@
         }
       }
     },
+    "nativeToolchain": {
+      "type": "object",
+      "required": [
+        "family",
+        "version",
+        "triple",
+        "driver",
+        "scanner",
+        "std",
+        "execution"
+      ],
+      "not": {
+        "required": [
+          "wasm"
+        ]
+      },
+      "properties": {
+        "family": {
+          "enum": [
+            "cxc",
+            "gcc",
+            "clang"
+          ]
+        },
+        "version": {
+          "type": "string"
+        },
+        "triple": {
+          "type": "string"
+        },
+        "driver": {
+          "type": "string"
+        },
+        "scanner": {
+          "type": "string"
+        },
+        "std": {
+          "type": "string"
+        },
+        "execution": {
+          "type": "string"
+        },
+        "runner": {
+          "type": "string"
+        },
+        "targetPack": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "runtimeModes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bundledModules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "wasmToolchain": {
       "type": "object",
       "required": [
@@ -3228,6 +3297,9 @@
     },
     {
       "$ref": "#/$defs/wasm"
+    },
+    {
+      "$ref": "#/$defs/nativeToolchain"
     },
     {
       "$ref": "#/$defs/wasmToolchain"

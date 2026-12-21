@@ -1,4 +1,5 @@
 #include "manifest.hpp"
+#include "cross.hpp"
 #include "output.hpp"
 #include <chrono>
 #include "sdk.hpp"
@@ -23,17 +24,21 @@ int environment(const Options &opt) {
             info["native"] = here;
             auto installed = target_installed(id);
             info["installed"] = installed;
-            info["execution"] = here              ? "native"
-                                : !installed      ? "planning"
-                                : wasm_target(id) ? "wasmtime"
-                                                  : "qemu-aarch64";
+            info["execution"] = installed ? target_runner(id) : "planning";
+            if (t.id == "windows-x64-gnu")
+                info["aliases"] = Strings{"x86_64-windows", "x86_64-w64-mingw32"};
+            if (t.id == "linux-arm64")
+                info["aliases"] = Strings{"aarch64-linux"};
+            if (t.id == "linux-x64")
+                info["aliases"] = Strings{"x86_64-linux"};
             list.push_back(info);
             if (!opt.json)
                 cout << (here ? "* " : "  ") << id
-                     << (here                           ? "  native host"
-                         : installed && wasm_target(id) ? "  cross compile + Wasmtime"
-                         : installed                    ? "  cross compile + QEMU"
-                                                        : "  planning only")
+                     << (here                             ? "  native host"
+                         : installed && wasm_target(id)   ? "  cross compile + Wasmtime"
+                         : installed && windows_cross(id) ? "  cross compile, " + target_runner(id)
+                         : installed                      ? "  cross compile + QEMU"
+                                                          : "  planning only")
                      << "\n";
         }
         if (opt.json)
@@ -60,6 +65,7 @@ int environment(const Options &opt) {
     if (opt.command == "toolchain") {
         auto info = compiler.data();
         info["driver"] = u8(compiler.exe);
+        info["execution"] = target_runner(opt.target);
         info["scanner"] = compiler.clang ? u8(compiler.scanner) : u8(compiler.exe);
         info["std"] = u8(compiler.std_module);
         info["manifest"] = "TOML 1.0";

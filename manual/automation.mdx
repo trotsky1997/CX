@@ -37,6 +37,8 @@ exit $code
 
 `cx build --all-targets --json` returns `cx-build-matrix/1`. Check `targets[].status` individually and use `build.outputs` on success. `cx wasm inspect --json` returns `cx-wasm/1` with core exports or a WIT interface. `cx wasm run --json` uses `cx-process/1` with Wasmtime status, streams and guest limits. See the [WebAssembly guide](/wasm) for a run without filesystem grants.
 
+For `cx doctor --target x86_64-windows --json`, test both `cpp23` and `ran` when CI needs execution. A machine without a runner can pass the compile and link probe with `ran: false` and `execution: "unavailable"`. A successful Windows execution reports `wsl-interop` or `external-windows` on Linux. Execution is host dependent. The locked `compiler.runner` remains `external`. A project requiring a runtime feature probe still needs a runner.
+
 ## Verify offline restoration
 
 ```bash
