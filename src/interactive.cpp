@@ -36,13 +36,13 @@ bool terminal() {
 #endif
 }
 string header_path(const string &name) {
-    std::error_code ec;
-    auto file = fs::canonical(path(name), ec);
-    if (ec)
-        fail("session", "cannot read header " + name + ": " + ec.message());
+    auto input = path(name);
+    if (!fs::is_regular_file(input))
+        fail("session", "cannot read header " + name);
+    auto file = fs::canonical(input);
     auto value = u8(file);
     std::replace(value.begin(), value.end(), '\\', '/');
-    if (!fs::is_regular_file(file) || value.find_first_of("\"\r\n") != string::npos)
+    if (value.find_first_of("\"\r\n") != string::npos)
         fail("session", "expected a regular C++ header");
     return value;
 }
