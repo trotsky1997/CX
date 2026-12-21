@@ -43,6 +43,7 @@
             "pages": [
               "checks",
               "reference",
+              "interactive",
               "safety",
               "automation",
               "bootstrap",
@@ -83,6 +84,7 @@
             "pages": [
               "zh/checks",
               "zh/reference",
+              "zh/interactive",
               "zh/safety",
               "zh/automation",
               "zh/bootstrap",

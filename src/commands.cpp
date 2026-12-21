@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "interactive.hpp"
 #include "native_sources.hpp"
 #include "runtime_archive.hpp"
 #include "cross.hpp"
@@ -275,6 +276,10 @@ int work(const Plan &plan, const Options &opt, bool single) {
     return run_checked(plan, compiler, effective);
 }
 } // namespace
+
+int build_interaction(const Plan &plan, const Options &opt) {
+    return work(plan, opt, false);
+}
 
 string compiler_tool(const string &family) {
     if (family == "cxc")
@@ -776,8 +781,7 @@ int dispatch(const Options &opt) {
         return publish(opt);
     if (opt.command == "capabilities")
         return capabilities(opt);
-    if (opt.command == "toolchain" || opt.command == "target" || opt.command == "eval" ||
-        opt.command == "repl" || opt.command == "pin")
+    if (opt.command == "toolchain" || opt.command == "target" || opt.command == "pin")
         return environment(opt);
     if (opt.command == "add" || opt.command == "remove")
         return edit_dependency(opt);

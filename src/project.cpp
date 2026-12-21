@@ -343,6 +343,8 @@ Json Project::package(const string &alias, const Machine &platform, int cpp,
             }
     if (!cfg.contains("native") && cfg.at("cpp").get<int>() < 23)
         fail("mode", "older language modes are limited to explicit native source sets");
+    if (cfg.contains("native") && (cfg.contains("programs") || cfg.contains("default-run")))
+        fail("mode", "a native source set uses [native] for its entry");
     if (cfg.contains("native") && (!cfg.at("generate").empty() ||
                                    !cfg.at("buildDependencies").empty() || cfg.contains("exports")))
         fail("mode", "a native source set cannot also declare module exports or module "

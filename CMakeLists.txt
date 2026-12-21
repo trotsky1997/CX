@@ -63,6 +63,7 @@ target_link_libraries(cxabi PRIVATE cxrt)
 target_link_libraries(cx PRIVATE cxabi)
 target_sources(cx PRIVATE src/cppfront.cpp src/cpp2.cpp)
 target_sources(cx PRIVATE src/doc_reference.cpp src/doc_declarations.cpp src/doc_standard.cpp)
+target_sources(cx PRIVATE src/interactive.cpp src/interactive_source.cpp src/programs.cpp)
 target_include_directories(cx SYSTEM PRIVATE third_party/include)
 target_sources(cx PRIVATE src/xmake_syntax.cpp src/xmake_eval.cpp src/xmake_project.cpp src/xmake_files.cpp src/xmake_lower.cpp)
 target_sources(cx PRIVATE src/homebrew.cpp src/homebrew_tap.cpp)
@@ -153,6 +154,10 @@ if(BUILD_TESTING)
   add_test(NAME cx.host-runtime COMMAND cx-host-runtime-test)
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_Interpreter_FOUND)
+    add_test(NAME cx.programs COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/programs.py"
+      --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
+    add_test(NAME cx.interactive COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive.py"
+      --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
     add_test(NAME cx.conda-forge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/conda_forge.py"
       --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
     add_test(NAME cx.homebrew COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/homebrew.py"

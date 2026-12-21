@@ -1,4 +1,5 @@
 #include "manifest.hpp"
+#include "programs.hpp"
 #include <algorithm>
 
 namespace cx {
@@ -135,6 +136,8 @@ int show_config(Project &project, const Options &opt) {
         if (!opt.workspace && selected != alias)
             continue;
         settings[alias] = project.package(alias, target, opt.cpp, opt.experiment, opt.features);
+        if (opt.format_check && !settings[alias].contains("native"))
+            static_cast<void>(Programs(dir, settings[alias], false));
     }
     if (opt.format_check) {
         Json items = Json::array();

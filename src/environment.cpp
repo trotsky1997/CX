@@ -1,7 +1,7 @@
 #include "manifest.hpp"
+#include "programs.hpp"
 #include "cross.hpp"
 #include "output.hpp"
-#include <chrono>
 #include "sdk.hpp"
 #include "wasm.hpp"
 #include "parallel.hpp"
@@ -44,20 +44,6 @@ int environment(const Options &opt) {
         if (opt.json)
             cout << list.dump(2) << "\n";
         return 0;
-    }
-    int standard = opt.cpp ? opt.cpp : 23;
-    Strings flags = {"-std=c++" + std::to_string(standard)};
-    if (!opt.with.empty()) {
-        auto header = fs::canonical(path(opt.with));
-        flags.insert(flags.end(), {"-include", u8(header)});
-    }
-    if (opt.command == "repl") {
-        if (!opt.compiler.empty() && opt.compiler != "clang")
-            fail("repl", "the interactive backend requires clang-repl");
-        Strings args;
-        for (const auto &f : flags)
-            args.push_back("--Xcc=" + f);
-        return run_process(tool("clang-repl"), args, fs::current_path(), false).status;
     }
     auto name = opt.command == "pin" && !opt.arg.empty() ? opt.arg : opt.compiler;
     Compiler compiler(name, {},
@@ -185,36 +171,7 @@ int environment(const Options &opt) {
                  << " in " << u8(file) << "\n";
         return 0;
     }
-    Temp temp;
-    auto exe = binary(temp.dir / "eval");
-    write(temp.dir / "eval.cpp",
-          "#include <iostream>\n#include <string>\n#include <vector>\n"
-          "#include <numeric>\n#include <algorithm>\n#include <ranges>\n#include <cmath>\n"
-          "int main(){ std::cout << std::boolalpha << (" +
-              opt.arg + ") << '\\n'; }\n");
-    flags.insert(flags.end(), {u8(temp.dir / "eval.cpp"), "-o", u8(exe)});
-    invoke(compiler.exe, flags, temp.dir, "evaluating expression");
-    if (!opt.json)
-        return run_process(exe, {}, fs::current_path(), false).status;
-    auto start = std::chrono::steady_clock::now();
-    auto execution = run_capture(exe, {}, fs::current_path());
-    auto data = process_event(
-        opt, execution,
-        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
-            .count());
-    data["compiler"] = compiler.data();
-    data["cpp"] = standard;
-    if (data.at("stdoutEncoding") == "utf-8" && !execution.status) {
-        auto printed = execution.out;
-        if (printed.ends_with('\n')) {
-            printed.pop_back();
-            if (printed.ends_with('\r'))
-                printed.pop_back();
-        }
-        data["rendered"] = printed;
-    }
-    cout << json_text(data);
-    return execution.status;
+    fail("environment", "unsupported toolchain command");
 }
 
 int format_project(const Project &project, const Options &opt) {
@@ -254,6 +211,13 @@ int format_project(const Project &project, const Options &opt) {
         };
         auto declared = read_manifest(dir);
         include_native(declared);
+        if (!declared.contains("native") &&
+            (declared.contains("programs") || fs::is_directory(dir / "apps"))) {
+            Programs entries(dir, declared, false);
+            for (const auto &entry : entries.files)
+                if (entry.extension() != ".cpp2" && entry.extension() != ".cu")
+                    files.insert(entry);
+        }
         for (auto key : {"target", "feature"})
             if (declared.contains(key))
                 for (auto &[_, overlay] : declared.at(key).items())

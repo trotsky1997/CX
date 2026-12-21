@@ -35,6 +35,8 @@ Strings forward(const Options &o, const string &cmd) {
         args.push_back("--workspace");
     if (cmd == "fmt")
         return args;
+    if (cmd == "build" || cmd == "check" || cmd == "run")
+        param(o.examples ? "--example" : "--bin", o.entry);
     param("--compiler", o.compiler);
     param("--target", o.target);
     if (cmd == "check" || cmd == "build" || cmd == "run" || cmd == "test" || cmd == "graph" ||
