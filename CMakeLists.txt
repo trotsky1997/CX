@@ -217,6 +217,10 @@ if(BUILD_TESTING)
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/cppfront_interop.py" --cx "$<TARGET_FILE:cx>"
       --root "${CX_CPPFRONT_ROOT}" --work "${CMAKE_CURRENT_BINARY_DIR}/cppfront tests"
       --interop-only)
+    add_test(NAME cx.cppfront-modules COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/cppfront_modules.py" --cx "$<TARGET_FILE:cx>"
+      --root "${CX_CPPFRONT_ROOT}" --work "${CMAKE_CURRENT_BINARY_DIR}/cppfront tests")
+    set_tests_properties(cx.cppfront-modules PROPERTIES TIMEOUT 1200 RUN_SERIAL TRUE)
   endif()
   if(Python3_Interpreter_FOUND AND WIN32)
     add_test(NAME cx.win COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows.py"
