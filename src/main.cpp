@@ -2,6 +2,7 @@
 #include "sdk.hpp"
 #include "output.hpp"
 #include "arguments.hpp"
+#include "doc_reference.hpp"
 #include <algorithm>
 #ifdef _WIN32
 #include <windows.h>
@@ -787,7 +788,37 @@ int cli(cx::Strings args, bool machine) {
         app.command("mcp", "Expose read-only project queries to a local MCP client over stdio");
     mcp->flag("--stdio", options.once);
     app.command("dap", "Start GDB's Debug Adapter Protocol interpreter on standard I/O");
-    auto doc = job("doc", "Generate searchable HTML, Markdown and JSON API documentation");
+    cx::reference::Request reference;
+    auto doc =
+        job("doc", "Generate API documentation or look up a symbol with doc reference SYMBOL");
+    auto reference_mode =
+        doc->option("action", options.action, "Look up a symbol without a compiler")
+            ->choices({"reference"});
+    doc->option("symbol", reference.symbol, "A qualified name or a name with parameter types");
+    auto scope = doc->option("path", reference.input, "Optional source file or directory");
+    auto reference_path =
+        doc->option("--path", reference.input, "Limit reference lookup to a directory or file")
+            ->needs(reference_mode)
+            ->excludes(scope);
+    doc->option("--file", reference.input, "Read a standalone file")
+        ->needs(reference_mode)
+        ->excludes(scope)
+        ->excludes(reference_path);
+    doc->option("--api", reference.api, "Read api.json from cx doc or its output directory")
+        ->needs(reference_mode);
+    doc->option("--source", reference.source, "Restrict the kinds of references to search")
+        ->choices(
+            {"auto", "all", "local", "api", "declaration", "comment", "markdown", "cppreference"})
+        ->needs(reference_mode);
+    doc->option("--cppreference", reference.book,
+                "Local HTML book, Doxygen tag file or book archive")
+        ->needs(reference_mode);
+    doc->flag("--refresh", reference.refresh,
+              "Rescan sources and refresh the public standard library book for standard queries")
+        ->needs(reference_mode);
+    doc->option("--limit", reference.limit, "Maximum number of reference matches")
+        ->between(1, 200)
+        ->needs(reference_mode);
     doc->option("--out", options.out);
     doc->option("--save", options.save, "Keep an API snapshot in the local evidence database");
     auto api_since =
@@ -866,6 +897,12 @@ int cli(cx::Strings args, bool machine) {
     }
     if (machine && !options.json)
         cx::fail("arguments", "--json was not parsed as an output flag");
+    if (options.command == "doc" && options.action == "reference") {
+        if (pass || options.doc_test || options.deny_breaking || !options.save.empty() ||
+            !options.out.empty() || !options.baseline.empty())
+            cx::fail("arguments", "reference lookup cannot generate, test or compare documentation");
+        return cx::reference::lookup(reference, options);
+    }
 #ifdef _WIN32
     if (!watch_control.empty()) {
         if (watch_control.size() != 2)

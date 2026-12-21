@@ -1,0 +1,70 @@
+---
+title: "查询符号参考文档"
+description: "按符号查看声明、注释、Markdown 和标准库文档，并追溯源文件位置或参考页面。"
+---
+
+`cx doc reference SYMBOL` 可在普通目录、单个源码文件或完整的 CX 项目中使用。查询只需 CX 应用，不会构建工程或启动编译器。单独执行 `cx doc` 生成 API 文档时仍需 Clang 和分析组件。
+
+## 查找声明
+
+在新目录中将以下代码保存为 `shape.hpp`。
+
+```cpp
+namespace geometry {
+/// Return the square of the side length.
+int area(int length);
+/// Return the area of a rectangle.
+double area(double width, double height);
+}
+namespace image {
+int area(int pixel_count);
+}
+```
+
+```bash
+cx doc reference area --offline
+cx doc reference geometry::area --file shape.hpp --json
+cx doc reference "geometry::area(double, double)" shape.hpp --json
+cx doc reference geometry::area --source comment --json
+```
+
+第一条命令列出两个不同的限定名。第二条返回 geometry 命名空间下的两个重载。第三条选择第 5 行的声明和第 4 行的注释。包含括号、尖括号等特殊字符的名字请用引号括起来，以便 shell 原样传递。
+
+可把要查的路径放在最后，也可以使用 `--path PATH`。只查单个文件时可用 `--file FILE`。没有显式指定路径时，CX 从当前目录向上查找最近的 `cx.toml` 或 Git 根目录，找不到就使用当前目录。递归查询会跳过隐藏目录、符号链接和常见的构建目录及第三方代码目录。
+
+## 选择来源
+
+| 参数 | 查询内容 |
+| --- | --- |
+| `--source auto` | 优先读取已有 API 索引，核对相关源码和文档。查询标准名称或本地未命中时再查标准索引。 |
+| `--source all` | 一并查看本地和标准库参考资料。 |
+| `--source local` | 只读本地 API 记录、声明、注释和 Markdown。 |
+| `--source api` | 读取生成的 API 索引。用 `--api FILE_OR_DIRECTORY` 指定自定义输出，`-p NAME` 按包筛选 API 记录。 |
+| `--source declaration` | 检查 C、C++ 源文件、头文件和模块单元中的声明。 |
+| `--source comment` | 显示与声明相连的注释，包括 Doxygen 注释，同时标注注释行和声明行。 |
+| `--source markdown` | 在 Markdown 或 MDX 的标题和正文中查询，跳过围栏代码块。 |
+| `--source cppreference` | 使用内置标准库链接、示例和指定的参考文档包。 |
+
+默认检查 `.cx/doc/api.json`、`doc/api.json`、`docs/api.json` 和 `api.json`。来自同一位置的结果会合并，并分别记录出处。执行 `--refresh --offline` 可跳过自动发现的旧索引，直接检查当前源码。需要重新生成索引时，请在开发环境中执行 `cx doc`。
+
+源码读取器可识别常见的声明、模板、命名空间、成员、别名、宏和枚举，跳过函数体及字符串字面量。它不会展开宏、解析类型语义或求值一般的预处理条件。需核对编译器实际解析的接口时，建议使用已生成的 API 索引。递归扫描上限为 6,000 个输入文件或 96 MiB，单个源文件上限为 4 MiB。若结果中 `truncated` 为真，可缩小查询路径。
+
+## 离线使用 cppreference
+
+```bash
+cx doc reference std::vector --offline
+cx doc reference "std::vector<int>::push_back" --json
+cx doc reference std::ranges::sort --refresh --json
+cx doc reference std::bitset --offline --json
+cx doc reference std::vector --cppreference ./html-book --offline --json
+```
+
+CX 内置常用标准名称和页面链接，并为常用操作提供简要说明和示例。普通查询不访问网络。查询标准符号时显式使用 `--refresh`，CX 会通过 curl 从固定的公开地址获取 [20250209 版 HTML 文档包](https://github.com/PeterFeicht/cppreference-doc/releases/tag/v20250209)。请求中不含符号文本和项目内容。CX 按固定的 SHA-256 校验归档，校验通过后才会更新 `.cx/reference/` 中的文件。加 `--offline` 可以禁止下载。发现缓存损坏时，CX 会拒绝读取。
+
+最后一条命令假设本地已有解包后的文档。还可通过 `--cppreference` 或 `CX_CPPREFERENCE` 指定本地 `.tar.xz`、ZIP 归档或 Doxygen 标签 XML 文件。指定路径优先于缓存，同时禁止下载。XML 索引提供链接，配套 HTML 页面提供摘录。CX 在内存中读取归档成员，不落盘解包，也不执行其中的内容。详见 [cppreference 离线文档格式](https://en.cppreference.com/Cppreference%3AArchives)。页面摘录来自 cppreference 贡献者，使用时遵循[站点许可条款](https://en.cppreference.com/w/Cppreference:Copyright)。
+
+## 处理 JSON 结果
+
+`cx-doc-reference/1` 返回 `query`、`status`、`candidates`、`overloads`、`total`、`truncated`、`networkUsed` 和 `matches`。每条匹配保留限定名、类型、可获取的签名、文档文字和 `sources`。出处可能包括 API 快照及摘要、文件及行号，或者 cppreference 链接及归档和页面摘要。
+
+`found` 和 `ambiguous` 的退出码均为 0。存在歧义时，可从 `candidates` 中选择限定名。区分重载时可附上参数类型。未命中时返回 `not-found`、空匹配列表和退出码 1。`--limit N` 最多显示 200 条结果，默认显示 40 条。候选名和结果总数在应用显示上限之前统计。

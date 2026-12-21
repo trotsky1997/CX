@@ -62,6 +62,7 @@ target_link_libraries(cxrt PRIVATE Threads::Threads)
 target_link_libraries(cxabi PRIVATE cxrt)
 target_link_libraries(cx PRIVATE cxabi)
 target_sources(cx PRIVATE src/cppfront.cpp src/cpp2.cpp)
+target_sources(cx PRIVATE src/doc_reference.cpp src/doc_declarations.cpp src/doc_standard.cpp)
 target_include_directories(cx SYSTEM PRIVATE third_party/include)
 target_sources(cx PRIVATE src/xmake_syntax.cpp src/xmake_eval.cpp src/xmake_project.cpp src/xmake_files.cpp src/xmake_lower.cpp)
 target_sources(cx PRIVATE src/homebrew.cpp src/homebrew_tap.cpp)
@@ -163,6 +164,8 @@ if(BUILD_TESTING)
     add_test(NAME cx.cppfront COMMAND "${Python3_EXECUTABLE}" -I
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/cppfront.py" --cx "$<TARGET_FILE:cx>"
       --root "${CX_CPPFRONT_ROOT}" --work "${CMAKE_CURRENT_BINARY_DIR}/cppfront tests")
+    add_test(NAME cx.doc-reference COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/doc_reference.py"
+      --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
   endif()
   if(Python3_Interpreter_FOUND AND WIN32)
     add_test(NAME cx.win COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows.py"
