@@ -4,7 +4,7 @@
 
 按需求原有顺序保留 16 项。编号在更新中保持不变，方便讨论和脚本引用。每个勾选只覆盖该行写明的能力。测试通过反映具体平台、版本和输入，不能外推为完整标准支持、任意工程兼容或所有程序安全。
 
-**当前工作**　先补齐 Linux 上的离线依赖恢复、诊断和自动化契约，再以相同用例验证原生 Windows。两个系统的发布包要用同一批已记录的源码重建。编译器、Strict 和 Cpp2 的独立研究分支可以并行推进，合并后重跑关联项。
+**当前工作**　本轮已在 Linux 和原生 Windows 验证多目标离线源码恢复、只读检查和过期锁预览。正在继续核查设计覆盖、源码证据时效、跨语言所有权和项目集成。两个系统的发布包要用同一批已记录的源码重建。编译器、Strict 和 Cpp2 的独立研究分支可以并行推进，合并后重跑关联项。
 
 **如何跟踪**　代码仓库里的 `ROADMAP.md` 是任务清单。勾选后保留对应的实现、测试或证明入口。发布记录按工具链摘要区分。执行 `python3 tools/roadmap.py` 可生成面向 CI 的 JSON，`--open` 只列未完成项，`--item 6` 只查 Strict。这个脚本供维护者使用。
 
@@ -16,10 +16,10 @@
 - [x] **01.4** 接入 Homebrew / Linuxbrew、conda-forge、WinGet、Chocolatey 和 Scoop。分别识别可构建源码、可消费二进制和仅能查询的元数据。拒绝无法可靠还原的安装步骤。
 - [x] **01.5** 支持 `cx add ../libabc --ref main` 直接加入单库 Git 项目，支持独立 Git 注册表及 `cx registry link` 共享索引。分别锁定索引和库的提交。
 - [x] **01.6** 支持按程序或示例选取构建、选择测试和重跑失败用例，提供 C++ 交互会话、项目求值和片段保存。
-- [ ] **01.7** 让同一锁文件中的多目标、多配置依赖可一次收集、只读检查及离线恢复。验证缺包、损坏、重复内容与索引移动。
+- [x] **01.7** 通过 `cx fetch --all-locked --check` 只读核对锁中的多目标、多配置依赖，使用 `--out` 和 `--from` 收集及恢复 `cx-offline/2` 源码包。覆盖缺包、损坏、重复内容和索引移动。用 `cx lock --prune-stale --dry-run` 预览过期声明。
 - [ ] **01.8** 逐节核对完整设计中的程序与场景、跨编辑器语义、增量决策、协作评审和性能预算。把缺口落实为具体命令和端到端测试。
 
-核对入口　[注册表约定](docs/registries.md) · [自动化协议](docs/automation.md) · [上游实测](tests/live_registries.py) · [Linux 全流程](tests/e2e.py)
+核对入口　[注册表约定](docs/registries.md) · [自动化协议](docs/automation.md) · [上游实测](tests/live_registries.py) · [整锁移交](tests/locked_sources.py) · [索引快照](tests/native_snapshot.py) · [Linux 全流程](tests/e2e.py)
 
 ## 02　原生 Windows 版 CX
 
@@ -62,7 +62,7 @@
 - [ ] **06.4** 扩大异常、析构、跨模块别名、内部可变性、线程和数据竞争的覆盖。对无法证明的跨边界行为给出可核查的拒绝或运行时检查。
 - [ ] **06.5** 检查从源语言到模型的对应关系，缩小可信边界。尚无覆盖整个 ISO C++、外部库与机器码的内存安全证明。
 
-核对入口　[Strict 测试](tests/strict.py) · [Lean 模型](https://github.com/trotsky1997/CXC/tree/HEAD/formal) · [Safe C++ 参考](https://safecpp.org/draft.html)
+核对入口　[Strict 测试](tests/strict.py) · [Lean 模型](https://github.com/trotsky1997/CXC/tree/HEAD/formal) · [范围循环证明](https://github.com/trotsky1997/CXC/blob/HEAD/formal/Strict/Range.lean) · [Safe C++ 参考](https://safecpp.org/draft.html)
 
 ## 07　面向用户项目的自包含工具链
 
@@ -114,7 +114,7 @@
 - [x] **12.3** 在 Lean 4 中为声明、初始化、所有权和调用边界建模，使用编译器与反例核对选定规则。
 - [ ] **12.4** 在更多异常路径、跨语言引用、区间和模板场景中寻找误拒及漏拒。对兼容矩阵逐项给证据，保留未覆盖的 ABI 情形。
 
-核对入口　[语言规则](docs/cpp2-language.zh.md) · [Lean 4](formal/cppfront/) · [互操作测试](tests/cppfront_interop.py) · [上游语法参考](https://github.com/hsutter/cppfront)
+核对入口　[语言规则](docs/cpp2-language.zh.md) · [Lean 4](formal/cppfront/) · [互操作测试](tests/cppfront_interop.py) · [所有权与异常](tests/cppfront_ownership.py) · [上游语法参考](https://github.com/hsutter/cppfront)
 
 ## 13　符号参考和出处
 
@@ -138,17 +138,17 @@
 - [x] **15.1** 对照 GCC、Clang、Rust、JavaScript 工具和 Python，用项目调用、原因、相关源位置和带前提的修复建议组织第一屏。
 - [x] **15.2** 从 CXC 接收带类型的诊断事实，区分编译器证据、兼容文本和同名线索。终端和 JSON 使用同一份记录。
 - [x] **15.3** 覆盖类型、约束、不可复制所有者、语法、Strict 与 Cpp2 等诊断样例。检查新增诊断不会改变所测目标文件。
-- [ ] **15.4** 为独立 `cxc --json` 编译提供机器协议，覆盖驱动、前端和链接失败、非 UTF-8 输出及兼容模式。
+- [x] **15.4** 为独立 `cxc --json` 编译提供机器协议，覆盖驱动、前端和链接失败、非 UTF-8 输出及兼容模式。保留进程状态和原始输出。
 - [ ] **15.5** 将完整诊断链纳入两个平台的自举及应用包，并持续检查语义归因、降级路径、批量错误和修复风险。
 
-核对入口　[诊断设计](docs/diagnostics.zh.md) · [JSON Schema](schema/diagnostics.schema.json) · [诊断回归](tests/diagnostics.py)
+核对入口　[诊断设计](docs/diagnostics.zh.md) · [JSON Schema](schema/diagnostics.schema.json) · [诊断回归](tests/diagnostics.py) · [独立编译驱动](https://github.com/trotsky1997/CXC/blob/HEAD/sdk/tests/compile_json.py)
 
 ## 16　C++ 数据模型与校验库
 
-- [ ] **16.1** 提供可独立使用的 C++ 库。以普通结构体为模型，支持显式成员描述和 CXC 静态反射，避免重复声明模型或依赖 Python 运行时。
-- [ ] **16.2** 从 JSON 校验嵌套对象、数组、可空字段、必填项、默认值、别名、额外字段、数值范围和自定义跨字段规则。显式区分严格类型与允许的转换。
-- [ ] **16.3** 一次返回多个带稳定编号、字段名和数组下标的错误。限制输入大小、递归与错误数量，默认避免回显敏感数据。
-- [ ] **16.4** 由同一个模型序列化 JSON、生成 JSON Schema，验证往返、边界值和无法静态表达的约束。
-- [ ] **16.5** 接入 CX 内置索引和离线项目，提供 Linux 和原生 Windows 样例、文档、错误协议与兼容说明。
+- [x] **16.1** 提供可独立使用的 C++ 库。以普通结构体为模型，支持显式成员描述和 CXC 静态反射，避免重复声明模型或依赖 Python 运行时。
+- [x] **16.2** 从 JSON 校验嵌套对象、数组、可空字段、必填项、默认值、别名、额外字段、数值范围和自定义跨字段规则。显式区分严格类型与允许的转换。
+- [x] **16.3** 一次返回多个带稳定编号、字段名和数组下标的错误。限制输入大小、递归与错误数量，默认避免回显敏感数据。
+- [x] **16.4** 由同一个模型序列化 JSON、生成 JSON Schema，验证往返、边界值和无法静态表达的约束。
+- [x] **16.5** 接入 CX 内置索引和离线项目，提供 Linux 和原生 Windows 样例、文档、错误协议与兼容说明。
 
-核对入口　[reflect-cpp](https://github.com/munich-data-engineering/reflect-cpp) · [Pydantic 模型](https://docs.pydantic.dev/latest/concepts/models/) · [Pydantic 错误](https://docs.pydantic.dev/latest/errors/errors/)
+核对入口　[模型手册](docs/model.zh.md) · [模块源码](cx-index/sources/cx-model/) · [示例](examples/model-team/) · [错误协议](schema/model-errors.schema.json) · [回归测试](tests/model.py) · [reflect-cpp](https://github.com/munich-data-engineering/reflect-cpp) · [Pydantic 模型](https://docs.pydantic.dev/latest/concepts/models/) · [Pydantic 错误](https://docs.pydantic.dev/latest/errors/errors/)
