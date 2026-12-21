@@ -32,7 +32,14 @@ class StageTests(unittest.TestCase):
         self.runtime += [f"include/c++/17.0.0/cx/{name}.{ext}"
                          for name in ("async", "http", "json", "net", "process", "testing")
                          for ext in ("cppm", "hpp")]
-        for name in self.original + self.runtime:
+        self.lib = ["share/cxc/library.json"]
+        self.lib += ["include/c++/17.0.0/cx/" + name for name in
+                     ("std.cppm", "std.hpp", "memory.hpp", "vector.hpp", "string.hpp", "print.hpp")]
+        self.lib += ["include/c++/17.0.0/cxlib/" + name
+                     for name in ("memory", "vector", "string", "format", "print")]
+        self.numeric = ["include/c++/17.0.0/" + name
+                        for name in ("cx/decimal.hpp", "cx/ranges.hpp", "cxlib/charconv")]
+        for name in self.original + self.runtime + self.lib + self.numeric:
             file = self.root / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(name.encode())
@@ -54,11 +61,55 @@ class StageTests(unittest.TestCase):
         path.write_text(json.dumps(doc))
 
     def test_upgrade_legacy_destination(self):
-        self.rewrite(self.out, self.runtime)
-        (self.out / self.runtime[0]).unlink()
+        self.drop(self.out, self.runtime + self.lib + self.numeric)
         self.assertEqual(self.metadata, stage(self.root, self.out, host))
         self.assertEqual((self.out / self.runtime[0]).read_bytes(), self.runtime[0].encode())
         self.assertEqual(self.metadata, stage(None, self.out, host))
+
+    def drop(self, root, names):
+        self.rewrite(root, names)
+        for name in names:
+            (root / name).unlink()
+
+    def test_upgrade_runtime_destination(self):
+        self.drop(self.out, self.lib + self.numeric)
+        self.assertEqual(self.metadata, stage(self.root, self.out, host))
+        self.assertTrue((self.out / self.lib[0]).is_file())
+
+    def test_upgrade_pre_numeric_destination(self):
+        self.drop(self.out, self.numeric)
+        self.assertEqual(self.metadata, stage(self.root, self.out, host))
+        for name in self.numeric:
+            self.assertEqual((self.out / name).read_bytes(), name.encode())
+
+    def test_missing_numeric_is_not_a_new_source(self):
+        self.drop(self.root, self.numeric)
+        with self.assertRaisesRegex(ValueError, "artifact has changed"):
+            stage(self.root, self.out, host)
+
+    def test_partial_numeric(self):
+        self.drop(self.out, self.numeric[:1])
+        with self.assertRaisesRegex(ValueError, "artifact has changed"):
+            stage(self.root, self.out, host)
+
+    def test_modified_library_inventory(self):
+        (self.out / self.lib[0]).write_bytes(b"stale")
+        with self.assertRaisesRegex(ValueError, "artifact has changed"):
+            stage(self.root, self.out, host)
+
+    def test_missing_library_inventory(self):
+        self.drop(self.root, [self.lib[0]])
+        with self.assertRaisesRegex(ValueError, "artifact has changed"):
+            stage(self.root, self.out, host)
+
+    def test_invalid_extra_inventory_entry(self):
+        desc = self.root / "share/cxc/sdk.json"
+        doc = json.loads(desc.read_bytes())
+        doc["files"]["../untracked"] = hashlib.sha256(b"outside").hexdigest()
+        desc.write_text(json.dumps(doc))
+        (self.base / "untracked").write_bytes(b"outside")
+        with self.assertRaisesRegex(ValueError, "artifact has changed"):
+            stage(self.root, self.out, host)
 
     def test_old_source_is_not_a_runtime_sdk(self):
         self.rewrite(self.root, self.runtime)

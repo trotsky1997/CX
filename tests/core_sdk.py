@@ -38,9 +38,9 @@ def exercise(sdk, root, digest):
         isolate = shutil.which("bwrap")
         require(isolate, "the outer test needs bubblewrap")
 
-    def call(folder, *args, error=False):
+    def call(folder, *args, error=False, compiler=False):
         if WIN:
-            command = [sdk / "bin/cx.exe"]
+            command = [sdk / ("lib/cxc/bin/cxc.exe" if compiler else "bin/cx.exe")]
         else:
             # Zero host executables inside /usr, no network, no host compilers
             # and no fallback packages from an existing user cache.
@@ -50,16 +50,31 @@ def exercise(sdk, root, digest):
                        "--symlink", "usr/lib", "/lib64", "--ro-bind", sdk, "/cx", "--bind", root,
                        "/work", "--chdir", "/work/" + folder, "--setenv", "HOME", "/work/home",
                        "--setenv", "CX_SDK_STORE", "/work/store", "--setenv", "CX_TARGET_STORE",
-                       "/work/targets", "--", "/cx/bin/cx"]
-        result = subprocess.run([*command, "--json", *args], cwd=root / folder, env=env, capture_output=True,
+                       "/work/targets", "--", "/cx/bin/cxc" if compiler else "/cx/bin/cx"]
+        if not compiler:
+            command.append("--json")
+        result = subprocess.run([*command, *args], cwd=root / folder, env=env, capture_output=True,
                                 timeout=1200, stdin=subprocess.DEVNULL)
         require((result.returncode != 0) == error, (args, result.returncode, result.stdout[-900:], result.stderr[-800:]))
-        data = json.loads(result.stdout)
-        if error:
+        data = None if compiler else json.loads(result.stdout)
+        if error and not compiler:
             require(data.get("ok") is False, (args, data))
         print("rejected" if error else "ok", *args[:3], flush=True)
-        evidence.append(dict(args=list(args), status=result.returncode, expectedFailure=error))
+        evidence.append(dict(program="cxc" if compiler else "cx", args=list(args),
+                             status=result.returncode, expectedFailure=error))
         return data
+
+    prefix = "lib/cxc/" if WIN else "sdk/usr/lib/cx/lib/cxc/"
+    native = "bin/cxc-native.exe" if WIN else "bin/cxc-native"
+    descriptor = prefix + "share/cxc/sdk.json"
+    payload = (sdk / descriptor).read_bytes()
+    require(hashlib.sha256(payload).hexdigest() == index["files"][descriptor]["sha256"], descriptor)
+    inner = json.loads(payload)
+    require(inner.get("profile") == "core" and len(inner["parentSha256"]) == 64, "no Core parent")
+    require(native not in inner["files"] and prefix + native not in index["files"]
+            and not os.path.lexists(sdk / (prefix + native)), "standalone native compiler retained")
+    for rel, pin in inner["files"].items():
+        require(index["files"][prefix + rel]["sha256"] == pin, "unbound CXC file " + rel)
 
     who = call("one", "doctor")
     require(who["compiler"]["family"] == "cxc" and
@@ -70,6 +85,14 @@ def exercise(sdk, root, digest):
     require(verified[0]["id"] == digest and verified[0]["profile"] == "core" and
             verified[0]["verification"] == "all files", "not verified")
     call("one", "toolchain", "verify", "--sha256", "0" * 64, error=True)
+    (root / "one/bare.cpp").write_text("int main(){return 0;}\n")
+    call("one", "--backend=native", "--emit-lowir", "bare.cpp", "-o", "bare.ir", compiler=True)
+    ir = (root / "one/bare.ir").read_text()
+    require("function @main()" in ir and "return i32 0" in ir, "missing in-process native compiler")
+    (root / "one/bad.cpp").write_text("int main( {\n")
+    call("one", "--backend=native", "--emit-lowir", "bad.cpp", "-o", "bad.ir",
+         compiler=True, error=True)
+    require(not (root / "one/bad.ir").exists(), "native backend published invalid IR")
     require(call("one", "index", "check")["releases"] > 0, "missing registry")
     # The bundled catalog includes sources relative to the installed CX
     # prefix. Merely validating the catalog does not exercise these paths.
@@ -109,7 +132,9 @@ def exercise(sdk, root, digest):
     for args in (["init", "-q", "-b", "main", "--template="], ["add", "--", "src", "cx.toml"],
                  ["-c", "user.name=CX test", "-c", "user.email=test@example.invalid",
                   "-c", "commit.gpgSign=false", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "fixture"]):
-        subprocess.run([git, *args], env=git_env, cwd=repo, check=True, timeout=120)
+        created = subprocess.run([git, *args], env=git_env, cwd=repo, check=True,
+                                 capture_output=True, timeout=120)
+        require(b"error:" not in created.stderr and b"fatal:" not in created.stderr, created.stderr)
     added = call("one/app", "add", "../widget", "--ref", "main")
     require("git:widget" in added["resolved"], "missing git package")
     require(repo.resolve(strict=True) == repo and repo.parent.parent == root, "unexpected fixture path")
@@ -118,6 +143,11 @@ def exercise(sdk, root, digest):
     require(run["sandbox"] and run["stdout"].strip() == "Hello, app!", run)
     warm = call("one/app", "build", "--locked", "--offline")
     require(warm["compiled"] == 0, "cache missed")
+    bundle = call("one/app", "pack", "--locked", "--offline", "--out", "../package",
+                  "--smoke", "--split-debug", "--static-runtime")
+    require(bundle["verification"]["exitCode"] == 0 and
+            bundle["verification"]["archiveSha256"] == bundle["archive"]["sha256"],
+            "packaged application failed")
     return dict(schema="cx.core.tests/1", platform=index["platform"], manifest=digest, tests=evidence,
                 files=verified[0]["files"], passed=len(evidence))
 

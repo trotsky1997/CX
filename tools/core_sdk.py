@@ -39,8 +39,8 @@ def cxc_component(name, win):
     file = posixpath.basename(name)
     if name.startswith("bin/"):
         if win:
-            return file not in {"gcov.exe", "gcov-tool.exe", "gcov-dump.exe", "cpp.exe"}
-        return file in {"cxc", "cxc-native", "gcc", "g++"}
+            return file not in {"gcov.exe", "gcov-tool.exe", "gcov-dump.exe", "cpp.exe", "cxc-native.exe"}
+        return file in {"cxc", "gcc", "g++"}
     if name.startswith("libexec/gcc/"):
         return file in {"cc1", "cc1plus", "collect2", "liblto_plugin.so", "lto-wrapper",
                         "cc1.exe", "cc1plus.exe", "collect2.exe", "lto-wrapper.exe"} or file.endswith(".dll")
@@ -69,14 +69,18 @@ def component(name, win):
             return "cx"
         if n.startswith(("cx-index/", "support/", "schema/", "third_party/", "examples/")):
             return "cx"
-        if n.startswith(("etc/ssl/", "share/git-core/", "msys/usr/bin/")) or n in (
-                "bin/git.exe", "bin/curl.exe", "bin/bsdtar.exe", "bin/zstd.exe",
+        # Retain git.exe under GIT_EXEC_PATH too. When users invoke the
+        # bundled Git by absolute path, commit can spawn a child without
+        # the SDK bin on PATH. Follow PE imports for sh and diff below.
+        if n.startswith(("etc/ssl/", "share/git-core/")) or n in (
+                "bin/git.exe", "libexec/git-core/git.exe", "bin/curl.exe", "bin/bsdtar.exe", "bin/zstd.exe",
                 "libexec/git-core/git-remote-https.exe", "libexec/git-core/git-remote-http.exe",
                 "libexec/git-core/git-upload-pack.exe", "bin/git-upload-pack.exe",
-                "libexec/git-core/git.exe"):
+                "msys/usr/bin/sh.exe", "msys/usr/bin/diff.exe"):
             return "packages"
-        if n in {"bin/ar.exe", "bin/strip.exe", "bin/objcopy.exe", "bin/objdump.exe", "bin/nm.exe",
-                 "bin/ranlib.exe", "bin/windres.exe"}:
+        # The archive and split-debug actions look up these two by name.
+        # Other native binutils are selected next to the CXC driver.
+        if n in {"bin/ar.exe", "bin/objcopy.exe"}:
             return "binutils"
         return None
     if name in {"bin/cx", "bin/cxc"} or n in {"bin/cx", "bin/bwrap", "lib/cx/bin/cx", "lib/cx/self-host.json"}:
@@ -167,7 +171,7 @@ class Core:
         self.pin = digest
         self.all = self.index["files"]
         self.selected = {}
-        self.pending = deque()
+        self.pending = None
         self.checked = set()
         self.lookup = {}
         for name in self.all:
@@ -186,9 +190,38 @@ class Core:
         metadata = prefix + "share/cxc/sdk.json"
         if metadata not in self.selected:
             raise ValueError("missing CXC component manifest")
+        if "link" in self.all[metadata]:
+            raise ValueError("expected a regular CXC component manifest")
         compiler = json.loads(self.checked_file(metadata).read_bytes())
-        if compiler.get("schema") != "cxc.sdk.v1" or compiler.get("host") != ("windows" if self.win else "linux"):
+        triple = "x86_64-w64-mingw32" if self.win else "x86_64-pc-linux-gnu"
+        suffix = ".exe" if self.win else ""
+        driver, native = "bin/cxc" + suffix, "bin/cxc-native" + suffix
+        frontend = "libexec/gcc/" + triple + "/17.0.0/cc1plus" + suffix
+        identity = {driver: "cxcDriverSha256", frontend: "cxcFrontendSha256",
+                    "share/cxc/gcc-source.json": "cxcSourceSha256"}
+        files = compiler.get("files")
+        if (compiler.get("schema") != "cxc.sdk.v1" or
+                compiler.get("host") != ("windows" if self.win else "linux") or
+                compiler.get("profile", "full") != "full" or
+                compiler.get("version") != self.index["cxc"] or
+                compiler.get("triple") != triple or compiler.get("frontend") != frontend or
+                not isinstance(files, dict) or
+                not {native, "lib/cxc-bootstrap/inputs.json", "share/cxc/library.json",
+                     *identity} <= files.keys()):
             raise ValueError("invalid CXC component manifest")
+        # The standalone native entry point is redundant in Core. Verify
+        # its original identity before deriving the smaller inventory.
+        for rel, digest in files.items():
+            full = prefix + valid(rel)
+            if (not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest) or
+                    self.all.get(full, {}).get("sha256") != digest or "link" in self.all[full] or
+                    (rel in identity and self.index.get(identity[rel]) != digest) or
+                    (rel != native and full not in self.selected) or full == metadata):
+                raise ValueError("unverified CXC inventory entry " + rel)
+        self.native = prefix + native
+        self.metadata = metadata
+        self.compiler = dict(compiler, profile="core", parentSha256=self.all[metadata]["sha256"],
+                             files={key: digest for key, digest in files.items() if key != native})
         names = {"libcxc-freestanding.a", "libcxabi.a", "libcxrt.a", "freestanding.hpp", "runtime.cppm",
                    "std.cppm", "std.hpp", "memory.hpp", "vector.hpp", "string.hpp", "print.hpp",
                    "decimal.hpp", "ranges.hpp"}
@@ -221,7 +254,8 @@ class Core:
             raise ValueError("missing dependency " + name)
         if name not in self.selected:
             self.selected[name] = group
-            self.pending.append(name)
+            if self.pending is not None:
+                self.pending.append(name)
 
     def checked_file(self, name):
         path = self.root / name
@@ -252,6 +286,9 @@ class Core:
 
     def stage(self, tree):
         tree.mkdir()
+        self.checked.clear()
+        self.pending = deque(self.selected)
+        self.checked_file(self.native)
         while self.pending:
             name = self.pending.popleft()
             source = self.checked_file(name)
@@ -268,8 +305,17 @@ class Core:
         for name, group in self.selected.items():
             if "link" in self.all[name] and not (tree / name).resolve(strict=True).is_relative_to(tree):
                 raise ValueError("incomplete link " + name)
+        if self.native in self.selected:
+            raise ValueError("a retained component depends on the standalone native driver")
+        # Only the staged inventory changes. Preserve full sizes and hashes
+        # for the parent report, including the original nested descriptor.
+        staged = {n: self.all[n] for n in self.selected}
+        inner = tree / self.metadata
+        inner.write_text(json.dumps(self.compiler, indent=2, sort_keys=True) + "\n",
+                         encoding="utf-8", newline="\n")
+        staged[self.metadata] = dict(self.all[self.metadata], size=inner.stat().st_size, sha256=sha(inner))
         manifest = dict(self.index, profile="core", parentSha256=self.pin, compiler="", clang="",
-                        files={n: self.all[n] for n in self.selected})
+                        files=staged)
         manifest.pop("astGrep", None)
         # Keep the provenance of the unmodified CX driver and CXC binaries.
         # The full provider list identifies source packages, not a promise
@@ -280,13 +326,17 @@ class Core:
                          encoding="utf-8", newline="\n")
         totals = Counter()
         for name, group in self.selected.items():
-            totals[group] += self.all[name].get("size", 0)
+            totals[group] += staged[name].get("size", 0)
         report = {"schema": "cx.core/1", "platform": self.index["platform"],
                   "fullSha256": self.pin, "manifestSha256": sha(index), "files": len(self.selected),
                   "unpackedBytes": sum(totals.values()) + index.stat().st_size,
                   "fullBytes": sum(v.get("size", 0) for v in self.all.values()) +
                                (self.root / "toolchain.json").stat().st_size,
-                  "groups": dict(totals)}
+                  "groups": dict(totals),
+                  "nativeBackend": {"entry": "cxc --backend=native", "omitted": self.native,
+                                    "omittedBytes": self.all[self.native]["size"],
+                                    "inventorySha256": staged[self.metadata]["sha256"],
+                                    "parentInventorySha256": self.compiler["parentSha256"]}}
         if report["unpackedBytes"] >= report["fullBytes"]:
             raise ValueError("core profile did not remove optional components")
         return report

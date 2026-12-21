@@ -28,6 +28,14 @@ CX now uses OS interfaces to launch processes, stream data through pipes and obt
 
 When assembling Linux SDKs, `--archive-source` accepts a local [libarchive 3.8.11](https://github.com/libarchive/libarchive/releases/tag/v3.8.11) source archive. The [build script](https://github.com/trotsky1997/CX/blob/main/tools/archive_runtime.py) checks the source digest and shared library dependencies, keeping zlib, bzip2, xz and Zstandard. Add `--legacy-perl` if legacy generator scripts need Perl. These switches apply to SDK assembly. Users of a prebuilt SDK can skip this step.
 
+Core exposes the cppgm engine through `cxc --backend=native`. The standalone driver `cxc-native` remains in Full and the CXC package for bootstrap comparisons. To check the compiler in Core, save `int main(){return 0;}` in `bare.cpp` and run the command below from a project with the SDK on the search path. The output contains a function named `@main` and a zero return value.
+
+```sh
+cxc --backend=native --emit-lowir bare.cpp -o bare.ir
+```
+
+On Windows, Core keeps the tools needed to extract debug information and create static archives. It resolves the remaining binutils next to CXC. The copy of Git in `libexec/git-core` lets Git start child processes when a caller launches it by absolute path without adding the SDK to `PATH`.
+
 ## Check a release
 
 Run the following from a CX source checkout with Python 3.11 or newer. Use `readelf` for ELF and `objdump` for PE. Obtain each `toolchain.json` digest through a trusted channel. Set `PIN` and `OLD_PIN` to the new and previous digests for the same platform and profile. To inspect a single SDK, omit both baseline flags.
@@ -41,6 +49,7 @@ python3 -I tools/dependency_audit.py ./new/cx-sdk --sha256 "$PIN" \
 Read the `cx-dependencies/1` report as follows.
 
 - `programs.cx.direct` lists direct loader imports. `loaderFiles` traces imports resolved inside the SDK. Review `externalImports` for system dependencies. Runtime plugins and external drivers require separate checks.
+- `comparison.programs` includes added and removed executables. Its per-program loader totals can overlap. Use `installedBytes` to compare entire SDKs. The Core build report's `nativeBackend` identifies the entry point, omitted file and both CXC inventory digests. Each derived inventory records the SHA-256 of its own parent.
 - `groups` breaks down bytes by file purpose. `installedBytes` counts logical lengths of the manifest and regular files, once per path. Measure compressed size, allocated disk space and memory separately.
 - `providers` maps each upstream package to its rationale in `roles`. Core retains the full provenance record, including some tools it omits. See the `files` in the SDK manifest for the actual payload.
 - `--check` rejects unclassified providers and checks direct imports against the release policy. Add `--max-cli-bytes` to enforce a size budget.

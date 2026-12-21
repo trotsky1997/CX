@@ -195,8 +195,10 @@ class Inventory:
     def report(self):
         home = "" if self.win else "sdk/usr/lib/cx/"
         suffix = ".exe" if self.win else ""
-        binaries = {"cx": home+"bin/cx"+suffix, "cxc": home+"lib/cxc/bin/cxc"+suffix,
-                    "cxc-native": home+"lib/cxc/bin/cxc-native"+suffix}
+        binaries = {"cx": home+"bin/cx"+suffix, "cxc": home+"lib/cxc/bin/cxc"+suffix}
+        native = home+"lib/cxc/bin/cxc-native"+suffix
+        if self.index.get("profile", "full") == "full" or native in self.files:
+            binaries["cxc-native"] = native
         if not self.win:
             binaries["launcher"] = "bin/cx"
         if self.index.get("profile", "full") == "full":
@@ -226,11 +228,16 @@ def compare(old, now):
                 "percentSaved": round(100*(a-b)/a, 3) if a else None}
 
     programs = {}
-    for name, row in now["programs"].items():
-        previous = old["programs"][name]
-        programs[name] = {"bytes": difference(previous["bytes"], row["bytes"]),
-                          "loaderBytes": difference(previous["loaderBytes"], row["loaderBytes"]),
-                          "previousDirect": previous["direct"]}
+    for name in sorted(now["programs"].keys() | old["programs"].keys()):
+        previous = old["programs"].get(name, {})
+        row = now["programs"].get(name, {})
+        programs[name] = {"bytes": difference(previous.get("bytes", 0), row.get("bytes", 0)),
+                          "loaderBytes": difference(previous.get("loaderBytes", 0), row.get("loaderBytes", 0)),
+                          "previousDirect": previous.get("direct", [])}
+        if not previous:
+            programs[name]["added"] = row["entry"]
+        if not row:
+            programs[name]["removed"] = previous["entry"]
     return {"previousManifestSha256": old["manifestSha256"], "programs": programs,
             **{k: difference(old[k], now[k]) for k in ("installedBytes", "payloadBytes", "regularFiles")},
             "groups": {k: difference(old["groups"].get(k,{}).get("bytes",0),

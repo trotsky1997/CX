@@ -201,11 +201,15 @@ def release(args):
                 verify_mingw(origin, host, info)
             elif info["target"] != "linux-arm64":
                 raise ValueError("expected a Linux ARM64 target pack")
-            tree = work / folder
-            shutil.copytree(origin, tree, symlinks=True)
-            manifest = f"{folder}/toolchain.json"
-            (files / (filename + ".toolchain.sha256")).write_text(f"{sha(work / manifest)}  {manifest}\n")
-            pack(tree, files / (filename + ".tar.zst"))
+            # Release each unpacked staging tree after archiving. Peak
+            # scratch space scales with the largest selected pack.
+            with tempfile.TemporaryDirectory(dir=work) as scratch:
+                tree = Path(scratch) / folder
+                shutil.copytree(origin, tree, symlinks=True)
+                manifest = f"{folder}/toolchain.json"
+                pin = sha(tree / "toolchain.json")
+                (files / (filename + ".toolchain.sha256")).write_text(f"{pin}  {manifest}\n")
+                pack(tree, files / (filename + ".tar.zst"))
         sums = [f"{sha(item)}  {item.name}\n" for item in sorted(files.iterdir())]
         (files / "SHA256SUMS").write_text("".join(sums))
         subprocess.run(["sha256sum", "-c", "SHA256SUMS"], cwd=files, check=True)

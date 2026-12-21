@@ -28,6 +28,14 @@ CX 直接通过操作系统接口启动子进程、管理管道和读取随机�
 
 Linux 组装 SDK 时可以用 `--archive-source` 提供本地 [libarchive 3.8.11](https://github.com/libarchive/libarchive/releases/tag/v3.8.11) 源包。[构建脚本](https://github.com/trotsky1997/CX/blob/main/tools/archive_runtime.py) 核对源文件的 SHA-256，检查读档库依赖，保留 zlib、bzip2、xz 和 Zstandard。Linux 的旧项目生成脚本如需 Perl，组装时增加 `--legacy-perl`。使用完整版进行普通编译无需执行这些组装步骤。
 
+Core 通过 `cxc --backend=native` 提供 cppgm 引擎。完整版和独立 CXC 保留 `cxc-native`，用于自举时对比两个入口。要检查 Core 中的原生引擎，可以把 `int main(){return 0;}` 保存为 `bare.cpp`，将 SDK 加入搜索路径后运行下面的命令。输出里应有 `@main` 函数和返回值零。
+
+```sh
+cxc --backend=native --emit-lowir bare.cpp -o bare.ir
+```
+
+Windows Core 在主程序旁保留创建静态库和提取调试信息用的程序。其余 GNU 二进制工具从 CXC 目录读取。`libexec/git-core` 中保留另一份 Git，这样即使调用者按绝对路径启动 Git，且没有把 SDK 加进 `PATH`，Git 仍然能启动自己的子进程。
+
 ## 复核依赖
 
 在 CX 源码目录中用 Python 3.11 以上版本运行下列命令。分析 ELF 需要宿主的 `readelf`，分析 PE 需要 `objdump`。从可信发布渠道获取 `toolchain.json` 的摘要。`PIN` 与 `OLD_PIN` 分别指向同一系统、同一配置的新旧 SDK。只检查当前版本时，省去两个 `--baseline` 参数。
@@ -41,6 +49,7 @@ python3 -I tools/dependency_audit.py ./new/cx-sdk --sha256 "$PIN" \
 从 `cx-dependencies/1` 报告中可以查看以下信息。
 
 - `programs.cx.direct` 列出宿主程序直接导入的库。`loaderFiles` 追踪可由 SDK 提供的依赖，`externalImports` 列出需要系统提供的导入。程序在运行时自行加载的插件和外部驱动需另查。
+- `comparison.programs` 记录新增与移除的程序。各程序加载的库可能重叠，比较整个 SDK 请看 `installedBytes`。Core 构建报告中的 `nativeBackend` 记录原生引擎入口、移除的文件及两份 CXC 清单的摘要。每份派生清单都记录对应上游清单的 SHA-256。
 - `groups` 统计按文件用途分组的字节数。`installedBytes` 包含清单和普通文件的逻辑长度，独立路径各计一次。压缩包长度、文件系统预留和内存占用需要分别测量。
 - `providers` 将各个发行来源映射到 `roles` 的用途说明。Core 会保留完整来源记录，裁掉的工具也可能出现在来源表中。判断实际交付内容应查看清单里的 `files`。
 - `--check` 拒绝未归类的来源和意外的直接动态库依赖。可用 `--max-cli-bytes` 增加团队的体积上限。

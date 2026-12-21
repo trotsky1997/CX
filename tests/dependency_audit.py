@@ -52,6 +52,24 @@ class DependencyChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "same platform"):
             audit["compare"](before, after)
 
+    def test_optional_native_driver_in_core_only(self):
+        path = "lib/cxc/bin/cxc-native.exe"
+        old = Inventory(self.root, self.save()).report()
+        del self.doc["files"][path]
+        (self.root / path).unlink()
+        current = Inventory(self.root, self.save()).report()
+        self.assertNotIn("cxc-native", current["programs"])
+        smaller = audit["compare"](old, current)["programs"]["cxc-native"]
+        self.assertEqual(smaller["removed"], path)
+        self.assertEqual(smaller["bytes"]["saved"], 7)
+        larger = audit["compare"](current, old)["programs"]["cxc-native"]
+        self.assertEqual(larger["added"], path)
+        self.assertEqual(larger["bytes"]["saved"], -7)
+        self.doc["profile"] = "full"
+        self.add("bin/cx-clang-worker.exe", b"worker")
+        with self.assertRaisesRegex(ValueError, "missing file .*cxc-native"):
+            Inventory(self.root, self.save()).report()
+
     def test_modified_payload_and_untrusted_pin(self):
         pin = self.save()
         with self.assertRaisesRegex(ValueError, "manifest digest"):

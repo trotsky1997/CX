@@ -16,13 +16,17 @@ def digest(path):
 
 def inspect(root, host, *, upgrading=False):
     root = root.resolve(strict=True)
-    doc = json.loads((root / "share/cxc/sdk.json").read_bytes())
+    manifest = root / "share/cxc/sdk.json"
+    if manifest.is_symlink() or not manifest.is_file() or manifest.resolve(strict=True) != manifest:
+        raise ValueError("invalid CXC SDK inventory")
+    doc = json.loads(manifest.read_bytes())
     windows = host == "windows"
     suffix = ".exe" if windows else ""
     triple = "x86_64-w64-mingw32" if windows else "x86_64-pc-linux-gnu"
     frontend = f"libexec/gcc/{triple}/17.0.0/cc1plus{suffix}"
     if (doc["schema"] != "cxc.sdk.v1" or doc["host"] != host or doc["triple"] != triple or
-        doc["frontend"] != frontend or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",doc["version"])):
+        doc["frontend"] != frontend or not isinstance(doc.get("files"), dict) or
+        not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",doc["version"])):
         raise ValueError("incompatible CXC SDK")
     required = ["bin/cxc"+suffix,"bin/cxc-native"+suffix,frontend,
                 "share/cxc/gcc-source.json","lib/cxc-bootstrap/inputs.json"]
@@ -50,12 +54,17 @@ def inspect(root, host, *, upgrading=False):
         required += cxlib
     if not previous:
         required += runtime
-    if "share/cxc/library.json" in doc["files"]:
+    if not upgrading or (root / "share/cxc/library.json").exists():
         required.append("share/cxc/library.json")
-    for file in required:
-        path = root/file
-        if (file not in doc["files"] or path.is_symlink() or not path.is_file() or
-                not path.resolve(strict=True).is_relative_to(root) or digest(path) != doc["files"][file]):
+    # Include every advertised file, even when it belongs to a newer SDK.
+    # Never read an untrusted relative path before checking its spelling.
+    for file in sorted(set(required).union(doc["files"])):
+        rel = Path(file)
+        path = root / rel
+        if (file not in doc["files"] or not rel.parts or rel.anchor or ".." in rel.parts or
+                any(c in file for c in "\\:\0\r\n") or rel.as_posix() != file or
+                path.is_symlink() or not path.is_file() or path.resolve(strict=True) != path or
+                digest(path) != doc["files"][file]):
             raise ValueError(f"CXC artifact has changed at {file}")
     return {"cxc":doc["version"], "cxcFrontendSha256":doc["files"][frontend],
             "cxcDriverSha256":doc["files"]["bin/cxc"+suffix],
