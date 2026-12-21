@@ -1,0 +1,70 @@
+---
+title: "Look up a symbol"
+description: "Read declarations, comments, Markdown and standard library references with file or page citations."
+---
+
+`cx doc reference SYMBOL` works in an ordinary directory, on a single source file or inside a CX project. Lookup uses the CX application alone. It does not build the project or start a compiler. The separate `cx doc` generation command uses Clang and its analysis worker.
+
+## Find a declaration
+
+Save this as `shape.hpp` in an empty directory.
+
+```cpp
+namespace geometry {
+/// Return the square of the side length.
+int area(int length);
+/// Return the area of a rectangle.
+double area(double width, double height);
+}
+namespace image {
+int area(int pixel_count);
+}
+```
+
+```bash
+cx doc reference area --offline
+cx doc reference geometry::area --file shape.hpp --json
+cx doc reference "geometry::area(double, double)" shape.hpp --json
+cx doc reference geometry::area --source comment --json
+```
+
+The first lookup lists two qualified names. The second returns both geometry overloads. The third selects line 5 and its comment on line 4. Quote names containing punctuation such as parentheses or angle brackets so the shell passes them unchanged.
+
+You can pass a path as the last argument or use `--path PATH`. Use `--file FILE` for a single file. With no path, CX starts at the nearest enclosing `cx.toml` or Git root, or the current directory. Explicit paths take precedence. Hidden directories, symlinks and common build and vendor directories are skipped during recursive source discovery.
+
+## Choose sources
+
+| Flag | Result |
+| --- | --- |
+| `--source auto` | Prefer a generated API index, inspect matching source and documentation, and consult the standard index for standard names or when local lookup misses. |
+| `--source all` | Search local and standard references together. |
+| `--source local` | Restrict lookup to local API records, declarations, comments and Markdown. |
+| `--source api` | Read the generated index. Use `--api FILE_OR_DIRECTORY` to point to custom output. Use `-p NAME` to filter API records by package. |
+| `--source declaration` | Inspect C and C++ source, headers and module units. |
+| `--source comment` | Report attached comments, including Doxygen comments, with the comment and declaration lines. |
+| `--source markdown` | Search headings and prose in Markdown and MDX. Fenced samples are skipped. |
+| `--source cppreference` | Use the built-in links, examples and any selected reference book. |
+
+By default CX looks for `.cx/doc/api.json`, `doc/api.json`, `docs/api.json` and `api.json`. Matching source locations combine into one result with several citations. Use `--refresh --offline` to check the current source without reading an automatically discovered snapshot. To replace an old snapshot, run `cx doc` in a development environment.
+
+The source reader recognizes ordinary written declarations and common templates, namespaces, members, aliases, macros and enums. It skips function bodies and string literals. It does not expand macros, resolve types or evaluate general preprocessing conditions. Prefer generated API records when precise compiler semantics matter. Recursive scans stop at 6,000 input files or 96 MiB. A single source file can be up to 4 MiB. Narrow the path if `truncated` is true.
+
+## Use cppreference offline
+
+```bash
+cx doc reference std::vector --offline
+cx doc reference "std::vector<int>::push_back" --json
+cx doc reference std::ranges::sort --refresh --json
+cx doc reference std::bitset --offline --json
+cx doc reference std::vector --cppreference ./html-book --offline --json
+```
+
+The application includes a compact index of standard names and page links, with brief explanations and examples for common operations. Ordinary lookups make no network requests. For a standard query, `--refresh` uses curl to fetch the [20250209 HTML book](https://github.com/PeterFeicht/cppreference-doc/releases/tag/v20250209) from a fixed public URL. The request contains no symbol text or project contents. CX verifies the pinned SHA-256 before replacing the archive in `.cx/reference/`. Use `--offline` to prohibit the download. A damaged cache is rejected.
+
+The last command assumes an unpacked book. You can also supply a local `.tar.xz`, ZIP archive, or Doxygen tag XML file through `--cppreference` or `CX_CPPREFERENCE`. A supplied path takes priority over the cache and disables downloads. An XML index provides links. The corresponding HTML pages provide excerpts. CX reads archive members in memory without extracting or executing them. See the [cppreference archive formats](https://en.cppreference.com/Cppreference%3AArchives). Excerpts belong to the cppreference contributors and remain subject to the [site's terms](https://en.cppreference.com/w/Cppreference:Copyright).
+
+## Consume the JSON result
+
+A `cx-doc-reference/1` result contains `query`, `status`, `candidates`, `overloads`, `total`, `truncated`, `networkUsed` and `matches`. Each match records the qualified name, kind, signature when known, documentation and `sources`. A citation can identify an API snapshot and digest, a file and line, or a cppreference URL with optional archive and page digests.
+
+Both `found` and `ambiguous` return exit code 0. For `ambiguous`, use a qualified name from `candidates`. For overloads, specify parameter types. `not-found` returns exit code 1 and an empty match list. Use `--limit N` to display up to 200 matches. The default is 40. Candidate names and totals are computed before the display limit.
