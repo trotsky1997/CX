@@ -61,7 +61,12 @@ def exercise(sdk, root, digest):
         result = subprocess.run([*command, *args], cwd=root / folder, env=env, capture_output=True,
                                 timeout=1200, stdin=subprocess.DEVNULL)
         require((result.returncode != 0) == error, (args, result.returncode, result.stdout[-900:], result.stderr[-800:]))
-        data = None if compiler else json.loads(result.stdout)
+        structured = not compiler or "--json" in args
+        data = json.loads(result.stdout) if structured else None
+        if compiler and structured:
+            require(not result.stderr and data["schema"] == "cxc.compile.v1" and
+                    data["exitCode"] == result.returncode and data["ok"] == (not error),
+                    "standalone CXC emitted inconsistent JSON")
         if error and not compiler:
             require(data.get("ok") is False, (args, data))
         print("rejected" if error else "ok", *args[:3], flush=True)
@@ -98,6 +103,16 @@ def exercise(sdk, root, digest):
     call("one", "--backend=native", "--emit-lowir", "bad.cpp", "-o", "bad.ir",
          compiler=True, error=True)
     require(not (root / "one/bad.ir").exists(), "native backend published invalid IR")
+    (root / "one/types.cpp").write_text('void publish(int); int main(){ publish("input"); }\n')
+    typed = call("one", "--json", "-fsyntax-only", "types.cpp", compiler=True, error=True)
+    require(typed["factsStatus"] == "captured" and typed["diagnostics"], "missing CXC facts")
+    conversion = typed["diagnostics"][0]["facts"][0]
+    require(conversion["actualType"] == "const char*" and conversion["expectedType"] == "int",
+            "incorrect CXC conversion facts")
+    call("one", "--json", "--strict", "-fsyntax-only", "bare.cpp", compiler=True)
+    handbook = call("one", "doc", "reference", "std::vector<int>::push_back", "--offline")
+    require(handbook["matches"][0]["url"].endswith("/container/vector/push_back.html"),
+            "missing built-in standard reference")
     require(call("one", "index", "check")["releases"] > 0, "missing registry")
     # The bundled catalog includes sources relative to the installed CX
     # prefix. Merely validating the catalog does not exercise these paths.
@@ -114,6 +129,22 @@ def exercise(sdk, root, digest):
     thumbnail = call("one/pixels", "run", "--locked", "--offline")
     require(thumbnail["stdout"].strip() == "255,0,0,128" and lock.read_bytes() == expected,
             "bundled Aurora application or lock mismatch")
+    # Use only the installed index. Neither the compiler nor CX can open examples
+    # in the source tree to locate a missing module or support header.
+    call("one", "new", "models")
+    call("one/models", "add", "cx-model", "--offline")
+    (root / "one/models/src/main.cpp").write_text(
+        'import std;\nimport cx.model;\n'
+        'struct Limit { int n; static constexpr auto cx_fields() {\n'
+        '  using namespace cx::model; return fields(field<&Limit::n>("n").range(1,5)); } };\n'
+        'int main(){ auto r=cx::model::validate_json<Limit>(R"({"n":6})");\n'
+        ' if (r) return 1; std::cout << r.error().json() << "\\n"; }\n')
+    limited = call("one/models", "run", "--locked", "--offline")
+    failure = json.loads(limited["stdout"])
+    require(failure["format"] == "cx.model.errors/1" and
+            failure["errors"][0]["type"] == "less_than_equal" and
+            failure["errors"][0]["loc"] == ["n"], "model validation contract")
+    call("one/models", "fetch", "--check", "--all-locked", "--offline")
     samples = [
         ("standard", 'import std;\nint main(){std::println("{}",42);}\n', []),
         ("embedded", 'import cx.runtime;\nint main(){return cx::rt::println("42") ? 0 : 1;}\n',
