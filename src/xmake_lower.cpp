@@ -472,8 +472,14 @@ struct Lower {
                             local.name = name;
                             local.origin = d.at;
                             output(local, models.at(name));
-                            if (local.output != "lib" + name + ".a" &&
-                                local.output != "lib" + name + ".so")
+                            Target canonical;
+                            canonical.name = name;
+                            canonical.origin = d.at;
+                            Model defaults;
+                            defaults.kind = models.at(name).kind;
+                            output(canonical, defaults);
+                            if ((local.kind != "static" && local.kind != "shared") ||
+                                local.output != canonical.output)
                                 d.at.error("nonstandard local library name " + local.output,
                                            "link");
                             // The same target is already in the dependency order.

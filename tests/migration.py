@@ -499,6 +499,7 @@ task("check")
             ('{target="probe"}', '{target=choose()}', "task"),
             ('options = {}', 'options = {{"x", "debug"}}', "task"),
             ('add_links("localapi")', 'add_links("unrelated")', "link"),
+            ('add_files("lib.c")', 'add_files("lib.c")\n    set_filename("renamed.a")', "link"),
             ('add_linkdirs("$(builddir)")', 'add_linkdirs("../unsafe")', "link"),
         ]:
             write(tasks, "xmake.lua", template.replace(old, new))
