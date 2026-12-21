@@ -176,7 +176,12 @@ struct WasmBackend;
 struct Compiler {
     std::shared_ptr<const CudaBackend> cuda;
     std::shared_ptr<const WasmBackend> wasm;
-    Path exe, std_module, scanner, target_root, frontend;
+    Path exe, std_module, freestanding_std, scanner, target_root, frontend;
+    static constexpr const char *cxlib_headers[] = {
+        "cx/std.cppm",   "cx/std.hpp",   "cx/memory.hpp", "cx/vector.hpp",
+        "cx/string.hpp", "cx/print.hpp", "cxlib/memory",  "cxlib/vector",
+        "cxlib/string",  "cxlib/format", "cxlib/print"};
+    static constexpr const char *cxlib_profile = "cxlib++/1";
     string version, triple, family, target_id, engine_version, frontend_digest, driver_digest;
     string runtime = "auto", runtime_digest, extensions_digest;
     bool freestanding() const { return runtime == "freestanding"; }

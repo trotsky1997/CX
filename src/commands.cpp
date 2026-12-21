@@ -432,8 +432,20 @@ void select_runtime(Compiler &cc, const Plan &plan, const Options &opt) {
     auto dir = "lib/gcc/" + cc.triple + "/" + cc.engine_version + "/";
     auto inc = "include/c++/" + cc.engine_version + "/cx/";
     Json digests = Json::object();
-    for (auto &name : Strings{dir + "libcxc-freestanding.a", dir + "libcxabi.a", dir + "libcxrt.a",
-                              inc + "freestanding.hpp", inc + "runtime.cppm"}) {
+    Strings components{dir + "libcxc-freestanding.a", dir + "libcxabi.a", dir + "libcxrt.a",
+                       inc + "freestanding.hpp", inc + "runtime.cppm"};
+    // An older CXC may have only cx.runtime. A partial cxlib++ installation
+    // is an integrity error, including when only the index entry is missing.
+    const auto standard = "include/c++/" + cc.engine_version + "/";
+    for (auto part : Compiler::cxlib_headers)
+        if (sdk.at("files").contains(standard + part) ||
+            fs::exists(prefix / path(standard + part))) {
+            for (auto header : Compiler::cxlib_headers)
+                components.emplace_back(standard + header);
+            cc.freestanding_std = prefix / path(inc + "std.cppm");
+            break;
+        }
+    for (const auto &name : components) {
         auto f = prefix / path(name);
         if (!fs::is_regular_file(f) || fs::is_symlink(f) || !inside(prefix, fs::canonical(f)))
             fail("runtime", "missing CXC runtime component " + name);
@@ -656,6 +668,8 @@ Json Compiler::data() const {
         result["cuda"] = cuda->identity;
     if (!runtime_digest.empty())
         result["runtimeSha256"] = runtime_digest;
+    if (!freestanding_std.empty())
+        result["freestandingStd"] = cxlib_profile;
     if (!extensions_digest.empty()) {
         result["extensionModules"] = bundled_modules();
         result["extensionsSha256"] = extensions_digest;

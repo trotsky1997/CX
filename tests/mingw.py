@@ -184,6 +184,12 @@ int main() {
     require([s.lower() for s in bare["runtimeLibraries"]] == ["kernel32.dll"], bare["runtimeLibraries"])
     relocate(bare, "no CRT", b"bare")
     if options.modules:
+        write("src/main.cpp", 'import std;\nint main(){std::vector<int> n{40,2};'
+              'std::println("cxlib++ {}",n[0]+n[1]);return 0;}\n', trial)
+        minimal = call("pack", *flags, "--runtime", "freestanding", cwd=trial)
+        require([s.lower() for s in minimal["runtimeLibraries"]] == ["kernel32.dll"],
+                minimal["runtimeLibraries"])
+        relocate(minimal, "no CRT with std", b"cxlib++ 42")
         write("src/main.cpp", 'import std;\nimport cx.json;\nint main(){auto j=cx::json::parse("42");'
               'if(!j) return 1;std::println("{}",cx::json::stringify(*j));}\n', trial)
         module = call("pack", *flags, cwd=trial)

@@ -44,9 +44,39 @@ int main() {
 | `auto` | 普通宿主程序。CXC 通常静态链接 C++ 运行库。 |
 | `static` | 静态链接宿主 C++ 运行库。程序仍可能动态依赖 libc 等库。 |
 | `shared` | 动态加载 C++ 运行库，需要在目标机器上提供匹配的共享库。 |
-| `freestanding` | 使用 `cx.runtime` 的小型 x86-64 程序。此模式没有宿主 I/O、异常、RTTI 和完整标准库。 |
+| `freestanding` | 使用 `cx.runtime` 和 `std` 子集的小型 x86-64 程序。此模式没有宿主 I/O、异常、RTTI 和完整标准库。 |
 
 通过命令行的 `--runtime` 临时覆盖清单。运行时的模式和实际安装内容都会参与构建缓存判定。`cx toolchain --json` 的 `runtimeModes` 和 `bundledModules` 列出了可用选项。改变锁定的输入后重新生成锁文件，复现时使用 `--locked --offline`。
+
+## 在无宿主环境使用标准模块
+
+将下列代码保存为 `hello.cpp`。在 Linux x86-64 和 Windows x64 上，`cxlib++/1` 提供 `std` 模块的一个子集。使用 `std::println` 无需安装系统 C++ 标准库。
+
+```cpp
+import std;
+
+int main() {
+    std::vector<int> values{1, 2, 3};
+    std::println("Hello, {}!", std::string("cx"));
+    for (auto n : values)
+        std::println("{}", n);
+    return 0;
+}
+```
+
+```bash
+cx toolchain --json
+cx run hello.cpp --runtime freestanding --release
+```
+
+查看 `freestandingStd` 字段，确认当前 CXC 已提供 `cxlib++/1`。CX 会按需编译模块接口，把头文件、接口和运行时归档的摘要计入 `cx.lock`。构建时需要运行的宿主工具仍使用宿主标准库。
+
+### 支持范围
+
+- 需要 C++23 或更高版本。也可以通过 `<memory>`、`<vector>`、`<string>`、`<format>` 和 `<print>` 使用相应的接口。`-nostdinc` 和 `-nostdinc++` 都会关闭这组头文件的自动查找。
+- CX 实现了默认分配器、`make_unique`、动态数组、基础字符串、格式串检查和输出。`array`、`span`、`unique_ptr`、`optional`、`expected` 和部分算法使用随附的 GNU 标准库头文件。具体导出项见[模块接口](https://github.com/trotsky1997/CXC/blob/main/sdk/runtime/include/cx/std.cppm)。
+- `print`、`println`、`format` 和 `format_to` 支持窄字符串、`char`、布尔和最多 64 位的整数。格式串支持大括号转义、位置参数、整数进制、符号和补零，例如 `"{0:#06x}"`。无效字面量会在编译期报错。
+- 该子集未提供浮点格式化、自定义格式化器、`vector<bool>`、自定义分配器或宿主流。`vector` 的下标越界、分配失败且无法恢复、输出失败会终止程序。需要完整标准库或异常时选择默认运行环境。
 
 ## 使用宿主扩展库
 

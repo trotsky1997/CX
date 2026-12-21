@@ -189,9 +189,16 @@ class Core:
         compiler = json.loads(self.checked_file(metadata).read_bytes())
         if compiler.get("schema") != "cxc.sdk.v1" or compiler.get("host") != ("windows" if self.win else "linux"):
             raise ValueError("invalid CXC component manifest")
-        names = {"libcxc-freestanding.a", "libcxabi.a", "libcxrt.a", "freestanding.hpp", "runtime.cppm"}
+        names = {"libcxc-freestanding.a", "libcxabi.a", "libcxrt.a", "freestanding.hpp", "runtime.cppm",
+                   "std.cppm", "std.hpp", "memory.hpp", "vector.hpp", "string.hpp", "print.hpp"}
         for module in ("async", "http", "json", "net", "process", "testing"):
             names.update({module + ".hpp", module + ".cppm"})
+        for header in ("memory", "vector", "string", "format", "print"):
+            rel = "include/c++/17.0.0/cxlib/" + header
+            full = prefix + rel
+            if (rel not in compiler["files"] or full not in self.selected
+                    or self.all[full].get("sha256") != compiler["files"][rel]):
+                raise ValueError("unverified CXC standard header " + rel)
         for rel, digest in compiler["files"].items():
             filename = posixpath.basename(rel)
             if filename not in names:

@@ -56,8 +56,8 @@ def main():
             records.append({"args": args, "status": p.returncode, "expectedError": error})
             return data
 
-        def check_program(data):
-            require(data["stdout"].strip() == "cx-runtime" and data["exitCode"] == 0, "unexpected output")
+        def check_program(data, expected="cx-runtime"):
+            require(data["stdout"].strip() == expected and data["exitCode"] == 0, "unexpected output")
             program = data["executable"]
             inspect = private / "bin" / ("objdump" + EXE)
             out = subprocess.check_output([str(inspect) if inspect.is_file() else "objdump", "-p", program],
@@ -80,6 +80,7 @@ def main():
         main_file.write_text(source)
         tools = call("toolchain")
         require("freestanding" in tools["runtimeModes"] and len(tools["bundledModules"]) == 7, "incomplete SDK")
+        require(tools["freestandingStd"] == "cxlib++/1", "missing cxlib++ capability")
         call("new", "starter", "--runtime", "freestanding", cwd=root)
         pinned = call("pin", "cxc", cwd=root / "starter")
         require(pinned["compiler"]["runtime"] == "freestanding" and
@@ -101,12 +102,48 @@ def main():
         call("build", "--runtime", "shared", error="runtime")
         if shutil.which("g++"):
             call("check", "--compiler", "gcc", error="runtime")
-        main_file.write_text("import std;\nint main() { return 0; }\n")
-        call("build", "--release", error="runtime")
+        example = ('import std;\n'
+                   'int main() { std::vector<int> v{1,2,3}; '
+                   'std::println("Hello, {}!", std::string("cx")); '
+                   'for (auto n : v) std::println("{}", n); return 0; }\n')
+        main_file.write_text(example)
+        std_build = call("build", "--release", "--locked", "--offline")
+        require(std_build["compiler"]["freestandingStd"] == "cxlib++/1", std_build["compiler"])
+        std_size = check_program(call("run", "--release", "--offline", "--locked"), "Hello, cx!\n1\n2\n3")
+        warm_std = call("build", "--release", "--offline", "--locked")
+        require(warm_std["compiled"] == 0 and warm_std["cached"] == 2, "cxlib++ cache miss")
+        call("check", "--offline", "--locked")
+        strict = call("run", "--strict", "--release", "--offline")
+        check_program(strict, "Hello, cx!\n1\n2\n3")
+        main_file.write_text('import std;\nint main(){ int n=0; int *p=&n; return *p; }\n')
+        rejected = call("build", "--strict", "--release", "--offline", error="compiler")
+        require("CX1003" in str(rejected), "user pointer escaped strict verification")
+        main_file.write_text('import std;\nimport cx.runtime;\n'
+                             'int main() { int n{}; if(!cx::rt::checked_mul(6,7,n)) return 1; '
+                             'std::println("{}",n);return 0; }\n')
+        check_program(call("run", "--offline", "--locked"), "42")
+        index_path = private / "share/cxc/sdk.json"
+        index = json.loads(index_path.read_bytes())
+        header = next(n for n in index["files"] if n.endswith("/cx/vector.hpp"))
+        path = private / header
+        original = path.read_bytes()
+        path.write_bytes(original + b"\n")
+        call("build", "--release", "--locked", error="runtime")
+        index["files"][header] = hashlib.sha256(path.read_bytes()).hexdigest()
+        index_path.write_text(json.dumps(index))
+        call("build", "--release", "--locked", error="locked")
+        path.unlink()
+        call("check", "--offline", error="runtime")
+        path.write_bytes(original)
+        index["files"][header] = hashlib.sha256(original).hexdigest()
+        index_path.write_text(json.dumps(index))
         main_file.write_text(source)
         loose = root / "entry.cpp"
         loose.write_text(source)
         check_program(call("run", "entry.cpp", "--runtime", "freestanding", "--release", cwd=root))
+        loose.write_text(example)
+        check_program(call("run", "entry.cpp", "--runtime", "freestanding", "--release", cwd=root),
+                      "Hello, cx!\n1\n2\n3")
         project_file.write_text(manifest)
         main_file.write_text("int main() { return 0; }\n")
         hosted = call("pin", "cxc")
@@ -135,7 +172,7 @@ def main():
         index_path.write_text(json.dumps(index))
         call("build", "--release", "--locked", error="locked")
         result = {"format": "cx-runtime-tests/1", "host": os.name, "passed": len(records),
-                  "executableBytes": size, "runtimeSha256": digest, "tests": records}
+                  "executableBytes": size, "stdExecutableBytes": std_size, "runtimeSha256": digest, "tests": records}
         if options.json:
             options.json.write_text(json.dumps(result, indent=2) + "\n")
         print("Runtime checks:", len(records), "passed, standalone executable:", size, "bytes")

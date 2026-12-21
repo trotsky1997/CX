@@ -296,6 +296,9 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
                        "x86_64-w64-mingw32/lib/libstdc++.modules.json",
                        "include/c++/17.0.0/bits/std.cc",
                        "include/c++/17.0.0/cx/runtime.cppm"};
+        if (files.contains("include/c++/17.0.0/cx/std.cppm"))
+            for (auto part : Compiler::cxlib_headers)
+                entrypoints.emplace_back(string("include/c++/17.0.0/") + part);
         for (auto name : {"cxrt", "cxabi", "cxc-freestanding"})
             entrypoints.emplace_back(string("lib/gcc/x86_64-w64-mingw32/17.0.0/lib") + name + ".a");
     }
@@ -333,6 +336,9 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
                 entrypoints.push_back(base + "lib/gcc/" + triple + "/17.0.0/" + part);
             for (const auto &part : {"freestanding.hpp", "runtime.cppm"})
                 entrypoints.push_back(base + "include/c++/17.0.0/cx/" + part);
+            if (files.contains(base + "include/c++/17.0.0/cx/std.cppm"))
+                for (auto part : Compiler::cxlib_headers)
+                    entrypoints.push_back(base + "include/c++/17.0.0/" + part);
         }
     }
     Path last_parent;

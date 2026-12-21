@@ -130,7 +130,8 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
     driver = "cxc" + suffix
     native = "cxc-native" + suffix
     archives = ("libcxc-freestanding.a", "libcxabi.a", "libcxrt.a")
-    headers = {"freestanding.hpp", "runtime.cppm"}
+    headers = {"freestanding.hpp", "runtime.cppm",
+                   "std.cppm", "std.hpp", "memory.hpp", "vector.hpp", "string.hpp", "print.hpp"}
     proof = root / "self-host.json"
     data = json.loads(proof.read_bytes())
     require(data["format"] == "cx-self-host/2" and data["cpp"] == 29 and data["flags"] == FLAGS,
@@ -148,6 +149,10 @@ def verify(root, platform, source=SOURCE, compiler_source=None):
     a, b = cxc["stage1"], cxc["stage2"]
     require(a["products"] == b["products"] and a["objects"] == b["objects"], "CXC outputs differ")
     public = "include/c++/17.0.0/cx/"
+    for name in ("memory", "vector", "string", "format", "print"):
+        rel = "include/c++/17.0.0/cxlib/" + name
+        require(rel in index["files"] and index["files"][rel] == digest(sdk / rel),
+                "wrong standard header " + name)
     installed = {name[len(public):] for name in index["files"] if name.startswith(public)}
     require(installed.issuperset(headers) and all(Path(n).name == n and Path(n).suffix in
             (".hpp", ".cppm") for n in installed), "invalid CXC runtime headers")

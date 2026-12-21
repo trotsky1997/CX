@@ -35,6 +35,13 @@ def inspect(root, host, *, upgrading=False):
     runtime += ["include/c++/17.0.0/cx/" + name + suffix
                  for name in ("async", "http", "json", "net", "process", "testing")
                  for suffix in (".hpp", ".cppm")]
+    cxlib = ["include/c++/17.0.0/cx/" + name for name in
+             ("std.cppm", "std.hpp", "memory.hpp", "vector.hpp", "string.hpp", "print.hpp")]
+    cxlib += ["include/c++/17.0.0/cxlib/" + name for name in
+              ("memory", "vector", "string", "format", "print")]
+    # An older destination can be upgraded, but never accept part of a new profile.
+    if not upgrading or any(p in doc["files"] or (root / p).exists() for p in cxlib):
+        required += cxlib
     if not previous:
         required += runtime
     if "share/cxc/library.json" in doc["files"]:

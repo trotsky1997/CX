@@ -77,6 +77,10 @@ int environment(const Options &opt) {
             if (fs::is_regular_file(headers / "runtime.cppm")) {
                 modes.emplace_back("freestanding");
                 modules.emplace_back("cx.runtime");
+                if (std::ranges::all_of(Compiler::cxlib_headers, [&](auto part) {
+                        return fs::is_regular_file(headers.parent_path() / part);
+                    }))
+                    info["freestandingStd"] = Compiler::cxlib_profile;
             }
             for (const auto &name : bundled_modules())
                 if (fs::is_regular_file(headers / path(name.substr(3) + ".cppm")))

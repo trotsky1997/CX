@@ -44,9 +44,39 @@ The compiler supplies the entry point, calls constructors, passes arguments to `
 | `auto` | Ordinary hosted applications. CXC normally links its C++ runtime statically. |
 | `static` | Embed the hosted C++ runtime. Other dynamic dependencies, including libc, can remain. |
 | `shared` | Load the C++ runtime dynamically. Deploy the required shared libraries alongside the application or on the host. |
-| `freestanding` | Small x86-64 programs using `cx.runtime`. Hosted I/O, exceptions, RTTI and the hosted standard library are unavailable. |
+| `freestanding` | Small x86-64 programs using `cx.runtime` and a subset of `std`. Hosted I/O, exceptions, RTTI and the hosted standard library are unavailable. |
 
 Use `--runtime` on a command to override the manifest. The selected mode and installed runtime identity participate in build reuse. Inspect `runtimeModes` and `bundledModules` in `cx toolchain --json`. Recreate your lock when changing pinned inputs. Use `--locked --offline` to reproduce it.
+
+## Import a freestanding standard module
+
+Save this as `hello.cpp`. On Linux x86-64 and Windows x64, the `cxlib++/1` profile provides a subset of module `std`. Its `std::println` implementation writes through the CX runtime without a system C++ library.
+
+```cpp
+import std;
+
+int main() {
+    std::vector<int> values{1, 2, 3};
+    std::println("Hello, {}!", std::string("cx"));
+    for (auto n : values)
+        std::println("{}", n);
+    return 0;
+}
+```
+
+```bash
+cx toolchain --json
+cx run hello.cpp --runtime freestanding --release
+```
+
+Check `freestandingStd` for `cxlib++/1`. CX builds the interface on demand and records the combined digest of the module, headers and runtime archives in `cx.lock`. Build-time tools keep their hosted standard library.
+
+### Scope
+
+- Use C++23 or later. The `<memory>`, `<vector>`, `<string>`, `<format>` and `<print>` headers expose the corresponding interfaces. Both `-nostdinc` and `-nostdinc++` suppress this header path.
+- CX implements the default allocator, `make_unique`, dynamic arrays, basic strings, format string checking and output. The SDK uses freestanding GNU library headers for `array`, `span`, `unique_ptr`, `optional`, `expected` and selected algorithms. See the [module interface](https://github.com/trotsky1997/CXC/blob/main/sdk/runtime/include/cx/std.cppm) for the exports.
+- `print`, `println`, `format` and `format_to` accept narrow text, `char`, booleans and integers up to 64 bits. Format strings support escaped braces, positional fields, integer bases, signs and zero padding such as `"{0:#06x}"`. Invalid literals fail at compile time.
+- This subset omits floating-point formatting, user formatters, `vector<bool>`, custom allocators and hosted streams. Out-of-range vector access, unrecoverable allocation failure and output failure terminate the process. Select the default runtime for the full hosted library or exceptions.
 
 ## Try the hosted extensions
 

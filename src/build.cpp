@@ -715,12 +715,12 @@ struct Group {
             add("@std", dir / (name.substr(3) + ".cppm"), false, {}, name);
         }
         if (uses_std) {
-            if (cc.freestanding() && !root.is_host)
-                fail("runtime",
-                     "import std requires a hosted build. Use freestanding headers or cx.runtime.");
-            if (cc.std_module.empty())
+            const auto minimal = cc.freestanding() && !root.is_host;
+            if (minimal && cc.freestanding_std.empty())
+                fail("runtime", "import std requires a CXC SDK with freestanding cxlib++");
+            if (!minimal && cc.std_module.empty())
                 fail("std", "import std requires libstdc++.modules.json and its std source");
-            add("@std", cc.std_module, false, {}, "std");
+            add("@std", minimal ? cc.freestanding_std : cc.std_module, false, {}, "std");
         }
         parallel_for(units.size() - first_sdk, opt.jobs,
                      [&](size_t i) { scan(units[first_sdk + i]); });

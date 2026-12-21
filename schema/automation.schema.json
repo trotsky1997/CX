@@ -3031,6 +3031,7 @@
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
         },
+        "freestandingStd": { "const": "cxlib++/1" },
         "runtimeModes": {
           "type": "array",
           "items": {
