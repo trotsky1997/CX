@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#include "batch_gradient.hpp"
 #include "../src/network.hpp"
 #include "../src/objective.hpp"
 #include <bit>
@@ -74,5 +75,6 @@ int main() {
                       << std::endl;
             require(!failed && errors.size() == model.fields(false).size(),
                     "finite difference failure");
+            check_batch_gradient(model);
         }
 }

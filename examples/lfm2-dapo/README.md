@@ -18,7 +18,7 @@ cx test --release --offline --cuda-arch "$arch"
 cx build --release --offline --cuda-arch "$arch" --json
 ```
 
-Choose the installed paths and GPU architecture. The test suite constructs a small network and checks gradients using central finite differences, all three memory layouts, causal scoring, branching generation and AdamW. It also tests the DAPO loss and rewards. The tests run without downloaded model files. Keep the same architecture option on subsequent commands. In a multi-GPU system, `CUDA_VISIBLE_DEVICES` can select one GPU.
+Choose the installed paths and GPU architecture. The test suite constructs a small network and checks gradients using central finite differences, all three memory layouts, causal scoring, branching generation and AdamW. A second numerical check uses the production optimizer with unequal response lengths, both clipping directions, non-unit temperature and a shared token count. It reconstructs one gradient per trainable tensor from a fresh optimizer, compares it to central differences and checks the two moments and clipped norm. The suite also covers rewards, categorical sampling and restart counters. The tests run without downloaded model files. Keep the same architecture option on subsequent commands. In a multi-GPU system, `CUDA_VISIBLE_DEVICES` can select one GPU.
 
 ### Windows x64
 
@@ -80,7 +80,7 @@ lfm evaluate --model model --data data/eval.jsonl --offload \
   --checkpoint checkpoints/adapter.safetensors --max-new-tokens 12 --json
 ```
 
-A checkpoint contains tuned weights, Adam first and second moments, step counters, RNG and training configuration. It is published atomically in a filesystem supporting hard links. Each saved step needs a unique path. Restart with the same tokenized dataset, reward, optimization and rollout settings. `--steps` counts additional accepted batches. `--save-every` controls checkpoint frequency, with the final batch always saved. The export contains the tuned weights and metadata needed for this program's `generate` and `evaluate` commands. LoRA exports still need the original base model. There is no optimizer state in an export. The format is specific to this trainer.
+A checkpoint contains tuned weights, Adam first and second moments, step counters, RNG and training configuration. It is published atomically in a filesystem supporting hard links. Each saved step needs a unique path. Restart with the same tokenized dataset, reward, optimization and rollout settings. `--steps` counts additional accepted batches. `--save-every` uses the global batch number across restarts. Each command also saves its final batch. A run resumed after batch one with interval two saves batch two even if it will continue further. The export contains the tuned weights and metadata needed for this program's `generate` and `evaluate` commands. LoRA exports still need the original base model. There is no optimizer state in an export. The format is specific to this trainer.
 
 ## Train on problems with multi-token answers
 
@@ -98,7 +98,7 @@ Supply one JSON object per line. `prompt` must be a nonempty string. `answer` is
 {"prompt":"Solve 4x - 8 = 28. Give only the integer x.","answer":9}
 ```
 
-The integer reward reads a signed decimal answer from the final line, a final `\boxed{…}` or a supported answer label. It ignores completed thinking spans. `--reward exact` compares the whole trimmed response with the trimmed reference. Select a reward that fits your dataset. In particular, do not treat the integer parser as a general math verifier.
+The integer reward reads a signed decimal answer from the final line, a final `\boxed{…}` or a supported answer label. It ignores completed thinking spans. New runs use `integer/2`, which accepts indented labels, ignores earlier boxed guesses and rejects multiple boxes on the final line. Resuming an older unversioned integer run preserves `integer/1` for the rest of that run. The training result records the scorer. `--reward exact` compares the whole trimmed response with the trimmed reference. Select a reward that fits your dataset. In particular, do not treat the integer parser as a general math verifier.
 
 The sampler follows [DAPO](https://arxiv.org/html/2503.14476v1). It samples the entire valid vocabulary of 64,402 tokens at the specified temperature, retaining the sampled action log probabilities. Sibling responses share a prompt's attention keys and values and restart from the same short convolution state. The optimizer uses the following rules.
 
@@ -106,6 +106,8 @@ The sampler follows [DAPO](https://arxiv.org/html/2503.14476v1). It samples the 
 - Add a length penalty to +1 for success or −1 for failure. It falls linearly from zero to −1 across the last `--overlong-buffer` tokens. Zero disables the penalty. The maximum is a hard generation cap. The end token counts in the response length.
 - Subtract the group mean reward, then divide by the sample standard deviation. Keep the advantages and old log probabilities fixed during all policy epochs.
 - Minimize the negative clipped surrogate with asymmetric lower and upper bounds. Divide by the number of response tokens in the entire update. Prompt tokens carry no direct loss. Backpropagate through the whole network and clip the global gradient norm before AdamW.
+
+[Replay multi-token batches and audit restarts](REPLAY.md) describes an end-to-end comparison for both LoRA and full-parameter training.
 
 Each batch writes a JSON record to stderr. `--json` emits a single result or error on stdout. Inspect `candidateGroups`, `skippedGroups`, `sampledTokens` and `tokens` to measure filtering. Accuracy is conditional on retained groups. Measure generalization separately with `evaluate`. `approxKl` is a diagnostic against the rollout policy. The loss has no reference-model KL penalty.
 
@@ -144,7 +146,7 @@ checkpoints/audit --model model --checkpoint checkpoints/full/step-00000002.safe
   --compare checkpoints/continuous/step-00000002.safetensors --exact --json
 ```
 
-`--exact` requires matching metadata and identical bit patterns for every FP32 element. A mismatch exits with status 1. An unreadable or invalid input exits with status 2. Omit `--compare` and `--exact` to measure the change relative to the BF16 base alone. The `differentElements` field counts elements whose bit patterns differ.
+`--exact` requires matching metadata and identical bit patterns for every FP32 element. A mismatch exits with status 1. An unreadable or invalid input exits with status 2. Omit `--compare` and `--exact` to measure the change relative to the BF16 base alone. The `differentElements` field counts elements whose bit patterns differ. The same tool also compares LoRA checkpoints and can check two complete JSONL batch traces. See [multi-token replay](REPLAY.md) for commands and metric definitions.
 
 The embedding, normalization and convolution gradients have one writer per weight. Fixed reduction trees accumulate the norms used for clipping and reporting. Test reproducibility with the same binary, inputs, seed, GPU and library versions. Different CUDA stacks, precision settings and devices can still change the result. This two-step check measures restart behavior. Use a separate evaluation set to measure task quality.
 
