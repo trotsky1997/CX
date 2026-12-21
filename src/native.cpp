@@ -27,7 +27,8 @@
 namespace cx {
 using Clock = std::chrono::steady_clock;
 struct Input {
-    string id, label, key, reason, content, prefix, prefix_key, messages, replay_deps;
+    string id, label, key, reason, content, prefix, prefix_key, messages, replay_deps,
+           namespace_key;
     Json diagnostics;
     Path cwd, file, obj, header_unit;
     std::shared_ptr<const Cpp2Translation> cpp2;
@@ -216,6 +217,7 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
         id = hash(id + unit.cpp2->key);
     if (!unit.prefix_key.empty())
         id = hash(id + unit.prefix_key);
+    id = hash("native-lookup-names/1" + id + unit.namespace_key);
     unit.command = unit.args;
     unit.command.insert(unit.command.end(), {"-c", rel, "-o", u8(unit.obj)});
     std::vector<Path> files{unit.obj};
@@ -386,6 +388,7 @@ struct Prefix {
     }
     string mapper_arg(const Path &file) const { return "-fmodule-mapper=" + relative_name(file); }
     Strings args;
+    std::set<Path> include_dirs;
     size_t consumers = 0;
     std::vector<size_t> waiting;
     bool hit = false, checked = false, recalled = false;
@@ -510,17 +513,22 @@ struct Prefix {
             std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
     }
 };
-string prefix_text(const Json &config, const Path &root) {
-    string result;
+struct PrefixText {
+    string text;
+    std::set<Path> include_dirs;
+};
+PrefixText prefix_text(const Json &config, const Path &root) {
+    PrefixText result;
     static const std::regex library(R"(^<[A-Za-z0-9][A-Za-z0-9_./+-]*>$)");
     for (auto &name : config.at("headers").get<Strings>()) {
         if (std::regex_match(name, library) && name.find("..") == string::npos)
-            result += "#include " + name + "\n";
+            result.text += "#include " + name + "\n";
         else {
             auto file = local(root, name, "native.precompile.headers");
             if (!fs::is_regular_file(file) || u8(file).find_first_of("\"\\\n\r") != string::npos)
                 fail("precompile", "invalid project header " + name);
-            result += "#include \"" + u8(file) + "\"\n";
+            result.text += "#include \"" + u8(file) + "\"\n";
+            result.include_dirs.insert(file.parent_path());
         }
     }
     return result;
@@ -768,7 +776,7 @@ struct NativeBuild {
         if (n.at("kind") == "shared")
             flags.push_back("-fPIC");
         std::set<string> seen;
-        std::map<string, string> prefixes_by_file;
+        std::map<string, PrefixText> prefixes_by_file;
         auto source_list = native_sources(n, opt.release).get<Strings>();
         const std::set<string> declared(source_list.begin(), source_list.end());
         const bool header_units = n.contains("precompile") && n.value("modules", false);
@@ -863,7 +871,7 @@ struct NativeBuild {
             if (auto selected = prefixes_by_file.find(source); selected != prefixes_by_file.end()) {
                 if (c_source)
                     fail("precompile", "C++ prefix requested for C source " + source);
-                const auto &preamble = selected->second;
+                const auto &preamble = selected->second.text;
                 inp.prefix =
                     hash(Json::array({header_units ? "native-header-unit-v1" : "native-pch-v2",
                                       compiler, u8(cwd), inp.args, preamble})
@@ -874,6 +882,7 @@ struct NativeBuild {
                 if (!prefixes.contains(inp.prefix)) {
                     Prefix prefix;
                     prefix.text = preamble;
+                    prefix.include_dirs = selected->second.include_dirs;
                     prefix.identity = inp.prefix;
                     prefix.args = inp.args;
                     prefix.cwd = cwd;
@@ -1363,6 +1372,44 @@ struct NativeBuild {
         const bool replay_capture = cc.family == "cxc" && opt.verifier && clang_index(opt) &&
                                     std::any_of(inputs.begin(), inputs.end(),
                                                 [](const Input &u) { return u.cpp2 != nullptr; });
+        const bool semantic_capture = cc.clang && clang_index(opt) && opt.command != "lsp";
+        InputSearchObservation semantic_names;
+        std::set<Path> all_directories;
+        std::map<string, InputSearchObservation> producer_names;
+        auto lookup_directories = [](const Path &source, const Path &cwd, const Strings &args) {
+            std::set<Path> directories{source.parent_path()};
+            for (size_t i = 0; i < args.size(); ++i) {
+                const auto &arg = args[i];
+                if ((arg == "-I" || arg == "-isystem" || arg == "-iquote") && i + 1 < args.size())
+                    directories.insert(cwd / path(args[++i]));
+                else if (arg.starts_with("-I") && arg.size() > 2)
+                    directories.insert(cwd / path(arg.substr(2)));
+            }
+            return directories;
+        };
+        auto observe_names = [&](const std::set<Path> &directories) -> const InputSearchObservation & {
+            Json names = Json::array();
+            for (const auto &directory : directories)
+                names.push_back(u8(directory));
+            auto [entry, added] = producer_names.try_emplace(names.dump());
+            if (added)
+                entry->second = observe_include_directories(plan.root, directories);
+            all_directories.insert(directories.begin(), directories.end());
+            return entry->second;
+        };
+        // Include lookup is part of every producer action, including builds
+        // that supply a later index. A fresh consumer snapshot cannot certify
+        // an old object whose implicit generated-directory lookup changed.
+        for (auto &u : inputs)
+            u.namespace_key = observe_names(lookup_directories(u.file, u.cwd, u.args)).identity;
+        for (auto &[id, prefix] : prefixes) {
+            auto directories = lookup_directories(plan.root / "prefix.hpp", prefix.cwd, prefix.args);
+            directories.insert(prefix.include_dirs.begin(), prefix.include_dirs.end());
+            prefix.identity = hash("native-lookup-names/1" + prefix.identity +
+                                    observe_names(directories).identity);
+        }
+        if (semantic_capture)
+            semantic_names = observe_include_directories(plan.root, all_directories);
         Json replay_namespaces = Json::object();
         if (replay_capture)
             for (const auto &u : inputs) {
@@ -1376,6 +1423,11 @@ struct NativeBuild {
                 }
             }
         schedule(in, opt.command != "check" && !analysis);
+        if (!in.project.watch.empty() && !in.project.matches())
+            fail("stale", "workspace include names changed during the native build");
+        for (const auto &[id, observed] : producer_names)
+            if (!observed.roots.empty() && !observed.matches())
+                fail("stale", "include names changed during the native build");
         auto built = Clock::now();
         for (auto &[key, prefix] : prefixes)
             pch.push_back({{"id", key},
@@ -1426,8 +1478,8 @@ struct NativeBuild {
             }
             if (u.cpp2)
                 u.cpp2->describe(graph.back());
-            if (replay_capture) {
-                if (!u.prefix.empty())
+            if (replay_capture || semantic_capture) {
+                if (replay_capture && !u.prefix.empty())
                     fail("cppfront", "verified Cpp2 index replay does not yet support native PCH");
                 auto observed = in.observed(u.replay_deps);
                 for (const auto &[name, digest] : observed.items()) {
@@ -1435,7 +1487,7 @@ struct NativeBuild {
                         fail("stale", "native actions observed different input contents: " + name);
                     replay_inputs[name] = digest;
                 }
-                if (u.cpp2)
+                if (replay_capture && u.cpp2)
                     replay_actions.push_back({graph.back(), std::move(observed),
                                               u.translation_arguments, u.cpp2});
             }
@@ -1505,7 +1557,17 @@ struct NativeBuild {
         if (opt.json)
             build_diagnostics(summary);
         Json observed_workspace;
-        evidence.record(in, opt, summary, replay_capture ? &observed_workspace : nullptr);
+        if (semantic_capture)
+            for (const auto &[id, prefix] : prefixes) {
+                // Clang's depfile expands the original header closure, but
+                // the AST worker also consumes this already-verified PCH.
+                auto name = u8(prefix.binary);
+                if (replay_inputs.contains(name) && replay_inputs.at(name) != Json(prefix.expected))
+                    fail("stale", "native actions observed different precompiled inputs: " + name);
+                replay_inputs[name] = prefix.expected;
+            }
+        evidence.record(in, opt, summary,
+                        (replay_capture || semantic_capture) ? &observed_workspace : nullptr);
         write(artifact_root(plan.root) / "compile_commands.json", db.dump(2) + "\n");
         timings["reportMs"] = ms(built, Clock::now());
         if (opt.timings || !env("CX_TIMINGS").empty())
@@ -1515,6 +1577,9 @@ struct NativeBuild {
             if (opt.doc_test)
                 fail("doc", "native targets need explicit tests. Use cx test --workspace.");
             auto request = opt;
+            if (semantic_capture)
+                request.semantic_inputs = observe_semantic_inputs(plan.root, cc.data(),
+                    observed_workspace, replay_inputs, in.project, &in.search, semantic_names);
             if (replay_capture)
                 request.cpp2_index_replay = seal_cpp2_index(plan, cc, opt, summary,
                                                            observed_workspace, in.all_names,

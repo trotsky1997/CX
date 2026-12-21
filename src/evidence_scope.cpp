@@ -113,6 +113,8 @@ void EvidenceInputs::declared(const Path &file) {
 }
 
 void EvidenceInputs::include(Inputs &state) {
+    if (!state.observed_complete.load(std::memory_order_relaxed))
+        complete = false;
     if (!names.empty() && names != state.all_names)
         complete = false;
     names = state.all_names;
@@ -125,6 +127,15 @@ void EvidenceInputs::include(Inputs &state) {
 
 void EvidenceInputs::record(Inputs &state, const Options &opt, Json &summary, Json *observed) {
     include(state);
+    // The native compiler consumes generated C++, so its depfile cannot name
+    // the original Cpp2 inputs. Preserve their observations from this build's
+    // actual translation, including nested .h2 files, for cached freshness.
+    for (const auto &unit : summary.at("units"))
+        if (unit.contains("generatedSource")) {
+            remember(unit.at("source"), unit.at("sourceSha256"));
+            for (const auto &input : unit.at("frontend").at("inputs"))
+                remember(input.at("source"), input.at("sourceSha256"));
+        }
     auto record = bundle(std::move(files), names, external, complete, false);
     if (observed)
         *observed = record;

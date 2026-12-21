@@ -1,6 +1,7 @@
 #include "build_state.hpp"
 #include "inputs.hpp"
 #include "evidence_scope.hpp"
+#include "digest.hpp"
 #include "dependency_blocks.hpp"
 #include "lookup.hpp"
 #include <algorithm>
@@ -244,6 +245,8 @@ bool prior_listing(const Path &file, const string &base, Inputs &state) {
         }
         state.symlinks = std::move(links);
         state.all_names = watch.substr(0, 64);
+        state.project.watch = watch;
+        state.project.identity = state.all_names;
         state.names = std::move(names);
         return true;
     } catch (const std::invalid_argument &) {
@@ -261,6 +264,8 @@ void project_listing(const Path &root, Inputs &state) {
     string tree, watch;
     list_names(base, tree, &state, 0, &watch);
     state.all_names = hash(tree);
+    state.project.watch = state.all_names + "\n" + watch;
+    state.project.identity = state.all_names;
     for (auto &[name, locations] : state.names)
         if (locations.size() > 64)
             locations = hash(locations);
@@ -286,6 +291,116 @@ string project_names_readonly(const Path &root, bool &complete) {
 }
 bool InputSearchObservation::matches() const {
     return !roots.empty() && watch.size() <= 64 * 1024 * 1024 && unchanged(watch, roots);
+}
+InputSearchObservation observe_include_directories(const Path &project,
+                                                   const std::set<Path> &directories) {
+    InputSearchObservation result;
+    string names, watch;
+    for (const auto &directory : directories) {
+        std::error_code error;
+        auto actual = fs::canonical(directory, error);
+        auto relative = error ? Path{} : actual.lexically_relative(project);
+        if (!error && !relative.empty() && *relative.begin() != ".." &&
+            *relative.begin() != ".cx" && *relative.begin() != ".git")
+            continue; // The project observation already protects these names.
+        auto name = u8(directory);
+        result.roots.insert(name);
+        names += name;
+        list_names(name, names, nullptr, 0, &watch);
+    }
+    result.identity = hash(names);
+    if (!result.roots.empty())
+        result.watch = result.identity + "\n" + watch;
+    return result;
+}
+
+struct SemanticInputs::State {
+    Json workspace, compiler, pins = Json::object();
+    InputSearchObservation project, search, includes;
+    bool external = false;
+    string id;
+    uint64_t bytes = 0;
+    void pin(const Path &file, const Json &sha) {
+        auto name = u8(file);
+        if (!file.is_absolute() || !sha.is_string() || sha.get_ref<const string &>().size() != 64)
+            fail("evidence", "invalid semantic input observation");
+        if (pins.contains(name)) {
+            if (pins.at(name).at("sha256") != sha)
+                fail("stale", "compiler actions observed different header contents: " + name);
+            return;
+        }
+        if (pins.size() >= 80000 || !fs::is_regular_file(file))
+            fail("evidence", "missing or excessive semantic inputs: " + name);
+        auto size = fs::file_size(file);
+        if (size > (512ull << 20) || size > (2ull << 30) - bytes)
+            fail("evidence", "semantic inputs exceed the validation size limit");
+        bytes += size;
+        pins[name] = {{"sha256", sha}, {"size", size}, {"canonical", u8(fs::canonical(file))}};
+    }
+    void validate() const {
+        if (!project.matches() || (!search.roots.empty() && !search.matches()) ||
+            (!includes.roots.empty() && !includes.matches()))
+            fail("stale", "include names changed after the indexed build");
+        for (const auto &[name, observed] : pins.items()) {
+            try {
+                auto file = path(name);
+                auto before = file_identity(file);
+                if (!fs::is_regular_file(file) ||
+                    u8(fs::canonical(file)) != observed.at("canonical").get_ref<const string &>() ||
+                    fs::file_size(file) != observed.at("size").get<uint64_t>() ||
+                    bounded_file_hash(file, observed.at("size").get<uint64_t>()) !=
+                        observed.at("sha256").get_ref<const string &>() || before != file_identity(file))
+                    fail("stale", "input changed after the indexed build: " + name);
+            } catch (const Error &error) {
+                if (error.code == "stale")
+                    throw;
+                fail("stale", "cannot revalidate the indexed input: " + name);
+            } catch (const std::exception &) {
+                fail("stale", "cannot revalidate the indexed input: " + name);
+            }
+        }
+    }
+};
+SemanticInputs::SemanticInputs(std::shared_ptr<const State> value) : state(std::move(value)) {}
+void SemanticInputs::validate() const { state->validate(); }
+const string &SemanticInputs::identity() const { return state->id; }
+const Json &SemanticInputs::workspace_inputs() const { return state->workspace; }
+bool SemanticInputs::cacheable() const { return state->workspace.value("complete", false); }
+Json SemanticInputs::provenance() const {
+    return {{"format", "cx-semantic-inputs/2"}, {"factsProtocol", 2}, {"proof", state->id},
+            {"phase", "indexing"},
+            {"inputs", state->pins.size()}, {"externalInputsChecked", state->external},
+            {"workspaceComplete", cacheable()},
+            {"scope", state->external
+                ? "At index time: this native compiler action's observed local and external headers and include names. "
+                  "Facts use the top-level compiler's predefined macros and ABI; they are not CXC overload decisions."
+                : "At index time: this module build's observed local workspace inputs and include names. "
+                  "External compiler and standard-library inputs were not fully validated. "
+                  "Facts use the top-level compiler's predefined macros and ABI; they are not CXC overload decisions."}};
+}
+std::shared_ptr<const SemanticInputs>
+observe_semantic_inputs(const Path &root, const Json &compiler, const Json &workspace,
+                        const Json &actual, const InputSearchObservation &project,
+                        const InputSearchObservation *search,
+                        const InputSearchObservation &includes) {
+    if (!workspace.is_object() || !workspace.contains("files"))
+        fail("evidence", "the indexed build has no explicit workspace input observations");
+    auto state = std::make_shared<SemanticInputs::State>();
+    state->workspace = workspace;
+    state->compiler = compiler;
+    state->project = project;
+    state->includes = includes;
+    state->external = search != nullptr;
+    if (search)
+        state->search = *search;
+    for (const auto &[name, sha] : workspace.at("files").items())
+        state->pin(local(root, name, "observed semantic input"), sha);
+    for (const auto &[name, sha] : actual.items())
+        state->pin(path(name), sha);
+    state->id = hash(Json::array({"semantic-inputs/2", compiler, workspace, state->pins,
+                                 project.identity, state->search.identity, includes.identity}).dump());
+    state->validate();
+    return std::shared_ptr<const SemanticInputs>(new SemanticInputs(std::move(state)));
 }
 
 string file_identity(const Path &file) {
@@ -384,6 +499,7 @@ Inputs::Inputs(const Path &root, const Compiler &cc, bool background)
     } else
         environment = hash(settings + config + identity);
     search.roots = paths;
+    project.roots.insert(u8(root));
     auto prepare = [this, root, paths = std::move(paths)] {
         auto started = std::chrono::steady_clock::now();
         string dirs;
@@ -558,8 +674,10 @@ string dated_inputs(string deps, const string &diagnostics, const Path &cwd, con
 }
 string calendar_before() { return calendar_day(); }
 string Inputs::key(const string &identity, const string &deps) {
-    if (deps.empty())
+    if (deps.empty()) {
+        observed_complete.store(false, std::memory_order_relaxed);
         return {};
+    }
     string sum = identity + environment + directories;
     sum.reserve(sum.size() + deps.size() * 2);
     dependency_blocks::Statistics stats;
@@ -573,8 +691,10 @@ string Inputs::key(const string &identity, const string &deps) {
     }
     if (stats.misses)
         block_misses.fetch_add(stats.misses, std::memory_order_relaxed);
-    if (!complete)
+    if (!complete) {
+        observed_complete.store(false, std::memory_order_relaxed);
         return {};
+    }
     return hash(sum);
 }
 Json Inputs::observed(const string &deps) {

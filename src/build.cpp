@@ -1419,14 +1419,21 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
     }
     if (opt.json)
         build_diagnostics(summary);
-    evidence.record(inputs, opt, summary);
+    const bool semantic_capture = cc.clang &&
+        ((clang_index(opt) && opt.command != "lsp") || opt.command == "call");
+    Json observed_workspace;
+    evidence.record(inputs, opt, summary, semantic_capture ? &observed_workspace : nullptr);
+    auto index_request = opt;
+    if (semantic_capture)
+        index_request.semantic_inputs = observe_semantic_inputs(plan.root, cc.data(),
+            observed_workspace, Json::object(), inputs.project);
     write(artifact_root(plan.root) / "compile_commands.json", builder.database.dump(2) + "\n");
     build_event(opt, summary);
     cerr << "Finished  " << builder.compiled << " compiled, " << builder.hits << " cached\n";
     if (opt.command == "boundary")
         return examine_boundary(plan, cc, opt, builder.boundary_products);
     if (opt.command == "call")
-        return record_call(plan, cc, opt, summary, program);
+        return record_call(plan, cc, index_request, summary, program);
     if (!case_directory(opt).empty()) {
         int status = opt.doc_test && builder.suite.results.empty()
                          ? 0
@@ -1438,7 +1445,7 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
     if (opt.command == "graph" || opt.command == "inspect" || opt.command == "query" ||
         opt.command == "expand" || opt.command == "diff" || opt.command == "trace" ||
         opt.command == "lsp" || opt.command == "doc")
-        return analyze(plan, cc, opt, summary);
+        return analyze(plan, cc, index_request, summary);
     if (opt.command == "pack")
         return package_output(plan, opt, program);
     if (opt.command == "run" || opt.command == "debug" || opt.command == "profile")

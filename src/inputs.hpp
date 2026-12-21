@@ -13,6 +13,29 @@ struct InputSearchObservation {
     string watch, identity;
     bool matches() const;
 };
+InputSearchObservation observe_include_directories(const Path &project,
+                                                    const std::set<Path> &directories);
+class SemanticInputs {
+    struct State;
+    std::shared_ptr<const State> state;
+    explicit SemanticInputs(std::shared_ptr<const State>);
+    friend std::shared_ptr<const SemanticInputs>
+    observe_semantic_inputs(const Path &, const Json &, const Json &, const Json &,
+                            const InputSearchObservation &, const InputSearchObservation *,
+                            const InputSearchObservation &);
+
+  public:
+    void validate() const;
+    const string &identity() const;
+    const Json &workspace_inputs() const;
+    Json provenance() const;
+    bool cacheable() const;
+};
+std::shared_ptr<const SemanticInputs>
+observe_semantic_inputs(const Path &, const Json &compiler, const Json &workspace_inputs,
+                        const Json &actual_inputs, const InputSearchObservation &project,
+                        const InputSearchObservation *compiler_search = nullptr,
+                        const InputSearchObservation &explicit_search = {});
 // One instance per build. Files shared by different targets are hashed once.
 // For an unknown header namespace we conservatively invalidate dependency lists.
 struct Inputs {
@@ -23,10 +46,12 @@ struct Inputs {
     std::array<Part, 61> parts;
     string directories, environment, all_names, symlinks;
     InputSearchObservation search;
+    InputSearchObservation project;
     std::unordered_map<string, string> names;
     string guard(const string &file, const string &contents) const;
     string input_digest(const string &name);
     std::atomic<size_t> reads{0}, hits{0}, prefetched{0};
+    std::atomic<bool> observed_complete{true};
     std::unique_ptr<InputBlocks> blocks;
     std::atomic<size_t> block_hits{0}, block_misses{0}, reused_paths{0};
     bool prefetch_enabled;

@@ -6,6 +6,7 @@
 #include "service.hpp"
 #include "evidence_scope.hpp"
 #include "cppfront.hpp"
+#include "inputs.hpp"
 #include <algorithm>
 #ifndef _WIN32
 #include <unistd.h>
@@ -29,11 +30,15 @@ bool matches(const Json &obj, const string &query) {
 Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Json &summary) {
     if (!cc.clang)
         fail("inspect", "semantic queries require --compiler clang with a compatible worker");
+    if (!opts.semantic_inputs)
+        fail("evidence", "semantic queries require this build's explicit input observations");
+    opts.semantic_inputs->validate();
     auto worker = binary(this_exe().parent_path() / "cx-clang-worker");
     if (!fs::is_regular_file(worker))
         fail("inspect", "cx-clang-worker is missing next to cx");
     auto resources =
         trim(invoke(cc.exe, {"-print-resource-dir"}, plan.root, "Clang resource directory"));
+    opts.semantic_inputs->validate();
     if (opts.cpp2_index_replay)
         opts.cpp2_index_replay->validate();
     std::vector<Json> units;
@@ -78,11 +83,12 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
             fail("stale", "source changed after the recorded build: " +
                               unit.at("source").get<string>());
         args.insert(args.begin(), {u8(cc.exe), source, "-resource-dir=" + resources});
-        auto identity = Json::array({1, worker_id, cc.data(), unit.at("key"), digest, args});
+        auto identity = Json::array({2, worker_id, cc.data(), unit.at("key"), digest, args,
+                                    opts.semantic_inputs->identity()});
         if (opts.cpp2_index_replay)
             identity.push_back(opts.cpp2_index_replay->identity());
         auto key = "facts/" + hash(identity.dump());
-        if (!opts.force && opts.command != "call") {
+        if (!opts.force && opts.command != "call" && opts.semantic_inputs->cacheable()) {
             auto stored = load_snapshot(plan.root, key);
             if (stored.is_object() && stored.contains("value") &&
                 stored.value("checksum", "") == hash(key + stored.at("value").dump())) {
@@ -99,16 +105,12 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
         if (result.at("clang") != cc.version)
             fail("inspect", "worker and frontend Clang versions differ");
         result["sha256"] = digest;
-        if (opts.command != "call") {
-            if (opts.cpp2_index_replay)
-                pending_facts[i] = key;
-            else
-                save_snapshot(plan.root, key,
-                              {{"checksum", hash(key + result.dump())}, {"value", result}});
-        }
+        if (opts.command != "call" && opts.semantic_inputs->cacheable())
+            pending_facts[i] = key;
         facts.at(i) = std::move(result);
     });
     Json report = {{"schema", 1},
+                   {"inputSchema", 2},
                    {"contextSchema", 1},
                    {"contexts", Json::object()},
                    {"compiler", cc.data()},
@@ -119,6 +121,7 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
                    {"references", Json::array()},
                    {"files", Json::object()},
                    {"scope", "explicit main-file declarations and direct call facts"}};
+    report["inputValidation"] = opts.semantic_inputs->provenance();
     if (opts.cpp2_index_replay)
         report["sourceVerification"] = opts.cpp2_index_replay->provenance();
     for (size_t i = 0; i < units.size(); ++i) {
@@ -144,6 +147,7 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
             fail("stale", "source changed during inspection: " + file);
     if (opts.cpp2_index_replay)
         opts.cpp2_index_replay->validate();
+    opts.semantic_inputs->validate();
     // No input-dependent checks follow publication of these raw worker facts.
     // A rejected replay must not leave facts under the accepted action's key.
     for (size_t i = 0; i < pending_facts.size(); ++i)
@@ -161,14 +165,18 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
                 report[field].push_back(std::move(row));
             }
     if (opts.command != "call")
-        derived_evidence(plan.root, "latest/semantic", report,
-                         opts.cpp2_index_replay ? "" : summary.value("sourceInputId", ""),
-                         opts.cpp2_index_replay ? opts.cpp2_index_replay->workspace_inputs() : Json(nullptr));
+        derived_evidence(plan.root, "latest/semantic", report, "",
+                         opts.semantic_inputs->workspace_inputs());
     return report;
 }
 Json changes(const Json &old, const Json &now) {
     if (old.value("contextSchema", 0) != 1)
         fail("diff", "the semantic baseline predates compilation contexts. Recapture it with cx inspect --save.");
+    if (old.value("inputSchema", 0) != 2)
+        fail("diff", "the semantic baseline predates producer-bound inputs. Recapture it with cx inspect --save.");
+    if (!old.contains("inputValidation") || !old.at("inputValidation").is_object() ||
+        old.at("inputValidation").value("factsProtocol", 0) != 2)
+        fail("diff", "the semantic baseline predates validated header inputs. Recapture it with cx inspect --save.");
     for (const auto &key : {"compiler", "target", "roots"})
         if (old.at(key) != now.at(key))
             fail("diff", string(key) + " changed. Capture a comparable baseline.");
@@ -317,6 +325,11 @@ int compare_build(const Plan &plan, const Options &opt, const Json &summary) {
 Json query_index(const Json &report, const string &kind, const string &name, size_t limit) {
     if (report.value("contextSchema", 0) != 1)
         fail("inspect", "the recorded semantic index predates compilation contexts. Refresh it with cx inspect.");
+    if (report.value("inputSchema", 0) != 2)
+        fail("inspect", "the recorded semantic index predates producer-bound inputs. Refresh it with cx inspect.");
+    if (!report.contains("inputValidation") || !report.at("inputValidation").is_object() ||
+        report.at("inputValidation").value("factsProtocol", 0) != 2)
+        fail("inspect", "the recorded semantic index predates validated header inputs. Refresh it with cx inspect.");
     static const std::set<string> kinds = {"symbol",    "references",  "implementations", "calls",
                                            "callers",   "callees",     "overloads",       "layout",
                                            "constants", "constraints", "annotations"};
