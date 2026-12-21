@@ -69,7 +69,9 @@ string invoke(const Path &program, const Strings &args, const Path &dir, const s
               string *diagnostics = nullptr);
 
 struct SafetySession;
+struct InteractiveBuild;
 struct Options {
+    std::shared_ptr<InteractiveBuild> interaction;
     std::shared_ptr<SafetySession> verifier;
     bool cpp2 = false;
     bool cuda = false, cudnn = false, cublas = false;

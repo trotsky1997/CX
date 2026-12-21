@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "interactive.hpp"
 #include "cppfront.hpp"
 #include "module_cache.hpp"
 #include "cross.hpp"
@@ -216,9 +217,11 @@ struct Group {
         return u;
     }
     Unit call_source(bool compact) const {
-        auto input = compact ? compact_call(root, opt) : string{};
-        bool fast = !input.empty();
-        if (!fast)
+        auto input = opt.interaction ? opt.interaction->source
+                     : compact       ? compact_call(root, opt)
+                                     : string{};
+        bool fast = !opt.interaction && !input.empty();
+        if (input.empty())
             input = scenario_entry(root, opt);
         auto file = local(base, "calls/" + hash(input).substr(0, 20) + ".cpp", "call source");
         if (!fs::is_regular_file(file) || read(file) != input)
@@ -1304,6 +1307,16 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
                           {"prefetchHints", inputs.prefetched.load()}};
     if (opt.timings || !env("CX_TIMINGS").empty())
         cerr << " Timings  " << summary.at("timings").dump() << "\n";
+    if (opt.command == "call" && opt.interaction) {
+        auto &step = *opt.interaction;
+        step.compiler = cc.data();
+        step.build = {{"compiled", builder.compiled},
+                      {"cached", builder.hits},
+                      {"omitted", builder.omitted},
+                      {"timings", summary.at("timings")}};
+        step.run(program, opt);
+        return 0;
+    }
     if (opt.json)
         build_diagnostics(summary);
     record_build(plan.root, opt, summary);

@@ -56,6 +56,8 @@ sources = [
     "src/dependencies.cpp",
     "src/cache.cpp",
     "src/environment.cpp",
+    "src/interactive.cpp",
+    "src/interactive_source.cpp",
     "src/features.cpp",
     "src/distribution.cpp",
     "src/runner.cpp",

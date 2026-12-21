@@ -42,6 +42,7 @@
             "group": "Development",
             "pages": [
               "checks",
+              "interactive",
               "safety",
               "automation",
               "bootstrap",
@@ -81,6 +82,7 @@
             "group": "开发与交付",
             "pages": [
               "zh/checks",
+              "zh/interactive",
               "zh/safety",
               "zh/automation",
               "zh/bootstrap",

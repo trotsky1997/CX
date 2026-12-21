@@ -1,0 +1,67 @@
+---
+title: "Try C++ expressions"
+description: "Evaluate C++ with the selected compiler, explore project modules and save a working example."
+---
+
+## Start with a value
+
+Run these commands in any directory. CX uses CXC by default. Pass `--compiler gcc` or `--compiler clang` to choose a different installed frontend.
+
+```bash
+cx eval 'std::vector<int>{40, 2}' --json
+cx eval --type 'std::vector<int>{40, 2}.size()'
+cx eval --import std 'std::tuple{40, 2}'
+cx eval '6 * 7' --save answer.cpp
+cx run answer.cpp
+```
+
+The first command reports `[40, 2]` in `rendered` and the compiler's C++ type in `type`. `--type` inspects `decltype((expression))` without evaluating the expression. The spelling may differ across standard libraries. CX displays streamable values, ranges, tuples and optional values. Each range shows up to 256 elements and nesting stops at 16 levels. A value without a supported formatter displays its type.
+
+A standalone expression may read from stdin. `--with file.hpp` includes a local file. Repeat `--with` to include more headers. Quote angle brackets in the shell, for example `--with '<map>'`.
+
+## Keep a session
+
+Start `cx repl` and enter one input per line. No external interpreter is required with the default CXC backend.
+
+```cpp
+auto x = 40;
+std::vector<int> values{x};
+values.push_back(++x);
+:type ++x
+:vars
+std::pair{values, x + 1}
+:save trial.cpp
+:reset
+:quit
+```
+
+The pair prints `([40, 41], 42)`. The type query leaves `x` unchanged. An expression without a trailing semicolon displays a result. A semicolon runs a statement. Use `:let x = 40` as shorthand for `auto x = 40;`. Use `:vars` for retained names and types. Add `#include <map>`, `using namespace std;` or `import std;` on their own lines. `:reset` returns to the headers and imports selected at startup. `:help` lists commands.
+
+Each cell compiles and runs in a fresh process. Initializers of retained variables and earlier statements run once. CX transfers values over stdin between cells. Use one initialized local per declaration. Arithmetic and enum values, `std::string`, vectors, arrays, pairs, tuples and optionals of supported values can be retained. The limit is 128 bindings, 256 KiB of serialized values and 32 KiB per input line. Keep pointers, references, views, handles and other objects inside a single expression. A failed cell preserves the last successful values. Filesystem changes from that cell remain visible. Global initialization in linked libraries can occur in each new process.
+
+`:save trial.cpp` exports the accepted inputs since the last reset, including the C++ formatting helpers. Running the saved program explicitly executes the accepted statements again. `--save` writes only when the full invocation succeeds. Both commands require a new `.cpp`, `.cc` or `.cxx` path. The saved file still needs any imported modules and referenced headers. The optional `cx repl --engine clang-repl` bridge uses an installed Clang interpreter with its own commands.
+
+## Use a package
+
+From a CX library with `exports = ["pkg_calculator"]` and an exported `answer(int)` function, run the following commands.
+
+```bash
+cx lock
+cx eval --project --locked --offline 'answer(21)' --json
+cx repl --project --locked --offline
+```
+
+Use `-p calculator` to select a workspace member. CX imports the package's exports by default. Pass one or more `--import NAME` options for a specific set. Project evaluation uses the ordinary dependency graph, compiler selection, module cache and build-tool approval checks. Review project code before running it. Generated files may require `--allow-tools`. `--locked` checks the existing lock. `--offline` limits dependency retrieval. Use `--sandbox` to restrict the executed program and `--timeout 5` to bound each run in seconds. These controls do not isolate the compiler. Choose a hosted native target.
+
+For a one-off dependency, give CX a local name and a registry coordinate.
+
+```bash
+cx eval --dep colors=homebrew:magic_enum \
+  --with '<magic_enum/magic_enum.hpp>' '[] { enum class Color { red, green }; return magic_enum::enum_count<Color>(); }()'
+```
+
+The temporary package, generated sources and lock live in a separate directory. The project in the current directory stays unchanged. Use `--index-dir` with a local mirror and `--offline` for a disconnected session. Temporary dependencies cannot be combined with `--project`. To keep a dependency, review it and run `cx add` separately.
+
+## Automate a session
+
+Save the REPL lines in `trial.session` and use `cx eval --script trial.session --json`. Use `--script -` for piped input. The `cx-eval-session/1` report contains numbered `steps`, the input, variables, output and diagnostics. CX continues after failed cells and returns a nonzero exit code if any failed. Interactive `cx repl` uses a terminal stream. Single-expression `cx eval --json` keeps the `cx-process/1` response.
