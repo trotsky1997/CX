@@ -43,6 +43,24 @@ inline Json checkpoint_settings(const fs::path &file) {
     return config;
 }
 
+inline void restore_schedule(const Json &cfg, TrainingState &state) {
+    require(cfg.at("config").string() == state.config,
+            "training configuration or dataset changed on resume");
+    auto config = parse(state.config, "training settings");
+    auto groups = config.at("groups").integer(), size = config.at("size").integer();
+    auto mini = config.at("minibatch").integer(), epochs = config.at("epochs").integer();
+    require(groups >= 1 && groups <= 4096 && size >= 2 && size <= 256 && mini >= 1 &&
+                mini <= groups * size && epochs >= 1 && epochs <= 100,
+            "invalid checkpoint schedule");
+    auto per_batch = (groups * size + mini - 1) / mini * epochs;
+    require(state.updates == std::uint64_t(state.batches) * per_batch,
+            "optimizer step count disagrees with the batch schedule");
+    std::istringstream rng(cfg.at("random").string());
+    require(bool(rng >> state.random), "invalid random state");
+    rng >> std::ws;
+    require(rng.eof(), "unexpected data after random state");
+}
+
 inline void restore(const fs::path &file, Network &network, const Setup &setup,
                     TrainingState &state, bool resume) {
     auto cfg = checkpoint_settings(file);
@@ -59,12 +77,8 @@ inline void restore(const fs::path &file, Network &network, const Setup &setup,
             "invalid counters");
     state.batches = int(batches);
     state.updates = std::uint64_t(updates);
-    if (resume) {
-        require(cfg.at("config").string() == state.config,
-                "training configuration or dataset changed on resume");
-        std::istringstream rng(cfg.at("random").string());
-        require(bool(rng >> state.random), "invalid random state");
-    }
+    if (resume)
+        restore_schedule(cfg, state);
     network.restore([&](const ParamShape &s) { return f.read<float>(s); }, resume);
 }
 

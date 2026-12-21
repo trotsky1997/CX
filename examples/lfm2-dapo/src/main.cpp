@@ -89,12 +89,14 @@ Object run(const Options &opt) {
             out << "step-" << std::setw(8) << std::setfill('0') << n << ".safetensors";
             return opt.out / out.str();
         };
-        auto will_save = [&](int n) { return n == opt.steps || n % opt.save_every == 0; };
-        for (int i = 1; i <= opt.steps; ++i)
-            if (will_save(i))
+        int last = state.batches + opt.steps;
+        record["reward"] = opt.exact                                 ? "exact"
+                           : opt.integer_reward == IntegerReward::v2 ? "integer/2"
+                                                                     : "integer/1";
+        for (int n = state.batches + 1; n <= last; ++n)
+            if (opt.save_at(n, last))
                 require(
-                    !fs::exists(name(state.batches + i)) &&
-                        !fs::is_symlink(name(state.batches + i)),
+                    !fs::exists(name(n)) && !fs::is_symlink(name(n)),
                     "checkpoint exists, choose a new run directory or resume from the latest step");
         for (int i = 1; i <= opt.steps; ++i) {
             auto start = Clock::now();
@@ -104,7 +106,7 @@ Object run(const Options &opt) {
             auto end = Clock::now();
             report["samplingSeconds"] = std::chrono::duration<double>(sampled - start).count();
             report["trainingSeconds"] = std::chrono::duration<double>(end - sampled).count();
-            if (will_save(i)) {
+            if (opt.save_at(state.batches, last)) {
                 auto where = name(state.batches);
                 checkpoint(where, net, opt.setup, state, true);
                 report["checkpoint"] = where.string();

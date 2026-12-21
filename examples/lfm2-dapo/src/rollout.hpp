@@ -48,17 +48,21 @@ inline std::vector<Problem> read_data(const Tokenizer &tok, const Options &opts)
     return problems;
 }
 
-// FNV-1a here only detects accidental changes to training data across restarts.
+// FNV-1a detects accidental changes when comparing data and rollout traces.
 // Integrity of the downloaded model is checked separately at distribution time.
-inline std::string settings(const std::vector<Problem> &dataset, const Options &opt) {
+struct Fingerprint {
     std::uint64_t id = 14695981039346656037ULL;
-    auto mix = [&](std::uint64_t x) {
+    void operator()(std::uint64_t x) {
         for (int n = 0; n < 8; n++) {
             id ^= x & 0xff;
             id *= 1099511628211ULL;
             x >>= 8;
         }
-    };
+    }
+};
+
+inline std::string settings(const std::vector<Problem> &dataset, const Options &opt) {
+    Fingerprint mix;
     for (auto &row : dataset) {
         mix(row.ids.size());
         for (int n : row.ids)
@@ -67,22 +71,25 @@ inline std::string settings(const std::vector<Problem> &dataset, const Options &
         for (unsigned char c : row.answer)
             mix(c);
     }
-    return encode(Object{{"dataset", std::to_string(id)},
-                         {"examples", dataset.size()},
-                         {"maxNew", opt.max_new},
-                         {"groups", opt.groups},
-                         {"size", opt.group_size},
-                         {"tokenTemperature", double(opt.temperature)},
-                         {"epochs", opt.epochs},
-                         {"minibatch", opt.minibatch},
-                         {"low", opt.low},
-                         {"high", opt.high},
-                         {"lengthBuffer", opt.buffer},
-                         {"exact", opt.exact},
-                         {"lr", double(opt.lr)},
-                         {"warmup", opt.warmup},
-                         {"clip", double(opt.max_norm)},
-                         {"decay", double(opt.decay)}});
+    Object config{{"dataset", std::to_string(mix.id)},
+                  {"examples", dataset.size()},
+                  {"maxNew", opt.max_new},
+                  {"groups", opt.groups},
+                  {"size", opt.group_size},
+                  {"tokenTemperature", double(opt.temperature)},
+                  {"epochs", opt.epochs},
+                  {"minibatch", opt.minibatch},
+                  {"low", opt.low},
+                  {"high", opt.high},
+                  {"lengthBuffer", opt.buffer},
+                  {"exact", opt.exact},
+                  {"lr", double(opt.lr)},
+                  {"warmup", opt.warmup},
+                  {"clip", double(opt.max_norm)},
+                  {"decay", double(opt.decay)}};
+    if (!opt.exact && opt.integer_reward == IntegerReward::v2)
+        config["integerReward"] = 2;
+    return encode(config);
 }
 
 inline int choose(std::span<const float> logp, std::mt19937_64 &rng, bool sample, double &entropy) {
@@ -137,7 +144,8 @@ inline Rollout generate(Network &net, const Tokenizer &tok, const Problem &probl
     if (first.empty())
         net.finish();
     if (!problem.answer.empty()) {
-        r.outcome.success = correct(tok.decode(r.response()), problem.answer, opts.exact);
+        r.outcome.success =
+            correct(tok.decode(r.response()), problem.answer, opts.exact, opts.integer_reward);
         r.outcome.reward = (r.outcome.success ? 1. : -1.) +
                            length_reward(int(r.old.size()), opts.max_new, opts.buffer);
     }
@@ -149,6 +157,33 @@ struct Batch {
     int candidates = 0, skipped = 0, wins = 0, stopped = 0;
     std::uint64_t tokens = 0, sampled_tokens = 0;
     double reward = 0, entropy = 0;
+    Fingerprint trace;
+    std::size_t multi = 0, max_non_eos = 0, penalized = 0;
+
+    void observe(std::size_t row, const Rollout &r) {
+        sampled_tokens += r.old.size();
+        trace(row);
+        trace(r.old.size());
+        auto actions = r.response();
+        for (std::size_t i = 0; i < actions.size(); ++i) {
+            trace(actions[i]);
+            trace(std::bit_cast<std::uint32_t>(r.old[i]));
+        }
+        trace(std::bit_cast<std::uint64_t>(r.outcome.reward));
+    }
+
+    void retain(Rollout r) {
+        entropy += r.entropy;
+        wins += r.outcome.success;
+        reward += r.outcome.reward;
+        tokens += r.old.size();
+        stopped += r.stopped;
+        auto length = r.old.size() - r.stopped;
+        multi += length > 1;
+        max_non_eos = std::max(max_non_eos, length);
+        penalized += r.outcome.reward < (r.outcome.success ? 1. : -1.);
+        items.push_back(std::move(r));
+    }
 };
 inline Batch collect(Network &net, const Tokenizer &tok, const std::vector<Problem> &dataset,
                      const Options &opt, std::mt19937_64 &rng) {
@@ -172,7 +207,7 @@ inline Batch collect(Network &net, const Tokenizer &tok, const std::vector<Probl
         for (int i = 0; i < opt.group_size; ++i) {
             sample.push_back(generate(net, tok, q, opt, rng, true, first));
             results.push_back(sample.back().outcome);
-            batch.sampled_tokens += sample.back().old.size();
+            batch.observe(order[pos], sample.back());
         }
         net.finish();
         if (!normalize(results)) {
@@ -182,12 +217,7 @@ inline Batch collect(Network &net, const Tokenizer &tok, const std::vector<Probl
         for (int j = 0; j < opt.group_size; ++j) {
             auto &r = sample.at(j);
             r.outcome = results[j];
-            batch.entropy += r.entropy;
-            batch.wins += r.outcome.success;
-            batch.reward += r.outcome.reward;
-            batch.tokens += r.old.size();
-            batch.stopped += r.stopped;
-            batch.items.push_back(std::move(r));
+            batch.retain(std::move(r));
         }
     }
     return batch;
@@ -196,7 +226,8 @@ inline Batch collect(Network &net, const Tokenizer &tok, const std::vector<Probl
 inline Object optimize(Network &net, const Batch &batch, const Options &opt, TrainingState &state) {
     std::vector<std::size_t> order(batch.items.size());
     std::iota(order.begin(), order.end(), 0);
-    std::size_t clipped = 0, seen = 0;
+    std::size_t clipped = 0, seen = 0, initial_scored = 0, initial_clipped = 0;
+    double initial_drift = 0.;
     double loss = 0., kl = 0., largest = 0., delta = 0., highest_ratio = 0.,
            lowest_ratio = std::numeric_limits<double>::infinity();
     float lr = 0;
@@ -217,6 +248,14 @@ inline Object optimize(Network &net, const Batch &batch, const Options &opt, Tra
                 for (std::size_t u = 0; u < current.size(); ++u) {
                     auto v = objective(current[u], r.old[u], r.outcome.advantage, opt.low, opt.high,
                                        tokens);
+                    // Compare cached decoding to teacher forcing only while the policy
+                    // still has exactly the weights used during collection.
+                    if (state.updates == initial) {
+                        ++initial_scored;
+                        initial_clipped += v.clipped;
+                        initial_drift =
+                            std::max(initial_drift, std::abs(double(current[u]) - r.old[u]));
+                    }
                     gradient[u] = float(v.dlogp);
                     loss += v.loss * tokens;
                     clipped += v.clipped;
@@ -247,6 +286,15 @@ inline Object optimize(Network &net, const Batch &batch, const Options &opt, Tra
             {"sampledTokens", batch.sampled_tokens},
             {"tokens", batch.tokens},
             {"stopped", batch.stopped},
+            {"nonEosTokens", batch.tokens - batch.stopped},
+            {"multiTokenResponses", batch.multi},
+            {"maxNonEosLength", batch.max_non_eos},
+            {"penalizedResponses", batch.penalized},
+            {"rolloutFingerprint", std::to_string(batch.trace.id)},
+            {"scoredTokens", seen},
+            {"preUpdateTokens", initial_scored},
+            {"preUpdateClipped", initial_clipped},
+            {"maxPreUpdateLogpDifference", initial_drift},
             {"accuracy", double(batch.wins) / batch.items.size()},
             {"meanReward", batch.reward / batch.items.size()},
             {"entropy", batch.entropy / batch.tokens},

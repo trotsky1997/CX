@@ -37,28 +37,40 @@ inline std::optional<std::string> integer(std::string_view text) {
     return n == s.npos ? "0" : (minus ? "-" : "") + s.substr(n);
 }
 
-inline std::string final_answer(std::string_view response) {
+// Preserve the original scorer for resumptions from unversioned checkpoints.
+enum class IntegerReward { v1, v2 };
+
+inline std::string final_answer(std::string_view response,
+                                IntegerReward version = IntegerReward::v2) {
     auto p = response.rfind("</think>");
     if (p != response.npos)
         response.remove_prefix(p + 8);
     if (response.find("<think>") != response.npos)
         return {};
     auto text = trim(response);
-    auto left = text.rfind("\\boxed{");
-    if (left != text.npos) {
-        auto close = text.find('}', left + 7);
-        if (close == text.npos)
-            return {};
-        auto tail = trim(std::string_view(text).substr(close + 1));
-        if (!tail.empty() && tail != "." && tail != "$" && tail != "\\]" && tail != "\\)" &&
-            tail != "$." && tail != "\\).")
-            return {};
-        return trim(std::string_view(text).substr(left + 7, close - left - 7));
-    }
+    if (text.empty())
+        return {};
     p = text.rfind('\n');
     std::string_view line(text);
     if (p != text.npos)
         line.remove_prefix(p + 1);
+    if (version == IntegerReward::v2)
+        line.remove_prefix(line.find_first_not_of(" \t\r"));
+    auto scope = version == IntegerReward::v2 ? line : std::string_view(text);
+    auto left = scope.rfind("\\boxed{");
+    if (left != scope.npos) {
+        // Two answers on the final line are ambiguous even if the last one matches.
+        if (version == IntegerReward::v2 && left != scope.find("\\boxed{"))
+            return {};
+        auto close = scope.find('}', left + 7);
+        if (close == scope.npos)
+            return {};
+        auto tail = trim(scope.substr(close + 1));
+        if (!tail.empty() && tail != "." && tail != "$" && tail != "\\]" && tail != "\\)" &&
+            tail != "$." && tail != "\\).")
+            return {};
+        return trim(scope.substr(left + 7, close - left - 7));
+    }
     for (std::string_view prefix :
          {"####", "Answer:", "Final answer:", "Final Answer:", "答案：", "答案:"})
         if (line.starts_with(prefix)) {
@@ -68,12 +80,13 @@ inline std::string final_answer(std::string_view response) {
     return trim(line);
 }
 
-inline bool correct(std::string_view output, std::string_view target, bool exact) {
+inline bool correct(std::string_view output, std::string_view target, bool exact,
+                    IntegerReward version = IntegerReward::v2) {
     if (exact)
         return trim(output) == trim(target);
     auto gold = integer(target);
     require(gold.has_value(), "the integer reward requires a signed or unsigned integer target");
-    return integer(final_answer(output)) == gold;
+    return integer(final_answer(output, version)) == gold;
 }
 
 inline double length_reward(int n, int limit, int buffer) {

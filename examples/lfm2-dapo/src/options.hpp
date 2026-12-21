@@ -43,7 +43,7 @@ Training
   --lr X --warmup N      Learning rate (0.0001) and warm-up in updates (0)
   --grad-clip X          Maximum global gradient norm (1)
   --weight-decay X       Decoupled AdamW weight decay (0.01)
-  --save-every N         Checkpoint cadence in batches (1, final is always saved)
+  --save-every N         Global batch cadence (1, final is always saved)
   --json                 Write a structured result to stdout
 )HELP";
 
@@ -52,11 +52,14 @@ struct Options {
     std::string command, prompt, system;
     fs::path model, data, out, checkpoint, resume, output;
     bool json = false, plain = false, sample = false, exact = false, verify = false;
+    IntegerReward integer_reward = IntegerReward::v2;
     int max_new = 32, steps = 1, groups = 1, group_size = 4, attempts = 16, epochs = 2,
         minibatch = 0;
     int buffer = -1, warmup = 0, save_every = 1;
     float temperature = 1, lr = .0001f, max_norm = 1, decay = .01f;
     double low = .2, high = .28;
+
+    bool save_at(int batch, int last) const { return batch == last || batch % save_every == 0; }
 
     Options(int argc, char **argv) {
         require(argc >= 2, "expected a command");
@@ -187,6 +190,11 @@ struct Options {
         auto load = resume.empty() ? checkpoint : resume;
         if (!load.empty()) {
             auto saved = checkpoint_settings(load);
+            if (!resume.empty() && !exact && saved.at("optimizer").as<bool>()) {
+                auto training = parse(saved.at("config").string(), "saved training settings");
+                if (!training.as<Object>().contains("integerReward"))
+                    integer_reward = IntegerReward::v1;
+            }
             auto mode = saved.at("mode").string();
             auto rank = saved.at("rank").integer();
             auto alpha = number(saved.at("alpha"));

@@ -10,6 +10,15 @@ int main() {
     require(!correct("42\n43", "42", false), "initial answer");
     require(!correct("\\boxed{4} or 5", "4", false), "boxed alternatives");
     require(!correct("<think>5", "5", false), "unfinished thought");
+    require(!correct("", "5", false) && !correct("  \t \r\n", "5", false), "empty answer");
+    auto alternatives = "\\boxed{4} or \\boxed{5}";
+    auto indented = "\\boxed{11}\n  \t Final answer: -005.";
+    require(!correct(alternatives, "5", false) && correct(indented, "-5", false),
+            "score a single, final, possibly indented answer");
+    require(correct("notes\n\t答案： 7", "7", false), "indented label");
+    require(correct(alternatives, "5", false, IntegerReward::v1) &&
+                !correct(indented, "-5", false, IntegerReward::v1),
+            "legacy integer scoring on resume");
     require(integer("-0") == "0" && !integer("+"), "integer normalization");
     require(correct(" letter\n", "letter", true) && !correct("a letter", "letter", true), "exact");
     require(length_reward(4, 8, 4) == 0 && length_reward(6, 8, 4) == -.5 &&
