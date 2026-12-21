@@ -45,6 +45,30 @@ cx test --verified --json
 
 `--deny-warnings` 单独控制警告等级。对已有项目临时启用严格模式时，可为 `check`、`build`、`run`、`test`、`verify` 或 `ci` 添加 `--strict`。严格项目先经 CXC 检查，再由 Clang 提供 lint 和文档索引。`cx fix --safe --preview` 只预览特定类别的修复。
 
+## 查看通过静态检查的运算
+
+在新建项目中把 `src/main.cpp` 换成下面的例子。`v.size() >= 200` 和 `i < 100` 同时成立时，`2*i+1` 的最大值是 199。`y` 的范围是 1 到 31，能排除整数除零和超出位宽的移位。
+
+```cpp
+#include <vector>
+int sample(const std::vector<int>& v, unsigned i, int x, int y) {
+    if (i < 100 && v.size() >= 200 && y > 0 && y < 32) {
+        int s = v[2*i+1];
+        return (s / y) ^ (x >> y) ^ (y*2);
+    }
+    return 0;
+}
+int main(){return 0;}
+```
+
+```bash
+cx safety report --portable --json
+```
+
+在支持这项分析的 CXC 中，`portableChecks` 会记录四项结果。`bounds`、`division`、`shift` 和 `arithmetic` 各为 1。`examples` 含操作种类和源码位置。每个翻译单元最多贡献 32 个示例，整个项目最多展示 64 个。`total` 保留总数，`omitted` 给出没有展示位置的数量。一个循环内的同一检查只统计一次。
+
+这里只统计控制流分析确认的动态表达式。直接折叠的常量、人工授权和整个项目的安全性都不在这个数字里。旧版编译器可能省略这一字段。自动化脚本应同时读取进程退出码、`ok`、`complete` 和 `diagnostics`。
+
 ## 缩小需要人工信任的范围
 
 ```cpp

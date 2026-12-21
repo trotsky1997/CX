@@ -102,6 +102,45 @@ def exercise(args, root, results):
            "int main(){return add(1,2)==3 ? 0:1;}\n")
     call("run", "--portable")
 
+    # Count each portable obligation only once, regardless of fixed-point revisits.
+    source("""#include <vector>
+int sample(const std::vector<int>& v, unsigned i, int x, int y) {
+    if (i < 100 && v.size() >= 200 && y > 0 && y < 32) {
+        int s = v[2*i+1];
+        return (s / y) ^ (x >> y) ^ (y*2);
+    }
+    return 0;
+}
+int main(){return 0;}
+""")
+    proof = call("safety", "report", "--portable")["portableChecks"]
+    assert proof["total"] == 4 and proof["translationUnits"] == 1 and proof["omitted"] == 0, proof
+    assert {e["operation"] for e in proof["examples"]} == {"bounds", "division", "shift", "arithmetic"}
+    assert all(e["use"]["line"] in (4, 5) and e["package"] for e in proof["examples"])
+    call("build", "--release", "--portable")
+    # The compiler retains at most 32 examples per unit and the CLI retains
+    # 64 per project. Counts include every verified operation, once.
+    extras = [main.with_name("more" + str(n) + ".cpp") for n in range(2)]
+    for unit, path in enumerate(extras):
+        path.write_text("".join(f"int ascending_{unit}_{i}(int x){{return x<10 ? x+1 : x;}}\n"
+                                for i in range(36)), encoding="utf-8")
+    combined = call("safety", "report", "--portable")["portableChecks"]
+    assert combined["translationUnits"] == 3 and combined["arithmetic"] == 73, combined
+    assert combined["total"] == 76 and combined["omitted"] == 12 and len(combined["examples"]) == 64
+    for path in extras:
+        path.unlink()
+    source("#include <vector>\nint main(){std::vector<int> x{4};unsigned i=0;\n"
+           "if(i>=x.size())return 0;x.clear();return x[i];}\n")
+    call("safety", "report", "--portable", status=1, code="CX3003")
+    source("#include <array>\nint main(){std::array<int,4> a;a[0]=1;return a[2];}\n")
+    call("check", status=1, code="CX2007")
+    source("#include <ranges>\n#include <vector>\nauto f(){std::vector<int> a{1};return a|std::views::take(1);}\n"
+           "int main(){return 0;}\n")
+    call("check", status=1, code="CX2004")
+    source("#include <functional>\nstd::function<int()> f(){int a=2;return [&]{return a;};}\n"
+           "int main(){return 0;}\n")
+    call("check", status=1, code="CX2006")
+
     # A region is the exact compiler-recorded scope with its complete source file.
     approved = """int load(int* p) {
     // SAFETY: the caller supplies live storage for this call.

@@ -1,6 +1,7 @@
 #include "safety.hpp"
 #include "output.hpp"
 #include <algorithm>
+#include <limits>
 #include <mutex>
 #include <sstream>
 #include <tuple>
@@ -350,6 +351,59 @@ struct Audit {
     std::map<string, Json> regions;
     size_t functions = 0;
     size_t completed = 0;
+    size_t proof_units = 0;
+    size_t proof_total = 0;
+    Json proof_counts = Json{{"bounds", 0}, {"arithmetic", 0}, {"division", 0}, {"shift", 0}};
+    Json proof_sites = Json::array();
+
+    void collect_proofs(const SafetySession::Unit &u, const Json &summary) {
+        if (!summary.contains("portableChecks"))
+            return;
+        auto bad = [&]() {
+            fail("safety", "invalid portable check record from CXC for " + u8(u.file));
+        };
+        if (session.settings.at(u.id).value("guarantee", "") != "portable")
+            bad();
+        const auto &input = summary.at("portableChecks");
+        if (!input.is_object() || !input.contains("examples") || !input.at("examples").is_array())
+            bad();
+        Json seen = Json::object();
+        size_t unit_total = 0;
+        for (auto &[category, value] : proof_counts.items()) {
+            if (!input.contains(category) || !input.at(category).is_number_unsigned())
+                bad();
+            auto count = input.at(category).get<size_t>();
+            if (count > std::numeric_limits<size_t>::max() - proof_total)
+                bad();
+            value = value.get<size_t>() + count;
+            proof_total += count;
+            unit_total += count;
+            seen[category] = 0;
+        }
+        if (input.at("examples").size() != std::min(size_t(32), unit_total))
+            bad();
+        for (auto entry : input.at("examples")) {
+            if (!entry.is_object() || !entry.contains("operation") ||
+                !entry.at("operation").is_string() || !entry.contains("use"))
+                bad();
+            const auto &use = entry.at("use");
+            auto category = entry.at("operation").get<string>();
+            if (!seen.contains(category) || !use.is_object() || !use.contains("file") ||
+                !use.at("file").is_string() || !use.contains("line") ||
+                !use.at("line").is_number_unsigned() || !use.contains("column") ||
+                !use.at("column").is_number_unsigned())
+                bad();
+            auto count = seen.at(category).get<size_t>() + 1;
+            if (count > input.at(category).get<size_t>())
+                bad();
+            seen[category] = count;
+            if (proof_sites.size() < 64) {
+                entry["package"] = u.id;
+                proof_sites.push_back(std::move(entry));
+            }
+        }
+        ++proof_units;
+    }
 
     Audit(const Plan &p, const Options &o) : plan(p), options(o), session(*o.verifier) {
         evidence["policies"] = session.settings;
@@ -468,6 +522,7 @@ struct Audit {
                 if (row.at("unsafe") != grants || row.at("errors") != errors)
                     fail("safety", "inconsistent counts in CXC evidence for " + u8(u.file));
                 finished = true;
+                collect_proofs(u, row);
                 functions += row.at("functions").get<size_t>();
                 ++completed;
             } else
@@ -552,6 +607,13 @@ struct Audit {
         evidence["complete"] = success && completed == session.units.size();
         evidence["functions"] = functions;
         evidence["translationUnits"] = completed;
+        if (proof_units) {
+            proof_counts["total"] = proof_total;
+            proof_counts["translationUnits"] = proof_units;
+            proof_counts["omitted"] = proof_total - proof_sites.size();
+            proof_counts["examples"] = std::move(proof_sites);
+            evidence["portableChecks"] = std::move(proof_counts);
+        }
         evidence["unsafeBlocks"] = std::count_if(
             regions.begin(), regions.end(), [](auto &p) { return p.second.at("kind") == "block"; });
         evidence["unsafeFunctions"] = regions.size() - evidence["unsafeBlocks"].get<size_t>();
@@ -567,6 +629,13 @@ void show_audit(const Json &report, const Options &opt) {
     cout << report.at("translationUnits") << " translation units, " << report.at("functions")
          << " checked functions, " << report.at("unsafeBlocks") << " unsafe blocks, "
          << report.at("unsafeFunctions") << " unsafe function declarations\n";
+    if (report.contains("portableChecks")) {
+        const auto &p = report.at("portableChecks");
+        cout << p.at("total") << " portable checks proven across " << p.at("translationUnits")
+             << " translation units, " << p.at("bounds") << " bounds, " << p.at("division")
+             << " division, " << p.at("shift") << " shift, " << p.at("arithmetic")
+             << " arithmetic\n";
+    }
     for (const auto &r : report.at("regions")) {
         const auto &at = r.at("start");
         cout << at.at("file").get<string>() << ":" << at.at("line") << ":" << at.at("column")

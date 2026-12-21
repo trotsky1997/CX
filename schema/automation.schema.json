@@ -1906,6 +1906,78 @@
           "type": "integer",
           "minimum": 0
         },
+        "portableChecks": {
+          "type": "object",
+          "required": [
+            "bounds",
+            "division",
+            "shift",
+            "arithmetic",
+            "total",
+            "omitted",
+            "translationUnits",
+            "examples"
+          ],
+          "properties": {
+            "bounds": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "division": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "shift": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "arithmetic": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "omitted": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "translationUnits": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "examples": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "required": [
+                  "operation",
+                  "use",
+                  "package"
+                ],
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "enum": [
+                      "bounds",
+                      "division",
+                      "shift",
+                      "arithmetic"
+                    ]
+                  },
+                  "use": {
+                    "$ref": "#/$defs/safetyPosition"
+                  },
+                  "package": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
         "unsafeBlocks": {
           "type": "integer",
           "minimum": 0

@@ -45,6 +45,30 @@ A reference into a vector can dangle after a reallocation. Make a value copy bef
 
 Use `--deny-warnings` to change warning severity independently. To enforce strict checks on a legacy package for a single run, use `--strict` with `check`, `build`, `run`, `test`, `verify` or `ci`. For strict projects CX runs CXC before the secondary Clang indexing step for lint and documentation. `cx fix --safe --preview` limits edits to reviewed fix categories.
 
+## Inspect statically checked operations
+
+Replace `src/main.cpp` in a new project with the program below. The guards establish that `2*i+1` reaches at most 199 and that the vector has at least 200 elements. The divisor and shift count are between 1 and 31.
+
+```cpp
+#include <vector>
+int sample(const std::vector<int>& v, unsigned i, int x, int y) {
+    if (i < 100 && v.size() >= 200 && y > 0 && y < 32) {
+        int s = v[2*i+1];
+        return (s / y) ^ (x >> y) ^ (y*2);
+    }
+    return 0;
+}
+int main(){return 0;}
+```
+
+```bash
+cx safety report --portable --json
+```
+
+With a CXC build that supports this analysis, `portableChecks` reports four checks. The `bounds`, `division`, `shift` and `arithmetic` counts are each 1. The `examples` array lists their operations and source locations. Each translation unit contributes at most 32 examples. CX retains up to 64 across the project. `total` includes all counted checks, and `omitted` counts the locations left out. Iterating the solver on a loop does not increase the count.
+
+The counters cover dynamic expressions proved by control-flow analysis. They exclude immediately folded constants and explicit grants. Older compiler builds can omit the field. Use the exit status together with `ok`, `complete` and `diagnostics` in automation. These numbers cannot establish whole-program safety.
+
 ## Keep a small, explicit trust boundary
 
 ```cpp
