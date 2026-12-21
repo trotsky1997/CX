@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HEAD = re.compile(r"## ([0-9]{2})　(.+)")
 TASK = re.compile(r"- \[([ x])\] \*\*([0-9]{2})\.([1-9][0-9]*)\*\* (.+)")
 EVIDENCE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
+SCHEDULE = re.compile(r"执行安排　(deferred|active|planned) · (.+)")
 
 
 def read_roadmap(body, root=ROOT):
@@ -25,6 +26,11 @@ def read_roadmap(body, root=ROOT):
             result.append(dict(id=int(key), title=title, tasks=[], evidence=[]))
         elif line.startswith("## "):
             raise ValueError(f"line {number}: malformed heading")
+        elif line.startswith("执行安排　"):
+            state = SCHEDULE.fullmatch(line)
+            if not result or not state or "scheduling" in result[-1]:
+                raise ValueError(f"line {number}: malformed or duplicate scheduling state")
+            result[-1]["scheduling"] = dict(state=state[1], reason=state[2])
         elif line.startswith("- ["):
             m = TASK.fullmatch(line)
             if not (m and result) or int(m[2]) != result[-1]["id"]:
@@ -43,8 +49,8 @@ def read_roadmap(body, root=ROOT):
                     if root.resolve() not in path.parents or not path.exists():
                         raise ValueError(f"line {number}: broken evidence link {link}")
                 result[-1]["evidence"].append(dict(label=label, href=link))
-    if len(result) < 16 or any(not i["tasks"] or not i["evidence"] for i in result):
-        raise ValueError("expected at least 16 numbered items with tasks and evidence")
+    if len(result) < 18 or any(not i["tasks"] or not i["evidence"] for i in result):
+        raise ValueError("expected at least 18 numbered items with tasks and evidence")
     return result
 
 

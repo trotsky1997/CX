@@ -1,5 +1,7 @@
 # CX · Linux 与 Windows 上的 C++ 工具链
 
+[Core 设计提案](docs/core.md) · [Formal 提案（延期）](docs/formal.md) · [安装与升级设计](docs/installation-design.zh.md)
+
 [开发路线图](ROADMAP.md) · [诊断设计](docs/diagnostics.zh.md) · [项目主页](https://trotsky1997.github.io/CX/zh/) · [English](https://trotsky1997.github.io/CX/) · [使用指南](https://trotsky1997.github.io/CX/zh/guide/) · [Mintlify 源码](manual/) · [CXC](https://github.com/trotsky1997/CXC)
 
 **从一个 `.cpp` 文件开始。** 第一次写模块、增加依赖或启用测试时，再引入 `cx.toml`。同一个 `cx` 负责解析包、选择编译器、构建、测试、查询语义、生成文档和打包。CX 与 CXC 的发布工作区使用 C++29 预览配置。两套原生宿主共用命令和包格式。本文以 Linux 和 Bash 为例，Windows 用户请先读 [PowerShell 入门、SDK 校验及 Windows 限制](docs/windows.md)。
