@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import runpy
 from pathlib import Path
 import shutil
 import sqlite3
@@ -14,7 +15,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ("source", "generated", "h2", "generated-header", "source-map", "local-header",
-         "external-header", "support-header", "extension-manifest", "translator",
+         "external-header", "support-header", "component-manifest", "cxc-sdk-manifest", "translator",
          "cxc-driver", "cxc-frontend", "latest-and-generated", "generated-shadow")
 
 
@@ -42,27 +43,46 @@ def semantic_state(project):
             **snapshots(project, "facts/%")}
 
 
+def resolve_tools(args):
+    for name in ("cx", "cxc", "cxc_root", "clang"):
+        setattr(args, name, getattr(args, name).resolve(strict=True))
+    expected = args.cxc_root / "bin" / ("cxc.exe" if os.name == "nt" else "cxc")
+    if not expected.is_file() or not args.cxc.samefile(expected):
+        raise ValueError("--cxc must be the driver in --cxc-root")
+
+
 class Suite:
     def __init__(self, args, root):
         self.args, self.root = args, root
         self.project, self.control = root / "project", root / "control"
         self.project.mkdir()
         self.control.mkdir()
-        self.checks, self.commands, self.cases = [], [], []
+        self.checks, self.commands, self.cases, self.setup_commands = [], [], [], []
         self.validator = None
         if args.validate:
             from jsonschema import Draft202012Validator
             schema = json.loads((ROOT / "schema/automation.schema.json").read_bytes())
             Draft202012Validator.check_schema(schema)
             self.validator = Draft202012Validator(schema)
-        self.source_tools = {"cx": args.cx, "clang": args.clang,
-                             "cxc": args.cxc, "cppfront": args.cppfront_root / "bin/cppfront"}
+        expected = args.cxc_root / "bin" / args.cxc.name
+        self.check(args.cxc.samefile(expected), "driver and frontend use one source CXC SDK")
+        source_sdk = json.loads((args.cxc_root / "share/cxc/sdk.json").read_bytes())
+        component_api = runpy.run_path(str(ROOT / "tools/cxc_cpp2.py"))
+        component_api["inspect"](args.cxc_root, source_sdk["host"], source_sdk)
+        self.source_tools = {"cx": args.cx, "clang": args.clang, "cxc": args.cxc,
+                             "cppfront": args.cxc_root / "libexec/cxc/cppfront",
+                             "cxcFrontend": args.cxc_root / source_sdk["frontend"],
+                             "cxcSdkManifest": args.cxc_root / "share/cxc/sdk.json",
+                             "componentManifest": args.cxc_root / "share/cxc/cpp2.json"}
+        component = json.loads(self.source_tools["componentManifest"].read_bytes())
+        self.component_files = component["files"]
+        self.source_tools.update({"component/" + name: args.cxc_root / name for name in self.component_files})
         self.source_digests = {name: digest(file) for name, file in self.source_tools.items()}
-        self.ext = root / "extension"
-        shutil.copytree(args.cppfront_root, self.ext, symlinks=True)
         self.cxc_root = root / "cxc-prefix"
-        shutil.copytree(args.cxc.parent.parent, self.cxc_root, symlinks=True)
+        shutil.copytree(args.cxc_root, self.cxc_root, symlinks=True)
         self.cxc = self.cxc_root / "bin" / args.cxc.name
+        self.component_executable = self.cxc_root / component["executable"]
+        self.component_include = self.cxc_root / component["include"]
         self.cx_root = root / "cx-prefix"
         (self.cx_root / "bin").mkdir(parents=True)
         self.cx = self.cx_root / "bin" / args.cx.name
@@ -81,7 +101,7 @@ class Suite:
                         "CC", "CXX", "CPATH", "CPLUS_INCLUDE_PATH", "C_INCLUDE_PATH", "LIBRARY_PATH",
                         "COMPILER_PATH", "GCC_EXEC_PREFIX", "LD_LIBRARY_PATH", "LD_PRELOAD"}}
         self.env.update(PATH="/usr/bin:/bin", CX_CXC=str(self.cxc), CX_CXX=str(self.wrapper),
-                        CX_CPPFRONT_ROOT=str(self.ext), NO_COLOR="1", PYTHONDONTWRITEBYTECODE="1")
+                        NO_COLOR="1", PYTHONDONTWRITEBYTECODE="1")
         frontend = subprocess.run([self.cxc, "-print-prog-name=cc1plus"], env=self.env,
                                   capture_output=True, text=True, check=True, timeout=30).stdout.strip()
         self.frontend = Path(frontend).resolve(strict=True)
@@ -89,7 +109,7 @@ class Suite:
                    "the copied CXC resolves its private frontend", str(self.frontend))
         settings = {"compiler": str(args.clang), "project": str(self.project),
                     "plan": str(self.plan), "events": str(self.events), "backup": str(self.backup),
-                    "extension": str(self.ext), "cxc": str(self.cxc), "frontend": str(self.frontend),
+                    "cxcRoot": str(self.cxc_root), "cxc": str(self.cxc), "frontend": str(self.frontend),
                     "external": str(self.control / "external.hpp"), "control": str(self.control)}
         self.wrapper.write_text("#!/usr/bin/python3\n" +
             "import json,os,sqlite3,sys,hashlib\nfrom pathlib import Path\n" +
@@ -114,8 +134,9 @@ class Suite:
             "        'source-map':next(i['sourceMap'] for i in front['inputs'] if i['source']==unit['source']),\n" +
             "        'local-header':str(Path(settings['project'])/'api.hpp'),\n" +
             "        'external-header':settings['external'],\n" +
-            "        'support-header':str(Path(settings['extension'])/'include/cpp2util.h'),\n" +
-            "        'extension-manifest':front['extensionManifest'],'translator':front['path'],\n" +
+            "        'support-header':str(Path(settings['cxcRoot'])/'include/cxc/cpp2/cpp2util.h'),\n" +
+            "        'component-manifest':front['componentManifest'],'cxc-sdk-manifest':front['cxcSdkManifest'],\n" +
+            "        'translator':front['path'],\n" +
             "        'cxc-driver':settings['cxc'],'cxc-frontend':settings['frontend'],\n" +
             "        'latest-and-generated':unit['generatedSource'],\n" +
             "        'generated-shadow':str(Path(unit['generatedSource']).parent/'api.hpp')}\n" +
@@ -123,7 +144,7 @@ class Suite:
             "    if case in targets:\n" +
             "        target=Path(targets[case]); created=case=='generated-shadow'\n" +
             "        resolved=target.parent.resolve(strict=True)/target.name if created else target.resolve(strict=True)\n" +
-            "        allowed=[Path(settings[x]).resolve() for x in ('project','extension','control')]\n" +
+            "        allowed=[Path(settings[x]).resolve() for x in ('project','cxcRoot','control')]\n" +
             "        allowed.append(Path(settings['cxc']).parent.parent.resolve())\n" +
             "        if target.is_symlink() or not any(resolved.is_relative_to(p) for p in allowed):\n" +
             "            raise RuntimeError('refusing to mutate a non-private path')\n" +
@@ -141,6 +162,23 @@ class Suite:
             "    with open(settings['events'],'a') as out:out.write(json.dumps(event)+'\\n')\n" +
             "os.execv(settings['compiler'],[settings['compiler'],*args])\n")
         self.wrapper.chmod(0o755)
+        request = [self.cx, "cppfront", "info", "--json"]
+        info = subprocess.run(request, cwd=self.control, env=self.env, capture_output=True,
+                              text=True, timeout=args.timeout)
+        data = json.loads(info.stdout)
+        self.setup_commands.append({"argv": list(map(str, request)), "exitCode": info.returncode,
+                                    "response": data, "stdout": info.stdout, "stderr": info.stderr})
+        self.check(info.returncode == 0 and data["provider"] == "cxc" and data["builtin"] is True
+                   and Path(data["cxcRoot"]) == self.cxc_root and Path(data["path"]) == self.component_executable,
+                   "info JSON selects the same complete private CXC SDK", data)
+        self.check(data["componentFiles"] == self.component_files
+                   and Path(data["componentManifest"]) == self.cxc_root / "share/cxc/cpp2.json"
+                   and data["componentManifestSha256"] == digest(Path(data["componentManifest"]))
+                   and data["cxcSdkManifestSha256"] == digest(Path(data["cxcSdkManifest"])),
+                   "info JSON binds both inventories and builtin files", data)
+        if self.validator:
+            error = next(self.validator.iter_errors(data), None)
+            self.check(error is None, "info JSON schema", (error.json_path, error.message) if error else None)
 
     def check(self, ok, name, evidence=None):
         if not ok:
@@ -155,6 +193,12 @@ class Suite:
         if cached:
             for name in ("CX_CXX", "CX_CXC", "CX_SCANNER"):
                 env[name] = str(self.control / "forbidden-compiler")
+        # Only the explicitly requested historical prototype needs a direct
+        # executable/include adapter. It still uses this single copied SDK;
+        # current CX receives no CPPFRONT override and no independent root.
+        if getattr(self, "historical", False):
+            env.update(CX_CPPFRONT=str(self.legacy_frontend),
+                       CX_CPPFRONT_INCLUDE=str(self.legacy_include))
         command = [self.cx, *arguments, "--offline", "--json"]
         if not cached:
             command += ["--compiler", "clang", "-j", "1", "-v"]
@@ -215,6 +259,19 @@ class Suite:
                    proof.get("compiler", {}).get("family") == "cxc" and
                    baseline["compiler"]["family"] == "clang",
                    "report separates CXC acceptance from Clang observations", baseline)
+        if not getattr(self, "historical", False):
+            build = snapshots(p, "build")["snapshot/build"]
+            front = next(u["frontend"] for u in build["units"] if u.get("language") == "cpp2")
+            self.check(front["provider"] == "cxc" and Path(front["cxcRoot"]) == self.cxc_root
+                       and Path(front["cxcDriver"]) == self.cxc
+                       and Path(front["path"]) == self.component_executable
+                       and Path(front["include"]) == self.component_include,
+                       "production and replay use the same complete CXC SDK", front)
+            self.check(front["componentFiles"] == self.component_files
+                       and Path(front["componentManifest"]) == self.cxc_root / "share/cxc/cpp2.json"
+                       and digest(Path(front["componentManifest"])) == front["componentManifestSha256"]
+                       and digest(Path(front["cxcSdkManifest"])) == front["cxcSdkManifestSha256"],
+                       "sealed evidence binds component files and both SDK inventories", front)
         self.check(baseline["index"]["analyzed"] == 2,
                    "mixed ordinary and Cpp2 actions are indexed", baseline["index"])
         cpp2_rows = [row for field in ("symbols", "calls", "references") for row in baseline[field]
@@ -233,7 +290,8 @@ class Suite:
         self.check(warm["index"] == {"analyzed": 0, "reused": 2} and
                    warm["sourceVerification"]["proof"] == proof["proof"],
                    "warm indexing reuses facts with the same sealed proof", warm)
-        self.check(sum(str(self.ext / "bin/cppfront") + " -cx-version" in line
+        selected_frontend = self.legacy_frontend if getattr(self, "historical", False) else self.component_executable
+        self.check(sum(str(selected_frontend) + " -cx-version" in line
                        for line in self.commands[-1]["stderr"].splitlines()) == 1 and
                    "Cppfront  " not in self.commands[-1]["stderr"],
                    "warm replay does not run the translator a second time")
@@ -297,10 +355,14 @@ class Suite:
                 "toolInputs": {name: {"path": str(file), "sha256": self.source_digests[name]}
                                for name, file in self.source_tools.items()},
                 "privateTools": {"cx": str(self.cx), "cxc": str(self.cxc),
-                                 "cxcFrontend": str(self.frontend), "cppfrontRoot": str(self.ext),
+                                 "cxcFrontend": str(self.frontend), "cxcRoot": str(self.cxc_root),
+                                 "cppfront": str(self.component_executable),
+                                 "componentManifest": str(self.cxc_root / "share/cxc/cpp2.json"),
                                  "clangWrapper": str(self.wrapper)},
                 "schemaValidated": self.validator is not None, "checks": self.checks,
                 "commands": len(self.commands), "responses": self.commands, "cases": self.cases,
+                "setupCommands": len(self.setup_commands), "setupResponses": self.setup_commands,
+                "totalCommands": len(self.commands) + len(self.setup_commands),
                 "scope": "native static, mixed Cpp2/h2 and ordinary C++; no PCH/generators/modules/pure replay"}
 
 
@@ -308,7 +370,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cx", type=Path, required=True)
     parser.add_argument("--cxc", type=Path, required=True)
-    parser.add_argument("--cppfront-root", type=Path, required=True)
+    parser.add_argument("--cxc-root", type=Path, required=True, help="complete host CXC SDK, including built-in Cpp2")
     parser.add_argument("--clang", type=Path, default=Path("/usr/bin/clang++"))
     parser.add_argument("--work", type=Path)
     parser.add_argument("--out", type=Path)
@@ -316,8 +378,10 @@ def main():
     parser.add_argument("--case", choices=CASES, action="append")
     parser.add_argument("--validate", action="store_true")
     args = parser.parse_args()
-    for name in ("cx", "cxc", "cppfront_root", "clang"):
-        setattr(args, name, getattr(args, name).resolve(strict=True))
+    try:
+        resolve_tools(args)
+    except (ValueError, OSError) as error:
+        parser.error(str(error))
     if args.work:
         args.work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="CX Cpp2 sealed replay ", dir=args.work) as temporary:

@@ -3,6 +3,7 @@
 """Compare warm producer output and AST facts after a pre-existing include shadow."""
 import argparse
 import json
+import os
 import importlib.util
 import re
 from pathlib import Path
@@ -44,6 +45,28 @@ class Suite(replay.Suite):
             self.legacy_digests = {"path": str(args.legacy_cx),
                                    "cxSha256": replay.digest(args.legacy_cx),
                                    "workerSha256": replay.digest(legacy_worker)}
+            # The old binary requires its old manifest/layout to seal replay.
+            # Make a historical hardlink view of this ONE verified private SDK;
+            # no source SDK or current discovery contract is changed.
+            legacy = self.cxc_root / "legacy-cpp2-view"
+            component = json.loads((self.cxc_root / "share/cxc/cpp2.json").read_bytes())
+            inputs = {"bin/cppfront": self.component_executable,
+                      "LICENSE": self.cxc_root / "share/cxc/licenses/cppfront-LICENSE"}
+            inputs.update({"include/" + file.name: file for file in self.component_include.iterdir() if file.is_file()})
+            files = {}
+            for name, original in inputs.items():
+                target = legacy / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.link(original, target)
+                files[name] = replay.digest(target)
+            replay.put(legacy / "extension.json", json.dumps({"format": "cx-cppfront-extension/2",
+                "language": component["language"], "revision": component["revision"], "files": files}))
+            self.legacy_frontend = legacy / "bin/cppfront"
+            self.legacy_include = legacy / "include"
+            self.legacy_digests["historicalView"] = str(legacy)
+            self.legacy_digests["frontendSha256"] = replay.digest(self.legacy_frontend)
+            self.check(replay.digest(self.legacy_frontend) == replay.digest(self.component_executable),
+                       "historical view hardlinks the same verified builtin frontend bytes")
             shutil.copy2(args.legacy_cx, self.cx)
 
     def run(self, *arguments, **kwargs):
@@ -133,6 +156,26 @@ class Suite(replay.Suite):
                        "Refresh" in blocked["error"]["message"] and blocked.get("data") is None,
                        "new cached retrieval refuses unversioned prototype B facts", blocked)
         fresh = self.run("inspect")
+        if self.args.legacy_cx:
+            current_build = replay.snapshots(self.project, "build")["snapshot/build"]
+            current_unit = next(u for u in current_build["units"] if u.get("language") == "cpp2")
+            current_shadow = Path(current_unit["generatedSource"]).parent / "api.hpp"
+            if current_shadow != shadow:
+                # Moving from the historical layout to the builtin component
+                # changes frontend identity and therefore its generated namespace.
+                # First require clean A facts/production in that new namespace,
+                # then repeat the SAME pre-existing-shadow boundary there.
+                separated = self.observe("current-namespace-A", fresh)
+                self.check(separated["productionExitCode"] == 42
+                           and separated["targetSignatures"] == ["int (long)"]
+                           and not current_shadow.exists() and current_shadow.is_relative_to(self.project),
+                           "new builtin namespace rejects the old poisoned facts", separated)
+                self.check(shadow.is_file() and replay.digest(shadow) == self.shadow["sha256"],
+                           "historical shadow is retained only in the old namespace")
+                replay.put(current_shadow, "#pragma once\ninline int target(char){return 7;}\n")
+                self.shadow = {"path": str(current_shadow), "sha256": replay.digest(current_shadow),
+                               "historicalPath": str(shadow)}
+                fresh = self.run("inspect")
         changed = self.observe("preexisting-B-no-rebuild", fresh)
         self.check(changed["productionExitCode"] == 48 and
                    changed["targetSignatures"] == ["int (char)"],
@@ -170,6 +213,7 @@ class Suite(replay.Suite):
         result.update(format="cx.cpp2-preexisting-shadow-tests/1",
                       observations=self.observations,
                       legacyTools=self.legacy_digests,
+                      legacyFrontendAdapter="historical old-layout hardlink view of the same private builtin CXC SDK, old binary stage only" if self.args.legacy_cx else None,
                       legacyPollutionConfirmed=getattr(self, "legacy_pollution", False),
                       schemaValidationScope="current-version responses only; legacy prototype recorded as historical",
                       shadow=getattr(self, "shadow", None),
@@ -186,15 +230,17 @@ def main():
     parser.add_argument("--legacy-cx", type=Path,
                         help="optional fixed 6e33 prototype for a natural poisoned-cache upgrade")
     parser.add_argument("--cxc", type=Path, required=True)
-    parser.add_argument("--cppfront-root", type=Path, required=True)
+    parser.add_argument("--cxc-root", type=Path, required=True, help="complete host CXC SDK, including built-in Cpp2")
     parser.add_argument("--clang", type=Path, default=Path("/usr/bin/clang++"))
     parser.add_argument("--work", type=Path)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--timeout", type=int, default=720)
     parser.add_argument("--validate", action="store_true")
     args = parser.parse_args()
-    for name in ("cx", "cxc", "cppfront_root", "clang"):
-        setattr(args, name, getattr(args, name).resolve(strict=True))
+    try:
+        replay.resolve_tools(args)
+    except (ValueError, OSError) as error:
+        parser.error(str(error))
     if args.legacy_cx:
         args.legacy_cx = args.legacy_cx.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="CX preexisting shadow ", dir=args.work) as temporary:

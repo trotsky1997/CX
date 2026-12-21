@@ -81,11 +81,11 @@ cx run --compiler cxc
 
 ## Cpp2 与 cppfront
 
-CX 自主维护 [`cx.cpp2/1` 语言规则](docs/cpp2-language.zh.md)。[CX 派生转译器](https://github.com/trotsky1997/cppfront/tree/cx-language-v1) 将 Cpp2 转成标准 C++，再由 CXC 至少按 Strict 模式检查和编译。普通 C++ 工程无需安装该扩展。
+CX 自主维护 [`cx.cpp2/1` 语言规则](docs/cpp2-language.zh.md)。派生 cppfront 已纳入 [CXC 源码树](https://github.com/trotsky1997/CXC) 的 `sdk/frontends/cpp2`，作为 CXC 内建前端同工程构建和封存。它将 Cpp2 转成标准 C++，再由 CXC 至少按 Strict 模式检查和编译。
 
-将匹配宿主平台的扩展包解压到 SDK 之外，设置 `CX_CPPFRONT_ROOT` 指向同时包含 `bin/` 和 `include/` 的 `cppfront` 目录。用 `cx cppfront info --json` 核对语言号、提交和摘要。可以直接 `cx run hello.cpp2`，也可以用 `cx new demo --cpp2` 创建工程。`cx check`、`cx build` 和 `cx test` 会处理关联的 `.h2`。
+完整的基础 CX 工具链默认提供该宿主组件，无需额外安装前端或设置前端路径。用 `cx cppfront info --json` 核对 `provider: "cxc"`、语言号、CXC 版本、提交和清单摘要。可以直接 `cx run hello.cpp2`，也可以用 `cx new demo --cpp2` 创建工程。`cx check`、`cx build` 和 `cx test` 会处理关联的 `.h2`。升级、回退和离线移交按完整工具链进行。
 
-[中文手册](manual/zh/cppfront.mdx) 和 [English guide](manual/cppfront.mdx) 给出了获取锁定版、独立选版及离线打包方法。另见[模块示例](examples/cppfront/)和[可执行验证](formal/cppfront/README.md)。
+[中文手册](manual/zh/cppfront.mdx) 和 [English guide](manual/cppfront.mdx) 给出了使用、工程身份锁定及 CXC 内部构建复验方法。另见[模块示例](examples/cppfront/)和[可执行验证](formal/cppfront/README.md)。
 
 ## CUDA、cuBLAS 与 cuDNN
 

@@ -152,7 +152,7 @@ endif()
 file(COPY examples/ DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/examples"
      PATTERN ".cx" EXCLUDE PATTERN "cx.lock" EXCLUDE PATTERN "target" EXCLUDE)
 include(CTest)
-set(CX_CPPFRONT_ROOT "" CACHE PATH "Optional unpacked cppfront extension for integration tests")
+set(CX_CPP2_CXC_ROOT "" CACHE PATH "Complete host CXC SDK with its built-in Cpp2 frontend for integration tests")
 if(BUILD_TESTING)
   add_executable(cx-codec-test tests/codec.cpp src/codec.cpp src/digest.cpp)
   target_include_directories(cx-codec-test PRIVATE src)
@@ -224,13 +224,12 @@ if(BUILD_TESTING)
           --poison-with "${CX_SEMANTIC_LEGACY_CX}" --clang "${CX_CLANGXX}" ${CX_CONTEXT_VALIDATE})
         set_tests_properties(cx.analysis-headers-upgrade PROPERTIES TIMEOUT 900 LABELS "semantic;json")
       endif()
-      set(CX_SEMANTIC_CXC "" CACHE FILEPATH "Fixed CXC backend for native Cpp2 semantic replay regressions")
-      if(CX_SEMANTIC_CXC AND CX_CPPFRONT_ROOT)
+      if(CX_CPP2_CXC_ROOT)
         foreach(CX_REPLAY_TEST IN ITEMS cpp2_index_replay cpp2_cached_inputs cpp2_preexisting_shadow)
           string(REPLACE "_" "-" CX_REPLAY_TEST_NAME "${CX_REPLAY_TEST}")
           add_test(NAME "cx.${CX_REPLAY_TEST_NAME}" COMMAND "${Python3_EXECUTABLE}" -I
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/${CX_REPLAY_TEST}.py" --cx "$<TARGET_FILE:cx>"
-            --cxc "${CX_SEMANTIC_CXC}" --cppfront-root "${CX_CPPFRONT_ROOT}"
+            --cxc "${CX_CPP2_CXC_ROOT}/bin/cxc${CMAKE_EXECUTABLE_SUFFIX}" --cxc-root "${CX_CPP2_CXC_ROOT}"
             --clang "${CX_CLANGXX}" ${CX_CONTEXT_VALIDATE})
           set_tests_properties("cx.${CX_REPLAY_TEST_NAME}" PROPERTIES TIMEOUT 1800 LABELS "semantic;cpp2;json")
         endforeach()
@@ -299,24 +298,36 @@ if(BUILD_TESTING)
       --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs" --validate)
   endif()
   if(Python3_Interpreter_FOUND)
+    set(CX_DIAGNOSTIC_CPP2_ARGS)
+    if(CX_CPP2_CXC_ROOT)
+      list(APPEND CX_DIAGNOSTIC_CPP2_ARGS --cxc-root "${CX_CPP2_CXC_ROOT}")
+    endif()
     add_test(NAME cx.doc-reference COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/doc_reference.py"
       --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
     add_test(NAME cx.diagnostics COMMAND "${Python3_EXECUTABLE}" -I
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/diagnostics.py" --cx "$<TARGET_FILE:cx>"
-      --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
+      --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs" ${CX_DIAGNOSTIC_CPP2_ARGS})
   endif()
-  if(Python3_Interpreter_FOUND AND CX_CPPFRONT_ROOT)
+  if(Python3_Interpreter_FOUND AND CX_CPP2_CXC_ROOT)
     add_test(NAME cx.cppfront COMMAND "${Python3_EXECUTABLE}" -I
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/cppfront.py" --cx "$<TARGET_FILE:cx>"
-      --root "${CX_CPPFRONT_ROOT}" --work "${CMAKE_CURRENT_BINARY_DIR}/cppfront tests")
+      --root "${CX_CPP2_CXC_ROOT}" --work "${CMAKE_CURRENT_BINARY_DIR}/cppfront tests")
     add_test(NAME cx.cppfront-interop COMMAND "${Python3_EXECUTABLE}" -I
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/cppfront_interop.py" --cx "$<TARGET_FILE:cx>"
-      --root "${CX_CPPFRONT_ROOT}" --work "${CMAKE_CURRENT_BINARY_DIR}/cppfront tests"
+      --root "${CX_CPP2_CXC_ROOT}" --work "${CMAKE_CURRENT_BINARY_DIR}/cppfront tests"
       --interop-only)
     add_test(NAME cx.cppfront-modules COMMAND "${Python3_EXECUTABLE}" -I
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/cppfront_modules.py" --cx "$<TARGET_FILE:cx>"
-      --root "${CX_CPPFRONT_ROOT}" --work "${CMAKE_CURRENT_BINARY_DIR}/cppfront tests")
-    set_tests_properties(cx.cppfront-modules PROPERTIES TIMEOUT 1200 RUN_SERIAL TRUE)
+      --root "${CX_CPP2_CXC_ROOT}" --work "${CMAKE_CURRENT_BINARY_DIR}/cppfront tests")
+    add_test(NAME cx.cppfront-ownership COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/cppfront_ownership.py" --cx "$<TARGET_FILE:cx>"
+      --root "${CX_CPP2_CXC_ROOT}" --work "${CMAKE_CURRENT_BINARY_DIR}/cppfront tests")
+    set_tests_properties(cx.cppfront-modules cx.cppfront-ownership PROPERTIES TIMEOUT 1200 RUN_SERIAL TRUE)
+    if(CX_JSONSCHEMA_STATUS EQUAL 0)
+      add_test(NAME cx.cppfront-schema COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/cppfront_schema.py" --cx "$<TARGET_FILE:cx>"
+        --cxc-root "${CX_CPP2_CXC_ROOT}")
+    endif()
   endif()
   if(Python3_Interpreter_FOUND AND WIN32)
     add_test(NAME cx.win COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows.py"

@@ -31,14 +31,15 @@ def require(condition, *detail):
 
 
 def test(args, workspace):
-    extension = args.root.resolve(strict=True)
+    sdk = args.root.resolve(strict=True)
+    compiler = (sdk / "bin" / ("cxc.exe" if WINDOWS else "cxc")).resolve(strict=True)
+    require(not args.cxc or args.cxc.samefile(compiler), "--cxc must belong to --root")
+    args.cxc = compiler
     project = workspace / "mixed project"
     shutil.copytree(FIXTURES / "interop", project)
-    env = dict(os.environ, CX_CPPFRONT_ROOT=str(extension))
-    for var in ("CX_CPPFRONT", "CX_CPPFRONT_INCLUDE", "CX_CPPFRONT_SHA256"):
-        env.pop(var, None)
-    if args.cxc:
-        env["CX_CXC"] = str(args.cxc)
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("CX_CPPFRONT") and k != "CPPFRONT_INCLUDE"}
+    env["CX_CXC"] = str(compiler)
     report = {"format": "cx-cppfront-interop/1", "commands": 0, "cases": {}}
 
     def invoke(command, cwd=project, expected=True):
@@ -263,7 +264,7 @@ def test(args, workspace):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cx", type=Path, required=True)
-    parser.add_argument("--root", type=Path, required=True, help="unpacked CX cppfront extension")
+    parser.add_argument("--root", type=Path, required=True, help="host CXC SDK containing its built-in Cpp2 frontend")
     parser.add_argument("--oracle-root", type=Path, help="independent upstream root with bin/cppfront")
     parser.add_argument("--strict-cxc", type=Path, help="CXC to probe all upstream-generated cases")
     parser.add_argument("--baseline-cxc", type=Path, help="record earlier CXC checks for comparison")
@@ -272,7 +273,7 @@ def main():
     parser.add_argument("--interop-only", action="store_true",
                         help="only test ABI, mixed builds, signature errors and source maps")
     parser.add_argument("--work", type=Path, help="parent of the private temporary directory")
-    parser.add_argument("--cxc", type=Path, help="host CXC for additional explicit interoperability tests")
+    parser.add_argument("--cxc", type=Path, help="compatibility spelling; must be the driver under --root")
     parser.add_argument("--nm", type=Path, help="GNU nm to compare ELF or GNU COFF symbols")
     parser.add_argument("--ar", type=Path, help="GNU ar to test interchange via static archives")
     parser.add_argument("--require-strict-init", action="store_true",
@@ -282,8 +283,10 @@ def main():
         path = getattr(args, name)
         if path:
             setattr(args, name, path.resolve(strict=True))
-    if args.oracle_root and not args.cxc:
-        parser.error("--oracle-root requires --cxc")
+    installed = args.root / "bin" / ("cxc.exe" if WINDOWS else "cxc")
+    if args.cxc and not args.cxc.samefile(installed):
+        parser.error("--cxc must be the driver under --root")
+    args.cxc = installed.resolve(strict=True)
     probes = any((args.strict_cxc, args.baseline_cxc, args.require_strict_init, args.require_typed_calls))
     if (args.ar or probes) and not args.oracle_root:
         parser.error("archive and typed probes require --oracle-root and --cxc")

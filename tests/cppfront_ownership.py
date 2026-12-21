@@ -32,7 +32,7 @@ def require(test, *detail):
 def run(args, work):
     env = {k: v for k, v in os.environ.items()
            if not k.startswith("CX_CPPFRONT") and k != "CPPFRONT_INCLUDE"}
-    env["CX_CPPFRONT_ROOT"] = str(args.root)
+    env["CX_CXC"] = str(args.root / "bin" / ("cxc.exe" if os.name == "nt" else "cxc"))
     report = {"commands": 0, "borrows": {}}
 
     def invoke(argv, cwd):
@@ -83,7 +83,7 @@ def run(args, work):
 
     def classify(root):
         outcomes = {}
-        exe = root / "bin" / ("cppfront.exe" if os.name == "nt" else "cppfront")
+        exe = root / "libexec/cxc" / ("cppfront.exe" if os.name == "nt" else "cppfront")
         for file in cases:
             generated = file.with_suffix(".cpp")
             generated.unlink(missing_ok=True)
@@ -105,7 +105,7 @@ def run(args, work):
         require(status == ("accept" if name in CONTINUE else "CX2002"), name, status)
     # Only accepted definitions are compiled or executed. Cross a real
     # C++ translation-unit boundary for all four input combinations.
-    env["CX_CPPFRONT_ROOT"] = str(current)
+    env["CX_CXC"] = str(current / "bin" / ("cxc.exe" if os.name == "nt" else "cxc"))
     for name in ("exits.hpp", "exits.cpp"):
         shutil.copyfile(folder / name, app / "src" / name)
     definitions = ['#include "exits.hpp"\n']
@@ -123,8 +123,8 @@ def run(args, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cx", required=True, type=Path)
-    parser.add_argument("--root", required=True, type=Path, help="current CX cppfront extension")
-    parser.add_argument("--exit-root", type=Path, help="compare --root with this alternative fork for the exit corpus")
+    parser.add_argument("--root", required=True, type=Path, help="host CXC SDK containing its built-in Cpp2 frontend")
+    parser.add_argument("--exit-root", type=Path, help="maintainer comparison with an alternative complete CXC SDK")
     parser.add_argument("--work", type=Path, help="parent for the temporary test directory")
     args = parser.parse_args()
     for key in ("cx", "root", "exit_root"):

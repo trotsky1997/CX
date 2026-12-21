@@ -7895,6 +7895,188 @@
           "type": "string"
         }
       }
+    },
+    "cppfrontInfo": {
+      "type": "object",
+      "description": "Successful builtin Cpp2 frontend inspection from the selected host CXC SDK. Component/source identity is bound to both CXC inventories; extra future metadata remains allowed.",
+      "required": [
+        "format",
+        "schema",
+        "name",
+        "host",
+        "version",
+        "provider",
+        "builtin",
+        "present",
+        "executed",
+        "path",
+        "include",
+        "requiredLanguage",
+        "language",
+        "dialect",
+        "minimumSafety",
+        "revision",
+        "sha256",
+        "executableSha256",
+        "headers",
+        "cxcRoot",
+        "cxcDriver",
+        "cxcDriverSha256",
+        "cxcVersion",
+        "cxcSdkManifest",
+        "cxcSdkManifestSha256",
+        "componentManifest",
+        "componentManifestSha256",
+        "componentFiles"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-cppfront/1"
+        },
+        "schema": {
+          "type": "integer",
+          "const": 1
+        },
+        "name": {
+          "const": "cppfront"
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "provider": {
+          "const": "cxc"
+        },
+        "builtin": {
+          "const": true
+        },
+        "present": {
+          "const": true
+        },
+        "executed": {
+          "const": true
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "include": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requiredLanguage": {
+          "const": "cx.cpp2/1"
+        },
+        "language": {
+          "const": "cx.cpp2/1"
+        },
+        "dialect": {
+          "const": "cx"
+        },
+        "minimumSafety": {
+          "const": "strict"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "executableSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "required": [
+            "cpp2ad_stack.h",
+            "cpp2regex.h",
+            "cpp2regex.h2",
+            "cpp2taylor.h",
+            "cpp2taylor.h2",
+            "cpp2util.h"
+          ]
+        },
+        "cxcRoot": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cxcDriver": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cxcDriverSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "cxcVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cxcSdkManifest": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cxcSdkManifestSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "componentManifest": {
+          "type": "string",
+          "minLength": 1
+        },
+        "componentManifestSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "componentFiles": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "required": [
+            "include/cxc/cpp2/cpp2ad_stack.h",
+            "include/cxc/cpp2/cpp2regex.h",
+            "include/cxc/cpp2/cpp2regex.h2",
+            "include/cxc/cpp2/cpp2taylor.h",
+            "include/cxc/cpp2/cpp2taylor.h2",
+            "include/cxc/cpp2/cpp2util.h",
+            "share/cxc/licenses/cppfront-LICENSE"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "libexec/cxc/cppfront"
+              ]
+            },
+            {
+              "required": [
+                "libexec/cxc/cppfront.exe"
+              ]
+            }
+          ]
+        }
+      }
     }
   },
   "oneOf": [
@@ -8071,6 +8253,9 @@
     },
     {
       "$ref": "#/$defs/semanticRows"
+    },
+    {
+      "$ref": "#/$defs/cppfrontInfo"
     }
   ]
 }

@@ -73,9 +73,9 @@ def check_diagnostic(result, file, code, line):
 def run(args, work):
     env = {k: v for k, v in os.environ.items()
            if not k.startswith("CX_CPPFRONT") and k != "CPPFRONT_INCLUDE"}
-    env["CX_CPPFRONT_ROOT"] = str(args.root)
-    if args.cxc:
-        env["CX_CXC"] = str(args.cxc)
+    compiler = (args.root / "bin" / ("cxc.exe" if os.name == "nt" else "cxc")).resolve(strict=True)
+    require(not args.cxc or args.cxc.samefile(compiler), "--cxc must belong to --root")
+    env["CX_CXC"] = str(compiler)
     project = work / "relay"
     shutil.copytree(FIXTURES / "modules", project)
     directory = project / "src"
@@ -185,8 +185,8 @@ def run(args, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cx", required=True, type=Path)
-    parser.add_argument("--root", required=True, type=Path, help="CX cppfront extension")
-    parser.add_argument("--cxc", type=Path)
+    parser.add_argument("--root", required=True, type=Path, help="host CXC SDK containing its built-in Cpp2 frontend")
+    parser.add_argument("--cxc", type=Path, help="compatibility spelling; must be the driver under --root")
     parser.add_argument("--baseline-cx", type=Path, help="reproduce header attachment failure with old CX")
     parser.add_argument("--work", type=Path, help="parent of temporary project")
     args = parser.parse_args()

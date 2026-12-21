@@ -8,9 +8,12 @@ CX 自主定义此版本的 Cpp2。首先对齐 CX C++ Strict 的初始化、借
 
 ## 版本与编译
 
-[CX 派生版](https://github.com/trotsky1997/cppfront/tree/3370abdc74383f97324197359d2541316ac19381) 从
+前端源码、支持头文件、许可和 `source.json` 清单统一维护在
+[CXC 源码树](https://github.com/trotsky1997/CXC) 的 `sdk/frontends/cpp2` 中。
+导入的 CX 历史提交 `3370abdc74` 从
 [上游 086c43d](https://github.com/hsutter/cppfront/tree/086c43db03c6654d079d8ef57947772789078145)
-起步。转译器解析 Cpp2、绑定名称，在语法树上检查 CX 规则，然后生成标准 C++。
+起步；现在随 CXC 同工程构建和版本化，不再作为独立项目安装。
+转译器解析 Cpp2、绑定名称，在语法树上检查 CX 规则，然后生成标准 C++。
 CXC 用相同的目标平台、标准库、ABI 和链接配置编译生成文件及普通 C++ 编译单元。
 CX 要求 Cpp2 工程至少使用 Strict，不能通过 `legacy` 降级。Verified 还需满足额外条件。
 原版上游转译器仅作独立差分测试。
@@ -33,10 +36,14 @@ mode = "strict"
 
 `mixed` 允许同一文件包含 C++ 和 Cpp2。`pure` 启用前端的纯 Cpp2 限制和标准头文件支持。
 运行 `cx cppfront info --json` 可以核对可执行文件、支持头文件、语言号和哈希。
-独立扩展包的根目录中应有 `bin/cppfront`（Windows 上为 `cppfront.exe`）和
-`include/cpp2util.h`。将 `CX_CPPFRONT_ROOT` 指向该目录的绝对路径。
-CX 通过 `-cx-version` 探测方言号 `cx.cpp2/1`，`-version` 保留上游版本与署名。
-普通用户编译工程无需安装 Lean 或 Python。
+其中 `provider` 为 `cxc`。完整的基础 CX 工具链默认包含宿主 CXC 的内建组件：
+程序在 `libexec/cxc/cppfront`（Windows 为 `cppfront.exe`），支持文件在 `include/cxc/cpp2`。
+组件清单 `share/cxc/cpp2.json` 由主 `share/cxc/sdk.json` 绑定，
+CX 会在两份清单中核对程序、头文件和许可。交叉构建也从选定的宿主 CXC SDK 获取前端，
+不通过 PATH 或旧 `CX_CPPFRONT*` 变量选择独立程序。
+升级和离线移交使用完整工具链。CX 通过 `-cx-version` 探测方言号 `cx.cpp2/1`，
+`-version` 保留上游版本与署名。普通用户无需 Lean、Python 或额外安装前端。
+CXC 自己的 C++29 workspace 和自举流程负责构建封存；每代实际生产者与命令留在 SDK 外的构建凭证中。
 
 ## 初始化与对象生命期
 

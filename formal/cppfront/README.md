@@ -28,14 +28,17 @@ There are no admitted goals or user-defined axioms.
 
 ## Run source and native checks
 
-Use an unpacked CX cppfront extension and matching CX and CXC executables.
+Use matching CX and complete host CXC SDK builds. Set `CXC_ROOT` to that
+SDK's absolute directory; its built-in frontend and support headers are
+validated with the main CXC inventory. No separate frontend installation is
+used. The commands below select the driver from this same SDK.
 The runners accept absolute paths. They use private working directories,
 never download the reference compiler and never run invalid source examples.
 
 ```sh
 python3 -I formal/cppfront/verify.py \
-  --cx "$(command -v cx)" --cxc "$(command -v cxc)" \
-  --root "$CX_CPPFRONT_ROOT"
+  --cx "$(command -v cx)" --cxc "$CXC_ROOT/bin/cxc" \
+  --root "$CXC_ROOT"
 ```
 
 To compare two independent front ends, set `UPSTREAM_ROOT` to the root
@@ -49,10 +52,10 @@ of template support types in one executable.
 
 ```sh
 python3 -I formal/cppfront/verify.py \
-  --cx "$(command -v cx)" --root "$CX_CPPFRONT_ROOT" \
-  --cxc "$(command -v cxc)" --oracle-root "$UPSTREAM_ROOT" \
+  --cx "$(command -v cx)" --root "$CXC_ROOT" \
+  --cxc "$CXC_ROOT/bin/cxc" --oracle-root "$UPSTREAM_ROOT" \
   --nm "$(command -v nm)" --ar "$(command -v ar)" \
-  --strict-cxc "$(command -v cxc)" --require-strict-init
+  --strict-cxc "$CXC_ROOT/bin/cxc" --require-strict-init
 ```
 
 * `--strict-cxc` runs the supplied CXC on every independently generated
@@ -78,7 +81,7 @@ python3 -I formal/cppfront/verify.py \
 
 The [ownership runner](../../tests/cppfront_ownership.py) first builds the
 [shared C++ and Cpp2 project](../../tests/cppfront_fixtures/ownership)
-with the extension selected by `--root`. It runs the program and a Cpp2
+with the complete CXC SDK selected by `--root`. It runs the program and a Cpp2
 test, then checks eight independent negative translation units. The runner
 requires both the expected CXC diagnostic and the source line, including
 the Cpp2 mapping for generated C++. It requires a CXC build with the
@@ -87,32 +90,33 @@ of a move-only parameter as another read in that same call.
 
 ```sh
 python3 -I tests/cppfront_ownership.py \
-  --cx "$(command -v cx)" --root "$CX_CPPFRONT_ROOT"
+  --cx "$(command -v cx)" --root "$CXC_ROOT"
 ```
 
-The locked extension includes the exception checks. The following command
+The locked CXC SDK includes the frontend exception checks. The following command
 compares both source suites to the Lean predictions and executes the
 accepted functions across a C++ translation-unit boundary.
 
 ```sh
 python3 -I formal/cppfront/verify.py \
-  --cx "$(command -v cx)" --cxc "$(command -v cxc)" \
-  --root "$CX_CPPFRONT_ROOT"
+  --cx "$(command -v cx)" --cxc "$CXC_ROOT/bin/cxc" \
+  --root "$CXC_ROOT"
 ```
 
 On Windows the ownership suite also runs independently.
 
 ```powershell
-$env:CX_CXC = (Get-Command cxc.exe).Source
+$env:CXC_ROOT = (Resolve-Path C:\path\to\cxc-sdk).Path
+$env:CX_CXC = Join-Path $env:CXC_ROOT "bin/cxc.exe"
 python -I tests/cppfront_ownership.py `
   --cx (Get-Command cx.exe).Source `
-  --root $env:CX_CPPFRONT_ROOT
+  --root $env:CXC_ROOT
 ```
 
-Use `--exit-root` to compare the extension in `--root` to another
-trusted build for these nine cases. Only the latter must agree with every
+Use `--exit-root` to compare the CXC SDK in `--root` to another
+complete trusted CXC SDK for these nine cases. Only the latter must agree with every
 exit prediction when comparing different versions. By default the pinned
-extension must match all nine. Five accepted functions run from C++ under
+built-in frontend must match all nine. Five accepted functions run from C++ under
 all four combinations of two Boolean inputs. The tests distinguish ordinary
 returns, a Cpp2 throw of 42, a C++ throw of 77 during a by-value call, and a
 fresh assignment after a catch. The remaining four cases must fail before
@@ -131,20 +135,20 @@ the active Strict compiler and the matching CX fork.
 
 ```sh
 python3 -I tests/cppfront_modules.py \
-  --cx "$(command -v cx)" --cxc "$(command -v cxc)" \
-  --root "$CX_CPPFRONT_ROOT"
+  --cx "$(command -v cx)" --cxc "$CXC_ROOT/bin/cxc" \
+  --root "$CXC_ROOT"
 ```
 
 ```powershell
 python -I tests/cppfront_modules.py `
   --cx (Get-Command cx.exe).Source `
-  --cxc (Get-Command cxc.exe).Source `
-  --root $env:CX_CPPFRONT_ROOT
+  --cxc (Join-Path $env:CXC_ROOT "bin/cxc.exe") `
+  --root $env:CXC_ROOT
 ```
 
 Use `--baseline-cx /path/to/old/cx` only to reproduce the original
 conflicting library declarations. The comparison uses the same
-extension and CXC for both versions. The runner checks the native
+complete CXC SDK for both versions. The runner checks the native
 module graph, Strict flags, source maps, a repeated build and a Cpp2
 header edit. Changing the template must change the output of the
 C++ importer from 42 to 43 while retaining the unrelated provider
@@ -220,8 +224,8 @@ Lean 仅供开发者核验。`--proof-only` 验证全部模型及 33 个同源�
 初始化和调用检查达到预期。
 
 [所有权复验命令](#ownership-and-exception-checks) 使用已支持带类型调用检查的 CXC。
-`--root` 指向当前扩展，默认逐项对照 Lean 的九个异常路径预测。可另加 `--exit-root`
-比较另一版扩展，此时要求另一版符合全部异常路径预测。五个正例由 C++ 端分别执行四组输入，另四个在转译阶段拒绝。
+`--root` 指向完整宿主 CXC SDK，默认逐项对照 Lean 的九个异常路径预测。可另加 `--exit-root`
+比较另一版完整 CXC SDK，此时要求另一版符合全部异常路径预测。五个正例由 C++ 端分别执行四组输入，另四个在转译阶段拒绝。
 八个独立的借用和所有权反例由 CXC 检查诊断码及原始源码行。所有负例都不运行。
 
 [具名模块复验](#module-checks) 通过一个 Cpp2 头文件导出模板，并在两种语言中实例化。

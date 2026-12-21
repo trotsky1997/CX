@@ -1,43 +1,42 @@
 ---
-title: "Run Cpp2 with cppfront"
-description: "Use the optional frontend on Linux and Windows, check headers and compile mixed C++ and Cpp2 module packages."
+title: "Use CXC's built-in Cpp2 frontend"
+description: "Build Cpp2 and standard C++ together with the frontend included in the host CXC SDK."
 ---
 
-## Install the CX extension
+## Use the complete toolchain
 
 CX maintains the [`cx.cpp2/1` profile](https://github.com/trotsky1997/CX/blob/main/docs/cpp2-language.md).
-The [CX fork](https://github.com/trotsky1997/cppfront/tree/cx-language-v1) translates `.cpp2` and `.h2` to ISO C++,
-then CXC checks and compiles the result under Strict or Verified. Ordinary C++ projects
-need no extension. Only the CX fork implements the required language probe, source
-checks and diagnostic maps. The upstream executable serves as an independent test
-reference.
+Its cppfront implementation is an internal component of the
+[CXC source tree](https://github.com/trotsky1997/CXC), under `sdk/frontends/cpp2`.
+A complete CX installation includes this frontend through its host CXC SDK.
+It translates `.cpp2` and `.h2` to standard C++; CXC checks and compiles the
+result under Strict or Verified using the same ABI and runtime as ordinary C++.
 
-Unpack the extension matching the **host** outside the installed SDK. On Linux,
-choose an executable filesystem outside `/usr`, which the directory SDK mounts
-privately. The selected root contains `bin/cppfront` (Windows `cppfront.exe`),
-`include/cpp2util.h` and `extension.json`. The archive names below are examples.
-To build from source, see [Build the optional extension](#build-the-optional-extension).
-No Python, Git, Lean or network access is required to use an unpacked package.
+Start by inspecting the selected toolchain:
 
-```bash
-tar -xzf cppfront-linux.tar.gz
-export CX_CPPFRONT_ROOT="$PWD/cppfront"
+```sh
 cx cppfront info --json
 ```
 
-```powershell
-Expand-Archive -LiteralPath .\cppfront-windows.zip -DestinationPath .\extensions
-$env:CX_CPPFRONT_ROOT = (Resolve-Path .\extensions\cppfront).Path
-cx cppfront info --json
-```
+Check `provider: "cxc"`, `builtin: true`, `language: "cx.cpp2/1"`,
+`minimumSafety: "strict"` and `cxcVersion`. `revision` identifies the imported
+frontend source; `version` retains its upstream version and attribution.
+`cxcSdkManifest`, `componentManifest` and `componentFiles` expose the inventory
+bindings. CX checks the executable, support files and license against both
+inventories before using the component.
 
-Check `language` for `cx.cpp2/1`, `minimumSafety` for `strict`, and `revision`
-for the packaged source commit. The `version` field identifies the upstream base.
-With no overrides, CX looks for a bundled `lib/cppfront` and then the executable
-in an absolute PATH directory outside the project. Use absolute
-`CX_CPPFRONT` and `CX_CPPFRONT_INCLUDE` paths together as an alternative to
-`CX_CPPFRONT_ROOT`. The executable has to support `-cx-version` and `-cx-map`.
-Only select trusted tools. Do not change an installed SDK's inventory.
+Within a CXC SDK the program is `libexec/cxc/cppfront` (`cppfront.exe` on
+Windows), its six support files are under `include/cxc/cpp2`, and its manifest
+is `share/cxc/cpp2.json`. These are internal locations: ordinary use needs no
+frontend paths, Python, Git, Lean or extra frontend installation. CX selects
+this component from the same host CXC toolchain used to verify generated C++.
+Cross compilation runs the host frontend and then the target backend.
+Old `CX_CPPFRONT*` variables and a `cppfront` found on PATH do not select a
+frontend. Upgrade, rollback and offline transfer operate on the complete
+CXC/CX toolchain. A component-only archive does not complete a CX installation.
+
+The following commands assume a complete installation with a matching host
+CXC SDK. Maintainers building from source can use the source workflow below.
 
 ## Try one file or a project
 
@@ -99,30 +98,24 @@ It never executes generated post-build scripts. Project manifests cannot supply
 tool paths, commands or arbitrary front-end switches. The accepted dialect is
 `cx`. A manifest cannot select a legacy safety mode for Cpp2.
 
-## Select and pin a build per project
+## Select and pin a toolchain
 
-Keep compatible extension builds in separate directories. Most projects can
-use the default installation. To select a different one for a single invocation,
-point at its root for that command.
+To compare toolchain versions, select a complete CXC SDK rather than an
+independent frontend. Maintainers can explicitly select its driver:
 
-```bash
-CX_CPPFRONT_ROOT="$PWD/../tools/compiler-a/cppfront" cx cppfront info --json
-# Copy the sha256 field into the project's [cppfront] table before building.
-CX_CPPFRONT_ROOT="$PWD/../tools/compiler-a/cppfront" cx build
-CX_CPPFRONT_ROOT="$PWD/../tools/compiler-a/cppfront" cx build --locked
+```sh
+CX_CXC=/absolute/path/to/cxc-sdk/bin/cxc cx cppfront info --json
+CX_CXC=/absolute/path/to/cxc-sdk/bin/cxc cx build --compiler cxc
 ```
 
-Before the first locked build, copy the selected `sha256` into the project's
-`[cppfront]` table and run `cx build` with the selected extension to update
-`cx.lock`. The digest covers the dialect, executable and support headers.
-It can differ by host or by build. For a project built natively on both
-platforms, set `sha256` separately in `[target.linux-x64.cppfront]` and
-`[target.windows-x64-gnu.cppfront]`. A cross build still runs the host
-translator. `CX_CPPFRONT_SHA256` adds a local requirement and cannot
-override a conflicting project pin. Without a manifest pin, the external
-binary remains a host input even with `--locked`. Check the archive digest
-separately. Different projects can use different builds implementing
-`cx.cpp2/1`. A different language version requires matching CX support.
+Normal installed use needs no environment override. To require the selected
+component identity in a project, copy the `sha256` from `cx cppfront info`
+into `[cppfront].sha256`, then update `cx.lock` with `cx build` before using
+`--locked`. The identity binds the language, program, support files and CXC
+inventory. It can differ across host builds. A cross build uses the host's
+frontend, so its pin must match that host selection. When changing toolchains,
+review the new identity and deliberately update the manifest and lock together.
+A project cannot replace the frontend executable or relax Cpp2 to legacy safety.
 
 ## Inspect the result
 
@@ -131,74 +124,49 @@ separately. Different projects can use different builds implementing
 - A Cpp2 source rejection uses `cppfront` and a source location. CX requests `-cx-map` and checks the generated C++ with CXC Strict or Verified. Each `.cxmap` associates generated lines with physical source lines. When CXC reports an error on a mapped line, the diagnostic retains `generatedLocation` and sets `locationPrecision` to `line`. Generated boilerplate can have no source mapping.
 - CX verifies each translated output under `.cx/` and reruns the affected translations when inputs change. `--rebuild` forces translation. `cx clean` removes generated products. `compile_commands.json` describes replayable C++ commands. CX skips Cpp2 sources when formatting with clang-format.
 
-## Build the optional extension
+## Build and verify from source
 
-The [CX fork](https://github.com/trotsky1997/cppfront/tree/cx-language-v1) publishes the language implementation
-on `cx-language-v1`. A checkout of its default branch can contain only
-upstream sources. The [source lock](https://github.com/trotsky1997/CX/blob/main/tools/cppfront-lock.json)
-pins [3370abdc74](https://github.com/trotsky1997/cppfront/tree/3370abdc74383f97324197359d2541316ac19381)
-and a SHA-256 digest for every packaged header, compiler source and license.
+The authoritative source, support files, license and provenance are in
+`CXC/sdk/frontends/cpp2`; `source.json` pins every imported input, including
+`.h2` and `.info` files. The historical CX fork revision is retained as
+provenance, not distributed as a separate product. The unmodified upstream
+translator is used only as an independent maintainer test reference.
 
-From a CX source checkout, maintainers can build an extension with CX,
-CXC, Git and native Python 3.11 or newer. This command explicitly fetches
-the pinned commit. It ignores branch heads and stages only verified files.
+From a CXC source checkout, exercise the internal CX workspace target:
 
-```bash
-python3 -I tools/cppfront.py --fetch \
-  --cx "$(command -v cx)" \
-  --out build/cppfront --archive build/cppfront-linux.tar.gz
+```sh
+CX_CXC=/absolute/path/to/private-sdk/bin/cxc cx build \
+  --package cxc-cpp2 --compiler cxc --release --offline --rebuild --json -j1
 ```
 
-```powershell
-python -I tools/cppfront.py --fetch `
-  --cx (Get-Command cx.exe).Source `
-  --out build/cppfront --archive build/cppfront-windows.zip
+CXC's `sdk/bootstrap.py` builds this target automatically alongside CXC and
+its runtime, installs it in the new SDK and seals both inventories. Follow
+`CXC/sdk/CPP2.md` and the CXC bootstrap instructions to create a complete new
+SDK. The C++-only seed does not require an older translator. All workspace
+targets use C++29 with the declared modules, reflection, contracts and pattern
+matching profile. These flags do not claim complete draft-standard conformance.
+
+For an initial C++ seed, `CXC/sdk/cpp2_component.py` provides the internal
+stage-zero build path. Actual CX/CXC producer identities, effective commands
+and object/product hashes remain in external build receipts; the SDK component
+manifest contains a reproducible source/recipe description. The complete SDK
+payload, including its manifests, can be compared across bootstrap generations.
+The old CX helper names `tools/cppfront.py` and `tools/check_cppfront_package.py`
+only forward maintainers to CXC's build/inventory workflow; they do not fetch,
+create or install independent frontend packages.
+
+Run integration tests from a CX source checkout against a complete host SDK:
+
+```sh
+python3 -I tests/cppfront.py --cx /path/to/cx --root /path/to/cxc-sdk
+python3 -I tests/cppfront_interop.py --cx /path/to/cx --root /path/to/cxc-sdk
+python3 -I tests/cppfront_ownership.py --cx /path/to/cx --root /path/to/cxc-sdk
+python3 -I tests/cppfront_modules.py --cx /path/to/cx --root /path/to/cxc-sdk
 ```
 
-For an **offline build**, copy a checkout at the pinned commit to the build
-host. Use `--source` instead of `--fetch`. With network access the following
-Git commands prepare that checkout without relying on the default branch.
-
-```bash
-git clone --single-branch --branch cx-language-v1 https://github.com/trotsky1997/cppfront.git cppfront-src
-git -C cppfront-src switch --detach 3370abdc74383f97324197359d2541316ac19381
-python3 -I tools/cppfront.py --source cppfront-src \
-  --cx "$(command -v cx)" \
-  --out build/offline/cppfront --archive build/offline/cppfront-linux.tar.gz
-```
-
-For a directory SDK, `--cx` finds the adjacent CXC driver. If the two
-programs are installed separately, also supply `--cxc /absolute/path/to/cxc`.
-Choose unused outputs outside the installed SDK. The script stages the
-[CX native build recipe](https://github.com/trotsky1997/CX/blob/main/tools/cppfront.cx.toml)
-in a temporary directory and runs `cx build --offline --release` with
-CXC in C++29 mode. This builds the translator from ordinary C++ without
-requiring a previous cppfront installation. When bootstrapping before
-CX itself is available, omit `--cx` to compile the same checked sources
-with the supplied CXC directly. The builder verifies the language version,
-checks source maps, requires `CX2007` on a failing sample and runs a
-CXC Strict program that uses a translated header. The extension includes
-the original license, runtime headers, executable and file hashes.
-
-With a CX installation that has no bundled cppfront, verify the archive and
-rehearse installation in a temporary directory. Set `ARCHIVE_SHA256` to the
-trusted package checksum. Add `--other-root /path/to/another/cppfront` to test
-two independent projects with different builds of the same language version.
-
-```bash
-python3 -I tools/check_cppfront_package.py --cx "$(command -v cx)" \
-  --archive build/cppfront-linux.tar.gz --sha256 "$ARCHIVE_SHA256"
-```
-
-After extraction, set `CX_CPPFRONT_ROOT` as shown above and inspect the package
-with `cx cppfront info --json`. Run the integration tests from a CX source checkout.
-
-```bash
-python3 -I tests/cppfront.py --cx "$(command -v cx)" --root "$CX_CPPFRONT_ROOT"
-python3 -I tests/cppfront_interop.py --cx "$(command -v cx)" --root "$CX_CPPFRONT_ROOT"
-```
-
-For a CMake development build configure
-`-DCX_CPPFRONT_ROOT=/absolute/path/to/cppfront` and run
-`ctest -R cx.cppfront --output-on-failure`. For the independent upstream
-comparison and Lean model, see the [verification instructions](https://github.com/trotsky1997/CX/blob/main/formal/cppfront/README.md).
+For a CMake development build set
+`-DCX_CPP2_CXC_ROOT=/absolute/path/to/cxc-sdk` and run
+`ctest -R cx.cppfront --output-on-failure`. The same SDK configuration supplies
+the optional maintainer Clang replay regressions. Existing
+[semantic model and comparison instructions](https://github.com/trotsky1997/CX/blob/main/formal/cppfront/README.md)
+describe their finite proof scope; they are not a separate frontend installation.

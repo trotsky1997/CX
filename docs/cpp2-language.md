@@ -11,8 +11,11 @@ and a test for legal neighboring cases.
 
 ## Selection and compilation
 
-The [CX fork](https://github.com/trotsky1997/cppfront/tree/3370abdc74383f97324197359d2541316ac19381) starts from
+The frontend is maintained inside the [CXC source tree](https://github.com/trotsky1997/CXC),
+under `sdk/frontends/cpp2`, with its source, support headers, license and
+`source.json` inventory. Its imported CX revision `3370abdc74` derives from
 [upstream 086c43d](https://github.com/hsutter/cppfront/tree/086c43db03c6654d079d8ef57947772789078145).
+It is built and versioned as part of CXC, not installed as a separate project.
 It parses and resolves Cpp2, checks the syntax tree and emits ISO C++.
 CXC compiles the resulting C++ translation units and ordinary C++ files into
 native objects using the same target, standard library, ABI and link settings.
@@ -42,11 +45,17 @@ mode = "strict"
 `mixed` permits ordinary C++ and Cpp2 in one source. `pure` also selects the
 front end's pure-language restrictions and standard header support. Use
 `cx cppfront info --json` to inspect the executable, support headers,
-language and hash. A separately installed extension has `bin/cppfront`
-(or `cppfront.exe`) and `include/cpp2util.h`. Point `CX_CPPFRONT_ROOT` at
-its absolute root. CX probes `-cx-version` for exactly `cx.cpp2/1`. The
-ordinary `-version` reports the upstream base version. Normal builds do not
-require Lean or Python.
+language, hash and `provider: "cxc"`. A complete base CX toolchain includes the
+host CXC component at `libexec/cxc/cppfront` (Windows `cppfront.exe`), with
+support files under `include/cxc/cpp2`. `share/cxc/cpp2.json` is bound by the
+main `share/cxc/sdk.json`; CX validates the program, headers and license in both
+inventories. It uses the selected host CXC SDK, including for cross builds,
+and does not select an independent executable through PATH or old
+`CX_CPPFRONT*` variables. Upgrade and offline transfer use the complete toolchain.
+CX probes `-cx-version` for exactly `cx.cpp2/1`; the ordinary `-version` retains
+the upstream base version. Normal builds need no Lean, Python or extra frontend
+installation. CXC's own C++29 workspace/bootstrap builds and seals this component;
+external per-generation receipts retain the actual producers and commands.
 
 ## Initialization and lifetime
 

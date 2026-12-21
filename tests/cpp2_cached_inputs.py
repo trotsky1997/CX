@@ -76,15 +76,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cx", type=Path, required=True)
     parser.add_argument("--cxc", type=Path, required=True)
-    parser.add_argument("--cppfront-root", type=Path, required=True)
+    parser.add_argument("--cxc-root", type=Path, required=True, help="complete host CXC SDK, including built-in Cpp2")
     parser.add_argument("--clang", type=Path, default=Path("/usr/bin/clang++"))
     parser.add_argument("--work", type=Path)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--timeout", type=int, default=720)
     parser.add_argument("--validate", action="store_true")
     args = parser.parse_args()
-    for name in ("cx", "cxc", "cppfront_root", "clang"):
-        setattr(args, name, getattr(args, name).resolve(strict=True))
+    try:
+        replay.resolve_tools(args)
+    except (ValueError, OSError) as error:
+        parser.error(str(error))
     if args.work:
         args.work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="CX Cpp2 cached original inputs ", dir=args.work) as temporary:

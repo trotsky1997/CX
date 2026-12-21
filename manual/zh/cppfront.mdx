@@ -1,38 +1,36 @@
 ---
-title: "用 cppfront 构建 Cpp2 项目"
-description: "在 Linux 和原生 Windows 上运行单文件，检查 .h2 头文件，并让 Cpp2 与标准 C++ 模块共同构建。"
+title: "使用 CXC 内建的 Cpp2 前端"
+description: "使用宿主 CXC SDK 自带的前端，让 Cpp2 与标准 C++ 共同构建。"
 ---
 
-## 安装 CX 扩展
+## 使用完整工具链
 
 CX 自主维护 [`cx.cpp2/1` 语言规范](https://github.com/trotsky1997/CX/blob/main/docs/cpp2-language.zh.md)。
-[CX 派生转译器](https://github.com/trotsky1997/cppfront/tree/cx-language-v1) 将 `.cpp2` 和 `.h2` 转为标准 C++，
-再由 CXC 使用 Strict 或 Verified 检查和编译。普通 C++ 工程无需安装该扩展。
-原版上游只作独立测试对照，不提供 CX 要求的语言号、源级规则及诊断映射。
+其 cppfront 实现是 [CXC 源码树](https://github.com/trotsky1997/CXC) 中的内部组件，
+位于 `sdk/frontends/cpp2`。完整的 CX 安装通过宿主 CXC SDK 默认提供该前端。
+它将 `.cpp2` 和 `.h2` 转为标准 C++，再由 CXC 使用 Strict 或 Verified 检查和编译，
+与普通 C++ 共用目标 ABI、标准库及运行时。
 
-把匹配**宿主平台**的扩展包解压到已安装的 SDK 目录之外，以免改变 SDK 文件清单。
-Linux 目录版 SDK 私有挂载 `/usr`，请使用 `/usr` 之外允许执行程序的文件系统。
-扩展目录应包含 `bin/cppfront`（Windows 上为 `cppfront.exe`）、`include/cpp2util.h` 和
-`extension.json`。以下压缩文件名仅作示例。若手头只有源码，可直接阅读[构建可选扩展](#构建可选扩展)。
-使用解压后的扩展无需 Python、Git、Lean 或网络。
+先检查当前选中的工具链：
 
-```bash
-tar -xzf cppfront-linux.tar.gz
-export CX_CPPFRONT_ROOT="$PWD/cppfront"
+```sh
 cx cppfront info --json
 ```
 
-```powershell
-Expand-Archive -LiteralPath .\cppfront-windows.zip -DestinationPath .\extensions
-$env:CX_CPPFRONT_ROOT = (Resolve-Path .\extensions\cppfront).Path
-cx cppfront info --json
-```
+核对 `provider: "cxc"`、`builtin: true`、`language: "cx.cpp2/1"`、
+`minimumSafety: "strict"` 和 `cxcVersion`。`revision` 标识导入的前端源码提交，
+`version` 保留上游版本与署名。`cxcSdkManifest`、`componentManifest` 和
+`componentFiles` 展示清单绑定。CX 使用组件前会对照两份清单核对程序、支持文件及许可。
 
-确认 `language` 为 `cx.cpp2/1`，`minimumSafety` 为 `strict`，`revision` 为扩展包的源码提交。
-`version` 单独标识上游基线版本。未显式配置时，CX 先查找随工具链分发的 `lib/cppfront`，
-再查 PATH 中项目以外的绝对目录。也可用绝对路径一起指定 `CX_CPPFRONT` 和
-`CX_CPPFRONT_INCLUDE`，代替 `CX_CPPFRONT_ROOT`。转译器必须支持 `-cx-version` 和
-`-cx-map`。请只使用可信工具。
+CXC SDK 内部的程序位于 `libexec/cxc/cppfront`（Windows 为 `cppfront.exe`），
+六个支持文件位于 `include/cxc/cpp2`，组件清单为 `share/cxc/cpp2.json`。
+这些是内部布局；正常开发无需配置前端路径，也无需 Python、Git、Lean 或额外安装前端。
+CX 从用于核验生成 C++ 的同一宿主 CXC 工具链中取得该组件。
+交叉构建运行宿主前端，再使用目标后端。旧 `CX_CPPFRONT*` 变量和 PATH 中的
+`cppfront` 不参与选择。升级、回退和离线移交按完整 CXC/CX 工具链进行，
+单独的前端压缩包不能补成完整 CX 安装。
+
+下面的操作以包含匹配宿主 CXC SDK 的完整安装为前提。维护者从源码构建的入口见后文。
 
 ## 从单文件开始
 
@@ -94,26 +92,20 @@ CX 会包含纯模式生成的声明和定义头文件，不会运行前端生�
 项目清单不能指定工具路径、任意命令或任意转译器开关。可用方言为 `cx`，Cpp2 不能降级到
 `legacy` 模式。
 
-## 为不同工程选择并锁定版本
+## 选择并锁定工具链
 
-把不同的兼容构建放在独立目录中。多数项目可以沿用默认扩展。若仅为某次调用切换，
-可以在该命令上单独指定路径。
+比较版本时选择完整的 CXC SDK，而不是单独替换前端。维护者可显式选择其驱动：
 
-```bash
-CX_CPPFRONT_ROOT="$PWD/../tools/compiler-a/cppfront" cx cppfront info --json
-# 把上一步的 sha256 值写入项目的 [cppfront] 表，再执行构建。
-CX_CPPFRONT_ROOT="$PWD/../tools/compiler-a/cppfront" cx build
-CX_CPPFRONT_ROOT="$PWD/../tools/compiler-a/cppfront" cx build --locked
+```sh
+CX_CXC=/absolute/path/to/cxc-sdk/bin/cxc cx cppfront info --json
+CX_CXC=/absolute/path/to/cxc-sdk/bin/cxc cx build --compiler cxc
 ```
 
-首次带锁构建前，把选中版本的 `sha256` 写入项目的 `[cppfront]` 表，
-选择该扩展运行 `cx build` 更新 `cx.lock`。摘要涵盖方言、程序和支持头文件，
-在不同宿主或不同构建间可能不同。若同一个项目在两个平台分别做原生构建，可分别在
-`[target.linux-x64.cppfront]` 和 `[target.windows-x64-gnu.cppfront]` 下填写对应平台的
-`sha256`。交叉构建时仍运行宿主平台的转译器。
-环境变量 `CX_CPPFRONT_SHA256` 额外施加本机要求，不能覆盖冲突的项目锁定值。
-清单未锁定时，指定 `--locked` 也不会固定外部工具。下载压缩包的摘要需要另外核对。
-不同项目可以选择实现 `cx.cpp2/1` 的不同构建。切换语言版本需要相应的 CX 支持。
+正常安装无需这个环境覆盖。若工程需要固定组件身份，把 `cx cppfront info` 的
+`sha256` 写入 `[cppfront].sha256`，先运行 `cx build` 更新 `cx.lock`，再使用 `--locked`。
+身份绑定语言、程序、支持文件和 CXC 清单，不同宿主构建可能不同。
+交叉构建使用宿主前端，因此摘要也要与宿主选择匹配。更换工具链时，先核对新身份，
+再有意更新工程清单和锁文件。工程不能提供前端可执行路径，也不能将 Cpp2 降为 legacy 策略。
 
 ## 检查结果
 
@@ -122,66 +114,41 @@ CX_CPPFRONT_ROOT="$PWD/../tools/compiler-a/cppfront" cx build --locked
 - Cpp2 源码被拒绝时返回 `cppfront` 和源码位置。CX 使用 `-cx-map` 获取生成行与原始物理行的对应表，再让 CXC Strict 或 Verified 检查生成的 C++。下游诊断命中映射时保留 `generatedLocation`，并将 `locationPrecision` 标为 `line`。纯生成内容可能没有源码映射。
 - CX 会逐个验证 `.cx/` 内的转译产物，输入改变后重新转译受影响的文件。`--rebuild` 强制重新转译。`cx clean` 清理生成的产物。`compile_commands.json` 保存可直接重放的 C++ 编译命令。调用 clang-format 时，CX 跳过 Cpp2 源文件。
 
-## 构建可选扩展
+## 从源码构建与复验
 
-[CX 派生仓库](https://github.com/trotsky1997/cppfront/tree/cx-language-v1) 的语言实现位于
-`cx-language-v1` 分支。直接检出默认分支可能只得到上游源码。
-[源码锁文件](https://github.com/trotsky1997/CX/blob/main/tools/cppfront-lock.json)
-固定到 [3370abdc74](https://github.com/trotsky1997/cppfront/tree/3370abdc74383f97324197359d2541316ac19381)，
-同时记录每份编译器源码、支持头文件和许可证的 SHA-256。
+权威源码、支持文件、许可与来源位于 `CXC/sdk/frontends/cpp2`，
+`source.json` 锁定所有导入输入，包括 `.h2` 和 `.info`。
+原 CX 派生仓库的提交作为历史来源保留，不再作为独立产品分发。
+未经修改的上游转译器只供维护者作独立测试对照。
 
-维护者可以在 CX 源码目录中使用 CX、CXC、Git 和原生 Python 3.11 或更新版本构建扩展。
-以下命令显式联网获取锁定提交，只暂存经过核验的文件，不以分支最新提交作为版本依据。
+在 CXC 源码检出中执行内部 CX workspace 目标：
 
-```bash
-python3 -I tools/cppfront.py --fetch \
-  --cx "$(command -v cx)" \
-  --out build/cppfront --archive build/cppfront-linux.tar.gz
+```sh
+CX_CXC=/absolute/path/to/private-sdk/bin/cxc cx build \
+  --package cxc-cpp2 --compiler cxc --release --offline --rebuild --json -j1
 ```
 
-```powershell
-python -I tools/cppfront.py --fetch `
-  --cx (Get-Command cx.exe).Source `
-  --out build/cppfront --archive build/cppfront-windows.zip
+CXC 的 `sdk/bootstrap.py` 会把该目标与 CXC、运行时一起构建，安装到新 SDK 并封存两份清单。
+按 `CXC/sdk/CPP2.md` 和 CXC 自举说明生成完整的新 SDK。
+初始 C++ seed 不需要旧转译器。Workspace 目标使用 C++29，以及声明的模块、反射、契约和
+模式匹配配置；接受这些编译选项不代表完整实现整个草案标准。
+
+初始 C++ 引导可使用 `CXC/sdk/cpp2_component.py` 的内部 stage-zero 构建入口。
+真实 CX/CXC 生产者、完整有效命令和对象、产物摘要保存在 SDK 外的构建凭证中；
+组件清单只保留可复现的源码与构建规则，连同整个 SDK payload 一起参与双代比较。
+旧 CX 脚本名 `tools/cppfront.py` 和 `tools/check_cppfront_package.py`
+仅为维护者转发到 CXC 构建与清单验证，不再获取、创建或安装独立前端包。
+
+在 CX 源码目录中，对完整宿主 SDK 执行集成测试：
+
+```sh
+python3 -I tests/cppfront.py --cx /path/to/cx --root /path/to/cxc-sdk
+python3 -I tests/cppfront_interop.py --cx /path/to/cx --root /path/to/cxc-sdk
+python3 -I tests/cppfront_ownership.py --cx /path/to/cx --root /path/to/cxc-sdk
+python3 -I tests/cppfront_modules.py --cx /path/to/cx --root /path/to/cxc-sdk
 ```
 
-**离线构建**时，先在联网环境检出锁定版本，再将源码目录复制到构建机。
-把 `--fetch` 换成 `--source`，此时打包工具无需联网。
-
-```bash
-git clone --single-branch --branch cx-language-v1 https://github.com/trotsky1997/cppfront.git cppfront-src
-git -C cppfront-src switch --detach 3370abdc74383f97324197359d2541316ac19381
-python3 -I tools/cppfront.py --source cppfront-src \
-  --cx "$(command -v cx)" \
-  --out build/offline/cppfront --archive build/offline/cppfront-linux.tar.gz
-```
-
-使用目录版 SDK 时，`--cx` 会找到随附的 CXC。两者分开安装时另传 `--cxc /absolute/path/to/cxc`。
-在已安装的 SDK 外选择尚不存在的输出路径。脚本将
-[CX 原生构建配置](https://github.com/trotsky1997/CX/blob/main/tools/cppfront.cx.toml)
-复制到临时目录，执行 `cx build --offline --release`。CXC 在 C++29 模式下从普通 C++
-源码构建转译器，无需预装上一版 cppfront。若自举阶段尚无 CX 程序，可省略 `--cx`，
-直接由指定的 CXC 编译同一批经过核验的源码。脚本检查语言版本与源位置映射，要求非法样例
-触发 `CX2007`，再用 CXC Strict 编译并运行含转译头文件的程序。扩展包含原始许可证、
-运行库头文件、转译器和文件摘要。
-
-使用未内置 cppfront 的 CX 时，可在临时目录中核验压缩包并演练安装。将 `ARCHIVE_SHA256`
-设为可信的压缩包摘要。加上 `--other-root /path/to/another/cppfront`，即可让两个项目
-分别锁定语言号相同、程序摘要不同的两个构建，检查互换是否会报错。
-
-```bash
-python3 -I tools/check_cppfront_package.py --cx "$(command -v cx)" \
-  --archive build/cppfront-linux.tar.gz --sha256 "$ARCHIVE_SHA256"
-```
-
-手动解压后，按上文设置 `CX_CPPFRONT_ROOT`，用 `cx cppfront info --json` 查看实际版本。
-在 CX 源码目录可对该安装执行以下测试。
-
-```bash
-python3 -I tests/cppfront.py --cx "$(command -v cx)" --root "$CX_CPPFRONT_ROOT"
-python3 -I tests/cppfront_interop.py --cx "$(command -v cx)" --root "$CX_CPPFRONT_ROOT"
-```
-
-使用 CMake 开发构建时，配置阶段传入 `-DCX_CPPFRONT_ROOT=/absolute/path/to/cppfront`，
-然后在构建目录运行 `ctest -R cx.cppfront --output-on-failure`。
-上游独立差分和 Lean 模型的操作见[复验说明](https://github.com/trotsky1997/CX/blob/main/formal/cppfront/README.md)。
+CMake 开发构建配置 `-DCX_CPP2_CXC_ROOT=/absolute/path/to/cxc-sdk`，再执行
+`ctest -R cx.cppfront --output-on-failure`。同一 SDK 配置也供可选维护者 Clang 重放测试使用。
+现有[语义模型与对照说明](https://github.com/trotsky1997/CX/blob/main/formal/cppfront/README.md)
+列出有限的证明范围，不构成独立前端安装方式。

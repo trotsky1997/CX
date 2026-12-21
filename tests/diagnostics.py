@@ -44,12 +44,11 @@ CASES = {
 
 
 def run(args, root):
-    env = dict(os.environ, NO_COLOR="1", TERM="dumb", LC_ALL="C.UTF-8",
+    env = {k: v for k, v in os.environ.items() if not k.startswith("CX_CPPFRONT")}
+    env.update(NO_COLOR="1", TERM="dumb", LC_ALL="C.UTF-8",
                CX_DIAGNOSTIC_PRIVATE="never-emit-env-04c7")
     if args.cxc:
         env["CX_CXC"] = str(args.cxc.resolve())
-    if args.cpp2:
-        env["CX_CPPFRONT_ROOT"] = str(args.cpp2.resolve())
     compiler = ("--compiler", args.compiler) if args.compiler else ()
     inputs = {}
     for key, body in CASES.items():
@@ -159,7 +158,7 @@ def run(args, root):
         assert {"origin", "stateChange"} <= {n["role"] for n in row["related"]}
         assert [(n["role"], n["line"]) for n in row["related"] if n["role"] in ("origin","stateChange")] == [
             ("origin", 3), ("stateChange", 4)]
-    if args.cpp2:
+    if args.cxc_root:
         row = problem("bad_semantic", "CX2007", human=True)
         assert row["stage"] == "cpp2" and row["line"] == 3 and "local" in row["excerpt"]
         row = problem("bad_nested", "CX1003", human=True)
@@ -199,19 +198,25 @@ if __name__ == "__main__":
     parser.add_argument("--tmp", required=True, type=Path)
     parser.add_argument("--cxc", type=Path)
     parser.add_argument("--compiler", choices=("gcc", "clang", "cxc"))
-    parser.add_argument("--cpp2", type=Path)
+    parser.add_argument("--cxc-root", type=Path, help="complete host CXC SDK; also exercise built-in Cpp2 diagnostics")
     parser.add_argument("--typed", action="store_true")
     parser.add_argument("--schema", action="store_true")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--samples", type=Path, help="local raw fixtures for review only")
     args = parser.parse_args()
     args.cx = args.cx.resolve(strict=True)
+    if args.cxc_root:
+        args.cxc_root = args.cxc_root.resolve(strict=True)
+        driver = args.cxc_root / "bin" / ("cxc.exe" if os.name == "nt" else "cxc")
+        if args.cxc and not args.cxc.resolve(strict=True).samefile(driver):
+            parser.error("--cxc must be the driver under --cxc-root")
+        args.cxc = driver.resolve(strict=True)
     args.tmp.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=args.tmp, prefix="cx diagnostic ") as d:
         cases = run(args, Path(d).resolve())
     report = {"schema": "cx.diagnostic-tests.v1", "host": os.name,
               "compiler": args.compiler or "cxc", "typed": args.typed,
-              "cpp2": bool(args.cpp2), "passed": len(cases), "cases": cases,
+              "cpp2": bool(args.cxc_root), "cxcRoot": str(args.cxc_root) if args.cxc_root else None, "passed": len(cases), "cases": cases,
               "driverSha256": hashlib.sha256(args.cx.read_bytes()).hexdigest()}
     if args.out:
         args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
