@@ -57,3 +57,23 @@ cx why slow --json
 ```
 
 对比同一项目的静态计划和实际计时。如果发生了意外重编译，把受影响的文件路径传给 `cx why rebuild FILE --json`。查看[性能测量示例](https://github.com/trotsky1997/CX/blob/main/docs/benchmarks.md)了解复现步骤。
+
+## 用固定调用评审候选修改
+
+假设模块 `pixel` 导出了 `decode(long)`。第一条命令可能因观测值有误返回 1。请确认记录中有实际结果 `actual`，再保存基线。期望值要独立确定。
+
+```bash
+cx scenario pin red "decode(1)" --import pixel --expect 42 --sandbox --json
+cx change save fix-red --scenario red --sandbox --json
+cx change compare fix-red --candidate ../variant --require-id ID --out ../red.html --json
+cx change apply fix-red --candidate ../variant --require-id ID --json
+```
+
+用可信 `cx-change-baseline/1` 响应中的 `id` 替换 `ID`。应用前应保留原工作树。也可以通过 `--overlay FILE` 提供从相对路径到替换源码的 JSON 映射。比较时可多次使用 `--candidate`，应用时只接受一个候选目录或一份编辑。
+
+默认保留原测试，并要求所有指定调用通过。保存时重复传入 `--scenario NAME` 即可增加调用。只有函数、还没有测试程序时，加 `--scenarios-only` 可只冻结这些调用。检查 `cx-change-review/1` 中的 `testsRequired` 和候选的 `testStatus`。值为 `not-selected` 时，不能据此确认完整应用能构建。旧版只含测试的基线仍可读取。
+
+- 选用与固定调用一致的包、特性、编译器和语言模式。固定调用目前使用自动选择的运行库。一次最多冻结 32 个不同名称，每个都要有 `--expect`。基线标识涵盖调用约定和输入摘要。普通源码快照之外的额外样本总计最多 256 MiB。
+- 每次评审在独立项目副本中用冻结的锁离线重放，调用始终使用沙箱。本地场景后来被修改或删除也不影响重放，原场景历史保持不变。原测试按保存的沙箱配置执行。只评审来源可信的代码、测试和显式授权的构建工具。
+- 在 `candidates[].scenarios` 下按名称读取期望值、`before.actual`、`after.actual`、可选的常量结果和 `bindingVerdict`。已执行但结果错误的基线可以用来验证修复。观测缺失时不允许应用。`--semantic` 还要求 Clang 提供绑定证据。并行运行的时间样本不足以判断性能变化。
+- `apply` 写入后再次检查，失败时回滚本次修改。`cx ci --frozen fix-red --frozen-id ID --json` 报告评审覆盖的调用和测试数量。报告包含观测值与期望值，请按私有数据管理，并保持基线独立于候选。

@@ -631,6 +631,454 @@
         }
       }
     },
+    "frozenCalls": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "contractId",
+          "package",
+          "target",
+          "evaluation",
+          "inputs",
+          "inputId"
+        ],
+        "properties": {
+          "contractId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "package": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "evaluation": {
+            "enum": [
+              "runtime",
+              "constexpr",
+              "both"
+            ]
+          },
+          "inputs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "inputId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "changeBaseline": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "testsRequired",
+        "id",
+        "name",
+        "source",
+        "options",
+        "compiler",
+        "host",
+        "plan",
+        "testLock"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-change-baseline/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "testsRequired": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "options": {
+          "type": "object"
+        },
+        "compiler": {
+          "type": "object"
+        },
+        "host": {
+          "type": "string"
+        },
+        "plan": {
+          "type": "object"
+        },
+        "testLock": {
+          "type": "string"
+        },
+        "scenarios": {
+          "$ref": "#/$defs/frozenCalls",
+          "minProperties": 1,
+          "maxProperties": 32
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "testsRequired": {
+                "const": false
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "scenarios"
+            ]
+          }
+        }
+      ]
+    },
+    "reviewCall": {
+      "type": "object",
+      "required": [
+        "contractId",
+        "status",
+        "exitCode"
+      ],
+      "properties": {
+        "contractId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "failed",
+            "not-run"
+          ]
+        },
+        "exitCode": {
+          "type": "integer"
+        },
+        "program": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "actual": {},
+        "constant": {},
+        "sandbox": {
+          "const": true
+        },
+        "calls": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "bindingStatus": {
+          "type": "string"
+        },
+        "elapsedMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "passed",
+                  "failed"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "actual",
+              "program",
+              "sandbox"
+            ]
+          }
+        }
+      ]
+    },
+    "reviewCallChanges": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "contractId",
+          "expected",
+          "tolerance",
+          "evaluation",
+          "baselineStatus",
+          "status",
+          "before",
+          "after",
+          "bindingVerdict"
+        ],
+        "properties": {
+          "contractId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "expected": {},
+          "tolerance": {
+            "type": "number",
+            "minimum": 0
+          },
+          "evaluation": {
+            "enum": [
+              "runtime",
+              "constexpr",
+              "both"
+            ]
+          },
+          "baselineStatus": {
+            "enum": [
+              "passed",
+              "failed",
+              "not-run"
+            ]
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "insufficient"
+            ]
+          },
+          "before": {
+            "$ref": "#/$defs/reviewCall"
+          },
+          "after": {
+            "$ref": "#/$defs/reviewCall"
+          },
+          "bindingVerdict": {
+            "enum": [
+              "same",
+              "changed",
+              "unverified"
+            ]
+          },
+          "outputChanged": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "changeCandidate": {
+      "type": "object",
+      "required": [
+        "name",
+        "sourceId",
+        "changed",
+        "protected",
+        "status",
+        "testStatus",
+        "cases",
+        "scenarios",
+        "exitCode",
+        "reason"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "sourceId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "changed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "protected": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "enum": [
+            "eligible",
+            "rejected",
+            "not-run"
+          ]
+        },
+        "testStatus": {
+          "enum": [
+            "passed",
+            "failed",
+            "not-run",
+            "not-selected"
+          ]
+        },
+        "cases": {
+          "type": "object"
+        },
+        "scenarios": {
+          "$ref": "#/$defs/reviewCallChanges"
+        },
+        "exitCode": {
+          "type": "integer"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "changeReview": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "testsRequired",
+        "baselineId",
+        "baseline",
+        "host",
+        "conditions",
+        "execution",
+        "reference",
+        "candidates",
+        "applied",
+        "ok",
+        "exitCode"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-change-review/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "testsRequired": {
+          "type": "boolean"
+        },
+        "baselineId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "baseline": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "conditions": {
+          "type": "object"
+        },
+        "execution": {
+          "type": "object",
+          "required": [
+            "parallelism",
+            "jobsPerTrial",
+            "latencyComparable"
+          ],
+          "properties": {
+            "parallelism": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
+            },
+            "jobsPerTrial": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "latencyComparable": {
+              "const": false
+            }
+          }
+        },
+        "reference": {
+          "type": "object",
+          "required": [
+            "status",
+            "scenarios"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "passed",
+                "failed",
+                "not-run",
+                "not-selected"
+              ]
+            },
+            "scenarios": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/reviewCall"
+              }
+            }
+          }
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/changeCandidate"
+          },
+          "minItems": 1
+        },
+        "applied": {
+          "type": "boolean"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "exitCode": {
+          "enum": [
+            0,
+            1
+          ]
+        },
+        "appliedScenarios": {
+          "$ref": "#/$defs/reviewCallChanges"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "applied": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "appliedEvidence",
+              "appliedCases",
+              "appliedScenarios"
+            ],
+            "properties": {
+              "ok": {
+                "const": true
+              },
+              "exitCode": {
+                "const": 0
+              }
+            }
+          }
+        }
+      ]
+    },
     "projectEvidence": {
       "type": "object",
       "required": [
@@ -4020,6 +4468,12 @@
     },
     {
       "$ref": "#/$defs/resolve"
+    },
+    {
+      "$ref": "#/$defs/changeBaseline"
+    },
+    {
+      "$ref": "#/$defs/changeReview"
     },
     {
       "$ref": "#/$defs/projectEvidence"

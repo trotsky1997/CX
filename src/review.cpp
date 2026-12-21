@@ -1,5 +1,6 @@
 #include "cx.hpp"
 #include "snapshot.hpp"
+#include "review_scenarios.hpp"
 #include "parallel.hpp"
 #include <algorithm>
 #include <regex>
@@ -70,7 +71,8 @@ Json compare_cases(const Json &before, const Json &now, bool &eligible) {
             continue;
         }
         const auto &item = now.at("cases").at(id);
-        if (old.at("contract") != item.at("contract")) {
+        if (old.at("contract") != item.at("contract") || old.at("inputs") != item.at("inputs") ||
+            old.at("arguments") != item.at("arguments")) {
             change["status"] = "criterion-changed";
             eligible = false;
             continue;
@@ -157,6 +159,12 @@ i{display:inline-block;width:32px;height:26px;vertical-align:middle;margin-right
                 << observation(c.value("before", Json(nullptr))) << "</td><td>"
                 << observation(c.value("after", Json(nullptr))) << "</td><td>"
                 << html_escape(c.at("status")) << "</td></tr>";
+        for (auto &[id, call] : candidate.at("scenarios").items())
+            out << "<tr><td>Call · " << html_escape(id) << "<small>Expected "
+                << html_escape(call.at("expected").dump()) << "</small></td><td>"
+                << observation(call.at("before")) << "</td><td>" << observation(call.at("after"))
+                << "</td><td>" << html_escape(call.at("status")) << "<small>Binding · "
+                << html_escape(call.at("bindingVerdict")) << "</small></td></tr>";
         out << "</tbody></table><pre>" << html_escape(candidate.value("reason", ""))
             << "</pre></section>";
     }
@@ -273,6 +281,10 @@ string review_revision(const Path &root) { return hash(digests(snapshot(root)).d
 int review_command(const Options &o) {
     if (!std::regex_match(o.baseline, std::regex("[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}")))
         fail("change", "invalid baseline name");
+    if (o.action != "save" && (!o.replays.empty() || o.no_run))
+        fail("arguments", "choose --scenario and --scenarios-only when saving a baseline");
+    if (o.no_run && (o.replays.empty() || !o.filter.empty()))
+        fail("arguments", "--scenarios-only requires --scenario and excludes --filter");
     Project project(fs::current_path());
     auto root = project.root;
     auto dir = local(root, ".cx/changes/" + o.baseline, "frozen change");
@@ -296,6 +308,8 @@ int review_command(const Options &o) {
         auto cc = compiler_for(plan, opts);
         auto source = snapshot(root);
         Json record = {{"schema", 1},
+                       {"format", "cx-change-baseline/1"},
+                       {"testsRequired", !o.no_run},
                        {"name", o.baseline},
                        {"source", digests(source)},
                        {"options", freeze(opts)},
@@ -320,6 +334,7 @@ int review_command(const Options &o) {
             cache_sources(frozen);
             update_lock(frozen, cc, opts);
             record["testLock"] = read(frozen.root / "cx.lock");
+            freeze_scenarios(plan, opts, tmp, source, record);
             record["id"] = hash(record.dump());
             if (snapshot(root) != source)
                 fail("change", "workspace changed while freezing source");
@@ -350,11 +365,15 @@ int review_command(const Options &o) {
     auto base = snapshot(dir / "source");
     if (digests(base) != record.at("source"))
         fail("change", "frozen source changed");
+    const FrozenScenarios calls(dir, record, base);
+    const bool tests = record.value("testsRequired", true);
     if (o.action == "show") {
         cout << record.dump(2) << "\n";
         return 0;
     }
     auto opts = restore(o, record.at("options"));
+    if (!tests && !opts.filter.empty())
+        fail("arguments", "--filter cannot select tests for a calls-only baseline");
     auto verified = dir / "resolved/.cx/store";
     auto stage_dependencies = [&](const Path &workspace) { stage_packages(verified, workspace); };
     // Derive the same SDK/runtime identity that was frozen. Do not trust the
@@ -412,6 +431,13 @@ int review_command(const Options &o) {
     auto cores = job_budget(64, o.jobs);
     auto width = std::min({cores, size_t(3), pool.size() + 1});
     opts.jobs = std::max<int>(1, static_cast<int>(cores / width));
+    auto evaluate = [&](const Path &workspace, const Tree &source, const Options &settings) {
+        Json result =
+            tests ? run_snapshot(workspace, settings)
+                  : Json{{"status", "not-selected"}, {"exitCode", 0}, {"cases", Json::object()}};
+        result["scenarios"] = calls.run(source, record, verified, settings);
+        return result;
+    };
     Json prior;
     parallel_for(pool.size() + 1, static_cast<int>(width), [&](size_t index) {
         Temp scratch;
@@ -422,23 +448,47 @@ int review_command(const Options &o) {
             fail("change", "cannot reproduce proposed inputs");
         write(scratch.dir / "cx.lock", record.at("testLock"));
         stage_dependencies(scratch.dir);
-        output = run_snapshot(scratch.dir, opts);
+        if (tests)
+            calls.stage_samples(scratch.dir);
+        output = evaluate(scratch.dir, inputs, opts);
     });
-    Json report = {{"schema", 1},
-                   {"baseline", o.baseline},
-                   {"baselineId", id},
-                   {"reference", prior},
-                   {"host", host().id},
-                   {"conditions", freeze(opts)},
-                   {"candidates", Json::array()},
-                   {"applied", false}};
+    Json report = {
+        {"schema", 1},
+        {"format", "cx-change-review/1"},
+        {"testsRequired", tests},
+        {"execution",
+         {{"parallelism", width}, {"jobsPerTrial", opts.jobs}, {"latencyComparable", false}}},
+        {"baseline", o.baseline},
+        {"baselineId", id},
+        {"reference", prior},
+        {"host", host().id},
+        {"conditions", freeze(opts)},
+        {"candidates", Json::array()},
+        {"applied", false}};
     bool all = true;
     for (auto &c : pool) {
         auto &result = c.result;
-        bool eligible = result.at("status") == "passed" && prior.contains("cases") &&
-                        !prior.at("cases").empty();
+        bool eligible = !tests || (result.at("status") == "passed" && prior.contains("cases") &&
+                                   !prior.at("cases").empty());
         auto cases = compare_cases(prior, result, eligible);
+        auto scenarios = calls.compare(prior, result, eligible);
         Strings reasons;
+        bool insufficient = false;
+        int exit_code = result.at("exitCode");
+        if (tests && prior.contains("cases") && prior.at("cases").empty())
+            reasons.push_back("The baseline has no selected tests");
+        for (auto &[name, call] : scenarios.items()) {
+            if (call.at("status") != "passed") {
+                insufficient |= call.at("status") == "insufficient";
+                reasons.push_back("Frozen call " + name + " · " + call.at("status").get<string>());
+                if (!exit_code)
+                    exit_code = 1;
+            }
+            if (opts.semantic && call.at("bindingVerdict") == "unverified") {
+                reasons.push_back("Missing requested binding evidence for " + name);
+                eligible = false;
+            }
+        }
         if (!c.protected_edits.empty()) {
             eligible = false;
             reasons.push_back("Excluded changes to frozen inputs: " +
@@ -446,12 +496,17 @@ int review_command(const Options &o) {
         }
         if (!prior.contains("cases"))
             reasons.push_back("Baseline could not run: " + prior.value("reason", ""));
-        if (result.at("status") != "passed")
+        if (tests && result.at("status") != "passed")
             reasons.push_back(result.value("reason", "At least one case failed"));
-        Json row = {{"name", c.name},       {"sourceId", hash(digests(c.files).dump())},
-                    {"changed", c.changed}, {"protected", c.protected_edits},
-                    {"cases", cases},       {"exitCode", result.at("exitCode")}};
-        if (opts.semantic) {
+        Json row = {{"name", c.name},
+                    {"sourceId", hash(digests(c.files).dump())},
+                    {"changed", c.changed},
+                    {"protected", c.protected_edits},
+                    {"cases", cases},
+                    {"exitCode", exit_code},
+                    {"testStatus", result.at("status")},
+                    {"scenarios", std::move(scenarios)}};
+        if (opts.semantic && tests) {
             if (prior.contains("calls") && result.contains("calls"))
                 row["callChanges"] = Json::diff(prior.at("calls"), result.at("calls"));
             else {
@@ -461,9 +516,10 @@ int review_command(const Options &o) {
                     result.value("semanticReason", prior.value("semanticReason", "")));
             }
         }
-        row["status"] = eligible                                                  ? "eligible"
-                        : (!prior.contains("cases") || !result.contains("cases")) ? "not-run"
-                                                                                  : "rejected";
+        row["status"] = eligible ? "eligible"
+                        : (insufficient || !prior.contains("cases") || !result.contains("cases"))
+                            ? "not-run"
+                            : "rejected";
         row["reason"] = join(reasons, "\n");
         all = all && eligible;
         report["candidates"].push_back(std::move(row));
@@ -484,10 +540,11 @@ int review_command(const Options &o) {
                 auto verify = opts;
                 verify.semantic = false;
                 verify.force = true;
-                auto checked = run_snapshot(root, verify);
-                bool ok = checked.at("status") == "passed";
+                auto checked = evaluate(root, snapshot(root), verify);
+                bool ok = !tests || checked.at("status") == "passed";
                 report["appliedEvidence"] = checked;
                 report["appliedCases"] = compare_cases(prior, checked, ok);
+                report["appliedScenarios"] = calls.compare(prior, checked, ok);
                 if (!ok)
                     fail("change", "verification in the destination workspace failed: " +
                                        checked.value("reason", "test failure"));
@@ -499,14 +556,16 @@ int review_command(const Options &o) {
             throw;
         }
     }
+    report["ok"] = all;
+    report["exitCode"] = all ? 0 : 1;
     write(dir / ("review-" + nonce() + ".json"), report.dump(2) + "\n");
     if (o.json)
         cout << report.dump(2) << "\n";
     else {
         for (auto &item : report.at("candidates")) {
             cout << item.at("status").get<string>() << "  " << item.at("name").get<string>() << "  "
-                 << item.at("changed").size() << " edits, " << item.at("cases").size()
-                 << " cases\n";
+                 << item.at("changed").size() << " edits, " << item.at("cases").size() << " cases, "
+                 << item.at("scenarios").size() << " frozen calls\n";
             if (item.at("reason") != "")
                 cerr << item.at("reason").get<string>() << "\n";
         }

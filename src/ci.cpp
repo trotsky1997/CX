@@ -292,7 +292,9 @@ int ci_run(const Options &o) {
                                     {"status", result.at("status")},
                                     {"edits", result.at("changed").size()},
                                     {"excludedEdits", result.at("protected").size()},
-                                    {"cases", result.at("cases").size()}};
+                                    {"cases", result.at("cases").size()},
+                                    {"testsRequired", data.value("testsRequired", true)},
+                                    {"scenarios", result.value("scenarios", Json::object()).size()}};
             }
             if (checked.status || !report.contains("frozen") ||
                 report.at("frozen").at("status") != "eligible" ||

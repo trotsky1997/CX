@@ -637,6 +637,12 @@ int cli(cx::Strings args, bool machine) {
     change->option("--overlay", options.overlay, "Unsaved edits JSON file");
     change->option("--out", options.out);
     change->option("--filter", options.filter);
+    auto required_call = change->option("--scenario", options.replays,
+                                        "On save, also freeze this pinned call with its criterion")
+                             ->list();
+    change->flag("--scenarios-only", options.no_run,
+                 "On save, require only the named calls and omit the test suite")
+        ->needs(required_call);
     change->flag("--semantic", options.semantic);
     change->flag("--json", options.json);
     auto run = job("run", "Build and run an app or a standalone file [-- arguments...]");

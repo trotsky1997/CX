@@ -57,3 +57,23 @@ cx why slow --json
 ```
 
 Compare the plan with recorded timing data from the same project. If something compiled unexpectedly, use `cx why rebuild FILE --json` with the path to an affected input. For a reproducible example, see [benchmarks](https://github.com/trotsky1997/CX/blob/main/docs/benchmarks.md).
+
+## Review a fixed call against candidate changes
+
+Consider a module named `pixel` exporting `decode(long)`. The first command may return 1 because the observed value is wrong. Confirm it recorded an `actual` result before freezing. The expected value must come from an independent check.
+
+```bash
+cx scenario pin red "decode(1)" --import pixel --expect 42 --sandbox --json
+cx change save fix-red --scenario red --sandbox --json
+cx change compare fix-red --candidate ../variant --require-id ID --out ../red.html --json
+cx change apply fix-red --candidate ../variant --require-id ID --json
+```
+
+Replace `ID` with the `id` from a trusted `cx-change-baseline/1` response. Keep the original tree unchanged for `apply`. You can also supply `--overlay FILE` with a JSON map of relative paths to replacement source text. Compare several `--candidate` trees in one run. Application accepts exactly one candidate or overlay.
+
+By default, the original test selection and **all** named calls must pass. Add repeated `--scenario NAME` options at save time. If the project has no tests yet, add `--scenarios-only` to save just these calls. Check `testsRequired` and the candidate's `testStatus` in `cx-change-review/1`. A `not-selected` test suite provides no evidence of a full application build. Existing test-only baselines remain readable.
+
+- Use matching package, features, compiler and language mode. Pinned calls use automatic runtime selection. A baseline accepts up to 32 distinct names, each with a saved `--expect`. The ID covers each contract and its pinned data. Additional sample files outside the ordinary source snapshot are limited to 256 MiB combined.
+- Review replays each call offline with the frozen lock and a sandbox in a private project copy. It preserves the original history, even if a local call is later changed or forgotten. The original tests follow the saved sandbox policy. Treat the sources, executed tests and any explicitly authorized build tools as trusted inputs.
+- Read `candidates[].scenarios` by name. Compare the expected value, `before.actual`, `after.actual`, optional constant and `bindingVerdict`. A completed failing baseline can demonstrate a fix. Missing observations prevent approval. `--semantic` also requires binding evidence from Clang. Parallel timings provide no performance verdict.
+- `apply` reruns the selected checks after writing the changes and rolls back its own edits on failure. `cx ci --frozen fix-red --frozen-id ID --json` reports the number of calls and ordinary cases reviewed. Treat these reports as private because they include observed and expected values. Keep the baseline outside the candidate's control.
