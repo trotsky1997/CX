@@ -111,6 +111,10 @@ It is never selected automatically. Archive installation additionally requires
 GNU tar and gzip; HTTPS installation requires curl. Windows uses PowerShell 5.1 and system .NET
 for filesystem operations and SHA-256, and a precompiled native selector.
 `--no-modify-path` / `-NoModifyPath` keeps the installation portable.
+For a normal interactive Bash terminal the marker belongs in `.bashrc`; Zsh
+uses `.zshrc` under `ZDOTDIR` or HOME, and POSIX sh/dash use `.profile`. The Bash
+fixture launches the real shell with a fresh HOME, so merely sourcing an
+otherwise unread login file cannot pass the startup check.
 
 With `--json` / `-Json`, progress goes to stderr and stdout contains one result.
 `result.schema.json` specifies success, pending cleanup and the existing

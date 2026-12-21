@@ -372,7 +372,12 @@ chmod 755 "$cx_stage/selector"
 for cx_selector in cx cxc; do cp -- "$cx_stage/selector" "$cx_stage/$cx_selector"; mv -f -- "$cx_stage/$cx_selector" "$cx_prefix/bin/$cx_selector"; done
 cx_hash "$cx_prefix/bin/cx" > "$cx_prefix/state/selector.sha256"
 if ! $cx_no_path; then
-    case ${SHELL-/bin/sh} in */sh|*/bash|*/dash) cx_profile=${HOME:?}/.profile;; */zsh) cx_profile=${HOME:?}/.zprofile;; *) cx_profile=;; esac
+    case ${SHELL-/bin/sh} in
+        */bash) cx_profile=${HOME:?}/.bashrc;;
+        */zsh) cx_profile=${ZDOTDIR-${HOME:?}}/.zshrc;;
+        */sh|*/dash) cx_profile=${HOME:?}/.profile;;
+        *) cx_profile=;;
+    esac
     if [ -n "$cx_profile" ]; then
         cx_marker="# >>> CX installer $cx_prefix >>>"
         if [ ! -f "$cx_profile" ] || ! grep -Fqx -- "$cx_marker" "$cx_profile"; then
