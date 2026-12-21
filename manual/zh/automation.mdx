@@ -62,6 +62,12 @@ JSON-RPC 的 `cx/v1/query` 和 MCP 的 `cx_query` 同样返回 `cx-evidence/1`�
 
 `--require-match` 在后两类状态下返回退出码 1 和 `data: null`。记录缺失或无法安全读取时直接报错。要刷新结果，请重新构建或去掉 `--cached` 运行原查询。测试与诊断需重跑对应命令。
 
+## 语义索引的输入和位置
+
+语义索引带 `inputSchema: 2`，`inputValidation` 描述创建时的输入协议 `cx-semantic-inputs/2` 和检查范围，`phase` 为 `indexing`。缓存读取另外检查 `freshness`。升级后缺少当前输入标记的旧索引会要求运行 `cx inspect`；旧语义基线会要求用 `cx inspect --save NAME` 重新捕获。旧 facts 缓存不会直接复用为新证据。
+
+native Cpp2 项目另带 `sourceVerification`，记录接受原构建的 CXC；顶层 `compiler` 仍为读取 AST 的 Clang。`locationPrecision: "line"` 只对应原文件行，列为 1 且没有原文件字节偏移；`generatedLocation` 保留生成位置。native static 混合单元已列入回归，模块、PCH、生成器及 LSP replay 明确拒绝，pure 模式待验。详见[输入与位置说明](https://github.com/trotsky1997/CX/blob/main/docs/semantic-inputs.zh.md)。
+
 ## 检查调用点选中的重载
 
 先确认 `cxc --version --json` 中的 `overloadReport` 为 `cxc.overload.v1`。假设项目调用了 `decode`，下面的命令能记录改动前后的查找结果和决议。

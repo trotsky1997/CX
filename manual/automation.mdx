@@ -62,6 +62,12 @@ The cached form runs without a compiler. It reads the last local build for `impo
 
 `--require-match` returns exit code 1 with `data: null` for all but the first status. A missing or unreadable record is an error. Refresh with a build or the original query without `--cached`. For a recorded test or diagnostic run, repeat that command.
 
+## Semantic inputs and locations
+
+Semantic indexes carry `inputSchema: 2` and describe their indexing-time input checks in `inputValidation`, using `format: "cx-semantic-inputs/2"` and `phase: "indexing"`. Cached reads report their current local checks separately in `freshness`. After upgrading, an index without the current input markers requires `cx inspect`; an old semantic baseline requires recapture with `cx inspect --save NAME`. Legacy facts cannot directly satisfy the new input protocol.
+
+Native Cpp2 indexes also carry `sourceVerification` for the CXC build that accepted the generated C++. The top-level `compiler` identifies Clang, which reads the AST. `locationPrecision: "line"` identifies an original source line with column 1 and no original byte offset; `generatedLocation` retains the generated position. Regressions cover native static mixed units. Module, PCH, generator and LSP replay are rejected; pure mode remains unverified. See the [input and location details](https://github.com/trotsky1997/CX/blob/main/docs/semantic-inputs.zh.md).
+
 ## Find a change in overload selection
 
 Check that `cxc --version --json` reports `overloadReport` as `cxc.overload.v1`. In a project that calls `decode`, save a baseline before changing the dependency.

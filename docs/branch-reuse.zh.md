@@ -31,4 +31,6 @@ CXC 的六个复用提交为 `a1d34bb`（组件职责文档）、`55e0fbe`、`80
 
 本轮后续已定向复用 `d3e4d80` 的路径身份与 GNU 查找补丁，并补上 Linux 全局 `-static` 的归档选择。Linux 专项、真实 GNU 链接 map 与完整迁移/安装回归通过；其中 Windows PE 用例留待同版原生 Windows 包复验。`dependency-footprint` 与六个 CXC 提交继续按后续路线图处理。
 
+本轮新增的 `cpp2-index-replay` 开发工作树用于隔离语义输入、Cpp2 索引与旧缓存升级的实现和验收，生产修改已按独立提交合入 `linux-json-registry`。`lint-relative-paths` 工作树用于下一项 Clang-Tidy 相对路径修复，在独立二进制中验证预览和应用边界。两者属于本轮开发工作区，上述旧分支数量仍指审计时的原始快照。旧工作树及未提交内容继续保留。
+
 实际进度由 [ROADMAP](../ROADMAP.md) 跟踪。完整本地路径和逐项证据保存在本轮交付报告中，不成为用户开发环境的运行依赖。

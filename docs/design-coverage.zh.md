@@ -22,6 +22,8 @@
 
 上述补齐点另有四组专项入口：[编译上下文](../tests/analysis_context.py) 检查同一源码由多个包带不同宏编译、缓存与差异归因；[实例对照](../tests/resolutions.py) 检查函数模板、静态初始化和参数包展开的配对与未知状态；[场景交接](../tests/scenario_handoff.py) 在独立本地项目回放附件并用门控检测原样本变化；[宿主与 WASI](../tests/dependency_wasi.py) 比较相同头文件接口的可用性、行为和冻结选项。这些测试保留同机、固定后端和选定目标的范围，跨设备执行方身份与任意模板实例的完整语义仍须另外验证。
 
+语义索引另有[输入与位置约定](semantic-inputs.zh.md)：native 索引核对实际编译依赖和查找范围，模块索引明确列出仅工作区观察的范围，缓存读取检查与创建时证据分开报告。[头文件变化](../tests/analysis_headers.py)、[旧缓存升级](../tests/analysis_headers_upgrade.py)、[原生输入](../tests/analysis_native_inputs.py)和 [Cpp2 生成物](../tests/cpp2_index_replay.py)提供可重放反例。Cpp2 复用限定 native static 混合单元，保留其他组合的拒绝或待验结果。
+
 ## 导读与第 1 至 5 章
 
 | 行 | 设计章节 | 状态 | 现有能力与待验证边界 | 实现 | 复查 |

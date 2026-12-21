@@ -85,6 +85,10 @@ cx check --watch --json | jq --unbuffered -c \
   'select(.event == "iteration") | {revision, ok, stale, steps}'
 ```
 
+## 语义索引的输入和位置
+
+语义索引通过 `inputValidation` 报告创建时的输入检查协议与范围；Cpp2 索引另带 `sourceVerification`，区分 CXC 接受构建与 Clang 读取 AST。缓存读取仍以 `freshness` 为准。升级后的旧索引需要刷新，旧语义差异基线需要重新捕获。字段含义、行映射精度和适用组合见[语义索引输入](semantic-inputs.zh.md)。
+
 ## 检查调用点选中的重载
 
 先确认 `cxc --version --json` 中的 `overloadReport` 为 `cxc.overload.v1`。假设项目调用了 `decode`，下面的命令能记录改动前后的查找结果和决议。

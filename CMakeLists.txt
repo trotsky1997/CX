@@ -197,6 +197,31 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/analysis_source_binding.py" --cx "$<TARGET_FILE:cx>"
         ${CX_CONTEXT_VALIDATE})
       set_tests_properties(cx.analysis-source-binding PROPERTIES TIMEOUT 600 LABELS "semantic;json")
+      foreach(CX_INPUT_TEST IN ITEMS analysis_headers analysis_native_inputs)
+        string(REPLACE "_" "-" CX_INPUT_TEST_NAME "${CX_INPUT_TEST}")
+        add_test(NAME "cx.${CX_INPUT_TEST_NAME}" COMMAND "${Python3_EXECUTABLE}" -I
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/${CX_INPUT_TEST}.py" --cx "$<TARGET_FILE:cx>"
+          --clang "${CX_CLANGXX}" ${CX_CONTEXT_VALIDATE})
+        set_tests_properties("cx.${CX_INPUT_TEST_NAME}" PROPERTIES TIMEOUT 900 LABELS "semantic;json")
+      endforeach()
+      set(CX_SEMANTIC_LEGACY_CX "" CACHE FILEPATH "Legacy CX binary for natural semantic cache upgrade regression")
+      if(CX_SEMANTIC_LEGACY_CX)
+        add_test(NAME cx.analysis-headers-upgrade COMMAND "${Python3_EXECUTABLE}" -I
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/analysis_headers_upgrade.py" --cx "$<TARGET_FILE:cx>"
+          --poison-with "${CX_SEMANTIC_LEGACY_CX}" --clang "${CX_CLANGXX}" ${CX_CONTEXT_VALIDATE})
+        set_tests_properties(cx.analysis-headers-upgrade PROPERTIES TIMEOUT 900 LABELS "semantic;json")
+      endif()
+      set(CX_SEMANTIC_CXC "" CACHE FILEPATH "Fixed CXC backend for native Cpp2 semantic replay regressions")
+      if(CX_SEMANTIC_CXC AND CX_CPPFRONT_ROOT)
+        foreach(CX_REPLAY_TEST IN ITEMS cpp2_index_replay cpp2_cached_inputs cpp2_preexisting_shadow)
+          string(REPLACE "_" "-" CX_REPLAY_TEST_NAME "${CX_REPLAY_TEST}")
+          add_test(NAME "cx.${CX_REPLAY_TEST_NAME}" COMMAND "${Python3_EXECUTABLE}" -I
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/${CX_REPLAY_TEST}.py" --cx "$<TARGET_FILE:cx>"
+            --cxc "${CX_SEMANTIC_CXC}" --cppfront-root "${CX_CPPFRONT_ROOT}"
+            --clang "${CX_CLANGXX}" ${CX_CONTEXT_VALIDATE})
+          set_tests_properties("cx.${CX_REPLAY_TEST_NAME}" PROPERTIES TIMEOUT 1800 LABELS "semantic;cpp2;json")
+        endforeach()
+      endif()
     endif()
     set(CX_HANDOFF_CXC "" CACHE FILEPATH "Fixed Linux CXC backend for scenario handoff regression")
     if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND CX_HANDOFF_CXC)

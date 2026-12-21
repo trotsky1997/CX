@@ -1690,8 +1690,46 @@
           "properties": {
             "sourceVerification": {
               "$ref": "#/$defs/cpp2SourceVerification"
+            },
+            "inputValidation": {
+              "$ref": "#/$defs/semanticInputValidation"
+            },
+            "inputSchema": {
+              "const": 2
             }
-          }
+          },
+          "allOf": [
+            {
+              "if": {
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "symbol",
+                      "references",
+                      "implementations",
+                      "calls",
+                      "callers",
+                      "callees",
+                      "overloads",
+                      "layout",
+                      "constants",
+                      "constraints",
+                      "annotations"
+                    ]
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "inputValidation",
+                  "inputSchema"
+                ]
+              }
+            }
+          ]
         },
         "exitCode": {
           "const": 1
@@ -4295,7 +4333,9 @@
         "calls",
         "references",
         "contextSchema",
-        "contexts"
+        "contexts",
+        "inputValidation",
+        "inputSchema"
       ],
       "properties": {
         "schema": {
@@ -4504,6 +4544,12 @@
         },
         "sourceVerification": {
           "$ref": "#/$defs/cpp2SourceVerification"
+        },
+        "inputValidation": {
+          "$ref": "#/$defs/semanticInputValidation"
+        },
+        "inputSchema": {
+          "const": 2
         }
       }
     },
@@ -7539,7 +7585,8 @@
         },
         "proof": {
           "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Identifier of the captured internal CXC input witness; metadata is not a Lean theorem or replay authorization."
         },
         "compiler": {
           "type": "object",
@@ -7627,6 +7674,49 @@
           }
         }
       ]
+    },
+    "semanticInputValidation": {
+      "type": "object",
+      "required": [
+        "format",
+        "factsProtocol",
+        "phase",
+        "proof",
+        "inputs",
+        "externalInputsChecked",
+        "workspaceComplete",
+        "scope"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-semantic-inputs/2"
+        },
+        "factsProtocol": {
+          "const": 2
+        },
+        "phase": {
+          "const": "indexing"
+        },
+        "proof": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Captured input evidence identifier, not a formal theorem or external authorization."
+        },
+        "inputs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "externalInputsChecked": {
+          "type": "boolean",
+          "description": "Whether external inputs were checked when the index was produced; cached freshness has its own scope."
+        },
+        "workspaceComplete": {
+          "type": "boolean"
+        },
+        "scope": {
+          "type": "string"
+        }
+      }
     }
   },
   "oneOf": [
