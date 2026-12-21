@@ -8,7 +8,7 @@ CX 自主定义此版本的 Cpp2。首先对齐 CX C++ Strict 的初始化、借
 
 ## 版本与编译
 
-[CX 派生版](https://github.com/trotsky1997/cppfront) 从
+[CX 派生版](https://github.com/trotsky1997/cppfront/tree/db1bcd98cbbbf16d2bcbdb74203c893a8a5a6f26) 从
 [上游 086c43d](https://github.com/hsutter/cppfront/tree/086c43db03c6654d079d8ef57947772789078145)
 起步。转译器解析 Cpp2、绑定名称，在语法树上检查 CX 规则，然后生成标准 C++。
 CXC 用相同的目标平台、标准库、ABI 和链接配置编译生成文件及普通 C++ 编译单元。

@@ -1,0 +1,25 @@
+[package]
+name = "cppfront"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[native]
+kind = "app"
+output = "cppfront"
+sources = ["source/cppfront.cpp"]
+reproducible = true
+link = ["-s"]
+
+[native.release]
+defines = ["NDEBUG"]
+flags = ["-Os", "-g0"]
+
+[native.target.linux-x64]
+link = ["-static-libstdc++", "-static-libgcc"]
+
+[native.target.windows-x64-gnu]
+link = ["-static"]
+stack-size = 16777216

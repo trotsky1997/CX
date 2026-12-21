@@ -70,7 +70,7 @@ python3 -I formal/cppfront/verify.py \
   builds, native linking, ABI failures and diagnostic maps, run
   `tests/cppfront_interop.py` with the corresponding native options and
   `--interop-only`. The proof runner always checks the complete fixture set.
-* The [fork's own tests](https://github.com/trotsky1997/cppfront/blob/main/cx-tests/check.py)
+* The [fork's own tests](https://github.com/trotsky1997/cppfront/blob/db1bcd98cbbbf16d2bcbdb74203c893a8a5a6f26/cx-tests/check.py)
   additionally check the original last-use counterexample and the runtime
   output protocol, including throwing construction and a null target.
 

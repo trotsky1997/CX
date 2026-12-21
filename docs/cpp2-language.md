@@ -11,7 +11,7 @@ and a test for legal neighboring cases.
 
 ## Selection and compilation
 
-The [CX fork](https://github.com/trotsky1997/cppfront) starts from
+The [CX fork](https://github.com/trotsky1997/cppfront/tree/db1bcd98cbbbf16d2bcbdb74203c893a8a5a6f26) starts from
 [upstream 086c43d](https://github.com/hsutter/cppfront/tree/086c43db03c6654d079d8ef57947772789078145).
 It parses and resolves Cpp2, checks the syntax tree and emits ISO C++.
 CXC compiles the resulting C++ translation units and ordinary C++ files into

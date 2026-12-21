@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Build the relocatable CX Cpp2 frontend from the pinned fork.
 
-Never fetches, executes an upstream build script, or changes an installed CX SDK.
-Only the allowlisted, verified bytes are staged for compilation and distribution.
+The local --source build is offline. Only --fetch contacts GitHub.
+Both paths stage only allowlisted, verified files. No upstream build script
+or installed CX SDK is modified.
 """
 import argparse
 import gzip
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +26,76 @@ EXE = "cppfront.exe" if WINDOWS else "cppfront"
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def fetch_sources(temp):
+    """Fetch one locked object. Never check out a worktree or run repository files."""
+    if (LOCK["repository"] != "https://github.com/trotsky1997/cppfront"
+            or not re.fullmatch(r"[a-f0-9]{40}", LOCK["commit"])):
+        raise ValueError("expected a pinned CX cppfront revision")
+    environment = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="https")
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR"):
+        environment.pop(key, None)
+
+    def git(*args):
+        return subprocess.check_output(
+            ["git", "-c", "credential.helper=", "-c", "core.hooksPath=" + str(temp / "no-hooks"),
+             *args], cwd=temp, env=environment,
+            stdin=subprocess.DEVNULL)
+
+    git("init", "--bare", "--template=", "-q", "objects")
+    git("-C", "objects", "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--depth=1",
+        LOCK["repository"] + ".git", LOCK["commit"])
+    revision = git("-C", "objects", "rev-parse", "--verify", "FETCH_HEAD^{commit}").decode().strip()
+    if revision != LOCK["commit"]:
+        raise ValueError("Git returned a different revision")
+    origin = temp / "download"
+    entries = git("-C", "objects", "ls-tree", "-rz", revision, "--", *LOCK["files"])
+    for record in entries.split(b"\0"):
+        if not record:
+            continue
+        metadata, filename = record.split(b"\t", 1)
+        mode, kind, oid = metadata.split()
+        name = filename.decode("utf-8")
+        if name not in LOCK["files"] or mode not in (b"100644", b"100755") or kind != b"blob":
+            raise ValueError("unexpected file in pinned source set")
+        data = git("-C", "objects", "cat-file", "blob", oid.decode("ascii"))
+        if len(data) > 2 * 1024 * 1024:
+            raise ValueError("unexpected source size for " + name)
+        target = origin / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    return origin
+
+
+def build_with_cx(cx, cxc, src, exe, env):
+    """Build the staged C++ frontend without a previously installed Cpp2 frontend."""
+    recipe = Path(__file__).with_name("cppfront.cx.toml")
+    (src / "cx.toml").write_bytes(recipe.read_bytes().replace(b"\r\n", b"\n"))
+    env = {name: value for name, value in env.items() if not name.startswith("CX_")}
+    env["CX_CXC"] = str(cxc)
+    result = subprocess.run([cx, "build", "--offline", "--release", "-j1", "--json"],
+                            cwd=src, env=env, stdout=subprocess.PIPE)
+    if result.returncode:
+        sys.stderr.buffer.write(result.stdout)
+        result.check_returncode()
+    data = json.loads(result.stdout)
+    compiler = data.get("compiler", {})
+    if (compiler.get("family") != "cxc"
+            or compiler.get("driverSha256") != digest(cxc.read_bytes())):
+        raise ValueError("CX must use the specified native CXC driver")
+    products = data.get("outputs", {})
+    if set(products) != {"cppfront"}:
+        raise ValueError("expected exactly one CX cppfront application")
+    output = Path(products["cppfront"])
+    if not output.is_absolute():
+        output = src / output
+    if (output.name != EXE or output.is_symlink() or not output.is_file()
+            or not output.resolve().is_relative_to(src.resolve())):
+        raise ValueError("expected the CX application under the staging directory")
+    shutil.copyfile(output, exe)
+    exe.chmod(0o755)
 
 
 def checked_sources(origin, dest):
@@ -65,8 +137,19 @@ def archive_tree(package, archive):
                     out.addfile(info, content)
 
 
+def select_cxc(args):
+    if args.cxc:
+        return args.cxc.resolve(strict=True)
+    driver = "cxc.exe" if WINDOWS else "cxc"
+    directory = args.cx.resolve(strict=True).parent
+    for candidate in (directory.parent / "lib/cxc/bin" / driver, directory / driver):
+        if candidate.is_file():
+            return candidate.resolve(strict=True)
+    raise ValueError("could not locate the CXC driver next to CX. Supply --cxc explicitly")
+
+
 def build(args):
-    cxc = args.cxc.resolve(strict=True)
+    cxc = select_cxc(args)
     dest = args.out.absolute()
     if not cxc.is_file() or not os.access(cxc, os.X_OK):
         raise ValueError("provide a host CXC executable with --cxc")
@@ -80,7 +163,8 @@ def build(args):
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix="cx-cppfront-") as temp:
         tmp = Path(temp)
         src, package = tmp / "fork", tmp / "package"
-        checked_sources(args.source, src)
+        origin = fetch_sources(tmp) if args.fetch else args.source
+        checked_sources(origin, src)
         (package / "bin").mkdir(parents=True)
         exe = package / "bin" / EXE
         flags = ["-std=c++29", "-Os", "-g0", "-DNDEBUG", "-s", "-frandom-seed=cppfront",
@@ -93,8 +177,11 @@ def build(args):
         for variable in ("CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "GCC_EXEC_PREFIX",
                          "COMPILER_PATH", "LIBRARY_PATH"):
             environment.pop(variable, None)
-        subprocess.run([cxc, *flags, "source/cppfront.cpp", "-o", "../package/bin/" + EXE],
-                       cwd=src, check=True, env=environment)
+        if args.cx:
+            build_with_cx(args.cx.resolve(strict=True), cxc, src, exe, environment)
+        else:
+            subprocess.run([cxc, *flags, "source/cppfront.cpp", "-o", "../package/bin/" + EXE],
+                           cwd=src, check=True, env=environment)
         version = subprocess.check_output([exe, "-version"], cwd=tmp, text=True,
                                           encoding="utf-8").strip().splitlines()[0]
         if not version.startswith("cppfront compiler " + LOCK["version"] + " "):
@@ -142,13 +229,19 @@ def build(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", required=True, type=Path,
-                        help="offline cppfront checkout at " + LOCK["commit"])
-    parser.add_argument("--cxc", required=True, type=Path, help="native CX compiler")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--source", type=Path, help="offline CX fork checkout at " + LOCK["commit"])
+    source.add_argument("--fetch", action="store_true",
+                        help="use Git to fetch the exact locked revision from the CX fork")
+    parser.add_argument("--cx", type=Path, help="build with CX's native source-set driver")
+    parser.add_argument("--cxc", type=Path, help="host CXC driver (defaults to the CX SDK's driver)")
     parser.add_argument("--out", required=True, type=Path, help="new extension directory")
     parser.add_argument("--archive", type=Path, help="new .zip or .tar.gz for offline use")
+    args = parser.parse_args()
+    if not args.cx and not args.cxc:
+        parser.error("provide --cx or --cxc")
     try:
-        build(parser.parse_args())
+        build(args)
     except (OSError, ValueError, subprocess.SubprocessError) as e:
         sys.exit("cppfront: " + str(e))
 
