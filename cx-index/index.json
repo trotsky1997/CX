@@ -132,6 +132,20 @@
             "sha256": "677e8b4140c143e7ce2d180bcf6e91ea0a896d7d8a2dce9f55c41b9d8d65d63f"
           },
           "version": "0.1.0"
+        },
+        {
+          "cpp": 23,
+          "dependencies": {},
+          "exports": [
+            "cx.core"
+          ],
+          "metadataTarget": "windows-x64-gnu",
+          "source": {
+            "path": ".",
+            "project": "cxcore-0-2-0",
+            "sha256": "f1287f86308dc6915a81a744ad6f7948b0489aebff539b283b33fc43c062dc73"
+          },
+          "version": "0.2.0"
         }
       ]
     },

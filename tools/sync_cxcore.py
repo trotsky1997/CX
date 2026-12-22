@@ -1,52 +1,59 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Synchronize and verify the standalone cxcore package against support/cx headers.
+"""Synchronize and verify multi-version cxcore packages against support/cx headers.
 
-Authoritative header ownership:
-  - support/cx/safety.hpp         -> cx-index/sources/cxcore/src/cx/safety.hpp
-  - support/cx/core.hpp           -> cx-index/sources/cxcore/src/cx/core.hpp
-  - support/cx/core/result.hpp    -> cx-index/sources/cxcore/src/cx/core/result.hpp
-  - support/cx/core/bounded.hpp   -> cx-index/sources/cxcore/src/cx/core/bounded.hpp
+Multi-version source ownership:
+  - Historical published releases (IMMUTABLE, READ-ONLY VERIFIED ONLY):
+      * cxcore@0.1.0 -> cx-index/sources/cxcore (source.project = "cxcore", source.path = ".")
+        Frozen 7-file release (sourceSha256 = 677e8b4140c143e7ce2d180bcf6e91ea0a896d7d8a2dce9f55c41b9d8d65d63f).
+        Neither its package files nor its index release record may ever be modified or
+        refreshed by --write. Any drift or tampering fails BEFORE ANY write.
+  - Active development release (SYNCHRONIZED FROM support/cx):
+      * cxcore@0.2.0 -> cx-index/sources/cxcore-0-2-0 (source.project = "cxcore-0-2-0", source.path = ".")
+        Authoritative header ownership:
+          - support/cx/safety.hpp         -> src/cx/safety.hpp
+          - support/cx/core.hpp           -> src/cx/core.hpp
+          - support/cx/core/result.hpp    -> src/cx/core/result.hpp
+          - support/cx/core/bounded.hpp   -> src/cx/core/bounded.hpp
+          - support/cx/core/text.hpp      -> src/cx/core/text.hpp
+        Package-owned files inside cx-index/sources/cxcore-0-2-0/:
+          - cx.toml
+          - LICENSE (Apache-2.0 attribution matching cx-index/sources/cx-model/LICENSE)
+          - src/cx.core.cppm
 
-Package-owned files inside cx-index/sources/cxcore/:
-  - cx.toml
-  - LICENSE (Apache-2.0 attribution matching cx-index/sources/cx-model/LICENSE)
-  - src/cx.core.cppm
-
-Validated cx.toml <-> cx-index/index.json metadata contract:
+Validated cx.toml <-> cx-index/index.json metadata contract (checked across ALL releases):
   - [package].name == "cxcore"
-  - [package].version (x.y.z semver) == index latest release version
-  - [package].cpp (in {23, 26, 29}) == index release cpp
-  - [package].exports (non-empty list of strings) == index release exports
+  - [package].version (x.y.z semver) matches its release record; no duplicate/untracked versions
+  - [package].cpp (in {23, 26, 29}) == release cpp
+  - [package].exports == ["cx.core"] == release exports
   - [package].license == "Apache-2.0"
   - [package].consumer-cpp (if present): distinct modes >= cpp, containing cpp, subset of {23, 26, 29}
   - [safety].mode == "strict"
-  - No dependencies / build-dependencies / native / generate sections (dependency-free contract)
+  - No dependencies / build-dependencies / dev-dependencies / native / generate sections
   - index packages.cxcore.owner == "cx"
   - index release dependencies == {}
-  - index release source.project == "cxcore" and source.path == "."
-
-Intentionally preserved / non-derived metadata fields:
-  - index release metadataTarget: host-recorded target triple from cx index add; validated as a
-    non-empty string and preserved untouched by --write.
-  - cx.toml package.repository and package.consumer-cpp: not represented in cx-index/1 release
-    records (consumer-cpp is still syntax/range-checked against package.cpp).
-  - Unrelated packages and bindings in cx-index/index.json are never modified by --write.
+  - index release source.project matches ^[a-z][a-zA-Z0-9_-]{0,62}$ and unique package root
+  - index release source.path is safe relative path (currently ".")
+  - index release metadataTarget is a non-empty string, preserved untouched by --write
+  - Unrelated packages, bindings, and historical cxcore release records are never modified by --write
 
 Defensive write preflight assumptions:
   - Default check mode is strictly read-only.
-  - Before the first mkdir, copy, or file write in --write mode, every authoritative input,
-    package directory, destination parent directory chain up to the canonical checkout root,
-    and destination file is preflighted to reject symlinks, Windows junctions/reparse points,
-    non-directory parents, non-regular existing targets, and canonical escapes outside the root,
-    and all TOML/index metadata contracts are validated.
-  - Failed preflight aborts before any filesystem mutation, preserving all source and index bytes.
+  - Before the first mkdir, copy, or file write in --write mode, EVERY historical published release
+    (files, manifests, exact per-file SHA-256 inventory, and index records) AND EVERY active input,
+    package directory, destination parent directory chain up to the canonical checkout root, and
+    destination file is preflighted to reject symlinks, Windows junctions/reparse points,
+    non-directory parents, non-regular existing targets, stray files, and canonical escapes outside
+    the root, and all TOML/index metadata contracts are validated.
+  - Failed preflight or historical drift aborts BEFORE ANY filesystem mutation, preserving all
+    source and index bytes.
   - This preflight checks static tree integrity prior to writing; it does not claim OS-level
     atomic immunity against arbitrary concurrent directory replacement (TOCTOU) by another process.
 """
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 from hashlib import sha256
 import json
 import os
@@ -58,22 +65,86 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 
-SYNCED_HEADERS: tuple[tuple[str, str], ...] = (
-    ("support/cx/safety.hpp", "src/cx/safety.hpp"),
-    ("support/cx/core.hpp", "src/cx/core.hpp"),
-    ("support/cx/core/result.hpp", "src/cx/core/result.hpp"),
-    ("support/cx/core/bounded.hpp", "src/cx/core/bounded.hpp"),
+
+@dataclass(frozen=True)
+class PublishedReleaseSpec:
+    version: str
+    source_project: str
+    source_path: str
+    cpp: int
+    exports: tuple[str, ...]
+    source_sha256: str
+    expected_files: dict[str, str]
+
+    @property
+    def package_rel(self) -> str:
+        if self.source_path == ".":
+            return f"cx-index/sources/{self.source_project}"
+        return f"cx-index/sources/{self.source_project}/{self.source_path}"
+
+
+@dataclass(frozen=True)
+class ActiveReleaseSpec:
+    version: str
+    source_project: str
+    source_path: str
+    synced_headers: tuple[tuple[str, str], ...]
+
+    @property
+    def package_rel(self) -> str:
+        if self.source_path == ".":
+            return f"cx-index/sources/{self.source_project}"
+        return f"cx-index/sources/{self.source_project}/{self.source_path}"
+
+    @property
+    def expected_src_files(self) -> frozenset[str]:
+        return frozenset({"src/cx.core.cppm", *(dst for _, dst in self.synced_headers)})
+
+
+# Immutable published historical releases (metadata/hashes kept outside the historical package dir).
+PUBLISHED_RELEASES: dict[str, PublishedReleaseSpec] = {
+    "0.1.0": PublishedReleaseSpec(
+        version="0.1.0",
+        source_project="cxcore",
+        source_path=".",
+        cpp=23,
+        exports=("cx.core",),
+        source_sha256="677e8b4140c143e7ce2d180bcf6e91ea0a896d7d8a2dce9f55c41b9d8d65d63f",
+        expected_files={
+            "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+            "cx.toml": "b9d673cabb1d00231dce8ebd7ee7b739c9003e76a696fbcda5c966e8622d67e2",
+            "src/cx.core.cppm": "5c1376da52726e83d9718aa7c2105b494f540a67e9ce4a15becc3e20b9587b54",
+            "src/cx/core.hpp": "b9c0a0c45027b2c40d97560d15aace02ab3415e1b1ea3c417129338581496509",
+            "src/cx/safety.hpp": "f5f1b680c5f800dfc9a42b038a2c48e5a07911a6f5c5dd95f8dff08328c597e6",
+            "src/cx/core/bounded.hpp": "369943dd92fe002afe8b886f6f9844c6fb604ca7fd7ed8ff2717a47423c9abfb",
+            "src/cx/core/result.hpp": "13cf902bffa6275debd105b87f019e5517dc563e58533184225435611b4d14d2",
+        },
+    ),
+}
+
+# Active development release receiving canonical support/cx headers.
+ACTIVE_RELEASE = ActiveReleaseSpec(
+    version="0.2.0",
+    source_project="cxcore-0-2-0",
+    source_path=".",
+    synced_headers=(
+        ("support/cx/safety.hpp", "src/cx/safety.hpp"),
+        ("support/cx/core.hpp", "src/cx/core.hpp"),
+        ("support/cx/core/result.hpp", "src/cx/core/result.hpp"),
+        ("support/cx/core/bounded.hpp", "src/cx/core/bounded.hpp"),
+        ("support/cx/core/text.hpp", "src/cx/core/text.hpp"),
+    ),
 )
 
-EXPECTED_PACKAGE_SRC_FILES: frozenset[str] = frozenset(
-    {"src/cx.core.cppm", *(dst for _, dst in SYNCED_HEADERS)}
-)
+SYNCED_HEADERS = ACTIVE_RELEASE.synced_headers
+EXPECTED_PACKAGE_SRC_FILES = ACTIVE_RELEASE.expected_src_files
 
 PACKAGE_METADATA_NAMES: frozenset[str] = frozenset(
     {"cx.toml", "LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING", "NOTICE"}
 )
 
 SEMVER_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+PROJECT_ID_RE = re.compile(r"^[a-z][a-zA-Z0-9_-]{0,62}$")
 ALLOWED_CPP_MODES = frozenset({23, 26, 29})
 FILE_ATTRIBUTE_REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
 
@@ -143,7 +214,6 @@ def preflight_path_chain(
                 return cur
             if not allow_missing_parents:
                 raise ValueError(f"missing parent directory for {label}: {cur}")
-            # Remaining missing child components will be created under an already verified parent.
             return root.joinpath(*parts)
 
         if is_link_or_reparse(cur, st):
@@ -166,7 +236,29 @@ def preflight_path_chain(
     return cur
 
 
-def parse_and_validate_manifest(manifest_path: Path) -> dict[str, object]:
+def validate_safe_source_spec(source: object, *, label: str) -> tuple[str, str]:
+    if not isinstance(source, dict):
+        raise ValueError(f"{label} missing source object")
+    project = source.get("project")
+    if not isinstance(project, str) or not PROJECT_ID_RE.match(project):
+        raise ValueError(
+            f"{label} source.project must match {PROJECT_ID_RE.pattern}, got {project!r}"
+        )
+    rel_path = source.get("path")
+    if not isinstance(rel_path, str) or not rel_path or "\\" in rel_path or rel_path.startswith("/"):
+        raise ValueError(f"{label} source.path invalid: {rel_path!r}")
+    if rel_path != ".":
+        parts = rel_path.split("/")
+        if any(p in ("", ".", "..") for p in parts):
+            raise ValueError(f"{label} source.path invalid segments: {rel_path!r}")
+    return project, rel_path
+
+
+def parse_and_validate_manifest(
+    manifest_path: Path,
+    *,
+    expected_version: str | None = None,
+) -> dict[str, object]:
     try:
         doc = tomllib.loads(manifest_path.read_bytes().decode("utf-8"))
     except Exception as exc:
@@ -174,19 +266,25 @@ def parse_and_validate_manifest(manifest_path: Path) -> dict[str, object]:
 
     pkg = doc.get("package")
     if not isinstance(pkg, dict):
-        raise ValueError("cx.toml missing [package] table")
+        raise ValueError(f"{manifest_path}: cx.toml missing [package] table")
 
     name = pkg.get("name")
     if name != "cxcore":
-        raise ValueError(f"cx.toml package.name must be 'cxcore', got {name!r}")
+        raise ValueError(f"{manifest_path}: package.name must be 'cxcore', got {name!r}")
 
     version = pkg.get("version")
     if not isinstance(version, str) or not SEMVER_RE.match(version):
-        raise ValueError(f"cx.toml package.version must be x.y.z semver, got {version!r}")
+        raise ValueError(f"{manifest_path}: package.version must be x.y.z semver, got {version!r}")
+    if expected_version is not None and version != expected_version:
+        raise ValueError(
+            f"{manifest_path}: package.version mismatch: expected {expected_version!r}, got {version!r}"
+        )
 
     cpp = pkg.get("cpp")
     if isinstance(cpp, bool) or not isinstance(cpp, int) or cpp not in ALLOWED_CPP_MODES:
-        raise ValueError(f"cx.toml package.cpp must be one of {sorted(ALLOWED_CPP_MODES)}, got {cpp!r}")
+        raise ValueError(
+            f"{manifest_path}: package.cpp must be one of {sorted(ALLOWED_CPP_MODES)}, got {cpp!r}"
+        )
 
     exports = pkg.get("exports")
     if (
@@ -194,13 +292,17 @@ def parse_and_validate_manifest(manifest_path: Path) -> dict[str, object]:
         or not exports
         or not all(isinstance(item, str) and item for item in exports)
     ):
-        raise ValueError(f"cx.toml package.exports must be a non-empty list of strings, got {exports!r}")
+        raise ValueError(
+            f"{manifest_path}: package.exports must be a non-empty list of strings, got {exports!r}"
+        )
     if exports != ["cx.core"]:
-        raise ValueError(f"cx.toml package.exports must be ['cx.core'], got {exports!r}")
+        raise ValueError(f"{manifest_path}: package.exports must be ['cx.core'], got {exports!r}")
 
     license_id = pkg.get("license")
     if license_id != "Apache-2.0":
-        raise ValueError(f"cx.toml package.license must be 'Apache-2.0', got {license_id!r}")
+        raise ValueError(
+            f"{manifest_path}: package.license must be 'Apache-2.0', got {license_id!r}"
+        )
 
     if "consumer-cpp" in pkg:
         modes = pkg["consumer-cpp"]
@@ -213,16 +315,18 @@ def parse_and_validate_manifest(manifest_path: Path) -> dict[str, object]:
             or cpp not in modes
         ):
             raise ValueError(
-                f"cx.toml package.consumer-cpp invalid for cpp={cpp}: {modes!r}"
+                f"{manifest_path}: package.consumer-cpp invalid for cpp={cpp}: {modes!r}"
             )
 
     safety = doc.get("safety")
     if not isinstance(safety, dict) or safety.get("mode") != "strict":
-        raise ValueError(f"cx.toml [safety] must declare mode = 'strict', got {safety!r}")
+        raise ValueError(f"{manifest_path}: [safety] must declare mode = 'strict', got {safety!r}")
 
     for forbidden in ("dependencies", "build-dependencies", "dev-dependencies", "native", "generate"):
         if forbidden in doc and doc[forbidden]:
-            raise ValueError(f"cxcore must remain dependency-free/native-free; unexpected [{forbidden}]")
+            raise ValueError(
+                f"{manifest_path}: cxcore must remain dependency-free/native-free; unexpected [{forbidden}]"
+            )
 
     return {
         "name": name,
@@ -235,7 +339,8 @@ def parse_and_validate_manifest(manifest_path: Path) -> dict[str, object]:
     }
 
 
-def validate_index_entry(index_doc: dict[str, object], manifest: dict[str, object]) -> dict[str, object]:
+def validate_index_releases(index_doc: dict[str, object]) -> dict[str, dict[str, object]]:
+    """Validate cxcore package structure and ALL release entries in cx-index/index.json."""
     if not isinstance(index_doc, dict) or index_doc.get("format") != "cx-index/1":
         raise ValueError(f"unexpected index format: {index_doc.get('format')!r}")
     packages = index_doc.get("packages")
@@ -248,59 +353,93 @@ def validate_index_entry(index_doc: dict[str, object], manifest: dict[str, objec
     if not isinstance(pkg, dict):
         raise ValueError("cx-index/index.json packages.cxcore must be an object")
     if pkg.get("owner") != "cx":
-        raise ValueError(f"cxcore owner mismatch in index.json: expected 'cx', got {pkg.get('owner')!r}")
+        raise ValueError(
+            f"cxcore owner mismatch in index.json: expected 'cx', got {pkg.get('owner')!r}"
+        )
 
     versions = pkg.get("versions")
     if not isinstance(versions, list) or not versions:
         raise ValueError("cxcore has no versions in cx-index/index.json")
 
-    latest = versions[-1]
-    if not isinstance(latest, dict):
-        raise ValueError("cxcore release record in index.json must be an object")
+    by_version: dict[str, dict[str, object]] = {}
+    seen_roots: dict[tuple[str, str], str] = {}
+    for idx, rec in enumerate(versions):
+        if not isinstance(rec, dict):
+            raise ValueError(f"cxcore versions[{idx}] must be an object")
+        ver = rec.get("version")
+        if not isinstance(ver, str) or not SEMVER_RE.match(ver):
+            raise ValueError(f"cxcore versions[{idx}] invalid version: {ver!r}")
+        if ver in by_version:
+            raise ValueError(f"duplicate cxcore release version in index.json: {ver!r}")
+        if rec.get("dependencies") != {}:
+            raise ValueError(
+                f"cxcore@{ver} index dependencies must be empty {{}}, got {rec.get('dependencies')!r}"
+            )
+        metadata_target = rec.get("metadataTarget")
+        if not isinstance(metadata_target, str) or not metadata_target:
+            raise ValueError(
+                f"cxcore@{ver} index metadataTarget must be a non-empty string, got {metadata_target!r}"
+            )
+        proj, rel_path = validate_safe_source_spec(rec.get("source"), label=f"cxcore@{ver}")
+        root_key = (proj, rel_path)
+        if root_key in seen_roots:
+            raise ValueError(
+                f"cxcore@{ver} shares source root {root_key} with cxcore@{seen_roots[root_key]}"
+            )
+        seen_roots[root_key] = ver
+        by_version[ver] = rec
 
-    if latest.get("version") != manifest["version"]:
+    expected_versions = set(PUBLISHED_RELEASES.keys()) | {ACTIVE_RELEASE.version}
+    actual_versions = set(by_version.keys())
+    if actual_versions != expected_versions:
+        missing = sorted(expected_versions - actual_versions)
+        extra = sorted(actual_versions - expected_versions)
         raise ValueError(
-            f"cx.toml/index.json version mismatch: cx.toml={manifest['version']!r} "
-            f"index={latest.get('version')!r}"
+            f"cxcore index release set mismatch: missing={missing} unexpected={extra}"
         )
-    if latest.get("cpp") != manifest["cpp"]:
-        raise ValueError(
-            f"cx.toml/index.json cpp mismatch: cx.toml={manifest['cpp']!r} "
-            f"index={latest.get('cpp')!r}"
-        )
-    if latest.get("exports") != manifest["exports"]:
-        raise ValueError(
-            f"cx.toml/index.json exports mismatch: cx.toml={manifest['exports']!r} "
-            f"index={latest.get('exports')!r}"
-        )
-    if latest.get("dependencies") != {}:
-        raise ValueError(
-            f"cxcore index dependencies must be empty {{}}, got {latest.get('dependencies')!r}"
-        )
+    return by_version
 
-    source = latest.get("source")
-    if not isinstance(source, dict):
-        raise ValueError("cxcore index release missing source object")
-    if source.get("project") != "cxcore":
-        raise ValueError(
-            f"cxcore index source.project must be 'cxcore', got {source.get('project')!r}"
-        )
-    if source.get("path") != ".":
-        raise ValueError(
-            f"cxcore index source.path must be '.', got {source.get('path')!r}"
-        )
 
-    metadata_target = latest.get("metadataTarget")
-    if not isinstance(metadata_target, str) or not metadata_target:
-        raise ValueError(f"cxcore index metadataTarget must be a non-empty string, got {metadata_target!r}")
-
-    return latest
+def validate_release_against_manifest(
+    release: dict[str, object],
+    manifest: dict[str, object],
+    *,
+    expected_project: str,
+    expected_path: str,
+    label: str,
+) -> None:
+    if release.get("version") != manifest["version"]:
+        raise ValueError(
+            f"{label} cx.toml/index.json version mismatch: "
+            f"cx.toml={manifest['version']!r} index={release.get('version')!r}"
+        )
+    if release.get("cpp") != manifest["cpp"]:
+        raise ValueError(
+            f"{label} cx.toml/index.json cpp mismatch: "
+            f"cx.toml={manifest['cpp']!r} index={release.get('cpp')!r}"
+        )
+    if release.get("exports") != manifest["exports"]:
+        raise ValueError(
+            f"{label} cx.toml/index.json exports mismatch: "
+            f"cx.toml={manifest['exports']!r} index={release.get('exports')!r}"
+        )
+    proj, rel_path = validate_safe_source_spec(release.get("source"), label=label)
+    if proj != expected_project:
+        raise ValueError(
+            f"{label} index source.project mismatch: expected {expected_project!r}, got {proj!r}"
+        )
+    if rel_path != expected_path:
+        raise ValueError(
+            f"{label} index source.path mismatch: expected {expected_path!r}, got {rel_path!r}"
+        )
 
 
 def compute_source_inventory(
     root: Path,
     root_resolved: Path,
     package_dir: Path,
+    *,
+    reject_any_unlisted_top_level: bool = False,
 ) -> tuple[dict[str, str], str]:
     """Compute per-file SHA-256 inventory and package source digest matching src/index.cpp."""
     pkg_rel = package_dir.relative_to(root).as_posix()
@@ -311,13 +450,15 @@ def compute_source_inventory(
         expect_exists=True,
         is_dir=True,
         allow_missing_parents=False,
-        label="cxcore package directory",
+        label=f"package directory ({pkg_rel})",
     )
 
     digests: dict[str, str] = {}
     for entry in sorted(package_dir.iterdir(), key=lambda p: p.name):
+        rel = entry.relative_to(root).as_posix()
+        if entry.name == "src":
+            continue
         if is_package_metadata(entry.name):
-            rel = entry.relative_to(root).as_posix()
             preflight_path_chain(
                 root,
                 root_resolved,
@@ -325,9 +466,13 @@ def compute_source_inventory(
                 expect_exists=True,
                 is_dir=False,
                 allow_missing_parents=False,
-                label="package metadata",
+                label=f"package metadata ({rel})",
             )
             digests[entry.name] = sha256_bytes(entry.read_bytes())
+        elif reject_any_unlisted_top_level:
+            raise ValueError(
+                f"unexpected top-level entry in immutable published package {pkg_rel}: {entry.name}"
+            )
 
     src_rel = f"{pkg_rel}/src"
     src_dir = preflight_path_chain(
@@ -337,7 +482,7 @@ def compute_source_inventory(
         expect_exists=True,
         is_dir=True,
         allow_missing_parents=False,
-        label="package src directory",
+        label=f"package src directory ({src_rel})",
     )
 
     for dirpath, dirnames, filenames in os.walk(src_dir, followlinks=False):
@@ -373,12 +518,137 @@ def compute_source_inventory(
     return digests, sha256_bytes(canonical)
 
 
+def verify_published_release(
+    root: Path,
+    root_resolved: Path,
+    spec: PublishedReleaseSpec,
+    release_rec: dict[str, object],
+) -> dict[str, object]:
+    """Strictly read-only verification of an immutable published release.
+
+    Called in Phase 1 before ANY write so any tampering with historical package
+    files, manifests, or index records aborts cleanly without mutating anything.
+    """
+    label = f"published cxcore@{spec.version}"
+    pkg_dir = preflight_path_chain(
+        root,
+        root_resolved,
+        spec.package_rel,
+        expect_exists=True,
+        is_dir=True,
+        allow_missing_parents=False,
+        label=f"{label} package directory",
+    )
+    manifest_path = preflight_path_chain(
+        root,
+        root_resolved,
+        f"{spec.package_rel}/cx.toml",
+        expect_exists=True,
+        is_dir=False,
+        allow_missing_parents=False,
+        label=f"{label} cx.toml",
+    )
+    manifest = parse_and_validate_manifest(manifest_path, expected_version=spec.version)
+    if manifest["cpp"] != spec.cpp:
+        raise ValueError(f"{label} cpp mismatch: expected {spec.cpp}, got {manifest['cpp']}")
+    if tuple(manifest["exports"]) != spec.exports:
+        raise ValueError(
+            f"{label} exports mismatch: expected {list(spec.exports)}, got {manifest['exports']}"
+        )
+
+    validate_release_against_manifest(
+        release_rec,
+        manifest,
+        expected_project=spec.source_project,
+        expected_path=spec.source_path,
+        label=label,
+    )
+
+    pinned_sha = release_rec.get("source", {}).get("sha256")
+    if pinned_sha != spec.source_sha256:
+        raise ValueError(
+            f"immutable {label} index source.sha256 tampered/drifted "
+            f"(index={pinned_sha!r} != published={spec.source_sha256!r}); "
+            "published releases cannot be rewritten — create a new version instead"
+        )
+
+    inventory, actual_sha = compute_source_inventory(
+        root, root_resolved, pkg_dir, reject_any_unlisted_top_level=True
+    )
+    expected_keys = set(spec.expected_files.keys())
+    actual_keys = set(inventory.keys())
+    if actual_keys != expected_keys:
+        missing = sorted(expected_keys - actual_keys)
+        extra = sorted(actual_keys - expected_keys)
+        raise ValueError(
+            f"immutable {label} file inventory changed (missing={missing}, extra={extra}); "
+            "published releases are read-only — place new files in a new version instead"
+        )
+
+    for rel, expected_file_sha in sorted(spec.expected_files.items()):
+        actual_file_sha = inventory[rel]
+        if actual_file_sha != expected_file_sha:
+            raise ValueError(
+                f"immutable {label} file {rel!r} modified "
+                f"({actual_file_sha[:12]} != {expected_file_sha[:12]}); "
+                "published releases cannot be rewritten — create a new version instead"
+            )
+
+    if actual_sha != spec.source_sha256:
+        raise ValueError(
+            f"immutable {label} source digest mismatch "
+            f"(actual={actual_sha} != published={spec.source_sha256})"
+        )
+
+    return {
+        "version": spec.version,
+        "status": "immutable_verified",
+        "sourceProject": spec.source_project,
+        "sourcePath": spec.source_path,
+        "packageDir": spec.package_rel,
+        "cpp": manifest["cpp"],
+        "exports": manifest["exports"],
+        "metadataTarget": release_rec["metadataTarget"],
+        "sourceSha256": actual_sha,
+        "inventory": inventory,
+    }
+
+
 def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
     root_resolved = preflight_root(root)
-    pkg_rel = "cx-index/sources/cxcore"
+    active = ACTIVE_RELEASE
+    pkg_rel = active.package_rel
 
-    # === PHASE 1: FULL READ-ONLY PREFLIGHT OF ALL INPUTS, DESTINATIONS & METADATA ===
+    # === PHASE 1: FULL READ-ONLY PREFLIGHT OF INDEX, ALL PUBLISHED RELEASES, & ACTIVE RELEASE ===
     # No mkdir, copy, or write may occur anywhere in Phase 1.
+    index_path = preflight_path_chain(
+        root,
+        root_resolved,
+        "cx-index/index.json",
+        expect_exists=True,
+        is_dir=False,
+        allow_missing_parents=False,
+        label="cx-index/index.json",
+    )
+    raw_index_bytes = index_path.read_bytes()
+    try:
+        index_doc = json.loads(raw_index_bytes.decode("utf-8"))
+    except Exception as exc:
+        raise ValueError(f"failed to parse {index_path}: {exc}") from exc
+
+    releases_by_version = validate_index_releases(index_doc)
+
+    # 1a. Verify EVERY immutable published historical release BEFORE anything else.
+    published_reports: dict[str, dict[str, object]] = {}
+    preserved_published_records: dict[str, str] = {}
+    for ver in sorted(PUBLISHED_RELEASES.keys()):
+        pub_spec = PUBLISHED_RELEASES[ver]
+        pub_rec = releases_by_version[ver]
+        published_reports[ver] = verify_published_release(root, root_resolved, pub_spec, pub_rec)
+        preserved_published_records[ver] = json.dumps(pub_rec, sort_keys=True, separators=(",", ":"))
+
+    # 1b. Preflight active development package directory, inputs, destinations, and metadata.
+    active_release_rec = releases_by_version[active.version]
     package_dir = preflight_path_chain(
         root,
         root_resolved,
@@ -386,7 +656,7 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
         expect_exists=True,
         is_dir=True,
         allow_missing_parents=False,
-        label="cxcore package directory",
+        label=f"active cxcore@{active.version} package directory",
     )
     preflight_path_chain(
         root,
@@ -395,7 +665,7 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
         expect_exists=True,
         is_dir=True,
         allow_missing_parents=False,
-        label="cxcore src directory",
+        label=f"active cxcore@{active.version} src directory",
     )
     manifest_path = preflight_path_chain(
         root,
@@ -404,7 +674,7 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
         expect_exists=True,
         is_dir=False,
         allow_missing_parents=False,
-        label="cxcore cx.toml",
+        label=f"active cxcore@{active.version} cx.toml",
     )
     preflight_path_chain(
         root,
@@ -413,7 +683,7 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
         expect_exists=True,
         is_dir=False,
         allow_missing_parents=False,
-        label="cx.core module unit",
+        label=f"active cxcore@{active.version} cx.core.cppm",
     )
     license_ref = preflight_path_chain(
         root,
@@ -431,19 +701,9 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
         expect_exists=not write,
         is_dir=False,
         allow_missing_parents=False,
-        label="cxcore LICENSE",
-    )
-    index_path = preflight_path_chain(
-        root,
-        root_resolved,
-        "cx-index/index.json",
-        expect_exists=True,
-        is_dir=False,
-        allow_missing_parents=False,
-        label="cx-index/index.json",
+        label=f"active cxcore@{active.version} LICENSE",
     )
 
-    # Preflight all destination parent directories under src/cx/... and all source/dest files.
     for dir_rel in (f"{pkg_rel}/src/cx", f"{pkg_rel}/src/cx/core"):
         preflight_path_chain(
             root,
@@ -456,7 +716,7 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
         )
 
     staged_headers: list[tuple[str, str, Path, bytes, str]] = []
-    for src_rel, dst_rel in SYNCED_HEADERS:
+    for src_rel, dst_rel in active.synced_headers:
         src_path = preflight_path_chain(
             root,
             root_resolved,
@@ -478,8 +738,7 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
         src_bytes = src_path.read_bytes()
         staged_headers.append((src_rel, dst_rel, dst_path, src_bytes, sha256_bytes(src_bytes)))
 
-    # Preflight existing src/ tree to reject any link/reparse subdirectory or stray file
-    # before Phase 2 performs any mkdir or file write.
+    # Preflight existing active src/ tree to reject links/reparse dirs or stray files before Phase 2.
     src_dir = package_dir / "src"
     for dirpath, dirnames, filenames in os.walk(src_dir, followlinks=False):
         cur_dir = Path(dirpath)
@@ -493,7 +752,7 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
                 expect_exists=True,
                 is_dir=True,
                 allow_missing_parents=False,
-                label="existing package src subdirectory",
+                label="existing active package src subdirectory",
             )
         for fname in filenames:
             child_file = cur_dir / fname
@@ -504,78 +763,93 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
                 expect_exists=True,
                 is_dir=False,
                 allow_missing_parents=False,
-                label="existing package source",
+                label="existing active package source",
             )
             rel_in_pkg = child_file.relative_to(package_dir).as_posix()
-            if rel_in_pkg not in EXPECTED_PACKAGE_SRC_FILES:
+            if rel_in_pkg not in active.expected_src_files:
                 raise ValueError(
-                    f"unexpected file in cxcore src inventory: {rel_in_pkg}"
+                    f"unexpected file in active cxcore@{active.version} src inventory: {rel_in_pkg}"
                 )
 
-    # Validate cx.toml and cx-index/index.json metadata relationship BEFORE any write.
-    manifest = parse_and_validate_manifest(manifest_path)
+    manifest = parse_and_validate_manifest(manifest_path, expected_version=active.version)
+    validate_release_against_manifest(
+        active_release_rec,
+        manifest,
+        expected_project=active.source_project,
+        expected_path=active.source_path,
+        label=f"active cxcore@{active.version}",
+    )
     license_bytes = license_ref.read_bytes()
 
-    raw_index_bytes = index_path.read_bytes()
-    try:
-        index_doc = json.loads(raw_index_bytes.decode("utf-8"))
-    except Exception as exc:
-        raise ValueError(f"failed to parse {index_path}: {exc}") from exc
-    latest_release = validate_index_entry(index_doc, manifest)
-
-    # Snapshot unrelated index sections so --write guarantees they remain untouched.
     preserved_other_packages = {
         k: v for k, v in index_doc["packages"].items() if k != "cxcore"
     }
     preserved_bindings = index_doc.get("bindings")
 
     if not write:
-        # Read-only verification mode: compare LICENSE, headers, inventory, and index digest.
         if license_dst.read_bytes() != license_bytes:
             raise ValueError(
-                "cxcore LICENSE drifts from Apache-2.0 reference; run tools/sync_cxcore.py --write"
+                f"active cxcore@{active.version} LICENSE drifts from Apache-2.0 reference; "
+                "run tools/sync_cxcore.py --write"
             )
         synced_records: dict[str, dict[str, str]] = {}
         for src_rel, dst_rel, dst_path, src_bytes, src_hash in staged_headers:
             dst_bytes = dst_path.read_bytes()
             if dst_bytes != src_bytes:
                 raise ValueError(
-                    f"drift detected: {dst_rel} differs from authoritative {src_rel} "
-                    f"({sha256_bytes(dst_bytes)[:12]} != {src_hash[:12]}); "
+                    f"drift detected in active cxcore@{active.version}: {dst_rel} differs from "
+                    f"authoritative {src_rel} ({sha256_bytes(dst_bytes)[:12]} != {src_hash[:12]}); "
                     "run tools/sync_cxcore.py --write"
                 )
             synced_records[dst_rel] = {"source": src_rel, "sha256": src_hash}
 
         inventory, source_sha256 = compute_source_inventory(root, root_resolved, package_dir)
         actual_src = {k for k in inventory if k.startswith("src/")}
-        if actual_src != EXPECTED_PACKAGE_SRC_FILES:
-            missing = sorted(EXPECTED_PACKAGE_SRC_FILES - actual_src)
-            extra = sorted(actual_src - EXPECTED_PACKAGE_SRC_FILES)
-            raise ValueError(f"unexpected cxcore src inventory: missing={missing} extra={extra}")
-
-        pinned_sha = latest_release.get("source", {}).get("sha256")
-        if pinned_sha != source_sha256:
+        if actual_src != active.expected_src_files:
+            missing = sorted(active.expected_src_files - actual_src)
+            extra = sorted(actual_src - active.expected_src_files)
             raise ValueError(
-                f"cx-index/index.json cxcore source.sha256 drift: "
-                f"index={pinned_sha} actual={source_sha256}; "
-                "run tools/sync_cxcore.py --write or re-index"
+                f"unexpected active cxcore@{active.version} src inventory: "
+                f"missing={missing} extra={extra}"
             )
 
-        return {
-            "format": "cxcore-sync/1",
-            "status": "ok",
-            "package": manifest["name"],
-            "version": manifest["version"],
+        pinned_sha = active_release_rec.get("source", {}).get("sha256")
+        if pinned_sha != source_sha256:
+            raise ValueError(
+                f"cx-index/index.json active cxcore@{active.version} source.sha256 drift: "
+                f"index={pinned_sha} actual={source_sha256}; "
+                "run tools/sync_cxcore.py --write"
+            )
+
+        active_report = {
+            "version": active.version,
+            "sourceProject": active.source_project,
+            "sourcePath": active.source_path,
+            "packageDir": pkg_rel,
             "cpp": manifest["cpp"],
             "exports": manifest["exports"],
-            "metadataTarget": latest_release["metadataTarget"],
+            "metadataTarget": active_release_rec["metadataTarget"],
             "sourceSha256": source_sha256,
             "inventory": inventory,
             "syncedHeaders": synced_records,
         }
+        return {
+            "format": "cxcore-sync/2",
+            "status": "ok",
+            "package": manifest["name"],
+            "version": active.version,
+            "sourceProject": active.source_project,
+            "cpp": manifest["cpp"],
+            "exports": manifest["exports"],
+            "metadataTarget": active_release_rec["metadataTarget"],
+            "sourceSha256": source_sha256,
+            "inventory": inventory,
+            "syncedHeaders": synced_records,
+            "active": active_report,
+            "published": published_reports,
+        }
 
-    # === PHASE 2: WRITE (ONLY AFTER ALL PREFLIGHT & METADATA CHECKS SUCCEEDED) ===
-    # Create missing destination directories (parents already verified non-link regular dirs).
+    # === PHASE 2: WRITE ACTIVE RELEASE ONLY (AFTER ALL HISTORICAL & ACTIVE PREFLIGHT SUCCEEDED) ===
     for dir_rel in (f"{pkg_rel}/src/cx", f"{pkg_rel}/src/cx/core"):
         d = root / dir_rel
         if lstat_or_none(d) is None:
@@ -592,39 +866,64 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
 
     inventory, source_sha256 = compute_source_inventory(root, root_resolved, package_dir)
     actual_src = {k for k in inventory if k.startswith("src/")}
-    if actual_src != EXPECTED_PACKAGE_SRC_FILES:
-        missing = sorted(EXPECTED_PACKAGE_SRC_FILES - actual_src)
-        extra = sorted(actual_src - EXPECTED_PACKAGE_SRC_FILES)
-        raise ValueError(f"unexpected cxcore src inventory: missing={missing} extra={extra}")
+    if actual_src != active.expected_src_files:
+        missing = sorted(active.expected_src_files - actual_src)
+        extra = sorted(actual_src - active.expected_src_files)
+        raise ValueError(
+            f"unexpected active cxcore@{active.version} src inventory: "
+            f"missing={missing} extra={extra}"
+        )
 
-    if latest_release["source"].get("sha256") != source_sha256:
-        latest_release["source"]["sha256"] = source_sha256
-        # Double-check unrelated index records were not modified.
+    if active_release_rec["source"].get("sha256") != source_sha256:
+        active_release_rec["source"]["sha256"] = source_sha256
+        # Guarantee unrelated packages, bindings, and ALL published historical releases are untouched.
         assert {k: v for k, v in index_doc["packages"].items() if k != "cxcore"} == preserved_other_packages
         assert index_doc.get("bindings") == preserved_bindings
+        for ver, snap_json in preserved_published_records.items():
+            cur_json = json.dumps(releases_by_version[ver], sort_keys=True, separators=(",", ":"))
+            assert cur_json == snap_json, f"historical cxcore@{ver} record mutated unexpectedly"
         index_path.write_text(
             json.dumps(index_doc, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
             newline="\n",
         )
 
-    return {
-        "format": "cxcore-sync/1",
-        "status": "ok",
-        "package": manifest["name"],
-        "version": manifest["version"],
+    active_report = {
+        "version": active.version,
+        "sourceProject": active.source_project,
+        "sourcePath": active.source_path,
+        "packageDir": pkg_rel,
         "cpp": manifest["cpp"],
         "exports": manifest["exports"],
-        "metadataTarget": latest_release["metadataTarget"],
+        "metadataTarget": active_release_rec["metadataTarget"],
         "sourceSha256": source_sha256,
         "inventory": inventory,
         "syncedHeaders": synced_records,
+    }
+    return {
+        "format": "cxcore-sync/2",
+        "status": "ok",
+        "package": manifest["name"],
+        "version": active.version,
+        "sourceProject": active.source_project,
+        "cpp": manifest["cpp"],
+        "exports": manifest["exports"],
+        "metadataTarget": active_release_rec["metadataTarget"],
+        "sourceSha256": source_sha256,
+        "inventory": inventory,
+        "syncedHeaders": synced_records,
+        "active": active_report,
+        "published": published_reports,
     }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--write", action="store_true", help="sync headers and refresh cxcore digest")
+    parser.add_argument(
+        "--write",
+        action="store_true",
+        help="sync active development release headers and refresh active cxcore digest (never modifies published releases)",
+    )
     parser.add_argument("--root", type=Path, default=ROOT, help="repository root to check/sync")
     parser.add_argument("--json", action="store_true", help="emit JSON inventory report")
     args = parser.parse_args()
@@ -636,9 +935,13 @@ def main() -> int:
     if args.json:
         print(json.dumps(report, indent=2))
     else:
+        pub_summary = ", ".join(
+            f"{v}={info['sourceSha256'][:12]}" for v, info in sorted(report["published"].items())
+        )
         print(
-            f"cxcore sync {report['status']}: "
-            f"{len(report['inventory'])} files, sha256={report['sourceSha256']}"
+            f"cxcore sync {report['status']}: active {report['version']} "
+            f"({len(report['inventory'])} files, sha256={report['sourceSha256']}); "
+            f"published [{pub_summary}]"
         )
     return 0
 

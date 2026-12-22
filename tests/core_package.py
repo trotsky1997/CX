@@ -127,6 +127,9 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
     sync_report = json.loads(res.stdout)
     assert sync_report["status"] == "ok", sync_report
     cxcore_sha = sync_report["sourceSha256"]
+    active_pkg_rel = sync_report["active"]["packageDir"]
+    active_ver = sync_report["active"]["version"]
+    pub_010_sha = sync_report["published"]["0.1.0"]["sourceSha256"]
 
     # 2. Verify preserved cx-model / fmt digests in cx-index/index.json.
     index_doc = json.loads((index_dir / "index.json").read_bytes().decode("utf-8"))
@@ -134,9 +137,12 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
         actual_sha = index_doc["packages"][pkg_name]["versions"][-1]["source"]["sha256"]
         if actual_sha != expected_sha:
             raise RuntimeError(f"{pkg_name} source sha256 changed: {actual_sha} != {expected_sha}")
-    actual_cxcore = index_doc["packages"]["cxcore"]["versions"][-1]["source"]["sha256"]
+    by_ver = {v["version"]: v for v in index_doc["packages"]["cxcore"]["versions"]}
+    if by_ver["0.1.0"]["source"]["sha256"] != pub_010_sha:
+        raise RuntimeError(f"historical 0.1.0 sha256 mismatch")
+    actual_cxcore = by_ver[active_ver]["source"]["sha256"]
     if actual_cxcore != cxcore_sha:
-        raise RuntimeError(f"index cxcore sha256 mismatch: {actual_cxcore} != {cxcore_sha}")
+        raise RuntimeError(f"index cxcore@{active_ver} sha256 mismatch: {actual_cxcore} != {cxcore_sha}")
 
     # 3. Drift, metadata mismatch, and preflight rejection tests on isolated owned copies.
     drift_cases: list[dict[str, object]] = []
@@ -149,6 +155,7 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
             shutil.rmtree(copy_root)
         shutil.copytree(ROOT / "support/cx", copy_root / "support/cx")
         shutil.copytree(ROOT / "cx-index/sources/cxcore", copy_root / "cx-index/sources/cxcore")
+        shutil.copytree(ROOT / active_pkg_rel, copy_root / active_pkg_rel)
         (copy_root / "cx-index/sources/cx-model").mkdir(parents=True, exist_ok=True)
         shutil.copyfile(
             ROOT / "cx-index/sources/cx-model/LICENSE",
@@ -171,8 +178,12 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
             "cx-index/sources/cxcore/cx.toml",
             "cx-index/sources/cxcore/LICENSE",
             "cx-index/sources/cxcore/src/cx.core.cppm",
-            "cx-index/sources/cxcore/src/cx/safety.hpp",
-            "cx-index/sources/cxcore/src/cx/core.hpp",
+            "cx-index/sources/cxcore/src/cx/core/bounded.hpp",
+            f"{active_pkg_rel}/cx.toml",
+            f"{active_pkg_rel}/LICENSE",
+            f"{active_pkg_rel}/src/cx.core.cppm",
+            f"{active_pkg_rel}/src/cx/safety.hpp",
+            f"{active_pkg_rel}/src/cx/core.hpp",
         ]
         return {
             rel: (croot / rel).read_bytes()
@@ -183,8 +194,8 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
     def expect_metadata_mismatch(tag: str, mutate_fn) -> None:
         croot = make_sandbox_copy(tag)
         mutate_fn(croot)
-        # Also pre-drift LICENSE so --write would mutate it if preflight didn't abort first.
-        (croot / "cx-index/sources/cxcore/LICENSE").write_text("DRIFTED\n", encoding="utf-8")
+        # Also pre-drift active LICENSE so --write would mutate it if preflight didn't abort first.
+        (croot / f"{active_pkg_rel}/LICENSE").write_text("DRIFTED\n", encoding="utf-8")
         before = snapshot_key_bytes(croot)
         p_chk = run([py, "-I", str(sync_script), "--root", str(croot)], cwd=croot, env=env, timeout=60)
         if p_chk.returncode == 0:
@@ -212,8 +223,8 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
 
     expect_drift(
         "header_byte_drift",
-        lambda r: (r / "cx-index/sources/cxcore/src/cx/core/bounded.hpp").write_text(
-            (r / "cx-index/sources/cxcore/src/cx/core/bounded.hpp").read_text(encoding="utf-8")
+        lambda r: (r / f"{active_pkg_rel}/src/cx/core/bounded.hpp").write_text(
+            (r / f"{active_pkg_rel}/src/cx/core/bounded.hpp").read_text(encoding="utf-8")
             + "\n// drift\n",
             encoding="utf-8",
             newline="\n",
@@ -221,7 +232,7 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
     )
     expect_drift(
         "extra_unexpected_header",
-        lambda r: (r / "cx-index/sources/cxcore/src/cx/stray.hpp").write_text(
+        lambda r: (r / f"{active_pkg_rel}/src/cx/stray.hpp").write_text(
             "#pragma once\n", encoding="utf-8", newline="\n"
         ),
     )
@@ -235,24 +246,41 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
     )
     expect_drift(
         "license_drift",
-        lambda r: (r / "cx-index/sources/cxcore/LICENSE").write_text("MIT\n", encoding="utf-8"),
+        lambda r: (r / f"{active_pkg_rel}/LICENSE").write_text("MIT\n", encoding="utf-8"),
     )
 
-    # Metadata contract mismatch rejections (both check and --write must reject & preserve bytes).
+    # Metadata contract & historical immutability rejections (both check and --write reject & preserve bytes).
+    expect_metadata_mismatch(
+        "published_010_source_tampered",
+        lambda r: (r / "cx-index/sources/cxcore/src/cx/core/bounded.hpp").write_text(
+            (r / "cx-index/sources/cxcore/src/cx/core/bounded.hpp").read_text(encoding="utf-8")
+            + "\n// tamper\n",
+            encoding="utf-8",
+            newline="\n",
+        ),
+    )
+    expect_metadata_mismatch(
+        "published_010_index_sha_tampered",
+        lambda r: (r / "cx-index/index.json").write_text(
+            (r / "cx-index/index.json").read_text(encoding="utf-8").replace(pub_010_sha, "0" * 64),
+            encoding="utf-8",
+            newline="\n",
+        ),
+    )
     expect_metadata_mismatch(
         "toml_index_version_mismatch",
-        lambda r: (r / "cx-index/sources/cxcore/cx.toml").write_text(
-            (r / "cx-index/sources/cxcore/cx.toml")
+        lambda r: (r / f"{active_pkg_rel}/cx.toml").write_text(
+            (r / f"{active_pkg_rel}/cx.toml")
             .read_text(encoding="utf-8")
-            .replace('version = "0.1.0"', 'version = "0.2.0"'),
+            .replace(f'version = "{active_ver}"', 'version = "0.9.0"'),
             encoding="utf-8",
             newline="\n",
         ),
     )
     expect_metadata_mismatch(
         "toml_index_exports_mismatch",
-        lambda r: (r / "cx-index/sources/cxcore/cx.toml").write_text(
-            (r / "cx-index/sources/cxcore/cx.toml")
+        lambda r: (r / f"{active_pkg_rel}/cx.toml").write_text(
+            (r / f"{active_pkg_rel}/cx.toml")
             .read_text(encoding="utf-8")
             .replace('exports = ["cx.core"]', 'exports = ["cx.core.alt"]'),
             encoding="utf-8",
@@ -261,8 +289,8 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
     )
     expect_metadata_mismatch(
         "toml_index_cpp_mismatch",
-        lambda r: (r / "cx-index/sources/cxcore/cx.toml").write_text(
-            (r / "cx-index/sources/cxcore/cx.toml")
+        lambda r: (r / f"{active_pkg_rel}/cx.toml").write_text(
+            (r / f"{active_pkg_rel}/cx.toml")
             .read_text(encoding="utf-8")
             .replace("cpp = 23\nconsumer-cpp = [23, 26, 29]", "cpp = 26\nconsumer-cpp = [26, 29]"),
             encoding="utf-8",
@@ -283,25 +311,31 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
     expect_metadata_mismatch(
         "index_source_project_mismatch",
         lambda r: mutate_index_field(
-            r, lambda d: d["packages"]["cxcore"]["versions"][-1]["source"].__setitem__("project", "other")
+            r,
+            lambda d: next(
+                v for v in d["packages"]["cxcore"]["versions"] if v["version"] == active_ver
+            )["source"].__setitem__("project", "other"),
         ),
     )
     expect_metadata_mismatch(
         "index_source_path_mismatch",
         lambda r: mutate_index_field(
-            r, lambda d: d["packages"]["cxcore"]["versions"][-1]["source"].__setitem__("path", "sub")
+            r,
+            lambda d: next(
+                v for v in d["packages"]["cxcore"]["versions"] if v["version"] == active_ver
+            )["source"].__setitem__("path", "sub"),
         ),
     )
 
     # Defensive write preflight rejections inside isolated owned trees:
-    # Pre-drift LICENSE, safety.hpp, and index.json so any partial write before preflight
+    # Pre-drift active LICENSE, safety.hpp, and index.json so any partial write before preflight
     # failure would be caught immediately.
     # (a) Parent directory replaced by a regular file.
     pf_file = make_sandbox_copy("pf-parent-file")
-    shutil.rmtree(pf_file / "cx-index/sources/cxcore/src/cx/core")
-    (pf_file / "cx-index/sources/cxcore/src/cx/core").write_text("not a dir\n", encoding="utf-8")
-    (pf_file / "cx-index/sources/cxcore/LICENSE").write_text("PRE-DRIFT\n", encoding="utf-8")
-    (pf_file / "cx-index/sources/cxcore/src/cx/safety.hpp").write_text("// pre-drift\n", encoding="utf-8")
+    shutil.rmtree(pf_file / f"{active_pkg_rel}/src/cx/core")
+    (pf_file / f"{active_pkg_rel}/src/cx/core").write_text("not a dir\n", encoding="utf-8")
+    (pf_file / f"{active_pkg_rel}/LICENSE").write_text("PRE-DRIFT\n", encoding="utf-8")
+    (pf_file / f"{active_pkg_rel}/src/cx/safety.hpp").write_text("// pre-drift\n", encoding="utf-8")
     (pf_file / "cx-index/index.json").write_text(
         (pf_file / "cx-index/index.json").read_text(encoding="utf-8").replace(cxcore_sha, "0" * 64),
         encoding="utf-8",
@@ -338,7 +372,7 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
     owned_target.mkdir()
     marker_file = owned_target / "marker.txt"
     marker_file.write_text("untouched\n", encoding="utf-8")
-    core_dir_link = pf_link / "cx-index/sources/cxcore/src/cx/core"
+    core_dir_link = pf_link / f"{active_pkg_rel}/src/cx/core"
     shutil.rmtree(core_dir_link)
     link_created = False
     link_kind = ""
@@ -362,8 +396,8 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
 
     if link_created:
         try:
-            (pf_link / "cx-index/sources/cxcore/LICENSE").write_text("PRE-DRIFT\n", encoding="utf-8")
-            (pf_link / "cx-index/sources/cxcore/src/cx/safety.hpp").write_text(
+            (pf_link / f"{active_pkg_rel}/LICENSE").write_text("PRE-DRIFT\n", encoding="utf-8")
+            (pf_link / f"{active_pkg_rel}/src/cx/safety.hpp").write_text(
                 "// pre-drift\n", encoding="utf-8"
             )
             (pf_link / "cx-index/index.json").write_text(
@@ -418,6 +452,7 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
     spec = importlib.util.spec_from_file_location("sync_cxcore_mod", sync_script)
     assert spec is not None and spec.loader is not None
     sync_mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = sync_mod
     spec.loader.exec_module(sync_mod)
 
     for sim_case, mode_bits, file_attrs in [
@@ -425,8 +460,8 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
         ("preflight_parent_reparse_attr_inprocess", stat_mod.S_IFDIR | 0o755, 0x400),
     ]:
         sim_root = make_sandbox_copy(sim_case)
-        (sim_root / "cx-index/sources/cxcore/LICENSE").write_text("PRE-DRIFT\n", encoding="utf-8")
-        (sim_root / "cx-index/sources/cxcore/src/cx/safety.hpp").write_text(
+        (sim_root / f"{active_pkg_rel}/LICENSE").write_text("PRE-DRIFT\n", encoding="utf-8")
+        (sim_root / f"{active_pkg_rel}/src/cx/safety.hpp").write_text(
             "// pre-drift\n", encoding="utf-8"
         )
         (sim_root / "cx-index/index.json").write_text(
@@ -435,7 +470,7 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
             newline="\n",
         )
         before_sim = snapshot_key_bytes(sim_root)
-        target_parent = (sim_root / "cx-index/sources/cxcore/src/cx/core").resolve()
+        target_parent = (sim_root / f"{active_pkg_rel}/src/cx/core").resolve()
         real_lstat = sync_mod.lstat_or_none
 
         class _FakeStat:
@@ -481,7 +516,7 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
         if k != "cxcore"
     }
     orig_bindings = json.dumps(orig_index_doc.get("bindings"), sort_keys=True, separators=(",", ":"))
-    (repair_root / "cx-index/sources/cxcore/src/cx/core/result.hpp").write_text(
+    (repair_root / f"{active_pkg_rel}/src/cx/core/result.hpp").write_text(
         "// stale\n", encoding="utf-8"
     )
     (repair_root / "cx-index/index.json").write_text(
@@ -530,6 +565,9 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
     )
     return {
         "sourceSha256": cxcore_sha,
+        "activePackageDir": active_pkg_rel,
+        "activeVersion": active_ver,
+        "published010Sha256": pub_010_sha,
         "inventory": sync_report["inventory"],
         "preservedDigests": EXPECTED_PRESERVED_DIGESTS,
         "driftRejected": drift_cases,
@@ -1597,7 +1635,6 @@ def main() -> int:
     cx = args.cx.resolve(strict=True)
     cxc = args.cxc.resolve(strict=True)
     index_dir = args.index.resolve(strict=True)
-    pkg_src = (index_dir / "sources/cxcore/src").resolve(strict=True)
     support_dir = (ROOT / "support").resolve(strict=True)
 
     temp_ctx = None
@@ -1618,6 +1655,9 @@ def main() -> int:
         }
 
         sync_report = check_sync_and_drift(work, index_dir)
+        active_rel = str(sync_report["activePackageDir"])
+        active_project = active_rel.removeprefix("cx-index/")
+        pkg_src = (index_dir / active_project / "src").resolve(strict=True)
         header_reports: list[dict[str, object]] = [
             check_standalone_headers(
                 "cxc",

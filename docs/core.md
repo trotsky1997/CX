@@ -110,7 +110,7 @@ cx::Task<cx::Transfer> download(cx::Url url, cx::Path out) {
 ## 兼容性和发布次序
 
 - 托管基线为 C++23。独立头文件以标准编译器为验收对象。CXC 可附加 Strict 诊断和实验反射。无宿主子集只承诺探测通过的、无分配的整数检查、固定视图与简单错误记录。缺失标准设施时列明缺项。
-- [CLI 私有头](../src/cx.hpp) 的异常与子进程返回值在首批实现中移入 `cx::internal::Failure`、`cx::internal::ProcessResult`，释放 `cx::Error` 与 `cx::Result<T>` 公共名称；两种头文件包含顺序分别编译核对。`Path`、`env`、`write` 等现有工具名称在对应公共 API 落地前继续隔离，不能靠包含顺序解决 ODR 冲突。其余表中接口仍按各分册计划验收，见[首批实现范围](core/bounded-implementation.md)。
+- [CLI 私有头](../src/cx.hpp) 的异常与子进程返回值在首批实现中移入 `cx::internal::Failure`、`cx::internal::ProcessResult`，释放 `cx::Error` 与 `cx::Result<T>` 公共名称；两种头文件包含顺序分别编译核对。`Path`、`env`、`write` 等现有工具名称在对应公共 API 落地前继续隔离，不能靠包含顺序解决 ODR 冲突。其余表中接口仍按各分册计划验收，见[首批实现范围](core/bounded-implementation.md)与[字节与文本视图增量](core/text-implementation.md)。
 - 保留 [safety.hpp](../support/cx/safety.hpp)、[boundary.hpp](../support/cx/boundary.hpp)、[test.hpp](../support/cx/test.hpp) 和 [trace.hpp](../support/cx/trace.hpp) 的路径与行为。`cx::json` 已是测试别名，JSON 响应用 `Response::json`。`cx::trace<N>` 继续支持常量求值，运行期追踪用 `cx::telemetry`。
 - 同一 C++ ABI 可传标准类型。Cpp2 以同一声明调用，验证移动、输出、失败与源位置映射。跨 CRT、插件或编译器 ABI 时使用带版本的 C 接口、长度明确的缓冲和创建方释放函数。异常不能越界。异步桥还需约定回调线程与最终释放通知。
 - **首批**验证有界下标和同步文件传输两条路径。**第二批**验证任务作用域、进程、网络和模型。**第三批**验证 HTTP 组合与应用包。每批执行相应的 18.8 和 18.9。先用原生和候选适配器比较编译、体积、吞吐与取消行为，再定后端。所有路线图项继续保持未勾选。
