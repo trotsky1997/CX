@@ -230,8 +230,8 @@ def main():
             archive_edges = [line for line in graph_lines if line.startswith("build upstream/" + archive_name + ": ")]
             assert len(archive_edges) == 1
             archive_inputs = archive_edges[0].split(": ", 1)[1].split()[1:]
-            object_sources = {str(Path(row["output"]).resolve()):
-                              Path(row["file"]).resolve().relative_to(original).as_posix()
+            object_sources = {str((Path(row["directory"]) / row["output"]).resolve()):
+                              (Path(row["directory"]) / row["file"]).resolve().relative_to(original).as_posix()
                               for row in json.loads(database.read_bytes())}
             original_archive_sources = [object_sources[str((compiled / value).resolve())] for value in archive_inputs]
             check(archive_sources(built, library) == archive_sources(old["build"], "fmt") == original_archive_sources,
