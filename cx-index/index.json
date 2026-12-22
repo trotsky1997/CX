@@ -233,6 +233,30 @@
         }
       ]
     },
+    "cxcore-fs": {
+      "owner": "cx",
+      "versions": [
+        {
+          "cpp": 23,
+          "dependencies": {
+            "cxcore": {
+              "name": "cxcore",
+              "version": "0.7.0"
+            }
+          },
+          "exports": [
+            "cx.fs"
+          ],
+          "metadataTarget": "linux-x64",
+          "source": {
+            "path": ".",
+            "project": "cxcore-fs",
+            "sha256": "08279bb965bf7542bde4fe110549b5a7fffe2cc33259ba0fd0c3254c579b75fb"
+          },
+          "version": "0.1.0"
+        }
+      ]
+    },
     "cxcore-model": {
       "owner": "cx",
       "versions": [
@@ -281,6 +305,29 @@
             "sha256": "8195f6b111bbcf5fd9ce31da0cb43d8d834108e755a043e46d27070bef5ed4bc"
           },
           "version": "0.2.0"
+        },
+        {
+          "cpp": 23,
+          "dependencies": {
+            "cx-model": {
+              "name": "cx-model",
+              "version": "0.2.0"
+            },
+            "cxcore": {
+              "name": "cxcore",
+              "version": "0.7.0"
+            }
+          },
+          "exports": [
+            "cx.core.model"
+          ],
+          "metadataTarget": "linux-x64",
+          "source": {
+            "path": ".",
+            "project": "cxcore-model-0-3-0",
+            "sha256": "65baee885a02ec20a67db775e4bee3435646aa255f1625cb580fd28cdb62b93c"
+          },
+          "version": "0.3.0"
         }
       ]
     },

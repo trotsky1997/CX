@@ -1,6 +1,6 @@
 # CX Core Synchronous File Stream Endpoints (`cx::fs::File`)
 
-This increment implements native-path, move-only synchronous file stream endpoints in `support/cx/fs/file.hpp` (`namespace cx::fs`), reusing `cx::Path`, `cx::Result`, `cx::Bytes`/`cx::MutableBytes`, and the existing `cx::io` Reader/Writer protocols (`stream.hpp`, `transfer.hpp`, `read.hpp`).
+The independent `cxcore-fs@0.1.0` native package exports module `cx.fs`, re-exports its `cxcore@0.7.0` dependency, and implements native-path, move-only synchronous file stream endpoints in `support/cx/fs/file.hpp` (`namespace cx::fs`), reusing `cx::Path`, `cx::Result`, `cx::Bytes`/`cx::MutableBytes`, and the existing `cx::io` Reader/Writer protocols (`stream.hpp`, `transfer.hpp`, `read.hpp`).
 
 `support/cx/core.hpp` is intentionally **not** modified so basic Core consumers do not parse or link file-stream headers.
 
@@ -51,4 +51,29 @@ This increment implements native-path, move-only synchronous file stream endpoin
 ## Verification & Remaining Boundaries
 
 - Verified on Windows (`windows-x64-gnu`) with private CXC in ordinary C++23 and Strict C++23 (`-fcx-safety=strict -Wall -Wextra -Werror`) using ordinary `-I support` (`tests/core_file.cpp`, `CORE_FILE_STDIO_OK`), plus a compile-only negative verifying that external access to `cx::fs::File::stdio_close` fails C++ private access checks (`build/file-stream-review/evidence.json`, keeping prior `build/file-stream/` and `build/file-stream-stdio/` evidence untouched).
-- Deterministic native partial write/flush failure (e.g., `/dev/full`) and directory-read failure (`EISDIR`) are not fabricated on Windows and await Linux verification by the coordinator, along with separate official `cx.fs` module packaging.
+- Deterministic native partial write/flush failure (e.g., `/dev/full`) and directory-read failure (`EISDIR`) are not fabricated on Windows and are covered separately from this module/package increment by the coordinator's header tests.
+
+## Official package consumption
+
+`cx-index/sources/cxcore-fs` contains the license, manifest, module interface and
+an exact copy of the canonical FS header. The module imports Core and defines
+the file API in an exported `extern "C++"` block; its std headers live in the
+global module fragment. The internal module-build macro only skips textual
+Core/std includes. It does not change class access control or FFI safety scopes.
+
+`cxcore-model@0.3.0` is a separate four-file release selecting the same Core
+0.7.0. Its implementation is byte-identical to Model bridge 0.2.0. Neither
+bridge version nor the file package adds dependencies to base Core; old Core
+and Model material is unchanged.
+
+The pure-module [`examples/core-files`](../../examples/core-files) validates an
+explicit descriptor with owning Text/Path fields and performs real synchronous
+I/O only on its fixed project `.cx` file. Linux combined frontend `6a8b1f6e`
+and Windows frontend `85ab06a2` each pass offline add/lock, six cold translation
+units, and run. All six units use the six C++29 profile flags; the five authored
+units use Strict, while SDK `cx.json` keeps its existing SDK safety mode.
+`tests/core_files_package.py` records source materials, exact commands, tool
+pins, the single resolved Core 0.7.0, and final file bytes. It also checks that
+a module consumer cannot call the private stdio-close primitive; no rejected
+program is executed. This focused package validation does not repeat the
+backend fault matrix or claim a syscall/runtime implementation proof.

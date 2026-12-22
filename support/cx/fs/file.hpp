@@ -7,8 +7,9 @@
 // This is an initial C-runtime backend rather than a custom libc or syscall
 // proof. Intentionally separate from support/cx/core.hpp so basic Core users
 // do not parse or link stdio file stream headers.
-#include "../core/path.hpp"
-#include "../core/stream.hpp"
+#ifndef CX_FS_BUILDING_MODULE
+#include <cx/core/path.hpp>
+#include <cx/core/stream.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +21,7 @@
 #include <optional>
 #include <string_view>
 #include <utility>
+#endif
 
 namespace cx::fs {
 
