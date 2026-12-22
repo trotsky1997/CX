@@ -52,6 +52,18 @@ auto report = cx::io::transfer(*src, destination, {.buffer_bytes = 65536});
 
 `io::read_exact` 和 `io::write_all` 循环处理短操作。零长度请求不访问底层，也不能用来推断 EOF。中断只在确认没有额外副作用时重试。`would_block` 必须等待就绪或向上传播，禁止忙等。`async::read`、`async::write`、`async::write_atomic` 分别返回 `Task<Buffer>`、`Task<Transfer>`、`Task<Transfer>`。`async::transfer(source, sink)` 默认取得两个端点，成功前完成 `finish`，失败时先收尾。自定义借用仅允许在能等待完成的任务作用域内。异步路径入口立即复制路径或接管 `Path`，异步文本与二进制入口要求传入拥有型值。
 
+### 已实现的同步 exact helper
+
+`<cx/core/stream.hpp>` 现已提供 `cx::io::Read{count, eof}`、`io::read_exact(reader&, MutableBytes)` 和 `io::write_all(writer&, Bytes)`。端点分别实现 `read_some(MutableBytes) -> Result<io::Read, E>`、`write_some(Bytes) -> Result<size_t, E>`。helper 返回 `Result<size_t, io::TransferError<E>>`，成功值为请求的完整字节数；不关闭端点、不保存借用，也不分配内部缓冲。
+
+短操作会继续，最后一块同时带 EOF 且刚好满足请求时成功；不足时为 `end_of_stream`。非空请求的零进展且非 EOF 返回 `no_progress`。空请求直接返回 0，不调用端点、不探测 EOF。所有底层错误（包括 `would_block`）直接以 `operation_error` 返回，不自行重试；`cause` 按值保留原始 E。回调可抛异常时按原异常传播，`Result` 不隐含 `noexcept`。
+
+`TransferError<E>` 的字段为 `{reason, transferred, optional<E> cause, progressKnown}`。`transferred` 仅指当前请求中已经确认读入目的 span／被当前写端点接受的前缀，不是持久化、对端确认或可直接恢复的偏移。当前端点协议要求：返回 error 的本次调用为零字节进度；能在失败时产生部分进度的端点须另写明确适配器，不能谎报或据此自动重试。已确认字节以外的端点副作用没有全局保证。
+
+helper 在累加前验证本次 count 不大于剩余 span。伪造/未知计数返回 `invalid_count`、`progressKnown=false`，只保留此前确认的下界，绝不把可疑本次计数累加。这不能撤销底层已经造成的效果，也不能代替端点遵守有效 span 边界的契约。基础 `cx::Error` 两字节 ABI、枚举和现有 Result 别名保持不变。
+
+当前仅为同步泛型 helper；文件/OS 句柄、异步、原子文件替换和下面的完整 Transfer/恢复协议仍是独立能力，不因这一增量而宣称完成。
+
 `TransferOptions` 提议包含 `limit`、`exact`、`buffer_bytes`、`fast_path` 和 `stop`。默认复制到 EOF，缓冲预算 64 KiB，允许能力匹配的快速路径。`limit` 是最多复制的长度，`exact` 是必须复制的长度，两者互斥。缓冲预算限制流转中的自有数据，另列底层和协议缓冲。超大计数使用检查算术。并发写同一游标须由调用者串行化。
 
 ## 如何解释结果
