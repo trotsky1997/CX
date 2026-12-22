@@ -35,6 +35,7 @@ This increment adds native identity querying for an already-open `cx::fs::File` 
 
 - Verified on Windows (`windows-x64-gnu`) with private CXC in ordinary C++23 and Strict C++23 (`-fcx-safety=strict -Wall -Wextra -Werror`) compiling and linking `tests/core_file_identity.cpp` + `support/cx/fs/file_identity.cpp` with ordinary `-I support` (`build/file-identity/evidence.json`).
 - The coordinator separately verified the Linux native two-TU backend. The package/module consumption below uses the accepted Linux signedness correction.
+- The original Windows sandbox denied hardlink creation. The coordinator ran the exact existing ordinary and Strict executables under the parent host token; both verified a real hardlink. Windows live rename was rejected while the stdio handle remained open, followed by successful close/rename/reopen with preserved identity. Linux verified live rename and preservation of the read cursor/buffer.
 
 ## Native package and out-of-line module consumption
 

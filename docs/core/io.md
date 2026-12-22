@@ -6,7 +6,9 @@
 
 官方 `cxcore-fs@0.1.0` / `cx.fs` 另提供拥有型 `File`、`open_read/open_write`、显式 truncate/append/create_new、短读写、flush 和 close。它复用现有流协议，通过真正私有的局部 FFI 调用 C 运行时，不把平台头文件和文件端点放进基础 Core umbrella。Linux/Windows 的[文件与模型组合工程](../../examples/core-files)以同一 Core 0.7 完成六单元 Strict C++29 冷构建运行；Linux 目录读错、`/dev/full` 刷新/关闭失败也已实测，见[文件端点契约](file-stream-implementation.md)。
 
-下面明确标为“已实现”的同步内核和文件端点可直接使用；FileRef 短入口、原始 OS 句柄、文件身份/快照、异步和原子写入仍是后续设计。设计问题是：把 `cx::file("a")` 换成内存、管道或响应体时，哪些语义必须保留？
+`cxcore-fs@0.2.0` 还提供 [`File::identity()`](file-identity-implementation.md)，比较已打开资源的完整文件身份：POSIX 保留 device/inode，Windows 保留 volume 和完整 128 位 file ID。相同内容的两个文件不因此相等，硬链接可以相等；查询不会推进读游标。头文件、独立平台后端及[七单元官方模块工程](../../examples/core-file-identity)已在两平台验证，旧 0.1 材料保持原字节。
+
+下面明确标为“已实现”的同步内核和文件端点可直接使用；FileRef 短入口、原始 OS 句柄、快照、异步和原子写入仍是后续设计。设计问题是：把 `cx::file("a")` 换成内存、管道或响应体时，哪些语义必须保留？
 
 ## 读写的三个层次
 
