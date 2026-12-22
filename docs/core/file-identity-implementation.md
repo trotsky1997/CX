@@ -29,9 +29,42 @@ This increment adds native identity querying for an already-open `cx::fs::File` 
 - `FileIdentity` identifies **simultaneously open resources** (e.g., to detect same-file aliasing before copy/overwrite operations).
 - It is **not** a content hash, timestamp, durable path lookup token, cross-reboot identifier, or filesystem snapshot.
 - On Windows, C runtime `_wfopen` opens files without `FILE_SHARE_DELETE`, so renaming a file while a `cx::fs::File` handle is live may be rejected by the OS sharing layer (unlike POSIX `rename(2)`). This is an OS sharing property of the C stdio open mode, not an identity failure; live-handle identity remains intact and post-close rename preserves the file's `FILE_ID_128`.
-- Higher-level same-file copy, directory snapshots, atomic replacement, and sealing a new `cxcore-fs` package/module remain deferred to the coordinator.
+- Higher-level same-file copy, directory snapshots, and atomic replacement remain deferred. Open-resource identity is available in the separate `cxcore-fs@0.2.0` package and module `cx.fs`.
 
 ## Verification
 
 - Verified on Windows (`windows-x64-gnu`) with private CXC in ordinary C++23 and Strict C++23 (`-fcx-safety=strict -Wall -Wextra -Werror`) compiling and linking `tests/core_file_identity.cpp` + `support/cx/fs/file_identity.cpp` with ordinary `-I support` (`build/file-identity/evidence.json`).
-- Linux `fstat` and `cx.fs` module integration remain for the coordinator.
+- The coordinator separately verified the Linux native two-TU backend. The package/module consumption below uses the accepted Linux signedness correction.
+
+## Native package and out-of-line module consumption
+
+`cxcore-fs@0.2.0` lives in `cx-index/sources/cxcore-fs-0-2-0` as six source
+material files: license, manifest, module interface, public header, identity
+implementation `.ipp`, and ordinary backend TU. It depends exactly on Core
+0.7.0; Model bridge 0.3.0 shares that version in the example. The old FS 0.1.0
+and all Core/Model materials remain unchanged.
+
+The interface's global module fragment includes `array` and its other standard
+header dependencies. It re-exports Core and exports the file API through
+`extern "C++"`, preserving ordinary header entity attachment. The separate
+backend is an ordinary TU that imports `cx.fs` and then includes the `.ipp`.
+Platform headers stay in that TU. The `.ipp` directly includes `<expected>`
+for its use of `std::unexpected`; importing Core's Result alias does not make
+that standard name visible. The first real module build exposed and retained
+this missing direct dependency, which had been hidden by textual includes.
+
+[`examples/core-file-identity`](../../examples/core-file-identity) imports only
+`cx.fs` and `cx.core.model`, with no textual Core/Model/FS headers or `std`
+module. Its test fixture creates an actual hard link in a new owned project
+after build. The program compares simultaneous original/alias handles and an
+independent file, writes Unicode and embedded NUL content, queries identity
+without consuming the alias cursor, and reads through `read_text`/`transfer`.
+It also checks the closed-handle error and the existing Model schema/errors.
+
+Linux combined frontend `6a8b1f6e` and Windows frontend `85ab06a2` each pass
+offline add/lock, seven cold translation units and run. Every TU uses the six
+C++29 profile flags; six authored TUs use Strict, while SDK `cx.json` keeps its
+existing SDK safety mode. Each platform retains one compile-only private-FFI
+access rejection from an importing TU. The focused CMake test registers the
+ordinary two-TU identity test; this package work does not repeat a full Core,
+backend-fault, compiler or bootstrap matrix.

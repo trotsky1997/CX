@@ -161,6 +161,11 @@ if(BUILD_TESTING)
     add_test(NAME "cx.core-${CX_CORE_FOCUSED_NAME}" COMMAND "cx-core-${CX_CORE_FOCUSED_NAME}-test")
     set_tests_properties("cx.core-${CX_CORE_FOCUSED_NAME}" PROPERTIES LABELS "core")
   endforeach()
+    add_executable(cx-core-file-identity-test tests/core_file_identity.cpp
+      support/cx/fs/file_identity.cpp)
+    target_include_directories(cx-core-file-identity-test PRIVATE support)
+    add_test(NAME cx.core-file-identity COMMAND cx-core-file-identity-test)
+    set_tests_properties(cx.core-file-identity PROPERTIES LABELS "core;filesystem")
     add_executable(cx-core-model-test tests/core_model.cpp)
     target_include_directories(cx-core-model-test PRIVATE support
       cx-index/sources/cx-model-0-2-0/src)

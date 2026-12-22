@@ -254,6 +254,25 @@
             "sha256": "08279bb965bf7542bde4fe110549b5a7fffe2cc33259ba0fd0c3254c579b75fb"
           },
           "version": "0.1.0"
+        },
+        {
+          "cpp": 23,
+          "dependencies": {
+            "cxcore": {
+              "name": "cxcore",
+              "version": "0.7.0"
+            }
+          },
+          "exports": [
+            "cx.fs"
+          ],
+          "metadataTarget": "linux-x64",
+          "source": {
+            "path": ".",
+            "project": "cxcore-fs-0-2-0",
+            "sha256": "7305af58470db8c86cabbb75280af9d9c2309480eead52ee507399dc63bbaa76"
+          },
+          "version": "0.2.0"
         }
       ]
     },
