@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import shutil
 import tempfile
 import unittest
 
@@ -313,6 +314,31 @@ class InventoryTests(unittest.TestCase):
                     self.forget_outer(f, name)
                     with self.assertRaisesRegex(ValueError, "CXC"):
                         Core(f.root, f.save())
+
+    def test_cpp2_uses_the_selected_compiler_provider(self):
+        for win in profiles():
+            with self.subTest(win=win):
+                f = self.fixture(win)
+                pin = f.save()
+                kit = f.root.parent / "new-compiler"
+                shutil.copytree(f.root / f.prefix, kit)
+                # The old platform base need not contain the new component.
+                # Every compiler input is supplied by the independently pinned
+                # provider, just as Application.source_path routes its files.
+                (f.root / f.prefix / f.cpp2_manifest).unlink()
+
+                class RoutedCore(Core):
+                    def source_path(self, name):
+                        if name.startswith(f.prefix):
+                            return kit, kit / name[len(f.prefix):]
+                        return super().source_path(name)
+
+                builder = RoutedCore(f.root, pin)
+                self.assertIn(f.prefix + f.cpp2_program, builder.selected)
+                program = kit / f.cpp2_program
+                program.write_bytes(b"!" * program.stat().st_size)
+                with self.assertRaisesRegex(ValueError, "CXC Cpp2 input has changed"):
+                    RoutedCore(f.root, pin)
 
     def test_cpp2_program_and_version_are_bound(self):
         for win in profiles():

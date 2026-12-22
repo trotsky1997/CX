@@ -24,8 +24,20 @@ python tools/install_asset.py --sdk FULL_CORE_SDK --sdk-sha256 TOOLCHAIN_JSON_SH
 ```
 
 Windows publication additionally supplies `--selector cx-select.exe`, compiled
-from `tools/install_selector.cpp` as a static Unicode executable. Compilation is
-a publisher operation; users do not need a compiler. The publisher adds this
+from `tools/install_selector.cpp` as a static Unicode executable. Build it through
+CX and CXC using the internal [C++29 recipe](selector.cx.toml):
+
+```powershell
+python -I tools/build_install_selector.py --cx PATH/TO/cx.exe `
+  --cxc PATH/TO/CXC/bin/cxc.exe --out NEW_BUILD_WORKSPACE
+```
+
+The builder retains the exact source, recipe, producer identities, actual compile
+and link arguments, object and product hashes in `build-receipt.json`. It requires
+one cold CXC compilation with all six C++29 profile flags. This internal low-level
+Windows helper is not yet a Strict migration; its Win32 boundaries remain part of
+the own-code adoption work. Compilation is a publisher operation; users do not
+need a compiler. The publisher adds this
 selector to a copy of the SDK and regenerates its file manifest and identity.
 The original SDK remains unchanged. The emitted record digest identifies the
 exact asset metadata, including the platform installer payload.

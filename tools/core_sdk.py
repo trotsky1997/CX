@@ -249,7 +249,8 @@ class Core:
             raise ValueError("missing CXC component manifest")
         if "link" in self.all[metadata]:
             raise ValueError("expected a regular CXC component manifest")
-        compiler = json.loads(self.checked_file(metadata).read_bytes())
+        compiler_manifest = self.checked_file(metadata)
+        compiler = json.loads(compiler_manifest.read_bytes())
         triple = "x86_64-w64-mingw32" if self.win else "x86_64-pc-linux-gnu"
         suffix = ".exe" if self.win else ""
         driver, native = "bin/cxc" + suffix, "bin/cxc-native" + suffix
@@ -276,7 +277,10 @@ class Core:
                     (rel in identity and self.index.get(identity[rel]) != digest) or
                     (full not in self.omitted and full not in self.selected) or full == metadata):
                 raise ValueError("unverified CXC inventory entry " + rel)
-        cpp2 = CPP2["inspect"](self.root / prefix, "windows" if self.win else "linux", compiler)
+        # Application distributions combine a platform base and a newly built
+        # compiler. Resolve the component relative to its verified manifest's
+        # actual provider, rather than assuming it lives in the platform base.
+        cpp2 = CPP2["inspect"](compiler_manifest.parents[2], "windows" if self.win else "linux", compiler)
         for key, value in cpp2.items():
             if self.index.get(key) != value:
                 raise ValueError("CXC Cpp2 identity differs from the full SDK: " + key)
