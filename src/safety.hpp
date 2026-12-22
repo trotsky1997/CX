@@ -11,7 +11,7 @@ void attach_safety_report(Strings &, const Options &, const Node &, const Path &
 int run_checked(const Plan &, const Compiler &, Options &);
 int explain_safety(const Options &);
 void annotate_safety(Json &diagnostics);
-void describe_checks(Json &, const Plan &, const Options &);
+Json describe_checks(const Plan &, const Options &);
 Strings safety_flags(const Node &, const Compiler &);
 Json safety_policy(const Plan &, const Compiler &, Options &);
 int describe_safety(const Plan &, const Options &);

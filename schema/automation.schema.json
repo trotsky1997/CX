@@ -3861,6 +3861,192 @@
         }
       }
     },
+    "safetyRulePolicy": {
+      "type": "object",
+      "required": [
+        "package",
+        "rule",
+        "request",
+        "supported",
+        "diagnostics",
+        "runtimeOption",
+        "evidence",
+        "reason",
+        "scope",
+        "proof"
+      ],
+      "properties": {
+        "package": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        },
+        "supported": {
+          "type": "boolean"
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "runtimeOption": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "proof": {
+          "const": false
+        }
+      }
+    },
+    "safetySemanticPolicy": {
+      "type": "object",
+      "required": [
+        "mode",
+        "guarantee",
+        "unsafe",
+        "deny_new_unsafe",
+        "require_safety_comment",
+        "deny_unreviewed_unsafe"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "strict",
+            "verified"
+          ]
+        },
+        "guarantee": {
+          "enum": [
+            "native",
+            "portable"
+          ]
+        },
+        "unsafe": {
+          "enum": [
+            "explicit",
+            "categorized",
+            "forbid"
+          ]
+        },
+        "deny_new_unsafe": {
+          "type": "boolean"
+        },
+        "require_safety_comment": {
+          "type": "boolean"
+        },
+        "deny_unreviewed_unsafe": {
+          "type": "boolean"
+        },
+        "max_unsafe_blocks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reviewSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "safetyPolicy": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "compiler",
+        "target",
+        "rules",
+        "policies",
+        "modes",
+        "semanticChecks",
+        "completeMemorySafetyProof",
+        "blockers",
+        "instrumentation",
+        "scope"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-safety-policy/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "compiler": {
+          "type": "object"
+        },
+        "target": {
+          "type": "string"
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/safetyRulePolicy"
+          }
+        },
+        "policies": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/safetySemanticPolicy"
+          }
+        },
+        "modes": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "strict",
+              "legacy",
+              "verified"
+            ]
+          }
+        },
+        "semanticChecks": {
+          "type": "boolean"
+        },
+        "completeMemorySafetyProof": {
+          "const": false
+        },
+        "blockers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "instrumentation": {
+          "type": "object",
+          "required": [
+            "address",
+            "undefined",
+            "thread"
+          ],
+          "properties": {
+            "address": {
+              "type": "boolean"
+            },
+            "undefined": {
+              "type": "boolean"
+            },
+            "thread": {
+              "type": "boolean"
+            }
+          }
+        },
+        "scope": {
+          "type": "string"
+        }
+      }
+    },
     "safetyExplanation": {
       "type": "object",
       "required": [
@@ -8184,6 +8370,9 @@
     },
     {
       "$ref": "#/$defs/capabilityCheck"
+    },
+    {
+      "$ref": "#/$defs/safetyPolicy"
     },
     {
       "$ref": "#/$defs/safetyExplanation"

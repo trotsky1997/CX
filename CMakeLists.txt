@@ -336,6 +336,11 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/cppfront_schema.py" --cx "$<TARGET_FILE:cx>"
         --cxc-root "${CX_CPP2_CXC_ROOT}")
     endif()
+    add_test(NAME cx.safety-default COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/safety_default.py" --cx "$<TARGET_FILE:cx>"
+      --cxc "${CX_CPP2_CXC_ROOT}/bin/cxc${CMAKE_EXECUTABLE_SUFFIX}"
+      --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs" ${CX_CONTEXT_VALIDATE})
+    set_tests_properties(cx.safety-default PROPERTIES TIMEOUT 300 LABELS "safety;json")
   endif()
   if(Python3_Interpreter_FOUND AND WIN32)
     add_test(NAME cx.win COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows.py"

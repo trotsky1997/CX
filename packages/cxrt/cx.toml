@@ -12,6 +12,14 @@ reflection = true
 contracts = true
 proposals = ["P2688R7", "P2841R7", "P2996R13", "P3097R3"]
 
+[safety]
+mode = "strict"
+unsafe = "categorized"
+
+[safety.audit]
+require_safety_comment = true
+max_unsafe_blocks = 11
+
 [native]
 modules = true
 reproducible = true

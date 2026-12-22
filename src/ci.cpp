@@ -332,7 +332,7 @@ int ci_run(const Options &o) {
             fail("plan", join(selected.issues, "\n"));
         auto plan = public_plan(selected);
         auto &safety = report["safety"];
-        describe_checks(safety, selected, request);
+        safety = describe_checks(selected, request);
         report["checked"]["semanticSafety"] = safety.at("semanticChecks");
         if (!o.safety_baseline.empty()) {
             auto input = fs::absolute(path(o.safety_baseline));

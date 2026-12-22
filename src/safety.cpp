@@ -1,4 +1,5 @@
 #include "safety.hpp"
+#include "output.hpp"
 #include <algorithm>
 
 namespace cx {
@@ -150,12 +151,26 @@ int describe_safety(const Plan &plan, const Options &opt) {
     auto cc = compiler_for(plan, opt);
     auto settings = opt;
     auto evidence = safety_policy(plan, cc, settings);
-    describe_checks(evidence, plan, opt);
+    auto checks = describe_checks(plan, opt);
+    evidence["format"] = "cx-safety-policy/1";
+    evidence["modes"] = std::move(checks.at("modes"));
+    evidence["semanticChecks"] = checks.at("semanticChecks");
+    evidence["completeMemorySafetyProof"] = checks.at("completeMemorySafetyProof");
+    evidence["policies"] =
+        checks.contains("rules") ? std::move(checks.at("rules")) : Json::object();
     for (auto &issue : plan.issues)
         evidence["blockers"].push_back(issue);
     if (opt.json)
-        cout << evidence.dump(2) << "\n";
+        cout << json_text(evidence);
     else {
+        for (const auto &[id, policy] : evidence.at("policies").items()) {
+            cout << id << "  semantic  " << policy.at("mode").get<string>() << "  guarantee="
+                 << policy.at("guarantee").get<string>()
+                 << " unsafe=" << policy.at("unsafe").get<string>();
+            if (policy.contains("max_unsafe_blocks"))
+                cout << " max_unsafe_blocks=" << policy.at("max_unsafe_blocks").get<size_t>();
+            cout << "\n";
+        }
         for (auto &row : evidence.at("rules"))
             cout << row.at("package").get<string>() << "  " << row.at("rule").get<string>() << "  "
                  << row.at("request").get<string>() << "  " << row.at("evidence").get<string>()

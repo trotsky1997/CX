@@ -4,6 +4,7 @@
 #include <atomic>
 #include <bit>
 #include <cstdio>
+#include <stdexcept>
 #include <thread>
 #include <vector>
 
@@ -25,12 +26,19 @@ void cgroup_limits(Limits &limits) noexcept {
     // Read the limits exposed by the current cgroup namespace. "max" and
     // unavailable controllers leave the other measurements unchanged.
     auto read_limit = [](const char *path, uint64_t &value) {
-        auto *file = std::fopen(path, "r");
+        std::FILE *file = nullptr;
+        // The FILE handle stays in this scope and is closed after the read.
+        // SAFETY: path is a literal below; this scope owns the returned handle.
+        [[cx::unsafe("ffi")]] { file = std::fopen(path, "r"); }
         if (!file)
             return false;
         unsigned long long n = 0;
-        bool ok = std::fscanf(file, "%llu", &n) == 1;
-        std::fclose(file);
+        bool ok = false;
+        // n is initialized unsigned long long storage local to this read.
+        // SAFETY: literal %llu matches n; its output pointer lives through the call.
+        [[cx::unsafe("variadic")]] { ok = std::fscanf(file, "%llu", &n) == 1; }
+        // SAFETY: this non-null handle is owned here and has not been closed.
+        [[cx::unsafe("ffi")]] { std::fclose(file); }
         if (ok)
             value = n;
         return ok;
@@ -40,13 +48,20 @@ void cgroup_limits(Limits &limits) noexcept {
         read_limit("/sys/fs/cgroup/memory.current", used);
         limits.memory = std::min(limits.memory, cap - std::min(cap, used));
     }
-    if (auto *file = std::fopen("/sys/fs/cgroup/cpu.max", "r")) {
+    std::FILE *file = nullptr;
+    // SAFETY: this fixed path is read-only; the handle is confined to this scope.
+    [[cx::unsafe("ffi")]] { file = std::fopen("/sys/fs/cgroup/cpu.max", "r"); }
+    if (file) {
         unsigned long long quota = 0, period = 0;
-        if (std::fscanf(file, "%llu %llu", &quota, &period) == 2) {
+        bool ok = false;
+        // SAFETY: both output types match the literal format and are initialized.
+        [[cx::unsafe("variadic")]] { ok = std::fscanf(file, "%llu %llu", &quota, &period) == 2; }
+        if (ok) {
             limits.quota = quota;
             limits.period = period;
         }
-        std::fclose(file);
+        // SAFETY: this is the sole close of the successfully opened handle.
+        [[cx::unsafe("ffi")]] { std::fclose(file); }
     }
 }
 #endif
@@ -56,18 +71,41 @@ Limits measure() noexcept {
 #ifdef _WIN32
     MEMORYSTATUSEX state{};
     state.dwLength = sizeof(state);
-    if (GlobalMemoryStatusEx(&state))
+    BOOL measured = FALSE;
+    // Fields are used only on API success.
+    // SAFETY: initialized state has the required size and lives through this C query.
+    [[cx::unsafe("ffi")]] { measured = GlobalMemoryStatusEx(&state); }
+    if (measured)
         limits.memory = state.ullAvailPhys;
     DWORD_PTR process = 0, system = 0;
-    if (GetProcessAffinityMask(GetCurrentProcess(), &process, &system) && process)
-        limits.processors = std::min<uint64_t>(limits.processors, std::popcount(process));
+    BOOL affinity_ok = FALSE;
+    // No ownership crosses this synchronous boundary.
+    // SAFETY: borrowed pseudo-handle; both initialized output slots stay alive here.
+    [[cx::unsafe("ffi")]] {
+        affinity_ok = GetProcessAffinityMask(GetCurrentProcess(), &process, &system);
+    }
+    if (affinity_ok && process)
+        limits.processors = std::min(limits.processors, static_cast<uint64_t>(std::popcount(process)));
 #else
-    auto pages = ::sysconf(_SC_PHYS_PAGES), size = ::sysconf(_SC_PAGESIZE);
+    long pages = 0, size = 0;
+    // SAFETY: these read-only POSIX queries take fixed keys and return scalars.
+    [[cx::unsafe("ffi")]] {
+        pages = ::sysconf(_SC_PHYS_PAGES);
+        size = ::sysconf(_SC_PAGESIZE);
+    }
     if (pages > 0 && size > 0)
-        limits.memory = static_cast<uint64_t>(pages) * size;
-    cpu_set_t affinity;
-    if (::sched_getaffinity(0, sizeof affinity, &affinity) == 0)
-        limits.processors = std::min<uint64_t>(limits.processors, CPU_COUNT(&affinity));
+        limits.memory = static_cast<uint64_t>(pages) * static_cast<uint64_t>(size);
+    cpu_set_t affinity{};
+    int affinity_result = -1, processors = 0;
+    // The initialized set stays alive through both synchronous operations.
+    // SAFETY: set storage matches its size; count only after API success.
+    [[cx::unsafe("ffi")]] {
+        affinity_result = ::sched_getaffinity(0, sizeof affinity, &affinity);
+        if (affinity_result == 0)
+            processors = CPU_COUNT(&affinity);
+    }
+    if (affinity_result == 0 && processors >= 0)
+        limits.processors = std::min(limits.processors, static_cast<uint64_t>(processors));
     cgroup_limits(limits);
 #endif
     return limits;
@@ -75,8 +113,15 @@ Limits measure() noexcept {
 
 struct Active {
     bool previous = running;
-    Active() { running = true; }
-    ~Active() { running = previous; }
+    Active() {
+        // Save and restore nested dispatch state on this thread.
+        // SAFETY: running is thread_local and never shared with another worker.
+        [[cx::unsafe("global")]] { running = true; }
+    }
+    ~Active() {
+        // SAFETY: restore only this thread's saved flag, including on unwind.
+        [[cx::unsafe("global")]] { running = previous; }
+    }
 };
 } // namespace
 
@@ -98,9 +143,13 @@ uint64_t jobs(uint64_t count, std::int32_t requested) noexcept {
 }
 
 uint64_t dispatch(uint64_t count, std::int32_t requested, Task action, void *context) {
+    if (count && !action)
+        throw std::invalid_argument("cxrt dispatch requires a callback");
     const auto budget = jobs(count, requested);
     std::atomic<uint64_t> next{0}, failed{count};
-    auto run = [&] {
+    // Only the two atomic counters are borrowed from this frame. Scalar
+    // parameters are copied; all jthreads join before these counters expire.
+    auto run = [count, action, context, &next, &failed] {
         Active guard;
         while (failed.load(std::memory_order_acquire) == count) {
             auto i = next.load(std::memory_order_relaxed);
@@ -109,7 +158,11 @@ uint64_t dispatch(uint64_t count, std::int32_t requested, Task action, void *con
                     return;
             } while (!next.compare_exchange_weak(i, i + 1, std::memory_order_relaxed));
             try {
-                if (!action(context, i))
+                int result = 0;
+                // A nonempty dispatch validated action; all workers join here.
+                // SAFETY: caller keeps context alive and permits concurrent callbacks.
+                [[cx::unsafe("indirect_call")]] { result = action(context, i); }
+                if (!result)
                     continue;
             } catch (...) {
                 // A foreign C++ client must never unwind through a worker.
