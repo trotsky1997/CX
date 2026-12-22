@@ -72,6 +72,8 @@ return cell->get();                            // 此例按值返回元素
 
 ## 集合和分配
 
+[拥有型字节 Buffer](buffer-implementation.md)已有独立源码实现：显式 copy/clone、移动、仅限左值的视图、reserve/resize/clear。当前使用标准分配器，尚未进入已发布 cxcore 包；PMR 扩展继续单独推进。
+
 优先使用 `std::array`、`std::vector`、`std::unordered_map`、`std::unique_ptr` 和 `std::pmr`。仅为有独立约束的场景评审下列补充接口。
 
 | 接口 | 资源与失败行为 | 复杂度与失效 |
