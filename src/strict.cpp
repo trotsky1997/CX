@@ -360,34 +360,38 @@ bool semantic_safety(const Plan &plan, const Options &opt) {
            });
 }
 
-void describe_checks(Json &evidence, const Plan &plan, const Options &opt) {
+Json describe_checks(const Plan &plan, const Options &opt) {
     auto config = configuration(plan, opt);
-    evidence["modes"] = config->modes;
-    evidence["semanticChecks"] = semantic_safety(plan, opt);
-    evidence["completeMemorySafetyProof"] = false;
+    Json evidence = {{"modes", config->modes},
+                     {"semanticChecks", semantic_safety(plan, opt)},
+                     {"completeMemorySafetyProof", false}};
+    Json rules = Json::object();
     for (auto &[id, mode] : config->modes) {
         if (mode == "legacy")
             continue;
         const auto &cfg = config->settings.at(id);
-        auto rules = cfg.value("audit", Json::object());
+        auto audit = cfg.value("audit", Json::object());
         // Keep local paths and free-form comments out of shareable CI reports.
         Json record = {{"mode", mode},
                        {"guarantee", cfg.value("guarantee", "native")},
                        {"unsafe", cfg.value("unsafe", "explicit")},
                        {"deny_new_unsafe",
-                        !opt.safety_baseline.empty() || rules.value("deny_new_unsafe", false)},
-                       {"require_safety_comment", rules.value("require_safety_comment", false)},
-                       {"deny_unreviewed_unsafe", rules.value("deny_unreviewed_unsafe", false)}};
-        if (rules.contains("max_unsafe_blocks"))
-            record["max_unsafe_blocks"] = rules.at("max_unsafe_blocks");
-        if (opt.safety_baseline.empty() && rules.contains("baseline")) {
+                        !opt.safety_baseline.empty() || audit.value("deny_new_unsafe", false)},
+                       {"require_safety_comment", audit.value("require_safety_comment", false)},
+                       {"deny_unreviewed_unsafe", audit.value("deny_unreviewed_unsafe", false)}};
+        if (audit.contains("max_unsafe_blocks"))
+            record["max_unsafe_blocks"] = audit.at("max_unsafe_blocks");
+        if (opt.safety_baseline.empty() && audit.contains("baseline")) {
             auto base =
-                local(plan.root, rules.at("baseline").get<string>(), "safety.audit.baseline");
+                local(plan.root, audit.at("baseline").get<string>(), "safety.audit.baseline");
             if (fs::is_regular_file(base) && !fs::is_symlink(base))
                 record["reviewSha256"] = file_hash(base);
         }
-        evidence["rules"][id] = std::move(record);
+        rules[id] = std::move(record);
     }
+    if (!rules.empty())
+        evidence["rules"] = std::move(rules);
+    return evidence;
 }
 
 bool enforce_safety(Strings &args, const Options &opt, const Compiler &cc, const Node &node) {
