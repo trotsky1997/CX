@@ -391,4 +391,25 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND)
   add_test(NAME cx.core-bounded COMMAND "${Python3_EXECUTABLE}" -I
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/core_bounded.py" ${CX_CORE_BOUNDED_ARGS})
   set_tests_properties(cx.core-bounded PROPERTIES TIMEOUT 300 LABELS "core;safety")
+  if(WIN32 AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows" AND CX_CPP2_CXC_ROOT)
+    set(CX_WINDOWS_LONG_PATH_ARGS --cx "$<TARGET_FILE:cx>"
+      --cxc "${CX_CPP2_CXC_ROOT}/bin/cxc${CMAKE_EXECUTABLE_SUFFIX}"
+      --max-build-root-chars 180
+      --out "${CMAKE_CURRENT_BINARY_DIR}/windows-long-paths.json")
+    if(CX_JSONSCHEMA_STATUS EQUAL 0)
+      list(APPEND CX_WINDOWS_LONG_PATH_ARGS --schema)
+    endif()
+    add_test(NAME cx.windows-source-transfer COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_long_paths.py" ${CX_WINDOWS_LONG_PATH_ARGS})
+    set_tests_properties(cx.windows-source-transfer PROPERTIES TIMEOUT 600 LABELS "windows;source;json")
+    set(CX_WINDOWS_FS_ARGS --cx "$<TARGET_FILE:cx>"
+      --cxc "${CX_CPP2_CXC_ROOT}/bin/cxc${CMAKE_EXECUTABLE_SUFFIX}"
+      --out "${CMAKE_CURRENT_BINARY_DIR}/windows-filesystem.json")
+    if(CX_JSONSCHEMA_STATUS EQUAL 0)
+      list(APPEND CX_WINDOWS_FS_ARGS --schema)
+    endif()
+    add_test(NAME cx.windows-filesystem COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_filesystem.py" ${CX_WINDOWS_FS_ARGS})
+    set_tests_properties(cx.windows-filesystem PROPERTIES TIMEOUT 360 LABELS "windows;source")
+  endif()
 endif()

@@ -1,5 +1,7 @@
 #pragma once
 #include <filesystem>
+#include <iterator>
+#include <memory>
 #include <system_error>
 
 #ifndef _WIN32
@@ -19,20 +21,55 @@ bool is_symlink(const path &p);
 uintmax_t remove_all(const path &p, std::error_code &ec) noexcept;
 uintmax_t remove_all(const path &p);
 void copy(const path &source, const path &dest, copy_options options);
+// Use native wide enumeration instead of MinGW's fixed-buffer directory layer.
+// Returned entries retain the caller's logical path, never an API-only prefix.
+class directory_iterator {
+    struct State;
+    std::shared_ptr<State> impl;
+
+  public:
+    using iterator_category = std::input_iterator_tag;
+    using value_type = directory_entry;
+    using difference_type = std::ptrdiff_t;
+    using pointer = const directory_entry *;
+    using reference = const directory_entry &;
+    struct postfix_proxy {
+        directory_entry value;
+        reference operator*() const { return value; }
+    };
+    directory_iterator() = default;
+    explicit directory_iterator(const path &root);
+    directory_iterator(const path &root, std::error_code &ec);
+    directory_iterator(const path &root, directory_options options);
+    directory_iterator(const path &root, directory_options options, std::error_code &ec);
+    reference operator*() const;
+    pointer operator->() const;
+    directory_iterator &operator++();
+    postfix_proxy operator++(int) {
+        postfix_proxy old{**this};
+        ++*this;
+        return old;
+    }
+    directory_iterator &increment(std::error_code &ec);
+    bool operator==(const directory_iterator &other) const;
+    directory_iterator begin() const { return *this; }
+    directory_iterator end() const { return {}; }
+};
 class recursive_directory_iterator {
-    std::filesystem::recursive_directory_iterator impl;
+    struct State;
+    std::shared_ptr<State> impl;
 
   public:
     recursive_directory_iterator() = default;
     explicit recursive_directory_iterator(const path &root);
     recursive_directory_iterator(const path &root, directory_options options, std::error_code &ec);
-    const directory_entry &operator*() const { return *impl; }
-    const directory_entry *operator->() const { return impl.operator->(); }
+    const directory_entry &operator*() const;
+    const directory_entry *operator->() const;
     recursive_directory_iterator &operator++();
     recursive_directory_iterator &increment(std::error_code &ec);
-    bool operator==(const recursive_directory_iterator &other) const { return impl == other.impl; }
-    void disable_recursion_pending() { impl.disable_recursion_pending(); }
-    int depth() const { return impl.depth(); }
+    bool operator==(const recursive_directory_iterator &other) const;
+    void disable_recursion_pending();
+    int depth() const;
     recursive_directory_iterator begin() const { return *this; }
     recursive_directory_iterator end() const { return {}; }
 };
