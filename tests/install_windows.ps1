@@ -17,7 +17,7 @@ $Entry=Join-Path $Prefix 'bin\cx.exe'
 $Cxc=Join-Path $Prefix 'bin\cxc.exe'
 $Results=New-Object 'System.Collections.Generic.List[object]'
 $Checks=New-Object 'System.Collections.Generic.List[string]'
-$Report=[ordered]@{format='cx.install-windows-lifecycle/1';ok=$false;scope='Historical complete SDKs; native PowerShell 5.1 and System32-only external PATH; final current SDK with builtin Cpp2 is a separate acceptance gate';started=[DateTime]::UtcNow.ToString('o');prefix=$Prefix;asset=$Asset;recordSha256=$RecordSha256;scriptSha256=(Get-FileHash -LiteralPath $Script -Algorithm SHA256).Hash.ToLowerInvariant();responses=$Results;checks=$Checks}
+$Report=[ordered]@{format='cx.install-windows-lifecycle/2';ok=$false;scope='Supplied complete current SDK assets with mandatory CXC-owned Cpp2; native PowerShell 5.1 and System32-only external PATH. Asset identities identify whether the second SDK is a metadata-only lifecycle fixture.';started=[DateTime]::UtcNow.ToString('o');prefix=$Prefix;asset=$Asset;recordSha256=$RecordSha256;scriptSha256=(Get-FileHash -LiteralPath $Script -Algorithm SHA256).Hash.ToLowerInvariant();responses=$Results;checks=$Checks;smokeReceipts=@()}
 function Check([bool]$Condition,[string]$Label) { if(!$Condition){throw ('failed: '+$Label)}; $Checks.Add($Label) }
 function Quote([string]$Value) {
     $text='"';$slashes=0
@@ -34,7 +34,7 @@ function Call([string]$Label,[string]$Exe,[string[]]$Arguments,[string]$Director
     $p=New-Object Diagnostics.Process;$p.StartInfo=$s;$watch=[Diagnostics.Stopwatch]::StartNew();$null=$p.Start()
     $stdout=$p.StandardOutput.ReadToEndAsync();$stderr=$p.StandardError.ReadToEndAsync()
     if(!$p.WaitForExit(900000)){throw 'child timed out'}
-    $row=[ordered]@{label=$Label;executable=$Exe;arguments=$Arguments;exitCode=$p.ExitCode;seconds=$watch.Elapsed.TotalSeconds;stdout=$stdout.Result;stderr=$stderr.Result;externalPath=$s.EnvironmentVariables['PATH']}
+    $row=[ordered]@{label=$Label;executable=$Exe;arguments=$Arguments;exitCode=$p.ExitCode;seconds=$watch.Elapsed.TotalSeconds;stdout=$stdout.Result;stderr=$stderr.Result;externalPath=$s.EnvironmentVariables['PATH'];externalPSModulePath=$s.EnvironmentVariables['PSModulePath']}
     try{$row.response=$stdout.Result|ConvertFrom-Json}catch{}
     $Results.Add($row);$p.Dispose();return $row
 }
@@ -44,12 +44,23 @@ function UserPath {
     try{return @{raw=[string]$key.GetValue('Path',$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames);kind=$key.GetValueKind('Path').ToString()}}finally{$key.Dispose()}
 }
 function Active {return [IO.File]::ReadAllText((Join-Path $Prefix 'state\active')).Trim()}
+function SmokeReceipt([string]$Label,[string]$Sdk) {
+    $files=[ordered]@{}
+    foreach($name in @('smoke.log','cpp2.stdout','cpp2-smoke.stdout')) {
+        $path=Join-Path $Prefix ('state\versions\'+$Sdk+'\'+$name)
+        $files[$name]=@{sha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant();text=[IO.File]::ReadAllText($path)}
+    }
+    $Report.smokeReceipts+=@{label=$Label;sdkSha256=$Sdk;files=$files}
+    Check ($files['smoke.log'].text.Contains('Hello, smoke!') -and $files['cpp2-smoke.stdout'].text.Contains('Hello, smoke-cpp2!')) ($Label+' retains real ordinary and Cpp2 offline program output')
+}
 try {
     $before=UserPath;$Report.userPathBefore=$before
     $projectFiles=@{};foreach($file in @('cx.toml','src\main.cpp')){$path=Join-Path $Project $file;if(Test-Path -LiteralPath $path){$projectFiles[$file]=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}}
     $Report.projectFilesBefore=$projectFiles
-    $row=Install 'install-current-controller-and-path' @();Check ($row.exitCode -eq 0 -and $row.response.smokeTested) 'complete SDK verification and ordinary offline smoke before activation'
+    SmokeReceipt 'initial SDK' $PreviousSdk
+    $row=Install 'install-current-controller-and-path' @();Check ($row.exitCode -eq 0 -and $row.response.format -ceq 'cx-install/2' -and $row.response.smokeTested -and $row.response.cpp2SmokeTested) 'complete SDK verification and both ordinary and CXC-owned Cpp2 offline smokes before activation'
     $current=Active;$Report.currentSdk=$current;Check ($row.response.previous -ceq $PreviousSdk) 'second SDK preserves previous identity'
+    SmokeReceipt 'upgraded SDK' $current
     $after=UserPath;$Report.userPathAfter=$after
     Check ($after.kind -ceq $before.kind) 'User PATH registry value type preserved'
     Check ($after.raw -ceq ((Join-Path $Prefix 'bin')+';'+$before.raw)) 'User PATH raw expandable variables preserved'
