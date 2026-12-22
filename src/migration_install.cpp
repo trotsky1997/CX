@@ -31,9 +31,18 @@ void check_component(const string &value) {
         std::any_of(value.begin(), value.end(), [](unsigned char c) { return c < 32 || c == 127; }))
         invalid("unsafe path component in staged files or manifest");
     auto text = TextView::check(std::string_view(value));
-    if (!text)
-        invalid("expected UTF-8 file names (invalid byte offset " +
-                std::to_string(text.error().byte_offset()) + ")");
+    if (!text) {
+        internal::Failure error("migration-install",
+                                "expected UTF-8 file names (invalid byte offset " +
+                                    std::to_string(text.error().byte_offset()) + ")");
+        error.evidence = {{"schema", "cx.migration.path-encoding/1"},
+                          {"encoding", "UTF-8"},
+                          {"byteOffset", text.error().byte_offset()},
+                          {"offsetUnit", "byte"},
+                          {"offsetBase", 0},
+                          {"offsetScope", "path-component"}};
+        throw error;
+    }
 #ifdef _WIN32
     auto key = identity(value.substr(0, value.find('.')));
     while (key.ends_with(' '))

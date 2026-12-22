@@ -294,6 +294,14 @@ install(FILES tool.pc DESTINATION lib/pkgconfig)
             if label == "invalid UTF-8":
                 check("invalid byte offset 6" in failure["error"]["message"],
                       "Core UTF-8 checker reports the component-relative byte offset", failure)
+                evidence = failure.get("migration", {})
+                expected = {"schema": "cx.migration.path-encoding/1", "encoding": "UTF-8",
+                            "byteOffset": 6, "offsetUnit": "byte", "offsetBase": 0,
+                            "offsetScope": "path-component"}
+                check(all(evidence.get(key) == value for key, value in expected.items())
+                      and type(evidence.get("byteOffset")) is int
+                      and type(evidence.get("offsetBase")) is int,
+                      "UTF-8 byte position is typed evidence without parsing the message", failure)
 
         original_case = right / "include/tool.h"
         changed_case = right / "include/TOOL.H"

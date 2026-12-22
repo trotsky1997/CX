@@ -205,9 +205,51 @@
           }
         },
         "migration": {
-          "$ref": "#/$defs/migrationDiagnostic"
+          "oneOf": [
+            {
+              "$ref": "#/$defs/migrationDiagnostic"
+            },
+            {
+              "$ref": "#/$defs/migrationPathEncodingEvidence"
+            }
+          ]
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "migration"
+            ],
+            "properties": {
+              "migration": {
+                "required": [
+                  "schema"
+                ],
+                "properties": {
+                  "schema": {
+                    "const": "cx.migration.path-encoding/1"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "command": {
+                "const": "migrate"
+              },
+              "error": {
+                "properties": {
+                  "code": {
+                    "const": "migration-install"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "package": {
       "type": "object",
@@ -5532,16 +5574,55 @@
     "migrationHeaderSetUse": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["fileSet", "kind", "scope", "owner", "baseDirectories", "files", "origin", "interfaceUsage"],
+      "required": [
+        "fileSet",
+        "kind",
+        "scope",
+        "owner",
+        "baseDirectories",
+        "files",
+        "origin",
+        "interfaceUsage"
+      ],
       "properties": {
-        "fileSet": {"type": "string", "minLength": 1},
-        "kind": {"const": "HEADERS"},
-        "scope": {"enum": ["PRIVATE", "PUBLIC", "INTERFACE"]},
-        "owner": {"type": "string", "minLength": 1},
-        "baseDirectories": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
-        "files": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
-        "origin": {"$ref": "#/$defs/migrationLocation"},
-        "interfaceUsage": {"type": "boolean"}
+        "fileSet": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "HEADERS"
+        },
+        "scope": {
+          "enum": [
+            "PRIVATE",
+            "PUBLIC",
+            "INTERFACE"
+          ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "baseDirectories": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "origin": {
+          "$ref": "#/$defs/migrationLocation"
+        },
+        "interfaceUsage": {
+          "type": "boolean"
+        }
       }
     },
     "migrationTarget": {
@@ -5638,7 +5719,9 @@
           "items": {
             "type": "object",
             "if": {
-              "required": ["fileSet"]
+              "required": [
+                "fileSet"
+              ]
             },
             "then": {
               "$ref": "#/$defs/migrationHeaderSetUse"
@@ -9052,6 +9135,40 @@
       "maxItems": 256,
       "items": {
         "$ref": "#/$defs/migrationGeneratorConstraint"
+      }
+    },
+    "migrationPathEncodingEvidence": {
+      "type": "object",
+      "description": "Redacted UTF-8 failure position in one path component; does not expose the component or claim a file/line location.",
+      "required": [
+        "schema",
+        "encoding",
+        "byteOffset",
+        "offsetUnit",
+        "offsetBase",
+        "offsetScope"
+      ],
+      "properties": {
+        "schema": {
+          "const": "cx.migration.path-encoding/1"
+        },
+        "encoding": {
+          "const": "UTF-8"
+        },
+        "byteOffset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "offsetUnit": {
+          "const": "byte"
+        },
+        "offsetBase": {
+          "type": "integer",
+          "const": 0
+        },
+        "offsetScope": {
+          "const": "path-component"
+        }
       }
     }
   },
