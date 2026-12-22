@@ -154,7 +154,7 @@ file(COPY examples/ DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/examples"
 include(CTest)
 set(CX_CPP2_CXC_ROOT "" CACHE PATH "Complete host CXC SDK with its built-in Cpp2 frontend for integration tests")
 if(BUILD_TESTING)
-  foreach(CX_CORE_FOCUSED IN ITEMS error_format path stream memory_stream transfer static_vec ring array_utf8)
+  foreach(CX_CORE_FOCUSED IN ITEMS error_format path stream memory_stream transfer read static_vec ring array_utf8)
     string(REPLACE "_" "-" CX_CORE_FOCUSED_NAME "${CX_CORE_FOCUSED}")
     add_executable("cx-core-${CX_CORE_FOCUSED_NAME}-test" "tests/core_${CX_CORE_FOCUSED}.cpp")
     target_include_directories("cx-core-${CX_CORE_FOCUSED_NAME}-test" PRIVATE support)
