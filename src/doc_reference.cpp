@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doc_reference.hpp"
 #include "doc_citation.hpp"
+#include "doc_core.hpp"
 #include "output.hpp"
 #include <algorithm>
 #include <cctype>
@@ -624,6 +625,8 @@ int lookup(const Request &request, const Options &opt) {
     Index index{request, query, fs::is_directory(scope) ? scope : scope.parent_path()};
     if (request.source != "cppreference")
         local_files(index, opt, scope);
+    core::bundled(index, opt);
+    core::annotate(index);
     bool standard =
         query.name == "std" || query.name.starts_with("std::") || query.name.starts_with('<');
     if (index.accepts("cppreference") &&
@@ -704,6 +707,15 @@ int lookup(const Request &request, const Options &opt) {
             cout << "]\n";
             if (!text(item, "header").empty())
                 cout << "  #include " << text(item, "header") << '\n';
+            if (item.contains("coreReference")) {
+                const auto &core = item.at("coreReference");
+                cout << "  cxcore " << text(core, "version") << "; "
+                     << text(core, "summaryOrigin") << "; "
+                     << text(core, "signatureOrigin") << '\n';
+                cout << "  #include " << text(core, "header") << '\n';
+                if (text(item, "documentation") != text(core, "summary"))
+                    cout << "  " << normalized(text(core, "summary")) << '\n';
+            }
             for (auto key : {"signature", "documentation", "example"})
                 if (!text(item, key).empty())
                     cout << "  " << normalized(text(item, key)) << '\n';

@@ -5,6 +5,14 @@ description: "按符号查看声明、注释、Markdown 和标准库文档，并
 
 `cx doc reference SYMBOL` 可在普通目录、单个源码文件或完整的 CX 项目中使用。查询只需 CX 应用，不会构建工程或启动编译器。单独执行 `cx doc` 生成 API 文档时仍需 Clang 和分析组件。
 
+## 无需编译器的 Core 查询
+
+基础 Application Core 自带 `support/cx/core` 头文件。在新工程执行 `cx doc reference cx::TextView::check --offline --json`，工程没有匹配声明或 API 条目时，会查询这些本地头。内建来源目录覆盖 `cx::TextView`、`TextView::check`、`TextView::slice_bytes`、`cx::Buffer`、`cx::Error::format_into`、`cx::Text`、`Text::from_utf8` 和 `Text::utf8`；查询时使用完整 `cx::` 限定名。无需安装 Clang、联网或额外文档包。
+
+签名和文件/行号链接由实际头文件的词法读取取得。维护摘要只绑定目录中记录的精确 header SHA-256。JSON 标明 `extraction: lexical`、`evidence: source-text` 和 `coreReference.summaryOrigin: maintained-source-catalog`，不将它们当作 AST 证据或 cppreference 页面。Canonical support 的版本标为 `development`；选择版本化源码包时，显示其 `cx.toml` 声明版本及清单路径。源文件摘要标识实际材料，读取声明版本不等于验证任意注册表发行记录。
+
+显式选择文件或目录后，只查该来源，不回退到发行包头。未知符号或没有精确匹配的书写签名仍返回正常 `not-found`。现有 API、注释、Markdown 和 cppreference 流程继续可用。这些资源随 Application Core 清单分发；本次源码修改本身不代表发布了新的二进制发行包。
+
 ## 查找声明
 
 在新目录中将以下代码保存为 `shape.hpp`。

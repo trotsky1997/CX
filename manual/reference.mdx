@@ -5,6 +5,14 @@ description: "Read declarations, comments, Markdown and standard library referen
 
 `cx doc reference SYMBOL` works in an ordinary directory, on a single source file or inside a CX project. Lookup uses the CX application alone. It does not build the project or start a compiler. The separate `cx doc` generation command uses Clang and its analysis worker.
 
+## Core references without a compiler
+
+The base Application Core ships its `support/cx/core` headers. In a new project, `cx doc reference cx::TextView::check --offline --json` falls back to those local headers when the project has no matching declaration or API entry. The built-in source catalogue covers `cx::TextView`, `TextView::check`, `TextView::slice_bytes`, `cx::Buffer`, `cx::Error::format_into`, `cx::Text`, `Text::from_utf8` and `Text::utf8`; use full `cx::` qualification. No Clang, network or separately installed documentation pack is required.
+
+Signatures and file/line links come from the lexical reader of the actual header. Maintained summaries attach only to the exact header SHA-256 recorded by the catalogue. JSON marks `extraction: lexical`, `evidence: source-text`, and `coreReference.summaryOrigin: maintained-source-catalog`; these are neither AST evidence nor cppreference pages. Canonical support reports `version: development`; a selected versioned source package reports its declared `cx.toml` version and manifest path. The source hash identifies the exact material; reading a declared version does not verify an arbitrary registry release.
+
+An explicit file/directory selection stays authoritative and does not fall back to the bundled header. Unknown symbols or written signatures keep the normal `not-found` result. Existing API/comment/Markdown and cppreference lookup remain available. These resources travel with the Application Core inventory; this source change does not itself publish a new binary release.
+
 ## Find a declaration
 
 Save this as `shape.hpp` in an empty directory.
