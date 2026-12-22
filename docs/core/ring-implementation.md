@@ -1,8 +1,10 @@
-# CX Core 18.4 Increment: Inline Single-Threaded FIFO `cx::Ring<T, N>`
+# CX Core 18.3 Increment: Inline Single-Threaded FIFO `cx::Ring<T, N>`
 
 [CX Core Design Proposal](../core.md) · [Values, Errors and Memory](values.md) · [StaticVec Record](static-vec-implementation.md)
 
-**Status:** Focused C++23 source increment on branch `agy-neon-ring` (base `182eef9`). Implements `cx::Ring<T, N>` and `cx::RingError` in [ring.hpp](../../support/cx/core/ring.hpp) without modifying existing headers (`static_vec.hpp`, `result.hpp`, `core.hpp`, etc.), `cx-index/`, or `tools/sync_cxcore.py`. Package/module wiring is left to the coordinator. Does **not** claim concurrency/atomics, contiguous `std::span<T>` storage, freestanding support, or Formal proofs.
+**Current source-package status:** `cx::Ring` and its error enum are included in `cxcore@0.5.0`, the canonical umbrella and `import cx.core`, together with the overloaded `cx::error_code`. The [core-collections example](../../examples/core-collections/README.md) uses scoped checked borrows before mutation in the six-flag C++29 Strict profile. This is source-package delivery, not a newly released SDK or completion of all collection capabilities.
+
+**Initial candidate record (historical):** Focused C++23 source increment on branch `agy-neon-ring` (base `182eef9`). Implements `cx::Ring<T, N>` and `cx::RingError` in [ring.hpp](../../support/cx/core/ring.hpp) without modifying existing headers (`static_vec.hpp`, `result.hpp`, `core.hpp`, etc.), `cx-index/`, or `tools/sync_cxcore.py`. Package/module wiring is left to the coordinator. Does **not** claim concurrency/atomics, contiguous `std::span<T>` storage, freestanding support, or Formal proofs.
 
 ## Storage & Concurrency Model
 

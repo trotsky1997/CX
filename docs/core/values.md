@@ -74,6 +74,8 @@ return cell->get();                            // 此例按值返回元素
 
 [拥有型字节 Buffer](buffer-implementation.md)已随 `cxcore@0.3.0` 提供：显式 copy/clone、移动、仅限左值的视图、reserve/resize/clear。当前使用标准分配器，PMR 扩展继续单独推进。
 
+[StaticVec](static-vec-implementation.md) 和 [FIFO Ring](ring-implementation.md) 已纳入 `cxcore@0.5.0` 与 `cx.core` 导出。集合属于18.3；它们是可实际消费的有界单线程组件，不代表后续 Arena 或并发容器已完成。
+
 优先使用 `std::array`、`std::vector`、`std::unordered_map`、`std::unique_ptr` 和 `std::pmr`。仅为有独立约束的场景评审下列补充接口。
 
 | 接口 | 资源与失败行为 | 复杂度与失效 |

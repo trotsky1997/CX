@@ -2,7 +2,9 @@
 
 [CX Core Design Proposal](../core.md) · [Values, Errors and Memory](values.md) · [Bounded Integers](bounded-implementation.md)
 
-**Status:** Focused C++23 source increment on branch `agy-neon-static-vec` (base `521f7dc`). Implements `cx::StaticVec<T, N>` and `cx::StaticVecError` in [static_vec.hpp](../../support/cx/core/static_vec.hpp) without modifying existing Core headers, `stream.hpp`, `core.hpp`, `cx-index/`, or `tools/sync_cxcore.py`. Package/module wiring is left to the coordinator. Does **not** claim contiguous `std::span<T>` storage, layout-optimized union storage, freestanding support, or Formal proofs.
+**Current source-package status:** `cx::StaticVec` and its error enum are included in `cxcore@0.5.0`, the canonical umbrella and `import cx.core`, together with the overloaded `cx::error_code`. The [core-collections example](../../examples/core-collections/README.md) uses scoped checked borrows before mutation in the six-flag C++29 Strict profile. This is source-package delivery, not a newly released SDK or completion of all collection capabilities.
+
+**Initial candidate record (historical):** Focused C++23 source increment on branch `agy-neon-static-vec` (base `521f7dc`). Implements `cx::StaticVec<T, N>` and `cx::StaticVecError` in [static_vec.hpp](../../support/cx/core/static_vec.hpp) without modifying existing Core headers, `stream.hpp`, `core.hpp`, `cx-index/`, or `tools/sync_cxcore.py`. Package/module wiring is left to the coordinator. Does **not** claim contiguous `std::span<T>` storage, layout-optimized union storage, freestanding support, or Formal proofs.
 
 ## Storage Model & Representation
 
