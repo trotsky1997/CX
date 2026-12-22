@@ -183,6 +183,9 @@ class HubServer(ThreadingHTTPServer):
             return self.backend("gc_apply", {"planfile": str(path.resolve())})
         value = self.backend(name, payload)
         if name == "gc_plan":
+            # Persist the GC module plan, not the main CLI response envelope.
+            if isinstance(value, dict) and isinstance(value.get("gc"), dict):
+                value = value["gc"]
             identity = secrets.token_hex(16)
             private_json(self.plans / (identity + ".json"), value)
             return {"plan_id": identity, "plan": value}

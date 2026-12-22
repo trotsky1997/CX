@@ -34,7 +34,8 @@ class FakeBackend:
             return {"projects": [{"project": {"id": "cx"}, "source_revision": "abc",
                                   "roadmap": {"checked": 75, "total": 117}}]}
         if operation == "gc_plan":
-            return {"entries": [{"path": "owned/run/log.txt"}], "nonce": "internal-nonce"}
+            return {"format": "cx.dev-hub/1", "ok": True,
+                    "gc": {"entries": [{"path": "owned/run/scratch/temp.bin"}], "nonce": "internal-nonce"}}
         if operation == "gc_apply":
             return {"plan": json.loads(Path(payload["planfile"]).read_bytes()), "applied": True}
         return {"operation": operation, "payload": payload}
@@ -149,6 +150,7 @@ class HttpTests(unittest.TestCase):
         self.assertTrue(json.loads(body)["data"]["applied"])
         applied = [x for x in self.backend.calls if x[0] == "gc_apply"][-1]
         self.assertEqual(json.loads(Path(applied[1]["planfile"]).read_bytes())["nonce"], "internal-nonce")
+        self.assertNotIn("gc", json.loads(Path(applied[1]["planfile"]).read_bytes()))
         for data in ({"planfile": "../../outside.json"}, {"plan_id": "../bad"}, {"planfile": sys.executable}):
             self.assertEqual(self.request("POST", "/api/gc/apply", data)[0], 400)
 
