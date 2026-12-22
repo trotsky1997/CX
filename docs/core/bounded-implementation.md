@@ -69,7 +69,9 @@ python3 -I tests/core_bounded.py \
 Python and `jsonschema` are maintainer test prerequisites. Ordinary header
 consumers require a hosted C++23 compiler and `-I /path/to/CX/support`.
 
-What is verified:
+The original header/adoption input was verified as follows. The later package
+input changes the comparison definition and has its own tool versions and
+acceptance below; the earlier 119-unit builds do not cover that new input.
 
 1. **Exhaustive & Wide Runtime + `constexpr`/`noexcept` Suite** ([core_bounded_test.cpp](../../tests/core_bounded_test.cpp)): 938,193 runtime checks plus `static_assert` coverage of traits, `constexpr`, `noexcept`, owning-ID `Error` string rejection, explicit template-argument override rejection, const/lifetime constraints, ref-qualified lvalue-throwing and copy-throwing random-access iterator `try_at` exception propagation, exhaustive 8-bit signed/unsigned arithmetic and shifts ($2 \times 5 \times 65{,}536$ binary pairs + shift sweeps), 8-bit `Bounded::make` sweeps, 16/32-bit boundary + SplitMix64 matrices, 64-bit signed/unsigned matrices against an independent pure-ISO-C++23 128-bit oracle, cross-signedness casts/bounds, dynamic `try_at` invalidation after `resize`/`clear`, and exhaustive small-domain `slice` + `SIZE_MAX` wrap-around attacks. Executed on GCC 16, Clang 23, Clang 23 trapping UBSan (`-fsanitize=undefined -fsanitize-trap=undefined`), and CXC.
 2. **Existing `safety.hpp` Compatibility**: [safety_support.cpp](../../tests/safety_support.cpp) compiled and executed on GCC 16 and CXC.
@@ -93,7 +95,14 @@ What is verified:
 
 ### Explicitly Deferred
 
-- Remaining ROADMAP 18.1/18.4/18.9 items: final Core SDK bundling/delivery, freestanding profile verification, CXC portable-mode recognition of `cx::try_*` and `cx::Bounded` invariants, Linux GCC/Clang cross-host CI verification of this package increment, and Lean 4 model/proof obligations (CX Formal is deferred).
+The temporary-unexpected finding above belongs to the original `f7b1cf54` /
+`b55901ff` frontend baselines. The subsequent [CXC selected-alternative fix](https://github.com/trotsky1997/CXC/blob/d716f1b8d1519e0adbd08db927fd0954103063df/docs/expected-alternatives.md)
+passed both-host checks using new `626ef5c4` / `baf41e90` frontends. It is
+source-published separately and does not replace the `.1` release. The independent
+Linux package acceptance below uses `626ef5c4`; the retained Neon Windows package
+run uses its original `b55901ff` tool.
+
+- Remaining ROADMAP 18.1/18.4/18.9 items: final Core SDK bundling/delivery, freestanding profile verification, CXC portable-mode recognition of `cx::try_*` and `cx::Bounded` invariants, continuous cross-host CI integration, and Lean 4 model/proof obligations (CX Formal is deferred). Independent Linux GCC/Clang package verification is recorded below.
 - ROADMAP 18.2+ items beyond the initial private-type isolation below: `Error::native_code()`, `Error::with_context()`, `Error::format_into()`, `Error::progress()`, optional `std::source_location`, multi-error `ValidationErrors`, the remaining public-name migrations, and higher-level packages (`cx-io`, `cx-system`, `cx-async`, `cx-net`, `cx-http`).
 
 ## Native Indexed Package (`cxcore`) and Named Module (`cx.core`)
@@ -109,7 +118,7 @@ What is verified:
 ### Module Ownership, ABI Interoperability, and Minimal Reviewed Header Change
 
 - **Global-module attachment:** `cx-index/sources/cxcore/src/cx.core.cppm` includes `"cx/core.hpp"` in the global module fragment (`module;`) and re-exports the public Core API via `export namespace cx { using ::cx::...; }` (`Bounded`, `CoreOperation`, `Error`, `ErrorCode`, `Result`, `at`, `integer`, `ok`, `slice`, `try_add`, `try_at`, `try_cast`, `try_div`, `try_mod`, `try_mul`, `try_shl`, `try_sub`). Every public type and function remains attached to the global module rather than module `cx.core`, avoiding incompatible module-attached mangling or duplicate `cx::Error` / `cx::Result` / `cx::Bounded` definitions when module-importing and header-including translation units link together.
-- **Minimal structural change to `support/cx/core/bounded.hpp`:** Replaced `constexpr auto operator<=>(const Bounded &) const noexcept = default;` with an explicit `constexpr std::strong_ordering operator<=>(const Bounded &other) const noexcept` body comparing `value_`. With a defaulted `auto operator<=>`, GCC/CXC's global-module-fragment pruning and instantiation-point lookup for `std::strong_ordering` caused `import cx.core;` consumers that did not also `#include <compare>` or `import std;` to fail to instantiate `cx::Bounded<T, Lo, Hi>`. Because `T` is constrained to `cx::integer<T>`, the explicit definition has identical return type (`std::strong_ordering`), trivial copyability, `constexpr`, `noexcept`, ABI, and runtime behavior. `support/cx/safety.hpp` and `support/cx/core/result.hpp` remain unchanged.
+- **Minimal structural change to `support/cx/core/bounded.hpp`:** Replaced `constexpr auto operator<=>(const Bounded &) const noexcept = default;` with an explicit `constexpr std::strong_ordering operator<=>(const Bounded &other) const noexcept` body comparing `value_`. With a defaulted `auto operator<=>`, GCC/CXC's global-module-fragment pruning and instantiation-point lookup for `std::strong_ordering` caused `import cx.core;` consumers that did not also `#include <compare>` or `import std;` to fail to instantiate `cx::Bounded<T, Lo, Hi>`. The integer-constrained definition retains the tested return type (`std::strong_ordering`), `constexpr`, `noexcept`, ordering behavior, representative sizes/alignment and trivial copyability. Matched header/module cross-TU programs link and run; this is not a universal ABI proof. `support/cx/safety.hpp` and `support/cx/core/result.hpp` remain unchanged.
   - **Version/BMI mixing restriction:** Old defaulted `auto operator<=>` and new user-provided `std::strong_ordering operator<=>` definitions must **not** be mixed across header and BMI versions; rebuild consumers and the `cx.core` BMI from the same pinned package headers.
 
 ### Module/Header Interoperability & Diagnosed Limitations
@@ -119,22 +128,66 @@ What is verified:
 - **Same-TU include/import ordering:**
   - **Supported:** `#include <cx/core.hpp>`, `#include <cx/core/bounded.hpp>`, `#include <cx/core/result.hpp>`, or `#include <cx/safety.hpp>` *before* `import cx.core;` compiles cleanly in both C++23 and six-flag C++29 Strict. Pre-including the standard headers before `import cx.core;` and then `#include <cx/core.hpp>` also compiles cleanly, confirming zero ownership conflicts in `cxcore`'s own declarations.
   - **Unsupported on Windows/UCRT CXC:** Raw `import cx.core;` *before* `#include <cx/core.hpp>` or `#include <cx/core/bounded.hpp>` (without pre-including standard headers) fails in GCC/UCRT `<wchar.h>` (`error: conflicting declaration 'struct _Mbstatet'`) when re-parsing C/libstdc++ headers after GMF import. Place `#include` directives before `import` declarations or use a single entry style per translation unit.
+  - **Linux baseline distinction:** With the frozen `626ef5c4` frontend, raw import-before-header works in C++23, while the same six-flag C++29 order fails on glibc `union pthread_attr_t`. Original source, BMI, command and diagnostics are retained. A separate compiler candidate repairs these cases; it does not retroactively change the package run or establish arbitrary-order interoperability for the published SDK.
 - **Portable mode via `import cx.core;`:** Running `cx check --portable` on `examples/core-bounded` still reports `CX3003`, `CX3005`, and `CX3008` (the same diagnosed CXC 0.1.0 Portable limitations as the header path; `cxcore` headers are not hidden as system headers).
-- **Windows path-length boundary:** On Windows without long-path support enabled, `cx fetch --all-locked --from` stages sources under `<project>/.cx/.cx-locked-<24-hex>/<64-hex>/src/cx/core/bounded.hpp` (+129 characters beyond the project root). A 272-character staging path exceeded Windows' 260-character `MAX_PATH` limit on initial testing (preserved under `build/core-package-verify/`); passing a short `--work` path (such as `build\cp-review`) is only this test runner's current boundary until Windows long-path restore is addressed separately.
+- **Windows path-length boundary:** The selected Windows CXC/UCRT filesystem implementation failed to enumerate a 272-character staging path during `cx fetch --all-locked --from`. The path shape is `<project>/.cx/.cx-locked-<24-hex>/<64-hex>/src/cx/core/bounded.hpp` (+129 characters beyond the project root). Independent diagnosis confirmed both `LongPathsEnabled=1` and a `longPathAware` CX executable; this was not evidence that the OS setting was disabled. The first failure remains under `build/core-package-verify/`. A short `--work` path such as `build\cp-review` only bounds this package test; a production Windows filesystem fix is independently under validation.
 
 ### Package Verification Command
 
-```powershell
-.\.agent-tools\python\bin\python.exe -I tests\core_package.py `
-  --cx .agent-tools\cx-host\bin\cx.exe `
-  --cxc .agent-tools\cxc\bin\cxc.exe `
-  --index cx-index `
-  --work build\cp-review `
-  --schema `
-  --json-out build\cp-review\summary.json
+```sh
+python3 -I tests/core_package.py \
+  --cx /path/to/cx --cxc /path/to/cxc \
+  --index cx-index --work build/core-package \
+  --schema --json-out build/core-package/summary.json
 ```
 
-(Pass `--gcc` and `--clang` where GCC 16 / Clang 23 are available to extend standalone header package checks beyond CXC; pass `--skip-bounded-matrix` only when repeating Python/test/doc checks with byte-identical reviewed headers.)
+Python and `jsonschema` are maintainer prerequisites. Pass `--gcc` and `--clang`
+to extend the native standalone header checks beyond CXC. Pass
+`--skip-bounded-matrix` only when repeating Python/test/doc checks with
+byte-identical reviewed headers. Keep tool versions and actual code-generation
+targets in the report; a compiler that only has a WASM backend cannot establish
+native runtime results.
+
+### Frozen Package Acceptance
+
+The focused package input is `4be98d1f1bef2973fd9f0ddb2fe25b5dc5e3235b`.
+Its CX source-group fingerprint is
+`b25d6501cd70b0f9b6604b7abfa1088555afff1fb61d629aac32cf067e752917`.
+The seven package files total 33,740 bytes and have source digest
+`677e8b4140c143e7ce2d180bcf6e91ea0a896d7d8a2dce9f55c41b9d8d65d63f`.
+Native Windows and Linux export checks matched every package byte. The index's
+`metadataTarget = "windows-x64-gnu"` records metadata generation provenance;
+it is not a Windows-only consumer restriction.
+
+Neon's retained native Windows package runs cover the import-only profiles,
+mixed-TU clients, C++23/26/29 offline consumer workflows and corrected sync
+contracts. They use CX `f989c108` and the original CXC `3a74ba2a` / `b55901ff`
+frontend. The final review rerun keeps the earlier arithmetic run and skips its
+unchanged large matrix; a restricted live junction check reports its permission
+skip explicitly.
+
+Independent Linux validation uses CX `d94a14d7`, CXC driver `e754917f`, frontend
+`626ef5c4`, and SDK manifest
+`168ef82d0c9de4643b8282a9c1f1716ab4c71975adec4f60993b67a889f0ef09`.
+
+| Linux package-input validation | Result |
+| --- | --- |
+| `core_package.py` | 138 actual subprocesses; C++23/26/six-flag29 locked/offline user workflows, mixed header/module clients, 12 compile-only module rejections and fresh-cache bundle replay pass |
+| Header arithmetic | CXC, GCC 16.1.1 and Clang 22.1.6 each run 938,193 checks |
+| `core_bounded.py` regression | Four runtime suites, including Clang 22 trapping UBSan, total 3,752,772 checks; 129 compile-only rejections and Strict/Portable/Legacy regression pass |
+| Explicit comparison contract | CXC23/26/29 ordinary/Strict plus GCC16/Clang22 compile and run; type, layout, extreme ordering, constexpr and noexcept checks pass |
+| Existing Clang 23.1.6 WASI tool | Three positive and 43 negative native-target syntax checks; WASM-only backend, no native code-generation/runtime claim |
+| Model compatibility | Seven cases / ten calls, including reflection, constraint rejection and indexed C++23/29 Strict consumers |
+| Defensive sync | Metadata/preflight rejection before writes, a live owned POSIX directory-link rejection, and two unchanged-byte `--write` repetitions pass |
+
+The complete independent record contains 372 testcase subprocesses and 48
+CX JSON responses checked against the source automation Schema. The source
+inputs, whole compiler SDK, CX closure and 162 retained test products have
+recorded identities. The bounded runner itself returned normal `SystemExit(0)`;
+its outer maintenance logger initially misclassified that exit, and the original
+log and correction are retained separately. No rejected program was executed.
+This is package/source acceptance, not a new 119-unit CX build, joint bootstrap,
+Core SDK release, complete Core implementation or new Formal proof.
 
 ## Adoption by CX itself
 
