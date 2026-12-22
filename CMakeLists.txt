@@ -377,4 +377,18 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND)
   add_test(NAME cx.codec COMMAND "${Python3_EXECUTABLE}" -I
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/codec.py" "$<TARGET_FILE:cx-codec-test>"
     "${CMAKE_CURRENT_BINARY_DIR}/test runs")
+  set(CX_CORE_BOUNDED_ARGS --clang "${CX_CLANGXX}"
+    --work "${CMAKE_CURRENT_BINARY_DIR}/core-bounded-tests")
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    list(APPEND CX_CORE_BOUNDED_ARGS --gcc "${CMAKE_CXX_COMPILER}")
+  endif()
+  if(CX_CXC_SDK)
+    list(APPEND CX_CORE_BOUNDED_ARGS --cx "$<TARGET_FILE:cx>")
+    if(CX_JSONSCHEMA_STATUS EQUAL 0)
+      list(APPEND CX_CORE_BOUNDED_ARGS --schema)
+    endif()
+  endif()
+  add_test(NAME cx.core-bounded COMMAND "${Python3_EXECUTABLE}" -I
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/core_bounded.py" ${CX_CORE_BOUNDED_ARGS})
+  set_tests_properties(cx.core-bounded PROPERTIES TIMEOUT 300 LABELS "core;safety")
 endif()
