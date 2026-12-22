@@ -230,6 +230,20 @@
             "sha256": "d31f01d676f714fb2c30c0f324a44cf3a5960f712b64975a0ded080f15649626"
           },
           "version": "0.7.0"
+        },
+        {
+          "cpp": 23,
+          "dependencies": {},
+          "exports": [
+            "cx.core"
+          ],
+          "metadataTarget": "linux-x64",
+          "source": {
+            "path": ".",
+            "project": "cxcore-0-8-0",
+            "sha256": "78b7ce201a56cf199a029aa12b339a9c296723c8408b77b172c1514f693acdaf"
+          },
+          "version": "0.8.0"
         }
       ]
     },
@@ -273,6 +287,25 @@
             "sha256": "7305af58470db8c86cabbb75280af9d9c2309480eead52ee507399dc63bbaa76"
           },
           "version": "0.2.0"
+        },
+        {
+          "cpp": 23,
+          "dependencies": {
+            "cxcore": {
+              "name": "cxcore",
+              "version": "0.8.0"
+            }
+          },
+          "exports": [
+            "cx.fs"
+          ],
+          "metadataTarget": "linux-x64",
+          "source": {
+            "path": ".",
+            "project": "cxcore-fs-0-3-0",
+            "sha256": "50fb6b82db2079ce3596674451390c9fcc36f43077d92ad7fbd675db7fc7bdeb"
+          },
+          "version": "0.3.0"
         }
       ]
     },
@@ -347,6 +380,29 @@
             "sha256": "65baee885a02ec20a67db775e4bee3435646aa255f1625cb580fd28cdb62b93c"
           },
           "version": "0.3.0"
+        },
+        {
+          "cpp": 23,
+          "dependencies": {
+            "cx-model": {
+              "name": "cx-model",
+              "version": "0.2.0"
+            },
+            "cxcore": {
+              "name": "cxcore",
+              "version": "0.8.0"
+            }
+          },
+          "exports": [
+            "cx.core.model"
+          ],
+          "metadataTarget": "linux-x64",
+          "source": {
+            "path": ".",
+            "project": "cxcore-model-0-4-0",
+            "sha256": "89d2758e2778c80e99475d7d2bebea2fc0205a3f5aa89e2e0679184682bb62ad"
+          },
+          "version": "0.4.0"
         }
       ]
     },

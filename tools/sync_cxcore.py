@@ -9,8 +9,8 @@ Multi-version source ownership:
         Neither its package files nor its index release record may ever be modified or
         refreshed by --write. Any drift or tampering fails BEFORE ANY write.
   - Active release (synchronized only while absent from PUBLISHED_RELEASES):
-      * cxcore@0.7.0 -> cx-index/sources/cxcore-0-7-0 (source.project = "cxcore-0-7-0", source.path = ".")
-        Versions 0.1.0 through 0.7.0 are sealed; --write is a read-only no-op until the next active version.
+      * cxcore@0.8.0 -> cx-index/sources/cxcore-0-8-0 (source.project = "cxcore-0-8-0", source.path = ".")
+        Versions 0.1.0 through 0.8.0 are sealed; --write is a read-only no-op until the next active version.
         Authoritative header ownership:
           - support/cx/safety.hpp         -> src/cx/safety.hpp
           - support/cx/core.hpp           -> src/cx/core.hpp
@@ -24,9 +24,10 @@ Multi-version source ownership:
           - support/cx/core/memory_stream.hpp -> src/cx/core/memory_stream.hpp
           - support/cx/core/transfer.hpp -> src/cx/core/transfer.hpp
           - support/cx/core/read.hpp -> src/cx/core/read.hpp
+          - support/cx/core/write.hpp -> src/cx/core/write.hpp
           - support/cx/core/static_vec.hpp -> src/cx/core/static_vec.hpp
           - support/cx/core/ring.hpp -> src/cx/core/ring.hpp
-        Package-owned files inside cx-index/sources/cxcore-0-7-0/:
+        Package-owned files inside cx-index/sources/cxcore-0-8-0/:
           - cx.toml
           - LICENSE (Apache-2.0 attribution matching cx-index/sources/cx-model/LICENSE)
           - src/cx.core.cppm
@@ -280,12 +281,41 @@ PUBLISHED_RELEASES: dict[str, PublishedReleaseSpec] = {
             "src/cx.core.cppm": "5bd5b847fb3cdf65e2a013a0104a66ed0dc4380fa0c1d42225be47f0b5950d59",
         },
     ),
+    "0.8.0": PublishedReleaseSpec(
+        version="0.8.0",
+        source_project="cxcore-0-8-0",
+        source_path=".",
+        cpp=23,
+        exports=("cx.core",),
+        source_sha256="78b7ce201a56cf199a029aa12b339a9c296723c8408b77b172c1514f693acdaf",
+        metadata_target="linux-x64",
+        expected_files={
+            "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+            "cx.toml": "d756e33deec2c989eeb89ffff651ceb87fd28bf9475b06d9dbe457153d63cc1d",
+            "src/cx.core.cppm": "d1121c903d36cca65461ef8bc9206e1670aef15e61da5810098fdbf929837306",
+            "src/cx/core.hpp": "fe836f427da0f114117c25ce2b5467ff8b29e0c1149225f18142cdf70a0a057c",
+            "src/cx/core/bounded.hpp": "369943dd92fe002afe8b886f6f9844c6fb604ca7fd7ed8ff2717a47423c9abfb",
+            "src/cx/core/buffer.hpp": "9a840d3c975c5ef5a9b3d06609b121792aee0b5424bec568b04a4b582ffcc91b",
+            "src/cx/core/memory_stream.hpp": "504d2394124fb139d83447fd8e12465a543f5b0d3c64bc563b89eb3b6a1742ae",
+            "src/cx/core/owned_text.hpp": "807f7d52fa7883104955f3e901e834b2a06cae923505437a09013992da747ea4",
+            "src/cx/core/path.hpp": "2f820b6826e7563b2fb7df6ad3ed26684d2b099041b2b4437326a1893bb608de",
+            "src/cx/core/read.hpp": "c7dda901ecb716a55b0e0a5e094816736cb6e88102093c0063ca77175de8d9a2",
+            "src/cx/core/result.hpp": "642a09a81cdc53ad5b041494c9d33f9af1b9448109f2d290c8767663d6cd4177",
+            "src/cx/core/ring.hpp": "1859d4e11fdd1d4ba2b6c31ec7b7cff65f8075386d980d48c959846e44728b50",
+            "src/cx/core/static_vec.hpp": "0732768013a1b6cd3fce7f3fc379f4ec5e16642fe6cdaec8ba03fea9016a37b4",
+            "src/cx/core/stream.hpp": "96893b119358156b6cc0645b42abfe01b0fec03d6cde8fc6fe2f38011b0ca990",
+            "src/cx/core/text.hpp": "c67b7a723b3d1cbf2e6e5b6577b26b5df44af671e557dcbb3a859a0262b14db9",
+            "src/cx/core/transfer.hpp": "836328aeec2ba48ba3968c653b62d48621e7c4363c9bd035e4c329440a3da449",
+            "src/cx/core/write.hpp": "f86ca7bd54dfa162d6f14fbadc9498c7befb8746eb1e03c8734e9c4f046b1c9b",
+            "src/cx/safety.hpp": "f5f1b680c5f800dfc9a42b038a2c48e5a07911a6f5c5dd95f8dff08328c597e6",
+        },
+    ),
 }
 
 # Active release receiving canonical support/cx headers.
 ACTIVE_RELEASE = ActiveReleaseSpec(
-    version="0.7.0",
-    source_project="cxcore-0-7-0",
+    version="0.8.0",
+    source_project="cxcore-0-8-0",
     source_path=".",
     synced_headers=(
         ("support/cx/safety.hpp", "src/cx/safety.hpp"),
@@ -300,6 +330,7 @@ ACTIVE_RELEASE = ActiveReleaseSpec(
         ("support/cx/core/memory_stream.hpp", "src/cx/core/memory_stream.hpp"),
         ("support/cx/core/transfer.hpp", "src/cx/core/transfer.hpp"),
         ("support/cx/core/read.hpp", "src/cx/core/read.hpp"),
+        ("support/cx/core/write.hpp", "src/cx/core/write.hpp"),
         ("support/cx/core/static_vec.hpp", "src/cx/core/static_vec.hpp"),
         ("support/cx/core/ring.hpp", "src/cx/core/ring.hpp"),
     ),
