@@ -17,6 +17,6 @@ auto result = cx::Error::overflow(cx::CoreOperation::try_mul).format_into(buffer
 std::string_view formatted(buffer.data(), result.written);
 ```
 
-此增量保持 Error 的2-byte字段、既有枚举ID、code/domain/operation协议及Result别名。当前只改canonical头；已公开cxcore0.1材料与index摘要保持不变，由未发布0.2后续同步接入。
+此增量保持 Error 的2-byte字段、既有枚举ID、code/domain/operation协议及Result别名。此功能已同步到准备发布的 cxcore@0.2.0（八文件摘要 `9a5e1f68ff98a10afcef8a2b8697e06e0073a267d7f2d045957096338cccf4f7`）；0.1 的材料与 index 记录保持不变。0.2 的精确材料已封存，后续修改须升级版本，见 [包版本生命周期](package-lifecycle.md)。
 
 单一测试 `tests/core_error_format.cpp` 覆盖constexpr/noexcept、零容量、精确容量、截断、边界sentinel、代码和operation，以及未知枚举fallback。验收仅做C++23 ordinary与Strict各一次编译运行；不涉及全项目或大矩阵重建。

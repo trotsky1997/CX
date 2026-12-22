@@ -6,12 +6,13 @@ and multi-version cxcore package ownership (immutable 0.1.0 + active 0.2.0).
 Exercises:
 1. Multi-version authoritative header sync and immutability checks (tools/sync_cxcore.py):
    - Verifies immutable published cxcore@0.1.0 (cx-index/sources/cxcore, 7 files, 677e8b41...)
-     and active development cxcore@0.2.0 (cx-index/sources/cxcore-0-2-0, 8 files).
+     and the active cxcore@0.2.0 (cx-index/sources/cxcore-0-2-0, 8 files).
    - Verifies tampering with published 0.1.0 source files, stray headers, or historical 0.1.0
      index records fails in BOTH check and --write modes BEFORE ANY write (zero byte changes).
    - Verifies active 0.2.0 metadata mismatches and destination parent-chain failures (regular file
      and in-process S_IFLNK / FILE_ATTRIBUTE_REPARSE_POINT) abort BEFORE ANY write.
-   - Verifies active 0.2.0 drift/missing text.hpp is repaired cleanly by --write without touching
+   - Verifies --write repairs only an unpublished active version, or rejects drift in a sealed
+     active version with zero writes, without touching
      historical 0.1.0 or unrelated cx-index packages/bindings.
 2. Standalone header verification (ordinary -I, never -isystem, zero unsafe grants):
    - Supports --skip-runtime-matrix when canonical C++ headers and core_text_test.cpp match
@@ -433,6 +434,7 @@ def check_sync_multi_version(rec: CallRecorder, work: Path, index_dir: Path) -> 
     assert len(pub01["inventory"]) == 7, pub01
     assert "src/cx/core/text.hpp" not in pub01["inventory"], pub01
     active_sha = report["sourceSha256"]
+    active_published = report.get("activePublished", False)
 
     index_doc = json.loads((index_dir / "index.json").read_bytes().decode("utf-8"))
     for pkg_name, expected_sha in EXPECTED_PRESERVED_DIGESTS.items():
@@ -625,7 +627,7 @@ def check_sync_multi_version(rec: CallRecorder, work: Path, index_dir: Path) -> 
             }
         )
 
-    # 4. Active 0.2.0 drift/missing text.hpp -> --write repairs active ONLY, preserving 0.1.0 & unrelated index entries.
+    # 4. Repair an unpublished active version; reject drift with zero writes once sealed.
     c_rep = make_copy("act02-repair")
     pub01_before = {
         k: v for k, v in snapshot_tree_bytes(c_rep).items() if k.startswith("cx-index/sources/cxcore/")
@@ -646,6 +648,7 @@ def check_sync_multi_version(rec: CallRecorder, work: Path, index_dir: Path) -> 
     )
     if p_chk_drift.returncode == 0:
         raise RuntimeError("missing active 0.2.0 text.hpp unexpectedly passed check")
+    repair_before = snapshot_tree_bytes(c_rep)
     p_fix = rec.run(
         "sync:act02-write-repair",
         [py, "-I", str(sync_script), "--root", str(c_rep), "--write", "--json"],
@@ -653,12 +656,17 @@ def check_sync_multi_version(rec: CallRecorder, work: Path, index_dir: Path) -> 
         env=env,
         timeout=60,
     )
-    if p_fix.returncode != 0:
-        raise RuntimeError(f"active 0.2.0 --write repair failed:\n{p_fix.stderr}")
-    repaired = json.loads(p_fix.stdout)
-    assert repaired["sourceSha256"] == active_sha
-    assert repaired["published"]["0.1.0"]["sourceSha256"] == PUBLISHED_010_SHA256
-    assert (c_rep / "cx-index/index.json").read_bytes() == (index_dir / "index.json").read_bytes()
+    if active_published:
+        if p_fix.returncode == 0:
+            raise RuntimeError("published current --write unexpectedly repaired immutable material")
+        assert snapshot_tree_bytes(c_rep) == repair_before, "rejected write changed bytes"
+    else:
+        if p_fix.returncode != 0:
+            raise RuntimeError(f"active 0.2.0 --write repair failed:\n{p_fix.stderr}")
+        repaired = json.loads(p_fix.stdout)
+        assert repaired["sourceSha256"] == active_sha
+        assert repaired["published"]["0.1.0"]["sourceSha256"] == PUBLISHED_010_SHA256
+        assert (c_rep / "cx-index/index.json").read_bytes() == (index_dir / "index.json").read_bytes()
     pub01_after = {
         k: v for k, v in snapshot_tree_bytes(c_rep).items() if k.startswith("cx-index/sources/cxcore/")
     }
@@ -680,7 +688,9 @@ def check_sync_multi_version(rec: CallRecorder, work: Path, index_dir: Path) -> 
         "preservedDigests": EXPECTED_PRESERVED_DIGESTS,
         "publishedTamperRejections": pub_rejections,
         "activePreflightRejections": active_preflight_rejections,
-        "activeWriteRepairPreserves010AndIndex": True,
+        "activePublished": active_published,
+        "activeWriteRepairPreserves010AndIndex": not active_published,
+        "publishedWriteRejectedWithoutChanges": active_published,
     }
 
 

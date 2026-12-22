@@ -3,13 +3,14 @@
 """Synchronize and verify multi-version cxcore packages against support/cx headers.
 
 Multi-version source ownership:
-  - Historical published releases (IMMUTABLE, READ-ONLY VERIFIED ONLY):
+  - Published releases, including the current sealed version (IMMUTABLE, READ-ONLY):
       * cxcore@0.1.0 -> cx-index/sources/cxcore (source.project = "cxcore", source.path = ".")
         Frozen 7-file release (sourceSha256 = 677e8b4140c143e7ce2d180bcf6e91ea0a896d7d8a2dce9f55c41b9d8d65d63f).
         Neither its package files nor its index release record may ever be modified or
         refreshed by --write. Any drift or tampering fails BEFORE ANY write.
-  - Active development release (SYNCHRONIZED FROM support/cx):
+  - Active release (synchronized only while absent from PUBLISHED_RELEASES):
       * cxcore@0.2.0 -> cx-index/sources/cxcore-0-2-0 (source.project = "cxcore-0-2-0", source.path = ".")
+        This version is now sealed below: --write only verifies it and performs no writes.
         Authoritative header ownership:
           - support/cx/safety.hpp         -> src/cx/safety.hpp
           - support/cx/core.hpp           -> src/cx/core.hpp
@@ -74,6 +75,7 @@ class PublishedReleaseSpec:
     cpp: int
     exports: tuple[str, ...]
     source_sha256: str
+    metadata_target: str
     expected_files: dict[str, str]
 
     @property
@@ -101,7 +103,8 @@ class ActiveReleaseSpec:
         return frozenset({"src/cx.core.cppm", *(dst for _, dst in self.synced_headers)})
 
 
-# Immutable published historical releases (metadata/hashes kept outside the historical package dir).
+# Immutable release seals, including the current version once prepared for publication.
+# These pins are never refreshed by --write; changing material requires a new version.
 PUBLISHED_RELEASES: dict[str, PublishedReleaseSpec] = {
     "0.1.0": PublishedReleaseSpec(
         version="0.1.0",
@@ -110,6 +113,7 @@ PUBLISHED_RELEASES: dict[str, PublishedReleaseSpec] = {
         cpp=23,
         exports=("cx.core",),
         source_sha256="677e8b4140c143e7ce2d180bcf6e91ea0a896d7d8a2dce9f55c41b9d8d65d63f",
+        metadata_target="windows-x64-gnu",
         expected_files={
             "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
             "cx.toml": "b9d673cabb1d00231dce8ebd7ee7b739c9003e76a696fbcda5c966e8622d67e2",
@@ -120,9 +124,28 @@ PUBLISHED_RELEASES: dict[str, PublishedReleaseSpec] = {
             "src/cx/core/result.hpp": "13cf902bffa6275debd105b87f019e5517dc563e58533184225435611b4d14d2",
         },
     ),
+    "0.2.0": PublishedReleaseSpec(
+        version="0.2.0",
+        source_project="cxcore-0-2-0",
+        source_path=".",
+        cpp=23,
+        exports=("cx.core",),
+        source_sha256="9a5e1f68ff98a10afcef8a2b8697e06e0073a267d7f2d045957096338cccf4f7",
+        metadata_target="windows-x64-gnu",
+        expected_files={
+            "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+            "cx.toml": "2b5f1087fcbe195c80c43f289c8fe5eaca738f57922d934c166d78fe058d5116",
+            "src/cx.core.cppm": "c78c6cf17dba42257b2b6cd24c8559cea6e4ca313d53fb2b11f4736f5134220c",
+            "src/cx/core.hpp": "01cdf739d1ac9c81ab675db1c61dc9ba02b7c5007fc5e3a65cb025b9d8b868fc",
+            "src/cx/safety.hpp": "f5f1b680c5f800dfc9a42b038a2c48e5a07911a6f5c5dd95f8dff08328c597e6",
+            "src/cx/core/bounded.hpp": "369943dd92fe002afe8b886f6f9844c6fb604ca7fd7ed8ff2717a47423c9abfb",
+            "src/cx/core/result.hpp": "642a09a81cdc53ad5b041494c9d33f9af1b9448109f2d290c8767663d6cd4177",
+            "src/cx/core/text.hpp": "d2a2e1555bc58fa420e04a7f2b5fd9a0773a2d50fcaa6588140c6261b24f8a90",
+        },
+    ),
 }
 
-# Active development release receiving canonical support/cx headers.
+# Active release receiving canonical support/cx headers.
 ACTIVE_RELEASE = ActiveReleaseSpec(
     version="0.2.0",
     source_project="cxcore-0-2-0",
@@ -530,6 +553,23 @@ def verify_published_release(
     files, manifests, or index records aborts cleanly without mutating anything.
     """
     label = f"published cxcore@{spec.version}"
+    expected_record = {
+        "version": spec.version,
+        "cpp": spec.cpp,
+        "exports": list(spec.exports),
+        "dependencies": {},
+        "metadataTarget": spec.metadata_target,
+        "source": {
+            "project": spec.source_project,
+            "path": spec.source_path,
+            "sha256": spec.source_sha256,
+        },
+    }
+    if release_rec != expected_record:
+        raise ValueError(
+            f"immutable {label} index release record changed; "
+            "published releases cannot be rewritten — create a new version instead"
+        )
     pkg_dir = preflight_path_chain(
         root,
         root_resolved,
@@ -617,6 +657,14 @@ def verify_published_release(
 def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
     root_resolved = preflight_root(root)
     active = ACTIVE_RELEASE
+    active_published = active.version in PUBLISHED_RELEASES
+    # A current published version has exactly the same immutable status as older ones.
+    # Disable the mutation phase entirely, even for an explicit --write invocation.
+    write = write and not active_published
+    remedy = (
+        "published current release cannot be rewritten — create a new version instead"
+        if active_published else "run tools/sync_cxcore.py --write"
+    )
     pkg_rel = active.package_rel
 
     # === PHASE 1: FULL READ-ONLY PREFLIGHT OF INDEX, ALL PUBLISHED RELEASES, & ACTIVE RELEASE ===
@@ -647,7 +695,7 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
         published_reports[ver] = verify_published_release(root, root_resolved, pub_spec, pub_rec)
         preserved_published_records[ver] = json.dumps(pub_rec, sort_keys=True, separators=(",", ":"))
 
-    # 1b. Preflight active development package directory, inputs, destinations, and metadata.
+    # 1b. Preflight active package directory, inputs, destinations, and metadata.
     active_release_rec = releases_by_version[active.version]
     package_dir = preflight_path_chain(
         root,
@@ -790,7 +838,7 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
         if license_dst.read_bytes() != license_bytes:
             raise ValueError(
                 f"active cxcore@{active.version} LICENSE drifts from Apache-2.0 reference; "
-                "run tools/sync_cxcore.py --write"
+                f"{remedy}"
             )
         synced_records: dict[str, dict[str, str]] = {}
         for src_rel, dst_rel, dst_path, src_bytes, src_hash in staged_headers:
@@ -799,7 +847,7 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
                 raise ValueError(
                     f"drift detected in active cxcore@{active.version}: {dst_rel} differs from "
                     f"authoritative {src_rel} ({sha256_bytes(dst_bytes)[:12]} != {src_hash[:12]}); "
-                    "run tools/sync_cxcore.py --write"
+                    f"{remedy}"
                 )
             synced_records[dst_rel] = {"source": src_rel, "sha256": src_hash}
 
@@ -818,7 +866,7 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
             raise ValueError(
                 f"cx-index/index.json active cxcore@{active.version} source.sha256 drift: "
                 f"index={pinned_sha} actual={source_sha256}; "
-                "run tools/sync_cxcore.py --write"
+                f"{remedy}"
             )
 
         active_report = {
@@ -846,6 +894,7 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
             "inventory": inventory,
             "syncedHeaders": synced_records,
             "active": active_report,
+            "activePublished": active_published,
             "published": published_reports,
         }
 
@@ -913,6 +962,7 @@ def check_or_sync(root: Path, *, write: bool) -> dict[str, object]:
         "inventory": inventory,
         "syncedHeaders": synced_records,
         "active": active_report,
+        "activePublished": active_published,
         "published": published_reports,
     }
 
@@ -922,7 +972,7 @@ def main() -> int:
     parser.add_argument(
         "--write",
         action="store_true",
-        help="sync active development release headers and refresh active cxcore digest (never modifies published releases)",
+        help="sync an unpublished active version; a published current version is verified with zero writes",
     )
     parser.add_argument("--root", type=Path, default=ROOT, help="repository root to check/sync")
     parser.add_argument("--json", action="store_true", help="emit JSON inventory report")
@@ -930,7 +980,11 @@ def main() -> int:
     try:
         report = check_or_sync(args.root.absolute(), write=args.write)
     except ValueError as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        suffix = (
+            "; current release is sealed: create a new version instead of rewriting it"
+            if ACTIVE_RELEASE.version in PUBLISHED_RELEASES else ""
+        )
+        print(f"ERROR: {exc}{suffix}", file=sys.stderr)
         return 1
     if args.json:
         print(json.dumps(report, indent=2))

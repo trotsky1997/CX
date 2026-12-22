@@ -129,6 +129,7 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
     cxcore_sha = sync_report["sourceSha256"]
     active_pkg_rel = sync_report["active"]["packageDir"]
     active_ver = sync_report["active"]["version"]
+    active_published = sync_report.get("activePublished", False)
     pub_010_sha = sync_report["published"]["0.1.0"]["sourceSha256"]
 
     # 2. Verify preserved cx-model / fmt digests in cx-index/index.json.
@@ -506,8 +507,8 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
             }
         )
 
-    # 4. Verify --write deterministically repairs drifted headers/index digest AND preserves
-    #    unrelated index entries byte-equivalent.
+    # 4. Only unpublished active versions may be repaired. Published current
+    #    versions must reject drift before writing; unrelated entries stay intact.
     repair_root = make_sandbox_copy("repair")
     orig_index_doc = json.loads((repair_root / "cx-index/index.json").read_bytes().decode("utf-8"))
     orig_unrelated_pkgs = {
@@ -524,24 +525,30 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
         encoding="utf-8",
         newline="\n",
     )
+    repair_before = snapshot_key_bytes(repair_root)
     p_write = run(
         [py, "-I", str(sync_script), "--root", str(repair_root), "--write", "--json"],
         cwd=repair_root,
         env=env,
         timeout=60,
     )
-    if p_write.returncode != 0:
-        raise RuntimeError(f"sync --write repair failed: {p_write.stderr}")
-    p_recheck = run(
-        [py, "-I", str(sync_script), "--root", str(repair_root), "--json"],
-        cwd=repair_root,
-        env=env,
-        timeout=60,
-    )
-    if p_recheck.returncode != 0:
-        raise RuntimeError(f"sync recheck after --write failed: {p_recheck.stderr}")
-    repaired = json.loads(p_recheck.stdout)
-    assert repaired["sourceSha256"] == cxcore_sha, (repaired["sourceSha256"], cxcore_sha)
+    if active_published:
+        if p_write.returncode == 0:
+            raise RuntimeError("published current --write unexpectedly repaired immutable material")
+        assert snapshot_key_bytes(repair_root) == repair_before, "rejected write changed bytes"
+    else:
+        if p_write.returncode != 0:
+            raise RuntimeError(f"sync --write repair failed: {p_write.stderr}")
+        p_recheck = run(
+            [py, "-I", str(sync_script), "--root", str(repair_root), "--json"],
+            cwd=repair_root,
+            env=env,
+            timeout=60,
+        )
+        if p_recheck.returncode != 0:
+            raise RuntimeError(f"sync recheck after --write failed: {p_recheck.stderr}")
+        repaired = json.loads(p_recheck.stdout)
+        assert repaired["sourceSha256"] == cxcore_sha, (repaired["sourceSha256"], cxcore_sha)
     repaired_index_doc = json.loads((repair_root / "cx-index/index.json").read_bytes().decode("utf-8"))
     repaired_unrelated_pkgs = {
         k: json.dumps(v, sort_keys=True, separators=(",", ":"))
@@ -553,14 +560,15 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
     )
     assert repaired_unrelated_pkgs == orig_unrelated_pkgs, "unrelated index packages changed on --write!"
     assert repaired_bindings == orig_bindings, "index bindings changed on --write!"
-    assert (repair_root / "cx-index/index.json").read_bytes() == (index_dir / "index.json").read_bytes()
+    if not active_published:
+        assert (repair_root / "cx-index/index.json").read_bytes() == (index_dir / "index.json").read_bytes()
 
     rejected_pf = sum(1 for c in preflight_cases if c.get("rejected"))
     skipped_pf = len(preflight_cases) - rejected_pf
     print(
         f"PASS sync, metadata & preflight: sha256={cxcore_sha[:16]}..., "
         f"{len(drift_cases)} drift + {len(metadata_mismatch_cases)} metadata + "
-        f"{rejected_pf} preflight cases rejected ({skipped_pf} skipped), --write repair verified",
+        f"{rejected_pf} preflight cases rejected ({skipped_pf} skipped), --write lifecycle verified",
         flush=True,
     )
     return {
@@ -573,7 +581,9 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
         "driftRejected": drift_cases,
         "metadataMismatchesRejected": metadata_mismatch_cases,
         "preflightRejected": preflight_cases,
-        "writeRepairOk": True,
+        "activePublished": active_published,
+        "writeRepairOk": not active_published,
+        "publishedWriteRejected": active_published,
         "unrelatedIndexEntriesByteEquivalent": True,
     }
 

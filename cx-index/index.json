@@ -143,7 +143,7 @@
           "source": {
             "path": ".",
             "project": "cxcore-0-2-0",
-            "sha256": "f1287f86308dc6915a81a744ad6f7948b0489aebff539b283b33fc43c062dc73"
+            "sha256": "9a5e1f68ff98a10afcef8a2b8697e06e0073a267d7f2d045957096338cccf4f7"
           },
           "version": "0.2.0"
         }
