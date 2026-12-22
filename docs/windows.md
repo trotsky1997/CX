@@ -88,7 +88,7 @@ cx add team:libabc@1.2.0
 
 固定 API 测试只执行修正后的实现，不执行旧版空路径清理。其独立测试 TU 补充标准头文件和相同 Path 别名，不伪造系统 API，也不代替真实 CX 产品的恢复与构建测试。对应入口为 [windows_filesystem.py](../tests/windows_filesystem.py) 与 [windows_long_paths.py](../tests/windows_long_paths.py)；CMake 在原生 Windows、指定内建 Cpp2 CXC 工具链时注册这两项。
 
-仍保留更深构建的限制：根路径 225 字符的工程完成了源码恢复和两个编译单元，但 GNU ld 写相对 `client.exe.link-deps` 失败。完整错误与产物保留，恢复范围未缩短。维护用例显式设置 `--max-build-root-chars 180`，仅限制冷构建；四个根的恢复、校验、再导出仍全部运行。这不是任意长路径的完整兼容保证。独立诊断已将下一修复缩小到链接依赖文件的打开路径，旧 SDK、工具清单和系统策略没有修改。
+上述首轮候选在根路径 225 字符的工程中遇到 GNU ld 写相对 `client.exe.link-deps` 失败，原始错误与产物继续保留。后续 [windows_link_paths.py](../tests/windows_link_paths.py) 对应的源码修复只重编 `link.cpp` 并重新链接，将 GNU 依赖输出参数改为原生扩展绝对路径，保持锁、缓存和 JSON 的逻辑路径。修复后根路径 225 字符、工作目录 248 字符的冷构建、运行、热缓存和输入变更重链接通过；四根源码恢复用例去除原来的 180 字符冷构建上限，覆盖最终缓存路径 324 字符及暂存路径 354 字符。测试包含真实 response-file 链接。旧 SDK、工具清单和系统策略没有修改；02.3 的完整 Windows 兼容范围仍待继续验收。
 
 诊断时 `LongPathsEnabled=1`，CX 可执行文件带 `longPathAware=true`。原问题不能归因于未开启该系统设置。原始成功 `clean --json` 曾被旧 automation Schema 拒绝，功能清理与 Schema 验收分别记录；后续的 [缓存与清理合同](automation.md#缓存维护和清理)已用 Linux 与 Windows 的实际响应复验，未改写旧失败记录。
 

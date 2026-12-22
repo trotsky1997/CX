@@ -9,15 +9,17 @@ Multi-version source ownership:
         Neither its package files nor its index release record may ever be modified or
         refreshed by --write. Any drift or tampering fails BEFORE ANY write.
   - Active release (synchronized only while absent from PUBLISHED_RELEASES):
-      * cxcore@0.2.0 -> cx-index/sources/cxcore-0-2-0 (source.project = "cxcore-0-2-0", source.path = ".")
-        This version is now sealed below: --write only verifies it and performs no writes.
+      * cxcore@0.3.0 -> cx-index/sources/cxcore-0-3-0 (source.project = "cxcore-0-3-0", source.path = ".")
+        Versions 0.1.0 and 0.2.0 remain sealed and are always verified before writes.
         Authoritative header ownership:
           - support/cx/safety.hpp         -> src/cx/safety.hpp
           - support/cx/core.hpp           -> src/cx/core.hpp
           - support/cx/core/result.hpp    -> src/cx/core/result.hpp
           - support/cx/core/bounded.hpp   -> src/cx/core/bounded.hpp
           - support/cx/core/text.hpp      -> src/cx/core/text.hpp
-        Package-owned files inside cx-index/sources/cxcore-0-2-0/:
+          - support/cx/core/buffer.hpp    -> src/cx/core/buffer.hpp
+          - support/cx/core/owned_text.hpp -> src/cx/core/owned_text.hpp
+        Package-owned files inside cx-index/sources/cxcore-0-3-0/:
           - cx.toml
           - LICENSE (Apache-2.0 attribution matching cx-index/sources/cx-model/LICENSE)
           - src/cx.core.cppm
@@ -143,12 +145,33 @@ PUBLISHED_RELEASES: dict[str, PublishedReleaseSpec] = {
             "src/cx/core/text.hpp": "d2a2e1555bc58fa420e04a7f2b5fd9a0773a2d50fcaa6588140c6261b24f8a90",
         },
     ),
+    "0.3.0": PublishedReleaseSpec(
+        version="0.3.0",
+        source_project="cxcore-0-3-0",
+        source_path=".",
+        cpp=23,
+        exports=("cx.core",),
+        source_sha256="1b337dbaebb8bf05474a1b91655ddc0942aeace5b0f51c30e2755969b022d09f",
+        metadata_target="windows-x64-gnu",
+        expected_files={
+            "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+            "cx.toml": "6b4f7ecfbc5bc252955e8a1da1dc1082bc1c5b996b1371b343025268a59365b1",
+            "src/cx.core.cppm": "07221da66f3ce80cdec5f986ac378d17f8692772162e44ade76da48afdc06134",
+            "src/cx/core.hpp": "5312d68b38e42edb3130690624da6825def914cdb664cdee351ae4716b2b9f90",
+            "src/cx/safety.hpp": "f5f1b680c5f800dfc9a42b038a2c48e5a07911a6f5c5dd95f8dff08328c597e6",
+            "src/cx/core/bounded.hpp": "369943dd92fe002afe8b886f6f9844c6fb604ca7fd7ed8ff2717a47423c9abfb",
+            "src/cx/core/buffer.hpp": "9a840d3c975c5ef5a9b3d06609b121792aee0b5424bec568b04a4b582ffcc91b",
+            "src/cx/core/owned_text.hpp": "949a2119dd96a445e6654821ada538414a4244dd23e65436957a120e7ce02ba4",
+            "src/cx/core/result.hpp": "642a09a81cdc53ad5b041494c9d33f9af1b9448109f2d290c8767663d6cd4177",
+            "src/cx/core/text.hpp": "d2a2e1555bc58fa420e04a7f2b5fd9a0773a2d50fcaa6588140c6261b24f8a90"
+},
+    ),
 }
 
 # Active release receiving canonical support/cx headers.
 ACTIVE_RELEASE = ActiveReleaseSpec(
-    version="0.2.0",
-    source_project="cxcore-0-2-0",
+    version="0.3.0",
+    source_project="cxcore-0-3-0",
     source_path=".",
     synced_headers=(
         ("support/cx/safety.hpp", "src/cx/safety.hpp"),
@@ -156,6 +179,8 @@ ACTIVE_RELEASE = ActiveReleaseSpec(
         ("support/cx/core/result.hpp", "src/cx/core/result.hpp"),
         ("support/cx/core/bounded.hpp", "src/cx/core/bounded.hpp"),
         ("support/cx/core/text.hpp", "src/cx/core/text.hpp"),
+        ("support/cx/core/buffer.hpp", "src/cx/core/buffer.hpp"),
+        ("support/cx/core/owned_text.hpp", "src/cx/core/owned_text.hpp"),
     ),
 )
 

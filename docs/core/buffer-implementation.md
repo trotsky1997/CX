@@ -33,3 +33,5 @@ propagate standard exceptions. PMR/resource-specific overloads remain a later
 increment: the first conforming PMR constructor was accepted in ordinary mode
 but the current CXC Strict checker rejected its temporary allocator wrapper with
 CX2004. The default owning buffer needs no unsafe grant or checker exemption.
+
+已接入 `cxcore@0.3.0` 和 `cx.core` 模块导出；Linux 与 Windows 的 Strict C++29 离线用户工程已实际 add、lock、build 和 run。

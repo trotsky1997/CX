@@ -76,3 +76,7 @@ Retained evidence in [build/ot/evidence.json](../../build/ot/evidence.json):
 - Strict C++23 (`-std=c++23 -fcx-safety=strict -DCX_OWNED_TEXT_STRICT_TEST` + same warnings/flags, zero unsafe grants): compiled and ran `tests/core_owned_text.cpp` (`PASS core_owned_text checks=87`).
 - Compile-only `-fsyntax-only` negatives: `neg_rvalue_utf8` (`(*cx::Text::from_utf8("hi")).utf8()`), `neg_const_rvalue_view` (`make_ct().view()`), and `neg_utf8_mutation` (`t.utf8()[0] = 'x'`) all rejected cleanly.
 - Full UTF-8 boundary and oracle validation is inherited from the already-accepted `build/tv` / `build/tv2` `TextView` evidence (unchanged `support/cx/core/text.hpp`).
+
+## Package integration
+
+The accepted owning Text header now ships in `cxcore@0.3.0` and is exported by `cx.core`. Linux and Windows offline Strict C++29 user projects both completed add, lock, build and run. The earlier source-increment evidence above remains scoped to its original branch; existing 0.1.0 and 0.2.0 package materials were preserved.

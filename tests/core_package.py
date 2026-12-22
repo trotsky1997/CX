@@ -155,8 +155,10 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
         if copy_root.exists():
             shutil.rmtree(copy_root)
         shutil.copytree(ROOT / "support/cx", copy_root / "support/cx")
-        shutil.copytree(ROOT / "cx-index/sources/cxcore", copy_root / "cx-index/sources/cxcore")
-        shutil.copytree(ROOT / active_pkg_rel, copy_root / active_pkg_rel)
+        package_dirs = {active_pkg_rel}
+        package_dirs.update(p["packageDir"] for p in sync_report["published"].values())
+        for package_dir in sorted(package_dirs):
+            shutil.copytree(ROOT / package_dir, copy_root / package_dir)
         (copy_root / "cx-index/sources/cx-model").mkdir(parents=True, exist_ok=True)
         shutil.copyfile(
             ROOT / "cx-index/sources/cx-model/LICENSE",
