@@ -5,3 +5,7 @@
 #include "core/text.hpp"
 #include "core/buffer.hpp"
 #include "core/owned_text.hpp"
+#include "core/path.hpp"
+#include "core/stream.hpp"
+#include "core/memory_stream.hpp"
+#include "core/transfer.hpp"

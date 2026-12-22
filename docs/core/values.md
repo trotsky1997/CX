@@ -68,7 +68,7 @@ return cell->get();                            // 此例按值返回元素
 | `Path::native(native_string)`、`Path::from_utf8(text)` | 都返回 `Result<Path>`。保留系统原生表示，拒绝嵌入 NUL。`to_text()` 对不可无损转换的路径返回错误 |
 | `path.join(relative)`、`parent()`、`filename()` | 只处理路径表示。`join` 拒绝绝对右操作数。规范化拼写不证明路径在授权目录内 |
 
-`std::string_view` 默认只说明一段字符，UTF-8 接口须检查编码。字素、正规化、区域化和分词属于可选 Unicode 包，报告数据版本。`TextView` 只在线性扫描校验时付出完整验证成本，外部可变别名写入后重新验证。路径短入口接受 UTF-8 字面量或 `Path`。普通路径字符串不会自动成为文件数据源。[文本视图](text-implementation.md)已进入 `cxcore@0.2.0`；[拥有型 Text](owned-text-implementation.md)和 [Buffer](buffer-implementation.md)已进入 `cxcore@0.3.0` 及 `cx.core` 导出。`Path` 继续独立开发。
+`std::string_view` 默认只说明一段字符，UTF-8 接口须检查编码。字素、正规化、区域化和分词属于可选 Unicode 包，报告数据版本。`TextView` 只在线性扫描校验时付出完整验证成本，外部可变别名写入后重新验证。路径短入口接受 UTF-8 字面量或 `Path`。普通路径字符串不会自动成为文件数据源。[文本视图](text-implementation.md)已进入 `cxcore@0.2.0`；[拥有型 Text](owned-text-implementation.md)和 [Buffer](buffer-implementation.md)已进入 `cxcore@0.3.0` 及 `cx.core` 导出。`Path` 已进入 `cxcore@0.4.0` 及 `cx.core`；上层文件与 OS 能力继续独立开发。
 
 ## 集合和分配
 

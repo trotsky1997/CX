@@ -2,7 +2,9 @@
 
 [CX Core Design Proposal](../core.md) · [Values, Errors and Memory](values.md) · [Borrowed Text & Byte Views](text-implementation.md) · [Owning Text](owned-text-implementation.md)
 
-**Status:** Focused C++23 source increment on branch `agy-neon-path` (base `1f8c8e1`). Adds owning `cx::Path` and `cx::PathError` in a new header [path.hpp](../../support/cx/core/path.hpp) including only `owned_text.hpp` (not the umbrella `core.hpp`). Preserves all existing `Error`, `TextError`, `TextView`, `Text`, `core.hpp`, `cx-index/`, and `tools/sync_cxcore.py` files untouched. Package/module wiring into the next `cxcore` version is left to the coordinator. Does **not** claim complete ROADMAP 18.5/Core, filesystem I/O, symlink/containment sandboxing, freestanding support, or Lean/Formal proofs.
+**Current source-package status:** Owning `cx::Path`, `PathError` and their enums are included in sealed `cxcore@0.4.0`, its umbrella header and `import cx.core`. The runnable [core-copy example](../../examples/core-copy/README.md) passed offline add/lock/build/run with the fixed Linux and Windows CX/CXC pairs in the six-flag C++29 Strict profile. This is source-package acceptance, not a newly released SDK or completion of all filesystem I/O, containment, freestanding or Formal work.
+
+**Initial candidate record (historical):** Focused C++23 source increment on branch `agy-neon-path` (base `1f8c8e1`). Adds owning `cx::Path` and `cx::PathError` in a new header [path.hpp](../../support/cx/core/path.hpp) including only `owned_text.hpp` (not the umbrella `core.hpp`). Preserves all existing `Error`, `TextError`, `TextView`, `Text`, `core.hpp`, `cx-index/`, and `tools/sync_cxcore.py` files untouched. Package/module wiring into the next `cxcore` version is left to the coordinator. Does **not** claim complete ROADMAP 18.5/Core, filesystem I/O, symlink/containment sandboxing, freestanding support, or Lean/Formal proofs.
 
 ## Public API (`support/cx/core/path.hpp`)
 

@@ -9,8 +9,8 @@ Multi-version source ownership:
         Neither its package files nor its index release record may ever be modified or
         refreshed by --write. Any drift or tampering fails BEFORE ANY write.
   - Active release (synchronized only while absent from PUBLISHED_RELEASES):
-      * cxcore@0.3.0 -> cx-index/sources/cxcore-0-3-0 (source.project = "cxcore-0-3-0", source.path = ".")
-        Versions 0.1.0 and 0.2.0 remain sealed and are always verified before writes.
+      * cxcore@0.4.0 -> cx-index/sources/cxcore-0-4-0 (source.project = "cxcore-0-4-0", source.path = ".")
+        Versions 0.1.0 through 0.4.0 are sealed; --write is a read-only no-op until the next active version.
         Authoritative header ownership:
           - support/cx/safety.hpp         -> src/cx/safety.hpp
           - support/cx/core.hpp           -> src/cx/core.hpp
@@ -19,7 +19,11 @@ Multi-version source ownership:
           - support/cx/core/text.hpp      -> src/cx/core/text.hpp
           - support/cx/core/buffer.hpp    -> src/cx/core/buffer.hpp
           - support/cx/core/owned_text.hpp -> src/cx/core/owned_text.hpp
-        Package-owned files inside cx-index/sources/cxcore-0-3-0/:
+          - support/cx/core/path.hpp -> src/cx/core/path.hpp
+          - support/cx/core/stream.hpp -> src/cx/core/stream.hpp
+          - support/cx/core/memory_stream.hpp -> src/cx/core/memory_stream.hpp
+          - support/cx/core/transfer.hpp -> src/cx/core/transfer.hpp
+        Package-owned files inside cx-index/sources/cxcore-0-4-0/:
           - cx.toml
           - LICENSE (Apache-2.0 attribution matching cx-index/sources/cx-model/LICENSE)
           - src/cx.core.cppm
@@ -166,12 +170,37 @@ PUBLISHED_RELEASES: dict[str, PublishedReleaseSpec] = {
             "src/cx/core/text.hpp": "d2a2e1555bc58fa420e04a7f2b5fd9a0773a2d50fcaa6588140c6261b24f8a90"
 },
     ),
+    "0.4.0": PublishedReleaseSpec(
+        version="0.4.0",
+        source_project="cxcore-0-4-0",
+        source_path=".",
+        cpp=23,
+        exports=("cx.core",),
+        source_sha256="4d2d8131c4003c0c428044430584ae7099d83db924e6d1c567fa0dd6912c3c6a",
+        metadata_target="linux-x64",
+        expected_files={
+            "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+            "cx.toml": "38702e8542a3e555dea5442f48f17a63b694aa128b4a40d3bf20a27ab4d26b35",
+            "src/cx.core.cppm": "a5aefceea89903e07c84ebcbb30aa45cd754aa1816086cacd17ab4a33f5e5884",
+            "src/cx/core.hpp": "14e4a67bd246a64d2918d23c648a450480791aa093e091c483be095d0b2a38d2",
+            "src/cx/safety.hpp": "f5f1b680c5f800dfc9a42b038a2c48e5a07911a6f5c5dd95f8dff08328c597e6",
+            "src/cx/core/bounded.hpp": "369943dd92fe002afe8b886f6f9844c6fb604ca7fd7ed8ff2717a47423c9abfb",
+            "src/cx/core/buffer.hpp": "9a840d3c975c5ef5a9b3d06609b121792aee0b5424bec568b04a4b582ffcc91b",
+            "src/cx/core/memory_stream.hpp": "504d2394124fb139d83447fd8e12465a543f5b0d3c64bc563b89eb3b6a1742ae",
+            "src/cx/core/owned_text.hpp": "949a2119dd96a445e6654821ada538414a4244dd23e65436957a120e7ce02ba4",
+            "src/cx/core/path.hpp": "051410ca473f80d4707df080305eb63c33e4ca5adbd47b94576847350a82867e",
+            "src/cx/core/result.hpp": "642a09a81cdc53ad5b041494c9d33f9af1b9448109f2d290c8767663d6cd4177",
+            "src/cx/core/stream.hpp": "96893b119358156b6cc0645b42abfe01b0fec03d6cde8fc6fe2f38011b0ca990",
+            "src/cx/core/text.hpp": "d2a2e1555bc58fa420e04a7f2b5fd9a0773a2d50fcaa6588140c6261b24f8a90",
+            "src/cx/core/transfer.hpp": "836328aeec2ba48ba3968c653b62d48621e7c4363c9bd035e4c329440a3da449",
+        },
+    ),
 }
 
 # Active release receiving canonical support/cx headers.
 ACTIVE_RELEASE = ActiveReleaseSpec(
-    version="0.3.0",
-    source_project="cxcore-0-3-0",
+    version="0.4.0",
+    source_project="cxcore-0-4-0",
     source_path=".",
     synced_headers=(
         ("support/cx/safety.hpp", "src/cx/safety.hpp"),
@@ -181,6 +210,10 @@ ACTIVE_RELEASE = ActiveReleaseSpec(
         ("support/cx/core/text.hpp", "src/cx/core/text.hpp"),
         ("support/cx/core/buffer.hpp", "src/cx/core/buffer.hpp"),
         ("support/cx/core/owned_text.hpp", "src/cx/core/owned_text.hpp"),
+        ("support/cx/core/path.hpp", "src/cx/core/path.hpp"),
+        ("support/cx/core/stream.hpp", "src/cx/core/stream.hpp"),
+        ("support/cx/core/memory_stream.hpp", "src/cx/core/memory_stream.hpp"),
+        ("support/cx/core/transfer.hpp", "src/cx/core/transfer.hpp"),
     ),
 )
 

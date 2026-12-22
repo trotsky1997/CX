@@ -1,0 +1,11 @@
+[package]
+name = "cxcore"
+version = "0.4.0"
+cpp = 23
+consumer-cpp = [23, 26, 29]
+license = "Apache-2.0"
+repository = "https://github.com/trotsky1997/CX"
+exports = ["cx.core"]
+
+[safety]
+mode = "strict"
