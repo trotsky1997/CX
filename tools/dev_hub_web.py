@@ -29,9 +29,10 @@ SENSITIVE = {"token", "access_token", "refresh_token", "api_key", "password", "s
 
 
 class ApiError(Exception):
-    def __init__(self, status: int, code: str, message: str):
+    def __init__(self, status: int, code: str, message: str, details=None):
         super().__init__(message)
         self.status, self.code, self.message = status, code, message
+        self.details = details
 
 
 def public(value):
@@ -122,17 +123,28 @@ class CliBackend:
                     process.kill()  # Only this owned, short CLI process; never a saved PID.
                     process.wait(timeout=2)
                     raise ApiError(504, "backend_timeout", "Hub command exceeded its short deadline")
-                if code:
-                    raise ApiError(502, "backend_failed", "Hub command failed; inspect local hub logs")
                 if out.tell() > MAX_OUTPUT:
                     raise ApiError(502, "backend_output_limit", "Hub response exceeded the output limit")
                 out.seek(0)
                 try:
                     value = json.loads(out.read(MAX_OUTPUT + 1))
                 except (ValueError, UnicodeError):
+                    if code:
+                        raise ApiError(502, "backend_failed", "Hub command failed; inspect local hub logs")
                     raise ApiError(502, "backend_bad_json", "Hub returned invalid JSON")
                 if not isinstance(value, (dict, list)):
                     raise ApiError(502, "backend_bad_json", "Hub returned an invalid response shape")
+                if isinstance(value, dict) and value.get("format") == "cx.dev-hub/1":
+                    if value.get("ok") is False:
+                        error = value.get("error", {})
+                        message = error.get("message") if isinstance(error, dict) else None
+                        raise ApiError(422, "hub_rejected", message[:240] if isinstance(message, str)
+                                       else "The hub rejected this operation")
+                    if isinstance(value.get("gc"), dict) and value["gc"].get("ok") is False:
+                        raise ApiError(409, "gc_incomplete", "GC preserved changed or residual directories",
+                                       details=public(value["gc"]))
+                if code:
+                    raise ApiError(502, "backend_failed", "Hub command failed; inspect local hub logs")
                 return value
         except OSError:
             raise ApiError(502, "backend_unavailable", "The configured local hub CLI is unavailable")
@@ -339,7 +351,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.dispatch()
         except ApiError as error:
-            self.respond(error.status, {"ok": False, "error": {"code": error.code, "message": error.message}})
+            value = {"code": error.code, "message": error.message}
+            if error.details is not None:
+                value["details"] = public(error.details)
+            self.respond(error.status, {"ok": False, "error": value})
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             pass
         except Exception:

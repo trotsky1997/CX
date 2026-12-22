@@ -174,6 +174,23 @@ class HttpTests(unittest.TestCase):
 
 
 class BackendTests(unittest.TestCase):
+    def test_structured_rejection_and_gc_residuals_remain_actionable(self):
+        with tempfile.TemporaryDirectory(prefix="cx web contracts ") as folder:
+            root = Path(folder)
+            script = root / "mock.py"
+            backend = WEB.CliBackend(root / "state", script)
+            script.write_text("import json,sys;print(json.dumps({'format':'cx.dev-hub/1','ok':False,'error':{'message':'cwd must be inside worktree'}}));sys.exit(1)")
+            with self.assertRaises(WEB.ApiError) as rejected:
+                backend("status", {})
+            self.assertEqual((rejected.exception.status, rejected.exception.code), (422, "hub_rejected"))
+            self.assertIn("worktree", str(rejected.exception))
+            script.write_text("import json;print(json.dumps({'format':'cx.dev-hub/1','ok':True,'gc':{'ok':False,'nonce':'private','residual':[{'id':'run-1'}],'totals':{'deleted_bytes':3}}}))")
+            with self.assertRaises(WEB.ApiError) as partial:
+                backend("gc_apply", {"planfile": str(root / "plan.json")})
+            self.assertEqual((partial.exception.status, partial.exception.code), (409, "gc_incomplete"))
+            self.assertEqual(partial.exception.details["totals"]["deleted_bytes"], 3)
+            self.assertEqual(partial.exception.details["nonce"], "[redacted]")
+
     def test_fixed_cli_argv_and_empty_output_failure(self):
         with tempfile.TemporaryDirectory(prefix="cx web backend ") as folder:
             root = Path(folder)
