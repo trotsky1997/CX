@@ -8455,6 +8455,370 @@
           }
         }
       }
+    },
+    "coreReference": {
+      "type": "object",
+      "required": [
+        "catalog",
+        "package",
+        "version",
+        "versionSource",
+        "availableSince",
+        "header",
+        "headerSha256",
+        "summary",
+        "summaryOrigin",
+        "signatureOrigin"
+      ],
+      "properties": {
+        "catalog": {
+          "const": "cx-core-reference/1"
+        },
+        "package": {
+          "const": "cxcore"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "versionSource": {
+          "type": "string",
+          "minLength": 1
+        },
+        "availableSince": {
+          "type": "string",
+          "minLength": 1
+        },
+        "header": {
+          "type": "string",
+          "minLength": 1
+        },
+        "headerSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "summaryOrigin": {
+          "const": "maintained-source-catalog"
+        },
+        "signatureOrigin": {
+          "const": "lexical-source"
+        }
+      },
+      "description": "Maintained summary tied to exact source bytes; signatures remain lexical, and manifest version is declared provenance rather than registry authentication."
+    },
+    "docReferenceSource": {
+      "type": "object",
+      "required": [
+        "kind",
+        "evidence"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "api",
+            "declaration",
+            "comment",
+            "markdown",
+            "cppreference"
+          ]
+        },
+        "evidence": {
+          "enum": [
+            "api-snapshot",
+            "source-text",
+            "reference-page"
+          ]
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "endLine": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "jump": {
+          "type": "object"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "docReferenceMatch": {
+      "type": "object",
+      "required": [
+        "qualified",
+        "name",
+        "kind",
+        "source",
+        "evidence",
+        "signature",
+        "documentation",
+        "sources"
+      ],
+      "properties": {
+        "qualified": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        },
+        "documentation": {
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "api",
+            "declaration",
+            "comment",
+            "markdown",
+            "cppreference"
+          ]
+        },
+        "evidence": {
+          "enum": [
+            "api-snapshot",
+            "source-text",
+            "reference-page"
+          ]
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/docReferenceSource"
+          }
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coreReference": {
+          "$ref": "#/$defs/coreReference"
+        },
+        "extraction": {
+          "const": "lexical"
+        },
+        "documentationSource": {
+          "type": "string"
+        }
+      },
+      "description": "Source-specific API/comment/Markdown/cppreference metadata remains extensible; no semantic signature verification is implied."
+    },
+    "docReference": {
+      "type": "object",
+      "required": [
+        "format",
+        "schema",
+        "command",
+        "action",
+        "query",
+        "name",
+        "root",
+        "status",
+        "ok",
+        "exitCode",
+        "ambiguous",
+        "overloads",
+        "candidates",
+        "total",
+        "truncated",
+        "offline",
+        "networkUsed",
+        "compilerUsed",
+        "related",
+        "refresh",
+        "scan",
+        "diagnostics",
+        "matches"
+      ],
+      "properties": {
+        "format": {
+          "const": "cx-doc-reference/1"
+        },
+        "schema": {
+          "const": 1
+        },
+        "command": {
+          "const": "doc"
+        },
+        "action": {
+          "const": "reference"
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "found",
+            "ambiguous",
+            "not-found"
+          ]
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "exitCode": {
+          "enum": [
+            0,
+            1
+          ]
+        },
+        "ambiguous": {
+          "type": "boolean"
+        },
+        "overloads": {
+          "type": "boolean"
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "offline": {
+          "type": "boolean"
+        },
+        "networkUsed": {
+          "type": "boolean"
+        },
+        "compilerUsed": {
+          "const": false
+        },
+        "related": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/docReferenceMatch"
+          }
+        },
+        "refresh": {
+          "type": "boolean"
+        },
+        "scan": {
+          "type": "object"
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "matches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/docReferenceMatch"
+          }
+        },
+        "error": {
+          "type": "object",
+          "required": [
+            "code",
+            "message"
+          ],
+          "properties": {
+            "code": {
+              "const": "reference-missing"
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "ok": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "exitCode": {
+                "const": 0
+              },
+              "status": {
+                "enum": [
+                  "found",
+                  "ambiguous"
+                ]
+              },
+              "matches": {
+                "minItems": 1
+              },
+              "total": {
+                "minimum": 1
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "exitCode": {
+                "const": 1
+              },
+              "status": {
+                "const": "not-found"
+              },
+              "matches": {
+                "maxItems": 0
+              },
+              "total": {
+                "const": 0
+              }
+            }
+          }
+        }
+      ]
     }
   },
   "oneOf": [
@@ -8646,6 +9010,9 @@
     },
     {
       "$ref": "#/$defs/cppfrontInfo"
+    },
+    {
+      "$ref": "#/$defs/docReference"
     }
   ]
 }
