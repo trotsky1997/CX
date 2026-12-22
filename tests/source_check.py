@@ -80,6 +80,36 @@ class SourceTests(unittest.TestCase):
         self.assertTrue(any(e["path"] == "tests/scope.py" and e["reference"] == "ROADMAP.md" for e in rows))
         self.assertTrue(any(e["path"] == "tests/scope.py" and e["reference"] == "docs/guide.md" for e in rows))
 
+    def test_cmake_dynamic_argument_keeps_its_full_boundary(self):
+        root = self.fixture()
+        actual = next(line for line in (ROOT / "CMakeLists.txt").read_text().splitlines()
+                      if '"tests/core_${CX_CORE_FOCUSED}.cpp"' in line)
+        (root / "CMakeLists.txt").write_text(actual + "\n")
+        report = check_source(root)
+        self.assertTrue(report["ok"], report)
+        self.assertEqual(report["unresolvedCMakeInputs"], [dict(
+            path="tests/core_${CX_CORE_FOCUSED}.cpp", reference="CMakeLists.txt:1",
+            reason="dynamic-cmake-expression")])
+        self.assertFalse(any(e["path"] == "tests/core_" for e in report["errors"]))
+
+    def test_cmake_valid_literal_argument_is_checked(self):
+        root = self.fixture()
+        (root / "tests/present.py").write_text('print("present")\n')
+        (root / "CMakeLists.txt").write_text('add_test(NAME literal COMMAND "tests/present.py")\n')
+        report = check_source(root)
+        self.assertTrue(report["ok"], report)
+        self.assertEqual(report["unresolvedCMakeInputs"], [])
+
+    def test_cmake_misspelled_literal_is_still_missing(self):
+        root = self.fixture()
+        (root / "tests/present.py").write_text('print("present")\n')
+        (root / "CMakeLists.txt").write_text('add_test(NAME typo COMMAND "tests/presnet.py")\n')
+        report = check_source(root)
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["unresolvedCMakeInputs"], [])
+        self.assertEqual(report["errors"], [dict(code="source.missing", path="tests/presnet.py",
+                         reference="CMakeLists.txt:1", message="required source input is missing")])
+
     def test_cx_only_explicit_source_and_optional_glob(self):
         root = self.fixture()
         path = root / "packages/cx/cx.toml"

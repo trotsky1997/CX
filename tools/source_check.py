@@ -24,7 +24,11 @@ ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = "cx-source.json"
 # Source-relative literals only. Build-directory variables and generator
 # expressions are deliberately not interpreted as files to be delivered.
-CMAKE_PATH = re.compile(r"(?<![\w/$}])(?:src|tests|tools|support|schema|third_party|cx-index)/[\w.+/-]+")
+CMAKE_PATH = re.compile(r"(?<![\w])(?:src|tests|tools|support|schema|third_party|cx-index)/")
+# Read a complete quoted/unquoted argument before deciding whether it is a
+# literal. In particular, never turn tests/core_${NAME}.cpp into tests/core_.
+CMAKE_ARGUMENT = re.compile(r'"(?:\\.|[^"\\])*"|(?:\$\{[^}\r\n]*\}|\$<[^>\r\n]*>|\\.|[^\s()"])+')
+CMAKE_ROOTS = tuple(name + "/" for name in ("src", "tests", "tools", "support", "schema", "third_party", "cx-index"))
 LINK = re.compile(r"\]\((<[^>]+>|[^\s)]+)(?:\s+[^)]*)?\)")
 SOURCE_DIRS = {"src", "tests", "tools", "support", "schema", "formal", "packages"}
 
@@ -47,7 +51,7 @@ def safe_path(root, name):
 
 def check_source(root):
     root = root.resolve(strict=True)
-    errors, required = [], set()
+    errors, required, unresolved = [], set(), []
 
     def error(code, path, reference, message):
         row = dict(code=code, path=path, reference=reference, message=message)
@@ -76,8 +80,23 @@ def check_source(root):
         text = text.replace("${CMAKE_CURRENT_SOURCE_DIR}/", "")
         for number, line in enumerate(text.splitlines(), 1):
             line = line.split("#", 1)[0]
-            for name in CMAKE_PATH.findall(line):
-                require(name.rstrip("/"), f"CMakeLists.txt:{number}", directory=not PurePosixPath(name).suffix)
+            for argument in CMAKE_ARGUMENT.finditer(line):
+                value = argument.group()
+                if value.startswith('"'):
+                    value = value[1:-1]
+                if not CMAKE_PATH.search(value):
+                    continue
+                reason = ("dynamic-cmake-expression" if "${" in value or "$<" in value else
+                          "cmake-source-pattern" if any(c in value for c in "*?[") else
+                          "unsupported-cmake-escape" if "\\" in value else "")
+                names = value.split(";")
+                if reason or not any(name.startswith(CMAKE_ROOTS) for name in names):
+                    unresolved.append(dict(path=value, reference=f"CMakeLists.txt:{number}",
+                                           reason=reason or "non-relative-cmake-argument"))
+                    continue
+                for name in names:
+                    if name.startswith(CMAKE_ROOTS):
+                        require(name.rstrip("/"), f"CMakeLists.txt:{number}", directory=not PurePosixPath(name).suffix)
 
     packages = []
     if manifest:
@@ -164,7 +183,8 @@ def check_source(root):
 
     return dict(format="cx-source-check/1", ok=not errors, requiredFiles=len(required),
                 packageManifests=len(set(packages)), documentationLinks=links,
-                inventoryFiles=inventory_files, inventoryVerified=verified, errors=errors)
+                inventoryFiles=inventory_files, inventoryVerified=verified,
+                unresolvedCMakeInputs=unresolved, errors=errors)
 
 
 def stage_source(root, destination):
@@ -245,12 +265,14 @@ def main():
     except (OSError, ValueError) as exc:
         report = dict(format="cx-source-check/1", ok=False, requiredFiles=0,
                       packageManifests=0, documentationLinks=0, inventoryFiles=0,
-                      inventoryVerified=False, errors=[dict(code="source.read", path=str(args.root),
+                      inventoryVerified=False, unresolvedCMakeInputs=[], errors=[dict(code="source.read", path=str(args.root),
                                                            reference="source root", message=str(exc))])
     if args.json:
         sys.stdout.buffer.write((json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
     elif report["ok"]:
-        print(f"Source inputs complete: {report['requiredFiles']} paths, {report['documentationLinks']} evidence links")
+        print(f"Static source inputs complete: {report['requiredFiles']} paths, {report['documentationLinks']} evidence links")
+        if report["unresolvedCMakeInputs"]:
+            print(f"CMake references requiring frontend evaluation: {len(report['unresolvedCMakeInputs'])}")
     else:
         for row in report["errors"]:
             print(f"{row['code']}: {row.get('path', '')}: {row['message']} ({row.get('reference', '')})", file=sys.stderr)
