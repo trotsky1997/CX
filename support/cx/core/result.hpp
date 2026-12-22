@@ -1,7 +1,10 @@
 #pragma once
 // SPDX-License-Identifier: Apache-2.0
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <span>
 #include <string_view>
 
 namespace cx {
@@ -34,6 +37,11 @@ class Error {
     CoreOperation operation_;
 
   public:
+    struct FormatResult {
+        std::size_t written;
+        std::size_t required;
+    };
+
     Error() = delete;
 
     constexpr explicit Error(ErrorCode kind,
@@ -106,6 +114,25 @@ class Error {
             return "slice";
         }
         return "";
+    }
+
+    // Write the available prefix of the stable ASCII code and optional operation.
+    // Counts exclude any NUL: no terminator is appended and unused bytes stay intact.
+    [[nodiscard]] constexpr FormatResult format_into(std::span<char> buffer) const noexcept {
+        const auto op = operation();
+        const std::array<std::string_view, 4> parts{
+            code(), op.empty() ? "" : " [", op, op.empty() ? "" : "]"};
+        FormatResult result{};
+        for (const auto part : parts) {
+            for (std::size_t i = 0; i < part.size(); ++i) {
+                if (result.written < buffer.size()) {
+                    buffer[result.written] = part[i];
+                    ++result.written;
+                }
+                ++result.required;
+            }
+        }
+        return result;
     }
 
     constexpr bool operator==(const Error &) const noexcept = default;
