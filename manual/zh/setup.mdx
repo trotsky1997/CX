@@ -5,15 +5,21 @@ description: "下载与平台匹配的 CX，编译自己的第一个 C++ 工程�
 
 ## 用 CX 开发自己的项目
 
-选择一个系统的压缩包，核对可信的 SHA-256 后解压。包内带有 CXC、C 与 C++ 前端、标准库、链接器、运行时、内置索引及包管理工具。可以在没有 GCC、Clang、Visual Studio、CMake、Ninja 或 Python 的机器上创建和运行本机项目。CX 和 CXC 已在发布前编译好。使用外部依赖时，首次拉取需要网络或预先准备的离线依赖。
+把完整宿主包安装到用户目录，即可获得 CX、CXC、内建 Cpp2 前端、头文件、标准库、汇编器、链接器和运行时。在没有 GCC、Clang、Visual Studio、CMake、Ninja 或 Python 的机器上也能创建和运行本机项目。使用外部依赖时，首次拉取需要网络或预先准备的离线依赖。
+
+首个公开渠道为 **preview**，版本 `0.1.0-preview.20261222`，需要显式选择；当前没有 stable 发行记录。实验性 C++29 配置仍是部分标准支持。[发行资产与摘要](https://github.com/trotsky1997/CX/releases/tag/v0.1.0-preview.20261222)标识实际下载的内容。安装器通过 HTTPS 下载，再核对发行记录中的压缩包摘要与完整 SDK 库存。
 
 ## Linux x86-64 与 WSL
 
-在可执行的 Linux 文件系统中解压。默认启动器需要内核允许用户命名空间、挂载命名空间并提供 `/proc`。只需在当前终端把目录加入搜索路径。
+安装位置需要位于可执行的 Linux 文件系统。默认启动器需要内核允许用户命名空间、挂载命名空间并提供 `/proc`。安装器需要 curl、GNU tar/gzip 与常用 GNU 基础工具。
 
 ```bash
-tar -xf cx-linux-x64.tar.xz
-export PATH="$PWD/cx/bin:$PATH"
+curl -fsSL https://trotsky1997.github.io/CX/install.sh | sh -s -- --channel preview
+```
+
+安装完成后打开新终端，再执行：
+
+```bash
 cx new hello
 cd hello
 cx run --offline
@@ -32,16 +38,36 @@ export CX_LINUX_MODE=host-glibc
 
 ## Windows x64
 
-在下载目录打开 PowerShell。保留 `cx` 目录的完整结构。目标 ABI 为 MinGW-w64 UCRT，原生运行，无需 Visual Studio 或 WSL。
+使用 Windows PowerShell 5.1 或更新版本。目标 ABI 为 MinGW-w64 UCRT，原生运行，无需管理员权限、Visual Studio 或 WSL。
 
 ```powershell
-tar.exe -xf cx-windows-x64.tar.xz
-$env:Path = "$PWD\cx\bin;$env:Path"
+& ([scriptblock]::Create((Invoke-RestMethod 'https://trotsky1997.github.io/CX/install.ps1'))) -Channel preview
+```
+
+安装完成后打开新终端，再执行：
+
+```powershell
 cx new hello
 Set-Location hello
 cx run --offline
 cx build --release --offline --json
 ```
+
+## Cpp2、升级与离线安装
+
+Cpp2 使用同一次安装中 CXC 自带的内建前端。在新目录中执行：
+
+```bash
+cx new hello-cpp2 --cpp2 --cpp 29
+cd hello-cpp2
+cx check --offline --json
+cx run --offline
+cx test --offline --json
+```
+
+`cx upgrade --json` 使用已安装的渠道。`cx upgrade --rollback --json` 重新激活上一个已核验的 SDK。`cx uninstall --json` 保留已下载的 SDK；增加 `--purge` 才删除已核验且归安装器所有的载荷。项目、目标包及无关缓存会保留。Windows 可执行文件被占用时，需要关闭对应进程，再运行外部安装脚本完成清理。
+
+固定版本时，shell 安装器增加 `--version 0.1.0-preview.20261222`，PowerShell 增加 `-Version 0.1.0-preview.20261222`，同时选择 preview 渠道。`--no-modify-path` / `-NoModifyPath` 可用于便携安装。固定摘要的离线压缩包安装命令与 JSON 生命周期协议见[安装器参考](https://github.com/trotsky1997/CX/blob/main/install/README.md)。
 
 单文件直接运行 `cx run hello.cpp`。`cx doctor --json` 可以检查实际选中的编译器，`cx pin cxc --sdk` 可以在项目中固定当前工具链。跨平台目标单独安装。调试器、Clang 语义分析、格式化、CUDA 和构建 CX 本身使用的工具按需配置。
 

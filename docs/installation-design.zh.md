@@ -1,6 +1,6 @@
 # 一条命令安装 CX：安装与升级设计
 
-状态：**设计已纳入 roadmap；安装器实现与发布尚待完成，下面两个地址尚未部署验收。** 接口核对基线为 CX `6155da289c5513cda117021640b27c96513bc9e2`，CLI 为 `6944982c5258e1b1e0d442188aa9f965f2d067089eafa3788899670f230328a7`。
+状态：**安装器与完整内建 Cpp2 宿主包已实现，并通过两平台离线生命周期；公开 HTTPS 安装入口正在发布验收。** 实际接口、平台要求及 JSON `/2` 记录以[安装器参考](../install/README.md)和[安装手册](../manual/zh/setup.mdx)为准。本文保留最初设计依据及拟议边界；最初核对基线为 CX `6155da289c5513cda117021640b27c96513bc9e2`。
 
 目标是让用户通过一条命令取得完整、可移动的宿主开发目录，随后即可离线创建、编译、链接、测试和运行普通 C++ 项目。主载荷须同时包含 CX、CXC、宿主头文件与标准库、ABI、CRT、异常/栈展开运行库、链接器及必要的宿主工具。首次构建不得临时寻找或安装系统 GCC、Clang、Visual Studio、CMake、Ninja、Python。目录包可以有多个文件；安装器和启动选择器也不承担“工具链单文件化”的承诺。
 
@@ -22,7 +22,7 @@ Bun 的升级指南还区分自身安装与包管理器托管的安装；CX 同�
 | 本地目标包 | `cx target add PRESET --from DIR --sha256 TARGET_SHA --json`、`cx target verify PRESET --json` | 复用；保持现有 `add` 命名 |
 | 项目 SDK 固定与离线搬运 | `cx pin cxc --sdk`、`cx fetch --with-sdk`、`cx fetch --from DIR --install-sdk --sha256 BUNDLE_SHA --json` | 复用；明确这里的 bundle 摘要与 SDK 清单摘要不同 |
 | 预览语言配置 | `cx +preview ...`、项目 `toolchain.channel` | 保留现有语义；它们不是下载或切换发行渠道的命令 |
-| 在线安装、发行渠道、默认版本激活、升级回退、卸载 | 当前未实现 | 本方案新增，全部标为拟议 |
+| 在线安装、发行渠道、默认版本激活、升级回退、卸载 | 已实现并通过本地归档与双 SDK 生命周期 | 首次公开 preview 的真实 HTTPS 路径另行验收；尚无 stable 资产 |
 
 真实 `--help --json` 显示 `toolchain` 的 action 是 `list/install/verify`，`target` 的 action 是 `list/add/verify`。当前不存在 `cx sdk update`、`cx sdk rollback` 或 `cx target install`，草案不把这些名称写成既有功能，也不另造重复的 `sdk` 命令族。
 
@@ -30,16 +30,16 @@ Bun 的升级指南还区分自身安装与包管理器托管的安装；CX 同�
 
 ## 用户入口与安装载荷
 
-拟议安装入口只使用以下现有 GitHub Pages 项目地址；发布前所有页面应标为“计划提供”。载荷与校验元数据沿用 CX 仓库的 GitHub Release 资产，不注册新域名或新下载服务，不在文档中编造已可下载的版本与资产。
+安装入口使用以下现有 GitHub Pages 项目地址。载荷与校验元数据沿用 CX 仓库的 GitHub Release 资产。首个版本必须显式选择 preview；未通过公开路径验收前，交付报告仍标为待发布。
 
 ```sh
-# 拟议：Linux 交互安装一条命令，Bash 的 pipefail 保留下载失败状态。
-bash -o pipefail -c 'curl -fsSL https://trotsky1997.github.io/CX/install.sh | sh'
+# Linux 交互安装；Bash 的 pipefail 保留下载失败状态。
+bash -o pipefail -c 'curl -fsSL https://trotsky1997.github.io/CX/install.sh | sh -s -- --channel preview'
 ```
 
 ```powershell
-# 拟议：在当前 PowerShell 运行，下载失败应中止。
-irm 'https://trotsky1997.github.io/CX/install.ps1' -ErrorAction Stop | iex
+# 在当前 PowerShell 运行，下载失败应中止。
+& ([scriptblock]::Create((Invoke-RestMethod 'https://trotsky1997.github.io/CX/install.ps1' -ErrorAction Stop))) -Channel preview
 ```
 
 Linux 脚本本体保持 POSIX sh 兼容；上面的 Bash 只负责一行管道的失败传播。无 Bash 的系统提供“下载为文件，再用 sh 执行”的等价入口。CI 使用下载后执行的固定脚本文件和显式参数，不依赖交互管道或终端文案。

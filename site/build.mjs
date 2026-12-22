@@ -19,6 +19,12 @@ fs.cpSync("assets","dist/assets",{recursive:true})
 for(const file of ["app.js","style.css"])fs.copyFileSync(file,"dist/"+file)
 fs.copyFileSync("../manual/brand.svg","dist/brand.svg")
 fs.writeFileSync("dist/.nojekyll","")
+// Keep the public bootstrap scripts and release records tied to this source
+// revision. Preview and fixed-version records are checked into install/releases.
+for(const file of ["install.sh","install.ps1"])
+  fs.copyFileSync("../install/"+file,"dist/"+file)
+if(fs.existsSync("../install/releases"))
+  fs.cpSync("../install/releases","dist/releases",{recursive:true})
 const pages=[], output=new Map()
 const route=(id,zh)=>(zh?"zh/":"")+(id?"guide/"+(id==="index"?"":id+"/"):"")
 const groups=config.navigation.languages.map(lang=>{

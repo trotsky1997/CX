@@ -5,15 +5,30 @@ description: "Build a first C++ project with a prebuilt CX distribution."
 
 ## Start your own project
 
-Choose one archive for the host and verify its SHA-256 against the trusted release record. Keep the extracted `cx` directory together. It includes the prebuilt CXC compiler, C and C++ frontends, headers, libraries, assembler, linker and package tools. Native projects work without a system compiler, Visual Studio, CMake, Ninja or Python. External dependencies need an initial download or a local copy.
+Install the complete host package into your user directory. It includes CX, CXC,
+the builtin Cpp2 frontend, headers, libraries, assembler, linker and runtime.
+Native projects work without a system compiler, Visual Studio, CMake, Ninja or
+Python. External dependencies need an initial download or a local copy.
+
+The first public channel is **preview**, version `0.1.0-preview.20261222`.
+Choose it explicitly; there is no stable release record yet. The experimental
+C++29 profile has partial conformance. [Release assets and checksums](https://github.com/trotsky1997/CX/releases/tag/v0.1.0-preview.20261222)
+identify the exact payload. Downloads use HTTPS and the release record pins the
+archive and complete SDK inventories.
 
 ## Linux x86-64 and WSL
 
-Extract on an executable Linux filesystem. The default launcher needs `/proc` and permission to use Linux user and mount namespaces.
+Install on an executable Linux filesystem. The default launcher needs `/proc`
+and permission to use Linux user and mount namespaces. The installer requires
+curl, GNU tar/gzip and the usual GNU base utilities.
 
 ```bash
-tar -xf cx-linux-x64.tar.xz
-export PATH="$PWD/cx/bin:$PATH"
+curl -fsSL https://trotsky1997.github.io/CX/install.sh | sh -s -- --channel preview
+```
+
+Open a new terminal after installation, then run:
+
+```bash
 cx new hello
 cd hello
 cx run --offline
@@ -32,18 +47,50 @@ The launcher uses the host dynamic loader and glibc. CXC, target headers, librar
 
 ## Windows x64
 
-Open PowerShell in the download directory. The target uses MinGW-w64 and UCRT.
+Run this in Windows PowerShell 5.1 or later. The target uses MinGW-w64 and UCRT;
+administrator access, Visual Studio and WSL are unnecessary.
 
 ```powershell
-tar.exe -xf cx-windows-x64.tar.xz
-$env:Path = "$PWD\cx\bin;$env:Path"
+& ([scriptblock]::Create((Invoke-RestMethod 'https://trotsky1997.github.io/CX/install.ps1'))) -Channel preview
+```
+
+Open a new terminal, then run:
+
+```powershell
 cx new hello
 Set-Location hello
 cx run --offline
 cx build --release --offline --json
 ```
 
-Run a file with `cx run hello.cpp`. Inspect the selected compiler with `cx doctor --json`. Use `cx pin cxc --sdk` in a project to record the toolchain identity. Cross targets, CUDA, formatters and Clang analysis tools are separate. [Bootstrap](/bootstrap) covers the build environment for maintainers.
+## Cpp2, updates and offline installation
+
+Cpp2 uses the CXC frontend included in the same installation. In a fresh directory:
+
+```bash
+cx new hello-cpp2 --cpp2 --cpp 29
+cd hello-cpp2
+cx check --offline --json
+cx run --offline
+cx test --offline --json
+```
+
+`cx upgrade --json` uses the installed channel. `cx upgrade --rollback --json`
+reactivates the previous verified SDK. `cx uninstall --json` preserves downloaded
+SDKs; add `--purge` to remove verified installer-owned payloads. Project files,
+target packages and unrelated caches remain intact. On Windows, an occupied
+executable can require closing that process and rerunning the external installer.
+
+For a fixed release, pass `--version 0.1.0-preview.20261222` to the shell script,
+or `-Version 0.1.0-preview.20261222` to PowerShell, together with the preview channel.
+Use `--no-modify-path` / `-NoModifyPath` for a portable installation.
+Pinned offline archive commands and JSON lifecycle details are in the
+[installer reference](https://github.com/trotsky1997/CX/blob/main/install/README.md).
+
+Run a file with `cx run hello.cpp`. Inspect the selected compiler with `cx doctor --json`.
+Use `cx pin cxc --sdk` in a project to record the toolchain identity. Cross targets,
+CUDA, formatters and Clang analysis tools are separate. [Bootstrap](/bootstrap)
+covers the build environment for maintainers.
 
 ## Target Windows x64 from Linux x64
 
