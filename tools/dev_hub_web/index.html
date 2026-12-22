@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CX Development Hub</title><link rel="stylesheet" href="/app.css"><script src="/app.js" defer></script></head>
+<body>
+<header><a class="brand" href="/"><span class="brand-icon">CX</span><span>Development Hub<small>本机开发协作中枢 · LOCAL CONTROL</small></span></a><div class="connection"><span id="connection-dot"></span><span id="connection">正在连接</span></div></header>
+<main>
+<section class="hero"><div><div class="eyebrow">BUILD WITH INTENT</div><h1>让工作持续向前。</h1><p>调度、证据与验收集中在一处。完成运行后，任务仍需明确验收。</p></div><div class="actions"><button id="scheduler-start">启动调度</button><button id="scheduler-stop" class="secondary">停止新派发</button><button id="create-open" class="accent">＋ 创建任务</button></div></section>
+<div id="notice" role="status" hidden></div>
+<section class="panel projects-panel"><div class="section-heading"><div><h2>真实项目进度 <span>Project roadmap</span></h2><p>源码观察缓存 · checklist 不是 job 验收，也不建立隐含任务依赖。</p></div><span class="muted">只读缓存 · 不调用 Git</span></div><div id="projects"><p class="muted">正在读取项目缓存…</p></div></section>
+<section id="metrics" class="metrics" aria-label="任务概览"></section>
+<section class="workspace"><div class="task-panel"><div class="section-heading"><div><h2>工作看板 <span>Task board</span></h2><p id="task-summary">等待状态</p></div><div class="filters"><input id="search" type="search" placeholder="搜索任务、原因…" aria-label="搜索任务"><select id="tag-filter" aria-label="Roadmap 标签"><option value="">所有 roadmap 标签</option></select><select id="status-filter" aria-label="任务状态"><option value="">所有状态</option><option value="ready">Ready</option><option value="running">Running</option><option value="blocked">Blocked</option><option value="candidate">Pending review</option><option value="accepted">Accepted</option><option value="failed">Failed</option></select></div></div><div id="board" class="board"></div><div id="empty" class="empty" hidden>没有匹配任务。创建一项工作，或调整筛选条件。</div></div>
+<aside><section class="panel"><div class="section-heading"><h2>执行容量 <span>Providers</span></h2></div><div id="providers"></div><div id="heartbeat" class="heartbeat">Scheduler heartbeat —</div></section><section class="panel"><div class="section-heading"><h2>空间回收 <span>GC</span></h2><button id="gc-preview" class="small secondary">预览方案</button></div><p class="muted">先检查路径与保护项，再明确执行。不会自动清理。</p><pre id="gc-plan" class="preview">尚未生成方案</pre><button id="gc-apply" class="secondary" disabled>执行已预览方案</button></section></aside></section>
+<section class="panel activity"><div class="section-heading"><h2>协作动态 <span>Live events</span></h2><span class="muted">增量同步 · 2s</span></div><ol id="events"></ol></section>
+</main><footer>Loopback only · 本地认证 · 依赖由 accepted 验收状态解锁</footer>
+<dialog id="create-dialog"><form id="create-form"><div class="section-heading"><h2>创建任务</h2><button id="create-close" type="button" class="secondary small">关闭</button></div><p class="muted">提交主 hub 的 JSON task spec。argv 是参数数组；roadmap 标签不会隐式建立依赖。</p><textarea id="task-spec" spellcheck="false" aria-label="任务 JSON"></textarea><div class="dialog-actions"><button type="submit" class="accent">提交任务</button></div></form></dialog>
+</body></html>
