@@ -10,9 +10,9 @@ the builtin Cpp2 frontend, headers, libraries, assembler, linker and runtime.
 Native projects work without a system compiler, Visual Studio, CMake, Ninja or
 Python. External dependencies need an initial download or a local copy.
 
-The first public channel is **preview**, version `0.1.0-preview.20261222`.
+The first public channel is **preview**, version `0.1.0-preview.20261222.1`.
 Choose it explicitly; there is no stable release record yet. The experimental
-C++29 profile has partial conformance. [Release assets and checksums](https://github.com/trotsky1997/CX/releases/tag/v0.1.0-preview.20261222)
+C++29 profile has partial conformance. [Release assets and checksums](https://github.com/trotsky1997/CX/releases/tag/v0.1.0-preview.20261222.1)
 identify the exact payload. Downloads use HTTPS and the release record pins the
 archive and complete SDK inventories.
 
@@ -52,7 +52,7 @@ Run this in Windows PowerShell 5.1 or later. The target uses MinGW-w64 and UCRT;
 administrator access, Visual Studio and WSL are unnecessary.
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://trotsky1997.github.io/CX/install.ps1'))) -Channel preview
+& ([scriptblock]::Create((Invoke-RestMethod 'https://trotsky1997.github.io/CX/install.ps1' -ErrorAction Stop))) -Channel preview
 ```
 
 Open a new terminal, then run:
@@ -82,8 +82,8 @@ SDKs; add `--purge` to remove verified installer-owned payloads. Project files,
 target packages and unrelated caches remain intact. On Windows, an occupied
 executable can require closing that process and rerunning the external installer.
 
-For a fixed release, pass `--version 0.1.0-preview.20261222` to the shell script,
-or `-Version 0.1.0-preview.20261222` to PowerShell, together with the preview channel.
+For a fixed release, pass `--version 0.1.0-preview.20261222.1` to the shell script,
+or `-Version 0.1.0-preview.20261222.1` to PowerShell, together with the preview channel.
 Use `--no-modify-path` / `-NoModifyPath` for a portable installation.
 Pinned offline archive commands and JSON lifecycle details are in the
 [installer reference](https://github.com/trotsky1997/CX/blob/main/install/README.md).

@@ -13,7 +13,7 @@
 
 安装完整的宿主预览包，即可获得 CX、CXC、内建 Cpp2 前端、标准库、链接器、运行时和包管理工具。在没有 GCC、Clang、Visual Studio、CMake、Ninja 或 Python 的机器上也能创建和运行本机项目。使用外部依赖时，首次拉取需要网络或预先准备的离线依赖。
 
-当前公开版本为 [`0.1.0-preview.20261222`](https://github.com/trotsky1997/CX/releases/tag/v0.1.0-preview.20261222)，显式选择 **preview** 渠道。发行页面提供实际资产、校验和、来源及验证边界；当前没有 stable 发行记录。实验性 C++29 符合性仍为 partial。
+当前公开版本为 [`0.1.0-preview.20261222.1`](https://github.com/trotsky1997/CX/releases/tag/v0.1.0-preview.20261222.1)，显式选择 **preview** 渠道。发行页面提供实际资产、校验和、来源及验证边界；当前没有 stable 发行记录。实验性 C++29 符合性仍为 partial。
 
 ## Linux x86-64 与 WSL
 
@@ -65,7 +65,7 @@ cx build --release --offline --json
 
 ## 自动化与构建证据
 
-当前公开预览在 Strict 工程中的裸 `cx safety --json` 配置查询有已知类型错误；显式 `cx safety audit --json` 的实际审计不受影响。源码主线已修复并通过双平台实际 C++29 重建及新产物回归，公开预览资产保持不变。来源、范围和下一轮自举进度见[本轮交付](docs/delivery-2026-12-22.md)。
+本补丁修复 Strict 工程中裸 `cx safety --json` 配置查询的类型错误，并纳入 cxrt/cxabi 的局部 Strict 实践。两平台新联合双代、完整包及真实旧版升级/回退已通过；原版固定归档和记录保留。来源、范围和验收见[补丁记录](docs/preview-20261222-1.md)。
 
 - [自动化接口与脚本示例](docs/automation.md) 说明 `--json`、监听事件、诊断来源、测试判定和场景交接。用 `cx --help --json` 发现可用调用。
 - [独立工作端](docs/workers.md) 说明远程构建的授权、锁文件和产物校验。
