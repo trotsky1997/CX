@@ -28,9 +28,9 @@
 the builtin Cpp2 frontend, headers, libraries, assembler, linker and runtime.
 Native projects work without a system compiler, Visual Studio, CMake, Ninja or
 Python. External dependencies need an initial download or a local copy.</p>
-<p>The first public channel is <strong>preview</strong>, version <code>0.1.0-preview.20261222</code>.
+<p>The first public channel is <strong>preview</strong>, version <code>0.1.0-preview.20261222.1</code>.
 Choose it explicitly; there is no stable release record yet. The experimental
-C++29 profile has partial conformance. <a href="https://github.com/trotsky1997/CX/releases/tag/v0.1.0-preview.20261222">Release assets and checksums</a>
+C++29 profile has partial conformance. <a href="https://github.com/trotsky1997/CX/releases/tag/v0.1.0-preview.20261222.1">Release assets and checksums</a>
 identify the exact payload. Downloads use HTTPS and the release record pins the
 archive and complete SDK inventories.</p>
 <h2 id="linux-x86-64-and-wsl">Linux x86-64 and WSL<a href="#linux-x86-64-and-wsl" class="anchor" aria-label="Link to this heading">#</a></h2><p>Install on an executable Linux filesystem. The default launcher needs <code>/proc</code>
@@ -45,7 +45,7 @@ before installation and before running CX on a trusted project.</p>
 <div class="code"><div class="file"><span>bash</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code><span class="hljs-built_in">export</span> CX_LINUX_MODE=host-glibc</code></pre></div><p>The launcher uses the host dynamic loader and glibc. CXC, target headers, libraries and the linker still come from the distribution. We tested glibc 2.43 with no host development tools, no network and nested user namespaces disabled. Older glibc releases may lack required symbols. This mode runs on the host filesystem. Requests for <code>--sandbox</code> fail when isolation is unavailable. Use <code>unset CX_LINUX_MODE</code> to restore the default.</p>
 <h2 id="windows-x64">Windows x64<a href="#windows-x64" class="anchor" aria-label="Link to this heading">#</a></h2><p>Run this in Windows PowerShell 5.1 or later. The target uses MinGW-w64 and UCRT;
 administrator access, Visual Studio and WSL are unnecessary.</p>
-<div class="code"><div class="file"><span>powershell</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>&amp; ([<span class="hljs-type">scriptblock</span>]::Create((<span class="hljs-built_in">Invoke-RestMethod</span> <span class="hljs-string">&#x27;https://trotsky1997.github.io/CX/install.ps1&#x27;</span>))) <span class="hljs-literal">-Channel</span> preview</code></pre></div><p>Open a new terminal, then run:</p>
+<div class="code"><div class="file"><span>powershell</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>&amp; ([<span class="hljs-type">scriptblock</span>]::Create((<span class="hljs-built_in">Invoke-RestMethod</span> <span class="hljs-string">&#x27;https://trotsky1997.github.io/CX/install.ps1&#x27;</span> <span class="hljs-literal">-ErrorAction</span> Stop))) <span class="hljs-literal">-Channel</span> preview</code></pre></div><p>Open a new terminal, then run:</p>
 <div class="code"><div class="file"><span>powershell</span><button class="copy" type="button" aria-label="Copy code" title="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 13 5 5L20 6"/></svg></button></div><pre tabindex="0"><code>cx new hello
 <span class="hljs-built_in">Set-Location</span> hello
 cx run <span class="hljs-literal">--offline</span>
@@ -59,8 +59,8 @@ reactivates the previous verified SDK. <code>cx uninstall --json</code> preserve
 SDKs; add <code>--purge</code> to remove verified installer-owned payloads. Project files,
 target packages and unrelated caches remain intact. On Windows, an occupied
 executable can require closing that process and rerunning the external installer.</p>
-<p>For a fixed release, pass <code>--version 0.1.0-preview.20261222</code> to the shell script,
-or <code>-Version 0.1.0-preview.20261222</code> to PowerShell, together with the preview channel.
+<p>For a fixed release, pass <code>--version 0.1.0-preview.20261222.1</code> to the shell script,
+or <code>-Version 0.1.0-preview.20261222.1</code> to PowerShell, together with the preview channel.
 Use <code>--no-modify-path</code> / <code>-NoModifyPath</code> for a portable installation.
 Pinned offline archive commands and JSON lifecycle details are in the
 <a href="https://github.com/trotsky1997/CX/blob/main/install/README.md">installer reference</a>.</p>
