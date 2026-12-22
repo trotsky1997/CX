@@ -9,5 +9,6 @@
 #include "core/stream.hpp"
 #include "core/memory_stream.hpp"
 #include "core/transfer.hpp"
+#include "core/read.hpp"
 #include "core/static_vec.hpp"
 #include "core/ring.hpp"
