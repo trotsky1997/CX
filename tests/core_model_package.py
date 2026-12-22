@@ -34,8 +34,8 @@ def main():
     index = ROOT / "cx-index/index.json"
     index_pin = sha(index)
     release = next(v for v in json.loads(index.read_bytes())["packages"]["cxcore-model"]["versions"]
-                   if v["version"] == "0.1.0")
-    material = ROOT / "cx-index/sources/cxcore-model"
+                   if v["version"] == "0.2.0")
+    material = ROOT / "cx-index/sources/cxcore-model-0-2-0"
     material_pins = {p.relative_to(material).as_posix(): sha(p)
                      for p in sorted(material.rglob("*")) if p.is_file()}
     assert set(material_pins) == {"LICENSE", "cx.toml", "src/cx.core.model.cppm",
@@ -64,7 +64,7 @@ def main():
               "index": str(index), "indexSha256": index_pin,
               "materialFiles": material_pins, "materialSourceSha256": material_id,
               "exampleSourceSha256": sha(app / "src/main.cpp"), "calls": []}
-    for tail in [["add", "cxcore-model@0.1.0", "--index-dir", str(ROOT / "cx-index"), "--offline"],
+    for tail in [["add", "cxcore-model@0.2.0", "--index-dir", str(ROOT / "cx-index"), "--offline"],
                  ["lock", "--offline", "--index-dir", str(ROOT / "cx-index")],
                  ["build", "--locked", "--offline"], ["run", "--locked", "--offline"]]:
         argv = [str(cx), *tail, "--json"]

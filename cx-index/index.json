@@ -244,6 +244,29 @@
             "sha256": "406a246c7724ac1518bcbd57af97bba1093bd4592f1c4a40cf32eea8476dd9c0"
           },
           "version": "0.1.0"
+        },
+        {
+          "cpp": 23,
+          "dependencies": {
+            "cx-model": {
+              "name": "cx-model",
+              "version": "0.2.0"
+            },
+            "cxcore": {
+              "name": "cxcore",
+              "version": "0.6.0"
+            }
+          },
+          "exports": [
+            "cx.core.model"
+          ],
+          "metadataTarget": "linux-x64",
+          "source": {
+            "path": ".",
+            "project": "cxcore-model-0-2-0",
+            "sha256": "8195f6b111bbcf5fd9ce31da0cb43d8d834108e755a043e46d27070bef5ed4bc"
+          },
+          "version": "0.2.0"
         }
       ]
     },

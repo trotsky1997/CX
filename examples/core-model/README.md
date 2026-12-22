@@ -1,7 +1,7 @@
 # Core values in a Model
 
 This offline C++29 Strict example consumes the independent native package
-`cxcore-model@0.1.0` and imports `cx.core.model`. The bridge depends on
+`cxcore-model@0.2.0` and imports `cx.core.model`. The bridge depends on
 `cxcore@0.6.0` and `cx-model@0.2.0`; the base Core package has no Model or JSON
 dependency. This example uses the bridge's public API without a separate
 standard-library import.
@@ -9,7 +9,7 @@ standard-library import.
 From this directory, using a CXC SDK selected by `CX_CXC`:
 
 ```sh
-cx add cxcore-model@0.1.0 --index-dir ../../cx-index --offline
+cx add cxcore-model@0.2.0 --index-dir ../../cx-index --offline
 cx lock --index-dir ../../cx-index --offline
 cx build --locked --offline
 cx run --locked --offline

@@ -5,7 +5,7 @@ This increment delivers ROADMAP 18.7 integration between CX Core owning `cx::Tex
 ## Architecture
 
 1. **Reusable Leaf Codec Hook (`cx-model@0.2.0`)**
-   - Stored in `cx-index/sources/cx-model-0-2-0` (`package.name = "cx-model"`, `version = "0.2.0"`, indexed via `source.project = "cx-model-0-2-0"`). Historical `cx-index/sources/cx-model` (`0.1.0`, digest `8bf8fea0ed442b92c166406bcff388cefa1fe1b863c2d4327ec6f8fc5022779a`) and `cxcore` `0.1.0`–`0.5.0` remain immutable.
+   - Stored in `cx-index/sources/cx-model-0-2-0` (`package.name = "cx-model"`, `version = "0.2.0"`, indexed via `source.project = "cx-model-0-2-0"`). Historical `cx-index/sources/cx-model` (`0.1.0`, digest `8bf8fea0ed442b92c166406bcff388cefa1fe1b863c2d4327ec6f8fc5022779a`) and `cxcore` `0.1.0`–`0.6.0` remain immutable.
    - Adds a minimal specialization point shared across `validate`/`validate_json`, `dump`/`dump_json`, `schema`/`schema_json`, and compile-time `valid_rules` checking:
      - Public `cx::model::leaf_context` wraps validation state so leaf codecs report structured issues (`error(code, reason, offset)`) and enforce Unicode scalar or item length rules (`check_text_length`, `check_item_length`) while automatically preserving nested field `loc`, optional `offset`, `max_errors`/`truncated`, `max_depth`, `max_items`, and non-echoing privacy.
      - Domain types opt in via ADL `cx_leaf_codec(std::type_identity<T>)` (matching `cx_fields` and `cx_validate`) or by specializing `cx::model::impl::leaf_codec<T>`.
@@ -17,17 +17,22 @@ This increment delivers ROADMAP 18.7 integration between CX Core owning `cx::Tex
    - Baseline `support/cx/core.hpp` does **not** include `model.hpp`.
    - Defines ADL leaf codecs for `cx::Text` and `cx::Path` inside `namespace cx`.
 
-3. **Independent native package (`cxcore-model@0.1.0`)**
-   - Four material files live in `cx-index/sources/cxcore-model`: the license,
+3. **Independent native package (`cxcore-model@0.2.0`)**
+   - Four material files live in `cx-index/sources/cxcore-model-0-2-0`: the license,
      native manifest, module interface and an exact copy of the canonical bridge
-     header. Its index source digest is `406a246c7724ac1518bcbd57af97bba1093bd4592f1c4a40cf32eea8476dd9c0`.
+     header. Its index source digest is `8195f6b111bbcf5fd9ce31da0cb43d8d834108e755a043e46d27070bef5ed4bc`.
    - Depends on the immutable `cxcore@0.6.0` and `cx-model@0.2.0` packages.
      It re-exports `cx.core`, `cx.model` and CXC's `cx.json` module. Core itself
      remains independent of Model and JSON.
-   - The module imports these dependencies before defining the bridge inside an
-     export block. Its leaf functions are exported members of `cx.core.model`,
-     so argument-dependent lookup can find them when a consumer instantiates a
-     Model template. They are not hidden global-module-fragment declarations.
+   - The module imports these dependencies, then uses an `export extern "C++"`
+     block for the bridge definitions. The declarations are attached to the
+     global module under [the C++ module attachment rules](https://eel.is/c++draft/module.unit#7),
+     preserving the identity of ordinary C++ header entities while exporting
+     their names for argument-dependent lookup in importing Model templates.
+   - `0.1.0` remains byte-for-byte unchanged with digest
+     `406a246c7724ac1518bcbd57af97bba1093bd4592f1c4a40cf32eea8476dd9c0`.
+     Its codec classes are attached to the named module; its focused evidence
+     covers pure module consumption, not mixed header/module entity identity.
    - [`examples/core-model`](../../examples/core-model) is a real importing user
      project; `tests/core_model_package.py` records its offline add/lock/build/run.
 
@@ -85,6 +90,13 @@ auto parsed = m::validate_json<Target>(
 
 - Verified on Windows (`windows-x64-gnu`) with private CXC in both ordinary C++23 and Strict C++23 (`-fcx-safety=strict -Wall -Wextra -Werror`) using ordinary `-I` include paths (`tests/core_model.cpp`, `CORE_MODEL_OK`), plus Python `jsonschema` Draft 2020-12 schema checks (`build/core-model/evidence.json` and `build/core-model/review.json`).
 - The retained `cx --json index add` response (`format = "cx-index-edit/1"` in `build/core-model/index_add.json`) validates against the repository's `schema/automation.schema.json`.
+- Linux `tests/core_model_interop.py` compiles a real textual-header consumer
+  and importing consumer with the same C++29 Strict profile, links both with
+  the `0.2.0` bridge and executes Text validation, dump and schema. Its explicit
+  codec-class parameter catches mismatched C++ entity attachment at the ABI:
+  the original named-module version fails to link this mixed call, whereas
+  the global-attached version succeeds. Only three affected units are rebuilt;
+  the exact SDK's hash-checked Core, Model and JSON providers are reused.
 - **Remaining boundaries**:
   - The package's explicit-descriptor module example passes offline add/lock,
     cold build and run on Linux with the fixed CXC `20dec47c` frontend. All five
