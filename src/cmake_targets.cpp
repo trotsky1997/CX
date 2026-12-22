@@ -4,27 +4,31 @@ namespace cx::migration::cmake {
 namespace {
 bool visibility(const string &s) { return s == "PUBLIC" || s == "PRIVATE" || s == "INTERFACE"; }
 void header_properties(Model &target) {
-    Strings own, exposed;
+    Strings own, exposed, module_own, module_exposed;
     for (const auto &name : target.header_set_order) {
         const auto &set = target.header_sets.at(name);
+        const bool headers = set.type == "HEADERS";
         if (set.visibility != "INTERFACE")
-            own.push_back(name);
+            (headers ? own : module_own).push_back(name);
         if (set.visibility != "PRIVATE")
-            exposed.push_back(name);
+            (headers ? exposed : module_exposed).push_back(name);
         Strings dirs, files;
         for (const auto &piece : set.directories)
             dirs.push_back(piece.value);
         for (const auto &piece : set.files)
             files.push_back(piece.value);
-        target.settings["HEADER_DIRS_" + name] = join(dirs, ";");
-        target.settings["HEADER_SET_" + name] = join(files, ";");
-        if (name == "HEADERS") {
-            target.settings["HEADER_DIRS"] = join(dirs, ";");
-            target.settings["HEADER_SET"] = join(files, ";");
+        const string prefix = headers ? "HEADER" : "CXX_MODULE";
+        target.settings[prefix + "_DIRS_" + name] = join(dirs, ";");
+        target.settings[prefix + "_SET_" + name] = join(files, ";");
+        if (name == set.type) {
+            target.settings[prefix + "_DIRS"] = join(dirs, ";");
+            target.settings[prefix + "_SET"] = join(files, ";");
         }
     }
     target.settings["HEADER_SETS"] = join(own, ";");
     target.settings["INTERFACE_HEADER_SETS"] = join(exposed, ";");
+    target.settings["CXX_MODULE_SETS"] = join(module_own, ";");
+    target.settings["INTERFACE_CXX_MODULE_SETS"] = join(module_exposed, ";");
 }
 size_t header_set(Model &target, const Strings &args, size_t start, const string &mode,
                   const Location &at, const Path &dir) {
@@ -41,10 +45,10 @@ size_t header_set(Model &target, const Strings &args, size_t start, const string
         target.kind == "import")
         at.error("header file sets need valid target visibility; interface libraries require "
                  "INTERFACE and imported targets need a separate adapter", "file-set");
-    if (builtin && name != "HEADERS")
-        at.error("only HEADERS file sets are supported, not " + name, "file-set");
+    if (builtin && name != "HEADERS" && name != "CXX_MODULES")
+        at.error("only HEADERS and CXX_MODULES file sets are supported, not " + name, "file-set");
     const bool created = !target.header_sets.contains(name);
-    string type = name == "HEADERS" || !created ? "HEADERS" : "";
+    string type = !created ? target.header_sets.at(name).type : builtin ? name : "";
     string field;
     bool seen_type = false, seen_dirs = false;
     Strings directories, files;
@@ -70,20 +74,28 @@ size_t header_set(Model &target, const Strings &args, size_t start, const string
         else
             at.error("expected TYPE, BASE_DIRS or FILES in header file set", "file-set");
     }
-    if (type != "HEADERS")
-        at.error(type.empty() ? "a named file set needs TYPE HEADERS on its first declaration"
-                              : "only HEADERS file sets are supported, not " + type, "file-set");
+    if (type != "HEADERS" && type != "CXX_MODULES")
+        at.error(type.empty() ? "a named file set needs TYPE on its first declaration"
+                              : "only HEADERS and CXX_MODULES file sets are supported, not " + type, "file-set");
+    if (builtin && type != name)
+        at.error("a built-in file set name must retain its matching TYPE", "file-set");
+    if (type == "CXX_MODULES" && (mode == "INTERFACE" ||
+                                   (target.kind != "static" && target.kind != "app")))
+        at.error("CXX_MODULES require PRIVATE or PUBLIC scope on a static library or executable; "
+                 "INTERFACE, imported and other target kinds need an adapter", "file-set");
     if (seen_dirs && directories.empty())
         at.error("BASE_DIRS requires a directory", "file-set");
     if (created) {
         if (target.header_sets.size() >= 128)
             at.error("header file set count limit", "limit");
-        target.header_sets[name] = {name, mode, at, {}, {}, {}, {}};
+        target.header_sets[name] = {name, type, mode, at, {}, {}, {}, {}};
         target.header_set_order.push_back(name);
         if (directories.empty())
             directories.push_back(u8(dir));
     }
     auto &set = target.header_sets.at(name);
+    if (set.type != type)
+        at.error("a file set cannot change TYPE across declarations", "file-set");
     if (set.visibility != mode)
         at.error("changing header file set visibility across declarations needs an adapter", "file-set");
     Strings include_dirs;
@@ -91,7 +103,8 @@ size_t header_set(Model &target, const Strings &args, size_t start, const string
         if (value.find("$<") == string::npos)
             value = u8((dir / path(value)).lexically_normal());
         set.directories.push_back({value, at, dir});
-        include_dirs.push_back("$<BUILD_INTERFACE:" + value + ">");
+        if (type == "HEADERS")
+            include_dirs.push_back("$<BUILD_INTERFACE:" + value + ">");
     }
     if (mode != "INTERFACE")
         target.own.add("INCLUDE_DIRECTORIES", include_dirs, at, dir);
@@ -478,6 +491,10 @@ bool Project::targets(Scope &sc, const string &cmd, const Strings &a, const Loca
     }
     if (cmd == "install") {
         require(1);
+        if (std::find(a.begin(), a.end(), "EXPORT") != a.end() ||
+            std::find(a.begin(), a.end(), "FILE_SET") != a.end() ||
+            std::find(a.begin(), a.end(), "CXX_MODULES_BMI") != a.end())
+            module_install = at;
         if (a[0] == "CODE" || a[0] == "SCRIPT")
             at.error("install script requires manual review", "command");
         if (a[0] == "TARGETS") {

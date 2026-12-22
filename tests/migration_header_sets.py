@@ -138,7 +138,7 @@ def main():
               'verification and candidate execution preserve upstream source project')
 
         negatives={
-            'unsupported-type':'add_library(a STATIC main.cpp)\ntarget_sources(a PUBLIC FILE_SET modules TYPE CXX_MODULES FILES main.hpp)\n',
+            'unsupported-type':'add_library(a STATIC main.cpp)\ntarget_sources(a PUBLIC FILE_SET unsupported TYPE SOURCES FILES main.hpp)\n',
             'interface-private':'add_library(a INTERFACE)\ntarget_sources(a PRIVATE FILE_SET HEADERS FILES main.hpp)\n',
             'nested-bases':'add_library(a STATIC main.cpp)\ntarget_sources(a PUBLIC FILE_SET HEADERS BASE_DIRS . FILES main.hpp)\ntarget_sources(a PUBLIC FILE_SET HEADERS BASE_DIRS sub FILES sub/inside.hpp)\n',
             'file-outside-base':'add_library(a STATIC main.cpp)\ntarget_sources(a PUBLIC FILE_SET HEADERS BASE_DIRS sub FILES main.hpp)\n',

@@ -176,6 +176,10 @@ Json Target::config() const {
         origin.error("invalid output file name", "path");
     Json n = {
         {"kind", kind}, {"output", output}, {"sources", Json::array()}, {"common", common.data()}};
+    if (named_modules) {
+        n["moduleInterfaces"] = module_interfaces;
+        n["modules"] = true;
+    }
     if (gnu)
         n["gnu"] = true;
     if (cpp_for_c)
@@ -530,6 +534,14 @@ void isolate_generated(Context &ctx, Graph &graph, Json &files, const Location &
         for (auto &file : target.auxiliary)
             if (files.contains(file))
                 relocate(file);
+        Variables relocated_modules;
+        for (const auto &[name, visibility] : target.module_interfaces) {
+            string file = name;
+            if (files.contains(file))
+                relocate(file);
+            relocated_modules.emplace(file, visibility);
+        }
+        target.module_interfaces = std::move(relocated_modules);
         for (auto &use : target.provenance)
             if (use.contains("fileSet"))
                 for (const auto *key : {"baseDirectories", "files"})

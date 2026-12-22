@@ -5625,6 +5625,27 @@
         }
       }
     },
+    "migrationModuleSetUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileSet", "kind", "scope", "owner", "baseDirectories", "files", "origin", "interfaceUsage"],
+      "properties": {
+        "fileSet": {"type": "string", "minLength": 1},
+        "kind": {"const": "CXX_MODULES"},
+        "scope": {"enum": ["PRIVATE", "PUBLIC"]},
+        "owner": {"type": "string", "minLength": 1},
+        "baseDirectories": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "files": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "origin": {"$ref": "#/$defs/migrationLocation"},
+        "interfaceUsage": {"type": "boolean"}
+      }
+    },
+    "migrationFileSetUse": {
+      "oneOf": [
+        {"$ref": "#/$defs/migrationHeaderSetUse"},
+        {"$ref": "#/$defs/migrationModuleSetUse"}
+      ]
+    },
     "migrationTarget": {
       "type": "object",
       "required": [
@@ -5671,6 +5692,12 @@
                 "output": {
                   "type": "string"
                 },
+                "moduleInterfaces": {
+                  "type": "object",
+                  "propertyNames": {"type": "string", "minLength": 1},
+                  "additionalProperties": {"enum": ["PRIVATE", "PUBLIC"]}
+                },
+                "modules": {"type": "boolean"},
                 "sources": {
                   "type": "array",
                   "minItems": 1,
@@ -5724,7 +5751,7 @@
               ]
             },
             "then": {
-              "$ref": "#/$defs/migrationHeaderSetUse"
+              "$ref": "#/$defs/migrationFileSetUse"
             }
           }
         },

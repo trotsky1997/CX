@@ -60,6 +60,10 @@ class Lower {
         for (auto &[id, model] : p.models)
             for (const auto &name : model.header_set_order) {
                 auto &set = model.header_sets.at(name);
+                if (set.type == "CXX_MODULES" && (!model.install.empty() || p.module_install))
+                    (p.module_install ? *p.module_install : set.at)
+                        .error("installing or exporting CXX_MODULES needs a module installation "
+                               "adapter; no BMI/EXPORT rules are executed", "file-set");
                 for (const auto &piece : set.directories)
                     for (const auto &value : list(p.expr(piece.value, piece.at, "CXX", id))) {
                         ctx.tick(piece.at);
@@ -70,7 +74,7 @@ class Lower {
                         for (const auto &other : set.resolved_directories) {
                             ctx.tick(piece.at);
                             if (contains(other, directory) || contains(directory, other))
-                                piece.at.error("header file set base directories cannot contain "
+                                piece.at.error("file set base directories cannot contain "
                                                "one another, including across declarations", "file-set");
                         }
                         set.resolved_directories.push_back(directory);
@@ -85,12 +89,13 @@ class Lower {
                             member = member || contains(directory, file);
                         }
                         if (!member)
-                            piece.at.error("header file set file " + file +
+                            piece.at.error("file set file " + file +
                                            " is outside its BASE_DIRS", "file-set");
                         unique_add(set.resolved_files, file);
                         // File-set source properties belong to the target's CMake
                         // directory, not every directory that references this path.
-                        header_files[model.dir].insert(file);
+                        if (set.type == "HEADERS")
+                            header_files[model.dir].insert(file);
                     }
             }
     }
@@ -99,10 +104,18 @@ class Lower {
             const auto &set = model.header_sets.at(name);
             if (interface_usage && set.visibility == "PRIVATE")
                 continue;
-            for (const auto &file : set.resolved_files)
-                unique_add(target.auxiliary, file);
+            if (set.type == "HEADERS") {
+                for (const auto &file : set.resolved_files)
+                    unique_add(target.auxiliary, file);
+            } else if (!interface_usage) {
+                target.named_modules = true;
+                for (const auto &file : set.resolved_files)
+                    if (!target.module_interfaces.emplace(file, set.visibility).second)
+                        set.at.error("module interface belongs to multiple file sets: " + file,
+                                     "file-set");
+            }
             target.provenance.push_back({{"fileSet", name},
-                                         {"kind", "HEADERS"},
+                                         {"kind", set.type},
                                          {"scope", set.visibility},
                                          {"owner", model.name},
                                          {"baseDirectories", set.resolved_directories},
@@ -397,9 +410,15 @@ class Lower {
         }
     }
     void sources(Target &t, const Model &model, const Properties &usage) {
+        Properties source_usage = usage;
+        for (const auto &name : model.header_set_order) {
+            const auto &set = model.header_sets.at(name);
+            if (set.type == "CXX_MODULES")
+                source_usage.add("SOURCES", set.resolved_files, set.at, ctx.root);
+        }
         std::set<string> seen;
         bool c = false, cxx = false, force_cxx = false;
-        each(usage, "SOURCES", "CXX", t.name, [&](const string &value, const Piece &piece) {
+        each(source_usage, "SOURCES", "CXX", t.name, [&](const string &value, const Piece &piece) {
             if (value.starts_with("$<TARGET_OBJECTS:") && value.ends_with(">")) {
                 auto id = p.resolve(value.substr(17, value.size() - 18), piece.at);
                 if (!p.models.contains(id) || p.models.at(id).kind != "objects")
@@ -417,21 +436,28 @@ class Lower {
             static const std::set<string> headers = {
                 ".h",  ".hpp", ".hh",  ".hxx",    ".inl",   ".ipp",  ".inc", ".tcc", ".def",
                 ".md", ".txt", ".rst", ".natvis", ".cmake", ".h.in", ".in",  ".tpp"};
-            if (headers.contains(lower(ext)) || path(value).filename() == "LICENSE")
+            if ((headers.contains(lower(ext)) || path(value).filename() == "LICENSE") &&
+                !t.module_interfaces.contains(value))
                 return;
             auto file = ctx.file(piece.dir, value, piece.at);
             if (!seen.insert(file).second)
                 return;
-            if (header_files[model.dir].contains(file))
+            if (header_files[model.dir].contains(file)) {
+                if (t.module_interfaces.contains(file))
+                    piece.at.error("a CXX_MODULES interface is also in a HEADERS file set", "file-set");
                 return;
+            }
             auto &special = p.perFile[file];
             if (!special.get("HEADER_FILE_ONLY").empty() &&
-                truth(special.get("HEADER_FILE_ONLY").back().value))
+                truth(special.get("HEADER_FILE_ONLY").back().value)) {
+                if (t.module_interfaces.contains(file))
+                    piece.at.error("a CXX_MODULES interface cannot be HEADER_FILE_ONLY", "file-set");
                 return;
+            }
             auto language =
                 special.get("LANGUAGE").empty() ? "" : special.get("LANGUAGE").back().value;
             if (ext != ".c" && ext != ".C" && ext != ".cc" && ext != ".cpp" && ext != ".cxx" &&
-                ext != ".c++" && ext != ".CPP")
+                ext != ".c++" && ext != ".CPP" && !t.module_interfaces.contains(file))
                 piece.at.error("unsupported translation unit " + file, "language");
             if (!language.empty() && language != "CXX" && !(language == "C" && ext == ".c"))
                 piece.at.error("unsupported language override", "language");
@@ -515,6 +541,10 @@ class Lower {
         if (!p.models.contains(id))
             at.error("no library target " + requested, "target");
         const auto &model = p.models.at(id);
+        if (std::any_of(model.header_sets.begin(), model.header_sets.end(), [](const auto &entry) {
+                return entry.second.type == "CXX_MODULES";
+            }))
+            model.at.error("registry CXX_MODULES need a module-aware source adapter", "file-set");
         if (model.kind != "static" && model.kind != "interface")
             model.at.error("registry target must be STATIC or INTERFACE", "target");
 
@@ -560,6 +590,23 @@ class Lower {
             }
         if (graph.targets.empty())
             at.error("no compiled targets in " + p.profile, "empty");
+        const bool modules = std::any_of(graph.targets.begin(), graph.targets.end(),
+                                         [](const auto &entry) { return entry.second.named_modules; });
+        if (modules) {
+            const auto &first = graph.targets.begin()->second;
+            for (auto &[_, target] : graph.targets) {
+                if ((target.kind != "static" && target.kind != "app") ||
+                    !target.imports.empty() || !target.install.empty() || !target.tests.empty() ||
+                    target.cpp < 20 || target.cpp != first.cpp || target.gnu != first.gnu ||
+                    std::any_of(target.units.begin(), target.units.end(), [](const Unit &u) {
+                        return u.c || path(u.file).extension() == ".cpp2";
+                    }))
+                    target.origin.error("a named-module migration currently needs local static/app "
+                                        "C++ targets in one language mode, without C, Cpp2, "
+                                        "imported targets, CTest or installation rules", "file-set");
+                target.named_modules = true;
+            }
+        }
         for (auto &[label, test] : p.tests) {
             if (!p.testing) {
                 ctx.note("Tests declared without enable_testing() remain disabled.");

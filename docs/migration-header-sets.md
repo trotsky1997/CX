@@ -47,8 +47,8 @@ Use an explicit `--config` for exporting sets whose auxiliary input paths differ
 between configurations. CX can show both static graphs, while the existing
 exporter rejects incompatible cross-configuration auxiliary metadata.
 
-This is a bounded HEADERS declaration implementation. CXX_MODULES, SOURCES,
-SYCL file sets, imported-target file-set mutation, changes of a set's visibility
+For compiled named modules, see [CXX_MODULES](migration-cxx-modules.md).
+SOURCES and SYCL file sets, imported-target file-set mutation, changes of a set's visibility
 across declarations, direct mutation of computed header-set properties and
 installation/export-set semantics require an explicit adapter or further
 frontend support. An interface library accepts only `INTERFACE` file sets.

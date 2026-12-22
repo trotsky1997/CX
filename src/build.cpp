@@ -5,6 +5,7 @@
 #include "programs.hpp"
 #include "cppfront.hpp"
 #include "module_cache.hpp"
+#include "native_sources.hpp"
 #include "cross.hpp"
 #include "cuda.hpp"
 #include "wasm.hpp"
@@ -28,6 +29,62 @@
 namespace cx {
 namespace {
 using Paths = std::vector<Path>;
+bool named_native(const Node &node) {
+    return node.cfg.contains("native") && node.cfg.at("native").contains("moduleInterfaces");
+}
+void module_native_options(Strings &args, const Json &data, const Path &root) {
+    for (const auto &flag : data.value("flags", Strings{})) {
+        validate_native_option(flag, false);
+        args.push_back(flag);
+    }
+    for (const auto &define : data.value("defines", Strings{})) {
+        if (define.empty() || define.find_first_of("\r\n") != string::npos ||
+            define.find('\0') != string::npos)
+            fail("module", "invalid native module definition");
+        args.emplace_back("-D" + define);
+    }
+    for (const auto *key : {"includes", "systemIncludes"})
+        for (const auto &name : data.value(key, Strings{})) {
+            auto dir = name == "." ? root : local(root, name, "module include directory");
+            if (!fs::is_directory(dir))
+                fail("module", "missing module include directory " + name);
+            args.insert(args.end(), {string(key) == "includes" ? "-I" : "-isystem", u8(dir)});
+        }
+}
+void validate_named_natives(const Plan &plan, const Compiler &cc, const Options &opt) {
+    if (cc.cuda || cc.wasm || cc.freestanding() ||
+        (opt.command != "build" && opt.command != "check" && opt.command != "run"))
+        fail("module", "explicit native module graphs currently support hosted build/check/run");
+    static const std::set<string> allowed = {
+        "kind", "output", "outputDev", "outputRelease", "sources", "sourcesRelease",
+        "common", "dev", "release", "perFile", "perFileDev", "perFileRelease", "gnu",
+        "link", "linkDev", "linkRelease", "linkOrder", "modules", "moduleInterfaces"};
+    const auto &first = plan.nodes.at(plan.roots.front()).cfg;
+    for (const auto &[_, node] : plan.nodes) {
+        if (node.is_host || !node.registry.is_null() || !node.cfg.contains("native") ||
+            !node.tools.empty() || !node.dev_deps.empty() || node.cfg.at("cpp") != first.at("cpp") ||
+            node.cfg.at("cpp").get<int>() < 20 || node.cfg.at("requires") != first.at("requires"))
+            fail("module", "named native modules need local targets with the same language "
+                           "mode/features and no host tools or development dependencies");
+        const auto &n = node.cfg.at("native");
+        if (n.at("kind") != "app" && n.at("kind") != "static")
+            fail("module", "named native modules currently support static libraries and apps");
+        for (const auto &[key, _] : n.items())
+            if (!allowed.contains(key))
+                fail("module", "native module graph cannot represent native." + key);
+        const auto sources = native_sources(n, opt.release).get<Strings>();
+        std::set<string> files(sources.begin(), sources.end());
+        if (files.size() != sources.size())
+            fail("module", "duplicate native module graph source");
+        for (const auto &file : sources)
+            if (path(file).extension() == ".c" || path(file).extension() == ".cu" ||
+                path(file).extension() == ".cpp2" || path(file).extension() == ".h2")
+                fail("module", "native module graphs currently require ordinary C++ sources");
+        for (const auto &[file, scope] : n.value("moduleInterfaces", Json::object()).items())
+            if (!files.contains(file) || (scope != "PUBLIC" && scope != "PRIVATE"))
+                fail("module", "module interface must name an active source and PUBLIC/PRIVATE scope");
+    }
+}
 bool extension(const string &name) {
     const auto &modules = bundled_modules();
     return std::find(modules.begin(), modules.end(), name) != modules.end();
@@ -94,6 +151,7 @@ struct Unit {
     bool main = false, hit = false, scan_hit = false, compact = false;
     size_t level = 0;
     string reason, scan_key, messages;
+    bool module_interface = false;
     Json diagnostics;
     bool device() const { return file.extension() == ".cu"; }
     bool c_source() const { return file.extension() == ".c"; }
@@ -128,14 +186,17 @@ struct Group {
           Json &links)
         : plan(p), cc(compiler), opt(o), root(node), testing(tests), tools(host_tools),
           inputs(input_set), hits(cached), compiled(built), link_details(links) {
-        flags = {"-std=c++" + node.cfg.at("cpp").dump(), "-fdiagnostics-color=never",
-                 opt.release ? "-O2" : "-O0"};
+        flags = {"-std=c++" + node.cfg.at("cpp").dump(), "-fdiagnostics-color=never"};
+        if (!node.cfg.contains("native"))
+            flags.push_back(opt.release ? "-O2" : "-O0");
         if (!cc.clang)
             flags.insert(flags.end(), {"-fmodules", "-fdiagnostics-plain-output"});
-        if (opt.release)
-            flags.push_back("-DNDEBUG");
-        else
-            flags.push_back("-g1");
+        if (!node.cfg.contains("native")) {
+            if (opt.release)
+                flags.push_back("-DNDEBUG");
+            else
+                flags.push_back("-g1");
+        }
         if (opt.split_debug && !node.is_host)
             flags.emplace_back("-g");
         const auto cpp_begin = flags.size();
@@ -263,6 +324,15 @@ struct Group {
         }
         if (node.cfg.contains("file")) {
             add(id, path(node.cfg.at("file")), true);
+            return;
+        }
+        if (node.cfg.contains("native")) {
+            for (const auto &source : native_sources(node.cfg.at("native"), opt.release)) {
+                auto file = local(plan.root, source.get<string>(), "native module source");
+                if (!fs::is_regular_file(file))
+                    fail("source", "missing native module source " + u8(file));
+                add(id, file);
+            }
             return;
         }
         if (node.cfg.contains("tuning"))
@@ -452,6 +522,22 @@ struct Group {
             for (size_t i = first; i + 1 < args.size(); ++i)
                 if (args[i] == "-isystem")
                     args[i + 1] = compiler_path(path(args[i + 1]));
+            const auto &node = plan.nodes.at(unit.owner);
+            if (node.cfg.contains("native")) {
+                const auto &native = node.cfg.at("native");
+                args.front() = string("-std=") + (native.value("gnu", false) ? "gnu++" : "c++") +
+                               node.cfg.at("cpp").dump();
+                for (const auto *key : {"common", opt.release ? "release" : "dev"})
+                    module_native_options(args, native.value(key, Json::object()), plan.root);
+                if (!native.contains("common") && !native.contains(opt.release ? "release" : "dev")) {
+                    args.push_back(opt.release ? "-O2" : "-O0");
+                    args.push_back(opt.release ? "-DNDEBUG" : "-g1");
+                }
+                const auto relative = u8(unit.file.lexically_relative(plan.root));
+                for (const auto *key : {"perFile", opt.release ? "perFileRelease" : "perFileDev"})
+                    if (native.contains(key) && native.at(key).contains(relative))
+                        module_native_options(args, native.at(key).at(relative), plan.root);
+            }
         }
         if (unit.device())
             return args;
@@ -530,6 +616,7 @@ struct Group {
             if (rule.at("provides").size() != 1)
                 fail("scan", "expected one provider in " + u.label);
             u.module = rule.at("provides").at(0).at("logical-name");
+            u.module_interface = rule.at("provides").at(0).value("is-interface", false);
             static const std::regex safe("^[a-zA-Z_][a-zA-Z0-9_]*([.][a-zA-Z_][a-zA-Z0-9_]*)*(:[a-"
                                          "zA-Z_][a-zA-Z0-9_]*([.][a-zA-Z_][a-zA-Z0-9_]*)*)?$");
             if (!std::regex_match(u.module, safe) || (u.owner != "@std" && reserved(u.module)))
@@ -558,7 +645,7 @@ struct Group {
         auto stamp = base / (name + ".scan");
         auto signature = base / (name + ".scan.json");
         auto identity =
-            hash(Json::array({"scan-v2", context, u8(u.file), args, u.expected}).dump());
+            hash(Json::array({"scan-v3", context, u8(u.file), args, u.expected}).dump());
         if (u.cpp2)
             identity = hash(identity + u.cpp2->key);
         auto prior = Receipt::load(stamp);
@@ -568,6 +655,7 @@ struct Group {
             auto meta = stored(signature);
             if (meta.contains("key") && meta.contains("module") && meta.contains("imports")) {
                 u.module = meta.at("module");
+                u.module_interface = meta.value("interface", false);
                 u.imports = meta.at("imports").get<Strings>();
                 u.key = meta.at("key");
                 u.scan_hit = true;
@@ -655,7 +743,8 @@ struct Group {
             prep.err.empty())
             u.shared.plan(plan.root, cc, inputs, u.file, u.module, arguments(u), text_id, deps);
         if (!version_key.empty()) {
-            auto data = Json{{"module", u.module}, {"imports", u.imports}, {"key", u.key}}.dump();
+            auto data = Json{{"module", u.module}, {"interface", u.module_interface},
+                             {"imports", u.imports}, {"key", u.key}}.dump();
             write(signature, data);
             Receipt{identity, inputs.directories, version_key, hash(data), deps}.save(stamp);
         } else if (fs::is_regular_file(stamp))
@@ -873,6 +962,30 @@ struct Group {
         }
         if (local_call)
             return;
+        for (const auto &unit : units) {
+            if (unit.owner == "@std" || !unit.module_interface)
+                continue;
+            const auto &node = plan.nodes.at(unit.owner);
+            if (named_native(node) &&
+                !node.cfg.at("native").at("moduleInterfaces")
+                     .contains(u8(unit.file.lexically_relative(plan.root))))
+                fail("module", "compiler-reported module interface " + unit.label +
+                               " has no explicit module-interfaces declaration");
+        }
+        for (const auto &id : members) {
+            const auto &node = plan.nodes.at(id);
+            if (!node.cfg.contains("native"))
+                continue;
+            for (const auto &[file, _] : node.cfg.at("native")
+                                              .value("moduleInterfaces", Json::object()).items()) {
+                auto found = std::find_if(units.begin(), units.end(), [&](const Unit &unit) {
+                    return unit.owner == id && unit.file == local(plan.root, file, "module interface");
+                });
+                if (found == units.end() || found->module.empty() || !found->module_interface)
+                    fail("module", "declared module interface " + file +
+                                   " must provide an exported interface according to the compiler scan");
+            }
+        }
         for (const auto &id : members) {
             const auto &cfg = plan.nodes.at(id).cfg;
             for (const auto &name : cfg.value("exports", Strings{})) {
@@ -895,15 +1008,17 @@ struct Group {
                 fail("import",
                      u.label + " imports " + name + " but no selected source provides it");
             auto &other = units.at(providers.at(name));
+            if (other.owner != "@std" && named_native(plan.nodes.at(u.owner)) &&
+                public_module(u) && !public_module(other))
+                fail("private", "public module interface " + u.label + " requires " + name +
+                                ", which is provided by a private source");
             if (other.owner != u.owner && other.owner != "@std") {
                 const auto &owner = plan.nodes.at(u.owner);
                 auto contains = [&](const Strings &ids) {
                     return std::find(ids.begin(), ids.end(), other.owner) != ids.end();
                 };
                 if (contains(owner.private_deps) && !u.module.empty() && !u.module.contains(':')) {
-                    const auto public_names = owner.cfg.value("exports", Strings{});
-                    if (std::find(public_names.begin(), public_names.end(), u.module) !=
-                        public_names.end())
+                    if (public_module(u))
                         fail("private", u.label + " imports implementation-only dependency " +
                                             other.owner + " in a public module");
                 }
@@ -911,8 +1026,7 @@ struct Group {
                     ((u.test.empty() && !(u.main && example())) || !contains(owner.dev_deps)))
                     fail("import",
                          u.label + " needs a direct dependency on " + other.owner + " for " + name);
-                auto exposed = plan.nodes.at(other.owner).cfg.value("exports", Strings{});
-                if (std::find(exposed.begin(), exposed.end(), name) == exposed.end())
+                if (!public_module(other))
                     fail("private", u.label + " imports " + name + ", which " + other.owner +
                                         " does not export");
             }
@@ -926,6 +1040,17 @@ struct Group {
         u.scan_key = u.key;
         u.key = hash(u.key + Json(deps).dump());
         u.state = Unit::done;
+    }
+    bool public_module(const Unit &unit) const {
+        const auto &node = plan.nodes.at(unit.owner);
+        if (node.cfg.contains("native")) {
+            const auto &native = node.cfg.at("native");
+            const auto scopes = native.value("moduleInterfaces", Json::object());
+            const auto file = u8(unit.file.lexically_relative(plan.root));
+            return scopes.contains(file) && scopes.at(file) == "PUBLIC";
+        }
+        const auto names = node.cfg.value("exports", Strings{});
+        return std::find(names.begin(), names.end(), unit.module) != names.end();
     }
     void action(Unit &u) {
         auto start = std::chrono::steady_clock::now();
@@ -1072,6 +1197,71 @@ struct Group {
             else
                 ++compiled;
         }
+    }
+    Path link_natives() {
+        std::map<string, Path> products;
+        for (const auto &id : plan.order) {
+            if (!members.contains(id))
+                continue;
+            const auto &node = plan.nodes.at(id);
+            const auto &native = node.cfg.at("native");
+            const bool archive = native.at("kind") == "static";
+            auto name = native.value("output", archive ? "lib" + node.alias + ".a" : node.alias);
+            name = native.value(opt.release ? "outputRelease" : "outputDev", name);
+            if (plan.target.os == "windows" && !archive && !name.ends_with(".exe"))
+                name += ".exe";
+            auto directory = local(base, "native/" + node.alias, "native module output directory");
+            fs::create_directories(directory);
+            auto out = local(directory, name, "native module output");
+            auto pending = out;
+            pending += ".pending";
+            auto driver = archive ? (windows_cross(cc) ? mingw_tool(cc.target_root, "ar")
+                                                       : tool("ar")) : cc.exe;
+            Strings command, keys, labels;
+            if (archive)
+                command = {"rcsD", u8(pending)};
+            for (const auto &unit : units)
+                if (unit.owner == id) {
+                    command.push_back(u8(unit.object));
+                    keys.push_back(file_hash(unit.object));
+                    labels.push_back(unit.label);
+                }
+            if (!archive) {
+                auto ordered = native.value("linkOrder", node.deps);
+                if (std::set<string>(ordered.begin(), ordered.end()) !=
+                    std::set<string>(node.deps.begin(), node.deps.end()))
+                    fail("module", "native module linkOrder must cover declared dependencies");
+                for (const auto &dependency : ordered) {
+                    if (!products.contains(dependency) ||
+                        plan.nodes.at(dependency).cfg.at("native").at("kind") != "static")
+                        fail("module", "native module links require selected static dependencies");
+                    command.push_back(u8(products.at(dependency)));
+                    keys.push_back(file_hash(products.at(dependency)));
+                }
+                command.insert(command.end(), {"-o", u8(pending)});
+                cc.runtime_flags(command);
+                if (!cc.clang)
+                    command.emplace_back("-lstdc++exp");
+                for (const auto *key : {"link", opt.release ? "linkRelease" : "linkDev"})
+                    for (const auto &flag : native.value(key, Strings{})) {
+                        validate_native_option(flag, true);
+                        command.push_back(flag);
+                    }
+                for (const auto &flag : flags)
+                    if (flag.starts_with("-fsanitize=") || flag == "-pg" || flag == "--coverage" ||
+                        flag == "-fcontracts")
+                        command.push_back(flag);
+            }
+            auto result = link_product(plan.root, cc, opt, inputs.environment, out, driver,
+                                       command, keys, archive ? "static" : "app", {});
+            if (!archive)
+                stage_pe_runtime(cc, out);
+            result.details["units"] = labels;
+            result.details["orderedLibraries"] = native.value("linkOrder", node.deps);
+            link_details[id] = std::move(result.details);
+            products[id] = out;
+        }
+        return products.at(root.id);
     }
     Path link(const string &test = {}) {
         auto label =
@@ -1281,6 +1471,17 @@ struct Builder {
             return {};
         group.compile_all();
         remember(group);
+        if (pkg.cfg.contains("native")) {
+            if (opt.command == "check")
+                return {};
+            if (opt.command == "run" && pkg.cfg.at("native").at("kind") != "app")
+                fail("entry", "select a native module application");
+            auto result = group.link_natives();
+            outputs[pkg.id] = u8(result);
+            if (opt.command == "build" && !opt.json)
+                cout << u8(result) << "\n";
+            return result;
+        }
         if (testing && opt.command == "boundary") {
             for (auto category : {"worker", "plugin", "probe"}) {
                 if (opt.action == "builtin" && string(category) != "worker")
@@ -1327,10 +1528,12 @@ struct Builder {
 } // namespace
 
 int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
+    const bool native_modules = std::any_of(plan.nodes.begin(), plan.nodes.end(),
+                                            [](const auto &entry) { return named_native(entry.second); });
     auto special = std::count_if(plan.roots.begin(), plan.roots.end(), [&](const auto &id) {
         return plan.nodes.at(id).cfg.contains("native");
     });
-    if (special) {
+    if (special && !native_modules) {
         if (opt.command == "test" && !opt.modules.empty())
             fail("test", "--module requires a CX package with a module import graph");
         if (!opt.entry.empty())
@@ -1339,6 +1542,8 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
             fail("mode", "select native source sets and module packages separately");
         return execute_native(plan, cc, opt);
     }
+    if (native_modules)
+        validate_named_natives(plan, cc, opt);
     const auto started = std::chrono::steady_clock::now();
     bool split = bool(cc.generator);
     Inputs inputs(plan.root, cc, split && opt.jobs != 1);

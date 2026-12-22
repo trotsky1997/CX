@@ -61,6 +61,8 @@ struct Target {
     Strings dependencies, order, link, install, artifacts, build_only, auxiliary;
     std::vector<Test> tests;
     Json provenance = Json::array(), imports = Json::object();
+    Variables module_interfaces;
+    bool named_modules = false;
     Json config() const;
     Json data() const;
 };

@@ -31,8 +31,8 @@ struct Properties {
     void append(const Properties &);
     const Pieces &get(const string &key) const;
 };
-struct HeaderSet {
-    string name, visibility;
+struct FileSet {
+    string name, type, visibility;
     Location at;
     Pieces directories, files;
     Strings resolved_directories, resolved_files;
@@ -43,7 +43,7 @@ struct Model {
     Path dir;
     Properties own, exposed;
     Variables settings;
-    std::map<string, HeaderSet> header_sets;
+    std::map<string, FileSet> header_sets;
     Strings header_set_order;
     Strings install;
     bool exclude = false;
@@ -80,6 +80,7 @@ struct Project {
     std::set<string> knownPackages, binary_directories;
     Scope top;
     bool testing = false, top_project = false;
+    std::optional<Location> module_install;
     int depth = 0;
     explicit Project(Context &, string config);
     enum Action { done, leave, stop, again };

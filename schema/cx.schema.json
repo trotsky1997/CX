@@ -1139,6 +1139,13 @@
         },
         "modules": {
           "type": "boolean"
+        },
+        "module-interfaces": {
+          "type": "object",
+          "description": "Explicit source paths to PRIVATE/PUBLIC named-module interface declarations. Uses compiler-scanned dependencies, scoped exports and BMI scheduling for hosted static/app C++ graphs.",
+          "propertyNames": {"type": "string", "minLength": 1},
+          "additionalProperties": {"enum": ["PRIVATE", "PUBLIC"]},
+          "x-cx-field": "moduleInterfaces"
         }
       },
       "additionalProperties": false,
