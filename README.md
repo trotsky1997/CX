@@ -65,6 +65,8 @@ cx build --release --offline --json
 
 ## 自动化与构建证据
 
+当前公开预览在 Strict 工程中的裸 `cx safety --json` 配置查询有已知类型错误；显式 `cx safety audit --json` 的实际审计不受影响。源码主线已修复并通过双平台实际 C++29 重建及新产物回归，公开预览资产保持不变。来源、范围和下一轮自举进度见[本轮交付](docs/delivery-2026-12-22.md)。
+
 - [自动化接口与脚本示例](docs/automation.md) 说明 `--json`、监听事件、诊断来源、测试判定和场景交接。用 `cx --help --json` 发现可用调用。
 - [独立工作端](docs/workers.md) 说明远程构建的授权、锁文件和产物校验。
 - `cx plan --json` 列出静态任务、工具与待授权步骤。`cx why slow --json` 查看耗时和已测依赖路径，`cx why rebuild 文件名 --json` 从消费者追到变化的提供者。
