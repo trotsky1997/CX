@@ -40,6 +40,14 @@ exit $code
 
 Schema 的 `cacheEmpty`、`cacheClean`、`cacheStats` 三个分支互斥，仍允许未知的扩展字段。维护者可运行 `python3 -I tests/cache_contract.py --cx /absolute/path/to/cx`；它只在新建受控目录中测试清理、空缓存和普通文本 CAS 数据，不调用编译器或网络，且保留 fixture 供检查。
 
+## 添加局部原生注册表版本
+
+`cx index add --json` 成功返回 `format = "cx-index-edit/1"`、`schema = 1`、`path`、`added`、`changed`、`dryRun`、`indexId`。`added` 是本次新增的 `NAME@VERSION` 集合；重复相同材料时为空，且 `changed = false`。新版本的 dry-run 可以同时有 `dryRun = true` 和 `changed = true`：它报告拟议变更，`indexId` 也是拟议逻辑索引的摘要，不能据此推断索引已写入。
+
+`--project` 指定源 checkout 标识，独立于包名；同一个包的新版本可以使用另一个有效 checkout 标识。workspace 的 `-p` 选择成员，写入该成员相对于 checkout 根的 `source.path`。已登记版本的材料、owner 或源路由不匹配时，命令返回参数或不可变性错误，不能原地覆盖旧版本。索引中的 `metadataTarget` 保留元数据生成时采用的目标；默认本机目标不同，逻辑索引摘要也可以因此不同。
+
+维护者可运行 `python3 -I tests/index_edit_contract.py --cx /absolute/path/to/cx`，在新建局部注册表内验证首次添加、版本追加、成员选择、dry-run、幂等及不可变性拒绝。测试不编译包源码、不请求网络，并保留合成材料及完整调用记录。
+
 ## 在脚本中使用
 
 在一次性命令中将标准输出当作一份完整的 UTF-8 JSON 文档解析。不要合并标准错误，不要依赖缩进、字段次序或进度文字。`--json` 可以写在命令名前或命令之后。`--` 以后的参数只交给子程序。

@@ -8390,6 +8390,71 @@
           "uniqueItems": true
         }
       }
+    },
+    "indexEdit": {
+      "description": "Successful local cx index add metadata edit. indexId hashes the proposed logical index, including dry-run changes; an idempotent add has an empty added list and changed=false.",
+      "type": "object",
+      "required": [
+        "schema",
+        "format",
+        "path",
+        "added",
+        "changed",
+        "dryRun",
+        "indexId"
+      ],
+      "properties": {
+        "schema": {
+          "type": "integer",
+          "const": 1
+        },
+        "format": {
+          "const": "cx-index-edit/1"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "added": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-zA-Z0-9_-]{0,62}@(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+          }
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "indexId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "if": {
+        "properties": {
+          "added": {
+            "maxItems": 0
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "changed": {
+            "const": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "changed": {
+            "const": true
+          }
+        }
+      }
     }
   },
   "oneOf": [
@@ -8452,6 +8517,9 @@
     },
     {
       "$ref": "#/$defs/indexCheck"
+    },
+    {
+      "$ref": "#/$defs/indexEdit"
     },
     {
       "$ref": "#/$defs/project"
