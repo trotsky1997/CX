@@ -9,8 +9,10 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "tools/dev_hub_housekeeping.py"
@@ -41,6 +43,34 @@ elif action=='apply':
 '''
 
 
+def native_reader(path):
+    """A real Windows read handle which deliberately omits FILE_SHARE_DELETE."""
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                  wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.CloseHandle.restype = wintypes.BOOL
+    handle = kernel.CreateFileW(str(path), 0x80000000, 0x1 | 0x2, None, 3, 0x80, None)
+    if handle == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return kernel, handle
+
+
+def metadata(path):
+    """The fixture reader may briefly race a native Windows replacement too."""
+    deadline = time.monotonic() + .3
+    while True:
+        try:
+            return json.loads(path.read_bytes())
+        except PermissionError:
+            if sys.platform != "win32" or time.monotonic() >= deadline:
+                raise
+            time.sleep(.01)
+
+
 class HousekeepingTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="cx housekeeping ")
@@ -56,7 +86,7 @@ class HousekeepingTests(unittest.TestCase):
         deadline = time.monotonic() + (3 if self.started else 0)
         while time.monotonic() < deadline:
             beat = self.state / "housekeeping/heartbeat.json"
-            if not beat.exists() or json.loads(beat.read_bytes()).get("phase") == "stopped":
+            if not beat.exists() or metadata(beat).get("phase") == "stopped":
                 break
             time.sleep(.05)
         self.temp.cleanup()
@@ -135,7 +165,7 @@ class HousekeepingTests(unittest.TestCase):
         (self.state / "mode").write_text("slow")
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
             starts = list(pool.map(lambda _: self.cli("start"), range(2)))
-        self.assertTrue(all(code == 0 and seconds < 1 for code, _, seconds in starts))
+        self.assertTrue(all(code == 0 and seconds < 1 for code, _, seconds in starts), starts)
         deadline = time.monotonic() + 3
         while not (self.state / "plan-started").exists() and time.monotonic() < deadline:
             time.sleep(.03)
@@ -150,9 +180,9 @@ class HousekeepingTests(unittest.TestCase):
         deadline = time.monotonic() + 4
         while time.monotonic() < deadline:
             beat = self.state / "housekeeping/heartbeat.json"
-            if beat.exists() and json.loads(beat.read_bytes()).get("phase") == "stopped": break
+            if beat.exists() and metadata(beat).get("phase") == "stopped": break
             time.sleep(.04)
-        self.assertEqual(json.loads(beat.read_bytes())["phase"], "stopped")
+        self.assertEqual(metadata(beat)["phase"], "stopped")
         self.assertEqual(len(list((self.state / "fake-calls").glob("plan-*"))), 1)
         self.assertEqual(len(list((self.state / "fake-calls").glob("apply-*"))), 1)
 
@@ -161,6 +191,85 @@ class HousekeepingTests(unittest.TestCase):
             self.assertNotEqual(self.cli("configure", "--hub-cli", str(self.hub),
                                          "--interval-seconds", value)[0], 0)
         with self.assertRaises(ValueError): MOD.validate({"arbitrary_command": "no"})
+
+    @unittest.skipUnless(sys.platform == "win32", "native Windows sharing control")
+    def test_windows_reader_release_keeps_worker_alive_and_cooperative(self):
+        self.configure(False, interval=30)
+        state, home = MOD.root(self.state)
+        heartbeat = home / "heartbeat.json"
+        errors = []
+        def work():
+            try:
+                MOD.worker(state, home)
+            except BaseException as error:
+                errors.append(error)
+        worker = threading.Thread(target=work, daemon=True)
+        worker.start()
+        self.started = True
+        deadline = time.monotonic() + 3
+        while not heartbeat.exists() and time.monotonic() < deadline:
+            time.sleep(.02)
+        self.assertTrue(heartbeat.exists())
+        kernel, handle = native_reader(heartbeat)
+        before = heartbeat.read_bytes()
+        old_at = json.loads(before)["at"]
+        denied = threading.Event()
+        actual_errors = []
+        original = MOD.os.replace
+        def observe(source, target):
+            try:
+                return original(source, target)
+            except OSError as error:
+                if Path(target) == heartbeat:
+                    actual_errors.append(getattr(error, "winerror", None))
+                    denied.set()
+                raise
+        try:
+            # Observe native failures, never synthesize them. The real read
+            # handle forces this worker's normal heartbeat replacement to fail.
+            with mock.patch.object(MOD.os, "replace", side_effect=observe):
+                self.assertTrue(denied.wait(2), "worker must encounter the real sharing conflict")
+                time.sleep(.1)
+                self.assertEqual(heartbeat.read_bytes(), before)
+                kernel.CloseHandle(handle)
+                handle = None
+                deadline = time.monotonic() + 2
+                while metadata(heartbeat)["at"] <= old_at and time.monotonic() < deadline:
+                    time.sleep(.02)
+                self.assertGreater(metadata(heartbeat)["at"], old_at)
+                self.assertTrue(worker.is_alive())
+                self.assertFalse(errors)
+                self.assertTrue(actual_errors)
+                self.assertTrue(all(code in {5, 32, 33} for code in actual_errors))
+                MOD.write(home / "stop.json", {"at": time.time()})
+                worker.join(timeout=3)
+            self.assertFalse(worker.is_alive())
+            self.assertFalse(errors)
+            self.assertEqual(metadata(heartbeat)["phase"], "stopped")
+        finally:
+            if handle is not None:
+                kernel.CloseHandle(handle)
+            MOD.write(home / "stop.json", {"at": time.time()})
+            worker.join(timeout=3)
+
+    @unittest.skipUnless(sys.platform == "win32", "native Windows sharing control")
+    def test_windows_persistent_reader_is_bounded_and_preserves_target(self):
+        target = self.state / "metadata.json"
+        MOD.write(target, {"generation": 1})
+        before = target.read_bytes()
+        kernel, handle = native_reader(target)
+        try:
+            started = time.monotonic()
+            with self.assertRaises(OSError) as error:
+                MOD.write(target, {"generation": 2})
+            elapsed = time.monotonic() - started
+            self.assertIn(error.exception.winerror, {5, 32, 33})
+            self.assertGreaterEqual(elapsed, .35)
+            self.assertLess(elapsed, .9)
+            self.assertEqual(target.read_bytes(), before)
+            self.assertEqual(len(list(self.state.glob("metadata.json.*.tmp"))), 1)
+        finally:
+            kernel.CloseHandle(handle)
 
 
 if __name__ == "__main__":

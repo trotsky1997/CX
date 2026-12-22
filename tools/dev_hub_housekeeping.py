@@ -22,6 +22,7 @@ import time
 
 FORMAT = "cx.dev-hub.housekeeping/1"
 MAX_OUTPUT = 8 * 1024 * 1024
+METADATA_RETRY_SECONDS = 0.4
 
 
 class PolicyError(ValueError):
@@ -43,7 +44,20 @@ def write(path, value, *, once=False, raw=None):
     else:
         temp = path.with_name(path.name + "." + secrets.token_hex(8) + ".tmp")
         write(temp, None, once=True, raw=data)
-        os.replace(temp, path)
+        deadline = time.monotonic() + METADATA_RETRY_SECONDS
+        while True:
+            try:
+                os.replace(temp, path)
+                break
+            except OSError as error:
+                # A short-lived Windows reader can deny rename/delete sharing.
+                # Keep the old target intact; do not change permissions or
+                # reinterpret a persistent access failure as success.
+                remaining = deadline - time.monotonic()
+                if (os.name != "nt" or getattr(error, "winerror", None) not in {5, 32, 33}
+                        or remaining <= 0):
+                    raise
+                time.sleep(min(0.025, remaining))
 
 
 def read(path, limit=MAX_OUTPUT):
