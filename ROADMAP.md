@@ -46,6 +46,8 @@
 - [ ] **01.22** 为 cx-index 的上游目录提供分片、压缩、版本化发布与客户端本地索引，支持按需获取和完整离线同步；统一搜索、详情、版本及依赖查询提供 JSON 和快照身份。元数据索引与源码/二进制载荷按需获取分离，控制客户端体积、下载量、索引时间与查询资源预算。
 - [ ] **01.23** 对每个支持的上游实际导入并与源快照核对包数、版本、修订、条件及平台；验证增量与重建一致、撤回/删除、恢复、损坏拒绝、混合原生记录、旧锁兼容和离线查询。逐记录区分已索引、可构建、可消费或仅元数据，缺少可验证配方与材料时明确拒绝消费；保留覆盖报告及真实发布证据。
 
+首个采集增量　[vcpkg 当前目录采集器](docs/vcpkg-catalog.md)已实现并在固定官方提交 `0cd8f102740ded67d1f23db399054666f3b95c90` 验收：2,947 个当前目录/baseline/记录一致，保留 3,185 份历史文档和 42,619 条引用，6,133 个 metadata blob 与独立 Git archive 逐字节核对。两平台各 11 组测试及采集四文件、producer 两文件的跨平台比较通过。历史歧义不静默选树；所有当前记录为 metadata-only，历史材料与依赖、平台求值和原生客户端未完成，因此 01.19–01.23 保持未勾选。
+
 核对入口　[注册表约定](docs/registries.md) · [自动化协议](docs/automation.md) · [上游实测](tests/live_registries.py) · [整锁移交](tests/locked_sources.py) · [索引快照](tests/native_snapshot.py) · [Linux 全流程](tests/e2e.py) · [逐章对照](docs/design-coverage.zh.md) · [候选依赖试验](tests/dependency_trials.py) · [重载决议](docs/overload-decisions.zh.md) · [资源预算](docs/resource-budgets.zh.md) · [反馈时间](docs/feedback.zh.md) · [包协议 Schema](schema/package.schema.json) · [跨上游合同](tests/registry_contract.py) · [源码交付](docs/source-delivery.md) · [安装清单对照](tests/migration_install.py) · [实项目迁移对照](tests/migration_upstream.py) · [读取预算回归](tests/codec.py)
 
 核对入口　[全量上游索引设计](docs/upstream-index.zh.md)。该设计尚待实现；现有单包查询、原始目录缓存与有限快照读取不等同于 cx-index 已完成统一全量导入。

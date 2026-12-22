@@ -2,6 +2,13 @@
 
 This document defines the maintainer-side bulk ingestion, sharded snapshot contract, validation rules, and offline JSON query interface implemented in [`tools/upstream_catalog.py`](../tools/upstream_catalog.py) for ROADMAP `01.20–01.22`.
 
+The first separate provider collector is now implemented in
+[`tools/vcpkg_catalog.py`](../tools/vcpkg_catalog.py); see its
+[current-directory contract and evidence scope](vcpkg-catalog.md). It produces
+this tool's already-normalized input from pinned Git metadata. The producer
+itself still does not enumerate upstreams, and the native C++ catalog client and
+other full-provider collectors remain separate work.
+
 ## Exact Supported Scope
 
 What this tool **does**:
