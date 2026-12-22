@@ -51,4 +51,14 @@ auto text = cx::io::read_text(reader, scratch, {.max_bytes = 4096});
 ## Verification
 
 - Verified on Windows (`windows-x64-gnu`) with private CXC in both ordinary C++23 and Strict C++23 (`-fcx-safety=strict -Wall -Wextra -Werror`) using ordinary `-I support` (`tests/core_read.cpp`, `CORE_READ_OK`; evidence in `build/read-buffer/evidence.json`).
-- Package/module sealing and multi-platform runs remain for coordinator integration.
+- Linux C++29 Strict with all six profile flags also compiles and runs this
+  focused header test (`CORE_READ_OK`).
+- Immutable `cxcore@0.7.0` exports the helpers from `cx.core`. The real
+  [core-read user project](../../examples/core-read) passes offline add, lock,
+  two-unit cold C++29 Strict build and run on both Linux and native Windows.
+  Its content, one-byte overflow probe and zero-limit empty read are checked
+  without textual Core headers or a standard-library module.
+- The user example scopes its const input view to each reader's block. A view
+  kept live across both blocks is conservatively rejected by the fixed older
+  SDK's imported-call borrow analysis; both original failures are retained.
+  No checker exemption or library change was used to accept this increment.

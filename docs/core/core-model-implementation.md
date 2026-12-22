@@ -97,6 +97,12 @@ auto parsed = m::validate_json<Target>(
   the original named-module version fails to link this mixed call, whereas
   the global-attached version succeeds. Only three affected units are rebuilt;
   the exact SDK's hash-checked Core, Model and JSON providers are reused.
+- Windows with the corrected private CXC frontend `85ab06a2` also passes the
+  `0.2.0` package's actual offline add/lock, five-unit cold build and run, followed
+  by the same mixed header/module three-unit build, link and execution. Both
+  use the C++29 profile with authored code in Strict. This fixes the concrete
+  COFF blocker below; the public preview SDK has not been replaced by this
+  source increment.
 - **Remaining boundaries**:
   - The package's explicit-descriptor module example passes offline add/lock,
     cold build and run on Linux with the fixed CXC `20dec47c` frontend. All five

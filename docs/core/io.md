@@ -2,7 +2,7 @@
 
 [CX Core 提案](../core.md) · [值与内存](values.md) · [异步与网络](async.md) · [HTTP](apps.md) · [验收](evidence.md)
 
-对应 18.5 和 18.6。自 `cxcore@0.4.0` 起的源码包已接入 `Read`、`read_exact/write_all`、`SpanReader/SpanWriter`、有界同步 `transfer`，并通过 umbrella 与 `cx.core` 导出 `cx::io`；当前版本为 `0.6.0`。同一 [core-copy 工程](../../examples/core-copy/README.md) 已在 Linux、Windows 固定 CX/CXC 上通过离线 add/lock/build/run，以小 scratch 完成 Buffer 字节复制；这不表示现有公开 SDK 已升级。
+对应 18.5 和 18.6。自 `cxcore@0.4.0` 起的源码包已接入 `Read`、`read_exact/write_all`、`SpanReader/SpanWriter`、有界同步 `transfer`，并通过 umbrella 与 `cx.core` 导出 `cx::io`；`0.7.0` 另增加有大小上限的 [`read_bytes/read_text`](read-buffer-implementation.md)。同一 [core-copy 工程](../../examples/core-copy/README.md) 已在 Linux、Windows 固定 CX/CXC 上通过离线 add/lock/build/run，以小 scratch 完成 Buffer 字节复制；[整流读取工程](../../examples/core-read)也在两平台通过两单元 Strict C++29 冷构建运行。这不表示现有公开 SDK 已升级。
 
 下面明确标为“已实现”的同步内核可直接使用；文件/OS 句柄、异步、原子写入等表项仍是后续设计。设计问题是：把 `cx::file("a")` 换成内存、管道或响应体时，哪些语义必须保留？
 
