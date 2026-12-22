@@ -31,6 +31,26 @@ struct TemporaryFiles {
     }
 };
 
+string dependency_file_argument(const Path &file) {
+#ifdef _WIN32
+    // GNU ld's depfile writer has a different path boundary from its BFD output
+    // writer. Keep the logical path for receipts/readback; extend only this
+    // native tool argument, including when its working directory is already long.
+    auto native = fs::absolute(file).lexically_normal();
+    native.make_preferred();
+    auto spelling = native.native();
+    if (!spelling.starts_with(L"\\\\?\\") && !spelling.starts_with(L"\\\\.\\"))
+        spelling = spelling.starts_with(L"\\\\") ? L"\\\\?\\UNC\\" + spelling.substr(2)
+                                               : L"\\\\?\\" + spelling;
+    // generic_u8string would rewrite the API prefix separators to //?/.
+    const auto encoded = Path(spelling).u8string();
+    return "--dependency-file=" +
+           string(reinterpret_cast<const char *>(encoded.data()), encoded.size());
+#else
+    return "--dependency-file=" + u8(file.filename());
+#endif
+}
+
 Path binutil(const Compiler &compiler, const string &name) {
     if (windows_cross(compiler))
         return mingw_tool(compiler.target_root, name);
@@ -484,7 +504,7 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
     {
         if (!archive && !compiler.wasm)
             args.insert(args.end(),
-                        {"-Xlinker", "--dependency-file=" + u8(temp.dependency.filename())});
+                        {"-Xlinker", dependency_file_argument(temp.dependency)});
 #ifdef _WIN32
         invoke(driver, link_invocation(args, cwd, temp), cwd, "linking " + name);
 #else

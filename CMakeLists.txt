@@ -421,5 +421,14 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND)
     add_test(NAME cx.windows-filesystem COMMAND "${Python3_EXECUTABLE}" -I
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_filesystem.py" ${CX_WINDOWS_FS_ARGS})
     set_tests_properties(cx.windows-filesystem PROPERTIES TIMEOUT 360 LABELS "windows;source")
+    set(CX_WINDOWS_LINK_PATH_ARGS --cx "$<TARGET_FILE:cx>"
+      --cxc "${CX_CPP2_CXC_ROOT}/bin/cxc${CMAKE_EXECUTABLE_SUFFIX}"
+      --out "${CMAKE_CURRENT_BINARY_DIR}/windows-link-paths.json")
+    if(CX_JSONSCHEMA_STATUS EQUAL 0)
+      list(APPEND CX_WINDOWS_LINK_PATH_ARGS --schema)
+    endif()
+    add_test(NAME cx.windows-link-paths COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_link_paths.py" ${CX_WINDOWS_LINK_PATH_ARGS})
+    set_tests_properties(cx.windows-link-paths PROPERTIES TIMEOUT 600 LABELS "windows;link;json")
   endif()
 endif()
