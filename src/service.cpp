@@ -32,7 +32,9 @@ Json descriptions() {
     add("metadata",
         "Get the last compiled package selection, compiler and target from local CX evidence.");
     add("graph", "Read module and source relationships from the last build.");
-    add("query", "Read recorded imports, package impact, CXC overload decisions or the Clang semantic index.",
+    add("query",
+        "Read recorded imports, package impact, CXC overload decisions or the Clang semantic "
+        "index.",
         {{"kind",
           {{"type", "string"},
            {"enum", Strings{"symbol", "references", "implementations", "calls", "callers",
@@ -109,8 +111,10 @@ Json query(const Path &root, const string &name, const Json &params) {
             read_required("latest/resolutions", "cx query resolutions <name>");
             files = record.at("files");
             rows = resolution_rows(record, symbol, limit + 1);
-            data = {{"roots", record.at("roots")}, {"target", record.at("target")},
-                    {"excluded", record.at("excluded")}, {"scope", record.at("scope")}};
+            data = {{"roots", record.at("roots")},
+                    {"target", record.at("target")},
+                    {"excluded", record.at("excluded")},
+                    {"scope", record.at("scope")}};
         } else {
             read_required("latest/semantic", "cx inspect");
             files = record.at("files");
@@ -236,7 +240,7 @@ Json request(const Path &root, const Json &message, bool mcp, bool &initialized,
                 return {{"content", Json::array({{{"type", "text"}, {"text", result.dump()}}})},
                         {"structuredContent", result},
                         {"isError", false}};
-            } catch (const Error &e) {
+            } catch (const internal::Failure &e) {
                 if (e.code != "unavailable")
                     throw;
                 return {{"content", Json::array({{{"type", "text"}, {"text", e.what()}}})},
@@ -346,7 +350,7 @@ int project_service(const Options &o) {
                 } else if (!notification)
                     reply["result"] = request(root, msg, o.command == "mcp", initialized, editor);
             }
-        } catch (const Error &e) {
+        } catch (const internal::Failure &e) {
             error(e.code == "params" ? -32602 : e.code == "method" ? -32601 : -32000, e.what());
         } catch (const Json::exception &e) {
             error(-32602, e.what());

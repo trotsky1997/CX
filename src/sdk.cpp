@@ -333,7 +333,8 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
             doc.value("cxcCpp2Language", Json()) != cpp2.at("language") ||
             doc.value("cxcCpp2Revision", Json()) != cpp2.at("revision"))
             fail("integrity", "the built-in Cpp2 frontend differs from the complete CX SDK");
-        const auto cxc_base = cxc_driver.substr(0, cxc_driver.size() - u8(binary("bin/cxc")).size());
+        const auto cxc_base =
+            cxc_driver.substr(0, cxc_driver.size() - u8(binary("bin/cxc")).size());
         entrypoints.push_back(cxc_base + "share/cxc/sdk.json");
         entrypoints.push_back(cxc_base + "share/cxc/cpp2.json");
         for (const auto &[name, digest] : cpp2.at("componentFiles").items()) {
@@ -655,7 +656,7 @@ int manage_sdk(const Options &o) {
                                 {"compiler", c.version},
                                 {"path", u8(c.exe)},
                                 {"verification", "driver version and target"}});
-            } catch (const Error &) {
+            } catch (const internal::Failure &) {
             }
         }
         if (!env("CX_ACTIVE_SDK").empty()) {

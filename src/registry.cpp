@@ -43,7 +43,8 @@ Json specification(const Options &o, const string &url) {
 }
 void check_alias(const string &name) {
     static const std::regex label("^[a-z][a-z0-9_-]{0,62}$");
-    if (!std::regex_match(name, label) || canonical_registry(name) != name || name == "git" || name == "all" || name == "host" ||
+    if (!std::regex_match(name, label) || canonical_registry(name) != name || name == "git" ||
+        name == "all" || name == "host" ||
         std::ranges::find(builtin_registries(), name) != builtin_registries().end())
         fail("registry", "invalid or reserved registry name: " + name);
 }
@@ -182,7 +183,8 @@ int registry_audit(const Options &o, Json &report) {
             auto index = binding.at("index").get<string>();
             auto name = node.at("config").at("name").get<string>();
             auto version = release.at("version").get<string>();
-            if (!o.arg.empty() && o.arg != id && o.arg != name && canonical_registry(o.arg) != index &&
+            if (!o.arg.empty() && o.arg != id && o.arg != name &&
+                canonical_registry(o.arg) != index &&
                 (!binding.contains("upstream") ||
                  binding.at("upstream").value("alias", "") != o.arg))
                 continue;
@@ -217,8 +219,9 @@ int registry_audit(const Options &o, Json &report) {
                         const auto &reg = opened.at(index);
                         item["provenance"] = reg.provenance;
                         auto coord = coordinate(index + ":" + name + "@" + version);
-                        auto target = id.starts_with("host:") ? host()
-                                              : machine(selection.substr(0, selection.find('/')));
+                        auto target = id.starts_with("host:")
+                                          ? host()
+                                          : machine(selection.substr(0, selection.find('/')));
                         Json settings = Json::object();
                         if (reg.format == "conda-forge" && binding.contains("upstream")) {
                             auto &old = binding.at("upstream");
@@ -227,7 +230,8 @@ int registry_audit(const Options &o, Json &report) {
                             if (request.version.contains('#'))
                                 coord.version = request.version;
                         }
-                        auto current = upstream_package(reg, coord.name, coord.version, false, target, settings);
+                        auto current = upstream_package(reg, coord.name, coord.version, false,
+                                                        target, settings);
                         auto &pkg = current.at("package");
                         if (reg.format == "homebrew" && binding.contains("upstream") &&
                             pkg.at("source").is_object() && !pkg.value("yanked", false))
@@ -268,7 +272,7 @@ int registry_audit(const Options &o, Json &report) {
                                 item["status"] = "changed";
                         }
                     }
-                } catch (const Error &e) {
+                } catch (const internal::Failure &e) {
                     item["status"] = e.code == "integrity" ? "changed"
                                      : e.code == "missing" ? "missing"
                                                            : "unavailable";
@@ -373,8 +377,10 @@ int registry_command(const Options &o) {
         auto specs = registry_specs(p);
         if (action == "list") {
             report["builtin"] = builtin_registries();
-            report["aliases"] = {{"linuxbrew", "homebrew"}, {"brew", "homebrew"},
-                                 {"chocolatey", "choco"}, {"conda", "conda-forge"}};
+            report["aliases"] = {{"linuxbrew", "homebrew"},
+                                 {"brew", "homebrew"},
+                                 {"chocolatey", "choco"},
+                                 {"conda", "conda-forge"}};
             report["registries"] = specs;
         } else if (action == "sync") {
             auto selector = canonical_registry(o.arg);
@@ -473,10 +479,10 @@ int registry_command(const Options &o) {
             for (auto &[n, s] : report.at("registries").items())
                 cout << "  " << n << "  " << s.value("git", s.value("url", "")) << "  "
                      << (s.contains("url")
-                            ? (s.value("format", "").starts_with("conan")
-                                   ? s.value("user", "_") + "/" + s.value("channel", "_")
-                                   : s.value("format", ""))
-                            : s.value("commit", s.value("ref", "HEAD")))
+                             ? (s.value("format", "").starts_with("conan")
+                                    ? s.value("user", "_") + "/" + s.value("channel", "_")
+                                    : s.value("format", ""))
+                             : s.value("commit", s.value("ref", "HEAD")))
                      << "\n";
     }
     return 0;

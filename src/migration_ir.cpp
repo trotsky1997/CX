@@ -10,8 +10,8 @@ Json Location::data() const { return {{"file", file}, {"line", line}, {"column",
 [[noreturn]] void Location::error(string message, string id) const {
     if (message.size() > 720)
         message.resize(720);
-    Error e("migration-" + id,
-            file + ":" + std::to_string(line) + ":" + std::to_string(column) + ": " + message);
+    internal::Failure e("migration-" + id, file + ":" + std::to_string(line) + ":" +
+                                               std::to_string(column) + ": " + message);
     auto item = data();
     item["code"] = e.code;
     item["message"] = message;
@@ -142,7 +142,7 @@ void option(const string &flag, bool link, const Location &at) {
         at.error("oversized option", "limit");
     try {
         validate_native_option(flag, link);
-    } catch (const Error &e) {
+    } catch (const internal::Failure &e) {
         at.error(e.what(), "option");
     }
 }
@@ -287,7 +287,9 @@ Context::Context(const Path &directory, const Options &opt)
     }
     entry = opt.migration_entry;
     if (entry.empty())
-        entry = language == "ninja" ? "build.ninja" : language == "xmake" ? "xmake.lua" : "CMakeLists.txt";
+        entry = language == "ninja"   ? "build.ninja"
+                : language == "xmake" ? "xmake.lua"
+                                      : "CMakeLists.txt";
     local(build, entry, "entry file");
     imports = opt.migration_rules.value("imports", Json::object());
     for (auto &[alias, spec] : imports.items())
@@ -466,8 +468,9 @@ int compile(const Path &source, const Options &opt) {
     PresetChoices presets;
     if (ctx.language == "cmake" && !opt.candidates.empty())
         presets = read_presets(ctx, preset_report);
-    auto graphs = ctx.language == "ninja" ? parse_ninja(ctx)
-                : ctx.language == "xmake" ? parse_xmake(ctx) : parse_cmake(ctx, presets);
+    auto graphs = ctx.language == "ninja"   ? parse_ninja(ctx)
+                  : ctx.language == "xmake" ? parse_xmake(ctx)
+                                            : parse_cmake(ctx, presets);
     Json obs = {{"frontend", ctx.language}, {"configs", Json::array()}};
     for (auto &graph : graphs)
         obs["configs"].push_back(graph.data());

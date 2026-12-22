@@ -349,7 +349,7 @@ Json conan_package(const Registry &r, const string &id, const string &at, bool i
                 {"name", id}, {"version", v}, {"revision", row.at("revision")}};
         }
         row["recipe"] = recipe;
-    } catch (const Error &e) {
+    } catch (const internal::Failure &e) {
         if (installing || e.code == "integrity" || e.code == "registry" || e.code == "conan" ||
             e.code == "missing")
             throw;

@@ -16,7 +16,7 @@ struct InteractiveBuild {
     Path cwd, file;
     std::vector<int> line_offsets;
     int lines = 0;
-    Result execution{};
+    internal::ProcessResult execution{};
     Json compiler, build;
     double millis = 0;
     void run(const Path &program, const Options &opt);

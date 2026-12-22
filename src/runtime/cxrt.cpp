@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxrt.hpp"
+#include "../../support/cx/core/bounded.hpp"
 #include <algorithm>
 #include <atomic>
 #include <bit>
@@ -85,7 +86,8 @@ Limits measure() noexcept {
         affinity_ok = GetProcessAffinityMask(GetCurrentProcess(), &process, &system);
     }
     if (affinity_ok && process)
-        limits.processors = std::min(limits.processors, static_cast<uint64_t>(std::popcount(process)));
+        limits.processors =
+            std::min(limits.processors, static_cast<uint64_t>(std::popcount(process)));
 #else
     long pages = 0, size = 0;
     // SAFETY: these read-only POSIX queries take fixed keys and return scalars.
@@ -93,8 +95,14 @@ Limits measure() noexcept {
         pages = ::sysconf(_SC_PHYS_PAGES);
         size = ::sysconf(_SC_PAGESIZE);
     }
-    if (pages > 0 && size > 0)
-        limits.memory = static_cast<uint64_t>(pages) * static_cast<uint64_t>(size);
+    if (pages > 0 && size > 0) {
+        const auto page_count = cx::try_cast<uint64_t>(pages);
+        const auto page_size = cx::try_cast<uint64_t>(size);
+        if (page_count && page_size) {
+            if (const auto bytes = cx::try_mul(*page_count, *page_size))
+                limits.memory = *bytes;
+        }
+    }
     cpu_set_t affinity{};
     int affinity_result = -1, processors = 0;
     // The initialized set stays alive through both synchronous operations.
@@ -137,8 +145,11 @@ uint64_t automatic_jobs(Limits limits) noexcept {
 uint64_t jobs(uint64_t count, std::int32_t requested) noexcept {
     if (count < 2 || (running && requested <= 0))
         return count ? 1 : 0;
-    if (requested > 0)
-        return std::min(count, static_cast<uint64_t>(requested));
+    if (requested > 0) {
+        if (const auto budget = cx::try_cast<uint64_t>(requested))
+            return std::min(count, *budget);
+        return 1;
+    }
     return std::min(count, automatic_jobs(measure()));
 }
 
@@ -169,7 +180,8 @@ uint64_t dispatch(uint64_t count, std::int32_t requested, Task action, void *con
             }
             auto first = failed.load(std::memory_order_relaxed);
             while (i < first && !failed.compare_exchange_weak(first, i, std::memory_order_release,
-                                                              std::memory_order_relaxed)) {}
+                                                              std::memory_order_relaxed)) {
+            }
             return;
         }
     };

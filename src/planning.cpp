@@ -30,7 +30,7 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
         try {
             auto location = tool(name);
             tools[name] = {{"path", u8(location)}, {"present", true}, {"executed", false}};
-        } catch (const Error &e) {
+        } catch (const internal::Failure &e) {
             tools[name] = {{"present", false}, {"executed", false}};
             blockers.push_back(e.what());
         }
@@ -38,7 +38,7 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
     string family;
     try {
         family = choose_compiler(p, opt);
-    } catch (const Error &e) {
+    } catch (const internal::Failure &e) {
         blockers.push_back(e.what());
     }
     data["requestedCompiler"] = family.empty() ? "auto" : family;
@@ -156,7 +156,7 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
                 try {
                     tools["cppfront"] =
                         frontend.inspect(p.root, n.cfg.value("cppfront", Json::object()), false);
-                } catch (const Error &e) {
+                } catch (const internal::Failure &e) {
                     tools["cppfront"] = {{"present", false}, {"executed", false}};
                     blockers.push_back(e.what());
                 }
@@ -181,7 +181,8 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
                 Strings needs;
                 for (auto &dep : n.deps)
                     needs.push_back("product/" + dep);
-                steps.push_back({{"id", "product/" + id}, {"kind", api.value("kind", "headers")},
+                steps.push_back({{"id", "product/" + id},
+                                 {"kind", api.value("kind", "headers")},
                                  {"needs", needs}});
                 continue;
             }

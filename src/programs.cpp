@@ -94,7 +94,7 @@ Program Programs::select(const string &name, bool example) const {
         message += ". No matching entries. See cx run --list";
     else
         message += ". Choose " + option + " from: " + join(choices, ", ");
-    Error error("entry", message);
+    internal::Failure error("entry", message);
     error.evidence = {{"option", option}, {"choices", choices}};
     throw error;
 }

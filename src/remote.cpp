@@ -136,7 +136,8 @@ Options select(const Json &req, const Options &permissions) {
 }
 
 #ifndef _WIN32
-Result isolated(const Path &dir, const Path &cache, const Path &tmp, const Options &o) {
+internal::ProcessResult isolated(const Path &dir, const Path &cache, const Path &tmp,
+                                 const Options &o) {
     fs::create_directories(dir / ".cx");
     fs::create_directories(tmp);
     auto args = forward(o, o.command);

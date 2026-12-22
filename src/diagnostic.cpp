@@ -117,13 +117,18 @@ Json fixes(const Json &result, const Path &cwd, const string &source) {
                     applicable = false;
                     break;
                 }
-                changes.push_back({{"file", name}, {"line", from}, {"column", col},
-                                   {"endLine", last}, {"endColumn", end}, {"replacement", insert}});
+                changes.push_back({{"file", name},
+                                   {"line", from},
+                                   {"column", col},
+                                   {"endLine", last},
+                                   {"endColumn", end},
+                                   {"replacement", insert}});
             }
         }
         if (applicable && !changes.empty() && actions.size() < 4)
             actions.push_back({{"title", text(field(fix, "description"), "text")},
-                               {"applicability", "review"}, {"edits", std::move(changes)}});
+                               {"applicability", "review"},
+                               {"edits", std::move(changes)}});
     }
     return actions;
 }
@@ -146,8 +151,10 @@ Json read_sarif(const Path &stream, const Path &cwd) {
         if (message.empty())
             continue;
         auto id = text(result, "ruleId");
-        Json row{{"severity", text(result, "level")}, {"message", message.substr(0, 4096)},
-                 {"code", id.starts_with("-W") ? id : "compiler"}, {"backendRule", id},
+        Json row{{"severity", text(result, "level")},
+                 {"message", message.substr(0, 4096)},
+                 {"code", id.starts_with("-W") ? id : "compiler"},
+                 {"backendRule", id},
                  {"provenance", "sarif"}};
         if (!loc.is_null()) {
             row.update(loc);
@@ -163,8 +170,10 @@ Json read_sarif(const Path &stream, const Path &cwd) {
             if (explanation.empty())
                 continue;
             auto site = position(field(note, "physicalLocation"), cwd);
-            Json related{{"severity", "note"}, {"code", "compiler"},
-                         {"message", explanation.substr(0, 2048)}, {"provenance", "sarif"}};
+            Json related{{"severity", "note"},
+                         {"code", "compiler"},
+                         {"message", explanation.substr(0, 2048)},
+                         {"provenance", "sarif"}};
             if (site.is_object())
                 related.update(site);
             rows.push_back(std::move(related));
@@ -206,26 +215,26 @@ void template_site(Json &rows, const string &raw, const Path &cwd, const Path &i
             root = r.value("severity", "") == "error" ? &r : nullptr;
             continue;
         }
-        if (!root || root->contains("frontendOrdinal") ||
-            text(*root, "source") == u8(input) || text(r, "source") != u8(input))
+        if (!root || root->contains("frontendOrdinal") || text(*root, "source") == u8(input) ||
+            text(r, "source") != u8(input))
             continue;
         auto msg = text(r, "message");
         if (!msg.starts_with("in instantiation of ") || !msg.ends_with("requested here"))
             continue;
-        (*root)["instantiation"] = {{"source", u8(input)}, {"line", r.at("line")},
-                                   {"column", r.value("column", 0)}, {"columnUnit", "byte"},
-                                   {"provenance", "template-trace"}};
+        (*root)["instantiation"] = {{"source", u8(input)},
+                                    {"line", r.at("line")},
+                                    {"column", r.value("column", 0)},
+                                    {"columnUnit", "byte"},
+                                    {"provenance", "template-trace"}};
     }
-    if (std::count_if(rows.begin(), rows.end(), [](const Json &r) {
-            return r.value("severity", "") == "error";
-        }) != 1 || raw.size() > 4 * 1024 * 1024)
+    if (std::count_if(rows.begin(), rows.end(),
+                      [](const Json &r) { return r.value("severity", "") == "error"; }) != 1 ||
+        raw.size() > 4 * 1024 * 1024)
         return;
-    auto primary = std::find_if(rows.begin(), rows.end(), [](const Json &r) {
-        return r.value("severity", "") == "error";
-    });
+    auto primary = std::find_if(rows.begin(), rows.end(),
+                                [](const Json &r) { return r.value("severity", "") == "error"; });
     if (primary == rows.end() || primary->contains("instantiation") ||
-        !primary->contains("source") ||
-        path(primary->at("source").get<string>()) == input)
+        !primary->contains("source") || path(primary->at("source").get<string>()) == input)
         return;
     std::istringstream stream(raw);
     string row;
@@ -248,9 +257,11 @@ void template_site(Json &rows, const string &raw, const Path &cwd, const Path &i
         auto line = positive(std::string_view(loc).substr(before + 1, after - before - 1));
         auto column = positive(std::string_view(loc).substr(after + 1));
         if (line && column && (cwd / path(loc.substr(0, before))).lexically_normal() == input) {
-            (*primary)["instantiation"] = {{"source", u8(input)}, {"line", line},
-                                            {"column", column}, {"provenance", "template-trace"},
-                                            {"excerpt", source_line(input, line)}};
+            (*primary)["instantiation"] = {{"source", u8(input)},
+                                           {"line", line},
+                                           {"column", column},
+                                           {"provenance", "template-trace"},
+                                           {"excerpt", source_line(input, line)}};
         }
     }
 }
@@ -285,9 +296,8 @@ struct Capture {
         command.insert(command.begin(),
                        "-fdiagnostics-add-output=sarif:version=2.1,file=" + u8(file));
         if (cc.has_diagnostic_facts && input.extension() != ".c" &&
-            std::none_of(args.begin(), args.end(), [](auto &a) {
-                return a.starts_with("-fcx-diagnostic-facts=");
-            })) {
+            std::none_of(args.begin(), args.end(),
+                         [](auto &a) { return a.starts_with("-fcx-diagnostic-facts="); })) {
             facts = name;
             facts.replace_extension(".jsonl");
             command.insert(command.begin(), "-fcx-diagnostic-facts=" + u8(facts));
@@ -300,7 +310,7 @@ struct Capture {
         if (!facts.empty())
             fs::remove(facts, ignored);
     }
-    Json collect(const Result &result, const Path &cwd, const Path &src) const {
+    Json collect(const internal::ProcessResult &result, const Path &cwd, const Path &src) const {
         Json rows;
         if (!file.empty()) {
             try {
@@ -311,8 +321,8 @@ struct Capture {
         }
         if (!rows.is_array() || rows.empty() ||
             (result.status && std::none_of(rows.begin(), rows.end(), [](const auto &r) {
-                return r.value("severity", "") == "error";
-            }))) {
+                 return r.value("severity", "") == "error";
+             }))) {
             rows = compiler_messages(result.err + "\n" + result.out);
             for (auto &r : rows) {
                 if (r.contains("source"))
@@ -359,14 +369,17 @@ void describe_ownership(Json &records, const Path &input) {
             if (name.empty() || start >= call.size() || call.substr(start, name.size()) != name)
                 continue;
             immutable = arg.value("const", false);
-            row["callLocation"] = {{"file", u8(input)}, {"line", row.at("line")}, {"column", col},
+            row["callLocation"] = {{"file", u8(input)},
+                                   {"line", row.at("line")},
+                                   {"column", col},
                                    {"columnUnit", "byte"}};
             row["columnUnit"] = "byte";
             row["primaryRole"] = "argument";
         } else {
             // Limited fallback for an old frontend with only a call caret.
             auto paren = call.find('(');
-            if (paren == string::npos || !std::string_view(call).substr(0, paren).ends_with("push_back") ||
+            if (paren == string::npos ||
+                !std::string_view(call).substr(0, paren).ends_with("push_back") ||
                 call.find_first_of("\t\r\n") != string::npos ||
                 std::any_of(call.begin(), call.end(), [](unsigned char c) { return c >= 128; }))
                 continue;
@@ -374,14 +387,17 @@ void describe_ownership(Json &records, const Path &input) {
             if (start == string::npos)
                 continue;
             size_t end = start;
-            while (end < call.size() && (std::isalnum(static_cast<unsigned char>(call[end])) || call[end] == '_'))
+            while (end < call.size() &&
+                   (std::isalnum(static_cast<unsigned char>(call[end])) || call[end] == '_'))
                 ++end;
             if (end == start || std::isdigit(static_cast<unsigned char>(call[start])) ||
                 !trim(call.substr(end)).starts_with(')') || size_t(col - 1) > end ||
                 size_t(col - 1) < call.find("push_back"))
                 continue;
             name = call.substr(start, end - start);
-            row["callLocation"] = {{"file", u8(input)}, {"line", row.at("line")}, {"column", col},
+            row["callLocation"] = {{"file", u8(input)},
+                                   {"line", row.at("line")},
+                                   {"column", col},
                                    {"columnUnit", row.value("columnUnit", "backend")}};
             row["columnUnit"] = "display";
             row["primaryRole"] = "argumentSpelling";
@@ -428,17 +444,24 @@ void describe_ownership(Json &records, const Path &input) {
                 pos = tokens.find(name, next);
             }
             if (pos == string::npos) {
-                if (boundary != string::npos && !std::string_view(s).substr(boundary).starts_with("//"))
+                if (boundary != string::npos &&
+                    !std::string_view(s).substr(boundary).starts_with("//"))
                     break;
                 continue;
             }
-            row["related"].push_back({{"source", u8(input)}, {"line", n}, {"column", pos + 1},
-                                       {"endColumn", pos + name.size() + 1}, {"endLine", n},
-                                       {"columnUnit", "display"}, {"role", "possibleLaterUse"},
-                                       {"provenance", "spelling"}, {"excerpt", s},
-                                       {"message", "The same name appears again here."}});
-            row["suggestions"] = Json::array({
-                "Check the later use of '" + name + "' before moving it. If the container should own it, read through the stored owner after insertion."});
+            row["related"].push_back({{"source", u8(input)},
+                                      {"line", n},
+                                      {"column", pos + 1},
+                                      {"endColumn", pos + name.size() + 1},
+                                      {"endLine", n},
+                                      {"columnUnit", "display"},
+                                      {"role", "possibleLaterUse"},
+                                      {"provenance", "spelling"},
+                                      {"excerpt", s},
+                                      {"message", "The same name appears again here."}});
+            row["suggestions"] = Json::array({"Check the later use of '" + name +
+                                              "' before moving it. If the container should own it, "
+                                              "read through the stored owner after insertion."});
             break;
         }
     }
@@ -446,7 +469,7 @@ void describe_ownership(Json &records, const Path &input) {
 
 [[noreturn]] void fail_source(const string &kind, const string &message, const Path &input,
                               const Path &cwd, const Options *options) {
-    Error failure(kind, message);
+    internal::Failure failure(kind, message);
     try {
         auto rows = compiler_messages(message);
         auto file = (cwd / input).lexically_normal();
@@ -503,14 +526,16 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
         records = diagnostic_rows("compiler", result.err, std::move(records));
         for (auto &r : records) {
             int at = r.value("line", 0);
-            if (at > 1 && r.value("code", "") == "CX4013" && r.value("primaryRole", "") == "detectedAt"
-                && text(r, "source") == u8(absolute)
-                && !r.contains("generatedLocation") && inside(project, absolute)) {
+            if (at > 1 && r.value("code", "") == "CX4013" &&
+                r.value("primaryRole", "") == "detectedAt" && text(r, "source") == u8(absolute) &&
+                !r.contains("generatedLocation") && inside(project, absolute)) {
                 auto previous = source_line(absolute, at - 1);
                 if (!trim(previous).empty())
-                    r["related"].push_back({{"role", "context"}, {"source", u8(absolute)},
+                    r["related"].push_back({{"role", "context"},
+                                            {"source", u8(absolute)},
                                             {"message", "Previous line"},
-                                            {"line", at - 1}, {"locationPrecision", "line"},
+                                            {"line", at - 1},
+                                            {"locationPrecision", "line"},
                                             {"excerpt", previous}});
             }
         }
@@ -522,7 +547,7 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
         records = nullptr;
     }
     if (result.status) {
-        Error failure("compiler", details);
+        internal::Failure failure("compiler", details);
         failure.diagnostics = std::move(records);
         throw failure;
     }

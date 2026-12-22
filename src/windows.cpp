@@ -350,8 +350,8 @@ struct OutputPipe {
     }
 };
 } // namespace
-Result child::run(const Path &exe, const Strings &args, const Path &cwd, bool capture, int input,
-                  const Environment *extra) {
+internal::ProcessResult child::run(const Path &exe, const Strings &args, const Path &cwd,
+                                   bool capture, int input, const Environment *extra) {
     auto cmd = win_command_line(exe, args);
     auto block = extra ? environment_block(false, {}, cwd, {}, extra) : std::wstring{};
     OutputPipe out, err;
@@ -649,7 +649,7 @@ void windows_copy_libraries(const Path &image, const Path &dest) {
     std::vector<Path> roots{image.parent_path(), this_exe().parent_path()};
     try {
         roots.push_back(tool("g++").parent_path());
-    } catch (const Error &) {
+    } catch (const internal::Failure &) {
     }
     for (auto &file : windows_libraries(image, roots)) {
         auto target = dest / file.filename();
@@ -889,8 +889,8 @@ void provision_worker(const Path &dir, bool cxc_only) {
     write(marker, identity);
 }
 } // namespace
-Result windows_worker(const Path &state, const Tree &files, const Path &store, Path &workspace,
-                      const Strings &args, unsigned timeout) {
+internal::ProcessResult windows_worker(const Path &state, const Tree &files, const Path &store,
+                                       Path &workspace, const Strings &args, unsigned timeout) {
     auto token = local(state, "namespace", "worker namespace");
     if (!fs::exists(token))
         write(token, nonce());

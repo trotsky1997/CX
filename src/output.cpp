@@ -50,7 +50,7 @@ static void attach_stream(Json &event, const string &name, const string &data) {
         event[name + "Encoding"] = "base64";
     }
 }
-Json process_event(const Options &o, const Result &execution, double wall_ms) {
+Json process_event(const Options &o, const internal::ProcessResult &execution, double wall_ms) {
     Json result = {{"schema", 1},
                    {"format", "cx-process/1"},
                    {"command", o.command},

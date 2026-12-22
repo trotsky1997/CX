@@ -233,15 +233,17 @@ struct Tree {
 #else
                     struct stat before{}, after{};
                     if (::fstat(input.descriptor, &before) || before.st_size < 0 ||
-                        static_cast<uint64_t>(before.st_size) != value.bytes || before.st_nlink != 1)
+                        static_cast<uint64_t>(before.st_size) != value.bytes ||
+                        before.st_nlink != 1)
                         invalid("staged file changed before reading");
                     value.execute = unsigned(before.st_mode) & 0111;
                     try {
                         value.digest = bounded_file_hash(input.name, value.bytes);
-                    } catch (const Error &error) {
+                    } catch (const internal::Failure &error) {
                         if (error.code != "read")
                             throw;
-                        invalid("staged file changed or could not be read within its expected size");
+                        invalid(
+                            "staged file changed or could not be read within its expected size");
                     }
                     if (::fstat(input.descriptor, &after) || before.st_dev != after.st_dev ||
                         before.st_ino != after.st_ino || before.st_size != after.st_size ||

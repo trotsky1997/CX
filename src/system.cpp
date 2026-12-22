@@ -277,8 +277,9 @@ Lock::~Lock() {
 #endif
 }
 
-static Result spawn_child(const Path &program, const Strings &args, const Path &dir, bool capture,
-                          int input, const std::map<string, string> *extra = nullptr) {
+static internal::ProcessResult spawn_child(const Path &program, const Strings &args,
+                                           const Path &dir, bool capture, int input,
+                                           const std::map<string, string> *extra = nullptr) {
     for (auto &arg : args)
         if (arg.find('\0') != string::npos)
             fail("arguments", "NUL in process argument");
@@ -300,14 +301,16 @@ string invoke_environment(const Path &program, Strings args, const Path &dir, co
     return r.out;
 }
 #endif
-Result run_process(const Path &program, const Strings &args, const Path &dir, bool capture) {
+internal::ProcessResult run_process(const Path &program, const Strings &args, const Path &dir,
+                                    bool capture) {
     return spawn_child(program, args, dir, capture, -1);
 }
-Result run_capture(const Path &program, const Strings &args, const Path &dir) {
+internal::ProcessResult run_capture(const Path &program, const Strings &args, const Path &dir) {
     // Capture only the output streams. Preserve pipeline input for cx run/eval.
     return spawn_child(program, args, dir, true, 0);
 }
-Result run_input(const Path &program, const Strings &args, const Path &dir, const string &data) {
+internal::ProcessResult run_input(const Path &program, const Strings &args, const Path &dir,
+                                  const string &data) {
 #ifdef _WIN32
     Temp spool;
     auto file = spool.dir / "stdin.bin";

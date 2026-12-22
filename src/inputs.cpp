@@ -121,7 +121,8 @@ void list_names(const string &folder, string &result, Inputs *project, int depth
     }
     do {
         auto name = u8(Path(e.cFileName));
-        if (name == "." || name == ".." || ((project || readonly) && (name == ".git" || name == ".cx")))
+        if (name == "." || name == ".." ||
+            ((project || readonly) && (name == ".git" || name == ".cx")))
             continue;
         auto type = (e.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ? DT_LNK
                     : (e.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)   ? DT_DIR
@@ -349,9 +350,10 @@ struct SemanticInputs::State {
                     u8(fs::canonical(file)) != observed.at("canonical").get_ref<const string &>() ||
                     fs::file_size(file) != observed.at("size").get<uint64_t>() ||
                     bounded_file_hash(file, observed.at("size").get<uint64_t>()) !=
-                        observed.at("sha256").get_ref<const string &>() || before != file_identity(file))
+                        observed.at("sha256").get_ref<const string &>() ||
+                    before != file_identity(file))
                     fail("stale", "input changed after the indexed build: " + name);
-            } catch (const Error &error) {
+            } catch (const internal::Failure &error) {
                 if (error.code == "stale")
                     throw;
                 fail("stale", "cannot revalidate the indexed input: " + name);
@@ -367,16 +369,24 @@ const string &SemanticInputs::identity() const { return state->id; }
 const Json &SemanticInputs::workspace_inputs() const { return state->workspace; }
 bool SemanticInputs::cacheable() const { return state->workspace.value("complete", false); }
 Json SemanticInputs::provenance() const {
-    return {{"format", "cx-semantic-inputs/2"}, {"factsProtocol", 2}, {"proof", state->id},
-            {"phase", "indexing"},
-            {"inputs", state->pins.size()}, {"externalInputsChecked", state->external},
-            {"workspaceComplete", cacheable()},
-            {"scope", state->external
-                ? "At index time: this native compiler action's observed local and external headers and include names. "
-                  "Facts use the top-level compiler's predefined macros and ABI; they are not CXC overload decisions."
-                : "At index time: this module build's observed local workspace inputs and include names. "
-                  "External compiler and standard-library inputs were not fully validated. "
-                  "Facts use the top-level compiler's predefined macros and ABI; they are not CXC overload decisions."}};
+    return {
+        {"format", "cx-semantic-inputs/2"},
+        {"factsProtocol", 2},
+        {"proof", state->id},
+        {"phase", "indexing"},
+        {"inputs", state->pins.size()},
+        {"externalInputsChecked", state->external},
+        {"workspaceComplete", cacheable()},
+        {"scope", state->external
+                      ? "At index time: this native compiler action's observed local and external "
+                        "headers and include names. "
+                        "Facts use the top-level compiler's predefined macros and ABI; they are "
+                        "not CXC overload decisions."
+                      : "At index time: this module build's observed local workspace inputs and "
+                        "include names. "
+                        "External compiler and standard-library inputs were not fully validated. "
+                        "Facts use the top-level compiler's predefined macros and ABI; they are "
+                        "not CXC overload decisions."}};
 }
 std::shared_ptr<const SemanticInputs>
 observe_semantic_inputs(const Path &root, const Json &compiler, const Json &workspace,
@@ -398,7 +408,8 @@ observe_semantic_inputs(const Path &root, const Json &compiler, const Json &work
     for (const auto &[name, sha] : actual.items())
         state->pin(path(name), sha);
     state->id = hash(Json::array({"semantic-inputs/2", compiler, workspace, state->pins,
-                                 project.identity, state->search.identity, includes.identity}).dump());
+                                  project.identity, state->search.identity, includes.identity})
+                         .dump());
     state->validate();
     return std::shared_ptr<const SemanticInputs>(new SemanticInputs(std::move(state)));
 }

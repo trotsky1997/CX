@@ -305,14 +305,15 @@ int ci_run(const Options &o) {
             if (data.is_object() && data.contains("baselineId") &&
                 data.at("candidates").size() == 1) {
                 const auto &result = data.at("candidates").at(0);
-                report["frozen"] = {{"id", data.at("baselineId")},
-                                    {"source", result.at("sourceId")},
-                                    {"status", result.at("status")},
-                                    {"edits", result.at("changed").size()},
-                                    {"excludedEdits", result.at("protected").size()},
-                                    {"cases", result.at("cases").size()},
-                                    {"testsRequired", data.value("testsRequired", true)},
-                                    {"scenarios", result.value("scenarios", Json::object()).size()}};
+                report["frozen"] = {
+                    {"id", data.at("baselineId")},
+                    {"source", result.at("sourceId")},
+                    {"status", result.at("status")},
+                    {"edits", result.at("changed").size()},
+                    {"excludedEdits", result.at("protected").size()},
+                    {"cases", result.at("cases").size()},
+                    {"testsRequired", data.value("testsRequired", true)},
+                    {"scenarios", result.value("scenarios", Json::object()).size()}};
             }
             if (checked.status || !report.contains("frozen") ||
                 report.at("frozen").at("status") != "eligible" ||
@@ -518,7 +519,7 @@ int ci_run(const Options &o) {
             if (!fs::is_regular_file(f) || file_hash(f) != digest)
                 fail("stale", "a compiled unit changed during CI");
         }
-    } catch (const Error &e) {
+    } catch (const internal::Failure &e) {
         if (o.ci_feedback)
             feedback.blocked(e.code);
         record("error/" + e.code, 1);

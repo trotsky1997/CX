@@ -371,7 +371,7 @@ Json homebrew_detail(const Registry &reg, const string &name, const string &at,
     try {
         auto edges = dependencies(doc, target);
         row["recipe"] = source_recipe(reg, doc, edges, tag);
-    } catch (const Error &e) {
+    } catch (const internal::Failure &e) {
         if (installing)
             throw;
         row["recipeWarning"] = e.what();

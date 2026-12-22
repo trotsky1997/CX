@@ -36,7 +36,8 @@ string diagnostic_text(const string &reason, const Json &at, const Json &related
 } // namespace
 
 ManifestProblem::ManifestProblem(const string &reason, Json location, Json related)
-    : Error("toml", diagnostic_text(reason, location, related)), diagnostic(std::move(location)) {
+    : internal::Failure("toml", diagnostic_text(reason, location, related)),
+      diagnostic(std::move(location)) {
     diagnostic["code"] = code;
     diagnostic["message"] = reason;
     if (!related.empty())
@@ -44,11 +45,12 @@ ManifestProblem::ManifestProblem(const string &reason, Json location, Json relat
 }
 
 namespace {
-struct FieldError : Error {
+struct FieldError : internal::Failure {
     string field, reason;
     bool key;
     FieldError(const string &path, const string &message, bool key_position)
-        : Error("toml", path + ": " + message), field(path), reason(message), key(key_position) {}
+        : internal::Failure("toml", path + ": " + message), field(path), reason(message),
+          key(key_position) {}
 };
 [[noreturn]] void invalid(const string &field, const string &reason, bool key = false) {
     throw FieldError(field, reason, key);

@@ -215,7 +215,7 @@ Json manifest(const Registry &reg, const Version &release, const string &id,
         Json m;
         try {
             m = conan_yaml(body, file);
-        } catch (const Error &e) {
+        } catch (const internal::Failure &e) {
             fail("catalog", "invalid WinGet YAML " + file + " (" + e.what() + ")");
         }
         if (!m.is_object() || lower(text(m, "PackageIdentifier")) != lower(id) ||

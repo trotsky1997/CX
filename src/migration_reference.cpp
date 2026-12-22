@@ -100,7 +100,7 @@ Strings argv_of(const Json &entry) {
 #endif
         try {
             args = words(text, Location{"compile_commands.json"}, true);
-        } catch (const Error &) {
+        } catch (const internal::Failure &) {
             unsupported("shell-or-environment");
         }
     }
@@ -265,7 +265,7 @@ ReferenceUnit describe(const Json &row, size_t index, const Path &base, size_t &
                     unsupported("unsupported-option");
                 try {
                     validate_native_option(arg, false);
-                } catch (const Error &) {
+                } catch (const internal::Failure &) {
                     unsupported("unsupported-option");
                 }
                 auto category = arg.starts_with("-O")   ? "optimization"

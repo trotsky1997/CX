@@ -76,7 +76,8 @@ void create(const Options &opt) {
             fail("safety", "CX Cpp2 requires strict or verified mode");
         for (auto &[file, body] : files)
             if (file.filename() == "cx.toml" && body.starts_with("[package]"))
-                body += "\n[cppfront]\ndialect = \"cx\"\nlanguage = \"" + string(cpp2_language) + "\"\n";
+                body += "\n[cppfront]\ndialect = \"cx\"\nlanguage = \"" + string(cpp2_language) +
+                        "\"\n";
         Path app = opt.workspace ? "apps/app/src/main.cpp" : "src/main.cpp";
         Path lib = opt.workspace ? "packages/core" : "";
         if (files.erase(app)) {
@@ -279,9 +280,7 @@ int work(const Plan &plan, const Options &opt, bool single) {
 }
 } // namespace
 
-int build_interaction(const Plan &plan, const Options &opt) {
-    return work(plan, opt, false);
-}
+int build_interaction(const Plan &plan, const Options &opt) { return work(plan, opt, false); }
 
 string compiler_tool(const string &family) {
     if (family == "cxc")
@@ -296,7 +295,7 @@ string compiler_tool(const string &family) {
     try {
         tool("cxc");
         return "cxc";
-    } catch (const Error &e) {
+    } catch (const internal::Failure &e) {
         if (e.code != "tool")
             throw;
     }
@@ -526,9 +525,10 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
             auto has_c = [&](const Json &model) {
                 if (!model.contains("sources") || model.value("cxxForC", false))
                     return false;
-                return std::ranges::any_of(native_sources(model, opt.release), [](const Json &source) {
-                    return source.get_ref<const string &>().ends_with(".c");
-                });
+                return std::ranges::any_of(
+                    native_sources(model, opt.release), [](const Json &source) {
+                        return source.get_ref<const string &>().ends_with(".c");
+                    });
             };
             if ((imported_source(n) && has_c(n.registry.at("interface"))) ||
                 (n.cfg.contains("native") && has_c(n.cfg.at("native")))) {
@@ -972,7 +972,7 @@ int dispatch(const Options &opt) {
                 item["status"] = code ? "failed" : "passed";
                 failed += code != 0;
             } catch (const std::exception &e) {
-                auto *err = dynamic_cast<const Error *>(&e);
+                auto *err = dynamic_cast<const internal::Failure *>(&e);
                 auto issue = failure("build", err ? err->code : "error", e.what());
                 item.update(issue);
                 cerr << "cx[" << plan.target.id << "] " << e.what() << "\n";

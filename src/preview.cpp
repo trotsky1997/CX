@@ -423,7 +423,7 @@ Json preview_call(const Options &o, const Path &root, const Json &overlay, const
     auto args = forward(preview, "scenario");
     auto res = run_process(this_exe(), args, trial);
     auto candidate = Json::parse(res.out, nullptr, false);
-    auto reason = [&](const Result &row) {
+    auto reason = [&](const internal::ProcessResult &row) {
         auto detail = trim(row.err);
         return detail.substr(detail.size() > 12288 ? detail.size() - 12288 : 0);
     };

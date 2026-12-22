@@ -481,7 +481,7 @@ Source inspect(const Path &root, const Path &mirror, const Kit &kit,
                 Path recovered;
                 try {
                     recovered = recover_local(root, mirror, *item, result, scratch);
-                } catch (const Error &e) {
+                } catch (const internal::Failure &e) {
                     if (e.code != "source" && e.code != "offline" && e.code != "missing")
                         throw;
                     result.via = "none";
@@ -502,7 +502,7 @@ Source inspect(const Path &root, const Path &mirror, const Kit &kit,
             result.reason.clear();
         } else if (result.reason.empty())
             result.reason = "missing";
-    } catch (const Error &e) {
+    } catch (const internal::Failure &e) {
         result.reason = e.code;
         if (e.code != "source" && e.code != "offline" && e.code != "missing") {
             result.state = "damaged";

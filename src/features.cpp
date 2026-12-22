@@ -737,7 +737,7 @@ void write(std::ostream& o){o<<static_cast<signed char>(42);})cpp",
 }
 // An expected failure must point at the test program and describe the
 // requested rule. A missing compiler, a bad flag or a crash is never proof.
-bool rejected_for(const Result &result, const Strings &diagnostics) {
+bool rejected_for(const internal::ProcessResult &result, const Strings &diagnostics) {
     if (result.status != 1 || diagnostics.empty())
         return false;
     auto log = result.err + "\n" + result.out;

@@ -22,12 +22,20 @@ using std::cerr;
 using std::cout;
 using std::string;
 
-struct Error : std::runtime_error {
+namespace internal {
+struct Failure : std::runtime_error {
     string code;
     Json evidence, diagnostics;
-    Error(string id, const string &msg) : std::runtime_error(msg), code(std::move(id)) {}
+    Failure(string id, const string &msg) : std::runtime_error(msg), code(std::move(id)) {}
 };
-[[noreturn]] inline void fail(const string &id, const string &message) { throw Error(id, message); }
+struct ProcessResult {
+    int status;
+    string out, err;
+};
+} // namespace internal
+[[noreturn]] inline void fail(const string &id, const string &message) {
+    throw internal::Failure(id, message);
+}
 string u8(const Path &);
 Path path(const string &);
 string trim(string);
@@ -59,12 +67,9 @@ struct Lock {
     Lock(const Lock &) = delete;
     intptr_t handle = -1;
 };
-struct Result {
-    int status;
-    string out, err;
-};
 extern bool verbose;
-Result run_process(const Path &program, const Strings &args, const Path &dir, bool capture = true);
+internal::ProcessResult run_process(const Path &program, const Strings &args, const Path &dir,
+                                    bool capture = true);
 string invoke(const Path &program, const Strings &args, const Path &dir, const string &action,
               string *diagnostics = nullptr);
 
@@ -189,8 +194,8 @@ struct Compiler {
     std::shared_ptr<const WasmBackend> wasm;
     Path exe, std_module, freestanding_std, scanner, target_root, frontend;
     static constexpr const char *cxlib_headers[] = {
-        "cx/std.cppm",  "cx/std.hpp",     "cx/memory.hpp", "cx/vector.hpp", "cx/string.hpp",
-        "cx/print.hpp", "cx/decimal.hpp", "cx/ranges.hpp", "cxlib/memory",  "cxlib/vector",
+        "cx/std.cppm",  "cx/std.hpp",     "cx/memory.hpp", "cx/vector.hpp",  "cx/string.hpp",
+        "cx/print.hpp", "cx/decimal.hpp", "cx/ranges.hpp", "cxlib/memory",   "cxlib/vector",
         "cxlib/string", "cxlib/format",   "cxlib/print",   "cxlib/charconv", "cx/thread.hpp",
         "cx/mutex.hpp", "cxlib/thread",   "cxlib/mutex",   "cxlib/cstdlib"};
     static constexpr const char *runtime_archives[] = {
@@ -250,7 +255,8 @@ int documentation(const Plan &, const Options &, const Json &);
 std::map<string, string> documentation_tests(const Path &dir);
 int explain_diagnostic(const Options &);
 int diagnose(const Options &);
-Result run_job(const Path &, const Strings &, const Path &, const Options &, bool capture);
+internal::ProcessResult run_job(const Path &, const Strings &, const Path &, const Options &,
+                                bool capture);
 int scenario_command(const Options &);
 string scenario_entry(const Node &, const Options &);
 int record_call(const Plan &, const Compiler &, const Options &, const Json &, const Path &);

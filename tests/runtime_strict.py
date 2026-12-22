@@ -28,7 +28,8 @@ SOURCES = ["packages/cxrt/cx.toml", "packages/cxabi/cx.toml",
            "src/runtime/cxrt.cpp", "src/runtime/cxrt.hpp",
            "src/runtime/cxabi.cpp", "src/runtime/cxabi.h",
            "tests/host_runtime.cpp", "tests/host_abi.c", "src/parallel.hpp",
-           "tests/runtime_strict.py"]
+           "tests/runtime_strict.py", "support/cx/safety.hpp",
+           "support/cx/core/bounded.hpp", "support/cx/core/result.hpp"]
 
 
 def sha(file):

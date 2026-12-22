@@ -121,8 +121,8 @@ void drain(Pipe (&pipes)[2], const string &program) {
     }
 }
 } // namespace
-Result run(const Path &program, const Strings &args, const Path &directory, bool capture, int input,
-           const Environment *extra) {
+internal::ProcessResult run(const Path &program, const Strings &args, const Path &directory,
+                            bool capture, int input, const Environment *extra) {
     if (extra)
         fail("spawn", "unexpected Windows environment block");
     auto exe = program.native();

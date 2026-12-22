@@ -86,8 +86,8 @@ std::pair<Path, Strings> job_command(const Path &exe, const Strings &args, const
 #endif
     return {runner, command};
 }
-Result run_job(const Path &exe, const Strings &args, const Path &cwd, const Options &opt,
-               bool capture) {
+internal::ProcessResult run_job(const Path &exe, const Strings &args, const Path &cwd,
+                                const Options &opt, bool capture) {
     auto [runner, command] = job_command(exe, args, cwd, opt);
     return run_process(runner, command, cwd, capture);
 }
@@ -703,7 +703,7 @@ int Suite::finish(const string &source_input_id) {
     }
     if (!passed && !failed && !skipped && opt.command == "test" &&
         (!opt.modules.empty() || !opt.label.empty())) {
-        Error error("test-selection", "no matching test cases; see cx test --list");
+        internal::Failure error("test-selection", "no matching test cases; see cx test --list");
         error.evidence = {
             {"cases", selection}, {"imports", imports}, {"moduleFilter", opt.modules}};
         throw error;

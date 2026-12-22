@@ -43,7 +43,7 @@ Path driver() {
     }
     try {
         return tool("nvcc");
-    } catch (const Error &) {
+    } catch (const internal::Failure &) {
     }
     return existing(
         {"/opt/cuda/bin/nvcc", "/usr/local/cuda/bin/nvcc", "/usr/lib/cx-host/local/cuda/bin/nvcc"},
@@ -117,7 +117,7 @@ Path host_compiler(const Path &inc) {
         string name = "g++-" + std::to_string(i);
         try {
             return tool(name);
-        } catch (const Error &) {
+        } catch (const internal::Failure &) {
         }
         if (env("CX_CUDA_SDK") == "1" && !env("CX_ACTIVE_SDK").empty()) {
             auto mounted = Path("/usr/lib/cx-host/bin") / name;

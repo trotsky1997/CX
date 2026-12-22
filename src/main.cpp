@@ -20,9 +20,7 @@
 #endif
 
 namespace {
-bool json_argument(std::string_view arg) {
-    return arg == "--json" || arg.starts_with("--json=");
-}
+bool json_argument(std::string_view arg) { return arg == "--json" || arg.starts_with("--json="); }
 struct JsonOutput {
     bool enabled = false;
     bool invalid = false;
@@ -96,11 +94,10 @@ int cli(cx::Strings args, bool machine) {
         args.erase(args.begin() + 1);
     }
     command_before_json(args);
-    bool version_request =
-        std::find(args.begin() + 1, args.end(), "--version") != args.end() &&
-        std::all_of(args.begin() + 1, args.end(), [](const auto &arg) {
-            return arg == "--version" || json_argument(arg);
-        });
+    bool version_request = std::find(args.begin() + 1, args.end(), "--version") != args.end() &&
+                           std::all_of(args.begin() + 1, args.end(), [](const auto &arg) {
+                               return arg == "--version" || json_argument(arg);
+                           });
     bool output_only = std::all_of(args.begin() + 1, args.end(), json_argument);
     if (!machine && version_request) {
         std::cout << "cx " << CX_VERSION << '\n';
@@ -113,8 +110,9 @@ int cli(cx::Strings args, bool machine) {
     auto sub = [&](const std::string &name, const std::string &description) {
         auto s = app.command(name, description);
         s->flag("-v,--verbose", cx::verbose, "Show subprocess invocations");
-        if (name != "search" && name != "info" && name != "show" && name != "index" && name != "new" &&
-            name != "init" && name != "worker" && name != "registry" && name != "cppfront")
+        if (name != "search" && name != "info" && name != "show" && name != "index" &&
+            name != "new" && name != "init" && name != "worker" && name != "registry" &&
+            name != "cppfront")
             s->option("--compiler", options.compiler,
                       "C++ frontend (CXC by default, GCC or Clang when selected)")
                 ->choices({"cxc", "gcc", "clang"});
@@ -202,8 +200,7 @@ int cli(cx::Strings args, bool machine) {
         s->flag("--strict", options.strict, "Create a project that requires CXC Strict");
         s->option("--runtime", options.runtime, "Select a CXC runtime for the new package")
             ->choices({"auto", "static", "shared", "freestanding"});
-        s->flag("--cpp2", options.cpp2,
-                "Start a CX Cpp2 project with Strict checks");
+        s->flag("--cpp2", options.cpp2, "Start a CX Cpp2 project with Strict checks");
         auto lib = s->flag("--lib", options.lib, "Start with a C++ module and a test");
         s->flag("--workspace", options.workspace, "Start with an app and a library")->excludes(lib);
     }
@@ -231,8 +228,7 @@ int cli(cx::Strings args, bool machine) {
         if (name == "search")
             s->option("--limit", options.limit, "Number of matches (default 15)")->between(1, 100);
     }
-    auto reg =
-        sub("registry", "Manage Git, HTTPS and standalone package registries");
+    auto reg = sub("registry", "Manage Git, HTTPS and standalone package registries");
     reg->option("action", options.action)
         ->required()
         ->choices({"init", "check", "add", "remove", "list", "sync", "link", "audit"});
@@ -247,9 +243,25 @@ int cli(cx::Strings args, bool machine) {
     reg->option("--path", options.git_path, "Select a repository subdirectory");
     reg->option("--scope", options.source, "Conan v2 user/channel");
     reg->option("--format", options.registry_format, "Git layout or remote registry protocol")
-        ->choices({"auto", "cx", "cx-index", "vcpkg", "bcr", "xmake", "conan", "conan-v2",
-                   "homebrew", "linuxbrew", "conda-forge", "winget", "scoop", "choco",
-                   "chocolatey", "homebrew-api", "conda-forge-api", "winget-api", "scoop-api",
+        ->choices({"auto",
+                   "cx",
+                   "cx-index",
+                   "vcpkg",
+                   "bcr",
+                   "xmake",
+                   "conan",
+                   "conan-v2",
+                   "homebrew",
+                   "linuxbrew",
+                   "conda-forge",
+                   "winget",
+                   "scoop",
+                   "choco",
+                   "chocolatey",
+                   "homebrew-api",
+                   "conda-forge-api",
+                   "winget-api",
+                   "scoop-api",
                    "choco-api"});
     reg->flag("--offline", options.offline);
     reg->flag("--dry-run", options.dry);
@@ -680,22 +692,26 @@ int cli(cx::Strings args, bool machine) {
                    "Require this exact frozen identifier before executing code");
     change->option("--candidate", options.candidates, "Source checkout(s)")->list();
     cx::DependencySelection alternatives;
-    auto dependency = change->option("--dependency", alternatives.requests,
-                                     "Freeze or select ALIAS=REGISTRY:NAME@VERSION or ALIAS=git@REF")
+    auto dependency = change
+                          ->option("--dependency", alternatives.requests,
+                                   "Freeze or select ALIAS=REGISTRY:NAME@VERSION or ALIAS=git@REF")
                           ->list();
-    change->flag("--all-dependencies", alternatives.all,
-                 "Compare every dependency alternative authorized at save time")
+    change
+        ->flag("--all-dependencies", alternatives.all,
+               "Compare every dependency alternative authorized at save time")
         ->excludes(dependency);
     change->option("--index-dir", options.index_dir,
                    "Registry snapshot for resolving dependency alternatives at save time");
     change->option("--overlay", options.overlay, "Unsaved edits JSON file");
     change->option("--out", options.out);
     change->option("--filter", options.filter);
-    auto required_call = change->option("--scenario", options.replays,
-                                        "On save, also freeze this pinned call with its criterion")
+    auto required_call = change
+                             ->option("--scenario", options.replays,
+                                      "On save, also freeze this pinned call with its criterion")
                              ->list();
-    change->flag("--scenarios-only", options.no_run,
-                 "On save, require only the named calls and omit the test suite")
+    change
+        ->flag("--scenarios-only", options.no_run,
+               "On save, require only the named calls and omit the test suite")
         ->needs(required_call);
     change->flag("--semantic", options.semantic);
     change->flag("--json", options.json);
@@ -899,19 +915,22 @@ int cli(cx::Strings args, bool machine) {
             s->option("kind", options.query)
                 ->required()
                 ->choices({"symbol", "references", "implementations", "calls", "callers", "callees",
-                           "overloads", "resolutions", "layout", "constants", "constraints", "annotations",
-                           "importers", "affected"});
+                           "overloads", "resolutions", "layout", "constants", "constraints",
+                           "annotations", "importers", "affected"});
             s->option("name", options.arg)->required();
             s->option("--save", options.save, "Save CXC resolutions for all names");
             s->option("--since", options.baseline, "Compare CXC resolutions to a named snapshot");
             auto cached = s->flag("--cached", cached_query.enabled,
                                   "Read the last graph or index without running a compiler");
             s->flag("--require-match", cached_query.require_match,
-                    "Fail if the recorded project inputs cannot be confirmed")->needs(cached);
-            s->option("--overlay", options.overlay, "Check unsaved C++ files from JSON or stdin (-)")
+                    "Fail if the recorded project inputs cannot be confirmed")
+                ->needs(cached);
+            s->option("--overlay", options.overlay,
+                      "Check unsaved C++ files from JSON or stdin (-)")
                 ->needs(cached);
             s->option("--limit", cached_query.limit, "Maximum number of cached rows")
-                ->between(1, 1000)->needs(cached);
+                ->between(1, 1000)
+                ->needs(cached);
         } else if (name == "inspect" || name == "graph") {
             s->option("--save", options.save);
         } else if (name == "diff") {
@@ -1044,7 +1063,8 @@ int cli(cx::Strings args, bool machine) {
     if (options.command == "doc" && options.action == "reference") {
         if (pass || options.doc_test || options.deny_breaking || !options.save.empty() ||
             !options.out.empty() || !options.baseline.empty())
-            cx::fail("arguments", "reference lookup cannot generate, test or compare documentation");
+            cx::fail("arguments",
+                     "reference lookup cannot generate, test or compare documentation");
         return cx::reference::lookup(reference, options);
     }
 #ifdef _WIN32
@@ -1258,9 +1278,10 @@ int main(int argc, char **argv) {
         else
             std::cerr << e.message << "\nRun with --help for more information.\n";
         return e.status;
-    } catch (const cx::Error &e) {
+    } catch (const cx::internal::Failure &e) {
         auto records = e.diagnostics;
-        if (records.empty() && (e.code == "compiler" || e.code == "cppfront" || e.code == "precompile")) {
+        if (records.empty() &&
+            (e.code == "compiler" || e.code == "cppfront" || e.code == "precompile")) {
             try {
                 records = cx::diagnostic_rows(e.code, e.what());
             } catch (const std::exception &) {
@@ -1269,9 +1290,8 @@ int main(int argc, char **argv) {
         }
         bool rich = cx::user_diagnostic(e.code, records);
         if (machine) {
-            auto event = cx::failure(command, e.code, rich && !cx::verbose
-                                                           ? cx::diagnostic_summary(records)
-                                                           : e.what());
+            auto event = cx::failure(
+                command, e.code, rich && !cx::verbose ? cx::diagnostic_summary(records) : e.what());
             if (records.is_array() && !records.empty()) {
                 event["diagnosticSchema"] = "cx.diagnostics.v1";
                 event["diagnostics"] = records;

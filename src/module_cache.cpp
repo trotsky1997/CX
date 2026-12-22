@@ -249,7 +249,7 @@ bool ModuleCache::build(const Compiler &cc, const Strings &command, const Paths 
             try {
                 owner = std::make_unique<Lock>(path);
                 break;
-            } catch (const Error &e) {
+            } catch (const internal::Failure &e) {
                 if (e.code != "busy")
                     throw;
                 if (!fs::exists(path))
