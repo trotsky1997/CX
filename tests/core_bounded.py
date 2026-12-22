@@ -296,6 +296,23 @@ def compile_and_run_safety_compat(label: str, compiler: Path, env: dict[str, str
     return {"label": label, "ok": True}
 
 
+def compile_cli_types(label: str, compiler: Path, env: dict[str, str], work: Path) -> dict[str, object]:
+    results = []
+    for core_first in (False, True):
+        command = [str(compiler), "-std=c++23", "-fsyntax-only", "-I", str(ROOT / "support"),
+                   "-I", str(ROOT / "src"), "-isystem", str(ROOT / "third_party/include")]
+        if core_first:
+            command.append("-DCX_CORE_FIRST")
+        command.append(str(ROOT / "tests/core_cli_types.cpp"))
+        result = run(command, cwd=work, env=env, timeout=90)
+        if result.returncode != 0:
+            raise RuntimeError(f"[{label}] Core/CLI header order {core_first} failed: {result.stderr}")
+        results.append({"coreFirst": core_first, "command": command,
+                        "exitCode": result.returncode, "stdout": result.stdout, "stderr": result.stderr})
+    print(f"PASS Core/CLI types [{label}]: both include orders", flush=True)
+    return {"label": label, "orders": results}
+
+
 def run_compile_negatives(label: str, compiler: Path, env: dict[str, str], work: Path) -> dict[str, object]:
     neg_dir = work / f"neg_{label}"
     neg_dir.mkdir(parents=True, exist_ok=True)
@@ -512,6 +529,7 @@ def main() -> int:
             "toolchains": {},
             "runtime": [],
             "safetyCompat": [],
+            "cliTypesCompat": [],
             "compileNegative": [],
             "cxIntegration": None,
         }
@@ -533,12 +551,14 @@ def main() -> int:
             summary["toolchains"]["gcc"] = {"path": str(gcc), "version": tool_version(gcc, gcc_env)}
             summary["runtime"].append(compile_and_run_runtime("gcc", gcc, gcc_env, work))
             summary["safetyCompat"].append(compile_and_run_safety_compat("gcc", gcc, gcc_env, work))
+            summary["cliTypesCompat"].append(compile_cli_types("gcc", gcc, gcc_env, work))
             summary["compileNegative"].append(run_compile_negatives("gcc", gcc, gcc_env, work))
 
         if clang is not None:
             clang_env = restricted_env([clang.parent])
             summary["toolchains"]["clang"] = {"path": str(clang), "version": tool_version(clang, clang_env)}
             summary["runtime"].append(compile_and_run_runtime("clang", clang, clang_env, work))
+            summary["cliTypesCompat"].append(compile_cli_types("clang", clang, clang_env, work))
             summary["runtime"].append(
                 compile_and_run_runtime(
                     "clang_ubsan_trap",
@@ -555,6 +575,7 @@ def main() -> int:
             summary["toolchains"]["cxc"] = {"path": str(cxc), "version": tool_version(cxc, cxc_env)}
             summary["runtime"].append(compile_and_run_runtime("cxc", cxc, cxc_env, work))
             summary["safetyCompat"].append(compile_and_run_safety_compat("cxc", cxc, cxc_env, work))
+            summary["cliTypesCompat"].append(compile_cli_types("cxc", cxc, cxc_env, work))
             summary["compileNegative"].append(run_compile_negatives("cxc", cxc, cxc_env, work))
 
         if cx is not None:

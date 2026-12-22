@@ -378,7 +378,7 @@ Json conda_detail(const Registry &reg, const string &name, const string &at, con
                          row["subdir"] = folder;
                          from_index.push_back(std::move(row));
                      });
-        } catch (const Error &e) {
+        } catch (const internal::Failure &e) {
             if (!collection || (e.code != "offline" && e.code != "missing"))
                 throw;
         }

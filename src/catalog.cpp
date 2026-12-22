@@ -239,7 +239,8 @@ Json listing(const Source &s, const string &query) {
     Json out = Json::array();
     if (s.format == "cx") {
         auto rel = git_release(s.directory);
-        out.push_back({{"name", rel.at("name")}, {"latest_version", rel.at("version")},
+        out.push_back({{"name", rel.at("name")},
+                       {"latest_version", rel.at("version")},
                        {"exports", rel.at("exports")}});
     } else if (s.format == "cx-index") {
         auto doc = native_index(s.directory);
@@ -454,7 +455,7 @@ Json upstream_package(const Registry &reg, const string &name, const string &at,
         if (reg.format == "bcr" && !row.contains("source")) {
             try {
                 row["source"] = Source(reg).read_json("modules/" + name + "/" + v + "/source.json");
-            } catch (const Error &e) {
+            } catch (const internal::Failure &e) {
                 if (installing)
                     throw;
                 row["metadataWarning"] = e.what();
@@ -483,7 +484,7 @@ Json upstream_package(const Registry &reg, const string &name, const string &at,
                     copy_fields(row, port,
                                 {"homepage", "license", "supports", "dependencies", "features",
                                  "default-features"});
-                } catch (const Error &e) {
+                } catch (const internal::Failure &e) {
                     if (installing)
                         throw;
                     row["metadataWarning"] = e.what();
@@ -497,7 +498,7 @@ Json upstream_package(const Registry &reg, const string &name, const string &at,
             !package_registry(reg.format)) {
             try {
                 row["recipe"] = translate_recipe(reg, row, v, installing);
-            } catch (const Error &err) {
+            } catch (const internal::Failure &err) {
                 if (installing)
                     throw;
                 row["recipeWarning"] = err.what();
@@ -572,8 +573,9 @@ struct Shortlist {
         if (!release.is_object())
             release = Json::object();
         auto exports = release.value("exports", row.value("exports", Json(nullptr)));
-        bool known = exports.is_array() &&
-                     std::ranges::all_of(exports, [](const auto &item) { return item.is_string(); });
+        bool known = exports.is_array() && std::ranges::all_of(exports, [](const auto &item) {
+                         return item.is_string();
+                     });
         Strings missing;
         if (known)
             for (const auto &name : required)
@@ -581,7 +583,9 @@ struct Shortlist {
                     missing.push_back(name);
         bool warning = row.contains("recipeWarning") || row.contains("metadataWarning");
         warnings += warning;
-        Json hint = {{"exportsStatus", !known ? "unknown" : !missing.empty() ? "conflict" : "declared"},
+        Json hint = {{"exportsStatus", !known             ? "unknown"
+                                       : !missing.empty() ? "conflict"
+                                                          : "declared"},
                      {"required", required},
                      {"exports", known ? exports : Json(nullptr)},
                      {"missing", missing},
@@ -593,13 +597,14 @@ struct Shortlist {
             ++unknown;
         if (!missing.empty())
             ++excluded;
-        if (!settings.dependency_alias.empty() && missing.empty() && !package.value("yanked", false) &&
-            !release.value("yanked", false) && !package.value("version", "").empty()) {
+        if (!settings.dependency_alias.empty() && missing.empty() &&
+            !package.value("yanked", false) && !release.value("yanked", false) &&
+            !package.value("version", "").empty()) {
             try {
                 auto c = coordinate(package.at("locator"));
                 if (!c.version.empty())
                     hint["alternative"] = settings.dependency_alias + "=" + c.str();
-            } catch (const Error &) {
+            } catch (const internal::Failure &) {
                 // Some descriptive upstream records are not installable locators.
                 hint["metadataWarning"] = true;
                 if (!warning)
@@ -632,7 +637,7 @@ int catalog(const Options &opt) {
     std::unique_ptr<Project> project;
     try {
         project = std::make_unique<Project>(fs::current_path());
-    } catch (const Error &e) {
+    } catch (const internal::Failure &e) {
         if (e.code != "project")
             throw;
     }
@@ -734,7 +739,7 @@ int catalog(const Options &opt) {
                 }
                 hits.push_back({score, name, id, std::move(row)});
             }
-        } catch (const Error &e) {
+        } catch (const internal::Failure &e) {
             if (!all)
                 throw;
             if (e.code != "missing" || search || shortlist.active())
@@ -768,7 +773,8 @@ int catalog(const Options &opt) {
                 result["catalogSizes"] = counts;
             }
             if (shortlist.active())
-                result["review"] = shortlist.summary(errors, search ? hits.size() : items.size(), items.size());
+                result["review"] =
+                    shortlist.summary(errors, search ? hits.size() : items.size(), items.size());
             cout << result.dump(2) << "\n";
         }
     } else {
@@ -797,8 +803,8 @@ int catalog(const Options &opt) {
     }
     if (!opt.json && shortlist.active())
         cout << "Metadata only. Behavior not run. Unknown exports " << shortlist.unknown
-             << ", conflicting exports " << shortlist.excluded
-             << ", metadata warnings " << shortlist.warnings << "\n";
+             << ", conflicting exports " << shortlist.excluded << ", metadata warnings "
+             << shortlist.warnings << "\n";
     for (const auto &[id, error] : errors.items())
         cerr << "cx[partial] " << id << ": " << error.get<string>() << "\n";
     return 0;

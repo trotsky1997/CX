@@ -88,5 +88,23 @@ What is verified:
 ### Explicitly Deferred
 
 - Remaining ROADMAP 18.4 items: named module `cx.core`, freestanding profile verification, CXC portable-mode recognition of `cx::try_*` and `cx::Bounded` invariants, and Lean 4 model/proof obligations (CX Formal is deferred).
-- ROADMAP 18.1/18.2 items: isolating CLI private `cx::Error`/`cx::Result` in `src/cx.hpp`, `Error::native_code()`, `Error::with_context()`, `Error::format_into()`, `Error::progress()`, optional `std::source_location`, and multi-error `ValidationErrors`.
+- ROADMAP 18.1/18.2 items beyond the initial private-type isolation below: `Error::native_code()`, `Error::with_context()`, `Error::format_into()`, `Error::progress()`, optional `std::source_location`, multi-error `ValidationErrors`, the remaining public-name migrations, package/module boundaries and final SDK delivery.
+
+## Adoption by CX itself
+
+The integration branch moves CLI exception and subprocess-result types into
+`cx::internal::Failure` and `cx::internal::ProcessResult`. It keeps their stored
+data and CLI JSON behavior while freeing `cx::Error` and `cx::Result<T>` for the
+public value API. No compatibility alias retains either conflicting public name.
+`tests/core_cli_types.cpp` is compiled with both include orders by GCC, Clang and
+CXC, checking the public expected alias and the private subprocess-return type.
+
+`cxrt` uses `try_cast` for explicit worker requests on both hosts. On POSIX it also
+checks the original page count/page size before multiplication with `try_mul`.
+An unavailable or unrepresentable memory observation retains the existing memory
+fallback; it cannot wrap into a different budget. This adoption adds no unsafe
+grant and keeps the C/C++ runtime interfaces unchanged. The runtime fixture pins
+the required Core headers as real source inputs. These integration changes need
+their own full CX builds and runtime tests; standalone header tests alone do not
+close the own-project practice or complete Core roadmap tasks.
 - Implicit interval arithmetic on `Bounded` values (deliberately excluded by design; callers extract `.value()` or use explicit `try_*` operations and re-validate into a target `Bounded` range).

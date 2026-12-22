@@ -106,8 +106,8 @@ struct Resolver {
     void remember_mode(const string &alias, bool native, const Json *parent) {
         if (!parent || parent->contains("native") || (!native && top.contains(alias)))
             return;
-        consumers.try_emplace(scope(alias, native),
-                              Json{{"cpp", parent->at("cpp")}, {"requires", parent->at("requires")}});
+        consumers.try_emplace(scope(alias, native), Json{{"cpp", parent->at("cpp")},
+                                                         {"requires", parent->at("requires")}});
     }
     Json config(const string &alias, bool native) {
         auto key = scope(alias, native);
@@ -321,7 +321,7 @@ struct Resolver {
             dir = release.at("source").contains("git")
                       ? native_git_source(plan, opt, release)
                       : native_source(plan.root, release, opt.offline, snapshot());
-        } catch (const Error &e) {
+        } catch (const internal::Failure &e) {
             if (opt.command != "plan" || e.code != "source")
                 throw;
             if (!plan.missing_sources.contains(id)) {
@@ -522,7 +522,7 @@ std::vector<Plan> plans(Project &project, const Options &opt) {
             auto selected = apps.get<Strings>();
             try {
                 add(platform, selected);
-            } catch (const Error &e) {
+            } catch (const internal::Failure &e) {
                 Plan blocked{project.root, platform, selected, {}, {}, {e.code + ": " + e.what()}};
                 result.push_back(std::move(blocked));
             }
@@ -650,8 +650,11 @@ static void write_lock(const Plan &plan, const Compiler *compiler, const Options
     bool dev = std::any_of(plan.nodes.begin(), plan.nodes.end(),
                            [](const auto &item) { return !item.second.dev_deps.empty(); });
     auto key = request_key(plan.target, plan.roots, opt) + (dev ? "/dev" : "");
-    Json current = {{"manifest", "toml/1.0"}, {"schema", 1}, {"resolver", 2},
-                    {"packages", packages}, {"roots", plan.roots}};
+    Json current = {{"manifest", "toml/1.0"},
+                    {"schema", 1},
+                    {"resolver", 2},
+                    {"packages", packages},
+                    {"roots", plan.roots}};
     if (compiler) {
         current["compiler"] = compiler->data();
         if (compiler->generator)
@@ -731,9 +734,7 @@ static void write_lock(const Plan &plan, const Compiler *compiler, const Options
     write(file, lock.dump(2) + "\n");
     cerr << "  Locked  " << key << (compiler ? "" : " (packages only)") << "\n";
 }
-void update_package_lock(const Plan &plan, const Options &opt) {
-    write_lock(plan, nullptr, opt);
-}
+void update_package_lock(const Plan &plan, const Options &opt) { write_lock(plan, nullptr, opt); }
 void update_lock(const Plan &plan, const Compiler &compiler, const Options &opt) {
     write_lock(plan, &compiler, opt);
 }

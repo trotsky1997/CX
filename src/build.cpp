@@ -612,9 +612,9 @@ struct Group {
             request.insert(request.end(), {"-c", compiler_path(u.file), "-o", name});
             auto scan = run_process(cc.scanner, request, base);
             if (scan.status)
-                fail_source("compiler", "scanning " + u.label + " failed (exit " +
-                                            std::to_string(scan.status) + ")\n" +
-                                            trim(scan.err + "\n" + scan.out),
+                fail_source("compiler",
+                            "scanning " + u.label + " failed (exit " + std::to_string(scan.status) +
+                                ")\n" + trim(scan.err + "\n" + scan.out),
                             u.file, base, &opt);
             if (!scan.err.empty())
                 std::osyncstream(cerr) << scan.err;
@@ -788,7 +788,8 @@ struct Group {
             if (unit.file.extension() != ".cpp2" && unit.file.extension() != ".h2")
                 continue;
             if (opt.cpp2_index_replay)
-                fail("cppfront", "verified Cpp2 index replay currently supports native targets only");
+                fail("cppfront",
+                     "verified Cpp2 index replay currently supports native targets only");
             if (cc.freestanding() && !root.is_host)
                 fail("cppfront", "cppfront support headers require a hosted C++ runtime");
             unit.cpp2 = frontend.translate(plan.root, base, plan.nodes.at(unit.owner), unit.file,
@@ -809,7 +810,7 @@ struct Group {
             auto &unit = units.at(i);
             try {
                 scan(unit);
-            } catch (const Error &error) {
+            } catch (const internal::Failure &error) {
                 auto ext = unit.file.extension();
                 if (!local_call || error.code != "compiler" ||
                     (ext != ".cppm" && ext != ".mpp" && ext != ".ixx"))
@@ -1002,7 +1003,8 @@ struct Group {
                         << " Compile  " << u.label
                         << (u.module.empty() ? "" : "  [" + u.module + "]") << "\n";
                     if (u.device())
-                        invoke(cc.cuda->driver, u.command, base, "compiling " + u.label, &u.messages);
+                        invoke(cc.cuda->driver, u.command, base, "compiling " + u.label,
+                               &u.messages);
                     else if (wants_resolutions(opt)) {
                         auto instrumented = u.command;
                         capture.instrument(instrumented);
@@ -1032,7 +1034,7 @@ struct Group {
             try {
                 action(u);
                 return;
-            } catch (const Error &e) {
+            } catch (const internal::Failure &e) {
                 if (e.code != "compiler" ||
                     string(e.what()).find("CX_REQUIRES_GENERAL_SERIALIZER") == string::npos)
                     throw;
@@ -1215,7 +1217,8 @@ struct Builder {
             }
             if (unit.test == "cx-call")
                 graph.back()["serializer"] = unit.compact ? "compact" : "general";
-            compiler_diagnostics(plan.root, graph.back(), unit.messages, opt.json, unit.diagnostics);
+            compiler_diagnostics(plan.root, graph.back(), unit.messages, opt.json,
+                                 unit.diagnostics);
             if (unit.owner != "@std")
                 database.push_back({{"directory", u8(g.base)},
                                     {"file", u8(unit.file)},
@@ -1419,14 +1422,14 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
     }
     if (opt.json)
         build_diagnostics(summary);
-    const bool semantic_capture = cc.clang &&
-        ((clang_index(opt) && opt.command != "lsp") || opt.command == "call");
+    const bool semantic_capture =
+        cc.clang && ((clang_index(opt) && opt.command != "lsp") || opt.command == "call");
     Json observed_workspace;
     evidence.record(inputs, opt, summary, semantic_capture ? &observed_workspace : nullptr);
     auto index_request = opt;
     if (semantic_capture)
-        index_request.semantic_inputs = observe_semantic_inputs(plan.root, cc.data(),
-            observed_workspace, Json::object(), inputs.project);
+        index_request.semantic_inputs = observe_semantic_inputs(
+            plan.root, cc.data(), observed_workspace, Json::object(), inputs.project);
     write(artifact_root(plan.root) / "compile_commands.json", builder.database.dump(2) + "\n");
     build_event(opt, summary);
     cerr << "Finished  " << builder.compiled << " compiled, " << builder.hits << " cached\n";

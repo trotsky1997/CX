@@ -336,7 +336,7 @@ Json translate_recipe(const Registry &r, const Json &row, const string &version,
                                                   {"role", role},
                                                   {"alias", after(args, "repo_name")}});
             }
-        } catch (const Error &e) {
+        } catch (const internal::Failure &e) {
             if (e.code != "missing")
                 throw;
             result["dependencyMetadata"] = "missing";

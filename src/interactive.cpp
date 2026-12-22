@@ -34,7 +34,7 @@ using session::History;
 // An expression appears twice in the generated program, once in decltype and
 // once at its point of evaluation. An error in either belongs to the submitted
 // cell. Never project generated helper code or diagnostics from project files.
-void map_cell(Error &e, const InteractiveBuild &cell) {
+void map_cell(internal::Failure &e, const InteractiveBuild &cell) {
     if (!e.diagnostics.is_array() || cell.file.empty() || cell.line_offsets.empty())
         return;
     const auto virtual_name = cell.scripted ? "<cell>" : "<eval>";
@@ -84,9 +84,10 @@ void map_cell(Error &e, const InteractiveBuild &cell) {
             if (row.contains("related"))
                 for (auto &note : row["related"])
                     project(note, "source");
-            auto key = Json::array({row.value("code", ""), row.value("severity", ""),
-                                    row["line"], row.value("column", 0), row.value("endLine", 0),
-                                    row.value("endColumn", 0), row.value("message", "")}).dump();
+            auto key = Json::array({row.value("code", ""), row.value("severity", ""), row["line"],
+                                    row.value("column", 0), row.value("endLine", 0),
+                                    row.value("endColumn", 0), row.value("message", "")})
+                           .dump();
             auto [pos, first] = emitted.emplace(key, visible.size());
             if (!first) {
                 visible[pos->second]["generatedLocations"].push_back(std::move(generated));
@@ -98,7 +99,6 @@ void map_cell(Error &e, const InteractiveBuild &cell) {
     }
     e.diagnostics = std::move(visible);
 }
-
 
 bool terminal() {
 #ifdef _WIN32
@@ -254,13 +254,14 @@ class Session {
                 cell->file = scratch.dir / "eval.cpp";
                 write(cell->file, cell->source);
                 Json records;
-                compile_source(*compiler, scratch.dir, scratch.dir, cell->file,
-                               {"-std=c++" + std::to_string(standard), u8(cell->file), "-o",
-                                u8(exe)}, "evaluating expression", records, options);
+                compile_source(
+                    *compiler, scratch.dir, scratch.dir, cell->file,
+                    {"-std=c++" + std::to_string(standard), u8(cell->file), "-o", u8(exe)},
+                    "evaluating expression", records, options);
                 cell->compiler = compiler->data();
                 cell->run(exe, options);
             }
-        } catch (Error &e) {
+        } catch (internal::Failure &e) {
             try {
                 map_cell(e, *cell);
             } catch (const std::exception &) {
@@ -383,7 +384,7 @@ class Session {
                 if (line.size() > 32768 || line.contains('\0'))
                     fail("session", "a cell must be text of at most 32768 bytes");
                 data = step(line);
-            } catch (const Error &e) {
+            } catch (const internal::Failure &e) {
                 bool pretty = !verbose && user_diagnostic(e.code, e.diagnostics);
                 data = failure(options.command, e.code,
                                pretty ? diagnostic_summary(e.diagnostics) : e.what());

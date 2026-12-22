@@ -185,7 +185,7 @@ int config_command(const Options &opt) {
     try {
         Project project(fs::current_path());
         return show_config(project, opt);
-    } catch (const Error &error) {
+    } catch (const internal::Failure &error) {
         if (!opt.json || !opt.format_check)
             throw;
         Json item = {{"code", error.code}, {"message", error.what()}};

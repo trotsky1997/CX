@@ -249,7 +249,7 @@ string format_toml(const string &text, const string &origin) {
     try {
         if (parse_toml(output, origin) == parsed)
             return output;
-    } catch (const Error &) {
+    } catch (const internal::Failure &) {
     }
     // Multiline literals may be whitespace-sensitive.
     return text;

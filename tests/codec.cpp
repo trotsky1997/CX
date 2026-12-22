@@ -55,11 +55,12 @@ int main(int argc, char **argv) {
         return 7;
     if (bounded_file_hash(argv[1], bytes.size()) != hash(bytes))
         return 8;
-    for (auto expected : {uint64_t(bytes.size() + 1), uint64_t(bytes.empty() ? 1 : bytes.size() - 1)}) {
+    for (auto expected :
+         {uint64_t(bytes.size() + 1), uint64_t(bytes.empty() ? 1 : bytes.size() - 1)}) {
         bool rejected = false;
         try {
             (void)bounded_file_hash(argv[1], expected);
-        } catch (const Error &error) {
+        } catch (const internal::Failure &error) {
             rejected = error.code == "read";
         }
         if (!rejected)
@@ -71,7 +72,7 @@ int main(int argc, char **argv) {
         bool rejected = false;
         try {
             (void)bounded_digest(stream, Digest::sha256, expected);
-        } catch (const Error &error) {
+        } catch (const internal::Failure &error) {
             rejected = error.code == "read";
         }
         if (!rejected || buffer.read != expected + 1)

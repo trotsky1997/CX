@@ -34,6 +34,6 @@ struct Capture {
     }
 };
 using Environment = std::map<string, string>;
-Result run(const Path &, const Strings &, const Path &, bool capture, int input,
-           const Environment *extra);
+internal::ProcessResult run(const Path &, const Strings &, const Path &, bool capture, int input,
+                            const Environment *extra);
 } // namespace cx::child

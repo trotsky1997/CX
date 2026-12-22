@@ -23,8 +23,8 @@ Json call(const Strings &args, const Path &exe, const Path &cwd, bool allow_fail
                           ")\n" + result.err);
     if (result.status && (!allow_failed_tests || !data.contains("cases"))) {
         if (data.contains("error")) {
-            Error issue(data.at("error").value("code", "audit"),
-                        data.at("error").value("message", "audit step failed"));
+            internal::Failure issue(data.at("error").value("code", "audit"),
+                                    data.at("error").value("message", "audit step failed"));
             if (data.value("diagnosticSchema", "") == "cx.diagnostics.v1" &&
                 data.contains("diagnostics") && data.at("diagnostics").is_array())
                 issue.diagnostics = std::move(data["diagnostics"]);

@@ -80,11 +80,12 @@ Path native_source(const Path &root, const Json &release, bool offline, const Pa
     string dir = source.at("path");
     auto location = dir == "." ? checkout : local(checkout, dir, "cx-index package");
     if (!fs::is_directory(location))
-        fail("source", string(offline ? "offline: " : "") + "missing checkout " + u8(location) +
-                           " or cached source " + expected +
-                           (snapshot.empty()
-                                ? ". Set CX_SOURCE_ROOT to the directory containing " + project + "."
-                                : ". Provide the matching sources/ in the selected snapshot."));
+        fail("source",
+             string(offline ? "offline: " : "") + "missing checkout " + u8(location) +
+                 " or cached source " + expected +
+                 (snapshot.empty()
+                      ? ". Set CX_SOURCE_ROOT to the directory containing " + project + "."
+                      : ". Provide the matching sources/ in the selected snapshot."));
     if (source_digest(location) != expected)
         fail("integrity", "source digest mismatch in " + u8(location));
     return location;
@@ -300,7 +301,7 @@ int edit_dependency(const Options &options) {
                     arg = choice.at("package").get<string>() + "@" +
                           choice.at("version").get<string>();
                     origin = choice.at("origin");
-                } catch (const Error &e) {
+                } catch (const internal::Failure &e) {
                     if (e.code != "binding" && e.code != "index")
                         throw;
                 }
@@ -395,7 +396,8 @@ int edit_dependency(const Options &options) {
         verify(false);
         auto settings = opt;
         settings.dev_dependencies = role == "dev-dependencies";
-        bool packages_only = !settings.target.empty() && !target_installed(machine(settings.target).id);
+        bool packages_only =
+            !settings.target.empty() && !target_installed(machine(settings.target).id);
         auto emit = [&](const Plan &plan) {
             Json rows = Json::array();
             for (auto &[file, part] : parts)

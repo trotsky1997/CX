@@ -235,7 +235,8 @@ Json package_interface(const Path &root, const Machine &target, Json &binding,
         if (includes.empty() && mode == "headers")
             fail("adapter", "no public headers in the package payload for " + alias);
         Json settings = {{"kind", includes.empty() ? "binary" : "headers"},
-                         {"includes", includes}, {"sources", Json::array()},
+                         {"includes", includes},
+                         {"sources", Json::array()},
                          {"defines", adapter.value("defines", Strings{})}};
         auto api = validate_interface(root, settings, alias);
         Strings files;
@@ -282,7 +283,7 @@ Json package_interface(const Path &root, const Machine &target, Json &binding,
             if (!dir.empty())
                 candidate["directory"] = dir;
             build = std::move(candidate);
-        } catch (const Error &e) {
+        } catch (const internal::Failure &e) {
             // Keep existing header discovery for packages outside the subset.
             // Never accept a partial target, an explicit request or unsafe input.
             if (adapter.contains("cmake") || e.code == "migration-path" ||

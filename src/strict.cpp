@@ -67,8 +67,8 @@ bool map_position(const SafetySession &session, Json &position, const char *fiel
     // The emitter knows the physical source line. Its generated column may
     // describe inserted tokens, so expose that column only on the C++ location.
     position["generatedLocation"] = Json{{"file", position.at(field)},
-                                          {"line", position.at("line")},
-                                          {"column", position.value("column", 0)}};
+                                         {"line", position.at("line")},
+                                         {"column", position.value("column", 0)}};
     position[field] = u8(map->source);
     position["line"] = line->second;
     position["column"] = 1;
@@ -93,7 +93,8 @@ void map_row(const SafetySession &session, Json &row) {
             if (hash(source) == map->source_hash) {
                 std::istringstream lines(source);
                 string line;
-                for (auto n = 1u; n <= row.at("line").get<unsigned>() && std::getline(lines, line); ++n)
+                for (auto n = 1u; n <= row.at("line").get<unsigned>() && std::getline(lines, line);
+                     ++n)
                     if (n == row.at("line").get<unsigned>() && line.size() <= 2048)
                         row["excerpt"] = line;
             }
@@ -119,7 +120,7 @@ string location_prefix(const Json &row) {
            std::to_string(row.value("column", 0)) + ":";
 }
 
-void map_error(const SafetySession &session, Error &error) {
+void map_error(const SafetySession &session, internal::Failure &error) {
     if (session.cpp2.empty() || !error.diagnostics.empty() ||
         (error.code != "compiler" && error.code != "precompile"))
         return;
@@ -148,7 +149,7 @@ void map_error(const SafetySession &session, Error &error) {
         }
         message += line + '\n';
     }
-    Error mapped(error.code, trim(message));
+    internal::Failure mapped(error.code, trim(message));
     mapped.evidence = std::move(error.evidence);
     mapped.diagnostics = std::move(rows);
     error = std::move(mapped);
@@ -222,11 +223,10 @@ Json advice(const string &code) {
 }
 string requested(const Node &n) {
     auto s = n.cfg.value("safety", Json::object());
-    bool requires_strict = n.cfg.contains("cppfront") || s.contains("guarantee") ||
-                           s.contains("unsafe") ||
-                           s.contains("overflow") || s.contains("dependencies") ||
-                           s.contains("audit") || s.value("bounds", "") == "checked" ||
-                           s.value("lifetime", "") == "enforced";
+    bool requires_strict =
+        n.cfg.contains("cppfront") || s.contains("guarantee") || s.contains("unsafe") ||
+        s.contains("overflow") || s.contains("dependencies") || s.contains("audit") ||
+        s.value("bounds", "") == "checked" || s.value("lifetime", "") == "enforced";
     string mode = s.value("mode", requires_strict ? "strict" : "legacy");
     if (mode == "legacy" && requires_strict)
         fail("safety", n.id + " combines legacy mode with a semantic safety policy");
@@ -601,9 +601,8 @@ struct Audit {
             loc = u.cwd / loc;
         loc = fs::weakly_canonical(loc);
         if (auto map = lookup_map(session, loc)) {
-            if (start.at("file") != end.at("file") ||
-                !map_position(session, start, "file") || !map_position(session, end, "file") ||
-                file_hash(map->source) != map->source_hash)
+            if (start.at("file") != end.at("file") || !map_position(session, start, "file") ||
+                !map_position(session, end, "file") || file_hash(map->source) != map->source_hash)
                 fail("safety", "incomplete or stale unsafe attribution for " + u.id);
             loc = map->source;
             // Generated paths can change on relocation. Keep provenance for
@@ -820,7 +819,7 @@ int run_checked(const Plan &plan, const Compiler &cc, Options &opt) {
     auto perform = [&](Options &request) {
         try {
             return execute(plan, cc, request);
-        } catch (Error &failure) {
+        } catch (internal::Failure &failure) {
             map_error(s, failure);
             throw;
         }
@@ -845,7 +844,7 @@ int run_checked(const Plan &plan, const Compiler &cc, Options &opt) {
             if (perform(check) != 0)
                 fail("safety", "safety check failed");
             report = Audit(plan, opt).collect(true);
-        } catch (Error &e) {
+        } catch (internal::Failure &e) {
             if (e.code != "compiler" && e.code != "precompile" && e.code != "cppfront")
                 throw;
             report = Audit(plan, opt).collect(false, e.what());
@@ -861,8 +860,8 @@ int run_checked(const Plan &plan, const Compiler &cc, Options &opt) {
         }
         if (!report.at("ok").get<bool>()) {
             const auto &first = report.at("diagnostics").at(0);
-            Error error("safety", first.value("code", "compiler") + " " +
-                                      first.value("message", "safety policy rejected"));
+            internal::Failure error("safety", first.value("code", "compiler") + " " +
+                                                  first.value("message", "safety policy rejected"));
             error.evidence = report;
             throw error;
         }

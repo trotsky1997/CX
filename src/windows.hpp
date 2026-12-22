@@ -4,8 +4,9 @@
 #include <windows.h>
 namespace cx {
 int windows_job(const Strings &);
-Result windows_worker(const Path &state, const std::map<string, string> &files, const Path &store,
-                      Path &workspace, const Strings &args, unsigned timeout);
+internal::ProcessResult windows_worker(const Path &state, const std::map<string, string> &files,
+                                       const Path &store, Path &workspace, const Strings &args,
+                                       unsigned timeout);
 string invoke_environment(const Path &, Strings, const Path &, const string &,
                           const std::map<string, string> &);
 

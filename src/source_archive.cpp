@@ -283,7 +283,7 @@ void download(const Strings &urls, const Path &to, const string &integrity) {
             try {
                 verify_integrity(to, integrity);
                 return;
-            } catch (const Error &e) {
+            } catch (const internal::Failure &e) {
                 if (e.code != "integrity")
                     throw;
                 mismatch = e.what();

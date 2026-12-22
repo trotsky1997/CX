@@ -236,8 +236,7 @@ string binding_name(const string &line) {
 }
 string expression(const string &code, bool type) {
     auto value = "(\n" + code + "\n)";
-    auto result = "cx_interactive_result_type = cx_interactive::type<decltype(" + value +
-                  ")>();\n";
+    auto result = "cx_interactive_result_type = cx_interactive::type<decltype(" + value + ")>();\n";
     if (type)
         return result + "std::cout << cx_interactive_result_type << '\\n';";
     return result + "(void)(cx_interactive::display{}, " + value + ");";
@@ -341,7 +340,8 @@ string History::submit(const string &input, bool type, bool direct, InteractiveB
     auto start = source.rfind("\n" + code + "\n");
     if (start != string::npos && !original.empty()) {
         cell.lines = 1 + static_cast<int>(std::count(original.begin(), original.end(), '\n'));
-        auto offset = static_cast<int>(std::count(source.begin(), source.begin() + start + 1, '\n'));
+        auto offset =
+            static_cast<int>(std::count(source.begin(), source.begin() + start + 1, '\n'));
         if (wrapped) {
             cell.line_offsets.push_back(offset + 1);
             if (!type)
@@ -353,7 +353,7 @@ string History::submit(const string &input, bool type, bool direct, InteractiveB
     return source;
 }
 
-string History::receive(Result &execution) {
+string History::receive(internal::ProcessResult &execution) {
     auto &err = execution.err;
     auto begin = err.rfind(mark);
     auto end = begin == string::npos ? string::npos : err.find('\037', begin);

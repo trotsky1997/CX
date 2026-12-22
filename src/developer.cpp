@@ -574,8 +574,8 @@ int diagnose(const Options &opt) {
     bool semantic = std::any_of(selected.begin(), selected.end(),
                                 [&](const Plan &plan) { return semantic_safety(plan, opt); });
     Strings steps = gate ? Strings{"fmt", "check", "lint", "test"} : Strings{"check"};
-    Json report = {{"schema", 1}, {"diagnosticSchema", "cx.diagnostics.v1"},
-                   {"steps", Json::array()}};
+    Json report = {
+        {"schema", 1}, {"diagnosticSchema", "cx.diagnostics.v1"}, {"steps", Json::array()}};
     int status = 0;
     for (const auto &cmd : steps) {
         Options request = opt;
@@ -630,7 +630,8 @@ int diagnose(const Options &opt) {
     }
     report["status"] = status;
     if (!gate)
-        derived_evidence(p.root, "latest/diagnostics", report, source_input_id, std::move(observed));
+        derived_evidence(p.root, "latest/diagnostics", report, source_input_id,
+                         std::move(observed));
     else
         save_snapshot(p.root, "latest/" + opt.command, report);
     if (gate && !status) {
@@ -700,7 +701,7 @@ int monitor(const Options &opt) {
         if (watch && watch->changed(0)) {
             dirty = true;
             cerr << "   Stale  " << command << "  sources changed during execution\n";
-            return Result{125, "", ""};
+            return internal::ProcessResult{125, "", ""};
         }
         cerr << result.err;
         if (opt.json) {
@@ -810,7 +811,7 @@ int monitor(const Options &opt) {
                 if (opt.once && !opt.json)
                     throw;
                 if (opt.json) {
-                    auto err = dynamic_cast<const Error *>(&e);
+                    auto err = dynamic_cast<const internal::Failure *>(&e);
                     error = {{"code", err ? err->code : "watch"}, {"message", e.what()}};
                 }
                 cerr << "cx[dev] " << e.what() << "\n";

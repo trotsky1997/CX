@@ -314,7 +314,7 @@ Json smoke_archive(const Path &archive, const Path &folder, const Json &descript
         Json::parse(read(folder / "package.json")) != description)
         fail("pack", "archive contents differ from the staged inventory");
     int timeout = opt.timeout ? opt.timeout : 30;
-    Result run{};
+    internal::ProcessResult run{};
     if (wasm_target(opt.target)) {
         auto settings = opt;
         settings.timeout = timeout;

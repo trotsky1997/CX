@@ -2,7 +2,7 @@
 #include "cx.hpp"
 
 namespace cx {
-struct ManifestProblem : Error {
+struct ManifestProblem : internal::Failure {
     Json diagnostic;
     ManifestProblem(const string &reason, Json location, Json related = Json::array());
 };
