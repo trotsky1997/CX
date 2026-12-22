@@ -141,6 +141,7 @@ install(FILES tool.pc DESTINATION lib/pkgconfig)
         def reject(label, *words, code="migration-install"):
             result = run(*words, status=1)
             check(result.get("error", {}).get("code") == code, label, result)
+            return result
 
         def by_path(data):
             return {r["path"]: r for r in data["files"]}
@@ -283,13 +284,16 @@ install(FILES tool.pc DESTINATION lib/pkgconfig)
             ("duplicate path", b"include/tool.h\ninclude/tool.h"),
             ("empty line", b"first\n\nlast"), ("embedded NUL", b"bin/a\x00b"),
             ("inline command", b"value; echo unsafe"),
-            ("invalid UTF-8", b"include/\xffbroken.h"),
+            ("invalid UTF-8", b"include/valid-\xffbroken.h"),
             ("unexpected drive or stream", b"include/tool.h:stream"),
             ("UNC path", b"//remote/share/tool.h"),
             ("oversized list", b"x" * (8 * 1024 * 1024 + 1)),
         ]:
             bad.write_bytes(data)
-            reject("reject " + label, *cmd, "--candidate-manifest", bad)
+            failure = reject("reject " + label, *cmd, "--candidate-manifest", bad)
+            if label == "invalid UTF-8":
+                check("invalid byte offset 6" in failure["error"]["message"],
+                      "Core UTF-8 checker reports the component-relative byte offset", failure)
 
         original_case = right / "include/tool.h"
         changed_case = right / "include/TOOL.H"

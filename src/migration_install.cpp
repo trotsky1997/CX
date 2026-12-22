@@ -4,6 +4,7 @@
 #include "migration_json.hpp"
 #include "migration_path.hpp"
 #include "digest.hpp"
+#include "../support/cx/core/text.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <fstream>
@@ -29,11 +30,10 @@ void check_component(const string &value) {
         value.find_first_of("/\\:;|<>*?\"") != string::npos ||
         std::any_of(value.begin(), value.end(), [](unsigned char c) { return c < 32 || c == 127; }))
         invalid("unsafe path component in staged files or manifest");
-    try {
-        (void)Json(value).dump();
-    } catch (const Json::exception &) {
-        invalid("expected UTF-8 file names");
-    }
+    auto text = TextView::check(std::string_view(value));
+    if (!text)
+        invalid("expected UTF-8 file names (invalid byte offset " +
+                std::to_string(text.error().byte_offset()) + ")");
 #ifdef _WIN32
     auto key = identity(value.substr(0, value.find('.')));
     while (key.ends_with(' '))
