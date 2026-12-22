@@ -1,0 +1,11 @@
+rule cxx
+  command = c++ -std=c++23 -c $in -o $out
+rule link
+  command = c++ $in -o $out
+rule RERUN_CMAKE
+  command = cmake -S . -B .
+  generator = 1
+build main.o: cxx main.cpp
+build app: link main.o
+build build.ninja: RERUN_CMAKE producer-input.txt | CMakeLists.txt
+default app

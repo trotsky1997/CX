@@ -685,6 +685,56 @@ class Lower {
   public:
     Lower(Context &context, const File &f) : ctx(context), file(f) { graph.profile = file.profile; }
     Graph run() {
+        // Ninja refreshes every loaded manifest before running a selected
+        // target. Preserve those producers even when they are outside the
+        // selected compile/link closure; they are not native CX actions.
+        std::set<Path> manifests;
+        Variables manifest_inputs;
+        for (const auto &[name, digest] : ctx.sources.items()) {
+            manifests.insert((ctx.root / path(name)).lexically_normal());
+            manifest_inputs[name] = digest.get<string>();
+        }
+        for (const auto &[name, digest] : ctx.external.items()) {
+            manifests.insert((ctx.build / path(name)).lexically_normal());
+            manifest_inputs["$build/" + name] = digest.get<string>();
+        }
+        std::size_t input_count = 0;
+        for (const auto &edge : file.edges) {
+            auto outputs = edge->outputs;
+            extend(outputs, edge->implicit_outputs);
+            const bool refresh = std::any_of(outputs.begin(), outputs.end(), [&](const auto &output) {
+                return manifests.contains((ctx.build / path(output)).lexically_normal());
+            });
+            if (!refresh)
+                continue;
+            if (graph.generator_constraints.size() >= 256)
+                edge->at.error("manifest regeneration constraint limit", "limit");
+            GeneratorConstraint constraint;
+            constraint.configuration = graph.profile;
+            constraint.manifest_inputs = manifest_inputs;
+            constraint.rule = edge->phony() ? "phony" : edge->rule->name;
+            constraint.origin = edge->at;
+            constraint.rule_origin = edge->phony() ? edge->at : edge->rule->at;
+            constraint.outputs = std::move(outputs);
+            constraint.definition = hash(Json::array({edge->phony() ? Json::object() : Json(edge->rule->fields),
+                                                      edge->local}).dump());
+            for (const auto &[relation, names] : {
+                     std::pair{GeneratorRelation::explicit_input, &edge->inputs},
+                     std::pair{GeneratorRelation::implicit_input, &edge->implicit},
+                     std::pair{GeneratorRelation::order_only, &edge->order},
+                     std::pair{GeneratorRelation::validation, &edge->validations}})
+                for (const auto &input : *names) {
+                    if (constraint.inputs.size() >= 4096 || ++input_count > 16384)
+                        edge->at.error("manifest regeneration input limit", "limit");
+                    constraint.inputs.push_back(ctx.generator_input(input, relation, edge->at));
+                }
+            graph.generator_constraints.push_back(std::move(constraint));
+        }
+        if (!graph.generator_constraints.empty())
+            ctx.note("Manifest regeneration is unrepresented and its freshness is unverified. "
+                     "The partial graph is for review; migrate verify/apply cannot approve it. "
+                     "No upstream producer was executed; inputs outside the declared source/build "
+                     "roots were not opened.");
         Strings roots =
             ctx.opts.migration_targets.empty() ? file.defaults : ctx.opts.migration_targets;
         Location at{ctx.entry};

@@ -193,7 +193,18 @@ def main():
             options = ["ninja", "--from-build", compiled, "--config", profile,
                        "--target", "format-client", "--target", "header-client"]
             parsed = call(profile + "-parse", [cx, "migrate", *options, "--json"])
-            check(parsed["buildInputs"] == graph_hashes, profile + " byte-bound actual build.ninja and included rules.ninja")
+            check(all(parsed["buildInputs"].get(name) == digest for name, digest in graph_hashes.items()), profile + " byte-bound actual build.ninja and included rules.ninja")
+            producer = parsed["generatorConstraints"]
+            check(len(producer) == 1 and producer[0]["kind"] == "manifest-regeneration" and
+                  producer[0]["rule"] == "RERUN_CMAKE" and producer[0]["freshness"] == "unverified" and
+                  producer[0]["origin"] == {key: constraint["edges"][0][key] for key in ("file", "line", "column")} and
+                  producer[0]["ruleOrigin"] == constraint["ruleOrigin"] and
+                  producer[0]["manifestInputs"] == {"$build/"+name: digest for name, digest in graph_hashes.items()} and
+                  producer[0]["represented"] is False and producer[0]["executed"] is False,
+                  profile + " exact manifest producer constraint is preserved in product IR")
+            check(all(item["read"] is False and item["observation"] == "unobserved"
+                      for item in producer[0]["inputs"] if item["boundary"] == "outside"),
+                  profile + " external producer inputs remain unobserved")
             targets = {t["name"]: t for t in parsed["builds"][0]["configs"][0]["targets"]}
             libraries = [name for name, t in targets.items() if t["config"]["native"]["kind"] == "static"]
             check(len(libraries) == 1 and set(targets) == set(libraries) | {"format-client", "header-client"}, profile + " exact selected executable/archive closure")

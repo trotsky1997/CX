@@ -445,6 +445,7 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
         notes["globs"] = findings.at("globs");
         notes["probes"] = findings.at("probes");
         notes["notes"] = findings.at("notes");
+        notes["generatorConstraints"] = findings.value("generatorConstraints", Json::array());
         notes["ir"] = findings.at("schema");
         notes["generated"] = findings.value("generated", Json::object());
         if (!notes.at("buildInputs").empty())
@@ -625,14 +626,20 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
     }
     if (opt.json)
         cout << notes.dump(2) << "\n";
-    else
+    else {
         cout << "Candidate " << u8(dest) << "\n  " << targets.size() << " targets, "
              << inputs.size() << " source files\n  Plan  " << notes.at("plan").get<string>()
              << (notes.contains("pendingFetch") ? "\n  Fetch mapped dependencies inside the "
                                                   "candidate first with cx fetch --workspace"
                                                 : "")
-             << "\n  Verify with cx migrate verify " << u8(dest)
-             << " --allow-build --allow-tests\n";
+             << "\n";
+        if (!notes.value("generatorConstraints", Json::array()).empty())
+            cout << "  Review only: manifest producer freshness is unverified. "
+                    "migrate verify/apply cannot approve this partial graph.\n";
+        else
+            cout << "  Verify with cx migrate verify " << u8(dest)
+                 << " --allow-build --allow-tests\n";
+    }
     return 0;
 }
 } // namespace cx

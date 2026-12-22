@@ -5514,6 +5514,18 @@
               }
             ]
           }
+        },
+        "generatorConstraints": {
+          "$ref": "#/$defs/migrationGeneratorConstraints"
+        },
+        "generatorFreshnessVerified": {
+          "const": false
+        },
+        "canStage": {
+          "const": false
+        },
+        "upstreamExecuted": {
+          "const": false
         }
       }
     },
@@ -5691,6 +5703,9 @@
           "items": {
             "$ref": "#/$defs/migrationTarget"
           }
+        },
+        "generatorConstraints": {
+          "$ref": "#/$defs/migrationGeneratorConstraints"
         }
       }
     },
@@ -5924,6 +5939,9 @@
         },
         "verification": {
           "const": "not-run"
+        },
+        "generatorConstraints": {
+          "$ref": "#/$defs/migrationGeneratorConstraints"
         }
       }
     },
@@ -6048,6 +6066,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "generatorConstraints": {
+          "$ref": "#/$defs/migrationGeneratorConstraints"
         }
       }
     },
@@ -6565,6 +6586,9 @@
             "rollback",
             "finalize"
           ]
+        },
+        "generatorConstraints": {
+          "$ref": "#/$defs/migrationGeneratorConstraints"
         }
       },
       "oneOf": [
@@ -8819,6 +8843,195 @@
           }
         }
       ]
+    },
+    "migrationGeneratorInput": {
+      "type": "object",
+      "required": [
+        "path",
+        "boundary",
+        "observation",
+        "relation",
+        "read"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "boundary": {
+          "enum": [
+            "source",
+            "build",
+            "outside"
+          ]
+        },
+        "observation": {
+          "enum": [
+            "captured",
+            "missing",
+            "directory",
+            "indirect",
+            "unobserved"
+          ]
+        },
+        "relation": {
+          "enum": [
+            "explicit",
+            "implicit",
+            "order-only",
+            "validation"
+          ]
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "observation": {
+                "const": "captured"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "sha256"
+            ],
+            "properties": {
+              "read": {
+                "const": true
+              },
+              "boundary": {
+                "enum": [
+                  "source",
+                  "build"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "read": {
+                "const": false
+              }
+            },
+            "not": {
+              "required": [
+                "sha256"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "boundary": {
+                "const": "outside"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "observation": {
+                "const": "unobserved"
+              },
+              "read": {
+                "const": false
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "migrationGeneratorConstraint": {
+      "type": "object",
+      "required": [
+        "kind",
+        "configuration",
+        "rule",
+        "origin",
+        "ruleOrigin",
+        "definitionSha256",
+        "manifestInputs",
+        "outputs",
+        "inputs",
+        "freshness",
+        "represented",
+        "executed"
+      ],
+      "properties": {
+        "kind": {
+          "const": "manifest-regeneration"
+        },
+        "configuration": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rule": {
+          "type": "string",
+          "minLength": 1
+        },
+        "origin": {
+          "$ref": "#/$defs/migrationLocation"
+        },
+        "ruleOrigin": {
+          "$ref": "#/$defs/migrationLocation"
+        },
+        "definitionSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "manifestInputs": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "inputs": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/migrationGeneratorInput"
+          }
+        },
+        "freshness": {
+          "enum": [
+            "unverified",
+            "changed"
+          ]
+        },
+        "represented": {
+          "const": false
+        },
+        "executed": {
+          "const": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "migrationGeneratorConstraints": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/migrationGeneratorConstraint"
+      }
     }
   },
   "oneOf": [

@@ -24,7 +24,7 @@ Release 保留 `fmt` 静态库、两个客户端及普通 include；Debug 保留
 
 外部分离的 Ninja 图在 `migrate diff` 时必须再次传入原 `--from-build`。测试真实执行该 diff，图与规则内容均绑定到 source receipt；原文件没有为了迁就 parser 被过滤或改写。
 
-## 未表示的 manifest 刷新约束
+## 产品中的 manifest 刷新约束
 
 这个结果只证明**显式选择的已生成图快照**：`format-client`、`header-client` 及它们的静态库闭包。它没有实现完整 Ninja 的 manifest 自动刷新，也没有授权 migration staging 或 apply。
 
@@ -36,7 +36,13 @@ generatorFreshnessVerified: false
 stagingAuthorizedByFixture: false
 ```
 
-这份 sidecar 是本测试的审计范围说明，不是产品 IR 中已实现的 generator gate。现有产品 IR 的通用 selected-graph note 不构成配置输入 freshness 证明。上游配置、工具 modules 或其他 producer 输入变化后，应先由原配置生产者重新生成并重新采集图，不能沿用此快照结果。该刷新流程不属于本用例验收。
+产品 IR 现在在顶层和对应配置中保存 typed `generatorConstraints`，候选 receipt 也保留同一约束。检测依据是 producer 是否写入实际已加载的 Ninja manifest，不只匹配 `RERUN_CMAKE` 名字；即使这个 producer 不在显式选择的编译/链接闭包里，约束仍保留。每项包括 rule/edge 位置、manifest 摘要、producer 定义摘要、显式/隐式/order-only/validation 输入以及 source/build/outside 边界。
+
+CX 可以在声明的 source/build root 内观察普通 producer 输入并记录内容摘要或 missing/directory/indirect/unobserved 状态。边界外输入不探测、不打开，producer 命令只作为定义摘要的输入，不执行。输入摘要没有证明该 producer 曾产生当前输出；初始 freshness 始终是 `unverified`。已观察输入变化后，`migrate diff` 将对应 freshness 标为 `changed`，不会把未变化解释为已验证。
+
+带这些未表示 producer 的快照仍可静态解释、导出和审阅；`migrate verify`、apply/staging 与 finalize 在运行候选编译器或写入 staging 之前返回 `migration-generator`，JSON 包含源位置、约束和 `canStage: false`。旧 Ninja receipt 缺少新字段时，执行门禁会重新静态解释声明的原图；不能因旧字段缺失而获得批准。旧验证批准在新的 verify 拒绝时撤销。没有忽略此检查的选项。无 manifest producer 的普通 Ninja 图继续使用原有迁移流程。
+
+这里没有实现 producer 执行、producer freshness 证明或 Ninja 自动刷新。用原 producer 重新生成和采集可得到新的审阅快照；要进入迁移批准阶段，仍需受支持且已验证的 producer 合同。早期 sidecar 和上述 99 项 differential 记录保留原范围，不把它们改称新 gate 的整套复测。当前 gate 的小型正反例见 [Ninja manifest producer 示例](../examples/migration/ninja-generator-gate/README.md)；新增功能仅做定向验收。
 
 负例显式选择原 `build.ninja` 刷新 edge 和 `rebuild_cache` utility，要求 CX 失败并给出实际 `$build/build.ninja` 行/列。Release 原图当前分别在 297:1 返回 `migration-edge`、139:1 返回 `migration-command`；Debug 按其实际位置检查。没有把不支持的步骤删除后宣称全图成功。
 

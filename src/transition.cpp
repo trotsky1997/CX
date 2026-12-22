@@ -107,6 +107,71 @@ Path verification_file(const Path &candidate) {
         fail("migration", "unsafe candidate verification record");
     return f;
 }
+Json generator_constraints(const Path &root, const Json &doc, const Options &opt,
+                           const Json &changes) {
+    auto constraints = doc.value("generatorConstraints", Json::array());
+    if (!constraints.is_array())
+        fail("migration", "invalid generator constraint record");
+    // Re-read the declared Ninja manifests before execution approval, including
+    // legacy receipts which predate this field. This is static interpretation;
+    // no producer program or undeclared external input is evaluated.
+    if (doc.value("frontend", "") == "ninja" && changes.empty()) {
+        Options selected = opt;
+        selected.arg = "ninja";
+        selected.migration_entry = doc.at("entry");
+        selected.profile = doc.at("profile");
+        selected.migration_targets = doc.at("requested").get<Strings>();
+        selected.migration_rules = doc.at("rules");
+        migration::Context context(root, selected);
+        constraints = migration::generator_constraints(migration::parse_ninja(context));
+    }
+    std::set<string> changed;
+    for (const auto &item : changes)
+        changed.insert(item.get<string>());
+    const auto differs = [&](const string &logical) {
+        const bool build = logical.starts_with("$build/");
+        const auto name = build ? logical.substr(7) : logical;
+        return changed.contains((build ? "build/" : "source/") + name) ||
+               changed.contains((build ? "build-probe/" : "probe/") + name);
+    };
+    for (auto &constraint : constraints) {
+        bool drift = false;
+        for (const auto &[file, _] : constraint.at("manifestInputs").items())
+            drift |= differs(file);
+        for (const auto &input : constraint.at("inputs"))
+            if (input.at("boundary") != "outside")
+                drift |= differs(input.at("path").get<string>());
+        constraint["freshness"] = drift ? "changed" : "unverified";
+    }
+    return constraints;
+}
+void reject_generators(const Path &candidate, const Json &doc, const Options &opt,
+                       const Json &constraints) {
+    if (constraints.empty())
+        return;
+    if (opt.arg == "verify") {
+        const auto record = verification_file(candidate);
+        if (fs::exists(record))
+            write(record, Json{{"plan", doc.at("plan")}, {"canStage", false},
+                               {"reason", "unverified-manifest-regeneration"}}.dump() + "\n");
+    }
+    const auto &first = constraints.front();
+    const auto &at = first.at("origin");
+    migration::Location origin{at.at("file"), at.at("line"), at.at("column")};
+    try {
+        origin.error("migrate " + opt.arg + " cannot approve manifest regeneration rule " +
+                     first.at("rule").get<string>() + "; producer freshness is " +
+                     first.at("freshness").get<string>() + ". This is a partial graph, not a "
+                     "verified executable configuration. CX does not run the upstream producer; "
+                     "a supported, verified producer contract is required.", "generator");
+    } catch (internal::Failure &error) {
+        error.evidence["generatorConstraints"] = constraints;
+        error.evidence["generatorFreshnessVerified"] = false;
+        error.evidence["canStage"] = false;
+        error.evidence["upstreamExecuted"] = false;
+        throw;
+    }
+}
 Json verify(const Path &candidate, const Json &doc, const Options &opt) {
     if (!opt.allow_build)
         fail("permission",
@@ -444,7 +509,9 @@ int migration_action(const Options &opt) {
         fail("migration", "the source directory identity differs");
     auto changes = differences(doc, root, candidate, opt);
     if (opt.arg == "diff") {
-        print_report(opt.arg, {{"plan", doc.at("plan")}, {"changed", changes}});
+        auto constraints = generator_constraints(root, doc, opt, changes);
+        print_report(opt.arg, {{"plan", doc.at("plan")}, {"changed", changes},
+                               {"generatorConstraints", constraints}});
         return changes.empty() ? 0 : 1;
     }
     if (opt.arg == "refresh") {
@@ -479,6 +546,7 @@ int migration_action(const Options &opt) {
         }
         return migrate_cmake(next);
     }
+    reject_generators(candidate, doc, opt, generator_constraints(root, doc, opt, changes));
     if (!changes.empty())
         fail("migration", "input changed since export: " + changes.dump());
     if (opt.arg == "verify") {

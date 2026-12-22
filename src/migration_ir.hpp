@@ -64,11 +64,30 @@ struct Target {
     Json config() const;
     Json data() const;
 };
+enum class GeneratorBoundary { source, build, outside };
+enum class GeneratorObservation { captured, missing, directory, indirect, unobserved };
+enum class GeneratorRelation { explicit_input, implicit_input, order_only, validation };
+struct GeneratorInput {
+    string path, sha256;
+    GeneratorBoundary boundary = GeneratorBoundary::outside;
+    GeneratorObservation observation = GeneratorObservation::unobserved;
+    GeneratorRelation relation = GeneratorRelation::explicit_input;
+    Json data() const;
+};
+struct GeneratorConstraint {
+    string configuration, rule, definition;
+    Variables manifest_inputs;
+    Location origin, rule_origin;
+    Strings outputs;
+    std::vector<GeneratorInput> inputs;
+    Json data() const;
+};
 struct Graph {
     string profile;
     std::map<string, Target> targets;
     Strings roots;
     Variables aliases;
+    std::vector<GeneratorConstraint> generator_constraints;
     Json data() const;
 };
 struct Context {
@@ -93,6 +112,7 @@ struct Context {
                 bool directory = false) const;
     string name(const Path &file) const;
     string load(const Path &, const Location &, bool raw_bytes = false);
+    GeneratorInput generator_input(const string &, GeneratorRelation, const Location &);
     void emit(const string &relative, const string &body, const Location &);
     void note(const string &text) { unique_add(notes, text); }
 };
@@ -101,5 +121,6 @@ std::vector<Graph> evaluate_profiles(Context &ctx, const Strings &profiles,
 std::vector<Graph> parse_cmake(Context &);
 std::vector<Graph> parse_ninja(Context &);
 std::vector<Graph> parse_xmake(Context &);
+Json generator_constraints(const std::vector<Graph> &);
 int compile(const Path &source, const Options &opt);
 } // namespace cx::migration

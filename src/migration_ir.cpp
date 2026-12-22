@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "migration_ir.hpp"
 #include "cmake_presets.hpp"
+#include "digest.hpp"
 #include <charconv>
 #include <cctype>
 #include <regex>
@@ -241,6 +242,40 @@ Json Target::data() const {
             {"install", install},
             {"artifacts", artifacts.empty() ? Strings{output} : artifacts}};
 }
+Json GeneratorInput::data() const {
+    auto boundary_name = boundary == GeneratorBoundary::source ? "source"
+                         : boundary == GeneratorBoundary::build ? "build" : "outside";
+    auto observation_name = observation == GeneratorObservation::captured ? "captured"
+                            : observation == GeneratorObservation::missing ? "missing"
+                            : observation == GeneratorObservation::directory ? "directory"
+                            : observation == GeneratorObservation::indirect ? "indirect"
+                                                                           : "unobserved";
+    auto relation_name = relation == GeneratorRelation::explicit_input ? "explicit"
+                         : relation == GeneratorRelation::implicit_input ? "implicit"
+                         : relation == GeneratorRelation::order_only ? "order-only" : "validation";
+    Json result = {{"path", path}, {"boundary", boundary_name}, {"observation", observation_name},
+                   {"relation", relation_name}, {"read", observation == GeneratorObservation::captured}};
+    if (!sha256.empty())
+        result["sha256"] = sha256;
+    return result;
+}
+Json GeneratorConstraint::data() const {
+    Json observed = Json::array();
+    for (const auto &input : inputs)
+        observed.push_back(input.data());
+    return {{"kind", "manifest-regeneration"}, {"configuration", configuration},
+            {"rule", rule}, {"origin", origin.data()}, {"ruleOrigin", rule_origin.data()},
+            {"definitionSha256", definition}, {"manifestInputs", manifest_inputs},
+            {"outputs", outputs}, {"inputs", observed},
+            {"freshness", "unverified"}, {"represented", false}, {"executed", false}};
+}
+Json generator_constraints(const std::vector<Graph> &graphs) {
+    Json result = Json::array();
+    for (const auto &graph : graphs)
+        for (const auto &constraint : graph.generator_constraints)
+            result.push_back(constraint.data());
+    return result;
+}
 Json Graph::data() const {
     Json items = Json::array();
     for (auto &[name, t] : targets) {
@@ -255,7 +290,11 @@ Json Graph::data() const {
             t.origin.error("incomplete link order for " + name, "dependency");
         items.push_back(t.data());
     }
-    return {{"name", profile}, {"roots", roots}, {"targets", items}, {"aliases", aliases}};
+    Json constraints = Json::array();
+    for (const auto &constraint : generator_constraints)
+        constraints.push_back(constraint.data());
+    return {{"name", profile}, {"roots", roots}, {"targets", items}, {"aliases", aliases},
+            {"generatorConstraints", constraints}};
 }
 namespace {
 Path clean_path(Path p) {
@@ -395,6 +434,72 @@ string Context::load(const Path &input, const Location &at, bool raw_bytes) {
             normalized += contents[i];
     return normalized;
 }
+GeneratorInput Context::generator_input(const string &spelling, GeneratorRelation relation,
+                                        const Location &at) {
+    tick(at);
+    GeneratorInput result;
+    result.path = spelling;
+    result.relation = relation;
+    const auto input = clean_path(build / path(spelling));
+    Path base;
+    if (build != root && (input == build || under(build, input))) {
+        result.boundary = GeneratorBoundary::build;
+        base = build;
+    } else if (input == root || under(root, input)) {
+        result.boundary = GeneratorBoundary::source;
+        base = root;
+    } else
+        return result; // Never inspect or open an undeclared external producer input.
+    result.path = name(input);
+    auto cursor = base;
+    std::error_code ec;
+    if (input != base)
+        for (const auto &part : input.lexically_relative(base)) {
+            cursor /= part;
+            if (fs::is_symlink(cursor, ec)) {
+                result.observation = GeneratorObservation::indirect;
+                return result;
+            }
+            if (ec && ec != std::errc::no_such_file_or_directory && ec != std::errc::not_a_directory)
+                return result;
+            ec.clear();
+        }
+    const bool exists = fs::exists(input, ec);
+    if (ec)
+        return result;
+    if (input != base)
+        probes[u8(input.lexically_relative(base))][base == build && build != root ? "build-entry" : "entry"] = exists;
+    if (!exists) {
+        result.observation = GeneratorObservation::missing;
+        return result;
+    }
+    if (fs::is_directory(input, ec)) {
+        result.observation = GeneratorObservation::directory;
+        return result;
+    }
+    if (ec || !fs::is_regular_file(input, ec) || ec)
+        return result;
+    const auto size = fs::file_size(input, ec);
+    if (ec || size > 16 * 1024 * 1024 || bytes + size > 64 * 1024 * 1024)
+        return result;
+    checked(base, input, at);
+    try {
+        result.sha256 = bounded_file_hash(input, size);
+    } catch (const internal::Failure &) {
+        at.error("cannot capture a stable bounded generator input " + result.path, "changed");
+    }
+    checked(base, input, at);
+    if (fs::file_size(input, ec) != size || ec)
+        at.error("generator input changed during interpretation", "changed");
+    auto &observed = base == build && build != root ? external : sources;
+    const auto relative = u8(input.lexically_relative(base));
+    if (observed.contains(relative) && observed.at(relative) != result.sha256)
+        at.error("generator input changed during interpretation", "changed");
+    observed[relative] = result.sha256;
+    bytes += size;
+    result.observation = GeneratorObservation::captured;
+    return result;
+}
 void Context::emit(const string &relative, const string &body, const Location &at) {
     auto f = local(root, relative, "generated file");
     if (!relative.starts_with("cx-generated/") || fs::exists(f) || fs::is_symlink(f))
@@ -488,6 +593,7 @@ int compile(const Path &source, const Options &opt) {
                      {"probes", ctx.probes},
                      {"globs", ctx.globs},
                      {"notes", ctx.notes},
+                     {"generatorConstraints", generator_constraints(graphs)},
                      {"rules", opt.migration_rules},
                      {"builds", Json::array({obs})},
                      {"verification", "not-run"}};
