@@ -2,8 +2,8 @@
 
 `#include <cx/core/buffer.hpp>` provides the next source increment of roadmap
 18.3/18.5. `Buffer` owns arbitrary bytes, including zeros; copies are explicit
-through `copy` and `clone`. This header is not yet registered in a published
-cxcore package or re-exported by `cx.core`.
+through `copy` and `clone`. It is included in the sealed `cxcore@0.3.0`
+package and re-exported by `cx.core`.
 
 ```cpp
 #include <cx/core/buffer.hpp>
