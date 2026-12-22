@@ -408,6 +408,15 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND)
       add_test(NAME cx.migration-generators COMMAND "${Python3_EXECUTABLE}" -I
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_generators.py" ${CX_MIGRATION_GENERATOR_ARGS})
       set_tests_properties(cx.migration-generators PROPERTIES TIMEOUT 300 LABELS "migration;json")
+      set(CX_MIGRATION_HEADER_SET_ARGS --cx "$<TARGET_FILE:cx>"
+        --cxc "${CX_CPP2_CXC_ROOT}/bin/cxc"
+        --out "${CMAKE_CURRENT_BINARY_DIR}/migration-header-sets.json")
+      if(CX_JSONSCHEMA_STATUS EQUAL 0)
+        list(APPEND CX_MIGRATION_HEADER_SET_ARGS --schema)
+      endif()
+      add_test(NAME cx.migration-header-sets COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_header_sets.py" ${CX_MIGRATION_HEADER_SET_ARGS})
+      set_tests_properties(cx.migration-header-sets PROPERTIES TIMEOUT 300 LABELS "migration;json")
     endif()
   endif()
   add_test(NAME cx.codec COMMAND "${Python3_EXECUTABLE}" -I

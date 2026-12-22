@@ -31,12 +31,20 @@ struct Properties {
     void append(const Properties &);
     const Pieces &get(const string &key) const;
 };
+struct HeaderSet {
+    string name, visibility;
+    Location at;
+    Pieces directories, files;
+    Strings resolved_directories, resolved_files;
+};
 struct Model {
     string name, kind;
     Location at;
     Path dir;
     Properties own, exposed;
     Variables settings;
+    std::map<string, HeaderSet> header_sets;
+    Strings header_set_order;
     Strings install;
     bool exclude = false;
 };

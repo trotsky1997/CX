@@ -1,0 +1,2 @@
+#pragma once
+inline constexpr int configuration_value = @CONFIG_VALUE@;

@@ -51,6 +51,65 @@ class Lower {
     Context &ctx;
     Graph graph;
     std::set<string> active;
+    static bool contains(const string &directory, const string &file) {
+        const auto relative = path(file).lexically_relative(path(directory));
+        return !relative.empty() && !relative.has_root_path() && *relative.begin() != "..";
+    }
+    void prepare_header_sets() {
+        for (auto &[id, model] : p.models)
+            for (const auto &name : model.header_set_order) {
+                auto &set = model.header_sets.at(name);
+                for (const auto &piece : set.directories)
+                    for (const auto &value : list(p.expr(piece.value, piece.at, "CXX", id))) {
+                        ctx.tick(piece.at);
+                        auto directory = ctx.file(piece.dir, value, piece.at, true);
+                        if (std::find(set.resolved_directories.begin(), set.resolved_directories.end(),
+                                      directory) != set.resolved_directories.end())
+                            continue;
+                        for (const auto &other : set.resolved_directories) {
+                            ctx.tick(piece.at);
+                            if (contains(other, directory) || contains(directory, other))
+                                piece.at.error("header file set base directories cannot contain "
+                                               "one another, including across declarations", "file-set");
+                        }
+                        set.resolved_directories.push_back(directory);
+                    }
+                for (const auto &piece : set.files)
+                    for (const auto &value : list(p.expr(piece.value, piece.at, "CXX", id))) {
+                        ctx.tick(piece.at);
+                        auto file = ctx.file(piece.dir, value, piece.at);
+                        bool member = false;
+                        for (const auto &directory : set.resolved_directories) {
+                            ctx.tick(piece.at);
+                            member = member || contains(directory, file);
+                        }
+                        if (!member)
+                            piece.at.error("header file set file " + file +
+                                           " is outside its BASE_DIRS", "file-set");
+                        unique_add(set.resolved_files, file);
+                        // HEADERS are data even when their suffix looks compilable or
+                        // they also appear in the target's ordinary source list.
+                        p.perFile[file].add("HEADER_FILE_ONLY", {"ON"}, piece.at, ctx.root);
+                    }
+            }
+    }
+    void file_sets(Target &target, const Model &model, bool interface_usage) {
+        for (const auto &name : model.header_set_order) {
+            const auto &set = model.header_sets.at(name);
+            if (interface_usage && set.visibility == "PRIVATE")
+                continue;
+            for (const auto &file : set.resolved_files)
+                unique_add(target.auxiliary, file);
+            target.provenance.push_back({{"fileSet", name},
+                                         {"kind", "HEADERS"},
+                                         {"scope", set.visibility},
+                                         {"owner", model.name},
+                                         {"baseDirectories", set.resolved_directories},
+                                         {"files", set.resolved_files},
+                                         {"origin", set.at.data()},
+                                         {"interfaceUsage", interface_usage}});
+        }
+    }
     template <class Function>
     void each(const Properties &props, const string &key, const string &lang, const string &owner,
               Function fn) {
@@ -262,6 +321,7 @@ class Lower {
             if (expose) {
                 usage.append(dep.exposed);
                 link_args(t, dep.exposed);
+                file_sets(t, dep, true);
             }
             if (expand && dep.kind != "interface")
                 build(id);
@@ -434,6 +494,7 @@ class Lower {
                 unique_add(t.link, "-flto");
         }
         dependencies(t, usage, model.own);
+        file_sets(t, model, false);
         sources(t, model, usage);
         active.erase(id);
         graph.targets.emplace(id, std::move(t));
@@ -443,6 +504,7 @@ class Lower {
     explicit Lower(Project &project) : p(project), ctx(p.ctx) {
         graph.profile = p.profile;
         graph.aliases = p.aliases;
+        prepare_header_sets();
     }
     std::pair<Target, Target> library(const string &requested) {
         Location at{ctx.entry};
@@ -460,6 +522,7 @@ class Lower {
         consumer.kind = "interface";
         consumer.origin = model.at;
         Properties usage = model.exposed;
+        file_sets(consumer, model, true);
         link_args(consumer, model.exposed);
         dependencies(consumer, usage, model.exposed);
         if (!usage.get("SOURCES").empty())

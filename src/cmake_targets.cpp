@@ -3,6 +3,109 @@
 namespace cx::migration::cmake {
 namespace {
 bool visibility(const string &s) { return s == "PUBLIC" || s == "PRIVATE" || s == "INTERFACE"; }
+void header_properties(Model &target) {
+    Strings own, exposed;
+    for (const auto &name : target.header_set_order) {
+        const auto &set = target.header_sets.at(name);
+        if (set.visibility != "INTERFACE")
+            own.push_back(name);
+        if (set.visibility != "PRIVATE")
+            exposed.push_back(name);
+        Strings dirs, files;
+        for (const auto &piece : set.directories)
+            dirs.push_back(piece.value);
+        for (const auto &piece : set.files)
+            files.push_back(piece.value);
+        target.settings["HEADER_DIRS_" + name] = join(dirs, ";");
+        target.settings["HEADER_SET_" + name] = join(files, ";");
+        if (name == "HEADERS") {
+            target.settings["HEADER_DIRS"] = join(dirs, ";");
+            target.settings["HEADER_SET"] = join(files, ";");
+        }
+    }
+    target.settings["HEADER_SETS"] = join(own, ";");
+    target.settings["INTERFACE_HEADER_SETS"] = join(exposed, ";");
+}
+size_t header_set(Model &target, const Strings &args, size_t start, const string &mode,
+                  const Location &at, const Path &dir) {
+    expect(args, start + 2, at, "FILE_SET");
+    const auto &name = args[start + 1];
+    const bool builtin = name == "HEADERS" || name == "CXX_MODULES" || name == "SOURCES" ||
+                         name == "SYCL" || name == "SYCL_HEADERS";
+    const auto letter = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); };
+    if (name.empty() || !std::all_of(name.begin(), name.end(), [&](char c) {
+            return letter(c) || (c >= '0' && c <= '9') || c == '_';
+        }) || (!builtin && (name.front() == '_' || (name.front() >= 'A' && name.front() <= 'Z'))))
+        at.error("invalid or reserved file set name " + name, "file-set");
+    if (mode.empty() || (target.kind == "interface" && mode != "INTERFACE") ||
+        target.kind == "import")
+        at.error("header file sets need valid target visibility; interface libraries require "
+                 "INTERFACE and imported targets need a separate adapter", "file-set");
+    if (builtin && name != "HEADERS")
+        at.error("only HEADERS file sets are supported, not " + name, "file-set");
+    const bool created = !target.header_sets.contains(name);
+    string type = name == "HEADERS" || !created ? "HEADERS" : "";
+    string field;
+    bool seen_type = false, seen_dirs = false;
+    Strings directories, files;
+    size_t i = start + 2;
+    for (; i < args.size() && args[i] != "FILE_SET" && !visibility(args[i]); ++i) {
+        const auto &value = args[i];
+        if (value == "TYPE") {
+            if (seen_type)
+                at.error("repeated file set TYPE", "file-set");
+            expect(args, i + 2, at, "FILE_SET TYPE");
+            type = args[++i];
+            seen_type = true;
+            field.clear();
+        } else if (value == "BASE_DIRS") {
+            field = value;
+            seen_dirs = true;
+        } else if (value == "FILES")
+            field = value;
+        else if (field == "BASE_DIRS")
+            directories.push_back(value);
+        else if (field == "FILES")
+            files.push_back(value);
+        else
+            at.error("expected TYPE, BASE_DIRS or FILES in header file set", "file-set");
+    }
+    if (type != "HEADERS")
+        at.error(type.empty() ? "a named file set needs TYPE HEADERS on its first declaration"
+                              : "only HEADERS file sets are supported, not " + type, "file-set");
+    if (seen_dirs && directories.empty())
+        at.error("BASE_DIRS requires a directory", "file-set");
+    if (created) {
+        if (target.header_sets.size() >= 128)
+            at.error("header file set count limit", "limit");
+        target.header_sets[name] = {name, mode, at, {}, {}, {}, {}};
+        target.header_set_order.push_back(name);
+        if (directories.empty())
+            directories.push_back(u8(dir));
+    }
+    auto &set = target.header_sets.at(name);
+    if (set.visibility != mode)
+        at.error("changing header file set visibility across declarations needs an adapter", "file-set");
+    Strings include_dirs;
+    for (auto value : directories) {
+        if (value.find("$<") == string::npos)
+            value = u8((dir / path(value)).lexically_normal());
+        set.directories.push_back({value, at, dir});
+        include_dirs.push_back("$<BUILD_INTERFACE:" + value + ">");
+    }
+    if (mode != "INTERFACE")
+        target.own.add("INCLUDE_DIRECTORIES", include_dirs, at, dir);
+    if (mode != "PRIVATE")
+        target.exposed.add("INCLUDE_DIRECTORIES", include_dirs, at, dir);
+    for (auto value : files) {
+        const auto &base = value.starts_with("$<") ? target.dir : dir;
+        if (value.find("$<") == string::npos)
+            value = u8((base / path(value)).lexically_normal());
+        set.files.push_back({value, at, base});
+    }
+    header_properties(target);
+    return i;
+}
 void test_properties(Project &p, const string &name, const Strings &a, const Location &at) {
     if (!p.tests.contains(name))
         at.error("unknown test " + name, "test");
@@ -143,29 +246,8 @@ void target_arguments(Model &t, const string &cmd, const Strings &a, const Locat
             qualifier.clear();
         }
         if (key == "SOURCES" && value == "FILE_SET") {
-            ++i;
-            expect(a, i + 1, at, "FILE_SET");
-            bool headers = a[i] == "HEADERS";
-            while (i + 1 < a.size() && a[i + 1] != "FILES") {
-                ++i;
-                if (a[i] == "TYPE") {
-                    expect(a, i + 2, at, "FILE_SET TYPE");
-                    headers = a[++i] == "HEADERS";
-                } else if (a[i] == "BASE_DIRS") {
-                    Strings dirs;
-                    while (i + 1 < a.size() && a[i + 1] != "FILES" && a[i + 1] != "TYPE")
-                        dirs.push_back(a[++i]);
-                    if (mode != "INTERFACE")
-                        t.own.add("INCLUDE_DIRECTORIES", dirs, at, dir);
-                    if (mode != "PRIVATE")
-                        t.exposed.add("INCLUDE_DIRECTORIES", dirs, at, dir);
-                } else
-                    at.error("unsupported file set option");
-            }
-            if (!headers)
-                at.error("only header file sets are representable in the native target schema");
-            if (i + 1 < a.size())
-                ++i;
+            flush();
+            i = header_set(t, a, i, mode, at, dir) - 1;
             continue;
         }
         if (links && mode == "PRIVATE")

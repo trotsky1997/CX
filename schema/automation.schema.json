@@ -5529,6 +5529,21 @@
         }
       }
     },
+    "migrationHeaderSetUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileSet", "kind", "scope", "owner", "baseDirectories", "files", "origin", "interfaceUsage"],
+      "properties": {
+        "fileSet": {"type": "string", "minLength": 1},
+        "kind": {"const": "HEADERS"},
+        "scope": {"enum": ["PRIVATE", "PUBLIC", "INTERFACE"]},
+        "owner": {"type": "string", "minLength": 1},
+        "baseDirectories": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "files": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "origin": {"$ref": "#/$defs/migrationLocation"},
+        "interfaceUsage": {"type": "boolean"}
+      }
+    },
     "migrationTarget": {
       "type": "object",
       "required": [
@@ -5621,7 +5636,13 @@
         "uses": {
           "type": "array",
           "items": {
-            "type": "object"
+            "type": "object",
+            "if": {
+              "required": ["fileSet"]
+            },
+            "then": {
+              "$ref": "#/$defs/migrationHeaderSetUse"
+            }
           }
         },
         "dependencies": {

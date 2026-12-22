@@ -527,6 +527,17 @@ void isolate_generated(Context &ctx, Graph &graph, Json &files, const Location &
     };
     for (auto &[_, target] : graph.targets) {
         options(target.common);
+        for (auto &file : target.auxiliary)
+            if (files.contains(file))
+                relocate(file);
+        for (auto &use : target.provenance)
+            if (use.contains("fileSet"))
+                for (const auto *key : {"baseDirectories", "files"})
+                    for (auto &value : use.at(key)) {
+                        auto file = value.get<string>();
+                        relocate(file);
+                        value = std::move(file);
+                    }
         for (auto &unit : target.units) {
             if (files.contains(unit.file))
                 relocate(unit.file);
