@@ -1,0 +1,16 @@
+[package]
+name = "core-array-utf8"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[requires]
+reflection = true
+contracts = true
+proposals = ["P2688R7", "P2841R7", "P2996R13", "P3097R3"]
+
+[safety]
+mode = "strict"
