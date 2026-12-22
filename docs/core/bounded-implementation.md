@@ -1,16 +1,22 @@
-# CX Core 18.4 First Increment: Bounded Integers and Checked Arithmetic
+# CX Core 18.1 / 18.4 / 18.9 Increment: Bounded Integers, `cxcore` Package, and `cx.core` Module
 
 [CX Core Design Proposal](../core.md) · [Values, Errors and Memory](values.md) · [Evidence and Acceptance](evidence.md) · [Existing Safety Support](../../support/cx/safety.hpp)
 
-**Status:** Narrow first implementation increment of ROADMAP 18.4. ROADMAP checkboxes remain unchanged. This document records the exact implemented subset, verification scope, and diagnosed compiler limitations. It does **not** claim all of ROADMAP 18.4, complete memory/numeric safety, or any Lean / CX Formal proof (CX Formal remains deferred).
+**Status:** Narrow implementation increment of ROADMAP 18.1, 18.4, and 18.9. ROADMAP checkboxes remain unchanged. This document records the exact implemented subset, package/module design, verification scope, and diagnosed compiler/platform limitations. It does **not** claim final Core SDK delivery, complete ROADMAP 18.1/18.4/18.9 coverage, complete memory/numeric safety, or any Lean / CX Formal proof (CX Formal remains deferred).
 
 ## Implemented Files
 
-- [result.hpp](../../support/cx/core/result.hpp): Minimal C++23 `cx::Result<T, E = Error>`, `cx::ok()`, `cx::Error`, `cx::ErrorCode`, and `cx::CoreOperation`.
-- [bounded.hpp](../../support/cx/core/bounded.hpp): `cx::Bounded<T, Lo, Hi>`, `cx::try_cast`, `cx::try_add`, `cx::try_sub`, `cx::try_mul`, `cx::try_div`, `cx::try_mod`, `cx::try_shl`, `cx::at`, `cx::try_at`, and `cx::slice`.
+- [result.hpp](../../support/cx/core/result.hpp): Authoritative C++23 `cx::Result<T, E = Error>`, `cx::ok()`, `cx::Error`, `cx::ErrorCode`, and `cx::CoreOperation`.
+- [bounded.hpp](../../support/cx/core/bounded.hpp): Authoritative C++23 `cx::Bounded<T, Lo, Hi>`, `cx::try_cast`, `cx::try_add`, `cx::try_sub`, `cx::try_mul`, `cx::try_div`, `cx::try_mod`, `cx::try_shl`, `cx::at`, `cx::try_at`, and `cx::slice`.
+- [core.hpp](../../support/cx/core.hpp): Authoritative C++23 umbrella header including `core/result.hpp` and `core/bounded.hpp`.
+- [cx-index/sources/cxcore/](../../cx-index/sources/cxcore/): Self-contained, dependency-free native indexed CX package (`cx.toml`, Apache-2.0 `LICENSE`, `src/cx.core.cppm`, and deterministic header copies under `src/cx/`).
+- [cx-index/index.json](../../cx-index/index.json): Registers `cxcore@0.1.0` (exporting `cx.core`) via `cx-index/1` while preserving existing `cx-model`, `fmt`, `aurora-*`, and `bindings` records byte-for-byte.
+- [sync_cxcore.py](../../tools/sync_cxcore.py): Deterministic synchronization and drift-check command between `support/cx/` and `cx-index/sources/cxcore/src/cx/`, plus `cx-index/index.json` digest verification.
+- [examples/core-bounded/](../../examples/core-bounded/): Concise runnable C++23 Strict example (`cx.toml`, `src/main.cpp`, `tests/basic.cpp`) consuming `import cx.core;`.
 - [core_bounded_test.cpp](../../tests/core_bounded_test.cpp): Runtime, `constexpr`, `noexcept`, trait/concept, exhaustive 8-bit, wide 16/32/64-bit, and indexing/slicing test suite.
 - [core_bounded_app.cpp](../../tests/core_bounded_app.cpp): Standalone user program fixture built through CX/CXC.
-- [core_bounded.py](../../tests/core_bounded.py): Focused maintainer runner covering standard compilers, compile-negative cases, `safety.hpp` compatibility, and CX/CXC Strict/Portable/Legacy checks.
+- [core_bounded.py](../../tests/core_bounded.py): Focused maintainer runner covering standard compilers, compile-negative cases, `safety.hpp` compatibility, CLI type isolation, and CX/CXC Strict/Portable/Legacy checks.
+- [core_package.py](../../tests/core_package.py): Focused maintainer runner covering `sync_cxcore.py` drift rejection, standalone package headers, mixed-TU module/header linking in C++23 and six-flag C++29 Strict, include/import ordering diagnostics, and offline `cx add`/lock/build/run/test/bundle-replay workflows.
 
 Existing [safety.hpp](../../support/cx/safety.hpp) (`cx::integer`, `cx::checked_*`, `cx::saturating_*`, `cx::wrapping_*`, `cx::truncating_cast`, `cx::optional_ref`, `cx::span`) is kept completely unchanged.
 
@@ -87,8 +93,48 @@ What is verified:
 
 ### Explicitly Deferred
 
-- Remaining ROADMAP 18.4 items: named module `cx.core`, freestanding profile verification, CXC portable-mode recognition of `cx::try_*` and `cx::Bounded` invariants, and Lean 4 model/proof obligations (CX Formal is deferred).
-- ROADMAP 18.1/18.2 items beyond the initial private-type isolation below: `Error::native_code()`, `Error::with_context()`, `Error::format_into()`, `Error::progress()`, optional `std::source_location`, multi-error `ValidationErrors`, the remaining public-name migrations, package/module boundaries and final SDK delivery.
+- Remaining ROADMAP 18.1/18.4/18.9 items: final Core SDK bundling/delivery, freestanding profile verification, CXC portable-mode recognition of `cx::try_*` and `cx::Bounded` invariants, Linux GCC/Clang cross-host CI verification of this package increment, and Lean 4 model/proof obligations (CX Formal is deferred).
+- ROADMAP 18.2+ items beyond the initial private-type isolation below: `Error::native_code()`, `Error::with_context()`, `Error::format_into()`, `Error::progress()`, optional `std::source_location`, multi-error `ValidationErrors`, the remaining public-name migrations, and higher-level packages (`cx-io`, `cx-system`, `cx-async`, `cx-net`, `cx-http`).
+
+## Native Indexed Package (`cxcore`) and Named Module (`cx.core`)
+
+### Ownership, Metadata Contract, and Defensive Synchronization
+
+- **Single authoritative header source:** `support/cx/safety.hpp`, `support/cx/core.hpp`, `support/cx/core/result.hpp`, and `support/cx/core/bounded.hpp` own the C++23 header definitions.
+- **Standalone package boundary:** `cx-index/sources/cxcore/` contains `cx.toml` (`cpp = 23`, `consumer-cpp = [23, 26, 29]`, `exports = ["cx.core"]`, `[safety] mode = "strict"`), Apache-2.0 `LICENSE`, `src/cx.core.cppm`, and deterministic non-symlink copies of the four authoritative headers under `src/cx/`. Header consumers outside CX can compile directly with `-std=c++23 -I cx-index/sources/cxcore/src` (using `<cx/core.hpp>`, `<cx/core/bounded.hpp>`, `<cx/core/result.hpp>`, and `<cx/safety.hpp>`).
+- **TOML/index contract checked by [sync_cxcore.py](../../tools/sync_cxcore.py):** Parses `cx-index/sources/cxcore/cx.toml` with stdlib `tomllib` and verifies `[package]` (`name == "cxcore"`, semver `version`, `cpp`, `exports == ["cx.core"]`, `license == "Apache-2.0"`, optional `consumer-cpp` bounds), `[safety].mode == "strict"`, and absence of dependencies/native/generate sections against `cx-index/index.json` (`packages.cxcore.owner == "cx"`, latest release `version`/`cpp`/`exports`/`dependencies == {}`, `source.project == "cxcore"`, `source.path == "."`, and real `source.sha256`).
+  - Intentionally preserved / non-derived fields: `metadataTarget` in `index.json` (host-recorded by `cx index add`, validated non-empty and never rewritten by `--write`), `package.repository` and `package.consumer-cpp` in `cx.toml` (not stored in `cx-index/1` release records), and all unrelated `packages` / `bindings` entries in `cx-index/index.json` (kept byte-equivalent).
+- **Defensive write preflight assumptions:** Default `python3 tools/sync_cxcore.py` (or `--json`) is strictly read-only. In `--write` mode, before the **first** `mkdir`, copy, or write, every authoritative input, package directory, destination parent directory chain up to the canonical checkout root, and destination file is preflighted via `os.lstat` / `isjunction` / Windows `FILE_ATTRIBUTE_REPARSE_POINT` and canonical root containment, and all TOML/index metadata contracts are validated. Any preflight or metadata failure aborts with zero mutations, preserving all source and index bytes. This preflight checks static tree integrity before writing; it does **not** claim OS-level atomic immunity against arbitrary concurrent directory replacement (TOCTOU) by another process.
+
+### Module Ownership, ABI Interoperability, and Minimal Reviewed Header Change
+
+- **Global-module attachment:** `cx-index/sources/cxcore/src/cx.core.cppm` includes `"cx/core.hpp"` in the global module fragment (`module;`) and re-exports the public Core API via `export namespace cx { using ::cx::...; }` (`Bounded`, `CoreOperation`, `Error`, `ErrorCode`, `Result`, `at`, `integer`, `ok`, `slice`, `try_add`, `try_at`, `try_cast`, `try_div`, `try_mod`, `try_mul`, `try_shl`, `try_sub`). Every public type and function remains attached to the global module rather than module `cx.core`, avoiding incompatible module-attached mangling or duplicate `cx::Error` / `cx::Result` / `cx::Bounded` definitions when module-importing and header-including translation units link together.
+- **Minimal structural change to `support/cx/core/bounded.hpp`:** Replaced `constexpr auto operator<=>(const Bounded &) const noexcept = default;` with an explicit `constexpr std::strong_ordering operator<=>(const Bounded &other) const noexcept` body comparing `value_`. With a defaulted `auto operator<=>`, GCC/CXC's global-module-fragment pruning and instantiation-point lookup for `std::strong_ordering` caused `import cx.core;` consumers that did not also `#include <compare>` or `import std;` to fail to instantiate `cx::Bounded<T, Lo, Hi>`. Because `T` is constrained to `cx::integer<T>`, the explicit definition has identical return type (`std::strong_ordering`), trivial copyability, `constexpr`, `noexcept`, ABI, and runtime behavior. `support/cx/safety.hpp` and `support/cx/core/result.hpp` remain unchanged.
+  - **Version/BMI mixing restriction:** Old defaulted `auto operator<=>` and new user-provided `std::strong_ordering operator<=>` definitions must **not** be mixed across header and BMI versions; rebuild consumers and the `cx.core` BMI from the same pinned package headers.
+
+### Module/Header Interoperability & Diagnosed Limitations
+
+- **Include-free / `import std`-free consumer:** Verified a consumer containing only `import cx.core;` (no `#include`, no `import std;`) with checked `Bounded::make` presence, `constexpr` and `noexcept` assertions, and full ordering comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`, `<=>`) across all four CXC combinations: C++23 ordinary, C++23 Strict, six-flag C++29 ordinary, and six-flag C++29 Strict.
+- **Mixed translation units and `consumer-cpp = [23, 26, 29]`:** Mixed-TU module + header linking is verified under CXC Strict in both C++23 (`-std=c++23 -fmodules`) and the six-flag C++29 profile (`-std=c++29 -fmodules -freflection -fcontracts -fcontract-evaluation-semantic=enforce -fpattern-matching`), linking a module-only consumer (`import cx.core;`), a header-only translation unit (`#include <cx/core.hpp>` / `<cx/core/bounded.hpp>` from both `cx-index/sources/cxcore/src` and `support/`), and a linking application sharing `cx::Bounded`, `cx::Error`, `cx::Result<T>`, `cx::Result<void>`, `cx::Result<std::reference_wrapper<const int>>`, and `cx::Result<std::span<const int>>`. Offline `cx add`/lock/check/build/run/test/safety workflows are verified for all three advertised `consumer-cpp` modes (`23`, `26`, and six-flag `29`). GCC 16 / Clang 23 standalone header checks remain parent Linux checks.
+- **Same-TU include/import ordering:**
+  - **Supported:** `#include <cx/core.hpp>`, `#include <cx/core/bounded.hpp>`, `#include <cx/core/result.hpp>`, or `#include <cx/safety.hpp>` *before* `import cx.core;` compiles cleanly in both C++23 and six-flag C++29 Strict. Pre-including the standard headers before `import cx.core;` and then `#include <cx/core.hpp>` also compiles cleanly, confirming zero ownership conflicts in `cxcore`'s own declarations.
+  - **Unsupported on Windows/UCRT CXC:** Raw `import cx.core;` *before* `#include <cx/core.hpp>` or `#include <cx/core/bounded.hpp>` (without pre-including standard headers) fails in GCC/UCRT `<wchar.h>` (`error: conflicting declaration 'struct _Mbstatet'`) when re-parsing C/libstdc++ headers after GMF import. Place `#include` directives before `import` declarations or use a single entry style per translation unit.
+- **Portable mode via `import cx.core;`:** Running `cx check --portable` on `examples/core-bounded` still reports `CX3003`, `CX3005`, and `CX3008` (the same diagnosed CXC 0.1.0 Portable limitations as the header path; `cxcore` headers are not hidden as system headers).
+- **Windows path-length boundary:** On Windows without long-path support enabled, `cx fetch --all-locked --from` stages sources under `<project>/.cx/.cx-locked-<24-hex>/<64-hex>/src/cx/core/bounded.hpp` (+129 characters beyond the project root). A 272-character staging path exceeded Windows' 260-character `MAX_PATH` limit on initial testing (preserved under `build/core-package-verify/`); passing a short `--work` path (such as `build\cp-review`) is only this test runner's current boundary until Windows long-path restore is addressed separately.
+
+### Package Verification Command
+
+```powershell
+.\.agent-tools\python\bin\python.exe -I tests\core_package.py `
+  --cx .agent-tools\cx-host\bin\cx.exe `
+  --cxc .agent-tools\cxc\bin\cxc.exe `
+  --index cx-index `
+  --work build\cp-review `
+  --schema `
+  --json-out build\cp-review\summary.json
+```
+
+(Pass `--gcc` and `--clang` where GCC 16 / Clang 23 are available to extend standalone header package checks beyond CXC; pass `--skip-bounded-matrix` only when repeating Python/test/doc checks with byte-identical reviewed headers.)
 
 ## Adoption by CX itself
 

@@ -1,0 +1,10 @@
+[package]
+name = "core-bounded"
+version = "0.1.0"
+cpp = 23
+
+[safety]
+mode = "strict"
+
+[dependencies]
+cxcore = "^0.1.0"

@@ -50,7 +50,13 @@ class Bounded {
     [[nodiscard]] constexpr T value() const noexcept { return value_; }
 
     constexpr bool operator==(const Bounded &) const noexcept = default;
-    constexpr auto operator<=>(const Bounded &) const noexcept = default;
+    constexpr std::strong_ordering operator<=>(const Bounded &other) const noexcept {
+        if (value_ < other.value_)
+            return std::strong_ordering::less;
+        if (value_ > other.value_)
+            return std::strong_ordering::greater;
+        return std::strong_ordering::equal;
+    }
 };
 
 namespace detail {
