@@ -230,7 +230,10 @@ class Handler(BaseHTTPRequestHandler):
         origins = self.headers.get_all("Origin", [])
         if origins and origins != [self.server.origin]:
             raise ApiError(403, "invalid_origin", "Cross-origin requests are not allowed")
-        if self.headers.get("Sec-Fetch-Site", "").lower() == "cross-site":
+        shell_navigation = (not authenticated and self.command in {"GET", "HEAD"}
+                            and self.path == "/" and self.headers.get("Sec-Fetch-Mode") == "navigate"
+                            and self.headers.get("Sec-Fetch-Dest") == "document")
+        if self.headers.get("Sec-Fetch-Site", "").lower() == "cross-site" and not shell_navigation:
             raise ApiError(403, "cross_site", "Cross-site requests are not allowed")
         if not authenticated:
             return

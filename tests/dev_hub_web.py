@@ -97,6 +97,13 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/scheduler/start", {},
                                      {"Cookie": cookie, "Origin": self.server.origin}, auth=False)[0], 200)
 
+    def test_top_level_shell_navigation_is_not_cross_site_api_access(self):
+        headers = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate",
+                   "Sec-Fetch-Dest": "document"}
+        self.assertEqual(self.request(path="/", headers=headers, auth=False)[0], 200)
+        self.assertEqual(self.request(path="/api/status", headers=headers)[0], 403)
+        self.assertEqual(self.request(path="/app.js", headers=headers, auth=False)[0], 403)
+
     def test_status_redaction_and_literal_xss_value(self):
         status, _, body = self.request()
         value = json.loads(body)["data"]

@@ -48,6 +48,7 @@ deferred 标记。Checklist 完成数与 job 的 accepted 状态分开，也不�
 ## 本机安全边界
 
 - Host 必须精确匹配绑定地址和实际端口。跨 Origin、跨站 fetch 与 CORS preflight 被拒绝。
+  浏览器顶层导航可打开固定根页面壳；该例外不允许静态 fetch 或 API 访问。
 - API 可使用 state 目录 `web-token` 中的随机 Bearer token，或根页面设置的 HttpOnly cookie。
   Cookie 认证的 POST 还必须带精确的本机 Origin。token 不出现在 HTML、JS、日志或 URL 中。
 - JSON body 上限 256 KiB，仅接受明确的 Content-Length 和 application/json，不处理 chunked body。
