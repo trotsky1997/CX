@@ -26,7 +26,9 @@ uint64_t cxabi_jobs_v1(uint64_t count, int32_t requested) CXABI_NOEXCEPT;
 // A nonzero action result cancels pending work. All running callbacks finish
 // before this call returns. The optional failed index is count on success,
 // otherwise the smallest failed index when the result is CXABI_ACTION_FAILED.
-// Context belongs to the caller and must permit concurrent callbacks.
+// Context belongs to the caller, stays alive until return, and must permit
+// concurrent callbacks. If failed is non-null it names a writable uint64_t
+// object that stays alive for this call; it must not race with callbacks.
 int cxabi_parallel_v1(uint64_t count, int32_t requested, cxabi_action_v1 action,
                       void *context, uint64_t *failed) CXABI_NOEXCEPT;
 
