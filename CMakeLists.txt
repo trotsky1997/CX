@@ -431,6 +431,18 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND)
       add_test(NAME cx.migration-modules COMMAND "${Python3_EXECUTABLE}" -I
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_modules.py" ${CX_MIGRATION_MODULE_ARGS})
       set_tests_properties(cx.migration-modules PROPERTIES TIMEOUT 300 LABELS "migration;json")
+      find_program(CX_MODULE_LINK_STRACE strace)
+      if(CX_MODULE_LINK_STRACE)
+        set(CX_MODULE_LINK_ARGS --cx "$<TARGET_FILE:cx>"
+          --cxc "${CX_CPP2_CXC_ROOT}/bin/cxc" --strace "${CX_MODULE_LINK_STRACE}"
+          --out "${CMAKE_CURRENT_BINARY_DIR}/migration-module-links.json")
+        if(CX_JSONSCHEMA_STATUS EQUAL 0)
+          list(APPEND CX_MODULE_LINK_ARGS --schema)
+        endif()
+        add_test(NAME cx.migration-module-links COMMAND "${Python3_EXECUTABLE}" -I
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_module_links.py" ${CX_MODULE_LINK_ARGS})
+        set_tests_properties(cx.migration-module-links PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE LABELS "migration;json")
+      endif()
     endif()
   endif()
   add_test(NAME cx.codec COMMAND "${Python3_EXECUTABLE}" -I

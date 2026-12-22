@@ -1221,7 +1221,9 @@ struct Group {
             if (archive)
                 command = {"rcsD", u8(pending)};
             for (const auto &unit : units)
-                if (unit.owner == id) {
+                // SDK module providers are shared by this selected import graph.
+                // Link their objects once in the final app, never in each archive.
+                if (unit.owner == id || (!archive && unit.owner == "@std")) {
                     command.push_back(u8(unit.object));
                     keys.push_back(file_hash(unit.object));
                     labels.push_back(unit.label);

@@ -24,6 +24,13 @@ options, then produces real static archives and application products through
 the normal link receipt pipeline. Consumer source lists do not inherit module
 interface files from their dependencies.
 
+SDK module provider objects, including `std` and builtin extension providers,
+are linked once into the final application rather than repeated in static
+archives. CMake's static-library dependency closure is retained in IR and the
+final ordered archive operands, so an application declaring only A still links
+B when A privately depends on B. The [focused link controls](../tests/migration_module_links.py)
+record actual archive/linker process arguments and run both consumers.
+
 ```sh
 cd examples/migration/cmake-cxx-modules
 cx migrate cmake --config Release --out /tmp/modules-candidate --json
