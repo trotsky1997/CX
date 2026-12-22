@@ -205,6 +205,19 @@ class TextView {
         return TextView(input);
     }
 
+    // Preserve array bounds and interior NUL. Strip only one final terminator.
+    template <std::size_t N>
+        requires(N > 0)
+    [[nodiscard]] static constexpr Result<TextView, TextError>
+    check(const char (&input)[N]) noexcept {
+        const std::size_t size = input[N - 1] == '\0' ? N - 1 : N;
+        return check(std::string_view(input, size));
+    }
+
+    // A view cannot outlive a temporary array owner. Literals are lvalue arrays.
+    template <std::size_t N> static void check(char (&&)[N]) = delete;
+    template <std::size_t N> static void check(const char (&&)[N]) = delete;
+
     static void check(std::nullptr_t) = delete;
 
     // Reject temporary non-borrowed owning string-like values (including

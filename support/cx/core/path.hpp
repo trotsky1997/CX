@@ -334,6 +334,14 @@ class Path {
             std::type_identity<std::filesystem::path::value_type>{}, input));
     }
 
+    // Bounded arrays keep interior NUL; owning results copy before return.
+    template <std::size_t N>
+        requires(N > 0)
+    [[nodiscard]] static Result<Path, PathError> from_utf8(const char (&input)[N]) {
+        const std::size_t size = input[N - 1] == '\0' ? N - 1 : N;
+        return from_utf8(std::string_view(input, size));
+    }
+
     static void from_utf8(std::nullptr_t) = delete;
 
     // Lossless locale-independent conversion to validated owning UTF-8 Text.

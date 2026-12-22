@@ -136,6 +136,14 @@ class Text {
         return Text(std::string(input));
     }
 
+    // Bounded arrays keep interior NUL; owning results copy before return.
+    template <std::size_t N>
+        requires(N > 0)
+    [[nodiscard]] static Result<Text, TextError> from_utf8(const char (&input)[N]) {
+        const std::size_t size = input[N - 1] == '\0' ? N - 1 : N;
+        return from_utf8(std::string_view(input, size));
+    }
+
     static void from_utf8(std::nullptr_t) = delete;
 
     // Lvalue-only borrowing accessors; rvalue (including const rvalue) borrows
