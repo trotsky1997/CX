@@ -104,6 +104,8 @@ def main():
             check([u['file'] for u in lib['sources']]==['lib/answer.cpp'] and
                   [u['file'] for u in app['sources']]==['app/main.cpp'],
                   config['name']+' only ordinary translation units compile')
+            check([u['file'] for u in graph['scope_probe']['sources']]==['lib/header_impl.cpp'],
+                  config['name']+' file-set source properties do not leak to independent root directory')
             check('lib' in includes(lib) and 'lib/private' in includes(lib) and
                   'consumer' not in includes(lib),config['name']+' own PUBLIC/PRIVATE includes')
             check('lib' in includes(app) and 'consumer' in includes(app) and

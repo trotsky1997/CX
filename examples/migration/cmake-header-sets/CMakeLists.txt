@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.23)
 project(header_sets VERSION 1.0 LANGUAGES CXX)
 add_subdirectory(lib)
+# The source property belongs to lib's CMake directory. This independent root
+# target must still compile the same, ordinary C++ source file.
+add_library(scope_probe OBJECT lib/header_impl.cpp)
 # The existing HEADERS set retains lib/ as its first, implicit BASE_DIRS.
 # FILES in this later declaration are still relative to this source directory.
 target_sources(answer PUBLIC FILE_SET HEADERS FILES lib/extra.hpp)

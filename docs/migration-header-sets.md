@@ -29,6 +29,9 @@ remain auxiliary inputs with named, scoped, source-located records in IR
 being in a file set. `HEADER_FILE_ONLY` also suppresses compilation if a header
 with a `.cpp` suffix occurs in that target's ordinary source list. Auxiliary
 inputs are copied into the exported candidate, including unusual suffixes.
+File-set header-only marking belongs to the target's CMake directory. The
+example's independent root-directory `scope_probe` still compiles the same
+`.cpp` file that is header-only in the library's directory.
 
 Run the example without an upstream interpreter:
 

@@ -51,6 +51,7 @@ class Lower {
     Context &ctx;
     Graph graph;
     std::set<string> active;
+    std::map<Path, std::set<string>> header_files;
     static bool contains(const string &directory, const string &file) {
         const auto relative = path(file).lexically_relative(path(directory));
         return !relative.empty() && !relative.has_root_path() && *relative.begin() != "..";
@@ -87,9 +88,9 @@ class Lower {
                             piece.at.error("header file set file " + file +
                                            " is outside its BASE_DIRS", "file-set");
                         unique_add(set.resolved_files, file);
-                        // HEADERS are data even when their suffix looks compilable or
-                        // they also appear in the target's ordinary source list.
-                        p.perFile[file].add("HEADER_FILE_ONLY", {"ON"}, piece.at, ctx.root);
+                        // File-set source properties belong to the target's CMake
+                        // directory, not every directory that references this path.
+                        header_files[model.dir].insert(file);
                     }
             }
     }
@@ -420,6 +421,8 @@ class Lower {
                 return;
             auto file = ctx.file(piece.dir, value, piece.at);
             if (!seen.insert(file).second)
+                return;
+            if (header_files[model.dir].contains(file))
                 return;
             auto &special = p.perFile[file];
             if (!special.get("HEADER_FILE_ONLY").empty() &&
