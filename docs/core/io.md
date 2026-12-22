@@ -64,6 +64,18 @@ helper 在累加前验证本次 count 不大于剩余 span。伪造/未知计数
 
 当前仅为同步泛型 helper；文件/OS 句柄、异步、原子文件替换和下面的完整 Transfer/恢复协议仍是独立能力，不因这一增量而宣称完成。
 
+### 已实现的有界同步复制
+
+`<cx/core/transfer.hpp>` 提供 `cx::io::transfer(reader&, writer&, MutableBytes scratch, TransferOptions = {})`。调用者提供暂存空间；正长度或无界请求要求非空 scratch，helper 不隐藏分配、不关闭或 flush 两端，也不做 OS、异步、fast-path 或事务操作。每次先按剩余预算和 scratch 长度截短读请求，再把这次有效读入块完整写完，随后才读下一块。端点只借用当前调用的 span，不得在单次调用返回后保留该借用；scratch 也不得与端点持有的数据重叠。
+
+当前 `TransferOptions` 只有互斥的 `optional<uint64_t> limit / exact`。默认复制到 EOF；limit 最多读取 N 字节，不越读来探测 EOF；exact 必须复制 N 字节，否则提前 EOF 返回错误。达到 limit/exact 的末块即使同时携带 EOF，也优先报告所选边界完成。limit/exact 为 0 时直接成功，不调用端点，允许空 scratch；同时指定二者则在任何调用前拒绝。
+
+成功返回 `TransferReport{uint64_t consumed, accepted; TransferCompletion completion}`，完成原因为 `eof / limit / exact`。失败返回 `CopyError<RE, WE>{reason, consumed, accepted, optional<RE> readerCause, optional<WE> writerCause, progressKnown, size_t pending}`。consumed 是源确认交给本次复制的字节；accepted 是目标确认接受的前缀，不是持久化或对端应用确认。pending 是当前 scratch 中尚未确认被接受的字节数。比如读入4字节、写入1字节后目标 would_block：返回 consumed=4、accepted=1、pending=3，并保留原始 writerCause；不再读源、不重试错误。
+
+helper 返回后不拥有或保留尾部；提供的 scratch 仍归调用者，但这几个计数不构成可自动恢复的令牌。非回放源的游标已经前进 consumed，直接重调可能丢掉 pending；恢复必须由了解端点身份和暂存区状态的调用者另行安排。当前仍遵循端点“错误返回的本次调用为零进度”契约；无法满足者须明确适配。
+
+0且非EOF立即报 no_progress。计数在累加前按剩余请求验证，uint64容量也在请求和累加前检查；伪造计数不累计，progressKnown=false 时只报告已确认下界，pending 也只表示未确认的尾部，不能声称未知写入没有发生。exact 提前 EOF 时，已读入的最后一块仍会交给 writer，再返回已确认的两计数。底层 would_block 等错误直接向上传播，无忙等或隐式重试。
+
 `TransferOptions` 提议包含 `limit`、`exact`、`buffer_bytes`、`fast_path` 和 `stop`。默认复制到 EOF，缓冲预算 64 KiB，允许能力匹配的快速路径。`limit` 是最多复制的长度，`exact` 是必须复制的长度，两者互斥。缓冲预算限制流转中的自有数据，另列底层和协议缓冲。超大计数使用检查算术。并发写同一游标须由调用者串行化。
 
 ## 如何解释结果
