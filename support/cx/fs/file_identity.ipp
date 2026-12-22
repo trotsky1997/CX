@@ -134,11 +134,9 @@ Result<FileIdentity, FileError> File::identity() const & {
         return std::unexpected(
             FileError{FileErrorCode::identity_unsupported, FileOperation::identity});
     }
-    if constexpr (std::is_signed_v<InoType>) {
-        if (st.st_ino < 0) {
-            return std::unexpected(
-                FileError{FileErrorCode::identity_unsupported, FileOperation::identity});
-        }
+    if (std::cmp_less(st.st_ino, 0)) {
+        return std::unexpected(
+            FileError{FileErrorCode::identity_unsupported, FileOperation::identity});
     }
 
     std::array<std::byte, 16> id_bytes{};
