@@ -7,6 +7,7 @@ project scripts run only in a separate reference tree. Use --list to inspect
 the exact source URLs and SHA-256 commitments before running this test.
 """
 import argparse
+from contextlib import nullcontext
 import hashlib
 import io
 import json
@@ -19,10 +20,16 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
+import zipfile
 
 
 # Submodule commits are taken from the Xmake v3.1.2 source tree.
 PINS = {
+    # Existing cx-index binding bcr:fmt@12.2.1 catalog.source.integrity:
+    # sha256-hwpJrOxbzasjau6oNOvX8LhUin2M6jPJlraHOjfy1Qw=
+    "fmt": ("fmtlib/fmt", "12.2.1",
+            "870a49acec5bcdab236aeea834ebd7f0b8548a7d8cea33c996b6873a37f2d50c"),
     "brotli": ("google/brotli", "v1.1.0",
                "e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff"),
     "lz4-cmake": ("lz4/lz4", "v1.10.0",
@@ -40,6 +47,9 @@ PINS = {
 
 def pin(name):
     repo, ref, digest = PINS[name]
+    if name == "fmt":
+        return {"file": f"fmt-{ref}.zip", "sha256": digest,
+                "url": f"https://github.com/{repo}/releases/download/{ref}/fmt-{ref}.zip"}
     target = ("refs/tags/" if ref.startswith("v") else "") + ref
     return {"file": f"{repo.split('/')[-1]}-{ref}.tar.gz", "sha256": digest,
             "url": f"https://codeload.github.com/{repo}/tar.gz/{target}"}
@@ -61,6 +71,22 @@ def unpack(archives, name, target):
             f"Supply a local regular release archive {spec['file']}")
     payload = file.read_bytes()
     require(sha(payload) == spec["sha256"], f"Archive mismatch for {spec['file']}")
+    if name == "fmt":
+        with zipfile.ZipFile(io.BytesIO(payload)) as release:
+            for entry in release.infolist():
+                key = PurePosixPath(entry.filename)
+                require(not key.is_absolute() and ".." not in key.parts and
+                        "\\" not in entry.filename and key.parts[0] == "fmt-12.2.1" and
+                        (entry.external_attr >> 16) & 0o170000 in (0, 0o040000, 0o100000),
+                        ("unsupported release entry", key))
+                if entry.is_dir():
+                    continue
+                dest = target.joinpath(*key.parts[1:])
+                dest.parent.mkdir(exist_ok=True, parents=True)
+                with dest.open("xb") as output, release.open(entry) as source:
+                    shutil.copyfileobj(source, output)
+                dest.chmod(0o755 if entry.external_attr >> 16 & 0o111 else 0o644)
+        return
     with tarfile.open(mode="r:gz", fileobj=io.BytesIO(payload)) as release:
         for entry in release:
             key = PurePosixPath(entry.name)
@@ -88,7 +114,7 @@ def clean(text):
 
 class Trial:
     def __init__(self, args, root, name):
-        self.args, self.root = args, root
+        self.args, self.root, self.name = args, root, name
         self.original = root / "reference"
         self.source = root / "source"
         self.out = root / "candidate"
@@ -103,22 +129,45 @@ class Trial:
                         CX_SDK_STORE=str(root / "sdk"), CX_TARGET_STORE=str(root / "targets"))
         if args.cxc:
             self.env["CX_CXC"] = str(args.cxc)
+        if getattr(args, "linux_mode", None):
+            self.env["CX_LINUX_MODE"] = args.linux_mode
         self.sources = ["xmake", "lz4"] if name == "lz4" else [name]
         for source in self.sources:
-            unpack(args.archives, source, self.source / "lz4" if source == "lz4" else self.source)
+            dest = self.source / ("upstream" if source == "fmt" else "lz4")
+            unpack(args.archives, source, dest if source in {"fmt", "lz4"} else self.source)
         shutil.copytree(self.source, self.original)
         self.report = {"name": name, "archives": {item: pin(item)["sha256"] for item in self.sources},
                        "checks": [], "commands": 0}
+        self.validator = None
+        if getattr(args, "validate", False):
+            from jsonschema import Draft202012Validator
+            schema = Path(__file__).resolve().parents[1] / "schema/automation.schema.json"
+            document = json.loads(schema.read_bytes())
+            Draft202012Validator.check_schema(document)
+            self.validator = Draft202012Validator(document)
+            self.report["automationSchemaSha256"] = sha(schema.read_bytes())
 
-    def run(self, cwd, *argv, expected=0, static=False, stdin=None):
+    def run(self, cwd, *argv, expected=0, static=False, stdin=None, tool_free=False):
         env = self.env
-        if static:
+        if static or tool_free:
             env = dict(env, PATH=str(self.empty))
+        if static:
             env.pop("CX_CXC", None)
+        started = time.monotonic()
         proc = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, input=stdin, timeout=1800)
         self.report["commands"] += 1
+        if self.name == "fmt":
+            self.report.setdefault("commandRecords", []).append({
+                "arguments": [str(x) for x in argv], "directory": str(cwd),
+                "incomingPATH": env.get("PATH", ""), "exitCode": proc.returncode,
+                "seconds": time.monotonic() - started,
+                "stdout": proc.stdout.decode("utf8", "replace"),
+                "stderr": proc.stderr.decode("utf8", "replace")})
         if proc.returncode != expected:
             raise RuntimeError((argv, proc.returncode, proc.stdout[-420:], proc.stderr[-1100:]))
+        if self.validator is not None and Path(argv[0]) == self.args.cx and "--json" in argv:
+            self.validator.validate(json.loads(proc.stdout))
+            self.report["validatedJsonResponses"] = self.report.get("validatedJsonResponses", 0) + 1
         return proc.stdout
 
     def check(self, condition, message, detail=None):
@@ -167,13 +216,184 @@ class Trial:
         self.report["sourceNames"] = sorted(actual)
 
     def output(self, left, right, label, *args, stdin=None):
-        original = self.run(left.parent, left, *args, stdin=stdin)
-        migrated = self.run(right.parent, right, *args, stdin=stdin)
+        original = self.run(left.parent, left, *args, stdin=stdin, tool_free=self.name == "fmt")
+        migrated = self.run(right.parent, right, *args, stdin=stdin, tool_free=self.name == "fmt")
         self.check(original == migrated, f"{label} exit and output",
                    (original[:150], migrated[:150]))
         self.report.setdefault("observations", {})[label] = {
             "size": len(original), "sha256": sha(original)}
         return original
+
+    def fmt(self):
+        """Unmodified fmt 12.2.1 under an ordinary two-client CMake wrapper."""
+        require(self.args.cxc, "select the reference CXX compiler with --cxc")
+        cmake = self.args.cmake or shutil.which("cmake", path=self.env.get("PATH", ""))
+        ninja = self.args.ninja or shutil.which("ninja", path=self.env.get("PATH", ""))
+        require(cmake and ninja, "select maintainer CMake/Ninja with --cmake and --ninja")
+        upstream = inventory(self.source / "upstream")
+        self.report.update(upstreamVersion="12.2.1", upstreamCommit="208219d",
+                           upstreamSourceFiles=len(upstream), sourceScope="Unmodified pinned ZIP under upstream/; only outer wrapper/client are fixtures",
+                           retainedRoot=str(self.root) if self.args.keep_work else None,
+                           platformScope=sys.platform,
+                           maintainerTools={str(p): sha(Path(p).read_bytes()) for p in (cmake, ninja, self.args.cxc)},
+                           candidateIncomingPATH="empty directory; selected Core may supply its own GNU compiler tools",
+                           generatorContexts={"reference": "Ninja", "static": "CX CMake3.31 language model; explicit C++17 and FMT_MODULE=OFF"},
+                           unsupportedScope=["fmt upstream tests/docs/install/fuzz/CUDA/module targets disabled",
+                                             "fmt-c target not selected", "no full CMake or ABI equivalence claim"],
+                           variants=[])
+        wrapper = """cmake_minimum_required(VERSION 3.20)
+project(fmt_clients LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+add_subdirectory(upstream)
+add_executable(format-client client.cpp)
+target_link_libraries(format-client PRIVATE fmt::fmt)
+add_executable(header-client client.cpp)
+target_link_libraries(header-client PRIVATE fmt::fmt-header-only)
+"""
+        client = r'''#include <fmt/format.h>
+#include <fmt/ranges.h>
+#include <vector>
+int main() {
+    const auto text = fmt::format("fmt={}; int={:04d}; pi={:.2f}", FMT_VERSION, 42, 3.14159);
+    fmt::print("{}\n", text);
+    fmt::print("join={}; hex={:x}\n", fmt::join(std::vector<int>{2, 4, 8}, ","), 255);
+    return text == "fmt=120201; int=0042; pi=3.14" ? 0 : 1;
+}
+'''
+        for tree in (self.source, self.original):
+            (tree / "CMakeLists.txt").write_text(wrapper, encoding="utf8")
+            (tree / "client.cpp").write_text(client, encoding="utf8")
+        self.report["clientSha256"] = sha(client.encode())
+        self.report["wrapperSha256"] = sha(wrapper.encode())
+        for key in ("CC", "CXX", "AR", "CFLAGS", "CXXFLAGS", "LDFLAGS", "CMAKE_GENERATOR",
+                    "CMAKE_TOOLCHAIN_FILE", "CMAKE_PREFIX_PATH", "CMAKE_PROJECT_INCLUDE",
+                    "CMAKE_PROJECT_TOP_LEVEL_INCLUDES"):
+            self.env.pop(key, None)
+        before = inventory(self.source)
+        expected_targets = {"fmt", "format-client", "header-client"}
+        for profile, os_api, safe_cast, system in (("Release", True, True, False),
+                                                   ("Debug", False, False, True)):
+            settings = ["-DBUILD_SHARED_LIBS=OFF", "-DFMT_MASTER_PROJECT=OFF", "-DFMT_DOC=OFF",
+                        "-DFMT_TEST=OFF", "-DFMT_INSTALL=OFF", "-DFMT_FUZZ=OFF",
+                        "-DFMT_CUDA_TEST=OFF", "-DFMT_MODULE=OFF", "-DCMAKE_CXX_STANDARD=17",
+                        "-DCMAKE_CXX_STANDARD_REQUIRED=ON", "-DCMAKE_CXX_EXTENSIONS=OFF",
+                        "-DFMT_OS=" + ("ON" if os_api else "OFF"),
+                        "-DFMT_SAFE_DURATION_CAST=" + ("ON" if safe_cast else "OFF"),
+                        "-DFMT_SYSTEM_HEADERS=" + ("ON" if system else "OFF")]
+            if profile == "Debug":
+                # Explicit optimization avoids claiming compiler implicit defaults
+                # from an absent flag; both frontends receive the same setting.
+                settings.append("-DCMAKE_CXX_FLAGS_DEBUG=-O0 -g")
+            compiled = self.root / ("reference-" + profile)
+            self.out = self.root / ("candidate-" + profile)
+            self.run(self.original, cmake, "-G", "Ninja", "-S", self.original, "-B", compiled,
+                     "-DCMAKE_BUILD_TYPE=" + profile, "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+                     "-DCMAKE_MAKE_PROGRAM=" + str(ninja),
+                     "-DCMAKE_CXX_COMPILER=" + self.args.cxc.as_posix(), *settings)
+            self.run(self.original, cmake, "--build", compiled, "--parallel", "1", "--verbose",
+                     "--target", "format-client", "header-client")
+            options = ("--config", profile, "--target", "format-client", "--target", "header-client", *settings)
+            targets = self.prepare("cmake", *options)
+            self.check(set(targets) == expected_targets, profile + " selected static library/client closure")
+            for name, alias in [("format-client", "fmt::fmt"), ("header-client", "fmt::fmt-header-only")]:
+                self.check(any(u.get("as") == alias for u in targets[name]["uses"]), profile + " alias " + alias)
+            self.check(targets["format-client"]["linkOrder"] == ["fmt"] and not targets["header-client"]["linkOrder"],
+                       profile + " header-only has compile usage without an archive dependency")
+            build = json.loads(self.run(self.out, self.args.cx, "build", "--workspace", "--offline", "-j1", "--json",
+                                        *(("--release",) if profile == "Release" else ()), tool_free=True))
+            self.check(set(build["outputs"]) == expected_targets and build["compiled"] == (4 if os_api else 3)
+                       and build["cached"] == 0, profile + " cold selected native products")
+            reference = {}
+
+            def normalized(tokens, tree):
+                selected, i = [], 0
+                while i < len(tokens):
+                    token = tokens[i]
+                    if token in {"-I", "-isystem"}:
+                        i += 1
+                        token += Path(tokens[i]).resolve(strict=True).relative_to(tree).as_posix()
+                    elif token.startswith("-I"):
+                        token = "-I" + Path(token[2:]).resolve(strict=True).relative_to(tree).as_posix()
+                    elif token.startswith("-isystem"):
+                        token = "-isystem" + Path(token[len("-isystem"):]).resolve(strict=True).relative_to(tree).as_posix()
+                    if token.startswith(("-D", "-I", "-isystem", "-O", "-g", "-std=", "-fPIC", "-fPIE")):
+                        selected.append(token)
+                    i += 1
+                return sorted(selected)
+
+            for item in json.loads((compiled / "compile_commands.json").read_bytes()):
+                output = Path(item["output"]).as_posix()
+                identity = re.search(r"(?:^|/)CMakeFiles/([^/]+)\.dir/", output)
+                require(identity, ("missing CMake target identity", output))
+                if identity[1] not in expected_targets:
+                    require(identity[1] == "fmt-c", ("unexpected unselected CMake target", output))
+                    continue
+                file = Path(item["file"]).resolve(strict=True).relative_to(self.original).as_posix()
+                tokens = shlex.split(item["command"].replace("\\", "/") if sys.platform == "win32" else item["command"])
+                reference[(identity[1], file)] = normalized(tokens, self.original)
+            actual, units = {}, {}
+            for unit in build["units"]:
+                file = Path(unit["source"]).relative_to(self.out).as_posix()
+                key = (unit["group"], file)
+                require(key not in actual, ("duplicate target/source compilation", key))
+                # Resolve relative includes in their recorded compiler directory.
+                tokens = list(unit["arguments"])
+                for i, token in enumerate(tokens):
+                    if token in {"-I", "-isystem"}:
+                        tokens[i+1] = str(Path(unit["directory"]) / tokens[i+1])
+                    elif token.startswith("-I"):
+                        tokens[i] = "-I" + str(Path(unit["directory"]) / token[2:])
+                    elif token.startswith("-isystem"):
+                        tokens[i] = "-isystem" + str(Path(unit["directory"]) / token[len("-isystem"):])
+                actual[key] = normalized(tokens, self.out); units[key] = unit
+            self.check(actual == reference and len(actual) == (4 if os_api else 3),
+                       profile + " target/source pairs, dialect, optimization, definitions and normal/system includes",
+                       [(key, actual.get(key), reference.get(key)) for key in set(actual) | set(reference) if actual.get(key) != reference.get(key)])
+            self.check(("fmt", "upstream/src/os.cc") in actual if os_api else
+                       ("fmt", "upstream/src/os.cc") not in actual and "-DFMT_OS=0" in actual[("fmt", "upstream/src/format.cc")],
+                       profile + " FMT_OS source/definition branch")
+            normal = units[("format-client", "client.cpp")]; header = units[("header-client", "client.cpp")]
+            self.check(normal["sourceSha256"] == header["sourceSha256"] and normal["key"] != header["key"] and
+                       "-DFMT_HEADER_ONLY=1" not in actual[("format-client", "client.cpp")] and
+                       "-DFMT_HEADER_ONLY=1" in actual[("header-client", "client.cpp")], profile + " same client source retains distinct interface contexts")
+            self.check(("-DFMT_SAFE_DURATION_CAST" in actual[("format-client", "client.cpp")]) == safe_cast and
+                       "-DFMT_SAFE_DURATION_CAST" not in actual[("header-client", "client.cpp")], profile + " public library definition does not leak to unrelated interface")
+            self.check(build["linkDetails"]["format-client"]["orderedLibraries"] == ["fmt"] and
+                       not build["linkDetails"]["header-client"]["orderedLibraries"] and
+                       sum(Path(x) == Path(build["outputs"]["fmt"]) for x in build["links"]["format-client"]) == 1 and
+                       not any(Path(x) == Path(build["outputs"]["fmt"]) for x in build["links"]["header-client"]), profile + " native linker archive operands")
+            self.check(Path(build["outputs"]["fmt"]).name == ("libfmt.a" if profile == "Release" else "libfmtd.a"), profile + " static archive/debug postfix name")
+            reference_links = clean(self.run(self.original, ninja, "-C", compiled, "-t", "commands", "format-client", "header-client"))
+            fmt_name = Path(build["outputs"]["fmt"]).name
+            suffix = ".exe" if sys.platform == "win32" else ""
+            self.check(any(" -o format-client" + suffix + " " in line and fmt_name in line for line in reference_links.splitlines()) and
+                       any(" -o header-client" + suffix + " " in line and fmt_name not in line for line in reference_links.splitlines()), profile + " upstream linker dependencies")
+            for name in ("format-client", "header-client"):
+                exe = name + (".exe" if sys.platform == "win32" else "")
+                expected = b"fmt=120201; int=0042; pi=3.14\njoin=2,4,8; hex=ff\n"
+                self.check(self.output(compiled / exe, Path(build["outputs"][name]), profile + " " + name) == expected,
+                           profile + " " + name + " normal integer/floating/range formatting")
+            self.report["variants"].append({"profile": profile, "FMT_OS": os_api, "FMT_SAFE_DURATION_CAST": safe_cast,
+                                            "FMT_SYSTEM_HEADERS": system, "settings": settings,
+                                            "targetSourceFlags": {target + ":" + file: flags for (target, file), flags in actual.items()},
+                                            "build": build, "referenceDatabaseSha256": sha((compiled / "compile_commands.json").read_bytes())})
+        enabled_docs = [x.replace("-DFMT_DOC=OFF", "-DFMT_DOC=ON") for x in settings]
+        rejected = json.loads(self.run(self.source, self.args.cx, "migrate", "cmake", "--config", "Debug",
+                                       "--target", "format-client", "--target", "header-client", *enabled_docs,
+                                       "--json", static=True, expected=1))
+        diagnostic = rejected["diagnostics"][0]
+        self.check(rejected["error"]["code"] == diagnostic["code"] == "migration-environment" and
+                   diagnostic["file"] == "upstream/CMakeLists.txt" and
+                   diagnostic["line"] > 0 and diagnostic["column"] > 0 and
+                   "$ENV{" in (self.source / diagnostic["file"]).read_text().splitlines()[diagnostic["line"]-1],
+                   "enabled upstream docs explicitly reject environment lookup at the actual source position")
+        self.report["unsupportedDiagnostics"] = rejected
+        self.check(inventory(self.source) == before and inventory(self.source / "upstream") == upstream ==
+                   inventory(self.original / "upstream"), "all pinned upstream files and static input tree unchanged")
+        self.report["translationUnits"] = sum(len(v["targetSourceFlags"]) for v in self.report["variants"])
+        self.report["targets"] = sorted(expected_targets)
 
     def xmake(self, name):
         require(self.args.xmake, "select a local Xmake binary with --xmake")
@@ -666,18 +886,23 @@ def main():
     parser.add_argument("--xmake", type=Path)
     parser.add_argument("--archives", type=Path)
     parser.add_argument("--work", type=Path)
-    parser.add_argument("--case", choices=("sv", "lz4", "ninja", "brotli", "lz4-cmake"), action="append")
+    parser.add_argument("--case", choices=("sv", "lz4", "ninja", "brotli", "lz4-cmake", "fmt"), action="append")
+    parser.add_argument("--cmake", type=Path, help="maintainer reference CMake executable")
+    parser.add_argument("--ninja", type=Path, help="maintainer reference Ninja executable")
+    parser.add_argument("--linux-mode", choices=("namespace", "host-glibc"), help="explicit Linux Core launcher mode")
+    parser.add_argument("--keep-work", action="store_true", help="retain private reference/candidate inputs and products")
+    parser.add_argument("--validate", action="store_true", help="validate CX JSON using the optional maintainer jsonschema package")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     if args.list:
         print(json.dumps({name: pin(name) for name in PINS}, indent=2))
         return
-    cmake_cases = ["brotli", "lz4-cmake"]
+    cmake_cases = ["brotli", "lz4-cmake", "fmt"]
     cases = args.case or (cmake_cases if sys.platform == "win32" else
                           ["sv", "lz4", "ninja", *cmake_cases])
     if not (sys.platform.startswith("linux") or
             sys.platform == "win32" and set(cases) <= set(cmake_cases)):
-        parser.error("use Linux for all projects or Windows for brotli and lz4-cmake")
+        parser.error("use Linux for all projects or Windows for brotli, lz4-cmake and fmt")
     if not args.cx or not args.archives or not args.work:
         parser.error("provide --cx, --archives and --work to run reference builds")
     args.work.mkdir(parents=True, exist_ok=True)
@@ -686,12 +911,18 @@ def main():
         args.cxc = args.cxc.resolve(strict=True)
     if args.xmake:
         args.xmake = args.xmake.resolve(strict=True)
+    if args.cmake:
+        args.cmake = args.cmake.resolve(strict=True)
+    if args.ninja:
+        args.ninja = args.ninja.resolve(strict=True)
     summary = {"format": "cx-migration-projects/1", "platform": sys.platform,
                "cxSha256": sha(args.cx.read_bytes()), "results": []}
     if args.cxc:
         summary["cxcSha256"] = sha(args.cxc.read_bytes())
     for name in cases:
-        with tempfile.TemporaryDirectory(dir=args.work, prefix="reference " + name + " ") as tmp:
+        context = nullcontext(tempfile.mkdtemp(dir=args.work, prefix="reference " + name + " ")) if args.keep_work else \
+            tempfile.TemporaryDirectory(dir=args.work, prefix="reference " + name + " ")
+        with context as tmp:
             trial = Trial(args, Path(tmp).resolve(), name)
             if name == "ninja":
                 trial.ninja()
@@ -699,6 +930,15 @@ def main():
                 trial.brotli()
             elif name == "lz4-cmake":
                 trial.cmake_lz4()
+            elif name == "fmt":
+                try:
+                    trial.fmt()
+                except Exception as error:
+                    trial.report.update(ok=False, error=str(error))
+                    summary["results"].append(trial.report)
+                    if args.out:
+                        args.out.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf8")
+                    raise
             else:
                 trial.xmake(name)
             summary["results"].append(trial.report)
