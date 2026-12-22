@@ -167,6 +167,8 @@
 
 真实工程增量　固定 fmt 12.2.1 的 CMake 迁移在 Linux 完成两个配置、三个目标、七组目标／源文件差分和实际冷构建运行，38 项检查／23 次调用通过；原生 Windows 完成相同源码的七次静态解释与 Schema 检查。生成 Ninja 快照另在 Linux 完成 99 项检查／24 次调用，比较原始 Ninja、CMake 迁移和 Ninja 迁移的参数、归档成员顺序、链接与客户端输出。静态解释不执行上游构建程序；Ninja 清单再生成约束现已进入产品 IR 与候选记录，保留 producer 位置、边界、受限输入摘要和 freshness；verify/stage/apply 在执行或写入前拒绝未经验证的生成流程，旧 receipt 也重新解释并撤销旧批准。普通 Ninja 的迁移、验证、应用和运行已通过，fmt Release/Debug 仅做关键静态门禁回放。这个门禁不执行上游生成器，也不等同于已支持其生成语义。该范围不代表完整 CMake／Ninja 语义、Windows 原始构建或全部生成文件差分，09.3 保持未完成。见 [CMake 实项目验收](docs/migration-fmt.md)与 [Ninja 快照验收](docs/migration-fmt-ninja.md)。
 
+文件集与模块增量　CMake `FILE_SET HEADERS` 已保留 BASE_DIRS、PUBLIC/PRIVATE/INTERFACE 使用范围和声明目录的源文件属性；`CXX_MODULES` 接入实际编译器扫描、模块依赖图、BMI 顺序及显式导出检查。真实迁移工程完成三单元冷/热构建及运行，并拒绝公共模块依赖私有接口。最终应用只链接一次所选 `std`/内建模块 provider 对象，静态归档只含自身对象；app→A、A→B 的实际归档和应用链接顺序也已核对，不要求用户重复声明 B。该增量限本地 hosted C++ static/app，其他原生能力给出明确拒绝；09.3 的更广工程差分保持未完成。见 [HEADERS](docs/migration-header-sets.md) 与 [CXX_MODULES](docs/migration-cxx-modules.md)。
+
 核对入口　[CMake](src/cmake_lower.cpp) · [Ninja](src/ninja_lower.cpp) · [xmake Lua](src/xmake_lower.cpp) · [迁移测试](tests/migration.py) · [上游差分](tests/migration_upstream.py)
 
 ## 10　WebAssembly 与 WASI
@@ -261,7 +263,7 @@
 
 让普通 C++ 项目从有界下标和一次文件复制开始，按需接入异步运行时、进程、网络、模型与 HTTP。参考 Boost 的按需组合、libuv 的资源生命周期与 Bun 的常用入口。基础 SDK 不强制引入事件循环、网络、GPU 或 Lean。有界值、Result 已由 cxrt 实际采用；迁移安装的路径组件 UTF-8 检查也已改用 Core，并在 JSON 错误中报告脱敏的字节偏移。
 
-源码包 `cxcore@0.6.0` 与 `cx.core` 已包括 TextView、拥有型 Text/Buffer、原生 Path、同步 exact/transfer、SpanReader/SpanWriter、StaticVec 和 FIFO Ring；直接字符数组保留长度及内部 NUL。0.4、0.5、0.6 的相应用户项目已在 Linux、Windows 完成离线依赖、Strict 六项 C++29 配置编译运行。所有旧材料保持不可变。`cx-model@0.2.0` 增加复用的叶类型校验/序列化/Schema 定制点；`cxcore-model@0.2.0` 以 `cx.core.model` 对接 Text/Path，Linux 已完成五单元冷构建、运行和头文件/模块混合调用。Windows 旧固定前端的模块局部静态常量 COMDAT 链接缺陷已独立复现，CXC 正规修复与两平台验收继续推进。Arena 的可变重借用也独立跟进，不因此放宽 Strict。最终 SDK、文件身份与快照、原子替换、异步及各行的完整验收仍未完成，18.1–18.9 保持未完成。
+源码包 `cxcore@0.7.0` 与 `cx.core` 已包括 TextView、拥有型 Text/Buffer、原生 Path、同步 exact/transfer、SpanReader/SpanWriter、StaticVec 和 FIFO Ring；直接字符数组保留长度及内部 NUL。新增 `read_bytes/read_text` 有整流大小上限、最多一字节超限探测和跨块 UTF-8 检查。0.4–0.7 的相应用户项目已在 Linux、Windows 完成离线依赖、Strict 六项 C++29 配置编译运行。所有旧材料保持不可变。`cx-model@0.2.0` 增加复用的叶类型校验/序列化/Schema 定制点；`cxcore-model@0.2.0` 以 `cx.core.model` 对接 Text/Path，两平台均已完成五单元冷构建、运行和头文件/模块混合调用。Windows 模块局部静态常量的 COMDAT 链接缺陷通过 CXC 正规补丁解决，真正的全局重复定义仍拒绝。CX 的 JSON 进程流也已采用 Core UTF-8 检查，避免先序列化完整输出来试探编码。Arena 的可变重借用独立跟进，不因此放宽 Strict。最终 SDK、文件身份与快照、原子替换、异步及各行的完整验收仍未完成，18.1–18.9 保持未完成。
 
 - [ ] **18.1** 划分基础库、官方模块、应用包和开发依赖。验证旧接口、头文件、模块、独立消费、离线安装及最小链接闭包。
 - [ ] **18.2** 统一可恢复错误、正常缺失、部分副作用、错误上下文与诊断编号。验证异常、分配失败和脱敏。
