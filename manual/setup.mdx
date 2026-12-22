@@ -37,7 +37,8 @@ cx build --release --offline --json
 
 ### Linux hosts with user namespaces disabled
 
-On a trusted project, if the host supplies a compatible glibc and `/proc`, select this mode before running `cx new`.
+If the host supplies a compatible glibc and `/proc`, explicitly select this mode
+before installation and before running CX on a trusted project.
 
 ```bash
 export CX_LINUX_MODE=host-glibc

@@ -28,7 +28,7 @@ cx build --release --offline --json
 
 ### 禁止用户命名空间的 Linux 主机
 
-如果内核禁止创建用户命名空间，而主机提供兼容的 glibc 和 `/proc`，可在执行 `cx new` 之前显式选择以下模式。
+如果内核禁止创建用户命名空间，而主机提供兼容的 glibc 和 `/proc`，请在安装以及运行 CX 之前显式选择以下模式。
 
 ```bash
 export CX_LINUX_MODE=host-glibc

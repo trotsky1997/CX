@@ -11,15 +11,21 @@
 <a id="install"></a>
 ## 用 CX 开发自己的项目
 
-选择一个系统的压缩包，核对可信的 SHA-256 后解压。包内带有 CXC、C 与 C++ 前端、标准库、链接器、运行时、内置索引及包管理工具。可以在没有 GCC、Clang、Visual Studio、CMake、Ninja 或 Python 的机器上创建和运行本机项目。CX 和 CXC 已在发布前编译好。使用外部依赖时，首次拉取需要网络或预先准备的离线依赖。
+安装完整的宿主预览包，即可获得 CX、CXC、内建 Cpp2 前端、标准库、链接器、运行时和包管理工具。在没有 GCC、Clang、Visual Studio、CMake、Ninja 或 Python 的机器上也能创建和运行本机项目。使用外部依赖时，首次拉取需要网络或预先准备的离线依赖。
+
+当前公开版本为 [`0.1.0-preview.20261222`](https://github.com/trotsky1997/CX/releases/tag/v0.1.0-preview.20261222)，显式选择 **preview** 渠道。发行页面提供实际资产、校验和、来源及验证边界；当前没有 stable 发行记录。实验性 C++29 符合性仍为 partial。
 
 ## Linux x86-64 与 WSL
 
-在可执行的 Linux 文件系统中解压。默认启动器需要内核允许用户命名空间、挂载命名空间并提供 `/proc`。只需在当前终端把目录加入搜索路径。
+安装到可执行的 Linux 文件系统。默认启动器需要内核允许用户命名空间、挂载命名空间并提供 `/proc`。禁用这些能力的主机先阅读下面的 host-glibc 选择。安装器需要 curl、GNU tar/gzip 和常用 GNU 基础工具。
 
 ```bash
-tar -xf cx-linux-x64.tar.xz
-export PATH="$PWD/cx/bin:$PATH"
+curl -fsSL https://trotsky1997.github.io/CX/install.sh | sh -s -- --channel preview
+```
+
+安装完成后打开新终端，再运行：
+
+```bash
 cx new hello
 cd hello
 cx run --offline
@@ -28,7 +34,7 @@ cx build --release --offline --json
 
 ### 禁止用户命名空间的 Linux 主机
 
-如果内核禁止创建用户命名空间，而主机提供兼容的 glibc 和 `/proc`，可在执行 `cx new` 之前显式选择以下模式。
+如果内核禁止创建用户命名空间，而主机提供兼容的 glibc 和 `/proc`，请在安装以及运行 CX 之前显式选择以下模式。
 
 ```bash
 export CX_LINUX_MODE=host-glibc
@@ -38,16 +44,22 @@ export CX_LINUX_MODE=host-glibc
 
 ## Windows x64
 
-在下载目录打开 PowerShell。保留 `cx` 目录的完整结构。目标 ABI 为 MinGW-w64 UCRT，原生运行，无需 Visual Studio 或 WSL。
+在 Windows PowerShell 5.1 或更新版本中运行。目标 ABI 为 MinGW-w64 UCRT，原生运行，无需管理员权限、Visual Studio 或 WSL。
 
 ```powershell
-tar.exe -xf cx-windows-x64.tar.xz
-$env:Path = "$PWD\cx\bin;$env:Path"
+& ([scriptblock]::Create((Invoke-RestMethod 'https://trotsky1997.github.io/CX/install.ps1' -ErrorAction Stop))) -Channel preview
+```
+
+安装完成后打开新终端，再运行：
+
+```powershell
 cx new hello
 Set-Location hello
 cx run --offline
 cx build --release --offline --json
 ```
+
+`cx upgrade --json` 沿用已安装渠道，`cx upgrade --rollback --json` 恢复上一个已验证 SDK。`cx uninstall --json` 撤销激活并保留 SDK；增加 `--purge` 才清理已验证且归安装器所有的载荷，保留项目和无关数据。固定版本、离线归档、便携安装与 JSON 结果见[安装器参考](install/README.md)。
 
 单文件直接运行 `cx run hello.cpp`。`cx doctor --json` 可以检查实际选中的编译器，`cx pin cxc --sdk` 可以在项目中固定当前工具链。跨平台目标单独安装。调试器、Clang 语义分析、格式化、CUDA 和构建 CX 本身使用的工具按需配置。
 
@@ -356,7 +368,8 @@ cx clean --dry-run
 |---|---|
 | [tests/e2e.py](tests/e2e.py) | CLI、配置、构建、场景、发布、缓存和迁移回归测试 |
 | [tests/sdk.py](tests/sdk.py) | 在宿主 `/usr` 不可见且无网络的环境中恢复 SDK 和目标包，`--self-host` 还会从源码编译 CX |
-| [tools/release.py](tools/release.py) | 从已验证的工具链中选出开发应用所需的文件，生成 `cx-linux-x64.tar.xz` 和摘要 |
+| [tools/release.py](tools/release.py) | 从已验证的工具链选出应用开发文件，生成带库存及校验的工具链或源码归档 |
+| [tools/install_asset.py](tools/install_asset.py)、[tools/install_release.py](tools/install_release.py) | 封存完整宿主安装资产，生成固定版本的 gzip tar / ZIP、平台发行记录和摘要 |
 | [tests/real/run.py](tests/real/run.py) | 固定版本的 cppgm、OpenLara 与 fmt 工程 |
 | [tests/latency.py](tests/latency.py) | 用独立进程重复测量启动、编译、还原和运行延迟 |
 | [tools/self_host.py](tools/self_host.py) | 用 CX 和 CXC 重建两代开发工具链 |
