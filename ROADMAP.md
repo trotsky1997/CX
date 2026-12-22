@@ -265,6 +265,8 @@
 
 源码包 `cxcore@0.7.0` 与 `cx.core` 已包括 TextView、拥有型 Text/Buffer、原生 Path、同步 exact/transfer、SpanReader/SpanWriter、StaticVec 和 FIFO Ring；直接字符数组保留长度及内部 NUL。新增 `read_bytes/read_text` 有整流大小上限、最多一字节超限探测和跨块 UTF-8 检查。0.4–0.7 的相应用户项目已在 Linux、Windows 完成离线依赖、Strict 六项 C++29 配置编译运行。所有旧材料保持不可变。`cx-model@0.2.0` 增加复用的叶类型校验/序列化/Schema 定制点；`cxcore-model@0.2.0` 以 `cx.core.model` 对接 Text/Path，两平台均已完成五单元冷构建、运行和头文件/模块混合调用。Windows 模块局部静态常量的 COMDAT 链接缺陷通过 CXC 正规补丁解决，真正的全局重复定义仍拒绝。CX 的 JSON 进程流也已采用 Core UTF-8 检查，避免先序列化完整输出来试探编码。Arena 的可变重借用独立跟进，不因此放宽 Strict。最终 SDK、文件身份与快照、原子替换、异步及各行的完整验收仍未完成，18.1–18.9 保持未完成。
 
+文件端点增量　`cxcore-fs@0.1.0` / `cx.fs` 交付只移动的 File、原生路径、显式写入模式、短读写、flush/close、关闭后拒绝与非法 mode 拒绝。真正私有的局部 FFI 包住 C 运行时调用；Windows 使用 UTF-16 开文件，字节内容不经过 locale 转码。`cxcore-model@0.3.0` 与其共用 Core 0.7，两平台实际六单元离线用户工程验证模型→文件→有界文本读取/复制；头文件 Strict 和 Linux 真实 I/O 错误也已验证。没有把 accepted bytes 当作持久化，不宣称自研 libc、文件身份、快照、原子替换或最终 SDK 已完成。
+
 - [ ] **18.1** 划分基础库、官方模块、应用包和开发依赖。验证旧接口、头文件、模块、独立消费、离线安装及最小链接闭包。
 - [ ] **18.2** 统一可恢复错误、正常缺失、部分副作用、错误上下文与诊断编号。验证异常、分配失败和脱敏。
 - [ ] **18.3** 定义拥有、借用、分配器、集合与视图失效规则。用 Strict 和普通编译器检查移动与跨挂起误用。

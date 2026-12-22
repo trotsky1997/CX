@@ -4,7 +4,9 @@
 
 对应 18.5 和 18.6。自 `cxcore@0.4.0` 起的源码包已接入 `Read`、`read_exact/write_all`、`SpanReader/SpanWriter`、有界同步 `transfer`，并通过 umbrella 与 `cx.core` 导出 `cx::io`；`0.7.0` 另增加有大小上限的 [`read_bytes/read_text`](read-buffer-implementation.md)。同一 [core-copy 工程](../../examples/core-copy/README.md) 已在 Linux、Windows 固定 CX/CXC 上通过离线 add/lock/build/run，以小 scratch 完成 Buffer 字节复制；[整流读取工程](../../examples/core-read)也在两平台通过两单元 Strict C++29 冷构建运行。这不表示现有公开 SDK 已升级。
 
-下面明确标为“已实现”的同步内核可直接使用；文件/OS 句柄、异步、原子写入等表项仍是后续设计。设计问题是：把 `cx::file("a")` 换成内存、管道或响应体时，哪些语义必须保留？
+官方 `cxcore-fs@0.1.0` / `cx.fs` 另提供拥有型 `File`、`open_read/open_write`、显式 truncate/append/create_new、短读写、flush 和 close。它复用现有流协议，通过真正私有的局部 FFI 调用 C 运行时，不把平台头文件和文件端点放进基础 Core umbrella。Linux/Windows 的[文件与模型组合工程](../../examples/core-files)以同一 Core 0.7 完成六单元 Strict C++29 冷构建运行；Linux 目录读错、`/dev/full` 刷新/关闭失败也已实测，见[文件端点契约](file-stream-implementation.md)。
+
+下面明确标为“已实现”的同步内核和文件端点可直接使用；FileRef 短入口、原始 OS 句柄、文件身份/快照、异步和原子写入仍是后续设计。设计问题是：把 `cx::file("a")` 换成内存、管道或响应体时，哪些语义必须保留？
 
 ## 读写的三个层次
 
