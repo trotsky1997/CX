@@ -30,7 +30,7 @@ def main():
     rows = []
     checks = []
     report = {"format": "cx.install-shell-startup/1", "ok": False, "work": str(root), "prefix": str(prefix),
-              "sourceSha256": hashlib.sha256(args.installer.read_bytes()).hexdigest(), "scope": "Real Bash non-login interactive startup; isolated HOME and base-utilities-only PATH; historical SDK identified by asset pin",
+              "sourceSha256": hashlib.sha256(args.installer.read_bytes()).hexdigest(), "scope": "Real Bash non-login interactive startup; isolated HOME and base-utilities-only PATH; complete SDK identified by asset pin",
               "responses": rows, "checks": checks}
 
     def run(label, argv, expected=0):
@@ -49,6 +49,8 @@ def main():
                                             "--record-sha256", args.record_sha256, "--channel", "preview", "--prefix", str(prefix), "--json"])
         row["response"] = json.loads(row["stdout"])
         check(row["response"]["smokeTested"], "complete SDK actually creates and runs an ordinary offline project")
+        check(row["response"]["format"] == "cx-install/2" and row["response"]["cpp2SmokeTested"],
+              "complete current SDK actually creates and runs a CXC-owned Cpp2 C++29 project")
         check((prefix / "state/profile").read_text().strip() == str(home / ".bashrc"), "Bash uses the real interactive .bashrc startup file")
         check(not (home / ".profile").exists(), "Bash setup does not create a separate unread login profile")
         command = 'printf "%s\\0" "$PATH"; command -v cx; cx toolchain --json'

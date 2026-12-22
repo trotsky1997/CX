@@ -96,7 +96,8 @@ def main():
         command.extend(extra or [])
         proc = subprocess.run(command, capture_output=True, text=True, timeout=60, encoding="utf-8", errors="strict")
         response = json.loads(proc.stdout)
-        row = {"label": label, "arguments": command, "exitCode": proc.returncode, "response": response, "stderr": proc.stderr}
+        row = {"label": label, "arguments": command, "exitCode": proc.returncode, "stdout": proc.stdout,
+               "response": response, "stderr": proc.stderr}
         rows.append(row)
         assert proc.returncode and response["error"]["code"] == expected, row
         assert message in response["error"]["message"], row
