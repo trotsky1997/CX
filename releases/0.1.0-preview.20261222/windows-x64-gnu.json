@@ -1,0 +1,13 @@
+{
+  "format": "cx-install-release/1",
+  "host": "windows-x64-gnu",
+  "version": "0.1.0-preview.20261222",
+  "channel": "preview",
+  "archive_format": "zip-regular/1",
+  "archive_url": "https://github.com/trotsky1997/CX/releases/download/v0.1.0-preview.20261222/cx-0.1.0-preview.20261222-windows-x64-gnu.zip",
+  "archive_sha256": "b9ccf946793c6023adc182bfa81e2a867d85f60bc371e76b2f820dff1610c182",
+  "archive_size": 120220368,
+  "expanded_size": 453353826,
+  "members": 4352,
+  "record_sha256": "a92b53733cff5d9db2c115aa2499ba6dce2242cbc39e5588ccf2a87560e176b3"
+}
