@@ -13,9 +13,23 @@ This increment delivers ROADMAP 18.7 integration between CX Core owning `cx::Tex
      - Dispatched after `std::optional<U>`, built-in primitives, sequences, and dictionaries so `std::optional<T>`, `std::vector<T>`, `std::array<T, N>`, `std::map<std::string, T>`, nested structs, and defaulted fields compose automatically.
 
 2. **Core Bridge Header (`support/cx/core/model.hpp`)**
-   - Includes `path.hpp` (transitively `owned_text.hpp` and `text.hpp`) and `<cx/model.hpp>`.
+   - Includes `<cx/core/path.hpp>` (transitively `owned_text.hpp` and `text.hpp`) and `<cx/model.hpp>` for textual consumers.
    - Baseline `support/cx/core.hpp` does **not** include `model.hpp`.
    - Defines ADL leaf codecs for `cx::Text` and `cx::Path` inside `namespace cx`.
+
+3. **Independent native package (`cxcore-model@0.1.0`)**
+   - Four material files live in `cx-index/sources/cxcore-model`: the license,
+     native manifest, module interface and an exact copy of the canonical bridge
+     header. Its index source digest is `406a246c7724ac1518bcbd57af97bba1093bd4592f1c4a40cf32eea8476dd9c0`.
+   - Depends on the immutable `cxcore@0.6.0` and `cx-model@0.2.0` packages.
+     It re-exports `cx.core`, `cx.model` and CXC's `cx.json` module. Core itself
+     remains independent of Model and JSON.
+   - The module imports these dependencies before defining the bridge inside an
+     export block. Its leaf functions are exported members of `cx.core.model`,
+     so argument-dependent lookup can find them when a consumer instantiates a
+     Model template. They are not hidden global-module-fragment declarations.
+   - [`examples/core-model`](../../examples/core-model) is a real importing user
+     project; `tests/core_model_package.py` records its offline add/lock/build/run.
 
 ## Semantics
 
@@ -72,5 +86,20 @@ auto parsed = m::validate_json<Target>(
 - Verified on Windows (`windows-x64-gnu`) with private CXC in both ordinary C++23 and Strict C++23 (`-fcx-safety=strict -Wall -Wextra -Werror`) using ordinary `-I` include paths (`tests/core_model.cpp`, `CORE_MODEL_OK`), plus Python `jsonschema` Draft 2020-12 schema checks (`build/core-model/evidence.json` and `build/core-model/review.json`).
 - The retained `cx --json index add` response (`format = "cx-index-edit/1"` in `build/core-model/index_add.json`) validates against the repository's `schema/automation.schema.json`.
 - **Remaining boundaries**:
-  - Header-consumption path is verified in C++23 explicit-descriptor mode (including a non-`cx` domain leaf `app::TagId` using the ADL hook); C++29 reflection (`TEST_REFLECTION`) and named module packaging (`cx.core.model` / `cxcore-model` depending on `cxcore@0.5.0` and `cx-model@0.2.0`) remain for coordinator wiring and newer compiler verification.
+  - The package's explicit-descriptor module example passes offline add/lock,
+    cold build and run on Linux with the fixed CXC `20dec47c` frontend. All five
+    real translation units use the six C++29 profile flags. The Core, Model,
+    bridge and application units use Strict; the SDK's existing `cx.json` unit
+    keeps its compiler-selected SDK safety mode. The example checks
+    validation, dump/schema, Unicode scalar length, and an embedded-NUL Path's
+    exact field location and byte offset without textual Core/Model includes.
+  - Windows frontend `38cde61b` compiles all five translation units with the same
+    safety split, but the linker
+    rejects duplicate definitions of the standard-library local static
+    `std::__throw_bad_variant_access(unsigned int)::__reasons` in the bridge and
+    importing application objects. The same issue occurs with a sixth `std`
+    module unit. Windows execution is not accepted; no linker exemption or
+    textual-header fallback is applied. This requires a separate CXC fix.
+  - Automatic C++29 reflection descriptors (`TEST_REFLECTION`) are not exercised
+    by this focused package increment.
   - The `#else` POSIX non-UTF-8 raw-byte `cx::Path` encoding negative in `tests/core_model.cpp` is guarded for coordinator Linux execution.

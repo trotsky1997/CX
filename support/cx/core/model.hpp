@@ -3,7 +3,8 @@
 // Bridge adapters integrating CX Core owning Text and Path with cx-model's
 // reusable leaf codec customization hook. Baseline cxcore headers do not
 // include this header or depend on cx-model/JSON.
-#include "path.hpp"
+#ifndef CX_CORE_MODEL_BUILDING_MODULE
+#include <cx/core/path.hpp>
 
 #include <cx/model.hpp>
 
@@ -13,6 +14,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#endif
 
 namespace cx {
 
