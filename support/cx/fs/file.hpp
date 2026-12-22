@@ -11,6 +11,7 @@
 #include <cx/core/path.hpp>
 #include <cx/core/stream.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -46,6 +47,8 @@ enum class FileErrorCode : std::uint8_t {
     flush_failed,
     close_failed,
     invalid_backend_count,
+    identity_failed,
+    identity_unsupported,
 };
 
 enum class FileOperation : std::uint8_t {
@@ -56,6 +59,7 @@ enum class FileOperation : std::uint8_t {
     write_some,
     flush,
     close,
+    identity,
 };
 
 // Fixed-message typed error record for synchronous file stream operations.
@@ -98,6 +102,10 @@ class FileError {
             return "cx.fs.close_failed";
         case FileErrorCode::invalid_backend_count:
             return "cx.fs.invalid_backend_count";
+        case FileErrorCode::identity_failed:
+            return "cx.fs.identity_failed";
+        case FileErrorCode::identity_unsupported:
+            return "cx.fs.identity_unsupported";
         }
         return "cx.fs.unknown";
     }
@@ -118,6 +126,8 @@ class FileError {
             return "File::flush";
         case FileOperation::close:
             return "File::close";
+        case FileOperation::identity:
+            return "File::identity";
         }
         return "";
     }
@@ -142,11 +152,50 @@ class FileError {
             return "Failed to close file stream";
         case FileErrorCode::invalid_backend_count:
             return "File backend returned an out-of-range byte count";
+        case FileErrorCode::identity_failed:
+            return "Failed to query file identity";
+        case FileErrorCode::identity_unsupported:
+            return "File identity query is unsupported on this filesystem or handle";
         }
         return "Unknown file stream error";
     }
 
     constexpr bool operator==(const FileError &) const noexcept = default;
+};
+
+enum class FileIdentityDomain : std::uint8_t {
+    posix_dev_ino,
+    windows_file_id_128,
+};
+
+// Fixed-size owning value identifying an already-open file resource for
+// comparing simultaneously open handles (e.g. same-file detection).
+// Includes platform domain, volume/device identifier, and full 16-byte file
+// identifier (POSIX dev/inode or Windows FILE_ID_INFO VolumeSerialNumber +
+// 128-bit FILE_ID_128).
+// This is NOT a content hash, timestamp, durable path lookup token,
+// cross-reboot identifier, or snapshot.
+class FileIdentity {
+    FileIdentityDomain domain_;
+    std::uint64_t volume_;
+    std::array<std::byte, 16> file_id_;
+
+    constexpr FileIdentity(FileIdentityDomain domain, std::uint64_t volume,
+                           std::array<std::byte, 16> file_id) noexcept
+        : domain_(domain), volume_(volume), file_id_(file_id) {}
+
+    friend class File;
+
+  public:
+    FileIdentity() = delete;
+
+    [[nodiscard]] constexpr FileIdentityDomain domain() const noexcept { return domain_; }
+
+    [[nodiscard]] constexpr std::uint64_t volume() const noexcept { return volume_; }
+
+    [[nodiscard]] constexpr std::array<std::byte, 16> file_id() const noexcept { return file_id_; }
+
+    constexpr bool operator==(const FileIdentity &) const noexcept = default;
 };
 
 class File;
@@ -373,6 +422,15 @@ class File {
     [[nodiscard]] bool is_open() const noexcept {
         return handle_ != nullptr && mode_ != FileMode::closed;
     }
+
+    // Queries the native identity of this already-open file without changing
+    // mode, cursor, buffered data, pending error state, or ownership.
+    // Closed handles fail with FileErrorCode::closed without any native call.
+    // Defined out of line in support/cx/fs/file_identity.ipp so platform
+    // headers never leak into consumers of file.hpp.
+    [[nodiscard]] Result<FileIdentity, FileError> identity() const &;
+    void identity() && = delete;
+    void identity() const && = delete;
 
     // Reads exact bytes via std::fread(dst.data(), 1, dst.size(), fp).
     // - Closed/wrong-mode requests fail with zero I/O.
