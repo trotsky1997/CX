@@ -125,8 +125,8 @@ def main():
     expected_bytes = b"A\0" + "小满🚀".encode("utf-8")
     file = app / ".cx/core-files-小满.bin"
     assert file.read_bytes() == expected_bytes
-    core = [p for p in lock["requests"].values() for p in p["packages"].values()
-            if p["config"]["name"] == "cxcore"]
+    core = [node for request in lock["requests"].values() for node in request["packages"].values()
+            if node["config"]["name"] == "cxcore"]
     assert len(core) == 1 and core[0]["config"]["version"] == "0.7.0"
     report["writtenFile"] = {"path": str(file), "sha256": sha(file), "bytes": len(expected_bytes)}
     assert all(sha(Path(path)) == pin for path, pin in pins.items())
