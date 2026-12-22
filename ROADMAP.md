@@ -165,7 +165,7 @@
 - [x] **09.2** 对已支持的条件、源文件、目标、选项、依赖及生成规则测试迁移后构建。区分静态解释、外部图导入和未支持的动态行为。
 - [ ] **09.3** 扩大真实工程差分，比较原始构建图与生成项目的目标、编译参数、链接顺序、生成文件及程序行为。遇到不可表示的命令要指出源位置。
 
-真实工程增量　固定 fmt 12.2.1 的 CMake 迁移在 Linux 完成两个配置、三个目标、七组目标／源文件差分和实际冷构建运行，38 项检查／23 次调用通过；原生 Windows 完成相同源码的七次静态解释与 Schema 检查。生成 Ninja 快照另在 Linux 完成 99 项检查／24 次调用，比较原始 Ninja、CMake 迁移和 Ninja 迁移的参数、归档成员顺序、链接与客户端输出。静态解释不执行上游构建程序；Ninja 未表示的清单再生成约束保留在审计附件，尚无产品 IR 的生成器时效门禁。该范围不代表完整 CMake／Ninja 语义、Windows 原始构建或全部生成文件差分，09.3 保持未完成。见 [CMake 实项目验收](docs/migration-fmt.md)与 [Ninja 快照验收](docs/migration-fmt-ninja.md)。
+真实工程增量　固定 fmt 12.2.1 的 CMake 迁移在 Linux 完成两个配置、三个目标、七组目标／源文件差分和实际冷构建运行，38 项检查／23 次调用通过；原生 Windows 完成相同源码的七次静态解释与 Schema 检查。生成 Ninja 快照另在 Linux 完成 99 项检查／24 次调用，比较原始 Ninja、CMake 迁移和 Ninja 迁移的参数、归档成员顺序、链接与客户端输出。静态解释不执行上游构建程序；Ninja 清单再生成约束现已进入产品 IR 与候选记录，保留 producer 位置、边界、受限输入摘要和 freshness；verify/stage/apply 在执行或写入前拒绝未经验证的生成流程，旧 receipt 也重新解释并撤销旧批准。普通 Ninja 的迁移、验证、应用和运行已通过，fmt Release/Debug 仅做关键静态门禁回放。这个门禁不执行上游生成器，也不等同于已支持其生成语义。该范围不代表完整 CMake／Ninja 语义、Windows 原始构建或全部生成文件差分，09.3 保持未完成。见 [CMake 实项目验收](docs/migration-fmt.md)与 [Ninja 快照验收](docs/migration-fmt-ninja.md)。
 
 核对入口　[CMake](src/cmake_lower.cpp) · [Ninja](src/ninja_lower.cpp) · [xmake Lua](src/xmake_lower.cpp) · [迁移测试](tests/migration.py) · [上游差分](tests/migration_upstream.py)
 
@@ -259,7 +259,7 @@
 
 ## 18　CX Core：现代 C++ 基础库与应用 API
 
-让普通 C++ 项目从有界下标和一次文件复制开始，按需接入异步运行时、进程、网络、模型与 HTTP。参考 Boost 的按需组合、libuv 的资源生命周期与 Bun 的常用入口。基础 SDK 不强制引入事件循环、网络、GPU 或 Lean。首个[有界整数与受检算术增量](docs/core/bounded-implementation.md)已进入源码并由 cxrt 实际采用；`cxcore@0.1.0` 包与 `cx.core` 模块的匹配头文件消费、C++23／26／29 离线用户路径已验收，保留所选工具链的导入顺序与 Windows 长路径限制。最终 SDK、完整各项验收及其余 API 仍未完成，其余名称及示例继续按提案跟踪。
+让普通 C++ 项目从有界下标和一次文件复制开始，按需接入异步运行时、进程、网络、模型与 HTTP。参考 Boost 的按需组合、libuv 的资源生命周期与 Bun 的常用入口。基础 SDK 不强制引入事件循环、网络、GPU 或 Lean。有界值、Result 已由 cxrt 实际采用；独立 cxcore 包和 cx.core 模块逐版增加 TextView、拥有型 Text/Buffer、原生 Path 与同步流。cxcore@0.4.0 的用户示例在 Linux 和 Windows 完成离线依赖、Strict 六项 C++29 配置编译运行；std::span 端点与小 scratch 的复制检查实际字节内容。旧版本材料保持不可变。StaticVec 已作为下一源码增量加入，Ring 独立开发。最终 SDK、文件身份与快照、原子替换、异步及其余各行仍未完成，不将这些增量等同完整 Core。
 
 - [ ] **18.1** 划分基础库、官方模块、应用包和开发依赖。验证旧接口、头文件、模块、独立消费、离线安装及最小链接闭包。
 - [ ] **18.2** 统一可恢复错误、正常缺失、部分副作用、错误上下文与诊断编号。验证异常、分配失败和脱敏。

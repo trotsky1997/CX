@@ -1,4 +1,4 @@
-# CX Core 18.4 Increment: Inline-Storage `cx::StaticVec<T, N>`
+# CX Core 18.3 Increment: Inline-Storage `cx::StaticVec<T, N>`
 
 [CX Core Design Proposal](../core.md) · [Values, Errors and Memory](values.md) · [Bounded Integers](bounded-implementation.md)
 
@@ -19,7 +19,7 @@
 | `cx::StaticVecError` | `enum class StaticVecError : std::uint8_t { full, out_of_range };` with `cx::error_code(StaticVecError) -> std::string_view` (`"cx.core.full"`, `"cx.core.out_of_range"`). Does not modify `cx::Error` or `cx::Result`. |
 | Constructors & assignment | Default empty `constexpr StaticVec() noexcept = default`; `~StaticVec() noexcept = default`. Copy/move constructors are defaulted and constrained on `std::copy_constructible<T>` / `std::move_constructible<T>` (standard partial-object cleanup destroys constructed slots on throw). Copy/move assignment use self-safe explicit slot-by-slot reconstruction (`clear()` then `emplace` active source slots, incrementing `size_` only after each `emplace` succeeds), requiring only `std::copy_constructible<T>` / `std::move_constructible<T>` (not `copy_assignable` / `move_assignable`). A moved-from `StaticVec` retains its active slots with normal moved-from `T` semantics and is **not** promised empty. |
 | `size()`, `capacity()`, `empty()` | `constexpr ... noexcept`. |
-| `try_push(U &&)` | `[[nodiscard]] Result<void, StaticVecError> try_push(U &&value) noexcept(std::is_nothrow_constructible_v<T, U &&>)`. Checks `size_ >= N` **before** forwarding/moving `value`, so full rejection (`StaticVecError::full`) preserves the caller's source untouched. Increments `size_` only **after** `slots_[size_].emplace(...)` succeeds, so an exception thrown by `T`'s constructor leaves `size_` and existing elements intact. |
+| `try_push(U &&)` | `[[nodiscard]] Result<void, StaticVecError> try_push(U &&value) noexcept(std::is_nothrow_constructible_v<T, U &&>)`. Checks `size_ >= N` **before** forwarding/moving `value`, so full rejection (`StaticVecError::full`) preserves the caller's source untouched. Increments `size_` only **after** `slots_[size_].emplace(...)` succeeds, so a constructor exception preserves the container shape. Any effects that T itself performs on an aliased argument still follow T's contract. |
 | `try_pop()` | `[[nodiscard]] std::optional<T> try_pop() noexcept requires std::is_nothrow_move_constructible_v<T>`. Returns `std::nullopt` when empty (including `N == 0`); otherwise moves out the last element, resets its slot, and decrements `size_`. Constrained to nothrow-move `T` so removing an element cannot lose it to an exception. |
 | `clear()` | `void clear() noexcept`. Resets active slots in reverse LIFO order and sets `size_ = 0`. |
 | `try_at(std::size_t)` | `[[nodiscard]] Result<std::reference_wrapper<T>, StaticVecError> try_at(std::size_t) & noexcept` and `const &` overload returning `reference_wrapper<const T>`. `&&` and `const &&` overloads are `= delete`. No unchecked public `operator[]`. |
