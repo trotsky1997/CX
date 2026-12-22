@@ -1,6 +1,6 @@
 # CX · Linux 与 Windows 上的 C++ 工具链
 
-[Core 设计提案](docs/core.md) · [Formal 提案（延期）](docs/formal.md) · [安装与升级设计](docs/installation-design.zh.md)
+[Core 首批实现与设计](docs/core.md) · [Formal 提案（延期）](docs/formal.md) · [安装与升级设计](docs/installation-design.zh.md)
 
 [开发路线图](ROADMAP.md) · [诊断设计](docs/diagnostics.zh.md) · [项目主页](https://trotsky1997.github.io/CX/zh/) · [English](https://trotsky1997.github.io/CX/) · [使用指南](https://trotsky1997.github.io/CX/zh/guide/) · [Mintlify 源码](manual/) · [CXC](https://github.com/trotsky1997/CXC)
 

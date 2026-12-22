@@ -53,15 +53,15 @@ All arithmetic and factory functions are `[[nodiscard]]`, `constexpr`, `noexcept
 
 Run the focused maintainer test runner from the repository root (restricting `PATH` automatically for child toolchains):
 
-```powershell
-.\.agent-tools\python\bin\python.exe -I tests\core_bounded.py `
-  --gcc C:\Users\trots\Documents\Codex\2026-12-20\cpp\work\port\ucrt64\bin\g++.exe `
-  --clang C:\Users\trots\Documents\Codex\2026-12-20\cpp\work\port\ucrt64\bin\clang++.exe `
-  --cx C:\Users\trots\Documents\Codex\2026-12-22\1-file-c-users-trots-documents\work\windows-joint-builtin-user-host\bin\cx.exe `
-  --work build\core-bounded-verify `
-  --schema `
-  --json-out build\core-bounded-verify\summary.json
+```bash
+python3 -I tests/core_bounded.py \
+  --gcc /path/to/g++ --clang /path/to/clang++ --cx /path/to/cx \
+  --work build/core-bounded-verify --schema \
+  --json-out build/core-bounded-verify/summary.json
 ```
+
+Python and `jsonschema` are maintainer test prerequisites. Ordinary header
+consumers require a hosted C++23 compiler and `-I /path/to/CX/support`.
 
 What is verified:
 
@@ -92,7 +92,7 @@ What is verified:
 
 ## Adoption by CX itself
 
-The integration branch moves CLI exception and subprocess-result types into
+CX moves CLI exception and subprocess-result types into
 `cx::internal::Failure` and `cx::internal::ProcessResult`. It keeps their stored
 data and CLI JSON behavior while freeing `cx::Error` and `cx::Result<T>` for the
 public value API. No compatibility alias retains either conflicting public name.
@@ -104,7 +104,35 @@ checks the original page count/page size before multiplication with `try_mul`.
 An unavailable or unrepresentable memory observation retains the existing memory
 fallback; it cannot wrap into a different budget. This adoption adds no unsafe
 grant and keeps the C/C++ runtime interfaces unchanged. The runtime fixture pins
-the required Core headers as real source inputs. These integration changes need
-their own full CX builds and runtime tests; standalone header tests alone do not
-close the own-project practice or complete Core roadmap tasks.
-- Implicit interval arithmetic on `Bounded` values (deliberately excluded by design; callers extract `.value()` or use explicit `try_*` operations and re-validate into a target `Bounded` range).
+the required Core headers as real source inputs.
+
+The frozen adoption input `0c69e977ff8853c20f91132d8222a686785db194`, fingerprint
+`82da1a7e82e55f42c4eae746b5bbdd07cec81d6ee8bce7c2b6fb76426d75e7f1`,
+passed complete 119-unit, zero-cache C++29 CX builds on both hosts. Every project
+unit used the six experimental profile flags. Both source trees, live objects,
+five products, producers and complete compiler SDKs were checked after testing.
+
+| New-product validation | Linux | Native Windows |
+| --- | --- | --- |
+| CX SHA-256 | `d94a14d7731c1c60f7ffd7f45616231bfc5fd113b9aa420bf7f2c80e8d5cc703` | `4d5b4fa146e6a31b7718634b85c1738c0502393d88747ae5eb25e3e8c9a51320` |
+| Runtime checks / calls | 80 / 27 | 62 / 21 |
+| Strict calls | 101 | 101 |
+| Typed and built-in Cpp2 diagnostic cases | 34 | 34 |
+| Argument catalogue checks / commands | 248 / 72 | 248 / 72 |
+
+Original ISO C17 and C++29 clients linked and ran against the actual new runtime
+archives. Linux passed 418 related suite calls; Windows additionally reran the
+four C++23 arithmetic configurations, 129 compile-negative cases and six
+Core/CLI include-order checks through the new CX host. Both hosts checked the
+CXC include orders. Linux exercised POSIX page observations; Windows exercised
+its own memory API. The resource-budget observations are host-dependent.
+
+Initial missing developer formatter/Clang prerequisites and harness failures
+were retained before successful reruns with private approved tools. Existing
+C++29 octal deprecation warnings were retained. These are single-generation
+source-adoption builds, not a new joint two-generation proof or released Core
+SDK. The published `.1` application remains on its separate `8117` input.
+Own-project practice and complete Core roadmap tasks remain open. Implicit
+interval arithmetic on `Bounded` values remains deliberately excluded: callers
+extract `.value()` or use explicit `try_*` operations and revalidate into a
+target `Bounded` range.
