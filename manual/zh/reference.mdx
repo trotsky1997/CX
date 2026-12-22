@@ -13,6 +13,8 @@ description: "按符号查看声明、注释、Markdown 和标准库文档，并
 
 显式选择文件或目录后，只查该来源，不回退到发行包头。未知符号或没有精确匹配的书写签名仍返回正常 `not-found`。现有 API、注释、Markdown 和 cppreference 流程继续可用。这些资源随 Application Core 清单分发；本次源码修改本身不代表发布了新的二进制发行包。
 
+从 cxcore0.5 起，同一离线目录也覆盖 `cx::StaticVec` 及 `try_push/try_at/try_pop`，以及 `cx::Ring` 及 `try_push/try_front/try_pop`。`cx::error_code` 按实际 StaticVecError、RingError 两个重载声明分别给出头文件与 SHA 来源，不选择类型，也不推断调用决议。
+
 ## 查找声明
 
 在新目录中将以下代码保存为 `shape.hpp`。

@@ -303,6 +303,10 @@ class Reader {
             else if (t == "template" && spelling(first + 1) == "<") {
                 templated = true;
                 first = close(first + 1, end, ">");
+            } else if (t == "requires" && spelling(first + 1) == "(") {
+                // Constrained declarations can precede the class/function name.
+                // Skip balanced source text; do not evaluate the constraint.
+                first = close(first + 1, end, ")");
             } else
                 break;
         }

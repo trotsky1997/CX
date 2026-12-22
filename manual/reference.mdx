@@ -13,6 +13,8 @@ Signatures and file/line links come from the lexical reader of the actual header
 
 An explicit file/directory selection stays authoritative and does not fall back to the bundled header. Unknown symbols or written signatures keep the normal `not-found` result. Existing API/comment/Markdown and cppreference lookup remain available. These resources travel with the Application Core inventory; this source change does not itself publish a new binary release.
 
+Since cxcore0.5, the same offline catalogue covers `cx::StaticVec` and its `try_push/try_at/try_pop`, plus `cx::Ring` and its `try_push/try_front/try_pop`. `cx::error_code` lists the actual StaticVecError and RingError overload declarations with their separate header/SHA sources; it does not choose a type or infer a call resolution.
+
 ## Find a declaration
 
 Save this as `shape.hpp` in an empty directory.
