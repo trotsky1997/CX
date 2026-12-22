@@ -16,7 +16,7 @@
 
 首批 Core 有界值、Result 和 cxrt 实际采用已合入源码，两平台各完成 119 单元、零缓存的完整源码重建及新产物回归。后续 `cxcore` 原生包和 `cx.core` 模块已完成 Windows 初验与独立 Linux 验收，见[实现范围与验收](docs/core/bounded-implementation.md)。包输入改变了比较定义与头文件组织，不能沿用旧 119 单元结果作为新源码重建证据；后续 Core 和新 SDK 继续开发，本批未进入上述补丁发行。首个 vcpkg 真实全当前目录采集器已合入。各未完成路线继续并行，CX Formal 保持延期。
 
-当前并行增量　02 处理原生 Windows 长路径下的目录遍历和离线恢复；03／12 处理 CXC 的所选 `std::expected` 构造分支与模块导入互操作；09 已加入真实 fmt 的 CMake 差分和生成 Ninja 快照差分；18 验收 `cxcore` 原生包、`cx.core` 模块及离线消费。每条路线独立提交、验收和集成，不等待 01 收尾。已发布 SDK 与后续源码增量分开记录。
+当前并行增量　02 的原生 Windows 目录遍历、长路径离线恢复和清理源码已验收，继续修复更深路径的链接依赖文件问题；03／12 的所选 `std::expected` 分支和全局模块类型合并修复均已两平台验收并公开源码，见 [CXC 互操作记录](https://github.com/trotsky1997/CXC/blob/329a2a393ec19202abd1de09da6b1a3453b11548/docs/module-header-interoperability.md)；09 已加入真实 fmt 的 CMake 差分和生成 Ninja 快照差分；18 的 `cxcore` 原生包、`cx.core` 模块及离线消费已验收，字节／文本视图在独立分支开发。缓存／清理 JSON 合同也已用两平台实际响应修复。每条路线独立提交、验收和集成，不等待 01 收尾。已发布 SDK 与后续源码增量分开记录。
 
 **如何跟踪**　代码仓库里的 `ROADMAP.md` 是任务清单。勾选后保留对应的实现、测试或证明入口。发布记录按工具链摘要区分。执行 `python3 tools/roadmap.py` 可生成面向 CI 的 JSON，`--open` 只列未完成项，`--item 6` 只查 Strict。这个脚本供维护者使用。
 
@@ -71,6 +71,8 @@
 - [ ] **02.3** 在最新发行包上回放 Linux 对应用例，逐条记录平台差异、跳过原因和 Windows 专用功能，修复影响实际项目的差异。
 - [x] **02.4** 原生构建当前 CX 源码，修复 Windows HANDLE 路径封装的错误码重载；运行 132 次 JSON、统一注册表与目录、4 项用户核心用例和 8 项 Win32/COFF/sanitizer 用例。默认 Strict 和 unsafe 逃生舱实际编译运行；旧 CXC 的完整 Strict 缺口明确保留。
 - [x] **02.5** 生成包含当前 GNU 前端能力及标准库补丁的完整 Windows CXC SDK，修复旧安装树摘要不一致。原生通过 922 项 safety、290 项 hosted、156 项 optional、39 项诊断事实及 CX 101 项 Strict；封存并在中文空格路径解包，以无开发工具 PATH 完成最激进 C++29、Strict 的离线编译运行和负例拒绝。该归档是 CXC SDK，CX 联合分发另行验收。
+
+长路径源码增量　原生宽字符目录枚举和逻辑路径保留已进入源码，四个根的离线恢复、校验和再导出通过，最终缓存头路径最长 324 字符；用户工程冷构建运行覆盖缓存路径 279 字符。更深工程的 GNU 链接依赖文件仍有独立限制，02.3 不勾选。原生 21 调用／75 检查、固定 API 契约、真实清理及 Linux 相关控制分别记录，见 [Windows 验收](docs/windows.md#2026-12-22-长路径源码增量)。该输入实际构建为首轮 119 冷单元加最终修正的 2 重编／117 缓存，不冒称最终又有 119 冷单元；与后续 Core 包合并后的源码需要新的构建证据。
 
 核对入口　[Windows 指南](docs/windows.md) · [原生测试](tests/windows.py) · [包目录](tests/windows_catalog.py)
 
