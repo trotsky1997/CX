@@ -3,6 +3,7 @@
 #include "cross.hpp"
 #include "wasm.hpp"
 #include "codec.hpp"
+#include "../support/cx/core/text.hpp"
 #include <algorithm>
 #include <functional>
 
@@ -40,12 +41,10 @@ Json failure(const string &command, const string &code, const string &message, i
             {"diagnostics", std::move(diagnostics)}};
 }
 static void attach_stream(Json &event, const string &name, const string &data) {
-    try {
-        Json value = data;
-        static_cast<void>(value.dump());
-        event[name] = std::move(value);
+    if (TextView::check(std::string_view(data))) {
+        event[name] = data;
         event[name + "Encoding"] = "utf-8";
-    } catch (const Json::type_error &) {
+    } else {
         event[name] = base64(data);
         event[name + "Encoding"] = "base64";
     }
