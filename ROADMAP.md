@@ -259,7 +259,9 @@
 
 ## 18　CX Core：现代 C++ 基础库与应用 API
 
-让普通 C++ 项目从有界下标和一次文件复制开始，按需接入异步运行时、进程、网络、模型与 HTTP。参考 Boost 的按需组合、libuv 的资源生命周期与 Bun 的常用入口。基础 SDK 不强制引入事件循环、网络、GPU 或 Lean。有界值、Result 已由 cxrt 实际采用；独立 cxcore 包和 cx.core 模块逐版增加 TextView、拥有型 Text/Buffer、原生 Path 与同步流。cxcore@0.4.0 的用户示例在 Linux 和 Windows 完成离线依赖、Strict 六项 C++29 配置编译运行；std::span 端点与小 scratch 的复制检查实际字节内容。旧版本材料保持不可变。StaticVec 已作为下一源码增量加入，Ring 独立开发。最终 SDK、文件身份与快照、原子替换、异步及其余各行仍未完成，不将这些增量等同完整 Core。
+让普通 C++ 项目从有界下标和一次文件复制开始，按需接入异步运行时、进程、网络、模型与 HTTP。参考 Boost 的按需组合、libuv 的资源生命周期与 Bun 的常用入口。基础 SDK 不强制引入事件循环、网络、GPU 或 Lean。有界值、Result 已由 cxrt 实际采用；迁移安装的路径组件 UTF-8 检查也已改用 Core，并在 JSON 错误中报告脱敏的字节偏移。
+
+源码包 `cxcore@0.6.0` 与 `cx.core` 已包括 TextView、拥有型 Text/Buffer、原生 Path、同步 exact/transfer、SpanReader/SpanWriter、StaticVec 和 FIFO Ring；直接字符数组保留长度及内部 NUL。0.4、0.5、0.6 的相应用户项目已在 Linux、Windows 完成离线依赖、Strict 六项 C++29 配置编译运行。所有旧材料保持不可变。`cx-model@0.2.0` 增加复用的叶类型校验/序列化/Schema 定制点；`cxcore-model@0.2.0` 以 `cx.core.model` 对接 Text/Path，Linux 已完成五单元冷构建、运行和头文件/模块混合调用。Windows 旧固定前端的模块局部静态常量 COMDAT 链接缺陷已独立复现，CXC 正规修复与两平台验收继续推进。Arena 的可变重借用也独立跟进，不因此放宽 Strict。最终 SDK、文件身份与快照、原子替换、异步及各行的完整验收仍未完成，18.1–18.9 保持未完成。
 
 - [ ] **18.1** 划分基础库、官方模块、应用包和开发依赖。验证旧接口、头文件、模块、独立消费、离线安装及最小链接闭包。
 - [ ] **18.2** 统一可恢复错误、正常缺失、部分副作用、错误上下文与诊断编号。验证异常、分配失败和脱敏。
