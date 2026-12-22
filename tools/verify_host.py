@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import runpy
 from pathlib import Path, PurePosixPath
@@ -48,6 +49,95 @@ def digest(path):
 def require(valid, reason):
     if not valid:
         raise ValueError("self-host: " + reason)
+
+
+def windows_drive_roots(values):
+    """Validate explicit local roots without inventing a WSL mount convention."""
+    if values is None:
+        return None
+    require(isinstance(values, dict), "Windows drive mappings must be a dictionary")
+    roots = {}
+    for drive, value in values.items():
+        require(isinstance(drive, str) and re.fullmatch("[A-Za-z]", drive),
+                "Windows drive mapping needs a single drive letter")
+        drive = drive.upper()
+        require(drive not in roots, "duplicate Windows drive mapping " + drive)
+        require(isinstance(value, (str, os.PathLike)), "invalid Windows drive root " + drive)
+        root = Path(value)
+        require(root.is_absolute() and root.is_dir() and not root.is_symlink()
+                and root.resolve(strict=True) == root, "missing or indirect Windows drive root " + drive)
+        roots[drive] = root
+    return roots
+
+
+def parse_windows_drives(values):
+    if values is None:
+        return None
+    roots = {}
+    for value in values:
+        require(isinstance(value, str) and re.fullmatch(r"[A-Za-z]=.+", value),
+                "expected --windows-drive DRIVE=ABSOLUTE_ROOT")
+        drive, root = value.split("=", 1)
+        drive = drive.upper()
+        require(drive not in roots, "duplicate Windows drive mapping " + drive)
+        roots[drive] = Path(root)
+    return windows_drive_roots(roots)
+
+
+class EvidencePaths:
+    """Resolve receipt and command paths through one live-file policy."""
+
+    def __init__(self, windows_drives=None):
+        self.drives = windows_drive_roots(windows_drives)
+
+    def absolute(self, value):
+        require(isinstance(value, str) and value and not any(c in value for c in "\0\r\n"),
+                "invalid Cpp2 evidence path")
+        require(not value.startswith(("\\\\", "//")), "UNC Cpp2 evidence is unsupported")
+        if re.match("^[A-Za-z]:", value):
+            require(len(value) > 2 and value[2] in "\\/", "drive-relative Cpp2 evidence is unsupported")
+            return True
+        require(not value.startswith("\\"), "root-relative Windows evidence is unsupported")
+        return Path(value).is_absolute()
+
+    def path(self, value, *, directory=None, kind="file", allow_missing=False):
+        absolute = self.absolute(value)
+        mapped = re.match("^([A-Za-z]):[\\\\/]", value)
+        boundary = None
+        if mapped and (os.name != "nt" or self.drives is not None):
+            drive = mapped[1].upper()
+            require(self.drives is not None and drive in self.drives,
+                    "Windows drive " + drive + " needs an explicit mapping")
+            boundary = self.drives[drive]
+            parts = re.split(r"[\\/]", value[3:]) if value[3:] else []
+            require(all(p and p not in (".", "..") and not p.endswith((".", " "))
+                        and not any(c in p for c in '<>:"|?*') for p in parts),
+                    "noncanonical Windows evidence path")
+            path = boundary.joinpath(*parts)
+        else:
+            path = Path(value)
+            if not absolute:
+                require(directory is not None, "Cpp2 evidence path must be absolute")
+                if self.drives is not None:
+                    parts = re.split(r"[\\/]", value)
+                    require(all(p and p not in (".", "..") and not p.endswith((".", " "))
+                                and not any(c in p for c in '<>:"|?*') for p in parts),
+                            "noncanonical Windows argument path")
+                    path = Path(*parts)
+                path = directory / path
+        require(path.is_absolute() and (boundary is None or path.is_relative_to(boundary)),
+                "Cpp2 evidence escaped its drive mapping")
+        if kind == "directory":
+            require(path.is_dir(), "missing Cpp2 evidence directory")
+        elif kind == "file":
+            require(path.is_file(), "missing Cpp2 evidence file")
+        elif kind == "output":
+            require(not path.exists() or path.is_file(), "Cpp2 output is not a regular file")
+        elif not allow_missing:
+            require(path.exists(), "missing Cpp2 command input")
+        require(not path.is_symlink() and path.resolve(strict=not allow_missing) == path
+                and (not allow_missing or path.parent.is_dir()), "indirect or noncanonical Cpp2 evidence path")
+        return path
 
 
 def check_files(root, entries):
@@ -122,8 +212,9 @@ def verify_cpp2_component(sdk, index, platform, compiler_source=None, *, allow_m
     return component
 
 
-def verify_cpp2_receipt(receipt, sdk, index, platform, build, compiler_source=None):
+def verify_cpp2_receipt(receipt, sdk, index, platform, build, compiler_source=None, *, windows_drives=None):
     """Recheck live build evidence; JSON hashes alone are not a build receipt."""
+    resolver = EvidencePaths(windows_drives)
     component = verify_cpp2_component(sdk, index, platform, compiler_source)
     require(isinstance(receipt, dict) and receipt.get("schema") == "cxc.cpp2.build-receipt.v1" and receipt.get("mode") == "cx-workspace"
             and receipt.get("recipe") == component["build"], "wrong Cpp2 receipt recipe")
@@ -134,9 +225,8 @@ def verify_cpp2_receipt(receipt, sdk, index, platform, build, compiler_source=No
         require(isinstance(item, dict) and set(item) == {"path", "sha256"}
                 and isinstance(item["path"], str) and isinstance(item["sha256"], str),
                 "invalid Cpp2 evidence " + name)
-        path = Path(item["path"])
-        require(path.is_absolute() and path.is_file() and not path.is_symlink()
-                and path.resolve(strict=True) == path and digest(path) == item["sha256"],
+        path = resolver.path(item["path"])
+        require(digest(path) == item["sha256"],
                 "changed Cpp2 evidence " + name)
         paths[name] = path
     require(all(tools[n]["sha256"] == build[k] for n, k in
@@ -157,31 +247,45 @@ def verify_cpp2_receipt(receipt, sdk, index, platform, build, compiler_source=No
     sources = verify_cpp2_source(workspace, component)
     require(sources["files"].get("source/cppfront.cpp") == receipt["source"]["sha256"],
             "Cpp2 compiled source differs")
-    directory = Path(receipt["directory"])
-    require(directory.is_absolute() and directory.is_dir() and directory.resolve(strict=True) == directory
-            and directory.is_relative_to(workspace), "invalid Cpp2 working directory")
+    directory = resolver.path(receipt["directory"], kind="directory")
+    require(directory.is_relative_to(workspace), "invalid Cpp2 working directory")
     commands = receipt["commands"]
     invocation, compile_args, link = (commands[n] for n in ("invocation", "compile", "link"))
     require(all(isinstance(args, list) and args and all(isinstance(a, str) and a for a in args)
                 for args in (invocation, compile_args, link)), "invalid Cpp2 command evidence")
-    require(invocation == build["command"] and Path(invocation[0]).samefile(paths["cx"])
+    require(invocation == build["command"] and resolver.path(invocation[0]).samefile(paths["cx"])
             and "build" in invocation and "--offline" in invocation and "--rebuild" in invocation,
             "Cpp2 receipt has another CX invocation")
-    require(Path(compile_args[0]).samefile(paths["compiler"]) and Path(link[0]).samefile(paths["compiler"])
+    require(resolver.path(compile_args[0]).samefile(paths["compiler"]) and resolver.path(link[0]).samefile(paths["compiler"])
             and all(f in compile_args for f in FLAGS) and [a for a in compile_args if a.startswith("-std=")] == [FLAGS[0]]
             and "-O2" in compile_args and "-c" in compile_args, "wrong Cpp2 compilation profile")
-    def argument(name):
-        path = Path(name)
-        return path if path.is_absolute() else directory / path
+    require("-o" in link and link.index("-o") + 1 < len(link), "Cpp2 link has no product path")
+    # Normalize every operand before matching, so a valid first input cannot
+    # short-circuit an unknown drive or indirect later path. Relative option
+    # values such as '-x c++' need not name files; live evidence fields do.
+    def operands(args, output=None):
+        result = {}
+        for i, name in enumerate(args[1:], 1):
+            if not name.startswith("-"):
+                absolute = resolver.absolute(name)
+                result[i] = resolver.path(name, directory=directory,
+                                          kind="output" if i == output else "candidate",
+                                          allow_missing=(i == output or not absolute))
+        return result
+    for name in invocation[1:]:
+        if not name.startswith("-") and resolver.absolute(name):
+            resolver.path(name, kind="candidate")
+    compile_paths = operands(compile_args)
+    link_paths = operands(link, link.index("-o") + 1)
     require("-o" in compile_args and compile_args.index("-o") + 1 < len(compile_args)
-            and argument(compile_args[compile_args.index("-o") + 1]).samefile(paths["object"])
-            and any(not a.startswith("-") and argument(a).is_file()
-                    and argument(a).samefile(paths["source"]) for a in compile_args[1:]),
+            and compile_paths.get(compile_args.index("-o") + 1) is not None
+            and compile_paths[compile_args.index("-o") + 1].samefile(paths["object"])
+            and any(path.is_file() and path.samefile(paths["source"]) for path in compile_paths.values()),
             "Cpp2 command does not compile the recorded source and object")
-    require(any(Path(a).is_absolute() and Path(a).is_file() and Path(a).samefile(paths["object"])
-                for a in link[1:]) and "-o" in link and link.index("-o") + 1 < len(link),
+    require(any(resolver.absolute(link[i]) and path.is_file() and path.samefile(paths["object"])
+                for i, path in link_paths.items()),
             "Cpp2 command does not link the recorded object")
-    output = argument(link[link.index("-o") + 1])
+    output = link_paths.get(link.index("-o") + 1)
     require(output in (paths["product"], Path(str(paths["product"]) + ".pending")),
             "Cpp2 command links another product")
     return {"manifestSha256": digest(sdk / "share/cxc/cpp2.json"),
@@ -286,7 +390,8 @@ def compiler_tree(sdk, platform, *, records=None):
             "files": len(files), "bytes": sum(f.get("size", 0) for f in files.values())}
 
 
-def verify(root, platform, source=SOURCE, compiler_source=None, *, compiler_files=None):
+def verify(root, platform, source=SOURCE, compiler_source=None, *, compiler_files=None, windows_drives=None):
+    windows_drives = windows_drive_roots(windows_drives)
     root = root.resolve(strict=True)
     windows = platform == "windows"
     suffix = ".exe" if windows else ""
@@ -342,7 +447,8 @@ def verify(root, platform, source=SOURCE, compiler_source=None, *, compiler_file
         require(build.get("hosted") == hosted, "hosted compiler proof differs for " + phase)
         require(build["flags"] == FLAGS and build["compiled"] == len(build["objects"]) > 0
                 and build["cached"] == 0 and build["frontend"] == frontend, "wrong CXC inputs")
-        cpp2 = verify_cpp2_receipt(build.get("cpp2"), sdk, index, platform, build, compiler_source)
+        cpp2 = verify_cpp2_receipt(build.get("cpp2"), sdk, index, platform, build, compiler_source,
+                                   windows_drives=windows_drives)
         for key in TOOLS:
             item = data[phase][key]
             cc = item["compiler"]
@@ -396,5 +502,11 @@ if __name__ == "__main__":
     parser.add_argument("prefix", type=Path)
     parser.add_argument("--platform", choices=["windows", "linux"], required=True)
     parser.add_argument("--cxc-source", type=Path)
+    parser.add_argument("--windows-drive", action="append", metavar="DRIVE=ROOT",
+                        help="explicit local root for a Windows receipt drive; repeat for each drive")
     args = parser.parse_args()
-    print(json.dumps(verify(args.prefix, args.platform, compiler_source=args.cxc_source)))
+    try:
+        drives = parse_windows_drives(args.windows_drive)
+    except ValueError as error:
+        parser.error(str(error))
+    print(json.dumps(verify(args.prefix, args.platform, compiler_source=args.cxc_source, windows_drives=drives)))

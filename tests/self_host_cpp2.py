@@ -99,8 +99,24 @@ class Fixture:
         self.index["files"]["share/cxc/cpp2.json"] = sha(self.sdk / "share/cxc/cpp2.json")
         put(self.sdk / "share/cxc/sdk.json", encoded(self.index))
 
-    def verify(self, receipt=None):
-        return API["verify_cpp2_receipt"](receipt or self.receipt, self.sdk, self.index, self.host, self.build, self.source)
+    def verify(self, receipt=None, **options):
+        return API["verify_cpp2_receipt"](self.receipt if receipt is None else receipt,
+            self.sdk, self.index, self.host, self.build, self.source, **options)
+
+    def windows_receipt(self, drive="R"):
+        """Only rewrite temporary fixture metadata, never a real captured receipt."""
+        receipt = copy.deepcopy(self.receipt)
+        def wire(value, slash="\\"):
+            relative = Path(value).relative_to(self.root).parts
+            return drive + ":" + slash + slash.join(relative)
+        for item in [*receipt["tools"].values(), *(receipt[n] for n in ("source", "object", "product"))]:
+            item["path"] = wire(item["path"])
+        receipt["directory"] = wire(receipt["directory"], "/")
+        for name, values in receipt["commands"].items():
+            receipt["commands"][name] = [wire(value, "\\" if name == "invocation" else "/")
+                                         if Path(value).is_absolute() else value for value in values]
+        self.build["command"] = list(receipt["commands"]["invocation"])
+        return receipt
 
 
 class Boundaries(unittest.TestCase):
@@ -325,11 +341,116 @@ class ExistingArtifacts(unittest.TestCase):
                     frontend=receipt["tools"]["frontend"]["sha256"], command=receipt["commands"]["invocation"],
                     products={exe:receipt["product"]["sha256"]}, objects=[dict(name="cxc-cpp2/"+LABEL, source=LABEL,
                     sourceSha256=receipt["source"]["sha256"], sha256=receipt["object"]["sha256"])])
-                API["verify_cpp2_receipt"](receipt, sdk, index, OPTIONS.host, build, OPTIONS.cxc_source)
+                API["verify_cpp2_receipt"](receipt, sdk, index, OPTIONS.host, build, OPTIONS.cxc_source,
+                                            windows_drives=OPTIONS.windows_drives)
                 damaged = copy.deepcopy(receipt)
                 damaged["commands"]["compile"].remove("-O2")
                 with self.assertRaises(ValueError):
-                    API["verify_cpp2_receipt"](damaged, sdk, index, OPTIONS.host, build, OPTIONS.cxc_source)
+                    API["verify_cpp2_receipt"](damaged, sdk, index, OPTIONS.host, build, OPTIONS.cxc_source,
+                                                windows_drives=OPTIONS.windows_drives)
+
+
+@unittest.skipIf(os.name == "nt", "cross-path fixtures need the POSIX reader")
+class WindowsDriveMapping(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="Cpp2 mapped drive ")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        self.f = Fixture(self.root, win=True)
+        self.receipt = self.f.windows_receipt()
+        self.drives = {"R": self.root}
+
+    def verify(self, receipt=None, roots=None):
+        return self.f.verify(self.receipt if receipt is None else receipt,
+                             windows_drives=self.drives if roots is None else roots)
+
+    def test_explicit_mapping_reads_both_separator_forms_and_missing_pending(self):
+        before = encoded(self.receipt), encoded(self.f.build)
+        self.assertFalse(Path(str(self.f.product) + ".pending").exists())
+        self.verify()
+        self.assertEqual(before, (encoded(self.receipt), encoded(self.f.build)))
+        self.verify(roots={"r": self.root})
+
+    def test_foreign_drive_never_implicitly_maps(self):
+        with self.assertRaises(ValueError):
+            self.f.verify(self.receipt)
+        for roots in ({}, {"Q": self.root}):
+            with self.subTest(roots=roots), self.assertRaises(ValueError):
+                self.verify(roots=roots)
+
+    def test_native_posix_paths_still_work_for_windows_artifacts(self):
+        self.f.build["command"] = self.f.receipt["commands"]["invocation"]
+        self.f.verify(windows_drives=self.drives)
+
+    def test_raw_invocation_still_matches_proof_exactly(self):
+        receipt = copy.deepcopy(self.receipt)
+        receipt["commands"]["invocation"][0] = receipt["commands"]["invocation"][0].replace("\\", "/")
+        with self.assertRaises(ValueError):
+            self.verify(receipt)
+
+    def test_pending_output_cannot_be_a_directory(self):
+        Path(str(self.f.product) + ".pending").mkdir()
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_unknown_unc_relative_and_escaping_paths_rejected(self):
+        for value in ("Q:/producer/cx.exe", "R:producer/cx.exe", "\\producer\\cx.exe",
+                      "\\\\server\\share\\cx.exe", "//server/share/cx.exe",
+                      "R:/workspace/../producer/cx.exe", "R:/producer/./cx.exe",
+                      "R:/producer/cx.exe:stream", "R:/producer/cx.exe "):
+            with self.subTest(value=value):
+                receipt = copy.deepcopy(self.receipt)
+                receipt["tools"]["cx"]["path"] = value
+                with self.assertRaises(ValueError):
+                    self.verify(receipt)
+
+    def test_invalid_missing_and_indirect_mapping_roots_rejected(self):
+        alias = self.root / "alias"
+        alias.symlink_to(self.root / "workspace", target_is_directory=True)
+        for roots in ({"RR": self.root}, {"R": Path("relative")}, {"R": self.root / "missing"},
+                      {"R": self.f.cx}, {"R": alias}, {"R": self.root, "r": self.root}, {"R": None}):
+            with self.subTest(roots=str(roots)), self.assertRaises(ValueError):
+                self.verify(roots=roots)
+
+    def test_live_changes_and_missing_file_still_rejected(self):
+        for path in (self.f.cx, self.f.compiler, self.f.frontend, self.f.workspace / LABEL,
+                     self.f.object, self.f.product):
+            with self.subTest(path=path):
+                original = path.read_bytes()
+                path.write_bytes(original + b"changed")
+                with self.assertRaises(ValueError):
+                    self.verify()
+                path.write_bytes(original)
+        receipt = copy.deepcopy(self.receipt)
+        receipt["object"]["path"] += ".missing"
+        with self.assertRaises(ValueError):
+            self.verify(receipt)
+
+    def test_aliases_in_fields_directory_and_commands_rejected(self):
+        alias = self.root / "alias"
+        alias.symlink_to(self.root / "workspace", target_is_directory=True)
+        for change in (lambda r: r["source"].update(path=r["source"]["path"].replace("workspace", "alias")),
+                       lambda r: r.update(directory=r["directory"].replace("workspace", "alias")),
+                       lambda r: r["commands"]["compile"].__setitem__(0, r["commands"]["compile"][0].replace("producer", "producer/..\\producer")),
+                       lambda r: r["commands"]["link"].append("Q:/missing.o"),
+                       lambda r: r["commands"]["link"].__setitem__(-1, r["commands"]["link"][-1].replace("workspace", "alias"))):
+            receipt = copy.deepcopy(self.receipt)
+            change(receipt)
+            with self.assertRaises(ValueError):
+                self.verify(receipt)
+
+    def test_mapped_workspace_source_tree_is_still_complete(self):
+        path = self.f.workspace / "sdk/frontends/cpp2/source/nested/data.custom"
+        path.write_bytes(path.read_bytes() + b"changed")
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_cli_mapping_parser_rejects_bad_or_duplicate_drives(self):
+        parsed = API["parse_windows_drives"](["r=" + str(self.root)])
+        self.assertEqual(parsed, self.drives)
+        for values in (["R="], ["RR=" + str(self.root)], ["R=" + str(self.root), "r=" + str(self.root)]):
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                API["parse_windows_drives"](values)
 
 
 def main():
@@ -340,7 +461,12 @@ def main():
     parser.add_argument("--host", choices=("linux", "windows"), default="windows" if os.name == "nt" else "linux")
     parser.add_argument("--receipts", type=Path)
     parser.add_argument("--json", type=Path)
+    parser.add_argument("--windows-drive", action="append", metavar="DRIVE=ROOT")
     OPTIONS = parser.parse_args()
+    try:
+        OPTIONS.windows_drives = API["parse_windows_drives"](OPTIONS.windows_drive)
+    except ValueError as error:
+        parser.error(str(error))
     result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__]))
     if OPTIONS.json:
         OPTIONS.json.parent.mkdir(parents=True, exist_ok=True)
@@ -348,6 +474,7 @@ def main():
             total=result.testsRun, failed=len(result.failures), errors=len(result.errors), skipped=len(result.skipped),
             source=str(OPTIONS.cxc_source) if OPTIONS.cxc_source else None,
             sdk=str(OPTIONS.sdk) if OPTIONS.sdk else None, receipts=str(OPTIONS.receipts) if OPTIONS.receipts else None,
+            windowsDrives={k:str(v) for k,v in OPTIONS.windows_drives.items()} if OPTIONS.windows_drives is not None else None,
             failures=[dict(test=str(t),traceback=v) for t,v in result.failures+result.errors]),indent=2)+"\n",encoding="utf-8")
     return int(not result.wasSuccessful())
 

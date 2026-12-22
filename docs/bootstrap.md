@@ -64,6 +64,34 @@ python3 -I tools/application_sdk.py \
 
 使用 `--stage-only` 可仅生成待验证的解压目录。首次建立受信底包或更换依赖时才需要下面的完整维护环境。普通用户直接使用对应平台的应用发行包，见[自包含工具链](distribution.zh.md)。
 
+### 在 Linux 重核 Windows 原始构建证据
+
+原生 Windows 的 Cpp2 receipt 保留 `C:\\...` 或 `C:/...` 路径和实际命令。
+在 Linux 打包 PE 时，须为记录涉及的每个盘符显式提供本机目录映射：
+
+```bash
+python3 -I tools/verify_host.py ../windows-pair --platform windows \
+  --cxc-source ../CXC --windows-drive C=/mnt/c
+python3 -I tools/application_sdk.py \
+  --base ../previous-windows-core/cx --sha256 "$BASE_SHA256" \
+  --host ../windows-pair --cxc-source ../CXC --windows-drive C=/mnt/c \
+  --out ../windows-application-release --stage-only
+```
+
+可重复 `--windows-drive D=/mnt/d`；目录由维护者明确选定，脚本不会猜测
+`/mnt/c`。API `verify_cpp2_receipt`、`verify` 与 `Application` 接受可选
+`windows_drives={"C": Path("/mnt/c")}`，`package_windows.py` 也提供相同选项。
+默认原生 Windows 核验无需映射；POSIX 绝对路径仍按当前系统读取，包括
+Linux 生成 PE 的记录。顶层 SDK、源码及构建目录参数使用当前系统的路径。
+
+映射根须为已存在、绝对且规范的目录。未知盘、UNC、盘符相对路径、路径
+逃逸及间接路径会被拒绝。映射仅用于重新定位现场文件，原始 receipt 和
+`proof.command` 不改写，调用实参仍逐字相等。生产者、源码、目标文件、
+产物、工作目录、命令中的输入/输出身份与源码目录清单均继续核对。
+链接时已重命名的 `.pending` 叶可以不存在，但其父目录必须规范，输出
+仍须精确对应记录中的最终程序或该程序的 `.pending` 路径。维护者仍须
+保留原始工具、源码快照和构建工作目录；映射不代替这些真实证据。
+
 ## 重建维护环境
 
 Linux SDK 从已经安装好依赖的构建机收集文件。Windows 使用固定的包清单，跨系统打包时先完整复制对应的第二代输出。以下脚本只接受联合自举结果，禁止混入种子二进制。输出目录应在仓库外。

@@ -153,8 +153,8 @@ def assemble(sdk,cache,certificates):
         selected.rename(sdk)
 
 
-def bundle(sdk,build,out):
-    proof = runpy.run_path(str(HERE/"verify_host.py"))["verify"](build,"windows")
+def bundle(sdk,build,out,*,windows_drives=None):
+    proof = runpy.run_path(str(HERE/"verify_host.py"))["verify"](build,"windows",windows_drives=windows_drives)
     cxc = build/"lib/cxc"
     shutil.copyfile(build/"self-host.json",sdk/"self-host.json")
     verify(sdk/"windows-lock.json",digest(LOCK))
@@ -213,7 +213,13 @@ if __name__=="__main__":
     cli.add_argument("--certificates",type=Path)
     cli.add_argument("--host","--build",dest="build",type=Path,help="joint CX and CXC stage 2 prefix")
     cli.add_argument("--out",type=Path)
+    cli.add_argument("--windows-drive", action="append", metavar="DRIVE=ROOT",
+                     help="explicit local root for a Windows receipt drive; repeat for each drive")
     args=cli.parse_args()
+    try:
+        drives=runpy.run_path(str(HERE/"verify_host.py"))["parse_windows_drives"](args.windows_drive)
+    except ValueError as error:
+        cli.error(str(error))
     if args.base_sdk:
         if not args.base_sha256 or args.reuse or args.download:
             cli.error("--base-sdk requires a pin via --base-sha256 and a new SDK directory")
@@ -236,4 +242,4 @@ if __name__=="__main__":
     if args.build:
         if not args.out:
             cli.error("supply --out for packaging")
-        bundle(args.sdk.resolve(),args.build.resolve(),args.out.resolve())
+        bundle(args.sdk.resolve(),args.build.resolve(),args.out.resolve(),windows_drives=drives)

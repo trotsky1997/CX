@@ -21,7 +21,8 @@ HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parent
 core = runpy.run_path(str(HERE / "core_sdk.py"))
 compiler = runpy.run_path(str(HERE / "cxc_sdk.py"))
-verify = runpy.run_path(str(HERE / "verify_host.py"))["verify"]
+host_verification = runpy.run_path(str(HERE / "verify_host.py"))
+verify = host_verification["verify"]
 sha = core["sha"]
 valid = core["valid"]
 
@@ -101,7 +102,7 @@ def version(source, win):
 class Application(core["Core"]):
     """Resolve each file directly in its verified input tree, then stage once."""
 
-    def __init__(self, base, pin, host, cxc_source, source=SOURCE):
+    def __init__(self, base, pin, host, cxc_source, source=SOURCE, *, windows_drives=None):
         self.root = base.resolve(strict=True)
         source = source.resolve(strict=True)
         host = host.resolve(strict=True)
@@ -111,7 +112,8 @@ class Application(core["Core"]):
         self.win = previous["platform"] == "windows-x64-gnu"
         system = "windows" if self.win else "linux"
         installed = {}
-        proof = verify(host, system, source, cxc_source, compiler_files=installed)
+        proof = verify(host, system, source, cxc_source, compiler_files=installed,
+                       windows_drives=windows_drives)
         if not proof.get("compilerTree"):
             raise ValueError("build both generations with compiler inventory checks before packaging")
         producer = (host / "self-host.json").read_bytes()
@@ -206,13 +208,19 @@ def main():
     p.add_argument("--cxc-source", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True, help="new release directory")
     p.add_argument("--stage-only", action="store_true")
+    p.add_argument("--windows-drive", action="append", metavar="DRIVE=ROOT",
+                   help="explicit local root for a Windows receipt drive; repeat for each drive")
     args = p.parse_args()
     if os.name != "posix" or not re.fullmatch("[a-f0-9]{64}", args.sha256):
         p.error("use Linux and supply the pinned SHA-256")
     out = args.out.resolve()
     if out.exists() or args.out.is_symlink():
         p.error("choose a new release directory")
-    plan = Application(args.base, args.sha256, args.host, args.cxc_source)
+    try:
+        drives = host_verification["parse_windows_drives"](args.windows_drive)
+    except ValueError as error:
+        p.error(str(error))
+    plan = Application(args.base, args.sha256, args.host, args.cxc_source, windows_drives=drives)
     if any(out.is_relative_to(root) for root in plan.roots):
         p.error("choose a release directory outside the inputs")
     out.parent.mkdir(parents=True, exist_ok=True)
