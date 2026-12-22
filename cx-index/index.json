@@ -113,6 +113,20 @@
             "sha256": "8bf8fea0ed442b92c166406bcff388cefa1fe1b863c2d4327ec6f8fc5022779a"
           },
           "version": "0.1.0"
+        },
+        {
+          "cpp": 23,
+          "dependencies": {},
+          "exports": [
+            "cx.model"
+          ],
+          "metadataTarget": "windows-x64-gnu",
+          "source": {
+            "path": ".",
+            "project": "cx-model-0-2-0",
+            "sha256": "3ca9987ebf50ddc0e0eb4e8b4bbddbfa2507acea6c2cc1de92f639a43a42838b"
+          },
+          "version": "0.2.0"
         }
       ]
     },

@@ -52,8 +52,8 @@ CPP29_SIX_FLAGS = [
 ]
 
 EXPECTED_PRESERVED_DIGESTS = {
-    "cx-model": "8bf8fea0ed442b92c166406bcff388cefa1fe1b863c2d4327ec6f8fc5022779a",
-    "fmt": "60c675d1c21c60749be967d0fa35b52cd64144f5ec67ef2dabed571bea86903d",
+    "cx-model@0.1.0": "8bf8fea0ed442b92c166406bcff388cefa1fe1b863c2d4327ec6f8fc5022779a",
+    "fmt@12.2.1": "60c675d1c21c60749be967d0fa35b52cd64144f5ec67ef2dabed571bea86903d",
 }
 
 
@@ -132,12 +132,16 @@ def check_sync_and_drift(work: Path, index_dir: Path) -> dict[str, object]:
     active_published = sync_report.get("activePublished", False)
     pub_010_sha = sync_report["published"]["0.1.0"]["sourceSha256"]
 
-    # 2. Verify preserved cx-model / fmt digests in cx-index/index.json.
+    # 2. Verify preserved cx-model@0.1.0 / fmt@12.2.1 digests in cx-index/index.json.
     index_doc = json.loads((index_dir / "index.json").read_bytes().decode("utf-8"))
-    for pkg_name, expected_sha in EXPECTED_PRESERVED_DIGESTS.items():
-        actual_sha = index_doc["packages"][pkg_name]["versions"][-1]["source"]["sha256"]
+    for pkg_spec, expected_sha in EXPECTED_PRESERVED_DIGESTS.items():
+        pkg_name, pkg_ver = pkg_spec.split("@", 1)
+        pkg_versions = {v["version"]: v for v in index_doc["packages"][pkg_name]["versions"]}
+        if pkg_ver not in pkg_versions:
+            raise RuntimeError(f"preserved record {pkg_spec} missing from cx-index/index.json")
+        actual_sha = pkg_versions[pkg_ver]["source"]["sha256"]
         if actual_sha != expected_sha:
-            raise RuntimeError(f"{pkg_name} source sha256 changed: {actual_sha} != {expected_sha}")
+            raise RuntimeError(f"{pkg_spec} source sha256 changed: {actual_sha} != {expected_sha}")
     by_ver = {v["version"]: v for v in index_doc["packages"]["cxcore"]["versions"]}
     if by_ver["0.1.0"]["source"]["sha256"] != pub_010_sha:
         raise RuntimeError(f"historical 0.1.0 sha256 mismatch")
