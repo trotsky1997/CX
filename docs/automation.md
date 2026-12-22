@@ -30,6 +30,16 @@ if ($null -ne $report.error) {
 exit $code
 ```
 
+## 缓存维护和清理
+
+`cx clean --json` 和 `cx cache ... --json` 共用 `schema = 1`、`action`、`dryRun`，成功结果没有额外的 `format` 或 `command` 标签。按响应字段区分以下三种结构：
+
+- 项目尚无 `.cx` 时，`clean`、`cache stats`、`verify`、`prune`、`clear` 返回 `actions = objects = bytes = 0` 的短结果。它没有打开对象缓存，也没有 `invalid` 或 `checkedContent`；不要把这些零计数解释为已校验全部内容。
+- `.cx` 已存在时，`clean` 返回 `paths` 和 `preserved` 字符串数组；`paths` 是本次清除或预览的生成产品名，重复清理后可为空。`dryRun = true` 保留产品。对象、锁和保留类别的内容不由该结果作完整性担保。
+- `stats`、`verify`、`prune`、`clear` 的非短结果返回完整对象计数，并带 `invalid` 和 `checkedContent`。即使所有计数为零，该完整结果仍按完整统计合同解析；不能因缺少校验字段而回退为短结果。
+
+Schema 的 `cacheEmpty`、`cacheClean`、`cacheStats` 三个分支互斥，仍允许未知的扩展字段。维护者可运行 `python3 -I tests/cache_contract.py --cx /absolute/path/to/cx`；它只在新建受控目录中测试清理、空缓存和普通文本 CAS 数据，不调用编译器或网络，且保留 fixture 供检查。
+
 ## 在脚本中使用
 
 在一次性命令中将标准输出当作一份完整的 UTF-8 JSON 文档解析。不要合并标准错误，不要依赖缩进、字段次序或进度文字。`--json` 可以写在命令名前或命令之后。`--` 以后的参数只交给子程序。

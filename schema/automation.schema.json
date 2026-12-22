@@ -3334,7 +3334,14 @@
           "const": 1
         },
         "action": {
-          "type": "string"
+          "enum": [
+            "stats",
+            "verify",
+            "prune",
+            "clear",
+            "modules",
+            "export"
+          ]
         },
         "actions": {
           "type": "integer",
@@ -8263,6 +8270,126 @@
           ]
         }
       }
+    },
+    "cacheEmpty": {
+      "description": "No .cx directory exists; the cache was not opened or content-verified. clean uses the same short result in this case.",
+      "type": "object",
+      "required": [
+        "schema",
+        "action",
+        "dryRun",
+        "actions",
+        "objects",
+        "bytes"
+      ],
+      "properties": {
+        "schema": {
+          "type": "integer",
+          "const": 1
+        },
+        "action": {
+          "enum": [
+            "clean",
+            "stats",
+            "verify",
+            "prune",
+            "clear"
+          ]
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "actions": {
+          "type": "integer",
+          "const": 0
+        },
+        "objects": {
+          "type": "integer",
+          "const": 0
+        },
+        "bytes": {
+          "type": "integer",
+          "const": 0
+        }
+      },
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "paths"
+            ]
+          },
+          {
+            "required": [
+              "preserved"
+            ]
+          },
+          {
+            "required": [
+              "invalid"
+            ]
+          },
+          {
+            "required": [
+              "checkedContent"
+            ]
+          },
+          {
+            "required": [
+              "inputMaps"
+            ]
+          },
+          {
+            "required": [
+              "orphans"
+            ]
+          },
+          {
+            "required": [
+              "staleMaps"
+            ]
+          }
+        ]
+      }
+    },
+    "cacheClean": {
+      "description": "An existing project cache was inspected for generated products. This result reports removed or previewed paths and retained categories; it is not an object-content verification result.",
+      "type": "object",
+      "required": [
+        "schema",
+        "action",
+        "dryRun",
+        "paths",
+        "preserved"
+      ],
+      "properties": {
+        "schema": {
+          "type": "integer",
+          "const": 1
+        },
+        "action": {
+          "const": "clean"
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "preserved": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      }
     }
   },
   "oneOf": [
@@ -8349,6 +8476,12 @@
     },
     {
       "$ref": "#/$defs/cacheStats"
+    },
+    {
+      "$ref": "#/$defs/cacheEmpty"
+    },
+    {
+      "$ref": "#/$defs/cacheClean"
     },
     {
       "$ref": "#/$defs/packageOutput"

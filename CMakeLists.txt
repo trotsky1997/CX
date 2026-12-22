@@ -180,6 +180,11 @@ if(BUILD_TESTING)
     execute_process(COMMAND "${Python3_EXECUTABLE}" -I -c "import jsonschema"
       RESULT_VARIABLE CX_JSONSCHEMA_STATUS OUTPUT_QUIET ERROR_QUIET)
     if(CX_JSONSCHEMA_STATUS EQUAL 0)
+      add_test(NAME cx.cache-contract COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/cache_contract.py" --cx "$<TARGET_FILE:cx>"
+        --tmp "${CMAKE_CURRENT_BINARY_DIR}"
+        --out "${CMAKE_CURRENT_BINARY_DIR}/cache-contract.json")
+      set_tests_properties(cx.cache-contract PROPERTIES TIMEOUT 120 LABELS "cli;json;cache")
       add_test(NAME cx.upstream-catalog COMMAND "${Python3_EXECUTABLE}" -I
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/upstream_catalog.py"
         --tmp "${CMAKE_CURRENT_BINARY_DIR}/upstream catalog tests"
@@ -190,7 +195,7 @@ if(BUILD_TESTING)
         --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
       set_tests_properties(cx.registry-contract PROPERTIES TIMEOUT 300 LABELS "registry;json")
     else()
-      message(STATUS "cx.registry-contract requires jsonschema in the selected Python interpreter")
+      message(STATUS "cx.cache-contract and cx.registry-contract require jsonschema in the selected Python interpreter")
     endif()
     set(CX_CONTEXT_VALIDATE)
     if(CX_JSONSCHEMA_STATUS EQUAL 0)
