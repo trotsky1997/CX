@@ -1,0 +1,29 @@
+[package]
+name = "cx-tensor-gpui-example"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+cx-tensor = "workspace"
+cx-gpui = "workspace"
+cx-tensor-model = "workspace"
+cx-gpui-async = "workspace"
+cx-gpui-ipc = "workspace"
+cx-gpui-logging = "workspace"
+
+[native]
+kind = "app"
+output = "cx-tensor-gpui-example"
+modules = false
+reproducible = true
+sources = ["examples/cx-tensor-gpui/main.cpp"]
+
+[native.common]
+includes = ["support", "examples/core-next/compat"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

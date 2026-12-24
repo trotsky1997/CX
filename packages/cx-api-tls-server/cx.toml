@@ -1,0 +1,22 @@
+[package]
+name = "cx-api-tls-server"
+version = "0.1.0"
+cpp = 23
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-api = "workspace"
+cx-http-tls-server = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-api-tls-server.a"
+sources = ["support/cx/api/tls_server.cpp"]
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

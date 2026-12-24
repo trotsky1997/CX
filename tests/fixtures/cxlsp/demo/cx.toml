@@ -1,0 +1,19 @@
+[package]
+name = "cxlsp-demo"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+
+[dependencies]
+cx-core = "workspace"
+
+[native]
+kind = "app"
+sources = ["src/main.cpp", "src/model.h2"]
+includes = ["include"]
+
+[native.generators.model]
+tool = "declared-local-generator"
+outputs = ["generated/model.cpp"]

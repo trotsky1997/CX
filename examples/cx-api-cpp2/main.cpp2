@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "model.hpp"
+#include <cstdio>
+
+main: () -> int = {
+    app: cx::api::App = ();
+    if !greeting_api::register_routes(app) { return 1; }
+    document := greeting_api::document(app);
+    std::puts(document.c_str());
+    return 0;
+}

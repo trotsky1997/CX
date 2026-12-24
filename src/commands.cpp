@@ -1,6 +1,11 @@
 #include "build_state.hpp"
+#include "msvc_backend.hpp"
 #include "resolutions.hpp"
 #include "interactive.hpp"
+#include "interpreter_run.hpp"
+#include "compile_device.hpp"
+#include "analyzer_project.hpp"
+#include "cxdbg_materials.hpp"
 #include "native_sources.hpp"
 #include "runtime_archive.hpp"
 #include "cxlib_wait.hpp"
@@ -9,6 +14,8 @@
 #include "wasm.hpp"
 #include "package.hpp"
 #include "manifest.hpp"
+#include "logging_config.hpp"
+#include "native_api.hpp"
 #include "service.hpp"
 #include "sdk.hpp"
 #include "upstream.hpp"
@@ -185,7 +192,8 @@ Plan standalone(const Options &opt) {
     select_cpp2(n);
     return {file.parent_path(), target, {"single"}, {"single"}, {{"single", n}}, {}};
 }
-int work(const Plan &plan, const Options &opt, bool single) {
+int work(const Plan &plan,const Options &opt,bool single);
+int work_impl(const Plan &plan, const Options &opt, bool single) {
     if (!plan.issues.empty())
         fail("blocked", join(plan.issues, "\n  "));
     if (opt.command != "lock" && opt.command != "update" && opt.command != "fetch" &&
@@ -278,6 +286,17 @@ int work(const Plan &plan, const Options &opt, bool single) {
     }
     return run_checked(plan, compiler, effective);
 }
+int work(const Plan& plan,const Options& opt,bool single) {
+    Json logging=opt.project_logging;
+    Path directory=plan.root;
+    if(!plan.roots.empty()) {
+        const auto& node=plan.nodes.at(plan.roots.front());
+        if(node.cfg.contains("logging")) { logging=node.cfg["logging"]; directory=node.dir; }
+    }
+    return logging_config::logged_operation(logging,directory,opt.command,plan.target.id,[&] {
+        return work_impl(plan,opt,single);
+    });
+}
 } // namespace
 
 int build_interaction(const Plan &plan, const Options &opt) { return work(plan, opt, false); }
@@ -327,6 +346,7 @@ void language_flags(Strings &flags, const Compiler &cc, const Json &cfg) {
 
 string choose_compiler(const Plan &plan, const Options &opt) {
     string selected = opt.compiler;
+    const auto device = requested_compile_device(plan, opt);
     if (windows_cross(plan.target.id)) {
         if (!selected.empty() && selected != "cxc")
             fail("target", "the Windows x64 target pack supplies CXC");
@@ -386,6 +406,9 @@ string choose_compiler(const Plan &plan, const Options &opt) {
         selected = "clang";
     }
 #endif
+    if ((device == "gpu" || opt.compile_facts) && selected.empty()) selected = "cxc";
+    if ((!device.empty() || opt.compile_facts) && !selected.empty())
+        (void)select_compile_device(compile_device_request(plan, opt, selected));
     return selected;
 }
 
@@ -516,9 +539,17 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
                     fail("pin", "incompatible host compilers at " + id);
                 family = required;
             }
+        const auto host_device = requested_compile_device(plan, opt, true);
+        if (host_device == "gpu" && family.empty()) family = "cxc";
+        if (!host_device.empty() && !family.empty())
+            (void)select_compile_device(compile_device_request(plan, opt, family, true));
         if (need_host)
             target.generator = std::make_shared<Compiler>(family, plan.root);
     }
+    configure_compile_device(target, select_compile_device(compile_device_request(plan, opt, target.family)));
+    if (target.generator)
+        configure_compile_device(*target.generator,
+            select_compile_device(compile_device_request(plan, opt, target.generator->family, true)));
     for (const auto &[id, n] : plan.nodes) {
         auto &compiler = n.is_host && target.generator ? *target.generator : target;
         if (!compiler.clang && compiler.c_frontend_digest.empty()) {
@@ -720,11 +751,21 @@ Compiler::Compiler(const string &selected, const Path &root, const string &targe
 Json Compiler::data() const {
     Json result = {{"family", family}, {"version", version}, {"triple", triple}};
     if (family == "cxc") {
-        result["engine"] = "gcc";
-        result["engineVersion"] = engine_version;
+        result["engine"] = compile_device_backend.empty() ? string("gcc") : compile_device_backend;
+        result["engineVersion"] = compile_device_backend == "native" ? Json(nullptr) : Json(engine_version);
+        if (compile_device_backend == "native") {
+            result["hostedEngineVersion"] = engine_version;
+            result["frontendIdentityScope"] = "hosted-cxx";
+        }
         result["frontendSha256"] = frontend_digest;
         result["driverSha256"] = driver_digest;
     }
+    if (!compile_device.empty())
+        result["compileDevice"] = compile_device_data({compile_device_requested, family, compile_device,
+            compile_device_backend, compile_device_reason});
+    if (generator && !generator->compile_device.empty())
+        result["hostCompileDevice"] = compile_device_data({generator->compile_device_requested, generator->family,
+            generator->compile_device, generator->compile_device_backend, generator->compile_device_reason});
     if (!c_frontend_digest.empty())
         result["cFrontendSha256"] = c_frontend_digest;
     if (runtime != "auto")
@@ -748,7 +789,18 @@ Json Compiler::data() const {
     return result;
 }
 
-int dispatch(const Options &opt) {
+int dispatch(const Options &requested) {
+    auto opt = requested;
+    if (opt.command == "debug" && opt.arg == "symbols") {
+        const auto directory = opt.debug_directory.empty() ? fs::current_path()
+            : fs::absolute(path(opt.debug_directory));
+        return logging_config::logged_tool(directory,"cxdbg.symbols",host().id,[&] { return debug::symbols_command(opt); });
+    }
+    if (opt.command == "debug" && (!opt.debug_program.empty() || !opt.debug_symbols.empty() ||
+        !opt.debug_source.empty() || !opt.debug_offset.empty() || !opt.debug_directory.empty() || opt.debug_line || opt.debug_column))
+        fail("debug_symbols", "explicit offline material options require cx debug symbols");
+    if (opt.command == "run")
+        if (const auto status = interpret_run(opt)) return *status;
     if (opt.command == "cppfront")
         return cppfront_command(opt);
     if (opt.command == "wasm")
@@ -781,7 +833,7 @@ int dispatch(const Options &opt) {
     if (opt.command == "diagnostics" || opt.command == "verify" || opt.command == "ci")
         return diagnose(opt);
     if (opt.command == "lint" || opt.command == "fix")
-        return lint_project(opt);
+        return logging_config::logged_tool(fs::current_path(),"cxlint."+opt.command,host().id,[&] { return lint_project(opt); });
     if (opt.command == "registry")
         return registry_command(opt);
     if (opt.command == "index")
@@ -887,12 +939,38 @@ int dispatch(const Options &opt) {
                   opt.command == "test" || opt.command == "inspect" || opt.command == "graph" ||
                   opt.command == "doc" || opt.command == "query");
     Project project(fs::current_path(), cache);
+    auto logging_options=opt;
+    if(project.meta.contains("logging")) logging_options.project_logging=project.meta["logging"];
+    if (opt.command == "build" || opt.command == "check" || opt.command == "run" || opt.command == "test" || opt.command == "debug") {
+        const auto alias=opt.selector.empty() ? project.current : opt.selector;
+        if (!project.dirs.contains(alias)) fail("member","unknown selected native package");
+        const auto declared = check_manifest(read_manifest(project.dirs.at(alias)), project.dirs.at(alias) / "cx.toml", false);
+        const auto hint = opt.compiler.empty() ? declared.value("toolchain", Json::object()).value("compiler", string{}) : opt.compiler;
+        const auto target=opt.target.empty() ? (hint == "msvc" ? machine("windows-x64-msvc") : host()) : machine(opt.target);
+        auto configuration=project.package(alias,target,opt.cpp,opt.experiment,opt.features);
+        opt = analyzer_check_options(opt, configuration, project.dirs.at(alias), alias, target.id);
+        logging_options.project_analyzer = opt.project_analyzer;
+        logging_options.analyzer_project_context = opt.analyzer_project_context;
+        logging_options.analyzer_collect_semantic = opt.analyzer_collect_semantic;
+        logging_options.compile_facts = opt.compile_facts;
+        if(opt.require_native_api) require_native_api_application(configuration);
+        const auto selected=opt.compiler.empty() ? configuration.value("toolchain",Json::object()).value("compiler",string()) : opt.compiler;
+        if (selected=="msvc") {
+            if (!opt.project_analyzer.empty()) fail("analyzer_backend", "Normal MSVC check does not emit CXC semantic facts; use a CXC project configuration or explicit analyzer materials");
+            const auto logging=configuration.value("logging",logging_options.project_logging);
+            const auto directory=configuration.contains("logging")?project.dirs.at(alias):project.root;
+            return logging_config::logged_operation(logging,directory,opt.command,target.id,[&] {
+                return msvc::project_command(project,alias,opt);
+            });
+        }
+    }
+
     if (opt.command == "audit")
         return audit_build(project, opt);
     if (opt.command == "cache" || opt.command == "clean")
         return cache_command(project.root, opt);
     if (opt.command == "fmt")
-        return format_project(project, opt);
+        return logging_config::logged_operation(logging_options.project_logging,project.root,"cxfmt",host().id,[&] { return format_project(project,opt); });
     if (opt.command == "metadata") {
         auto doc = project.meta;
         doc["schema"] = 1;
@@ -963,7 +1041,7 @@ int dispatch(const Options &opt) {
         Json results = Json::array();
         for (const auto &plan : resolved) {
             Json item = {{"target", plan.target.id}, {"roots", plan.roots}};
-            auto request = opt;
+            auto request = logging_options;
             if (opt.json)
                 request.target_report = &item;
             try {
@@ -989,6 +1067,6 @@ int dispatch(const Options &opt) {
                                {"targets", std::move(results)}});
         return failed ? 1 : 0;
     }
-    return work(resolved.at(0), opt, false);
+    return work(resolved.at(0), logging_options, false);
 }
 } // namespace cx

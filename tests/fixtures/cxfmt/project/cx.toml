@@ -1,0 +1,10 @@
+name = "cxfmt-fixture"
+cpp = 20
+
+[safety]
+mode = "legacy"
+
+[native]
+kind = "app"
+sources = ["src/main.cpp", "src/api.h", "src/module.cppm", "src/typed.cpp2"]
+output = "fixture"

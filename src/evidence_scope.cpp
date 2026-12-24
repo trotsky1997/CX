@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "evidence_scope.hpp"
+#include "cps_consumer.hpp"
 #include "inputs.hpp"
 #include "manifest.hpp"
 #include <algorithm>
@@ -55,6 +56,11 @@ EvidenceInputs::EvidenceInputs(const Plan &plan, const Options &opt)
         declared(root / "cx.lock");
         declared(root / "cx.dispatch.lock");
         for (const auto &[id, node] : plan.nodes) {
+            if (installed_cps(node)) {
+                ++external;
+                complete = false;
+                continue;
+            }
             if (!node.registry.is_null())
                 continue;
             folders.insert(node.dir);

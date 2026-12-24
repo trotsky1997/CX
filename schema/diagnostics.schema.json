@@ -377,6 +377,75 @@
         },
         "use": {
           "$ref": "#/$defs/position"
+        },
+        "schema": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": [
+            "string",
+            "object"
+          ]
+        },
+        "field": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "location": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "pattern_offset": {
+          "type": [
+            "integer",
+            "string",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "regex_error": {
+          "type": "object"
+        },
+        "locationPrecision": {
+          "type": "string"
+        },
+        "displaySelection": {
+          "type": "object",
+          "required": [
+            "schema",
+            "visible",
+            "reason",
+            "displayOnly",
+            "affectsExitStatus"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "cx-diagnostic-pattern-display/1"
+            },
+            "visible": {
+              "type": "boolean"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "displayOnly": {
+              "const": true
+            },
+            "affectsExitStatus": {
+              "const": false
+            },
+            "error": {
+              "type": "object"
+            }
+          }
         }
       },
       "allOf": [

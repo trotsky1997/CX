@@ -2,24 +2,14 @@
 #pragma once
 #include "options.hpp"
 #include "tokenizer.hpp"
+#include "rollout_types.hpp"
 #include <iostream>
 #include <numeric>
+#if defined(CX_LFM2_NATIVE_TENSOR)
+#include "tensor_training.hpp"
+#endif
 
 namespace dapo {
-struct Problem {
-    Tokens ids;
-    std::string answer;
-};
-struct Rollout {
-    Tokens ids;
-    std::vector<float> old;
-    Outcome outcome;
-    bool stopped = false;
-    double entropy = 0;
-    int prefix() const { return int(ids.size() - old.size()); }
-    std::span<const int> response() const { return std::span(ids).last(old.size()); }
-};
-
 inline std::vector<Problem> read_data(const Tokenizer &tok, const Options &opts) {
     std::ifstream in(opts.data);
     require(in.good(), "cannot open dataset " + opts.data.string());
@@ -89,6 +79,7 @@ inline std::string settings(const std::vector<Problem> &dataset, const Options &
                   {"decay", double(opt.decay)}};
     if (!opt.exact && opt.integer_reward == IntegerReward::v2)
         config["integerReward"] = 2;
+    if (opt.tensor_training) config["objectiveBackend"] = "cx.tensor/1";
     return encode(config);
 }
 
@@ -154,6 +145,11 @@ inline Rollout generate(Network &net, const Tokenizer &tok, const Problem &probl
 
 struct Batch {
     std::vector<Rollout> items;
+    // Retained group provenance is explicit; native Tensor batching does not
+    // recover prompt boundaries by searching response token contents.
+    std::vector<Problem> retained_problems;
+    std::vector<std::size_t> retained_group_sizes;
+    std::size_t vocabulary_size = 0;
     int candidates = 0, skipped = 0, wins = 0, stopped = 0;
     std::uint64_t tokens = 0, sampled_tokens = 0;
     double reward = 0, entropy = 0;
@@ -190,6 +186,7 @@ inline Batch collect(Network &net, const Tokenizer &tok, const std::vector<Probl
     std::vector<std::size_t> order(dataset.size());
     std::iota(order.begin(), order.end(), 0);
     Batch batch;
+    batch.vocabulary_size = std::size_t(tok.vocabulary());
     while (batch.candidates - batch.skipped < opt.groups) {
         require(
             batch.candidates < opt.attempts,
@@ -214,6 +211,10 @@ inline Batch collect(Network &net, const Tokenizer &tok, const std::vector<Probl
             ++batch.skipped;
             continue;
         }
+        if (opt.tensor_training) {
+            batch.retained_problems.push_back(q);
+            batch.retained_group_sizes.push_back(sample.size());
+        }
         for (int j = 0; j < opt.group_size; ++j) {
             auto &r = sample.at(j);
             r.outcome = results[j];
@@ -224,6 +225,11 @@ inline Batch collect(Network &net, const Tokenizer &tok, const std::vector<Probl
 }
 
 inline Object optimize(Network &net, const Batch &batch, const Options &opt, TrainingState &state) {
+#if defined(CX_LFM2_NATIVE_TENSOR)
+    std::unique_ptr<TensorRolloutBatch> tensor_batch;
+    if (opt.tensor_training) tensor_batch = std::make_unique<TensorRolloutBatch>(
+        batch.retained_problems, batch.items, batch.retained_group_sizes, batch.vocabulary_size, opt.tensor_bytes);
+#endif
     std::vector<std::size_t> order(batch.items.size());
     std::iota(order.begin(), order.end(), 0);
     std::size_t clipped = 0, seen = 0, initial_scored = 0, initial_clipped = 0;
@@ -245,6 +251,27 @@ inline Object optimize(Network &net, const Batch &batch, const Options &opt, Tra
                 auto current = net.score(r.ids, r.prefix(), opt.temperature, true);
                 require(current.size() == r.old.size(), "token score alignment");
                 std::vector<float> gradient(current.size());
+#if defined(CX_LFM2_NATIVE_TENSOR)
+                if (tensor_batch) {
+                    auto native = tensor_batch->objective(order[j], current, opt.low, opt.high, tokens);
+                    if (state.updates == initial) {
+                        initial_scored += native.active_tokens;
+                        initial_clipped += native.clipped_tokens;
+                        for (std::size_t u = 0; u < current.size(); ++u)
+                            initial_drift = std::max(initial_drift, std::abs(double(current[u]) - r.old[u]));
+                    }
+                    gradient = std::move(native.gradient);
+                    loss += native.loss * tokens;
+                    clipped += native.clipped_tokens;
+                    kl += native.kl_sum;
+                    if (native.active_tokens) {
+                        highest_ratio = std::max(highest_ratio, native.max_ratio);
+                        lowest_ratio = std::min(lowest_ratio, native.min_ratio);
+                    }
+                    seen += native.active_tokens;
+                } else
+#endif
+                {
                 for (std::size_t u = 0; u < current.size(); ++u) {
                     auto v = objective(current[u], r.old[u], r.outcome.advantage, opt.low, opt.high,
                                        tokens);
@@ -264,6 +291,7 @@ inline Object optimize(Network &net, const Batch &batch, const Options &opt, Tra
                     lowest_ratio = std::min(lowest_ratio, v.ratio);
                     ++seen;
                 }
+                }
                 net.backward(gradient);
             }
             lr = opt.lr;
@@ -277,6 +305,7 @@ inline Object optimize(Network &net, const Batch &batch, const Options &opt, Tra
     require(seen == batch.tokens * opt.epochs, "lost response token");
     ++state.batches;
     return {{"batch", state.batches},
+            {"objectiveBackend", opt.tensor_training ? "cx.tensor.cpu" : "cuda-host-scalar"},
             {"updates", state.updates},
             {"batchUpdates", state.updates - initial},
             {"learningRate", double(lr)},

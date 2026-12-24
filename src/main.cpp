@@ -4,6 +4,16 @@
 #include "output.hpp"
 #include "arguments.hpp"
 #include "doc_reference.hpp"
+#include "native_catalog.hpp"
+#include "generate_command.hpp"
+#include "msvc_backend.hpp"
+#include "native_api.hpp"
+#include "native_api_service.hpp"
+#include "editor_protocol.hpp"
+#include "editor_cxtsp.hpp"
+#include "cxanalyzer_command.hpp"
+#include "logging_config.hpp"
+#include "pattern_consumers.hpp"
 #include "interactive.hpp"
 #include "programs.hpp"
 #include "locked_sources.hpp"
@@ -47,7 +57,7 @@ void command_before_json(cx::Strings &args) {
         std::rotate(first, command, command + 1);
 }
 bool protocol(const std::string &name) {
-    static const std::set<std::string> manual = {"serve", "mcp", "dap", "lsp", "repl", "debug"};
+    static const std::set<std::string> manual = {"serve", "mcp", "dap", "lsp", "repl", "debug", "protocol"};
     return manual.contains(name);
 }
 
@@ -224,6 +234,11 @@ int cli(cx::Strings args, bool machine) {
                 "Query local indexes and cached registry snapshots only");
         s->option("--index-dir", options.index_dir,
                   "Read a local data/ snapshot with networking disabled");
+        s->option("--catalog", options.catalog_inputs, "Explicit local unified catalog or native index; repeat to combine");
+        s->option("--store", options.catalog_store, "Explicit local unified catalog store");
+        s->option("--database", options.catalog_database, "Local catalog SQLite index");
+        s->option("--provider", options.catalog_provider, "Exact provider within selected catalogs");
+        s->option("--source-registry", options.catalog_registry, "Exact source registry within selected catalogs");
         s->flag("--json", options.json);
         if (name == "search")
             s->option("--limit", options.limit, "Number of matches (default 15)")->between(1, 100);
@@ -246,6 +261,7 @@ int cli(cx::Strings args, bool machine) {
         ->choices({"auto",
                    "cx",
                    "cx-index",
+                   "catalog",
                    "vcpkg",
                    "bcr",
                    "xmake",
@@ -325,6 +341,7 @@ int cli(cx::Strings args, bool machine) {
         auto s =
             add(name, name == "eval" ? "Evaluate a C++ expression or session"
                                      : "Start a native C++ session (enter :help for commands)");
+        s->option("--mode", options.execution_mode, "Choose compile or interpret execution")->choices({"compile", "interpret"});
         if (name == "eval") {
             s->option("expression", options.arg);
             s->flag("--type", interactive.type, "Report the expression type without evaluating it");
@@ -350,7 +367,16 @@ int cli(cx::Strings args, bool machine) {
         s->option("--timeout", options.timeout, "Seconds per execution")->between(1, 86400);
         s->option("-j,--jobs", options.jobs, "Parallel compile jobs")->between(1, 64);
     }
-    auto format = sub("fmt", "Format project C++ and TOML files");
+    auto format = sub("fmt", "Format project sources with CXFMT");
+    format->option("files", options.format_files, "Explicit local source files")->list();
+    format->option("--backend", options.format_backend, "Default CXFMT or explicit clang-format compatibility")->choices({"cxfmt", "clang-format"});
+    format->option("--config", options.format_config, "Format configuration file");
+    format->flag("--write", options.format_write, "Write the formatted files");
+    format->flag("--diff", options.diff, "Preview changes as a patch");
+    format->flag("--edits", options.preview, "Preview text edit ranges");
+    format->flag("--generated", options.format_generated, "Include explicitly selected generated sources");
+    format->option("--start-byte", options.format_start, "Start of UTF-8 byte range");
+    format->option("--end-byte", options.format_end, "End of UTF-8 byte range");
     format->option("-p,--package", options.selector);
     format->flag("--check", options.format_check, "Report pending changes without rewriting files");
     format->flag("--workspace", options.workspace);
@@ -386,6 +412,7 @@ int cli(cx::Strings args, bool machine) {
         ->excludes(detail);
     config->flag("--json", options.json, "Machine-readable results")->excludes(authored);
     auto plan = add("plan", "Preview package resolution, host tools and unmet requirements");
+    plan->option("--compile-device",options.compile_device,"Compiler execution device")->choices({"cpu","gpu","auto"});
     plan->flag("--dev", options.dev_dependencies,
                "Include dependencies for tests, examples and benchmarks");
     plan->flag("--release", options.release, "Preview release inputs and compilation");
@@ -408,6 +435,10 @@ int cli(cx::Strings args, bool machine) {
     auto job = [&](const std::string &name, const std::string &description) {
         auto s = add(name, description);
         gpu_options(s);
+        s->option("--compile-device", options.compile_device, "Compiler execution device (CXC native stage)")->choices({"cpu","gpu","auto"});
+        if (name == "check" || name == "build" || name == "lint")
+            s->flag("--compile-facts", options.compile_facts, "Collect native CXC LowIR facts for each translation unit");
+        if (name == "check") s->flag("--analyzer", options.analyzer_project, "Enable project CxAanalyzer semantic material collection and analysis");
         s->option("--wasm-export", options.wasm_exports, "Export a Wasm symbol, repeat for more")
             ->repeat();
         s->flag("--wasm-exceptions", options.wasm_exceptions, "Enable C++ exceptions in WASI code");
@@ -606,11 +637,19 @@ int cli(cx::Strings args, bool machine) {
     check->option("file", options.arg, "Standalone C++ source, .cpp2 or .h2");
     check->flag("--watch", options.watch);
     for (std::string name : {"lint", "fix"}) {
-        auto s = job(name, name == "lint" ? "Analyze the project with clang-tidy"
-                                          : "Preview safe clang-tidy replacements");
+        auto s = job(name, name == "lint" ? "Analyze the project with CXLINT"
+                                          : "Preview source replacements from CXLINT");
         s->flag("--json", options.json);
-        s->option("--checks", options.label, "clang-tidy checks expression");
+        s->option("--backend", options.lint_backend, "Select cxlint or explicit clang-tidy compatibility")->choices({"cxlint", "clang-tidy"});
+        s->option("--checks", options.label, "Comma-separated rule IDs or wildcard expressions");
+        s->option("--file", options.lint_files, "Explicit local source file")->repeat();
+        s->option("--typed-facts", options.lint_typed_facts, "Explicit CXC, CxAanalyzer or normalized typed report JSON");
+        s->option("--source-version",options.lint_source_version,"Current document version for explicit CxAanalyzer diagnostics");
+        s->flag("--source-only", options.lint_source_only, "Run the source rules without compiler facts");
+        s->flag("--list-checks", options.lint_list_checks, "List source rules and fix support");
         if (name == "fix") {
+            s->flag("--format", options.lint_format_after_fix, "Format changed files with native CXFMT after fixes");
+            s->option("--format-config", options.format_config, "Select a project CXFMT style file");
             s->flag("--safe", options.safe_fixes,
                     "Limit fixes to reviewed rules and recheck with CXC");
             auto apply = s->flag("--apply", options.apply, "Apply replacements and rebuild");
@@ -642,7 +681,7 @@ int cli(cx::Strings args, bool machine) {
              "Time one pinned scenario before and after the full checks");
     ci->option("--feedback-summary", options.feedback_summary,
                "Summarize an independent failure handoff list without running code");
-    ci->flag("--lint", options.ci_lint, "Require clang-tidy in addition to compiler checks");
+    ci->flag("--lint", options.ci_lint, "Require CXLINT in addition to compiler checks");
     ci->flag("--artifacts", options.ci_artifacts,
              "Include executable and library products in the evidence directory");
     auto build_only = ci->flag("--build-only", options.no_run, "Do not launch tests or scenarios");
@@ -651,7 +690,7 @@ int cli(cx::Strings args, bool machine) {
         ->excludes(previous_ci)
         ->excludes(build_only);
     ci->flag("--json", options.json);
-    auto test = job("test", "Build and run C++ and Cpp2 tests and declared scenario runners");
+    auto test = job("test", "Build and run C++/Cpp2 tests, scenarios and declared native cx-test targets");
     bool list_tests = false;
     test->flag("--list", list_tests,
                "Show selected cases and import evidence without running tests");
@@ -660,8 +699,11 @@ int cli(cx::Strings args, bool machine) {
     test->option("--case", options.label, "Match the exact package/test[/case] identifier");
     test->flag("--watch", options.watch);
     test->flag("--affected", options.affected);
-    test->option("--filter", options.filter, "Only matching case paths");
-    test->option("--tag", options.tag, "Run cases carrying a declared scenario tag");
+    test->option("--filter", options.filter, "Match scenario case paths or registered cx-test names");
+    test->option("--tag", options.tag, "Match declared scenario tags or registered cx-test tags");
+    test->option("--repeat", options.repeat, "Repeat registered cases in a native cx-test target")->between(1, 1000);
+    test->option("--seed", options.test_seed, "Unsigned seed for registered cx-test case order");
+    test->option("--max-invocations", options.test_max_invocations, "Maximum registered cx-test invocations")->positive();
     test->option("--save", options.save,
                  "Save named evidence, recording relative peaks when --since is omitted");
     auto compare_tests = test->option(
@@ -716,10 +758,40 @@ int cli(cx::Strings args, bool machine) {
     change->flag("--semantic", options.semantic);
     change->flag("--json", options.json);
     auto run = job("run", "Build and run an app or a standalone file [-- arguments...]");
-    run->option("file", options.arg, "Standalone C++ source or .cpp2");
+    run->option("file", options.arg, "Standalone C, C++ or .cpp2 source");
+    run->option("--mode", options.execution_mode, "Choose compile or interpret execution")->choices({"compile", "interpret"});
+    run->option("--entry", options.interpreter_entry, "Exact interpreted entry symbol; -- accepts explicit KIND:VALUE scalars");
+    run->flag("--argv", options.interpreter_argv, "Interpret main with owned string arguments after --");
+    run->option("--argv0", options.interpreter_argv0, "Override interpreted argv[0]");
+    run->option("--cwd", options.interpreter_cwd, "Program working directory");
+    run->option("--max-steps", options.interpreter_steps, "Interpreter instruction budget")->nonnegative();
+    run->option("--max-depth", options.interpreter_depth, "Interpreter call depth budget")->nonnegative();
+    run->option("--max-memory", options.interpreter_memory, "Interpreter memory bytes")->nonnegative();
+    run->option("--max-objects", options.interpreter_objects, "Interpreter object budget")->nonnegative();
+    run->option("--max-output", options.interpreter_output, "Interpreter output byte budget")->nonnegative();
     run->flag("--watch", options.watch);
     bool list_programs = false;
     run->flag("--list", list_programs, "List named programs and examples without compiling");
+    auto api=add("api","Build a native cx-api application, serve it, emit OpenAPI or generate a client");
+    api->option("operation",options.api_operation)->required()->choices({"serve","openapi","client"});
+    api->option("--cwd", options.api_directory, "Explicit local application working directory");
+    api->option("--env", options.api_environment, "Explicit child environment override NAME=VALUE; repeatable")->repeat();
+    std::vector<std::pair<const char*,std::string>> api_runner_fields{
+        {"--host",{}},{"--port",{}},{"--workers",{}},{"--max-connections",{}},{"--protocol",{}},
+        {"--io-timeout",{}},{"--keep-alive-requests",{}},
+        {"--max-request-bytes",{}},{"--max-response-bytes",{}},{"--max-head-bytes",{}},
+        {"--max-header-fields",{}},{"--listen-backlog",{}}};
+    for(auto& [flag,value]:api_runner_fields) {
+        auto selected = api->option(flag,value,"Override the project's native.api runner option");
+        if (std::string_view(flag) == "--protocol") selected->choices({"http1","h2c"});
+    }
+    api->flag("--offline",options.offline,"Use the local package cache");
+    api->flag("--locked",options.locked,"Require an existing matching lock entry");
+    api->flag("--release",options.release,"Use optimized compilation");
+    api->flag("--allow-tools",options.allow_tools,"Permit declared local build tools");
+    api->option("--runtime",options.runtime,"CXC runtime selection")->choices({"auto","static","shared","freestanding"});
+    api->option("-j,--jobs",options.jobs,"Parallel compile jobs")->between(1,64);
+
     auto dev = job("dev", "Watch edits and rerun checks, tests or the program");
     for (auto *command : {run, build, check, dev}) {
         auto program = command->option("--bin", options.entry, "Select a package program by name");
@@ -742,7 +814,23 @@ int cli(cx::Strings args, bool machine) {
               "Wait for SIGUSR1 or SIGUSR2 after a failure");
 #endif
     dev->flag("--once", options.once, "Do one iteration without watching");
-    job("debug", "Open the selected application in GDB");
+    auto debug = job("debug", "Debug the selected application with CXDBG");
+    debug->option("--debugger", options.debug_backend, "CXDBG or explicit GDB/LLDB compatibility")->choices({"cxdbg", "gdb", "lldb"});
+    debug->option("--program", options.debug_program, "Local project object or executable");
+    debug->option("--symbols", options.debug_symbols, "Explicit local symbol material");
+    debug->option("--source", options.debug_source, "Source path identity in debug materials");
+    debug->option("--symbol", options.debug_symbol, "Exact name in the explicit local symbol materials");
+    debug->option("--symbol-prefix", options.debug_symbol_prefix, "Name prefix in the explicit local symbol materials");
+    debug->option("--type-index", options.debug_type_index, "Explicit local PDB type index (decimal or 0x)");
+    debug->option("--die-offset", options.debug_die_offset, "Explicit local DWARF DIE offset (decimal or 0x)");
+    debug->option("--offset", options.debug_offset, "Link-time address or PE RVA");
+    debug->option("--dwarf-ranges", options.debug_dwarf_ranges, "Explicit DWARF range list format")->choices({"legacy","rnglists"});
+    debug->option("--dwarf-table", options.debug_dwarf_table, "Explicit local DWARF indexed table")->choices({"string-offsets", "address"});
+    debug->option("--index", options.debug_dwarf_index, "Nonnegative entry index in the selected DWARF table")->nonnegative();
+    debug->option("--range-base", options.debug_range_base, "Initial base address for explicit DWARF range lists")->nonnegative();
+    debug->option("--line", options.debug_line, "One-based source line")->between(1, 2147483647);
+    debug->option("--column", options.debug_column, "One-based source column")->between(1, 2147483647);
+    debug->option("--root", options.debug_directory, "Local project root for explicit debug inputs");
     job("profile", "Run an instrumented application and report gprof samples");
     auto boundary = job(
         "boundary", "Generate and compare a C ABI, in-process plugin and isolated process adapter");
@@ -907,10 +995,17 @@ int cli(cx::Strings args, bool machine) {
                       : name == "diff"    ? "Compare compiled snapshots"
                       : name == "inspect" ? "Collect Clang AST facts from real build arguments"
                       : name == "expand"  ? "Print a preprocessed translation unit"
-                      : name == "lsp" ? "Serve clangd over standard I/O"
+                      : name == "lsp" ? "Serve CXLSP over standard I/O"
                                       : "Explain a compiler diagnostic using captured evidence");
         if (name != "lsp")
             s->flag("--json", options.json);
+        else {
+            s->option("--provider", options.lsp_provider, "CXLSP or explicit clangd compatibility")->choices({"cxlsp", "clangd"});
+            s->option("--root", options.protocol_directory, "Explicit workspace root");
+            s->option("--facts", options.protocol_facts, "Explicit provider facts JSON");
+            s->option("--transport",options.protocol_transport,"Local transport")->choices({"stdio","ipc"});
+            s->option("--endpoint",options.protocol_endpoint,"Explicit local socket path or named pipe identity");
+        }
         if (name == "query") {
             s->option("kind", options.query)
                 ->required()
@@ -950,7 +1045,38 @@ int cli(cx::Strings args, bool machine) {
     auto mcp =
         app.command("mcp", "Expose read-only project queries to a local MCP client over stdio");
     mcp->flag("--stdio", options.once);
-    app.command("dap", "Start GDB's Debug Adapter Protocol interpreter on standard I/O");
+    auto dap = app.command("dap", "Start CXDAP over stdio or explicit local IPC");
+    auto tsp = app.command("tsp", "Start CXTSP for C++/Cpp2 types and native snapshots");
+    tsp->option("operation", options.protocol_operation, "serve or capabilities")->choices({"serve", "capabilities"});
+    tsp->option("--root", options.protocol_directory, "Explicit local workspace root");
+    tsp->option("--facts", options.protocol_facts, "Explicit normalized current native facts");
+    tsp->option("--target", options.target, "Selected native target");
+    tsp->option("--profile", options.profile, "Selected native configuration");
+    tsp->flag("--release", options.release);
+    tsp->flag("--stdio", options.once);
+    tsp->option("--transport", options.protocol_transport, "Local transport")->choices({"stdio", "ipc"});
+    tsp->option("--endpoint", options.protocol_endpoint, "Explicit local IPC identity");
+    tsp->option("--read-only-connections",options.protocol_read_only_connections,"Number of concurrent read-only CXTSP snapshot readers");
+    auto analyzer = app.command("analyzer", "CxAanalyzer: native CPP/CPP2 compiler-facts analysis");
+    analyzer->option("operation", options.analyzer_operation)->choices({"analyze", "typecheck", "query", "capabilities"});
+    analyzer->option("--root", options.analyzer_directory, "Explicit local source/material directory");
+    analyzer->option("--from", options.analyzer_input, "Owning analyzer request JSON");
+    analyzer->option("--facts", options.analyzer_facts, "Explicit CXC JSON/JSONL report")->list();
+    analyzer->option("--source", options.analyzer_sources, "Explicit source file; never inferred from embedded paths")->list();
+    analyzer->option("--documents", options.analyzer_documents, "Exact source text, version and snapshot bindings");
+    analyzer->option("--query", options.analyzer_query, "Structured type/call/constraint/path query JSON");
+    analyzer->flag("--json", options.json);
+    auto analyzer_project = analyzer->flag("--project", options.analyzer_project, "Use the explicit local CX project's configuration and existing check materials");
+    analyzer->flag("--refresh", options.analyzer_refresh, "Explicitly recollect native CXC semantics from recorded project argv")->needs(analyzer_project);
+    analyzer->option("-p,--package", options.selector, "Select a workspace package")->needs(analyzer_project);
+    analyzer->option("--target", options.target, "Select the recorded project target")->needs(analyzer_project);
+    analyzer->option("--profile", options.profile, "Select the recorded project configuration")->needs(analyzer_project);
+    analyzer->flag("--release", options.release)->needs(analyzer_project);
+    dap->option("--backend", options.protocol_backend, "CXDAP or explicit gdb, lldb, msvc compatibility")->choices({"cxdap", "gdb", "lldb", "msvc"});
+    dap->option("--root", options.protocol_directory, "Explicit local workspace root");
+    dap->option("--adapter",options.protocol_adapter,"Explicit debugger adapter executable");
+    dap->option("--transport",options.protocol_transport,"Local transport")->choices({"stdio", "ipc"});
+    dap->option("--endpoint",options.protocol_endpoint,"Explicit local socket path or named pipe identity");
     cx::reference::Request reference;
     auto doc =
         job("doc", "Generate API documentation or look up a symbol with doc reference SYMBOL");
@@ -994,6 +1120,121 @@ int cli(cx::Strings args, bool machine) {
     doc->flag("--test", options.doc_test,
               "Compile and run examples and marked documentation snippets");
     doc->flag("--private", options.include_tests, "Include private declarations in the API index");
+    auto upstream_catalog = app.command("catalog", "Query or import explicit local upstream metadata catalogs");
+    upstream_catalog->option("operation", options.catalog_operation,
+        "search, show, versions, dependencies, dependents, reverse-dependencies, suggestions, provider-summary, complete, local-export, offline-plan, resume-page, snapshot-delta, exports, diff, import, list, sync, sync-local, index, index-update, query-index, aliases, alias-query, publish, publish-local, publication-info, update, pipeline, candidates, collect, collect-bundle, collection-delta, union-delta, history, native-index, shards, facets, transitive, timeline or page");
+    upstream_catalog->option("package", options.arg, "Exact package name for selected queries");
+    upstream_catalog->option("--catalog", options.catalog_inputs, "Local view, index, shard directory or publication root; repeat to combine sources");
+    upstream_catalog->option("--store", options.catalog_store, "Explicit local catalog store");
+    upstream_catalog->option("--from", options.source, "Explicit local metadata snapshot to import or collect");
+    upstream_catalog->option("--request", options.catalog_request, "Explicit JSON request for a catalog flow");
+    upstream_catalog->option("--database", options.catalog_database, "Local SQLite index path");
+    upstream_catalog->option("--state", options.catalog_state, "Resumable catalog pipeline state file");
+    upstream_catalog->option("--snapshot", options.catalog_snapshot, "Explicit publication snapshot selection or output snapshot label");
+    upstream_catalog->option("--scope", options.catalog_scope, "Declared package alias scope");
+    upstream_catalog->option("--out", options.out, "Publication/index destination or JSON view output");
+    upstream_catalog->option("--format", options.catalog_export_format, "Local export projection format")->choices({"csv","jsonl"});
+    upstream_catalog->option("--query", options.query, "Substring query");
+    upstream_catalog->option("--name", options.catalog_name, "Exact package name");
+    upstream_catalog->option("--provider", options.catalog_provider, "Provider-qualified identity filter");
+    upstream_catalog->option("--registry", options.catalog_registry, "Registry identity filter");
+    upstream_catalog->option("--version", options.catalog_version, "Exact upstream version spelling");
+    upstream_catalog->option("--id", options.catalog_id, "Exact observed record identity");
+    upstream_catalog->option("--role", options.catalog_role, "Dependency observation role");
+    upstream_catalog->option("--limit", options.catalog_limit, "Maximum returned records")->between(0, 1000000);
+    upstream_catalog->flag("--include-package", options.catalog_include_package, "Include preserved package metadata");
+    upstream_catalog->flag("--json", options.json, "Return catalog records and explicit read status as JSON");
+    upstream_catalog->flag("--replace", options.force, "Request explicit store replacement where supported");
+    upstream_catalog->flag("--offline", options.offline, "Use explicit local metadata only");
+    upstream_catalog->flag("-v,--verbose", cx::verbose, "Show additional details");
+    auto msvc = app.command("msvc", "Plan or build native MSVC projects and inspect declared backend data");
+    msvc->option("operation",options.msvc_operation,"plan, build, check, compdb, run, run-plan, debug, debug-plan, pdb-report, library-kind, discover, dependencies, dependency-report, module-batch-dependencies, resource-dependencies, response, diagnostics, abi or debug-config");
+    msvc->option("--from",options.msvc_input,"Explicit local JSON request or dependency/diagnostic input");
+    msvc->option("--root",options.msvc_directory,"Project root and relative input directory");
+    msvc->option("--target",options.target,"Explicit MSVC target machine");
+    msvc->option("-p,--package",options.selector,"Select a local workspace package");
+    msvc->flag("--workspace",options.workspace,"Select the local workspace build closure");
+    msvc->flag("--release",options.release,"Select release source profile");
+    msvc->option("--out",options.out,"Write a plan, compilation database or execution report");
+    msvc->flag("--dry-run",options.dry,"Return the selected MSVC actions without executing tools");
+    msvc->flag("--allow-tools", options.allow_tools, "Allow declared generators to execute");
+    msvc->flag("--force", options.force, "Rebuild selected outputs");
+#if defined(CX_WITH_TENSOR)
+    auto tensor = app.command("tensor", "Execute native tensor operations or inspect GGUF");
+    tensor->option("operation", options.tensor_operation)->choices({"capabilities", "matmul", "add", "mul", "reduce", "activate", "softmax", "normalize", "graph", "gguf-info", "gguf-shards-info"});
+    tensor->option("--from", options.tensor_input, "Local matrix JSON or GGUF file");
+    tensor->option("--shard", options.tensor_shards, "Explicit local GGUF piece")->repeat();
+    tensor->option("--backend", options.tensor_backend)->choices({"cpu", "ggml", "cuda"});
+    tensor->option("--out", options.out, "Write JSON result");
+#endif
+    auto cps = app.command("cps", "Read, resolve, export or explicitly stage local Common Package Specification materials");
+    cps->option("operation", options.cps_operation)->choices({"inspect", "resolve", "import", "export", "export-split", "export-project", "export-workspace", "catalog", "catalog-usage", "install-manifest", "install-package", "installed-component", "installed-resource", "tool-runtime-closure", "component-selection", "offline-usage", "link-usage", "runtime-plan", "stage", "runtime-stage", "graph", "cmake", "cmake-target", "relocatable-usage", "component-tree", "pkg-config", "pkg-config-import", "capabilities"});
+    cps->option("--from", options.cps_input, "Local .cps file, workspace directory or export description");
+    cps->option("--name", options.cps_name, "Package name to search");
+    cps->option("--version", options.cps_version, "Required package version");
+    cps->flag("--exact", options.cps_exact, "Require exact package version");
+    cps->option("--component", options.cps_components, "Component specification")->repeat();
+    cps->option("--configuration", options.cps_configuration, "Preferred CPS configuration");
+    cps->option("--package-file", options.cps_files, "Additional local CPS descriptor")->repeat();
+    cps->option("--path", options.cps_paths, "CPS search directory")->repeat();
+    cps->option("--prefix", options.cps_prefixes, "Installed package search prefix")->repeat();
+    cps->option("--backend", options.cps_backend)->choices({"cxc", "gnu", "clang", "msvc"});
+    cps->option("--language", options.cps_language)->choices({"c", "cpp", "fortran"});
+    cps->option("--target", options.target, "CX target machine");
+    cps->option("--platform", options.cps_platform, "Explicit CPS platform JSON");
+    cps->option("--artifacts", options.cps_artifacts, "CX build artifact report for export");
+    cps->option("--installation", options.cps_installation, "Explicit package installation mapping JSON");
+    cps->option("--destination", options.cps_runtime_destination, "Explicit runtime plan or stage destination directory");
+    cps->flag("--replace", options.force, "Replace existing regular files during CPS installation or runtime staging");
+    cps->option("--cmake-target", options.cps_cmake_target, "Explicit imported target name for the CMake consumer");
+    cps->option("--install-prefix", options.cps_cmake_prefix, "Optional installation prefix for relocatable CMake paths");
+    cps->option("--prefix-from-include", options.cps_cmake_prefix_from_include, "Relative path from generated CMake include to installation prefix");
+    cps->option("--registry", options.catalog_registry, "Local registry identity for CPS catalog");
+    cps->option("--snapshot", options.catalog_snapshot, "Caller-assigned CPS catalog snapshot label");
+    cps->option("--out", options.out, "Write the selected report or package");
+    cps->flag("--json", options.json);
+    auto capnp = app.command("capnp", "Parse, format or generate from native Cap'n Proto schema");
+    capnp->option("operation", options.capnp_operation)->choices({"parse", "format", "layout", "imports", "interface", "generate-interface", "generate", "generate-bound", "specialize", "artifacts-encode", "artifacts-decode", "constants", "codegen-index", "dynamic-encode", "dynamic-decode", "docs", "generate-module"});
+    capnp->option("--from", options.capnp_input, "Local .capnp schema")->required();
+    capnp->option("--out", options.out, "Write the selected operation output");
+    capnp->option("--namespace", options.capnp_namespace, "Namespace for generated C++");
+    capnp->option("--generic", options.capnp_generic_name, "Top-level generic struct to specialize");
+    capnp->option("--as", options.capnp_specialized_name, "Name of the derived concrete struct");
+    capnp->option("--type", options.capnp_type_arguments, "Concrete generic type argument; one root type for dynamic encode/decode")->repeat();
+    capnp->option("--data", options.capnp_data, "Explicit local JSON or binary input for dynamic encode/decode");
+    capnp->option("--import-root", options.capnp_import_root, "Directory for local Cap’n Proto imports");
+    capnp->flag("--packed", options.capnp_packed, "Use packed Cap’n Proto message framing");
+    capnp->flag("--json", options.json);
+    auto ipc_service = app.command("ipc", "Describe native local IPC transport capabilities");
+    ipc_service->option("operation",options.ipc_operation)->choices({"capabilities"});
+    ipc_service->option("--out",options.out,"Write IPC capability JSON");
+    ipc_service->flag("--json", options.json);
+    auto protocol_service = app.command("protocol", "Serve workspace LSP/TSP or prepare debugger and provider facts");
+    protocol_service->option("operation",options.protocol_operation,"serve, capabilities, facts, query or debug-config");
+    protocol_service->option("--kind",options.protocol_kind,"lsp, tsp or dap");
+    protocol_service->option("--provider",options.tsp_provider,"CXTSP or explicit Python facts compatibility")->choices({"cxtsp", "python-facts"});
+    protocol_service->option("--root",options.protocol_directory,"Explicit workspace directory");
+    protocol_service->option("--transport",options.protocol_transport,"Local transport")->choices({"stdio", "ipc"});
+    protocol_service->option("--endpoint",options.protocol_endpoint,"Local socket path or named pipe identity");
+    protocol_service->option("--facts",options.protocol_facts,"Explicit provider facts JSON");
+    protocol_service->option("--from",options.protocol_input,"Explicit request/normalization input JSON");
+    protocol_service->option("--method",options.protocol_method,"Read-only LSP/TSP/CX query method");
+    protocol_service->option("--backend",options.protocol_backend,"gdb, lldb or msvc adapter");
+    protocol_service->option("--adapter",options.protocol_adapter,"Explicit external debug adapter executable");
+    auto patterns = app.command("patterns", "Explain or apply explicit configuration selection rules");
+    patterns->option("operation",options.pattern_operation,"explain, tests, diagnostics, when, workspace, cxc-facts or source-map");
+    patterns->option("--from",options.pattern_input,"Explicit bounded local JSON specification or cx.toml manifest");
+    patterns->option("--selector",options.pattern_selector,"Manifest source selector")->choices({"sources","sourcesRelease"});
+    patterns->option("--path",options.pattern_path,"Local candidate path to explain against the manifest selector");
+    patterns->option("--root",options.pattern_directory,"Explicit workspace root");
+    auto generate = app.command("generate", "Plan or execute explicitly declared generated-file actions");
+    generate->option("operation", options.action, "plan, run, run-plan, cmake or ninja");
+    generate->option("--from", options.source, "JSON action specification or explicit migration command descriptors")->required();
+    generate->option("--root", options.target_root, "Project root for all declared inputs and outputs");
+    generate->option("--entry", options.migration_entry, "CMake or Ninja migration entry file");
+    generate->option("--profile", options.profile, "Select one migration configuration");
+    generate->option("--out", options.out, "Write the resulting plan or execution report");
+    generate->flag("--allow-tools", options.allow_tools, "Permit execution of the explicitly declared generator actions");
     for (auto &command : app.commands) {
         if (!protocol(command.name) && !command.find("--json"))
             command.flag("--json", options.json, "Machine-readable output");
@@ -1102,6 +1343,13 @@ int cli(cx::Strings args, bool machine) {
         options.wasm_exports = std::move(names);
     }
     options.tolerance_explicit = tolerance->given();
+    if (options.command == "run") {
+        options.execution_mode_explicit = run->find("--mode")->given();
+        for (const char* field : {"entry", "cwd", "argv", "argv0"})
+            if (run->find(cx::string("--") + field)->given()) options.interpreter_overrides.insert(field);
+        for (const char* field : {"steps", "depth", "memory", "objects", "output"})
+            if (run->find(cx::string("--max-") + field)->given()) options.interpreter_overrides.insert(field);
+    }
     if (options.command == "fetch" && !options.source.empty())
         options.offline = options.locked = true;
     if (options.channel_preview && !options.cpp)
@@ -1109,7 +1357,7 @@ int cli(cx::Strings args, bool machine) {
     std::sort(options.features.begin(), options.features.end());
     if (options.workspace && !options.features.empty())
         cx::fail("feature", "select one package when setting features");
-    if (pass && options.command != "run" && options.command != "debug" &&
+    if (pass && options.command != "run" && options.command != "api" && options.command != "debug" &&
         options.command != "profile" && options.command != "dev" &&
         !(options.command == "wasm" && options.action == "run") &&
         !(options.command == "pack" && options.smoke))
@@ -1122,6 +1370,20 @@ int cli(cx::Strings args, bool machine) {
         options.compiler = "cxc";
     if (options.command == "query" && cached_query.enabled)
         return cx::cached_query(options, cached_query);
+    if (options.command == "tsp") {
+        options.protocol_kind = "tsp"; options.tsp_provider = "cxtsp";
+        const auto directory = options.protocol_directory.empty() ? cx::fs::current_path() : cx::path(options.protocol_directory);
+        return cx::logging_config::logged_tool(directory, "cx.tsp", "tsp", [&] { return cx::editor::command(options); });
+    }
+    if (options.command == "analyzer") {
+        const auto directory = options.analyzer_directory.empty() ? cx::fs::current_path() : cx::path(options.analyzer_directory);
+        return cx::logging_config::logged_tool(directory, "cx.analyzer", "", [&] { return cx::analyzer_command(options); });
+    }
+    if (options.command == "lsp") {
+        if (options.lsp_provider == "cxlsp") return cx::editor::cxlsp(options);
+        if (options.protocol_transport != "stdio" || !options.protocol_endpoint.empty())
+            cx::fail("lsp", "IPC is available for the local CXLSP provider");
+    }
     if ((options.command == "fuzz" || options.command == "doc" || options.command == "inspect" ||
          options.command == "lsp" ||
          ((options.command == "diff" || options.command == "audit") && options.semantic) ||
@@ -1218,6 +1480,39 @@ int cli(cx::Strings args, bool machine) {
         return cx::locked_sources(options, sources);
     if (options.command == "eval" || options.command == "repl")
         return cx::interactive(options, interactive);
+    if (options.command == "catalog")
+        return cx::upstream_native::catalog_command(options);
+    if (options.command == "msvc") return cx::msvc::command(options);
+    if (options.command == "protocol") {
+        const auto directory=options.protocol_directory.empty()?cx::fs::current_path():cx::path(options.protocol_directory);
+        return cx::logging_config::logged_tool(directory,"cx.protocol."+options.protocol_kind,options.protocol_kind,[&] {
+            return cx::editor::command(options);
+        });
+    }
+    if (options.command == "capnp") {
+        if (options.capnp_operation == "dynamic-encode" || options.capnp_operation == "dynamic-decode") {
+            if (options.capnp_type_arguments.size() != 1) cx::fail("capnp_type", "Dynamic encode/decode needs exactly one --type <root>");
+            options.capnp_type = options.capnp_type_arguments.front();
+        }
+        return cx::capnp_command(options);
+    }
+    if (options.command == "cps") return cx::cps_command(options);
+    if (options.command == "ipc") return cx::logging_config::logged_tool(cx::fs::current_path(),"cx.ipc",options.ipc_operation,[&] { return cx::ipc_command(options); });
+#if defined(CX_WITH_TENSOR)
+    if (options.command == "tensor") return cx::tensor_command(options);
+#endif
+    if (options.command == "patterns") return cx::pattern_command(options);
+    if (options.command == "generate") return cx::generate_command(options);
+    if(options.command=="api") {
+        cx::Strings flags;
+        for(const auto& [flag,value]:api_runner_fields) {
+            if(!api->find(flag)->given()) continue;
+            flags.emplace_back(flag);
+            flags.push_back(value);
+        }
+        options.api_arguments = std::move(flags);
+        return cx::api_service_command(options);
+    }
     return cx::dispatch(options);
 }
 } // namespace

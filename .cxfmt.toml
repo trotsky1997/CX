@@ -1,0 +1,11 @@
+exclude = ["tests/fixtures/**", "work/**", "cx-index/**", "third_party/**", "vendor/**"]
+generated = false
+
+[style]
+indent-width = 4
+continuation-indent = 4
+column-limit = 100
+maximum-blank-lines = 1
+newline = "preserve"
+include-order = "preserve"
+preserve-uppercase-macros = true

@@ -1,0 +1,23 @@
+[package]
+name = "cps-service-components"
+version = "0.1.0"
+cpp = 23
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-api = { cps = "cx-api", descriptor = "sdk/lib/cps/cx-api/cx-api.cps", prefixes = ["sdk"], components = ["cx-api"], configuration = "Release" }
+cx-api-logging = { cps = "cx-api-logging", descriptor = "sdk/lib/cps/cx-api-logging/cx-api-logging.cps", prefixes = ["sdk"], components = ["cx-api-logging"], configuration = "Release" }
+cx-logging-filter = { cps = "cx-logging-filter", descriptor = "sdk/lib/cps/cx-logging-filter/cx-logging-filter.cps", prefixes = ["sdk"], components = ["cx-logging-filter"], configuration = "Release" }
+cx-logging-async = { cps = "cx-logging-async", descriptor = "sdk/lib/cps/cx-logging-async/cx-logging-async.cps", prefixes = ["sdk"], components = ["cx-logging-async"], configuration = "Release" }
+cx-test-filter = { cps = "cx-test-filter", descriptor = "sdk/lib/cps/cx-test-filter/cx-test-filter.cps", prefixes = ["sdk"], components = ["cx-test-filter"], configuration = "Release" }
+cx-test-parallel = { cps = "cx-test-parallel", descriptor = "sdk/lib/cps/cx-test-parallel/cx-test-parallel.cps", prefixes = ["sdk"], components = ["cx-test-parallel"], configuration = "Release" }
+cx-test-logging = { cps = "cx-test-logging", descriptor = "sdk/lib/cps/cx-test-logging/cx-test-logging.cps", prefixes = ["sdk"], components = ["cx-test-logging"], configuration = "Release" }
+
+[native]
+kind = "app"
+output = "cps-service-components"
+sources = ["main.cpp"]

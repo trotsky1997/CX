@@ -367,7 +367,7 @@ void merge(Targets &targets, const Targets &release, bool source) {
                 b["sourcesRelease"] = b.at("sources");
                 b["sources"] = a.at("sources");
             }
-            for (string key : {"perFile", "link", "output"}) {
+            for (string key : {"perFile", "link", "output", "generators"}) {
                 if (!a.contains(key) && !b.contains(key))
                     continue;
                 if (a.contains(key) && b.contains(key) && a.at(key) == b.at(key))
@@ -473,7 +473,14 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
         targets = choices.at("Debug");
         merge(targets, choices.at("Release"), direct);
     }
-    std::set<string> inputs, include_dirs;
+    std::set<string> inputs, include_dirs, action_outputs;
+    for (const auto &[_, target] : targets) {
+        const auto &native = target.at("native");
+        for (const char *field : {"generators", "generatorsDev", "generatorsRelease"})
+            if (native.contains(field))
+                for (const auto &action : native.at(field).at("actions"))
+                    for (const auto &output : action.at("outputs")) action_outputs.insert(output.get<string>());
+    }
     auto collect_dirs = [&](const Json &usage) {
         for (auto key : {"includes", "systemIncludes"})
             for (const auto &dir : usage.value(key, Strings{}))
@@ -490,12 +497,19 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
         members[alias] = "cx-members/" + alias;
         for (auto key : {"sources", "sourcesRelease"})
             for (const auto &file : n.value(key, Strings{}))
-                if (!direct || !notes.at("generated").contains(file))
+                if (!action_outputs.contains(file) && (!direct || !notes.at("generated").contains(file)))
                     inputs.insert(file);
         if (direct) {
             for (auto &file : notes.at("origins").at(alias).at("auxiliary").get<Strings>())
-                if (!notes.at("generated").contains(file))
+                if (!action_outputs.contains(file) && !notes.at("generated").contains(file))
                     inputs.insert(file);
+            for (const char *field : {"generators", "generatorsDev", "generatorsRelease"})
+                if (n.contains(field))
+                    for (const auto &action : n.at(field).at("actions"))
+                        for (const auto &file : action.at("inputs")) {
+                            const auto name = file.get<string>();
+                            if (!action_outputs.contains(name) && !notes.at("generated").contains(name)) inputs.insert(name);
+                        }
             for (auto key : {"common", "dev", "release"})
                 if (n.contains(key))
                     collect_dirs(n.at(key));
@@ -541,6 +555,7 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
         if (!i->is_regular_file())
             continue;
         string filename = u8(file.filename());
+        if (action_outputs.contains(u8(file.lexically_relative(source)))) continue;
         if (headers.contains(u8(file.extension())) || filename == "LICENSE" ||
             filename == "NOTICE" || filename == "COPYING")
             inputs.insert(u8(file.lexically_relative(source)));
@@ -575,6 +590,12 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
             if (fs::is_directory(dir))
                 continue;
             auto original = local(source, relative, "source include directory");
+            const bool generated_directory = std::any_of(action_outputs.begin(), action_outputs.end(),
+                [&](const string &output) { return output.starts_with(relative + "/"); });
+            if (generated_directory) {
+                fs::create_directories(dir);
+                continue;
+            }
             if (original != source / path(relative) || !fs::is_directory(original))
                 fail("migration", "missing include directory " + relative);
             fs::create_directories(dir);

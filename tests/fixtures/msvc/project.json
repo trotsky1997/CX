@@ -1,0 +1,95 @@
+{
+  "descriptor": {
+    "format": "cx-msvc-toolchain/1",
+    "family": "msvc",
+    "host": "x64",
+    "target": "x64",
+    "toolsetVersion": "14.40.33807",
+    "sdkVersion": "10.0.22621.0",
+    "tools": {
+      "cl": "cl.exe",
+      "link": "link.exe",
+      "lib": "lib.exe",
+      "rc": "rc.exe",
+      "mt": "mt.exe"
+    },
+    "capabilities": {"sourceDependencies": true, "cxx23Preview": false},
+    "environment": {"PATH": "C:/declared-msvc/bin", "INCLUDE": "C:/declared-sdk/include", "LIB": "C:/declared-sdk/lib"},
+    "includeDirectories": ["C:/declared-sdk/include"],
+    "libraryDirectories": ["C:/declared-sdk/lib"]
+  },
+  "graph": {
+    "format": "cx-msvc-native-project/1",
+    "directory": ".",
+    "entry": "app",
+    "packages": [
+      {
+        "id": "app",
+        "dependencies": ["bridge"],
+        "abi": {"runtime": "MDd", "configuration": "dev"},
+        "units": [{
+          "directory": ".",
+          "source": "src/app.cpp",
+          "object": "out/app/app.obj",
+          "standard": 20,
+          "debug": true,
+          "pdb": "out/app/compile.pdb",
+          "dependencyFile": "out/app/app.deps.json",
+          "includes": ["include"],
+          "defines": ["APP_FEATURE=1"],
+          "forceIncludes": ["include/config.hpp"]
+        }],
+        "target": {
+          "kind": "app",
+          "directory": ".",
+          "output": "out/app/runner.exe",
+          "debug": true,
+          "pdb": "out/app/runner.pdb",
+          "manifest": {"source": "assets/app.manifest"},
+          "arguments": ["two words", "embedded\"quote", "trailing\\"]
+        }
+      },
+      {
+        "id": "bridge",
+        "dependencies": ["base"],
+        "abi": {"runtime": "MDd", "configuration": "dev"},
+        "units": [{
+          "directory": ".", "source": "src/bridge.cpp", "object": "out/bridge/bridge.obj",
+          "standard": 20, "includes": ["include"], "defines": ["BUILDING_BRIDGE=1"]
+        }],
+        "target": {
+          "kind": "shared", "directory": ".", "output": "out/bridge/bridge.dll",
+          "exports": ["bridge_answer"],
+          "resources": [{
+            "source": "assets/bridge.rc", "output": "out/bridge/bridge.res",
+            "directory": "assets", "includes": ["assets"], "defines": ["RESOURCE_BUILD=1"],
+            "inputs": ["assets/message.txt", "assets/resource.h"], "codePage": 65001
+          }],
+          "manifest": {"source": "assets/dll.manifest"}
+        }
+      },
+      {
+        "id": "base",
+        "dependencies": [],
+        "abi": {"runtime": "MDd", "configuration": "dev"},
+        "units": [{
+          "directory": ".", "source": "src/base.cpp", "object": "out/base/base.obj",
+          "standard": 20, "includes": ["include"]
+        }],
+        "target": {
+          "kind": "static", "directory": ".", "output": "out/base/base.lib",
+          "libraries": ["kernel32.lib"], "libraryDirectories": ["vendor/lib"]
+        }
+      },
+      {
+        "id": "utility",
+        "dependencies": [],
+        "abi": {"runtime": "MTd", "configuration": "dev"},
+        "units": [{
+          "directory": ".", "source": "src/utility.cpp", "object": "out/utility/utility.obj", "standard": 20
+        }],
+        "target": {"kind": "app", "directory": ".", "output": "out/utility/utility.exe"}
+      }
+    ]
+  }
+}

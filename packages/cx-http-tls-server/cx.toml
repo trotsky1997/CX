@@ -1,0 +1,23 @@
+[package]
+name = "cx-http-tls-server"
+version = "0.1.0"
+cpp = 23
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-http = "workspace"
+cx-net = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-http-tls-server.a"
+sources = ["support/cx/http/tls_server_openssl.cpp"]
+link = ["-lssl", "-lcrypto"]
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

@@ -1,0 +1,9 @@
+[workspace]
+default = "regex"
+[workspace.members]
+cxcore = "packages/cxcore"
+cxcore-regex = "packages/cxcore-regex"
+regex = "apps/regex"
+[policy]
+default-cpp = 29
+allowed-cpp = [23, 26, 29]

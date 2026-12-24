@@ -1,0 +1,18 @@
+[package]
+name = "cx-gpui-logging"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[dependencies]
+cx-gpui = "workspace"
+cx-logging = "workspace"
+[native]
+kind = "static"
+output = "libcx-gpui-logging.a"
+modules = false
+sources = ["support/cx/gpui/logging.cpp", "support/cx/gpui/logging_view.cpp"]
+[native.common]
+includes = ["support"]

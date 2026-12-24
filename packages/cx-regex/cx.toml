@@ -1,0 +1,44 @@
+[package]
+name = "cx-regex"
+version = "0.1.0"
+cpp = 29
+exports = ["cx.regex"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-regex.a"
+modules = true
+reproducible = true
+sources = [
+    "support/cx/regex.cppm",
+    "support/cx/regex/regex_impl.cpp",
+    "support/cx/regex/regex_ops.cpp",
+    "support/cx/regex/linear_compile.cpp",
+    "support/cx/regex/linear_execute.cpp",
+    "support/cx/regex/set.cpp",
+    "support/cx/regex/linear_ops.cpp",
+    "support/cx/regex/replace_callback.cpp",
+    "support/cx/regex/tokenize.cpp",
+    "support/cx/regex/line_stream.cpp",
+    "support/cx/regex/replacement_template.cpp",
+    "support/cx/regex/compiled_pattern.cpp",
+    "support/cx/regex/named.cpp",
+    "support/cx/regex/stream_matches.cpp",
+    "support/cx/regex/capture_projection.cpp",
+    "support/cx/regex/token_offset_projection.cpp"
+]
+
+[native.module-interfaces]
+"support/cx/regex.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

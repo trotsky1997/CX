@@ -1,0 +1,12 @@
+{
+  "nodes": [
+    {"id": "x", "op": "input", "shape": [1, 1, 2, 2], "values": [1, 2, 3, 4]},
+    {"id": "maximum", "op": "max_pool2d", "inputs": ["x"], "kernel": [2, 2], "stride": [1, 1], "padding": [1, 0, 1, 0]},
+    {"id": "average", "op": "average_pool2d", "inputs": ["x"], "kernel": [2, 2], "stride": [1, 1], "padding": [1, 0, 1, 0], "countIncludePad": false},
+    {"id": "max_mean", "op": "mean", "inputs": ["maximum"]},
+    {"id": "average_mean", "op": "mean", "inputs": ["average"]},
+    {"id": "loss", "op": "add", "inputs": ["max_mean", "average_mean"]}
+  ],
+  "outputs": ["maximum", "average", "loss"],
+  "gradients": {"loss": "loss", "wrt": ["x"]}
+}

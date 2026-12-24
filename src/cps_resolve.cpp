@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "cps.hpp"
+#include "cps_version_expression.hpp"
+#include "cps_conditional_usage.hpp"
+
+#include <algorithm>
+#include <functional>
+#include <set>
+#include <tuple>
+
+namespace cx::cps {
+namespace {
+enum Mode : unsigned { compile = 1, link = 2, runtime = 4, all = 7 };
+Error error(string code, string message, const Path& source = {}) {
+    return {std::move(code), std::move(message), source};
+}
+
+Result<Strings> references(const Json& object, const char* field, const Path& source) {
+    const auto entry = object.find(field);
+    if (entry == object.end() || entry->is_null()) return Strings{};
+    if (!entry->is_array()) return std::unexpected(error("cps-requires", string(field) + " must be an array", source));
+    Strings result;
+    for (const auto& value : *entry) {
+        if (!value.is_string()) return std::unexpected(error("cps-requires", string(field) + " requires strings", source));
+        result.push_back(value.get<string>());
+    }
+    return result;
+}
+
+void extend(Strings& target, const Strings& source, bool unique = false) {
+    for (const auto& item : source)
+        if (!unique || std::find(target.begin(), target.end(), item) == target.end()) target.push_back(item);
+}
+void merge_usage(Usage& target, const Usage& source, unsigned mode) {
+    if (mode & compile) {
+        extend(target.includes, source.includes, true);
+        extend(target.embeds, source.embeds, true);
+        extend(target.definitions, source.definitions, true);
+        extend(target.compile_flags, source.compile_flags);
+        extend(target.compile_features, source.compile_features, true);
+        extend(target.module_metadata, source.module_metadata, true);
+        extend(target.tools, source.tools, true);
+    }
+    if (mode & link) {
+        extend(target.link_libraries, source.link_libraries);
+        extend(target.link_flags, source.link_flags);
+        extend(target.link_features, source.link_features, true);
+        extend(target.link_languages, source.link_languages, true);
+    }
+    if (mode & runtime) {
+        extend(target.runtime_files, source.runtime_files, true);
+        extend(target.tools, source.tools, true);
+    }
+}
+
+struct Vertex {
+    const Package* package;
+    SelectedComponent component;
+    unsigned modes = 0;
+    std::vector<std::size_t> edges;
+};
+} // namespace
+
+Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& requested,
+                            const ResolveOptions& options) {
+    if (packages.size() > options.limits.max_packages)
+        return std::unexpected(error("cps-limit", "package count exceeds resolve budget"));
+    std::map<string, std::vector<const Package*>> candidates;
+    for (const auto& package : packages) candidates[package.name].push_back(&package);
+    std::map<string, const Package*> selected_packages;
+
+    auto choose = [&](const string& name, const Package* requester) -> Result<const Package*> {
+        Json requirement = Json::object();
+        if (requester && requester->name != name) {
+            if (!requester->requirements.contains(name))
+                return std::unexpected(error("cps-requires", "undeclared package requirement: " + name, requester->descriptor));
+            const auto& entry = requester->requirements.at(name);
+            if (!entry.is_null()) {
+                if (!entry.is_object())
+                    return std::unexpected(error("cps-requires", "package requirement must be an object or null", requester->descriptor));
+                requirement = entry;
+            }
+        }
+        string version;
+        if (requirement.contains("version") && !requirement.at("version").is_null()) {
+            if (!requirement.at("version").is_string())
+                return std::unexpected(error("cps-requires", "required version must be a string"));
+            version = requirement.at("version").get<string>();
+        }
+        auto names = references(requirement, "components", requester ? requester->descriptor : Path{});
+        if (!names) return std::unexpected(names.error());
+        auto compatible = [&](const Package& package) -> Result<bool> {
+            if (!options.target.empty()) {
+                auto match = platform_matches(package.platform, options.target);
+                if (!match || !*match) return match;
+            }
+            auto version_ok = version_requirement_matches(package, version);
+            if (!version_ok || !*version_ok) return version_ok;
+            for (const auto& component : *names)
+                if (!package.components.contains(component)) return false;
+            return true;
+        };
+        if (const auto prior = selected_packages.find(name); prior != selected_packages.end()) {
+            auto match = compatible(*prior->second);
+            if (!match) return std::unexpected(match.error());
+            if (!*match) return std::unexpected(error("cps-conflict", "selected package does not satisfy another requirement: " + name,
+                                                       prior->second->descriptor));
+            return prior->second;
+        }
+        const auto found = candidates.find(name);
+        if (found == candidates.end()) return std::unexpected(error("cps-missing-package", "package not supplied: " + name));
+        for (const auto* candidate : found->second) {
+            auto match = compatible(*candidate);
+            if (!match) return std::unexpected(match.error());
+            if (*match) {
+                selected_packages.emplace(name, candidate);
+                return candidate;
+            }
+        }
+        return std::unexpected(error("cps-missing-package", "no compatible CPS package supplied: " + name));
+    };
+
+    std::vector<Vertex> nodes;
+    std::map<std::tuple<string, string, string>, std::size_t> index;
+    std::set<std::size_t> active;
+    std::vector<std::size_t> roots;
+    using Ids = std::vector<std::size_t>;
+    std::function<Result<Ids>(const ComponentRef&, const Package*, unsigned, std::size_t)> visit;
+    visit = [&](const ComponentRef& reference, const Package* requester,
+                unsigned modes, std::size_t depth) -> Result<Ids> {
+        if (depth > options.limits.max_depth)
+            return std::unexpected(error("cps-limit", "component dependency depth exceeded"));
+        auto package_result = choose(reference.package, requester);
+        if (!package_result) return std::unexpected(package_result.error());
+        const Package* package = *package_result;
+        const auto names = reference.component.empty() ? package->default_components : Strings{reference.component};
+        if (names.empty()) return std::unexpected(error("cps-component", "package has no default components", package->descriptor));
+        Ids result;
+        for (const auto& name : names) {
+            auto selected = select_component(*package, name, options.preferences, reference.configuration);
+            if (!selected) return std::unexpected(selected.error());
+            selected=conditional_usage(*package,*selected,options);
+            if(!selected) return std::unexpected(selected.error());
+            const auto key = std::make_tuple(package->name, name, selected->configuration);
+            auto [position, new_node] = index.emplace(key, nodes.size());
+            const auto id = position->second;
+            if (new_node) {
+                if (nodes.size() >= options.limits.max_components)
+                    return std::unexpected(error("cps-limit", "component count exceeds resolve budget"));
+                nodes.push_back({package, std::move(*selected), 0, {}});
+            }
+            if (active.contains(id))
+                return std::unexpected(error("cps-cycle", "component dependency cycle at " + package->name + ":" + name, package->descriptor));
+            result.push_back(id);
+            const auto additional = modes & ~nodes[id].modes;
+            if (!additional) continue;
+            nodes[id].modes |= additional;
+            active.insert(id);
+            const auto attributes = nodes[id].component.attributes;
+            const auto configuration = nodes[id].component.configuration;
+            struct Edge { const char* field; unsigned child; };
+            for (const auto& edge : {
+                    Edge{"requires", additional},
+                    Edge{"compile_requires", additional & compile},
+                    Edge{"link_requires", (additional & link) ? unsigned(link | runtime) : 0u},
+                    Edge{"dyld_requires", (additional & (link | runtime)) ? unsigned(runtime) : 0u}}) {
+                if (!edge.child) continue;
+                auto deps = references(attributes, edge.field, package->descriptor);
+                if (!deps) return std::unexpected(deps.error());
+                for (const auto& spelling : *deps) {
+                    auto ref = parse_component(spelling, package->name, configuration);
+                    if (!ref) return std::unexpected(ref.error());
+                    auto ids = visit(*ref, package, edge.child, depth + 1);
+                    if (!ids) return std::unexpected(ids.error());
+                    for (auto child : *ids) {
+                        auto& outgoing = nodes[id].edges;
+                        if (std::find(outgoing.begin(), outgoing.end(), child) == outgoing.end())
+                            outgoing.push_back(child);
+                    }
+                }
+            }
+            active.erase(id);
+        }
+        return result;
+    };
+
+    for (const auto& spelling : requested) {
+        auto reference = parse_component(spelling);
+        if (!reference) return std::unexpected(reference.error());
+        auto ids = visit(*reference, nullptr, all, 0);
+        if (!ids) return std::unexpected(ids.error());
+        roots.insert(roots.end(), ids->begin(), ids->end());
+    }
+
+    // Requesters precede their dependencies in native static link order.
+    std::vector<std::size_t> incoming(nodes.size(), 0);
+    for (const auto& node : nodes) for (auto dependency : node.edges) ++incoming[dependency];
+    std::set<std::size_t> ready;
+    for (std::size_t id = 0; id < nodes.size(); ++id) if (!incoming[id]) ready.insert(id);
+    Resolution result;
+    const bool windows = options.target.value("kernel", string{}) == "windows";
+    while (!ready.empty()) {
+        const auto id = *ready.begin();
+        ready.erase(ready.begin());
+        const auto& node = nodes[id];
+        auto usage = component_usage(*node.package, node.component, options.language, windows);
+        if (!usage) return std::unexpected(usage.error());
+        merge_usage(result.usage, *usage, node.modes);
+        result.selected.push_back({
+            {"package", node.package->name}, {"name", node.package->name + ":" + node.component.name},
+            {"version", node.package->version}, {"descriptor", u8(node.package->descriptor)},
+            {"component", node.component.name}, {"configuration", node.component.configuration},
+            {"attributes", node.component.attributes}, {"compile", bool(node.modes & compile)},
+            {"link", bool(node.modes & link)}, {"runtime", bool(node.modes & runtime)}
+        });
+        for (auto dependency : node.edges) if (!--incoming[dependency]) ready.insert(dependency);
+    }
+    if (result.selected.size() != nodes.size())
+        return std::unexpected(error("cps-cycle", "component dependency cycle"));
+    return result;
+}
+
+} // namespace cx::cps

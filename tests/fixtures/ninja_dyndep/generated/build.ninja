@@ -1,0 +1,12 @@
+rule generate
+  command = python3 generator.py seed.txt generated.cpp generated.hpp
+rule compile
+  command = c++ -std=c++20 -I. -c $in -o $out
+rule link
+  command = c++ $in -o $out
+build generated.cpp: generate seed.txt | generator.py || generated.dd
+  dyndep = generated.dd
+build generated.o: compile generated.cpp || generated.dd
+  dyndep = generated.dd
+build app: link generated.o
+default app

@@ -1,0 +1,7 @@
+# Synchronous process implementation
+
+`cx::app::ProcessCommand` owns a UTF-8 `cx::Text executable`, `std::vector<cx::Text> argv`, and optional `cx::Path cwd`. `cx::app::run(const ProcessCommand&)` returns `cx::Result<cx::app::ProcessStatus, cx::app::ProcessError>`. `argv` contains arguments after argv[0]; the executable is supplied separately. Empty executable and embedded NULs are rejected before spawn. No shell parsing occurs, so spaces and Unicode remain argument data.
+
+`ProcessStatus::termination` is `exited` or `signaled`; `value` is the exit code or POSIX signal number. Launch/wait failures report `ProcessError::stage()` and `native_error()` (`std::error_code`). This first API blocks until completion, inherits standard streams and environment, and does not capture output or support timeouts, asynchronous execution, or environment editing. Windows uses `CreateProcessW`; POSIX uses `posix_spawnp`. POSIX cwd selection uses Linux `posix_spawn_file_actions_addchdir_np`; other POSIX targets report `ENOTSUP` when cwd is requested.
+
+Ordinary/module header exposure requires standard headers `<cstdint>`, `<optional>`, `<string>`, `<system_error>`, and `<vector>` in addition to cx core path/result/text headers. The backend source is `support/cx/app/process_native.cpp`; a named module backend must include `process_native.ipp` after defining its module build macro and exporting/importing the public declarations. Native platform headers remain confined to the `.ipp` backend.

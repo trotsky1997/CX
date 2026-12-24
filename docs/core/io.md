@@ -8,7 +8,18 @@
 
 `cxcore-fs@0.2.0` 还提供 [`File::identity()`](file-identity-implementation.md)，比较已打开资源的完整文件身份：POSIX 保留 device/inode，Windows 保留 volume 和完整 128 位 file ID。相同内容的两个文件不因此相等，硬链接可以相等；查询不会推进读游标。头文件、独立平台后端及[七单元官方模块工程](../../examples/core-file-identity)已在两平台验证，旧 0.1 材料保持原字节。
 
-下面明确标为“已实现”的同步内核和文件端点可直接使用；FileRef 短入口、原始 OS 句柄、快照、异步和原子写入仍是后续设计。设计问题是：把 `cx::file("a")` 换成内存、管道或响应体时，哪些语义必须保留？
+下一批源码通过 `<cx/fs.hpp>` 和 `cx.fs` 模块增加以下能力，集中放在[本地开发工作区](../../examples/core-files-next/README.md)。本轮未执行编译、运行、测试或校验，未更新公开 SDK 或注册表版本。
+
+| 源码能力 | 实际入口 | 说明 |
+| --- | --- | --- |
+| 64 位文件定位 | `File::position()`、`File::seek()` | [定位接口](file-position-implementation.md)，保留文件所有权与显式游标 |
+| 拥有路径的文件读取 | `FileRef::bytes()`、`FileRef::text()` | [内容接口](file-reference-implementation.md)，每次重新打开，复用有上限的读取内核 |
+| 可重复读取的内存快照 | `fs::snapshot()`、`Snapshot::reader()` | 同一捕获字节可供多个独立游标读取；不声明源的时间点一致性 |
+| 路径目标直接写入 | `fs::write_bytes()`、`fs::write_text()` | [同步写入](file-write-implementation.md)，负责短写循环、刷新及显式关闭 |
+| 原子文件替换 | `fs::write_atomic()` | [替换接口](atomic-write-implementation.md)，同目录独占暂存，写完并关闭后提交 |
+| 元数据与目录操作 | `fs::stat/exists/mkdirs/rename/remove_file/remove_empty_dir/walk` | [目录接口](filesystem-operations-implementation.md)，有限枚举，默认不跟随目录链接 |
+
+后续章节保留完整设计。下方短入口示意中的 `cx::file("a").text()` 与通用 `cx::write` 仍是设计用法；本批 UTF-8 路径工厂返回 `Result<FileRef, PathError>`，需要先处理路径错误，再调用内容方法。原始 OS 句柄、异步、磁盘快照和持久化提交继续单独推进。
 
 ## 读写的三个层次
 

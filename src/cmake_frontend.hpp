@@ -40,13 +40,23 @@ struct FileSet {
 struct Model {
     string name, kind;
     Location at;
-    Path dir;
+    Path dir, binary;
     Properties own, exposed;
     Variables settings;
     std::map<string, FileSet> header_sets;
     Strings header_set_order;
     Strings install;
+    Strings order_targets;
     bool exclude = false;
+};
+struct CustomCommand {
+    string id, target, depfile;
+    Location at;
+    Path source, binary, directory;
+    std::vector<Strings> commands;
+    Pieces depends;
+    Strings outputs;
+    bool all = false, verbatim = false;
 };
 struct TestCase {
     string exe;
@@ -72,6 +82,8 @@ struct Project {
     string profile;
     Variables aliases, cache;
     std::map<string, Model> models;
+    std::map<string, CustomCommand> custom;
+    std::map<string, string> custom_outputs;
     std::map<string, Properties> perFile;
     std::map<string, TestCase> tests;
     std::map<string, Function> functions;
@@ -90,6 +102,7 @@ struct Project {
     bool variables(Scope &, const string &cmd, const Strings &, const Location &);
     bool targets(Scope &, const string &cmd, const Strings &, const Location &);
     bool files(Scope &, const string &cmd, const Strings &, const Location &);
+    bool custom_command(Scope &, const string &cmd, const Strings &, const Location &);
     bool packages(Scope &, const string &cmd, const Strings &, const Location &);
     Graph lower_graph();
     std::pair<Target, Target> library(const string &name);

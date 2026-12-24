@@ -1,0 +1,43 @@
+name: Native CX workspace
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Native workspace action
+        type: choice
+        required: true
+        options:
+          - build
+          - run
+          - test
+          - docs
+          - fmt
+      cx_executable:
+        description: Absolute path to a pre-provisioned native CX executable on the runner
+        type: string
+        required: true
+      sdk_directory:
+        description: Absolute path to a pre-provisioned CX SDK directory on the runner
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  native-workspace:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run native workspace action
+        shell: pwsh
+        env:
+          CX_ACTION: ${{ inputs.action }}
+          CX_EXECUTABLE: ${{ inputs.cx_executable }}
+          CX_SDK_DIRECTORY: ${{ inputs.sdk_directory }}
+        run: >-
+          python tools/develop.py
+          --action "$env:CX_ACTION"
+          --cx "$env:CX_EXECUTABLE"
+          --sdk "$env:CX_SDK_DIRECTORY"

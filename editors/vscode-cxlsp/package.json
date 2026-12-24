@@ -1,0 +1,32 @@
+{
+  "name": "cxlsp-local",
+  "displayName": "CXLSP",
+  "description": "Local CX language service for C, C++, Cpp2 and cx.toml",
+  "version": "0.1.0",
+  "publisher": "cx-local",
+  "license": "Apache-2.0",
+  "engines": {"vscode": "^1.82.0"},
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:c", "onLanguage:cpp", "onLanguage:cpp2", "onLanguage:toml", "onCommand:cxlsp.restart"],
+  "categories": ["Programming Languages", "Formatters"],
+  "dependencies": {"vscode-languageclient": "9.0.1"},
+  "contributes": {
+    "languages": [
+      {"id": "cpp2", "aliases": ["Cpp2", "cpp2"], "extensions": [".h2"]},
+      {"id": "toml", "aliases": ["TOML", "toml"], "extensions": [".toml"]}
+    ],
+    "commands": [{"command": "cxlsp.restart", "title": "CXLSP: Restart Language Service"}],
+    "configuration": {
+      "title": "CXLSP",
+      "properties": {
+        "cxlsp.launcher": {"type": "string", "enum": ["cx", "standalone"], "default": "cx", "description": "Launch with cx lsp or the standalone cxlsp component."},
+        "cxlsp.command": {"type": "string", "default": "", "description": "Optional executable path; empty selects cx or cxlsp according to launcher."},
+        "cxlsp.provider": {"type": "string", "enum": ["cxlsp", "clangd"], "default": "cxlsp", "description": "Provider for the cx launcher. Standalone always uses CXLSP."},
+        "cxlsp.facts": {"type": "string", "default": "", "description": "Optional explicitly supplied local cx-editor-facts/1 JSON file."},
+        "cxlsp.target": {"type": "string", "default": "", "description": "Selected target metadata."},
+        "cxlsp.profile": {"type": "string", "default": "debug", "description": "Selected compilation profile metadata."},
+        "cxlsp.lint": {"type": ["boolean", "object"], "default": true, "description": "Enable local lint, or provide enabled and rules settings."}
+      }
+    }
+  }
+}

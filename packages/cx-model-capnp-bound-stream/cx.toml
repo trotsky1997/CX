@@ -1,0 +1,27 @@
+[package]
+name = "cx-model-capnp-bound-stream"
+version = "0.1.0"
+cpp = 29
+consumer-cpp = [23, 26, 29]
+license = "Apache-2.0"
+exports = ["cx.model.capnp.bound_stream"]
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-model-capnp-binding = "workspace"
+cx-model-capnp-stream = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-model-capnp-bound-stream.a"
+modules = true
+sources = ["support/cx/model.capnp.bound_stream.cppm"]
+
+[native.module-interfaces]
+"support/cx/model.capnp.bound_stream.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support", "examples/core-next/compat"]

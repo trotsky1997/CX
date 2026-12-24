@@ -1,0 +1,33 @@
+[package]
+name = "owned-math"
+version = "0.1.0"
+cpp = 20
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "msvc"
+
+[toolchain.msvc]
+host = "x64"
+target = "x64"
+source-dependencies = true
+
+[safety]
+mode = "legacy"
+
+[platform]
+os = ["windows"]
+arch = ["x86_64"]
+abi = ["msvc"]
+
+[native]
+kind = "shared"
+output = "owned-math.dll"
+sources = ["lib/owned_math.cpp"]
+
+[native.msvc]
+import-library = "owned-math.lib"
+runtime = "MD"
+
+[native.common]
+includes = ["lib/include"]

@@ -1,0 +1,11 @@
+# Requires CX built from this source increment; not accepted by old installed binaries.
+[package]
+name = "native-pattern-example"
+version = "0.1.0"
+cpp = 23
+[native]
+kind = "app"
+sources = [{ regex = '^src/.*\.cpp$', mode = "full" }]
+exclude = [{ regex = '(^|/)generated/', mode = "search" }]
+[safety]
+mode = "strict"

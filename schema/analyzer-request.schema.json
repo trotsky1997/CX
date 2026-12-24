@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CxAanalyzer explicit material request",
+  "type": "object",
+  "properties": {
+    "format": { "const": "cx-analyzer-request/1" },
+    "snapshot": { "type": "integer", "minimum": 0 },
+    "documents": {
+      "oneOf": [
+        { "type": "array", "items": { "$ref": "#/$defs/document" } },
+        { "type": "object", "additionalProperties": { "$ref": "#/$defs/binding" } }
+      ]
+    },
+    "reports": { "type": "array", "items": { "type": "object", "required": ["report"], "properties": {
+      "material": { "type": "string" }, "directory": { "type": "string" },
+      "report": { "type": ["object", "array"] }
+    } } },
+    "query": { "type": "object", "properties": {
+      "pathLimit": { "type": "integer", "minimum": 1, "maximum": 256 },
+      "acquireSymbols": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
+      "releaseSymbols": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
+      "kind": { "enum": ["type", "call", "constraint", "path", "effects", "typeGraph", "callableSignature", "typeDecomposition", "typeShapes", "callGraph", "callPath", "ctuEffects", "coffCtuLinks", "atomics", "ownership", "explain", "ranges", "memoryRegions", "typeContext", "lifetimeTimeline", "exceptionFlow", "entities", "dependencyInvalidation", "diagnosticPaths", "constraintContext", "returnOrigins", "atomicCandidates", "lockOrder", "cleanupExits", "directCallConstants", "phiEdgeRanges", "directReturnAliases", "unwindCalls", "callEffectCoverage", "phiIncomingConstants", "projectInvalidation"] },
+      "symbol": { "type": "integer", "minimum": 0 },
+      "fromSymbol": { "type": "integer", "minimum": 0 }, "toSymbol": { "type": "integer", "minimum": 0 },
+      "typeId": { "type": "integer", "minimum": 0 }, "maxNodes": { "type": "integer", "minimum": 1 },
+      "entityId": { "type": ["integer", "string"] }, "name": { "type": "string" },
+      "temp": { "type": "integer", "minimum": 0 }, "slot": { "type": "integer", "minimum": 0 },
+      "instruction": { "type": "integer", "minimum": 0 },
+      "definition": { "type": "integer", "minimum": 0 }, "temporary": { "type": "integer", "minimum": 0 },
+      "sourceTypeId": { "type": "integer", "minimum": 0 }, "targetTypeId": { "type": "integer", "minimum": 0 },
+      "nodes": { "type": "array", "items": { "type": "object" } },
+      "edges": { "type": "array", "items": { "type": "object" } },
+      "updates": { "type": "array", "items": { "type": "object" } },
+      "reasonId": { "type": "string" }, "maxDepth": { "type": "integer", "minimum": 0 },
+      "linkEdges": { "type": "array", "items": { "type": "object" } },
+      "coffLinks": { "type": "object" },
+      "linkReport": { "type": "object" },
+      "mappings": { "type": "array", "items": { "type": "object" } },
+      "maxRecords": { "type": "integer", "minimum": 1 },
+      "source": { "type": "string" }, "version": { "type": "integer" },
+      "offset": { "type": "integer", "minimum": 0 }, "line": { "type": "integer", "minimum": 1 }, "column": { "type": "integer", "minimum": 1 },
+      "snapshot": { "type": "integer", "minimum": 0 }, "materialId": { "type": "string" },
+      "function": { "type": "string" }, "fromBlock": { "type": "integer", "minimum": 0 }, "toBlock": { "type": "integer", "minimum": 0 }
+    } }
+  },
+  "$defs": {
+    "binding": { "type": "object", "required": ["version", "text"], "properties": {
+      "version": { "type": "integer" }, "text": { "type": "string" }, "language": { "enum": ["cpp", "cpp2", "c++", "c"] }
+    } },
+    "document": { "allOf": [{ "$ref": "#/$defs/binding" }, { "required": ["source"], "properties": { "source": { "type": "string", "minLength": 1 } } }] }
+  }
+}

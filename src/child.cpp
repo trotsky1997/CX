@@ -123,8 +123,28 @@ void drain(Pipe (&pipes)[2], const string &program) {
 } // namespace
 internal::ProcessResult run(const Path &program, const Strings &args, const Path &directory,
                             bool capture, int input, const Environment *extra) {
-    if (extra)
-        fail("spawn", "unexpected Windows environment block");
+    // An explicit overlay belongs only to this child. Keep the driver's global
+    // environment intact while its ordinary build/runtime machinery is active.
+    Strings environment_rows;
+    std::vector<char*> environment_pointers;
+    char** selected_environment=environ;
+    if(extra){
+        Environment values;
+        if(environ)for(char** item=environ;*item;++item){
+            const string row(*item);const auto equal=row.find('=');
+            if(equal!=string::npos&&equal!=0)values[row.substr(0,equal)]=row.substr(equal+1);
+        }
+        for(const auto& [name,value]:*extra){
+            if(name.empty()||name.find('=')!=string::npos||name.find('\0')!=string::npos||value.find('\0')!=string::npos)
+                fail("spawn","invalid child environment entry");
+            values[name]=value;
+        }
+        environment_rows.reserve(values.size());
+        for(const auto& [name,value]:values)environment_rows.push_back(name+"="+value);
+        environment_pointers.reserve(environment_rows.size()+1);
+        for(auto& value:environment_rows)environment_pointers.push_back(value.data());
+        environment_pointers.push_back(nullptr);selected_environment=environment_pointers.data();
+    }
     auto exe = program.native();
     std::vector<char *> argv;
     argv.reserve(args.size() + 2);
@@ -155,7 +175,7 @@ internal::ProcessResult run(const Path &program, const Strings &args, const Path
 #endif
 #endif
     pid_t pid;
-    int rc = posix_spawn(&pid, exe.c_str(), &actions.data, nullptr, argv.data(), environ);
+    int rc = posix_spawn(&pid, exe.c_str(), &actions.data, nullptr, argv.data(), selected_environment);
     if (rc)
         error(exe, rc);
     Child child{pid};

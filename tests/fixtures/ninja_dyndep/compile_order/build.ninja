@@ -1,0 +1,9 @@
+rule compile
+  command = c++ -std=c++20 -c $in -o $out
+rule link
+  command = c++ $in -o $out
+build first.o: compile first.cpp
+build second.o: compile second.cpp || order.dd
+  dyndep = order.dd
+build app: link second.o
+default app

@@ -20,6 +20,16 @@ SPEC.loader.exec_module(hub)
 
 
 class HubTests(unittest.TestCase):
+    def test_gc_planning_does_not_claim_dispatch_or_mutation_locks(self):
+        with hub.Lock(self.state / "dispatch.lock"), hub.Lock(self.state / "run-state.lock"):
+            value = hub.gc_command(self.state, "plan", None, 86400)["gc"]
+            self.assertEqual(value["format"], "cx.dev-hub.gc-plan/1")
+            self.assertEqual(value["candidates"], [])
+            path = self.root / "explicit-plan.json"
+            path.write_text(json.dumps(value), encoding="utf-8")
+            with self.assertRaises(hub.HubError):
+                hub.gc_command(self.state, "apply", path, 86400)
+
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix="cx-hub-test-", dir="C:/" if os.name == "nt" else "/tmp"))
         self.state = self.root / "state"

@@ -61,6 +61,20 @@
         "gzip"
       ]
     },
+    "normalization": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "materialScope": { "enum": ["all", "consumable", "metadata-only"] },
+        "separateMetadataOnly": { "type": "boolean" },
+        "preserveLegacyPackage": { "type": "boolean" },
+        "preserveLockPins": { "type": "boolean" },
+        "consumableRecords": { "type": "integer", "minimum": 0 },
+        "metadataOnlyRecords": { "type": "integer", "minimum": 0 },
+        "lockPinnedRecords": { "type": "integer", "minimum": 0 }
+      }
+    },
     "bounds": {
       "type": "object",
       "additionalProperties": false,
@@ -293,6 +307,38 @@
         },
         "provider": { "type": "string", "minLength": 1, "maxLength": 64 },
         "registry": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "sourceKind": {
+          "enum": [
+            "collector",
+            "native",
+            "cx-package",
+            "lockfile",
+            "mixed"
+          ]
+        },
+        "collector": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "materialClass": {
+          "enum": [
+            "consumable",
+            "metadata-only",
+            "mixed"
+          ]
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "originKinds": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+            },
+            "collectors": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+            },
+            "lockCompatible": { "type": "boolean" }
+          }
+        },
         "snapshot": { "$ref": "#/$defs/sourceSnapshot" },
         "coverage": { "$ref": "#/$defs/sourceCoverage" },
         "stats": {
@@ -359,6 +405,13 @@
         },
         "provider": { "type": "string", "minLength": 1, "maxLength": 64 },
         "registry": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "materialClass": {
+          "enum": [
+            "consumable",
+            "metadata-only",
+            "mixed"
+          ]
+        },
         "compression": {
           "enum": [
             "none",
@@ -366,6 +419,8 @@
           ]
         },
         "recordCount": { "type": "integer", "minimum": 1 },
+        "recordIds": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "recordIdsComplete": {"type": "boolean"},
         "compressedBytes": { "type": "integer", "minimum": 1 },
         "uncompressedBytes": { "type": "integer", "minimum": 1 },
         "sha256": { "$ref": "#/$defs/sha256" },

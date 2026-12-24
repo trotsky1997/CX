@@ -1,0 +1,26 @@
+[package]
+name = "cx-ipc-capnp-service"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-ipc = "workspace"
+cx-ipc-async = "workspace"
+cx-model-capnp-rpc = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-ipc-capnp-service.a"
+modules = true
+sources = ["support/cx/ipc.capnp.service.cppm", "support/cx/ipc/capnp_service.cpp", "support/cx/ipc/capnp_service_registry.cpp", "support/cx/ipc/capnp_service_session.cpp", "support/cx/ipc/capnp_multiplex.cpp", "support/cx/ipc/capnp_service_router.cpp","support/cx/ipc/local_service_registration.cpp", "support/cx/ipc/capnp_pending_call_group.cpp", "support/cx/ipc/capnp_client.cpp"]
+
+[native.module-interfaces]
+"support/cx/ipc.capnp.service.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]

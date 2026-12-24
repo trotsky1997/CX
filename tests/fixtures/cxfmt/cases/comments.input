@@ -1,0 +1,8 @@
+#define JOIN(a,b) a ## b
+#define VALUE(x) ((x) + 1)\
+ + 0
+// the quoted string and raw body retain their spelling
+auto text=R"tag(first {
+    literal line  }
+)tag";
+int function(){return VALUE(  1,2 );}

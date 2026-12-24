@@ -1,0 +1,70 @@
+[package]
+name = "cx-model-capnp-schema"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-model = "workspace"
+cx-model-capnp = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-model-capnp-schema.a"
+modules = true
+sources = [
+    "support/cx/model.capnp.schema.cppm",
+    "support/cx/model/capnp_field_evolution_plan.cpp",
+    "support/cx/model/capnp_dynamic_list_stream.cpp",
+    "support/cx/model/capnp_evolution.cpp",
+    "support/cx/model/capnp_schema_json.cpp",
+    "support/cx/model/capnp_schema_field_lookup.cpp",
+    "support/cx/model/capnp_schema_declaration_query.cpp",
+    "support/cx/model/capnp_dynamic_path.cpp",
+    "support/cx/model/capnp_dynamic_union_patch.cpp",
+    "support/cx/model/capnp_dynamic_list_edit.cpp",
+    "support/cx/model/capnp_schema_dependency_query.cpp",
+    "support/cx/model/capnp_schema_method_lookup.cpp",
+    "support/cx/model/capnp_schema_list_element.cpp",
+    "support/cx/model/capnp_schema_enum_lookup.cpp",
+    "support/cx/model/capnp_schema_defaults_query.cpp",
+    "support/cx/model/capnp_dynamic_write.cpp",
+    "support/cx/model/capnp_dynamic_read.cpp",
+    "support/cx/model/capnp_schema_constants.cpp",
+    "support/cx/model/capnp_codegen_index.cpp",
+    "support/cx/model/capnp_interface_index.cpp",
+    "support/cx/model/capnp_schema_docs.cpp",
+    "support/cx/model/capnp_schema_bundle.cpp",
+    "support/cx/model/capnp_pointer_constants.cpp",
+    "support/cx/model/capnp_module_codegen.cpp",
+    "support/cx/model/capnp_struct_list_builder.cpp",
+    "support/cx/model/capnp_generated_files.cpp",
+    "support/cx/model/capnp_descriptor_schema_emit.cpp",
+    "support/cx/model/capnp_dynamic_union_selection.cpp",
+    "support/cx/model/capnp_interface_dispatch_table.cpp",
+    "support/cx/model/capnp_model_aliases.cpp",
+    "support/cx/model/capnp_model_nested_descriptors.cpp",
+    "support/cx/model/capnp_model_input_errors.cpp",
+    "support/cx/model/capnp_dynamic_patch.cpp",
+    "support/cx/model/capnp_schema.cpp",
+    "support/cx/model/capnp_specialize.cpp",
+    "support/cx/model/capnp_schema_codegen.cpp",
+    "support/cx/model/capnp_schema_emit.cpp",
+    "support/cx/model/capnp_schema_layout.cpp",
+    "support/cx/model/capnp_import_graph.cpp",
+    "support/cx/model/capnp_interface.cpp",
+    "support/cx/model/capnp_interface_codegen.cpp",
+    "support/cx/model/capnp_import_types.cpp",
+    "support/cx/model/capnp_link_imports.cpp",
+    "support/cx/model/capnp_bound_codegen.cpp"
+]
+
+[native.common]
+includes = ["support", "examples/core-next/compat"]
+
+[native.module-interfaces]
+"support/cx/model.capnp.schema.cppm" = "PUBLIC"

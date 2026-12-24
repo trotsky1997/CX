@@ -1,0 +1,15 @@
+{
+  "appearance": "dark",
+  "colors": {
+    "window": "#18212b",
+    "text": "#f1f5f9",
+    "accent": "#38bdf8"
+  },
+  "spacing": {
+    "lg": 24
+  },
+  "typography": {
+    "title": 24,
+    "body": 18
+  }
+}

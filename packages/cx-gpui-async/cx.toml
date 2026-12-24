@@ -1,0 +1,17 @@
+[package]
+name = "cx-gpui-async"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[dependencies]
+cx-gpui = "workspace"
+cx-async = "workspace"
+[native]
+kind = "static"
+modules = false
+sources = ["support/cx/gpui/async_view_updates.cpp", "support/cx/gpui/file_dialog_flow.cpp"]
+[native.common]
+includes = ["support"]

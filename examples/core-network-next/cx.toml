@@ -1,0 +1,15 @@
+[workspace]
+default = "http-values"
+[workspace.members]
+cxcore = "packages/cxcore"
+cxcore-net = "packages/cxcore-net"
+cxcore-http = "packages/cxcore-http"
+resolve = "apps/resolve"
+echo = "apps/echo"
+http-values = "apps/http-values"
+http-codec = "apps/http-codec"
+http-request = "apps/http-request"
+http-serve-one = "apps/http-serve-one"
+[policy]
+default-cpp = 29
+allowed-cpp = [23, 26, 29]

@@ -1,0 +1,23 @@
+[package]
+name = "cx-native-interpreter-example"
+version = "0.1.0"
+cpp = 23
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[native]
+kind = "app"
+sources = ["examples/cx-native-interpreter/main.cpp", "examples/cx-native-interpreter/implementation.cpp"]
+
+[execution]
+mode = "interpret"
+source = "examples/cx-native-interpreter/main.cpp"
+
+[execution.limits]
+steps = 1000000
+memory = 16777216
+input = 16777216
+output = 1048576

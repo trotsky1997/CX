@@ -1,0 +1,53 @@
+[package]
+name = "cx-analyzer"
+version = "0.1.0"
+cpp = 23
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[native]
+kind = "static"
+output = "libcx-analyzer.a"
+sources = [
+  "support/cx/analyzer/context.cpp",
+  "support/cx/analyzer/semantic_facts.cpp",
+  "support/cx/analyzer/lowir_facts.cpp",
+  "support/cx/analyzer/queries.cpp",
+  "support/cx/analyzer/type_graph.cpp",
+  "support/cx/analyzer/callable_signature.cpp",
+  "support/cx/analyzer/type_decomposition.cpp",
+  "support/cx/analyzer/diagnostic_policy.cpp",
+  "support/cx/analyzer/explain_reason.cpp",
+  "support/cx/analyzer/call_graph_query.cpp",
+  "support/cx/analyzer/call_path_query.cpp",
+  "support/cx/analyzer/ctu_effects.cpp",
+  "support/cx/analyzer/coff_ctu_links.cpp",
+  "support/cx/analyzer/atomic_observations.cpp",
+  "support/cx/analyzer/ownership_query.cpp",
+  "support/cx/analyzer/lowir_range_query.cpp",
+  "support/cx/analyzer/memory_region_query.cpp",
+  "support/cx/analyzer/type_context_query.cpp",
+  "support/cx/analyzer/lifetime_timeline.cpp",
+  "support/cx/analyzer/exception_flow_query.cpp",
+  "support/cx/analyzer/semantic_entities.cpp",
+  "support/cx/analyzer/dependency_invalidation.cpp",
+  "support/cx/analyzer/diagnostic_related_paths.cpp",
+  "support/cx/analyzer/constraint_query.cpp",
+  "support/cx/analyzer/return_origin_query.cpp",
+  "support/cx/analyzer/atomic_candidates_query.cpp",
+  "support/cx/analyzer/lock_order_query.cpp",
+  "support/cx/analyzer/lock_cfg_paths.cpp",
+  "support/cx/analyzer/cleanup_exit_query.cpp",
+  "support/cx/analyzer/direct_call_constant_query.cpp",
+  "support/cx/analyzer/phi_edge_query.cpp",
+  "support/cx/analyzer/direct_return_alias_query.cpp",
+  "support/cx/analyzer/unwind_call_query.cpp",
+  "support/cx/analyzer/call_effect_coverage_query.cpp",
+  "support/cx/analyzer/phi_incoming_constants_query.cpp",
+  "support/cx/analyzer/command.cpp"
+]
+[native.common]
+includes = ["support"]
+system-includes = ["third_party/include"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

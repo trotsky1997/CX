@@ -1,0 +1,26 @@
+[package]
+name = "cx-cps-self-consumer"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+core = { cps = "cx-core", descriptor = "../installed/lib/cps/cx-core/cx-core.cps", version = "0.1.0", exact = true, components = ["cx-core"], configuration = "Debug" }
+model = { cps = "cx-model", descriptor = "../installed/lib/cps/cx-model/cx-model.cps", version = "0.3.0", exact = true, components = ["cx-model"], configuration = "Debug" }
+tensor = { cps = "cx-tensor", descriptor = "../installed/lib/cps/cx-tensor/cx-tensor.cps", version = "0.1.0", exact = true, components = ["cx-tensor"], configuration = "Debug" }
+gpui = { cps = "cx-gpui", descriptor = "../installed/lib/cps/cx-gpui/cx-gpui.cps", version = "0.1.0", exact = true, components = ["cx-gpui"], configuration = "Debug" }
+
+logging = { cps = "cx-logging", descriptor = "../installed/lib/cps/cx-logging/cx-logging.cps", version = "0.1.0", exact = true, components = ["cx-logging"], configuration = "Debug" }
+async = { cps = "cx-async", descriptor = "../installed/lib/cps/cx-async/cx-async.cps", version = "0.1.0", exact = true, components = ["cx-async"], configuration = "Debug" }
+tensor-model = { cps = "cx-tensor-model", descriptor = "../installed/lib/cps/cx-tensor-model/cx-tensor-model.cps", version = "0.1.0", exact = true, components = ["cx-tensor-model"], configuration = "Debug" }
+gpui-logging = { cps = "cx-gpui-logging", descriptor = "../installed/lib/cps/cx-gpui-logging/cx-gpui-logging.cps", version = "0.1.0", exact = true, components = ["cx-gpui-logging"], configuration = "Debug" }
+
+[native]
+kind = "app"
+modules = false
+sources = ["main.cpp"]
+output = "cx-cps-self-consumer"

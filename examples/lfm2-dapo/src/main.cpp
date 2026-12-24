@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "verify.hpp"
+#if defined(CX_LFM2_NATIVE_TENSOR)
+#include "tensor_training_checkpoint.hpp"
+#endif
 #include <chrono>
 #include <iomanip>
 
@@ -57,6 +60,8 @@ Object run(const Options &opt) {
     record["hostOptimizer"] = opt.setup.host_optimizer;
     record["parameters"] = gpu.parameters;
     record["trainable"] = gpu.trainable;
+    record["tensorTraining"] = opt.tensor_training;
+    record["tensorCheckpoints"] = opt.tensor_checkpoints;
     if (!opt.resume.empty())
         restore(opt.resume, net, opt.setup, state, true);
     if (!opt.checkpoint.empty())
@@ -89,15 +94,24 @@ Object run(const Options &opt) {
             out << "step-" << std::setw(8) << std::setfill('0') << n << ".safetensors";
             return opt.out / out.str();
         };
+        auto tensor_name = [&](int n) {
+            std::ostringstream out;
+            out << "step-" << std::setw(8) << std::setfill('0') << n << ".cx.gguf";
+            return opt.out / out.str();
+        };
         int last = state.batches + opt.steps;
         record["reward"] = opt.exact                                 ? "exact"
                            : opt.integer_reward == IntegerReward::v2 ? "integer/2"
                                                                      : "integer/1";
         for (int n = state.batches + 1; n <= last; ++n)
-            if (opt.save_at(n, last))
+            if (opt.save_at(n, last)) {
                 require(
                     !fs::exists(name(n)) && !fs::is_symlink(name(n)),
                     "checkpoint exists, choose a new run directory or resume from the latest step");
+                if (opt.tensor_checkpoints)
+                    require(!fs::exists(tensor_name(n)) && !fs::is_symlink(tensor_name(n)),
+                            "native Tensor checkpoint already exists");
+            }
         for (int i = 1; i <= opt.steps; ++i) {
             auto start = Clock::now();
             auto samples = collect(net, tokenizer, data, opt, state.random);
@@ -110,6 +124,13 @@ Object run(const Options &opt) {
                 auto where = name(state.batches);
                 checkpoint(where, net, opt.setup, state, true);
                 report["checkpoint"] = where.string();
+#if defined(CX_LFM2_NATIVE_TENSOR)
+                if (opt.tensor_checkpoints) {
+                    auto native_where = tensor_name(state.batches);
+                    tensor_checkpoint(native_where, net, state, opt.tensor_bytes);
+                    report["tensorCheckpoint"] = native_where.string();
+                }
+#endif
             }
             std::cerr << encode(report) << "\n";
             record["lastBatch"] = std::move(report);

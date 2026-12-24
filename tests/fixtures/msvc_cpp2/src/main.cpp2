@@ -1,0 +1,5 @@
+#include "answer.h2"
+
+main: () -> int = {
+    return answer() - 42;
+}

@@ -1,0 +1,35 @@
+[package]
+name = "cx-native-cxlint-tests"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-test = "workspace"
+
+[native]
+kind = "test"
+label = "unit"
+output = "cx-native-cxlint-tests"
+sources = [
+  "examples/cx-native-tests/cxlint_tool.cpp",
+  "src/cxlint.cpp",
+  "src/cxlint_lexer.cpp",
+  "src/cxlint_style.cpp",
+  "src/cxlint_arithmetic.cpp",
+  "src/cxlint_control.cpp",
+  "src/cxlint_local.cpp",
+  "src/cxlint_edits.cpp",
+  "src/cxlint_typed_rules.cpp"
+]
+
+[native.common]
+includes = ["src", "support", "third_party/include"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+
+[native.test-runner]
+kind = "cx-test"

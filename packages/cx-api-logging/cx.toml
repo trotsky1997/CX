@@ -1,0 +1,28 @@
+[package]
+name = "cx-api-logging"
+version = "0.1.0"
+cpp = 29
+consumer-cpp = [23, 26, 29]
+exports = ["cx.api.logging"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-api = "workspace"
+cx-logging = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-api-logging.a"
+modules = true
+sources = ["support/cx/api.logging.cppm", "support/cx/api/access_log.cpp"]
+
+[native.module-interfaces]
+"support/cx/api.logging.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

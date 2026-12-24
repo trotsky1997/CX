@@ -1,0 +1,20 @@
+rule seed
+  command = python3 generator.py --mode seed --input $in --output $out
+build seed.txt: seed data.txt | generator.py
+
+rule generated_cpp
+  command = python3 generator.py @generated.rsp --input $in
+  rspfile = generated.rsp
+  rspfile_content = --mode source --source generated.cpp --header generated.hpp --depfile generated.d
+  depfile = generated.d
+build generated.cpp | generated.hpp: generated_cpp seed.txt | generator.py || ready
+build ready: phony data.txt
+
+rule compile
+  command = g++ -std=c++23 -I. -c $in -o $out
+build main.o: compile main.cpp | generated.hpp
+build generated.o: compile generated.cpp | generated.hpp
+rule link
+  command = g++ $in -o $out
+build app: link main.o generated.o
+default app

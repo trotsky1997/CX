@@ -1,0 +1,46 @@
+[package]
+name = "cx-test"
+version = "0.1.0"
+cpp = 29
+consumer-cpp = [23, 26, 29]
+exports = ["cx.test"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-test.a"
+modules = true
+sources = [
+    "support/cx/test.cppm",
+    "support/cx/test/event_listener.cpp",
+    "support/cx/test/scoped_fixture.cpp",
+    "support/cx/test/junit_report.cpp",
+    "support/cx/test/parameterized_named_fixture.cpp",
+    "support/cx/test/unit.cpp",
+    "support/cx/test/report.cpp",
+    "support/cx/test/runner_main.cpp",
+    "support/cx/test/merge.cpp",
+    "support/cx/test/tap_report.cpp",
+    "support/cx/test/jsonl_report.cpp",
+    "support/cx/test/capture_streams.cpp"
+]
+
+[native.module-interfaces]
+"support/cx/test.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+
+[native.target.linux-x64]
+link = ["-pthread"]
+
+[native.target.linux-arm64]
+link = ["-pthread"]

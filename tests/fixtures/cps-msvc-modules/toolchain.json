@@ -1,0 +1,13 @@
+{
+  "format": "cx-msvc-toolchain/1",
+  "family": "msvc",
+  "host": "x64",
+  "target": "x64",
+  "toolsetVersion": "14.40.33807",
+  "sdkVersion": "10.0.22621.0",
+  "tools": {"cl": "C:/declared-msvc/bin/cl.exe", "link": "C:/declared-msvc/bin/link.exe", "lib": "C:/declared-msvc/bin/lib.exe"},
+  "capabilities": {"sourceDependencies": true, "cxx23Preview": false},
+  "environment": {},
+  "includeDirectories": [],
+  "libraryDirectories": []
+}

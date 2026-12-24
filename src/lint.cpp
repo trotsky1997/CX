@@ -110,7 +110,7 @@ struct Patch {
 };
 } // namespace
 
-int lint_project(const Options &opt) {
+int clang_tidy_project(const Options &opt) {
     Options build = opt;
     Project project(fs::current_path());
     auto selected = plans(project, opt);

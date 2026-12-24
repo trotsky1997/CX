@@ -1,0 +1,83 @@
+[package]
+name = "cx-http"
+version = "0.1.0"
+cpp = 29
+exports = ["cx.http"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+cx-net = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-http.a"
+modules = true
+reproducible = true
+sources = [
+    "support/cx/http/conditions.cpp",
+    "support/cx/http/cookie.cpp",
+    "support/cx/http/negotiate.cpp",
+    "support/cx/http/cache_policy.cpp",
+    "support/cx/http.cppm",
+    "support/cx/http/url_impl.cpp",
+    "support/cx/http/headers_impl.cpp",
+    "support/cx/http/codec_impl.cpp",
+    "support/cx/http/body_impl.cpp",
+    "support/cx/http/http_local_client.cpp",
+    "support/cx/http/client_impl.cpp",
+    "support/cx/http/server_impl.cpp",
+    "support/cx/http/response_completion.cpp",
+    "support/cx/http/websocket.cpp",
+    "support/cx/http/websocket_handshake.cpp",
+    "support/cx/http/http2_frame.cpp",
+    "support/cx/http/hpack.cpp",
+    "support/cx/http/websocket_session.cpp",
+    "support/cx/http/hpack_huffman.cpp",
+    "support/cx/http/http2_message.cpp",
+    "support/cx/http/http2_request_trailers.cpp",
+    "support/cx/http/http2_graceful_goaway.cpp",
+    "support/cx/http/http2_connection.cpp",
+    "support/cx/http/http2_response.cpp",
+    "support/cx/http/http2_server.cpp",
+    "support/cx/http/content_disposition.cpp",
+    "support/cx/http/accept_language.cpp",
+    "support/cx/http/cookie_jar.cpp",
+    "support/cx/http/cache_freshness.cpp",
+    "support/cx/http/http2_priority.cpp",
+    "support/cx/http/http2_trailers.cpp",
+    "support/cx/http/form_writer.cpp",
+    "support/cx/http/multipart_writer.cpp",
+    "support/cx/http/http2_settings.cpp",
+    "support/cx/http/stream_body_reader.cpp",
+    "support/cx/http/http2_settings_peer.cpp",
+    "support/cx/http/http2_response_length.cpp",
+    "support/cx/http/router_impl.cpp",
+    "support/cx/http/query_impl.cpp",
+    "support/cx/http/multipart_impl.cpp",
+    "support/cx/http/form_impl.cpp",
+    "support/cx/http/media_impl.cpp",
+    "support/cx/http/form_data_impl.cpp",
+    "support/cx/http/chunk_impl.cpp",
+    "support/cx/http/chunk_stream_impl.cpp",
+    "support/cx/http/range_impl.cpp",
+    "support/cx/http/events_impl.cpp",
+    "support/cx/http/problem_impl.cpp"
+]
+
+[native.module-interfaces]
+"support/cx/http.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+
+[native.target.linux-x64]
+link = ["-pthread"]
+
+[native.target.linux-arm64]
+link = ["-pthread"]

@@ -1,5 +1,8 @@
 #include "output.hpp"
+#include "compile_device.hpp"
 #include "native_sources.hpp"
+#include "native_resource_outputs.hpp"
+#include "native_resource_stage.hpp"
 #include "cppfront.hpp"
 #include "cross.hpp"
 #include "wasm.hpp"
@@ -16,6 +19,8 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
     data["profile"] = opt.release ? "release" : "dev";
     data["lockScope"] = "package configuration and selected source releases. Compiler identity is "
                         "verified at execution.";
+    data["resourceOutputs"] = native_resource_outputs(p);
+    data["resourceStaging"] = native_resource_stage_requests(p);
     auto &steps = data["tasks"] = Json::array();
     auto &permissions = data["permissions"] = Json::array();
     auto &inputs = data["inputs"] = Json::array();
@@ -40,6 +45,8 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
         family = choose_compiler(p, opt);
     } catch (const internal::Failure &e) {
         blockers.push_back(e.what());
+        if (e.code == "compile_device")
+            data["compileDevice"] = {{"status", "blocked"}, {"reason", e.what()}, {"evidence", e.evidence}};
     }
     data["requestedCompiler"] = family.empty() ? "auto" : family;
     if (wasm_target(p.target.id)) {
@@ -81,6 +88,17 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
             data["requestedCompiler"] = "cxc";
         if (family == "clang")
             require_tool("clang-scan-deps");
+    }
+    if (!data.contains("compileDevice")) {
+        auto actual = data.value("requestedCompiler", string("auto"));
+        if (actual == "auto") actual.clear();
+        try {
+            const auto selection = select_compile_device(compile_device_request(p, opt, actual));
+            if (selection.configured()) data["compileDevice"] = compile_device_data(selection);
+        } catch (const internal::Failure& error) {
+            blockers.push_back(error.what());
+            data["compileDevice"] = {{"status", "blocked"}, {"reason", error.what()}, {"evidence", error.evidence}};
+        }
     }
     for (auto &[id, n] : p.nodes)
         for (auto &[label, gen] : n.cfg.at("generate").items())

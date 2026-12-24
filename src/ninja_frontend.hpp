@@ -7,6 +7,7 @@ struct Rule {
     string name;
     Location at;
     Variables fields;
+    std::map<string, Location> field_origins;
 };
 struct Scope {
     Variables bindings;
@@ -20,10 +21,13 @@ struct Edge {
     std::shared_ptr<const Rule> rule;
     std::shared_ptr<const Scope> env;
     Variables local;
+    std::map<string, Location> local_origins, dyndep_inputs, dyndep_outputs;
+    Json dyndep_material = Json::object();
     Strings outputs, implicit_outputs, inputs, implicit, order, validations;
     bool phony() const { return !rule; }
     string get(const string &key, bool escape = true) const;
     Strings arguments() const;
+    Location binding_origin(const string& key) const;
 };
 struct File {
     std::map<string, std::shared_ptr<Edge>> by_output;
@@ -31,7 +35,10 @@ struct File {
     std::set<string> pools{"console"};
     Strings defaults;
     string profile;
+    // Original build-tree spelling -> root-relative captured material.
+    Variables dyndep_materials;
 };
 Graph lower_graph(Context &, const File &);
+File parse(Context&);
 string normalize(const string &s, const Location &at);
 } // namespace cx::migration::ninja

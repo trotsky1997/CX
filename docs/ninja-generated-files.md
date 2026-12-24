@@ -1,0 +1,9 @@
+# Ninja generated actions
+
+`ninja_generated_actions(graph, commands)` lowers the graph's recorded generator constraints into a data-only Ninja action plan. Each job carries its configuration, rule and definition identity, explicitly captured `argv`, declared outputs, optional depfile, and the source location supplied by the constraint. The result also contains dependency edges with their original role: `explicit`, `implicit`, or `order_only`. Validation observations are not build dependencies and are omitted from the edge list.
+
+Commands may be supplied as an array of command objects or grouped by configuration and rule. A command object must provide either an `argv` array (or `command_argv`) or a plain command string (`command` or `cmd`). The string form is tokenized with the migration command word parser; it is not interpreted by a shell. Shell control and expansion syntax and response-file semantics are rejected with an error associated with the constraint's actual source location. Optional `depfile` is retained as a path in the plan.
+
+Every declared output and depfile must be a nonempty path within the project root. Duplicate outputs, including collisions between configurations, are rejected. Inputs that match a declared generated output name the producing job in their edge metadata. The plan does not inspect input files, use recorded digest strings, execute commands, approve generators, or compare graphs.
+
+The returned JSON format is `cx.ninja-generator-plan.v1`; consumers should treat it as an unevaluated plan. This implementation is source-only and has not been compiled or tested.

@@ -1,0 +1,22 @@
+[package]
+name = "cx-tensor-policy-training"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-tensor = "workspace"
+cx-lfm2-tensor-bridge = "workspace"
+
+[native]
+kind = "app"
+modules = false
+sources = ["examples/tensor-next/policy_training.cpp"]
+
+[native.common]
+includes = ["support", "."]
+defines = ["CX_LFM2_NATIVE_TENSOR=1", "NOMINMAX", "WIN32_LEAN_AND_MEAN"]

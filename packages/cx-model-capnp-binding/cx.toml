@@ -1,0 +1,24 @@
+[package]
+name = "cx-model-capnp-binding"
+version = "0.3.0"
+cpp = 29
+consumer-cpp = [23, 26, 29]
+license = "Apache-2.0"
+exports = ["cx.model.capnp.binding"]
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[dependencies]
+cx-model = "workspace"
+cx-model-capnp = "workspace"
+[native]
+kind = "static"
+output = "libcx-model-capnp-binding.a"
+modules = true
+reproducible = true
+sources = ["support/cx/model.capnp.binding.cppm"]
+[native.module-interfaces]
+"support/cx/model.capnp.binding.cppm" = "PUBLIC"
+[native.common]
+includes = ["support", "examples/core-next/compat"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

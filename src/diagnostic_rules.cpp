@@ -479,6 +479,8 @@ Json diagnostic_help(const string &code) {
 }
 
 Json diagnostic_rows(const string &kind, const string &raw, Json rows) {
+    if (kind == "config_pattern" && rows.is_array())
+        return rows;
     if (!rows.is_array()) {
         if (raw.size() > 4 * 1024 * 1024)
             return Json::array();
@@ -519,7 +521,7 @@ Json diagnostic_rows(const string &kind, const string &raw, Json rows) {
 }
 
 bool user_diagnostic(const string &kind, const Json &rows) {
-    if ((kind != "compiler" && kind != "cppfront" && kind != "precompile") ||
+    if ((kind != "compiler" && kind != "cppfront" && kind != "precompile" && kind != "config_pattern") ||
         !rows.is_array() || rows.empty())
         return false;
     return std::any_of(rows.begin(), rows.end(), [](const Json &row) {

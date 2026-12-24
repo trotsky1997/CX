@@ -1,0 +1,20 @@
+[package]
+name = "interpret-lifetimes"
+version = "0.1.0"
+cpp = 23
+
+[toolchain]
+compiler = "cxc"
+
+[execution]
+mode = "interpret"
+source = "main.cpp"
+entry = "main"
+directory = "."
+
+[execution.limits]
+steps = 50000
+depth = 64
+memory = 1048576
+objects = 2048
+output = 128

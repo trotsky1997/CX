@@ -158,6 +158,102 @@ string Project::configured(Scope &scope, string body, const Location &at, bool a
         at.error("configured output embeds an absolute project path", "path");
     return output;
 }
+bool Project::custom_command(Scope &sc, const string &cmd, const Strings &a, const Location &at) {
+    const bool target = cmd == "add_custom_target";
+    expect(a, target ? 1 : 2, at, cmd);
+    CustomCommand definition;
+    definition.at = at;
+    definition.source = sc.dir;
+    definition.binary = sc.binary;
+    definition.directory = sc.binary;
+    std::size_t position = 0;
+    if (target) {
+        definition.target = a[position++];
+        definition.id = definition.target;
+        if (definition.id.empty() || definition.id.find_first_of("/\\;\r\n") != string::npos ||
+            models.contains(definition.id) || aliases.contains(definition.id) || custom.contains(definition.id))
+            at.error("invalid or duplicate custom target " + definition.id, "target");
+        if (position < a.size() && a[position] == "ALL") {
+            definition.all = true;
+            ++position;
+        }
+    } else if (a.front() != "OUTPUT")
+        at.error("target PRE_BUILD/PRE_LINK/POST_BUILD custom commands require a link-stage action", "generator");
+
+    static const std::set<string> keywords = {"OUTPUT", "COMMAND", "DEPENDS", "BYPRODUCTS",
+        "WORKING_DIRECTORY", "COMMENT", "VERBATIM", "DEPFILE", "SOURCES", "ALL",
+        "MAIN_DEPENDENCY", "APPEND", "TARGET", "PRE_BUILD", "PRE_LINK", "POST_BUILD",
+        "IMPLICIT_DEPENDS", "COMMAND_EXPAND_LISTS", "USES_TERMINAL", "JOB_POOL",
+        "JOB_SERVER_AWARE", "DEPENDS_EXPLICIT_ONLY", "CODEGEN"};
+    string field;
+    Strings outputs, byproducts, argv;
+    auto flush = [&] {
+        if (field == "COMMAND") {
+            if (argv.empty()) at.error("COMMAND requires an executable", "generator");
+            definition.commands.push_back(std::move(argv));
+            argv.clear();
+        }
+    };
+    bool seen_working = false, seen_depfile = false;
+    for (; position < a.size(); ++position) {
+        const auto &value = a[position];
+        if (keywords.contains(value)) {
+            flush();
+            field = value;
+            if (value == "VERBATIM") {
+                definition.verbatim = true;
+                field.clear();
+            } else if (value == "WORKING_DIRECTORY" || value == "DEPFILE" || value == "COMMENT" ||
+                       value == "MAIN_DEPENDENCY") {
+                expect(a, position + 2, at, value);
+                const auto &operand = a[++position];
+                if (value == "WORKING_DIRECTORY") {
+                    if (seen_working) at.error("repeated WORKING_DIRECTORY", "generator");
+                    definition.directory = (sc.binary / path(expr(operand, at))).lexically_normal();
+                    seen_working = true;
+                } else if (value == "DEPFILE") {
+                    if (seen_depfile) at.error("repeated DEPFILE", "generator");
+                    definition.depfile = ctx.declare_output(sc.binary, expr(operand, at), at);
+                    seen_depfile = true;
+                } else if (value == "MAIN_DEPENDENCY")
+                    definition.depends.push_back({operand, at, sc.dir});
+                field.clear();
+            } else if (value != "OUTPUT" && value != "BYPRODUCTS" && value != "COMMAND" &&
+                       value != "DEPENDS" && value != "SOURCES")
+                at.error("custom command option needs an explicit native action contract: " + value, "generator");
+            continue;
+        }
+        if (field.empty() && target && definition.commands.empty()) field = "COMMAND";
+        if (field == "COMMAND") argv.push_back(value);
+        else if (field == "OUTPUT") outputs.push_back(expr(value, at));
+        else if (field == "BYPRODUCTS") byproducts.push_back(expr(value, at));
+        else if (field == "DEPENDS") definition.depends.push_back({value, at, sc.dir});
+        else if (field == "SOURCES") {
+            // IDE-only custom-target SOURCES do not add a compilation operation.
+        } else at.error("unexpected custom command argument " + value, "generator");
+    }
+    flush();
+    if (!definition.commands.empty() && !definition.verbatim)
+        at.error("static argv migration requires VERBATIM on a custom command", "generator");
+    if (!target && (outputs.empty() || definition.commands.empty()))
+        at.error("OUTPUT custom commands require outputs and at least one COMMAND", "generator");
+    if (!inside(ctx.root, definition.directory) ||
+        fs::weakly_canonical(definition.directory) != definition.directory || fs::is_symlink(definition.directory))
+        at.error("custom command working directory is outside the project or traverses a symlink", "path");
+    extend(outputs, byproducts);
+    for (const auto &output : outputs) {
+        const auto relative = ctx.declare_output(sc.binary, output, at);
+        if (custom_outputs.contains(relative))
+            at.error("multiple custom commands produce " + relative, "generator");
+        unique_add(definition.outputs, relative);
+    }
+    if (definition.id.empty()) definition.id = "output:" + definition.outputs.front();
+    if (custom.size() >= 256 || custom.contains(definition.id))
+        at.error("duplicate custom action or custom action count limit", "generator");
+    for (const auto &output : definition.outputs) custom_outputs[output] = definition.id;
+    custom.emplace(definition.id, std::move(definition));
+    return true;
+}
 bool Project::files(Scope &sc, const string &cmd, const Strings &a, const Location &at) {
     if (cmd != "file" && cmd != "configure_file" && cmd != "get_filename_component")
         return false;

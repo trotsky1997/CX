@@ -1,0 +1,28 @@
+[package]
+name = "cx-api-files"
+version = "0.1.0"
+cpp = 29
+consumer-cpp = [23, 26, 29]
+exports = ["cx.api.files"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-api = "workspace"
+cx-fs = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-api-files.a"
+modules = true
+sources = ["support/cx/api.files.cppm", "support/cx/api/static_mount.cpp"]
+
+[native.module-interfaces]
+"support/cx/api.files.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

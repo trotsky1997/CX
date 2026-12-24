@@ -305,18 +305,31 @@ void describe_locations(Json &records) {
 string render_diagnostics(const Json &records, bool color) {
     View view(color);
     size_t printed = 0;
+    auto selected = [](const Json &row) {
+        if (!row.is_object()) return false;
+        const auto selection = row.find("displaySelection");
+        if (selection == row.end() || !selection->is_object() ||
+            selection->value("schema", string{}) != "cx-diagnostic-pattern-display/1") return true;
+        const auto visible = selection->find("visible");
+        return visible == selection->end() || !visible->is_boolean() || visible->get<bool>();
+    };
+    const size_t available = std::count_if(records.begin(), records.end(), selected);
     // Keep the first actionable failure ahead of cascades and incidental warnings.
     for (bool errors : {true, false})
         for (const auto &row : records) {
-            if ((row.value("severity", "") == "error") != errors || printed >= 5)
+            if (!selected(row) || (row.value("severity", "") == "error") != errors || printed >= 5)
                 continue;
             if (printed++)
                 view.stream << "\n";
             view.item(row);
         }
-    if (records.size() > printed)
-        view.stream << "\n  " << records.size() - printed << " more diagnostics. "
+    if (available > printed)
+        view.stream << "\n  " << available - printed << " more diagnostics. "
                     << "Use --json for all records or -v for backend output.\n";
+    if (records.size() > available)
+        view.stream << "\n  " << records.size() - available
+                    << " diagnostics hidden by configuration. All records remain available with --json; "
+                       "the operation status is unchanged.\n";
     return view.stream.str();
 }
 void print_diagnostics(const Json &records) {

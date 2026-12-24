@@ -1,0 +1,41 @@
+[package]
+name = "cx-gpui"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+cx-model = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-gpui.a"
+modules = true
+reproducible = true
+sources = ["support/cx/gpui.cppm", "support/cx/gpui/image_decode.cpp", "support/cx/gpui/asset_pack.cpp", "support/cx/gpui/asset_scene_resources.cpp", "support/cx/gpui/cpu_scene_rgba.cpp", "support/cx/gpui/reactive_table_model.cpp", "support/cx/gpui/accessibility_updates.cpp", "support/cx/gpui/action_keymap.cpp", "support/cx/gpui/asset_manifest.cpp", "support/cx/gpui/text_document_edits.cpp", "support/cx/gpui/variable_row_list.cpp", "support/cx/gpui/window_session_events.cpp", "support/cx/gpui/file_browser.cpp", "support/cx/gpui/file_dialog_filter.cpp", "support/cx/gpui/slider.cpp", "support/cx/gpui/command_palette_element.cpp", "support/cx/gpui/document_workspace.cpp", "support/cx/gpui/document_workspace_transaction.cpp", "support/cx/gpui/asset_theme.cpp", "support/cx/gpui/accessible_text_selection.cpp", "support/cx/gpui/workspace_document_search.cpp", "support/cx/gpui/workspace_document_search_element.cpp", "support/cx/gpui/document_outline.cpp", "support/cx/gpui/document_diagnostics.cpp", "support/cx/gpui/lsp_document_diagnostics.cpp", "support/cx/gpui/lsp_document_session.cpp", "support/cx/gpui/accessible_table_selection.cpp", "support/cx/gpui/document_search_navigation.cpp", "support/cx/gpui/document_edit_history.cpp", "support/cx/gpui/viewport_accessibility.cpp", "support/cx/gpui/window_geometry_state.cpp", "support/cx/gpui/document_focus_restore.cpp", "support/cx/gpui/document_tabs_state.cpp", "support/cx/gpui/tree_keyboard_navigation.cpp", "support/cx/gpui/popup_layout.cpp", "support/cx/gpui/table_filter_sort.cpp", "support/cx/gpui/accessibility_live_region.cpp"]
+
+[native.module-interfaces]
+"support/cx/gpui.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support", "examples/core-next/compat"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+
+[target.windows.native]
+sources = ["support/cx/gpui.cppm", "support/cx/gpui/image_decode.cpp", "support/cx/gpui/asset_pack.cpp", "support/cx/gpui/asset_scene_resources.cpp", "support/cx/gpui/cpu_scene_rgba.cpp", "support/cx/gpui/reactive_table_model.cpp", "support/cx/gpui/accessibility_updates.cpp", "support/cx/gpui/action_keymap.cpp", "support/cx/gpui/asset_manifest.cpp", "support/cx/gpui/text_document_edits.cpp", "support/cx/gpui/variable_row_list.cpp", "support/cx/gpui/window_session_events.cpp", "support/cx/gpui/file_browser.cpp", "support/cx/gpui/file_dialog_filter.cpp", "support/cx/gpui/slider.cpp", "support/cx/gpui/command_palette_element.cpp", "support/cx/gpui/document_workspace.cpp", "support/cx/gpui/document_workspace_transaction.cpp", "support/cx/gpui/asset_theme.cpp", "support/cx/gpui/accessible_text_selection.cpp", "support/cx/gpui/workspace_document_search.cpp", "support/cx/gpui/workspace_document_search_element.cpp", "support/cx/gpui/document_outline.cpp", "support/cx/gpui/document_diagnostics.cpp", "support/cx/gpui/lsp_document_diagnostics.cpp", "support/cx/gpui/lsp_document_session.cpp", "support/cx/gpui/accessible_table_selection.cpp", "support/cx/gpui/document_search_navigation.cpp", "support/cx/gpui/document_edit_history.cpp", "support/cx/gpui/viewport_accessibility.cpp", "support/cx/gpui/window_geometry_state.cpp", "support/cx/gpui/document_focus_restore.cpp", "support/cx/gpui/document_tabs_state.cpp", "support/cx/gpui/tree_keyboard_navigation.cpp", "support/cx/gpui/popup_layout.cpp", "support/cx/gpui/table_filter_sort.cpp", "support/cx/gpui/accessibility_live_region.cpp", "support/cx/gpui/window_session.cpp", "support/cx/gpui/window_win.cpp", "support/cx/gpui/renderer_d2d.cpp", "support/cx/gpui/clipboard_win.cpp", "support/cx/gpui/file_dialog_win.cpp", "support/cx/gpui/accessibility_win.cpp", "support/cx/gpui/ime_win.cpp"]
+
+[target.linux.native]
+sources = ["support/cx/gpui.cppm", "support/cx/gpui/image_decode.cpp", "support/cx/gpui/asset_pack.cpp", "support/cx/gpui/asset_scene_resources.cpp", "support/cx/gpui/cpu_scene_rgba.cpp", "support/cx/gpui/reactive_table_model.cpp", "support/cx/gpui/accessibility_updates.cpp", "support/cx/gpui/action_keymap.cpp", "support/cx/gpui/asset_manifest.cpp", "support/cx/gpui/text_document_edits.cpp", "support/cx/gpui/variable_row_list.cpp", "support/cx/gpui/window_session_events.cpp", "support/cx/gpui/file_browser.cpp", "support/cx/gpui/file_dialog_filter.cpp", "support/cx/gpui/slider.cpp", "support/cx/gpui/command_palette_element.cpp", "support/cx/gpui/document_workspace.cpp", "support/cx/gpui/document_workspace_transaction.cpp", "support/cx/gpui/asset_theme.cpp", "support/cx/gpui/accessible_text_selection.cpp", "support/cx/gpui/workspace_document_search.cpp", "support/cx/gpui/workspace_document_search_element.cpp", "support/cx/gpui/document_outline.cpp", "support/cx/gpui/document_diagnostics.cpp", "support/cx/gpui/lsp_document_diagnostics.cpp", "support/cx/gpui/lsp_document_session.cpp", "support/cx/gpui/accessible_table_selection.cpp", "support/cx/gpui/document_search_navigation.cpp", "support/cx/gpui/document_edit_history.cpp", "support/cx/gpui/viewport_accessibility.cpp", "support/cx/gpui/window_geometry_state.cpp", "support/cx/gpui/document_focus_restore.cpp", "support/cx/gpui/document_tabs_state.cpp", "support/cx/gpui/tree_keyboard_navigation.cpp", "support/cx/gpui/popup_layout.cpp", "support/cx/gpui/table_filter_sort.cpp", "support/cx/gpui/accessibility_live_region.cpp", "support/cx/gpui/window_session.cpp", "support/cx/gpui/window_x11.cpp", "support/cx/gpui/renderer_x11.cpp", "support/cx/gpui/clipboard_x11.cpp", "support/cx/gpui/file_dialog_x11.cpp"]
+
+[native.target.windows-x64-gnu]
+link = ["-luser32", "-lgdi32", "-ld2d1", "-ldwrite", "-lole32", "-loleaut32", "-loleacc", "-luuid", "-limm32", "-lcomdlg32"]
+
+[native.target.linux-x64]
+link = ["-lX11"]
+
+

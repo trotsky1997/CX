@@ -1,0 +1,11 @@
+[package]
+name = "cx-sample-core"
+version = "1.0.0"
+cpp = 20
+license = "Apache-2.0"
+
+[native]
+kind = "interface"
+
+[native.common]
+includes = ["core/include"]

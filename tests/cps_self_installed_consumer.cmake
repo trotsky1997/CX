@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Build the standalone source using the CPS resolver's installed usage.
+execute_process(
+  COMMAND "${INSTALLER}" "${SOURCE_ROOT}" "${CORE_ARCHIVE}" "${LOGGING_ARCHIVE}"
+    "${INSTALL_PREFIX}" ${PACKAGE_ARGS} --replace
+  RESULT_VARIABLE install_result OUTPUT_VARIABLE usage ERROR_VARIABLE install_error)
+if(NOT install_result EQUAL 0)
+  message(FATAL_ERROR "CPS installation failed: ${install_error}")
+endif()
+set(compile_args "-std=c++23" ${EXAMPLE_COMPILE_FLAGS})
+function(append_usage key prefix)
+  string(JSON count LENGTH "${usage}" "${key}")
+  set(args "${compile_args}")
+  if(count GREATER 0)
+    math(EXPR last "${count}-1")
+    foreach(index RANGE 0 ${last})
+      string(JSON value GET "${usage}" "${key}" ${index})
+      list(APPEND args "${prefix}${value}")
+    endforeach()
+  endif()
+  set(compile_args "${args}" PARENT_SCOPE)
+endfunction()
+append_usage(includeDirectories "-I")
+append_usage(definitions "-D")
+append_usage(compileFlags "")
+list(APPEND compile_args "${EXAMPLE_SOURCE}")
+append_usage(libraries "")
+append_usage(linkFlags "")
+list(APPEND compile_args "-o" "${CONSUMER}")
+execute_process(COMMAND "${COMPILER}" ${compile_args}
+  RESULT_VARIABLE compile_result OUTPUT_VARIABLE compile_output ERROR_VARIABLE compile_error)
+if(NOT compile_result EQUAL 0)
+  message(FATAL_ERROR "Installed consumer did not build: ${compile_output} ${compile_error}")
+endif()
+execute_process(COMMAND "${CONSUMER}" ${EXAMPLE_ARGS} RESULT_VARIABLE run_result
+  OUTPUT_VARIABLE run_output ERROR_VARIABLE run_error)
+if(NOT run_result EQUAL 0)
+  message(FATAL_ERROR "Installed consumer failed: ${run_output} ${run_error}")
+endif()
+message(STATUS "${run_output}")

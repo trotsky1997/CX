@@ -4,6 +4,7 @@
 #include "sdk.hpp"
 #include "service.hpp"
 #include "output.hpp"
+#include "cps_consumer.hpp"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -76,6 +77,7 @@ struct Resolver {
         Json request;
     };
     std::vector<External> pending;
+    std::vector<External> installed_pending;
     std::map<std::pair<string, string>, string> upstream_edges;
 
     std::set<string> top, visited;
@@ -163,10 +165,21 @@ struct Resolver {
                 auto &edge = published.at(name);
                 if (edge.contains("vendor"))
                     continue;
-                request = mounted.at(id).at("index").get<string>() + ":" +
+                string origin_index = mounted.at(id).value("index", string{});
+                const auto &upstream = mounted.at(id).at("upstream");
+                if (upstream.contains("catalog") && upstream.at("catalog").is_object()) {
+                    const auto adapter = upstream.at("catalog").value("adapter", Json::object());
+                    if (adapter.is_object()) origin_index = adapter.value("registry", origin_index);
+                }
+                if (origin_index.empty()) fail("registry", "native catalog dependency has no material registry");
+                request = origin_index + ":" +
                           edge.at("name").get<string>() + "@" + edge.at("version").get<string>();
             }
-            if (upstream_locator(request)) {
+            if (cps::project::is_cps_dependency(request)) {
+                if (mounted.contains(id))
+                    fail("cps", "installed CPS references must be declared by a local project package");
+                installed_pending.push_back({alias, native, name, request});
+            } else if (upstream_locator(request)) {
                 if (mounted.contains(id) &&
                     mounted.at(id)
                         .at("upstream")
@@ -267,6 +280,18 @@ struct Resolver {
         for (auto &key : selected)
             gather(key, false);
         read_lock(selected);
+        for (const auto& edge : installed_pending) {
+            const auto parent = scope(edge.alias, edge.native);
+            const auto alias = "cps:" + edge.alias + ":" + edge.key;
+            const auto id = scope(alias, edge.native);
+            const auto cfg = config(edge.alias, edge.native);
+            auto node = cps_dependency_node(id, edge.request, project.dirs.at(edge.alias),
+                edge.native ? host() : plan.target, cfg, opt, frozen.value(id, Json{}));
+            plan.nodes[id] = std::move(node);
+            finished.insert(id);
+            plan.order.push_back(id);
+            upstream_edges[{parent, edge.key}] = alias;
+        }
         for (size_t i = 0; i < pending.size(); ++i) {
             if (i >= 4096)
                 fail("registry", "upstream dependency graph exceeds 4096 edges");
@@ -421,15 +446,15 @@ struct Resolver {
                         resolved.registry.at("release").at("source").at("sha256"))
                     fail("integrity", "bound source or version does not match " + origin);
             }
-            if (!upstream_locator(dep) && dep != "workspace" &&
+            if (!cps::project::is_cps_dependency(dep) && !upstream_locator(dep) && dep != "workspace" &&
                 (other.at("name") != key || !satisfies(other.at("version"), dep.get<string>())))
                 fail("version", id + " needs " + key + " " + dep.get<string>() + " but sources." +
                                     key + " supplies " + other.at("name").get<string>() + " " +
                                     other.at("version").get<string>());
-            if (!resolved.registry.contains("model") &&
+            if (!installed_cps(resolved) && !resolved.registry.contains("model") &&
                 other.contains("native") != cfg.contains("native"))
                 fail("mode", "cannot implicitly mix legacy sources with module packages");
-            if (!resolved.registry.contains("model") && !cfg.contains("native") &&
+            if (!installed_cps(resolved) && !resolved.registry.contains("model") && !cfg.contains("native") &&
                 (other.at("cpp") != cfg.at("cpp") || other.at("requires") != cfg.at("requires")))
                 fail("mode",
                      id + " and " + child +
@@ -628,6 +653,11 @@ Json lock_packages(const Plan &plan) {
             {"editable", n.registry.is_null()},
             {"config", cfg},
             {"role", n.is_host ? "host" : "target"}};
+        if (installed_cps(n)) {
+            packages[id]["provider"] = "cps";
+            packages[id]["editable"] = false;
+            packages[id]["source"] = n.cfg.at("installedCps").at("descriptor");
+        }
     }
     return packages;
 }

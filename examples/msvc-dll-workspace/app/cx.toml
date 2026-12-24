@@ -1,0 +1,42 @@
+[package]
+name = "owned-math-app"
+version = "0.1.0"
+cpp = 20
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "msvc"
+
+[toolchain.msvc]
+host = "x64"
+target = "x64"
+source-dependencies = true
+
+[safety]
+mode = "strict"
+
+[platform]
+os = ["windows"]
+arch = ["x86_64"]
+abi = ["msvc"]
+
+[dependencies]
+owned-math = "workspace"
+
+[native]
+kind = "app"
+output = "owned-math-app.exe"
+sources = ["app/main.cpp"]
+
+[native.common]
+includes = ["lib/include"]
+
+[native.msvc]
+runtime = "MD"
+
+[native.msvc.runtime-stage]
+directory = "runtime"
+
+[native.msvc.runtime-stage.selection]
+source = "explicit"
+imports = ["owned-math.dll"]

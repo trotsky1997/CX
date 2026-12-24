@@ -1,4 +1,5 @@
-#include "manifest.hpp"
+#include "manifest_toml_detail.hpp"
+#include "cxfmt.hpp"
 #include <toml++/toml.hpp>
 #include <algorithm>
 #include <cmath>
@@ -6,45 +7,6 @@
 
 namespace cx {
 namespace {
-[[noreturn]] void parse_issue(const string &file, const toml::source_position &pos,
-                              const string &message) {
-    throw ManifestProblem(message, {{"file", file}, {"line", pos.line}, {"column", pos.column}});
-}
-Json to_json(const toml::node &n, const string &origin, unsigned depth = 0) {
-    if (depth > 96)
-        parse_issue(origin, n.source().begin, "nested too deeply");
-    if (auto table = n.as_table()) {
-        Json obj = Json::object();
-        for (auto &&[key, value] : *table) {
-            auto name = string(key.str());
-            if (name.contains('\0'))
-                parse_issue(origin, key.source().begin, "NUL in key");
-            obj[name] = to_json(value, origin, depth + 1);
-        }
-        return obj;
-    }
-    if (auto array = n.as_array()) {
-        Json out = Json::array();
-        for (auto &&value : *array)
-            out.push_back(to_json(value, origin, depth + 1));
-        return out;
-    }
-    if (auto s = n.as_string()) {
-        if (s->get().contains('\0'))
-            parse_issue(origin, n.source().begin, "embedded NUL in string");
-        return s->get();
-    }
-    if (auto number = n.as_integer())
-        return number->get();
-    if (auto number = n.as_floating_point()) {
-        if (!std::isfinite(number->get()))
-            parse_issue(origin, n.source().begin, "configuration values must be finite");
-        return number->get();
-    }
-    if (auto flag = n.as_boolean())
-        return flag->get();
-    parse_issue(origin, n.source().begin, "use a quoted ISO string for a date or time");
-}
 string literal(const Json &value, unsigned level = 0) {
     if (value.is_null() || value.is_discarded())
         fail("toml", "TOML cannot encode null");
@@ -99,15 +61,6 @@ void emit_table(string &text, const Json &data, const string &prefix) {
             descend(name, item);
 }
 } // namespace
-Json parse_toml(const string &text, const string &origin) {
-    if (text.size() > 32 * 1024 * 1024)
-        fail("toml", origin + ": manifest exceeds 32 MiB");
-    try {
-        return to_json(toml::parse(text, origin), origin);
-    } catch (const toml::parse_error &e) {
-        parse_issue(origin, e.source().begin, string(e.description()));
-    }
-}
 Json manifest_location(const Path &file, const string &field, bool key_position) {
     // Walk the parsed syntax tree so dots inside quoted keys and [index]
     // suffixes cannot be confused with literal characters in a key.
@@ -173,7 +126,7 @@ Json toml_locations(const Path &file, const Path &root) {
                        {"field", key},
                        {"line", pos.line},
                        {"column", pos.column},
-                       {"value", to_json(node, relative, depth)}};
+                       {"value", toml_detail::to_json(node, relative, depth)}};
     };
     try {
         auto doc = toml::parse(read(file), relative);
@@ -200,59 +153,13 @@ string emit_toml(const Json &document) {
     return text;
 }
 string format_toml(const string &text, const string &origin) {
-    auto parsed = parse_toml(text, origin);
-    // Keep arrays, comments, table order, user quoting and integer grouping.
-    // Never run a destructive round trip through an unordered DOM.
-    std::istringstream lines(text);
-    string output, line;
-    bool blank = false;
-    while (std::getline(lines, line)) {
-        if (!line.empty() && line.back() == '\r')
-            line.pop_back();
-        auto content = trim(line);
-        if (content.empty()) {
-            blank = true;
-            continue;
-        }
-        if (blank && !output.empty())
-            output += '\n';
-        blank = false;
-        char quote = 0;
-        size_t equal = string::npos;
-        if (!content.starts_with('[') && !content.starts_with('{'))
-            for (size_t i = 0; i < content.size(); ++i) {
-                char c = content[i];
-                if (quote) {
-                    if (quote == '"' && c == '\\')
-                        ++i;
-                    else if (c == quote)
-                        quote = 0;
-                    continue;
-                }
-                if (c == '"' || c == '\'')
-                    quote = c;
-                else if (c == '#' || c == '[' || c == '{')
-                    break;
-                else if (c == '=') {
-                    equal = i;
-                    break;
-                }
-            }
-        if (equal != string::npos)
-            output +=
-                trim(content.substr(0, equal)) + " = " + trim(content.substr(equal + 1)) + "\n";
-        else {
-            line.erase(line.find_last_not_of(" \t\r") + 1);
-            output += line + "\n";
-        }
+    const auto result = fmt::format(text, fmt::Language::toml);
+    if (!result.ok) {
+        const auto &error = result.diagnostics.front();
+        fail("toml", origin + ":" + std::to_string(error.position.line) + ":" +
+            std::to_string(error.position.column) + ": " + error.message);
     }
-    try {
-        if (parse_toml(output, origin) == parsed)
-            return output;
-    } catch (const internal::Failure &) {
-    }
-    // Multiline literals may be whitespace-sensitive.
-    return text;
+    return result.text;
 }
 string edit_toml(const string &text, const string &section, const string &key, const Json &value) {
     // Dependency edits touch the selected table only. Positions are reported

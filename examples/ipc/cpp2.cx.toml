@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "cx-ipc-cpp2-example"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+cx-ipc = { path = "../../support/cx-ipc" }

@@ -1,0 +1,26 @@
+[package]
+name = "cx-model-capnp-rpc"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-model-capnp-binding = "workspace"
+cx-model-capnp-schema = "workspace"
+cx-core = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-model-capnp-rpc.a"
+modules = true
+sources = ["support/cx/model.capnp.rpc.cppm", "support/cx/model/capnp_local_rpc.cpp", "support/cx/model/capnp_pipeline.cpp", "support/cx/model/capnp_local_pipeline.cpp", "support/cx/model/capnp_pipeline_results.cpp", "support/cx/model/capnp_rpc_refs.cpp", "support/cx/model/capnp_rpc_batch.cpp", "support/cx/model/capnp_rpc_deadline.cpp","support/cx/model/capnp_local_cancel.cpp", "support/cx/model/capnp_typed_local_client.cpp", "support/cx/model/capnp_local_promise_fanout.cpp", "support/cx/model/capnp_rpc_method_table_bridge.cpp"]
+
+[native.module-interfaces]
+"support/cx/model.capnp.rpc.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]

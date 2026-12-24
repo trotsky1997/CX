@@ -1,0 +1,19 @@
+[package]
+name = "core-next-cancellation"
+version = "0.1.0"
+cpp = 29
+
+[dependencies]
+cxcore-async = "workspace"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[requires]
+reflection = true
+contracts = true
+proposals = ["P2688R7", "P2841R7", "P2996R13", "P3097R3"]
+
+[safety]
+mode = "strict"

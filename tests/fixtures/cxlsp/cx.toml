@@ -1,0 +1,5 @@
+[workspace]
+default = "demo"
+
+[workspace.members]
+demo = "demo"

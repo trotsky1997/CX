@@ -1,0 +1,7 @@
+rule forbidden
+  command = sh -c 'echo forbidden'
+build generated.cpp: forbidden
+rule compile
+  command = g++ -c $in -o $out
+build app.o: compile generated.cpp
+default app.o

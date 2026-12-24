@@ -3,6 +3,7 @@
 #include "homebrew.hpp"
 #include "conan.hpp"
 #include "manifest.hpp"
+#include "catalog_registry.hpp"
 #include <algorithm>
 #include <functional>
 #include <regex>
@@ -12,6 +13,12 @@ namespace {
 Json specification(const Options &o, const string &url) {
     if (url.empty())
         fail("registry", "expected a Git repository or HTTPS registry URL");
+    if (o.registry_format == "catalog") {
+        if (o.action != "add" || !o.git_ref.empty() || !o.git_path.empty() || !o.source.empty() ||
+            url.contains("://"))
+            fail("arguments", "catalog needs registry add NAME LOCAL_PATH --format catalog without Git or scope options");
+        return {{"format", "catalog"}, {"path", url}};
+    }
     if (o.registry_format.ends_with("-api")) {
         if (o.action != "add" || !o.git_ref.empty() || !o.git_path.empty() || !o.source.empty())
             fail("arguments", "HTTPS catalogs require registry add without Git options or --scope");
@@ -394,7 +401,12 @@ int registry_command(const Options &o) {
                     continue;
                 auto reg = open_registry(&p, o, k);
                 index_view(reg);
-                if (package_registry(reg.format))
+                if (reg.format == "catalog")
+                    report["indexes"][k] = {{"mode", "catalog"},
+                        {"snapshotId", reg.provenance.value("snapshotId", string{})},
+                        {"records", reg.provenance.value("recordCount", std::size_t{})},
+                        {"coverage", reg.provenance.value("coverage", Json::object())}};
+                else if (package_registry(reg.format))
                     sync_catalog(reg);
                 else if (reg.provenance.contains("url"))
                     check_conan_remote(reg);
@@ -422,7 +434,12 @@ int registry_command(const Options &o) {
             if (!remove) {
                 value = specification(o, o.git_url);
                 Registry reg;
-                if (value.contains("url")) {
+                if (value.value("format", string{}) == "catalog") {
+                    auto location = fs::absolute(path(value.at("path").get<string>())).lexically_normal();
+                    const auto relative = location.lexically_relative(p.root);
+                    value["path"] = u8(relative.empty() ? location : relative);
+                    reg = local_catalog_registry(&p, o, o.arg, value);
+                } else if (value.contains("url")) {
                     if (value.at("format") == "conan-v2") {
                         reg = conan_registry(o.arg, value, o);
                         check_conan_remote(reg);
@@ -472,12 +489,14 @@ int registry_command(const Options &o) {
         if (report.contains("source"))
             cout << "  "
                  << report.at("source").value("commit", report.at("source").value("url", ""))
+                 << (report.at("source").value("transport", "") == "catalog"
+                         ? report.at("source").value("path", "") : "")
                  << "\n";
         if (report.contains("builtin"))
             cout << "Built-in  " << join(builtin_registries(), ", ") << "\n";
         if (report.contains("registries"))
             for (auto &[n, s] : report.at("registries").items())
-                cout << "  " << n << "  " << s.value("git", s.value("url", "")) << "  "
+                cout << "  " << n << "  " << s.value("git", s.value("url", s.value("path", ""))) << "  "
                      << (s.contains("url")
                              ? (s.value("format", "").starts_with("conan")
                                     ? s.value("user", "_") + "/" + s.value("channel", "_")

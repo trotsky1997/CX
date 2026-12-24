@@ -1,0 +1,12 @@
+[package]
+name = "cx-sample-app"
+version = "1.0.0"
+cpp = 20
+license = "Apache-2.0"
+
+[native]
+kind = "app"
+sources = ["app/main.cpp"]
+
+[dependencies]
+core = { cps = "cx-sample-core", version = "1.0.0", components = ["Headers"], descriptor = "../prefix/lib/cps/cx-sample-core/cx-sample-core.cps", exact = true }

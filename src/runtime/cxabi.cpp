@@ -18,7 +18,10 @@ extern "C" int cxabi_parallel_v1(uint64_t count, int32_t requested, cxabi_action
     if (!action)
         return CXABI_INVALID_ARGUMENT;
     try {
-        const auto index = cxrt::dispatch(count, requested, action, context);
+        const auto result = cxrt::dispatch_result(count, requested, action, context);
+        if (!result && result.error().kind == cxrt::DispatchFailure::invalid_action)
+            return CXABI_INVALID_ARGUMENT;
+        const auto index = result ? *result : result.error().index;
         if (failed) {
             // Dispatch has joined every callback before returning this result.
             // SAFETY: the same caller-owned output stays writable until return.

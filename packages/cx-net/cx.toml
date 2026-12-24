@@ -1,0 +1,37 @@
+[package]
+name = "cx-net"
+version = "0.1.0"
+cpp = 29
+exports = ["cx.net"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-net.a"
+modules = true
+reproducible = true
+sources = [
+    "support/cx/net/deadline_io.cpp",
+    "support/cx/net.cppm",
+    "support/cx/net/endpoint_impl.cpp",
+    "support/cx/net/resolve_native.cpp",
+    "support/cx/net/tcp_native.cpp",
+    "support/cx/net/udp_native.cpp"
+]
+
+[native.module-interfaces]
+"support/cx/net.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+
+[native.target.windows-x64-gnu]
+link = ["-lws2_32"]

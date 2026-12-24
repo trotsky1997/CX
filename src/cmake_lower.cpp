@@ -52,6 +52,126 @@ class Lower {
     Graph graph;
     std::set<string> active;
     std::map<Path, std::set<string>> header_files;
+    std::map<string, std::vector<GeneratorAction>> custom_plans;
+    std::set<string> custom_active, graph_actions;
+    static void append_actions(std::vector<GeneratorAction> &into,
+                               const std::vector<GeneratorAction> &more) {
+        for (const auto &action : more)
+            if (std::none_of(into.begin(), into.end(), [&](const auto &existing) {
+                    return existing.id == action.id;
+                })) into.push_back(action);
+    }
+    const std::vector<GeneratorAction> &custom_plan(const string &id) {
+        if (custom_plans.contains(id)) return custom_plans.at(id);
+        auto &definition = p.custom.at(id);
+        if (!custom_active.insert(id).second || custom_active.size() > 128)
+            definition.at.error("custom command dependency cycle", "generator");
+        std::vector<GeneratorAction> actions;
+        Strings inputs, dependencies;
+        for (const auto &piece : definition.depends) {
+            for (const auto &raw : list(p.expr(piece.value, piece.at))) {
+                const auto named = p.resolve(raw, piece.at);
+                if (p.custom.contains(named)) {
+                    const auto &required = custom_plan(named);
+                    append_actions(actions, required);
+                    for (const auto &action : required) unique_add(dependencies, action.id);
+                    continue;
+                }
+                if (p.models.contains(named))
+                    piece.at.error("a generator depending on a compiled target requires a build-stage tool action: " + named,
+                                   "generator");
+                Path file = (piece.dir / path(raw)).lexically_normal();
+                const Path binary = (definition.binary / path(raw)).lexically_normal();
+                const auto binary_name = u8(binary.lexically_relative(ctx.root));
+                if (ctx.declared_outputs.contains(binary_name) || ctx.generated.contains(binary_name)) file = binary;
+                const auto relative = ctx.file(file.parent_path(), u8(file.filename()), piece.at);
+                if (p.custom_outputs.contains(relative)) {
+                    const auto &required = custom_plan(p.custom_outputs.at(relative));
+                    append_actions(actions, required);
+                    for (const auto &action : required) unique_add(dependencies, action.id);
+                }
+                unique_add(inputs, relative);
+            }
+        }
+        const auto directory = u8(definition.directory.lexically_relative(ctx.root));
+        auto argument = [&](string value) {
+            value = p.expr(value, definition.at);
+            // CMake has already expanded source/binary variables. Relocate that
+            // declared project root so the staged project uses its own files.
+            const string original = u8(ctx.root);
+            const string relative = u8(ctx.root.lexically_relative(definition.directory));
+            for (size_t position = 0; (position = value.find(original, position)) != string::npos;) {
+                const size_t end = position + original.size();
+                if (end != value.size() && value[end] != '/' && value[end] != '\\') {
+                    position = end;
+                    continue;
+                }
+                value.replace(position, original.size(), relative.empty() ? "." : relative);
+                position += relative.empty() ? 1 : relative.size();
+            }
+            if (value.contains('\0') || value.find_first_of("\r\n") != string::npos)
+                definition.at.error("control characters in a generator argument", "generator");
+            return value;
+        };
+        for (size_t i = 0; i < definition.commands.size(); ++i) {
+            const auto &command = definition.commands[i];
+            GeneratorAction action;
+            action.id = "cmake:" + graph.profile + ":" + id + ":" + std::to_string(i + 1);
+            action.origin = definition.at;
+            action.directory = directory.empty() ? "." : directory;
+            const auto executable = p.expr(command.front(), definition.at);
+            const auto driver = lower(u8(path(executable).filename()));
+            static const std::set<string> shells = {"sh", "bash", "dash", "zsh", "ksh", "cmd", "cmd.exe",
+                                                     "powershell", "powershell.exe", "pwsh", "pwsh.exe"};
+            if (shells.contains(driver))
+                definition.at.error("shell generator bodies require an explicit native rule", "generator");
+            if (p.models.contains(p.resolve(executable, definition.at)))
+                definition.at.error("a project executable generator requires a build-stage tool action", "generator");
+            action.program = argument(executable);
+            if (path(executable).is_absolute()) {
+                if (!inside(ctx.root, path(executable)))
+                    definition.at.error("an absolute generator executable outside the project requires an explicit native tool override", "generator");
+                if (!path(action.program).has_parent_path()) action.program = "./" + action.program;
+                unique_add(inputs, ctx.file(path(executable).parent_path(), u8(path(executable).filename()), definition.at));
+            }
+            if (action.program.empty()) definition.at.error("empty generator executable", "generator");
+            for (size_t index = 1; index < command.size(); ++index)
+                action.arguments.push_back(argument(command[index]));
+            action.inputs = inputs;
+            action.depends_on = dependencies;
+            const bool last = i + 1 == definition.commands.size();
+            if (last) {
+                action.outputs = definition.outputs;
+                action.depfile = definition.depfile;
+            }
+            action.always = !last || !definition.target.empty();
+            action.provenance = {{"frontend", "cmake"}, {"configuration", graph.profile},
+                                 {"customTarget", definition.target}, {"verbatim", true}};
+            dependencies = {action.id};
+            actions.push_back(std::move(action));
+        }
+        custom_active.erase(id);
+        for (const auto &action : actions)
+            if (graph_actions.insert(action.id).second) graph.generators.push_back(action);
+        return custom_plans.emplace(id, std::move(actions)).first->second;
+    }
+    void attach(Target &target, const string &id) {
+        const auto &actions = custom_plan(id);
+        append_actions(target.generators, actions);
+        for (const auto &action : actions)
+            for (const auto &input : action.inputs)
+                if (!p.custom_outputs.contains(input) && !ctx.generated.contains(input))
+                    unique_add(target.auxiliary, input);
+    }
+    string generated_reference(const Model &model, const Piece &piece, const string &value) const {
+        for (const auto &base : {piece.dir, model.binary}) {
+            if (base.empty()) continue;
+            const auto file = (base / path(value)).lexically_normal();
+            const auto relative = u8(file.lexically_relative(ctx.root));
+            if (p.custom_outputs.contains(relative)) return relative;
+        }
+        return {};
+    }
     static bool contains(const string &directory, const string &file) {
         const auto relative = path(file).lexically_relative(path(directory));
         return !relative.empty() && !relative.has_root_path() && *relative.begin() != "..";
@@ -433,13 +553,15 @@ class Lower {
                 return;
             }
             auto ext = u8(path(value).extension());
+            const auto promised = generated_reference(model, piece, value);
+            if (!promised.empty()) attach(t, p.custom_outputs.at(promised));
             static const std::set<string> headers = {
                 ".h",  ".hpp", ".hh",  ".hxx",    ".inl",   ".ipp",  ".inc", ".tcc", ".def",
                 ".md", ".txt", ".rst", ".natvis", ".cmake", ".h.in", ".in",  ".tpp"};
             if ((headers.contains(lower(ext)) || path(value).filename() == "LICENSE") &&
                 !t.module_interfaces.contains(value))
                 return;
-            auto file = ctx.file(piece.dir, value, piece.at);
+            auto file = promised.empty() ? ctx.file(piece.dir, value, piece.at) : promised;
             if (!seen.insert(file).second)
                 return;
             if (header_files[model.dir].contains(file)) {
@@ -523,6 +645,18 @@ class Lower {
                 unique_add(t.link, "-flto");
         }
         dependencies(t, usage, model.own);
+        for (const auto &dependency : model.order_targets) {
+            const auto name = p.resolve(dependency, model.at);
+            if (p.custom.contains(name)) attach(t, name);
+            else if (p.models.contains(name) && p.models.at(name).kind != "interface" &&
+                     p.models.at(name).kind != "import") {
+                build(name);
+                unique_add(t.build_only, name);
+            } else model.at.error("unknown build dependency " + dependency, "dependency");
+        }
+        if (ctx.opts.migration_targets.empty())
+            for (const auto &[name, definition] : p.custom)
+                if (definition.all) attach(t, name);
         file_sets(t, model, false);
         sources(t, model, usage);
         active.erase(id);

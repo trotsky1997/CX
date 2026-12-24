@@ -4,6 +4,8 @@
 #include "conan.hpp"
 #include "registry_build.hpp"
 #include "vendor.hpp"
+#include "catalog_resolution.hpp"
+#include "cps_consumer.hpp"
 #include <algorithm>
 #include <functional>
 #include <regex>
@@ -276,6 +278,11 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
                                       {"source", {{"project", c.name}, {"sha256", nullptr}}}}
                                : locked.at("release");
             release["transport"] = spec.contains("git") ? "git" : c.registry;
+            if (!direct && spec.value("format", string{}) == "catalog") {
+                auto catalog = local_catalog_registry(&project, opt, c.registry, spec);
+                auto observation = select_catalog_record(catalog, c.name, c.version, adapter);
+                release["catalog"] = catalog_record_context(catalog, observation);
+            }
             plan.missing_sources[id] = release;
             plan.issues.push_back("run cx fetch to resolve or restore " + id);
         }
@@ -293,13 +300,24 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
     if (!registries.contains(cache_key))
         registries[cache_key] = direct ? git_snapshot(project.root, opt, "git", spec, pin)
                                        : open_registry(&project, opt, c.registry, pin);
-    auto &reg = registries.at(cache_key);
+    auto reg = registries.at(cache_key);
+    Json catalog_selection = nullptr;
+    string dependency_registry = c.registry;
+    if (reg.format == "catalog") {
+        auto selected = resolve_catalog_dependency(project, opt, reg, c, adapter, locked);
+        catalog_selection = std::move(selected.observation);
+        dependency_registry = selected.coordinate.registry;
+        reg = std::move(selected.source);
+    }
+    auto material_adapter = adapter;
+    material_adapter.erase("catalog");
     if (!pin.empty() && reg.provenance.value("commit", "") != pin)
         fail("locked", "inconsistent commits for " + c.registry);
     Json record = {
         {"format", "cx-package/1"}, {"registry", c.registry}, {"provider", reg.format},
         {"name", c.name},           {"alias", key},           {"spec", spec},
         {"request", request},       {"adapter", adapter},     {"provenance", reg.provenance}};
+    if (!catalog_selection.is_null()) record["catalog"] = catalog_selection;
     Json binding = {{"index", c.registry}};
     if (reg.format != "conda-forge" && adapter.contains("condaBuild"))
         fail("adapter", "conda-build needs a conda-forge registry");
@@ -307,6 +325,7 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
         fail("adapter", "Conan options and bracket ranges require a Conan registry");
     if (reg.format == "cx" || reg.format == "cx-index") {
         auto release = select_native(reg, c);
+        match_catalog_material(catalog_selection, release);
         if (release.contains("name"))
             release.erase("name");
         if (!locked.is_null() && release != locked.at("release"))
@@ -338,8 +357,9 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
         return finish(publish_source(root, files.directory, binding, id), binding);
     }
     if (locked.is_null()) {
-        auto row = upstream_package(reg, c.name, c.version, true, native ? host() : plan.target, adapter);
+        auto row = upstream_package(reg, c.name, c.version, true, native ? host() : plan.target, material_adapter);
         auto metadata = row.at("package");
+        match_catalog_material(catalog_selection, metadata);
         if (adapter.contains("minimum")) {
             bool good = false, selected = false;
             auto min = adapter.at("minimum").get<string>();
@@ -358,15 +378,16 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
         }
         metadata.erase("releases");
         record.update(metadata);
-        select_bottle(record, adapter);
+        if (!catalog_selection.is_null()) record["catalog"] = catalog_selection;
+        select_bottle(record, material_adapter);
         auto v = record.at("version").get<string>();
         Json childAdapters = Json::object();
         if (reg.format == "vcpkg")
-            select_port(record, adapter, native ? host() : plan.target, opt, childAdapters);
+            select_port(record, material_adapter, native ? host() : plan.target, opt, childAdapters);
         else if (adapter.contains("features"))
             fail("feature", "[adapters.*].features is defined for vcpkg ports");
         if (reg.format == "conan")
-            conan_options(record, adapter.value("options", Json::object()));
+            conan_options(record, material_adapter.value("options", Json::object()));
         auto apiDeps = adapter.value("dependencies", Json::object());
         if (!adapter.contains("dependencies")) {
             if (reg.format == "conan" && record.at("source").contains("unresolvedRequirements"))
@@ -389,7 +410,7 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
                      (reg.format != "conan" || !conan_range(constraint))))
                     fail("adapter", "declare [adapters." + key +
                                         "].dependencies to select conditional dependency " + name);
-                string spec = c.registry + ":" + name;
+                string spec = dependency_registry + ":" + name;
                 if (!constraint.empty())
                     spec += "@" + constraint;
                 if (name.contains('@') && constraint.empty())
@@ -422,13 +443,14 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
     if (!opt.archive.empty() && request != opt.arg &&
         (direct || !opt.arg.contains(':') || c.str() != coordinate(opt.arg).str()))
         settings.archive.clear();
-    auto directory = install_upstream(root, reg, settings, binding, adapter);
+    auto directory = install_upstream(root, reg, settings, binding, material_adapter);
     if (!locked.is_null() && locked != binding)
         fail("integrity", "resolved release differs from lock for " + id);
     return finish(directory, binding);
 }
 bool imported_source(const Node &n) { return n.registry.contains("model"); }
-void upstream_flags(Strings &flags, const Plan &plan, const Node &node, bool tests) {
+void upstream_flags(Strings &flags, const Plan &plan, const Node &node, bool tests, const string& backend) {
+    cps_compile_arguments(flags, plan, node, backend, tests);
     std::set<string> visited;
     std::function<void(const Node &)> includes = [&](const Node &n) {
         if (!visited.insert(n.id).second)

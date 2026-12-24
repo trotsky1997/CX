@@ -1,0 +1,39 @@
+[package]
+name = "cx-ipc"
+version = "0.1.0"
+cpp = 29
+exports = ["cx.ipc"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+cx-app = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-ipc.a"
+modules = true
+sources = ["support/cx/ipc.cppm","support/cx/ipc/endpoint.cpp","support/cx/ipc/shared_record.cpp","support/cx/ipc/shared_mailbox.cpp","support/cx/ipc/request_pipeline_context.cpp","support/cx/ipc/local_request_context.cpp","support/cx/ipc/mailbox_event_wait_set.cpp","support/cx/ipc/frame_subscription.cpp","support/cx/ipc/shared_event_stream.cpp","support/cx/ipc/named_latch.cpp","support/cx/ipc/frame_service.cpp","support/cx/ipc/request_client.cpp","support/cx/ipc/request_multiplexer.cpp","support/cx/ipc/request_batch.cpp","support/cx/ipc/frame.cpp","support/cx/ipc/message_stream.cpp","support/cx/ipc/request_state.cpp","support/cx/ipc/mailbox.cpp", "support/cx/ipc/message_deadline.cpp", "support/cx/ipc/file_lock.cpp", "support/cx/ipc/message_queue.cpp"]
+
+[native.module-interfaces]
+"support/cx/ipc.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+
+[target.windows.native]
+sources = ["support/cx/ipc.cppm","support/cx/ipc/endpoint.cpp","support/cx/ipc/shared_record.cpp","support/cx/ipc/shared_mailbox.cpp","support/cx/ipc/request_pipeline_context.cpp","support/cx/ipc/local_request_context.cpp","support/cx/ipc/mailbox_event_wait_set.cpp","support/cx/ipc/frame_subscription.cpp","support/cx/ipc/shared_event_stream.cpp","support/cx/ipc/named_latch.cpp","support/cx/ipc/frame_service.cpp","support/cx/ipc/request_client.cpp","support/cx/ipc/request_multiplexer.cpp","support/cx/ipc/request_batch.cpp","support/cx/ipc/frame.cpp","support/cx/ipc/message_stream.cpp","support/cx/ipc/request_state.cpp","support/cx/ipc/mailbox.cpp", "support/cx/ipc/message_deadline.cpp", "support/cx/ipc/file_lock.cpp", "support/cx/ipc/message_queue.cpp","support/cx/ipc/connection_win.cpp","support/cx/ipc/shared_memory_win.cpp","support/cx/ipc/semaphore_win.cpp","support/cx/ipc/named_event_win.cpp","support/cx/ipc/named_mutex_win.cpp"]
+
+[target.linux.native]
+sources = ["support/cx/ipc.cppm","support/cx/ipc/endpoint.cpp","support/cx/ipc/shared_record.cpp","support/cx/ipc/shared_mailbox.cpp","support/cx/ipc/request_pipeline_context.cpp","support/cx/ipc/local_request_context.cpp","support/cx/ipc/mailbox_event_wait_set.cpp","support/cx/ipc/frame_subscription.cpp","support/cx/ipc/shared_event_stream.cpp","support/cx/ipc/named_latch.cpp","support/cx/ipc/frame_service.cpp","support/cx/ipc/request_client.cpp","support/cx/ipc/request_multiplexer.cpp","support/cx/ipc/request_batch.cpp","support/cx/ipc/frame.cpp","support/cx/ipc/message_stream.cpp","support/cx/ipc/request_state.cpp","support/cx/ipc/mailbox.cpp", "support/cx/ipc/message_deadline.cpp", "support/cx/ipc/file_lock.cpp", "support/cx/ipc/message_queue.cpp","support/cx/ipc/connection_linux.cpp","support/cx/ipc/shared_memory_linux.cpp","support/cx/ipc/semaphore_linux.cpp","support/cx/ipc/named_event_linux.cpp","support/cx/ipc/named_mutex_linux.cpp"]
+
+[native.target.windows-x64-gnu]
+link = ["-ladvapi32"]
+
+[native.target.linux-x64]
+link = ["-pthread", "-lrt"]

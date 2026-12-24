@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import contextvars
 from copy import deepcopy
 import hashlib
 import json
@@ -70,16 +71,359 @@ def parse(raw, label):
         fail("metadata", f"{label}: {exc}")
 
 
+PLATFORM_TOKEN = re.compile(r"\s*(?:([()!&|])|([a-z0-9-]+)|(\S))")
+TARGET_PREDICATES = {
+    "x64-windows": frozenset({"windows", "x64", "native"}),
+    "x86-windows": frozenset({"windows", "x86", "native"}),
+    "arm-windows": frozenset({"windows", "arm", "arm32", "native"}),
+    "arm64-windows": frozenset({"windows", "arm64", "native"}),
+    "x64-windows-static": frozenset({"windows", "x64", "static", "staticcrt", "native"}),
+    "x64-windows-static-md": frozenset({"windows", "x64", "static", "native"}),
+    "x86-windows-static": frozenset({"windows", "x86", "static", "staticcrt", "native"}),
+    "arm64-windows-static": frozenset({"windows", "arm64", "static", "staticcrt", "native"}),
+    "x64-uwp": frozenset({"windows", "uwp", "x64"}),
+    "x64-linux": frozenset({"linux", "x64", "static", "native"}),
+    "arm64-linux": frozenset({"linux", "arm64", "static", "native"}),
+    "x64-osx": frozenset({"osx", "x64", "static", "native"}),
+    "arm64-osx": frozenset({"osx", "arm64", "static", "native"}),
+    "arm64-android": frozenset({"android", "arm64", "static"}),
+    "arm64-ios": frozenset({"ios", "arm64", "static"}),
+    "wasm32-emscripten": frozenset({"emscripten", "wasm32", "static"}),
+}
+KNOWN_PREDICATES = frozenset().union(*TARGET_PREDICATES.values(), {
+    "macos", "freebsd", "openbsd", "netbsd", "mingw", "xbox", "playstation",
+    "s390x", "ppc64le", "riscv32", "riscv64", "loongarch64", "mips64",
+})
+_ACTIVE_TARGETS = contextvars.ContextVar("vcpkg_active_targets", default=None)
+
+
+def parse_targets(specs):
+    if not specs:
+        return {name: TARGET_PREDICATES[name] for name in sorted(TARGET_PREDICATES)}
+    out = {}
+    for spec in specs:
+        if "=" in spec:
+            target_name, raw_preds = spec.split("=", 1)
+            name(target_name, "--target")
+            preds = [name(p.strip(), "--target predicate") for p in raw_preds.split(",") if p.strip()]
+            if not preds:
+                fail("arguments", f"--target {target_name}: expected at least one predicate")
+            out[target_name] = frozenset(preds)
+        else:
+            name(spec, "--target")
+            if spec not in TARGET_PREDICATES:
+                fail("arguments", f"--target {spec}: unknown vcpkg triplet; specify name=pred1,pred2")
+            out[spec] = TARGET_PREDICATES[spec]
+    return dict(sorted(out.items()))
+
+
+def parse_platform_expr(expr, cache=None):
+    text(expr, "platform expression")
+    if cache is not None and expr in cache:
+        return cache[expr]
+    tokens = []
+    for match in PLATFORM_TOKEN.finditer(expr):
+        op, ident, bad = match.groups()
+        if bad is not None:
+            fail("metadata", f"invalid character {bad!r} in platform expression: {expr!r}")
+        tokens.append(("op", op) if op is not None else ("id", ident))
+    if not tokens:
+        fail("metadata", "empty platform expression")
+    pos = 0
+
+    def parse_or(depth):
+        nonlocal pos
+        if depth > 64:
+            fail("bounds", "platform expression nesting exceeds 64")
+        node = parse_and(depth)
+        while pos < len(tokens) and tokens[pos] == ("op", "|"):
+            pos += 1
+            node = ("or", node, parse_and(depth))
+        return node
+
+    def parse_and(depth):
+        nonlocal pos
+        node = parse_not(depth)
+        while pos < len(tokens) and tokens[pos] == ("op", "&"):
+            pos += 1
+            node = ("and", node, parse_not(depth))
+        return node
+
+    def parse_not(depth):
+        nonlocal pos
+        if depth > 64:
+            fail("bounds", "platform expression nesting exceeds 64")
+        if pos >= len(tokens):
+            fail("metadata", f"unexpected end of platform expression: {expr!r}")
+        kind, val = tokens[pos]
+        if kind == "op" and val == "!":
+            pos += 1
+            return ("not", parse_not(depth + 1))
+        if kind == "op" and val == "(":
+            pos += 1
+            inner = parse_or(depth + 1)
+            if pos >= len(tokens) or tokens[pos] != ("op", ")"):
+                fail("metadata", f"unbalanced parentheses in platform expression: {expr!r}")
+            pos += 1
+            return inner
+        if kind == "id":
+            pos += 1
+            return ("id", val)
+        fail("metadata", f"unexpected token {val!r} in platform expression: {expr!r}")
+
+    ast = parse_or(0)
+    if pos != len(tokens):
+        fail("metadata", f"unexpected trailing token {tokens[pos][1]!r} in platform expression: {expr!r}")
+    if cache is not None:
+        cache[expr] = ast
+    return ast
+
+
+def collect_platform_predicates(node, out):
+    kind = node[0]
+    if kind == "id":
+        out.add(node[1])
+    elif kind == "not":
+        collect_platform_predicates(node[1], out)
+    else:
+        collect_platform_predicates(node[1], out)
+        collect_platform_predicates(node[2], out)
+
+
+def eval_platform_ast(node, predicates):
+    kind = node[0]
+    if kind == "id":
+        return node[1] in predicates
+    if kind == "not":
+        return not eval_platform_ast(node[1], predicates)
+    if kind == "and":
+        return eval_platform_ast(node[1], predicates) and eval_platform_ast(node[2], predicates)
+    return eval_platform_ast(node[1], predicates) or eval_platform_ast(node[2], predicates)
+
+
+class TargetCoverageTracker:
+    def __init__(self, target_map):
+        self.target_map = target_map
+        self.expr_cache = {}
+        self.seen_predicates = set()
+        self.expressions_evaluated = 0
+        self.expression_errors = 0
+        self.stats = {
+            target: {
+                "current": self._empty_bucket(),
+                "all": self._empty_bucket(),
+            }
+            for target in target_map
+        }
+
+    @staticmethod
+    def _empty_bucket():
+        return {
+            "supported": 0,
+            "unsupported": 0,
+            "unconditional": 0,
+            "conditionalSupported": 0,
+            "activeDependencies": 0,
+            "skippedDependencies": 0,
+            "supportedFeatures": 0,
+            "unsupportedFeatures": 0,
+            "evaluationErrors": 0,
+        }
+
+    def _compile(self, expr, path, issue):
+        try:
+            ast = parse_platform_expr(expr, self.expr_cache)
+            collect_platform_predicates(ast, self.seen_predicates)
+            self.expressions_evaluated += 1
+            return ast
+        except Error as exc:
+            self.expression_errors += 1
+            issue("target", path, exc)
+            return None
+
+    @staticmethod
+    def _extract_metadata(doc, row):
+        supports = doc.get("supports") if isinstance(doc, dict) else None
+        dep_exprs = []
+        raw_deps = doc.get("dependencies") if isinstance(doc, dict) and "dependencies" in doc else row.get("dependencies", [])
+        if isinstance(raw_deps, list):
+            for dep in raw_deps:
+                if isinstance(dep, dict):
+                    cond = dep.get("platform") if "platform" in dep else dep.get("condition")
+                    if cond is not None:
+                        dep_exprs.append(cond)
+        feat_supports = []
+        raw_feats = doc.get("features") if isinstance(doc, dict) else None
+        items = raw_feats.values() if isinstance(raw_feats, dict) else (raw_feats if isinstance(raw_feats, list) else [])
+        for feat in items:
+            if not isinstance(feat, dict):
+                continue
+            if "supports" in feat:
+                feat_supports.append(feat["supports"])
+            fdeps = feat.get("dependencies", [])
+            if isinstance(fdeps, list):
+                for dep in fdeps:
+                    if isinstance(dep, dict):
+                        cond = dep.get("platform") if "platform" in dep else dep.get("condition")
+                        if cond is not None:
+                            dep_exprs.append(cond)
+        return supports, dep_exprs, feat_supports
+
+    def observe(self, doc, row, path, issue, is_current):
+        supports_raw, dep_raws, feat_raws = self._extract_metadata(doc, row)
+        had_error = False
+        supports_ast = None
+        if supports_raw is not None:
+            if not isinstance(supports_raw, str):
+                self.expression_errors += 1
+                issue("target", path, Error("metadata", "supports must be a string"))
+                had_error = True
+            else:
+                supports_ast = self._compile(supports_raw, path, issue)
+                had_error = had_error or supports_ast is None
+        dep_asts = []
+        for cond in dep_raws:
+            if not isinstance(cond, str):
+                self.expression_errors += 1
+                issue("target", path, Error("metadata", "dependency platform must be a string"))
+                had_error = True
+                continue
+            ast = self._compile(cond, path, issue)
+            if ast is None:
+                had_error = True
+            else:
+                dep_asts.append(ast)
+        feat_asts = []
+        for fsup in feat_raws:
+            if not isinstance(fsup, str):
+                self.expression_errors += 1
+                issue("target", path, Error("metadata", "feature supports must be a string"))
+                had_error = True
+                continue
+            ast = self._compile(fsup, path, issue)
+            if ast is None:
+                had_error = True
+            else:
+                feat_asts.append(ast)
+
+        scopes = ("current", "all") if is_current else ("all",)
+        for target, preds in self.target_map.items():
+            port_ok = True if supports_ast is None else eval_platform_ast(supports_ast, preds)
+            for scope in scopes:
+                bucket = self.stats[target][scope]
+                if had_error:
+                    bucket["evaluationErrors"] += 1
+                if port_ok:
+                    bucket["supported"] += 1
+                    if supports_ast is None:
+                        bucket["unconditional"] += 1
+                    else:
+                        bucket["conditionalSupported"] += 1
+                    for ast in dep_asts:
+                        if eval_platform_ast(ast, preds):
+                            bucket["activeDependencies"] += 1
+                        else:
+                            bucket["skippedDependencies"] += 1
+                    for ast in feat_asts:
+                        if eval_platform_ast(ast, preds):
+                            bucket["supportedFeatures"] += 1
+                        else:
+                            bucket["unsupportedFeatures"] += 1
+                else:
+                    bucket["unsupported"] += 1
+
+    def summary(self):
+        return {
+            "targets": {
+                target: {
+                    "predicates": sorted(self.target_map[target]),
+                    "current": self.stats[target]["current"],
+                    "all": self.stats[target]["all"],
+                }
+                for target in sorted(self.target_map)
+            },
+            "expressionsEvaluated": self.expressions_evaluated,
+            "expressionErrors": self.expression_errors,
+            "unknownPredicates": sorted(self.seen_predicates - KNOWN_PREDICATES),
+        }
+
+
+def _finalize_package_record(row, path, source_id, registry, schemas, bounds):
+    catalog.validate_package_record(row, schemas, path, expected_provider="vcpkg", expected_registry=registry)
+    package_bytes = catalog.canonical_json_bytes(row)
+    identity = catalog.extract_identity(row)
+    identity_id = catalog.compute_identity_id(identity)
+    downstream = {
+        "format": catalog.RECORD_FORMAT,
+        "id": identity_id,
+        "sourceIds": [source_id],
+        "identity": identity,
+        "capability": catalog.classify_capability(row),
+        "recordSha256": hashlib.sha256(package_bytes).hexdigest(),
+        "package": row,
+    }
+    schemas.validate(schemas.shard_record, downstream, path + " downstream record")
+    if len(catalog.canonical_json_bytes(downstream)) + 1 > bounds["maxRecordBytes"]:
+        fail("bounds", f"{path}: normalized record byte budget exceeded")
+    return row, identity_id
+
+
+def _parse_raw_tree(raw, label, max_entries):
+    entries = {}
+    pos, end = 0, len(raw)
+    while pos < end:
+        space = raw.find(b" ", pos)
+        if space <= pos:
+            fail("snapshot", f"{label}: invalid Git tree entry mode")
+        try:
+            mode = raw[pos:space].decode("ascii")
+        except UnicodeDecodeError:
+            fail("snapshot", f"{label}: non-ASCII Git tree mode")
+        if mode not in ("40000", "040000", "100644", "100755", "120000", "160000"):
+            fail("snapshot", f"{label}: unexpected Git tree mode {mode}")
+        nul = raw.find(b"\x00", space + 1)
+        if nul <= space + 1 or nul + 21 > end:
+            fail("snapshot", f"{label}: truncated Git tree entry")
+        try:
+            entry_name = raw[space + 1:nul].decode("utf-8", errors="strict")
+        except UnicodeDecodeError:
+            fail("snapshot", f"{label}: invalid UTF-8 in Git tree entry")
+        if "/" in entry_name or entry_name in ("", ".", ".."):
+            fail("snapshot", f"{label}: invalid Git tree entry name")
+        if entry_name in entries:
+            fail("snapshot", f"{label}: duplicate Git tree entry")
+        oid = raw[nul + 1:nul + 21].hex()
+        kind = "tree" if mode in ("40000", "040000") else ("commit" if mode == "160000" else "blob")
+        norm_mode = "040000" if mode == "40000" else mode
+        entries[entry_name] = (norm_mode, kind, oid)
+        if len(entries) > max_entries:
+            fail("bounds", f"{label}: Git tree entry count exceeded")
+        pos = nul + 21
+    return entries
+
+
 class GitSnapshot:
     """Only commit/tree/blob reads. No checkout, filters, recipes, or lazy fetch."""
     def __init__(self, repo, revision, git, bounds):
         if not OID.fullmatch(revision):
             fail("arguments", "--revision must be a full 40-character commit ID")
-        self.command = [str(git), "--no-pager", "--no-replace-objects", "-C", str(repo)]
+        raw_repo = str(repo)
+        if not raw_repo or "://" in raw_repo or raw_repo.startswith("-"):
+            fail("arguments", "--repo must be an explicit local directory path")
+        repo_path = Path(repo)
+        catalog.ensure_not_link(repo_path, "local repository")
+        if not repo_path.exists() or not repo_path.is_dir():
+            fail("snapshot", "explicit local --repo directory does not exist")
+        self.repo = repo_path.absolute()
+        self.command = [str(git), "--no-pager", "--no-replace-objects", "-C", str(self.repo)]
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        self.env.update(GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1",
+        self.env.update(GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1", GIT_CONFIG_NOSYSTEM="1",
                         GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0", GIT_ALLOW_PROTOCOL="")
-        self.bounds, self.total = bounds, 0
+        self.bounds, self.total, self.tree_total = bounds, 0, 0
+        self._tree_cache = {}
+        git_dir = self.run(["rev-parse", "--git-dir"], 4096).decode("utf-8", errors="strict").strip()
+        if not git_dir or "://" in git_dir:
+            fail("snapshot", "--repo did not resolve to a local Git directory")
         self.commit = self.run(["rev-parse", "--verify", revision + "^{commit}"], 128).decode().strip()
         if self.commit != revision:
             fail("snapshot", "revision is not the requested commit")
@@ -125,29 +469,57 @@ class GitSnapshot:
                     process.kill()
                     process.wait()
 
-    def blob(self, path):
-        mode, kind, oid = self.entries[path]
-        if mode not in ("100644", "100755") or kind != "blob":
-            fail("metadata", f"{path}: metadata must be a regular Git blob")
+    def _read_object(self, oid, expected_kind, label, limit):
+        if not OID.fullmatch(oid):
+            fail("metadata", f"{label}: invalid Git {expected_kind} OID")
         self.batch.stdin.write((oid + "\n").encode("ascii"))
         self.batch.stdin.flush()
         header = self.batch.stdout.readline(160)
         try:
-            actual, kind, size = header.decode("ascii").strip().split()
-            size = int(size)
+            actual, kind, size_text = header.decode("ascii").strip().split()
+            size = int(size_text)
         except ValueError:
-            fail("git", f"{path}: missing or malformed Git blob response")
-        if actual != oid or kind != "blob" or size < 0:
-            fail("git", f"{path}: wrong Git object response")
-        if size > self.bounds["maxBlobBytes"] or self.total + size > self.bounds["maxTotalBlobBytes"]:
-            fail("bounds", f"{path}: Git blob byte budget exceeded")
+            fail("git", f"{label}: missing or malformed Git {expected_kind} response")
+        if actual != oid or size < 0:
+            fail("git", f"{label}: wrong Git object response")
+        if kind != expected_kind:
+            fail("metadata", f"{label}: expected Git {expected_kind}, got {kind}")
+        if size > limit:
+            fail("bounds", f"{label}: Git {expected_kind} byte budget exceeded")
+        if expected_kind == "blob" and self.total + size > self.bounds["maxTotalBlobBytes"]:
+            fail("bounds", f"{label}: Git blob byte budget exceeded")
+        if expected_kind == "tree" and self.tree_total + size > self.bounds["maxTreeBytes"]:
+            fail("bounds", f"{label}: Git tree byte budget exceeded")
         raw = self.batch.stdout.read(size)
         if len(raw) != size or self.batch.stdout.read(1) != b"\n":
-            fail("git", f"{path}: truncated Git blob response")
-        self.total += size
-        if hashlib.sha1(b"blob " + str(size).encode() + b"\0" + raw).hexdigest() != oid:
-            fail("integrity", f"{path}: Git blob identity mismatch")
+            fail("git", f"{label}: truncated Git {expected_kind} response")
+        if expected_kind == "blob":
+            self.total += size
+        else:
+            self.tree_total += size
+        if hashlib.sha1(f"{expected_kind} {size}\0".encode("ascii") + raw).hexdigest() != oid:
+            fail("integrity", f"{label}: Git {expected_kind} identity mismatch")
+        return raw, size
+
+    def tree_entries(self, tree_oid, label):
+        if not OID.fullmatch(tree_oid):
+            fail("metadata", f"{label}: invalid Git tree OID")
+        if tree_oid in self._tree_cache:
+            return self._tree_cache[tree_oid]
+        raw, _ = self._read_object(tree_oid, "tree", label, self.bounds["maxTreeBytes"])
+        entries = _parse_raw_tree(raw, label, self.bounds["maxEntries"])
+        self._tree_cache[tree_oid] = entries
+        return entries
+
+    def blob_by_oid(self, oid, path, mode="100644", kind="blob"):
+        if mode not in ("100644", "100755") or kind != "blob":
+            fail("metadata", f"{path}: metadata must be a regular Git blob")
+        raw, size = self._read_object(oid, "blob", path, self.bounds["maxBlobBytes"])
         return raw, {"path": path, "gitBlob": oid, "sha256": hashlib.sha256(raw).hexdigest(), "bytes": size}
+
+    def blob(self, path):
+        mode, kind, oid = self.entries[path]
+        return self.blob_by_oid(oid, path, mode=mode, kind=kind)
 
     def close(self):
         self.batch.stdin.close()
@@ -444,13 +816,23 @@ def collect(repo, revision, output, *, git="git", url, registry="vcpkg", bounds=
             except Error as exc:
                 if exc.code in ("bounds", "git", "integrity"): raise
                 issue("history", path, exc)
+        target_map = _ACTIVE_TARGETS.get()
+        if target_map is None:
+            target_map = parse_targets(None)
+        target_tracker = TargetCoverageTracker(target_map)
+        seen_identities = set()
+        seen_port_trees = set()
+        seen_input_paths = {x["path"] for x in inputs}
         for port in ports:
             path = "ports/" + port
             try:
                 candidates = [path + "/" + f for f in ["vcpkg.json", "CONTROL"] if path + "/" + f in reader.entries]
                 if len(candidates) != 1:
                     fail("metadata", "expected exactly one vcpkg.json or CONTROL document")
-                raw, meta = reader.blob(candidates[0]);inputs.append(meta)
+                raw, meta = reader.blob(candidates[0])
+                if candidates[0] not in seen_input_paths:
+                    inputs.append(meta)
+                    seen_input_paths.add(candidates[0])
                 if candidates[0].endswith("CONTROL"):
                     doc, control = parse_control(raw)
                 else:
@@ -467,7 +849,7 @@ def collect(repo, revision, output, *, git="git", url, registry="vcpkg", bounds=
                     row["vcpkg"]["currentHistoryTreeMatches"] = any(r["tree"] == tree for r in current)
                     row["vcpkg"]["historyWarnings"] = history[port]["warnings"]
                     if history[port]["warnings"]:
-                        row["metadataWarning"] = "Historical reference anomalies are preserved; no historical tree is selected for consumption."
+                        row["metadataWarning"] = "Historical reference anomalies are preserved."
                     if not row["vcpkg"]["currentHistoryTreeMatches"]:
                         issue("history", path, Error("history", "current version/tree is absent or different in version references"))
                 if baseline is not None:
@@ -477,37 +859,110 @@ def collect(repo, revision, output, *, git="git", url, registry="vcpkg", bounds=
                     if actual is None or actual.get("baseline") != expected["baseline"] or actual.get("port-version", 0) != expected["port-version"]:
                         issue("current", path, Error("baseline", "current port does not match default baseline"))
                     row["vcpkg"]["baseline"] = deepcopy(actual)
-                catalog.validate_package_record(row, schemas, path, expected_provider="vcpkg", expected_registry=registry)
-                package_bytes = catalog.canonical_json_bytes(row)
-                identity = catalog.extract_identity(row)
-                downstream = {"format": catalog.RECORD_FORMAT, "id": catalog.compute_identity_id(identity),
-                    "sourceIds": [source_id], "identity": identity, "capability": catalog.classify_capability(row),
-                    "recordSha256": hashlib.sha256(package_bytes).hexdigest(), "package": row}
-                schemas.validate(schemas.shard_record, downstream, path + " downstream record")
-                if len(catalog.canonical_json_bytes(downstream)) + 1 > bounds["maxRecordBytes"]:
-                    fail("bounds", f"{path}: normalized record byte budget exceeded")
+                row, identity_id = _finalize_package_record(row, path, source_id, registry, schemas, bounds)
+                seen_identities.add(identity_id)
+                seen_port_trees.add((port, tree))
                 records.append(row)
+                target_tracker.observe(doc, row, path, issue, is_current=True)
             except Error as exc:
                 if exc.code in ("bounds", "git", "integrity"): raise
                 issue("current", path, exc)
+        current_records = len(records)
+        expected_historical_releases = 0
+        historical_records = 0
+        historical_only_records = 0
+        for port in sorted(history):
+            port_history = history[port]
+            releases = port_history.get("releases", [])
+            warnings = port_history.get("warnings", [])
+            current_dir_tree = reader.entries["ports/" + port][2] if ("ports/" + port) in reader.entries else None
+            for rel in releases:
+                rel_version = rel.get("version") if isinstance(rel, dict) else None
+                rel_tree = rel.get("tree") if isinstance(rel, dict) else None
+                if current_dir_tree is not None and rel_tree == current_dir_tree:
+                    continue
+                expected_historical_releases += 1
+                hist_path = f"versions/{port}@{rel_version if isinstance(rel_version, str) else 'invalid'}"
+                if not isinstance(rel_version, str) or not rel_version or not isinstance(rel_tree, str) or not OID.fullmatch(rel_tree):
+                    issue("history", hist_path, Error("history", "historical release entry missing valid version or git-tree"))
+                    continue
+                if (port, rel_tree) in seen_port_trees:
+                    issue("history", hist_path, Error("history", f"duplicate historical port tree {rel_tree}"))
+                    continue
+                if len(records) >= bounds["maxVersions"]:
+                    fail("bounds", "historical version record count exceeded maxVersions")
+                try:
+                    tree_entries = reader.tree_entries(rel_tree, hist_path)
+                    candidates = [f for f in ("vcpkg.json", "CONTROL") if f in tree_entries]
+                    if len(candidates) != 1:
+                        fail("metadata", "expected exactly one vcpkg.json or CONTROL document")
+                    manifest_name = candidates[0]
+                    mode, kind, blob_oid = tree_entries[manifest_name]
+                    manifest_path = f"git-tree/{rel_tree}/{manifest_name}"
+                    raw, meta = reader.blob_by_oid(blob_oid, manifest_path, mode=mode, kind=kind)
+                    if manifest_path not in seen_input_paths:
+                        inputs.append(meta)
+                        seen_input_paths.add(manifest_path)
+                    if manifest_name == "CONTROL":
+                        doc, control = parse_control(raw)
+                    else:
+                        doc, control = parse(raw, manifest_path), None
+                    provenance = {"transport": "git", "format": "vcpkg", "git": url,
+                                  "commit": reader.commit, "path": manifest_path}
+                    row = normalize(doc, port, registry, provenance, meta, control)
+                    row["revision"]["git-tree"] = rel_tree
+                    row["vcpkg"]["portTree"] = rel_tree
+                    row["releases"] = releases
+                    row["vcpkg"]["historyWarnings"] = warnings
+                    if warnings:
+                        row["metadataWarning"] = "Historical reference anomalies are preserved."
+                    if row["version"] != rel_version:
+                        issue("history", hist_path, Error("history", f"historical manifest version {row['version']!r} disagrees with version reference {rel_version!r}"))
+                        row["metadataWarning"] = "Historical manifest version disagrees with version reference; preserved as recorded."
+                    row, identity_id = _finalize_package_record(row, hist_path, source_id, registry, schemas, bounds)
+                    if identity_id in seen_identities:
+                        issue("history", hist_path, Error("history", f"duplicate package identity {identity_id} for historical release"))
+                        continue
+                    seen_identities.add(identity_id)
+                    seen_port_trees.add((port, rel_tree))
+                    records.append(row)
+                    historical_records += 1
+                    if port not in ports:
+                        historical_only_records += 1
+                    target_tracker.observe(doc, row, hist_path, issue, is_current=False)
+                except Error as exc:
+                    if exc.code in ("bounds", "git", "integrity"): raise
+                    issue("history", hist_path, exc)
         if baseline is not None:
             for port in sorted(set(baseline) - set(ports)):
                 issue("current", "versions/baseline.json", Error("baseline", f"baseline port {port} has no current directory"))
-        complete = len(records) == len(ports) and not any(x["scope"] == "current" for x in failures)
+        complete = current_records == len(ports) and not any(x["scope"] == "current" for x in failures)
         if require_complete_current and not complete:
-            fail("coverage", f"current directory incomplete: {len(records)}/{len(ports)} records, see metadata failures")
+            fail("coverage", f"current directory incomplete: {current_records}/{len(ports)} records, see metadata failures")
         if not records:
-            fail("coverage", "no valid current port metadata collected")
+            fail("coverage", "no valid port metadata collected")
+        historical_complete = bool(history) and historical_records == expected_historical_releases and not any(x["scope"] == "history" for x in failures)
+        target_list = sorted(target_map)
+        target_summary = target_tracker.summary()
+        expected_records = len(ports) + expected_historical_releases
+        expected_packages = len(set(ports) | set(history))
+        gaps = []
+        if not complete:
+            gaps.append("Some current port metadata failed validation; see errors.")
+        if not historical_complete:
+            gaps.append("Some historical port documents or version references were absent or failed validation.")
+        if not target_list:
+            gaps.append("No target triplets configured for platform expression evaluation.")
+        gaps.append("Records are metadata-only; portfiles/build recipes and C/C++ ABI compatibility are not interpreted.")
         errors = [x["scope"] + ":" + x["path"] + ": " + x["message"] for x in failures[:1000]]
         if len(failures) > 1000:
             errors.append(f"{len(failures)-1000} additional failures are recorded in collection.json")
-        coverage = {"status": "partial", "scope": "current", "currentCatalog": complete,
-                    "historicalVersions": False, "targets": [], "truncated": False,
-                    "expectedRecords": len(records), "expectedPackages": len(records),
-                    "actualScope": "current port metadata plus declared historical version references",
-                    "gaps": ["Historical port documents and dependency/source materials were not loaded.",
-                             "Platform expressions preserved without target evaluation.",
-                             "Records are metadata-only; portfiles/build recipes are not interpreted."], "errors": errors}
+        status = "complete" if (complete and historical_complete and bool(target_list) and not failures) else "partial"
+        coverage = {"status": status, "scope": "full", "currentCatalog": complete,
+                    "historicalVersions": historical_complete, "targets": target_list, "truncated": False,
+                    "expectedRecords": expected_records, "expectedPackages": expected_packages,
+                    "actualScope": "current and historical port metadata with target platform expression coverage",
+                    "gaps": gaps, "errors": errors}
         ingest = {"format": "cx-upstream-ingest/1", "schema": 1, "compression": "gzip", "sources": [{
             "id": source_id, "provider": "vcpkg", "registry": registry,
             "snapshot": {"transport": "git", "commit": reader.commit, "url": url,
@@ -519,11 +974,19 @@ def collect(repo, revision, output, *, git="git", url, registry="vcpkg", bounds=
                    "ingest.json": catalog.pretty_json_bytes(ingest)}
         report = {"format": "cx-vcpkg-collection/1", "schema": 1, "revision": reader.commit,
                   "rootTree": reader.tree, "url": url, "registry": registry, "bounds": bounds,
-                  "coverage": coverage, "counts": {"portDirectories": len(ports), "records": len(records),
+                  "coverage": coverage, "targetCoverage": target_summary,
+                  "counts": {"portDirectories": len(ports), "records": len(records),
+                    "currentRecords": current_records, "historicalRecords": historical_records,
+                    "historicalOnlyRecords": historical_only_records,
+                    "expectedHistoricalReleases": expected_historical_releases,
                     "jsonManifests": sum(x["vcpkg"]["metadata"]["path"].endswith("vcpkg.json") for x in records),
                     "controlManifests": sum("control" in x["vcpkg"] for x in records),
                     "versionDocuments": len(history), "versionReferences": version_count,
-                    "historicalOnlyPorts": len(set(history)-set(ports)), "failures": len(failures),
+                    "historicalOnlyPorts": len(set(history)-set(ports)),
+                    "targetsEvaluated": len(target_list),
+                    "platformExpressionsEvaluated": target_summary["expressionsEvaluated"],
+                    "platformExpressionErrors": target_summary["expressionErrors"],
+                    "failures": len(failures),
                     "readBlobBytes": reader.total}, "failures": failures,
                   "inputs": sorted(inputs, key=lambda x: x["path"]),
                   "files": {key: {"sha256": hashlib.sha256(value).hexdigest(), "bytes": len(value)} for key, value in payload.items()}}
@@ -574,13 +1037,19 @@ def main(argv=None):
     parser.add_argument("--registry", default="vcpkg")
     parser.add_argument("--git", default="git")
     parser.add_argument("--require-complete-current", action="store_true")
+    parser.add_argument("--target", action="append", default=None,
+                        help="vcpkg triplet (or name=pred1,pred2) for platform expression target coverage")
     for key, value in DEFAULTS.items():
         parser.add_argument("--" + re.sub(r"([A-Z])", lambda m: "-"+m[0].lower(), key), type=int, default=value, dest=key)
     args = parser.parse_args(argv)
     try:
-        result = collect(args.repo, args.revision, args.out, git=args.git, url=args.url,
-                         registry=args.registry, require_complete_current=args.require_complete_current,
-                         bounds={key: getattr(args, key) for key in DEFAULTS})
+        token = _ACTIVE_TARGETS.set(parse_targets(args.target))
+        try:
+            result = collect(args.repo, args.revision, args.out, git=args.git, url=args.url,
+                             registry=args.registry, require_complete_current=args.require_complete_current,
+                             bounds={key: getattr(args, key) for key in DEFAULTS})
+        finally:
+            _ACTIVE_TARGETS.reset(token)
         print(json.dumps(result, ensure_ascii=True, indent=2))
         return 0
     except (Error, OSError, UnicodeError) as exc:

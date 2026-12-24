@@ -1,0 +1,13 @@
+[package]
+name = "cxcore-regex"
+version = "0.1.0"
+cpp = 23
+consumer-cpp = [23, 26, 29]
+license = "Apache-2.0"
+exports = ["cx.regex"]
+
+[dependencies]
+cxcore = "workspace"
+
+[safety]
+mode = "strict"

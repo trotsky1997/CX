@@ -1,0 +1,13 @@
+[package]
+name = "cxcore-fs"
+version = "0.5.0"
+cpp = 23
+consumer-cpp = [23, 26, 29]
+license = "Apache-2.0"
+exports = ["cx.fs"]
+
+[dependencies]
+cxcore = "workspace"
+
+[safety]
+mode = "strict"

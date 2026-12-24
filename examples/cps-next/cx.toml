@@ -1,0 +1,19 @@
+[package]
+name = "cps-next-example"
+version = "0.1.0"
+cpp = 23
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+# A local, header-only CPS package. Keep this object explicit so the resolver
+# can select its advertised Foo:lib component.
+Foo = { source = "local", path = "../foo", component = "Foo:lib", configuration = "Debug" }
+
+[native]
+kind = "executable"
+output = "cps-next-example"
+sources = ["main.cpp"]

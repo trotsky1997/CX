@@ -17,11 +17,13 @@ struct Suite {
     const Options &opt;
     Json results = Json::object(), coverage = Json::object();
     Json selection = Json::object(), imports = Json::object(), measurement, baseline;
+    Json unit_runners = Json::object();
     Suite(const Plan &, const Options &, const Compiler &);
     int passed = 0, failed = 0, skipped = 0;
     void run(const Node &, const string &test, const Path &exe, const string &build_key,
              const TestImports &scope = {});
     void run_native(const Node &, const Path &, const string &);
+    void run_cx_test(const Node&, const string&, const Path&, const string&, const TestImports&);
     void report_coverage(const Path &object, const Path &src);
     int finish(const string &source_input_id = {});
 };

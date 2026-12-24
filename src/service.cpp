@@ -3,6 +3,7 @@
 #include "evidence_scope.hpp"
 #include "scenario.hpp"
 #include "snapshot.hpp"
+#include "cxdap.hpp"
 #include <algorithm>
 #ifndef _WIN32
 #include <unistd.h>
@@ -299,15 +300,26 @@ int cached_query(const Options &opt, const CachedQuery &mode) {
 }
 int project_service(const Options &o) {
     if (o.command == "dap") {
-        auto program = u8(tool("gdb"));
+        const auto backend=o.protocol_backend.empty() ? string("cxdap") : o.protocol_backend;
+        if (backend == "cxdap") {
+            if (!o.protocol_adapter.empty()) fail("dap", "--adapter selects an explicit external compatibility backend");
+            return debug::cxdap(o);
+        }
+        if ((!o.protocol_transport.empty() && o.protocol_transport != "stdio") || !o.protocol_endpoint.empty())
+            fail("dap", "IPC is available for the local CXDAP backend");
+        if (backend!="gdb" && backend!="lldb" && backend!="msvc") fail("dap","unknown debugger backend");
+        if (backend=="msvc" && o.protocol_adapter.empty()) fail("dap","MSVC debugging needs an explicitly installed external adapter");
+        const auto program=o.protocol_adapter.empty() ? tool(backend=="lldb" ? "lldb-dap" : "gdb") : path(o.protocol_adapter);
+        Strings arguments=backend=="gdb" ? Strings{"-nx","-q","--interpreter=dap"} : Strings{};
 #ifdef _WIN32
-        return run_process(path(program), {"-nx", "-q", "--interpreter=dap"}, fs::current_path(),
-                           false)
-            .status;
+        return run_process(program,arguments,fs::current_path(),false).status;
 #else
-        ::execl(program.c_str(), program.c_str(), "-nx", "-q", "--interpreter=dap",
-                static_cast<char *>(nullptr));
-        fail("dap", "cannot launch the GDB adapter");
+        const auto executable=u8(program);
+        std::vector<char*> argv{const_cast<char*>(executable.c_str())};
+        for (const auto& argument : arguments) argv.push_back(const_cast<char*>(argument.c_str()));
+        argv.push_back(nullptr);
+        ::execv(executable.c_str(),argv.data());
+        fail("dap","cannot launch the selected debugger adapter");
 #endif
     }
     auto root = service_root();

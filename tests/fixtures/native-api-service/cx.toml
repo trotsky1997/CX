@@ -1,0 +1,23 @@
+[package]
+name = "native-api-service-entry"
+version = "0.1.0"
+cpp = 23
+
+[toolchain]
+compiler = "cxc"
+
+[native]
+kind = "app"
+sources = ["main.cpp"]
+arguments = ["--port", "8081", "--keep-alive-requests", "3"]
+
+[native.api]
+host = "127.0.0.1"
+port = 8080
+workers = 4
+max-connections = 32
+io-timeout = 700
+
+[native.api.environment]
+CX_API_TEST_VALUE = "manifest value"
+CX_API_TEST_EMPTY = ""

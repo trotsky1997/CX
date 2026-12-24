@@ -1,0 +1,27 @@
+[package]
+name = "cx-test-model"
+version = "0.1.0"
+cpp = 29
+consumer-cpp = [23, 26, 29]
+exports = ["cx.test.model"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-test = "workspace"
+cx-model = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-test-model.a"
+modules = true
+sources = ["support/cx/test.model.cppm"]
+
+[native.module-interfaces]
+"support/cx/test.model.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]

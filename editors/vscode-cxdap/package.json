@@ -1,0 +1,37 @@
+{
+  "name": "cxdap-local",
+  "displayName": "CXDBG / CXDAP",
+  "description": "Launch an explicitly selected local program with CXDBG through CXDAP",
+  "version": "0.1.0",
+  "publisher": "cx-local",
+  "license": "Apache-2.0",
+  "engines": {"vscode": "^1.82.0"},
+  "main": "./extension.js",
+  "activationEvents": ["onDebug:cxdap", "onDebugResolve:cxdap"],
+  "categories": ["Debuggers"],
+  "contributes": {
+    "debuggers": [{
+      "type": "cxdap", "label": "CXDBG (CXDAP)", "languages": ["c", "cpp", "cpp2"],
+      "configurationAttributes": {
+        "launch": {
+          "required": ["program"],
+          "properties": {
+            "program": {"type": "string", "minLength": 1, "description": "Existing local executable inside the workspace root."},
+            "workspaceRoot": {"type": "string", "description": "Local root allowed to contain this session's program and working directory."},
+            "cwd": {"type": "string", "description": "Existing working directory inside the selected root."},
+            "args": {"type": "array", "items": {"type": "string"}, "default": []},
+            "env": {"type": "object", "additionalProperties": {"type": "string"}},
+            "stopOnEntry": {"type": "boolean", "default": true, "description": "Stop at the initial exec/loader debugger stop; a source main breakpoint is not implied."}
+          }
+        }
+      }
+    }],
+    "configuration": {
+      "title": "CXDAP",
+      "properties": {
+        "cxdap.launcher": {"type": "string", "enum": ["cx", "standalone"], "default": "cx"},
+        "cxdap.command": {"type": "string", "default": "", "description": "Optional executable path. Empty selects cx or cxdap according to launcher."}
+      }
+    }
+  }
+}

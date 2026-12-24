@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [{
+    "name": "CXDBG: explicit local program",
+    "type": "cxdap",
+    "request": "launch",
+    "workspaceRoot": "${workspaceFolder}",
+    "program": "${workspaceFolder}/bin/your-application",
+    "cwd": "${workspaceFolder}",
+    "args": [],
+    "stopOnEntry": true
+  }]
+}

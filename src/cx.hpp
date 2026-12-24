@@ -75,9 +75,72 @@ string invoke(const Path &program, const Strings &args, const Path &dir, const s
 
 struct SafetySession;
 struct InteractiveBuild;
+struct NativeApiService;
 class Cpp2IndexReplay;
 class SemanticInputs;
 struct Options {
+    string pattern_operation = "explain", pattern_input, pattern_directory;
+    string pattern_selector, pattern_path, catalog_export_format;
+    string msvc_operation = "plan", msvc_input, msvc_directory;
+    string ipc_operation = "capabilities";
+    bool require_native_api = false;
+    string api_operation = "serve", api_directory;
+    Strings api_arguments, api_environment;
+    // Owning launch context issued by the explicit API command, never by CLI input.
+    std::shared_ptr<const NativeApiService> api_service;
+    Json project_logging;
+    string protocol_operation = "serve", protocol_kind = "lsp", protocol_facts,
+        protocol_directory, protocol_input, protocol_method = "cx/capabilities",
+        protocol_backend = "cxdap", protocol_adapter, protocol_transport = "stdio", protocol_endpoint;
+    std::size_t protocol_read_only_connections=0;
+    string debug_backend = "cxdbg";
+    string debug_symbol, debug_symbol_prefix, debug_type_index, debug_die_offset;
+    string debug_program, debug_symbols, debug_source, debug_offset, debug_directory;
+    string debug_dwarf_ranges, debug_dwarf_table;
+    std::uint64_t debug_dwarf_index=0;
+    std::uint64_t debug_range_base = 0;
+    std::uint32_t debug_line = 0, debug_column = 0;
+    string capnp_operation = "parse", capnp_input, capnp_namespace = "cx_generated", capnp_import_root;
+    string capnp_generic_name, capnp_specialized_name;
+    string capnp_data, capnp_type;
+    Strings capnp_type_arguments;
+    string tensor_operation = "capabilities", tensor_input, tensor_backend = "cpu";
+    Strings tensor_shards;
+    string cps_operation = "inspect", cps_input, cps_name, cps_version, cps_configuration,
+        cps_backend = "cxc", cps_language = "cpp", cps_platform, cps_artifacts, cps_installation;
+    Strings cps_components, cps_paths, cps_prefixes, cps_files;
+    bool cps_exact = false;
+    string cps_runtime_destination, cps_cmake_target, cps_cmake_prefix;
+    string cps_cmake_prefix_from_include = ".";
+    bool capnp_packed = false;
+    string execution_mode = "compile";
+    bool execution_mode_explicit = false;
+    string interpreter_entry, interpreter_cwd, interpreter_argv0;
+    bool interpreter_argv = false;
+    std::uint64_t interpreter_steps = 1000000, interpreter_depth = 128,
+        interpreter_memory = 16777216, interpreter_objects = 65536, interpreter_output = 1048576;
+    std::set<string> interpreter_overrides;
+    string lsp_provider = "cxlsp";
+    string tsp_provider = "cxtsp";
+    string analyzer_operation = "analyze", analyzer_directory, analyzer_input, analyzer_documents, analyzer_query;
+    Strings analyzer_facts, analyzer_sources;
+    bool analyzer_project = false, analyzer_refresh = false, analyzer_collect_semantic = false;
+    Json project_analyzer = Json::object();
+    Json analyzer_project_context = Json::object();
+    string lint_backend = "cxlint", lint_typed_facts, lint_source_version;
+    Strings lint_files;
+    bool lint_source_only = false, lint_list_checks = false, lint_format_after_fix = false;
+    bool compile_facts = false;
+    string format_backend = "cxfmt", format_config;
+    Strings format_files;
+    bool format_write = false, format_generated = false;
+    int format_start = 0, format_end = 0;
+    Strings catalog_inputs;
+    string catalog_operation = "search", catalog_store, catalog_provider, catalog_registry,
+        catalog_name, catalog_version, catalog_id, catalog_role,
+        catalog_request, catalog_database, catalog_state, catalog_snapshot, catalog_scope;
+    int catalog_limit = 25;
+    bool catalog_include_package = false;
     std::shared_ptr<InteractiveBuild> interaction;
     std::shared_ptr<SafetySession> verifier;
     bool cpp2 = false;
@@ -109,7 +172,9 @@ struct Options {
     bool apply = false, diff = false, isolated = false, channel_preview = false, no_run = false;
     bool once = false, include_tests = false, strict = false;
     int seed = 1;
-    string compiler, runtime, profile, filter, out, baseline, save, query, with, entry, source,
+    string test_seed;
+    std::uint64_t test_max_invocations = 0;
+    string compiler, runtime, compile_device, profile, filter, out, baseline, save, query, with, entry, source,
         label, sanitizer;
     Strings passthrough, from_builds, migration_targets, modules, candidates;
     string expected, action, overlay;
@@ -203,10 +268,15 @@ struct Compiler {
     static constexpr const char *cxlib_profile = "cxlibcpp/2";
     string version, triple, family, target_id, engine_version, frontend_digest, driver_digest;
     string runtime = "auto", runtime_digest, extensions_digest, c_frontend_digest;
+    string compile_device, compile_device_requested, compile_device_backend, compile_device_reason;
     bool freestanding() const { return runtime == "freestanding"; }
     void runtime_flags(Strings &args) const {
         if (runtime != "auto")
             args.push_back("--runtime=" + runtime);
+        if (family == "cxc" && !compile_device.empty()) {
+            if (!compile_device_backend.empty()) args.push_back("--backend=" + compile_device_backend);
+            args.push_back("--compile-device=" + compile_device);
+        }
     }
     std::shared_ptr<Compiler> generator;
     bool clang = false, has_safety = false, has_diagnostic_facts = false;
@@ -246,6 +316,11 @@ int analyze(const Plan &, const Compiler &, const Options &, const Json &);
 int monitor(const Options &);
 Strings forward(const Options &, const string &);
 int lint_project(const Options &);
+int capnp_command(const Options &);
+int tensor_command(const Options &);
+int cps_command(const Options &);
+int ipc_command(const Options &);
+int clang_tidy_project(const Options &);
 int migrate_cmake(const Options &);
 int generate_candidate(const Path &, const Json &, const Options &);
 int migration_action(const Options &);

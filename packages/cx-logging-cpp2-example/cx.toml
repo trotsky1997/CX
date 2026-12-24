@@ -1,0 +1,19 @@
+[package]
+name = "cx-logging-cpp2-example"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-logging = "workspace"
+
+[native]
+kind = "app"
+sources = ["examples/cx-logging-cpp2/main.cpp2"]
+
+[native.common]
+includes = ["support", "examples/cx-logging-cpp2"]

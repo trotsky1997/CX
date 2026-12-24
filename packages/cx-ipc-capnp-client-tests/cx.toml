@@ -1,0 +1,20 @@
+[package]
+name = "cx-ipc-capnp-client-tests"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-ipc-capnp-service = "workspace"
+
+[native]
+kind = "test"
+modules = false
+sources = ["tests/ipc_capnp_client.cpp"]
+
+[native.common]
+includes = ["support", "examples/core-next/compat"]

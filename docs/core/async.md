@@ -2,7 +2,9 @@
 
 [CX Core 提案](../core.md) · [流协议](io.md) · [进程与 HTTP](apps.md) · [验收](evidence.md)
 
-对应 18.6。用户通常只接触 `Task`、`scope` 和几个组合操作。接入宿主事件循环、控制线程或实现新设备时，再使用执行器和后端接口。
+对应 18.6。可选并发包的第一批源码已提供 [StopSource/StopToken/Deadline](cancellation-implementation.md)、[有界通道](channel-implementation.md)和[阻塞作业 Executor](executor-implementation.md)，可通过 `<cx/async.hpp>` 或 `cx.async` 使用，集中在[第二批开发工作区](../../examples/core-next/README.md)。这些是未编译、未运行的源码增量。
+
+下文的 `Task`、`scope`、协程 I/O 运行时和网络仍是完整设计。接入宿主事件循环、控制线程或实现新设备时，再使用执行器和后端接口。
 
 ## 任务从哪里开始
 

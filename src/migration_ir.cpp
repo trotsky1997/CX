@@ -168,6 +168,17 @@ Json Usage::data() const {
         j["systemIncludes"] = system;
     return j;
 }
+Json GeneratorAction::data() const {
+    Json result = {{"id", id}, {"program", program}, {"arguments", arguments},
+                   {"directory", directory}, {"inputs", inputs}, {"outputs", outputs},
+                   {"dependsOn", depends_on}, {"environment", environment},
+                   {"origin", origin.data()}, {"always", always}};
+    if (!depfile.empty()) result["depfile"] = depfile;
+    if (!order_only.empty()) result["orderOnly"] = order_only;
+    if (restat) result["restat"] = true;
+    if (!provenance.empty()) result["provenance"] = provenance;
+    return result;
+}
 Json Target::config() const {
     if (units.empty())
         origin.error("target " + name + " has no compilable source files", "empty");
@@ -176,6 +187,10 @@ Json Target::config() const {
         origin.error("invalid output file name", "path");
     Json n = {
         {"kind", kind}, {"output", output}, {"sources", Json::array()}, {"common", common.data()}};
+    if (!generators.empty()) {
+        n["generators"] = {{"schema", "cx-generated-plan/1"}, {"actions", Json::array()}};
+        for (const auto &action : generators) n["generators"]["actions"].push_back(action.data());
+    }
     if (named_modules) {
         n["moduleInterfaces"] = module_interfaces;
         n["modules"] = true;
@@ -280,6 +295,71 @@ Json generator_constraints(const std::vector<Graph> &graphs) {
             result.push_back(constraint.data());
     return result;
 }
+Json generated_action_specification(const Graph &graph, const Json &overrides) {
+    const Location fallback = graph.generators.empty() ? Location{"generator-actions"}
+                                                       : graph.generators.front().origin;
+    if (!graph.generator_constraints.empty())
+        graph.generator_constraints.front().origin.error(
+            "manifest regeneration has not been represented as a native action", "generator");
+    if (!overrides.is_object() && !overrides.is_array())
+        fallback.error("generator command overrides must be an object or an action array", "generator");
+    const Json *entries = &overrides;
+    if (overrides.is_object() && overrides.contains("actions")) entries = &overrides.at("actions");
+    std::map<string, Json> commands;
+    if (entries->is_array()) {
+        for (const auto &entry : *entries) {
+            if (!entry.is_object() || !entry.contains("id") || !entry.at("id").is_string())
+                fallback.error("each command override requires its represented action id", "generator");
+            if (!commands.emplace(entry.at("id").get<string>(), entry).second)
+                fallback.error("duplicate command override id", "generator");
+        }
+    } else if (entries->is_object()) {
+        for (const auto &[id, entry] : entries->items()) {
+            if (!entry.is_object()) fallback.error("a command override must be an object", "generator");
+            commands.emplace(id, entry);
+        }
+    } else fallback.error("actions must be an array", "generator");
+    Json actions = Json::array();
+    for (const auto &action : graph.generators) {
+        Json value = action.data();
+        auto command = commands.find(action.id);
+        if (command == commands.end())
+            for (const auto &output : action.outputs)
+                if ((command = commands.find(output)) != commands.end()) break;
+        if (command != commands.end()) {
+            const auto &replacement = command->second;
+            for (const char *field : {"program", "directory", "depfile"})
+                if (replacement.contains(field)) {
+                    if (!replacement.at(field).is_string())
+                        action.origin.error(string(field) + " must be an explicit string", "generator");
+                    value[field] = replacement.at(field);
+                }
+            if (replacement.contains("argv")) {
+                const auto &argv = replacement.at("argv");
+                if (!argv.is_array() || argv.empty() ||
+                    !std::all_of(argv.begin(), argv.end(), [](const Json &v) { return v.is_string(); }))
+                    action.origin.error("argv requires an executable and explicit string arguments", "generator");
+                value["program"] = argv.front();
+                value["arguments"] = Json::array();
+                for (size_t i = 1; i < argv.size(); ++i) value["arguments"].push_back(argv[i]);
+            } else if (replacement.contains("arguments")) {
+                const auto &arguments = replacement.at("arguments");
+                if (!arguments.is_array() ||
+                    !std::all_of(arguments.begin(), arguments.end(), [](const Json &v) { return v.is_string(); }))
+                    action.origin.error("arguments must contain explicit strings", "generator");
+                value["arguments"] = arguments;
+            }
+            if (replacement.contains("outputs") && replacement.at("outputs") != value.at("outputs"))
+                action.origin.error("a command override cannot change the represented outputs", "generator");
+            if (replacement.contains("environment")) value["environment"] = replacement.at("environment");
+            commands.erase(command);
+        }
+        actions.push_back(std::move(value));
+    }
+    if (!commands.empty()) fallback.error("command override does not name a represented action: " + commands.begin()->first,
+                                          "generator");
+    return {{"schema", "cx-generated-plan/1"}, {"actions", std::move(actions)}};
+}
 Json Graph::data() const {
     Json items = Json::array();
     for (auto &[name, t] : targets) {
@@ -297,8 +377,11 @@ Json Graph::data() const {
     Json constraints = Json::array();
     for (const auto &constraint : generator_constraints)
         constraints.push_back(constraint.data());
+    Json actions = Json::array();
+    for (const auto &action : generators) actions.push_back(action.data());
     return {{"name", profile}, {"roots", roots}, {"targets", items}, {"aliases", aliases},
-            {"generatorConstraints", constraints}};
+            {"generatorConstraints", constraints},
+            {"generators", {{"schema", "cx-generated-plan/1"}, {"actions", actions}}}};
 }
 namespace {
 Path clean_path(Path p) {
@@ -404,10 +487,25 @@ string Context::file(const Path &dir, const string &value, const Location &at,
         for (auto &[key, _] : generated.items())
             if (key.starts_with(rel + "/"))
                 return rel;
-    } else if (fs::is_regular_file(p) || generated.contains(rel))
+        for (const auto &key : declared_outputs)
+            if (key.starts_with(rel + "/"))
+                return rel;
+    } else if (fs::is_regular_file(p) || generated.contains(rel) || declared_outputs.contains(rel))
         return rel;
     at.error(string(directory ? "include directory " : "file ") + rel + " does not exist",
              "missing");
+}
+string Context::declare_output(const Path &base, const string &value, const Location &at) {
+    if (value.empty() || value.find_first_of("\r\n") != string::npos || value.contains('\0'))
+        at.error("expected a generated output path", "path");
+    const Path output = clean_path(base / path(value));
+    checked(root, output, at);
+    if (output == root) at.error("a generated output must name a file", "path");
+    const string relative = u8(output.lexically_relative(root));
+    if (generated.contains(relative))
+        at.error("an action output collides with a configured file: " + relative, "generator");
+    declared_outputs.insert(relative);
+    return relative;
 }
 string Context::load(const Path &input, const Location &at, bool raw_bytes) {
     auto p = clean_path(input);
@@ -521,6 +619,7 @@ namespace {
 void isolate_generated(Context &ctx, Graph &graph, Json &files, const Location &at) {
     const string root = "cx-generated", dest = root + "/" + graph.profile;
     auto relocate = [&](string &file) {
+        if (file == dest || file.starts_with(dest + "/")) return;
         if (file == root || file.starts_with(root + "/"))
             file.replace(0, root.size(), dest);
     };
@@ -572,6 +671,7 @@ std::vector<Graph> evaluate_profiles(Context &ctx, const Strings &profiles,
     Json generated;
     for (auto &profile : profiles) {
         ctx.generated = Json::object();
+        ctx.declared_outputs.clear();
         Location start{ctx.entry};
         auto graph = evaluate(profile);
         if (profiles.size() == 2) {

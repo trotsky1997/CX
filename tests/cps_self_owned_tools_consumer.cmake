@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+execute_process(COMMAND "${INSTALLER}" "${SOURCE_ROOT}" "${INSTALL_PREFIX}"
+  --tool cxfmt "${FMT}" --tool cxlint "${LINT}" --tool cxanalyzer "${ANALYZER}" --replace
+  RESULT_VARIABLE installed OUTPUT_VARIABLE usage ERROR_VARIABLE errors)
+if(NOT installed EQUAL 0)
+  message(FATAL_ERROR "Native tools installation failed: ${errors}")
+endif()
+string(JSON fmt GET "${usage}" tools cxfmt)
+string(JSON lint GET "${usage}" tools cxlint)
+string(JSON analyzer GET "${usage}" tools cxanalyzer)
+set(sample "${INSTALL_PREFIX}-sample.cpp")
+file(WRITE "${sample}" "int answer(){return 42;}\n")
+execute_process(COMMAND "${fmt}" - --language cpp INPUT_FILE "${sample}"
+  RESULT_VARIABLE fmt_status OUTPUT_VARIABLE formatted ERROR_VARIABLE fmt_error)
+if(NOT fmt_status EQUAL 0 OR NOT formatted MATCHES "return 42" OR formatted MATCHES "answer\\(\\)\\{")
+  message(FATAL_ERROR "Installed CXFMT failed: ${formatted} ${fmt_error}")
+endif()
+execute_process(COMMAND "${lint}" --list-checks --json
+  RESULT_VARIABLE lint_status OUTPUT_VARIABLE rules ERROR_VARIABLE lint_error)
+if(NOT lint_status EQUAL 0)
+  message(FATAL_ERROR "Installed CXLINT failed: ${lint_error}")
+endif()
+string(JSON rule_count LENGTH "${rules}" checks)
+if(rule_count LESS 1)
+  message(FATAL_ERROR "Installed CXLINT returned no rules")
+endif()
+execute_process(COMMAND "${analyzer}" capabilities --json
+  RESULT_VARIABLE analyzer_status OUTPUT_VARIABLE capabilities ERROR_VARIABLE analyzer_error)
+if(NOT analyzer_status EQUAL 0)
+  message(FATAL_ERROR "Installed CxAanalyzer failed: ${analyzer_error}")
+endif()
+string(JSON engine GET "${capabilities}" engine)
+if(NOT engine STREQUAL "CxAanalyzer")
+  message(FATAL_ERROR "Unexpected installed analyzer engine")
+endif()
+message(STATUS "Installed CXFMT returned ${formatted}")
+message(STATUS "Installed CXLINT exposes ${rule_count} rules; ${engine} capabilities available")

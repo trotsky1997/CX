@@ -33,6 +33,14 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_DIR = ROOT / "schema"
 
+try:
+    from tools import upstream_normalizer as _upstream_normalizer
+except ImportError:  # pragma: no cover - direct script execution from tools/
+    _tools_dir = str(Path(__file__).resolve().parent)
+    if _tools_dir not in sys.path:
+        sys.path.insert(0, _tools_dir)
+    import upstream_normalizer as _upstream_normalizer
+
 PRODUCER_TOOL = "cx-upstream-catalog"
 PRODUCER_VERSION = "1.0.0"
 
@@ -1938,6 +1946,40 @@ def main(argv: list[str] | None = None) -> int:
     p_build.add_argument("--ingest", required=True, type=Path, help="Path to cx-upstream-ingest/1 JSON file")
     p_build.add_argument("--out", required=True, type=Path, help="Target snapshot output directory")
     p_build.add_argument("--compression", choices=("none", "gzip"), help="Override shard compression")
+    p_build.add_argument(
+        "--no-normalize",
+        action="store_true",
+        help="Skip collector/native normalization before building snapshot",
+    )
+    p_build.add_argument(
+        "--material-scope",
+        choices=("all", "consumable", "metadata-only"),
+        default="all",
+        help="Control separation/inclusion of consumable materials vs metadata-only records",
+    )
+    p_build.add_argument(
+        "--normalized-out",
+        type=Path,
+        help="Optional output directory for full separated normalized records and provenance",
+    )
+
+    p_normalize = sub.add_parser(
+        "normalize",
+        help="Normalize collector and native package records into separated consumable and metadata-only outputs.",
+    )
+    p_normalize.add_argument("--ingest", required=True, type=Path, help="Source cx-upstream-ingest/1 JSON file")
+    p_normalize.add_argument("--out", required=True, type=Path, help="Target directory for normalized outputs")
+    p_normalize.add_argument(
+        "--material-scope",
+        choices=("all", "consumable", "metadata-only"),
+        default="all",
+        help="Filter emitted normalized records by material class",
+    )
+    p_normalize.add_argument(
+        "--single-stream",
+        action="store_true",
+        help="Write one normalized file per source instead of separating consumable and metadata-only files",
+    )
 
     p_validate = sub.add_parser(
         "validate",
@@ -1978,6 +2020,16 @@ def main(argv: list[str] | None = None) -> int:
                 args.ingest,
                 args.out,
                 compression_override=args.compression,
+                normalize=not args.no_normalize,
+                material_scope=args.material_scope,
+                normalized_out=args.normalized_out,
+            )
+        elif args.command == "normalize":
+            result = normalize_ingest_command(
+                args.ingest,
+                args.out,
+                material_scope=args.material_scope,
+                separate_metadata_only=not args.single_stream,
             )
         elif args.command == "validate":
             result = validate_snapshot(args.snapshot)
@@ -2013,6 +2065,77 @@ def main(argv: list[str] | None = None) -> int:
             }
         )
         return 1
+
+
+_raw_build_snapshot = build_snapshot
+
+
+def normalize_ingest_command(
+    ingest_path: Path | str,
+    out_dir: Path | str,
+    *,
+    material_scope: str = "all",
+    separate_metadata_only: bool = True,
+) -> dict[str, Any]:
+    """Run standalone collector/native normalization without building shards."""
+    try:
+        result = _upstream_normalizer.normalize_ingest(
+            Path(ingest_path),
+            Path(out_dir),
+            material_scope=material_scope,
+            separate_metadata_only=separate_metadata_only,
+            stage_package_only=False,
+        )
+    except _upstream_normalizer.NormalizationError as exc:
+        raise CatalogError(exc.code, exc.message) from exc
+    return {
+        "format": _upstream_normalizer.NORMALIZED_FORMAT,
+        "ok": True,
+        "outDir": str(Path(out_dir)),
+        "stagedIngest": str(result["stagedIngestPath"]) if result["stagedIngestPath"] else None,
+        "summary": result["summary"],
+    }
+
+
+def build_snapshot(
+    ingest_path: Path | str,
+    out_dir: Path | str,
+    compression_override: str | None = None,
+    *,
+    normalize: bool = True,
+    material_scope: str = "all",
+    normalized_out: Path | str | None = None,
+) -> dict[str, Any]:
+    """Normalize collector/native/legacy records before delegating to core build_snapshot."""
+    ingest_p = Path(ingest_path)
+    out_p = Path(out_dir)
+    if not normalize:
+        return _raw_build_snapshot(
+            ingest_p,
+            out_p,
+            compression_override=compression_override,
+        )
+    try:
+        staged = _upstream_normalizer.prepare_staged_ingest(
+            ingest_p,
+            material_scope=material_scope,
+            normalized_out=Path(normalized_out) if normalized_out is not None else None,
+            error_factory=CatalogError,
+        )
+    except _upstream_normalizer.NormalizationError as exc:
+        raise CatalogError(exc.code, exc.message) from exc
+    try:
+        result = _raw_build_snapshot(
+            staged["stagedIngestPath"],
+            out_p,
+            compression_override=compression_override,
+        )
+    finally:
+        staged["cleanup"]()
+    if isinstance(result, dict):
+        result = dict(result)
+        result["normalization"] = staged["summary"]
+    return result
 
 
 if __name__ == "__main__":

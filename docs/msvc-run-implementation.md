@@ -1,0 +1,7 @@
+# MSVC target runner
+
+`cx::msvc::run_target(toolchain, target, arguments)` builds one `cx-msvc-action/1` action with `kind: "program"` and delegates it exactly once to the parent-provided `execute_action`. The executable path comes from `target.output`, the working directory from `target.directory`, and the child environment is the toolchain environment with target entries overriding matching keys. Nonempty caller arguments take precedence; an empty caller list selects `target.arguments` when supplied.
+
+The runner accepts only `app` targets whose output has a `.exe` extension. It requires `toolchain.host` and `toolchain.target` architecture strings to match after common Windows architecture aliases are normalized, unless the descriptor explicitly supplies `hostEmulation` as `true`, an array of emulated target architectures, or `{ "enabled": true, "targets": [...] }`. It rejects control characters and malformed environment entries. The function emits no output or protocol frames and returns the exact status returned by `execute_action`.
+
+Callers must build the target first. This function does not check artifact freshness or execute actions while planning. The source is uncompiled and untested; parent CLI, project-run, and build integration remain outside this file.

@@ -1,0 +1,79 @@
+[package]
+name = "cx-tensor-cuda"
+version = "0.1.0"
+cpp = 23
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-tensor = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-tensor-cuda.a"
+modules = false
+sources = [
+    "support/cx/tensor/cuda_ops.cpp",
+    "support/cx/tensor/cuda_ops.cu",
+    "support/cx/tensor/cuda_matmul.cpp",
+    "support/cx/tensor/cuda_matmul.cu",
+    "support/cx/tensor/cuda_reduce.cpp",
+    "support/cx/tensor/cuda_reduce.cu",
+    "support/cx/tensor/cuda_quantized_rows.cpp",
+    "support/cx/tensor/cuda_quantized_q8_matmul.cu",
+    "support/cx/tensor/cuda_index_select.cpp",
+    "support/cx/tensor/cuda_index_select.cu",
+    "support/cx/tensor/cuda_adamw.cpp",
+    "support/cx/tensor/cuda_adamw.cu",
+    "support/cx/tensor/cuda_attention.cpp",
+    "support/cx/tensor/cuda_attention.cu",
+    "support/cx/tensor/cuda_scatter_add.cpp",
+    "support/cx/tensor/cuda_scatter_add.cu",
+    "support/cx/tensor/cuda_buffer.cpp",
+    "support/cx/tensor/cuda_activation.cpp",
+    "support/cx/tensor/cuda_activation.cu",
+    "support/cx/tensor/cuda_activation_backward.cpp",
+    "support/cx/tensor/cuda_activation_backward.cu",
+    "support/cx/tensor/cuda_rmsnorm_backward.cpp",
+    "support/cx/tensor/cuda_rmsnorm_backward.cu",
+    "support/cx/tensor/cuda_softmax.cpp",
+    "support/cx/tensor/cuda_softmax.cu",
+    "support/cx/tensor/cuda_norm.cpp",
+    "support/cx/tensor/cuda_norm.cu",
+    "support/cx/tensor/cuda_dropout.cpp",
+    "support/cx/tensor/cuda_dropout.cu",
+    "support/cx/tensor/device_budget_cuda.cpp",
+    "support/cx/tensor/cuda_batch_norm.cpp",
+    "support/cx/tensor/cuda_batch_norm.cu",
+    "support/cx/tensor/cuda_group_norm.cpp",
+    "support/cx/tensor/cuda_group_norm.cu",
+    "support/cx/tensor/cuda_log_softmax.cpp",
+    "support/cx/tensor/cuda_log_softmax.cu",
+    "support/cx/tensor/cuda_dropout_backward.cpp",
+    "support/cx/tensor/cuda_dropout_backward.cu",
+    "support/cx/tensor/cuda_log_softmax_backward.cpp",
+    "support/cx/tensor/cuda_log_softmax_backward.cu",
+    "support/cx/tensor/cuda_resize2d.cpp",
+    "support/cx/tensor/cuda_resize2d.cu",
+    "support/cx/tensor/cuda_pool2d.cpp",
+    "support/cx/tensor/cuda_pool2d.cu",
+    "support/cx/tensor/cuda_embedding.cpp",
+    "support/cx/tensor/cuda_embedding.cu",
+    "support/cx/tensor/cuda_rope.cpp",
+    "support/cx/tensor/cuda_rope.cu",
+    "support/cx/tensor/cuda_graph.cpp",
+    "support/cx/tensor/cuda_stream.cpp",
+]
+
+[native.common]
+includes = ["support", "examples/core-next/compat"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+
+[cuda]
+architectures = ["80", "89"]
+libraries = ["cublas"]
+standard = 20
+line-info = true

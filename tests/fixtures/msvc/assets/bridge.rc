@@ -1,0 +1,2 @@
+#include "resource.h"
+FIXTURE_MESSAGE RCDATA "message.txt"

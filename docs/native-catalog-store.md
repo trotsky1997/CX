@@ -1,0 +1,9 @@
+# Native catalog store
+
+The native catalog store imports a user-selected local catalog snapshot into a directory owned by the store. It supports `catalog.json` catalogs with their declared shard files. Import copies the manifest and shard bytes into a staging directory, then publishes the snapshot directory and store metadata. The snapshot label is the manifest's `snapshotId`; it is treated as a label and is not cryptographic proof of origin or equivalence.
+
+The store index is `index.json`, active import metadata is `active.json`, and snapshots live under `catalogs/<snapshotId>/`. Status reports preserve source metadata and coverage and always report `integrityVerified: false`. Digest strings in manifests and records are opaque metadata; this store does not calculate or verify hashes. No package payloads, installation recipes, or downloads are involved.
+
+Import enforces the configured manifest, per-shard, and aggregate byte bounds. Snapshot labels are restricted to ASCII letters, digits, dot, underscore, and hyphen. Absolute shard paths, parent traversal, symlinked inputs, and source/store directory overlap are rejected. Existing snapshot labels are immutable by default. `replace=true` is explicitly unsupported for an existing snapshot because this implementation does not provide a portable atomic directory replacement that preserves the old snapshot on failure.
+
+The initial implementation is intended for ordinary local filesystems. It checks filesystem symlink status; platforms with reparse-point forms that are not reported as symlinks may require a platform-specific hardening layer. Index and active metadata each use a temporary sibling file and rename. The snapshot directory is published before metadata, so an interruption during metadata publication can leave an unindexed snapshot directory; it does not remove or overwrite unrelated snapshots. Ingest input (`cx-upstream-ingest/1`) is not normalized or imported by this implementation.

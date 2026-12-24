@@ -1,0 +1,23 @@
+[package]
+name = "cx-model-capnp"
+version = "0.3.0"
+cpp = 29
+consumer-cpp = [23, 26, 29]
+license = "Apache-2.0"
+exports = ["cx.model.capnp"]
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[dependencies]
+cx-core = "workspace"
+[native]
+kind = "static"
+output = "libcx-model-capnp.a"
+modules = true
+reproducible = true
+sources = ["support/cx/model/capnp.cpp", "support/cx/model/capnp_pointer_copy.cpp", "support/cx/model/capnp_message_sequence.cpp", "support/cx/model.capnp.cppm"]
+[native.module-interfaces]
+"support/cx/model.capnp.cppm" = "PUBLIC"
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

@@ -1,0 +1,32 @@
+[package]
+name = "cx-gpui-native-resources"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-gpui = "workspace"
+cx-model = "workspace"
+
+[native]
+kind = "app"
+modules = false
+output = "cx-gpui-native-resources"
+sources = ["examples/gpui-native-resources/app/main.cpp"]
+
+[native.resource-stage]
+directory = "resources"
+
+[native.common]
+includes = ["support", "examples/core-next/compat"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+
+[[native.resource-outputs]]
+package = "cx-gpui-native-resources"
+resource = "themes/default.json"
+kind = "gpui-theme"
+path = "../../examples/gpui-native-resources/assets/theme.json"

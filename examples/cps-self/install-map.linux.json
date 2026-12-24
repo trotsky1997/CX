@@ -1,0 +1,39 @@
+{
+  "format": "cx-cps-workspace-installation/1",
+  "configuration": "Release",
+  "cpsDirectory": "lib/cps",
+  "platform": {"kernel": "linux", "isa": "x86_64"},
+  "packages": {
+    "cx-core": {
+      "manifest": "packages/cx-core/cx.toml",
+      "installedPath": "lib/libcx-core.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "scope": "Installed public Core headers and the explicitly selected archive"
+    },
+    "cx-model": {
+      "manifest": "packages/cx-model/cx.toml",
+      "installedPath": "lib/libcx-model.a",
+      "includePaths": {"support": "include", "examples/core-next/compat": "include/cx-model-compat"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "scope": "Header-based explicit field descriptors; portable BMI export is not included"
+    },
+    "cx-tensor": {
+      "manifest": "packages/cx-tensor/cx.toml",
+      "installedPath": "lib/libcx-tensor.a",
+      "includePaths": {"support": "include"},
+      "dependencyMappings": {"cx-core": {"visibility": "PUBLIC", "reference": "cx-core:cx-core@@"}},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "scope": "Installed CPU tensor implementation, shape and arithmetic APIs"
+    },
+    "cx-gpui": {
+      "manifest": "packages/cx-gpui/cx.toml",
+      "nativeTarget": "linux-x64",
+      "installedPath": "lib/libcx-gpui.a",
+      "includePaths": {"support": "include"},
+      "dependencyMappings": {"cx-core": {"visibility": "PUBLIC", "reference": "cx-core:cx-core@@"}},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "scope": "GPUI core geometry/header use; selected Linux native link arguments are preserved"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+[package]
+name = "cps-ifc-consumer"
+version = "0.1.0"
+cpp = 20
+
+[toolchain]
+compiler = "msvc"
+
+[safety]
+mode = "legacy"
+
+[dependencies]
+demo = { cps = "DemoModules", descriptor = "../prefix/lib/cps/DemoModules/DemoModules.cps", components = ["core"], configuration = "Debug" }
+
+[native]
+kind = "app"
+modules = true
+sources = ["main.cpp"]

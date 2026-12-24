@@ -1,0 +1,25 @@
+[package]
+name = "native-capnp-example"
+version = "0.1.0"
+cpp = 23
+
+[safety]
+mode = "legacy"
+
+[native]
+kind = "app"
+sources = ["main.cpp"]
+
+[native.common]
+includes = ["."]
+
+[[native.generators.actions]]
+id = "person-model"
+builtin = "capnp"
+outputs = ["generated/person.hpp"]
+
+[native.generators.actions.capnp]
+input = "person.capnp"
+stem = "generated/person"
+namespace = "example"
+header = true

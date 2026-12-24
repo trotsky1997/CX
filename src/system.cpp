@@ -1,19 +1,16 @@
 #include "cx.hpp"
 #include "child.hpp"
-#include "codec.hpp"
-#include <array>
+#include "logging_config.hpp"
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
 #ifdef _WIN32
 #include <windows.h>
-#include <bcrypt.h>
 #include <fcntl.h>
 #include <io.h>
 #else
 #include <fcntl.h>
 #include <sys/file.h>
-#include <sys/random.h>
 #include <sys/stat.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -21,31 +18,6 @@
 
 namespace cx {
 bool verbose = false;
-string u8(const Path &p) {
-    auto s = p.generic_u8string();
-    return {reinterpret_cast<const char *>(s.data()), s.size()};
-}
-Path path(const string &s) {
-    if (s.find('\0') != string::npos)
-        fail("path", "NUL in path");
-    return Path(std::u8string(s.begin(), s.end()));
-}
-string trim(string s) {
-    auto i = s.find_first_not_of(" \t\n\r");
-    if (i == string::npos)
-        return {};
-    return s.substr(i, s.find_last_not_of(" \t\n\r") - i + 1);
-}
-string join(const Strings &v, const string &sep) {
-    string s;
-    for (const auto &e : v) {
-        if (!s.empty())
-            s += sep;
-        s += e;
-    }
-    return s;
-}
-
 string env(const char *name) {
 #ifdef _WIN32
     auto key = path(name);
@@ -75,25 +47,7 @@ string read(const Path &p) {
     return s.str();
 }
 
-string nonce() {
-    std::array<char, 12> bytes;
-#ifdef _WIN32
-    if (BCryptGenRandom(nullptr, reinterpret_cast<PUCHAR>(bytes.data()), ULONG(bytes.size()),
-                        BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0)
-        fail("system", "cannot create a temporary name");
-#else
-    size_t offset = 0;
-    while (offset < bytes.size()) {
-        auto count = getrandom(bytes.data() + offset, bytes.size() - offset, 0);
-        if (count < 0 && errno == EINTR)
-            continue;
-        if (count <= 0)
-            fail("system", "cannot create a temporary name");
-        offset += static_cast<size_t>(count);
-    }
-#endif
-    return hex_bytes({bytes.data(), bytes.size()});
-}
+
 void write(const Path &p, const string &s) {
     fs::create_directories(p.parent_path());
     Path tmp = p;
@@ -290,7 +244,12 @@ static internal::ProcessResult spawn_child(const Path &program, const Strings &a
                 shown[i] = "<redacted>";
         cerr << "    > " << u8(program) << " " << join(shown, " ") << "\n";
     }
-    return child::run(program, args, dir, capture, input, extra);
+    const auto started=std::chrono::steady_clock::now();
+    auto result=child::run(program, args, dir, capture, input, extra);
+    const auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now()-started);
+    logging_config::tool_process_finished(program,result,capture,elapsed);
+    return result;
 }
 #ifdef _WIN32
 string invoke_environment(const Path &program, Strings args, const Path &dir, const string &name,

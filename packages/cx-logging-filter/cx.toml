@@ -1,0 +1,32 @@
+[package]
+name = "cx-logging-filter"
+version = "0.1.0"
+cpp = 29
+consumer-cpp = [23, 26, 29]
+exports = ["cx.logging.filter"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-logging = "workspace"
+cx-regex = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-logging-filter.a"
+modules = true
+sources = [
+    "support/cx/logging.filter.cppm",
+    "support/cx/logging/filter.cpp",
+    "support/cx/logging/category_filter.cpp"
+]
+
+[native.module-interfaces]
+"support/cx/logging.filter.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

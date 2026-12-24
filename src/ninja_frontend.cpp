@@ -215,6 +215,7 @@ struct Parser {
         for (auto &line : sub) {
             auto [key, value] = assignment(line);
             e->local[key] = immediate(value, line.at, *env);
+            e->local_origins[key] = line.at;
         }
         for (auto names : {&e->outputs, &e->implicit_outputs})
             for (auto &output : *names)
@@ -260,6 +261,7 @@ struct Parser {
                     if (!allowed.contains(key))
                         field.at.error("unknown rule attribute " + key, "rule");
                     r->fields[key] = value;
+                    r->field_origins[key] = field.at;
                 }
                 if (!r->fields.contains("command") || r->fields.at("command").empty())
                     at.error("Ninja rule has no command", "rule");
@@ -336,6 +338,11 @@ string Edge::get(const string &key, bool escape) const {
         return memo[id] = std::move(value);
     };
     return lookup(key);
+}
+Location Edge::binding_origin(const string& key) const {
+    if (const auto origin=local_origins.find(key);origin!=local_origins.end()) return origin->second;
+    if (rule) if (const auto origin=rule->field_origins.find(key);origin!=rule->field_origins.end()) return origin->second;
+    return at;
 }
 Strings Edge::arguments() const {
     auto line = trim(get("command"));

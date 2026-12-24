@@ -44,6 +44,9 @@ Training
   --grad-clip X          Maximum global gradient norm (1)
   --weight-decay X       Decoupled AdamW weight decay (0.01)
   --save-every N         Global batch cadence (1, final is always saved)
+  --tensor-training      Use native CX Tensor response loss and dlogp with CUDA backward
+  --tensor-checkpoints   Also save native CX parameter/moment checkpoints at save cadence
+  --tensor-bytes N       Native Tensor/checkpoint payload allowance (536870912)
   --json                 Write a structured result to stdout
 )HELP";
 
@@ -52,6 +55,8 @@ struct Options {
     std::string command, prompt, system;
     fs::path model, data, out, checkpoint, resume, output;
     bool json = false, plain = false, sample = false, exact = false, verify = false;
+    bool tensor_training = false, tensor_checkpoints = false;
+    std::size_t tensor_bytes = 512u * 1024u * 1024u;
     IntegerReward integer_reward = IntegerReward::v2;
     int max_new = 32, steps = 1, groups = 1, group_size = 4, attempts = 16, epochs = 2,
         minibatch = 0;
@@ -164,6 +169,15 @@ struct Options {
                 numeric(decay, 0, 1);
             else if (train && k == "--save-every")
                 numeric(save_every, 1, 1000000);
+            else if (train && (k == "--tensor-training" || k == "--tensor-checkpoints")) {
+#if defined(CX_LFM2_NATIVE_TENSOR)
+                if (k == "--tensor-training") tensor_training = true;
+                else tensor_checkpoints = true;
+#else
+                throw std::runtime_error("this build does not enable native Tensor interop; select the CX_LFM2_NATIVE_TENSOR build");
+#endif
+            } else if (train && k == "--tensor-bytes")
+                numeric(tensor_bytes, 1, 9.0e15);
             else
                 throw std::runtime_error("unsupported argument for " + command + " " + k);
         }
@@ -174,6 +188,8 @@ struct Options {
             require(!data.empty(), "--data FILE is required");
         if (train)
             require(!out.empty(), "--out DIR is required");
+        require(!supplied.contains("--tensor-bytes") || tensor_training || tensor_checkpoints,
+                "--tensor-bytes requires --tensor-training or --tensor-checkpoints");
         if (exporting)
             require(!checkpoint.empty() && !output.empty(), "--checkpoint and --output required");
         require(!plain || system.empty(), "--plain and --system are mutually exclusive");

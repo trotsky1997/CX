@@ -1,0 +1,7 @@
+# Configuration pattern overlays
+
+`apply_pattern_overlays(configuration, context, overlays)` returns an object with the merged `configuration` and an ordered `applied` array. Each overlay accepts `id` (optional non-empty string), `when`, and `set`. `when` accepts `all`, `any`, and `none` arrays of predicates; each predicate has exactly a non-empty string `field` and a `pattern`. Pattern values are checked with the existing `parse_config_pattern` implementation, and matching is delegated to `match_configuration_patterns` against the supplied context.
+
+Matching overlays apply JSON Merge Patch in input order. The result records each matching overlay's id, or its zero-based input index when no id was supplied. It does not include predicate values or patch contents in the applied list. Overlay count is limited to 128. Unknown overlay/group fields, missing `when` or `set`, non-object patches, and nested conditional control keys in patches are rejected. Patch roots must already exist in the configuration, preventing an overlay from introducing a new top-level project configuration shape.
+
+This function performs conditional selection and ordered patching only. It does not read files or environment state and does not implement pattern syntax. Compiler/model constraints and policy checks, including checks that could reject or restrict a patch, remain the responsibility of the parent configuration pipeline after this function returns. This source has not been compiled or tested.

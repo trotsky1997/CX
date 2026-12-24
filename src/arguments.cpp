@@ -75,7 +75,8 @@ string Field::type() const {
     if (flag())
         return "flag";
     string base = std::holds_alternative<int *>(destination)             ? "INT"
-                  : std::holds_alternative<std::uint64_t *>(destination) ? "UINT"
+                  : (std::holds_alternative<unsigned int *>(destination) ||
+                     std::holds_alternative<std::uint64_t *>(destination)) ? "UINT"
                   : std::holds_alternative<double *>(destination)        ? "FLOAT"
                                                                          : "TEXT";
     switch (rule) {
@@ -100,6 +101,8 @@ void Field::assign(const string &v) {
             usage_error(104, name + " expects true or false");
     } else if (auto p = std::get_if<string *>(&destination)) {
         **p = v;
+    } else if (auto p = std::get_if<Path *>(&destination)) {
+        **p = cx::path(v);
     } else if (auto p = std::get_if<Strings *>(&destination)) {
         if (!separator)
             (*p)->push_back(v);
@@ -125,6 +128,12 @@ void Field::assign(const string &v) {
             usage_error(105, name + " must be a positive integer");
         if (!ok)
             usage_error(104, name + " expects an integer");
+        **p = x;
+    } else if (auto p = std::get_if<unsigned int *>(&destination)) {
+        unsigned int x = 0;
+        if (!number(v, x) || (x == 0 && rule == Check::positive) ||
+            (rule == Check::range && (static_cast<std::int64_t>(x) < low || static_cast<std::int64_t>(x) > high)))
+            usage_error(105, name + " expects " + type());
         **p = x;
     } else if (auto p = std::get_if<std::uint64_t *>(&destination)) {
         std::uint64_t x = 0;

@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "request_state.hpp"
+
+#include <utility>
+
+namespace cx::ipc {
+
+std::optional<Frame> RequestState::request(PayloadFormat format, ::cx::Buffer payload) {
+    if (closed_ || next_id_ == 0 || entries_.size() >= limits_.max_pending ||
+        payload.size() > limits_.max_request_bytes) return std::nullopt;
+
+    const auto id = next_id_;
+    entries_.emplace(id, Entry{});
+    next_id_ = id == std::numeric_limits<std::uint64_t>::max() ? 0 : id + 1;
+    ++pending_;
+    return Frame{FrameKind::request, format, id, std::move(payload)};
+}
+
+std::optional<Frame> RequestState::cancel(std::uint64_t id) {
+    if (closed_) return std::nullopt;
+    const auto it = entries_.find(id);
+    if (it == entries_.end() || it->second.reply) return std::nullopt;
+    Frame frame;
+    frame.kind = FrameKind::cancel;
+    frame.id = id;
+    entries_.erase(it);
+    --pending_;
+    return frame;
+}
+
+ReplyStatus RequestState::accept(Frame reply) {
+    if (closed_) return ReplyStatus::closed;
+    if (reply.kind != FrameKind::response && reply.kind != FrameKind::error)
+        return ReplyStatus::invalid_kind;
+    const auto it = entries_.find(reply.id);
+    if (it == entries_.end()) {
+        // Issued IDs are contiguous and never reused, including after take or cancel.
+        const bool issued = reply.id != 0 && (next_id_ == 0 || reply.id < next_id_);
+        return issued ? ReplyStatus::late : ReplyStatus::unknown_id;
+    }
+    if (it->second.reply) return ReplyStatus::duplicate;
+    const auto bytes = reply.payload.size();
+    if (bytes > limits_.max_response_bytes - response_bytes_) return ReplyStatus::byte_limit;
+    it->second.reply.emplace(std::move(reply));
+    response_bytes_ += bytes;
+    --pending_;
+    return ReplyStatus::accepted;
+}
+
+std::optional<Frame> RequestState::take(std::uint64_t id) {
+    const auto it = entries_.find(id);
+    if (it == entries_.end() || !it->second.reply) return std::nullopt;
+    response_bytes_ -= it->second.reply->payload.size();
+    auto reply = std::move(it->second.reply);
+    entries_.erase(it);
+    return reply;
+}
+
+void RequestState::close() noexcept {
+    closed_ = true;
+    entries_.clear();
+    pending_ = 0;
+    response_bytes_ = 0;
+}
+
+} // namespace cx::ipc

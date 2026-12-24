@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: Apache-2.0
+#include <cx/api/typed_repeated_query.hpp>
+#include <cx/http/query.hpp>
+
+#include <cassert>
+#include <string>
+#include <tuple>
+#include <vector>
+
+int main() {
+    auto query = cx::http::Query::parse_utf8("tag=first&tag=&tag=last&n=12&n=-3&flag=true");
+    assert(query);
+
+    auto result = cx::api::extract_repeated_query(*query,
+        cx::api::repeated_query<int>("n", true),
+        cx::api::repeated_query<std::string>("tag"),
+        cx::api::repeated_query<bool>("flag"),
+        cx::api::repeated_query<int>("absent"));
+    assert(result);
+    assert((std::get<0>(*result) == std::vector<int>{12, -3}));
+    assert((std::get<1>(*result) == std::vector<std::string>{"first", "", "last"}));
+    assert((std::get<2>(*result) == std::vector<bool>{true}));
+    assert(std::get<3>(*result).empty());
+
+    auto missing = cx::api::repeated_query_parameter<int>(*query, "absent", true);
+    assert(!missing && missing.error().size() == 1);
+    assert(missing.error()[0].location == "query");
+    assert(missing.error()[0].name == "absent");
+    assert(missing.error()[0].code == "missing");
+
+    auto invalid_query = cx::http::Query::parse_utf8("b=bad&a=12x&a=&b=false&a=7");
+    assert(invalid_query);
+    auto errors = cx::api::extract_repeated_query(*invalid_query,
+        cx::api::repeated_query<int>("a"),
+        cx::api::repeated_query<bool>("b"));
+    assert(!errors && errors.error().size() == 3);
+    assert(errors.error()[0].name == "a");
+    assert(errors.error()[0].code == "invalid_integer");
+    assert(errors.error()[0].offset == 2);
+    assert(errors.error()[1].name == "a");
+    assert(errors.error()[1].offset == 0);
+    assert(errors.error()[2].name == "b");
+    assert(errors.error()[2].code == "invalid_boolean");
+
+    auto bare_query = cx::http::Query::parse_utf8("x&x=&x=value");
+    assert(bare_query);
+    auto bare = cx::api::repeated_query_parameter<std::string>(*bare_query, "x");
+    assert(!bare && bare.error().size() == 1);
+    assert(bare.error()[0].code == "missing_value");
+
+    auto encoded_query = cx::http::Query::parse_utf8("x=a%20b&x=%2C&X=other");
+    assert(encoded_query);
+    auto decoded = cx::api::repeated_query_parameter<std::string>(*encoded_query, "x");
+    assert(decoded && (*decoded == std::vector<std::string>{"a b", ","}));
+}

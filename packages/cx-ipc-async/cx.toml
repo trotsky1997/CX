@@ -1,0 +1,25 @@
+[package]
+name = "cx-ipc-async"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-ipc = "workspace"
+cx-async = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-ipc-async.a"
+modules = true
+sources = ["support/cx/ipc.async.cppm", "support/cx/ipc/async_exchange.cpp", "support/cx/ipc/async_listener.cpp", "support/cx/ipc/async_message_stream.cpp", "support/cx/ipc/local_service.cpp", "support/cx/ipc/service_lifecycle_context.cpp"]
+
+[native.module-interfaces]
+"support/cx/ipc.async.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]

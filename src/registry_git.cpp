@@ -3,6 +3,7 @@
 #include "locked_sources.hpp"
 #include "conan.hpp"
 #include "manifest.hpp"
+#include "catalog_registry.hpp"
 #include <algorithm>
 #include <regex>
 
@@ -282,6 +283,8 @@ Registry open_registry(const Project *p, const Options &o, const string &name, c
         auto specs = registry_specs(*p);
         if (specs.contains(name)) {
             const auto &spec = specs.at(name);
+            if (spec.value("format", string{}) == "catalog")
+                return local_catalog_registry(p, o, name, spec);
             if (spec.contains("url")) {
                 Path mirror;
                 if (!o.index_dir.empty()) {

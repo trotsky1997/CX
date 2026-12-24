@@ -1,0 +1,26 @@
+[package]
+name = "cx-tensor-compile-budget-example"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+cx-tensor = "workspace"
+cx-model = "workspace"
+cx-app = "workspace"
+
+[native]
+kind = "app"
+output = "cx-tensor-compile-budget-example"
+modules = false
+reproducible = true
+sources = ["examples/cx-tensor-compile-budget/main.cpp"]
+
+[native.common]
+includes = ["support", "examples/core-next/compat"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

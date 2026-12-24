@@ -1,0 +1,8 @@
+# table and literal spelling remain source-owned
+[ owner ]
+name="CX"# inline comment
+values=[1,2,3]
+description='''first
+    significant literal indentation
+last'''
+stamp=1979-05-27 07:32:00Z

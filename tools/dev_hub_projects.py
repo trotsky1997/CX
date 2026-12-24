@@ -30,7 +30,18 @@ def _write(path: Path, value: dict) -> None:
         stream.write(raw)
         stream.flush()
         os.fsync(stream.fileno())
-    os.replace(temp, path)
+    deadline = time.monotonic() + 0.3
+    try:
+        while True:
+            try:
+                os.replace(temp, path)
+                break
+            except PermissionError as exc:
+                if os.name != "nt" or getattr(exc, "winerror", None) not in (5, 32, 33) or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.01)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def _root(state_dir: Path) -> Path:

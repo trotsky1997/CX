@@ -1,0 +1,7 @@
+[example]
+name = "gpui-debug-view"
+source = "main.cpp"
+include_dirs = ["../../support"]
+
+[dependencies]
+gpui = "local"

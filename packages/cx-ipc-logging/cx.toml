@@ -1,0 +1,27 @@
+[package]
+name = "cx-ipc-logging"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+exports = ["cx.ipc.logging"]
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+cx-ipc = "workspace"
+cx-logging = "workspace"
+
+[native]
+kind = "static"
+modules = true
+output = "libcx-ipc-logging.a"
+sources = ["support/cx/ipc.logging.cppm", "support/cx/ipc/request_logging.cpp"]
+
+[native.module-interfaces]
+"support/cx/ipc.logging.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]

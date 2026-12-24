@@ -18,7 +18,8 @@ struct Invalid {
 
 struct Field {
     using Destination =
-        std::variant<std::monostate, bool *, string *, Strings *, int *, std::uint64_t *, double *>;
+        std::variant<std::monostate, bool *, string *, Strings *, int *, unsigned int *,
+                     std::uint64_t *, double *, Path *>;
     enum class Check { any, choices, range, positive, nonnegative };
     Destination destination;
     string name, alias, description;

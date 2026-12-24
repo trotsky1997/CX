@@ -1,0 +1,16 @@
+[package]
+name = "interpreter-c-project"
+version = "0.1.0"
+cpp = 23
+
+[execution]
+mode = "interpret"
+
+[native]
+kind = "app"
+sources = ["main.c"]
+c-standard = 11
+gnu-c = true
+
+[native.common]
+defines = ["EXPECTED_C_VERSION=201112L"]

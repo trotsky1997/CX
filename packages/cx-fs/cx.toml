@@ -1,0 +1,41 @@
+[package]
+name = "cx-fs"
+version = "0.1.0"
+cpp = 29
+exports = ["cx.fs"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+cx-async = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-fs.a"
+modules = true
+reproducible = true
+sources = [
+    "support/cx/fs/watch.cpp",
+    "support/cx/fs/mapped_file.cpp",
+    "support/cx/fs/mapped_write.cpp",
+    "support/cx/fs.cppm",
+    "support/cx/fs/file_identity.cpp",
+    "support/cx/fs/file_position.cpp",
+    "support/cx/fs/file_random.cpp",
+    "support/cx/fs/atomic_native.cpp",
+    "support/cx/fs/durable_native.cpp",
+    "support/cx/fs/tree_native.cpp",
+    "support/cx/fs/file_transaction.cpp",
+    "support/cx/fs/watch_changes.cpp"
+]
+
+[native.module-interfaces]
+"support/cx/fs.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

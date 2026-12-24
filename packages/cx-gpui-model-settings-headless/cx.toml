@@ -1,0 +1,21 @@
+[package]
+name = "cx-gpui-model-settings-headless"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-gpui-model = "workspace"
+
+[native]
+kind = "app"
+modules = false
+sources = ["examples/gpui-model-settings/headless.cpp"]
+
+[native.common]
+includes = ["support", "examples/core-next/compat"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

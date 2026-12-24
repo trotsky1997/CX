@@ -1,0 +1,4 @@
+[selection.diagnostics]
+field = "code"
+include = ["CX2002", { regex = "private-pattern-(", mode = "full" }]
+exclude = []

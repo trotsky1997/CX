@@ -1,0 +1,97 @@
+{
+  "name": "cx-language-tools",
+  "displayName": "CX Language Tools",
+  "description": "Language server and debug adapter integration for cx.",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "cx",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Programming Languages", "Debuggers"],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onLanguage:cpp",
+    "onLanguage:cpp2",
+    "onDebug",
+    "onCommand:cx.start",
+    "onCommand:cx.stop"
+  ],
+  "contributes": {
+    "commands": [
+      { "command": "cx.start", "title": "CX: Start Language Server" },
+      { "command": "cx.stop", "title": "CX: Stop Language Server" },
+      { "command": "cx.build", "title": "CX: Build Extension" },
+      { "command": "cx.check", "title": "CX: Check Extension" },
+      { "command": "cx.run", "title": "CX: Run Extension Script" },
+      { "command": "cx.test", "title": "CX: Run Extension Tests" }
+    ],
+    "configuration": {
+      "title": "CX Language Tools",
+      "properties": {
+        "cx.executable": {
+          "type": "string",
+          "default": "cx",
+          "description": "Path or command name of the cx executable."
+        },
+        "cx.facts": {
+          "type": "string",
+          "default": "",
+          "description": "Optional explicit facts file passed to the language server."
+        },
+        "cx.debugBackend": {
+          "type": "string",
+          "default": "",
+          "description": "Backend name passed to the cx DAP bridge. Required when starting a cx debug session."
+        },
+        "cx.debugAdapter": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path or command name of an external debug adapter."
+        }
+      }
+    },
+    "debuggers": [
+      {
+        "type": "cx",
+        "label": "CX Debugger",
+        "languages": ["cpp", "cpp2"],
+        "configurationAttributes": {
+          "launch": {
+            "required": ["program"],
+            "properties": {
+              "program": { "type": "string", "description": "Program path as required by the configured backend." },
+              "cwd": { "type": "string", "description": "Working directory as required by the configured backend." },
+              "args": { "type": "array", "items": { "type": "string" }, "description": "Arguments forwarded to the backend configuration." },
+              "stopOnEntry": { "type": "boolean" },
+              "backend": { "type": "string", "description": "Optional per-launch backend override." },
+              "adapter": { "type": "string", "description": "Optional per-launch external adapter override." }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "cx",
+            "request": "launch",
+            "name": "Launch with CX",
+            "program": "${file}"
+          }
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "check": "tsc --noEmit -p .",
+    "run": "code --extensionDevelopmentPath=.",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.3.3"
+  }
+}

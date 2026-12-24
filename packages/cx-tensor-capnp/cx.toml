@@ -1,0 +1,21 @@
+[package]
+name = "cx-tensor-capnp"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-tensor = "workspace"
+cx-model-capnp-binding = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-tensor-capnp.a"
+sources = ["support/cx/tensor/model_capnp.cpp", "support/cx/tensor/capnp_payload.cpp"]
+
+[native.common]
+includes = ["support"]

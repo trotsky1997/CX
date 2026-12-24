@@ -1,0 +1,20 @@
+[package]
+name = "interpret-example"
+version = "0.1.0"
+cpp = 23
+
+[toolchain]
+compiler = "cxc"
+
+[execution]
+mode = "interpret"
+source = "main.cpp"
+entry = "main"
+directory = "."
+
+[execution.limits]
+steps = 200
+depth = 8
+memory = 4096
+objects = 32
+output = 64

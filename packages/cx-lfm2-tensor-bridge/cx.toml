@@ -1,0 +1,25 @@
+[package]
+name = "cx-lfm2-tensor-bridge"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-tensor = "workspace"
+
+[native]
+kind = "static"
+modules = false
+sources = [
+  "examples/lfm2-dapo/src/rollout_tensor_batch.cpp",
+  "examples/lfm2-dapo/src/tensor_checkpoint_bridge.cpp",
+  "examples/lfm2-dapo/src/tensor_training.cpp"
+]
+
+[native.common]
+includes = ["support", "examples/lfm2-dapo/src"]
+defines = ["CX_LFM2_NATIVE_TENSOR=1", "NOMINMAX", "WIN32_LEAN_AND_MEAN"]

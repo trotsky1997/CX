@@ -1,27 +1,14 @@
 #include "cx.hpp"
 #include "native_sources.hpp"
+#include "config_patterns.hpp"
+#include "pattern_consumers.hpp"
+#include "diagnostic_patterns.hpp"
 #include "manifest.hpp"
 #include <algorithm>
 #include <regex>
 
 namespace cx {
 namespace {
-const std::map<string, Machine> targets = {
-    {"windows-x64-gnu", {"windows-x64-gnu", "windows", "x86_64", "gnu"}},
-    {"x86_64-windows", {"windows-x64-gnu", "windows", "x86_64", "gnu"}},
-    {"x86_64-w64-mingw32", {"windows-x64-gnu", "windows", "x86_64", "gnu"}},
-    {"x86_64-linux", {"linux-x64", "linux", "x86_64", "gnu"}},
-    {"aarch64-linux", {"linux-arm64", "linux", "aarch64", "gnu"}},
-    {"windows-x64-msvc", {"windows-x64-msvc", "windows", "x86_64", "msvc"}},
-    {"linux-x64", {"linux-x64", "linux", "x86_64", "gnu"}},
-    {"linux-arm64", {"linux-arm64", "linux", "aarch64", "gnu"}},
-    {"macos-arm64", {"macos-arm64", "macos", "aarch64", "darwin"}},
-    {"macos-x64", {"macos-x64", "macos", "x86_64", "darwin"}},
-    {"wasm32-wasi", {"wasm32-wasi", "wasi", "wasm32", "wasi"}},
-    {"wasm32-wasip1", {"wasm32-wasi", "wasi", "wasm32", "wasi"}},
-    {"wasm32-wasip2", {"wasm32-wasip2", "wasi", "wasm32", "wasip2"}},
-    {"wasm32-wasip3", {"wasm32-wasip3", "wasi", "wasm32", "wasip3"}},
-    {"wasm32-unknown-unknown", {"wasm32-unknown-unknown", "none", "wasm32", "none"}}};
 void check_alias(const string &value) {
     static const std::regex valid("^[a-z][a-zA-Z0-9_-]{0,62}$");
     if (!std::regex_match(value, valid))
@@ -29,31 +16,6 @@ void check_alias(const string &value) {
 }
 } // namespace
 
-Machine machine(const string &id) {
-    if (auto it = targets.find(id); it != targets.end())
-        return it->second;
-    Strings choices;
-    for (const auto &[key, _] : targets)
-        choices.push_back(key);
-    fail("target", "unknown target '" + id + "'. Choose " + join(choices, ", "));
-}
-Machine host() {
-#ifdef _WIN32
-    return machine("windows-x64-gnu");
-#elif defined(__APPLE__)
-#if defined(__aarch64__)
-    return machine("macos-arm64");
-#else
-    return machine("macos-x64");
-#endif
-#elif defined(__linux__) && defined(__aarch64__)
-    return machine("linux-arm64");
-#elif defined(__linux__) && defined(__x86_64__)
-    return machine("linux-x64");
-#else
-    fail("host", "unsupported host architecture");
-#endif
-}
 
 namespace {
 void constrain(Json &cfg, const Json &rule, const string &context) {
@@ -208,6 +170,20 @@ Project::Project(const Path &cwd, bool) {
         return;
     }
     meta = std::move(workspace);
+    if (meta.at("workspace").contains("memberPatterns")) {
+        auto specification=meta.at("workspace").at("memberPatterns");
+        specification["members"]=meta.at("workspace").value("members",Json::object());
+        Json discovered;
+        try {
+            discovered=workspace_pattern_members(root,specification);
+        } catch (const ConfigPatternError &error) {
+            auto source = error;
+            source.field = "workspace.member-patterns." + error.field;
+            locate_config_pattern_error(root / "cx.toml", source);
+        }
+        meta["workspace"]["members"]=discovered.at("members");
+    }
+
     experiments = meta.at("experiments");
     meta["experiments"] = Json::array();
     for (auto &[name, _] : experiments.items())
@@ -264,6 +240,7 @@ Json Project::package(const string &alias, const Machine &platform, int cpp,
     if (auto hit = evaluated.find(key); hit != evaluated.end())
         return hit->second;
     auto file = dirs.at(alias) / "cx.toml";
+    try {
     if (!documents.contains(alias))
         documents[alias] = check_manifest(read_manifest(dirs.at(alias)), file, false);
     Json cfg = documents.at(alias);
@@ -319,14 +296,23 @@ Json Project::package(const string &alias, const Machine &platform, int cpp,
         cfg.erase("feature");
         cfg.merge_patch(additions);
     }
+    if (cfg.contains("conditional")) {
+        Json values={{"target",{{"id",platform.id},{"os",platform.os},{"arch",platform.arch},{"abi",platform.abi}}},
+                     {"package",{{"name",cfg.value("name",alias)},{"version",cfg.value("version",string("0.1.0"))}}},
+                     {"features",Json::object()}};
+        for (const auto& [name,value] : cfg.value("features",Json::object()).items())
+            values["features"][name]=value.is_string() ? value : Json(value.dump());
+        cfg=apply_pattern_overlays(cfg,values,cfg.at("conditional")).at("configuration");
+    }
     for (auto k : {"toolchain", "requires", "dependencies", "buildDependencies", "generate"})
         if (!cfg.contains(k))
             cfg[k] = Json::object();
-    for (auto k : {"toolchain", "requires", "diagnostics", "safety"})
+    for (auto k : {"toolchain", "requires", "diagnostics", "safety", "selection"})
         if (rules.contains(k))
             constrain(cfg, Json{{k, rules.at(k)}}, "policy");
     if (rules.contains("target") && rules.at("target").contains(platform.id))
         constrain(cfg, rules.at("target").at(platform.id), "policy.target." + platform.id);
+    (void)diagnostic_pattern_policy(cfg, root, file);
     check_language(cfg, rules, cpp, alias, consumer);
     if (cfg.contains("boundary")) {
         if (cfg.contains("native"))
@@ -386,6 +372,9 @@ Json Project::package(const string &alias, const Machine &platform, int cpp,
         fail("mode", "a native source set cannot also declare module exports or module "
                      "generators");
     if (cfg.contains("native")) {
+        // Native source paths and declared generator outputs share the build's
+        // workspace root, including manifests stored under cx-members/.
+        expand_native_patterns(cfg["native"], root);
         const auto &native = cfg.at("native");
         if (native.contains("tests")) {
             if (native.at("kind") != "test" || native.contains("label") ||
@@ -409,5 +398,17 @@ Json Project::package(const string &alias, const Machine &platform, int cpp,
         }
     }
     return evaluated[key] = cfg;
+    } catch (const ConfigPatternError &error) {
+        if (error.diagnostics.is_array() && !error.diagnostics.empty() &&
+            error.diagnostics.front().value("source", string{}) != "")
+            throw;
+        auto source = error;
+        if (source.field.starts_with("overlays["))
+            source.field.replace(0, string("overlays").size(), "conditional");
+        if (source.field.starts_with("native.sourcesRelease[") ||
+            source.field.starts_with("native.sourcesRelease."))
+            source.field.replace(0, string("native.sourcesRelease").size(), "native.sources-release");
+        locate_config_pattern_error(file, source);
+    }
 }
 } // namespace cx

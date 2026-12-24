@@ -3044,6 +3044,48 @@
         },
         "plan": {
           "type": "object"
+        },
+        "artifactReport": {
+          "type": "object",
+          "required": [
+            "format",
+            "artifacts"
+          ],
+          "properties": {
+            "format": {
+              "const": "cx-build-artifacts/1"
+            },
+            "schema": {
+              "type": "string"
+            },
+            "workspace": {
+              "type": "string"
+            },
+            "target": {
+              "type": "string"
+            },
+            "configuration": {
+              "type": "string"
+            },
+            "artifacts": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "targetTriple": {
+              "type": "string"
+            },
+            "command": {
+              "const": "build"
+            },
+            "status": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean"
+            }
+          }
         }
       },
       "anyOf": [
@@ -5628,22 +5670,64 @@
     "migrationModuleSetUse": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["fileSet", "kind", "scope", "owner", "baseDirectories", "files", "origin", "interfaceUsage"],
+      "required": [
+        "fileSet",
+        "kind",
+        "scope",
+        "owner",
+        "baseDirectories",
+        "files",
+        "origin",
+        "interfaceUsage"
+      ],
       "properties": {
-        "fileSet": {"type": "string", "minLength": 1},
-        "kind": {"const": "CXX_MODULES"},
-        "scope": {"enum": ["PRIVATE", "PUBLIC"]},
-        "owner": {"type": "string", "minLength": 1},
-        "baseDirectories": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
-        "files": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
-        "origin": {"$ref": "#/$defs/migrationLocation"},
-        "interfaceUsage": {"type": "boolean"}
+        "fileSet": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "CXX_MODULES"
+        },
+        "scope": {
+          "enum": [
+            "PRIVATE",
+            "PUBLIC"
+          ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "baseDirectories": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "origin": {
+          "$ref": "#/$defs/migrationLocation"
+        },
+        "interfaceUsage": {
+          "type": "boolean"
+        }
       }
     },
     "migrationFileSetUse": {
       "oneOf": [
-        {"$ref": "#/$defs/migrationHeaderSetUse"},
-        {"$ref": "#/$defs/migrationModuleSetUse"}
+        {
+          "$ref": "#/$defs/migrationHeaderSetUse"
+        },
+        {
+          "$ref": "#/$defs/migrationModuleSetUse"
+        }
       ]
     },
     "migrationTarget": {
@@ -5694,10 +5778,20 @@
                 },
                 "moduleInterfaces": {
                   "type": "object",
-                  "propertyNames": {"type": "string", "minLength": 1},
-                  "additionalProperties": {"enum": ["PRIVATE", "PUBLIC"]}
+                  "propertyNames": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "additionalProperties": {
+                    "enum": [
+                      "PRIVATE",
+                      "PUBLIC"
+                    ]
+                  }
                 },
-                "modules": {"type": "boolean"},
+                "modules": {
+                  "type": "boolean"
+                },
                 "sources": {
                   "type": "array",
                   "minItems": 1,
@@ -5837,6 +5931,12 @@
         },
         "generatorConstraints": {
           "$ref": "#/$defs/migrationGeneratorConstraints"
+        },
+        "generators": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nativeGeneratorAction"
+          }
         }
       }
     },
@@ -9195,6 +9295,103 @@
         },
         "offsetScope": {
           "const": "path-component"
+        }
+      }
+    },
+    "nativeGeneratorAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "program",
+        "arguments",
+        "outputs"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "program": {
+          "type": "string",
+          "minLength": 1
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4096
+        },
+        "directory": {
+          "type": "string",
+          "default": "."
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4096
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4096
+        },
+        "depends-on": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4096,
+          "x-cx-field": "dependsOn"
+        },
+        "dependsOn": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4096
+        },
+        "environment": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "depfile": {
+          "type": "string"
+        },
+        "always": {
+          "type": "boolean",
+          "default": false
+        },
+        "origin": {
+          "type": "object"
+        },
+        "provenance": {
+          "type": [
+            "object",
+            "array"
+          ]
+        },
+        "orderOnly": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4096
+        },
+        "order-only": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4096,
+          "x-cx-field": "orderOnly"
         }
       }
     }

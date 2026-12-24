@@ -1,0 +1,23 @@
+[package]
+name = "cx-native-app-logging-example"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-app-logging = "workspace"
+cx-logging = "workspace"
+
+[native]
+kind = "app"
+modules = true
+output = "cx-native-app-logging-example"
+sources = ["examples/cx-native-app-logging/main.cpp"]
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

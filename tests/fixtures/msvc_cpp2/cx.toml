@@ -1,0 +1,16 @@
+[package]
+name = "msvc-cpp2-app"
+cpp = 20
+
+[safety]
+mode = "strict"
+
+[toolchain]
+compiler = "msvc"
+
+[cppfront]
+mode = "mixed"
+
+[native]
+kind = "app"
+sources = ["src/main.cpp2"]

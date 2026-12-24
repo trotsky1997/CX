@@ -62,7 +62,7 @@ Project::Project(Context &context, string config)
     // The invocation grants access to ctx.root. CMake's source directory
     // is the directory containing the entry list file, possibly nested.
     top.dir = (ctx.root / path(ctx.entry)).parent_path();
-    top.binary = ctx.root / "cx-generated";
+    top.binary = local(ctx.root, "cx-generated/" + profile, "CMake configuration directory");
     string root = u8(top.dir), binary = u8(top.binary);
     top.vars = {{"CMAKE_VERSION", "3.31.0"},
                 {"CMAKE_MAJOR_VERSION", "3"},

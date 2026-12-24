@@ -1,0 +1,20 @@
+[package]
+name = "cps-self-consumer"
+version = "0.1.0"
+cpp = 23
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = { cps = "cx-core", descriptor = "sdk/lib/cps/cx-core/cx-core.cps", prefixes = ["sdk"], components = ["cx-core"], configuration = "Release" }
+cx-model = { cps = "cx-model", descriptor = "sdk/lib/cps/cx-model/cx-model.cps", prefixes = ["sdk"], components = ["cx-model"], configuration = "Release" }
+cx-tensor = { cps = "cx-tensor", descriptor = "sdk/lib/cps/cx-tensor/cx-tensor.cps", prefixes = ["sdk"], components = ["cx-tensor"], configuration = "Release" }
+cx-gpui = { cps = "cx-gpui", descriptor = "sdk/lib/cps/cx-gpui/cx-gpui.cps", prefixes = ["sdk"], components = ["cx-gpui"], configuration = "Release" }
+
+[native]
+kind = "executable"
+output = "cps-self-consumer"
+sources = ["main.cpp"]

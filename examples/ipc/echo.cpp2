@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "echo.hpp"
+
+main: () -> int = ipc_echo::run("cx-ipc-echo");

@@ -1,0 +1,3 @@
+#include "application.hpp"
+
+main: () -> int = gpui_declarative_demo::run();

@@ -1,0 +1,7 @@
+# Native catalog reader
+
+`cx::upstream_native::load_catalog` reads an explicitly supplied local directory containing a `catalog.json` manifest and its JSONL shards. It supports the `cx-upstream-catalog/1` layout when the manifest and every shard declare uncompressed (`none`) content. The returned `Catalog` retains the parsed manifest, top-level coverage object, and complete wrapped `cx-upstream-record/1` records, including their package metadata and opaque digest strings.
+
+The reader bounds manifest bytes, each shard's bytes, cumulative bytes, record count, and parsed JSON nesting using `Bounds`. Shard paths must be relative and must not traverse upward. Every path component is checked to reject symbolic links, and the final file must be regular. Blank JSONL lines are ignored; malformed JSON, unsupported record formats, and manifest count or size mismatches fail the load rather than returning a partial catalog. Errors use `cx::internal::Failure` through `cx::fail` and do not include record contents.
+
+Gzip decompression is not implemented: a manifest or shard requesting compression other than `none` produces a `catalog_compression` failure. The `cx-upstream-ingest/1` form is also not accepted by this initial reader; it requires explicit ingest normalization and provenance handling. This reader does not normalize raw packages, compute or verify hashes, establish source equivalence, or turn metadata observations into executable plans.

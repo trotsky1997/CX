@@ -1,0 +1,22 @@
+[package]
+name = "cx-ipc-capnp-standard"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-ipc = "workspace"
+cx-model-capnp-standard-rpc = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-ipc-capnp-standard.a"
+modules = false
+sources = ["support/cx/ipc/capnp_standard_transport.cpp","support/cx/ipc/standard_rpc_owned_pump.cpp"]
+
+[native.common]
+includes = ["support"]

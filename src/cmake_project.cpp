@@ -506,8 +506,11 @@ void Project::command(Scope &sc, const Command &cmd, const Strings &a) {
             at.error("project issued " + a[0], "project");
         return;
     }
+    if (name == "add_custom_command" || name == "add_custom_target") {
+        custom_command(sc, name, a, at);
+        return;
+    }
     if (name == "execute_process" || name == "try_compile" || name == "try_run" ||
-        name == "add_custom_command" || name == "add_custom_target" ||
         name == "externalproject_add" || name.starts_with("fetchcontent_")) {
         at.error("cannot statically translate " + name +
                      "(). No upstream command was executed. Use a declarative source or an "

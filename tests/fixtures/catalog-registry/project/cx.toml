@@ -1,0 +1,10 @@
+[package]
+name = "catalog_fixture"
+version = "0.1.0"
+cpp = 29
+
+[registries.snapshot]
+format = "catalog"
+path = "../mixed-view.json"
+provider = "vcpkg"
+registry = "ports-a"

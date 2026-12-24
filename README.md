@@ -2,6 +2,14 @@
 
 [Core 首批实现与设计](docs/core.md) · [Formal 提案（延期）](docs/formal.md) · [安装与升级设计](docs/installation-design.zh.md)
 
+[CXLSP 项目上下文、原生语义摘要与 DAP 拥有值接口](docs/editor-project-native-context.md)
+
+[CXTSP：CPP/C++ 与 CPP2/Cpp2 类型协议](docs/cxtsp.md)
+
+[CxAanalyzer：自有类型事实、诊断与 LowIR 原因查询](docs/cxanalyzer.md)
+
+[工程 analyzer 配置、正常 check 与 CXTSP 显式刷新](docs/analyzer-project.md)
+
 [开发路线图](ROADMAP.md) · [诊断设计](docs/diagnostics.zh.md) · [项目主页](https://trotsky1997.github.io/CX/zh/) · [English](https://trotsky1997.github.io/CX/) · [使用指南](https://trotsky1997.github.io/CX/zh/guide/) · [Mintlify 源码](manual/) · [CXC](https://github.com/trotsky1997/CXC)
 
 **从一个 `.cpp` 文件开始。** 第一次写模块、增加依赖或启用测试时，再引入 `cx.toml`。同一个 `cx` 负责解析包、选择编译器、构建、测试、查询语义、生成文档和打包。CX 与 CXC 的发布工作区使用 C++29 预览配置。两套原生宿主共用命令和包格式。本文以 Linux 和 Bash 为例，Windows 用户请先读 [PowerShell 入门、SDK 校验及 Windows 限制](docs/windows.md)。
@@ -217,7 +225,7 @@ CX_INDEX="$(realpath ../registry)" cx index check
 |---|---|---|
 | 统一排版 | `cx fmt --workspace --check` | C++ 和 TOML 的排版差异。去掉 `--check` 才写入 |
 | 检查编译 | `cx check -p image --strict` | 使用真实编译参数。模块依赖会先生成所需的接口 |
-| 静态分析 | `cx lint -p image`、`cx fix -p image --preview` | clang-tidy 诊断和可审阅补丁，`--apply` 失败时回退 |
+| 静态分析 | `cx lint -p image`、`cx fix -p image --preview` | CXLINT 原生诊断和修复建议，`--apply` 失败时回退 |
 | 诊断和组合检查 | `cx diagnostics -p image --json`、`cx verify -p image` | 编译诊断、排版、严格检查、静态分析与带检测器的测试 |
 | 内存与并发 | `cx test -p image --asan --ubsan`、`cx test -p image --tsan` | 分开检测运行时问题。TSan 需要内核允许相应的地址空间布局 |
 | 重放与筛选 | `cx test -p image --filter thumbnail --save before`、`cx test -p image --filter thumbnail --since before` | 输入、断言、退出状态、测量结果和变化 |
@@ -229,7 +237,7 @@ CX_INDEX="$(realpath ../registry)" cx index check
 | 结构操作 | `cx ast 'aurora::shrink2($A, $B)' packages/image` | ast-grep 的结构匹配。加 `-r` 预览改写，`--symbol` 可限制语义目标 |
 | 文档 | `cx doc -p image --test --out ../image-docs` | 可离线浏览的 HTML、Markdown、API JSON 和示例测试结果 |
 
-`cx check`、clang-tidy、ASan、UBSan、TSan 和项目安全规则各有覆盖范围。CX 不提供 Rust 借用检查器的静态保证。`cx capabilities --json` 使用实际编译器逐项探测语言和标准库能力。C++26 与 C++29 的实验特性通过 `cpp` 版本和 `[requires]` 中的声明选择。后端不支持时应查看探测证据。`cx query overloads` 展示已索引的同名声明，不能据此推断编译器内部所有被淘汰的候选。
+`cx check`、CXLINT、ASan、UBSan、TSan 和项目安全规则各有覆盖范围。CX 不提供 Rust 借用检查器的静态保证。`cx capabilities --json` 使用实际编译器逐项探测语言和标准库能力。C++26 与 C++29 的实验特性通过 `cpp` 版本和 `[requires]` 中的声明选择。后端不支持时应查看探测证据。`cx query overloads` 展示已索引的同名声明，不能据此推断编译器内部所有被淘汰的候选。
 
 ### 保存一次调用
 

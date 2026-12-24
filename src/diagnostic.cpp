@@ -1,4 +1,8 @@
+#include "build_state.hpp"
 #include "diagnostic.hpp"
+#include "analyzer_compiler.hpp"
+#include "analyzer_project.hpp"
+#include "diagnostic_patterns.hpp"
 #include "safety.hpp"
 #include "output.hpp"
 #include <algorithm>
@@ -280,7 +284,7 @@ struct Capture {
         // Older GCC drivers record temporary -fdiagnostics-add-output paths
         // in DW_AT_producer and .GCC.command.line. Only the paired CXC
         // frontend excludes them. Never change an object's bytes for display.
-        if (!cc.has_diagnostic_facts || cc.family != "cxc" || cc.wasm || cc.clang ||
+        if (!cc.has_diagnostic_facts || cc.family != "cxc" || cc.compile_device_backend == "native" || cc.wasm || cc.clang ||
             std::any_of(args.begin(), args.end(), [](const string &arg) {
                 return arg.starts_with("-fdiagnostics-") &&
                        (arg.contains("-output=") || arg.contains("-format="));
@@ -499,9 +503,58 @@ void describe_ownership(Json &records, const Path &input) {
 
 string compile_source(const Compiler &cc, const Path &project, const Path &cwd, const Path &source,
                       const Strings &args, const string &action, Json &records,
-                      const Options &opt) {
+                      const Options &opt, const DiagnosticPatternPolicy *policy, Json *compile_facts) {
     Capture output(cc, args, source);
+    std::unique_ptr<Temp> material;
+    Path report;
+    std::optional<string> source_text;
+    if (compile_facts) {
+        *compile_facts = {{"status", "unsupported"}, {"directory", u8(cwd)}, {"compilerSource", u8((cwd / source).lexically_normal())}};
+        const auto local_source = (cwd / source).lexically_normal();
+        if (fs::is_regular_file(local_source) && fs::file_size(local_source) <= 16u * 1024u * 1024u) {
+            source_text = read(local_source); (*compile_facts)["sourceText"] = *source_text;
+        }
+        if (opt.compile_facts && cc.family == "cxc" && cc.compile_device_backend == "native") {
+            material = std::make_unique<Temp>();
+            report = material->dir / "compile-facts.json";
+            output.command.push_back("--emit-compile-facts=" + u8(report));
+        }
+    }
     auto result = run_process(cc.exe, output.command, cwd);
+    if (!result.status && material) {
+        constexpr std::uintmax_t max_report_bytes = 32 * 1024 * 1024;
+        if (!fs::is_regular_file(report) || fs::file_size(report) > max_report_bytes)
+            fail("compile-facts", "compiler did not produce a bounded LowIR report for " + u8(source));
+        auto data = Json::parse(read(report), nullptr, false);
+        if (!data.is_object() || data.value("factsSchema", string{}) != "cxc.lowir-facts.v1")
+            fail("compile-facts", "compiler returned an unsupported LowIR report for " + u8(source));
+        *compile_facts = {{"status", "collected"}, {"directory", u8(cwd)}, {"compilerSource", u8((cwd / source).lexically_normal())}, {"report", std::move(data)}};
+        if (source_text) (*compile_facts)["sourceText"] = std::move(*source_text);
+    }
+    if (!result.status && compile_facts && opt.analyzer_collect_semantic) {
+        Json semantic;
+        const auto configured_compiler = opt.project_analyzer.value("compiler", string{});
+        const auto device = opt.project_analyzer.value("compileDevice", string("cpu"));
+        try {
+            if (configured_compiler.empty()) semantic = collect_analyzer_semantics(cc, cwd, source, args, device);
+            else {
+                auto executable = path(configured_compiler);
+                if (executable.is_relative()) executable = path(opt.project_analyzer.value("directory", u8(project))) / executable;
+                semantic = collect_analyzer_semantics(analyzer_semantic_invocation(executable.lexically_normal(), args, cwd, source, device));
+            }
+        } catch (const std::exception& error) {
+            semantic = {{"status", "unsupported"}, {"compilerExecuted", nullptr}, {"executionStatus", "unknown"}, {"reason", "native-semantic-collection-unavailable"}, {"detail", error.what()}};
+        }
+        if (semantic.value("status", string{}) == "collected") {
+            if (compile_facts->contains("sourceText") && compile_facts->at("sourceText") != semantic.at("sourceText")) {
+                semantic["status"] = "stale"; semantic["reason"] = "source-changed-between-compile-and-semantic-collection"; semantic.erase("report"); (*compile_facts)["status"] = "stale"; compile_facts->erase("report");
+            } else if (!compile_facts->contains("report")) {
+                (*compile_facts)["status"] = "collected"; (*compile_facts)["report"] = semantic.at("report"); (*compile_facts)["sourceText"] = semantic.at("sourceText");
+            }
+        }
+        (*compile_facts)["semantic"] = std::move(semantic);
+        if (compile_facts->at("semantic").value("status", string{}) == "collected") (*compile_facts)["inputMaterials"] = analyzer_observed_inputs(project, compile_facts->at("semantic").at("report"), cwd);
+    }
     if (!result.status && result.err.empty())
         return {};
     string details = action + " failed (exit " + std::to_string(result.status) + ")\n" +
@@ -546,6 +599,8 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
         // Decoding a diagnostic can never convert a failure to success.
         records = nullptr;
     }
+    if (policy)
+        apply_diagnostic_pattern_policy(records, *policy);
     if (result.status) {
         internal::Failure failure("compiler", details);
         failure.diagnostics = std::move(records);
@@ -556,5 +611,28 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
     else if (!opt.json)
         print_diagnostics(records);
     return result.err;
+}
+void publish_compile_facts(const Path& root, const Options& opt, Json& summary) {
+    if (!opt.compile_facts && !opt.analyzer_collect_semantic && opt.project_analyzer.empty()) return;
+    Json units = Json::array();
+    for (const auto& unit : summary.value("units", Json::array())) {
+        if (!unit.is_object()) continue;
+        auto entry = unit.value("compileFacts", Json{{"status","unsupported"}});
+        entry["source"] = unit.value("source",string{});
+        entry["package"] = unit.value("package",string{});
+        for (const char* field : {"arguments", "directory", "generatedSource", "frontend", "language", "originalSource", "sourceMap", "dependencies", "generatedInputs", "inputs", "imports", "module", "interface", "partition"}) if (unit.contains(field)) entry[field] = unit.at(field);
+        if (unit.value("language", string{}) == "cpp2" && unit.contains("source")) {
+            const auto originals = analyzer_input_materials(root, {unit.at("source").get<string>()});
+            if (!entry.contains("inputMaterials")) entry["inputMaterials"] = Json::array();
+            for (auto original : originals) { original["role"] = "original-Cpp2-input"; entry["inputMaterials"].push_back(std::move(original)); }
+        }
+        units.push_back(std::move(entry));
+    }
+    auto file = artifact_root(root) / "compile_facts.json";
+    Json collection{{"format","cx-compile-facts/1"},{"context",analyzer_collection_context(root,opt,summary)},{"units",std::move(units)}};
+    write(file,collection.dump(2)+"\n");
+    summary["compileFactsFile"] = u8(file);
+    if (!opt.json) cerr << "Compile facts  " << u8(file) << "\n";
+    publish_project_analyzer(root,opt,summary,collection);
 }
 } // namespace cx

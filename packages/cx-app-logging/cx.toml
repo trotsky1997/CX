@@ -1,0 +1,27 @@
+[package]
+name = "cx-app-logging"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+exports = ["cx.app.logging"]
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+cx-app = "workspace"
+cx-logging = "workspace"
+
+[native]
+kind = "static"
+modules = true
+output = "libcx-app-logging.a"
+sources = ["support/cx/app.logging.cppm", "support/cx/app/process_log_events.cpp"]
+
+[native.module-interfaces]
+"support/cx/app.logging.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]

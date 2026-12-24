@@ -1,0 +1,82 @@
+[package]
+name = "cx-api"
+version = "0.1.0"
+cpp = 29
+consumer-cpp = [23, 26, 29]
+exports = ["cx.api"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+cx-model = "workspace"
+cx-http = "workspace"
+cx-net = "workspace"
+cx-async = "workspace"
+cx-app = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-api.a"
+modules = true
+sources = [
+    "support/cx/api.cppm",
+    "support/cx/api/metrics_export.cpp",
+    "support/cx/api/shutdown_hooks.cpp",
+    "support/cx/api/openapi_components.cpp",
+    "support/cx/api/app.cpp",
+    "support/cx/api/background_tasks.cpp",
+    "support/cx/api/route_group.cpp",
+    "support/cx/api/route_group_composition.cpp",
+    "support/cx/api/model_validation.cpp",
+    "support/cx/api/openapi_path_parameters.cpp",
+    "support/cx/api/language_negotiation.cpp",
+    "support/cx/api/cursor_page_request.cpp",
+    "support/cx/api/sse_resume_buffer.cpp",
+    "support/cx/api/openapi_operation_lookup.cpp",
+    "support/cx/api/typed_response_negotiation.cpp",
+    "support/cx/api/lifespan.cpp",
+    "support/cx/api/openapi.cpp",
+    "support/cx/api/response_variants.cpp",
+    "support/cx/api/documentation.cpp",
+    "support/cx/api/docs_page.cpp",
+    "support/cx/api/test_client.cpp",
+    "support/cx/api/async_handler.cpp",
+    "support/cx/api/access_policy.cpp",
+    "support/cx/api/cors.cpp",
+    "support/cx/api/errors.cpp",
+    "support/cx/api/server.cpp",
+    "support/cx/api/request_id.cpp",
+    "support/cx/api/rate_limit.cpp",
+    "support/cx/api/conditional.cpp",
+    "support/cx/api/negotiate_response.cpp",
+    "support/cx/api/openapi_client.cpp",
+    "support/cx/api/pagination.cpp",
+    "support/cx/api/bearer.cpp",
+    "support/cx/api/idempotency.cpp",
+    "support/cx/api/openapi_schema_refs.cpp",
+    "support/cx/api/stream_test_client.cpp",
+    "support/cx/api/metrics.cpp",
+    "support/cx/api/worker_plan.cpp",
+    "support/cx/api/worker_process.cpp",
+    "support/cx/api/lifespan_dependencies.cpp",
+    "support/cx/api/response_models.cpp",
+    "support/cx/api/openapi_examples.cpp",
+    "support/cx/api/runner.cpp"
+]
+
+[native.module-interfaces]
+"support/cx/api.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+
+[native.target.linux-x64]
+link = ["-pthread"]
+
+[native.target.linux-arm64]
+link = ["-pthread"]

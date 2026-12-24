@@ -1,0 +1,9 @@
+# Editor capability negotiation
+
+`cx::editor::negotiated_capabilities(const Session&)` returns an LSP `ServerCapabilities` object. It does not return an `InitializeResult`, perform I/O, invoke a compiler, or execute an action.
+
+The planner advertises UTF-16 positions and incremental text synchronization. Optional document features are enabled only when provider facts contain corresponding fields for a document whose fact version matches the current session snapshot. Symbol and workspace-symbol support requires symbol facts; hover, navigation, references, completion, and signature help require their respective provider data. Rename requires stable symbol IDs and explicit editable reference locations. Formatting and code actions require provider-supplied edits. No new analysis is inferred from the mere existence of a JSON array.
+
+The `experimental.cx` object reports the provider, whether a current snapshot was matched, and whether type or native-regex facts are present. Diagnostics are advertised as pull diagnostics when current documents carry diagnostics facts, and push-related save synchronization is included when the provider declares `diagnosticPush`.
+
+The capability planner reads optional `Session` members named `providerFacts` (or `provider_facts`/`facts`), `clientCapabilities` (or `client_capabilities`), and JSON `documents`. If the integration stores these values under different member names or uses a typed snapshot map, the selectors must be aligned with the actual `Session` definition before integration. LSP client preferences are consulted conservatively for hierarchical document-symbol support. The source was not compiled or tested.

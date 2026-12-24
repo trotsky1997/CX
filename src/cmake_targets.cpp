@@ -287,10 +287,21 @@ bool Project::targets(Scope &sc, const string &cmd, const Strings &a, const Loca
             at.error(cmd + " is missing " + key, "syntax");
         return static_cast<size_t>(it - a.begin());
     };
+    if (cmd == "add_dependencies") {
+        require(2);
+        if (models.contains(a.front())) {
+            for (const auto &dependency : slice(a, 1))
+                unique_add(models.at(a.front()).order_targets, dependency);
+        } else if (custom.contains(a.front()) && !custom.at(a.front()).target.empty()) {
+            for (const auto &dependency : slice(a, 1))
+                custom.at(a.front()).depends.push_back({dependency, at, sc.dir});
+        } else at.error("add_dependencies requires a declared target", "target");
+        return true;
+    }
     if (cmd == "add_library" || cmd == "add_executable") {
         require(1);
         string id = a[0];
-        if (id.empty() || id.find_first_of("/\\;\r\n") != string::npos || models.contains(id) ||
+        if (id.empty() || id.find_first_of("/\\;\r\n") != string::npos || models.contains(id) || custom.contains(id) ||
             aliases.contains(id))
             at.error("invalid or duplicate target " + id, "target");
         if (a.size() > 1 && a[1] == "ALIAS") {
@@ -309,6 +320,7 @@ bool Project::targets(Scope &sc, const string &cmd, const Strings &a, const Loca
                                                         : "static";
         t.at = at;
         t.dir = sc.dir;
+        t.binary = sc.binary;
         t.exclude = sc.exclude;
         t.own = sc.defaults;
         for (auto &[key, v] : sc.vars)

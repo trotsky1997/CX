@@ -60,8 +60,25 @@ deferred 标记。Checklist 完成数与 job 的 accepted 状态分开，也不�
 - HTTP 访问日志不记录请求行或 query；API 移除常见 credential、prompt、argv、nonce 字段。
   Provider 日志仍由主 hub 保存在本机，网页仅显示路径。
 
-这不是远程多用户服务，不提供 TLS、SSO、外网监听、websocket、任意日志浏览、强制 kill、
-自动验收或自动 GC。Windows 上状态目录应由当前用户控制；标准库不尝试修改系统 ACL。
+自动回收由独立的 `dev_hub_housekeeping.py` 管理。默认每 300 秒规划一次，保留期为
+86400 秒；默认只规划，`configure --auto-apply` 明确启用自动应用。规划只读，不占用
+派发或状态变更锁；真正应用仍要取得状态锁，重新核对当时的注册与完整计划。
+
+```powershell
+python tools/dev_hub_housekeeping.py --state-dir STATE configure --hub-cli tools/dev_hub.py --auto-apply
+python tools/dev_hub_housekeeping.py --state-dir STATE start
+python tools/dev_hub_housekeeping.py --state-dir STATE status
+```
+
+后台 worker 保留每轮日志、方案、应用结果和收据；锁忙记录为 skipped，部分回收保留
+真实 residual。`stop` 合作式停止，等待当前周期完成。项目观察也可独立后台启动：
+
+```powershell
+python tools/dev_hub_projects.py --state-dir STATE add --id cx --root C:/path/to/CX --title CX
+python tools/dev_hub_projects.py --state-dir STATE start --git C:/path/to/git.exe
+```
+
+本机版本保留明确验收，运行中的任务不会因暂停派发而终止。Windows 状态目录由当前用户控制。
 
 ## 复验
 

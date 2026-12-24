@@ -1,0 +1,35 @@
+[workspace]
+default = "binary"
+
+[workspace.members]
+cx-model = "packages/cx-model"
+cxcore-model = "packages/cxcore-model"
+cxcore-config = "packages/cxcore-config"
+atomic-stream = "apps/atomic-stream"
+process-capture = "apps/process-capture"
+config = "apps/config"
+job-group = "apps/job-group"
+cxcore = "packages/cxcore"
+cxcore-fs = "packages/cxcore-fs"
+cxcore-async = "packages/cxcore-async"
+cxcore-app = "packages/cxcore-app"
+region = "apps/region"
+transfer-session = "apps/transfer-session"
+cancellation = "apps/cancellation"
+channel = "apps/channel"
+process = "apps/process"
+environment = "apps/environment"
+error-context = "apps/error-context"
+lines = "apps/lines"
+glob = "apps/glob"
+text-tools = "apps/text-tools"
+executor = "apps/executor"
+arguments = "apps/arguments"
+temporary = "apps/temporary"
+binary = "apps/binary"
+parse-integer = "apps/parse-integer"
+copy = "apps/copy"
+
+[policy]
+default-cpp = 29
+allowed-cpp = [23, 26, 29]

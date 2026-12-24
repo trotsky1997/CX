@@ -1,0 +1,8 @@
+int total = 7;
+int twice(int value) {
+    return value * 2;
+}
+total = total + 14;
+twice(total)
+:history twice
+:quit

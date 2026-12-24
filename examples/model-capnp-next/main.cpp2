@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "person.hpp"
+#include <cstdio>
+
+main: () -> int = {
+    person: Person = ();
+    person.id = 123;
+    person.name = "Ada";
+    person.email.push_back("ada@example.test");
+    encoded := cx::model::capnp::encode_model(person);
+    if !encoded { return 1; }
+    decoded := cx::model::capnp::decode_model<Person>(encoded->bytes());
+    if !decoded { return 1; }
+    std::puts(decoded->name.c_str());
+    return 0;
+}

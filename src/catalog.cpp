@@ -1,6 +1,9 @@
 #include "upstream.hpp"
 #include "package_registry.hpp"
 #include "conan.hpp"
+#include "catalog_registry.hpp"
+#include "catalog_search_bridge.hpp"
+#include "catalog_offline_coordinate_query.hpp"
 #include <algorithm>
 #include <regex>
 #include <tuple>
@@ -210,9 +213,15 @@ Json detail(const Source &s, const string &name, const string &at, bool installi
                 row["latest_version"] = version.at("version");
         }
         auto selected = at.empty() ? field(row, "latest_version") : at;
-        for (const auto &version : entry.at("versions"))
-            if (version.at("version") == selected)
-                row["release"] = version;
+        const auto records=catalog_offline_native_coordinates(s.name,{{"format","cx-index/1"},{"packages",{{name,entry}}}});
+        const auto matches=catalog_offline_coordinate_query(records,{name,s.name,selected,{},{}});
+        row["coordinate_records"]=Json::array();
+        for(const auto& record:matches.matches) {
+            row["coordinate_records"].push_back({{"registry",record.registry},{"name",record.name},{"version",record.version},
+                {"platform",record.platform},{"variant",record.variant}});
+            row["release"]=record.raw;
+        }
+        row["coordinate_status"]=matches.status==OfflineCoordinateStatus::found?"found":matches.status==OfflineCoordinateStatus::ambiguous?"ambiguous":"missing";
     }
     if (s.format == "vcpkg" && at.ends_with("#0"))
         return detail(s, name, at.substr(0, at.size() - 2));
@@ -234,6 +243,8 @@ Json detail(const Source &s, const string &name, const string &at, bool installi
 }
 
 Json listing(const Source &s, const string &query) {
+    if (s.format == "catalog")
+        return catalog_registry_listing(s, query);
     if (s.format == "conan")
         return conan_listing(s, query);
     Json out = Json::array();
@@ -426,6 +437,16 @@ string registry_text(const Registry &reg, const string &relative) {
 }
 Json upstream_package(const Registry &reg, const string &name, const string &at, bool installing,
                       const Machine &target, const Json &settings) {
+    if (reg.format == "catalog") {
+        auto row = catalog_registry_detail(reg, name, at, settings);
+        if (installing) {
+            internal::Failure error("catalog_material_required",
+                "catalog metadata must be resolved through an explicitly declared material adapter or native-index");
+            error.evidence = row.at("package");
+            throw error;
+        }
+        return row;
+    }
     if (reg.format == "homebrew" && name.contains('@'))
         (void)coordinate(reg.name + ":" + name + "@stable");
     else
@@ -631,6 +652,8 @@ struct Shortlist {
 } // namespace
 
 int catalog(const Options &opt) {
+    if (!opt.catalog_inputs.empty() || !opt.catalog_store.empty() || !opt.catalog_database.empty())
+        return local_catalog_query(opt);
     Shortlist shortlist(opt);
     const bool search = opt.command == "search";
     Strings registries = builtin_registries();

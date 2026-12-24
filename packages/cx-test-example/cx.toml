@@ -1,0 +1,26 @@
+[package]
+name = "cx-test-example"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-test = "workspace"
+
+[native]
+kind = "test"
+label = "unit"
+output = "cx-test-example"
+sources = ["examples/cx-test-native/units.cpp"]
+
+[native.common]
+includes = ["support"]
+
+[native.test-runner]
+kind = "cx-test"
+name = "passes"
+repeat = 1

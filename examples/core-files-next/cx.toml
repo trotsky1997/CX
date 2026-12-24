@@ -1,0 +1,15 @@
+[workspace]
+default = "content"
+
+[workspace.members]
+cxcore = "packages/cxcore"
+cxcore-fs = "packages/cxcore-fs"
+content = "apps/content"
+atomic = "apps/atomic"
+directory = "apps/directory"
+position = "apps/position"
+write = "apps/write"
+
+[policy]
+default-cpp = 29
+allowed-cpp = [23, 26, 29]

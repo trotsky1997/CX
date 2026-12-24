@@ -1,0 +1,14 @@
+[package]
+name = "cx-tensor-ipc"
+version = "0.1.0"
+description = "Local tensor multiplication over IPC"
+
+[build]
+standard = "c++23"
+sources = ["main.cpp"]
+
+[dependencies]
+cx-core = { path = "../../support/cx/core" }
+cx-ipc = { path = "../../support/cx/ipc" }
+cx-tensor = { path = "../../support/cx/tensor" }
+nlohmann_json = "3.11.3"

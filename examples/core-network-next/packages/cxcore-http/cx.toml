@@ -1,0 +1,14 @@
+[package]
+name = "cxcore-http"
+version = "0.1.0"
+cpp = 23
+consumer-cpp = [23, 26, 29]
+license = "Apache-2.0"
+exports = ["cx.http"]
+
+[dependencies]
+cxcore = "workspace"
+cxcore-net = "workspace"
+
+[safety]
+mode = "strict"

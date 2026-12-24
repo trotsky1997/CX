@@ -1,6 +1,7 @@
 #include "conan.hpp"
 #include "cmake_frontend.hpp"
 #include "upstream.hpp"
+#include "catalog_registry.hpp"
 #include "package_registry.hpp"
 #include <algorithm>
 #include <cctype>
@@ -368,6 +369,7 @@ Json translate_recipe(const Registry &r, const Json &row, const string &version,
     return result;
 }
 Json normalize_package(const Registry &r, const Json &row) {
+    if (r.format == "catalog") return normalize_catalog_package(r, row);
     string name = row.at("name");
     auto version = row.value("version", row.value("latest_version", ""));
     auto locator = r.name + ":" + name + (version.empty() ? "" : "@" + version);

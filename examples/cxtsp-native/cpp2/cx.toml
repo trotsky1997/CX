@@ -1,0 +1,16 @@
+[package]
+name = "cxtsp-cpp2-example"
+version = "0.1.0"
+cpp = 23
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[native]
+kind = "app"
+output = "cxtsp-cpp2-example"
+sources = ["examples/cxtsp-native/cpp2/main.cpp2"]
+
+[analyzer]
+enabled = true
+semantic = true
+lowir = false

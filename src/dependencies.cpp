@@ -332,6 +332,12 @@ int edit_dependency(const Options &options) {
         }
     }
     check_id(name);
+    if (opt.command == "add" && direct.is_string() && upstream_locator(direct)) {
+        const auto selected = coordinate(direct.get<string>());
+        const auto spec = registry_specs(p).value(selected.registry, Json::object());
+        if (spec.value("format", string{}) == "catalog" && selected.version.empty())
+            fail("catalog_exact_version", "catalog dependencies require an exact observed version: " + selected.str());
+    }
     auto alias = opt.selector.empty() ? p.current : opt.selector;
     if (!p.dirs.contains(alias))
         fail("member", "unknown member " + alias);

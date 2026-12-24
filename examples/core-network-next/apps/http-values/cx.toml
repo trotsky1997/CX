@@ -1,0 +1,14 @@
+[package]
+name = "http-values"
+version = "0.1.0"
+cpp = 29
+
+[dependencies]
+cxcore-http = "workspace"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[safety]
+mode = "strict"

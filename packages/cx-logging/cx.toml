@@ -1,0 +1,52 @@
+[package]
+name = "cx-logging"
+version = "0.1.0"
+cpp = 29
+consumer-cpp = [23, 26, 29]
+exports = ["cx.logging"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-logging.a"
+modules = true
+sources = [
+    "support/cx/logging.cppm",
+    "support/cx/logging/contextual_error_events.cpp",
+    "support/cx/logging/reconfigurable_sink.cpp",
+    "support/cx/logging/logger.cpp",
+    "support/cx/logging/format.cpp",
+    "support/cx/logging/sinks.cpp",
+    "support/cx/logging/ring_sink.cpp",
+    "support/cx/logging/ring_cursor.cpp",
+    "support/cx/logging/context_fields_merge.cpp",
+    "support/cx/logging/event_level_projection.cpp",
+    "support/cx/logging/field_query.cpp",
+    "support/cx/logging/operation_timeline.cpp",
+    "support/cx/logging/source_location_projection.cpp",
+    "support/cx/logging/redacting_sink.cpp",
+    "support/cx/logging/json_reader.cpp",
+    "support/cx/logging/fanout_sink.cpp",
+    "support/cx/logging/time_rotation.cpp",
+    "support/cx/logging/context_propagation.cpp", "support/cx/logging/combined_rotation.cpp", "support/cx/logging/file_sink.cpp"
+]
+
+[native.module-interfaces]
+"support/cx/logging.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+
+[native.target.linux-x64]
+link = ["-pthread"]
+
+[native.target.linux-arm64]
+link = ["-pthread"]

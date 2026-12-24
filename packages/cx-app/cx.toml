@@ -1,0 +1,34 @@
+[package]
+name = "cx-app"
+version = "0.1.0"
+cpp = 29
+exports = ["cx.app"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-app.a"
+modules = true
+reproducible = true
+sources = [
+    "support/cx/app.cppm",
+    "support/cx/app/process_native.cpp",
+    "support/cx/app/environment_native.cpp",
+    "support/cx/app/capture_native.cpp",
+    "support/cx/app/pipe_native.cpp"
+]
+link = ["-pthread"]
+
+[native.module-interfaces]
+"support/cx/app.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

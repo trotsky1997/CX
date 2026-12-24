@@ -1,0 +1,21 @@
+[package]
+name = "cx-test-project-fixture"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+
+[native]
+kind = "test"
+label = "unit"
+sources = ["units.cpp"]
+
+[native.test-runner]
+kind = "cx-test"
+name = "passes"
+tag = "fast"
+repeat = 2
+seed = 0
+max-invocations = 8
+fail-fast = false

@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "demo.hpp"
+
+main: () -> int = {
+    logger: cx::logging::Logger = ();
+    if !logging_cpp2_demo::attach(logger) { return 2; }
+    return logging_cpp2_demo::emit(logger);
+}

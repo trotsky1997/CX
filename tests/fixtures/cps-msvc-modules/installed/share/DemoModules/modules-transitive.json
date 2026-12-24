@@ -1,0 +1,13 @@
+{
+  "format": "cx-cps-msvc-modules/1",
+  "modules": [
+    {"name": "demo.core", "ifc": "@prefix@/lib/cxxmodules/demo.core.ifc", "imports": ["demo.middle"],
+      "abi": {"family": "msvc", "target": "x64", "toolsetVersion": "14.40.33807", "sdkVersion": "10.0.22621.0", "runtime": "MDd", "configuration": "dev", "standard": 20}},
+    {"name": "demo.unused", "ifc": "@prefix@/lib/cxxmodules/unused.ifc", "imports": [],
+      "abi": {"family": "msvc", "target": "x64", "toolsetVersion": "14.40.33807", "sdkVersion": "10.0.22621.0", "runtime": "MDd", "configuration": "dev", "standard": 20}},
+    {"name": "demo.middle", "ifc": "@prefix@/lib/cxxmodules/middle.ifc", "imports": ["demo.base"],
+      "abi": {"family": "msvc", "target": "x64", "toolsetVersion": "14.40.33807", "sdkVersion": "10.0.22621.0", "runtime": "MDd", "configuration": "dev", "standard": 20}},
+    {"name": "demo.base", "ifc": "@prefix@/lib/cxxmodules/base.ifc", "imports": [],
+      "abi": {"family": "msvc", "target": "x64", "toolsetVersion": "14.40.33807", "sdkVersion": "10.0.22621.0", "runtime": "MDd", "configuration": "dev", "standard": 20}}
+  ]
+}

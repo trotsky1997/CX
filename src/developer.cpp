@@ -1,3 +1,5 @@
+#include "native_api.hpp"
+#include "manifest.hpp"
 #include "runner.hpp"
 #include "evidence_scope.hpp"
 #include "diagnostic.hpp"
@@ -40,6 +42,10 @@ Strings forward(const Options &o, const string &cmd) {
     if (cmd == "build" || cmd == "check" || cmd == "run")
         param(o.examples ? "--example" : "--bin", o.entry);
     param("--compiler", o.compiler);
+    param("--compile-device", o.compile_device);
+    if (o.compile_facts && (cmd == "check" || cmd == "build" || cmd == "lint"))
+        args.emplace_back("--compile-facts");
+    if (o.analyzer_project && cmd == "check") args.emplace_back("--analyzer");
     param("--target", o.target);
     if (cmd == "check" || cmd == "build" || cmd == "run" || cmd == "test" || cmd == "graph" ||
         cmd == "pack" || cmd == "audit" || cmd == "ci" || cmd == "dev" || cmd == "diagnostics" ||
@@ -113,6 +119,9 @@ Strings forward(const Options &o, const string &cmd) {
     if (o.force)
         args.push_back("--rebuild");
     if (cmd == "test") {
+        if (o.repeat) param("--repeat", std::to_string(o.repeat));
+        param("--seed",o.test_seed);
+        if(o.test_max_invocations) param("--max-invocations",std::to_string(o.test_max_invocations));
         param("--filter", o.filter);
         param("--tag", o.tag);
         if (o.affected)
@@ -759,6 +768,19 @@ int monitor(const Options &opt) {
             !inside(project.root / ".cx", binary))
             fail("watch", "no runnable application");
         auto settings = opt;
+        // The watch launcher starts the built product directly. Reuse the native
+        // application argument contract for configured API service entry points.
+        Project current_project(fs::current_path());
+        const auto alias=opt.selector.empty()?current_project.current:opt.selector;
+        if(current_project.dirs.contains(alias)) {
+            const auto manifest=current_project.dirs.at(alias)/"cx.toml";
+            const auto declared=check_manifest(read_manifest(current_project.dirs.at(alias)),manifest,false);
+            const auto compiler=opt.compiler.empty()?declared.value("toolchain",Json::object()).value("compiler",string{}):opt.compiler;
+            const auto target=opt.target.empty()?(compiler=="msvc"?machine("windows-x64-msvc"):host()):machine(opt.target);
+            const auto configuration=current_project.package(alias,target,opt.cpp,opt.experiment,opt.features);
+            if(configuration.contains("native"))
+                settings.passthrough=native_app_arguments(configuration.at("native"),settings.passthrough);
+        }
         string digest;
         settings.target_root = target_bundle(opt.target, digest);
         if (session)

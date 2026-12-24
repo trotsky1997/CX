@@ -1,0 +1,38 @@
+[package]
+name = "cx-api-managed-example"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-api = "workspace"
+cx-api-worker-control = "workspace"
+cx-logging = "workspace"
+cx-api-logging = "workspace"
+
+[native]
+kind = "app"
+sources = ["examples/cx-api/main.cpp"]
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "CX_API_MANAGED_WORKERS=1"]
+
+[native.api]
+host = "127.0.0.1"
+port = 0
+process-count = 2
+proxy-port = 0
+startup-timeout = 15000
+shutdown-timeout = 5000
+workers = 4
+max-connections = 1024
+io-timeout = 5000
+keep-alive-requests = 8
+
+[native.api.environment]
+CX_API_SERVICE_NAME = "CX API managed workers example"

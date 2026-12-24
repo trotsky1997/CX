@@ -70,6 +70,31 @@
         }
       }
     },
+    "normalization": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "materialScope": {
+          "enum": [
+            "all",
+            "consumable",
+            "metadata-only"
+          ]
+        },
+        "separateMetadataOnly": {
+          "type": "boolean"
+        },
+        "preserveLegacyPackage": {
+          "type": "boolean"
+        },
+        "preserveLockPins": {
+          "type": "boolean"
+        }
+      }
+    },
     "sources": {
       "type": "array",
       "minItems": 1,
@@ -145,7 +170,27 @@
           "minLength": 1,
           "maxLength": 128
         },
+        "adapterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
         "adapterVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "collectorVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "lockfileFormat": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "provenanceBasis": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128
@@ -265,6 +310,30 @@
         },
         "snapshot": {
           "$ref": "#/$defs/sourceSnapshot"
+        },
+        "sourceKind": {
+          "enum": [
+            "collector",
+            "native",
+            "cx-package",
+            "lockfile",
+            "mixed"
+          ]
+        },
+        "collector": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "materialClass": {
+          "enum": [
+            "consumable",
+            "metadata-only",
+            "mixed"
+          ]
+        },
+        "lockCompatible": {
+          "type": "boolean"
         },
         "coverage": {
           "$ref": "#/$defs/sourceCoverage"

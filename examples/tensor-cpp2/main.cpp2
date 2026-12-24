@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "demo.hpp"
+
+main: () -> int = {
+    input := tensor_cpp2_demo::input();
+    if !input { return 1; }
+    return tensor_cpp2_demo::infer(input.value());
+}

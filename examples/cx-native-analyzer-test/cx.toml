@@ -1,0 +1,33 @@
+[package]
+name = "cx-native-analyzer-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-analyzer = "workspace"
+cx-test = "workspace"
+
+[native]
+kind = "test"
+label = "unit"
+output = "cx-native-analyzer-test"
+modules = false
+sources = ["examples/cx-native-analyzer-test/main.cpp"]
+
+[native.common]
+includes = ["support"]
+system-includes = ["third_party/include"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+
+[native.test-runner]
+kind = "cx-test"
+
+[analyzer]
+enabled = true
+semantic = true
+lowir = false

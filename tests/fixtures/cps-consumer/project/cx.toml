@@ -1,0 +1,10 @@
+[package]
+name = "cps-consumer"
+cpp = 23
+
+[dependencies]
+demo = { cps = "Demo", descriptor = "../installed/lib/cps/Demo/Demo.cps", version = "1.2.0", components = ["headers"], configuration = "Debug", exact = true }
+
+[native]
+kind = "app"
+sources = ["main.cpp"]

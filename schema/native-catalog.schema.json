@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cx.dev/schema/native-catalog.schema.json",
+  "title": "CX Native Upstream Catalog",
+  "description": "The cx-upstream-catalog/1 manifest consumed by the native catalog CLI. Digest fields are opaque metadata and are not verified by this contract.",
+  "type": "object",
+  "required": ["format", "schema", "recordFormat", "packageFormat", "snapshotId", "compression", "sources", "coverage", "summary", "shards"],
+  "properties": {
+    "format": {"const": "cx-upstream-catalog/1"},
+    "schema": {"const": 1},
+    "recordFormat": {"const": "cx-upstream-record/1"},
+    "packageFormat": {"const": "cx-package/1"},
+    "snapshotId": {"type": "string", "minLength": 1},
+    "compression": {"enum": ["none", "gzip"]},
+    "sources": {"type": "array", "items": {"$ref": "#/$defs/source"}},
+    "coverage": {"type": "object"},
+    "summary": {"type": "object", "properties": {"totalRecords": {"type": "integer", "minimum": 0}}, "additionalProperties": true},
+    "shards": {"type": "array", "items": {"$ref": "#/$defs/shard"}}
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "source": {
+      "type": "object",
+      "required": ["id", "provider", "registry", "snapshot", "coverage", "stats"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "provider": {"type": "string"},
+        "registry": {"type": "string"},
+        "snapshot": {"type": "object"},
+        "coverage": {"type": "object"},
+        "stats": {"type": "object"}
+      },
+      "additionalProperties": true
+    },
+    "shard": {
+      "type": "object",
+      "required": ["id", "path", "compression", "recordCount", "compressedBytes", "uncompressedBytes"],
+      "properties": {
+        "id": {"type": "string"},
+        "path": {"type": "string", "minLength": 1},
+        "compression": {"enum": ["none", "gzip"]},
+        "recordCount": {"type": "integer", "minimum": 0},
+        "compressedBytes": {"type": "integer", "minimum": 0},
+        "uncompressedBytes": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": true
+    }
+  }
+}

@@ -1,0 +1,9 @@
+# Pattern explanation output
+
+`cx::explain_patterns(specification, candidates)` is a pure explanation helper. It parses the explicit `include` and `exclude` patterns with the shared config-pattern parser and evaluates the caller-provided candidate strings in their original order. Duplicate candidates remain duplicate result entries. It does not enumerate paths, alter configuration, compute hashes, or invoke compilers.
+
+The result uses schema `cx-pattern-explanation/1`. `candidates` contains up to `maxResults` entries (all entries when omitted). Each entry includes the supplied candidate, whether it was selected, and every matching include and exclude rule. A rule fact reports its zero-based ordinal within its own list, parsed kind and mode, and field path (`include[n]` or `exclude[n]`). Pattern source text is not returned. `selectedCount` counts selections across all input candidates, including entries omitted from the returned list; `omittedCount` and `truncated` describe the result-list cap.
+
+An empty include list selects candidates by default. Otherwise at least one include must match. Any matching exclude vetoes selection. Literal patterns use exact byte-string equality. Regex behavior comes from `cx::Regex` with byte-oriented ECMAScript semantics and the shared parser's mode and flags. Regex offsets are byte offsets, not guaranteed Unicode code-point offsets. Regex execution has no hard time guarantee and cannot be cancelled through this API.
+
+Integration uses `ConfigPattern`, `parse_config_pattern(Json, field_path)`, and `config_pattern_matches(ConfigPattern, string_view)` from `config_patterns.hpp`. The supplied contract does not state parser function signatures or the exact names/types of `ConfigPattern`'s `kind` and `mode` members; this source assumes the signatures and members shown above, which must match the repository declarations to compile.

@@ -43,6 +43,18 @@ def load(path, limit=1024 * 1024):
     return json.loads(raw)
 
 
+def replace_metadata(source, target):
+    deadline = time.monotonic() + 0.3
+    while True:
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError as exc:
+            if os.name != "nt" or getattr(exc, "winerror", None) not in (5, 32, 33) or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.01)
+
+
 def atomic(path, data, *, once=False):
     raw = (json.dumps(data, sort_keys=True, ensure_ascii=False) + "\n").encode()
     temp = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
@@ -54,7 +66,7 @@ def atomic(path, data, *, once=False):
         if once:
             os.link(temp, path)  # Atomic no-replace commit, never overwrite a receipt.
         else:
-            os.replace(temp, path)
+            replace_metadata(temp, path)
     finally:
         temp.unlink(missing_ok=True)
 
@@ -756,7 +768,11 @@ def gc_command(state, action, path, retention):
     mod = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = mod
     spec.loader.exec_module(mod)
-    with Lock(state / "dispatch.lock"), Lock(state / "run-state.lock"):
+    # Planning is an observation. Apply rechecks the exact plan against the
+    # then-current registration under locks before any filesystem mutation.
+    guarded = action == "apply"
+    with (brief_lock(state / "dispatch.lock") if guarded else contextlib.nullcontext()), \
+         (brief_lock(state / "run-state.lock") if guarded else contextlib.nullcontext()):
       with connect(state, True) as c:
         runs = []
         for row in c.execute("SELECT * FROM runs"):

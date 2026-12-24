@@ -1,0 +1,22 @@
+[package]
+name = "cx-test-msvc-fixture"
+version = "0.1.0"
+cpp = 23
+
+[toolchain]
+compiler = "msvc"
+
+[safety]
+mode = "legacy"
+
+[native]
+kind = "test"
+label = "unit"
+sources = ["units.cpp"]
+
+[native.test-runner]
+kind = "cx-test"
+name = "passes"
+repeat = 2
+seed = 0
+max-invocations = 8

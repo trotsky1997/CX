@@ -1,0 +1,27 @@
+[package]
+name = "cx-model-capnp-standard-rpc"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+exports = ["cx.model.capnp.standard.rpc"]
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-model-capnp-rpc = "workspace"
+cx-model-capnp = "workspace"
+cx-core = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-model-capnp-standard-rpc.a"
+modules = true
+sources = ["support/cx/model.capnp.standard.rpc.cppm","support/cx/model/capnp_rpc_capability_word.cpp","support/cx/model/capnp_rpc_content_copy.cpp","support/cx/model/capnp_rpc_wire_control.cpp","support/cx/model/capnp_rpc_wire_target.cpp","support/cx/model/capnp_rpc_wire_payload.cpp","support/cx/model/capnp_rpc_wire_call.cpp","support/cx/model/capnp_rpc_wire_return.cpp","support/cx/model/capnp_rpc_wire_message.cpp","support/cx/model/capnp_rpc_standard_questions.cpp","support/cx/model/capnp_rpc_standard_stream.cpp","support/cx/model/capnp_rpc_standard_client.cpp","support/cx/model/capnp_rpc_standard_dispatch.cpp","support/cx/model/capnp_rpc_standard_local_session.cpp","support/cx/model/capnp_rpc_standard_export_payload.cpp","support/cx/model/capnp_rpc_result_capability_path.cpp"]
+
+[native.module-interfaces]
+"support/cx/model.capnp.standard.rpc.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]

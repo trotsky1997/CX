@@ -1,0 +1,20 @@
+[package]
+name = "cxanalyzer"
+version = "0.1.0"
+cpp = 23
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[dependencies]
+cx-analyzer = "workspace"
+[native]
+kind = "app"
+output = "cxanalyzer"
+sources = ["src/cxanalyzer_main.cpp"]
+[native.common]
+includes = ["support"]
+system-includes = ["third_party/include"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+[native.target.windows-x64-gnu]
+link = ["-lshell32"]

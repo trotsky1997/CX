@@ -18,31 +18,7 @@ const Json &manifest_schema() {
 }
 namespace {
 const Json &definition(const string &name) { return manifest_schema().at("$defs").at(name); }
-string location_text(const Json &at) {
-    auto out = at.at("file").get<string>();
-    if (at.contains("line"))
-        out += ":" + at.at("line").dump() + ":" + at.at("column").dump();
-    if (auto name = at.value("field", ""); !name.empty())
-        out += ": " + name;
-    return out;
-}
-
-string diagnostic_text(const string &reason, const Json &at, const Json &related) {
-    auto out = location_text(at) + ": " + reason;
-    for (auto &previous : related)
-        out += "\n  previously declared at " + location_text(previous);
-    return out;
-}
 } // namespace
-
-ManifestProblem::ManifestProblem(const string &reason, Json location, Json related)
-    : internal::Failure("toml", diagnostic_text(reason, location, related)),
-      diagnostic(std::move(location)) {
-    diagnostic["code"] = code;
-    diagnostic["message"] = reason;
-    if (!related.empty())
-        diagnostic["related"] = std::move(related);
-}
 
 namespace {
 struct FieldError : internal::Failure {
@@ -113,15 +89,21 @@ Json project_value(const Json &rule, const Json &v, const string &where, bool re
     const auto type = rule.value("type", "");
     if (type.empty())
         return v;
-    if (type == "number") {
-        if (!v.is_number() || v < rule.at("minimum") || v > rule.at("maximum"))
-            invalid(where, "expected a number in the declared range");
-    } else if (type == "integer") {
-        if (!v.is_number_integer())
+    if (type == "number" || type == "integer") {
+        if (type == "integer" && !v.is_number_integer())
             invalid(where, "expected an integer");
-        if (v < rule.at("minimum") || v > rule.at("maximum"))
-            invalid(where,
-                    "outside " + rule.at("minimum").dump() + ".." + rule.at("maximum").dump());
+        if (!v.is_number())
+            invalid(where, "expected a number in the declared range");
+        const auto minimum = rule.find("minimum"), maximum = rule.find("maximum");
+        const bool below = minimum != rule.end() && v < *minimum;
+        const bool above = maximum != rule.end() && v > *maximum;
+        if (below || above) {
+            if (type == "number") invalid(where, "expected a number in the declared range");
+            if (minimum != rule.end() && maximum != rule.end())
+                invalid(where, "outside " + minimum->dump() + ".." + maximum->dump());
+            if (below) invalid(where, "must be at least " + minimum->dump());
+            invalid(where, "must be at most " + maximum->dump());
+        }
     } else if (type == "boolean") {
         if (!v.is_boolean())
             invalid(where, "expected true or false");

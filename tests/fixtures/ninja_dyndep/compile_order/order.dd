@@ -1,0 +1,2 @@
+ninja_dyndep_version = 1
+build second.o: dyndep | first.o

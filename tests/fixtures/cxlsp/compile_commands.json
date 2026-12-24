@@ -1,0 +1,5 @@
+[
+  {"directory":"demo","file":"src/main.cpp","arguments":["cxc","-std=c++29","-c","src/main.cpp"],"target":"desktop","profile":"debug"},
+  {"directory":"demo","file":"src/main.cpp","arguments":["cxc","-std=c++29","-O2","-c","src/main.cpp"],"target":"desktop","profile":"release"},
+  {"directory":"demo","file":"generated/model.cpp","arguments":["cxc","-c","generated/model.cpp"],"originalSource":"src/model.h2","sourceMap":"generated/model.cxmap.json","target":"desktop","profile":"debug"}
+]

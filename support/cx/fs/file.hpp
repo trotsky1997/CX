@@ -1,9 +1,10 @@
 #pragma once
 // SPDX-License-Identifier: Apache-2.0
 // Synchronous native-path file stream endpoints backed by C runtime stdio byte
-// streams (fread/fwrite element size 1, ferror/feof, fflush/fclose; Windows
-// _wfopen with UTF-16 native paths and UCRT exclusive "wbx", POSIX std::fopen
-// with raw native path bytes and "wbx").
+// streams (fread/fwrite element size 1, ferror/feof, fflush/fclose, and
+// out-of-line 64-bit cursor operations; Windows _wfopen with UTF-16 native
+// paths and UCRT exclusive "wbx", POSIX std::fopen with raw native path bytes
+// and "wbx").
 // This is an initial C-runtime backend rather than a custom libc or syscall
 // proof. Intentionally separate from support/cx/core.hpp so basic Core users
 // do not parse or link stdio file stream headers.
@@ -37,6 +38,12 @@ enum class WriteMode : std::uint8_t {
     create_new,
 };
 
+enum class SeekOrigin : std::uint8_t {
+    begin,
+    current,
+    end,
+};
+
 enum class FileErrorCode : std::uint8_t {
     open_failed,
     invalid_write_mode,
@@ -49,6 +56,11 @@ enum class FileErrorCode : std::uint8_t {
     invalid_backend_count,
     identity_failed,
     identity_unsupported,
+    position_failed,
+    seek_failed,
+    offset_out_of_range,
+    invalid_seek_origin,
+    read_at_failed,
 };
 
 enum class FileOperation : std::uint8_t {
@@ -60,6 +72,9 @@ enum class FileOperation : std::uint8_t {
     flush,
     close,
     identity,
+    position,
+    seek,
+    read_at,
 };
 
 // Fixed-message typed error record for synchronous file stream operations.
@@ -106,6 +121,16 @@ class FileError {
             return "cx.fs.identity_failed";
         case FileErrorCode::identity_unsupported:
             return "cx.fs.identity_unsupported";
+        case FileErrorCode::position_failed:
+            return "cx.fs.position_failed";
+        case FileErrorCode::seek_failed:
+            return "cx.fs.seek_failed";
+        case FileErrorCode::offset_out_of_range:
+            return "cx.fs.offset_out_of_range";
+        case FileErrorCode::invalid_seek_origin:
+            return "cx.fs.invalid_seek_origin";
+        case FileErrorCode::read_at_failed:
+            return "cx.fs.read_at_failed";
         }
         return "cx.fs.unknown";
     }
@@ -128,6 +153,12 @@ class FileError {
             return "File::close";
         case FileOperation::identity:
             return "File::identity";
+        case FileOperation::position:
+            return "File::position";
+        case FileOperation::seek:
+            return "File::seek";
+        case FileOperation::read_at:
+            return "File::read_at";
         }
         return "";
     }
@@ -156,6 +187,16 @@ class FileError {
             return "Failed to query file identity";
         case FileErrorCode::identity_unsupported:
             return "File identity query is unsupported on this filesystem or handle";
+        case FileErrorCode::position_failed:
+            return "Failed to query file stream position";
+        case FileErrorCode::seek_failed:
+            return "Failed to seek file stream";
+        case FileErrorCode::offset_out_of_range:
+            return "File stream offset is outside the supported range";
+        case FileErrorCode::invalid_seek_origin:
+            return "Invalid file seek origin";
+        case FileErrorCode::read_at_failed:
+            return "Failed to read at explicit file offset";
         }
         return "Unknown file stream error";
     }
@@ -377,6 +418,12 @@ class File {
         return rc == 0 && !has_err;
     }
 
+    [[nodiscard]] static Result<std::uint64_t, FileError>
+    stdio_position(std::FILE *fp, FileOperation operation) noexcept;
+
+    [[nodiscard]] static Result<void, FileError>
+    stdio_seek(std::FILE *fp, std::int64_t offset, SeekOrigin origin) noexcept;
+
     OwnedFile handle_{};
     FileMode mode_ = FileMode::closed;
     std::optional<FileErrorCode> latched_error_{};
@@ -432,6 +479,23 @@ class File {
     void identity() && = delete;
     void identity() const && = delete;
 
+    // Returns the current byte-stream cursor without changing it. Closed
+    // handles and any latched stream error fail before a native call. Defined
+    // out of line in support/cx/fs/file_position.ipp so platform declarations
+    // never leak into consumers of file.hpp.
+    [[nodiscard]] Result<std::uint64_t, FileError> position() const &;
+    void position() && = delete;
+    void position() const && = delete;
+
+    // Moves the byte-stream cursor relative to begin/current/end and returns
+    // its resulting non-negative position. Closed handles and any latched
+    // stream error fail without a native call. A successful seek clears the
+    // wrapper's EOF state; stdio may flush buffered output during the seek.
+    [[nodiscard]] Result<std::uint64_t, FileError>
+    seek(std::int64_t offset, SeekOrigin origin = SeekOrigin::begin) &;
+    void seek(std::int64_t, SeekOrigin) && = delete;
+    void seek(std::int64_t, SeekOrigin) const && = delete;
+
     // Reads exact bytes via std::fread(dst.data(), 1, dst.size(), fp).
     // - Closed/wrong-mode requests fail with zero I/O.
     // - Empty destination returns Read{0, false} without probing EOF.
@@ -484,6 +548,14 @@ class File {
     }
     void read_some(MutableBytes) && = delete;
     void read_some(MutableBytes) const && = delete;
+
+    // Reads at an explicit absolute offset without advancing the sequential
+    // wrapper cursor. Windows uses serialized stdio save/seek/read/restore and
+    // therefore does not promise parallel cursor isolation.
+    [[nodiscard]] Result<io::Read, FileError> read_at(std::uint64_t offset,
+                                                       MutableBytes destination) &;
+    void read_at(std::uint64_t, MutableBytes) && = delete;
+    void read_at(std::uint64_t, MutableBytes) const && = delete;
 
     // Writes exact bytes via std::fwrite(src.data(), 1, src.size(), fp).
     // - Closed/wrong-mode requests fail with zero I/O.

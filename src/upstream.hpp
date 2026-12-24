@@ -63,5 +63,5 @@ struct UpstreamResolver {
     string mount(const string &key, const Json &request, bool host, const Json &cfg);
 };
 bool imported_source(const Node &);
-void upstream_flags(Strings &, const Plan &, const Node &, bool tests = false);
+void upstream_flags(Strings &, const Plan &, const Node &, bool tests = false, const string& backend = "gnu");
 } // namespace cx

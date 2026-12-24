@@ -1,0 +1,223 @@
+{
+  "format": "cx-cps-workspace-installation/1",
+  "configuration": "Release",
+  "platform": {"kernel": "linux", "isa": "x86_64"},
+  "packages": {
+    "cx-core": {
+      "manifest": "packages/cx-core/cx.toml",
+      "installedPath": "lib/libcx-core.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "moduleInterfaces": {"support/cx/core.cppm": {"name": "cx.core", "installedPath": "share/cx/modules/cx.core.cppm"}}
+    },
+    "cx-model": {
+      "manifest": "packages/cx-model/cx.toml",
+      "installedPath": "lib/libcx-model.a",
+      "includePaths": {"support": "include", "examples/core-next/compat": "include/cx-model-compat"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "moduleInterfaces": {"support/cx/model.cppm": {"name": "cx.model", "installedPath": "share/cx/modules/cx.model.cppm"}}
+    },
+    "cx-net": {
+      "manifest": "packages/cx-net/cx.toml",
+      "nativeTarget": "base",
+      "installedPath": "lib/libcx-net.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {"cx-core": {"visibility": "PUBLIC", "reference": "cx-core:cx-core@@"}},
+      "moduleInterfaces": {"support/cx/net.cppm": {"name": "cx.net", "installedPath": "share/cx/modules/cx.net.cppm"}}
+    },
+    "cx-http": {
+      "manifest": "packages/cx-http/cx.toml",
+      "nativeTarget": "linux-x64",
+      "installedPath": "lib/libcx-http.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {
+        "cx-core": {"visibility": "PUBLIC", "reference": "cx-core:cx-core@@"},
+        "cx-net": {"visibility": "PUBLIC", "reference": "cx-net:cx-net@@"}
+      },
+      "moduleInterfaces": {"support/cx/http.cppm": {"name": "cx.http", "installedPath": "share/cx/modules/cx.http.cppm"}}
+    },
+    "cx-async": {
+      "manifest": "packages/cx-async/cx.toml",
+      "installedPath": "lib/libcx-async.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {"cx-core": {"visibility": "PUBLIC", "reference": "cx-core:cx-core@@"}},
+      "moduleInterfaces": {"support/cx/async.cppm": {"name": "cx.async", "installedPath": "share/cx/modules/cx.async.cppm"}}
+    },
+    "cx-regex": {
+      "manifest": "packages/cx-regex/cx.toml",
+      "installedPath": "lib/libcx-regex.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {"cx-core": {"visibility": "PUBLIC", "reference": "cx-core:cx-core@@"}},
+      "moduleInterfaces": {"support/cx/regex.cppm": {"name": "cx.regex", "installedPath": "share/cx/modules/cx.regex.cppm"}}
+    },
+    "cx-api": {
+      "manifest": "packages/cx-api/cx.toml",
+      "nativeTarget": "linux-x64",
+      "installedPath": "lib/libcx-api.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {
+        "cx-core": {"visibility": "PUBLIC", "reference": "cx-core:cx-core@@"},
+        "cx-model": {"visibility": "PUBLIC", "reference": "cx-model:cx-model@@"},
+        "cx-http": {"visibility": "PUBLIC", "reference": "cx-http:cx-http@@"},
+        "cx-net": {"visibility": "PUBLIC", "reference": "cx-net:cx-net@@"},
+        "cx-async": {"visibility": "PUBLIC", "reference": "cx-async:cx-async@@"}
+      },
+      "moduleInterfaces": {"support/cx/api.cppm": {"name": "cx.api", "installedPath": "share/cx/modules/cx.api.cppm"}}
+    },
+    "cx-logging": {
+      "manifest": "packages/cx-logging/cx.toml",
+      "nativeTarget": "linux-x64",
+      "installedPath": "lib/libcx-logging.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {"cx-core": {"visibility": "PUBLIC", "reference": "cx-core:cx-core@@"}},
+      "moduleInterfaces": {"support/cx/logging.cppm": {"name": "cx.logging", "installedPath": "share/cx/modules/cx.logging.cppm"}}
+    },
+    "cx-logging-filter": {
+      "manifest": "packages/cx-logging-filter/cx.toml",
+      "installedPath": "lib/libcx-logging-filter.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {
+        "cx-logging": {"visibility": "PUBLIC", "reference": "cx-logging:cx-logging@@"},
+        "cx-regex": {"visibility": "PUBLIC", "reference": "cx-regex:cx-regex@@"}
+      },
+      "moduleInterfaces": {"support/cx/logging.filter.cppm": {"name": "cx.logging.filter", "installedPath": "share/cx/modules/cx.logging.filter.cppm"}}
+    },
+    "cx-logging-async": {
+      "manifest": "packages/cx-logging-async/cx.toml",
+      "installedPath": "lib/libcx-logging-async.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {
+        "cx-logging": {"visibility": "PUBLIC", "reference": "cx-logging:cx-logging@@"},
+        "cx-async": {"visibility": "PUBLIC", "reference": "cx-async:cx-async@@"}
+      },
+      "moduleInterfaces": {"support/cx/logging.async.cppm": {"name": "cx.logging.async", "installedPath": "share/cx/modules/cx.logging.async.cppm"}}
+    },
+    "cx-test": {
+      "manifest": "packages/cx-test/cx.toml",
+      "nativeTarget": "linux-x64",
+      "installedPath": "lib/libcx-test.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {"cx-core": {"visibility": "PUBLIC", "reference": "cx-core:cx-core@@"}},
+      "moduleInterfaces": {"support/cx/test.cppm": {"name": "cx.test", "installedPath": "share/cx/modules/cx.test.cppm"}}
+    },
+    "cx-test-filter": {
+      "manifest": "packages/cx-test-filter/cx.toml",
+      "installedPath": "lib/libcx-test-filter.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {
+        "cx-test": {"visibility": "PUBLIC", "reference": "cx-test:cx-test@@"},
+        "cx-regex": {"visibility": "PUBLIC", "reference": "cx-regex:cx-regex@@"}
+      },
+      "moduleInterfaces": {"support/cx/test.filter.cppm": {"name": "cx.test.filter", "installedPath": "share/cx/modules/cx.test.filter.cppm"}}
+    },
+    "cx-fs": {
+      "manifest": "packages/cx-fs/cx.toml",
+      "installedPath": "lib/libcx-fs.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {"cx-core": {"visibility": "PUBLIC", "reference": "cx-core:cx-core@@"}},
+      "moduleInterfaces": {"support/cx/fs.cppm": {"name": "cx.fs", "installedPath": "share/cx/modules/cx.fs.cppm"}}
+    },
+    "cx-app": {
+      "manifest": "packages/cx-app/cx.toml",
+      "installedPath": "lib/libcx-app.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {"cx-core": {"visibility": "PUBLIC", "reference": "cx-core:cx-core@@"}},
+      "moduleInterfaces": {"support/cx/app.cppm": {"name": "cx.app", "installedPath": "share/cx/modules/cx.app.cppm"}}
+    },
+    "cx-api-logging": {
+      "manifest": "packages/cx-api-logging/cx.toml",
+      "installedPath": "lib/libcx-api-logging.a",
+      "includePaths": {
+        "support": "include"
+      },
+      "usage": {
+        "compile_features": [
+          "cxx_std_23"
+        ]
+      },
+      "dependencyMappings": {
+        "cx-api": {
+          "visibility": "PUBLIC",
+          "reference": "cx-api:cx-api@@"
+        },
+        "cx-logging": {
+          "visibility": "PUBLIC",
+          "reference": "cx-logging:cx-logging@@"
+        }
+      },
+      "moduleInterfaces": {
+        "support/cx/api.logging.cppm": {
+          "name": "cx.api.logging",
+          "installedPath": "share/cx/modules/cx.api.logging.cppm"
+        }
+      }
+    },
+    "cx-api-files": {
+      "manifest": "packages/cx-api-files/cx.toml",
+      "installedPath": "lib/libcx-api-files.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {
+        "cx-api": {"visibility": "PUBLIC", "reference": "cx-api:cx-api@@"},
+        "cx-fs": {"visibility": "PUBLIC", "reference": "cx-fs:cx-fs@@"}
+      },
+      "moduleInterfaces": {"support/cx/api.files.cppm": {"name": "cx.api.files", "installedPath": "share/cx/modules/cx.api.files.cppm"}}
+    },
+    "cx-test-fs": {
+      "manifest": "packages/cx-test-fs/cx.toml",
+      "installedPath": "lib/libcx-test-fs.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {
+        "cx-test": {"visibility": "PUBLIC", "reference": "cx-test:cx-test@@"},
+        "cx-fs": {"visibility": "PUBLIC", "reference": "cx-fs:cx-fs@@"}
+      },
+      "moduleInterfaces": {"support/cx/test.fs.cppm": {"name": "cx.test.fs", "installedPath": "share/cx/modules/cx.test.fs.cppm"}}
+    },
+    "cx-test-logging": {
+      "manifest": "packages/cx-test-logging/cx.toml",
+      "installedPath": "lib/libcx-test-logging.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {
+        "cx-test": {"visibility": "PUBLIC", "reference": "cx-test:cx-test@@"},
+        "cx-logging": {"visibility": "PUBLIC", "reference": "cx-logging:cx-logging@@"}
+      },
+      "moduleInterfaces": {"support/cx/test.logging.cppm": {"name": "cx.test.logging", "installedPath": "share/cx/modules/cx.test.logging.cppm"}}
+    },
+    "cx-test-process": {
+      "manifest": "packages/cx-test-process/cx.toml",
+      "installedPath": "lib/libcx-test-process.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {
+        "cx-test": {"visibility": "PUBLIC", "reference": "cx-test:cx-test@@"},
+        "cx-app": {"visibility": "PUBLIC", "reference": "cx-app:cx-app@@"}
+      },
+      "moduleInterfaces": {"support/cx/test.process.cppm": {"name": "cx.test.process", "installedPath": "share/cx/modules/cx.test.process.cppm"}}
+    },
+    "cx-test-parallel": {
+      "manifest": "packages/cx-test-parallel/cx.toml",
+      "installedPath": "lib/libcx-test-parallel.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "dependencyMappings": {
+        "cx-test": {"visibility": "PUBLIC", "reference": "cx-test:cx-test@@"},
+        "cx-async": {"visibility": "PUBLIC", "reference": "cx-async:cx-async@@"}
+      },
+      "moduleInterfaces": {"support/cx/test.parallel.cppm": {"name": "cx.test.parallel", "installedPath": "share/cx/modules/cx.test.parallel.cppm"}}
+    }
+  }
+}

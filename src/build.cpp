@@ -1,6 +1,9 @@
 #include "build_state.hpp"
 #include "resolutions.hpp"
 #include "diagnostic.hpp"
+#include "cps_consumer.hpp"
+#include "diagnostic_patterns.hpp"
+#include "compile_device.hpp"
 #include "interactive.hpp"
 #include "programs.hpp"
 #include "cppfront.hpp"
@@ -58,7 +61,7 @@ void validate_named_natives(const Plan &plan, const Compiler &cc, const Options 
     static const std::set<string> allowed = {
         "kind", "output", "outputDev", "outputRelease", "sources", "sourcesRelease",
         "common", "dev", "release", "perFile", "perFileDev", "perFileRelease", "gnu",
-        "link", "linkDev", "linkRelease", "linkOrder", "modules", "moduleInterfaces"};
+        "link", "linkDev", "linkRelease", "linkOrder", "modules", "moduleInterfaces", "resourceOutputs", "resourceStage"};
     const auto &first = plan.nodes.at(plan.roots.front()).cfg;
     for (const auto &[_, node] : plan.nodes) {
         if (node.is_host || !node.registry.is_null() || !node.cfg.contains("native") ||
@@ -152,7 +155,7 @@ struct Unit {
     size_t level = 0;
     string reason, scan_key, messages;
     bool module_interface = false;
-    Json diagnostics;
+    Json diagnostics, compile_facts;
     bool device() const { return file.extension() == ".cu"; }
     bool c_source() const { return file.extension() == ".c"; }
     Dispatch dispatch;
@@ -170,6 +173,8 @@ struct Group {
     bool example() const { return opt.examples && !root.is_host; }
     Path base;
     Strings flags, c_flags;
+    DiagnosticPatternPolicy root_diagnostic_policy;
+    std::map<string, DiagnosticPatternPolicy> diagnostic_policies;
     std::vector<Unit> units, filtered;
     Strings omitted;
     std::map<string, size_t> providers;
@@ -186,6 +191,10 @@ struct Group {
           Json &links)
         : plan(p), cc(compiler), opt(o), root(node), testing(tests), tools(host_tools),
           inputs(input_set), hits(cached), compiled(built), link_details(links) {
+        root_diagnostic_policy = diagnostic_pattern_policy(root.cfg, plan.root, root.dir / "cx.toml");
+        for (const auto &[id, member] : plan.nodes)
+            diagnostic_policies.emplace(id,
+                diagnostic_pattern_policy(member.cfg, plan.root, member.dir / "cx.toml"));
         flags = {"-std=c++" + node.cfg.at("cpp").dump(), "-fdiagnostics-color=never"};
         if (!node.cfg.contains("native"))
             flags.push_back(opt.release ? "-O2" : "-O0");
@@ -204,7 +213,7 @@ struct Group {
         if (!root.is_host) {
             cc.runtime_flags(flags);
             wasm_compile(cc, flags);
-        }
+        } else append_compile_device_flags(flags, cc);
         const auto cpp_end = flags.size();
         if (!root.is_host) {
             if (opt.command == "boundary")
@@ -259,7 +268,7 @@ struct Group {
         if (!node.is_host) {
             cc.runtime_flags(c_flags);
             wasm_compile(cc, c_flags, false);
-        }
+        } else append_compile_device_flags(c_flags, cc);
         if (fs::is_symlink(base / "gcm.cache") || !inside(base, base / "gcm.cache"))
             fail("path", "unsafe module cache in " + u8(base));
     }
@@ -315,6 +324,7 @@ struct Group {
             id == root.id)
             for (auto &dep : node.dev_deps)
                 collect(dep);
+        if (installed_cps(node)) return;
         if (imported_source(node)) {
             for (auto &src : node.registry.at("interface").at("sources")) {
                 auto file = local(node.dir / "src", src.get<string>(), "upstream translation unit");
@@ -518,7 +528,7 @@ struct Group {
         if (unit.owner != "@std") {
             size_t first = args.size();
             upstream_flags(args, plan, plan.nodes.at(unit.owner),
-                           !unit.test.empty() || (unit.main && example()));
+                           !unit.test.empty() || (unit.main && example()), cc.family);
             for (size_t i = first; i + 1 < args.size(); ++i)
                 if (args[i] == "-isystem")
                     args[i + 1] = compiler_path(path(args[i + 1]));
@@ -1053,6 +1063,10 @@ struct Group {
         return std::find(names.begin(), names.end(), unit.module) != names.end();
     }
     void action(Unit &u) {
+        const bool collect_facts = (opt.compile_facts || opt.analyzer_collect_semantic) && !root.is_host && u.owner != "@std" &&
+            !u.device() && u.module.empty();
+        const auto &diagnostic_policy = u.owner == "@std" ? root_diagnostic_policy
+                                                         : diagnostic_policies.at(u.owner);
         auto start = std::chrono::steady_clock::now();
         auto obj = u8(u.object.filename());
         auto stamp = base / (obj + ".json");
@@ -1087,19 +1101,19 @@ struct Group {
             u.command.insert(u.command.end(), {"-c", compiler_path(u.file), "-o", obj});
         ResolutionCapture capture(wants_resolutions(opt) && !root.is_host && u.owner != "@std" &&
                                   u.test.empty() && !u.c_source() && !u.device());
-        const bool reuse = !opt.force && capture.reusable(plan.root, u.key, u.file);
+        const bool reuse = !opt.force && !collect_facts && capture.reusable(plan.root, u.key, u.file);
         if (reuse && current(stamp, u.key, outputs)) {
             u.hit = true;
             u.reason = "verified outputs";
         } else if (syntax_only) {
             auto receipt = base / (obj + ".checked");
-            if (!opt.force && current(receipt, u.key, {})) {
+            if (!opt.force && !collect_facts && current(receipt, u.key, {})) {
                 u.hit = true;
                 u.reason = "verified syntax and type check";
             } else {
                 std::osyncstream(cerr) << "   Check  " << u.label << "\n";
                 u.messages = compile_source(cc, plan.root, base, u.file, u.command,
-                                            "checking " + u.label, u.diagnostics, opt);
+                                            "checking " + u.label, u.diagnostics, opt, &diagnostic_policy, collect_facts ? &u.compile_facts : nullptr);
                 record(receipt, u.key, {});
                 u.reason = "checked without code generation";
             }
@@ -1117,7 +1131,7 @@ struct Group {
                 u.hit = true;
                 u.reason = "restored verified content";
             } else {
-                if (u.shared.build(cc, u.command, outputs, u.module, u.messages)) {
+                if (!collect_facts && u.shared.build(cc, u.command, outputs, u.module, u.messages)) {
                     if (u.shared.status == "restored") {
                         u.hit = true;
                         u.reason = "restored verified SDK module";
@@ -1134,11 +1148,11 @@ struct Group {
                         auto instrumented = u.command;
                         capture.instrument(instrumented);
                         u.messages = compile_source(cc, plan.root, base, u.file, instrumented,
-                                                    "compiling " + u.label, u.diagnostics, opt);
+                                                    "compiling " + u.label, u.diagnostics, opt, &diagnostic_policy, collect_facts ? &u.compile_facts : nullptr);
                         capture.finish(plan.root, u.key, u.file);
                     } else
                         u.messages = compile_source(cc, plan.root, base, u.file, u.command,
-                                                    "compiling " + u.label, u.diagnostics, opt);
+                                                    "compiling " + u.label, u.diagnostics, opt, &diagnostic_policy, collect_facts ? &u.compile_facts : nullptr);
                 }
                 store_action(plan.root, u.key, outputs);
             }
@@ -1336,13 +1350,16 @@ struct Group {
                   "__msan_scoped_enable_interceptor_checks", "__msan_unpoison",
                   "__msan_unpoison_param"})
                 args.push_back("-Wl,--Xlink=/alternatename:" + name + "=" + name + "Def");
-        } else if (!cc.wasm &&
+        } else if (!cc.wasm && cps_backend_arguments(plan, root, cc.family, testing || example()).at("runtimeFiles").empty() &&
                    (root.is_host || (!opt.asan && !opt.ubsan && cc.runtime != "shared")))
             args.push_back("-static");
 #endif
-        auto linked = link_product(plan.root, cc, opt, inputs.environment, out, cc.exe, args, keys,
+        auto link_options = opt;
+        if (cps_link_arguments(args, plan, root, cc.family, testing || example())) link_options.force = true;
+        auto linked = link_product(plan.root, cc, link_options, inputs.environment, out, cc.exe, args, keys,
                                    "program", {});
         stage_pe_runtime(cc, out);
+        stage_cps_runtime(plan, root, out, testing || example());
         linked.details["units"] = labels;
         link_details[root.id + (test.empty() ? "" : "/" + test)] = std::move(linked.details);
         return out;
@@ -1401,6 +1418,7 @@ struct Builder {
                              {"level", unit.level},
                              {"directory", u8(g.base)},
                              {"arguments", cmd}});
+            if (!unit.compile_facts.is_null()) graph.back()["compileFacts"] = unit.compile_facts;
             if (unit.cpp2)
                 unit.cpp2->describe(graph.back());
             if (unit.owner == "@std") {
@@ -1411,6 +1429,11 @@ struct Builder {
                 graph.back()["serializer"] = unit.compact ? "compact" : "general";
             compiler_diagnostics(plan.root, graph.back(), unit.messages, opt.json,
                                  unit.diagnostics);
+            if (graph.back().contains("diagnostics")) {
+                const auto &policy = unit.owner == "@std" ? g.root_diagnostic_policy
+                                                          : g.diagnostic_policies.at(unit.owner);
+                apply_diagnostic_pattern_policy(graph.back()["diagnostics"], policy);
+            }
             if (unit.owner != "@std")
                 database.push_back({{"directory", u8(g.base)},
                                     {"file", u8(unit.file)},
@@ -1595,6 +1618,7 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
                         {"linkDetails", builder.link_details},
                         {"compiled", builder.compiled},
                         {"cached", builder.hits}};
+    publish_compile_facts(plan.root,opt,summary);
     if (!builder.programs.empty())
         summary["programs"] = builder.programs;
     if (opt.command == "call")

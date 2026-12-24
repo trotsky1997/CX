@@ -1,10 +1,14 @@
 #include "runner.hpp"
+#include "native_api_service.hpp"
+#include "cx_test_runner.hpp"
+#include "pattern_consumers.hpp"
 #include "evidence_scope.hpp"
 #include "sandbox_paths.hpp"
 #include "cross.hpp"
 #include "output.hpp"
 #include "sdk.hpp"
 #include "wasm.hpp"
+#include "cxdap.hpp"
 #include "../support/cx/criteria.hpp"
 #include <cmath>
 #include <fstream>
@@ -105,11 +109,14 @@ string case_directory(const Options &o) {
 int launch(const Path &app, const Options &opt, const Path &root, const Json &summary) {
     if (opt.command == "debug") {
         if (!opt.target_root.empty())
-            fail("target", "native GDB needs a matching architecture. Supply a native runner for "
-                           "remote debugging.");
-        Strings args = {"-nx", "--args", u8(app)};
+            fail("target", "native debugging needs a matching local target");
+        if (opt.debug_backend.empty() || opt.debug_backend == "cxdbg")
+            return debug::cxdbg_cli(app, opt.passthrough, root);
+        if (opt.debug_backend != "gdb" && opt.debug_backend != "lldb")
+            fail("debug", "unknown debugger; choose cxdbg, gdb or lldb");
+        Strings args = opt.debug_backend == "gdb" ? Strings{"-nx", "--args", u8(app)} : Strings{"--", u8(app)};
         args.insert(args.end(), opt.passthrough.begin(), opt.passthrough.end());
-        return run_process(tool("gdb"), args, fs::current_path(), false).status;
+        return run_process(tool(opt.debug_backend), args, fs::current_path(), false).status;
     }
     bool profile = opt.command == "profile";
     Path cwd = fs::current_path();
@@ -123,8 +130,10 @@ int launch(const Path &app, const Options &opt, const Path &root, const Json &su
     }
     auto [program, args] = job_command(app, opt.passthrough, cwd, opt);
     auto start = std::chrono::steady_clock::now();
-    auto execution =
-        opt.json ? run_capture(program, args, cwd) : run_process(program, args, cwd, false);
+    Json worker_report;
+    auto execution = opt.api_service
+        ? native_api_service_process(app,program,args,cwd,opt,{},&worker_report)
+        : opt.json ? run_capture(program, args, cwd) : run_process(program, args, cwd, false);
     auto ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     Json result;
@@ -135,6 +144,11 @@ int launch(const Path &app, const Options &opt, const Path &root, const Json &su
         if (summary.contains("programs") && summary.at("programs").size() == 1)
             result["program"] = summary.at("programs").begin().value();
         result["compiler"] = summary.at("compiler");
+        if (summary.contains("nativeApi")) result["nativeApi"] = summary.at("nativeApi");
+        if(opt.api_service){
+            result["nativeApiService"]=native_api_service_report(*opt.api_service);
+            if (!worker_report.is_null()) result["nativeApiService"]["workerGroup"]=std::move(worker_report);
+        }
         result["build"] = {{"compiled", summary.at("compiled")},
                            {"cached", summary.at("cached")},
                            {"linkDetails", summary.value("linkDetails", Json::object())},
@@ -225,6 +239,18 @@ void test_cases(const Node &node, const string &label, const Options &opt, Visit
         one("sample", {"sample", spec.at("sample").dump(-1, ' ', true), entry}, spec);
 }
 
+bool pattern_selected(const Node& node,const string& id,const string& label,const Strings& tags,const string& source={}) {
+    const auto selection=node.cfg.value("selection",Json::object());
+    if (!selection.contains("tests")) return true;
+    const auto& rules=selection.at("tests");
+    // Source origin may not be available in the early build-pruning pass.
+    if (rules.value("field",string("id"))=="file" && source.empty()) return true;
+    Json record={{"id",id},{"name",label},{"package",node.alias},{"tags",tags}};
+    if (!source.empty()) record["file"]=source;
+    const auto result=select_test_patterns(Json::array({record}),rules);
+    return !result.at("selected").empty();
+}
+
 string exclusion(const Options &opt, const string &id, const Strings &tags,
                  const Strings &matched) {
     if (opt.command == "test" && !opt.modules.empty() && matched.empty())
@@ -245,7 +271,8 @@ bool selected_test(const Node &node, const string &label, const Options &opt,
     bool selected = false;
     test_cases(node, label, opt, [&](const string &name, const Strings &, const Json &contract) {
         auto id = node.alias + "/" + label + (name.empty() ? "" : "/" + name);
-        if (exclusion(opt, id, contract.value("tags", Strings{}), matched).empty())
+        if (exclusion(opt, id, contract.value("tags", Strings{}), matched).empty() &&
+            pattern_selected(node,id,label,contract.value("tags",Strings{})))
             selected = true;
     });
     return selected;
@@ -265,6 +292,15 @@ void Suite::run_native(const Node &node, const Path &exe, const string &key) {
 
 void Suite::run(const Node &node, const string &label, const Path &exe, const string &key,
                 const TestImports &scope) {
+    if (node.cfg.contains("native") && cx_test_target(node.cfg.at("native")).enabled) {
+        if (opt.command != "test") fail("test-runner", "the native cx-test adapter currently requires cx test");
+        run_cx_test(node, label, exe, key, scope);
+        return;
+    }
+    if (opt.command == "test" && opt.repeat)
+        fail("test-runner", "cx test --repeat requires an explicitly configured native cx-test target");
+    if (opt.command == "test" && (!opt.test_seed.empty() || opt.test_max_invocations))
+        fail("test-runner", "cx test --seed/--max-invocations require an explicitly configured native cx-test target");
     auto one = [&](const string &name, const Strings &args, const Json &contract) {
         auto id = node.alias + "/" + label + (name.empty() ? "" : "/" + name);
         auto tags = contract.value("tags", Strings{});
@@ -276,6 +312,8 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                            {"reachable", scope.reachable},
                            {"matched", matched}};
         auto reason = exclusion(opt, id, tags, matched);
+        if (reason.empty() && !pattern_selected(node,id,label,tags,scope.source))
+            reason="excluded by manifest pattern";
         if (!reason.empty()) {
             decision = reason;
             return;
@@ -579,6 +617,64 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
     test_cases(node, label, opt, one);
 }
 
+void Suite::run_cx_test(const Node& node, const string& label, const Path& exe,
+                        const string& key, const TestImports& scope) {
+    const auto& native = node.cfg.at("native");
+    const auto target = cx_test_target(native);
+    const auto prefix = node.alias + '/' + label;
+    if (!opt.modules.empty()) fail("test-runner", "native cx-test registries do not carry per-unit module import selection");
+    string exact;
+    if (!opt.label.empty() && opt.label != prefix) {
+        const auto begin = prefix + '/';
+        if (!opt.label.starts_with(begin)) { selection[prefix] = "excluded by cx-test target identifier"; return; }
+        exact = opt.label.substr(begin.size());
+    }
+    if (!pattern_selected(node, prefix, label, native.value("tags", Strings{}), scope.source)) {
+        selection[prefix] = "excluded by manifest target pattern"; return;
+    }
+    const auto arguments = cx_test_arguments(target, opt, exact);
+    if (list_tests(opt)) {
+        selection[prefix] = "configured cx-test runner target";
+        results[prefix] = {{"runner", "cx-test"}, {"kind", "runner-target"}, {"arguments", arguments},
+            {"entry", "registered unit tests in the built executable"}, {"tags", Json::array()},
+            {"discovery", "target configuration only; no test executable was run"}};
+        return;
+    }
+    if (exe.empty()) fail("test-runner", "missing executable for selected cx-test target " + prefix);
+    auto settings = opt;
+    if (!settings.timeout) settings.timeout = native.value("timeout", 0);
+    const auto execution = run_job(exe, arguments, node.dir, settings, true);
+    auto observed = cx_test_observation(execution.out, execution.status, prefix);
+    Json contract{{"runner", "cx-test"}, {"settings", native.contains("testRunner") ? native.at("testRunner") : native.at("test-runner")}};
+    unit_runners[prefix] = {{"runner", "cx-test"}, {"program", u8(exe)}, {"programId", key},
+        {"directory", u8(node.dir)}, {"arguments", arguments}, {"exitCode", execution.status},
+        {"report", observed.report}, {"problem", observed.problem},
+        {"stderr", execution.err.substr(0, 65536)}, {"stderrTruncated", execution.err.size() > 65536}};
+    if (!observed.problem.empty()) {
+        unit_runners[prefix]["stdout"] = execution.out.substr(0, 65536);
+        unit_runners[prefix]["stdoutTruncated"] = execution.out.size() > 65536;
+    }
+    for (auto& [id, row] : observed.cases.items()) {
+        row["arguments"] = arguments; row["contract"] = contract;
+        row["programId"] = key; row["inputs"] = Json::object();
+        results[id] = std::move(row);
+        selection[id] = opt.affected ? "rerun: registered unit inputs are not scenario contracts" : "selected by cx-test runner";
+        imports[id] = {{"source", scope.source}, {"direct", scope.direct}, {"reachable", scope.reachable},
+            {"matched", Json::array()}, {"available", false}, {"reason", "native registry reports no per-unit module import graph"}};
+        if (!opt.json) cerr << "    " << results.at(id).at("outcome").get<string>() << "  " << id << '\n';
+    }
+    passed += observed.passed; failed += observed.failed; skipped += observed.skipped;
+    if (!observed.problem.empty()) {
+        ++failed;
+        selection[prefix] = "cx-test runner failed to return a complete successful execution";
+        results[prefix] = {{"runner", "cx-test"}, {"kind", "runner-error"},
+            {"status", execution.status ? execution.status : 1}, {"problem", observed.problem},
+            {"arguments", arguments}, {"contract", contract}, {"programId", key}, {"inputs", Json::object()}};
+        cerr << "cx[test-runner] " << prefix << ": " << observed.problem << '\n';
+    }
+    if (!execution.err.empty()) cerr << execution.err;
+}
+
 void Suite::report_coverage(const Path &object, const Path &) {
     auto notes = object;
     notes.replace_extension(".gcno");
@@ -720,6 +816,7 @@ int Suite::finish(const string &source_input_id) {
     if (opt.command == "test") {
         report["imports"] = imports;
         report["moduleFilter"] = opt.modules;
+        if (!unit_runners.empty()) report["unitRunners"] = unit_runners;
     }
     if (opt.command == "bench")
         summarize_benchmarks(plan, opt, report);

@@ -1,0 +1,7 @@
+[example]
+name = "gpui-ipc"
+kind = "executable"
+source = "main.cpp"
+
+[dependencies]
+components = ["gpui", "ipc", "model-json"]

@@ -5,6 +5,7 @@
 #include "manifest.hpp"
 #include "output.hpp"
 #include "runner.hpp"
+#include "interpreter_command.hpp"
 #include "upstream.hpp"
 #include <algorithm>
 #include <chrono>
@@ -464,6 +465,8 @@ class Session {
 int interactive(const Options &o, const InteractiveOptions &r) {
     if (!o.target.empty() && o.target != host().id)
         fail("target", "interactive evaluation requires the native host target");
+    if (o.execution_mode == "interpret") return interpret_interactive(o, r);
+    if (o.execution_mode != "compile") fail("arguments", "execution mode must be compile or interpret");
     bool project = r.project || !o.selector.empty();
     if (project && !r.dependencies.empty())
         fail("arguments", "temporary dependencies require a standalone session");

@@ -1,0 +1,28 @@
+[package]
+name = "interpreted-c-example"
+version = "0.1.0"
+cpp = 23
+
+[toolchain]
+compiler = "cxc"
+
+[execution]
+mode = "interpret"
+entry = "main"
+directory = "."
+
+[execution.limits]
+steps = 1000
+depth = 16
+memory = 65536
+objects = 128
+output = 1024
+
+[native]
+kind = "app"
+sources = ["main.c"]
+c-standard = 11
+gnu-c = true
+
+[native.common]
+defines = ["REPETITIONS=6", "VALUE_PER_STEP=7"]

@@ -1,0 +1,20 @@
+[package]
+name = "cx-tensor-ipc-example"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-tensor-ipc = "workspace"
+
+[native]
+kind = "app"
+sources = ["examples/tensor-ipc-capnp/main.cpp"]
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

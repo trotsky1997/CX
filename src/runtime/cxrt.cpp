@@ -153,9 +153,9 @@ uint64_t jobs(uint64_t count, std::int32_t requested) noexcept {
     return std::min(count, automatic_jobs(measure()));
 }
 
-uint64_t dispatch(uint64_t count, std::int32_t requested, Task action, void *context) {
+DispatchResult dispatch_result(uint64_t count, std::int32_t requested, Task action, void *context) {
     if (count && !action)
-        throw std::invalid_argument("cxrt dispatch requires a callback");
+        return std::unexpected(DispatchError{DispatchFailure::invalid_action, count});
     const auto budget = jobs(count, requested);
     std::atomic<uint64_t> next{0}, failed{count};
     // Only the two atomic counters are borrowed from this frame. Scalar
@@ -201,6 +201,17 @@ uint64_t dispatch(uint64_t count, std::int32_t requested, Task action, void *con
         }
         run();
     }
-    return failed.load(std::memory_order_acquire);
+    const auto index = failed.load(std::memory_order_acquire);
+    if (index != count)
+        return std::unexpected(DispatchError{DispatchFailure::callback_failed, index});
+    return count;
+}
+
+uint64_t dispatch(uint64_t count, std::int32_t requested, Task action, void *context) {
+    auto result = dispatch_result(count, requested, action, context);
+    if (result) return *result;
+    if (result.error().kind == DispatchFailure::invalid_action)
+        throw std::invalid_argument("cxrt dispatch requires a callback");
+    return result.error().index;
 }
 } // namespace cxrt

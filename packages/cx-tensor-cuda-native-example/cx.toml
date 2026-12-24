@@ -1,0 +1,30 @@
+[package]
+name = "cx-tensor-cuda-native-example"
+version = "0.1.0"
+cpp = 23
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-tensor-cuda = "workspace"
+cx-tensor = "workspace"
+
+[native]
+kind = "app"
+output = "cx-tensor-cuda-native-example"
+modules = false
+reproducible = true
+sources = ["examples/cx-tensor-cuda-native/main.cpp"]
+
+[native.common]
+includes = ["support", "examples/core-next/compat"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+
+[cuda]
+architectures = ["80", "89"]
+libraries = ["cublas"]
+standard = 20
+line-info = true

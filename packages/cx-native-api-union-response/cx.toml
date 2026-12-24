@@ -1,0 +1,23 @@
+[package]
+name = "cx-native-api-union-response"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-api = "workspace"
+cx-model = "workspace"
+
+[native]
+kind = "app"
+modules = false
+output = "cx-native-api-union-response"
+sources = ["examples/cx-native-api-union-response/main.cpp"]
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

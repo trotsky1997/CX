@@ -1,0 +1,23 @@
+[package]
+name = "cx-gpui-model"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-gpui = "workspace"
+cx-model-capnp-schema = "workspace"
+
+[native]
+kind = "static"
+modules = false
+output = "libcx-gpui-model.a"
+sources = ["support/cx/gpui/capnp_data_binding.cpp", "support/cx/gpui/capnp_settings_model.cpp"]
+
+[native.common]
+includes = ["support", "examples/core-next/compat"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

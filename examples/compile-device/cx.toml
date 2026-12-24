@@ -1,0 +1,12 @@
+[package]
+name = "compile-device-example"
+version = "0.1.0"
+cpp = 23
+
+[toolchain]
+compiler = "cxc"
+compile-device = "auto"
+
+[native]
+kind = "app"
+sources = ["main.cpp"]

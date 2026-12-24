@@ -1,0 +1,119 @@
+[package]
+name = "cx-model"
+version = "0.3.0"
+cpp = 29
+consumer-cpp = [23, 26, 29]
+license = "Apache-2.0"
+exports = ["cx.model", "cx.model.capnp", "cx.model.capnp.binding", "cx.model.capnp.bound_stream", "cx.model.capnp.rpc", "cx.model.capnp.schema", "cx.model.capnp.standard.rpc", "cx.model.capnp.stream"]
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[dependencies]
+cx-core = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-model.a"
+modules = true
+reproducible = true
+sources = [
+    "support/cx/model.cppm",
+    "support/cx/model.capnp.cppm",
+    "support/cx/model.capnp.binding.cppm",
+    "support/cx/model.capnp.bound_stream.cppm",
+    "support/cx/model.capnp.rpc.cppm",
+    "support/cx/model.capnp.schema.cppm",
+    "support/cx/model.capnp.standard.rpc.cppm",
+    "support/cx/model.capnp.stream.cppm",
+    "support/cx/model/capnp.cpp",
+    "support/cx/model/capnp_bound_codegen.cpp",
+    "support/cx/model/capnp_codegen_index.cpp",
+    "support/cx/model/capnp_descriptor_schema_emit.cpp",
+    "support/cx/model/capnp_dynamic_list_edit.cpp",
+    "support/cx/model/capnp_dynamic_list_stream.cpp",
+    "support/cx/model/capnp_dynamic_patch.cpp",
+    "support/cx/model/capnp_dynamic_path.cpp",
+    "support/cx/model/capnp_dynamic_read.cpp",
+    "support/cx/model/capnp_dynamic_union_patch.cpp",
+    "support/cx/model/capnp_dynamic_union_selection.cpp",
+    "support/cx/model/capnp_dynamic_write.cpp",
+    "support/cx/model/capnp_evolution.cpp",
+    "support/cx/model/capnp_field_evolution_plan.cpp",
+    "support/cx/model/capnp_generated_files.cpp",
+    "support/cx/model/capnp_import_graph.cpp",
+    "support/cx/model/capnp_import_types.cpp",
+    "support/cx/model/capnp_interface.cpp",
+    "support/cx/model/capnp_interface_codegen.cpp",
+    "support/cx/model/capnp_interface_dispatch_table.cpp",
+    "support/cx/model/capnp_interface_index.cpp",
+    "support/cx/model/capnp_link_imports.cpp",
+    "support/cx/model/capnp_local_cancel.cpp",
+    "support/cx/model/capnp_local_pipeline.cpp",
+    "support/cx/model/capnp_local_promise_fanout.cpp",
+    "support/cx/model/capnp_local_rpc.cpp",
+    "support/cx/model/capnp_message_sequence.cpp",
+    "support/cx/model/capnp_model_aliases.cpp",
+    "support/cx/model/capnp_model_input_errors.cpp",
+    "support/cx/model/capnp_model_nested_descriptors.cpp",
+    "support/cx/model/capnp_module_codegen.cpp",
+    "support/cx/model/capnp_pipeline.cpp",
+    "support/cx/model/capnp_pipeline_results.cpp",
+    "support/cx/model/capnp_pointer_constants.cpp",
+    "support/cx/model/capnp_pointer_copy.cpp",
+    "support/cx/model/capnp_rpc_batch.cpp",
+    "support/cx/model/capnp_rpc_capability_word.cpp",
+    "support/cx/model/capnp_rpc_content_copy.cpp",
+    "support/cx/model/capnp_rpc_deadline.cpp",
+    "support/cx/model/capnp_rpc_method_table_bridge.cpp",
+    "support/cx/model/capnp_rpc_refs.cpp",
+    "support/cx/model/capnp_rpc_result_capability_path.cpp",
+    "support/cx/model/capnp_rpc_standard_client.cpp",
+    "support/cx/model/capnp_rpc_standard_dispatch.cpp",
+    "support/cx/model/capnp_rpc_standard_export_payload.cpp",
+    "support/cx/model/capnp_rpc_standard_local_session.cpp",
+    "support/cx/model/capnp_rpc_standard_questions.cpp",
+    "support/cx/model/capnp_rpc_standard_stream.cpp",
+    "support/cx/model/capnp_rpc_wire_call.cpp",
+    "support/cx/model/capnp_rpc_wire_control.cpp",
+    "support/cx/model/capnp_rpc_wire_message.cpp",
+    "support/cx/model/capnp_rpc_wire_payload.cpp",
+    "support/cx/model/capnp_rpc_wire_return.cpp",
+    "support/cx/model/capnp_rpc_wire_target.cpp",
+    "support/cx/model/capnp_schema.cpp",
+    "support/cx/model/capnp_schema_bundle.cpp",
+    "support/cx/model/capnp_schema_codegen.cpp",
+    "support/cx/model/capnp_schema_constants.cpp",
+    "support/cx/model/capnp_schema_declaration_query.cpp",
+    "support/cx/model/capnp_schema_defaults_query.cpp",
+    "support/cx/model/capnp_schema_dependency_query.cpp",
+    "support/cx/model/capnp_schema_docs.cpp",
+    "support/cx/model/capnp_schema_emit.cpp",
+    "support/cx/model/capnp_schema_enum_lookup.cpp",
+    "support/cx/model/capnp_schema_field_lookup.cpp",
+    "support/cx/model/capnp_schema_json.cpp",
+    "support/cx/model/capnp_schema_layout.cpp",
+    "support/cx/model/capnp_schema_list_element.cpp",
+    "support/cx/model/capnp_schema_method_lookup.cpp",
+    "support/cx/model/capnp_specialize.cpp",
+    "support/cx/model/capnp_stream.cpp",
+    "support/cx/model/capnp_struct_list_builder.cpp",
+    "support/cx/model/capnp_typed_local_client.cpp"
+]
+[native.module-interfaces]
+"support/cx/model.cppm" = "PUBLIC"
+"support/cx/model.capnp.cppm" = "PUBLIC"
+"support/cx/model.capnp.binding.cppm" = "PUBLIC"
+"support/cx/model.capnp.bound_stream.cppm" = "PUBLIC"
+"support/cx/model.capnp.rpc.cppm" = "PUBLIC"
+"support/cx/model.capnp.schema.cppm" = "PUBLIC"
+"support/cx/model.capnp.standard.rpc.cppm" = "PUBLIC"
+"support/cx/model.capnp.stream.cppm" = "PUBLIC"
+[native.common]
+includes = ["support", "examples/core-next/compat"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+
+[native.target.linux-x64]
+link = ["-pthread"]
+
+[native.target.linux-arm64]
+link = ["-pthread"]

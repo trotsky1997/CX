@@ -1,0 +1,31 @@
+[package]
+name = "cx-async"
+version = "0.1.0"
+cpp = 29
+exports = ["cx.async"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-async.a"
+modules = true
+reproducible = true
+sources = [
+    "support/cx/async.cppm",
+    "support/cx/async/work_scope.cpp"
+]
+link = ["-pthread"]
+
+[native.module-interfaces]
+"support/cx/async.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

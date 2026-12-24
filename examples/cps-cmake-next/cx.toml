@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: Apache-2.0
+[dependencies]
+hello = { cps = 'Hello', descriptor = '/chosen/prefix/lib/cps/Hello.cps', components = ['Hello'] }

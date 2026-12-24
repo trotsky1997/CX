@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "geometry.hpp"
+#include <cstdio>
+
+main: () -> int = {
+    origin: geometry::Point = ();
+    east: geometry::Point = (3.0, 0.0);
+    north: geometry::Point = (0.0, 4.0);
+
+    side: double = geometry::distance(east, north);
+    area: double = geometry::triangle_area(origin, east, north);
+    std::printf("Hypotenuse: %.2f\nTriangle area: %.2f\n", side, area);
+    return 0;
+}

@@ -1,0 +1,6 @@
+[package]
+name = "pattern_fixture"
+version = "0.1.0"
+cpp = 23
+
+[selection]

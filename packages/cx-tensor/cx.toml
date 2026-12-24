@@ -1,0 +1,124 @@
+[package]
+name = "cx-tensor"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-core = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-tensor.a"
+modules = true
+reproducible = true
+sources = [
+    "support/cx/tensor.cppm",
+    "support/cx/tensor/pool.cpp",
+    "support/cx/tensor/sort.cpp",
+    "support/cx/tensor/pad.cpp",
+    "support/cx/tensor/repeat.cpp",
+    "support/cx/tensor/where.cpp",
+    "support/cx/tensor/group_norm.cpp",
+    "support/cx/tensor/log_softmax.cpp",
+    "support/cx/tensor/distance.cpp",
+    "support/cx/tensor/optimizers.cpp",
+    "support/cx/tensor/random.cpp",
+    "support/cx/tensor/linalg.cpp",
+    "support/cx/tensor/convolution_transpose.cpp",
+    "support/cx/tensor/pool_backward.cpp",
+    "support/cx/tensor/norm_backward.cpp",
+    "support/cx/tensor/group_norm_backward.cpp",
+    "support/cx/tensor/batch_norm.cpp",
+    "support/cx/tensor/convolution_transpose_backward.cpp",
+    "support/cx/tensor/tensordot.cpp",
+    "support/cx/tensor/scatter_reduce.cpp",
+    "support/cx/tensor/dropout.cpp",
+    "support/cx/tensor/resize2d.cpp",
+    "support/cx/tensor/batch_norm_backward.cpp",
+    "support/cx/tensor/resize2d_backward.cpp",
+    "support/cx/tensor/tensordot_backward.cpp",
+    "support/cx/tensor/loss_more.cpp",
+    "support/cx/tensor/recurrent.cpp",
+    "support/cx/tensor/embedding_backward.cpp",
+    "support/cx/tensor/adaptive_pool.cpp",
+    "support/cx/tensor/pixel_shuffle.cpp",
+    "support/cx/tensor/layout.cpp",
+    "support/cx/tensor/gradient_accumulation.cpp",
+    "support/cx/tensor/cross_entropy_backward.cpp",
+    "support/cx/tensor/optimizer_schedule.cpp",
+    "support/cx/tensor/grouped_attention.cpp",
+    "support/cx/tensor/training_checkpoint.cpp",
+    "support/cx/tensor/device_budget.cpp",
+    "support/cx/tensor/compile_device_budget.cpp",
+    "support/cx/tensor/ggml_graph_bridge.cpp",
+    "support/cx/tensor/ggml_quant_bridge.cpp",
+    "support/cx/tensor/attention_mask.cpp",
+    "support/cx/tensor/training_batch.cpp",
+    "support/cx/tensor/gguf_model_loader.cpp",
+    "support/cx/tensor/gguf_vocabulary.cpp",
+    "support/cx/tensor/gguf_bpe_tokenizer.cpp",
+    "support/cx/tensor/tensor_gated_feed_forward.cpp",
+    "support/cx/tensor/tensor.cpp",
+    "support/cx/tensor/ops.cpp",
+    "support/cx/tensor/reduce.cpp",
+    "support/cx/tensor/matmul.cpp",
+    "support/cx/tensor/half.cpp",
+    "support/cx/tensor/nn.cpp",
+    "support/cx/tensor/quantize.cpp",
+    "support/cx/tensor/gguf.cpp",
+    "support/cx/tensor/gguf_write.cpp",
+    "support/cx/tensor/gguf_shards.cpp",
+    "support/cx/tensor/graph_build.cpp",
+    "support/cx/tensor/graph_execute.cpp",
+    "support/cx/tensor/attention.cpp",
+    "support/cx/tensor/multihead_attention.cpp",
+    "support/cx/tensor/multihead_attention_backward.cpp",
+    "support/cx/tensor/multihead_kv_cache.cpp",
+    "support/cx/tensor/transformer_block.cpp",
+    "support/cx/tensor/gated_transformer_block.cpp",
+    "support/cx/tensor/cached_decoder_step.cpp",
+    "support/cx/tensor/gguf_decoder_layer_map.cpp",
+    "support/cx/tensor/sequence_token_logprobs.cpp",
+    "support/cx/tensor/parameter_group_adamw.cpp",
+    "support/cx/tensor/dapo_policy_objective.cpp",
+    "support/cx/tensor/rope.cpp",
+    "support/cx/tensor/kv_cache.cpp",
+    "support/cx/tensor/sampling.cpp",
+    "support/cx/tensor/optimizer.cpp",
+    "support/cx/tensor/tensor_masked_sequence_loss.cpp",
+    "support/cx/tensor/loss.cpp",
+    "support/cx/tensor/activation.cpp",
+    "support/cx/tensor/activation_backward.cpp",
+    "support/cx/tensor/masked_mse_loss.cpp",
+    "support/cx/tensor/gradient_clip_value.cpp",
+    "support/cx/tensor/gguf_tensor_view_info.cpp",
+    "support/cx/tensor/log_softmax_backward.cpp",
+    "support/cx/tensor/cosine_similarity_backward.cpp",
+    "support/cx/tensor/l2_norm_backward.cpp",
+    "support/cx/tensor/scatter_reduce_backward.cpp",
+    "support/cx/tensor/label_smoothed_cross_entropy.cpp",
+    "support/cx/tensor/masked_huber_loss.cpp",
+    "support/cx/tensor/gru_cell_backward.cpp",
+    "support/cx/tensor/join.cpp",
+    "support/cx/tensor/quantized_matmul.cpp",
+    "support/cx/tensor/ggml_quant.cpp",
+    "support/cx/tensor/checkpoint.cpp",
+    "support/cx/tensor/model.cpp",
+    "support/cx/tensor/index_ops.cpp",
+    "support/cx/tensor/convolution.cpp",
+    "support/cx/tensor/convolution_backward.cpp",
+    "support/cx/tensor/compare.cpp",
+    "support/cx/tensor/autograd.cpp"
+]
+
+[native.module-interfaces]
+"support/cx/tensor.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

@@ -1,7 +1,14 @@
 #include "build_state.hpp"
 #include "resolutions.hpp"
 #include "diagnostic.hpp"
+#include "diagnostic_patterns.hpp"
+#include "cps_consumer.hpp"
 #include "native_sources.hpp"
+#include "cx_test_runner.hpp"
+#include "native_api.hpp"
+#include "native_workflow.hpp"
+#include "native_artifacts.hpp"
+#include "native_resource_stage.hpp"
 #include "cppfront.hpp"
 #include "cross.hpp"
 #include "upstream.hpp"
@@ -29,7 +36,8 @@ using Clock = std::chrono::steady_clock;
 struct Input {
     string id, label, key, reason, content, prefix, prefix_key, messages, replay_deps,
            namespace_key;
-    Json diagnostics;
+    Json diagnostics, compile_facts;
+    std::shared_ptr<const DiagnosticPatternPolicy> diagnostic_policy;
     Path cwd, file, obj, header_unit;
     std::shared_ptr<const Cpp2Translation> cpp2;
     Strings args, command, translation_arguments;
@@ -205,6 +213,7 @@ string native_dependencies(const Input &unit, const Path &depfile) {
 void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc, Inputs &in,
              const string &compiler) {
     auto start = Clock::now();
+    const bool collect_facts = (opt.compile_facts || opt.analyzer_collect_semantic) && !unit.host;
     auto rel = u8(unit.file.lexically_relative(unit.cwd));
     if (rel.starts_with('-') || rel.starts_with('@'))
         rel = "./" + rel;
@@ -233,7 +242,7 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
         receipt += ".checked";
         auto previous = Receipt::load(receipt);
         auto check_id = hash("check-only/" + id);
-        if (!opt.force && previous.id == check_id && previous.dirs == in.directories)
+        if (!opt.force && !collect_facts && previous.id == check_id && previous.dirs == in.directories)
             unit.key = in.key(check_id, previous.deps);
         if (!unit.key.empty() && unit.key == previous.key) {
             unit.hit = true;
@@ -241,7 +250,7 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
         } else {
             // A current full object also proves this frontend invocation succeeded.
             auto compiled = Receipt::load(stamp);
-            if (!opt.force && compiled.id == id && compiled.dirs == in.directories &&
+            if (!opt.force && !collect_facts && compiled.id == id && compiled.dirs == in.directories &&
                 compiled.key == in.key(id, compiled.deps) && fs::is_regular_file(unit.obj) &&
                 file_hash(unit.obj) == compiled.output) {
                 unit.key = compiled.key;
@@ -255,7 +264,8 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
                     unit.require_prefix();
                 auto calendar = calendar_before();
                 unit.messages = compile_source(cc, p.root, unit.cwd, unit.file, args,
-                                               "checking " + unit.label, unit.diagnostics, opt);
+                                               "checking " + unit.label, unit.diagnostics, opt,
+                                               unit.diagnostic_policy.get(), collect_facts ? &unit.compile_facts : nullptr);
                 auto deps =
                     dated_inputs(native_dependencies(unit, depfile), unit.messages, unit.cwd, calendar);
                 unit.key = in.key(check_id, deps);
@@ -275,7 +285,7 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
     if (!opt.force && previous.id.empty() && files.size() == 1)
         previous = Receipt::shared(p.root, id, in.directories);
     bool valid =
-        !opt.force && previous.id == id && previous.dirs == in.directories && files.size() == 1;
+        !opt.force && !collect_facts && previous.id == id && previous.dirs == in.directories && files.size() == 1;
     if (valid)
         unit.key = in.key(id, previous.deps);
     if (valid && !unit.key.empty() && previous.key == unit.key && fs::is_regular_file(unit.obj) &&
@@ -291,7 +301,7 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
         unit.replay_deps = previous.deps;
         Receipt{id, in.directories, unit.key, unit.content, previous.deps}.save(stamp);
     } else {
-        if (!opt.force && !previous.id.empty() && files.size() == 1) {
+        if (!opt.force && !collect_facts && !previous.id.empty() && files.size() == 1) {
             // The same paths can describe a different invocation. In
             // particular, the PCH digest is part of id. Skip a map only
             // if this invocation already tried the very same paths.
@@ -346,7 +356,8 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
                                  "-Wno-error=date-time"});
         auto calendar = calendar_before();
         unit.messages = compile_source(cc, p.root, unit.cwd, unit.file, args,
-                                       "compiling " + unit.label, unit.diagnostics, opt);
+                                       "compiling " + unit.label, unit.diagnostics, opt,
+                                       unit.diagnostic_policy.get(), collect_facts ? &unit.compile_facts : nullptr);
         auto deps = dated_inputs(native_dependencies(unit, depfile), unit.messages, unit.cwd, calendar);
         unit.content = file_hash(unit.obj);
         unit.key = in.key(id, deps);
@@ -654,6 +665,7 @@ struct NativeBuild {
     std::map<string, std::vector<size_t>> units;
     std::map<string, Path> products;
     std::map<string, Path> generated_dirs;
+    std::map<string, Json> completed_generators;
     std::map<string, string> link_state;
     std::map<string, Json> link_details;
     std::map<string, Strings> link_commands;
@@ -705,7 +717,50 @@ struct NativeBuild {
             !node.cfg.contains("native"))
             fail("native", "explicit source sets require local targets");
         const auto &n = node.cfg.at("native");
+        (void)cx_test_target(n);
+        (void)native_api_configuration(n);
+        const auto diagnostic_policy = std::make_shared<DiagnosticPatternPolicy>(
+            diagnostic_pattern_policy(node.cfg, plan.root, node.dir / "cx.toml"));
         auto cwd = relative_dir(plan.root, n.value("directory", "."));
+        if (const auto *generators = native_generators(n, opt.release)) {
+            const auto planned = generator_plan(plan.root, *generators);
+            Json remaining = {{"actions", Json::array()}};
+            for (auto action : planned.at("actions")) {
+                action.erase("source");
+                const auto id = action.at("id").get<string>();
+                if (const auto previous = completed_generators.find(id);
+                    previous != completed_generators.end()) {
+                    if (previous->second != action)
+                        fail("generator", "conflicting declarations of generator action " + id);
+                    continue;
+                }
+                Json dependencies = Json::array();
+                for (const auto &dependency : action.at("dependsOn"))
+                    if (!completed_generators.contains(dependency.get<string>()))
+                        dependencies.push_back(dependency);
+                action["dependsOn"] = std::move(dependencies);
+                remaining["actions"].push_back(std::move(action));
+            }
+            if (!remaining.at("actions").empty()) {
+                const auto pending_plan = generator_plan(plan.root, remaining);
+                const auto report = run_generators(plan.root, pending_plan, opt);
+                if (!report.value("ok", false)) {
+                    internal::Failure error("generator", "a declared generator failed; generated sources were not consumed");
+                    error.evidence = {{"schema", "cx-generated-run/1"}, {"report", report}};
+                    throw error;
+                }
+                for (const auto &action : planned.at("actions")) {
+                    for (const auto &output : action.at("outputs")) {
+                        const auto file = local(plan.root, output.get<string>(), "native.generators.outputs");
+                        if (!fs::is_regular_file(file) || fs::is_symlink(file))
+                            fail("generator", "generator did not produce its declared file: " + output.get<string>());
+                    }
+                    auto descriptor = action;
+                    descriptor.erase("source");
+                    completed_generators.emplace(action.at("id").get<string>(), std::move(descriptor));
+                }
+            }
+        }
         auto shared = n.value("common", Json::object());
         string profile = opt.release ? "release" : "dev";
         auto mode = n.value(profile, Json::object());
@@ -713,7 +768,7 @@ struct NativeBuild {
                              node.cfg.at("cpp").dump(),
                          "-fdiagnostics-color=never"};
         cc.runtime_flags(flags);
-        upstream_flags(flags, original, original.nodes.at(node.id), n.at("kind") == "test");
+        upstream_flags(flags, original, original.nodes.at(node.id), n.at("kind") == "test", cc.family);
         append_options(flags, shared, plan.root, cwd);
         append_options(flags, native_target(n, plan.target.id).value("common", Json::object()),
                        plan.root, cwd);
@@ -816,6 +871,7 @@ struct NativeBuild {
             const auto &file = position->second;
             Input inp;
             inp.id = node.id;
+            inp.diagnostic_policy = diagnostic_policy;
             inp.cwd = cwd;
             inp.file = file;
             inp.label = source;
@@ -1124,8 +1180,12 @@ struct NativeBuild {
             for (auto &s : n.value("stripSections", Strings{}))
                 strip.push_back("--remove-section=" + s);
         }
-        auto report = link_product(plan.root, cc, opt, link_environment, out, driver, args, keys,
+        auto link_options = opt;
+        if (!archive && cps_link_arguments(args, original, original.nodes.at(member.id), cc.family, kind == "test"))
+            link_options.force = true;
+        auto report = link_product(plan.root, cc, link_options, link_environment, out, driver, args, keys,
                                    archive ? "static" : kind, strip);
+        if (!archive) stage_cps_runtime(original, original.nodes.at(member.id), out, kind == "test");
         if (pe && !archive) {
             // PE searches relative to the executable. Include DLLs imported
             // by other DLLs even when the app only links their public owner.
@@ -1472,6 +1532,7 @@ struct NativeBuild {
                              {"cached", u.hit},
                              {"microseconds", u.micros},
                              {"level", 0}});
+            if (!u.compile_facts.is_null()) graph.back()["compileFacts"] = u.compile_facts;
             if (wants_resolutions(opt)) {
                 graph.back()["language"] = u.c_source ? "c" : "c++";
                 graph.back()["executionRole"] = u.host ? "host" : "target";
@@ -1491,7 +1552,11 @@ struct NativeBuild {
                     replay_actions.push_back({graph.back(), std::move(observed),
                                               u.translation_arguments, u.cpp2});
             }
+            if (u.diagnostic_policy)
+                apply_diagnostic_pattern_policy(u.diagnostics, *u.diagnostic_policy);
             compiler_diagnostics(plan.root, graph.back(), u.messages, opt.json, u.diagnostics);
+            if (u.diagnostic_policy && graph.back().contains("diagnostics"))
+                apply_diagnostic_pattern_policy(graph.back()["diagnostics"], *u.diagnostic_policy);
             if (!u.prefix.empty()) {
                 const auto &prefix = prefixes.at(u.prefix);
                 auto materialized = prefix.modular ? prefix.relative_name(prefix.header)
@@ -1516,6 +1581,9 @@ struct NativeBuild {
         for (auto &[name, file] : products)
             outputs[name] = u8(file);
         auto compiled = inputs.size() - static_cast<size_t>(cached);
+        Json resource_staging = Json::object();
+        if (opt.command != "check" && !analysis)
+            resource_staging = stage_native_app_resources(plan, products);
         Json summary = {{"schema", 1},
                         {"compiler", cc.data()},
                         {"host", host().id},
@@ -1529,6 +1597,10 @@ struct NativeBuild {
                         {"links", link_commands},
                         {"linkStatus", link_state},
                         {"linkDetails", link_details}};
+        if (!resource_staging.empty()) summary["resourceStaging"] = resource_staging;
+        publish_compile_facts(plan.root,opt,summary);
+        if (opt.command == "build")
+            summary["artifactReport"] = native_artifact_report(plan, cc, opt, products, link_state, resource_staging);
         auto ms = [](auto a, auto b) {
             return std::chrono::duration<double, std::milli>(b - a).count();
         };
@@ -1604,7 +1676,11 @@ struct NativeBuild {
                 fail("entry", "select a single native application");
             if (opt.command == "pack")
                 return package_output(plan, opt, products.at(id));
-            return launch(products.at(id), opt, plan.root, summary);
+            const auto& native = plan.nodes.at(id).cfg.at("native");
+            auto settings = native_app_run_options(native, opt);
+            if (opt.command == "run" && native.contains("api"))
+                summary["nativeApi"] = {{"provider", "cx-api"}, {"configuration", native_api_configuration(native)}, {"arguments", settings.passthrough}};
+            return launch(products.at(id), settings, plan.root, summary);
         }
         if (opt.command == "bench" || opt.command == "fuzz")
             fail("native", "this command requires a benches/ or fuzz/ module package");
@@ -1644,13 +1720,14 @@ int execute_native(const Plan &p, const Compiler &c, const Options &o) {
         return suite.finish();
     }
     if (std::none_of(p.nodes.begin(), p.nodes.end(),
-                     [](auto &item) { return imported_source(item.second); }))
+                     [](auto &item) { return imported_source(item.second) || installed_cps(item.second); }))
         return NativeBuild(p, c, o, p).run();
     Plan graph = p;
     // Header-only nodes contribute flags but produce no linker inputs. A small
     // static target collects only the translation units selected by the user.
     std::erase_if(graph.order, [&](const string &id) {
         auto &node = graph.nodes.at(id);
+        if (installed_cps(node)) return true;
         if (!imported_source(node))
             return false;
         Strings units;
@@ -1676,7 +1753,7 @@ int execute_native(const Plan &p, const Compiler &c, const Options &o) {
             if (!seen.insert(dep).second)
                 return;
             auto &child = graph.nodes.at(dep);
-            if (!imported_source(child) || child.cfg.contains("native"))
+            if (!installed_cps(child) && (!imported_source(child) || child.cfg.contains("native")))
                 deps.push_back(dep);
             if (imported_source(child))
                 for (auto &link : p.nodes.at(dep).deps)
@@ -1691,7 +1768,7 @@ int execute_native(const Plan &p, const Compiler &c, const Options &o) {
                 if (std::find(n.deps.begin(), n.deps.end(), item) == n.deps.end())
                     fail("link", "linkOrder needs declared dependency " + item);
                 auto &child = graph.nodes.at(item);
-                if (!imported_source(child) || child.cfg.contains("native"))
+                if (!installed_cps(child) && (!imported_source(child) || child.cfg.contains("native")))
                     expanded.push_back(item);
                 if (imported_source(child)) {
                     std::set<string> added;
@@ -1699,7 +1776,7 @@ int execute_native(const Plan &p, const Compiler &c, const Options &o) {
                         if (!added.insert(key).second)
                             return;
                         auto &next = graph.nodes.at(key);
-                        if (!imported_source(next) || next.cfg.contains("native"))
+                        if (!installed_cps(next) && (!imported_source(next) || next.cfg.contains("native")))
                             expanded.push_back(key);
                         if (imported_source(next))
                             for (auto &name : p.nodes.at(key).deps)

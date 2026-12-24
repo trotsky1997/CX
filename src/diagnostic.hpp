@@ -4,11 +4,15 @@
 #include <string_view>
 
 namespace cx {
+struct DiagnosticPatternPolicy;
 // Keep the original stream for dependency checks and verbose debugging.
 // Semantic diagnostics are computed once from this same invocation.
 string compile_source(const Compiler &, const Path &project, const Path &cwd, const Path &source,
                       const Strings &args, const string &action, Json &diagnostics,
-                      const Options &);
+                      const Options &, const DiagnosticPatternPolicy *policy = nullptr,
+                      Json *compile_facts = nullptr);
+// Save the actual per-unit analysis materials outside sources.
+void publish_compile_facts(const Path&, const Options&, Json& summary);
 Json diagnostic_rows(const string &kind, const string &raw, Json records = nullptr);
 Json diagnostic_help(const string &code);
 [[noreturn]] void fail_source(const string &kind, const string &message, const Path &input,

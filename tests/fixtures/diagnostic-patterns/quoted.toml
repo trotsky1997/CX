@@ -1,0 +1,6 @@
+["quoted.section"."key[0]"]
+"say\"what" = [
+  { regex = "(" },
+  { regex = "ok", flags = ["ignore-case", "unsupported"] },
+  { regex = "ok", "not.a[0]" = 1 }
+]

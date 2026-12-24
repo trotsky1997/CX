@@ -1,0 +1,31 @@
+[package]
+name = "cx-test-parallel"
+version = "0.1.0"
+cpp = 29
+consumer-cpp = [23, 26, 29]
+exports = ["cx.test.parallel"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[dependencies]
+cx-test = "workspace"
+cx-async = "workspace"
+
+[native]
+kind = "static"
+output = "libcx-test-parallel.a"
+modules = true
+sources = [
+    "support/cx/test.parallel.cppm",
+    "support/cx/test/parallel.cpp"
+]
+
+[native.module-interfaces]
+"support/cx/test.parallel.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

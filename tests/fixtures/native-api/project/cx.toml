@@ -1,0 +1,23 @@
+[package]
+name = "native-api-startup"
+version = "0.1.0"
+cpp = 23
+
+[toolchain]
+compiler = "msvc"
+
+[safety]
+mode = "legacy"
+
+[native]
+kind = "app"
+sources = ["main.cpp"]
+arguments = ["--port", "9001", "--workers", "5"]
+
+[native.api]
+host = "::1"
+port = 0
+workers = 3
+max-connections = 20
+io-timeout = 800
+keep-alive-requests = 4

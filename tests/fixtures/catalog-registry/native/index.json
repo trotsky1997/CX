@@ -1,0 +1,17 @@
+{
+  "format": "cx-index/1",
+  "registry": "native-a",
+  "packages": {
+    "demo": {
+      "owner": "fixture",
+      "versions": [{
+        "version": "0.4.0",
+        "cpp": 29,
+        "metadataTarget": "linux-x64",
+        "exports": ["demo"],
+        "dependencies": {},
+        "source": {"project": "demo", "path": ".", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"}
+      }]
+    }
+  }
+}

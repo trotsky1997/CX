@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "xmake_frontend.hpp"
+#include "xmake_config_pattern.hpp"
 
 namespace cx::migration {
 namespace {
@@ -291,8 +292,7 @@ void Project::configure(const string &id, const Declarations &rules) {
         if (d.name != "add_configfiles")
             continue;
         auto pattern = scalar(d.attrs, "pattern", d.at);
-        if (!pattern.empty() && pattern != "@(.-)@")
-            d.at.error("custom Lua template patterns require a manual rule", "generator");
+        auto tmpl = parse_config_pattern(pattern, d.at);
         auto values = vars;
         if (d.attrs.contains("variables")) {
             auto &v = d.attrs.at("variables");
@@ -322,7 +322,11 @@ void Project::configure(const string &id, const Declarations &rules) {
                     d.at.error("Xmake configuration output escapes the build directory", "path");
                 auto body = ctx.load(source, d.at);
                 if (!flag(d.attrs, "onlycopy", d.at))
-                    body = substitute(body, values, extra, !pattern.empty(), d.at);
+                    body = apply_config_pattern(
+                        body, tmpl, values,
+                        [&](const string &text, bool at_mode) {
+                            return substitute(text, values, extra, at_mode, d.at);
+                        });
                 if (body.contains(u8(ctx.root)))
                     d.at.error("generated Xmake input contains an absolute path", "path");
                 auto rel = u8(out.lexically_relative(ctx.root));

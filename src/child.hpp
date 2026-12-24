@@ -34,6 +34,8 @@ struct Capture {
     }
 };
 using Environment = std::map<string, string>;
+// extra overlays the inherited environment for this child only, on all native
+// platforms. It never modifies the parent process environment.
 internal::ProcessResult run(const Path &, const Strings &, const Path &, bool capture, int input,
                             const Environment *extra);
 } // namespace cx::child

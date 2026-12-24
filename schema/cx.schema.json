@@ -127,6 +127,135 @@
             "type": "string",
             "minLength": 1
           }
+        },
+        "member-patterns": {
+          "type": "object",
+          "properties": {
+            "include": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "regex": {
+                        "type": "string",
+                        "maxLength": 65536
+                      },
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "full",
+                          "search"
+                        ]
+                      },
+                      "flags": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "ignore-case",
+                            "multiline",
+                            "dotall",
+                            "s"
+                          ]
+                        }
+                      },
+                      "engine": {
+                        "type": "string",
+                        "enum": [
+                          "ecmascript",
+                          "linear"
+                        ]
+                      },
+                      "max-steps": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100000000
+                      }
+                    },
+                    "required": [
+                      "regex"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "exclude": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "regex": {
+                        "type": "string",
+                        "maxLength": 65536
+                      },
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "full",
+                          "search"
+                        ]
+                      },
+                      "flags": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "ignore-case",
+                            "multiline",
+                            "dotall",
+                            "s"
+                          ]
+                        }
+                      },
+                      "engine": {
+                        "type": "string",
+                        "enum": [
+                          "ecmascript",
+                          "linear"
+                        ]
+                      },
+                      "max-steps": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100000000
+                      }
+                    },
+                    "required": [
+                      "regex"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "max-depth": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32,
+              "x-cx-field": "maxDepth"
+            },
+            "max-directories": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "x-cx-field": "maxDirectories"
+            }
+          },
+          "additionalProperties": false,
+          "x-cx-field": "memberPatterns"
         }
       },
       "additionalProperties": false,
@@ -134,6 +263,40 @@
         "default",
         "members"
       ]
+    },
+    "logging": {
+      "type": "object",
+      "properties": {
+        "level": { "enum": ["trace", "debug", "info", "warn", "error", "fatal", "off"] },
+        "output": { "enum": ["stderr", "file"] },
+        "format": { "enum": ["text", "json-lines"] },
+        "file": { "type": "string", "minLength": 1 },
+        "category-regex": { "type": "string", "x-cx-field": "category_regex", "minLength": 1 },
+        "categories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pattern": { "type": "string", "minLength": 1 },
+              "level": { "enum": ["trace", "debug", "info", "warn", "error", "fatal", "off"] }
+            },
+            "required": ["pattern", "level"],
+            "additionalProperties": false
+          }
+        },
+        "max-bytes": { "type": "integer", "x-cx-field": "max_bytes", "minimum": 0 },
+        "rotate-seconds": { "type": "integer", "x-cx-field": "rotate_seconds", "minimum": 0 },
+        "retained": { "type": "integer", "minimum": 0 },
+        "async": {
+          "type": "object",
+          "properties": {
+            "capacity": { "type": "integer", "minimum": 1 },
+            "overflow": { "enum": ["reject", "drop-newest", "block"] }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     },
     "toolchain": {
       "type": "object",
@@ -148,7 +311,8 @@
           "enum": [
             "cxc",
             "gcc",
-            "clang"
+            "clang",
+            "msvc"
           ]
         },
         "runtime": {
@@ -158,6 +322,10 @@
             "shared",
             "freestanding"
           ]
+        },
+        "compile-device": {
+          "enum": ["cpu", "gpu", "auto"],
+          "x-cx-field": "compileDevice"
         },
         "version": {
           "type": "string",
@@ -171,6 +339,95 @@
           "type": "string",
           "pattern": "^[0-9a-f]{64}$",
           "x-cx-field": "targetSdk"
+        },
+        "msvc": {
+          "type": "object",
+          "properties": {
+            "pch": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["header", "creator"],
+              "properties": {
+                "header": {"type": "string", "minLength": 1},
+                "creator": {"type": "string", "minLength": 1},
+                "forceInclude": {"type": "boolean"},
+                "force-include": {"type": "boolean", "x-cx-field": "forceInclude"}
+              }
+            },
+            "toolset-root": {
+              "type": "string",
+              "minLength": 1,
+              "x-cx-field": "toolsetRoot"
+            },
+            "sdk-root": {
+              "type": "string",
+              "minLength": 1,
+              "x-cx-field": "sdkRoot"
+            },
+            "installation-root": {
+              "type": "string",
+              "minLength": 1,
+              "x-cx-field": "installationRoot"
+            },
+            "toolset-version": {
+              "type": "string",
+              "minLength": 1,
+              "x-cx-field": "toolsetVersion"
+            },
+            "sdk-version": {
+              "type": "string",
+              "minLength": 1,
+              "x-cx-field": "sdkVersion"
+            },
+            "host": {
+              "type": "string",
+              "enum": [
+                "x64",
+                "x86",
+                "arm64"
+              ]
+            },
+            "target": {
+              "type": "string",
+              "enum": [
+                "x64",
+                "x86",
+                "arm64"
+              ]
+            },
+            "capabilities": {
+              "type": "object",
+              "properties": {
+                "cxx23-preview": {
+                  "type": "boolean",
+                  "x-cx-field": "cxx23Preview"
+                }
+              },
+              "additionalProperties": false
+            },
+            "source-dependencies": {
+              "type": "boolean",
+              "x-cx-field": "sourceDependencies"
+            },
+            "sourceDependencies": {
+              "type": "boolean"
+            },
+            "inherit-path": {
+              "type": "boolean",
+              "x-cx-field": "inheritPath"
+            },
+            "inheritPath": {
+              "type": "boolean"
+            },
+            "cxx23-preview": {
+              "type": "boolean",
+              "x-cx-field": "cxx23Preview"
+            },
+            "cxx23Preview": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -777,9 +1034,52 @@
       },
       "additionalProperties": false
     },
+    "cxTestRunner": {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "cx-test", "enum": ["cx-test"] },
+        "name": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string", "minLength": 1 },
+        "id": { "type": "string", "minLength": 1 },
+        "repeat": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "seed": { "type": "integer", "minimum": 0, "maximum": 9223372036854775807 },
+        "max-invocations": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807, "x-cx-field": "maxInvocations" },
+        "fail-fast": { "type": "boolean", "x-cx-field": "failFast" }
+      },
+      "required": ["kind"],
+      "additionalProperties": false
+    },
+    "nativeApi": {
+      "type": "object",
+      "description": "Explicit cx-api runner startup fields for a native app. Configured flags precede native.arguments and CLI tail arguments.",
+      "properties": {
+        "host": { "type": "string", "minLength": 1, "description": "Numeric IPv4 or IPv6 address, parsed by the application runner without DNS resolution." },
+        "port": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "workers": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+        "proxy-port": { "type": "integer", "minimum": 0, "maximum": 65535, "x-cx-field": "proxyPort", "description": "Optional bound local HTTP/1 front listener for managed workers." },
+        "process-count": { "type": "integer", "minimum": 1, "maximum": 256, "x-cx-field": "processCount", "description": "Independent local application processes. Multiple processes use ephemeral ports." },
+        "startup-timeout": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807, "x-cx-field": "startupTimeout", "description": "Worker group readiness deadline in milliseconds." },
+        "shutdown-timeout": { "type": "integer", "minimum": 0, "maximum": 9223372036854775807, "x-cx-field": "shutdownTimeout", "description": "Cooperative shutdown budget in milliseconds." },
+        "max-connections": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807, "x-cx-field": "maxConnections" },
+        "io-timeout": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807, "x-cx-field": "ioTimeout", "description": "Read/write timeout in milliseconds, using the cx-api runner's --io-timeout contract." },
+        "protocol": { "type": "string", "enum": ["http1", "h2c"], "description": "HTTP/1.1 or cleartext HTTP/2 prior knowledge." },
+        "keep-alive-requests": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807, "x-cx-field": "keepAliveRequests" },
+        "max-request-bytes": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807, "x-cx-field": "maxRequestBytes" },
+        "max-response-bytes": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807, "x-cx-field": "maxResponseBytes" },
+        "max-head-bytes": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807, "x-cx-field": "maxHeadBytes" },
+        "max-header-fields": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807, "x-cx-field": "maxHeaderFields" },
+        "listen-backlog": { "type": "integer", "minimum": 1, "maximum": 2147483647, "x-cx-field": "listenBacklog" },
+        "environment": { "type": "object", "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }, "additionalProperties": { "type": "string" }, "description": "Environment overlay for cx api serve/openapi/client. Applied only to the application child; CLI --env values take precedence and public service reports list names only." }
+      },
+      "additionalProperties": false
+    },
     "native": {
       "type": "object",
       "properties": {
+        "api": { "$ref": "#/$defs/nativeApi" },
+        "test-runner": { "$ref": "#/$defs/cxTestRunner", "x-cx-field": "testRunner" },
+        "test-components": {"$ref": "#/$defs/nativeTestComponents", "x-cx-field": "testComponents"},
+        "testComponents": {"$ref": "#/$defs/nativeTestComponents"},
         "kind": {
           "enum": [
             "app",
@@ -800,8 +1100,56 @@
         "sources": {
           "type": "array",
           "items": {
-            "type": "string",
-            "minLength": 1
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "regex": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "full",
+                      "search"
+                    ]
+                  },
+                  "flags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "ignore-case",
+                        "multiline",
+                        "dotall",
+                        "s"
+                      ]
+                    }
+                  },
+                  "engine": {
+                    "type": "string",
+                    "enum": [
+                      "ecmascript",
+                      "linear"
+                    ]
+                  },
+                  "max-steps": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000000
+                  }
+                },
+                "required": [
+                  "regex"
+                ],
+                "additionalProperties": false
+              }
+            ]
           },
           "minItems": 1
         },
@@ -809,8 +1157,56 @@
           "type": "array",
           "description": "Complete ordered source list for release builds. Defaults to native.sources.",
           "items": {
-            "type": "string",
-            "minLength": 1
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "regex": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "full",
+                      "search"
+                    ]
+                  },
+                  "flags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "ignore-case",
+                        "multiline",
+                        "dotall",
+                        "s"
+                      ]
+                    }
+                  },
+                  "engine": {
+                    "type": "string",
+                    "enum": [
+                      "ecmascript",
+                      "linear"
+                    ]
+                  },
+                  "max-steps": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000000
+                  }
+                },
+                "required": [
+                  "regex"
+                ],
+                "additionalProperties": false
+              }
+            ]
           },
           "minItems": 1,
           "x-cx-field": "sourcesRelease"
@@ -841,6 +1237,7 @@
           "items": {
             "type": "object",
             "properties": {
+              "test-runner": { "$ref": "#/$defs/cxTestRunner", "x-cx-field": "testRunner" },
               "label": {
                 "type": "string",
                 "minLength": 1
@@ -1140,12 +1537,791 @@
         "modules": {
           "type": "boolean"
         },
+        "resource-outputs": {
+          "type": "array",
+          "description": "Resource names and paths produced by the project or by one of its declared host tools. Used in native project planning and material reports.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "package": { "type": "string", "minLength": 1 },
+              "resource": { "type": "string", "minLength": 1 },
+              "kind": { "type": "string", "minLength": 1 },
+              "path": { "type": "string", "minLength": 1 },
+              "generator": { "type": "string", "minLength": 1 }
+            },
+            "required": ["package", "resource", "kind", "path"],
+            "additionalProperties": false
+          },
+          "x-cx-field": "resourceOutputs"
+        },
+        "resource-stage": {
+          "type": "object",
+          "properties": { "directory": { "type": "string", "minLength": 1 } },
+          "additionalProperties": false,
+          "x-cx-field": "resourceStage"
+        },
         "module-interfaces": {
           "type": "object",
           "description": "Explicit source paths to PRIVATE/PUBLIC named-module interface declarations. Uses compiler-scanned dependencies, scoped exports and BMI scheduling for hosted static/app C++ graphs.",
-          "propertyNames": {"type": "string", "minLength": 1},
-          "additionalProperties": {"enum": ["PRIVATE", "PUBLIC"]},
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "enum": [
+              "PRIVATE",
+              "PUBLIC"
+            ]
+          },
           "x-cx-field": "moduleInterfaces"
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "regex": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "full",
+                      "search"
+                    ]
+                  },
+                  "flags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "ignore-case",
+                        "multiline",
+                        "dotall",
+                        "s"
+                      ]
+                    }
+                  },
+                  "engine": {
+                    "type": "string",
+                    "enum": [
+                      "ecmascript",
+                      "linear"
+                    ]
+                  },
+                  "max-steps": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000000
+                  }
+                },
+                "required": [
+                  "regex"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "description": "Explicit literal or regex rules subtracting from selected native source paths."
+        },
+        "generators": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "actions"
+          ],
+          "properties": {
+            "actions": {
+              "type": "array",
+              "maxItems": 256,
+              "items": {
+                "$ref": "#/$defs/nativeGeneratorAction"
+              }
+            }
+          },
+          "description": "Explicit argv generated-file actions. Execution requires --allow-tools; empty outputs require always=true. Inputs, outputs and directory are relative to the package root."
+        },
+        "generators-dev": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "actions"
+          ],
+          "properties": {
+            "actions": {
+              "type": "array",
+              "maxItems": 256,
+              "items": {
+                "$ref": "#/$defs/nativeGeneratorAction"
+              }
+            }
+          },
+          "description": "Explicit argv generated-file actions. Execution requires --allow-tools; empty outputs require always=true. Inputs, outputs and directory are relative to the package root.",
+          "x-cx-field": "generatorsDev"
+        },
+        "generators-release": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "actions"
+          ],
+          "properties": {
+            "actions": {
+              "type": "array",
+              "maxItems": 256,
+              "items": {
+                "$ref": "#/$defs/nativeGeneratorAction"
+              }
+            }
+          },
+          "description": "Explicit argv generated-file actions. Execution requires --allow-tools; empty outputs require always=true. Inputs, outputs and directory are relative to the package root.",
+          "x-cx-field": "generatorsRelease"
+        },
+        "msvc": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pch": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["header", "creator"],
+              "properties": {
+                "header": {"type": "string", "minLength": 1},
+                "creator": {"type": "string", "minLength": 1},
+                "forceInclude": {"type": "boolean"},
+                "force-include": {"type": "boolean", "x-cx-field": "forceInclude"}
+              }
+            },
+            "runtime": {
+              "type": "string"
+            },
+            "exceptions": {
+              "type": "string"
+            },
+            "rtti": {
+              "type": "boolean"
+            },
+            "libraries": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "resources": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "source"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "output": {
+                    "type": "string"
+                  },
+                  "directory": {
+                    "type": "string"
+                  },
+                  "includes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "defines": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "inputs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "code-page": {
+                    "type": "integer",
+                    "x-cx-field": "codePage"
+                  },
+                  "codePage": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "manifest": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": ["link", "mt"]
+                },
+                "inputs": {
+                  "type": "array",
+                  "items": {"type": "string"}
+                },
+                "generated-file": {
+                  "type": "string",
+                  "x-cx-field": "generatedFile"
+                },
+                "generatedFile": {
+                  "type": "string"
+                },
+                "resource-id": {
+                  "type": "integer",
+                  "x-cx-field": "resourceId"
+                },
+                "resourceId": {
+                  "type": "integer"
+                }
+              }
+            },
+            "exports": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "subsystem": {
+              "type": "string"
+            },
+            "compile-options": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "x-cx-field": "compileOptions"
+            },
+            "compileOptions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "link-options": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "x-cx-field": "linkOptions"
+            },
+            "linkOptions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "library-directories": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "x-cx-field": "libraryDirectories"
+            },
+            "libraryDirectories": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "import-library": {
+              "type": "string",
+              "x-cx-field": "importLibrary"
+            },
+            "importLibrary": {
+              "type": "string"
+            },
+            "definition-file": {
+              "type": "string",
+              "x-cx-field": "definitionFile"
+            },
+            "definitionFile": {
+              "type": "string"
+            },
+            "pdb": {
+              "type": "string"
+            },
+            "exp": {
+              "type": "string"
+            },
+            "runtime-stage": {
+              "type": "object",
+              "x-cx-field": "runtimeStage",
+              "additionalProperties": false,
+              "properties": {
+                "directory": {"type": "string"},
+                "selection": {
+                  "type": "object", "additionalProperties": false,
+                  "oneOf": [{"required": ["imports"], "properties": {"source": {"const": "explicit"}}}, {"required": ["source"], "properties": {"source": {"const": "pe-artifact"}}, "not": {"required": ["imports"]}}],
+                  "properties": {
+                    "source": {"enum": ["explicit", "pe-artifact"]},
+                    "imports": {"type": "array", "items": {"type": "string"}},
+                    "systemDlls": {"type": "array", "items": {"type": "string"}},
+                    "system-dlls": {"type": "array", "items": {"type": "string"}, "x-cx-field": "systemDlls"}
+                  }
+                },
+                "replace": {"type": "boolean", "default": false}
+              }
+            },
+            "runtimeStage": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "directory": {"type": "string"},
+                "selection": {
+                  "type": "object", "additionalProperties": false,
+                  "oneOf": [{"required": ["imports"], "properties": {"source": {"const": "explicit"}}}, {"required": ["source"], "properties": {"source": {"const": "pe-artifact"}}, "not": {"required": ["imports"]}}],
+                  "properties": {
+                    "source": {"enum": ["explicit", "pe-artifact"]},
+                    "imports": {"type": "array", "items": {"type": "string"}},
+                    "systemDlls": {"type": "array", "items": {"type": "string"}},
+                    "system-dlls": {"type": "array", "items": {"type": "string"}, "x-cx-field": "systemDlls"}
+                  }
+                },
+                "replace": {"type": "boolean", "default": false}
+              }
+            },
+            "incremental": {
+              "type": "boolean",
+              "default": false
+            },
+            "materials": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "requirement": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "static",
+                      "shared"
+                    ]
+                  },
+                  "linkLibrary": {
+                    "type": "string"
+                  },
+                  "runtimeDll": {
+                    "type": "string"
+                  },
+                  "includes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "libraryDirectories": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "abi": {
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "crt": {
+                        "type": "string"
+                      },
+                      "toolsetVersion": {
+                        "type": "string"
+                      },
+                      "sdkVersion": {
+                        "type": "string"
+                      },
+                      "configuration": {
+                        "type": "string"
+                      },
+                      "standard": {
+                        "oneOf": [
+                          {
+                            "type": "integer",
+                            "enum": [
+                              20,
+                              23
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "latest"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "crt"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "name",
+                  "kind",
+                  "linkLibrary",
+                  "abi"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "external-modules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "ifc": {
+                    "type": "string"
+                  },
+                  "abi": {
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "crt": {
+                        "type": "string"
+                      },
+                      "toolsetVersion": {
+                        "type": "string"
+                      },
+                      "sdkVersion": {
+                        "type": "string"
+                      },
+                      "configuration": {
+                        "type": "string"
+                      },
+                      "standard": {
+                        "oneOf": [
+                          {
+                            "type": "integer",
+                            "enum": [
+                              20,
+                              23
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "latest"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "crt"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "name",
+                  "ifc",
+                  "abi"
+                ],
+                "additionalProperties": false
+              },
+              "x-cx-field": "externalModules"
+            },
+            "externalModules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "ifc": {
+                    "type": "string"
+                  },
+                  "abi": {
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "crt": {
+                        "type": "string"
+                      },
+                      "toolsetVersion": {
+                        "type": "string"
+                      },
+                      "sdkVersion": {
+                        "type": "string"
+                      },
+                      "configuration": {
+                        "type": "string"
+                      },
+                      "standard": {
+                        "oneOf": [
+                          {
+                            "type": "integer",
+                            "enum": [
+                              20,
+                              23
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "latest"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "crt"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "name",
+                  "ifc",
+                  "abi"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "headerUnits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "kind",
+                  "header"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "quote",
+                      "angle"
+                    ]
+                  },
+                  "header": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "imports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "header-units": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "kind",
+                  "header"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "quote",
+                      "angle"
+                    ]
+                  },
+                  "header": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "imports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "x-cx-field": "headerUnits"
+            },
+            "standardLibrary": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "moduleSourceDirectory",
+                "stdIxx"
+              ],
+              "properties": {
+                "moduleSourceDirectory": {
+                  "type": "string"
+                },
+                "stdIxx": {
+                  "type": "string"
+                },
+                "stdCompatIxx": {
+                  "type": "string"
+                },
+                "modules": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "std",
+                      "std.compat"
+                    ]
+                  }
+                },
+                "standard": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "enum": [
+                        20,
+                        23
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "latest"
+                      ]
+                    }
+                  ]
+                },
+                "availableFiles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "standard-library": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "moduleSourceDirectory",
+                "stdIxx"
+              ],
+              "properties": {
+                "moduleSourceDirectory": {
+                  "type": "string"
+                },
+                "stdIxx": {
+                  "type": "string"
+                },
+                "stdCompatIxx": {
+                  "type": "string"
+                },
+                "modules": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "std",
+                      "std.compat"
+                    ]
+                  }
+                },
+                "standard": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "enum": [
+                        20,
+                        23
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "latest"
+                      ]
+                    }
+                  ]
+                },
+                "availableFiles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "x-cx-field": "standardLibrary"
+            },
+            "moduleStandard": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "enum": [
+                    20,
+                    23
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "latest"
+                  ]
+                }
+              ]
+            },
+            "module-standard": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "enum": [
+                    20,
+                    23
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "latest"
+                  ]
+                }
+              ],
+              "x-cx-field": "moduleStandard"
+            }
+          }
         }
       },
       "additionalProperties": false,
@@ -1264,6 +2440,826 @@
         },
         "cuda": {
           "$ref": "#/$defs/cuda"
+        },
+        "selection": {
+          "type": "object",
+          "properties": {
+            "tests": {
+              "type": "object",
+              "properties": {
+                "include": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "regex": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "search"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ignore-case",
+                                "multiline",
+                                "dotall",
+                                "s"
+                              ]
+                            }
+                          },
+                          "engine": {
+                            "type": "string",
+                            "enum": [
+                              "ecmascript",
+                              "linear"
+                            ]
+                          },
+                          "max-steps": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000000
+                          }
+                        },
+                        "required": [
+                          "regex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "regex": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "search"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ignore-case",
+                                "multiline",
+                                "dotall",
+                                "s"
+                              ]
+                            }
+                          },
+                          "engine": {
+                            "type": "string",
+                            "enum": [
+                              "ecmascript",
+                              "linear"
+                            ]
+                          },
+                          "max-steps": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000000
+                          }
+                        },
+                        "required": [
+                          "regex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "id",
+                    "name",
+                    "package",
+                    "file",
+                    "tag"
+                  ]
+                },
+                "max-results": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000,
+                  "x-cx-field": "maxResults"
+                }
+              },
+              "additionalProperties": false
+            },
+            "diagnostics": {
+              "type": "object",
+              "properties": {
+                "include": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "regex": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "search"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ignore-case",
+                                "multiline",
+                                "dotall",
+                                "s"
+                              ]
+                            }
+                          },
+                          "engine": {
+                            "type": "string",
+                            "enum": [
+                              "ecmascript",
+                              "linear"
+                            ]
+                          },
+                          "max-steps": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000000
+                          }
+                        },
+                        "required": [
+                          "regex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "regex": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "search"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ignore-case",
+                                "multiline",
+                                "dotall",
+                                "s"
+                              ]
+                            }
+                          },
+                          "engine": {
+                            "type": "string",
+                            "enum": [
+                              "ecmascript",
+                              "linear"
+                            ]
+                          },
+                          "max-steps": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000000
+                          }
+                        },
+                        "required": [
+                          "regex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "code",
+                    "file",
+                    "severity",
+                    "message",
+                    "provider"
+                  ]
+                },
+                "max-results": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000,
+                  "x-cx-field": "maxResults"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "conditional": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "when": {
+                "type": "object",
+                "properties": {
+                  "all": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "pattern": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "regex": {
+                                  "type": "string",
+                                  "maxLength": 65536
+                                },
+                                "mode": {
+                                  "type": "string",
+                                  "enum": [
+                                    "full",
+                                    "search"
+                                  ]
+                                },
+                                "flags": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ignore-case",
+                                      "multiline",
+                                      "dotall",
+                                      "s"
+                                    ]
+                                  }
+                                },
+                                "engine": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ecmascript",
+                                    "linear"
+                                  ]
+                                },
+                                "max-steps": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100000000
+                                }
+                              },
+                              "required": [
+                                "regex"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "pattern"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "any": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "pattern": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "regex": {
+                                  "type": "string",
+                                  "maxLength": 65536
+                                },
+                                "mode": {
+                                  "type": "string",
+                                  "enum": [
+                                    "full",
+                                    "search"
+                                  ]
+                                },
+                                "flags": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ignore-case",
+                                      "multiline",
+                                      "dotall",
+                                      "s"
+                                    ]
+                                  }
+                                },
+                                "engine": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ecmascript",
+                                    "linear"
+                                  ]
+                                },
+                                "max-steps": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100000000
+                                }
+                              },
+                              "required": [
+                                "regex"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "pattern"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "none": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "pattern": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "regex": {
+                                  "type": "string",
+                                  "maxLength": 65536
+                                },
+                                "mode": {
+                                  "type": "string",
+                                  "enum": [
+                                    "full",
+                                    "search"
+                                  ]
+                                },
+                                "flags": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ignore-case",
+                                      "multiline",
+                                      "dotall",
+                                      "s"
+                                    ]
+                                  }
+                                },
+                                "engine": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ecmascript",
+                                    "linear"
+                                  ]
+                                },
+                                "max-steps": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100000000
+                                }
+                              },
+                              "required": [
+                                "regex"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "pattern"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "set": {
+                "type": "object",
+                "properties": {
+                  "native": {
+                    "$ref": "#/$defs/native"
+                  },
+                  "features": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-zA-Z0-9_-]{0,62}$"
+                    },
+                    "additionalProperties": {
+                      "type": "boolean"
+                    }
+                  },
+                  "requires": {
+                    "$ref": "#/$defs/requires"
+                  },
+                  "toolchain": {
+                    "$ref": "#/$defs/toolchain"
+                  },
+                  "selection": {
+                    "type": "object",
+                    "properties": {
+                      "tests": {
+                        "type": "object",
+                        "properties": {
+                          "include": {
+                            "type": "array",
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "regex": {
+                                      "type": "string",
+                                      "maxLength": 65536
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "full",
+                                        "search"
+                                      ]
+                                    },
+                                    "flags": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "ignore-case",
+                                          "multiline",
+                                          "dotall",
+                                          "s"
+                                        ]
+                                      }
+                                    },
+                                    "engine": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ecmascript",
+                                        "linear"
+                                      ]
+                                    },
+                                    "max-steps": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 100000000
+                                    }
+                                  },
+                                  "required": [
+                                    "regex"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "exclude": {
+                            "type": "array",
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "regex": {
+                                      "type": "string",
+                                      "maxLength": 65536
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "full",
+                                        "search"
+                                      ]
+                                    },
+                                    "flags": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "ignore-case",
+                                          "multiline",
+                                          "dotall",
+                                          "s"
+                                        ]
+                                      }
+                                    },
+                                    "engine": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ecmascript",
+                                        "linear"
+                                      ]
+                                    },
+                                    "max-steps": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 100000000
+                                    }
+                                  },
+                                  "required": [
+                                    "regex"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "field": {
+                            "type": "string",
+                            "enum": [
+                              "id",
+                              "name",
+                              "package",
+                              "file",
+                              "tag"
+                            ]
+                          },
+                          "max-results": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100000,
+                            "x-cx-field": "maxResults"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "diagnostics": {
+                        "type": "object",
+                        "properties": {
+                          "include": {
+                            "type": "array",
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "regex": {
+                                      "type": "string",
+                                      "maxLength": 65536
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "full",
+                                        "search"
+                                      ]
+                                    },
+                                    "flags": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "ignore-case",
+                                          "multiline",
+                                          "dotall",
+                                          "s"
+                                        ]
+                                      }
+                                    },
+                                    "engine": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ecmascript",
+                                        "linear"
+                                      ]
+                                    },
+                                    "max-steps": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 100000000
+                                    }
+                                  },
+                                  "required": [
+                                    "regex"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "exclude": {
+                            "type": "array",
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "regex": {
+                                      "type": "string",
+                                      "maxLength": 65536
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "full",
+                                        "search"
+                                      ]
+                                    },
+                                    "flags": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "ignore-case",
+                                          "multiline",
+                                          "dotall",
+                                          "s"
+                                        ]
+                                      }
+                                    },
+                                    "engine": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ecmascript",
+                                        "linear"
+                                      ]
+                                    },
+                                    "max-steps": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 100000000
+                                    }
+                                  },
+                                  "required": [
+                                    "regex"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "field": {
+                            "type": "string",
+                            "enum": [
+                              "code",
+                              "file",
+                              "severity",
+                              "message",
+                              "provider"
+                            ]
+                          },
+                          "max-results": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100000,
+                            "x-cx-field": "maxResults"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "diagnostics": {
+                    "$ref": "#/$defs/diagnostics"
+                  },
+                  "safety": {
+                    "$ref": "#/$defs/safety"
+                  },
+                  "dependencies": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-zA-Z0-9_-]{0,62}$"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/$defs/dependency"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "when",
+              "set"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "execution": {
+          "$ref": "#/$defs/execution"
+        },
+        "analyzer": {
+          "$ref": "#/$defs/analyzer"
+        },
+        "lint": {
+          "$ref": "#/$defs/lint"
         }
       },
       "additionalProperties": false
@@ -1422,6 +3418,276 @@
             }
           },
           "additionalProperties": false
+        },
+        "selection": {
+          "type": "object",
+          "properties": {
+            "tests": {
+              "type": "object",
+              "properties": {
+                "include": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "regex": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "search"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ignore-case",
+                                "multiline",
+                                "dotall",
+                                "s"
+                              ]
+                            }
+                          },
+                          "engine": {
+                            "type": "string",
+                            "enum": [
+                              "ecmascript",
+                              "linear"
+                            ]
+                          },
+                          "max-steps": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000000
+                          }
+                        },
+                        "required": [
+                          "regex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "regex": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "search"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ignore-case",
+                                "multiline",
+                                "dotall",
+                                "s"
+                              ]
+                            }
+                          },
+                          "engine": {
+                            "type": "string",
+                            "enum": [
+                              "ecmascript",
+                              "linear"
+                            ]
+                          },
+                          "max-steps": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000000
+                          }
+                        },
+                        "required": [
+                          "regex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "id",
+                    "name",
+                    "package",
+                    "file",
+                    "tag"
+                  ]
+                },
+                "max-results": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000,
+                  "x-cx-field": "maxResults"
+                }
+              },
+              "additionalProperties": false
+            },
+            "diagnostics": {
+              "type": "object",
+              "properties": {
+                "include": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "regex": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "search"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ignore-case",
+                                "multiline",
+                                "dotall",
+                                "s"
+                              ]
+                            }
+                          },
+                          "engine": {
+                            "type": "string",
+                            "enum": [
+                              "ecmascript",
+                              "linear"
+                            ]
+                          },
+                          "max-steps": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000000
+                          }
+                        },
+                        "required": [
+                          "regex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "regex": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "search"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ignore-case",
+                                "multiline",
+                                "dotall",
+                                "s"
+                              ]
+                            }
+                          },
+                          "engine": {
+                            "type": "string",
+                            "enum": [
+                              "ecmascript",
+                              "linear"
+                            ]
+                          },
+                          "max-steps": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000000
+                          }
+                        },
+                        "required": [
+                          "regex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "code",
+                    "file",
+                    "severity",
+                    "message",
+                    "provider"
+                  ]
+                },
+                "max-results": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000,
+                  "x-cx-field": "maxResults"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -1429,6 +3695,7 @@
     "project": {
       "type": "object",
       "properties": {
+        "logging": { "$ref": "#/$defs/logging" },
         "package": {
           "$ref": "#/$defs/package"
         },
@@ -1618,6 +3885,826 @@
         },
         "cuda": {
           "$ref": "#/$defs/cuda"
+        },
+        "selection": {
+          "type": "object",
+          "properties": {
+            "tests": {
+              "type": "object",
+              "properties": {
+                "include": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "regex": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "search"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ignore-case",
+                                "multiline",
+                                "dotall",
+                                "s"
+                              ]
+                            }
+                          },
+                          "engine": {
+                            "type": "string",
+                            "enum": [
+                              "ecmascript",
+                              "linear"
+                            ]
+                          },
+                          "max-steps": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000000
+                          }
+                        },
+                        "required": [
+                          "regex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "regex": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "search"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ignore-case",
+                                "multiline",
+                                "dotall",
+                                "s"
+                              ]
+                            }
+                          },
+                          "engine": {
+                            "type": "string",
+                            "enum": [
+                              "ecmascript",
+                              "linear"
+                            ]
+                          },
+                          "max-steps": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000000
+                          }
+                        },
+                        "required": [
+                          "regex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "id",
+                    "name",
+                    "package",
+                    "file",
+                    "tag"
+                  ]
+                },
+                "max-results": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000,
+                  "x-cx-field": "maxResults"
+                }
+              },
+              "additionalProperties": false
+            },
+            "diagnostics": {
+              "type": "object",
+              "properties": {
+                "include": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "regex": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "search"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ignore-case",
+                                "multiline",
+                                "dotall",
+                                "s"
+                              ]
+                            }
+                          },
+                          "engine": {
+                            "type": "string",
+                            "enum": [
+                              "ecmascript",
+                              "linear"
+                            ]
+                          },
+                          "max-steps": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000000
+                          }
+                        },
+                        "required": [
+                          "regex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "regex": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "search"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ignore-case",
+                                "multiline",
+                                "dotall",
+                                "s"
+                              ]
+                            }
+                          },
+                          "engine": {
+                            "type": "string",
+                            "enum": [
+                              "ecmascript",
+                              "linear"
+                            ]
+                          },
+                          "max-steps": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000000
+                          }
+                        },
+                        "required": [
+                          "regex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "code",
+                    "file",
+                    "severity",
+                    "message",
+                    "provider"
+                  ]
+                },
+                "max-results": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000,
+                  "x-cx-field": "maxResults"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "conditional": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "when": {
+                "type": "object",
+                "properties": {
+                  "all": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "pattern": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "regex": {
+                                  "type": "string",
+                                  "maxLength": 65536
+                                },
+                                "mode": {
+                                  "type": "string",
+                                  "enum": [
+                                    "full",
+                                    "search"
+                                  ]
+                                },
+                                "flags": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ignore-case",
+                                      "multiline",
+                                      "dotall",
+                                      "s"
+                                    ]
+                                  }
+                                },
+                                "engine": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ecmascript",
+                                    "linear"
+                                  ]
+                                },
+                                "max-steps": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100000000
+                                }
+                              },
+                              "required": [
+                                "regex"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "pattern"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "any": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "pattern": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "regex": {
+                                  "type": "string",
+                                  "maxLength": 65536
+                                },
+                                "mode": {
+                                  "type": "string",
+                                  "enum": [
+                                    "full",
+                                    "search"
+                                  ]
+                                },
+                                "flags": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ignore-case",
+                                      "multiline",
+                                      "dotall",
+                                      "s"
+                                    ]
+                                  }
+                                },
+                                "engine": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ecmascript",
+                                    "linear"
+                                  ]
+                                },
+                                "max-steps": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100000000
+                                }
+                              },
+                              "required": [
+                                "regex"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "pattern"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "none": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "pattern": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "regex": {
+                                  "type": "string",
+                                  "maxLength": 65536
+                                },
+                                "mode": {
+                                  "type": "string",
+                                  "enum": [
+                                    "full",
+                                    "search"
+                                  ]
+                                },
+                                "flags": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ignore-case",
+                                      "multiline",
+                                      "dotall",
+                                      "s"
+                                    ]
+                                  }
+                                },
+                                "engine": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ecmascript",
+                                    "linear"
+                                  ]
+                                },
+                                "max-steps": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100000000
+                                }
+                              },
+                              "required": [
+                                "regex"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "pattern"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "set": {
+                "type": "object",
+                "properties": {
+                  "native": {
+                    "$ref": "#/$defs/native"
+                  },
+                  "features": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-zA-Z0-9_-]{0,62}$"
+                    },
+                    "additionalProperties": {
+                      "type": "boolean"
+                    }
+                  },
+                  "requires": {
+                    "$ref": "#/$defs/requires"
+                  },
+                  "toolchain": {
+                    "$ref": "#/$defs/toolchain"
+                  },
+                  "selection": {
+                    "type": "object",
+                    "properties": {
+                      "tests": {
+                        "type": "object",
+                        "properties": {
+                          "include": {
+                            "type": "array",
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "regex": {
+                                      "type": "string",
+                                      "maxLength": 65536
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "full",
+                                        "search"
+                                      ]
+                                    },
+                                    "flags": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "ignore-case",
+                                          "multiline",
+                                          "dotall",
+                                          "s"
+                                        ]
+                                      }
+                                    },
+                                    "engine": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ecmascript",
+                                        "linear"
+                                      ]
+                                    },
+                                    "max-steps": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 100000000
+                                    }
+                                  },
+                                  "required": [
+                                    "regex"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "exclude": {
+                            "type": "array",
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "regex": {
+                                      "type": "string",
+                                      "maxLength": 65536
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "full",
+                                        "search"
+                                      ]
+                                    },
+                                    "flags": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "ignore-case",
+                                          "multiline",
+                                          "dotall",
+                                          "s"
+                                        ]
+                                      }
+                                    },
+                                    "engine": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ecmascript",
+                                        "linear"
+                                      ]
+                                    },
+                                    "max-steps": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 100000000
+                                    }
+                                  },
+                                  "required": [
+                                    "regex"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "field": {
+                            "type": "string",
+                            "enum": [
+                              "id",
+                              "name",
+                              "package",
+                              "file",
+                              "tag"
+                            ]
+                          },
+                          "max-results": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100000,
+                            "x-cx-field": "maxResults"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "diagnostics": {
+                        "type": "object",
+                        "properties": {
+                          "include": {
+                            "type": "array",
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "regex": {
+                                      "type": "string",
+                                      "maxLength": 65536
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "full",
+                                        "search"
+                                      ]
+                                    },
+                                    "flags": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "ignore-case",
+                                          "multiline",
+                                          "dotall",
+                                          "s"
+                                        ]
+                                      }
+                                    },
+                                    "engine": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ecmascript",
+                                        "linear"
+                                      ]
+                                    },
+                                    "max-steps": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 100000000
+                                    }
+                                  },
+                                  "required": [
+                                    "regex"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "exclude": {
+                            "type": "array",
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "regex": {
+                                      "type": "string",
+                                      "maxLength": 65536
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "full",
+                                        "search"
+                                      ]
+                                    },
+                                    "flags": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "ignore-case",
+                                          "multiline",
+                                          "dotall",
+                                          "s"
+                                        ]
+                                      }
+                                    },
+                                    "engine": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ecmascript",
+                                        "linear"
+                                      ]
+                                    },
+                                    "max-steps": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 100000000
+                                    }
+                                  },
+                                  "required": [
+                                    "regex"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "field": {
+                            "type": "string",
+                            "enum": [
+                              "code",
+                              "file",
+                              "severity",
+                              "message",
+                              "provider"
+                            ]
+                          },
+                          "max-results": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100000,
+                            "x-cx-field": "maxResults"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "diagnostics": {
+                    "$ref": "#/$defs/diagnostics"
+                  },
+                  "safety": {
+                    "$ref": "#/$defs/safety"
+                  },
+                  "dependencies": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-zA-Z0-9_-]{0,62}$"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/$defs/dependency"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "when",
+              "set"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "execution": {
+          "$ref": "#/$defs/execution"
+        },
+        "analyzer": {
+          "$ref": "#/$defs/analyzer"
+        },
+        "lint": {
+          "$ref": "#/$defs/lint"
         }
       },
       "additionalProperties": false,
@@ -1628,6 +4715,7 @@
     "root": {
       "type": "object",
       "properties": {
+        "logging": { "$ref": "#/$defs/logging" },
         "workspace": {
           "$ref": "#/$defs/workspace"
         },
@@ -1776,6 +4864,44 @@
               ]
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "format",
+            "path"
+          ],
+          "properties": {
+            "format": {
+              "const": "catalog"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "provider": {
+              "type": "string",
+              "minLength": 1
+            },
+            "registry": {
+              "type": "string",
+              "minLength": 1
+            },
+            "adapter": {
+              "type": "string",
+              "minLength": 1
+            },
+            "native-index": {
+              "type": "string",
+              "minLength": 1,
+              "x-cx-field": "nativeIndex"
+            },
+            "snapshot": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
         }
       ]
     },
@@ -1884,6 +5010,23 @@
               }
             }
           }
+        },
+        "catalog": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "provider": {
+              "type": "string"
+            },
+            "registry": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "revision": {},
+            "variant": {}
+          }
         }
       }
     },
@@ -1922,6 +5065,56 @@
             "version": {
               "type": "string",
               "pattern": "^[0-9]+[.][0-9]+[.][0-9]+$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cps"
+          ],
+          "properties": {
+            "cps": {
+              "type": "string",
+              "minLength": 1
+            },
+            "descriptor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1
+            },
+            "components": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "configuration": {
+              "type": "string",
+              "minLength": 1
+            },
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "prefixes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "exact": {
+              "type": "boolean",
+              "default": false
             }
           }
         }
@@ -2047,6 +5240,244 @@
         }
       },
       "additionalProperties": false
+    },
+    "nativeGeneratorAction": {
+      "oneOf": [
+        {"type": "object", "x-cx-when": "builtin", "$ref": "#/$defs/nativeCapnpGeneratorAction"},
+        {"type": "object", "$ref": "#/$defs/nativeExternalGeneratorAction"}
+      ]
+    },
+    "nativeTestComponents": {
+      "type": "array", "maxItems": 256,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["name", "sources", "tests"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "sources": {"type": "array", "items": {"type": "string"}, "maxItems": 4096},
+          "tests": {"type": "array", "items": {"type": "string"}, "maxItems": 4096}
+        }
+      }
+    },
+    "nativeCapnpGeneratorAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "builtin", "capnp", "outputs"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "builtin": {"type": "string", "enum": ["capnp"]},
+        "directory": {"type": "string", "enum": ["."]},
+        "inputs": {"type": "array", "items": {"type": "string"}, "maxItems": 512},
+        "outputs": {"type": "array", "items": {"type": "string"}, "maxItems": 2},
+        "depends-on": {"type": "array", "items": {"type": "string"}, "x-cx-field": "dependsOn"},
+        "dependsOn": {"type": "array", "items": {"type": "string"}},
+        "order-only": {"type": "array", "items": {"type": "string"}, "x-cx-field": "orderOnly"},
+        "orderOnly": {"type": "array", "items": {"type": "string"}},
+        "restat": {"type": "boolean"},
+        "origin": {"type": "object"},
+        "capnp": {
+          "type": "object", "additionalProperties": false, "required": ["input", "stem", "namespace"],
+          "properties": {
+            "input": {"type": "string", "minLength": 1},
+            "stem": {"type": "string", "minLength": 1},
+            "configuration": {"type": "string"},
+            "namespace": {"type": "string"},
+            "module": {"type": "string"},
+            "mode": {"type": "string", "enum": ["standalone", "bound"]},
+            "header": {"type": "boolean", "default": true}
+          }
+        }
+      }
+    },
+    "nativeExternalGeneratorAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "program",
+        "arguments",
+        "outputs"
+      ],
+      "properties": {
+        "restat": {
+          "type": "boolean",
+          "default": false
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "program": {
+          "type": "string",
+          "minLength": 1
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4096
+        },
+        "directory": {
+          "type": "string",
+          "default": "."
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4096
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4096
+        },
+        "depends-on": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4096,
+          "x-cx-field": "dependsOn"
+        },
+        "dependsOn": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4096
+        },
+        "environment": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "depfile": {
+          "type": "string"
+        },
+        "always": {
+          "type": "boolean",
+          "default": false
+        },
+        "origin": {
+          "type": "object"
+        },
+        "provenance": {
+          "type": [
+            "object",
+            "array"
+          ]
+        },
+        "orderOnly": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4096
+        },
+        "order-only": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4096,
+          "x-cx-field": "orderOnly"
+        }
+      }
+    },
+    "lint": {
+      "type": "object",
+      "properties": {
+        "severities": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["rule", "source", "severity"], "properties": {
+          "rule": { "type": "string", "minLength": 1 }, "source": { "type": "string", "minLength": 1 }, "severity": { "enum": ["note", "warning", "error"] }
+        } } },
+        "suppressions": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["rule", "source", "offset", "length", "reason"], "properties": {
+          "rule": { "type": "string", "minLength": 1 }, "source": { "type": "string", "minLength": 1 },
+          "offset": { "type": "integer", "minimum": 0 }, "length": { "type": "integer", "minimum": 0 }, "reason": { "type": "string", "minLength": 1 }
+        } } }
+      }
+    },
+    "analyzer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "on-check": { "type": "boolean", "x-cx-field": "onCheck" },
+        "semantic": { "type": "boolean" },
+        "compile-device": { "type": "string", "enum": ["cpu", "gpu", "auto"], "x-cx-field": "compileDevice" },
+        "lowir": { "type": "boolean" },
+        "fail-on-error": { "type": "boolean", "x-cx-field": "failOnError" },
+        "report": { "type": "string", "minLength": 1 },
+        "compiler": { "type": "string", "minLength": 1 },
+        "facts": { "type": "array", "maxItems": 128, "items": { "type": "string", "minLength": 1 } },
+        "dependencies": { "type": "array", "maxItems": 128, "items": { "type": "string", "minLength": 1 } },
+        "diagnostics": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "severity-overrides": { "type": "object", "additionalProperties": { "enum": ["disabled", "warning", "error"] }, "x-cx-field": "severityOverrides" },
+            "enabled-groups": { "type": "array", "items": { "enum": ["initialization", "pointers", "bounds", "arithmetic"] }, "x-cx-field": "enabledGroups" },
+            "max-diagnostics": { "type": "integer", "minimum": 0, "x-cx-field": "maxDiagnostics" },
+            "max-per-rule": { "type": "integer", "minimum": 0, "x-cx-field": "maxPerRule" },
+            "suppressions": { "type": "array", "maxItems": 256, "items": { "type": "object", "required": ["code", "source", "begin", "end", "reason"], "additionalProperties": false, "properties": { "code": { "enum": ["CxAanalyzer.uninitialized-local", "CxAanalyzer.null-dereference", "CxAanalyzer.index-range", "CxAanalyzer.integer-divide-by-zero", "CxAanalyzer.signed-divide-overflow", "CxAanalyzer.shift-count-range"] }, "source": { "type": "string", "minLength": 1 }, "begin": { "type": "integer", "minimum": 0 }, "end": { "type": "integer", "minimum": 1 }, "reason": { "type": "string", "minLength": 1 } } } }
+          }
+        }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "compile",
+            "interpret"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "entry": {
+          "type": "string"
+        },
+        "directory": {
+          "type": "string"
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "steps": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "depth": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "memory": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "objects": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "output": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "input": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
     }
   }
 }

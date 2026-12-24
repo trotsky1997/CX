@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "demo.hpp"
+
+main: () -> int = {
+    tests: cx::test::Registry = ();
+    if !test_cpp2_demo::populate(tests) { return 2; }
+    result := cx::test::run(tests);
+    return test_cpp2_demo::report(result);
+}

@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "demo.hpp"
+
+main: () -> int = {
+    input := training::input();
+    if !input { return 1; }
+    loss := training::loss(input.value());
+    if !loss { return 1; }
+    return training::report(input.value(), loss.value());
+}

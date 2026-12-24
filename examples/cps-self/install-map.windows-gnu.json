@@ -1,0 +1,36 @@
+{
+  "format": "cx-cps-workspace-installation/1",
+  "configuration": "Release",
+  "cpsDirectory": "lib/cps",
+  "platform": {"kernel": "windows", "isa": "x86_64"},
+  "packages": {
+    "cx-core": {
+      "manifest": "packages/cx-core/cx.toml",
+      "installedPath": "lib/libcx-core.a",
+      "includePaths": {"support": "include"},
+      "usage": {"compile_features": ["cxx_std_23"]}
+    },
+    "cx-model": {
+      "manifest": "packages/cx-model/cx.toml",
+      "installedPath": "lib/libcx-model.a",
+      "includePaths": {"support": "include", "examples/core-next/compat": "include/cx-model-compat"},
+      "usage": {"compile_features": ["cxx_std_23"]}
+    },
+    "cx-tensor": {
+      "manifest": "packages/cx-tensor/cx.toml",
+      "installedPath": "lib/libcx-tensor.a",
+      "includePaths": {"support": "include"},
+      "dependencyMappings": {"cx-core": {"visibility": "PUBLIC", "reference": "cx-core:cx-core@@"}},
+      "usage": {"compile_features": ["cxx_std_23"]}
+    },
+    "cx-gpui": {
+      "manifest": "packages/cx-gpui/cx.toml",
+      "nativeTarget": "windows-x64-gnu",
+      "installedPath": "lib/libcx-gpui.a",
+      "includePaths": {"support": "include"},
+      "dependencyMappings": {"cx-core": {"visibility": "PUBLIC", "reference": "cx-core:cx-core@@"}},
+      "usage": {"compile_features": ["cxx_std_23"]},
+      "scope": "CXC/GNU-compatible Windows installation; no MSVC flag translation is claimed"
+    }
+  }
+}

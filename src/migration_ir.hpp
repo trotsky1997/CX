@@ -51,6 +51,15 @@ struct Test {
     Strings labels;
     Location origin;
 };
+struct GeneratorAction {
+    string id, program, directory = ".", depfile;
+    Strings arguments, inputs, outputs, depends_on, order_only;
+    Variables environment;
+    Location origin;
+    Json provenance = Json::object();
+    bool always = false, restat = false;
+    Json data() const;
+};
 struct Target {
     string name, kind, output;
     Location origin;
@@ -60,6 +69,7 @@ struct Target {
     std::vector<Unit> units;
     Strings dependencies, order, link, install, artifacts, build_only, auxiliary;
     std::vector<Test> tests;
+    std::vector<GeneratorAction> generators;
     Json provenance = Json::array(), imports = Json::object();
     Variables module_interfaces;
     bool named_modules = false;
@@ -90,6 +100,7 @@ struct Graph {
     Strings roots;
     Variables aliases;
     std::vector<GeneratorConstraint> generator_constraints;
+    std::vector<GeneratorAction> generators;
     Json data() const;
 };
 struct Context {
@@ -106,6 +117,8 @@ struct Context {
     Json sources = Json::object(), external = Json::object(), generated = Json::object(),
          globs = Json::array(), probes = Json::object();
     Strings notes;
+    // Future action outputs are paths, not configuration-time file contents.
+    std::set<string> declared_outputs;
     unsigned long long bytes = 0, operations = 0;
     explicit Context(const Path &directory, const Options &opt);
     void tick(const Location &, std::size_t cost = 1);
@@ -116,6 +129,7 @@ struct Context {
     string load(const Path &, const Location &, bool raw_bytes = false);
     GeneratorInput generator_input(const string &, GeneratorRelation, const Location &);
     void emit(const string &relative, const string &body, const Location &);
+    string declare_output(const Path &base, const string &, const Location &);
     void note(const string &text) { unique_add(notes, text); }
 };
 std::vector<Graph> evaluate_profiles(Context &ctx, const Strings &profiles,
@@ -124,5 +138,6 @@ std::vector<Graph> parse_cmake(Context &);
 std::vector<Graph> parse_ninja(Context &);
 std::vector<Graph> parse_xmake(Context &);
 Json generator_constraints(const std::vector<Graph> &);
+Json generated_action_specification(const Graph &, const Json &overrides);
 int compile(const Path &source, const Options &opt);
 } // namespace cx::migration

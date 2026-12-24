@@ -1,4 +1,5 @@
 #include "vendor.hpp"
+#include "catalog_resolution.hpp"
 #include <algorithm>
 #include <regex>
 namespace cx {
@@ -43,6 +44,8 @@ Json vendor_record(const Plan &plan, const Node &node, SourceSnapshots &snapshot
         origin["registryCommit"] = spec.at("provenance").at("commit");
     if (spec.contains("sourceProvenance"))
         origin["sourceCommit"] = spec.at("sourceProvenance").at("commit");
+    if (spec.contains("catalog"))
+        origin["catalog"] = spec.at("catalog");
     if (spec.contains("source") && spec.at("source").contains("recipeSha256")) {
         origin["recipeSha256"] = spec.at("source").at("recipeSha256");
         origin["archiveSha256"] = spec.at("source").at("sha256");
@@ -167,7 +170,16 @@ string restore_vendor(UpstreamResolver &r, const Node &owner, const string &key,
             auto pin = location.value("commit", "");
             if (!r.registries.contains(registry))
                 r.registries[registry] = open_registry(&r.project, r.opt, registry, pin);
-            auto &repo = r.registries.at(registry);
+            auto repo = r.registries.at(registry);
+            if (repo.format == "catalog") {
+                const auto &upstream = reg.at("upstream");
+                auto selected = resolve_catalog_dependency(r.project, r.opt, repo,
+                    Coordinate{registry, owner.cfg.at("name"), owner.cfg.at("version")},
+                    upstream.value("adapter", Json::object()), reg);
+                repo = std::move(selected.source);
+                if (repo.format != "cx" && repo.format != "cx-index")
+                    fail("catalog_material_required", "restoring a vendored payload needs its original published native index");
+            }
             if (repo.provenance.value("commit", "") != pin)
                 fail("integrity", "snapshot registry differs for " + name);
             dir = git_package_source(repo, root, r.opt, release).directory;

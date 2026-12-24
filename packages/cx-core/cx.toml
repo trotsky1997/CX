@@ -1,0 +1,33 @@
+[package]
+name = "cx-core"
+version = "0.1.0"
+cpp = 29
+exports = ["cx.core"]
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[native]
+kind = "static"
+output = "libcx-core.a"
+modules = true
+reproducible = true
+sources = [
+    "support/cx/core.cppm",
+    "support/cx/core/error_report.cpp",
+    "support/cx/core/utf16_stream.cpp",
+    "support/cx/core/text_line_map.cpp",
+    "support/cx/core/text_line_selection.cpp",
+    "support/cx/core/text_newline_normalization.cpp",
+    "support/cx/core/record_stream.cpp",
+    "support/cx/core/error_cause_chain.cpp"
+]
+
+[native.module-interfaces]
+"support/cx/core.cppm" = "PUBLIC"
+
+[native.common]
+includes = ["support"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

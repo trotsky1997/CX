@@ -1,0 +1,9 @@
+# Native catalog queries
+
+`cx::upstream_native::query_catalog` queries catalogs that have already been loaded by the caller. It does not discover sources, contact a registry, execute package recipes, resolve conditional dependencies, or verify digest metadata.
+
+Supported operations are `search`, `show`, `versions`, and `dependencies`. Name, provider, registry, version, id, and role fields act as exact selectors when supplied. `text` is an ASCII case-insensitive substring filter over the serialized record metadata. Results are ordered by provider, registry, name, version, revision, variant, and record id; versions are treated as opaque strings and are not ordered using provider-specific version rules.
+
+The result uses `cx-native-catalog-query/1` and reports source snapshot and coverage metadata, the match count before limiting, the returned count, and whether the result was truncated. A limit of zero returns no result entries while retaining the truthful total and setting `truncated` when matches exist. Completeness is explicitly scoped to the loaded catalogs; it is not a claim that upstream registries were fully captured. Every result declares `consumptionAllowed: false`. Dependency output preserves each package's raw dependency observations and does not interpret or execute them.
+
+`versions` emits one entry per matching record, preserving its complete identity and record id. It does not merge records that share a package name. For `search` and `show`, the full package object is included only when `include_package` is true. Allocation failures and malformed loaded record containers may propagate as exceptions or native catalog errors; this implementation has not been tested.
