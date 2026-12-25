@@ -36,8 +36,8 @@ A safety mode describes the policy being enforced. Even `verified` currently cov
 
 ```bash
 cx check --strict --json
-cx safety explain CX2003 --json
-cx safety report --json
+cx inspect safety explain CX2003 --json
+cx inspect safety report --json
 cx test --verified --json
 ```
 
@@ -62,7 +62,7 @@ int main(){return 0;}
 ```
 
 ```bash
-cx safety report --portable --json
+cx inspect safety report --portable --json
 ```
 
 With a CXC build that supports this analysis, `portableChecks` reports four checks. The `bounds`, `division`, `shift` and `arithmetic` counts are each 1. The `examples` array lists their operations and source locations. Each translation unit contributes at most 32 examples. CX retains up to 64 across the project. `total` includes all counted checks, and `omitted` counts the locations left out. Iterating the solver on a loop does not increase the count.
@@ -88,16 +88,16 @@ Use `[safety.dependencies.name]` with `mode = "legacy"` to check an expected bou
 
 ## Count grants in shared headers
 
-`cx safety report --json` counts each precompiled header or header unit as a separate frontend job. If two source files in one package share a prefix, the report lists three translation units. An unsafe block in that header counts once against `max_unsafe_blocks`. With a budget of zero the build fails with `CX1105`, including in release builds. Open the original header at `regions[].start.file` for review.
+`cx inspect safety report --json` counts each precompiled header or header unit as a separate frontend job. If two source files in one package share a prefix, the report lists three translation units. An unsafe block in that header counts once against `max_unsafe_blocks`. With a budget of zero the build fails with `CX1105`, including in release builds. Open the original header at `regions[].start.file` for review.
 
 ## Enforce an independent review
 
-1. Generate a candidate with `cx safety report --json > candidate.json`. An audit failure can produce a complete report with a nonzero exit. Check `complete` and all diagnostics. Never approve a failed compilation.
+1. Generate a candidate with `cx inspect safety report --json > candidate.json`. An audit failure can produce a complete report with a nonzero exit. Check `complete` and all diagnostics. Never approve a failed compilation.
 2. Have a reviewer inspect each complete region, surrounding code and assumptions. The reviewer sets `approved` on accepted entries and stores the result outside the proposed changes. Protect both the file and its expected digest.
 3. Supply the protected bytes and digest to every gate. Generate the review under the same compiler, profile, project selection and target. Include `--release` when reviewing optimized builds.
 
 ```bash
-cx safety audit --baseline "$REVIEW" --baseline-sha256 "$REVIEW_SHA256" --json
+cx inspect safety audit --baseline "$REVIEW" --baseline-sha256 "$REVIEW_SHA256" --json
 cx lock --dev
 cx ci --lint --safety-baseline "$REVIEW" --safety-baseline-sha256 "$REVIEW_SHA256" --out evidence --json
 ```

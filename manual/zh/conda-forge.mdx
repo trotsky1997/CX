@@ -24,12 +24,12 @@ int main() {
 ```
 
 ```bash
-cx search nlohmann_json --registry conda-forge --json
-cx show conda:nlohmann_json@3.12.0 --target windows-x64-gnu --json
+cx pkg search nlohmann_json --registry conda-forge --json
+cx pkg info conda:nlohmann_json@3.12.0 --target windows-x64-gnu --json
 cx add conda-forge:nlohmann_json@3.12.0 --direct --json
-cx tree --locked --offline --json
+cx pkg tree --locked --offline --json
 cx run --locked --offline --sandbox --json
-cx registry audit --offline --json
+cx registry manage audit --offline --json
 ```
 
 程序输出 `42`。查看 show 返回的 `package.revision` 可核对构建字符串、构建号和平台。add 返回的 `upstream["conda-forge:nlohmann_json"]` 记录所选归档、SHA-256、元数据和头文件目录。示例中的 show 查询 Windows x64，add 默认选择本机目标，两者可能选中不同的构建。
@@ -49,7 +49,7 @@ conda-build = "h4bd325d_0"
 
 ## 核对传递依赖
 
-在另一个新工程中沿用原清单，保存以下源码并运行 `cx add conda-forge:spdlog@1.17.0#2 --direct --json`。这个构建要求 `fmt >=12.1.0,<12.2.0a0`。用 `cx tree --locked --offline --json` 查看 spdlog 到 fmt 的依赖边。程序使用两个包的头文件模式。
+在另一个新工程中沿用原清单，保存以下源码并运行 `cx add conda-forge:spdlog@1.17.0#2 --direct --json`。这个构建要求 `fmt >=12.1.0,<12.2.0a0`。用 `cx pkg tree --locked --offline --json` 查看 spdlog 到 fmt 的依赖边。程序使用两个包的头文件模式。
 
 ```cpp
 #define SPDLOG_FMT_EXTERNAL
@@ -64,15 +64,15 @@ int main() {
 ## 使用渠道快照
 
 ```bash
-cx registry sync conda-forge --target linux-arm64 --json
-cx search eigen --registry conda-forge --target linux-arm64 --offline --json
-cx registry add lab ./conda-channel --offline --json
+cx registry manage sync conda-forge --target linux-arm64 --json
+cx pkg search eigen --registry conda-forge --target linux-arm64 --offline --json
+cx registry manage add lab ./conda-channel --offline --json
 cx add lab:libabc --offline --json
 ```
 
 前两条命令在工程内缓存并查询渠道元数据。单包查询和搜索也可以访问 Anaconda 公共 API。同步时下载目标平台与 `noarch` 的当前元数据，add 时才会取回归档。要在断网后重放锁定构建，请保留已校验的工程源码缓存或导出离线包。
 
-后两条命令假设 Git 渠道已包含 `libabc` 及其依赖。CX 可识别含 `<subdir>/repodata.json` 或 `<subdir>/current_repodata.json` 的仓库，两种文件名都支持 `.zst` 后缀。离线归档可随仓库保存在 `<subdir>/<filename>`。CX 读取 `packages` 和 `packages.conda`，排除 `removed` 中列出的文件。本地目录可用 `--index-dir PATH --offline`。使用 `cx registry add lab https://example.org/channel --format conda-forge-api` 可登记渠道镜像。
+后两条命令假设 Git 渠道已包含 `libabc` 及其依赖。CX 可识别含 `<subdir>/repodata.json` 或 `<subdir>/current_repodata.json` 的仓库，两种文件名都支持 `.zst` 后缀。离线归档可随仓库保存在 `<subdir>/<filename>`。CX 读取 `packages` 和 `packages.conda`，排除 `removed` 中列出的文件。本地目录可用 `--index-dir PATH --offline`。使用 `cx registry manage add lab https://example.org/channel --format conda-forge-api` 可登记渠道镜像。
 
 ## 校验与执行范围
 

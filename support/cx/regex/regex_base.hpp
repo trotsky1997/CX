@@ -11,7 +11,7 @@
 #endif
 namespace cx {
 enum class RegexErrorCode { invalid_pattern, unsupported_flag, pattern_limit, input_limit,
-    capture_limit, match_limit, output_limit, invalid_range, invalid_regex, engine_error };
+    capture_limit, match_limit, output_limit, invalid_range, invalid_regex, engine_error, cancelled };
 struct RegexError { RegexErrorCode code; std::size_t offset = 0; bool has_offset = false; };
 struct RegexOptions {
     bool ignore_case = false;

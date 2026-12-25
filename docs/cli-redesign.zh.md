@@ -45,7 +45,7 @@ cx doctor                环境缺件及工具链可用性
 cx repl                  明确 C++ 有界交互能力
 ```
 
-低频按资源/职责分组。Group 自身默认打印帮助，而不是执行隐藏副作用。已有常见单词可以保留兼容入口，但不可两套路线都作为推荐。
+低频按资源/职责分组。Group 自身默认打印帮助，而不是执行隐藏副作用。旧路径不再受理，不设兼容层。
 
 | Canonical namespace | 任务及旧命令迁移 |
 |---|---|
@@ -80,28 +80,20 @@ cx backend cuda doctor
 
 例子是规格，不承诺尚未支持的参数或 group 已运行。规范如下：
 
-- 全局只承担目录、清单、输出、日志和帮助。保留现有位置兼容；`-C/--directory` 切换工作目录，`--manifest-path` 只选择清单，不暗中切 root 或程序 cwd。相互冲突明确报错。无项目时 help/version/capabilities 可运行。配置优先级清晰、可通过实际 effective config 查看来源。
+- 全局只承担目录、清单、输出、日志和帮助。按规范路径界定位置；`-C/--directory` 切换工作目录，`--manifest-path` 只选择清单，不暗中切 root 或程序 cwd。相互冲突明确报错。无项目时 help/version/capabilities 可运行。配置优先级清晰、可通过实际 effective config 查看来源。
 - `-p/--package` 只选包；`--workspace` 选工作区；`--exclude` 只在 workspace 选择有意义；`--bin` 指定 executable target，example 与 test filter 分开；默认选择当前包或 workspace default，歧义列出候选而非猜测。保留现有 entry/list/target 名，迁移需对应语义，不能混淆 interpretable symbol 与 executable。
-- `--target` 表示目标 platform/ABI；`--profile dev|release|...` 按现有配置逐步接入，`--release` 合法快捷形式。compiler backend/compile-device/runtime/safety 来自工具链/manifest 或显式 advanced flags，互不代替。CLI 仅在已有底层行为真正相同才建立兼容别名。
+- `--target` 表示目标 platform/ABI；`--profile dev|release|...` 按现有配置逐步接入，`--release` 合法快捷形式。compiler backend/compile-device/runtime/safety 来自工具链/manifest 或显式 advanced flags，互不代替。不能以共享实现为由公开旧别名。
 - `--` 后的 token 原样交给目标程序/测试 runner/外部工具，`--json`、`--help`、`--target` 不可被上层偷走。带值的选项也按声明消耗（即使值长得像另一个 option）。
 - 依赖：add/remove 修改声明；lock 求解；fetch 填缓存；sync 物化依赖；build/run 默认按当前明确项目策略准备缺少的锁/依赖并编译，不暗中运行生成器或下载来源未经授权的工具。`--locked` 只允许已有兼容锁、不改锁；`--offline` 只使用本地资料、缺缓存明确拒绝，两个可组合。**保留原 ci --frozen 证据字段，绝不改义。** 自动锁/同步策略逐条实现和测试，不将预期语义冒充当前产品。
 - 目录与缓存：`clean` 仅该选择的产物，cache 删除必须明确 `cx cache clean`，缓存、离线包与安装 SDK 生命周期分别显示；不要把性能/Strict 承诺建立在关闭正确性或清空缓存上。
 
 ## 5. 一套命令规格驱动人和 Agent
 
-已有 src/arguments.hpp 的 Field/Command/Catalog 是真实起点；扩展而不是重写所有 handler。增加 canonical path、legacy aliases、group、scope、output kind、effects、visibility、deprecation/subcommand arity。旧 path 与新 path 都规范化到唯一 typed Invocation/Options，原 handler 只接解析后的字段，不在各命令再次 parsing。父子路径最长匹配仅限声明的子命令；旧 bare group（如 dev/inspect）保留旧行为并提供明确帮助，不用 group 名覆盖旧执行含义。
+Catalog/Command/Field 是规范路径、参数与帮助的共同来源。旧拼写仅用于迁移对照；不得分派。重名裸组只打印组帮助，未知子命令拒绝。CLI 机器发现只有 cx-cli/2，不再提供 cx-cli/1。
 
-帮助：首屏日常动词+分组入口，完整帮助列出所有功能并标记实验/弃用，命令层逐步展示高级参数；alias 不在默认列表重复出现。现有 cx-cli/1 机器清单保持兼容，引入显式版本的 cx-cli/2 描述命令路径、参数类型/互斥/默认及输出协议，生成 help/completions/reference/CLI tests 的同一注册源。不能修改旧 JSON 字段意义；新路径在协商兼容后复用 handler 结果。 
-输出边界：终端人类文本，日志/progress stderr；`--json` 保留每个现有结果 schema 与 exit code，单结果一个 JSON document，构建事件流另有显式格式，LSP/MCP/DAP/TSP 纯协议 stdio。运行的子进程退出状态按现有契约，raw stdout 不被框架污染；JSON 捕获是明确的 cx-process/1 等模式，不能混杂。出错在无副作用时尽早拒绝，旧退出码和错误结构保持，未来版本单独文档化。不增加无关 validation、hash audit 或性能 baseline。
+## 迁移顺序与验收
 
-## 6. 迁移顺序与验收（不影响当前构建）
-
-用户已批准以 [详细命令合同](cli-command-contract.zh.md) 的 84 旧入口映射、作用域、副作用、兼容及 P0–P5 验收作为正式开发规范。
-
-1. P0 同一 Catalog/Invocation 支持 canonical path 与 existing action，保留旧命令、能力、JSON/exit，写帮助/解析/参数值/-- 边界/错误用例。首屏重组和完整帮助。先实现与对应测试源码，实际新 CX 通过才勾选。
-2. P0 高频路径 new/init/add/build/check/run/test/fmt/lint/ci 统一选择规则与真实 user fixture；先实际新 CX 自举、真实 CLI/dogfood CI，不以 mock/metadata 通过冒充构建。
-3. P1 pkg/toolchain/cache/project/inspect/ide/dev 迁移到明确 group；锁/离线策略与 sync 真实实现及不改锁、不联网、错误回滚测试；逐组旧路径兼容到相同 handler。安全边界、native/hosted/Strict、CPS/Windows GPU 实测不省略。
-4. P1 interop/backend/evidence/worker；明确实验能力和用户授权，维持纯协议输出、结构化诊断、stream/capture。实际旧 CLI 使用者和 CI 逐条迁移，不静默改变 lock/runtime/ABI。
-5. P2 从注册表生成 help/completion/reference、machine manifest v2、迁移文档、release notes；显式兼容期限，旧命令只在确认兼容和版本政策后停用。旧脚本保持透传、状态与语义；不为了精简删除实际已实现功能。
-
-验收样例：空目录帮助、未知路径无执行、明确路径 run、多人/多工作区 package/bin 歧义拒绝、程序参数 `-- --json --help` 字节保持、古老 legacy 命令同真实结果、CI 锁过期不改写、离线缺缓存拒绝、正常联网锁定可补材料、format/check 不误改源码、纯协议首字节即协议、每条 canonical 路由产生实际测试结果。已就绪源码不是已完成；全量 parent 只有实际联合符合才勾选。
+1. 移除旧路由与裸组默认动作。空目录内执行规范路径并验证旧路径报错；`--` 后原样透传。
+2. 统一项目与工作区选择，独立测试锁、缓存、物化与失败不修改行为。
+3. 迁移仓库测试、CI 与用户文档；用新 CX 在 CX 项目中构建和测试，不用历史 seed 代替。
+4. 对照[详细命令合同](cli-command-contract.zh.md)逐项验收。先实现、测试源码、文档草稿，再实际跑测；联合结果不完整时不勾父项。

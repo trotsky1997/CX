@@ -1,4 +1,4 @@
-# CX CLI 用户命令契约（设计稿，尚未实现）
+# CX CLI 用户命令契约（新版唯一路径，按 roadmap 分项验收）
 
 目标是 C++ 的 Cargo/Bun/uv：用户只需掌握项目生命周期，不必学习 CXC 驱动器、平台工具和分析器内部结构。旧功能全部有明确归属，不删除能力。CX 与 CXC 独立发布；CX 管理项目、包、构建和执行，CXC 管理单次编译及编译器内部诊断。
 
@@ -13,7 +13,7 @@
 
 ## 一级入口（目标）
 
-默认帮助仅呈现以下工作流与分组，不列兼容路径：
+默认帮助仅呈现以下工作流与分组，不提供兼容路径：
 
 - Create: new, init
 - Dependencies: add, remove, sync, lock, update, pkg
@@ -21,11 +21,11 @@
 - Deliver: ci, clean
 - Tools: toolchain, cache, registry, project, inspect, ide, backend, interop, evidence, tool, migrate, doctor, repl, remote, worker, doc
 
-`cx help`、`cx --help` 展示例程；`cx help --all` 展开全部路径和兼容项；`cx help <path>`、`cx <path> --help` 等价。分组本身无副作用，只展示子命令；保留已有裸分组默认行为时明确显示该行为，不能静默改变语义。全部路径按照功能而非实现文件命名。
+`cx help`、`cx --help` 展示例程；`cx help --all` 展开全部规范路径；`cx help <path>`、`cx <path> --help` 等价。分组本身无副作用，只展示子命令；未知子命令拒绝，裸组不得执行旧默认操作。全部路径按照功能而非实现文件命名。
 
 ## 旧命令至规范路径（84 个根命令全量映射）
 
-此表对旧命令及其剩余参数建立单向映射。现有 positional action 仍保留；后续给 action 独立描述符，不擅自拆除选项、不改变动作默认值。标为同名的路径是规范入口（不是别名）。同名多义的 `inspect`、`toolchain`、`registry`、`dev` 特别处理：已有裸命令的逻辑仍可执行，帮助明确列出默认逻辑并建议显式子命令。
+此表仅供人工迁移，不是兼容别名表。旧入口不转发；明确选择右栏的规范路径。原有业务功能、参数值和程序参数透传仍由对应叶负责。
 
 | 旧命令 | 规范路径 | 职责 |
 |---|---|---|
@@ -123,28 +123,29 @@
 - `cx run -p app --bin server -- --port 8080`；`cx run --example demo`（目标能力存在后启用）；多程序且未声明默认时列出候选并报选择错误。
 - 包选择 `-p/--package`，`--workspace` 仅能选择多成员的命令；默认当前成员，工作区根使用明确默认成员/列出歧义，不随意运行某个包。
 - 架构/ABI 用 `--target`，不是程序名；测试名用 `--filter` / 新的显式测试选择项，不与项目或平台混用。解释入口 `--entry` 仍是独立的高级能力。
-- `--profile dev|release|<name>`（新增实现后）；既有 `--release` 是 release 简写。features、jobs、compiler、C++ 模式属于编译选择组；WASI/CUDA 参数归后端组，仅相关路径展示。兼容 launch flags 不删除。
+- `--profile dev|release|<name>`（新增实现后）；既有 `--release` 是 release 简写。features、jobs、compiler、C++ 模式属于编译选择组；WASI/CUDA 参数归后端组，仅相关路径展示。以新版叶的选项表为准。
 - 建议配置优先级：显式命令行 > CX_ 环境变量 > 项目/工作区设置 > 用户设置 > 内建默认；项目 manifest 约束不能被无意覆盖。配置信息输出附来源；严格模式的启用和实际策略不能悄悄降级。
+
+`cx toolchain show` 只显示当前工具链；`cx toolchain list`、`cx toolchain verify` 和 `cx toolchain install` 是独立的一等规范命令，最后两个才接收 bundle。安装器使用明确叶，不经 show 或裸组默认动作。
 
 ## 锁与物化
 
 `add/remove` 修改 manifest，成功时同步依赖选择；`lock` 只解析/记录，`update` 显式改变候选版本，`sync` 将锁定输入物化为可构建状态，不等同旧 fetch 的全部子功能。正常 build/run/test 可自动准备，但优先复用现有锁，不因缓存缺失升级依赖；`--locked` 要求锁存在且匹配；`--offline` 只禁止联网，两者可以组合。CI 默认要求已锁定；缺失/不匹配时报错不写锁。既有 `ci --frozen TEXT` 是历史命名证据重放，不可重新解释为锁模式。包查询/帮助不应触发 recipe。发布、生成、修复等修改能力保持显式，不因帮助或错误输入触发。
 
-## 输出、兼容与版本
+## 输出与退役处理
 
-保留 `cx --help --json` 的 `cx-cli/1`、现有 JSON 各层 schema、错误码和历史 canonical command 字段；新路径以显式新 schema 描述（建议 `cx help --format=json-v2`），包含 path 数组、category、aliases/deprecated、scope、option type/arity/conflicts/requires、output protocol。JSON 模式 stdout 仅约定数据；不将子进程任意文本混入 JSON；用户可选择纯 human/raw 程序输出，机器流需要明确 framing（单结果 JSON vs NDJSON）。协议类 stdout 只承载原协议，不加 banner、进度或 JSON 外壳。human 进度 stderr、结果 stdout，quiet 不隐藏错误，color 自动检测。
-
-不修改兼容命令的数字退出码（现有 104/105/106/107/108/109/114 等）；业务失败与程序返回码也不能被兼容层悄悄改变。新 schema 中明确 domain/error kind/exitCode 及规范路径供 CI 消费。错误建议可包含正确路径；旧别名仅在交互 human 模式一行提示，不污染 JSON/协议/旧测试。移除旧入口需独立发布说明及明确期限，不在本次重构做删除。
+机器帮助只提供 cx-cli/2：用 `cx help --format=json-v2` 或 `cx --help --json`。每条记录带规范 path、字段约束、类别与输出协议。原 cx-cli/1 不再是可用发现协议。人类完整帮助只列规范路径。JSON stdout 只输出结构化结果；协议类 stdout 不包装，日志写 stderr。
+已迁移的旧拼写返回非零参数错误，不下载安装、改写项目或转发执行。例如将旧 `cx show` 改为 `cx pkg info`；将旧 `cx search` 改为 `cx pkg search`。命令输出数据格式（如锁与进程结果）独立于命令发现协议。历史 seed 不交付，也不用于证明新版回归通过。
 
 ## 依赖顺序、验收（未勾选）
 
 | 阶段 | 实现及对应测试，先写全再编译 |
 |---|---|
-| P0 | path descriptor 与旧名称映射；精简/完整帮助；测试全部路径唯一、无未知映射、group help、aliases 归一、无副作用 |
-| P1 | parser/global scopes；legacy 参数测试全通过；未知子命令不回退执行；重复值、option value、--、JSON 布尔、多字节参数 |
+| P0 | path descriptor 与旧名称映射；精简/完整帮助；测试全部路径唯一、无未知映射、group help、旧入口拒绝、无副作用 |
+| P1 | parser/global scopes；规范路径参数测试通过；未知子命令不回退执行；重复值、option value、--、JSON 布尔、多字节参数 |
 | P2 | 项目选择与配置；fixture 含 2 个 workspace 成员、多个 binary、example；歧义不得任意执行、配置来源输出 |
 | P3 | lock/sync/update 与 CI；已有锁复用、locked 不可改、offline 缺失失败、CI 不隐式更新 |
-| P4 | 协议与新 schema；v1 解析/退出行为不变；标准协议握手；子进程 stdout、NDJSON、错误 framing |
-| P5 | 文档/真实 dogfooding；CX 项目使用新命令完成 build/test/CI；迁移工具调用；旧路径仍工作 |
+| P4 | 协议与新 schema；只发现 v2 规范路径；标准协议握手；子进程 stdout、NDJSON、错误 framing |
+| P5 | 文档/真实 dogfooding；CX 项目使用新命令完成 build/test/CI；迁移工具调用；旧路径不再工作 |
 
-每项完成要求功能实现、相应测试源码、实际跑测通过。以上仅设计，不代表完成。无需 GPU；不做无关验证、基线建立或交叉审查。
+每项完成要求功能实现、相应单元与插桩测试源码、实际跑测通过、文档草稿完成。以上仅设计，不代表完成。无需 GPU；不做无关验证、基线建立或交叉审查。

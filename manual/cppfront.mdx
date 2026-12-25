@@ -15,7 +15,7 @@ result under Strict or Verified using the same ABI and runtime as ordinary C++.
 Start by inspecting the selected toolchain:
 
 ```sh
-cx cppfront info --json
+cx tool cppfront info --json
 ```
 
 Check `provider: "cxc"`, `builtin: true`, `language: "cx.cpp2/1"`,
@@ -55,7 +55,7 @@ main: () = {
 ```sh
 cx new scoring --cpp2 --workspace
 cd scoring
-cx plan --json
+cx project plan --json
 cx check
 cx build --json
 cx run
@@ -104,12 +104,12 @@ To compare toolchain versions, select a complete CXC SDK rather than an
 independent frontend. Maintainers can explicitly select its driver:
 
 ```sh
-CX_CXC=/absolute/path/to/cxc-sdk/bin/cxc cx cppfront info --json
+CX_CXC=/absolute/path/to/cxc-sdk/bin/cxc cx tool cppfront info --json
 CX_CXC=/absolute/path/to/cxc-sdk/bin/cxc cx build --compiler cxc
 ```
 
 Normal installed use needs no environment override. To require the selected
-component identity in a project, copy the `sha256` from `cx cppfront info`
+component identity in a project, copy the `sha256` from `cx tool cppfront info`
 into `[cppfront].sha256`, then update `cx.lock` with `cx build` before using
 `--locked`. The identity binds the language, program, support files and CXC
 inventory. It can differ across host builds. A cross build uses the host's
@@ -119,7 +119,7 @@ A project cannot replace the frontend executable or relax Cpp2 to legacy safety.
 
 ## Inspect the result
 
-- `cx plan --json` reports the translation step and checks tool availability without running cppfront.
+- `cx project plan --json` reports the translation step and checks tool availability without running cppfront.
 - `cx check --json` and `cx build --json` report the original `source`, the compiler input `generatedSource` and separate digests. `units[].frontend.inputs` records header outputs and translation cache hits. `cached` on the unit refers to the C++ compiler step.
 - A Cpp2 source rejection uses `cppfront` and a source location. CX requests `-cx-map` and checks the generated C++ with CXC Strict or Verified. Each `.cxmap` associates generated lines with physical source lines. When CXC reports an error on a mapped line, the diagnostic retains `generatedLocation` and sets `locationPrecision` to `line`. Generated boilerplate can have no source mapping.
 - CX verifies each translated output under `.cx/` and reruns the affected translations when inputs change. `--rebuild` forces translation. `cx clean` removes generated products. `compile_commands.json` describes replayable C++ commands. CX skips Cpp2 sources when formatting with clang-format.

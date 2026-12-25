@@ -14,7 +14,7 @@ The [Aurora workspace](https://github.com/trotsky1997/CX/tree/main/examples/wasm
 | `wasm32-wasip2` | WASI 0.2 component | `wasi:cli/run` |
 | `wasm32-wasip3` | WASI 0.3 component | `wasi:cli/run` with the corresponding Wasmtime component options |
 
-Check `installed` and `execution` in `cx target list --json`. All four targets share a host-specific pack. Lock entries, compiler actions and link products remain separate for each target.
+Check `installed` and `execution` in `cx toolchain target list --json`. All four targets share a host-specific pack. Lock entries, compiler actions and link products remain separate for each target.
 
 ## Install the tools
 
@@ -24,8 +24,8 @@ Choose the pack for your **development machine** from [CX releases](https://gith
 tar --zstd -xf cx-linux-x64-wasm32-target.tar.zst
 sha256sum -c cx-linux-x64-wasm32-target.toolchain.sha256
 digest=$(cut -d ' ' -f1 cx-linux-x64-wasm32-target.toolchain.sha256)
-cx target add wasm32-wasi --from ./wasm32-wasi --sha256 "$digest"
-cx target verify wasm32-wasip3 --json
+cx toolchain target add wasm32-wasi --from ./wasm32-wasi --sha256 "$digest"
+cx toolchain target verify wasm32-wasip3 --json
 cx doctor --target wasm32-wasip2 --json
 ```
 
@@ -34,7 +34,7 @@ On Windows x64 use PowerShell. The upstream compiler also needs the Microsoft Vi
 ```powershell
 tar.exe -xf cx-windows-x64-wasm32-target.zip
 $digest = (Get-Content cx-windows-x64-wasm32-target.toolchain.sha256).Split(' ')[0]
-cx target add wasm32-wasi --from .\wasm32-wasi --sha256 $digest
+cx toolchain target add wasm32-wasi --from .\wasm32-wasi --sha256 $digest
 cx doctor --target wasm32-wasi --json
 ```
 
@@ -54,7 +54,7 @@ cx test --target wasm32-wasip3 --locked --sandbox --json
 cx run --target wasm32-unknown-unknown --release --locked --invoke blend -- 16 240 128
 ```
 
-In the matrix response find the bare `target` in `targets[]`. Pass its `build.outputs.app` value to `node bare.mjs`. To pin the selected target pack, run `cx pin --target wasm32-wasip2` and commit both the generated configuration fragment and `cx.lock`. Run `cx pack --target wasm32-wasip2 --smoke` to validate and execute the module after extracting the application archive.
+In the matrix response find the bare `target` in `targets[]`. Pass its `build.outputs.app` value to `node bare.mjs`. To pin the selected target pack, run `cx toolchain pin --target wasm32-wasip2` and commit both the generated configuration fragment and `cx.lock`. Run `cx pkg pack --target wasm32-wasip2 --smoke` to validate and execute the module after extracting the application archive.
 
 A single file works too. Use `cx run main.cpp --target wasm32-wasi` for a command. To export a function with C linkage, declare it with `extern "C"` and try `cx run add.cpp --target wasm32-unknown-unknown --wasm-export add --invoke add -- 20 22`.
 
@@ -76,19 +76,19 @@ Memory and stack sizes are bytes. Use multiples of 64 KiB for linear memory and 
 
 WASI enables C++ exceptions by default. The pack supplies libc++, libc++abi, libunwind and signal emulation. `import std;` needs exception support. With exceptions disabled, include the individual supported headers. The bare target omits hosted libraries and disables exceptions. Check the ABI of any host imports you provide.
 
-The pack uses Clang 23 from [WASI SDK 35](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-35). Setting `cpp = 29` selects its experimental `-std=c++2d` mode. Test individual features with `cx capabilities --target wasm32-wasi --probe std.expected --json`. CXC Strict, CUDA, native sanitizer runtimes and shared libraries block a WebAssembly build. New CX applications default to Strict. The example declares `mode = "legacy"` in its own application. Review the policy before using this backend in an existing project.
+The pack uses Clang 23 from [WASI SDK 35](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-35). Setting `cpp = 29` selects its experimental `-std=c++2d` mode. Test individual features with `cx toolchain capabilities --target wasm32-wasi --probe std.expected --json`. CXC Strict, CUDA, native sanitizer runtimes and shared libraries block a WebAssembly build. New CX applications default to Strict. The example declares `mode = "legacy"` in its own application. Review the policy before using this backend in an existing project.
 
 ## Control guest access
 
 Guests start without inherited environment variables, preopened directories or network access. Grant access only to trusted programs. `--wasi-dir` includes write access. `--sandbox` and package smoke tests reject such grants. Other host tools can see command line arguments, so keep secrets out of these options.
 
 ```bash
-cx wasm inspect program.wasm --json
-cx wasm validate program.wasm --target wasm32-wasip2 --json
-cx wasm run program.wasm --timeout 5 --wasm-fuel 50000000 --wasm-memory 16777216 --json
-cx wasm run program.wasm --wasi-dir ./input::/data --wasi-env MODE=demo -- --verbose
-cx wasm disassemble program.wasm --out program.wat
-cx wasm assemble program.wat --out rebuilt.wasm
+cx backend wasm inspect program.wasm --json
+cx backend wasm validate program.wasm --target wasm32-wasip2 --json
+cx backend wasm run program.wasm --timeout 5 --wasm-fuel 50000000 --wasm-memory 16777216 --json
+cx backend wasm run program.wasm --wasi-dir ./input::/data --wasi-env MODE=demo -- --verbose
+cx backend wasm disassemble program.wasm --out program.wat
+cx backend wasm assemble program.wat --out rebuilt.wasm
 ```
 
 `inspect` reports a core export table or the component’s WIT interface. `validate` checks the binary with wasm-tools. An external runtime may implement a different set of features. For automation, read `runner`, `exitCode`, `stdout` and `stderr` from the `run --json` response.

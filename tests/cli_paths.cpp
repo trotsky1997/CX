@@ -24,9 +24,12 @@ int main() {
         assert(cx::cli::group_usage(route.group).find("  " + std::string(route.leaf) + "\n")
                != std::string::npos);
     }
-    assert(cx::cli::primary_usage().find("  sync\n") == std::string::npos);
+    assert(cx::cli::primary_usage().find("  sync\n") != std::string::npos);
     assert(cx::cli::primary_usage().find("  pkg\n") != std::string::npos);
-    assert(cx::cli::legacy_group("dev") && cx::cli::legacy_group("inspect"));
+    for (const auto &route : cx::cli::paths)
+        assert(cx::cli::retired_root(route.legacy) == std::string(route.group) + " " + std::string(route.leaf));
+    assert(cx::cli::retired_root("show") == "pkg info");
+    assert(cx::cli::retired_root("build").empty());
     for (auto argv : {std::vector<std::string>{"cx","run","--","pkg","info"},
                       std::vector<std::string>{"cx","toolchain"},
                       std::vector<std::string>{"cx","inspect","unknown"},

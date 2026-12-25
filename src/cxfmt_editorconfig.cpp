@@ -38,17 +38,33 @@ void assign(Properties& p, const std::string& key, const std::string& value,
             std::size_t line, std::vector<Diagnostic>& errors) {
     auto bad = [&] { errors.push_back({line, "invalid value for " + key + ": " + value}); };
     bool b; unsigned n;
+    static constexpr std::string_view keys[] = {"indent_style", "indent_size", "tab_width", "end_of_line", "insert_final_newline", "trim_trailing_whitespace", "max_line_length"};
+    for (unsigned i = 0; i < sizeof(keys)/sizeof(*keys); ++i) {
+        if (key != keys[i]) continue;
+        p.specified |= 1u << i;
+        if (value == "unset") {
+            if (i == 0) p.use_tabs.reset();
+            if (i == 1) p.indent_size.reset();
+            if (i == 2) p.tab_width.reset();
+            if (i == 3) p.end_of_line.reset();
+            if (i == 4) p.insert_final_newline.reset();
+            if (i == 5) p.trim_trailing_whitespace.reset();
+            if (i == 6) p.max_line_length.reset();
+            return;
+        }
+        break;
+    }
     if (key == "root") { if (parse_bool(value,b)) p.root=b; else bad(); }
     else if (key == "indent_style") {
         const auto v=lower(value); if (v=="tab") p.use_tabs=true; else if(v=="space") p.use_tabs=false; else bad();
     } else if (key == "indent_size") {
-        if (lower(value)=="tab") p.indent_size.reset(); else if(parse_uint(value,n)) p.indent_size=n; else bad();
+        if (lower(value)=="tab") p.indent_size=0; else if(parse_uint(value,n)) p.indent_size=n; else bad();
     } else if (key == "tab_width") { if(parse_uint(value,n)) p.tab_width=n; else bad(); }
     else if (key == "end_of_line") { const auto v=lower(value); if(v=="lf"||v=="crlf"||v=="cr") p.end_of_line=v; else bad(); }
     else if (key == "insert_final_newline") { if(parse_bool(value,b)) p.insert_final_newline=b; else bad(); }
     else if (key == "trim_trailing_whitespace") { if(parse_bool(value,b)) p.trim_trailing_whitespace=b; else bad(); }
     else if (key == "max_line_length") {
-        if(lower(value)=="off") p.max_line_length.reset(); else if(parse_uint(value,n)) p.max_line_length=n; else bad();
+        if(lower(value)=="off") p.max_line_length=0; else if(parse_uint(value,n)) p.max_line_length=n; else bad();
     }
 }
 bool glob_match(std::string_view p, std::string_view s) {
@@ -92,15 +108,16 @@ bool glob_match(std::string_view p, std::string_view s) {
     }
     return prev[s.size()]!=0;
 }
+} // namespace
 void overlay(Properties& to, const Properties& from) {
-    if(from.use_tabs) to.use_tabs=from.use_tabs;
-    if(from.indent_size) to.indent_size=from.indent_size;
-    if(from.tab_width) to.tab_width=from.tab_width;
-    if(from.end_of_line) to.end_of_line=from.end_of_line;
-    if(from.insert_final_newline) to.insert_final_newline=from.insert_final_newline;
-    if(from.trim_trailing_whitespace) to.trim_trailing_whitespace=from.trim_trailing_whitespace;
-    if(from.max_line_length) to.max_line_length=from.max_line_length;
-}
+    to.specified |= from.specified;
+    if (from.specified & (1u << 0)) to.use_tabs = from.use_tabs;
+    if (from.specified & (1u << 1)) to.indent_size = from.indent_size;
+    if (from.specified & (1u << 2)) to.tab_width = from.tab_width;
+    if (from.specified & (1u << 3)) to.end_of_line = from.end_of_line;
+    if (from.specified & (1u << 4)) to.insert_final_newline = from.insert_final_newline;
+    if (from.specified & (1u << 5)) to.trim_trailing_whitespace = from.trim_trailing_whitespace;
+    if (from.specified & (1u << 6)) to.max_line_length = from.max_line_length;
 }
 Document parse(std::string_view text) {
     Document d; Section* current=nullptr; std::size_t line=1, pos=0;

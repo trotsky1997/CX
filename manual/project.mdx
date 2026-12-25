@@ -13,7 +13,7 @@ name = "aurora"
 cpp = 23
 ```
 
-Use `cx config --toml` to inspect the combined input of `cx.toml` and its sibling `cx.*.toml` files. Defining the same key twice is an error. Use `cx config --json` to inspect the effective settings.
+Use `cx project config --toml` to inspect the combined input of `cx.toml` and its sibling `cx.*.toml` files. Defining the same key twice is an error. Use `cx project config --json` to inspect the effective settings.
 
 ## Select a program or an example
 
@@ -37,7 +37,7 @@ cx run --bin convert -- input.png
 cx check --bin viewer
 cx build --example resize
 cx run --example resize
-cx dev run --bin viewer --once
+cx dev watch run --bin viewer --once
 ```
 
 `cx run --list` reads local configuration and source names without building or resolving dependencies. Its `cx-programs/1` report includes each entry's kind, name, package-relative path and default flag. With several programs and no default, choose `--bin`. A failed automatic selection includes `selection.choices` in the JSON error. An explicit name selects a single package, optionally with `-p`.
@@ -50,9 +50,9 @@ The [Aurora example](https://github.com/trotsky1997/CX/tree/main/examples/aurora
 
 ```bash
 cd examples/aurora
-cx config --check --workspace
-cx config -p image --explain package.cpp
-cx plan --workspace --json
+cx project config --check --workspace
+cx project config -p image --explain package.cpp
+cx project plan --workspace --json
 cx lock --workspace --dev
 cx build -p viewer --allow-tools --locked --offline --timings
 cx test --workspace --allow-tools --locked --offline
@@ -73,7 +73,7 @@ sources = ["main.cpp", "checks.cpp"]
 sources-release = ["main.cpp", "fast.cpp"]
 ```
 
-Compare `cx plan --json` with `cx plan --release --json`. Use `native.per-file-dev` for settings specific to `checks.cpp` and `native.per-file-release` for `fast.cpp`. Both lists remain part of the same locked package configuration.
+Compare `cx project plan --json` with `cx project plan --release --json`. Use `native.per-file-dev` for settings specific to `checks.cpp` and `native.per-file-release` for `fast.cpp`. Both lists remain part of the same locked package configuration.
 
 ## Precompile a shared header for selected sources
 

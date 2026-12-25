@@ -14,7 +14,7 @@ CX 自主维护 [`cx.cpp2/1` 语言规范](https://github.com/trotsky1997/CX/blo
 先检查当前选中的工具链：
 
 ```sh
-cx cppfront info --json
+cx tool cppfront info --json
 ```
 
 核对 `provider: "cxc"`、`builtin: true`、`language: "cx.cpp2/1"`、
@@ -49,7 +49,7 @@ main: () = {
 ```sh
 cx new scoring --cpp2 --workspace
 cd scoring
-cx plan --json
+cx project plan --json
 cx check
 cx build --json
 cx run
@@ -97,11 +97,11 @@ CX 会包含纯模式生成的声明和定义头文件，不会运行前端生�
 比较版本时选择完整的 CXC SDK，而不是单独替换前端。维护者可显式选择其驱动：
 
 ```sh
-CX_CXC=/absolute/path/to/cxc-sdk/bin/cxc cx cppfront info --json
+CX_CXC=/absolute/path/to/cxc-sdk/bin/cxc cx tool cppfront info --json
 CX_CXC=/absolute/path/to/cxc-sdk/bin/cxc cx build --compiler cxc
 ```
 
-正常安装无需这个环境覆盖。若工程需要固定组件身份，把 `cx cppfront info` 的
+正常安装无需这个环境覆盖。若工程需要固定组件身份，把 `cx tool cppfront info` 的
 `sha256` 写入 `[cppfront].sha256`，先运行 `cx build` 更新 `cx.lock`，再使用 `--locked`。
 身份绑定语言、程序、支持文件和 CXC 清单，不同宿主构建可能不同。
 交叉构建使用宿主前端，因此摘要也要与宿主选择匹配。更换工具链时，先核对新身份，
@@ -109,7 +109,7 @@ CX_CXC=/absolute/path/to/cxc-sdk/bin/cxc cx build --compiler cxc
 
 ## 检查结果
 
-- `cx plan --json` 会列出转译步骤并检查前端是否可用，无需执行 cppfront。
+- `cx project plan --json` 会列出转译步骤并检查前端是否可用，无需执行 cppfront。
 - `cx check --json` 和 `cx build --json` 分别给出原始 `source`、编译器实际读取的 `generatedSource` 及各自摘要。`units[].frontend.inputs` 包含头文件产物和转译缓存状态。编译单元本身的 `cached` 对应后续 C++ 编译。
 - Cpp2 源码被拒绝时返回 `cppfront` 和源码位置。CX 使用 `-cx-map` 获取生成行与原始物理行的对应表，再让 CXC Strict 或 Verified 检查生成的 C++。下游诊断命中映射时保留 `generatedLocation`，并将 `locationPrecision` 标为 `line`。纯生成内容可能没有源码映射。
 - CX 会逐个验证 `.cx/` 内的转译产物，输入改变后重新转译受影响的文件。`--rebuild` 强制重新转译。`cx clean` 清理生成的产物。`compile_commands.json` 保存可直接重放的 C++ 编译命令。调用 clang-format 时，CX 跳过 Cpp2 源文件。

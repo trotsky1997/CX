@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "../src/cxfmt_initializer_layout.hpp"
 #include <cassert>
+#include <stdexcept>
 #include <string>
 
 using namespace cx::fmt;
@@ -22,7 +23,7 @@ std::string render(std::string_view source, const Style& style = {},
 void expect(std::string_view source, std::string_view expected, const Style& style = {},
             std::string_view newline = "\n") {
     const auto result = render(source, style, newline);
-    assert(result == expected);
+    if (result != expected) throw std::runtime_error("Expected: " + std::string(expected) + "\nActual: " + result);
     assert(render(result, style, newline) == result);
 }
 }

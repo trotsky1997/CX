@@ -8,10 +8,10 @@ description: "Evaluate C++ with the selected compiler, explore project modules a
 Run these commands in any directory. CX uses CXC by default. Pass `--compiler gcc` or `--compiler clang` to choose a different installed frontend.
 
 ```bash
-cx eval 'std::vector<int>{40, 2}' --json
-cx eval --type 'std::vector<int>{40, 2}.size()'
-cx eval --import std 'std::tuple{40, 2}'
-cx eval '6 * 7' --save answer.cpp
+cx tool eval 'std::vector<int>{40, 2}' --json
+cx tool eval --type 'std::vector<int>{40, 2}.size()'
+cx tool eval --import std 'std::tuple{40, 2}'
+cx tool eval '6 * 7' --save answer.cpp
 cx run answer.cpp
 ```
 
@@ -48,7 +48,7 @@ To try the generated library in its default strict safety mode, start in an empt
 ```bash
 cx new sample --lib
 cd sample
-cx eval --project 'answer()' --json
+cx tool eval --project 'answer()' --json
 ```
 
 The result is `42`. Project expressions and retained variables use the package's safety mode. CX does not grant unsafe capabilities to the session. A compiler diagnostic from a rejected expression appears in the JSON response.
@@ -57,7 +57,7 @@ From a CX library with `exports = ["pkg_calculator"]` and an exported `answer(in
 
 ```bash
 cx lock
-cx eval --project --locked --offline 'answer(21)' --json
+cx tool eval --project --locked --offline 'answer(21)' --json
 cx repl --project --locked --offline
 ```
 
@@ -66,7 +66,7 @@ Use `-p calculator` to select a workspace member. CX imports the package's expor
 For a one-off dependency, give CX a local name and a registry coordinate.
 
 ```bash
-cx eval --dep colors=homebrew:magic_enum \
+cx tool eval --dep colors=homebrew:magic_enum \
   --with '<magic_enum/magic_enum.hpp>' '[] { enum class Color { red, green }; return magic_enum::enum_count<Color>(); }()'
 ```
 
@@ -74,4 +74,4 @@ The temporary package, generated sources and lock live in a separate directory. 
 
 ## Automate a session
 
-Save the REPL lines in `trial.session` and use `cx eval --script trial.session --json`. Use `--script -` for piped input. The `cx-eval-session/1` report contains numbered `steps`, the input, variables, output and diagnostics. CX continues after failed cells and returns a nonzero exit code if any failed. Interactive `cx repl` uses a terminal stream. Single-expression `cx eval --json` keeps the `cx-process/1` response.
+Save the REPL lines in `trial.session` and use `cx tool eval --script trial.session --json`. Use `--script -` for piped input. The `cx-eval-session/1` report contains numbered `steps`, the input, variables, output and diagnostics. CX continues after failed cells and returns a nonzero exit code if any failed. Interactive `cx repl` uses a terminal stream. Single-expression `cx tool eval --json` keeps the `cx-process/1` response.

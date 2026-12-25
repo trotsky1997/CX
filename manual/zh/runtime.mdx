@@ -12,7 +12,7 @@ cx new hello --runtime freestanding
 cd hello
 cx run --offline
 cx build --release --offline
-cx toolchain --json
+cx toolchain show --json
 ```
 
 模板使用 `import std;`，运行后会输出 `Hello, hello!`。要同时创建库和应用，给 `cx new` 加上 `--workspace`。已有工程可以在 `cx.toml` 中加入这项设置。
@@ -46,7 +46,7 @@ int main() {
 | `shared` | 动态加载 C++ 运行库，需要在目标机器上提供匹配的共享库。 |
 | `freestanding` | 使用 `cx.runtime` 和 `std` 子集的小型 x86-64 程序。此模式没有宿主 I/O、异常、RTTI 和完整标准库。 |
 
-通过命令行的 `--runtime` 临时覆盖清单。运行时的模式和实际安装内容都会参与构建缓存判定。`cx toolchain --json` 的 `runtimeModes` 和 `bundledModules` 列出了可用选项。改变锁定的输入后重新生成锁文件，复现时使用 `--locked --offline`。
+通过命令行的 `--runtime` 临时覆盖清单。运行时的模式和实际安装内容都会参与构建缓存判定。`cx toolchain show --json` 的 `runtimeModes` 和 `bundledModules` 列出了可用选项。改变锁定的输入后重新生成锁文件，复现时使用 `--locked --offline`。
 
 ## 在无宿主环境使用标准模块
 
@@ -65,7 +65,7 @@ int main() {
 ```
 
 ```bash
-cx toolchain --json
+cx toolchain show --json
 cx run hello.cpp --runtime freestanding --release
 ```
 
@@ -82,7 +82,7 @@ cx run hello.cpp --runtime freestanding --release
 
 ### 等待工作线程完成
 
-先运行 `cx toolchain --json`。当 `freestandingConditionVariable` 为 `true` 时，可将下方代码保存为 `signal.cpp`，用 `cx run signal.cpp --runtime freestanding --release --offline` 编译运行。结果应为 `42`。
+先运行 `cx toolchain show --json`。当 `freestandingConditionVariable` 为 `true` 时，可将下方代码保存为 `signal.cpp`，用 `cx run signal.cpp --runtime freestanding --release --offline` 编译运行。结果应为 `42`。
 
 ```cpp
 import std;
@@ -114,7 +114,7 @@ int main() {
 
 ### 在线程之间交接两次计算结果
 
-当 `cx toolchain --json` 报告 `freestandingLatchBarrier` 为 `true` 时，把下面的代码保存为 `batch.cpp`，执行 `cx run batch.cpp --runtime freestanding --strict --release --offline`。程序会输出 `21 -> 42`。
+当 `cx toolchain show --json` 报告 `freestandingLatchBarrier` 为 `true` 时，把下面的代码保存为 `batch.cpp`，执行 `cx run batch.cpp --runtime freestanding --strict --release --offline`。程序会输出 `21 -> 42`。
 
 ```cpp
 import std;

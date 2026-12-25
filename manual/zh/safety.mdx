@@ -36,8 +36,8 @@ deny_unreviewed_unsafe = true
 
 ```bash
 cx check --strict --json
-cx safety explain CX2003 --json
-cx safety report --json
+cx inspect safety explain CX2003 --json
+cx inspect safety report --json
 cx test --verified --json
 ```
 
@@ -62,7 +62,7 @@ int main(){return 0;}
 ```
 
 ```bash
-cx safety report --portable --json
+cx inspect safety report --portable --json
 ```
 
 在支持这项分析的 CXC 中，`portableChecks` 会记录四项结果。`bounds`、`division`、`shift` 和 `arithmetic` 各为 1。`examples` 含操作种类和源码位置。每个翻译单元最多贡献 32 个示例，整个项目最多展示 64 个。`total` 保留总数，`omitted` 给出没有展示位置的数量。一个循环内的同一检查只统计一次。
@@ -88,16 +88,16 @@ int read_local() {
 
 ## 统计共享头文件中的授权
 
-`cx safety report --json` 会单独统计预编译头和头文件单元。同一包内的两个源文件共享一个前缀时，报告会列出三个翻译单元。头文件中同一处 `unsafe` 只占用一份 `max_unsafe_blocks` 预算。若预算为零，调试和发布构建都会报 `CX1105`。审阅时可按 `regions[].start.file` 打开原始头文件。
+`cx inspect safety report --json` 会单独统计预编译头和头文件单元。同一包内的两个源文件共享一个前缀时，报告会列出三个翻译单元。头文件中同一处 `unsafe` 只占用一份 `max_unsafe_blocks` 预算。若预算为零，调试和发布构建都会报 `CX1105`。审阅时可按 `regions[].start.file` 打开原始头文件。
 
 ## 在 CI 中校验独立审阅
 
-1. 用 `cx safety report --json > candidate.json` 产生候选记录。审计未通过时也可能有完整记录和非零退出码。先核对 `complete` 和全部诊断。编译失败时不能批准。
+1. 用 `cx inspect safety report --json > candidate.json` 产生候选记录。审计未通过时也可能有完整记录和非零退出码。先核对 `complete` 和全部诊断。编译失败时不能批准。
 2. 审阅人检查每个区域、周边代码和前置条件，对通过的条目设置 `approved`。将结果与预期摘要保存在提交者无法更改的位置。
 3. 在 CI 中同时传入文件和摘要。审阅与构建使用相同编译器、目标、包选择和构建配置。审核优化构建时也加上 `--release`。
 
 ```bash
-cx safety audit --baseline "$REVIEW" --baseline-sha256 "$REVIEW_SHA256" --json
+cx inspect safety audit --baseline "$REVIEW" --baseline-sha256 "$REVIEW_SHA256" --json
 cx lock --dev
 cx ci --lint --safety-baseline "$REVIEW" --safety-baseline-sha256 "$REVIEW_SHA256" --out evidence --json
 ```

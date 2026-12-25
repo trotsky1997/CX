@@ -103,22 +103,22 @@ cx test --case case-demo/fail --offline --json
 ## 追查为什么重新编译
 
 ```bash
-cx plan --json
+cx project plan --json
 cx build --timings --json
-cx why slow --json
+cx pkg why slow --json
 ```
 
-对比同一项目的静态计划和实际计时。如果发生了意外重编译，把受影响的文件路径传给 `cx why rebuild FILE --json`。查看[性能测量示例](https://github.com/trotsky1997/CX/blob/main/docs/benchmarks.md)了解复现步骤。
+对比同一项目的静态计划和实际计时。如果发生了意外重编译，把受影响的文件路径传给 `cx pkg why rebuild FILE --json`。查看[性能测量示例](https://github.com/trotsky1997/CX/blob/main/docs/benchmarks.md)了解复现步骤。
 
 ## 用固定调用评审候选修改
 
 假设模块 `pixel` 导出了 `decode(long)`。第一条命令可能因观测值有误返回 1。请确认记录中有实际结果 `actual`，再保存基线。期望值要独立确定。
 
 ```bash
-cx scenario pin red "decode(1)" --import pixel --expect 42 --sandbox --json
-cx change save fix-red --scenario red --sandbox --json
-cx change compare fix-red --candidate ../variant --require-id ID --out ../red.html --json
-cx change apply fix-red --candidate ../variant --require-id ID --json
+cx evidence scenario pin red "decode(1)" --import pixel --expect 42 --sandbox --json
+cx evidence change save fix-red --scenario red --sandbox --json
+cx evidence change compare fix-red --candidate ../variant --require-id ID --out ../red.html --json
+cx evidence change apply fix-red --candidate ../variant --require-id ID --json
 ```
 
 用可信 `cx-change-baseline/1` 响应中的 `id` 替换 `ID`。应用前应保留原工作树。也可以通过 `--overlay FILE` 提供从相对路径到替换源码的 JSON 映射。比较时可多次使用 `--candidate`，应用时只接受一个候选目录或一份编辑。
@@ -135,11 +135,11 @@ cx change apply fix-red --candidate ../variant --require-id ID --json
 设 `codec` 是已有的 Git 依赖，仓库中有标签 `good`。已注册的 `team` 索引还提供另一种同模块实现。样本 `sample()` 调用 `decode(42, 19, 7, 255)` 取红色分量。把 RGBA 当作 BGRA 解读的实现会返回 7，C++ 类型仍然相同。即使当前实现失败，也要按独立判据把预期值固定为 42。
 
 ```bash
-cx scenario pin red 'sample()' --expect 42 --sandbox
-cx change save decoder --scenario red --dependency codec=git@good \
+cx evidence scenario pin red 'sample()' --expect 42 --sandbox
+cx evidence change save decoder --scenario red --dependency codec=git@good \
   --dependency codec=team:replacement@2.0.0 --json
-cx change compare decoder --require-id ID --all-dependencies --offline --json
-cx change apply decoder --require-id ID --dependency codec=git@good --offline --json
+cx evidence change compare decoder --require-id ID --all-dependencies --offline --json
+cx evidence change apply decoder --require-id ID --dependency codec=git@good --offline --json
 ```
 
 将 `ID` 换成保存时得到并单独保管的 `id`。先审阅 `dependencyCandidates`。保存时分别解析每个方案，`git@REF` 仅改变原仓库的引用，切换包名或来源时必须写明注册表名称和版本。保存内容包括两端源码摘要、可用的 Git 提交、所有传递依赖变化、新清单和锁。要用本地元数据与归档，可在保存时指定 `--index-dir DIR --offline`。

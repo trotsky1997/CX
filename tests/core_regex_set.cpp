@@ -37,5 +37,14 @@ int main() {
                                      RegexSetOperation::search,
                                      std::stop_source{}.get_token());
     assert(cancelled && cancelled->matched);
+    assert(any->first_range && any->first_range->begin == 10);
+    assert(all->clause_ids[0] == "animal.cat" && all->clause_ids[1] == "animal.dog");
+    const std::array tied{RegexSetClauseSpec{"long", *TextView::check("ca"), RegexSetEngine::ecmascript},
+                          RegexSetClauseSpec{"short", *TextView::check("c"), RegexSetEngine::linear}};
+    auto tie=RegexSet::compile(tied); assert(tie); auto both=tie->match(*cat,RegexSetMode::all);
+    assert(both && both->first_range->end==2);
+    std::stop_source stop; stop.request_stop();
+    auto ecancel=tie->match(*cat,RegexSetMode::all,RegexSetOperation::search,stop.get_token());
+    assert(!ecancel && ecancel.error().regex_error.code==RegexErrorCode::cancelled);
     return 0;
 }

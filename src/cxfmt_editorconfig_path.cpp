@@ -2,25 +2,13 @@
 #include "cxfmt_editorconfig_path.hpp"
 #include "cxfmt_editorconfig.hpp"
 #include <algorithm>
-#include <cctype>
 #include <fstream>
-#include <limits>
 #include <system_error>
 
 namespace cx::fmt::editorconfig {
 namespace {
 namespace fs = std::filesystem;
 constexpr std::uintmax_t read_limit = 1024 * 1024;
-
-void overlay(Properties& to, const Properties& from) {
-    if (from.use_tabs) to.use_tabs = from.use_tabs;
-    if (from.indent_size) to.indent_size = from.indent_size;
-    if (from.tab_width) to.tab_width = from.tab_width;
-    if (from.end_of_line) to.end_of_line = from.end_of_line;
-    if (from.insert_final_newline) to.insert_final_newline = from.insert_final_newline;
-    if (from.trim_trailing_whitespace) to.trim_trailing_whitespace = from.trim_trailing_whitespace;
-    if (from.max_line_length) to.max_line_length = from.max_line_length;
-}
 
 // Check each existing component without following symlinks. Missing suffixes
 // are permitted for prospective files. This is a path-based check, so callers
@@ -86,49 +74,10 @@ bool read_config(const fs::path& path, std::string& text, PathResult& result) {
     return true;
 }
 
-// The supplied parser represents both 'off' and an absent length as nullopt.
-// Preserve the explicit value by replacing it with zero after parsing, using
-// a positive marker during parsing. Likewise retain indent_size=tab.
-std::string prepare(std::string_view input, unsigned& marker_count) {
-    std::string out;
-    marker_count = 0;
-    for (std::size_t pos = 0; pos < input.size();) {
-        auto end = input.find('\n', pos);
-        if (end == std::string_view::npos) end = input.size();
-        std::string line(input.substr(pos, end - pos));
-        auto eq = line.find('=');
-        if (eq != std::string::npos) {
-            auto trim_lower = [](std::string s) {
-                auto ws = [](unsigned char c) { return std::isspace(c) != 0; };
-                while (!s.empty() && ws(s.back())) s.pop_back();
-                std::size_t i = 0;
-                while (i < s.size() && ws(s[i])) ++i;
-                s.erase(0, i);
-                for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                return s;
-            };
-            auto key = trim_lower(line.substr(0, eq));
-            auto value = trim_lower(line.substr(eq + 1));
-            if ((key == "max_line_length" && value == "off") ||
-                (key == "indent_size" && value == "tab")) {
-                line.resize(eq + 1);
-                line += std::to_string(std::numeric_limits<unsigned>::max());
-                ++marker_count;
-            }
-        }
-        out += line;
-        if (end == input.size()) break;
-        out += '\n';
-        pos = end + 1;
-    }
-    return out;
-}
-
 void apply_style(Style& style, const Properties& p) {
     if (p.use_tabs) style.use_tabs = *p.use_tabs;
-    const auto marker = std::numeric_limits<unsigned>::max();
     if (p.indent_size) {
-        if (*p.indent_size == marker) {
+        if (*p.indent_size == 0) {
             if (p.tab_width) style.indent_width = *p.tab_width;
         } else style.indent_width = *p.indent_size;
     } else if (p.use_tabs && *p.use_tabs && p.tab_width) {
@@ -139,7 +88,7 @@ void apply_style(Style& style, const Properties& p) {
         else if (*p.end_of_line == "crlf") style.newline = Newline::crlf;
     }
     if (p.insert_final_newline) style.final_newline = *p.insert_final_newline;
-    if (p.max_line_length) style.column_limit = *p.max_line_length == marker ? 0 : *p.max_line_length;
+    if (p.max_line_length) style.column_limit = *p.max_line_length;
 }
 } // namespace
 
@@ -178,8 +127,7 @@ PathResult style_for_file(const fs::path& root, const fs::path& file, const Styl
         } else if (!ec && fs::is_regular_file(status)) {
             std::string content;
             if (read_config(path, content, result)) {
-                unsigned markers = 0;
-                auto document = parse(prepare(content, markers));
+                auto document = parse(content);
                 for (const auto& d : document.diagnostics)
                     result.diagnostics.push_back({path, d.line, d.message});
                 bool stop = document.properties.root.value_or(false);

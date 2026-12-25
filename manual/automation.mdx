@@ -46,10 +46,10 @@ The second command reads a [handoff manifest](https://github.com/trotsky1997/CX/
 
 ```bash
 cx build --offline
-cx query affected image --cached --require-match --limit 20 --json
-cx query importers pixel --cached --overlay edits.json --json
-cx inspect
-cx query callers decode --cached --require-match --json
+cx inspect query affected image --cached --require-match --limit 20 --json
+cx inspect query importers pixel --cached --overlay edits.json --json
+cx inspect ast
+cx inspect query callers decode --cached --require-match --json
 ```
 
 The cached form runs without a compiler. It reads the last local build for `importers` and `affected`, or the last semantic index for symbol queries. It accepts no new package or build selection. Inspect `data.roots`, `data.target`, `data.scope` and `data.truncated` before using `data.rows`. Importers are direct. The impact query follows reverse package edges, with one shortest reason for each package and only the tests and translation units in that selection.
@@ -64,7 +64,7 @@ The cached form runs without a compiler. It reads the last local build for `impo
 
 ## Semantic inputs and locations
 
-Semantic indexes carry `inputSchema: 2` and describe their indexing-time input checks in `inputValidation`, using `format: "cx-semantic-inputs/2"` and `phase: "indexing"`. Cached reads report their current local checks separately in `freshness`. After upgrading, an index without the current input markers requires `cx inspect`; an old semantic baseline requires recapture with `cx inspect --save NAME`. Legacy facts cannot directly satisfy the new input protocol.
+Semantic indexes carry `inputSchema: 2` and describe their indexing-time input checks in `inputValidation`, using `format: "cx-semantic-inputs/2"` and `phase: "indexing"`. Cached reads report their current local checks separately in `freshness`. After upgrading, an index without the current input markers requires `cx inspect ast`; an old semantic baseline requires recapture with `cx inspect ast --save NAME`. Legacy facts cannot directly satisfy the new input protocol.
 
 Native Cpp2 indexes also carry `sourceVerification` for the CXC build that accepted the generated C++. The top-level `compiler` identifies Clang, which reads the AST. `locationPrecision: "line"` identifies an original source line with column 1 and no original byte offset; `generatedLocation` retains the generated position. Regressions cover native static mixed units. Module, PCH, generator and LSP replay are rejected; pure mode remains unverified. See the [input and location details](https://github.com/trotsky1997/CX/blob/main/docs/semantic-inputs.zh.md).
 
@@ -73,9 +73,9 @@ Native Cpp2 indexes also carry `sourceVerification` for the CXC build that accep
 Check that `cxc --version --json` reports `overloadReport` as `cxc.overload.v1`. In a project that calls `decode`, save a baseline before changing the dependency.
 
 ```sh
-cx query resolutions decode --save before --json > before.json
+cx inspect query resolutions decode --save before --json > before.json
 # Edit the dependency or header here.
-cx query resolutions decode --since before --json > after.json
+cx inspect query resolutions decode --since before --json > after.json
 jq '.changes[] | select(.site.kind == "resolution") |
     {site, selection}' after.json
 ```
@@ -97,22 +97,22 @@ Handle a top-level `error` first. Read `profiles.<config>.referenceCommands.stat
 
 ## Read cross-target results
 
-`cx build --all-targets --json` returns `cx-build-matrix/1`. Check `targets[].status` individually and use `build.outputs` on success. `cx wasm inspect --json` returns `cx-wasm/1` with core exports or a WIT interface. `cx wasm run --json` uses `cx-process/1` with Wasmtime status, streams and guest limits. See the [WebAssembly guide](/wasm) for a run without filesystem grants.
+`cx build --all-targets --json` returns `cx-build-matrix/1`. Check `targets[].status` individually and use `build.outputs` on success. `cx backend wasm inspect --json` returns `cx-wasm/1` with core exports or a WIT interface. `cx backend wasm run --json` uses `cx-process/1` with Wasmtime status, streams and guest limits. See the [WebAssembly guide](/wasm) for a run without filesystem grants.
 
 For `cx doctor --target x86_64-windows --json`, test both `cpp23` and `ran` when CI needs execution. A machine without a runner can pass the compile and link probe with `ran: false` and `execution: "unavailable"`. A successful Windows execution reports `wsl-interop` or `external-windows` on Linux. Execution is host dependent. The locked `compiler.runner` remains `external`. A project requiring a runtime feature probe still needs a runner.
 
 ## Verify offline restoration
 
 ```bash
-cx fetch --from ../kit --install-sdk --sha256 "$BUNDLE_SHA" --json
+cx pkg fetch --from ../kit --install-sdk --sha256 "$BUNDLE_SHA" --json
 ```
 
-Get the bundle digest through a trusted channel. On success, stdout contains one `cx-restore/1` object. Check that `status` is `restored`, compare `bundleSha256` and `sources`, and inspect `tools` for the host, target and restored SDK. For the separate `cx toolchain verify` command, `--sha256` pins `toolchain.json` and `--json` returns an array.
+Get the bundle digest through a trusted channel. On success, stdout contains one `cx-restore/1` object. Check that `status` is `restored`, compare `bundleSha256` and `sources`, and inspect `tools` for the host, target and restored SDK. For the separate `cx toolchain show verify` command, `--sha256` pins `toolchain.json` and `--json` returns an array.
 
 ## Know the stream type
 
 - `cx run --json -- --json` passes the second flag to the application. The outer response belongs to CX.
-- `cx check --watch --json` and `cx dev --json` emit a stream of newline-delimited events.
+- `cx check --watch --json` and `cx dev watch --json` emit a stream of newline-delimited events.
 - LSP, DAP and MCP speak their own protocols.
 
 Use the [response schema](https://github.com/trotsky1997/CX/blob/main/schema/automation.schema.json) with the [contract tests](https://github.com/trotsky1997/CX/blob/main/tests/json_contract.py). Real responses can contain local paths and captured output. Remove sensitive material before sharing a sample.
@@ -120,8 +120,8 @@ Use the [response schema](https://github.com/trotsky1997/CX/blob/main/schema/aut
 ## Verify a required rejection
 
 ```bash
-cx capabilities --list --json
-cx capabilities --probe P3424R2 --probe P3154R3 --cached --json
+cx toolchain capabilities --list --json
+cx toolchain capabilities --probe P3424R2 --probe P3154R3 --cached --json
 ```
 
 The catalog lists `requiresRejection` on each probe. Read `requiredSatisfied` and `probes[].status` before inspecting individual exit codes. An example can compile, link and run yet fail because the compiler accepts its paired invalid input. The last check on a passing pair records `expected` as `"reject"`, `exitCode` as `1`, `matched` as `true` and the required diagnostic fragments in `diagnostics`. A crash, missing header, unrelated failure or ordinary warning cannot establish the expected rejection. The signed-character stream check promotes just its deprecation category to an error.
@@ -131,7 +131,7 @@ The cache includes both example programs and their headers. A paper revision in 
 ## Select a smaller set for continuous integration
 
 ```bash
-cx capabilities --probe P3658R1 --probe P3899R3 --probe P4354R0 --json
+cx toolchain capabilities --probe P3658R1 --probe P3899R3 --probe P4354R0 --json
 ```
 
 The Unicode check accepts `∂x` and a subscript after a letter, then requires a diagnostic for a superscript at the start. The floating-point check distinguishes runtime infinity on the tested targets from overflow during constant evaluation. The sender check decomposes and runs all three `let` adaptors. It uses C++29 mode.

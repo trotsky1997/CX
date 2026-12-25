@@ -341,7 +341,7 @@ done
 # These probes must demonstrate the selected bundle, not an external frontend.
 unset CX_CPPFRONT_ROOT CX_CPPFRONT CX_CPPFRONT_INCLUDE CX_CPPFRONT_SHA256
 printf 'Verifying and installing complete CX %s SDK...\n' "$cx_release" >&2
-CX_SDK_STORE=$cx_prefix/toolchains "$cx_meta/sdk/bin/cx" toolchain verify "$cx_meta/sdk" --sha256 "$cx_sdk" --json > "$cx_stage/source-verify.json" 2> "$cx_stage/source-verify.err" || cx_fail probe 'the verified SDK cannot run on this host; no active version was changed'
+CX_SDK_STORE=$cx_prefix/toolchains "$cx_meta/sdk/bin/cx" toolchain verify "$cx_meta/sdk" --sha256 "$cx_sdk" --json > "$cx_stage/source-verify.json" || cx_fail probe 'the verified SDK cannot run on this host; no active version was changed'
 CX_SDK_STORE=$cx_prefix/toolchains "$cx_meta/sdk/bin/cx" toolchain install "$cx_meta/sdk" --sha256 "$cx_sdk" --json > "$cx_stage/install.json" 2> "$cx_stage/install.err" || cx_fail sdk 'SDK installation failed; no active version was changed'
 cx_dest=$cx_prefix/toolchains/$cx_sdk
 cx_verify_tree "$cx_dest"

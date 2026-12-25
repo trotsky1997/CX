@@ -12,10 +12,10 @@ Schema。它和 [`automation.schema.json`](../schema/automation.schema.json) 中
 
 | 调用 | 包对象位置 | 内容范围 |
 | --- | --- | --- |
-| `cx info REGISTRY:NAME --json`、`cx show … --json` | `package` | 选定版本的来源、配方、修订、依赖及不可消费原因 |
-| `cx search NAME --registry REGISTRY --json` | `packages[].package` | 搜索摘要；可能没有版本或可用源码。多源查询还需读取 `errors` |
+| `cx pkg info REGISTRY:NAME --json`、`cx pkg info … --json` | `package` | 选定版本的来源、配方、修订、依赖及不可消费原因 |
+| `cx pkg search NAME --registry REGISTRY --json` | `packages[].package` | 搜索摘要；可能没有版本或可用源码。多源查询还需读取 `errors` |
 | `cx add REGISTRY:NAME --json` | `upstream` 各值 | 实际选择的来源、适配设置、请求和材料信息 |
-| `cx tree --locked --json` | `packages` 各节点的 `registry.upstream`，若存在 | 锁定的上游记录；配合节点、依赖边和 `matchesLock` 判断本次构建 |
+| `cx pkg tree --locked --json` | `packages` 各节点的 `registry.upstream`，若存在 | 锁定的上游记录；配合节点、依赖边和 `matchesLock` 判断本次构建 |
 
 `registry` 是项目使用的名字，`provider` 是记录的格式。例如自定义 Git tap `tap:libabc`
 保留 `registry = "tap"` 和 `provider = "homebrew"`。`homebrew:`、`linuxbrew:`、`brew:`
@@ -47,8 +47,8 @@ python tests/registry_contract.py --cx build/bin/cx --tmp build/tests --out regi
 | 已有内容 | 从消费工程执行 | 版本从哪里来 |
 |---|---|---|
 | 一个独立的 CX 库仓库 | `cx add ../libabc --ref v1.2.0` | 指定提交中的 `cx.toml` |
-| 团队注册表仓库 | `cx registry add team ../registry --ref main`，再执行 `cx add team:libabc@1.2.0` | 仓库中 `index.json` 的发布记录 |
-| 已有上游配方仓库 | `cx registry add vendor ../xmake-repo`，再执行 `cx add vendor:magic_enum@v0.9.7` | 识别出的上游索引 |
+| 团队注册表仓库 | `cx registry manage add team ../registry --ref main`，再执行 `cx add team:libabc@1.2.0` | 仓库中 `index.json` 的发布记录 |
+| 已有上游配方仓库 | `cx registry manage add vendor ../xmake-repo`，再执行 `cx add vendor:magic_enum@v0.9.7` | 识别出的上游索引 |
 | 公共注册表里的库 | `cx add bcr:magic_enum@0.9.7 --as enums` | 上游的版本、撤回和完整性记录 |
 | 已审核的模块绑定 | `cx add vcpkg:fmt` | 本地 `cx-index`，保留上游坐标 |
 
@@ -68,7 +68,7 @@ cx new consumer
 cd consumer
 cx add ../libabc --ref v0.1.0 --dry-run --json
 cx add ../libabc --ref v0.1.0
-cx tree --locked --offline --json
+cx pkg tree --locked --offline --json
 cx build --locked --offline
 ```
 
@@ -86,11 +86,11 @@ json = "vcpkg:nlohmann-json@3.12.0#2"
 
 `math` 是依赖名，模块中的 `export module` 决定 C++ 的 `import` 名。`ref` 可省略，默认读 HEAD。也支持标签、分支和完整提交号。可以用 `version = "1.2.0"` 对 Git 库声明的包版本再做一次约束。独立库需要 `cx.toml`、`src/` 和可编译的库源码。自动接入的 CX 库不能包含应用入口、原生自定义构建目标或构建期程序。库依赖可以再引用其他已登记的源。面对未知仓库，应先查看配置和准备采用的代码。
 
-- `cx plan --json` 在未取回源码时列出缺项，不会获取 Git 或归档。
-- `cx fetch` 获取源码。`cx update math --dry-run --json` 查看跟随分支的结果，`cx update math` 才会移动选择。
-- `cx fetch --locked` 可在空缓存中按旧提交恢复。上游需仍保留该提交。`--offline` 禁止联网，允许本地 Git 和已缓存的快照。
-- `cx fetch --check --all-locked --json` 一次检查所有目标、工作区成员、开发依赖和功能选择。`cx fetch --all-locked --out ../kit` 导出整份锁对应的源码，目标端用 `cx fetch --all-locked --from ../kit --sha256 DIGEST` 核对并恢复。缺少目标 SDK 时也可执行。详见[完整流程](../manual/zh/registries.mdx)。
-- `cx fetch --locked --offline --out ../bundle` 导出选定的源码。新检出用 `cx fetch --from ../bundle`，再运行 `cx build --locked --offline`。依赖包不包含消费方源码和清单，需一起保留 `cx.lock`。
+- `cx project plan --json` 在未取回源码时列出缺项，不会获取 Git 或归档。
+- `cx pkg fetch` 获取源码。`cx update math --dry-run --json` 查看跟随分支的结果，`cx update math` 才会移动选择。
+- `cx pkg fetch --locked` 可在空缓存中按旧提交恢复。上游需仍保留该提交。`--offline` 禁止联网，允许本地 Git 和已缓存的快照。
+- `cx pkg fetch --check --all-locked --json` 一次检查所有目标、工作区成员、开发依赖和功能选择。`cx pkg fetch --all-locked --out ../kit` 导出整份锁对应的源码，目标端用 `cx pkg fetch --all-locked --from ../kit --sha256 DIGEST` 核对并恢复。缺少目标 SDK 时也可执行。详见[完整流程](../manual/zh/registries.mdx)。
+- `cx pkg fetch --locked --offline --out ../bundle` 导出选定的源码。新检出用 `cx pkg fetch --from ../bundle`，再运行 `cx build --locked --offline`。依赖包不包含消费方源码和清单，需一起保留 `cx.lock`。
 - `cx remove math` 只移除项目声明。已发布记录和 Git 历史保持不变。
 
 ## 从离线目录选择 CX 原生包
@@ -107,24 +107,24 @@ cx run --locked --offline
 ## 把一个 Git 仓库作为独立注册表
 
 ```sh
-cx registry init ./registry --name team
-cx registry link ../libabc --ref v0.1.0 --owner acme --index-dir ./registry --dry-run --json
-cx registry link ../libabc --ref v0.1.0 --owner acme --index-dir ./registry
-cx registry check ./registry --json
+cx registry manage init ./registry --name team
+cx registry manage link ../libabc --ref v0.1.0 --owner acme --index-dir ./registry --dry-run --json
+cx registry manage link ../libabc --ref v0.1.0 --owner acme --index-dir ./registry
+cx registry manage check ./registry --json
 cd registry
 git add cx-registry.toml index.json .gitignore .gitattributes README.md
 git commit -m 'Index libabc'
 cd ..
-cx registry add team ./registry --ref main
-cx info team:libabc --json
+cx registry manage add team ./registry --ref main
+cx pkg info team:libabc --json
 cx add team:libabc@0.1.0
 ```
 
 从 `consumer` 目录执行上例。若之前已经声明 `libabc`，先执行 `cx remove libabc`。`init` 创建索引和描述文件。在既有 Git 工程中可只建子目录。`link` 记录库的地址、提交、路径、模块、版本和源码摘要，注册表无需再复制源码。它要求该库已声明公开模块，库的版本依赖需要先在同一索引里登记。用本地目录执行 `link` 时记录本机绝对路径，供本地验证。共享给团队前请改用各台机器均可访问的 HTTPS 仓库。远端索引引用本地 Git 会被拒绝。
 
-也可在库工程里用 `cx publish --index-dir DIR --owner acme --project libabc` 将不可变的源码快照发布到注册表的 `sources/`。发布前先运行同一命令加 `--dry-run --json`。提交注册表时，要包括这些快照。来自上游归档的快照会剔除 `.gitignore`、`.gitattributes` 和 `.gitmodules`，原始归档摘要和剔除文件清单仍在锁里。检查 Git 暂存区时确认 `sources/` 文件齐全。若仓库使用了自定义的忽略规则，在独立检出中再运行一次 `cx registry check`。`cx registry check DIR` 对索引里的每条发布记录复核源码及导出接口。`cx index yank libabc@0.1.0 --index-dir DIR --owner acme --reason 'wrong ABI'` 撤回版本。撤回后新解析跳过该版本，已有锁可以继续恢复旧提交。`owner` 是索引一致性检查，实际写权限由 Git 托管方控制。
+也可在库工程里用 `cx pkg publish --index-dir DIR --owner acme --project libabc` 将不可变的源码快照发布到注册表的 `sources/`。发布前先运行同一命令加 `--dry-run --json`。提交注册表时，要包括这些快照。来自上游归档的快照会剔除 `.gitignore`、`.gitattributes` 和 `.gitmodules`，原始归档摘要和剔除文件清单仍在锁里。检查 Git 暂存区时确认 `sources/` 文件齐全。若仓库使用了自定义的忽略规则，在独立检出中再运行一次 `cx registry manage check`。`cx registry manage check DIR` 对索引里的每条发布记录复核源码及导出接口。`cx registry index yank libabc@0.1.0 --index-dir DIR --owner acme --reason 'wrong ABI'` 撤回版本。撤回后新解析跳过该版本，已有锁可以继续恢复旧提交。`owner` 是索引一致性检查，实际写权限由 Git 托管方控制。
 
-消费工程可运行 `cx registry audit --json`，把 `cx.lock` 中每个目标和选择与当前目录对照。`cx registry audit math --offline --json` 只查看与 `math` 相关的本地记录。退出码 `0` 表示检查通过，`1` 表示有撤回、来源变化或缺失，`2` 表示缺少可查询的元数据。独立 Git 库没有撤回目录，结果只声明缓存是否符合已锁摘要。检查不移动锁。
+消费工程可运行 `cx registry manage audit --json`，把 `cx.lock` 中每个目标和选择与当前目录对照。`cx registry manage audit math --offline --json` 只查看与 `math` 相关的本地记录。退出码 `0` 表示检查通过，`1` 表示有撤回、来源变化或缺失，`2` 表示缺少可查询的元数据。独立 Git 库没有撤回目录，结果只声明缓存是否符合已锁摘要。检查不移动锁。
 
 配置信息也可直接写入工作区根或独立工程的清单。
 
@@ -145,21 +145,21 @@ ref = "master"
 ## 复用上游注册表
 
 ```sh
-cx info vcpkg:magic-enum@0.9.7#1 --json
-cx info bcr:magic_enum@0.9.7 --json
-cx info xmake:magic_enum@v0.9.7 --json
-cx info conan:magic_enum@0.10.0 --json
-cx registry add ports https://github.com/microsoft/vcpkg.git --ref master
-cx registry add central https://github.com/bazelbuild/bazel-central-registry.git --ref main
-cx registry add xrepo https://github.com/xmake-io/xmake-repo.git --ref master
-cx info xrepo:magic_enum@0.9.7 --offline --json
+cx pkg info vcpkg:magic-enum@0.9.7#1 --json
+cx pkg info bcr:magic_enum@0.9.7 --json
+cx pkg info xmake:magic_enum@v0.9.7 --json
+cx pkg info conan:magic_enum@0.10.0 --json
+cx registry manage add ports https://github.com/microsoft/vcpkg.git --ref master
+cx registry manage add central https://github.com/bazelbuild/bazel-central-registry.git --ref main
+cx registry manage add xrepo https://github.com/xmake-io/xmake-repo.git --ref master
+cx pkg info xrepo:magic_enum@0.9.7 --offline --json
 ```
 
 选择一种来源安装。避免给同一程序加入同一个库的多份实现。
 
 ```sh
 cx add bcr:magic_enum@0.9.7 --as enums --json
-cx why enums --locked --offline --json
+cx pkg why enums --locked --offline --json
 ```
 
 ```cpp
@@ -192,11 +192,11 @@ int main() {
 fmt = "xmake:fmt@12.1.0"
 ```
 
-两个示例都能用 `cx tree --locked --offline --json` 核对 spdlog 指向同源 fmt 的依赖边。客户端包含 `<spdlog/spdlog.h>`，可直接调用 `spdlog::info("CX {}", 42)`。
+两个示例都能用 `cx pkg tree --locked --offline --json` 核对 spdlog 指向同源 fmt 的依赖边。客户端包含 `<spdlog/spdlog.h>`，可直接调用 `spdlog::info("CX {}", 42)`。
 
 ### Homebrew 与 Linuxbrew
 
-`cx registry sync homebrew --json` 缓存整个 [Formula API](https://formulae.brew.sh/docs/api/) 目录。`cx add linuxbrew:spdlog --direct --as log --json` 自动加入所需的 fmt。`homebrew:`、`linuxbrew:`、`brew:` 统一为 `homebrew` 标识。默认按目标平台选用源码、依赖和补丁。也可以直接登记 Git tap，或显式选择仅导入可重定位 bottle 的头文件。见[中英文手册](../manual/zh/homebrew.mdx)。
+`cx registry manage sync homebrew --json` 缓存整个 [Formula API](https://formulae.brew.sh/docs/api/) 目录。`cx add linuxbrew:spdlog --direct --as log --json` 自动加入所需的 fmt。`homebrew:`、`linuxbrew:`、`brew:` 统一为 `homebrew` 标识。默认按目标平台选用源码、依赖和补丁。也可以直接登记 Git tap，或显式选择仅导入可重定位 bottle 的头文件。见[中英文手册](../manual/zh/homebrew.mdx)。
 
 Git tap 的字面量声明支持 `depends_on("fmt")`、`url("https://…")` 等括号调用。
 声明区出现无法解释的 Ruby 条件或循环时，CX 要求提供 Formula JSON 快照；`if(false)`、
@@ -217,38 +217,38 @@ Git tap 是受限的静态前端。声明区只接受已识别的字面量 DSL�
 
 ### conda-forge
 
-`cx registry sync conda-forge --json` 同步目标平台和 `noarch` 的元数据。通过 `cx add conda-forge:nlohmann_json@3.12.0 --direct --json` 导入经 SHA-256 核验的头文件。CX 读取 `.conda` 和 `.tar.bz2` 归档，也可从 Git 渠道获取索引和归档。构建号和构建字符串可单独指定。详情见 [conda-forge 手册](../manual/zh/conda-forge.mdx)。
+`cx registry manage sync conda-forge --json` 同步目标平台和 `noarch` 的元数据。通过 `cx add conda-forge:nlohmann_json@3.12.0 --direct --json` 导入经 SHA-256 核验的头文件。CX 读取 `.conda` 和 `.tar.bz2` 归档，也可从 Git 渠道获取索引和归档。构建号和构建字符串可单独指定。详情见 [conda-forge 手册](../manual/zh/conda-forge.mdx)。
 
 ### Conan 的两种入口
 
 内置名 `conan` 连接 [Conan 2 的公共远端](https://blog.conan.io/2024/09/30/Conan-Center-will-stop-receiving-updates-for-Conan-1.html)。这里沿用前面的 `Color` 示例。
 
 ```sh
-cx search magic_enum --registry conan --json
-cx info conan:magic_enum/0.10.0 --json
+cx pkg search magic_enum --registry conan --json
+cx pkg info conan:magic_enum/0.10.0 --json
 cx add conan:magic_enum@0.10.0 --as enums --json
 cx run --locked --offline
-cx registry audit enums --json
+cx registry manage audit enums --json
 ```
 
 也可让 CX 直接读 [Git 配方索引](https://docs.conan.io/2.34/tutorial/conan_repositories/setup_local_recipes_index.html)。CX 从 `recipes/<name>/config.yml` 查出目标版本的 `folder`，再读同目录的 `conanfile.py` 和 `conandata.yml`。下面固定一份 Git 快照。把 `--ref` 换成 `master` 可以跟踪分支。实际提交会写进锁文件。
 
 ```sh
-cx registry add cci https://github.com/conan-io/conan-center-index.git --ref 1eef390d2560b2bca4016b430415d213e0a6567c
-cx info cci:magic_enum@0.10.0 --offline --json
+cx registry manage add cci https://github.com/conan-io/conan-center-index.git --ref 1eef390d2560b2bca4016b430415d213e0a6567c
+cx pkg info cci:magic_enum@0.10.0 --offline --json
 ```
 
-运行 `cx registry sync cci --offline --json`，可在 `indexes.cci.mode` 查看 Git 快照读取方式。`archive` 表示直接从归档读取，`documents` 是内存中保留的文件数量，包含配方、元数据和内含归档。`directory` 表示从解包后的目录读取。两者均保留同样的来源证明，读取方式不进入锁文件。目录方式仍适用于带源码的原生 CX 项目和共享 CX 索引。
+运行 `cx registry manage sync cci --offline --json`，可在 `indexes.cci.mode` 查看 Git 快照读取方式。`archive` 表示直接从归档读取，`documents` 是内存中保留的文件数量，包含配方、元数据和内含归档。`directory` 表示从解包后的目录读取。两者均保留同样的来源证明，读取方式不进入锁文件。目录方式仍适用于带源码的原生 CX 项目和共享 CX 索引。
 
-用上述提交的 34,600,960 字节 Git 快照测量 `cx info team:magic_enum@0.10.0 --offline --json`（别名为 `team`），先用旧程序校准两次，再按 ABBA 和 BAAB 交错运行新旧程序，各取四次中位数。每次都启动独立进程并比对标准输出的全部字节。Linux 的中位耗时从 4,853 毫秒降至 148 毫秒，Windows 从 54,696 毫秒降至 293 毫秒。这个样本只覆盖本机已缓存的 ConanCenter Index 查询。首次下载、源码编译和其他注册表的速度取决于实际项目和环境。
+用上述提交的 34,600,960 字节 Git 快照测量 `cx pkg info team:magic_enum@0.10.0 --offline --json`（别名为 `team`），先用旧程序校准两次，再按 ABBA 和 BAAB 交错运行新旧程序，各取四次中位数。每次都启动独立进程并比对标准输出的全部字节。Linux 的中位耗时从 4,853 毫秒降至 148 毫秒，Windows 从 54,696 毫秒降至 293 毫秒。这个样本只覆盖本机已缓存的 ConanCenter Index 查询。首次下载、源码编译和其他注册表的速度取决于实际项目和环境。
 
 公开可读的自建 Conan v2 服务可以直接登记。URL 指向仓库根，CX 在其后构建 `/v2/conans/…` 请求。默认名称空间为 `_/_`。团队维护的配方可显式限定范围。
 
 ```sh
-cx registry add acme https://example.org/api/conan/team --format conan-v2 --scope studio/stable
-cx registry sync acme --json
-cx search libabc --registry acme --json
-cx info acme:libabc@1.10 --json
+cx registry manage add acme https://example.org/api/conan/team --format conan-v2 --scope studio/stable
+cx registry manage sync acme --json
+cx pkg search libabc --registry acme --json
+cx pkg info acme:libabc@1.10 --json
 ```
 
 对应的 TOML 如下。
@@ -261,7 +261,7 @@ user = "studio"
 channel = "stable"
 ```
 
-**固定修订号**。版本、Conan 配方修订号和 Git 提交分别记录。可将 `cx info conan:fmt@11.1.4 --json` 返回的 `package.revision` 用在精确请求中。
+**固定修订号**。版本、Conan 配方修订号和 Git 提交分别记录。可将 `cx pkg info conan:fmt@11.1.4 --json` 返回的 `package.revision` 用在精确请求中。
 
 ```toml
 [dependencies]
@@ -270,9 +270,9 @@ printing = "conan:fmt@11.1.4#75a01097797653d3b343c703cdf93086"
 
 - `package.conan.reference` 保留上游坐标。查询相同修订时，`latest` 返回的时间戳不参与配方摘要。远端选中的修订发生变化时，审计给出 `lockedRevision` 和 `currentRevision`，无权改动锁文件。
 - CX 识别字面量 `requires` 和 `self.requires(...)`，区分目标、工具和测试依赖。它可以读取 `default_options` 中的布尔值、简单的 `if` / `else` 选项条件、按 `self.version` 查表的版本映射和仅插入简单标量变量的格式字符串。可以在 `[adapters.<别名>.options]` 覆盖布尔选项。遇到无法静态求值的条件、动态引用或跨频道依赖时，需要在 `[adapters.<别名>]` 指定 `dependencies`。CX 不运行 Python 配方，不执行任意 `build()`、`package_info()` 或 Conan profiles，也不复用未经 ABI 核对的二进制包。
-- [版本范围](https://docs.conan.io/2/tutorial/versioning/version_ranges.html)可以用 `[>=1.1 <2]`、`[^1.1]`、`[~1.2]`、`[1.2.*]` 和 `||`。例如 `cx info 'conan:fmt@[>=11 <12]' --json`。默认跳过预发布版，可以用 `[>=11 <12, include_prerelease]` 显式包含。解析会选择匹配的最高版本，锁文件保留具体版本和修订号。
+- [版本范围](https://docs.conan.io/2/tutorial/versioning/version_ranges.html)可以用 `[>=1.1 <2]`、`[^1.1]`、`[~1.2]`、`[1.2.*]` 和 `||`。例如 `cx pkg info 'conan:fmt@[>=11 <12]' --json`。默认跳过预发布版，可以用 `[>=11 <12, include_prerelease]` 显式包含。解析会选择匹配的最高版本，锁文件保留具体版本和修订号。
 - **完整性**。只使用带 SHA-256、SHA-384 或 SHA-512 的 HTTPS 源码归档。远端导出可直接提供 `conandata.yml`，也可封装在 `conan_export.tgz` 内。声明的文本补丁按顺序取自配方文件夹或修订对应的 `conan_sources.tgz`，每个补丁单独记录摘要。配方不满足这些条件时，请检查 `recipeWarning`。远端 URL 不接受内嵌口令。
-- **离线复现**。优先使用 `cx fetch --locked --offline --out DIR` 传递已锁源码。也可用 `--index-dir DIR` 提供 Git 索引的目录快照或 Conan v2 镜像。后者保留服务端相对路径，搜索、最新修订和文件列表分别存为 `v2/conans/search.json`、`v2/conans/<name>/<version>/<user>/<channel>/latest.json` 和同级 `revisions/<revision>/files.json`。导出文件放在 `files/` 内。源码归档可放在 `archives/<文件名>` 下，或在添加时用 `--archive FILE` 提供。
+- **离线复现**。优先使用 `cx pkg fetch --locked --offline --out DIR` 传递已锁源码。也可用 `--index-dir DIR` 提供 Git 索引的目录快照或 Conan v2 镜像。后者保留服务端相对路径，搜索、最新修订和文件列表分别存为 `v2/conans/search.json`、`v2/conans/<name>/<version>/<user>/<channel>/latest.json` 和同级 `revisions/<revision>/files.json`。导出文件放在 `files/` 内。源码归档可放在 `archives/<文件名>` 下，或在添加时用 `--archive FILE` 提供。
 
 #### 用 spdlog 验证传递依赖
 
@@ -296,7 +296,7 @@ int main() {
 
 ```bash
 cx add conan:spdlog@1.17.0 --as lib --direct --json
-cx tree --locked --offline --json
+cx pkg tree --locked --offline --json
 cx run --locked --offline
 ```
 
@@ -324,7 +324,7 @@ int main() {
 
 ```bash
 cx add bcr:zlib@1.4 --direct --as compression --json
-cx tree --offline --locked --json
+cx pkg tree --offline --locked --json
 cx run --offline --locked
 ```
 
@@ -370,16 +370,16 @@ includes = ["include"]
 sources = ["src/format.cc", "src/os.cc"]
 ```
 
-将 `#include <fmt/format.h>` 写入源文件，使用 `fmt::format("hello {}", 42)`，再执行 `cx fetch` 和 `cx run --locked --offline`。还可声明 `defines = ["FLAG=1"]`、vcpkg 的 `features = ["..."]` 或显式直接依赖，如 `dependencies = { zlib = "bcr:zlib@1.3.1.bcr.5" }`。后者覆盖推导出的目标依赖。API 合约所需的编译宏、生成文件和平台差异仍需工程作者核对。
+将 `#include <fmt/format.h>` 写入源文件，使用 `fmt::format("hello {}", 42)`，再执行 `cx pkg fetch` 和 `cx run --locked --offline`。还可声明 `defines = ["FLAG=1"]`、vcpkg 的 `features = ["..."]` 或显式直接依赖，如 `dependencies = { zlib = "bcr:zlib@1.3.1.bcr.5" }`。后者覆盖推导出的目标依赖。API 合约所需的编译宏、生成文件和平台差异仍需工程作者核对。
 
 ### 范围和校验
 
-- CX 静态读取可辨认的源码、版本和依赖声明。CX 自己解释受支持的 CMake 命令，也读取 Lua、Python 和 Starlark 中可识别的声明。它不会启动上游的脚本解释器。动态下载地址、条件脚本和需要专用生成器的包可能需要手工适配。查得到元数据不代表可直接构建。`cx info` 中的 `recipeWarning` 和 `metadataWarning` 会说明部分缺项。
+- CX 静态读取可辨认的源码、版本和依赖声明。CX 自己解释受支持的 CMake 命令，也读取 Lua、Python 和 Starlark 中可识别的声明。它不会启动上游的脚本解释器。动态下载地址、条件脚本和需要专用生成器的包可能需要手工适配。查得到元数据不代表可直接构建。`cx pkg info` 中的 `recipeWarning` 和 `metadataWarning` 会说明部分缺项。
 - `cx add --direct` 会跳过预先审核的原生绑定。`--index-dir DIR` 允许本地快照，`--archive FILE` 可替换下载来源，仍会校验上游摘要。完全断网时加 `--offline`。某个镜像返回错误内容时，CX 只尝试同一配方为同一摘要声明的其他镜像。没有通过校验的归档、越界路径、归档链接、特殊文件和无法准确匹配的文本补丁会使安装失败。Git 导出跳过符号链接和子模块。单份输入归档上限 512 MiB，解包上限 2 GiB 和 25 万条记录。
 - CX 将源码归档、配方、补丁和最终源码目录的校验值分开记录。摘要验证的是内容一致性。公共目录和所选 Git 维护者仍是信任来源。远端经提交固定后仍需保留相应对象或离线包。
-- `cx search --json` 和跨源查询在 `packages[].package` 返回 `cx-package/1`。限定单个源时，`cx info --json` 的路径为 `package`。`cx add --json` 的 `upstream` 按实际的依赖 ID 分组。`registry` 是使用者选择的名字，`provider` 是配方类型，`locator` 保留原生版本，`provenance` 描述传输。搜索摘要可能没有版本、配方或依赖细节，应查阅 `info`。多源返回要检查 `errors`。
+- `cx pkg search --json` 和跨源查询在 `packages[].package` 返回 `cx-package/1`。限定单个源时，`cx pkg info --json` 的路径为 `package`。`cx add --json` 的 `upstream` 按实际的依赖 ID 分组。`registry` 是使用者选择的名字，`provider` 是配方类型，`locator` 保留原生版本，`provenance` 描述传输。搜索摘要可能没有版本、配方或依赖细节，应查阅 `info`。多源返回要检查 `errors`。
 - 离线回归包含在 `tests/e2e.py`。要实际联网取回四个上游的仓库并编译相同用例，可运行 `python tests/live_registries.py --cx bin/cx --tmp /var/tmp/cx-live --out upstream.json`。`--refresh` 还检查分支最新提交。`--conan-only` 单独核对 Conan v2 和 Git 索引，并验证固定修订号的 fmt、spdlog 传递依赖和 zlib 压缩往返。测试使用新建的临时消费工程，不修改当前清单。
 
 ### Windows 便携包
 
-`cx show winget:jqlang.jq --target windows-x64-gnu --json` 读取版本和架构。Scoop、Chocolatey 使用相同坐标和锁定流程。通过 `cx tree --json` 的 `sourceRoot` 与 `registry.upstream.build.binaryFiles` 找到文件。参阅[支持范围和离线镜像](../manual/zh/windows-packages.mdx)。
+`cx pkg info winget:jqlang.jq --target windows-x64-gnu --json` 读取版本和架构。Scoop、Chocolatey 使用相同坐标和锁定流程。通过 `cx pkg tree --json` 的 `sourceRoot` 与 `registry.upstream.build.binaryFiles` 找到文件。参阅[支持范围和离线镜像](../manual/zh/windows-packages.mdx)。

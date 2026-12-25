@@ -13,7 +13,7 @@ name = "aurora"
 cpp = 23
 ```
 
-`cx config --toml` 可以查看 `cx.toml` 与同目录 `cx.*.toml` 的合并结果。重复定义字段会报错。`cx config --json` 展示应用所有选择后的有效配置。
+`cx project config --toml` 可以查看 `cx.toml` 与同目录 `cx.*.toml` 的合并结果。重复定义字段会报错。`cx project config --json` 展示应用所有选择后的有效配置。
 
 ## 选择程序和示例
 
@@ -37,7 +37,7 @@ cx run --bin convert -- input.png
 cx check --bin viewer
 cx build --example resize
 cx run --example resize
-cx dev run --bin viewer --once
+cx dev watch run --bin viewer --once
 ```
 
 `cx run --list` 只读取本地配置和文件名，不执行构建或依赖解析。`cx-programs/1` 报告包含各入口的类别、名称、相对包目录的路径和默认标记。多个程序没有默认值时，用 `--bin` 选择。自动选择失败时，JSON 错误中的 `selection.choices` 会列出候选项。具名选择作用于单个包，可以配合 `-p` 选择工作区成员。
@@ -50,9 +50,9 @@ cx dev run --bin viewer --once
 
 ```bash
 cd examples/aurora
-cx config --check --workspace
-cx config -p image --explain package.cpp
-cx plan --workspace --json
+cx project config --check --workspace
+cx project config -p image --explain package.cpp
+cx project plan --workspace --json
 cx lock --workspace --dev
 cx build -p viewer --allow-tools --locked --offline --timings
 cx test --workspace --allow-tools --locked --offline
@@ -73,7 +73,7 @@ sources = ["main.cpp", "checks.cpp"]
 sources-release = ["main.cpp", "fast.cpp"]
 ```
 
-用 `cx plan --json` 和 `cx plan --release --json` 比较实际输入。只适用于 `checks.cpp` 的参数放在 `native.per-file-dev`，`fast.cpp` 的参数放在 `native.per-file-release`。两份列表都属于同一份锁定的包配置。
+用 `cx project plan --json` 和 `cx project plan --release --json` 比较实际输入。只适用于 `checks.cpp` 的参数放在 `native.per-file-dev`，`fast.cpp` 的参数放在 `native.per-file-release`。两份列表都属于同一份锁定的包配置。
 
 ## 给一组源文件预编译公共头
 

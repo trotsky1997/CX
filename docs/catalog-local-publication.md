@@ -1,17 +1,17 @@
 # Versioned local catalog publication
 
-`cx catalog publish-local` turns explicitly provided local metadata-only catalog views, native-index metadata or observation directories into one portable publication. It reuses the existing JSONL shard planner and ordinary shard reader with the separate `cx-catalog-observation-shards/1` manifest contract. It does not download packages or execute recipes. Existing native `cx catalog publish` and `cx-upstream-catalog/1` records retain their original record/material boundary.
+`cx registry catalog publish-local` turns explicitly provided local metadata-only catalog views, native-index metadata or observation directories into one portable publication. It reuses the existing JSONL shard planner and ordinary shard reader with the separate `cx-catalog-observation-shards/1` manifest contract. It does not download packages or execute recipes. Existing native `cx registry catalog publish` and `cx-upstream-catalog/1` records retain their original record/material boundary.
 
 These commands describe a local workflow; `first-view.json` and `second-view.json` are existing `cx-catalog-view/1` inputs, such as views produced from explicit upstream snapshots:
 
 ```text
-cx catalog publish-local --catalog first-view.json --snapshot release-one --out C:/catalogs/public --offline
-cx catalog publish-local --catalog second-view.json --snapshot release-two --out C:/catalogs/public --offline
-cx catalog publication-info --catalog C:/catalogs/public
-cx catalog search --query alpha --catalog C:/catalogs/public --provider vcpkg --snapshot release-one --json
-cx catalog versions alpha --catalog C:/catalogs/public --provider vcpkg --json
-cx catalog dependencies alpha --catalog C:/catalogs/public --provider vcpkg --snapshot release-one --json
-cx catalog offline-plan --catalog C:/catalogs/public --provider vcpkg --snapshot release-one --json
+cx registry catalog publish-local --catalog first-view.json --snapshot release-one --out C:/catalogs/public --offline
+cx registry catalog publish-local --catalog second-view.json --snapshot release-two --out C:/catalogs/public --offline
+cx registry catalog publication-info --catalog C:/catalogs/public
+cx registry catalog search --query alpha --catalog C:/catalogs/public --provider vcpkg --snapshot release-one --json
+cx registry catalog versions alpha --catalog C:/catalogs/public --provider vcpkg --json
+cx registry catalog dependencies alpha --catalog C:/catalogs/public --provider vcpkg --snapshot release-one --json
+cx registry catalog offline-plan --catalog C:/catalogs/public --provider vcpkg --snapshot release-one --json
 ```
 
 The output layout is:
@@ -34,7 +34,7 @@ The publication root and its inputs must be separate local paths. A destination 
 
 The new observation manifest explicitly requires `metadataOnly: true` and `consumptionAllowed: false`. Its records require provider coordinates and `capability: metadata-only`; an observation declaring resolver authorization is rejected. This admits the real `CollectionBuilder` output, which has no computed digest field. Existing supplied opaque provenance fields are retained without deriving or asserting integrity. The old v1 record shape and native material protections are unchanged. Material-bearing records are not converted into observations.
 
-The entire directory can be moved or copied later by the user. Normal `cx catalog search/show/versions/dependencies --catalog <root>` resolves the active snapshot; `--snapshot ID` selects an exact published snapshot. The `publication.json` file itself is also accepted as the input path. Ordinary `cx search/info/show` local catalog routing uses the same reader and retains the publication selection in JSON output. Operations that load an owning catalog through `load_catalog_input` can also read the active publication snapshot.
+The entire directory can be moved or copied later by the user. Normal `cx registry catalog search/show/versions/dependencies --catalog <root>` resolves the active snapshot; `--snapshot ID` selects an exact published snapshot. The `publication.json` file itself is also accepted as the input path. Ordinary `cx pkg search/info/show` local catalog routing uses the same reader and retains the publication selection in JSON output. Operations that load an owning catalog through `load_catalog_input` can also read the active publication snapshot.
 
 Query output includes `publications` with the explicit publication root, selected snapshot ID and relative path, alongside the existing `sources`, `offlinePlans`, `shards` and errors. Search opens only the selected snapshot and provider/record-ID shards that the existing offline index can select. Other published versions are not loaded. A missing requested snapshot, inconsistent snapshot label, unreadable manifest or missing selected shard remains a visible error/partial result. Missing unrelated provider shards can be skipped by an explicit provider selection.
 
@@ -50,7 +50,7 @@ To tune the publication's shard plan, supply the existing normal request mechani
 ```
 
 ```text
-cx catalog publish-local --catalog first-view.json --snapshot compact --request shard-options.json --out C:/catalogs/compact
+cx registry catalog publish-local --catalog first-view.json --snapshot compact --request shard-options.json --out C:/catalogs/compact
 ```
 
 The optional record-ID index only excludes a shard when its declaration is complete; a bounded/incomplete index preserves the reader's ordinary scan behavior. An explicit `--snapshot` on an ordinary v1 shard directory reads its manifest to bind the label and still uses provider/record-ID streaming, rather than loading all records first.

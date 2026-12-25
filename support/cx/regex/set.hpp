@@ -38,6 +38,7 @@ struct RegexSetError {
 struct RegexSetMatch {
     bool matched = false;
     std::vector<std::string> clause_ids;
+    // Earliest start among matches visited before short circuit. Declaration order breaks ties.
     std::optional<LinearRegexMatch> first_range;
 };
 

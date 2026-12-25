@@ -37,6 +37,12 @@ void regex_replacement_template_source_cases() {
     auto bad = ReplacementTemplate::compile(*bad_source);
     assert(!bad && bad.error().code == ReplacementTemplateErrorCode::invalid_capture_reference);
 
+    auto names=NamedRegex::compile(*TextView::check("(?<id>[0-9]+)(?<tag>x)?")); assert(names);
+    auto named=ReplacementTemplate::compile(*TextView::check("$<id>:${tag}:$$"), &*names);
+    assert(named); auto owned=replace_template(names->positional(), *TextView::check("2 42x"), *named);
+    assert(owned && *owned=="2::$ 42:x:$");
+    auto unknown=ReplacementTemplate::compile(*TextView::check("x$<missing>"), &*names);
+    assert(!unknown && unknown.error().offset==1);
     auto bounded = parsed->expand(match, "xabcY", 3);
     assert(!bounded && bounded.error().code == ReplacementTemplateErrorCode::output_limit);
 }

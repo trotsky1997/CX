@@ -62,7 +62,7 @@ def cli_markdown(cli):
         lines += ["## cx " + " ".join(command["path"]), "",
                   "Description: " + str(command.get("description", "Not declared by producer")),
                   "", "Category: " + declared(command, "category"),
-                  "", "Legacy handler: " + declared(command, "legacyHandler"),
+                  "",
                   "", "Compatibility aliases: " + declared(command, "aliases"),
                   "", "Deprecation status: " + declared(command, "deprecated"),
                   "", "Output: " + declared(command, "output"), ""]

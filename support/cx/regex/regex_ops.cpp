@@ -14,6 +14,14 @@
 namespace cx {
 namespace {
 
+// TextView is validated; an empty match advances one Unicode scalar, not one byte.
+std::size_t next_scalar(std::string_view input, std::size_t position) noexcept {
+    ++position;
+    while (position < input.size() && (static_cast<unsigned char>(input[position]) & 0xc0u) == 0x80u)
+        ++position;
+    return position;
+}
+
 [[nodiscard]] bool checked_add(std::size_t a, std::size_t b, std::size_t& out) noexcept {
     if (a > std::numeric_limits<std::size_t>::max() - b) {
         return false;
@@ -165,7 +173,7 @@ Result<std::vector<RegexMatch>, RegexError> Regex::find_all(TextView input) cons
             if (match_end >= input_sv.size()) {
                 break;
             }
-            search_pos = match_end + 1;
+            search_pos = next_scalar(input_sv, match_end);
         } else {
             search_pos = match_end;
         }
@@ -229,7 +237,7 @@ Result<std::vector<std::string>, RegexError> Regex::split(TextView input,
             if (match.whole.end >= input_sv.size()) {
                 break;
             }
-            search_pos = match.whole.end + 1;
+            search_pos = next_scalar(input_sv, match.whole.end);
         } else {
             search_pos = match.whole.end;
         }
@@ -320,7 +328,7 @@ Result<std::string, RegexError> replace_regex(const Regex& regex, TextView input
             if (match.whole.end >= input_sv.size()) {
                 break;
             }
-            search_pos = match.whole.end + 1;
+            search_pos = next_scalar(input_sv, match.whole.end);
         } else {
             search_pos = match.whole.end;
         }

@@ -133,6 +133,7 @@ fixture launches the real shell with a fresh HOME, so merely sourcing an
 otherwise unread login file cannot pass the startup check.
 
 With `--json` / `-Json`, progress goes to stderr and stdout contains one result.
+The first Linux SDK probe forwards its launcher's diagnostics on stderr. On failure stdout still contains one JSON error with code `probe`, and no version is activated.
 Current success/lifecycle results use `cx-install/2`, always including
 `cpp2SmokeTested`; complete installs require it and `smokeTested` to be true.
 `result.schema.json` retains historical `/1` reports and specifies success,

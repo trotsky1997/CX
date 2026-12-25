@@ -6,11 +6,11 @@ description: "按目标平台查包、锁定版本并找到校验过的文件，
 三种上游都映射到 `cx-package/1`，共用依赖图、锁文件和项目缓存。在项目目录里执行以下命令。Linux 主机也可以先查询和缓存 Windows 包，稍后再安装对应的目标工具链。
 
 ```bash
-cx search jq --registry scoop --target windows-x64-gnu --json
-cx show winget:jqlang.jq --target windows-x64-gnu --json
-cx info choco:ripgrep --target windows-x64-gnu --json
+cx pkg search jq --registry scoop --target windows-x64-gnu --json
+cx pkg info winget:jqlang.jq --target windows-x64-gnu --json
+cx pkg info choco:ripgrep --target windows-x64-gnu --json
 cx add winget:jqlang.jq --as jsoncli --target windows-x64-gnu --json
-cx tree --target windows-x64-gnu --locked --offline --json
+cx pkg tree --target windows-x64-gnu --locked --offline --json
 ```
 
 依赖树里，别名 `jsoncli` 指向 `winget:jqlang.jq`。从项目目录出发，取该节点的 `sourceRoot`，拼上 `registry.upstream.build.binaryFiles` 中的相对路径即可定位文件。如果两个上游提供同名同内容的 jq，CX 可以共用缓存中的文件树，各自保留来源和锁记录。
@@ -30,11 +30,11 @@ CX 记录上游声明的运行时依赖以供审查，识别可用的头文件�
 Git 仓库可以是 WinGet 清单树、Scoop bucket，或配对的 nuspec 和 nupkg。Scoop 和 WinGet 的镜像可以提供 `archives/<sha256>`，供断网时使用。下面的 `tools` 是项目内自定义的注册表名。
 
 ```bash
-cx registry add tools ../team-bucket --offline --json
+cx registry manage add tools ../team-bucket --offline --json
 cx add tools:lamp --offline --target windows-x64-gnu --json
 ```
 
-远程搜索只缓存读到的元数据。Chocolatey 的搜索和同步只取一页结果，指定包名可查版本列表。公开的 Scoop 树先列出名称，`cx info` 再取具体清单。断网前用 `cx add` 将目标包本身放入缓存。
+远程搜索只缓存读到的元数据。Chocolatey 的搜索和同步只取一页结果，指定包名可查版本列表。公开的 Scoop 树先列出名称，`cx pkg info` 再取具体清单。断网前用 `cx add` 将目标包本身放入缓存。
 
 没有安装交叉工具链时，`cx add` 返回 `packageOnly: true`，只锁定已选依赖。装好目标工具链后，先运行一次 `cx lock` 绑定编译器。`--locked` 构建会拒绝缺少编译器身份的锁。
 

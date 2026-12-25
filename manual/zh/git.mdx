@@ -30,17 +30,17 @@ cx build --locked --offline
 
 ```bash
 cx remove libabc
-cx registry init ./registry --name team
-cx registry link ../libabc --ref v0.1.0 --owner acme --index-dir ./registry
-cx registry check ./registry --json
+cx registry manage init ./registry --name team
+cx registry manage link ../libabc --ref v0.1.0 --owner acme --index-dir ./registry
+cx registry manage check ./registry --json
 cd registry
 git add cx-registry.toml index.json .gitignore .gitattributes README.md
 git commit -m 'Index libabc'
 cd ..
-cx registry add team ./registry --ref main
+cx registry manage add team ./registry --ref main
 cx add team:libabc@0.1.0
 ```
 
 `link` 将不可变的源码提交写入索引，库留在自己的仓库里。本地测试会记录本机路径。跨机器共享时应当使用所有成员都能访问的 HTTPS 地址。远端注册表无法指向本地 Git 仓库。
 
-也可以在库目录用 `cx publish --index-dir DIR --owner acme --project libabc --dry-run --json` 预览源码快照。检查结果后去掉 `--dry-run` 再发布。
+也可以在库目录用 `cx pkg publish --index-dir DIR --owner acme --project libabc --dry-run --json` 预览源码快照。检查结果后去掉 `--dry-run` 再发布。

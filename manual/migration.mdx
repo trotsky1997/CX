@@ -96,10 +96,10 @@ sources = ["src/impl.cpp"]
 defines = ["MEANING=42"]
 ```
 
-Use `target = "-lmathlib"` for the corresponding Ninja link option. CX checks numeric version lower bounds and `EXACT`. The person who supplies the mapping is responsible for source and ABI compatibility. Export stays offline and skips package discovery scripts. If `pendingFetch` lists dependencies, run `cx fetch --workspace` in the candidate directory. For an isolated build, point CX to a local mirror and source archive.
+Use `target = "-lmathlib"` for the corresponding Ninja link option. CX checks numeric version lower bounds and `EXACT`. The person who supplies the mapping is responsible for source and ABI compatibility. Export stays offline and skips package discovery scripts. If `pendingFetch` lists dependencies, run `cx pkg fetch --workspace` in the candidate directory. For an isolated build, point CX to a local mirror and source archive.
 
 ```bash
-cx fetch --workspace --offline --index-dir /mirror/bcr \
+cx pkg fetch --workspace --offline --index-dir /mirror/bcr \
   --archive-for bcr:mathlib@1.0.0 --archive /mirror/mathlib.zip
 ```
 

@@ -24,6 +24,8 @@ public:
 
     static Result<NamedRegex, RegexError> compile(TextView pattern, RegexOptions options = {});
 
+    // Search and callback APIs consume the numbered pattern; this object owns it.
+    const Regex& positional() const noexcept { return regex_; }
     const RegexOptions& options() const noexcept { return regex_.options(); }
     Result<std::optional<RegexMatch>, RegexError> full_match(TextView input) const {
         return regex_.full_match(input);

@@ -32,7 +32,7 @@ Result formatted(std::string_view source, Language language = Language::cpp2,
     return result;
 }
 void contains(std::string_view text, std::string_view part) {
-    require(text.find(part) != std::string_view::npos, "expected layout fragment missing");
+    if (text.find(part) == std::string_view::npos) throw std::runtime_error("Missing: " + std::string(part) + "\nActual: " + std::string(text));
 }
 void declarations() {
     const auto r = formatted("point: type = {\n x: int = 0;\n y: int = 0;\n};\n"

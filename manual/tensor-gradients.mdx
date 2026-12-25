@@ -24,7 +24,7 @@ Save this as `graph.json`. Nodes refer to earlier node IDs. Reusing `x` twice ex
 ## Run it
 
 ```sh
-cx tensor graph --from graph.json --backend cpu
+cx tool tensor graph --from graph.json --backend cpu
 ```
 
 The `cx-tensor-result/1` JSON report identifies the CPU backend. Under `outputs`, `square` has shape `[3]` and flat values `[1, 4, 9]`; `loss` is a scalar (shape `[]`, values `[14]`). Under `gradients.values`, the requested derivative with respect to `x` has shape `[3]` and values `[2, -4, 6]`. Both uses of `x` contribute to the derivative.

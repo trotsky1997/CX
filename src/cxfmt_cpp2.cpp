@@ -98,6 +98,12 @@ Declaration declaration(const std::vector<Token>& t, Index first, Index end) {
         if (i == end) return {};
         if (!is_punct(t[i], ")")) {
             for (;;) {
+                if (i + 1 < end && is_name(t[i + 1]) &&
+                    (t[i].text == "in" || t[i].text == "out" || t[i].text == "inout" ||
+                     t[i].text == "move" || t[i].text == "copy" || t[i].text == "forward")) {
+                    gap(i, i == first + 3 ? "" : " ");
+                    ++i;
+                }
                 if (i + 2 >= end || !is_name(t[i]) || !is_punct(t[i + 1], ":"))
                     return {};
                 gap(i, i == first + 3 ? "" : " ");
@@ -177,27 +183,22 @@ Declaration declaration(const std::vector<Token>& t, Index first, Index end) {
 // Recognize a complete inline function before handing it to the general
 // layout engine. Restrict the handoff to a single physical line so unrelated
 // declarations and protected regions retain their Cpp2 layout rules.
-bool inline_function(std::string_view source, const std::vector<Token>& t, const Style& style) {
-    if (t.size() < 7 || !is_name(t[0]) || !is_punct(t[1], ":") ||
-        !is_punct(t[2], "(")) return false;
-    for (Index i = 0; i < t.size(); ++i) {
-        if (protects_line(t, i, t.size(), style)) return false;
-        if (i && has_newline(source.substr(t[i - 1].end, t[i].begin - t[i - 1].end)))
-            return false;
-    }
-    Index open = 0;
-    while (open < t.size() && !is_punct(t[open], "{")) ++open;
-    if (open == t.size()) return false;
-    const auto prefix = declaration(t, 0, open + 1);
+bool inline_function(const std::vector<Token>& t, Index first, Index end) {
+    if (end-first < 7 || !is_name(t[first]) || !is_punct(t[first+1], ":") ||
+        !is_punct(t[first+2], "(")) return false;
+    Index open = first + 3;
+    while (open < end && !is_punct(t[open], "{")) ++open;
+    if (open == end) return false;
+    const auto prefix = declaration(t, first, open + 1);
     if (!prefix.valid || !prefix.body) return false;
     unsigned depth = 1;
     Index close = open + 1;
-    for (; close < t.size() && depth; ++close) {
+    for (; close < end && depth; ++close) {
         if (is_punct(t[close], "{")) ++depth;
         else if (is_punct(t[close], "}")) --depth;
     }
     if (depth) return false;
-    return close == t.size() || (close + 1 == t.size() && is_punct(t[close], ";"));
+    return close == end || (close + 1 == end && is_punct(t[close], ";"));
 }
 
 // Parameter-mode edits use offsets relative to the supplied line. Layout
@@ -231,9 +232,6 @@ Layout layout_cpp2(std::string_view source, const Style& style,
     }
     if (t.empty()) return out;
 
-    if (inline_function(source, t, style))
-        return layout_cpp(source, Language::cpp2, style, newline);
-
     // Process complete physical lines. A token spanning lines, a comment,
     // directive, disabled region or macro protects the entire affected line.
     unsigned depth = 0;
@@ -246,6 +244,14 @@ Layout layout_cpp2(std::string_view source, const Style& style,
         for (Index i = first; i < end; ++i)
             protected_line = protected_line || protects_line(t, i, end, style);
 
+        if (!protected_line && depth == 0 && inline_function(t, first, end)) {
+            auto line = source.substr(t[first].begin, t[end-1].end - t[first].begin);
+            auto body = layout_cpp(line, Language::cpp2, style, newline);
+            for (Index j = first+1; j < end; ++j) out.gaps[j] = std::move(body.gaps[j-first]);
+            if (end == t.size() && out.gaps.back().empty()) out.gaps.back() = std::move(body.gaps.back());
+            first = end;
+            continue;
+        }
         Declaration d;
         Cpp2ParameterModesResult mode_plan;
         if (!protected_line) {

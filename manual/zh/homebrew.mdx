@@ -23,13 +23,13 @@ int main() {
 ```
 
 ```bash
-cx registry sync linuxbrew --json
-cx search spdlog --registry brew --offline --json
-cx info homebrew:spdlog --target linux-arm64 --offline --json
+cx registry manage sync linuxbrew --json
+cx pkg search spdlog --registry brew --offline --json
+cx pkg info homebrew:spdlog --target linux-arm64 --offline --json
 cx add linuxbrew:spdlog --direct --as log --json
-cx tree --locked --offline --json
+cx pkg tree --locked --offline --json
 cx run --locked --offline
-cx registry audit --offline --json
+cx registry manage audit --offline --json
 ```
 
 程序输出 `CX 42`。依赖树中应有一条从 `homebrew:spdlog` 到 `homebrew:fmt` 的边。CX 从源码构建两个库。在 spdlog 1.17.0、fmt 12.2.1 的配方下，计入消费方程序一共编译九个单元。可在添加结果的 `upstream["homebrew:spdlog"].build.interface` 中核对 `SPDLOG_FMT_EXTERNAL`。
@@ -39,16 +39,16 @@ cx registry audit --offline --json
 ## 固定一份 Homebrew Git 配方仓库
 
 ```bash
-cx registry add tap https://github.com/Homebrew/homebrew-core.git --ref 6e7c44838eb0d87dcd4188cdee1dd6b10d53bc45
-cx info tap:spdlog --offline --json
+cx registry manage add tap https://github.com/Homebrew/homebrew-core.git --ref 6e7c44838eb0d87dcd4188cdee1dd6b10d53bc45
+cx pkg info tap:spdlog --offline --json
 cx add tap:spdlog@1.17.0 --as log --json
 ```
 
-请在新工程中试用。Git 提交号固定整套配方。CX 读取 `Formula/` 或 `Formula/<首字母>/` 下的字面声明，识别稳定版源码 URL、SHA-256、版本、修订号、依赖角色、部分系统和架构条件、bottle 信息及外部补丁。它不解释执行 Ruby、安装步骤、测试或资源脚本。动态计算的配方可能需要切换到 JSON API 或使用已审查的源码适配器。Git 仓库也可提供 `formula.json`、单包 `formula/<名称>.json` 和 `archives/<sha256>`。本地目录快照可使用相同结构。HTTPS 镜像用 `cx registry add team https://example.org/api --format homebrew-api` 登记。
+请在新工程中试用。Git 提交号固定整套配方。CX 读取 `Formula/` 或 `Formula/<首字母>/` 下的字面声明，识别稳定版源码 URL、SHA-256、版本、修订号、依赖角色、部分系统和架构条件、bottle 信息及外部补丁。它不解释执行 Ruby、安装步骤、测试或资源脚本。动态计算的配方可能需要切换到 JSON API 或使用已审查的源码适配器。Git 仓库也可提供 `formula.json`、单包 `formula/<名称>.json` 和 `archives/<sha256>`。本地目录快照可使用相同结构。HTTPS 镜像用 `cx registry manage add team https://example.org/api --format homebrew-api` 登记。
 
 ## 确认包的版本与平台
 
-- API 给出当前稳定版。使用 `name@1.2.3#2` 可以精确指定配方修订号 2。需要过去的配方时，固定 Git 提交号。对于名称中含版本的配方，`cx info homebrew:openssl@3@stable --json` 表示查询名为 `openssl@3` 的配方。最后一段也可以填写源码版本。
+- API 给出当前稳定版。使用 `name@1.2.3#2` 可以精确指定配方修订号 2。需要过去的配方时，固定 Git 提交号。对于名称中含版本的配方，`cx pkg info homebrew:openssl@3@stable --json` 表示查询名为 `openssl@3` 的配方。最后一段也可以填写源码版本。
 - `package.homebrew` 记录 tap、Ruby 源码摘要、目标平台、采用的平台差异、禁用标志和 bottle 信息。`package.dependencies` 标明依赖角色。常规目标依赖及推荐依赖进入依赖图。构建、测试、可选和无需链接的依赖保留为元数据。Linux 下还会读取 `uses_from_macos` 声明的非系统依赖。
 - `x86_64_linux` 和 `arm64_linux` 可以有各自的依赖、下载地址和补丁。CX 根据目标平台选取。Windows 可以使用基础记录中的可移植源码。禁用版本、平台不符、校验信息缺失和错误补丁会阻止新安装。已经锁定的工程仍可从本地完整缓存重放。
 

@@ -23,7 +23,9 @@ Line classify(std::string_view source, std::size_t begin, std::size_t end) {
     auto text = source.substr(begin, content_end - begin);
     std::size_t i = 0;
     while (i < text.size() && (text[i] == ' ' || text[i] == '\t')) ++i;
-    if (i == text.size() || text[i++] != '#') return line;
+    if (text.substr(i).starts_with("%:")) i += 2;
+    else if (i < text.size() && text[i] == '#') ++i;
+    else return line;
     while (i < text.size() && (text[i] == ' ' || text[i] == '\t')) ++i;
     constexpr std::string_view word = "include";
     if (text.substr(i, word.size()) != word) return line;
@@ -61,9 +63,11 @@ IncludeSortResult plan_include_sort(std::string_view source, std::optional<ByteR
 
     const auto document = detail::lex_cpp(source, Style{});
     std::vector<Line> lines;
-    for (std::size_t begin = 0; begin < source.size();) {
-        const auto lf = source.find('\n', begin);
-        const auto end = lf == std::string_view::npos ? source.size() : lf + 1;
+    for (std::size_t begin = source.starts_with("\xef\xbb\xbf") ? 3 : 0; begin < source.size();) {
+        const auto sep = source.find_first_of("\r\n", begin);
+        auto end = sep == std::string_view::npos ? source.size() : sep + 1;
+        if (sep != std::string_view::npos && source[sep] == '\r' &&
+            end < source.size() && source[end] == '\n') ++end;
         auto line = classify(source, begin, end);
         if (line.include) {
             auto hash = line.begin;

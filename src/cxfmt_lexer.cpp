@@ -137,11 +137,7 @@ void protect_macro_calls(Document& doc, std::string_view source, const Style& st
 
 bool conditional_directive(const Token& token) {
     if(token.kind!=Kind::directive) return false;
-    auto text=token.text;
-    text.remove_prefix(text.starts_with("%:")?2:1);
-    text=trim(text);
-    const auto end=identifier(text,0);
-    const auto name=text.substr(0,end);
+    const auto name=directive_name(token.text);
     return name=="if" || name=="ifdef" || name=="ifndef" ||
            name=="elif" || name=="elifdef" || name=="elifndef" || name=="else" || name=="endif";
 }
@@ -173,6 +169,21 @@ void report_delimiters(Document& doc, std::string_view source) {
     }
 }
 } // namespace
+
+std::string_view directive_name(std::string_view line) {
+    const auto eol = line.find_first_of("\r\n");
+    line = line.substr(0, eol);
+    std::size_t pos = line.starts_with("%:") ? 2 : line.starts_with("#") ? 1 : 0;
+    if (!pos) return {};
+    while (pos < line.size()) {
+        if (horizontal(line[pos])) { ++pos; continue; }
+        if (!line.substr(pos).starts_with("/*")) break;
+        const auto end = line.find("*/", pos + 2);
+        if (end == std::string_view::npos) return {};
+        pos = end + 2;
+    }
+    return line.substr(pos, identifier(line, pos) - pos);
+}
 
 Document lex_cpp(std::string_view source, const Style& style) {
     Document doc;

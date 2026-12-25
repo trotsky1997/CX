@@ -47,18 +47,21 @@ Result<Rewrite, RegexError> rewrite(std::string_view src) {
         if (c == '\\') {
             if (!in_class && i + 2 < src.size() && src[i + 1] == 'k' && src[i + 2] == '<')
                 return invalid(i);
-            emit(c, i++);
-            if (i < src.size()) emit(src[i], i++);
+            emit(c, i);
+            ++i;
+            if (i < src.size()) { emit(src[i], i); ++i; }
             continue;
         }
         if (in_class) {
-            emit(c, i++);
+            emit(c, i);
+            ++i;
             if (c == ']') in_class = false;
             continue;
         }
         if (c == '[') {
             in_class = true;
-            emit(c, i++);
+            emit(c, i);
+            ++i;
             continue;
         }
         if (c == '(' && i + 3 < src.size() && src[i + 1] == '?' && src[i + 2] == '<') {
@@ -79,20 +82,10 @@ Result<Rewrite, RegexError> rewrite(std::string_view src) {
             i = close + 1;
             continue;
         }
-        if (c == '(' && (i + 3 < src.size()) && src[i + 1] == '?' && src[i + 2] == '<' &&
-                         (src[i + 3] == '=' || src[i + 3] == '!'))
-            return invalid(i);
-        if (c == '(') {
-            if (i + 1 >= src.size() || src[i + 1] != '?') ++groups;
-            else if (i + 2 < src.size() && (src[i + 2] == '=' || src[i + 2] == '!')) {
-                emit('(', i++); emit('?', i++); emit(src[i], i++);
-                continue;
-            } else if (i + 2 < src.size() && src[i + 2] == ':') {
-                emit('(', i++); emit('?', i++); emit(':', i++);
-                continue;
-            }
-        }
-        emit(c, i++);
+        // Non-capturing groups and assertions retain their original bytes.
+        if (c == '(' && (i + 1 == src.size() || src[i + 1] != '?')) ++groups;
+        emit(c, i);
+        ++i;
     }
     out.source_offset.push_back(src.size());
     return out;

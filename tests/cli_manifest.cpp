@@ -15,7 +15,6 @@ int main() {
     auto count = build->option("-j,--jobs", jobs)->between(1,32)->needs(arg);
     auto list = build->option("--features",values)->split(',')->list();
     build->flag("--offline",offline)->excludes(count);
-    app.command("show","Show");
     app.command("info","Info");
     app.command("lsp","Protocol");
     auto result = describe_cli_v2(app,"test",[](const string &name){return name=="lsp";});
@@ -46,7 +45,8 @@ int main() {
     assert(ar&&co&&li&&off);
     auto info=commands[1];
     assert(info["path"]==Json::array({"pkg","info"}));
-    assert(info["aliases"]==Json::array({Json::array({"info"}),Json::array({"show"})}));
+    assert(info["aliases"].empty());
+    assert(!info.contains("legacyHandler"));
     assert(commands[2]["output"]["dedicatedStream"]==true && commands[2]["output"]["json"]==false);
     (void)list;
 }

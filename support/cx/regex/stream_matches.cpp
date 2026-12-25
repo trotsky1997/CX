@@ -13,14 +13,15 @@ std::unexpected<StreamMatchError> StreamMatches::fail(StreamMatchErrorCode code,
     return std::unexpected(*error_);
 }
 
-Result<StreamMatchedRecord, StreamMatchError> StreamMatches::emit(bool terminated) {
+Result<StreamMatchedRecord, StreamMatchError> StreamMatches::emit(bool terminated, std::stop_token stop) {
     auto view = TextView::check(pending_);
     if (!view) return fail(StreamMatchErrorCode::invalid_utf8,
                            record_offset_ + view.error().byte_offset());
     StreamMatchedRecord record{record_offset_, {}, {}, terminated};
     std::size_t start = 0;
     for (;;) {
-        auto found = pattern_.search(*view, start);
+        auto found = pattern_.search(*view, start, stop);
+        if (stop.stop_requested()) return fail(StreamMatchErrorCode::cancelled, record_offset_ + start);
         if (!found)
             return fail(StreamMatchErrorCode::pattern_error, record_offset_ + start,
                         std::move(found.error()));
@@ -60,16 +61,18 @@ Result<StreamMatchedRecord, StreamMatchError> StreamMatches::emit(bool terminate
 }
 
 Result<std::vector<StreamMatchedRecord>, StreamMatchError>
-StreamMatches::feed(std::string_view bytes) {
+StreamMatches::feed(std::string_view bytes, std::stop_token stop) {
     if (error_) return std::unexpected(*error_);
     if (closed_) return std::unexpected(StreamMatchError{StreamMatchErrorCode::closed, consumed_, {}});
     std::vector<StreamMatchedRecord> records;
+    if (stop.stop_requested()) return fail(StreamMatchErrorCode::cancelled, consumed_);
     for (char byte : bytes) {
+        if (stop.stop_requested()) return fail(StreamMatchErrorCode::cancelled, consumed_);
         if (consumed_ >= options_.max_source_bytes)
             return fail(StreamMatchErrorCode::source_limit, consumed_);
         if (byte == '\n') {
             ++consumed_;
-            auto record = emit(true);
+            auto record = emit(true, stop);
             if (!record) return std::unexpected(std::move(record.error()));
             records.push_back(std::move(*record));
             record_offset_ = consumed_;
@@ -83,14 +86,15 @@ StreamMatches::feed(std::string_view bytes) {
     return records;
 }
 
-Result<std::vector<StreamMatchedRecord>, StreamMatchError> StreamMatches::finish() {
+Result<std::vector<StreamMatchedRecord>, StreamMatchError> StreamMatches::finish(std::stop_token stop) {
     if (error_) return std::unexpected(*error_);
     std::vector<StreamMatchedRecord> records;
     if (closed_) return records;
+    if (stop.stop_requested()) return fail(StreamMatchErrorCode::cancelled, consumed_);
     if (!pending_.empty()) {
         if (!options_.allow_final_unterminated)
             return fail(StreamMatchErrorCode::unterminated_record, record_offset_);
-        auto record = emit(false);
+        auto record = emit(false, stop);
         if (!record) return std::unexpected(std::move(record.error()));
         records.push_back(std::move(*record));
     }

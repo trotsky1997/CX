@@ -69,7 +69,7 @@ cx test --offline --json
 
 固定版本时，shell 安装器增加 `--version 0.1.0-preview.20261222.1`，PowerShell 增加 `-Version 0.1.0-preview.20261222.1`，同时选择 preview 渠道。`--no-modify-path` / `-NoModifyPath` 可用于便携安装。固定摘要的离线压缩包安装命令与 JSON 生命周期协议见[安装器参考](https://github.com/trotsky1997/CX/blob/main/install/README.md)。
 
-单文件直接运行 `cx run hello.cpp`。`cx doctor --json` 可以检查实际选中的编译器，`cx pin cxc --sdk` 可以在项目中固定当前工具链。跨平台目标单独安装。调试器、Clang 语义分析、格式化、CUDA 和构建 CX 本身使用的工具按需配置。
+单文件直接运行 `cx run hello.cpp`。`cx doctor --json` 可以检查实际选中的编译器，`cx toolchain pin cxc --sdk` 可以在项目中固定当前工具链。跨平台目标单独安装。调试器、Clang 语义分析、格式化、CUDA 和构建 CX 本身使用的工具按需配置。
 
 维护者可以另读[联合自举](/zh/bootstrap)。
 
@@ -81,17 +81,17 @@ cx test --offline --json
 tar --zstd -xf cx-linux-x64-to-windows-x64-target.tar.zst
 sha256sum -c cx-linux-x64-to-windows-x64-target.toolchain.sha256
 id=$(cut -d ' ' -f1 cx-linux-x64-to-windows-x64-target.toolchain.sha256)
-cx target add x86_64-windows --from "$PWD/windows-x64-gnu" --sha256 "$id" --json
-cx target verify windows-x64-gnu --json
+cx toolchain target add x86_64-windows --from "$PWD/windows-x64-gnu" --sha256 "$id" --json
+cx toolchain target verify windows-x64-gnu --json
 cx doctor --target x86_64-windows --json
 ```
 
 `windows-x64-gnu`、`x86_64-windows` 和 `x86_64-w64-mingw32` 共用目标包、锁文件记录和缓存。TOML 中每个目标表只选一个拼法。原生 Linux 目标还可写成 `x86_64-linux`，Linux ARM64 可写成 `aarch64-linux`。在工程目录中运行下面的命令。
 
 ```bash
-cx pin cxc --target x86_64-windows
+cx toolchain pin cxc --target x86_64-windows
 cx build --target x86_64-windows --release --locked --offline --json
-cx pack --target windows-x64-gnu --release --offline --json
+cx pkg pack --target windows-x64-gnu --release --offline --json
 ```
 
 生成器在 Linux 上执行。CXC 使用 MinGW-w64 和 UCRT 生成 PE32+。项目选择 `--runtime shared` 时，CX 递归读取导入表，把目标包中需要的 DLL 与应用一起交付。由 `LoadLibrary` 在运行中加载的文件需要项目自行声明和部署。
