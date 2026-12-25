@@ -1,6 +1,6 @@
 # S02-r3 · CXCfronted structural AST and local borrow safety
 
-Base is newly released milestone/0.1.0-m2-s01-r2 in both repositories. S02 is the sole active stage. Earlier S02 artifacts are historical and selective in-scope source/evidence can be reused. No Core containers, complete SDK, module provider/importer, templates, aggregate/active variants, or later phases are admitted. Native-first and strict-safe-first; no external frontend fallback or old CLI shim. A genuine syntax AST may be emitted for supported syntax whose runtime semantics are not yet supported; that must not silently authorize native object emission under Strict.
+Base is newly released milestone/0.1.0-m2-s01-r2 in both repositories. S02 is the sole active stage. Earlier S02 artifacts are historical and selective in-scope source/evidence can be reused. No Core containers, complete SDK, module provider/importer, templates, aggregate/active variants, or later phases are admitted. Native-first, strict-safe-first, efficiency-first; no external frontend fallback or old CLI shim. A genuine syntax AST may be emitted for supported syntax whose runtime semantics are not yet supported; that must not silently authorize native object emission under Strict.
 
 ## Four-gate independent workstreams
 - [ ] CXCfronted PA5 remaining declaration/statement/expression structural AST, source spans, genuine parser and atomic outputs; actual original structural cases and regression tests.
@@ -11,3 +11,5 @@ Base is newly released milestone/0.1.0-m2-s01-r2 in both repositories. S02 is th
 - [ ] Shared actual production CX/CXC joint compile/run with native link and process audit; no external compiler, actual safe acceptance and real unsafe rejections. User's computer used only when necessary.
 
 Each checkbox requires function source, corresponding unit/instrumentation test source, draft, and actual successful test. Six agents divide current paths; one production build owner, actual independent tests use shared artifacts. Reuse proven prior source without accepting historical results as current gate; no unrelated baseline, hash verification, cross-review, GitHub Actions or premature optimization. Publication only after all six scope gates pass. S03+ remain frozen.
+
+Efficiency-first is an acceptance requirement, not a later optimization task. Existing actual traces count parsed topology, token/window/checkpoint/arena/stack bounds and resource failure atomicity. Record the real source dependency work and actual necessary incremental production build count separately; no claim of full product TU incremental engine before S14. Structural/parser tests remain precise and unsupported execution remains fail-closed.
