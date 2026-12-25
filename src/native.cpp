@@ -712,7 +712,7 @@ struct NativeBuild {
     explicit NativeBuild(const Plan &p, const Compiler &c, const Options &o, const Plan &source)
         : plan(p), original(source), cc(c), opt(o), frontend(&c) {
         compiler = hash(Json::array({cc.data(), u8(cc.exe), file_hash(cc.exe)}).dump());
-        if (native_strict_request(opt)) compiler=hash(compiler+"native-borrow-scope-v1");
+        if (native_strict_request(opt)) compiler=hash(compiler+"native-types-scope-v1");
         base = artifact(p.root, "native/" + compiler.substr(0, 12), "native build");
         fs::create_directories(base / "obj");
     }
@@ -1616,11 +1616,11 @@ struct NativeBuild {
                                               u.translation_arguments, u.cpp2});
             }
             if (native_strict_request(opt)) {
-                auto report=native_borrow_strict_sidecar(u.obj);
+                auto report=native_types_strict_sidecar(u.obj);
                 if(!fs::is_regular_file(report) || fs::is_symlink(report) || fs::file_size(report)>1024*1024)
-                    fail("safety","missing Native borrow safety evidence for "+u.label);
-                auto accepted=native_borrow_strict_report(read(report));
-                if(!accepted) fail("safety","invalid Native borrow safety evidence for "+u.label);
+                    fail("safety","missing Native type/lookup safety evidence for "+u.label);
+                auto accepted=native_types_strict_report(read(report));
+                if(!accepted) fail("safety","invalid Native type/lookup safety evidence for "+u.label);
                 graph.back()["nativeSafety"]=std::move(*accepted);
             }
             if (u.diagnostic_policy)
@@ -1669,7 +1669,7 @@ struct NativeBuild {
                         {"linkStatus", link_state},
                         {"linkDetails", link_details}};
         if (native_strict_request(opt))
-            summary["nativeSafety"]={{"scope","native-borrow-scope-v1"},{"fullStrict",false},{"frontend","CXCfronted"}};
+            summary["nativeSafety"]={{"scope","native-types-scope-v1"},{"fullStrict",false},{"frontend","CXCfronted"}};
         if (!resource_staging.empty()) summary["resourceStaging"] = resource_staging;
         publish_compile_facts(plan.root,opt,summary);
         if (opt.command == "build")

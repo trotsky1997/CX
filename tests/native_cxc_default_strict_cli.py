@@ -61,12 +61,14 @@ int main(){return calc::answer();}
     # Native scope allows only what its typed rules prove, with no GCC frontend.
     res=call(pos,"build","--offline","--json","-j1",trace="build.exec")
     doc=json.loads(res.stdout);report=doc.get("data",doc)
-    assert report["nativeSafety"]=={"scope":"native-borrow-scope-v1","fullStrict":False,"frontend":"CXCfronted"},report
+    assert report["nativeSafety"]=={"scope":"native-types-scope-v1","fullStrict":False,"frontend":"CXCfronted"},report
     assert report["compiled"]==1 and len(report["units"])==1,report
     evidence=report["units"][0]["nativeSafety"]
     assert evidence["policy"]["schema"]=="cxc.native.safety.v1",evidence
     assert evidence["summary"]["accepted"] and evidence["summary"]["errors"]==0 and evidence["summary"]["unsafe"]==0,evidence
     assert evidence["summary"]["referenceBindings"]==0 and evidence["summary"]["closedAliasReads"]==0,evidence
+    for name in ("typeIdentityChecks","lookupIdentityChecks"):
+        assert type(evidence["summary"][name]) is int and evidence["summary"][name]>=0,evidence
     exe=Path(next(iter(report["outputs"].values())))
     assert exe.read_bytes()[:4]==b"\x7fELF" and subprocess.run([str(exe)],cwd=pos).returncode==42
     build_records=verify_trace(pos,"build.exec",True)
@@ -77,8 +79,10 @@ int main(){return calc::answer();}
         assert result.returncode!=0,(result.stdout,result.stderr)
         failure=json.loads(result.stdout)
         evidence=failure["safety"]["nativeSafety"]
-        assert evidence["policy"]["scope"]=="native-borrow-scope-v1",evidence
+        assert evidence["policy"]["scope"]=="native-types-scope-v1",evidence
         assert not evidence["summary"]["accepted"] and evidence["summary"]["errors"]==len(evidence["diagnostics"]),evidence
+        for name in ("typeIdentityChecks","lookupIdentityChecks"):
+            assert type(evidence["summary"][name]) is int and evidence["summary"][name]>=0,evidence
         expected=[row for row in evidence["diagnostics"] if row["code"]==code and
                   Path(row["file"]).name=="main.cpp" and row["line"]==line and row["column"]==column and
                   row["unsupported"] is unsupported]
@@ -103,6 +107,16 @@ int main(){return calc::answer();}
     escaped=reject_evidence(res,"CX2004",4,12,False)
     escape_records=verify_trace(escape,"escape.exec",False)
     assert not any(escape.rglob("*.o")),list(escape.rglob("*.o"))
+    # An actual failed semantic lookup happens before the typed report.
+    # Preserve the compiler's diagnostic, but never fabricate type facts.
+    unresolved=project("unresolved","int main(){return unresolved_name;}\n")
+    res=call(unresolved,"build","--offline","--json","-j1",trace="lookup.exec",check=False)
+    assert res.returncode!=0 and "unresolved_name" in res.stderr+res.stdout,res
+    unresolved_doc=json.loads(res.stdout)
+    assert "nativeSafety" not in unresolved_doc.get("safety",{}),unresolved_doc
+    assert "main.cpp:1:19" in res.stderr+res.stdout,res
+    unresolved_records=verify_trace(unresolved,"lookup.exec",False)
+    assert not any(unresolved.rglob("*.o")),list(unresolved.rglob("*.o"))
     for flags in [("--native",),("--native-strict",),("--strict",),("--compiler","gcc")]:
         res=call(pos,"build",*flags,"--offline",trace="conflict.exec",check=False)
         assert res.returncode!=0,res
@@ -117,14 +131,14 @@ int main(){return calc::answer();}
     if a.previous_native_cxc:
         prior=a.previous_native_cxc.resolve()
         info=json.loads(subprocess.check_output([str(prior),"--backend=native","--version","--json"],text=True))
-        assert info["safetyScope"]=="native-scalar-scope-v1",info
+        assert info["safetyScope"]=="native-borrow-scope-v1",info
         command=[a.strace,"-f","-e","trace=execve","-s","8192","-o",str(pos/"previous.exec"),
                  str(cx),"build","--offline"]
         res=subprocess.run(command,cwd=pos,env={**env,"CX_CXC":str(prior)},
                            text=True,capture_output=True,timeout=180)
-        assert res.returncode!=0 and "native-borrow-scope-v1" in res.stderr+res.stdout,res
+        assert res.returncode!=0 and "native-types-scope-v1" in res.stderr+res.stdout,res
         trace=(pos/"previous.exec").read_text()
         assert '"-c"' not in trace and "--linker=cxclinker" not in trace,trace
     print(json.dumps({"profile":report["nativeSafety"],"summary":evidence["summary"],
                      "programExit":42,"uninitializedRejected":True,"aggregateUnknownRejected":True,
-                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"escapeRejected":True,"actualRejectedEvidence":[uninitialized,unknown,escaped],"execReceipts":build_records+run_records+bad_records+unknown_records+escape_records}))
+                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"escapeRejected":True,"unresolvedLookupNoInventedEvidence":True,"actualRejectedEvidence":[uninitialized,unknown,escaped],"execReceipts":build_records+run_records+bad_records+unknown_records+escape_records+unresolved_records}))

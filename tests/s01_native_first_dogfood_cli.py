@@ -13,7 +13,7 @@ import tempfile
 
 PACKAGE = "s01-native-first-dogfood"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-borrow-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-types-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 STRING = r'"(?:[^"\\]|\\.)*"'
 EXEC = re.compile(r'execve\((' + STRING + r'), \[(.*?)\],.*\)\s+=\s+0$')
@@ -80,6 +80,8 @@ def policy_ok(policy, summary):
             summary.get("initializedFunctions") == summary.get("functions") and
             type(summary.get("referenceBindings")) is int and summary["referenceBindings"] >= 0 and
             type(summary.get("closedAliasReads")) is int and summary["closedAliasReads"] >= 0 and
+            type(summary.get("typeIdentityChecks")) is int and summary["typeIdentityChecks"] >= 0 and
+            type(summary.get("lookupIdentityChecks")) is int and summary["lookupIdentityChecks"] >= 0 and
             summary.get("errors") == 0 and
             summary.get("unsafe") == 0)
 
