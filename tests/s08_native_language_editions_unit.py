@@ -12,7 +12,7 @@ class LanguageEditionGateUnit(unittest.TestCase):
     def test_current_policy_requires_actual_edition_proof_and_coverage(self):
         policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
-                  "scope": "native-cfg-scope-v1", "fullStrict": False}
+                  "scope": "native-object-scope-v1", "fullStrict": False}
         summary = {"kind": "summary", "functions": 2, "initializedFunctions": 2,
                    "referenceBindings": 0, "closedAliasReads": 0,
                    "typeIdentityChecks": 3, "lookupIdentityChecks": 2,
@@ -21,7 +21,7 @@ class LanguageEditionGateUnit(unittest.TestCase):
                    "templateInstanceReuses": 0, "constraintSelectionChecks": 0,
                    "specializationChecks": 0, "normalizedConstraintSelectionChecks": 0,
                    "constantValueChecks": 0, "constantCallChecks": 0,
-                   "editionFeatureChecks": 3, "loopProofChecks": 0, "controlTransferChecks": 0, "cfgNodes": 2, "cfgEdges": 0, "cfgWorkSteps": 2, "cfgEdgeWorkSteps": 1, "cfgRounds": 1, "cfgBlocks": 1, "cfgInstructions": 1, "validatedLowIR": True, "sourceFunctionsChecked": 2,
+                   "editionFeatureChecks": 3, "loopProofChecks": 0, "controlTransferChecks": 0, "cfgNodes": 2, "cfgEdges": 0, "cfgWorkSteps": 2, "cfgEdgeWorkSteps": 1, "cfgScheduleNodeSteps": 1, "cfgScheduleEdgeSteps": 0, "objectLayoutChecks": 0, "objectLifetimeChecks": 0, "memberAccessChecks": 0, "objectCallChecks": 0, "objectMemoryRegions": 0, "objectFieldReads": 0, "objectFieldWrites": 0, "cfgRounds": 1, "cfgBlocks": 1, "cfgInstructions": 1, "validatedLowIR": True, "sourceFunctionsChecked": 2,
                    "constantOnlyFunctions": 0, "accepted": True, "errors": 0, "unsafe": 0}
         for edition in (23, 26, 29):
             actual = {**policy, "cxxEdition": edition}

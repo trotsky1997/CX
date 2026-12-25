@@ -18,7 +18,7 @@ from s01_native_first_dogfood_cli import (
 
 PACKAGE = "s07-native-constant-evaluation"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-cfg-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-object-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 NEGATIVE = (
     ("runtime-immediate", "frontend-immediate", 4),
@@ -65,6 +65,17 @@ def constant_policy_ok(policy, summary):
             type(summary.get("cfgEdges")) is int and summary["cfgEdges"] >= 0 and
             type(summary.get("cfgWorkSteps")) is int and summary["cfgWorkSteps"] >= summary["cfgNodes"] and
             type(summary.get("cfgEdgeWorkSteps")) is int and summary["cfgEdgeWorkSteps"] >= 0 and
+            type(summary.get("cfgScheduleNodeSteps")) is int and summary["cfgScheduleNodeSteps"] > 0 and
+            type(summary.get("cfgScheduleEdgeSteps")) is int and summary["cfgScheduleEdgeSteps"] >= 0 and
+            type(summary.get("objectLayoutChecks")) is int and summary["objectLayoutChecks"] >= 0 and
+            type(summary.get("objectLifetimeChecks")) is int and summary["objectLifetimeChecks"] >= 0 and
+            type(summary.get("memberAccessChecks")) is int and summary["memberAccessChecks"] >= 0 and
+            type(summary.get("objectCallChecks")) is int and summary["objectCallChecks"] >= 0 and
+            type(summary.get("objectMemoryRegions")) is int and summary["objectMemoryRegions"] >= 0 and
+            type(summary.get("objectFieldReads")) is int and summary["objectFieldReads"] >= 0 and
+            type(summary.get("objectFieldWrites")) is int and summary["objectFieldWrites"] >= 0 and
+            (summary["objectMemoryRegions"] == 0 or
+             (summary["objectLayoutChecks"] > 0 and summary["objectLifetimeChecks"] > 0)) and
             type(summary.get("cfgRounds")) is int and summary["cfgRounds"] >= 0 and
             type(summary.get("cfgBlocks")) is int and summary["cfgBlocks"] >= 0 and
             type(summary.get("cfgInstructions")) is int and summary["cfgInstructions"] >= 0 and
