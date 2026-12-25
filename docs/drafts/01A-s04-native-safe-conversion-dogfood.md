@@ -66,3 +66,7 @@ Primary C++ working-draft references:
 - overload standard conversion rank: https://timsong-cpp.github.io/cppwp/over.ics.rank
 - ordinary integral conversion versus the conservative Strict representability
   proof: https://timsong-cpp.github.io/cppwp/conv.integral
+
+## Actual final S04 dogfood receipt
+
+The independent checked-in two-TU runner exited 0 on the final production CX and optimized Native CXCfronted. Each actual TU reported conversionChecks49, selectedCallChecks3, typeIdentityChecks380, lookupIdentityChecks15, functions3, no errors/unsafe. Actual internal link/run42. Same-path out-of-range a.cpp:4:20 CXN0001, unproved runtime a.cpp:5:30 CXN0001, ambiguous a.cpp:6:12 actual frontend rejected (not a fabricated Strict report). Each rejected update produced no rejected object/accepted sidecar, no link/stale execute, and each restored run returned42. Actual process trace 16 compile, 5 internal link and 4 target invocation; runner elapsed 3.894356049s includes traced actual work and concurrent system conditions, not standalone compile benchmark. Unit runners 17/17; scope-only dogfood gate passed. See joint actual receipt. No S05 or full selfhost claim.
