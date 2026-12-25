@@ -1,0 +1,13 @@
+[package]
+name = "s04-native-safe-conversion"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "s04-native-safe-conversion"
+sources = ["a.cpp", "main.cpp"]

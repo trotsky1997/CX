@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Pure acceptance helper tests; synthetic receipts never count as execution."""
+from pathlib import Path
+import tempfile
+import unittest
+
+import s04_native_safe_conversion_cli as gate
+
+
+class ConversionGateUnit(unittest.TestCase):
+    def test_current_scope_and_positive_measured_conversion_call_work(self):
+        policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
+                  "backend": "native", "frontend": "CXCfronted", "mode": 1,
+                  "scope": "native-conversion-scope-v1", "fullStrict": False}
+        summary = {"kind": "summary", "functions": 3, "initializedFunctions": 3,
+                   "referenceBindings": 0, "closedAliasReads": 0,
+                   "typeIdentityChecks": 2, "lookupIdentityChecks": 2,
+                   "conversionChecks": 4, "selectedCallChecks": 2,
+                   "accepted": True, "errors": 0, "unsafe": 0}
+        self.assertTrue(gate.conversion_policy_ok(policy, summary))
+        for old in ("native-scalar-scope-v1", "native-borrow-scope-v1", "native-types-scope-v1"):
+            self.assertFalse(gate.conversion_policy_ok({**policy, "scope": old}, summary))
+        for key, wrong in (("conversionChecks", 0), ("selectedCallChecks", 0),
+                           ("selectedCallChecks", True), ("accepted", False),
+                           ("errors", 1), ("unsafe", 1)):
+            self.assertFalse(gate.conversion_policy_ok(policy, {**summary, key: wrong}))
+
+    def test_ambiguity_requires_real_source_location_and_semantic_diagnostic(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "a.cpp"
+            actual = f"ERROR: {source}:6:12: ambiguous overload"
+            self.assertEqual(gate.frontend_ambiguity_diagnostics(actual, source, root, 6), [actual])
+            for wrong in (actual.replace(":6:", ":5:"),
+                          actual.replace("ambiguous overload", "unexpected token"),
+                          actual.replace(str(source), str(root / "other/a.cpp")),
+                          actual.replace("ambiguous overload", "[CXN0001] ambiguous")):
+                self.assertFalse(gate.frontend_ambiguity_diagnostics(wrong, source, root, 6))
+
+    def test_frontend_ambiguity_is_not_unproved_strict_conversion(self):
+        self.assertEqual(gate.NEGATIVE, (
+            ("out-of-range", "CXN0001", 4),
+            ("unproved-runtime", "CXN0001", 5),
+            ("ambiguous", "frontend", 6),
+        ))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "a.cpp"
+            row = f"ERROR: {source}:4:20 [CXN0001] native scalar conversion sequence is not proved safe"
+            self.assertEqual(gate.exact_diagnostics(row, source, root, "CXN0001", 4), [row])
+            self.assertFalse(gate.frontend_ambiguity_diagnostics(row, source, root, 4))
+
+    def test_stale_output_exec_is_detected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            exe = root / "out" / gate.PACKAGE
+            rows = [{"exe": str(exe)}, {"exe": str(root / "old" / gate.PACKAGE)}, {"exe": "/sdk/cxc"}]
+            self.assertEqual(len(gate.program_executions(rows, exe, root)), 2)
+            self.assertEqual(gate.program_executions(rows[-1:], exe, root), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
