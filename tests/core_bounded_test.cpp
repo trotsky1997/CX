@@ -44,7 +44,7 @@ static_assert(!std::convertible_to<SmallIndex, int>);
 static_assert(!std::constructible_from<SmallIndex, int>);
 static_assert(std::same_as<decltype(std::declval<SmallIndex &>().value()), int>);
 static_assert(std::same_as<decltype(std::declval<const SmallIndex &>().value()), int>);
-static_assert(std::same_as<cx::Result<int>, std::expected<int, cx::Error>>);
+static_assert(std::same_as<decltype(std::declval<cx::Result<int>&>().value()), int&>);
 static_assert(noexcept(cx::ok()));
 static_assert(noexcept(SmallIndex::make(0)));
 static_assert(noexcept(std::declval<SmallIndex>().value()));

@@ -5,7 +5,8 @@
 static_assert(sizeof(cx::Error) == 2);
 static_assert(std::is_trivially_copyable_v<cx::Error>);
 static_assert(std::is_standard_layout_v<cx::Error>);
-static_assert(std::is_same_v<cx::Result<int>, std::expected<int, cx::Error>>);
+static_assert(std::is_same_v<cx::Result<int>::value_type,int>);
+static_assert(std::is_same_v<cx::Result<int>::error_type,cx::Error>);
 static_assert(std::is_trivially_copyable_v<cx::Error::FormatResult>);
 static_assert(static_cast<unsigned>(cx::ErrorCode::out_of_range) == 0);
 static_assert(static_cast<unsigned>(cx::ErrorCode::invalid_shift) == 3);

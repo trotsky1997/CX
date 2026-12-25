@@ -125,10 +125,10 @@ class StaticVec {
     [[nodiscard]] Result<void, StaticVecError>
     try_emplace(Args &&...args) noexcept(std::is_nothrow_constructible_v<T, Args &&...>) {
         if constexpr (N == 0) {
-            return std::unexpected(StaticVecError::full);
+            return Unexpected(StaticVecError::full);
         } else {
             if (size_ >= N)
-                return std::unexpected(StaticVecError::full);
+                return Unexpected(StaticVecError::full);
             slots_[size_].emplace(std::forward<Args>(args)...);
             ++size_;
             return {};
@@ -148,7 +148,7 @@ class StaticVec {
     // Earlier slots and references are unchanged; the removed slot's lifetime ends.
     [[nodiscard]] Result<void, StaticVecError> discard_back() noexcept {
         if (size_ == 0)
-            return std::unexpected(StaticVecError::empty);
+            return Unexpected(StaticVecError::empty);
         --size_;
         slots_[size_].reset();
         return {};
@@ -197,13 +197,13 @@ class StaticVec {
     try_at(Index index) & noexcept {
         if constexpr (N == 0) {
             (void)index;
-            return std::unexpected(StaticVecError::out_of_range);
+            return Unexpected(StaticVecError::out_of_range);
         } else {
             if (!detail::index_in_range(index, size_))
-                return std::unexpected(StaticVecError::out_of_range);
+                return Unexpected(StaticVecError::out_of_range);
             auto &slot = slots_[static_cast<std::size_t>(detail::unwrap_index(index))];
             if (!slot.has_value())
-                return std::unexpected(StaticVecError::out_of_range);
+                return Unexpected(StaticVecError::out_of_range);
             return std::ref(*slot);
         }
     }
@@ -214,13 +214,13 @@ class StaticVec {
     try_at(Index index) const & noexcept {
         if constexpr (N == 0) {
             (void)index;
-            return std::unexpected(StaticVecError::out_of_range);
+            return Unexpected(StaticVecError::out_of_range);
         } else {
             if (!detail::index_in_range(index, size_))
-                return std::unexpected(StaticVecError::out_of_range);
+                return Unexpected(StaticVecError::out_of_range);
             const auto &slot = slots_[static_cast<std::size_t>(detail::unwrap_index(index))];
             if (!slot.has_value())
-                return std::unexpected(StaticVecError::out_of_range);
+                return Unexpected(StaticVecError::out_of_range);
             return std::cref(*slot);
         }
     }

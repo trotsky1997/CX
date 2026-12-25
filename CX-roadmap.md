@@ -6,13 +6,15 @@
 
 ## M2 四十八阶段：严格唯一合同归属与依赖
 
-当前只推进 **阶段 02**。阶段 01 已验收并发布。每个子合同仅归一个阶段，近似等量划分并依赖实际能力逐阶段解锁；历史已获证据保留，不外推到后期完整交付。
+当前只推进 **阶段 02 修订 r2**（重新验收安全、性能和真实 Strict）。阶段 01 已验收并发布；已发布 S02 v1 历史保留，不把旧普通验收当作新安全门通过。每个子合同仅归一个阶段，近似等量划分并依赖实际能力逐阶段解锁；历史已获证据保留，不外推到后期完整交付。
+
+**Native-first 验收依赖（S02-r2）**：CXC 原生前端 **CXCfronted** 独立从合法源、结构 AST、原生对象到可执行结果，并有当前真实 Strict 正负安全入口；禁止使用 Hosted GNU 前端替代。当前 `cx build/run --native`（CXCfronted-only）的单本地非模块工程、无 GNU 前端真实进程与原生链接是必要前置，不代替阶段18完整 CLI 或阶段20完整 TU/模块图；公开 Core 及其消费必须依赖 Native 类型/模板、标准库与 ABI 真实可用，历史 Hosted 证据仅作对照。S02-r2不预勾。
 
 | 阶段 | 唯一归属 | 解锁证据 |
 | --- | --- | --- |
 | [x] 01 词法预处理与 Core 基础 | 03A PA1–4 词法预处理、dependency scanner；18A Error/Result、共同拥有/allocator、纯数值标量策略；18.1最小消费作证据 | 已实际验收并发布 |
-| [x] 02 结构语法与容器 | 03A结构语法/AST；18A具体容器、矩阵、范围 | 真实语法AST正负、具体容器消费者运行 |
-| [ ] 03 字节与文本 | 18A纯字节/文本/UTF8/CSV record（非FS） | 真实文本和记录操作、错误路径 |
+| [ ] 02 结构语法与容器 | 03A结构语法/AST；18A具体容器、矩阵、范围及其实际 allocator-value 安全修订与单一自有 Result/Unexpected 必要基础修订（不含后续字节域）；06A owned-expected alternative provenance 与 PMR allocator 值/resource lifetime provenance（仅这两个实际必需 Strict 子域） | 真实语法AST正负、具体容器消费者运行 |
+| [ ] 03 字节与文本 | 18A纯字节/文本/UTF8/CSV record（非FS，排除已归 S02-r2 的两个 06A 规则） | 真实文本和记录操作、错误路径 |
 | [ ] 04 正则及公开Core | 18A Regex 18.10/11及完整Core公开头/module（非CPS） | 正则行为和完整公开Core实际消费 |
 | [ ] 05 名字与类型 | 03A名字/类型查找、转换、重载、调用 | 真实语义正负用例 |
 | [ ] 06 模板与约束 | 03A模板替换、约束、特化 | 真实实例化及约束选择/拒绝 |
@@ -23,7 +25,7 @@
 | [ ] 11 Model 基础 | 16A | 实际序列化及模型消费者 |
 | [ ] 12 日志与测试基础 | 30A、31A | 实际基础库正负消费者 |
 | [ ] 13 ABI | 07A | 实际 ABI 互操作和目标对象 |
-| [ ] 14 Strict | 06A | 安全语义与明确拒绝/未知 |
+| [ ] 14 Strict | 06A（排除 S02-r2 已归属的 owned-expected alternative 与 PMR allocator/resource lifetime provenance 两个子域） | 安全语义与明确拒绝/未知 |
 | [ ] 15 Cpp2 前端 | 12A | 内建前端转换真实输入 |
 | [ ] 16 Cpp2 映射整合 | 12B | 实际编译与源映射 |
 | [ ] 17 事实和诊断 | 33A、15A | 真实 producer 事实与源定位 |
@@ -1156,6 +1158,10 @@
 - [ ] **18.3** 定义拥有、借用、分配器、集合与视图失效规则。用 Strict 和普通编译器检查移动与跨挂起误用。
     - [x] S02 独立容器消费：正式 CoreBase 同源静态归档一次构建及独立安装；外部双TU纯头及安装 cx.core importer→header bridge 跨TU真实链接运行，11/11步骤通过，实际容量、FIFO7/11、矩阵24/identity42924/padding、Buffer独立副本42（18A S02草稿；不代替S04完整公开模块）。
     - [x] S02 公开集合：StaticVec/Ring checked integer/Bounded live index、不可移动元素/容量/空/异常及物理借用；GNU23/新Hosted29 及真实 cx.core import 实际 unit/析构/借用 trace 通过（18A草稿）。S30 Strict/Lean 另计。
+    - [ ] S02-r2 唯一自有 cx::Result/Unexpected 必要基础修订：真实 Native constexpr/active alternative、move-only、void、同T/E、checked wrong access捕获、throwing transition rollback、独立alloc/lifetime测试已运行；CoreBase 七实际GNU/Native源、GNU十相关用户均通过。新 Native Strict 尚待真正验证，当前不勾。
+    - [ ] S02-r2 当前 Native CX 使用者入口：实际源码-only native profile 的两TU build/run、禁止cc1plus真实流程由独立任务执行通过；正式Native Strict入口及纯内置链接当前仍待同一实际gate，不勾阶段。
+    - [ ] S02-r2 Native 实际公共 Core 用户工程：唯一自有 cx::Result/Unexpected 打通真实 Native constexpr/assign model和 StaticVec checked push/at，实际内置 cxclinker 运行均0；Native Buffer已真编/链/运行，完整独立容器、资源/异常、真实用户跨TU与Native Strict尚未全部通过，不能以Hosted替代。
+    - [ ] S02-r2 具体 StaticVec/Ring/Matrix 新自有Result及Native Strict：旧 std::expected 表示 Hosted 实际 6/6（48 functions/0 unsafe/0 errors，2 CX2004 / CX2005 / CX2008 / deleted）属于历史证据；新实际 Native 内置链接三个公开具体用户、两Result寿命/异常unit及独立GNU/Hosted 16/16已过。新Result齐备源码与草稿，真实当前 Native Strict验收尚未通过，不外推旧结果。
     - [x] S02 公开范围与矩阵：保留范围 checked 不同整数坐标、非单位步长及组合矩阵借用；GNU23/新Hosted29/实际 cx.core import 通过，8100模型/1764有效/4真实写/1alias，另182范围端点；18A草稿。
     - [x] S02 动态集合：Buffer typed try_at/slice/copy_slice 检查 live 范围，保留 const、拒绝临时借用和窄化；GNU C++23 4/4、Hosted C++29 2/2 独立容器流水线（Matrix物理写11/42、Ring wrap、StaticVec拥有两段；清源保留15，错误3）通过，S02草稿。
     - [x] 18A：诊断拥有者 ErrorReport/ErrorCauseChain/ErrorAccumulator 拒绝临时对象的借用，源销毁/清空后拥有链与路径仍有效；真实 GNU C++23 8/8 与新 CXC Hosted C++29 插桩通过（18A草稿；非完整 Strict/跨挂起）。

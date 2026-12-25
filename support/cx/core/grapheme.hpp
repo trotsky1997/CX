@@ -145,13 +145,13 @@ namespace grapheme_detail {
 grapheme_next_boundary(TextView text, std::size_t offset) noexcept {
     const auto bytes = text.utf8();
     if (offset > bytes.size())
-        return std::unexpected(GraphemeError{GraphemeErrorCode::out_of_range, bytes.size()});
+        return cx::Unexpected(GraphemeError{GraphemeErrorCode::out_of_range, bytes.size()});
     if (!grapheme_detail::is_boundary(bytes, offset))
-        return std::unexpected(GraphemeError{GraphemeErrorCode::invalid_boundary, offset});
+        return cx::Unexpected(GraphemeError{GraphemeErrorCode::invalid_boundary, offset});
     std::size_t at = 0;
     while (at < offset) at = grapheme_detail::cluster_from(bytes, at).byte_end;
     if (at != offset)
-        return std::unexpected(GraphemeError{GraphemeErrorCode::invalid_boundary, offset});
+        return cx::Unexpected(GraphemeError{GraphemeErrorCode::invalid_boundary, offset});
     if (offset == bytes.size()) return offset;
     return grapheme_detail::cluster_from(bytes, offset).byte_end;
 }
@@ -162,16 +162,16 @@ grapheme_next_boundary(TextView text, std::size_t offset) noexcept {
 grapheme_previous_boundary(TextView text, std::size_t offset) noexcept {
     const auto bytes = text.utf8();
     if (offset > bytes.size())
-        return std::unexpected(GraphemeError{GraphemeErrorCode::out_of_range, bytes.size()});
+        return cx::Unexpected(GraphemeError{GraphemeErrorCode::out_of_range, bytes.size()});
     if (!grapheme_detail::is_boundary(bytes, offset))
-        return std::unexpected(GraphemeError{GraphemeErrorCode::invalid_boundary, offset});
+        return cx::Unexpected(GraphemeError{GraphemeErrorCode::invalid_boundary, offset});
     std::size_t at = 0, previous = 0;
     while (at < offset) {
         previous = at;
         at = grapheme_detail::cluster_from(bytes, at).byte_end;
     }
     if (at != offset)
-        return std::unexpected(GraphemeError{GraphemeErrorCode::invalid_boundary, offset});
+        return cx::Unexpected(GraphemeError{GraphemeErrorCode::invalid_boundary, offset});
     return previous;
 }
 
@@ -180,13 +180,13 @@ grapheme_previous_boundary(TextView text, std::size_t offset) noexcept {
 grapheme_at(TextView text, std::size_t offset) noexcept {
     const auto bytes = text.utf8();
     if (offset >= bytes.size())
-        return std::unexpected(GraphemeError{GraphemeErrorCode::out_of_range, bytes.size()});
+        return cx::Unexpected(GraphemeError{GraphemeErrorCode::out_of_range, bytes.size()});
     if (!grapheme_detail::is_boundary(bytes, offset))
-        return std::unexpected(GraphemeError{GraphemeErrorCode::invalid_boundary, offset});
+        return cx::Unexpected(GraphemeError{GraphemeErrorCode::invalid_boundary, offset});
     std::size_t at = 0;
     while (at < offset) at = grapheme_detail::cluster_from(bytes, at).byte_end;
     if (at != offset)
-        return std::unexpected(GraphemeError{GraphemeErrorCode::invalid_boundary, offset});
+        return cx::Unexpected(GraphemeError{GraphemeErrorCode::invalid_boundary, offset});
     return grapheme_detail::cluster_from(bytes, offset);
 }
 

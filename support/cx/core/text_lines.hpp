@@ -119,13 +119,13 @@ class TextLineIndex {
 
     [[nodiscard]] Result<TextLineRange, TextLineError> line_range(std::size_t line) const {
         if (line >= line_count())
-            return std::unexpected(line_error(line));
+            return cx::Unexpected(line_error(line));
         return storage_->lines[line];
     }
 
     [[nodiscard]] Result<std::string_view, TextLineError> line_text(std::size_t line) const & {
         if (line >= line_count())
-            return std::unexpected(line_error(line));
+            return cx::Unexpected(line_error(line));
         const auto range = storage_->lines[line];
         return std::string_view(storage_->bytes).substr(range.start, range.end - range.start);
     }
@@ -139,7 +139,7 @@ class TextLineIndex {
     position_at(std::size_t offset) const {
         constexpr auto coord = TextLineCoordinate::byte_offset;
         if (offset > byte_size())
-            return std::unexpected(TextLineError{TextLineErrorCode::offset_out_of_range,
+            return cx::Unexpected(TextLineError{TextLineErrorCode::offset_out_of_range,
                                                   coord, offset, 0});
         const auto &lines = storage_->lines;
         const auto it = std::upper_bound(lines.begin(), lines.end(), offset,
@@ -147,10 +147,10 @@ class TextLineIndex {
         const auto line = static_cast<std::size_t>(it - lines.begin() - 1);
         const auto range = lines[line];
         if (offset > range.end)
-            return std::unexpected(TextLineError{TextLineErrorCode::inside_crlf, coord, offset, line});
+            return cx::Unexpected(TextLineError{TextLineErrorCode::inside_crlf, coord, offset, line});
         if (offset < byte_size() &&
             detail::is_utf8_continuation_char(storage_->bytes[offset]))
-            return std::unexpected(TextLineError{TextLineErrorCode::invalid_utf8_boundary,
+            return cx::Unexpected(TextLineError{TextLineErrorCode::invalid_utf8_boundary,
                                                   coord, offset, line});
         std::size_t units = 0;
         for (std::size_t i = range.start; i < offset; i += scalar_bytes(i))
@@ -164,14 +164,14 @@ class TextLineIndex {
     offset_at_byte(std::size_t line, std::size_t column) const {
         constexpr auto coord = TextLineCoordinate::byte_column;
         if (line >= line_count())
-            return std::unexpected(line_error(line));
+            return cx::Unexpected(line_error(line));
         const auto range = storage_->lines[line];
         if (column > range.end - range.start)
-            return std::unexpected(TextLineError{TextLineErrorCode::column_out_of_range,
+            return cx::Unexpected(TextLineError{TextLineErrorCode::column_out_of_range,
                                                   coord, column, line});
         const std::size_t offset = range.start + column;
         if (offset < range.end && detail::is_utf8_continuation_char(storage_->bytes[offset]))
-            return std::unexpected(TextLineError{TextLineErrorCode::invalid_utf8_boundary,
+            return cx::Unexpected(TextLineError{TextLineErrorCode::invalid_utf8_boundary,
                                                   coord, column, line});
         return offset;
     }
@@ -182,7 +182,7 @@ class TextLineIndex {
     offset_at_utf16(std::size_t line, std::size_t column) const {
         constexpr auto coord = TextLineCoordinate::utf16_column;
         if (line >= line_count())
-            return std::unexpected(line_error(line));
+            return cx::Unexpected(line_error(line));
         const auto range = storage_->lines[line];
         std::size_t units = 0;
         for (std::size_t i = range.start; i < range.end; i += scalar_bytes(i)) {
@@ -190,13 +190,13 @@ class TextLineIndex {
                 return i;
             const std::size_t width = utf16_width(i);
             if (column > units && column - units < width)
-                return std::unexpected(TextLineError{TextLineErrorCode::inside_surrogate_pair,
+                return cx::Unexpected(TextLineError{TextLineErrorCode::inside_surrogate_pair,
                                                       coord, column, line});
             units += width;
         }
         if (units == column)
             return range.end;
-        return std::unexpected(TextLineError{TextLineErrorCode::column_out_of_range,
+        return cx::Unexpected(TextLineError{TextLineErrorCode::column_out_of_range,
                                               coord, column, line});
     }
 };

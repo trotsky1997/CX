@@ -29,10 +29,10 @@ class Base64Encoder {
     bool finished_ = false;
     std::optional<EncodingError> error_;
 
-    [[nodiscard]] std::unexpected<EncodingError> fail(EncodingErrorKind kind,
+    [[nodiscard]] cx::Unexpected<EncodingError> fail(EncodingErrorKind kind,
                                                        std::size_t offset) {
         error_.emplace(kind, offset);
-        return std::unexpected(*error_);
+        return cx::Unexpected(*error_);
     }
 
     void emit(std::string &out) const {
@@ -63,7 +63,7 @@ class Base64Encoder {
         : alphabet_(alphabet), padding_(padding), limit_(max_output) {}
 
     [[nodiscard]] Result<Text, EncodingError> update(Bytes input) {
-        if (error_) return std::unexpected(*error_);
+        if (error_) return cx::Unexpected(*error_);
         if (finished_) return fail(EncodingErrorKind::invalid_length, input_);
         if (input.size() > encoding_detail::unlimited - input_)
             return fail(EncodingErrorKind::size_overflow, input_);
@@ -88,7 +88,7 @@ class Base64Encoder {
     }
 
     [[nodiscard]] Result<Text, EncodingError> finalize() {
-        if (error_) return std::unexpected(*error_);
+        if (error_) return cx::Unexpected(*error_);
         if (finished_) return fail(EncodingErrorKind::invalid_length, input_);
         std::string out;
         if (count_ != 0) {
@@ -121,10 +121,10 @@ class Base64Decoder {
     bool finished_ = false;
     std::optional<EncodingError> error_;
 
-    [[nodiscard]] std::unexpected<EncodingError> fail(EncodingErrorKind kind,
+    [[nodiscard]] cx::Unexpected<EncodingError> fail(EncodingErrorKind kind,
                                                        std::size_t offset) {
         error_.emplace(kind, offset);
-        return std::unexpected(*error_);
+        return cx::Unexpected(*error_);
     }
 
     [[nodiscard]] bool canonical() const noexcept {
@@ -157,7 +157,7 @@ class Base64Decoder {
         : alphabet_(alphabet), padding_(padding), limit_(max_output) {}
 
     [[nodiscard]] Result<Buffer, EncodingError> update(std::string_view input) {
-        if (error_) return std::unexpected(*error_);
+        if (error_) return cx::Unexpected(*error_);
         if (finished_) return fail(EncodingErrorKind::invalid_length, input_);
         if (input.size() > encoding_detail::unlimited - input_)
             return fail(EncodingErrorKind::size_overflow, input_);
@@ -170,7 +170,7 @@ class Base64Decoder {
                 --padding_left_;
                 if (padding_left_ == 0) {
                     auto step = emit(out);
-                    if (!step) return std::unexpected(step.error());
+                    if (!step) return cx::Unexpected(step.error());
                 }
                 continue;
             }
@@ -182,7 +182,7 @@ class Base64Decoder {
                 padding_left_ = 4 - count_ - 1;
                 if (padding_left_ == 0) {
                     auto step = emit(out);
-                    if (!step) return std::unexpected(step.error());
+                    if (!step) return cx::Unexpected(step.error());
                 }
                 continue;
             }
@@ -191,7 +191,7 @@ class Base64Decoder {
             pending_[count_++] = static_cast<unsigned>(value);
             if (count_ == 4) {
                 auto step = emit(out);
-                if (!step) return std::unexpected(step.error());
+                if (!step) return cx::Unexpected(step.error());
             }
         }
         output_ += out.size();
@@ -203,7 +203,7 @@ class Base64Decoder {
     }
 
     [[nodiscard]] Result<Buffer, EncodingError> finalize() {
-        if (error_) return std::unexpected(*error_);
+        if (error_) return cx::Unexpected(*error_);
         if (finished_) return fail(EncodingErrorKind::invalid_length, input_);
         if (padding_left_ != 0) return fail(EncodingErrorKind::invalid_padding, input_);
         std::vector<std::byte> out;
@@ -213,7 +213,7 @@ class Base64Decoder {
                 return fail(EncodingErrorKind::invalid_padding, input_);
             if (!canonical()) return fail(EncodingErrorKind::noncanonical_bits, input_ - 1);
             auto step = emit(out);
-            if (!step) return std::unexpected(step.error());
+            if (!step) return cx::Unexpected(step.error());
         }
         output_ += out.size();
         finished_ = true;
@@ -227,16 +227,16 @@ class HexEncoder {
     std::size_t limit_, input_{}, output_{};
     bool finished_{};
     std::optional<EncodingError> error_;
-    std::unexpected<EncodingError> fail(EncodingErrorKind kind, std::size_t offset) {
+    cx::Unexpected<EncodingError> fail(EncodingErrorKind kind, std::size_t offset) {
         error_.emplace(kind, offset);
-        return std::unexpected(*error_);
+        return cx::Unexpected(*error_);
     }
   public:
     explicit HexEncoder(HexCase letter_case = HexCase::lower,
                         std::size_t max_output = encoding_detail::unlimited) noexcept
         : case_(letter_case), limit_(max_output) {}
     [[nodiscard]] Result<Text, EncodingError> update(Bytes input) {
-        if (error_) return std::unexpected(*error_);
+        if (error_) return cx::Unexpected(*error_);
         if (finished_) return fail(EncodingErrorKind::invalid_length, input_);
         if (input.size() > encoding_detail::unlimited - input_)
             return fail(EncodingErrorKind::size_overflow, input_);
@@ -248,7 +248,7 @@ class HexEncoder {
     }
     [[nodiscard]] Result<Text, EncodingError> update(const Buffer &input) { return update(input.bytes()); }
     [[nodiscard]] Result<Text, EncodingError> finalize() {
-        if (error_) return std::unexpected(*error_);
+        if (error_) return cx::Unexpected(*error_);
         if (finished_) return fail(EncodingErrorKind::invalid_length, input_);
         finished_ = true;
         return encoding_detail::ascii_text({});
@@ -259,15 +259,15 @@ class HexDecoder {
     int high_ = -1;
     bool finished_{};
     std::optional<EncodingError> error_;
-    std::unexpected<EncodingError> fail(EncodingErrorKind kind, std::size_t offset) {
+    cx::Unexpected<EncodingError> fail(EncodingErrorKind kind, std::size_t offset) {
         error_.emplace(kind, offset);
-        return std::unexpected(*error_);
+        return cx::Unexpected(*error_);
     }
   public:
     explicit HexDecoder(std::size_t max_output = encoding_detail::unlimited) noexcept
         : limit_(max_output) {}
     [[nodiscard]] Result<Buffer, EncodingError> update(std::string_view input) {
-        if (error_) return std::unexpected(*error_);
+        if (error_) return cx::Unexpected(*error_);
         if (finished_) return fail(EncodingErrorKind::invalid_length, input_);
         if (input.size() > encoding_detail::unlimited - input_)
             return fail(EncodingErrorKind::size_overflow, input_);
@@ -289,7 +289,7 @@ class HexDecoder {
     }
     [[nodiscard]] Result<Buffer, EncodingError> update(TextView input) { return update(input.utf8()); }
     [[nodiscard]] Result<Buffer, EncodingError> finalize() {
-        if (error_) return std::unexpected(*error_);
+        if (error_) return cx::Unexpected(*error_);
         if (finished_ || high_ != -1) return fail(EncodingErrorKind::invalid_length, input_);
         finished_ = true;
         return Buffer::copy(Bytes{});

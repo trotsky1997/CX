@@ -71,7 +71,7 @@ class ScriptedReader {
         case ScriptStep::Kind::no_progress:
             return cx::io::Read{0, false};
         case ScriptStep::Kind::error:
-            return std::unexpected(st.err);
+            return cx::Unexpected(st.err);
         case ScriptStep::Kind::forged_count:
             // Intentionally returns a count larger than dst.size() without
             // writing past dst.

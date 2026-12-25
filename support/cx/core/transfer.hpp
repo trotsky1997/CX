@@ -70,7 +70,7 @@ template <class Reader, class Writer>
     using Error = CopyError<RE, WE>;
     std::uint64_t consumed = 0, accepted = 0;
     if (options.limit && options.exact)
-        return std::unexpected(Error{CopyFailure::invalid_options, 0, 0,
+        return cx::Unexpected(Error{CopyFailure::invalid_options, 0, 0,
                                      std::nullopt, std::nullopt, true, 0});
     const auto ceiling = options.exact ? options.exact : options.limit;
     const auto bounded_completion = options.exact ? TransferCompletion::exact
@@ -78,26 +78,26 @@ template <class Reader, class Writer>
     if (ceiling && *ceiling == 0)
         return TransferReport{0, 0, bounded_completion};
     if (scratch.empty())
-        return std::unexpected(Error{CopyFailure::empty_scratch, 0, 0,
+        return cx::Unexpected(Error{CopyFailure::empty_scratch, 0, 0,
                                      std::nullopt, std::nullopt, true, 0});
     while (true) {
         auto remaining = std::numeric_limits<std::uint64_t>::max() - consumed;
         if (remaining == 0)
-            return std::unexpected(Error{CopyFailure::count_overflow, consumed, accepted,
+            return cx::Unexpected(Error{CopyFailure::count_overflow, consumed, accepted,
                                          std::nullopt, std::nullopt, true, 0});
         if (ceiling && *ceiling - consumed < remaining)
             remaining = *ceiling - consumed;
         const auto requested = detail::transfer_request_size(scratch.size(), remaining);
         auto input = reader.read_some(scratch.first(requested));
         if (!input)
-            return std::unexpected(Error{
+            return cx::Unexpected(Error{
                 CopyFailure::reader_error, consumed, accepted,
                 std::optional<RE>(std::in_place, std::move(input.error())), std::nullopt, true, 0});
         if (input->count > requested)
-            return std::unexpected(Error{CopyFailure::invalid_read_count, consumed, accepted,
+            return cx::Unexpected(Error{CopyFailure::invalid_read_count, consumed, accepted,
                                          std::nullopt, std::nullopt, false, 0});
         if (!detail::transfer_count_fits(consumed, input->count))
-            return std::unexpected(Error{CopyFailure::count_overflow, consumed, accepted,
+            return cx::Unexpected(Error{CopyFailure::count_overflow, consumed, accepted,
                                          std::nullopt, std::nullopt, false, 0});
         consumed += static_cast<std::uint64_t>(input->count);
         std::size_t written = 0;
@@ -105,17 +105,17 @@ template <class Reader, class Writer>
             const auto pending = input->count - written;
             auto output = writer.write_some(scratch.subspan(written, pending));
             if (!output)
-                return std::unexpected(Error{
+                return cx::Unexpected(Error{
                     CopyFailure::writer_error, consumed, accepted, std::nullopt,
                     std::optional<WE>(std::in_place, std::move(output.error())), true, pending});
             if (*output > pending)
-                return std::unexpected(Error{CopyFailure::invalid_write_count, consumed, accepted,
+                return cx::Unexpected(Error{CopyFailure::invalid_write_count, consumed, accepted,
                                              std::nullopt, std::nullopt, false, pending});
             if (!detail::transfer_count_fits(accepted, *output))
-                return std::unexpected(Error{CopyFailure::count_overflow, consumed, accepted,
+                return cx::Unexpected(Error{CopyFailure::count_overflow, consumed, accepted,
                                              std::nullopt, std::nullopt, false, pending});
             if (*output == 0)
-                return std::unexpected(Error{CopyFailure::no_progress, consumed, accepted,
+                return cx::Unexpected(Error{CopyFailure::no_progress, consumed, accepted,
                                              std::nullopt, std::nullopt, true, pending});
             accepted += static_cast<std::uint64_t>(*output);
             written += *output;
@@ -125,12 +125,12 @@ template <class Reader, class Writer>
             return TransferReport{consumed, accepted, bounded_completion};
         if (input->eof) {
             if (options.exact)
-                return std::unexpected(Error{CopyFailure::end_of_stream, consumed, accepted,
+                return cx::Unexpected(Error{CopyFailure::end_of_stream, consumed, accepted,
                                              std::nullopt, std::nullopt, true, 0});
             return TransferReport{consumed, accepted, TransferCompletion::eof};
         }
         if (input->count == 0)
-            return std::unexpected(Error{CopyFailure::no_progress, consumed, accepted,
+            return cx::Unexpected(Error{CopyFailure::no_progress, consumed, accepted,
                                          std::nullopt, std::nullopt, true, 0});
     }
 }

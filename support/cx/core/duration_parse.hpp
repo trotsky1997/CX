@@ -66,7 +66,7 @@ parse_duration(TextView input) noexcept {
     const std::string_view s = input.utf8();
     std::size_t i = 0;
     while (i < s.size() && detail::duration_space(s[i])) ++i;
-    if (i == s.size()) return std::unexpected(DurationParseError(DurationParseErrorCode::empty_input, i));
+    if (i == s.size()) return cx::Unexpected(DurationParseError(DurationParseErrorCode::empty_input, i));
     bool negative = false;
     if (s[i] == '+' || s[i] == '-') { negative = s[i] == '-'; ++i; }
     const std::size_t number_start = i;
@@ -86,7 +86,7 @@ parse_duration(TextView input) noexcept {
             have_digit = true;
             const unsigned d = static_cast<unsigned>(s[i] - '0');
             if (whole > (limit - d) / 10)
-                return std::unexpected(DurationParseError(DurationParseErrorCode::overflow, i));
+                return cx::Unexpected(DurationParseError(DurationParseErrorCode::overflow, i));
             whole = whole * 10 + d;
             ++i;
         }
@@ -101,16 +101,16 @@ parse_duration(TextView input) noexcept {
                 ++fraction_digits; ++i;
             }
             if (i == frac_start)
-                return std::unexpected(DurationParseError(DurationParseErrorCode::invalid_number, i));
+                return cx::Unexpected(DurationParseError(DurationParseErrorCode::invalid_number, i));
         }
         if (!have_digit)
-            return std::unexpected(DurationParseError(DurationParseErrorCode::invalid_number, term_start));
+            return cx::Unexpected(DurationParseError(DurationParseErrorCode::invalid_number, term_start));
         // The canonical formatter emits a space before the unit.
         while (i < s.size() && detail::duration_space(s[i])) ++i;
         const std::size_t unit_start = i;
         while (i < s.size() && ((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= 'A' && s[i] <= 'Z'))) ++i;
         if (unit_start == i)
-            return std::unexpected(DurationParseError(DurationParseErrorCode::missing_unit, i));
+            return cx::Unexpected(DurationParseError(DurationParseErrorCode::missing_unit, i));
         const auto unit = s.substr(unit_start, i - unit_start);
         std::uint64_t scale = 0;
         if (unit == "ns") scale = 1;
@@ -119,10 +119,10 @@ parse_duration(TextView input) noexcept {
         else if (unit == "s") scale = 1000000000;
         else if (unit == "min") scale = 60000000000ULL;
         else if (unit == "h") scale = 3600000000000ULL;
-        else return std::unexpected(DurationParseError(DurationParseErrorCode::invalid_unit, unit_start));
+        else return cx::Unexpected(DurationParseError(DurationParseErrorCode::invalid_unit, unit_start));
         if (fraction_digits > 0) {
             if (fraction_digits > 19)
-                return std::unexpected(DurationParseError(DurationParseErrorCode::fractional_nanosecond, term_start));
+                return cx::Unexpected(DurationParseError(DurationParseErrorCode::fractional_nanosecond, term_start));
             std::uint64_t denominator = 1;
             for (std::size_t n = 0; n < fraction_digits; ++n) denominator *= 10;
             // Reduce the ratio first so an exact fraction is not rejected
@@ -130,21 +130,21 @@ parse_duration(TextView input) noexcept {
             const auto common = detail::duration_gcd(scale, denominator);
             const auto divisor = denominator / common;
             if (fraction % divisor != 0)
-                return std::unexpected(DurationParseError(DurationParseErrorCode::fractional_nanosecond, term_start));
+                return cx::Unexpected(DurationParseError(DurationParseErrorCode::fractional_nanosecond, term_start));
             const auto part = (fraction / divisor) * (scale / common);
             if (whole > limit / scale || whole * scale > limit - part || total > limit - whole * scale - part)
-                return std::unexpected(DurationParseError(DurationParseErrorCode::overflow, term_start));
+                return cx::Unexpected(DurationParseError(DurationParseErrorCode::overflow, term_start));
             total += whole * scale + part;
         } else {
             if (whole > limit / scale || total > limit - whole * scale)
-                return std::unexpected(DurationParseError(DurationParseErrorCode::overflow, term_start));
+                return cx::Unexpected(DurationParseError(DurationParseErrorCode::overflow, term_start));
             total += whole * scale;
         }
         any_term = true;
         if (i < s.size() && !detail::duration_space(s[i]) && !detail::duration_digit(s[i]))
-            return std::unexpected(DurationParseError(DurationParseErrorCode::invalid_number, i));
+            return cx::Unexpected(DurationParseError(DurationParseErrorCode::invalid_number, i));
     }
-    if (!any_term) return std::unexpected(DurationParseError(DurationParseErrorCode::invalid_number, number_start));
+    if (!any_term) return cx::Unexpected(DurationParseError(DurationParseErrorCode::invalid_number, number_start));
     if (negative) {
         if (total == negative_limit) return std::numeric_limits<std::int64_t>::min();
         return -static_cast<std::int64_t>(total);

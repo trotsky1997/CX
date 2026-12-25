@@ -38,17 +38,17 @@ TextNewlineNormalization::create(TextView source) {
 
     auto normalized = Text::from_utf8(std::string_view(output));
     if (!normalized)
-        return std::unexpected(normalized.error());
+        return cx::Unexpected(normalized.error());
     return TextNewlineNormalization(std::move(index), std::move(*normalized), std::move(offsets));
 }
 
 Result<std::size_t, NewlineOffsetError>
 TextNewlineNormalization::source_offset(std::size_t offset) const {
     if (offset > normalized_.byte_size())
-        return std::unexpected(NewlineOffsetError{NewlineOffsetErrorCode::offset_out_of_range, offset});
+        return cx::Unexpected(NewlineOffsetError{NewlineOffsetErrorCode::offset_out_of_range, offset});
     const auto bytes = normalized_.utf8();
     if (offset < bytes.size() && detail::is_utf8_continuation_char(bytes[offset]))
-        return std::unexpected(NewlineOffsetError{NewlineOffsetErrorCode::invalid_utf8_boundary, offset});
+        return cx::Unexpected(NewlineOffsetError{NewlineOffsetErrorCode::invalid_utf8_boundary, offset});
     return source_offsets_[offset];
 }
 
@@ -56,11 +56,11 @@ Result<std::size_t, NewlineOffsetError>
 TextNewlineNormalization::normalized_offset(std::size_t offset) const {
     const auto bytes = source_.utf8();
     if (offset > bytes.size())
-        return std::unexpected(NewlineOffsetError{NewlineOffsetErrorCode::offset_out_of_range, offset});
+        return cx::Unexpected(NewlineOffsetError{NewlineOffsetErrorCode::offset_out_of_range, offset});
     if (offset < bytes.size() && detail::is_utf8_continuation_char(bytes[offset]))
-        return std::unexpected(NewlineOffsetError{NewlineOffsetErrorCode::invalid_utf8_boundary, offset});
+        return cx::Unexpected(NewlineOffsetError{NewlineOffsetErrorCode::invalid_utf8_boundary, offset});
     if (offset > 0 && offset < bytes.size() && bytes[offset - 1] == '\r' && bytes[offset] == '\n')
-        return std::unexpected(NewlineOffsetError{NewlineOffsetErrorCode::inside_crlf, offset});
+        return cx::Unexpected(NewlineOffsetError{NewlineOffsetErrorCode::inside_crlf, offset});
     const auto it = std::lower_bound(source_offsets_.begin(), source_offsets_.end(), offset);
     return static_cast<std::size_t>(it - source_offsets_.begin());
 }

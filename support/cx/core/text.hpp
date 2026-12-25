@@ -200,7 +200,7 @@ class TextView {
     check(std::string_view input) noexcept {
         const std::size_t invalid_at = detail::find_first_invalid_utf8(input);
         if (invalid_at != input.size())
-            return std::unexpected(
+            return cx::Unexpected(
                 TextError::invalid_utf8(invalid_at, TextOperation::text_check));
         return TextView(input);
     }
@@ -258,26 +258,26 @@ class TextView {
         const auto raw_off = detail::unwrap_index(offset);
         const auto raw_cnt = detail::unwrap_index(count);
         if (std::cmp_less(raw_off, 0))
-            return std::unexpected(
+            return cx::Unexpected(
                 TextError::out_of_range(0, TextOperation::text_slice_bytes));
         if (std::cmp_greater(raw_off, size))
-            return std::unexpected(
+            return cx::Unexpected(
                 TextError::out_of_range(size, TextOperation::text_slice_bytes));
         const std::size_t off = static_cast<std::size_t>(raw_off);
         if (std::cmp_less(raw_cnt, 0))
-            return std::unexpected(
+            return cx::Unexpected(
                 TextError::out_of_range(off, TextOperation::text_slice_bytes));
         const std::size_t remaining = size - off;
         if (std::cmp_greater(raw_cnt, remaining))
-            return std::unexpected(
+            return cx::Unexpected(
                 TextError::out_of_range(size, TextOperation::text_slice_bytes));
         const std::size_t cnt = static_cast<std::size_t>(raw_cnt);
         const std::size_t end = off + cnt;
         if (off < size && detail::is_utf8_continuation_char(utf8_[off]))
-            return std::unexpected(
+            return cx::Unexpected(
                 TextError::invalid_boundary(off, TextOperation::text_slice_bytes));
         if (end < size && detail::is_utf8_continuation_char(utf8_[end]))
-            return std::unexpected(
+            return cx::Unexpected(
                 TextError::invalid_boundary(end, TextOperation::text_slice_bytes));
         return TextView(utf8_.substr(off, cnt));
     }

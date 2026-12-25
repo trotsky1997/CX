@@ -16,7 +16,6 @@ module;
 #include <cwchar>
 #include <deque>
 #include <exception>
-#include <expected>
 #include <filesystem>
 #include <functional>
 #include <future>
@@ -71,6 +70,8 @@ using ::cx::PathError;
 using ::cx::PathErrorCode;
 using ::cx::PathOperation;
 using ::cx::Result;
+using ::cx::Unexpected;
+using ::cx::BadResultAccess;
 using ::cx::StaticVec;
 using ::cx::StaticVecError;
 using ::cx::Ring;

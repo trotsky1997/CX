@@ -41,12 +41,12 @@ template <bounded_number B>
     BoundedNumberPolicy policy) noexcept {
     if (!result) {
         if (result.error().kind() != ErrorCode::overflow)
-            return std::unexpected(result.error());
+            return Unexpected(result.error());
         if (policy == BoundedNumberPolicy::preserve_range)
             return original;
         if (policy == BoundedNumberPolicy::saturate)
             return B::make(below ? B::lower : B::upper);
-        return std::unexpected(result.error());
+        return Unexpected(result.error());
     }
     auto checked = B::make(*result);
     if (checked)
@@ -55,7 +55,7 @@ template <bounded_number B>
         return original;
     if (policy == BoundedNumberPolicy::saturate)
         return B::make(std::cmp_less(*result, B::lower) ? B::lower : B::upper);
-    return std::unexpected(checked.error());
+    return Unexpected(checked.error());
 }
 
 } // namespace detail
@@ -110,7 +110,7 @@ template <bounded_number B, integer U>
     B value, U rhs, BoundedNumberPolicy policy = BoundedNumberPolicy::report_errors) noexcept {
     auto result = try_mod(value.value(), rhs);
     if (!result)
-        return std::unexpected(result.error());
+        return Unexpected(result.error());
     return detail::bounded_arithmetic_result(value, result, false, policy);
 }
 

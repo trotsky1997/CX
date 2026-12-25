@@ -47,7 +47,7 @@ template <class Reader, class Writer, class Callback>
     std::uint64_t consumed = 0, accepted = 0;
     auto fail = [&](CopyFailure reason, std::size_t pending, bool known = true,
                     std::optional<RE> re = {}, std::optional<WE> we = {}) -> Status {
-        return std::unexpected(Error(std::in_place_type<CopyErr>,
+        return cx::Unexpected(Error(std::in_place_type<CopyErr>,
                                      CopyErr{reason, consumed, accepted, std::move(re),
                                              std::move(we), known, pending}));
     };
@@ -84,7 +84,7 @@ template <class Reader, class Writer, class Callback>
             accepted += static_cast<std::uint64_t>(*output);
             written += *output;
             if (!std::invoke(callback, TransferProgress{consumed, accepted}))
-                return std::unexpected(Error(std::in_place_type<TransferCancelled>,
+                return cx::Unexpected(Error(std::in_place_type<TransferCancelled>,
                                              TransferCancelled{consumed, accepted,
                                                                input->count - written}));
         }

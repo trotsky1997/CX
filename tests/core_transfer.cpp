@@ -19,7 +19,7 @@ struct Reader {
         ++calls;
         if (mode == Mode::zero) return cx::io::Read{0, false};
         if (mode == Mode::error_second && calls == 2)
-            return std::unexpected(ReadError::would_block);
+            return cx::Unexpected(ReadError::would_block);
         if (mode == Mode::invalid_first)
             return cx::io::Read{std::numeric_limits<std::size_t>::max(), false};
         auto n = data.size() - cursor;
@@ -38,12 +38,12 @@ struct Writer {
         ++calls;
         if (mode == Mode::zero) return 0;
         if (mode == Mode::error_second && calls == 2)
-            return std::unexpected(WriteError::blocked);
+            return cx::Unexpected(WriteError::blocked);
         if (mode == Mode::invalid_second && calls == 2)
             return std::numeric_limits<std::size_t>::max();
         auto n = input.size();
         if (n > chunk) n = chunk;
-        if (n > output.size() - cursor) return std::unexpected(WriteError::full);
+        if (n > output.size() - cursor) return cx::Unexpected(WriteError::full);
         for (std::size_t i = 0; i < n; ++i) output[cursor + i] = input[i];
         cursor += n;
         return n;

@@ -3,9 +3,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <expected>
+
 #include <span>
 #include <string_view>
+namespace cx { class Error; template<class T,class E=Error> class Result; }
+#include "result_value.hpp"
 
 namespace cx {
 
@@ -141,7 +143,7 @@ class Error {
     constexpr bool operator==(const Error &) const noexcept = default;
 };
 
-template <class T, class E = Error> using Result = std::expected<T, E>;
+
 
 [[nodiscard]] constexpr Result<void> ok() noexcept { return {}; }
 

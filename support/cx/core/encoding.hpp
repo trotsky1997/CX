@@ -5,7 +5,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -78,7 +77,7 @@ inline constexpr std::size_t unlimited = std::numeric_limits<std::size_t>::max()
 
 [[nodiscard]] inline Result<Text, EncodingError> ascii_text(std::string value) {
     auto text = Text::from_utf8(std::string_view(value));
-    if (!text) return std::unexpected(EncodingError(EncodingErrorKind::invalid_character,
+    if (!text) return cx::Unexpected(EncodingError(EncodingErrorKind::invalid_character,
                                                    text.error().byte_offset()));
     return std::move(*text);
 }
@@ -95,13 +94,13 @@ base64_encode(Bytes input, Base64Alphabet alphabet = Base64Alphabet::standard,
     const std::size_t rem = input.size() % 3;
     const std::size_t tail = rem == 0 ? 0 : (padding == Base64Padding::forbidden ? rem + 1 : 4);
     if (groups > (encoding_detail::unlimited - tail) / 4)
-        return std::unexpected(EncodingError(EncodingErrorKind::size_overflow, 0));
+        return cx::Unexpected(EncodingError(EncodingErrorKind::size_overflow, 0));
     const std::size_t size = groups * 4 + tail;
     if (size > max_output)
-        return std::unexpected(EncodingError(EncodingErrorKind::output_limit, 0));
+        return cx::Unexpected(EncodingError(EncodingErrorKind::output_limit, 0));
     std::string out;
     if (size > out.max_size())
-        return std::unexpected(EncodingError(EncodingErrorKind::size_overflow, 0));
+        return cx::Unexpected(EncodingError(EncodingErrorKind::size_overflow, 0));
     out.reserve(size);
     const auto chars = encoding_detail::alphabet(alphabet);
     for (std::size_t i = 0; i < input.size();) {
@@ -130,36 +129,36 @@ base64_decode(TextView input, Base64Alphabet alphabet = Base64Alphabet::standard
     std::size_t data = 0;
     while (data < s.size() && s[data] != '=') {
         if (encoding_detail::base64_value(s[data], alphabet) < 0)
-            return std::unexpected(EncodingError(EncodingErrorKind::invalid_character, data));
+            return cx::Unexpected(EncodingError(EncodingErrorKind::invalid_character, data));
         ++data;
     }
     if (data < s.size()) {
         if (padding == Base64Padding::forbidden || data % 4 < 2)
-            return std::unexpected(EncodingError(EncodingErrorKind::invalid_padding, data));
+            return cx::Unexpected(EncodingError(EncodingErrorKind::invalid_padding, data));
         const std::size_t needed = 4 - data % 4;
         for (std::size_t i = data; i < s.size(); ++i) {
             if (i - data >= needed || s[i] != '=')
-                return std::unexpected(EncodingError(EncodingErrorKind::invalid_padding, i));
+                return cx::Unexpected(EncodingError(EncodingErrorKind::invalid_padding, i));
         }
         if (s.size() - data != needed)
-            return std::unexpected(EncodingError(EncodingErrorKind::invalid_padding, s.size()));
+            return cx::Unexpected(EncodingError(EncodingErrorKind::invalid_padding, s.size()));
     } else {
         if (data % 4 == 1)
-            return std::unexpected(EncodingError(EncodingErrorKind::invalid_length, data));
+            return cx::Unexpected(EncodingError(EncodingErrorKind::invalid_length, data));
         if (padding == Base64Padding::required && data % 4 != 0)
-            return std::unexpected(EncodingError(EncodingErrorKind::invalid_padding, data));
+            return cx::Unexpected(EncodingError(EncodingErrorKind::invalid_padding, data));
     }
     const std::size_t rem = data % 4;
     if (rem == 2 || rem == 3) {
         const int last = encoding_detail::base64_value(s[data - 1], alphabet);
         if ((last & (rem == 2 ? 15 : 3)) != 0)
-            return std::unexpected(EncodingError(EncodingErrorKind::noncanonical_bits, data - 1));
+            return cx::Unexpected(EncodingError(EncodingErrorKind::noncanonical_bits, data - 1));
     }
     const std::size_t size = (data / 4) * 3 + (rem == 0 ? 0 : rem - 1);
     if (size > max_output)
-        return std::unexpected(EncodingError(EncodingErrorKind::output_limit, 0));
+        return cx::Unexpected(EncodingError(EncodingErrorKind::output_limit, 0));
     if (size > std::vector<std::byte>{}.max_size())
-        return std::unexpected(EncodingError(EncodingErrorKind::size_overflow, 0));
+        return cx::Unexpected(EncodingError(EncodingErrorKind::size_overflow, 0));
     Buffer out = Buffer::with_size(size);
     auto bytes = out.bytes();
     std::size_t pos = 0;
@@ -180,13 +179,13 @@ base64_decode(TextView input, Base64Alphabet alphabet = Base64Alphabet::standard
 hex_encode(Bytes input, HexCase letter_case = HexCase::lower,
            std::size_t max_output = encoding_detail::unlimited) {
     if (input.size() > encoding_detail::unlimited / 2)
-        return std::unexpected(EncodingError(EncodingErrorKind::size_overflow, 0));
+        return cx::Unexpected(EncodingError(EncodingErrorKind::size_overflow, 0));
     const std::size_t size = input.size() * 2;
     if (size > max_output)
-        return std::unexpected(EncodingError(EncodingErrorKind::output_limit, 0));
+        return cx::Unexpected(EncodingError(EncodingErrorKind::output_limit, 0));
     std::string out;
     if (size > out.max_size())
-        return std::unexpected(EncodingError(EncodingErrorKind::size_overflow, 0));
+        return cx::Unexpected(EncodingError(EncodingErrorKind::size_overflow, 0));
     out.reserve(size);
     const std::string_view digits = letter_case == HexCase::upper
         ? "0123456789ABCDEF" : "0123456789abcdef";
@@ -204,15 +203,15 @@ hex_decode(TextView input, std::size_t max_output = encoding_detail::unlimited) 
     const auto s = input.utf8();
     for (std::size_t i = 0; i < s.size(); ++i) {
         if (encoding_detail::hex_value(s[i]) < 0)
-            return std::unexpected(EncodingError(EncodingErrorKind::invalid_character, i));
+            return cx::Unexpected(EncodingError(EncodingErrorKind::invalid_character, i));
     }
     if (s.size() % 2 != 0)
-        return std::unexpected(EncodingError(EncodingErrorKind::invalid_length, s.size()));
+        return cx::Unexpected(EncodingError(EncodingErrorKind::invalid_length, s.size()));
     const std::size_t size = s.size() / 2;
     if (size > max_output)
-        return std::unexpected(EncodingError(EncodingErrorKind::output_limit, 0));
+        return cx::Unexpected(EncodingError(EncodingErrorKind::output_limit, 0));
     if (size > std::vector<std::byte>{}.max_size())
-        return std::unexpected(EncodingError(EncodingErrorKind::size_overflow, 0));
+        return cx::Unexpected(EncodingError(EncodingErrorKind::size_overflow, 0));
     Buffer out = Buffer::with_size(size);
     auto bytes = out.bytes();
     for (std::size_t i = 0; i < size; ++i) {
@@ -228,7 +227,7 @@ base64_decode(const Text &input, Base64Alphabet alphabet = Base64Alphabet::stand
               Base64Padding padding = Base64Padding::required,
               std::size_t max_output = encoding_detail::unlimited) {
     auto view = input.view();
-    if (!view) return std::unexpected(EncodingError(EncodingErrorKind::invalid_character,
+    if (!view) return cx::Unexpected(EncodingError(EncodingErrorKind::invalid_character,
                                                    view.error().byte_offset()));
     return base64_decode(*view, alphabet, padding, max_output);
 }
@@ -236,7 +235,7 @@ base64_decode(const Text &input, Base64Alphabet alphabet = Base64Alphabet::stand
 [[nodiscard]] inline Result<Buffer, EncodingError>
 hex_decode(const Text &input, std::size_t max_output = encoding_detail::unlimited) {
     auto view = input.view();
-    if (!view) return std::unexpected(EncodingError(EncodingErrorKind::invalid_character,
+    if (!view) return cx::Unexpected(EncodingError(EncodingErrorKind::invalid_character,
                                                    view.error().byte_offset()));
     return hex_decode(*view, max_output);
 }

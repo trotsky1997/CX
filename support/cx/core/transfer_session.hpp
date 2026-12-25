@@ -43,7 +43,7 @@ class TransferSession {
 
     [[nodiscard]] Status fail(CopyFailure reason, std::optional<ReaderError> re = {},
                               std::optional<WriterError> we = {}, bool known = true) {
-        Status s = std::unexpected(Error{reason, consumed_, accepted_, std::move(re),
+        Status s = cx::Unexpected(Error{reason, consumed_, accepted_, std::move(re),
                                          std::move(we), known, end_ - begin_});
         if (reason != CopyFailure::reader_error && reason != CopyFailure::writer_error)
             final_.emplace(s);

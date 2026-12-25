@@ -31,13 +31,13 @@ template <class T> class BoundedMatrixView {
                    std::size_t column_stride) noexcept {
         constexpr auto max = std::numeric_limits<std::size_t>::max();
         if (row != 0 && row_stride > max / row)
-            return std::unexpected(Error::overflow());
+            return Unexpected(Error::overflow());
         const auto ro = row * row_stride;
         if (column != 0 && column_stride > max / column)
-            return std::unexpected(Error::overflow());
+            return Unexpected(Error::overflow());
         const auto co = column * column_stride;
         if (ro > max - co)
-            return std::unexpected(Error::overflow());
+            return Unexpected(Error::overflow());
         return ro + co;
     }
 
@@ -57,9 +57,9 @@ template <class T> class BoundedMatrixView {
                                      row_stride, column_stride);
         auto last = checked_offset(rows - 1, columns - 1, row_stride, column_stride);
         if (!last)
-            return std::unexpected(last.error());
+            return Unexpected(last.error());
         if (*last >= storage.size())
-            return std::unexpected(Error::out_of_range());
+            return Unexpected(Error::out_of_range());
         return BoundedMatrixView(std::span<T>(storage), rows, columns,
                                  row_stride, column_stride);
     }
@@ -85,14 +85,14 @@ template <class T> class BoundedMatrixView {
     [[nodiscard]] constexpr Result<std::reference_wrapper<T>>
     at(Row row, Column column) const noexcept {
         if (!detail::index_in_range(row, rows_) || !detail::index_in_range(column, columns_))
-            return std::unexpected(Error::out_of_range(CoreOperation::try_at));
+            return Unexpected(Error::out_of_range(CoreOperation::try_at));
         auto offset = checked_offset(static_cast<std::size_t>(detail::unwrap_index(row)),
                                      static_cast<std::size_t>(detail::unwrap_index(column)),
                                      row_stride_, column_stride_);
         if (!offset)
-            return std::unexpected(offset.error());
+            return Unexpected(offset.error());
         if (*offset >= storage_.size())
-            return std::unexpected(Error::out_of_range(CoreOperation::try_at));
+            return Unexpected(Error::out_of_range(CoreOperation::try_at));
         return std::ref(storage_[*offset]);
     }
 
@@ -103,7 +103,7 @@ template <class T> class BoundedMatrixView {
             std::size_t columns, std::size_t row_step = 1,
             std::size_t column_step = 1) const noexcept {
         if (!row_step || !column_step)
-            return std::unexpected(Error::out_of_range(CoreOperation::slice));
+            return Unexpected(Error::out_of_range(CoreOperation::slice));
         auto axis_fits = [](std::size_t origin, std::size_t count,
                             std::size_t extent, std::size_t step) constexpr {
             if (!count) return origin <= extent;
@@ -111,19 +111,19 @@ template <class T> class BoundedMatrixView {
         };
         if (!axis_fits(row, rows, rows_, row_step) ||
             !axis_fits(column, columns, columns_, column_step))
-            return std::unexpected(Error::out_of_range(CoreOperation::slice));
+            return Unexpected(Error::out_of_range(CoreOperation::slice));
         constexpr auto max = std::numeric_limits<std::size_t>::max();
         if (row_stride_ > max / row_step || column_stride_ > max / column_step)
-            return std::unexpected(Error::overflow(CoreOperation::slice));
+            return Unexpected(Error::overflow(CoreOperation::slice));
         const auto row_stride = row_stride_ * row_step;
         const auto column_stride = column_stride_ * column_step;
         if (rows == 0 || columns == 0)
             return BoundedMatrixView(storage_, rows, columns, row_stride, column_stride);
         auto start = checked_offset(row, column, row_stride_, column_stride_);
         if (!start)
-            return std::unexpected(start.error());
+            return Unexpected(start.error());
         if (*start >= storage_.size())
-            return std::unexpected(Error::out_of_range(CoreOperation::slice));
+            return Unexpected(Error::out_of_range(CoreOperation::slice));
         return BoundedMatrixView(storage_.subspan(*start), rows, columns,
                                  row_stride, column_stride);
     }

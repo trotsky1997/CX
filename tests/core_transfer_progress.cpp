@@ -32,7 +32,7 @@ struct MemoryReader {
     bool stalled = false;
 
     Result<Read, int> read_some(MutableBytes dest) {
-        if (pos == fail_at) return std::unexpected(11);
+        if (pos == fail_at) return cx::Unexpected(11);
         if (invalid) return Read{dest.size() + 1, false};
         if (stalled) return Read{0, false};
         const auto n = std::min({dest.size(), chunk, data.size() - pos, fail_at - pos});
@@ -50,7 +50,7 @@ struct MemoryWriter {
     bool stalled = false;
 
     Result<std::size_t, int> write_some(Bytes src) {
-        if (data.size() == fail_at) return std::unexpected(22);
+        if (data.size() == fail_at) return cx::Unexpected(22);
         if (invalid) return src.size() + 1;
         if (stalled) return std::size_t{0};
         const auto n = std::min({src.size(), chunk, fail_at - data.size()});

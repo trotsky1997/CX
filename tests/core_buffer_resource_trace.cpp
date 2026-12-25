@@ -24,14 +24,14 @@ int main() {
     Ledger origin,destination;
     {
         auto first=Buffer::with_size(64,origin);first.bytes()[0]=std::byte{42};
-        auto slice=first.copy_slice(0,1);assert(slice && &slice->resource()==&origin);
+        auto slice=first.copy_slice(0,1);assert(slice && slice->uses_resource(origin));
         auto independent=first.clone(destination);assert(independent.bytes()[0]==std::byte{42});
         auto* before=first.bytes().data();
         origin.closed_for_allocation=true;destination.closed_for_allocation=true;
         const auto alloc_before=origin.allocations+destination.allocations;
         auto invalid=first.copy_slice(65,1);assert(!invalid && origin.rejected==0);
         independent=std::move(first);
-        assert(first.empty() && &independent.resource()==&origin && independent.bytes().data()==before);
+        assert(independent.uses_resource(origin) && independent.bytes().data()==before);
         assert(destination.live==0 && origin.allocations+destination.allocations==alloc_before);
         bool failed=false;try {(void)independent.clone();} catch(const std::bad_alloc&){failed=true;}
         assert(failed && origin.rejected==1 && independent.bytes()[0]==std::byte{42});

@@ -72,7 +72,7 @@ class SpanReader {
     [[nodiscard]] constexpr Result<void, MemoryStreamError>
     seek(std::size_t offset) noexcept {
         if (offset > source_.size())
-            return std::unexpected(MemoryStreamError::out_of_range);
+            return cx::Unexpected(MemoryStreamError::out_of_range);
         position_ = offset;
         return {};
     }
@@ -122,7 +122,7 @@ class SpanWriter {
     [[nodiscard]] constexpr Result<void, MemoryStreamError>
     seek(std::size_t offset) noexcept {
         if (offset > destination_.size())
-            return std::unexpected(MemoryStreamError::out_of_range);
+            return cx::Unexpected(MemoryStreamError::out_of_range);
         position_ = offset;
         return {};
     }
@@ -138,7 +138,7 @@ class SpanWriter {
             return std::size_t{0};
         const std::size_t avail = remaining();
         if (avail == 0)
-            return std::unexpected(MemoryStreamError::no_space);
+            return cx::Unexpected(MemoryStreamError::no_space);
         const std::size_t count = source.size() < avail ? source.size() : avail;
         detail::copy_bytes_overlap_safe(destination_.subspan(position_, count),
                                         source.subspan(0, count));

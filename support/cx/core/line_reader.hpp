@@ -85,33 +85,33 @@ class LineReader {
 
     [[nodiscard]] Result<std::optional<Text>, LineError<E>> next() & {
         using Err = LineError<E>;
-        if (terminal_) return std::unexpected(failure(LineFailure::reader_error));
+        if (terminal_) return cx::Unexpected(failure(LineFailure::reader_error));
         if (options_.buffer_bytes == 0) {
             terminal_ = true;
-            return std::unexpected(failure(LineFailure::empty_buffer));
+            return cx::Unexpected(failure(LineFailure::empty_buffer));
         }
         for (;;) {
             if (pos_ == end_ && !eof_) {
                 auto step = reader_->read_some(scratch_.bytes());
                 if (!step) {
                     terminal_ = true;
-                    return std::unexpected(failure(LineFailure::reader_error,
+                    return cx::Unexpected(failure(LineFailure::reader_error,
                         std::optional<E>(std::in_place, std::move(step.error()))));
                 }
                 if (step->count > scratch_.size()) {
                     terminal_ = true;
-                    return std::unexpected(failure(LineFailure::invalid_count, {}, false));
+                    return cx::Unexpected(failure(LineFailure::invalid_count, {}, false));
                 }
                 if (step->count > static_cast<std::size_t>(-1) - consumed_) {
                     terminal_ = true;
-                    return std::unexpected(failure(LineFailure::counter_overflow));
+                    return cx::Unexpected(failure(LineFailure::counter_overflow));
                 }
                 consumed_ += step->count;
                 pos_ = 0; end_ = step->count;
                 if (step->eof) eof_ = true;
                 if (step->count == 0 && !step->eof) {
                     terminal_ = true;
-                    return std::unexpected(failure(LineFailure::no_progress));
+                    return cx::Unexpected(failure(LineFailure::no_progress));
                 }
             }
             if (pos_ == end_) {
@@ -119,7 +119,7 @@ class LineReader {
                 auto text = Text::from_utf8(pending_.bytes());
                 if (!text) {
                     terminal_ = true;
-                    return std::unexpected(failure(LineFailure::invalid_utf8, {}, true,
+                    return cx::Unexpected(failure(LineFailure::invalid_utf8, {}, true,
                                                     text.error().byte_offset()));
                 }
                 pending_.clear();
@@ -130,7 +130,7 @@ class LineReader {
             if (b == std::byte{0x0A}) {
                 if (pending_.size() >= options_.max_line_bytes) {
                     terminal_ = true;
-                    return std::unexpected(failure(LineFailure::line_too_long));
+                    return cx::Unexpected(failure(LineFailure::line_too_long));
                 }
                 std::size_t text_size = pending_.size();
                 if (options_.strip_cr_before_lf && text_size != 0 &&
@@ -138,7 +138,7 @@ class LineReader {
                 auto text = Text::from_utf8(pending_.bytes().first(text_size));
                 if (!text) {
                     terminal_ = true;
-                    return std::unexpected(failure(LineFailure::invalid_utf8, {}, true,
+                    return cx::Unexpected(failure(LineFailure::invalid_utf8, {}, true,
                                                     text.error().byte_offset()));
                 }
                 pending_.clear();
@@ -147,7 +147,7 @@ class LineReader {
             }
             if (pending_.size() >= options_.max_line_bytes) {
                 terminal_ = true;
-                return std::unexpected(failure(LineFailure::line_too_long));
+                return cx::Unexpected(failure(LineFailure::line_too_long));
             }
             const auto old = pending_.size();
             pending_.resize(old + 1);

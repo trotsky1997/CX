@@ -83,15 +83,15 @@ struct Line {
 position_at(std::string_view text, const std::vector<Line> &lines, std::size_t offset) {
     using C = SourceLineErrorCode;
     constexpr auto op = SourceLineOperation::byte_to_position;
-    if (offset > text.size()) return std::unexpected(SourceLineError(C::out_of_range, op, offset));
+    if (offset > text.size()) return cx::Unexpected(SourceLineError(C::out_of_range, op, offset));
     if (!scalar_boundary(text, offset))
-        return std::unexpected(SourceLineError(C::invalid_boundary, op, offset));
+        return cx::Unexpected(SourceLineError(C::invalid_boundary, op, offset));
     const auto it = std::upper_bound(lines.begin(), lines.end(), offset,
         [](std::size_t value, const Line &line) { return value < line.begin; });
     const std::size_t line = static_cast<std::size_t>(it - lines.begin() - 1);
     const auto &entry = lines[line];
     if (offset > entry.end)
-        return std::unexpected(SourceLineError(C::invalid_boundary, op, offset));
+        return cx::Unexpected(SourceLineError(C::invalid_boundary, op, offset));
     std::size_t units = 0;
     for (std::size_t i = entry.begin; i < offset;) {
         const auto scalar = unicode_detail::decode(text, i);
@@ -106,7 +106,7 @@ byte_at(std::string_view text, const std::vector<Line> &lines, SourcePosition po
     using C = SourceLineErrorCode;
     constexpr auto op = SourceLineOperation::position_to_byte;
     if (position.line >= lines.size())
-        return std::unexpected(SourceLineError(C::out_of_range, op, position.line));
+        return cx::Unexpected(SourceLineError(C::out_of_range, op, position.line));
     const auto &entry = lines[position.line];
     std::size_t i = entry.begin;
     std::size_t units = 0;
@@ -114,19 +114,19 @@ byte_at(std::string_view text, const std::vector<Line> &lines, SourcePosition po
         const auto scalar = unicode_detail::decode(text, i);
         const std::size_t width = scalar.value > 0xffff ? 2u : 1u;
         if (position.character - units < width)
-            return std::unexpected(SourceLineError(C::invalid_boundary, op, position.character));
+            return cx::Unexpected(SourceLineError(C::invalid_boundary, op, position.character));
         units += width;
         i += scalar.byte_size;
     }
     if (units != position.character)
-        return std::unexpected(SourceLineError(C::out_of_range, op, position.character));
+        return cx::Unexpected(SourceLineError(C::out_of_range, op, position.character));
     return i;
 }
 
 [[nodiscard]] inline Result<TextView, SourceLineError>
 line_text(std::string_view text, const std::vector<Line> &lines, std::size_t line) {
     if (line >= lines.size())
-        return std::unexpected(SourceLineError(SourceLineErrorCode::out_of_range,
+        return cx::Unexpected(SourceLineError(SourceLineErrorCode::out_of_range,
                                               SourceLineOperation::line_text, line));
     const auto &entry = lines[line];
     auto view = TextView::check(text.substr(entry.begin, entry.end - entry.begin));
@@ -199,7 +199,7 @@ class SourceLineIndex {
     [[nodiscard]] static Result<SourceLineIndex, SourceLineError> from_utf8(std::string_view text) {
         auto checked = TextView::check(text);
         if (!checked)
-            return std::unexpected(SourceLineError(SourceLineErrorCode::invalid_utf8,
+            return cx::Unexpected(SourceLineError(SourceLineErrorCode::invalid_utf8,
                 SourceLineOperation::create, checked.error().byte_offset()));
         return SourceLineIndex(*checked);
     }
@@ -222,17 +222,17 @@ class SourceLineIndex {
     updated(std::size_t begin, std::size_t end, TextView replacement) const {
         using C = SourceLineErrorCode;
         constexpr auto op = SourceLineOperation::update;
-        if (begin > text_.size()) return std::unexpected(SourceLineError(C::out_of_range, op, begin));
+        if (begin > text_.size()) return cx::Unexpected(SourceLineError(C::out_of_range, op, begin));
         if (end < begin || end > text_.size())
-            return std::unexpected(SourceLineError(C::out_of_range, op, end));
+            return cx::Unexpected(SourceLineError(C::out_of_range, op, end));
         if (!source_line_detail::scalar_boundary(text_, begin))
-            return std::unexpected(SourceLineError(C::invalid_boundary, op, begin));
+            return cx::Unexpected(SourceLineError(C::invalid_boundary, op, begin));
         if (!source_line_detail::scalar_boundary(text_, end))
-            return std::unexpected(SourceLineError(C::invalid_boundary, op, end));
+            return cx::Unexpected(SourceLineError(C::invalid_boundary, op, end));
         std::string next;
         const std::size_t retained = text_.size() - (end - begin);
         if (replacement.byte_size() > next.max_size() - retained)
-            return std::unexpected(SourceLineError(C::size_overflow, op, replacement.byte_size()));
+            return cx::Unexpected(SourceLineError(C::size_overflow, op, replacement.byte_size()));
         next.reserve(retained + replacement.byte_size());
         next.append(text_, 0, begin);
         next.append(replacement.utf8());

@@ -88,7 +88,7 @@ class TextSplit {
 
 [[nodiscard]] constexpr Result<TextSplit, TextSplitError>
 split(TextView input, TextView nonempty_delimiter, SplitOptions options = {}) noexcept {
-    if (nonempty_delimiter.empty()) return std::unexpected(TextSplitError::empty_delimiter);
+    if (nonempty_delimiter.empty()) return cx::Unexpected(TextSplitError::empty_delimiter);
     return TextSplit(input, nonempty_delimiter, options);
 }
 

@@ -103,6 +103,7 @@ cx::Json describe_cli(const cx::cli::Catalog &app, const std::string &selection)
 }
 int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {}) {
     cx::Options options;
+    bool independent_native = false;
     if (!manifest_directory.empty() && args.size() > 1 && args[1].starts_with("+"))
         cx::fail("manifest-path","--manifest-path with an SDK selector is not yet supported");
     if (args.size() > 1 && args[1].starts_with("+") && args[1] != "+preview") {
@@ -675,6 +676,7 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
         "--repair", options.apply,
         "On disagreement rebuild local products and recheck against the independent result");
     auto build = job("build", "Build the selected package or workspace");
+    build->flag("--native", independent_native, "Use independent Native CXC for a local source-only C++ app");
     build->option("--save", options.save, "Name this build for a later cx diff");
     build->flag("--all-targets", options.all_targets);
     build->flag("--timings", options.timings);
@@ -804,6 +806,7 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
     change->flag("--semantic", options.semantic);
     change->flag("--json", options.json);
     auto run = job("run", "Build and run an app or a standalone file [-- arguments...]");
+    run->flag("--native", independent_native, "Use independent Native CXC for a local source-only C++ app");
     run->option("file", options.arg, "Standalone C, C++ or .cpp2 source");
     run->option("--mode", options.execution_mode, "Choose compile or interpret execution")->choices({"compile", "interpret"});
     run->option("--entry", options.interpreter_entry, "Exact interpreted entry symbol; -- accepts explicit KIND:VALUE scalars");
@@ -1361,6 +1364,12 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
         else
             std::cerr << e.message << "\nRun with --help for more information.\n";
         return e.status;
+    }
+    if (independent_native) {
+        if ((!options.compiler.empty() && options.compiler != "cxc") || !options.arg.empty() ||
+            (!options.execution_mode.empty() && options.execution_mode != "compile"))
+            cx::fail("arguments", "--native requires a local CXC application build or run");
+        options.compiler = "native";
     }
     if (machine && !options.json)
         cx::fail("arguments", "--json was not parsed as an output flag");

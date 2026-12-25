@@ -8,7 +8,6 @@
 
 #include <concepts>
 #include <cstddef>
-#include <expected>
 #include <initializer_list>
 #include <limits>
 #include <optional>
@@ -185,7 +184,7 @@ template <typename T>
 [[nodiscard]] Result<JsonLinesParseResult<T>, JsonLinesError>
 parse_json_lines(std::string_view input, const JsonLinesParseOptions &opts = {}) {
     if (!opts.allow_partial && input.size() > opts.max_total_bytes) {
-        return std::unexpected(detail::make_limit_error(
+        return cx::Unexpected(detail::make_limit_error(
             JsonLinesErrorCode::total_bytes_exceeded,
             "JSON Lines input exceeds maximum total byte limit",
             std::nullopt,
@@ -206,7 +205,7 @@ parse_json_lines(std::string_view input, const JsonLinesParseOptions &opts = {})
             pos < opts.max_total_bytes ? (opts.max_total_bytes - pos) : 0;
         if (remaining_budget == 0) {
             if (!opts.allow_partial) {
-                return std::unexpected(detail::make_limit_error(
+                return cx::Unexpected(detail::make_limit_error(
                     JsonLinesErrorCode::total_bytes_exceeded,
                     "JSON Lines input exceeds maximum total byte limit",
                     line_number + 1,
@@ -221,7 +220,7 @@ parse_json_lines(std::string_view input, const JsonLinesParseOptions &opts = {})
 
         if (result.lines_processed >= opts.max_lines) {
             if (!opts.allow_partial) {
-                return std::unexpected(detail::make_limit_error(
+                return cx::Unexpected(detail::make_limit_error(
                     JsonLinesErrorCode::line_limit_exceeded,
                     "JSON Lines input exceeds maximum line limit",
                     line_number + 1,
@@ -242,7 +241,7 @@ parse_json_lines(std::string_view input, const JsonLinesParseOptions &opts = {})
         if (nl_rel == std::string_view::npos) {
             if (pos + window.size() < input.size()) {
                 if (!opts.allow_partial) {
-                    return std::unexpected(detail::make_limit_error(
+                    return cx::Unexpected(detail::make_limit_error(
                         JsonLinesErrorCode::total_bytes_exceeded,
                         "JSON Lines input exceeds maximum total byte limit",
                         line_number + 1,
@@ -269,7 +268,7 @@ parse_json_lines(std::string_view input, const JsonLinesParseOptions &opts = {})
 
         if (line.size() > opts.max_line_bytes) {
             if (!opts.allow_partial) {
-                return std::unexpected(detail::make_limit_error(
+                return cx::Unexpected(detail::make_limit_error(
                     JsonLinesErrorCode::line_bytes_exceeded,
                     "JSON Lines line exceeds maximum byte limit",
                     next_line_number,
@@ -293,7 +292,7 @@ parse_json_lines(std::string_view input, const JsonLinesParseOptions &opts = {})
 
         if (result.records.size() >= opts.max_records) {
             if (!opts.allow_partial) {
-                return std::unexpected(detail::make_limit_error(
+                return cx::Unexpected(detail::make_limit_error(
                     JsonLinesErrorCode::record_limit_exceeded,
                     "JSON Lines input exceeds maximum record limit",
                     next_line_number,
@@ -353,7 +352,7 @@ dump_json_lines(Range &&rows, const JsonLinesDumpOptions &opts = {}) {
     for (auto &&raw_row : rows) {
         if (row_index >= opts.max_records) {
             if (!opts.allow_partial) {
-                return std::unexpected(detail::make_limit_error(
+                return cx::Unexpected(detail::make_limit_error(
                     JsonLinesErrorCode::record_limit_exceeded,
                     "JSON Lines input exceeds maximum record limit",
                     std::nullopt,
@@ -384,7 +383,7 @@ dump_json_lines(Range &&rows, const JsonLinesDumpOptions &opts = {}) {
         }
 
         if (dumped->find_first_of("\r\n") != std::string::npos) {
-            return std::unexpected(detail::make_limit_error(
+            return cx::Unexpected(detail::make_limit_error(
                 JsonLinesErrorCode::invalid_serialized_framing,
                 "Serialized JSON record contains an unescaped line break",
                 std::nullopt,
@@ -395,7 +394,7 @@ dump_json_lines(Range &&rows, const JsonLinesDumpOptions &opts = {}) {
 
         if (dumped->size() > opts.max_line_bytes) {
             if (!opts.allow_partial) {
-                return std::unexpected(detail::make_limit_error(
+                return cx::Unexpected(detail::make_limit_error(
                     JsonLinesErrorCode::line_bytes_exceeded,
                     "Serialized JSON Lines record exceeds maximum line byte limit",
                     std::nullopt,
@@ -413,7 +412,7 @@ dump_json_lines(Range &&rows, const JsonLinesDumpOptions &opts = {}) {
             const std::size_t actual = detail::saturating_add_line_bytes(
                 result.output.size(), dumped->size());
             if (!opts.allow_partial) {
-                return std::unexpected(detail::make_limit_error(
+                return cx::Unexpected(detail::make_limit_error(
                     JsonLinesErrorCode::output_bytes_exceeded,
                     "Serialized JSON Lines output exceeds maximum byte limit",
                     std::nullopt,

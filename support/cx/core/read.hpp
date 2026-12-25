@@ -112,7 +112,7 @@ template <class Reader>
     using Error = ReadError<E>;
 
     if (scratch.empty())
-        return std::unexpected(
+        return cx::Unexpected(
             Error{ReadFailure::empty_scratch, 0, std::nullopt, true, std::nullopt});
 
     Buffer out;
@@ -124,12 +124,12 @@ template <class Reader>
             scratch.size() < remaining ? scratch.size() : remaining;
         auto step = reader.read_some(scratch.first(requested));
         if (!step)
-            return std::unexpected(Error{
+            return cx::Unexpected(Error{
                 ReadFailure::reader_error, collected,
                 std::optional<E>(std::in_place, std::move(step.error())), true,
                 std::nullopt});
         if (step->count > requested)
-            return std::unexpected(
+            return cx::Unexpected(
                 Error{ReadFailure::invalid_count, collected, std::nullopt, false,
                       std::nullopt});
         if (step->count > 0) {
@@ -139,7 +139,7 @@ template <class Reader>
         if (step->eof)
             return out;
         if (step->count == 0)
-            return std::unexpected(
+            return cx::Unexpected(
                 Error{ReadFailure::no_progress, collected, std::nullopt, true,
                       std::nullopt});
     }
@@ -147,24 +147,24 @@ template <class Reader>
     // Reached options.max_bytes without observing EOF; probe at most one byte.
     auto probe = reader.read_some(scratch.first(std::size_t{1}));
     if (!probe)
-        return std::unexpected(Error{
+        return cx::Unexpected(Error{
             ReadFailure::reader_error, collected,
             std::optional<E>(std::in_place, std::move(probe.error())), true,
             std::nullopt});
     if (probe->count > std::size_t{1})
-        return std::unexpected(
+        return cx::Unexpected(
             Error{ReadFailure::invalid_count, collected, std::nullopt, false,
                   std::nullopt});
     if (probe->count == std::size_t{1}) {
         const bool can_add = collected < std::numeric_limits<std::size_t>::max();
-        return std::unexpected(Error{
+        return cx::Unexpected(Error{
             ReadFailure::limit_exceeded,
             can_add ? collected + std::size_t{1} : collected,
             std::nullopt, can_add, std::nullopt});
     }
     if (probe->eof)
         return out;
-    return std::unexpected(
+    return cx::Unexpected(
         Error{ReadFailure::no_progress, collected, std::nullopt, true, std::nullopt});
 }
 
@@ -185,13 +185,13 @@ template <class Reader>
 
     auto bytes = read_bytes(reader, scratch, options);
     if (!bytes)
-        return std::unexpected(std::move(bytes.error()));
+        return cx::Unexpected(std::move(bytes.error()));
 
     const Buffer &collected = *bytes;
     const std::size_t total = collected.size();
     auto text = Text::from_utf8(collected.bytes());
     if (!text)
-        return std::unexpected(Error{ReadFailure::invalid_utf8, total, std::nullopt,
+        return cx::Unexpected(Error{ReadFailure::invalid_utf8, total, std::nullopt,
                                      true, text.error().byte_offset()});
     return std::move(*text);
 }

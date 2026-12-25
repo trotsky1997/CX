@@ -28,7 +28,7 @@ class ByteCursor {
         BinaryReader reader(input_.subspan(position_));
         auto result = (reader.*read)();
         if (!result)
-            return std::unexpected(BinaryError(result.error().kind(),
+            return cx::Unexpected(BinaryError(result.error().kind(),
                                                offset() + result.error().byte_offset()));
         position_ += reader.position();
         return result;
@@ -53,7 +53,7 @@ class ByteCursor {
     // Failed reads leave the cursor unchanged.
     [[nodiscard]] Result<Bytes, BinaryError> read_bytes(std::size_t count) noexcept {
         if (count > remaining())
-            return std::unexpected(BinaryError(BinaryErrorKind::insufficient_bytes, offset()));
+            return cx::Unexpected(BinaryError(BinaryErrorKind::insufficient_bytes, offset()));
         auto bytes = input_.subspan(position_, count);
         position_ += count;
         return bytes;
@@ -62,7 +62,7 @@ class ByteCursor {
     [[nodiscard]] Result<ByteCursor, BinaryError> read_subcursor(std::size_t count) noexcept {
         const auto start = offset();
         auto bytes = read_bytes(count);
-        if (!bytes) return std::unexpected(bytes.error());
+        if (!bytes) return cx::Unexpected(bytes.error());
         return ByteCursor(*bytes, start);
     }
 
@@ -102,13 +102,13 @@ class ByteCursor {
     [[nodiscard]] Result<Bytes, BinaryError> read_length_prefixed(std::size_t max_payload) noexcept {
         auto trial = *this;
         auto length = trial.read_varuint();
-        if (!length) return std::unexpected(length.error());
+        if (!length) return cx::Unexpected(length.error());
         if (*length > (std::numeric_limits<std::size_t>::max)())
-            return std::unexpected(BinaryError(BinaryErrorKind::overflow, offset()));
+            return cx::Unexpected(BinaryError(BinaryErrorKind::overflow, offset()));
         if (*length > max_payload)
-            return std::unexpected(BinaryError(BinaryErrorKind::payload_limit, offset()));
+            return cx::Unexpected(BinaryError(BinaryErrorKind::payload_limit, offset()));
         auto bytes = trial.read_bytes(static_cast<std::size_t>(*length));
-        if (!bytes) return std::unexpected(bytes.error());
+        if (!bytes) return cx::Unexpected(bytes.error());
         *this = trial;
         return bytes;
     }
@@ -121,7 +121,7 @@ class ByteCursor {
     read_length_prefixed_cursor(std::size_t max_payload) noexcept {
         auto trial = *this;
         auto bytes = trial.read_length_prefixed(max_payload);
-        if (!bytes) return std::unexpected(bytes.error());
+        if (!bytes) return cx::Unexpected(bytes.error());
         const auto start = trial.offset() - bytes->size();
         *this = trial;
         return ByteCursor(*bytes, start);
@@ -138,8 +138,8 @@ class ByteWriter {
     [[nodiscard]] bool fits(std::size_t count) const noexcept {
         return count <= limit_ - buffer_.size();
     }
-    [[nodiscard]] std::unexpected<BinaryError> full() const noexcept {
-        return std::unexpected(BinaryError(BinaryErrorKind::insufficient_bytes, buffer_.size()));
+    [[nodiscard]] cx::Unexpected<BinaryError> full() const noexcept {
+        return cx::Unexpected(BinaryError(BinaryErrorKind::insufficient_bytes, buffer_.size()));
     }
 
     template <class F>
@@ -147,7 +147,7 @@ class ByteWriter {
         std::array<std::byte, 10> scratch{};
         BinaryWriter writer{MutableBytes(scratch)};
         auto result = write(writer);
-        if (!result) return std::unexpected(result.error());
+        if (!result) return cx::Unexpected(result.error());
         return append(Bytes(scratch).first(writer.position()));
     }
 
@@ -215,11 +215,11 @@ class ByteWriter {
     // Writes a canonical varuint byte count and its payload as one operation.
     [[nodiscard]] Result<void, BinaryError> write_length_prefixed(Bytes bytes) {
         if (bytes.size() > (std::numeric_limits<std::uint64_t>::max)())
-            return std::unexpected(BinaryError(BinaryErrorKind::overflow, size()));
+            return cx::Unexpected(BinaryError(BinaryErrorKind::overflow, size()));
         std::array<std::byte, 10> scratch{};
         BinaryWriter writer{MutableBytes(scratch)};
         auto result = writer.write_varuint(static_cast<std::uint64_t>(bytes.size()));
-        if (!result) return std::unexpected(result.error());
+        if (!result) return cx::Unexpected(result.error());
         const auto prefix = writer.position();
         if (prefix > remaining() || bytes.size() > remaining() - prefix) return full();
         auto copy = Buffer::copy(bytes);

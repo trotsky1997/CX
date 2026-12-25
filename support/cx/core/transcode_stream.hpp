@@ -63,7 +63,7 @@ class TranscodeStream {
         auto result = builder_.append(cp);
         if (!result) {
             failed_ = true;
-            return std::unexpected(TranscodeStreamError(TranscodeStreamErrorCode::output_limit, at));
+            return cx::Unexpected(TranscodeStreamError(TranscodeStreamErrorCode::output_limit, at));
         }
         return {};
     }
@@ -103,7 +103,7 @@ class TranscodeStream {
                 if (byte >= 0xC2u && byte <= 0xDFu) pending_[0] = byte, pending_size_ = 1;
                 else if (byte >= 0xE0u && byte <= 0xEFu) pending_[0] = byte, pending_size_ = 1;
                 else if (byte >= 0xF0u && byte <= 0xF4u) pending_[0] = byte, pending_size_ = 1;
-                else return std::unexpected(TranscodeStreamError(TranscodeStreamErrorCode::invalid_encoding, at));
+                else return cx::Unexpected(TranscodeStreamError(TranscodeStreamErrorCode::invalid_encoding, at));
                 pending_start_ = at;
                 return {};
             }
@@ -113,7 +113,7 @@ class TranscodeStream {
                 (pending_size_ == 1 && ((lead == 0xE0u && byte < 0xA0u) ||
                  (lead == 0xEDu && byte > 0x9Fu) || (lead == 0xF0u && byte < 0x90u) ||
                  (lead == 0xF4u && byte > 0x8Fu))))
-                return std::unexpected(TranscodeStreamError(TranscodeStreamErrorCode::invalid_encoding, at));
+                return cx::Unexpected(TranscodeStreamError(TranscodeStreamErrorCode::invalid_encoding, at));
             pending_[pending_size_++] = byte;
             if (pending_size_ != need) return {};
             std::uint32_t cp = lead & (need == 2 ? 0x1Fu : need == 3 ? 0x0Fu : 0x07u);
@@ -134,7 +134,7 @@ class TranscodeStream {
             : static_cast<std::uint16_t>((static_cast<std::uint16_t>(utf16_byte_) << 8u) | byte);
         if (have_high_surrogate_) {
             if (unit < 0xDC00u || unit > 0xDFFFu)
-                return std::unexpected(TranscodeStreamError(TranscodeStreamErrorCode::invalid_encoding, at - 1));
+                return cx::Unexpected(TranscodeStreamError(TranscodeStreamErrorCode::invalid_encoding, at - 1));
             const std::uint32_t cp = 0x10000u + ((static_cast<std::uint32_t>(high_surrogate_) - 0xD800u) << 10u) + (unit - 0xDC00u);
             have_high_surrogate_ = false;
             return append_scalar(static_cast<char32_t>(cp), high_surrogate_start_);
@@ -146,7 +146,7 @@ class TranscodeStream {
             return {};
         }
         if (unit >= 0xDC00u && unit <= 0xDFFFu)
-            return std::unexpected(TranscodeStreamError(TranscodeStreamErrorCode::invalid_encoding, utf16_byte_offset_));
+            return cx::Unexpected(TranscodeStreamError(TranscodeStreamErrorCode::invalid_encoding, utf16_byte_offset_));
         return append_scalar(static_cast<char32_t>(unit), utf16_byte_offset_);
     }
 
@@ -159,7 +159,7 @@ class TranscodeStream {
 
     [[nodiscard]] Result<void, TranscodeStreamError> feed(std::span<const std::byte> bytes) {
         if (finished_ || failed_)
-            return std::unexpected(TranscodeStreamError(TranscodeStreamErrorCode::already_finished, input_offset_));
+            return cx::Unexpected(TranscodeStreamError(TranscodeStreamErrorCode::already_finished, input_offset_));
         for (const std::byte raw : bytes) {
             const auto byte = std::to_integer<unsigned char>(raw);
             const std::size_t at = input_offset_++;
@@ -178,18 +178,18 @@ class TranscodeStream {
 
     [[nodiscard]] Result<Text, TranscodeStreamError> finish() {
         if (finished_ || failed_)
-            return std::unexpected(TranscodeStreamError(TranscodeStreamErrorCode::already_finished, input_offset_));
+            return cx::Unexpected(TranscodeStreamError(TranscodeStreamErrorCode::already_finished, input_offset_));
         auto selected = select_encoding(true);
-        if (!selected) return std::unexpected(selected.error());
+        if (!selected) return cx::Unexpected(selected.error());
         if (!encoding_selected_) encoding_selected_ = true, encoding_ = requested_.value_or(TranscodeEncoding::utf8);
         if (pending_size_ != 0 || have_utf16_byte_ || have_high_surrogate_) {
             failed_ = true;
-            return std::unexpected(TranscodeStreamError(TranscodeStreamErrorCode::invalid_encoding,
+            return cx::Unexpected(TranscodeStreamError(TranscodeStreamErrorCode::invalid_encoding,
                 pending_size_ ? pending_start_ : have_utf16_byte_ ? utf16_byte_offset_ : high_surrogate_start_));
         }
         finished_ = true;
         auto text = builder_.finish();
-        if (!text) return std::unexpected(TranscodeStreamError(TranscodeStreamErrorCode::output_limit, input_offset_));
+        if (!text) return cx::Unexpected(TranscodeStreamError(TranscodeStreamErrorCode::output_limit, input_offset_));
         return std::move(*text);
     }
 
