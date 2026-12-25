@@ -13,7 +13,7 @@ import tempfile
 
 PACKAGE = "s01-native-first-dogfood"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-template-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-constraint-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 STRING = r'"(?:[^"\\]|\\.)*"'
 EXEC = re.compile(r'execve\((' + STRING + r'), \[(.*?)\],.*\)\s+=\s+0$')
@@ -86,6 +86,9 @@ def policy_ok(policy, summary):
             type(summary.get("selectedCallChecks")) is int and summary["selectedCallChecks"] >= 0 and
             type(summary.get("templateInstanceChecks")) is int and summary["templateInstanceChecks"] >= 0 and
             type(summary.get("templateCallChecks")) is int and summary["templateCallChecks"] >= 0 and
+            type(summary.get("templateInstanceReuses")) is int and summary["templateInstanceReuses"] >= 0 and
+            type(summary.get("constraintSelectionChecks")) is int and summary["constraintSelectionChecks"] >= 0 and
+            type(summary.get("specializationChecks")) is int and summary["specializationChecks"] >= 0 and
             summary.get("errors") == 0 and
             summary.get("unsafe") == 0)
 
