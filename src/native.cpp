@@ -712,7 +712,7 @@ struct NativeBuild {
     explicit NativeBuild(const Plan &p, const Compiler &c, const Options &o, const Plan &source)
         : plan(p), original(source), cc(c), opt(o), frontend(&c) {
         compiler = hash(Json::array({cc.data(), u8(cc.exe), file_hash(cc.exe)}).dump());
-        if (native_strict_request(opt)) compiler=hash(compiler+"native-language-edition-scope-v1");
+        if (native_strict_request(opt)) compiler=hash(compiler+"native-cfg-scope-v1");
         base = artifact(p.root, "native/" + compiler.substr(0, 12), "native build");
         fs::create_directories(base / "obj");
     }
@@ -1616,13 +1616,13 @@ struct NativeBuild {
                                               u.translation_arguments, u.cpp2});
             }
             if (native_strict_request(opt)) {
-                auto report=native_language_edition_strict_sidecar(u.obj);
+                auto report=native_cfg_strict_sidecar(u.obj);
                 if(!fs::is_regular_file(report) || fs::is_symlink(report) || fs::file_size(report)>1024*1024)
-                    fail("safety","missing Native language-edition safety evidence for "+u.label);
+                    fail("safety","missing Native typed-CFG safety evidence for "+u.label);
                 auto selected=native_edition_argument(u.command);
                 if(!selected)fail("safety","missing or conflicting canonical CXCfronted C++ edition for "+u.label);
-                auto accepted=native_language_edition_strict_report(read(report),*selected);
-                if(!accepted) fail("safety","invalid Native language-edition safety evidence for "+u.label);
+                auto accepted=native_cfg_strict_report(read(report),*selected);
+                if(!accepted) fail("safety","invalid Native typed-CFG safety evidence for "+u.label);
                 graph.back()["nativeSafety"]=std::move(*accepted);
             }
             if (u.diagnostic_policy)
@@ -1671,7 +1671,7 @@ struct NativeBuild {
                         {"linkStatus", link_state},
                         {"linkDetails", link_details}};
         if (native_strict_request(opt))
-            summary["nativeSafety"]={{"scope","native-language-edition-scope-v1"},{"fullStrict",false},{"frontend","CXCfronted"}};
+            summary["nativeSafety"]={{"scope","native-cfg-scope-v1"},{"fullStrict",false},{"frontend","CXCfronted"}};
         if (!resource_staging.empty()) summary["resourceStaging"] = resource_staging;
         publish_compile_facts(plan.root,opt,summary);
         if (opt.command == "build")

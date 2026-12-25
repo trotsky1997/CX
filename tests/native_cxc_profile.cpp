@@ -4,8 +4,8 @@
 #include <fstream>
 int main(int argc, char** argv) {
     using namespace cx;
-    auto admit=[](std::string_view data){return native_language_edition_strict_report(data,26);};
-    auto inspect=[](std::string_view data){return native_language_edition_strict_evidence(data,26);};
+    auto admit=[](std::string_view data){return native_cfg_strict_report(data,26);};
+    auto inspect=[](std::string_view data){return native_cfg_strict_evidence(data,26);};
     for(int edition:{11,14,17,20,23,26,29}) {
         assert(native_edition_argument(Strings{"-std=c++"+std::to_string(edition),"-c","main.cpp"})==edition);
         assert(native_edition_argument(Strings{"-std=gnu++"+std::to_string(edition)})==edition);
@@ -28,25 +28,27 @@ int main(int argc, char** argv) {
     invalid("/targetSelection/selected","windows");
     identity.erase("gnuDriver"); assert(!native_cxc_identity(identity,"linux-x64"));
 
-    auto profile=Json{{"backend","native"},{"frontend","CXCfronted"},{"safetyFrontend","cxc.native.safety.v1"},{"safetyScope","native-language-edition-scope-v1"},{"fullStrict",false}};
-    assert(native_language_edition_strict_capability(profile));
+    auto profile=Json{{"backend","native"},{"frontend","CXCfronted"},{"safetyFrontend","cxc.native.safety.v1"},{"safetyScope","native-cfg-scope-v1"},{"fullStrict",false}};
+    assert(native_cfg_strict_capability(profile));
     auto prior=profile;prior["safetyScope"]="native-scalar-scope-v1";
-    assert(!native_language_edition_strict_capability(prior));
+    assert(!native_cfg_strict_capability(prior));
     prior["safetyScope"]="native-borrow-scope-v1";
-    assert(!native_language_edition_strict_capability(prior));
+    assert(!native_cfg_strict_capability(prior));
     prior["safetyScope"]="native-types-scope-v1";
-    assert(!native_language_edition_strict_capability(prior));
+    assert(!native_cfg_strict_capability(prior));
     prior["safetyScope"]="native-conversion-scope-v1";
-    assert(!native_language_edition_strict_capability(prior));
+    assert(!native_cfg_strict_capability(prior));
     prior["safetyScope"]="native-template-scope-v1";
-    assert(!native_language_edition_strict_capability(prior));
+    assert(!native_cfg_strict_capability(prior));
     prior["safetyScope"]="native-constraint-scope-v1";
-    assert(!native_language_edition_strict_capability(prior));
+    assert(!native_cfg_strict_capability(prior));
     prior["safetyScope"]="native-constant-scope-v1";
-    assert(!native_language_edition_strict_capability(prior));
-    profile["fullStrict"]=true;assert(!native_language_edition_strict_capability(profile));
-    auto policy=Json::parse(R"({"kind":"policy","schema":"cxc.native.safety.v1","mode":1,"backend":"native","frontend":"CXCfronted","scope":"native-language-edition-scope-v1","fullStrict":false,"cxxEdition":26})");
-    auto summary=Json::parse(R"({"kind":"summary","functions":2,"unsafe":0,"errors":0,"initializedFunctions":2,"initializationPartitions":2,"referenceBindings":1,"closedAliasReads":2,"typeIdentityChecks":3,"lookupIdentityChecks":2,"conversionChecks":2,"selectedCallChecks":1,"templateInstanceChecks":1,"templateCallChecks":1,"templateInstanceReuses":0,"constraintSelectionChecks":1,"specializationChecks":1,"normalizedConstraintSelectionChecks":1,"constantValueChecks":2,"constantCallChecks":1,"editionFeatureChecks":1,"sourceFunctionsChecked":3,"constantOnlyFunctions":1,"accepted":true})");
+    assert(!native_cfg_strict_capability(prior));
+    prior["safetyScope"]="native-language-edition-scope-v1";
+    assert(!native_cfg_strict_capability(prior));
+    profile["fullStrict"]=true;assert(!native_cfg_strict_capability(profile));
+    auto policy=Json::parse(R"({"kind":"policy","schema":"cxc.native.safety.v1","mode":1,"backend":"native","frontend":"CXCfronted","scope":"native-cfg-scope-v1","fullStrict":false,"cxxEdition":26})");
+    auto summary=Json::parse(R"({"kind":"summary","functions":2,"unsafe":0,"errors":0,"initializedFunctions":2,"initializationPartitions":2,"referenceBindings":1,"closedAliasReads":2,"typeIdentityChecks":3,"lookupIdentityChecks":2,"conversionChecks":2,"selectedCallChecks":1,"templateInstanceChecks":1,"templateCallChecks":1,"templateInstanceReuses":0,"constraintSelectionChecks":1,"specializationChecks":1,"normalizedConstraintSelectionChecks":1,"constantValueChecks":2,"constantCallChecks":1,"editionFeatureChecks":1,"sourceFunctionsChecked":3,"constantOnlyFunctions":1,"loopProofChecks":1,"controlTransferChecks":1,"cfgNodes":3,"cfgEdges":2,"cfgWorkSteps":3,"cfgEdgeWorkSteps":2,"cfgRounds":1,"cfgBlocks":2,"cfgInstructions":2,"validatedLowIR":true,"accepted":true})");
     auto rows=[](const Json& p,const Json& s){return p.dump()+"\n"+s.dump()+"\n";};
     assert(admit(rows(policy,summary)));
     assert(!admit(""));
@@ -56,12 +58,12 @@ int main(int argc, char** argv) {
     assert(!admit(string(1024*1024+1,'x')));
     auto bad_policy=[&](const char* key,auto value){auto p=policy;p[key]=value;assert(!admit(rows(p,summary)));};
     bad_policy("schema","cxc.safety.v1");bad_policy("backend","gcc");bad_policy("frontend","other");
-    bad_policy("mode",0);bad_policy("scope","full");bad_policy("scope","native-scalar-scope-v1");bad_policy("scope","native-borrow-scope-v1");bad_policy("scope","native-types-scope-v1");bad_policy("scope","native-conversion-scope-v1");bad_policy("scope","native-template-scope-v1");bad_policy("scope","native-constraint-scope-v1");bad_policy("scope","native-constant-scope-v1");bad_policy("fullStrict",true);
+    bad_policy("mode",0);bad_policy("scope","full");bad_policy("scope","native-scalar-scope-v1");bad_policy("scope","native-borrow-scope-v1");bad_policy("scope","native-types-scope-v1");bad_policy("scope","native-conversion-scope-v1");bad_policy("scope","native-template-scope-v1");bad_policy("scope","native-constraint-scope-v1");bad_policy("scope","native-constant-scope-v1");bad_policy("scope","native-language-edition-scope-v1");bad_policy("fullStrict",true);
     bad_policy("cxxEdition",23);bad_policy("cxxEdition","26");bad_policy("cxxEdition",99);
     auto missing_edition=policy;missing_edition.erase("cxxEdition");
     assert(!admit(rows(missing_edition,summary)));
     auto edition29=policy;edition29["cxxEdition"]=29;
-    assert(native_language_edition_strict_report(rows(edition29,summary),29));
+    assert(native_cfg_strict_report(rows(edition29,summary),29));
     assert(!admit(rows(edition29,summary)));
     auto bad_summary=[&](const char* key,auto value){auto t=summary;t[key]=value;assert(!admit(rows(policy,t)));};
     bad_summary("errors",1);bad_summary("unsafe",1);bad_summary("accepted",false);
@@ -73,7 +75,11 @@ int main(int argc, char** argv) {
     bad_summary("templateInstanceReuses",false);bad_summary("constraintSelectionChecks","1");bad_summary("specializationChecks",-1);
     bad_summary("normalizedConstraintSelectionChecks",false);bad_summary("constantValueChecks","2");bad_summary("constantCallChecks",-1);
     bad_summary("editionFeatureChecks",false);bad_summary("sourceFunctionsChecked",2);bad_summary("sourceFunctionsChecked",1);bad_summary("constantOnlyFunctions",0);
-    for(const auto* counter:{"typeIdentityChecks","lookupIdentityChecks","conversionChecks","selectedCallChecks","templateInstanceChecks","templateCallChecks","templateInstanceReuses","constraintSelectionChecks","specializationChecks","normalizedConstraintSelectionChecks","constantValueChecks","constantCallChecks","editionFeatureChecks","sourceFunctionsChecked","constantOnlyFunctions"}) {
+    bad_summary("loopProofChecks","1");bad_summary("controlTransferChecks",-1);
+    bad_summary("cfgNodes",1);bad_summary("cfgWorkSteps",2);bad_summary("cfgEdges",false);
+    bad_summary("cfgEdgeWorkSteps",-1);bad_summary("cfgRounds",false);bad_summary("cfgBlocks","2");bad_summary("cfgInstructions",-1);
+    bad_summary("validatedLowIR",false);bad_summary("validatedLowIR","true");
+    for(const auto* counter:{"typeIdentityChecks","lookupIdentityChecks","conversionChecks","selectedCallChecks","templateInstanceChecks","templateCallChecks","templateInstanceReuses","constraintSelectionChecks","specializationChecks","normalizedConstraintSelectionChecks","constantValueChecks","constantCallChecks","editionFeatureChecks","sourceFunctionsChecked","constantOnlyFunctions","loopProofChecks","controlTransferChecks","cfgNodes","cfgEdges","cfgWorkSteps","cfgEdgeWorkSteps","cfgRounds","cfgBlocks","cfgInstructions","validatedLowIR"}) {
         auto omitted=summary;omitted.erase(counter);
         assert(!admit(rows(policy,omitted)));
     }
@@ -96,7 +102,7 @@ int main(int argc, char** argv) {
     bad=finding;bad["line"]="4";assert(!inspect(failure(bad,rejected)));
     bad=finding;bad["unsupported"]="false";assert(!inspect(failure(bad,rejected)));
     assert(!inspect(rows(policy,rejected)));
-    auto partial=rejected;partial["sourceFunctionsChecked"]=1;
+    auto partial=rejected;partial["sourceFunctionsChecked"]=1;partial["validatedLowIR"]=false;
     assert(inspect(failure(finding,partial)));
     assert(!admit(failure(finding,partial)));
     assert(!inspect(failure(finding,rejected)+"{}\n"));
@@ -106,9 +112,9 @@ int main(int argc, char** argv) {
             std::ifstream input(name,std::ios::binary);
             return string(std::istreambuf_iterator<char>(input),{});
         };
-        assert(native_language_edition_strict_report(raw(argv[1]),std::stoi(argv[2])));
-        auto negative=native_language_edition_strict_evidence(raw(argv[3]),std::stoi(argv[4]));
+        assert(native_cfg_strict_report(raw(argv[1]),std::stoi(argv[2])));
+        auto negative=native_cfg_strict_evidence(raw(argv[3]),std::stoi(argv[4]));
         assert(negative && !negative->at("summary").at("accepted").get<bool>() && !negative->at("diagnostics").empty());
-        assert(!native_language_edition_strict_report(raw(argv[3]),std::stoi(argv[4])));
+        assert(!native_cfg_strict_report(raw(argv[3]),std::stoi(argv[4])));
     } else assert(argc==1);
 }

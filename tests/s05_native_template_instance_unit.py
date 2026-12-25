@@ -12,12 +12,12 @@ class TemplateGateUnit(unittest.TestCase):
     def test_unique_instantiated_body_and_repeated_real_call_check_requirement(self):
         policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
-                  "scope": "native-language-edition-scope-v1", "cxxEdition": 26, "fullStrict": False}
+                  "scope": "native-cfg-scope-v1", "cxxEdition": 26, "fullStrict": False}
         summary = {"kind": "summary", "functions": 2, "initializedFunctions": 2,
                    "referenceBindings": 0, "closedAliasReads": 0,
                    "typeIdentityChecks": 3, "lookupIdentityChecks": 2,
                    "conversionChecks": 0, "selectedCallChecks": 3,
-                   "templateInstanceChecks": 1, "templateCallChecks": 3, "templateInstanceReuses": 2, "constraintSelectionChecks": 0, "specializationChecks": 0, "normalizedConstraintSelectionChecks": 0, "constantValueChecks": 0, "constantCallChecks": 0, "editionFeatureChecks": 0, "sourceFunctionsChecked": 2, "constantOnlyFunctions": 0,
+                   "templateInstanceChecks": 1, "templateCallChecks": 3, "templateInstanceReuses": 2, "constraintSelectionChecks": 0, "specializationChecks": 0, "normalizedConstraintSelectionChecks": 0, "constantValueChecks": 0, "constantCallChecks": 0, "editionFeatureChecks": 0, "loopProofChecks": 0, "controlTransferChecks": 0, "cfgNodes": 2, "cfgEdges": 0, "cfgWorkSteps": 2, "cfgEdgeWorkSteps": 1, "cfgRounds": 1, "cfgBlocks": 1, "cfgInstructions": 1, "validatedLowIR": True, "sourceFunctionsChecked": 2, "constantOnlyFunctions": 0,
                    "accepted": True, "errors": 0, "unsafe": 0}
         self.assertTrue(gate.template_policy_ok(policy, summary))
         for old in ("native-scalar-scope-v1", "native-borrow-scope-v1",

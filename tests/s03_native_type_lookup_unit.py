@@ -12,10 +12,10 @@ class TypeLookupGateUnit(unittest.TestCase):
     def test_requires_new_scope_and_measured_type_lookup_identity(self):
         policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
-                  "scope": "native-language-edition-scope-v1", "cxxEdition": 26, "fullStrict": False}
+                  "scope": "native-cfg-scope-v1", "cxxEdition": 26, "fullStrict": False}
         summary = {"kind": "summary", "functions": 2, "initializedFunctions": 2,
                    "referenceBindings": 0, "closedAliasReads": 0,
-                   "typeIdentityChecks": 3, "lookupIdentityChecks": 2, "conversionChecks": 0, "selectedCallChecks": 0, "templateInstanceChecks": 0, "templateCallChecks": 0, "templateInstanceReuses": 0, "constraintSelectionChecks": 0, "specializationChecks": 0, "normalizedConstraintSelectionChecks": 0, "constantValueChecks": 0, "constantCallChecks": 0, "editionFeatureChecks": 0, "sourceFunctionsChecked": 2, "constantOnlyFunctions": 0,
+                   "typeIdentityChecks": 3, "lookupIdentityChecks": 2, "conversionChecks": 0, "selectedCallChecks": 0, "templateInstanceChecks": 0, "templateCallChecks": 0, "templateInstanceReuses": 0, "constraintSelectionChecks": 0, "specializationChecks": 0, "normalizedConstraintSelectionChecks": 0, "constantValueChecks": 0, "constantCallChecks": 0, "editionFeatureChecks": 0, "loopProofChecks": 0, "controlTransferChecks": 0, "cfgNodes": 2, "cfgEdges": 0, "cfgWorkSteps": 2, "cfgEdgeWorkSteps": 1, "cfgRounds": 1, "cfgBlocks": 1, "cfgInstructions": 1, "validatedLowIR": True, "sourceFunctionsChecked": 2, "constantOnlyFunctions": 0,
                    "accepted": True, "errors": 0, "unsafe": 0}
         self.assertTrue(gate.typed_policy_ok(policy, summary))
         for wrong in ("native-scalar-scope-v1", "native-borrow-scope-v1", "native-types-scope-v1", "native-conversion-scope-v1", "native-template-scope-v1", "native-constraint-scope-v1", "hosted-subset"):

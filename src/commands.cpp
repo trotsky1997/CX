@@ -681,12 +681,12 @@ Compiler::Compiler(const string &selection, const Path &root, const string &targ
         auto identity=native_cxc_identity(info,host().id);
         if(!identity || !target_root.empty())
             fail("compiler","the Native-safe product requires an independent CXCfronted SDK");
-        if(!native_language_edition_strict_capability(info))
-            fail("safety","CXCfronted lacks native-language-edition-scope-v1");
+        if(!native_cfg_strict_capability(info))
+            fail("safety","CXCfronted lacks native-cfg-scope-v1");
         family="cxc";version=identity->version;triple=identity->triple;
         frontend=exe;driver_digest=file_hash(exe);frontend_digest=driver_digest;
         compile_device_backend="native";compile_device_requested="cpu";compile_device="cpu";
-        compile_device_reason="independent CXCfronted language-edition safety";
+        compile_device_reason="independent CXCfronted typed-CFG safety";
         return;
     }
     Path record;
