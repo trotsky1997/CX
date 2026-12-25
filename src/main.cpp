@@ -1364,7 +1364,7 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
     }
     if (options.command=="build" || options.command=="run") {
         if (options.strict || options.verified || options.portable || !options.safety_baseline.empty())
-            cx::fail("safety","this CXCfronted safety profile is native-conversion-scope-v1, not full Strict");
+            cx::fail("safety","this CXCfronted safety profile is native-template-scope-v1, not full Strict");
         if ((!options.compiler.empty() && options.compiler!="cxc") ||
             !options.arg.empty() ||
             (!options.execution_mode.empty() && options.execution_mode!="compile"))
