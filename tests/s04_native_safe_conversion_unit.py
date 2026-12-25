@@ -12,11 +12,11 @@ class ConversionGateUnit(unittest.TestCase):
     def test_current_scope_and_positive_measured_conversion_call_work(self):
         policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
-                  "scope": "native-constant-scope-v1", "fullStrict": False}
+                  "scope": "native-language-edition-scope-v1", "cxxEdition": 26, "fullStrict": False}
         summary = {"kind": "summary", "functions": 3, "initializedFunctions": 3,
                    "referenceBindings": 0, "closedAliasReads": 0,
                    "typeIdentityChecks": 2, "lookupIdentityChecks": 2,
-                   "conversionChecks": 4, "selectedCallChecks": 2, "templateInstanceChecks": 0, "templateCallChecks": 0, "templateInstanceReuses": 0, "constraintSelectionChecks": 0, "specializationChecks": 0, "normalizedConstraintSelectionChecks": 0, "constantValueChecks": 0, "constantCallChecks": 0,
+                   "conversionChecks": 4, "selectedCallChecks": 2, "templateInstanceChecks": 0, "templateCallChecks": 0, "templateInstanceReuses": 0, "constraintSelectionChecks": 0, "specializationChecks": 0, "normalizedConstraintSelectionChecks": 0, "constantValueChecks": 0, "constantCallChecks": 0, "editionFeatureChecks": 0, "sourceFunctionsChecked": 3, "constantOnlyFunctions": 0,
                    "accepted": True, "errors": 0, "unsafe": 0}
         self.assertTrue(gate.conversion_policy_ok(policy, summary))
         for old in ("native-scalar-scope-v1", "native-borrow-scope-v1", "native-types-scope-v1", "native-conversion-scope-v1", "native-template-scope-v1", "native-constraint-scope-v1"):

@@ -12,7 +12,7 @@ class ConstantGateUnit(unittest.TestCase):
     def test_current_scope_and_measured_constant_checks(self):
         policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
-                  "scope": "native-constant-scope-v1", "fullStrict": False}
+                  "scope": "native-language-edition-scope-v1", "cxxEdition": 26, "fullStrict": False}
         summary = {"kind": "summary", "functions": 3, "initializedFunctions": 3,
                    "referenceBindings": 0, "closedAliasReads": 0,
                    "typeIdentityChecks": 3, "lookupIdentityChecks": 2,
@@ -20,7 +20,7 @@ class ConstantGateUnit(unittest.TestCase):
                    "templateInstanceChecks": 0, "templateCallChecks": 0,
                    "templateInstanceReuses": 0, "constraintSelectionChecks": 0,
                    "specializationChecks": 0, "normalizedConstraintSelectionChecks": 0,
-                   "constantValueChecks": 2, "constantCallChecks": 2,
+                   "constantValueChecks": 2, "constantCallChecks": 2, "editionFeatureChecks": 0, "sourceFunctionsChecked": 3, "constantOnlyFunctions": 0,
                    "accepted": True, "errors": 0, "unsafe": 0}
         self.assertTrue(gate.constant_policy_ok(policy, summary))
         for old in ("native-template-scope-v1", "native-constraint-scope-v1", "hosted-subset"):

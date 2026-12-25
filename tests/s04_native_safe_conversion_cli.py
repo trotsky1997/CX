@@ -17,7 +17,7 @@ from s01_native_first_dogfood_cli import (
 
 PACKAGE = "s04-native-safe-conversion"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-constant-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-language-edition-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 NEGATIVE = (
     ("out-of-range", "CXN0001", 4),
@@ -35,6 +35,7 @@ def conversion_policy_ok(policy, summary):
             policy.get("backend") == "native" and policy.get("mode") == 1 and
             policy.get("frontend") == PROFILE["frontend"] and
             policy.get("scope") == PROFILE["scope"] and policy.get("fullStrict") is False and
+            type(policy.get("cxxEdition")) is int and policy["cxxEdition"] == 26 and
             summary.get("kind") == "summary" and summary.get("accepted") is True and
             summary.get("functions", 0) > 0 and
             summary.get("initializedFunctions") == summary.get("functions") and
@@ -52,6 +53,10 @@ def conversion_policy_ok(policy, summary):
             type(summary.get("normalizedConstraintSelectionChecks")) is int and summary["normalizedConstraintSelectionChecks"] >= 0 and
             type(summary.get("constantValueChecks")) is int and summary["constantValueChecks"] >= 0 and
             type(summary.get("constantCallChecks")) is int and summary["constantCallChecks"] >= 0 and
+            type(summary.get("editionFeatureChecks")) is int and summary["editionFeatureChecks"] >= 0 and
+            type(summary.get("constantOnlyFunctions")) is int and summary["constantOnlyFunctions"] >= 0 and
+            type(summary.get("sourceFunctionsChecked")) is int and
+            summary["sourceFunctionsChecked"] == summary["functions"] + summary["constantOnlyFunctions"] and
             summary.get("errors") == 0 and summary.get("unsafe") == 0)
 
 

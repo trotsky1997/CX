@@ -1,0 +1,14 @@
+[package]
+name = "s08-native-language-editions"
+version = "0.1.0"
+cpp = 23
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "s08-native-language-editions"
+sources = ["a.cpp", "main.cpp"]
