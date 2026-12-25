@@ -1,3 +1,4 @@
+#include "native_cxc_profile.hpp"
 #include "build_state.hpp"
 #include "diagnostic.hpp"
 #include "cpp2_compile_material.hpp"
@@ -521,7 +522,39 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
             output.command.push_back("--emit-compile-facts=" + u8(report));
         }
     }
+    Path native_object,native_report,native_sidecar;
+    std::unique_ptr<Temp> native_evidence;
+    if(native_strict_request(opt)) {
+        if(!native_cxc_sdk(cc))fail("safety","Native scalar safety requires CXCfronted");
+        const auto out=std::find(output.command.begin(),output.command.end(),"-o");
+        if(out==output.command.end() || out+1==output.command.end() ||
+           std::count(output.command.begin(),output.command.end(),"-o")!=1 ||
+           std::ranges::find(output.command,"--strict")==output.command.end())
+            fail("safety","missing Native scalar compile output or Strict selection");
+        native_object=(cwd/path(*(out+1))).lexically_normal();
+        if(native_object.extension()!=".o")fail("safety","Native scalar compile requires a generated object output");
+        native_sidecar=native_scalar_strict_sidecar(native_object);
+        fs::remove(native_object);fs::remove(native_sidecar);
+        native_evidence=std::make_unique<Temp>();
+        native_report=native_evidence->dir/"native-safety.jsonl";
+        output.command.push_back("--safety-report="+u8(native_report));
+    }
     auto result = run_process(cc.exe, output.command, cwd);
+    if(native_evidence) {
+        string bytes;
+        if(fs::is_regular_file(native_report) && !fs::is_symlink(native_report) &&
+           fs::file_size(native_report)<=1024*1024) bytes=read(native_report);
+        auto accepted=native_scalar_strict_report(bytes);
+        if(result.status || !accepted) {
+            fs::remove(native_object);
+            fs::remove(native_sidecar);
+            fail("safety", "Native scalar Strict rejected "+u8(source)+": "+
+                (result.status ? trim(result.err+"\n"+result.out) :
+                 string("missing, malformed, unsafe or unsupported CXCfronted report")));
+        }
+        try {write(native_sidecar,bytes);}
+        catch (...) {fs::remove(native_object);fs::remove(native_sidecar);throw;}
+    }
     if (!result.status && material) {
         constexpr std::uintmax_t max_report_bytes = 32 * 1024 * 1024;
         if (!fs::is_regular_file(report) || fs::file_size(report) > max_report_bytes)

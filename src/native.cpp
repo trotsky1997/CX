@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "native_cxc_profile.hpp"
 #include "resolutions.hpp"
 #include "diagnostic.hpp"
 #include "diagnostic_patterns.hpp"
@@ -711,6 +712,7 @@ struct NativeBuild {
     explicit NativeBuild(const Plan &p, const Compiler &c, const Options &o, const Plan &source)
         : plan(p), original(source), cc(c), opt(o), frontend(&c) {
         compiler = hash(Json::array({cc.data(), u8(cc.exe), file_hash(cc.exe)}).dump());
+        if (native_strict_request(opt)) compiler=hash(compiler+"native-scalar-scope-v1");
         base = artifact(p.root, "native/" + compiler.substr(0, 12), "native build");
         fs::create_directories(base / "obj");
     }
@@ -825,6 +827,8 @@ struct NativeBuild {
                              node.cfg.at("cpp").dump(),
                          "-fdiagnostics-color=never"};
         cc.runtime_flags(flags);
+        if (native_cxc_sdk(cc)) flags.insert(flags.end(), {"-nostdinc", "-nostdinc++"});
+        if (native_strict_request(opt)) flags.push_back("--strict");
         upstream_flags(flags, original, original.nodes.at(node.id), n.at("kind") == "test", cc.family);
         append_options(flags, shared, plan.root, cwd);
         append_options(flags, native_target(n, plan.target.id).value("common", Json::object()),
@@ -1192,6 +1196,7 @@ struct NativeBuild {
                 }
             }
             cc.runtime_flags(args);
+            if (native_cxc_sdk(cc)) args.push_back("--linker=cxclinker");
             if (kind != "objects")
                 wasm_link(cc, args, kind == "app");
             else if (cc.wasm)
@@ -1610,6 +1615,14 @@ struct NativeBuild {
                     replay_actions.push_back({graph.back(), std::move(observed),
                                               u.translation_arguments, u.cpp2});
             }
+            if (native_strict_request(opt)) {
+                auto report=native_scalar_strict_sidecar(u.obj);
+                if(!fs::is_regular_file(report) || fs::file_size(report)>1024*1024)
+                    fail("safety","missing Native scalar safety evidence for "+u.label);
+                auto accepted=native_scalar_strict_report(read(report));
+                if(!accepted) fail("safety","invalid Native scalar safety evidence for "+u.label);
+                graph.back()["nativeSafety"]=std::move(*accepted);
+            }
             if (u.diagnostic_policy)
                 apply_diagnostic_pattern_policy(u.diagnostics, *u.diagnostic_policy);
             compiler_diagnostics(plan.root, graph.back(), u.messages, opt.json, u.diagnostics);
@@ -1655,6 +1668,8 @@ struct NativeBuild {
                         {"links", link_commands},
                         {"linkStatus", link_state},
                         {"linkDetails", link_details}};
+        if (native_strict_request(opt))
+            summary["nativeSafety"]={{"scope","native-scalar-scope-v1"},{"fullStrict",false},{"frontend","CXCfronted"}};
         if (!resource_staging.empty()) summary["resourceStaging"] = resource_staging;
         publish_compile_facts(plan.root,opt,summary);
         if (opt.command == "build")

@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Pure runner unit checks. Synthetic rows here never count as execution evidence."""
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+spec = importlib.util.spec_from_file_location(
+    "s01dogfood", Path(__file__).with_name("s01_native_first_dogfood_cli.py"))
+gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate)
+
+
+class ReceiptUnit(unittest.TestCase):
+    def test_parse_success_and_resumed(self):
+        trace = '''123 execve("/bin/cx", ["cx", "run", "--offline"], 0x0) = 0
+124 execve("/usr/bin/cc1plus", ["cc1plus"], 0x0) = -1 ENOENT (No such file or directory)
+125 execve("/sdk/cxc", ["cxc", "--backend=native", "-c", "a.cpp"], 0x0 <unfinished ...>
+126 +++ exited with 0 +++
+125 <... execve resumed>) = 0
+'''
+        rows = gate.exec_receipts(trace)
+        self.assertEqual([r["exe"] for r in rows], ["/bin/cx", "/sdk/cxc"])
+        self.assertIn("--backend=native", rows[1]["argv"])
+
+    def test_policy_rejects_false_success(self):
+        policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
+                  "backend": "native", "frontend": "CXCfronted", "mode": 1, "scope": "native-scalar-scope-v1",
+                  "fullStrict": False}
+        summary = {"kind": "summary", "accepted": True, "functions": 2,
+                   "initializedFunctions": 2, "errors": 0, "unsafe": 0}
+        self.assertTrue(gate.policy_ok(policy, summary))
+        for key, wrong in (("backend", "gcc"), ("scope", "hosted-subset"),
+                           ("mode", 0), ("fullStrict", True)):
+            self.assertFalse(gate.policy_ok({**policy, key: wrong}, summary))
+        for key, wrong in (("accepted", False), ("functions", 0), ("errors", 1), ("unsafe", 1)):
+            self.assertFalse(gate.policy_ok(policy, {**summary, key: wrong}))
+
+    def test_compiler_requires_explicit_native_strict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            cxc = root / "cxc"
+            core = ["cxc", "--backend=native", "--strict", "-nostdinc", "-nostdinc++",
+                    "--safety-report=a.jsonl", "-c", "a.cpp", "-o", "a.o"]
+            record = {"exe": str(cxc), "argv": core}
+            steps, links = gate.compiler_steps([record], cxc, root)
+            self.assertEqual(set(steps), {"a.cpp"})
+            self.assertEqual(steps["a.cpp"]["object"], root / "a.o")
+            self.assertEqual(steps["a.cpp"]["requested_report"], root / "a.jsonl")
+            self.assertEqual(steps["a.cpp"]["sidecar"], root / "a.o.native-safety.jsonl")
+            self.assertEqual(links, [])
+            for flag in ("--backend=native", "--strict", "-nostdinc++"):
+                with self.assertRaises(AssertionError):
+                    gate.compiler_steps([{"exe": str(cxc), "argv": [x for x in core if x != flag]}],
+                                        cxc, root)
+            with self.assertRaises(AssertionError):
+                gate.compiler_steps([{"exe": "/usr/bin/g++", "argv": ["g++", "a.cpp"]}], cxc, root)
+
+    def test_old_or_alternate_program_exec_detected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            exe = root / "build" / gate.PACKAGE
+            rows = [{"exe": str(root / "other" / gate.PACKAGE), "argv": []},
+                    {"exe": str(exe), "argv": []},
+                    {"exe": "/sdk/cxc", "argv": []}]
+            self.assertEqual(len(gate.program_executions(rows, exe, root)), 2)
+            self.assertEqual(gate.program_executions(rows[-1:], exe, root), [])
+
+    def test_diagnostic_must_match_actual_source_and_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "a.cpp"
+            good = f"ERROR: {source}:5:12 [CXN1003] uninitialized scalar"
+            wrong = f"ERROR: {root}/other/a.cpp:5:12 [CXN1003] uninitialized scalar"
+            self.assertEqual(gate.exact_diagnostics(good, source, root, "CXN1003", 5), [good])
+            self.assertFalse(gate.exact_diagnostics(wrong, source, root, "CXN1003", 5))
+            self.assertFalse(gate.exact_diagnostics(good, source, root, "CXN1003", 4))
+
+    def test_link_requires_both_real_object_arguments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            compiles = {"a.cpp": {"object": root / "a.o"}, "main.cpp": {"object": root / "main.o"}}
+            gate.same_link_objects({"argv": ["cxc", "a.o", "main.o"]}, compiles, root)
+            with self.assertRaises(AssertionError):
+                gate.same_link_objects({"argv": ["cxc", "a.o"]}, compiles, root)
+
+
+if __name__ == "__main__":
+    unittest.main()
