@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Actual default CX/Native scalar-profile multi-source dogfood and stale-output gate."""
+import argparse
+import ast
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+
+PACKAGE = "s01-native-first-dogfood"
+SOURCES = {"a.cpp", "main.cpp"}
+PROFILE = {"scope": "native-scalar-scope-v1", "fullStrict": False,
+           "frontend": "CXCfronted"}
+STRING = r'"(?:[^"\\]|\\.)*"'
+EXEC = re.compile(r'execve\((' + STRING + r'), \[(.*?)\],.*\)\s+=\s+0$')
+PID = re.compile(r'^\s*(?:\[pid\s+)?(\d+)\]?\s+')
+FORBIDDEN = re.compile(
+    r'(?:^|-)(?:cc1plus|cc1|gcc|g\+\+|clang(?:\+\+)?|cc|collect2|ld(?:\.lld)?)(?:$|[-0-9])'
+)
+
+
+def exec_receipts(records):
+    """Parse successful strace execve receipts including interrupted/resumed lines."""
+    pending = {}
+    out = []
+    for raw in records.splitlines():
+        match = PID.match(raw)
+        pid = match.group(1) if match else ""
+        line = raw[match.end():] if match else raw
+        if "execve(" in line and "<unfinished ...>" in line:
+            pending[pid] = line.replace("<unfinished ...>", "").rstrip()
+            continue
+        if "<... execve resumed>" in line:
+            if pid not in pending:
+                continue
+            line = pending.pop(pid) + line.split("<... execve resumed>", 1)[1]
+        match = EXEC.search(line)
+        if match:
+            path = ast.literal_eval(match.group(1))
+            argv = [ast.literal_eval(arg) for arg in re.findall(STRING, match.group(2))]
+            out.append({"exe": path, "argv": argv})
+    return out
+
+
+def absolute(path, cwd):
+    p = Path(path)
+    return (p if p.is_absolute() else cwd / p).resolve()
+
+
+def flag_path(argv, flag, cwd):
+    """Extract a real file argument, never synthesize a report/object name."""
+    for i, arg in enumerate(argv):
+        if arg == flag and i + 1 < len(argv):
+            return absolute(argv[i + 1], cwd)
+        if arg.startswith(flag + "="):
+            return absolute(arg.split("=", 1)[1], cwd)
+    raise AssertionError(f"missing {flag}: {argv}")
+
+
+def safety_report(path):
+    events = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    assert events and events[0].get("kind") == "policy", (path, events)
+    assert events[-1].get("kind") == "summary", (path, events)
+    assert all(e.get("kind") == "diagnostic" for e in events[1:-1]), (path, events)
+    return events[0], events[-1], events[1:-1]
+
+
+def policy_ok(policy, summary):
+    return (policy.get("kind") == "policy" and
+            policy.get("schema") == "cxc.native.safety.v1" and
+            policy.get("backend") == "native" and policy.get("mode") == 1 and
+            policy.get("scope") == PROFILE["scope"] and policy.get("fullStrict") is False and
+            summary.get("kind") == "summary" and summary.get("accepted") is True and
+            summary.get("functions", 0) > 0 and summary.get("errors") == 0 and
+            summary.get("unsafe") == 0)
+
+
+def compiler_steps(records, cxc, cwd):
+    """The only compiling process is the actual Native CXC, not a hosted fallback."""
+    compiles = {}
+    links = []
+    for row in records:
+        exe = absolute(row["exe"], cwd)
+        argv = row["argv"]
+        assert not FORBIDDEN.search(exe.name), row
+        if exe != cxc:
+            continue
+        if "-c" in argv:
+            assert "--backend=native" in argv and "--strict" in argv, row
+            assert "-nostdinc" in argv and "-nostdinc++" in argv, row
+            candidates = [absolute(arg, cwd) for arg in argv if Path(arg).name in SOURCES]
+            assert len(candidates) == 1, row
+            file = candidates[0]
+            assert file.parent == cwd and file.name not in compiles, row
+            compiles[file.name] = {
+                "source": file,
+                "object": flag_path(argv, "-o", cwd),
+                "sidecar": flag_path(argv, "--safety-report", cwd),
+            }
+        elif "--linker=cxclinker" in argv:
+            assert "--backend=native" in argv, row
+            links.append(row)
+    return compiles, links
+
+
+def program_executions(records, exe, cwd):
+    # No alternate output with the same configured package name may be launched
+    # to get around the stale-executable test.
+    return [r for r in records
+            if absolute(r["exe"], cwd) == exe or Path(r["exe"]).name == PACKAGE]
+
+
+def same_link_objects(link, compiles, cwd):
+    """A two-source build must really link both distinct emitted Native objects."""
+    args = {absolute(arg, cwd) for arg in link["argv"] if arg.endswith(".o")}
+    required = {v["object"] for v in compiles.values()}
+    assert len(required) == len(SOURCES) and required <= args, (required, args, link)
+
+
+def require_good(records, cxc, cwd, exe, execute, unit_reports=None):
+    compiles, links = compiler_steps(records, cxc, cwd)
+    assert set(compiles) == SOURCES and len(links) == 1, (compiles, links)
+    same_link_objects(links[0], compiles, cwd)
+    assert len(program_executions(records, exe, cwd)) == int(execute), records
+    reports = {}
+    for name, step in compiles.items():
+        assert step["object"].read_bytes()[:4] == b"\x7fELF", step
+        policy, summary, diag = safety_report(step["sidecar"])
+        assert policy_ok(policy, summary) and not diag, (name, policy, summary, diag)
+        reports[name] = {"policy": policy, "summary": summary}
+        if unit_reports is not None:
+            unit = unit_reports[name]
+            assert absolute(unit["source"], cwd) == step["source"], unit
+            assert absolute(unit["object"], cwd) == step["object"], unit
+            assert not unit["cached"], unit
+            assert unit["nativeSafety"]["policy"] == policy, unit
+            assert unit["nativeSafety"]["summary"] == summary, unit
+    return reports
+
+
+def require_bad(records, cxc, cwd, exe, expected, line):
+    compiles, links = compiler_steps(records, cxc, cwd)
+    assert "a.cpp" in compiles, compiles
+    assert not links and not program_executions(records, exe, cwd), records
+    bad = compiles["a.cpp"]
+    assert not bad["object"].exists(), f"rejected source still has object: {bad['object']}"
+    policy, summary, diag = safety_report(bad["sidecar"])
+    assert (policy.get("backend") == "native" and policy.get("mode") == 1 and
+            policy.get("scope") == PROFILE["scope"] and policy.get("fullStrict") is False), policy
+    assert summary.get("accepted") is False and summary.get("errors", 0) > 0, summary
+    matches = [e for e in diag if e.get("code") == expected and e.get("line") == line
+               and e.get("file") and absolute(e["file"], cwd) == bad["source"]]
+    assert matches, (expected, line, diag)
+    return {"policy": policy, "summary": summary, "actualDiagnostic": matches,
+            "rejectedObjectAbsent": True, "linkInvoked": False, "staleExecuted": False}
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--cx", type=Path, required=True)
+    p.add_argument("--cxc", type=Path, required=True)
+    p.add_argument("--work", type=Path)
+    p.add_argument("--receipts", type=Path)
+    p.add_argument("--strace", default="strace")
+    args = p.parse_args()
+    cx, cxc = args.cx.resolve(), args.cxc.resolve()
+    fixture = Path(__file__).resolve().parent / "fixtures/s01-native-first-dogfood"
+    env = {**os.environ, "CX_CXC": str(cxc), "NO_COLOR": "1", "LC_ALL": "C"}
+    receipt_dir = args.receipts.resolve() if args.receipts else None
+    if receipt_dir:
+        receipt_dir.mkdir(parents=True, exist_ok=True)
+    if args.work:
+        args.work.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix="s01-native-first-", dir=args.work) as tmp:
+        root = Path(tmp).resolve()
+        shutil.copytree(fixture, root, dirs_exist_ok=True)
+        def preserve(label, records, result):
+            if receipt_dir:
+                (receipt_dir / (label + ".stdout")).write_text(result.stdout)
+                (receipt_dir / (label + ".stderr")).write_text(result.stderr)
+                shutil.copyfile(root / (label + ".exec"), receipt_dir / (label + ".exec"))
+                (receipt_dir / (label + ".exit")).write_text(str(result.returncode))
+                try:
+                    compiles, _ = compiler_steps(records, cxc, root)
+                    for name, step in compiles.items():
+                        if step["sidecar"].is_file():
+                            shutil.copyfile(step["sidecar"], receipt_dir / (label + "." + name + ".jsonl"))
+                except AssertionError:
+                    # Preserve raw process evidence even on a gate failure;
+                    # never turn this diagnostic preservation into a pass.
+                    pass
+
+        def call(label, *options):
+            # Deliberately NO --native, --native-strict, --strict or compiler
+            # override on either command. Defaults are the user-facing contract.
+            cmd = [args.strace, "-f", "-e", "trace=execve", "-s", "16384",
+                   "-o", str(root / (label + ".exec")), str(cx), *options]
+            result = subprocess.run(cmd, cwd=root, env=env, text=True,
+                                    capture_output=True, timeout=180)
+            records = exec_receipts((root / (label + ".exec")).read_text())
+            preserve(label, records, result)
+            assert records, (label, result)
+            return result, records
+
+        build, records = call("good-build", "build", "--offline", "--json", "-j1")
+        assert build.returncode == 0, build
+        doc = json.loads(build.stdout)
+        report = doc.get("data", doc)
+        assert report["nativeSafety"] == PROFILE, report
+        assert report["compiler"]["engine"] == "native", report["compiler"]
+        assert report["compiler"]["frontend"] == PROFILE["frontend"], report["compiler"]
+        assert report["compiled"] == 2 and len(report["units"]) == 2, report
+        assert len(report["outputs"]) == 1, report
+        exe = absolute(next(iter(report["outputs"].values())), root)
+        assert exe.read_bytes()[:4] == b"\x7fELF"
+        units = {Path(u["source"]).name: u for u in report["units"]}
+        assert set(units) == SOURCES, units
+        accepted = require_good(records, cxc, root, exe, False, units)
+        good_run, records = call("good-run", "run", "--offline")
+        assert good_run.returncode == 42, good_run
+        require_good(records, cxc, root, exe, True)
+
+        original = (root / "a.cpp").read_bytes()
+        assert exe.is_file()
+        failures = {}
+        for label, variant, code, line in (
+            ("reject-uninitialized", "uninitialized.a.cpp", "CXN1003", 5),
+            ("reject-unsupported", "unsupported.a.cpp", "CXN0001", 3),
+        ):
+            (root / "a.cpp").write_bytes((fixture / "changes" / variant).read_bytes())
+            bad, records = call(label, "run", "--offline")
+            assert bad.returncode not in (0, 42), bad
+            failures[label] = require_bad(records, cxc, root, exe, code, line)
+            # Old successful output may remain, but has not run. Recover the
+            # same path with real fresh compilation/linking before proceeding.
+            (root / "a.cpp").write_bytes(original)
+            repaired, records = call(label + "-recovered", "run", "--offline")
+            assert repaired.returncode == 42, repaired
+            require_good(records, cxc, root, exe, True)
+        observation = {"nativeSafety": PROFILE, "nativeObjects": 2,
+                       "actualIndependentLink": True, "externalCallClaimed": False,
+                       "programExit": 42, "acceptedReports": accepted,
+                       "failedUpdates": failures, "recoveredExit": 42}
+        if receipt_dir:
+            (receipt_dir / "observation.json").write_text(json.dumps(observation, indent=2))
+        print(json.dumps(observation, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

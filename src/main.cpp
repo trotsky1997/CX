@@ -1362,6 +1362,18 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
             std::cerr << e.message << "\nRun with --help for more information.\n";
         return e.status;
     }
+    if (options.command=="build" || options.command=="run") {
+        if (options.strict || options.verified || options.portable || !options.safety_baseline.empty())
+            cx::fail("safety","this CXCfronted safety profile is native-scalar-scope-v1, not full Strict");
+        if ((!options.compiler.empty() && options.compiler!="cxc") ||
+            !options.arg.empty() ||
+            (!options.execution_mode.empty() && options.execution_mode!="compile"))
+            cx::fail("arguments","the current Native-safe build/run requires a local CXCfronted application");
+        // The default product path is independent Native and must obtain a
+        // real bounded safety report on every TU. No Hosted or bare fallback.
+        options.compiler="native-strict";
+        options.force=true;
+    }
     if (machine && !options.json)
         cx::fail("arguments", "--json was not parsed as an output flag");
     if (options.command == "doc" && options.action == "reference") {

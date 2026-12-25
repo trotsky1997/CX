@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "native_cxc_profile.hpp"
 #include "inputs.hpp"
 #include "evidence_scope.hpp"
 #include "digest.hpp"
@@ -467,12 +468,18 @@ Inputs::Inputs(const Path &root, const Compiler &cc, bool background)
         }
     }
     // Cache the compiler's system search paths. Never consult a project-supplied compiler flag.
-    auto identity = hash(settings + file_identity(cc.exe) + file_identity("/usr/include") +
-                         file_identity("/usr/lib/gcc") + file_identity("/usr/lib/clang") +
-                         file_identity("/usr/local/include"));
+    const bool independent_native = native_cxc_sdk(cc);
+    auto identity = hash(settings + file_identity(cc.exe) +
+        (independent_native ? string("native-source-only/no-default-includes/1") :
+            file_identity("/usr/include") + file_identity("/usr/lib/gcc") +
+            file_identity("/usr/lib/clang") + file_identity("/usr/local/include")));
     auto record = artifact(root, "search/" + identity, "system include list");
     string config;
-    if (fs::is_regular_file(record))
+    if (independent_native) {
+        // The independent source-only invocation explicitly disables SDK
+        // default include roots. The project/declared paths still enter the
+        // normal namespace and depfile tracking; no GNU include probe.
+    } else if (fs::is_regular_file(record))
         config = read(record);
     else {
         auto r = run_process(cc.exe, {"-E", "-v", "-x", "c++", "-"}, root);
@@ -499,7 +506,9 @@ Inputs::Inputs(const Path &root, const Compiler &cc, bool background)
     // re-run and verified CXC's driver and frontend bytes, a touch or a
     // byte-identical toolchain restore need not invalidate every object.
     // Other compiler families do not always provide these content hashes.
-    if (cc.family == "cxc" && !cc.driver_digest.empty() && !cc.frontend_digest.empty()) {
+    if (independent_native) {
+        environment = hash(settings + identity + "native-source-only/1");
+    } else if (cc.family == "cxc" && !cc.driver_digest.empty() && !cc.frontend_digest.empty()) {
         auto assembler = binary(cc.exe.parent_path() / "as");
         auto pass = fs::is_regular_file(assembler) ? file_hash(assembler) : identity;
         environment = hash("cxc-inputs-v2\n" + settings + config + pass);

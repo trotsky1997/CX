@@ -1,0 +1,13 @@
+[package]
+name = "s01-native-first-dogfood"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "s01-native-first-dogfood"
+sources = ["a.cpp", "main.cpp"]
