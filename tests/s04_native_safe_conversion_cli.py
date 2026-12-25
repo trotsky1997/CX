@@ -17,7 +17,7 @@ from s01_native_first_dogfood_cli import (
 
 PACKAGE = "s04-native-safe-conversion"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-constraint-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-constant-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 NEGATIVE = (
     ("out-of-range", "CXN0001", 4),
@@ -49,6 +49,9 @@ def conversion_policy_ok(policy, summary):
             type(summary.get("templateInstanceReuses")) is int and summary["templateInstanceReuses"] >= 0 and
             type(summary.get("constraintSelectionChecks")) is int and summary["constraintSelectionChecks"] >= 0 and
             type(summary.get("specializationChecks")) is int and summary["specializationChecks"] >= 0 and
+            type(summary.get("normalizedConstraintSelectionChecks")) is int and summary["normalizedConstraintSelectionChecks"] >= 0 and
+            type(summary.get("constantValueChecks")) is int and summary["constantValueChecks"] >= 0 and
+            type(summary.get("constantCallChecks")) is int and summary["constantCallChecks"] >= 0 and
             summary.get("errors") == 0 and summary.get("unsafe") == 0)
 
 
