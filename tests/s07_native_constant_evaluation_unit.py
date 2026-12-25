@@ -12,7 +12,7 @@ class ConstantGateUnit(unittest.TestCase):
     def test_current_scope_and_measured_constant_checks(self):
         policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
-                  "scope": "native-object-scope-v1", "cxxEdition": 26, "fullStrict": False}
+                  "scope": "native-machine-scope-v1", "cxxEdition": 26, "fullStrict": False}
         summary = {"kind": "summary", "functions": 3, "initializedFunctions": 3,
                    "referenceBindings": 0, "closedAliasReads": 0,
                    "typeIdentityChecks": 3, "lookupIdentityChecks": 2,
@@ -20,7 +20,7 @@ class ConstantGateUnit(unittest.TestCase):
                    "templateInstanceChecks": 0, "templateCallChecks": 0,
                    "templateInstanceReuses": 0, "constraintSelectionChecks": 0,
                    "specializationChecks": 0, "normalizedConstraintSelectionChecks": 0,
-                   "constantValueChecks": 2, "constantCallChecks": 2, "editionFeatureChecks": 0, "loopProofChecks": 0, "controlTransferChecks": 0, "cfgNodes": 3, "cfgEdges": 0, "cfgWorkSteps": 3, "cfgEdgeWorkSteps": 1, "cfgScheduleNodeSteps": 1, "cfgScheduleEdgeSteps": 0, "objectLayoutChecks": 0, "objectLifetimeChecks": 0, "memberAccessChecks": 0, "objectCallChecks": 0, "objectMemoryRegions": 0, "objectFieldReads": 0, "objectFieldWrites": 0, "cfgRounds": 1, "cfgBlocks": 1, "cfgInstructions": 1, "validatedLowIR": True, "sourceFunctionsChecked": 3, "constantOnlyFunctions": 0,
+                   "constantValueChecks": 2, "constantCallChecks": 2, "editionFeatureChecks": 0, "loopProofChecks": 0, "controlTransferChecks": 0, "cfgNodes": 3, "cfgEdges": 0, "cfgWorkSteps": 3, "cfgEdgeWorkSteps": 1, "cfgScheduleNodeSteps": 1, "cfgScheduleEdgeSteps": 0, "objectLayoutChecks": 0, "objectLifetimeChecks": 0, "memberAccessChecks": 0, "objectCallChecks": 0, "objectMemoryRegions": 0, "objectFieldReads": 0, "objectFieldWrites": 0, "machineFunctions": 1, "machineInstructions": 1, "machineCodeBytes": 1, "machineBranchChecks": 0, "machineRelocationChecks": 0, "machineSectionChecks": 1, "machineSymbolChecks": 1, "machineMirInstructions": 1, "machinePrunedFunctions": 0, "objectBytes": 1, "validatedMachine": True, "validatedObject": True, "cfgRounds": 1, "cfgBlocks": 1, "cfgInstructions": 1, "validatedLowIR": True, "sourceFunctionsChecked": 3, "constantOnlyFunctions": 0,
                    "accepted": True, "errors": 0, "unsafe": 0}
         self.assertTrue(gate.constant_policy_ok(policy, summary))
         for old in ("native-template-scope-v1", "native-constraint-scope-v1", "hosted-subset"):
