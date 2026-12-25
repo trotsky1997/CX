@@ -1,6 +1,6 @@
 # CX 与 CXC 开发路线图
 
-> **M2 最新执行规则：** [64 阶段 Native-first / strict-safe-first / efficiency-first](docs/milestones/0.1.0-m2-native-strict-roadmap.md)。当前仅 S03；下方原任务和旧勾选是历史细分及证据，不代表新版阶段完成；与最新规则冲突的排期、兼容和 Hosted 条款均不再适用。
+> **M2 最新执行规则：** [64 阶段 Native-first / strict-safe-first / efficiency-first](docs/milestones/0.1.0-m2-native-strict-roadmap.md)。当前仅 S04；下方原任务和旧勾选是历史细分及证据，不代表新版阶段完成；与最新规则冲突的排期、兼容和 Hosted 条款均不再适用。
 
 **用 CX 开发自己的 C++ 项目。** 用户取一个对应平台的精简发行包，就能创建、构建、测试和运行自己的程序。重建 CX、CXC 及其内建前端所需的维护工具另行提供。
 
