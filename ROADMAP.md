@@ -1,5 +1,7 @@
 # CX 与 CXC 开发路线图
 
+> **M2 最新执行规则：** [48 阶段 Native-first / strict-safe-first](docs/milestones/0.1.0-m2-native-strict-roadmap.md)。当前仅 S01-r2；下方原任务和旧勾选是历史细分及证据，不代表新版阶段完成；与最新规则冲突的排期、兼容和 Hosted 条款均不再适用。
+
 **用 CX 开发自己的 C++ 项目。** 用户取一个对应平台的精简发行包，就能创建、构建、测试和运行自己的程序。重建 CX、CXC 及其内建前端所需的维护工具另行提供。
 
 保留既有编号和任务，按实际测试通过证据维护完成勾选；第 16 项追加原生 capnp，第 19 项采用 CXLSP/CXDAP 默认目标，追加第 21–24 项 CXLINT、CXDBG、GPUI 与 CXFMT；第 20 项继续推进 MSVC。第 18 项承接 [PR #2](https://github.com/trotsky1997/CX/pull/2) Core 提案，独立推进。新增任务随实际实现更新；列入计划不代表能力已经实现。每个既有勾选只覆盖该行写明的能力；历史平台结果不外推为完整标准支持、任意工程兼容或所有程序安全。
@@ -3518,4 +3520,3 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
     - [ ] 功能源码：cxanalyzer_context.cpp、cxanalyzer_lowir.cpp、cxanalyzer_command.cpp、editor_analyzer.cpp、cxanalyzer_cli.py CMake/native/协议测试源码及文档已登记。
 
 参考资料　[Clang Static Analyzer](https://clang.llvm.org/docs/ClangStaticAnalyzer.html) · [rust-analyzer Architecture](https://rust-analyzer.github.io/book/contributing/architecture.html) · [rust-analyzer Developer Guide](https://rust-analyzer.github.io/book/contributing/guide.html)。
-
