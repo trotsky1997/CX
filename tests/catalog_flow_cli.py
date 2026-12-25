@@ -118,7 +118,7 @@ class CatalogFlowCliTests(unittest.TestCase):
 
     def test_index_and_query_index_use_local_view(self):
         database = self.root / "fixture-index.sqlite"
-        self.run_cx("catalog", "index", "--catalog", self.view, "--out", database)
+        self.run_cx("registry", "catalog", "index", "--catalog", self.view, "--out", database)
         result = self.json_command("registry", "catalog", "query-index", "--database", database,
                                    "--query", "alpha-tool")
         self.assertTrue(result["records"])
@@ -138,25 +138,25 @@ class CatalogFlowCliTests(unittest.TestCase):
         self.assertFalse(result["policy"]["fetchExecuted"])
 
     def test_unsupported_query_operation_is_rejected(self):
-        result = self.run_cx("catalog", "unsupported-query-op", "--catalog", self.view,
+        result = self.run_cx("registry", "catalog", "unsupported-query-op", "--catalog", self.view,
                              "--json", expected=1)
         self.assertIn("unknown_operation", result.stderr + result.stdout)
 
     def test_missing_catalog_and_required_arguments_are_reported(self):
-        no_catalog = self.run_cx("catalog", "search", "--json", expected=1)
+        no_catalog = self.run_cx("registry", "catalog", "search", "--json", expected=1)
         self.assertIn("catalog_input_required", no_catalog.stderr + no_catalog.stdout)
 
-        no_database = self.run_cx("catalog", "query-index", expected=1)
+        no_database = self.run_cx("registry", "catalog", "query-index", expected=1)
         self.assertIn("catalog_request", no_database.stderr + no_database.stdout)
         self.assertIn("database", no_database.stderr + no_database.stdout)
 
-        no_source = self.run_cx("catalog", "native-index", expected=1)
+        no_source = self.run_cx("registry", "catalog", "native-index", expected=1)
         self.assertIn("catalog_request", no_source.stderr + no_source.stdout)
         self.assertIn("source", no_source.stderr + no_source.stdout)
 
     def test_view_cannot_be_published_as_materialized_catalog(self):
         destination = self.root / "published"
-        result = self.run_cx("catalog", "publish", "--catalog", self.view,
+        result = self.run_cx("registry", "catalog", "publish", "--catalog", self.view,
                              "--out", destination, expected=1)
         self.assertIn("catalog_material_required", result.stderr + result.stdout)
         self.assertFalse(destination.exists())

@@ -28,7 +28,7 @@ int local_catalog_query(const Options &options) {
         }
     }
     if (!options.modules.empty() || !options.dependency_alias.empty())
-        fail("catalog_selection", "local metadata selection uses cx catalog exports/candidates for module and dependency observations");
+        fail("catalog_selection", "local metadata selection uses cx registry catalog exports/candidates for module and dependency observations");
     Json result = options.catalog_database.empty()
         ? query_catalog_paths(catalog_input_paths(options), query, {}, options.catalog_snapshot)
         : query_catalog_index(path(options.catalog_database), query);

@@ -240,6 +240,21 @@ if(BUILD_TESTING)
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/arguments.py" --cx "$<TARGET_FILE:cx>"
       --work "${CMAKE_CURRENT_BINARY_DIR}")
     set_tests_properties(cx.arguments PROPERTIES TIMEOUT 180 LABELS "cli;json")
+    foreach(case IN ITEMS cli_paths_cli cli_manifest_cli cli_help_ownership)
+      add_test(NAME cx.${case} COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/${case}.py" --cx "$<TARGET_FILE:cx>"
+        --work "${CMAKE_CURRENT_BINARY_DIR}")
+      set_tests_properties(cx.${case} PROPERTIES TIMEOUT 300 LABELS "cli;canonical")
+    endforeach()
+    add_executable(cx-tu-invalidation-test tests/tu_invalidation.cpp)
+    target_compile_features(cx-tu-invalidation-test PRIVATE cxx_std_23)
+    target_include_directories(cx-tu-invalidation-test PRIVATE third_party/include)
+    if(MSVC)
+      target_compile_options(cx-tu-invalidation-test PRIVATE /UNDEBUG)
+    else()
+      target_compile_options(cx-tu-invalidation-test PRIVATE -UNDEBUG)
+    endif()
+    add_test(NAME cx.tu-invalidation COMMAND cx-tu-invalidation-test)
     add_test(NAME cx.package-schema COMMAND "${Python3_EXECUTABLE}" -I
       "${CMAKE_CURRENT_SOURCE_DIR}/tools/package_schema.py")
     execute_process(COMMAND "${Python3_EXECUTABLE}" -I -c "import jsonschema"

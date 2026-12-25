@@ -60,6 +60,7 @@ void test_watch_set() {
     assert(renamed[0].path == a);
     assert(renamed[0].kind == WatchEventKind::removed);
 
+    assert(watch.poll().empty()); // removal was already delivered
     assert(watch.remove(a));
     assert(watch.add(moved));
     assert(watch.remove(b));
@@ -74,6 +75,8 @@ void test_watch_set() {
 
     assert(watch.remove(a));
     assert(watch.remove(moved));
+    assert(std::filesystem::remove(moved.native()));
+    assert(std::filesystem::remove(b.native()));
     assert(temp->remove());
 }
 } // namespace

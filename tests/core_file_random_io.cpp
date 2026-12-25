@@ -79,7 +79,7 @@ int main() {
     assert(reader.close());
 
     // Seeking and writing a bounded range changes only that range.
-    auto update = cx::fs::open_write(temporary->path(), cx::fs::WriteMode::append);
+    auto update = cx::fs::open_write(temporary->path(), cx::fs::WriteMode::update_existing);
     assert(update);
     auto &updater = *update;
     auto write_position = updater.seek(1, SeekOrigin::begin);

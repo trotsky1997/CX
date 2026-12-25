@@ -40,7 +40,7 @@ string cached(const Registry &reg, const string &relative, size_t limit, bool op
         if (optional)
             return {};
         fail("offline", "no cached " + reg.name + " document " + relative +
-                            ". Run cx registry sync " + reg.name +
+                            ". Run cx registry manage sync " + reg.name +
                             " or query the package online first.");
     }
     auto ref = cache_key(reg, relative);

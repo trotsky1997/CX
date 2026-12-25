@@ -1,6 +1,7 @@
 #include <cx/fs/glob.hpp>
 
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -69,7 +70,7 @@ std::vector<std::string> relative_results(const Path &root,
 
 void expect_matches(const Path &root, std::string_view pattern,
                     std::vector<std::string> expected) {
-    auto text = cx::TextView::from_utf8(pattern);
+    auto text = cx::TextView::check(pattern);
     check(static_cast<bool>(text), "test pattern is valid UTF-8");
     if (!text) return;
     auto result = glob(root, *text);
@@ -80,7 +81,7 @@ void expect_matches(const Path &root, std::string_view pattern,
 }
 
 void expect_error(const Path &root, std::string_view pattern, GlobErrorCode code) {
-    auto text = cx::TextView::from_utf8(pattern);
+    auto text = cx::TextView::check(pattern);
     check(static_cast<bool>(text), "error-test pattern is valid UTF-8");
     if (!text) return;
     auto result = glob(root, *text);
@@ -120,11 +121,11 @@ int main() {
     expect_matches(*root, "**", {".hidden", "alpha.txt", "beta.log", "nested",
                                   "nested/deep", "nested/deep/delta.txt", "nested/gamma.txt"});
     expect_matches(*root, "missing*", {});
-    expect_matches(*root, "nested/../alpha.txt", {});
+    expect_error(*root, "nested/../alpha.txt", GlobErrorCode::invalid_segment);
 
     GlobOptions match_limited;
     match_limited.max_matches = 1;
-    auto all = cx::TextView::from_utf8("**");
+    auto all = cx::TextView::check("**");
     check(static_cast<bool>(all), "limit pattern is valid UTF-8");
     if (all) {
         auto result = glob(*root, *all, match_limited);
@@ -134,7 +135,7 @@ int main() {
 
     GlobOptions entry_limited;
     entry_limited.max_entries = 1;
-    auto txt = cx::TextView::from_utf8("**/*.txt");
+    auto txt = cx::TextView::check("**/*.txt");
     if (txt) {
         auto result = glob(*root, *txt, entry_limited);
         check(!result && result.error().code_id() == GlobErrorCode::walk_error &&

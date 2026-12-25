@@ -260,24 +260,24 @@ InterpreterCommand interpreter_run_command(const Options& options, const Interpr
                                         : string("c++")+std::to_string(request.cpp);
     // Interpret failures report source locations from the same frontend's
     // LowIR. Later explicit frontend flags retain their normal precedence.
-    command.arguments = {"--interpret", "--backend=native", "-std="+standard, "-g",
-        "--interpret-entry", request.entry,
-        "--interpret-max-steps", std::to_string(request.steps),
-        "--interpret-max-depth", std::to_string(request.depth),
-        "--interpret-max-memory", std::to_string(request.memory),
-        "--interpret-max-objects", std::to_string(request.objects),
-        "--interpret-max-output", std::to_string(request.output),
-        "--interpret-max-input", std::to_string(request.input)};
+    command.arguments = {"interpret", "--backend=native", "-std="+standard, "-g",
+        "--entry", request.entry,
+        "--max-steps", std::to_string(request.steps),
+        "--max-depth", std::to_string(request.depth),
+        "--max-memory", std::to_string(request.memory),
+        "--max-objects", std::to_string(request.objects),
+        "--max-output", std::to_string(request.output),
+        "--max-input", std::to_string(request.input)};
     if (request.compile_device == "cpu") command.arguments.push_back("--compile-device=cpu");
     if(request.c_source) command.arguments.insert(command.arguments.end(),{"-x","c"});
     else if(std::any_of(request.sources.begin(),request.sources.end(),[](const auto& source){return source.extension()==".c";})||
             (request.sources.empty()&&request.source.extension()==".c"))
         command.arguments.insert(command.arguments.end(),{"-x","c++"});
     if (request.argv_mode) {
-        command.arguments.insert(command.arguments.end(), {"--interpret-argv", "--interpret-program-name=" + request.program_name});
+        command.arguments.insert(command.arguments.end(), {"--argv", "--program-name=" + request.program_name});
         for (const auto& argument : request.program_arguments)
-            command.arguments.push_back("--interpret-program-arg=" + argument);
-    } else for(const auto& argument:request.entry_arguments) command.arguments.insert(command.arguments.end(),{"--interpret-arg",argument});
+            command.arguments.push_back("--program-arg=" + argument);
+    } else for(const auto& argument:request.entry_arguments) command.arguments.insert(command.arguments.end(),{"--arg",argument});
     if (options.json) command.arguments.push_back("--json");
     command.arguments.insert(command.arguments.end(), request.frontend_arguments.begin(), request.frontend_arguments.end());
     if(request.sources.empty())command.arguments.push_back(u8(request.source));

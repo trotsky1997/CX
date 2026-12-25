@@ -109,7 +109,7 @@ Json query(const Path &root, const string &name, const Json &params) {
                                                   : "Package dependency closure. Tests and units "
                                                     "are limited to the recorded build."}};
         } else if (kind == "resolutions") {
-            read_required("latest/resolutions", "cx query resolutions <name>");
+            read_required("latest/resolutions", "cx inspect query resolutions <name>");
             files = record.at("files");
             rows = resolution_rows(record, symbol, limit + 1);
             data = {{"roots", record.at("roots")},
@@ -117,7 +117,7 @@ Json query(const Path &root, const string &name, const Json &params) {
                     {"excluded", record.at("excluded")},
                     {"scope", record.at("scope")}};
         } else {
-            read_required("latest/semantic", "cx inspect");
+            read_required("latest/semantic", "cx inspect ast");
             files = record.at("files");
             rows = query_index(record, kind, symbol, limit + 1);
             data = {{"roots", record.at("roots")},
@@ -138,7 +138,7 @@ Json query(const Path &root, const string &name, const Json &params) {
                      {"name", symbol},
                      {"truncated", truncated}});
     } else if (name == "diagnostics") {
-        read_required("latest/diagnostics", "cx diagnostics");
+        read_required("latest/diagnostics", "cx inspect diagnostics");
         data = Json::array();
         for (const auto &step : record.at("steps"))
             data.push_back({{"command", step.at("command")},

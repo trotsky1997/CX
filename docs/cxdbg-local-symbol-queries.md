@@ -9,10 +9,10 @@ a new index reports an unsupported form or missing material.
 
 The normal symbols command accepts one query mode:
 
-    cx debug symbols --program owned.exe --symbols selected.pdb --symbol demo --json
-    cx debug symbols --program owned.exe --symbols selected.pdb --symbol-prefix de --json
-    cx debug symbols --program owned.exe --symbols selected.pdb --type-index 0x1000 --json
-    cx debug symbols --program owned --die-offset 0x10 --json
+    cx dev debug symbols --program owned.exe --symbols selected.pdb --symbol demo --json
+    cx dev debug symbols --program owned.exe --symbols selected.pdb --symbol-prefix de --json
+    cx dev debug symbols --program owned.exe --symbols selected.pdb --type-index 0x1000 --json
+    cx dev debug symbols --program owned --die-offset 0x10 --json
 
 The existing explicit root/directory and selected-file confinement still
 apply. Embedded PDB/source paths remain data and are not opened. The numeric

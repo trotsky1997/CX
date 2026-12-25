@@ -111,11 +111,11 @@ class Test:
         return data
 
     def refuse(self, cwd, *args, codes=("change",)):
-        result = self.run(cwd, "change", *args, status=1)
+        result = self.run(cwd, "evidence", "change", *args, status=1)
         check(result.get("error", {}).get("code") in codes, result)
 
     def pin(self, cwd, original=34):
-        response = self.run(cwd, "scenario", "pin", "red", "sample()", "--expect", "42",
+        response = self.run(cwd, "evidence", "scenario", "pin", "red", "sample()", "--expect", "42",
                             "--sandbox", status=1, record=False)
         check(response["actual"] == original and response["status"] == "failed", response)
 

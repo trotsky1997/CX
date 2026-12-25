@@ -38,7 +38,7 @@ def release(index, name, version, value, dependency=""):
         f"export module {name};\n" + ("import basepkg;\n" if dependency else "") +
         f"export int {name}_value() {{ return {value}; }}\n", encoding="utf-8")
     env.update(CX_INDEX=str(index), CX_SOURCE_ROOT=str(index / "sources"))
-    run(checkout, "index", "add", "--owner", "examples", "--project", name, "--index-dir", index)
+    run(checkout, "registry", "index", "add", "--owner", "examples", "--project", name, "--index-dir", index)
 
 
 def project(root, name):

@@ -42,7 +42,7 @@ def elf_fixture(version=2):
 
 
 def invoke(binary: Path, root: Path, *options):
-    result = subprocess.run([str(binary), "debug", "symbols", "--root", str(root), "--json", *options],
+    result = subprocess.run([str(binary), "dev", "debug", "symbols", "--root", str(root), "--json", *options],
                             stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
     return result.returncode, json.loads(result.stdout)
 

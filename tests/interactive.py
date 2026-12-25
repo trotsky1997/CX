@@ -34,18 +34,18 @@ def run(cx, root):
         return json.loads(result.stdout) if machine else result.stdout.strip()
 
     sandbox = [] if os.name == "nt" else ["--sandbox"]
-    simple = call("eval", "std::vector<int>{40, 2}", *sandbox, "--timeout", 10)
+    simple = call("tool", "eval", "std::vector<int>{40, 2}", *sandbox, "--timeout", 10)
     check(simple["format"] == "cx-process/1" and simple["rendered"] == "[40, 2]" and
           "vector" in simple["type"] and simple["sandbox"] == bool(sandbox), simple)
-    check(call("eval", "std::vector<int>{42}[0]")["rendered"] == "42", "dangling subscript")
-    check(call("eval", "std::ranges::owning_view(std::vector<int>{42})")["rendered"] == "[42]",
+    check(call("tool", "eval", "std::vector<int>{42}[0]")["rendered"] == "42", "dangling subscript")
+    check(call("tool", "eval", "std::ranges::owning_view(std::vector<int>{42})")["rendered"] == "[42]",
           "display copied a move-only view")
-    check(call("eval", "std::cin.get()", source="*")["rendered"] == "42", "stdin not forwarded")
-    check(call("eval", "--type", 'std::cout << "side effect"')["stdout"].count("side effect")
+    check(call("tool", "eval", "std::cin.get()", source="*")["rendered"] == "42", "stdin not forwarded")
+    check(call("tool", "eval", "--type", 'std::cout << "side effect"')["stdout"].count("side effect")
           == 0, "unevaluated type inquiry ran code")
-    check(call("eval", "1", "--script", "-", status=1)["error"]["code"] == "arguments",
+    check(call("tool", "eval", "1", "--script", "-", status=1)["error"]["code"] == "arguments",
           "ambiguous input accepted")
-    check(call("eval", "--locked", "1", status=1)["error"]["code"] == "arguments",
+    check(call("tool", "eval", "--locked", "1", status=1)["error"]["code"] == "arguments",
           "orphan lock accepted")
 
     header = root / "my header.hpp"
@@ -66,7 +66,7 @@ std::pair{values, std::optional<int>{x}}
 :quit
 std::abort();
 """
-    session = call("eval", "--with", header, "--script", "-", source=commands)
+    session = call("tool", "eval", "--with", header, "--script", "-", source=commands)
     steps = session["steps"]
     check(session["format"] == "cx-eval-session/1" and len(steps) == 10 and
           steps[4]["type"] == "int&" and steps[4]["rendered"] == "int&" and
@@ -79,7 +79,7 @@ std::abort();
           "plain eval created a project")
     check(call("run", program, "-j", "1")["stdout"].strip().endswith("([40, 42], 42)"),
           "saved program did not replay")
-    check(call("eval", "initialize()", "--with", header, "--save", program,
+    check(call("tool", "eval", "initialize()", "--with", header, "--save", program,
                status=1)["error"]["code"] == "exists" and (root / "runs").read_text() == "xx",
           "existing save path ran the expression or was overwritten")
     check(call("repl", source=":let value = 41\nvalue + 1\n:quit\n", machine=False) == "42",
@@ -95,7 +95,7 @@ number + 1
 :reset
 number
 """)
-    failed = call("eval", "--script", source, status=1)
+    failed = call("tool", "eval", "--script", source, status=1)
     steps = failed["steps"]
     check(failed["errors"] == 5 and steps[1]["error"]["code"] == "compiler" and
           steps[2]["exitCode"] == 7 and not steps[3]["ok"] and
@@ -106,7 +106,7 @@ number
           and len([r for r in missing if r.get("code") == "CX4002"
                    and r.get("source") == "<cell>" and r.get("line") == 1]) == 1, failed)
 
-    std = call("eval", "--import", "std", "-j", "1", "std::tuple{40, 2}")
+    std = call("tool", "eval", "--import", "std", "-j", "1", "std::tuple{40, 2}")
     check(std["imports"] == ["std"] and std["rendered"] == "(40, 2)", std)
     (root / "src").mkdir()
     manifest = root / "cx.toml"
@@ -118,12 +118,12 @@ number
     lock = root / "cx.lock"
     before = lock.read_bytes(), manifest.read_bytes()
     args = ["--project", "--locked", "--offline", "-j", "1"]
-    first = call("eval", "answer(21)", *args, *sandbox)
-    second = call("eval", "answer(21)", *args, *sandbox)
+    first = call("tool", "eval", "answer(21)", *args, *sandbox)
+    second = call("tool", "eval", "answer(21)", *args, *sandbox)
     check(first["scope"] == "project" and first["imports"] == ["pkg_calculator"] and
           first["rendered"] == "42" and second["build"]["compiled"] == 0 and
           second["build"]["cached"] >= 2, (first, second))
-    project = call("eval", *args, "--script", "-", source=":let n = answer(20)\nn + 2\n")
+    project = call("tool", "eval", *args, "--script", "-", source=":let n = answer(20)\nn + 2\n")
     check(project["steps"][1]["rendered"] == "42", project)
 
     mirror = root / "offline"
@@ -139,24 +139,24 @@ number
          "ruby_source_checksum": {"sha256": "a" * 64}}]))
     dep = ["--dep", "trial=linuxbrew:trial@1.2.3", "--offline",
            "--index-dir", "offline", "--with", "<trial.hpp>", "-j", "1"]
-    temp = call("eval", "from_dep()", *dep)
+    temp = call("tool", "eval", "from_dep()", *dep)
     check(temp["scope"] == "temporary" and temp["rendered"] == "42", temp)
-    check(call("eval", "--project", "from_dep()", *dep, status=1)["error"]["code"] ==
+    check(call("tool", "eval", "--project", "from_dep()", *dep, status=1)["error"]["code"] ==
           "arguments", "temporary dependencies leaked into the project")
     check(before == (lock.read_bytes(), manifest.read_bytes()), "project configuration changed")
-    check(call("eval", "from_dep()", *args, status=1)["error"]["code"] == "compiler",
+    check(call("tool", "eval", "from_dep()", *args, status=1)["error"]["code"] == "compiler",
           "temporary dependency survived the session")
     if first["compiler"]["family"] == "cxc":
         # A fresh CX library defaults to strict mode. Exercise both generated
         # support code and user expressions without weakening the safety mode.
         manifest.write_text(manifest.read_text() + '[safety]\nmode = "strict"\n')
         call("lock")
-        strict = call("eval", *args, "--script", "-", source=(
+        strict = call("tool", "eval", *args, "--script", "-", source=(
             ":let n = answer(21)\n:type n\n:let xs = std::array{n, 2}\n"
             ":let both = std::pair{xs, n}\nboth\n"))
         check(strict["steps"][1]["type"] == "int&" and
               strict["steps"][-1]["rendered"] == "([42, 2], 42)", strict)
-        rejected = call("eval", "[](){ int n=42; int *p=&n; return *p; }()", *args, status=1)
+        rejected = call("tool", "eval", "[](){ int n=42; int *p=&n; return *p; }()", *args, status=1)
         check(rejected["error"]["code"] == "compiler" and
               rejected["diagnosticSchema"] == "cx.diagnostics.v1", rejected)
         pointers = [r for r in rejected["diagnostics"] if r["code"] == "CX1003"]

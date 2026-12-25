@@ -6,7 +6,7 @@
 
 namespace cx::debug {
 int symbols_command(const Options& options) {
-    if (options.debug_program.empty()) fail("debug_symbols", "cx debug symbols requires an explicit --program");
+    if (options.debug_program.empty()) fail("debug_symbols", "cx dev debug symbols requires an explicit --program");
     if (!options.passthrough.empty()) fail("debug_symbols", "offline symbols does not launch a program or accept program arguments");
     if (options.debug_source.empty() != (options.debug_line == 0))
         fail("debug_symbols", "--source and a positive --line must be supplied together");

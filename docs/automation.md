@@ -1,6 +1,6 @@
 # CX 自动化接口
 
-`cx --help --json` 返回 `cx-cli/1` 命令目录。调用方可以先读取 `commands[].json`，再用 `cx <命令> --help --json` 取得选项、取值和说明。`cx --version --json` 报告工具版本。当前命令表收录 72 个顶层命令，其中 66 个提供 JSON。实际调用前请查询所用版本的命令表。`serve`、`mcp`、`lsp`、`dap` 已有各自的消息协议，`repl` 和 `debug` 使用交互终端。
+`cx --help --json` 返回唯一的 `cx-cli/2` 命令目录。读取每条 `commands[].path` 参数数组和 `output.json`、`output.jsonLines`、`output.dedicatedStream`，再用 `cx <路径> --help --json` 查字段。请不要把路径数组拼成一个参数或使用旧根命令。比如 `cx pkg info --help --json`；协议入口如 `cx ide lsp`、`cx ide dap` 不包装交互数据。版本用 `cx --version --json`。
 
 ## 分开计量局部反馈和完整验证
 

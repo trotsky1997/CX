@@ -4,7 +4,7 @@ The ordinary catalog commands now support a bounded local path from compressed u
 
 ## Gzip metadata input and publication
 
-`cx catalog collect` and the bundle command accept ordinary local `.json.gz` metadata files. Decoding uses the existing bounded gzip reader, preserves the source-relative logical name with only `.gz` removed, and records the physical-to-logical mapping in `coverage.metadataInputs`. Thus `linux-64/repodata.json.gz` is delivered to the normal provider adapter as `linux-64/repodata.json`. Disk and expanded byte limits apply. Two files declaring the same logical name are an explicit conflict.
+`cx registry catalog collect` and the bundle command accept ordinary local `.json.gz` metadata files. Decoding uses the existing bounded gzip reader, preserves the source-relative logical name with only `.gz` removed, and records the physical-to-logical mapping in `coverage.metadataInputs`. Thus `linux-64/repodata.json.gz` is delivered to the normal provider adapter as `linux-64/repodata.json`. Disk and expanded byte limits apply. Two files declaring the same logical name are an explicit conflict.
 
 For a gzip publication, provide this normal request input:
 
@@ -13,21 +13,21 @@ For a gzip publication, provide this normal request input:
 ```
 
 ```text
-cx catalog publish-local --catalog collected-view.json --snapshot release-one --request gzip.json --out C:/catalogs/public
+cx registry catalog publish-local --catalog collected-view.json --snapshot release-one --request gzip.json --out C:/catalogs/public
 ```
 
 `publish-local` still writes only `cx-catalog-observation-shards/1` metadata. The gzip writer uses the existing archive library with byte limits. Shard names use an explicit version token within the immutable snapshot directory; no content-derived filename or digest is produced. Each shard declares its actual compression, compressed byte count and expanded byte count. A gzip request emits gzip rather than silently switching small shards back to plain text. The reader's existing gzip and record boundaries are retained.
 
 The owning API `compress_catalog_shard_plan` also supports explicitly chosen uncompressed fallback. It rejects protected `cx-upstream-catalog/1` plans and requests for content-derived names. The plain and gzip formats retain provider filters, optional complete record-ID indexes, coordinates, aliases, source coverage and collection issues.
 
-The existing `cx catalog shards` operation can also apply `compression: gzip` to an observation input. Its JSON report describes binary entries as `binary-gzip` metadata; it does not embed arbitrary binary bytes in a JSON string. Supply `--out <directory>` to write the actual payloads. Uncompressed text-plan reporting keeps its existing form.
+The existing `cx registry catalog shards` operation can also apply `compression: gzip` to an observation input. Its JSON report describes binary entries as `binary-gzip` metadata; it does not embed arbitrary binary bytes in a JSON string. Supply `--out <directory>` to write the actual payloads. Uncompressed text-plan reporting keeps its existing form.
 
 ## Complete local copy of one selected snapshot
 
 ```text
-cx catalog sync-local --from C:/catalogs/public --snapshot release-one --out C:/catalogs/offline --offline
-cx catalog search --query alpha --catalog C:/catalogs/offline --provider conda --json
-cx catalog offline-plan --catalog C:/catalogs/offline --provider conda --snapshot release-one --json
+cx registry catalog sync-local --from C:/catalogs/public --snapshot release-one --out C:/catalogs/offline --offline
+cx registry catalog search --query alpha --catalog C:/catalogs/offline --provider conda --json
+cx registry catalog offline-plan --catalog C:/catalogs/offline --provider conda --snapshot release-one --json
 ```
 
 With no `--snapshot`, the source publication's active snapshot is selected. The copy includes its manifest and every declared metadata shard, preserving their relative paths and compressed bytes. Undeclared payloads and other published snapshots are excluded. Source/destination overlap, missing selected material, non-publication destinations, unsupported paths and bounds produce errors. URL and network-share sources are not accepted.
@@ -63,7 +63,7 @@ A new copy is staged before the destination selects it. The destination index ch
 ```
 
 ```text
-cx catalog collect-bundle --request bundle.json --out combined-view.json --json
+cx registry catalog collect-bundle --request bundle.json --out combined-view.json --json
 ```
 
 Up to 256 ordered requests use the same ordinary collector and explicit adapter contracts. Member IDs are unique logical source identities; omitted IDs receive request-position labels. Every successful record retains its native ID and receives `sourceIds` pointing to the exact declaration in the bundle. Same-name packages from different registries remain separate records. Explicit formula aliases are retained as declarations.
@@ -84,7 +84,7 @@ Two ordered local views can be supplied through repeated `--catalog`, or each si
 ```
 
 ```text
-cx catalog union-delta --request delta-input.json --out delta.json --json
+cx registry catalog union-delta --request delta-input.json --out delta.json --json
 ```
 
 The normal input path binds records to their declared `sourceIds`, with an exact provider/registry match for an unambiguous legacy source. Unbound/ambiguous records retain an incomplete scope and an issue. Provider, registry and scope spelling remain exact identities; case differences or path-like spelling do not establish equivalence.

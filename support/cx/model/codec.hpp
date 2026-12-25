@@ -782,9 +782,13 @@ result<T> validate_json(std::string_view bytes, options config = {}) {
     if (bytes.size() > config.max_bytes) {
         s.error("input_too_large", "The JSON input exceeds the configured byte limit");
     } else {
-        auto raw = json::parse(bytes);
+        auto raw = json::parse(bytes,{config.max_depth,config.max_items});
         if (raw) return validate<T>(*raw, config);
-        s.error("json_invalid", raw.error().message, raw.error().offset);
+        auto& cause=raw.error();
+        s.path.assign(cause.reversed_path.rbegin(),cause.reversed_path.rend());
+        const auto code=cause.kind==json::parse_error_kind::depth_limit ? "recursion_limit" :
+                        cause.kind==json::parse_error_kind::item_limit ? "collection_limit" : "json_invalid";
+        s.error(code, cause.message, cause.offset);
     }
     return std::unexpected(std::move(s.failure));
 }

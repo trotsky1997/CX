@@ -78,12 +78,12 @@ void initialize(const Options &o, Json &report) {
          "# " + name +
              "\n\nThis is a standalone CX package registry. Commit `cx-registry.toml`, "
              "`index.json` and any published `sources/` together.\n\n"
-             "```sh\ncx registry link https://example.org/libabc.git --ref v1.0.0 --owner team\ncx "
-             "registry check --json\n```\n\n"
-             "In a consuming project, run `cx registry add " +
+             "```sh\ncx registry manage link https://example.org/libabc.git --ref v1.0.0 --owner team\ncx "
+             "registry manage check --json\n```\n\n"
+             "In a consuming project, run `cx registry manage add " +
              name + " <repository-url>` and `cx add " + name +
              ":libabc@1.0.0`. "
-             "Use `cx index yank libabc@1.0.0 --owner team --reason 'reason' --index-dir .` to "
+             "Use `cx registry index yank libabc@1.0.0 --owner team --reason 'reason' --index-dir .` to "
              "withdraw a release.\n"}};
     Json files = Json::array();
     for (auto &[n, _] : contents) {

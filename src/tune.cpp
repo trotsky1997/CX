@@ -94,7 +94,7 @@ Json checked_policy(const Json &entry, const Json &stamp, const Json &spec, cons
     auto &evidence = entry.at("evidence");
     if (hash(evidence.dump()) != entry.at("sha256").get<string>() ||
         evidence.at("driver") != driver || !fits(evidence, stamp, spec))
-        fail("tune", "the approved dispatch policy is stale or invalid. Run cx tune " + driver +
+        fail("tune", "the approved dispatch policy is stale or invalid. Run cx evidence tune " + driver +
                          " and review it again");
     return evidence;
 }
@@ -345,7 +345,7 @@ Json measure_backends(const Plan &plan, const Node &node, const Compiler &cc, co
     auto id = hash(result.dump());
     if (result.at("eligible") == true) {
         save_snapshot(plan.root, key + id, result);
-        cerr << "  Review  cx tune " << driver << " -p " << node.alias << " --approve " << id
+        cerr << "  Review  cx evidence tune " << driver << " -p " << node.alias << " --approve " << id
              << "\n";
     }
     result["digest"] = id;

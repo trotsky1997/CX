@@ -60,3 +60,5 @@ P0 是产品必备核心，P1 依据实际瓶颈补齐；P2/P3 在前置具备�
 ### M2：模块编译批次和单元追踪是两项不同能力
 
 合并是支持的后端在一次实际调用内编译多个独立 TU，不是文本拼接，不是同时排队。必须保证每个源的参数、编译目录、对象/BMI、失败归属与诊断可追踪；相互依赖的 module interface、implementation/partition 不能随意同批。无此能力时保持单 TU 执行。按编译器实际的 [P1689R5](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2022/p1689r5.html) 和 depfile 建边，区分模块提供者和文本头；[Clang 模块文档](https://clang.llvm.org/docs/StandardCPlusPlusModules.html) 区分一阶段与两阶段，不能把预编译与对象生成混为一谈。实际测试观察每个源、动作原因、编译调用次数、对象及 BMI，修改私有实现及公开接口分别运行消费者。未证实的后端能力绝不默认启用。
+
+GNU opt-in 成对编译只处理冷构建中的两个无 import、参数匹配的具名模块接口，后继 TU 仍依赖每个提供者。到目前为止，后端独立插桩已观察到一次真实 GCC 调用产生两组 .gcm/.o，随后链接/运行消费者成功。新 CX 全项目和 SDK 仍要用 `tests/native_gnu_module_batch_cli.py` 验收，不能以此代替。普通运行默认不改变。

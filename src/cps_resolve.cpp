@@ -162,6 +162,7 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
     std::map<std::tuple<string, string, string>, std::size_t> index;
     std::vector<std::size_t> active;
     std::vector<std::size_t> roots;
+    std::map<std::tuple<std::size_t,std::size_t,string>,unsigned> observed_edges;
     using Ids = std::vector<std::size_t>;
     std::function<Result<Ids>(const ComponentRef&, const Package*, unsigned, std::size_t)> visit;
     visit = [&](const ComponentRef& reference, const Package* requester,
@@ -221,6 +222,7 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
                     auto ids = visit(*ref, package, edge.child, depth + 1);
                     if (!ids) return std::unexpected(ids.error());
                     for (auto child : *ids) {
+                        if(options.observe_graph) observed_edges[{id,child,edge.field}] |= edge.child;
                         auto& outgoing = nodes[id].edges;
                         if (std::find(outgoing.begin(), outgoing.end(), child) == outgoing.end())
                             outgoing.push_back(child);
@@ -246,6 +248,7 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
     std::set<std::size_t> ready;
     for (std::size_t id = 0; id < nodes.size(); ++id) if (!incoming[id]) ready.insert(id);
     Resolution result;
+    std::vector<std::size_t> position(options.observe_graph?nodes.size():0);
     const bool windows = options.target.value("kernel", string{}) == "windows";
     while (!ready.empty()) {
         const auto id = *ready.begin();
@@ -254,6 +257,7 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
         auto usage = component_usage(*node.package, node.component, options.language, windows);
         if (!usage) return std::unexpected(usage.error());
         merge_usage(result.usage, *usage, node.modes);
+        if(options.observe_graph)position[id]=result.selected.size();
         result.selected.push_back({
             {"package", node.package->name}, {"name", node.package->name + ":" + node.component.name},
             {"version", node.package->version}, {"descriptor", u8(node.package->descriptor)},
@@ -265,6 +269,22 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
     }
     if (result.selected.size() != nodes.size())
         return std::unexpected(error("cps-cycle", "component dependency cycle"));
+    if(options.observe_graph){
+        Json graph_nodes=result.selected,edges=Json::array();
+        for(std::size_t i=0;i<graph_nodes.size();++i)graph_nodes[i]["id"]=i;
+        std::set<std::size_t> root_ids;
+        for(auto id:roots)root_ids.insert(position[id]);
+        for(const auto& [identity,flags]:observed_edges){
+            const auto& [from,to,kind]=identity;
+            Strings scope;
+            if(flags & compile)scope.emplace_back("compile");
+            if(flags & link)scope.emplace_back("link");
+            if(flags & runtime)scope.emplace_back("runtime");
+            edges.push_back({{"from",position[from]},{"to",position[to]},{"kind",kind},{"scope",scope}});
+        }
+        result.graph={{"format","cx.cps.dependency-graph/1"},{"order","resolve"},
+                      {"roots",root_ids},{"nodes",std::move(graph_nodes)},{"edges",std::move(edges)}};
+    }
     return result;
 }
 

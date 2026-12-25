@@ -56,13 +56,14 @@ void test_async_filesystem_wrappers() {
     auto bytes = byte_future.get();
     assert(bytes);
     assert(bytes->size() == payload.size());
-    assert(std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size()) == payload);
+    assert(std::string(reinterpret_cast<const char*>(bytes->bytes().data()), bytes->size()) == payload);
 
     auto text_submitted = cx::fs::read_text(*executor, cx::fs::FileRef{checked_path(write_path.native())});
     assert(text_submitted);
     auto text = text_submitted->get();
     assert(text);
-    assert(text->view() == payload);
+    auto view = text->view();
+    assert(view && view->utf8() == payload);
 
     const auto missing_path = checked_path(temp.path().native() / "missing.txt");
     auto missing_submitted = cx::fs::read_bytes(*executor, missing_path);
@@ -110,6 +111,7 @@ void test_async_filesystem_wrappers() {
     assert(!closed_submission);
     assert(closed_submission.error() == cx::async::ExecutorError::closed);
 
+    assert(std::filesystem::remove(write_path.native()));
     assert(temp.remove());
 }
 

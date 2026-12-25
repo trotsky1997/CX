@@ -9,6 +9,7 @@ int main() {
     std::set<std::pair<std::string_view,std::string_view>> seen;
     for (const auto &route : cx::cli::paths) {
         assert(seen.emplace(route.group, route.leaf).second);
+        assert((cx::cli::canonical_path(route.legacy) == std::vector<std::string>{std::string(route.group),std::string(route.leaf)}));
         std::vector<std::string> argv{"cx", std::string(route.group),
             std::string(route.leaf), "--json", "--", "pkg", "info", "--help"};
         assert(resolve_path(argv) == &route);

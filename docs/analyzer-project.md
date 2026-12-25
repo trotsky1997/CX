@@ -28,13 +28,13 @@ dependencies = ["schema/messages.schema"]
 ## 读取与显式刷新
 
 ```sh
-cx analyzer analyze --project --root /workspace --json
-cx analyzer query --project -p app --target linux-x64 --query query.json --json
-cx analyzer analyze --project --root /workspace --refresh --json
-cx analyzer capabilities --project --json
+cx inspect analyzer analyze --project --root /workspace --json
+cx inspect analyzer query --project -p app --target linux-x64 --query query.json --json
+cx inspect analyzer analyze --project --root /workspace --refresh --json
+cx inspect analyzer capabilities --project --json
 ```
 
-默认只读取已有本地材料。`--refresh` 才使用记录中的真实 argv 重新采集语义；不会调用依赖解析、生成器或安装流程。缺少记录、target/profile/package 不匹配、配置或声明依赖已改变时，先返回明确原因，不能把旧命令冒充为当前工程上下文。此工程编排入口属于 `cx analyzer`；独立 `cxanalyzer` 继续支持 owning facts/request 的独立分析入口。
+默认只读取已有本地材料。`--refresh` 才使用记录中的真实 argv 重新采集语义；不会调用依赖解析、生成器或安装流程。缺少记录、target/profile/package 不匹配、配置或声明依赖已改变时，先返回明确原因，不能把旧命令冒充为当前工程上下文。此工程编排入口属于 `cx inspect analyzer`；独立 `cxanalyzer` 继续支持 owning facts/request 的独立分析入口。
 
 输入绑定覆盖 manifest、声明依赖和实际 CXC 观察中出现的项目内文件；它不是完整编译器输入库存。SDK/项目外文件不自动打开，未知覆盖单列。输入正文用于当前材料失效，不计算或核验任何摘要。
 

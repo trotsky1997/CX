@@ -276,6 +276,7 @@ bool extract_location(const Json& row, Json& out, MaterialState& state) {
 Json normalize_candidate(const Json& raw, MaterialState& state) {
     if (!raw.is_object()) return raw;
     Json out = raw;
+    if (!state.material_id.empty()) out["materialId"] = state.material_id;
     resolve_type_id_field(out, "typeId", "type", state);
     resolve_type_id_field(out, "returnTypeId", "returnType", state);
     resolve_type_field(out, "type", state);
@@ -732,10 +733,8 @@ Json constraint_query(const Json& report, const Json& request, std::size_t max_r
         }
     }
 
-    std::string material_id = detail::text(report, "materialId");
-    if (material_id.empty() && request.is_object()) {
-        material_id = detail::text(request, "materialId");
-    }
+    std::string material_id = detail::text(request, "materialId");
+    if (material_id.empty()) material_id = detail::text(report, "materialId");
     MaterialState state{
         report.contains("unit") ? report.at("unit") : Json(nullptr),
         std::move(material_id),
@@ -856,7 +855,8 @@ Json constraint_query(const Json& report, const Json& request, std::size_t max_r
     }
 
     const std::size_t total_matched = constraints_matched + overloads_matched;
-    const std::size_t total_returned = constraints_out.size() + overloads_out.size();
+    const auto constraints_returned = constraints_out.size(), overloads_returned = overloads_out.size();
+    const std::size_t total_returned = constraints_returned + overloads_returned;
     const bool truncated = total_returned < total_matched;
     if (truncated) {
         state.add_limitation("record_limit", "Constraint and overload query results were bounded");
@@ -876,9 +876,9 @@ Json constraint_query(const Json& report, const Json& request, std::size_t max_r
         {"limitations", std::move(state.limitations)},
         {"counts", {
             {"constraintsMatched", constraints_matched},
-            {"constraintsReturned", constraints_out.size()},
+            {"constraintsReturned", constraints_returned},
             {"overloadsMatched", overloads_matched},
-            {"overloadsReturned", overloads_out.size()},
+            {"overloadsReturned", overloads_returned},
             {"totalMatched", total_matched},
             {"totalReturned", total_returned}
         }},

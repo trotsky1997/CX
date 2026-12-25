@@ -1,9 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-add_library(cx-test STATIC EXCLUDE_FROM_ALL
-  support/cx/test/event_listener.cpp support/cx/test/scoped_fixture.cpp support/cx/test/junit_report.cpp support/cx/test/parameterized_named_fixture.cpp support/cx/test/unit.cpp support/cx/test/report.cpp support/cx/test/runner_main.cpp support/cx/test/capture_streams.cpp support/cx/test/merge.cpp support/cx/test/tap_report.cpp support/cx/test/jsonl_report.cpp)
-add_library(CX::Test ALIAS cx-test)
-target_compile_features(cx-test PUBLIC cxx_std_23)
-target_link_libraries(cx-test PUBLIC CX::Core Threads::Threads)
+include("${CMAKE_CURRENT_LIST_DIR}/CXTestCore.cmake")
 add_library(cx-test-filter STATIC EXCLUDE_FROM_ALL support/cx/test/filter.cpp support/cx/test/named_case_filter.cpp)
 add_library(CX::TestFilter ALIAS cx-test-filter)
 target_link_libraries(cx-test-filter PUBLIC CX::Test CX::CoreRegex)

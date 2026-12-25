@@ -123,7 +123,7 @@ class Suite:
                    "cached query retains both contexts without invoking a compiler", cached)
         request = {"jsonrpc": "2.0", "id": 1, "method": "cx/v1/query",
                    "params": {"kind": "calls", "name": "target"}}
-        rpc = json.loads(self.run("serve", "--stdio", stdin=json.dumps(request) + "\n", cached=True))
+        rpc = json.loads(self.run("ide", "serve", "--stdio", stdin=json.dumps(request) + "\n", cached=True))
         service = rpc.get("result", {})
         self.check(service.get("data") == cached["data"] and
                    service.get("snapshot") == cached["snapshot"] and

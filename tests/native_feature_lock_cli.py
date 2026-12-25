@@ -92,8 +92,8 @@ sources=["extra/value.cpp"]
 
             call("lock", "-p", "app", "--feature", "extra")
             combined_lock = lock.read_bytes()
-            default = call("tree", "-p", "app", "--locked")
-            enabled = call("tree", "-p", "app", "--feature", "extra", "--locked")
+            default = call("pkg", "tree", "-p", "app", "--locked")
+            enabled = call("pkg", "tree", "-p", "app", "--feature", "extra", "--locked")
             self.assertEqual(set(default["packages"]), {"app"}, default)
             self.assertEqual(set(enabled["packages"]), {"app","extra"}, enabled)
             self.assertNotEqual(default["request"], enabled["request"])

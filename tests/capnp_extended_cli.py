@@ -167,7 +167,7 @@ interface Service @0xbabbccddeeff0014 extends(Base) { reset @0 () -> (ok :Bool);
         self.assertEqual(output.read_text(encoding="utf-8"), content)
         source.write_text("@0xbabbccddeeff0012; struct Item { value @0 :Missing; }", encoding="utf-8")
         previous = output.read_bytes()
-        failure = self.run_cx("capnp", "docs", "--from", str(source), "--out", str(output), "--json")
+        failure = self.run_cx("interop", "capnp", "docs", "--from", str(source), "--out", str(output), "--json")
         self.assertNotEqual(failure.returncode, 0)
         self.assertEqual(output.read_bytes(), previous)
         self.assertTrue(json.loads(failure.stdout)["diagnostics"])
@@ -197,7 +197,7 @@ interface Service @0xbabbccddeeff0014 extends(Base) { reset @0 () -> (ok :Bool);
         self.assertIn("std::vector<std::string> items", content)
         self.assertIn("cx_capnp", content)
         previous = specialized.read_bytes()
-        failure = self.run_cx("capnp", "specialize", "--from", str(source), "--generic", "Missing",
+        failure = self.run_cx("interop", "capnp", "specialize", "--from", str(source), "--generic", "Missing",
                               "--as", "TextBox", "--type", "Text", "--out", str(specialized), "--json")
         self.assertNotEqual(failure.returncode, 0)
         self.assertEqual(specialized.read_bytes(), previous)
@@ -250,7 +250,7 @@ struct Example {
         old = output.read_bytes()
         invalid = dict(value, items=[{"count": "not an integer"}])
         data.write_text(json.dumps(invalid), encoding="utf-8")
-        bad = self.run_cx("capnp", "dynamic-encode", "--from", str(source), "--data", str(data),
+        bad = self.run_cx("interop", "capnp", "dynamic-encode", "--from", str(source), "--data", str(data),
                           "--type", "Example", "--out", str(output))
         self.assertNotEqual(bad.returncode, 0)
         self.assertIn("items", bad.stderr + bad.stdout)
@@ -289,7 +289,7 @@ const invalid :List(UInt8) = [256];
         self.assertTrue(values["invalid"]["diagnostic"])
         self.assertNotIn("resolvedPointer", values["invalid"])
         target = self.directory / "constants.json"
-        output = self.run_cx("capnp", "constants", "--from", str(source), "--out", str(target))
+        output = self.run_cx("interop", "capnp", "constants", "--from", str(source), "--out", str(target))
         self.assertEqual(output.returncode, 0, output.stderr)
         self.assertEqual(json.loads(target.read_text(encoding="utf-8")), report)
         print("Observed constants=6 scalar_bits=42 data_bytes=3 list_values=3 struct_items=2 named_fields=3 retained_diagnostic=1 file_equal=1", flush=True)
@@ -323,7 +323,7 @@ struct Box $label("container") {
             self.assertEqual(annotation["location"]["offset"], offset)
             self.assertEqual(annotation["location"]["line"], text[:offset].count("\n") + 1)
         formatted = self.directory / "annotations-formatted.capnp"
-        result = self.run_cx("capnp", "format", "--from", str(source), "--out", str(formatted))
+        result = self.run_cx("interop", "capnp", "format", "--from", str(source), "--out", str(formatted))
         self.assertEqual(result.returncode, 0, result.stderr)
         canonical = self.json_command("capnp", "parse", "--from", str(formatted))
         canonical_box = canonical["declarations"][0]
@@ -331,7 +331,7 @@ struct Box $label("container") {
         self.assertEqual(canonical["annotationDeclarations"][0]["targets"], declaration["targets"])
         previous = formatted.read_bytes()
         source.write_text('@0x9000000000000002; annotation label @0x9000000000000001 (field) :Text; $label("bad target");', encoding="utf-8")
-        bad = self.run_cx("capnp", "format", "--from", str(source), "--out", str(formatted), "--json")
+        bad = self.run_cx("interop", "capnp", "format", "--from", str(source), "--out", str(formatted), "--json")
         self.assertNotEqual(bad.returncode, 0)
         self.assertEqual(formatted.read_bytes(), previous)
         self.assertTrue(json.loads(bad.stdout)["diagnostics"])
@@ -387,7 +387,7 @@ interface Service @0xbabbccddeeff0014 extends(Base) $label(  "service"  ) {
         self.assertEqual(method["parameters"][0]["type"]["name"], "Text")
         self.assertEqual(method["results"][0]["type"]["arguments"][0]["name"], "UInt16")
         formatted = self.directory / "annotated-service-formatted.capnp"
-        format_result = self.run_cx("capnp", "format", "--from", str(source), "--out", str(formatted))
+        format_result = self.run_cx("interop", "capnp", "format", "--from", str(source), "--out", str(formatted))
         self.assertEqual(format_result.returncode, 0, format_result.stderr)
         reparsed = self.json_command("capnp", "parse", "--from", str(formatted))
         self.assertEqual(reparsed["annotationDeclarations"][0]["targets"], ["interface"])
@@ -452,7 +452,7 @@ struct Item {
         self.assertEqual(target.read_text(encoding="utf-8"), content)
         (self.directory / "c.capnp").unlink()
         old = target.read_bytes()
-        failed = self.run_cx("capnp", "generate-bound", "--from", str(root), "--namespace", "sample", "--out", str(target), "--json")
+        failed = self.run_cx("interop", "capnp", "generate-bound", "--from", str(root), "--namespace", "sample", "--out", str(target), "--json")
         self.assertNotEqual(failed.returncode, 0)
         self.assertEqual(target.read_bytes(), old)
         self.assertTrue(json.loads(failed.stdout)["diagnostics"])
@@ -486,7 +486,7 @@ struct Item {
         self.assertEqual(target.read_text(encoding="utf-8"), content)
         old = target.read_bytes()
         source.write_text('@0xaaaaaaaaaaaaaaaa; using Other = import "types.capnp"; interface Service { call @0 (items :List(Other.Missing)) -> (accepted :Other.Status); }', encoding="utf-8")
-        failure = self.run_cx("capnp", "generate-interface", "--from", str(source), "--namespace", "sample",
+        failure = self.run_cx("interop", "capnp", "generate-interface", "--from", str(source), "--namespace", "sample",
                               "--out", str(target), "--json")
         self.assertNotEqual(failure.returncode, 0)
         self.assertEqual(target.read_bytes(), old)
@@ -518,11 +518,11 @@ struct Item {
         self.assertTrue(output["ok"])
         self.assertEqual(target.read_text(encoding="utf-8"), bound["content"])
         old = target.read_bytes()
-        bad = self.run_cx("capnp", "generate-module", "--from", str(source), "--module-mode", "invalid",
+        bad = self.run_cx("interop", "capnp", "generate-module", "--from", str(source), "--module-mode", "invalid",
                           "--out", str(target))
         self.assertNotEqual(bad.returncode, 0)
         self.assertEqual(target.read_bytes(), old)
-        wrong_operation = self.run_cx("capnp", "parse", "--from", str(source), "--module-mode", "bound")
+        wrong_operation = self.run_cx("interop", "capnp", "parse", "--from", str(source), "--module-mode", "bound")
         self.assertNotEqual(wrong_operation.returncode, 0)
         print(f"Observed standalone_module_bytes={len(standalone['content'].encode('utf-8'))} bound_module_bytes={len(bound['content'].encode('utf-8'))} default_mode_equal=1 wrong_mode_errors=2 output_equal=1", flush=True)
 
@@ -549,12 +549,12 @@ struct Item {
         report_again = self.json_command("capnp", "codegen-index", "--from", str(root), "--namespace", "sample")
         self.assertEqual(report_again, report)
         output = self.directory / "index.json"
-        written = self.run_cx("capnp", "codegen-index", "--from", str(root), "--namespace", "sample", "--out", str(output))
+        written = self.run_cx("interop", "capnp", "codegen-index", "--from", str(root), "--namespace", "sample", "--out", str(output))
         self.assertEqual(written.returncode, 0, written.stderr)
         self.assertEqual(json.loads(output.read_text(encoding="utf-8")), report)
         old = output.read_bytes()
         (self.directory / "index-leaf.capnp").unlink()
-        failed = self.run_cx("capnp", "codegen-index", "--from", str(root), "--namespace", "sample", "--out", str(output), "--json")
+        failed = self.run_cx("interop", "capnp", "codegen-index", "--from", str(root), "--namespace", "sample", "--out", str(output), "--json")
         self.assertNotEqual(failed.returncode, 0)
         self.assertEqual(output.read_bytes(), old)
         print(f"Observed codegen_files=3 topo_edges=2 generated_bytes={len(files[0]['source'].encode('utf-8'))} retained_diagnostics=2 module_header_pairs=3 repeat_equal=1 file_equal=1 preserved_after_error=1", flush=True)
@@ -579,12 +579,12 @@ struct Item {
         (self.directory / "root.capnp").write_text(
             '@0xaaaaaaaaaaaaaaaa;\nusing Missing = import "absent.capnp";\n', encoding="utf-8"
         )
-        result = self.run_cx("capnp", "imports", "--from", "root.capnp")
+        result = self.run_cx("interop", "capnp", "imports", "--from", "root.capnp")
         self.assertNotEqual(result.returncode, 0)
         self.assertTrue(result.stderr or result.stdout)
 
     def test_interface_rejects_non_interface_document(self) -> None:
-        result = self.run_cx("capnp", "interface", "--from", "root.capnp")
+        result = self.run_cx("interop", "capnp", "interface", "--from", "root.capnp")
         self.assertNotEqual(result.returncode, 0)
         self.assertTrue(result.stderr or result.stdout)
 

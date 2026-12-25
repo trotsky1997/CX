@@ -188,6 +188,9 @@
         "message": {
           "type": "string"
         },
+        "frontendLocation": {
+          "$ref": "#/$defs/position"
+        },
         "generatedLocation": {
           "$ref": "#/$defs/position"
         },
@@ -330,6 +333,9 @@
         },
         "name": {
           "type": "string"
+        },
+        "frontendLocation": {
+          "$ref": "#/$defs/position"
         },
         "frontendOrdinal": {
           "type": "integer",

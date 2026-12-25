@@ -18,21 +18,21 @@ def main():
         new.write_text('@1; struct Box { value @0 :UInt32; }', encoding="utf-8")
         def call(*args):
             return subprocess.run([str(cx), *map(str,args)], cwd=root, capture_output=True, text=True, timeout=30)
-        result = call("capnp", "evolution", "--from", old, "--against", new)
+        result = call("interop", "capnp", "evolution", "--from", old, "--against", new)
         assert result.returncode == 0, result.stdout + result.stderr
         doc = json.loads(result.stdout)
         assert doc["compatibility"] == "incompatible"
         assert [c["kind"] for c in doc["changes"]] == ["field_type_changed"]
-        written = call("capnp", "evolution", "--from", old, "--against", new, "--out", out)
+        written = call("interop", "capnp", "evolution", "--from", old, "--against", new, "--out", out)
         assert written.returncode == 0, written.stdout + written.stderr
         assert json.loads(out.read_text(encoding="utf-8")) == doc
-        missing = call("capnp", "evolution", "--from", old)
+        missing = call("interop", "capnp", "evolution", "--from", old)
         assert missing.returncode != 0
         new.write_text("@1; struct", encoding="utf-8")
-        invalid = call("capnp", "evolution", "--from", old, "--against", new, "--json")
+        invalid = call("interop", "capnp", "evolution", "--from", old, "--against", new, "--json")
         assert invalid.returncode != 0
         assert "new.capnp" in invalid.stdout + invalid.stderr
-        invalid_option = call("capnp", "parse", "--from", old, "--against", new)
+        invalid_option = call("interop", "capnp", "parse", "--from", old, "--against", new)
         assert invalid_option.returncode != 0
     print("PASS Capnp evolution public CLI")
 

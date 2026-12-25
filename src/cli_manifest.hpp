@@ -30,12 +30,6 @@ inline Json field_manifest(const Field &field) {
             {"separator",field.separator ? Json(string(1,field.separator)) : Json(nullptr)},
             {"validation",validation},{"conflicts",conflicts},{"requires",prerequisites}};
 }
-inline Strings canonical_path(std::string_view legacy) {
-    for (const auto &route : paths)
-        if (route.legacy == legacy)
-            return {string(route.group), string(route.leaf)};
-    return {string(legacy)};
-}
 template <class Protocol>
 Json describe_cli_v2(const Catalog &catalog, std::string_view version, Protocol protocol,
                      std::string_view selected = {}, std::string_view group = {}) {

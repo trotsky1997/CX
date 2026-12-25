@@ -76,7 +76,7 @@ class NativeApiRunCommands(unittest.TestCase):
 
     def test_explicit_api_openapi_command(self) -> None:
         report = self.invoke_command(
-            "api", "openapi", "-p", "cx-api-example", "--json",
+            "interop", "api", "openapi", "-p", "cx-api-example", "--json",
             "--port", "0", "--workers", "2", "--", "--workers", "3",
         )
         self.assertEqual(report["nativeApi"]["arguments"][-7:],

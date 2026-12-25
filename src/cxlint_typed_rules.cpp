@@ -11,6 +11,20 @@ bool valid(SourceRange range, std::string_view source) {
     return range.offset <= source.size() && range.length <= source.size() - range.offset;
 }
 
+// Consume only ordinary whitespace and complete block comments. Never treat
+// a line splice, line comment, directive or nontrivia token as a gap.
+std::size_t statement_trivia(std::string_view text) {
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        if (std::string_view(" \t\r\n\f\v").find(text[pos]) != std::string_view::npos) { ++pos; continue; }
+        if (!text.substr(pos).starts_with("/*")) break;
+        auto end = text.find("*/", pos+2);
+        if (end == std::string_view::npos || text.substr(pos,end+2-pos).find('\\') != std::string_view::npos) break;
+        pos = end+2;
+    }
+    return pos;
+}
+
 } // namespace
 
 std::vector<Finding> typed_rule_findings(std::string_view source,
@@ -40,10 +54,9 @@ std::vector<Finding> typed_rule_findings(std::string_view source,
                     // A semantic fact cannot justify deleting other source
                     // tokens from the enclosing statement. Require whitespace
                     // around the complete expression followed by its semicolon.
-                    const auto semicolon = after.find_first_not_of(" \t");
-                    if (before.find_first_not_of(" \t") == std::string_view::npos &&
-                        semicolon != std::string_view::npos && after[semicolon] == ';' &&
-                        after.substr(semicolon + 1).find_first_not_of(" \t") == std::string_view::npos) {
+                    const auto semicolon = statement_trivia(after);
+                    if (statement_trivia(before) == before.size() && semicolon < after.size() &&
+                        after[semicolon] == ';' && statement_trivia(after.substr(semicolon+1)) == after.size()-semicolon-1) {
                         std::string replacement(before);
                         replacement += "(void)(";
                         replacement.append(source.substr(item.expression.offset, item.expression.length));

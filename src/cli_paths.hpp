@@ -95,6 +95,12 @@ inline std::string retired_root(std::string_view token) {
             return std::string(route.group) + " " + std::string(route.leaf);
     return {};
 }
+// Project tools dispatch internally by operation ID; a spawned CX process
+// always receives the canonical public tokens instead of that private ID.
+inline std::vector<std::string> canonical_path(std::string_view operation) {
+    for(const auto& r:paths)if(r.legacy==operation)return {std::string(r.group),std::string(r.leaf)};
+    return {std::string(operation)};
+}
 inline bool output_flag(std::string_view token) {
     return token == "--json" || token.starts_with("--json=");
 }

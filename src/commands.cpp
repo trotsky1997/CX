@@ -201,7 +201,7 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
         !opt.allow_tools) {
         for (const auto &[id, node] : plan.nodes)
             if (!node.cfg.at("generate").empty())
-                fail("permission", id + " runs a project build tool. Review 'cx plan' and pass "
+                fail("permission", id + " runs a project build tool. Review 'cx project plan' and pass "
                                         "--allow-tools for trusted code.");
     }
     auto compiler = compiler_for(plan, opt);
@@ -810,7 +810,7 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
     }
     if (opt.command == "debug" && (!opt.debug_program.empty() || !opt.debug_symbols.empty() ||
         !opt.debug_source.empty() || !opt.debug_offset.empty() || !opt.debug_directory.empty() || opt.debug_line || opt.debug_column))
-        fail("debug_symbols", "explicit offline material options require cx debug symbols");
+        fail("debug_symbols", "explicit offline material options require cx dev debug symbols");
     if (opt.command == "run")
         if (const auto status = interpret_run(opt, manifest_directory)) return *status;
     if (opt.command == "cppfront")
@@ -823,7 +823,7 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
         if (opt.action == "explain")
             return explain_safety(opt);
         if (!opt.arg.empty() || (opt.action.empty() && !opt.safety_baseline.empty()))
-            fail("arguments", "use cx safety explain CODE, audit or report");
+            fail("arguments", "use cx inspect safety explain CODE, audit or report");
     }
     if (opt.command == "remote" || opt.command == "worker")
         return remote_command(opt);

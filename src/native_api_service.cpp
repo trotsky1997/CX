@@ -151,7 +151,7 @@ NativeApiService native_api_service_plan(const Json& native,const Options& optio
        (result.operation=="client"&&request->emit_openapi))
         service_error("api.operation","document-generation flags conflict with the selected operation");
     if(result.operation=="serve"&&!loopback(request->options.endpoint))
-        service_error("native.api.host","cx api serve accepts only numeric 127.0.0.0/8 or ::1 loopback addresses");
+        service_error("native.api.host","cx interop api serve accepts only numeric 127.0.0.0/8 or ::1 loopback addresses");
     if(native.at("api").contains("environment")){
         result.environment=native_api_environment_configuration(native.at("api").at("environment"));
     }

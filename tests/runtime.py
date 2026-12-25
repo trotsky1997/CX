@@ -79,11 +79,11 @@ def main():
                   'return b && cx::rt::checked_add(5, 6, n) && n == 11 && '
                   'cx::rt::println("cx-runtime") ? 0 : 1; }\n')
         main_file.write_text(source)
-        tools = call("toolchain")
+        tools = call("toolchain", "show")
         require("freestanding" in tools["runtimeModes"] and len(tools["bundledModules"]) == 7, "incomplete SDK")
         require(tools["freestandingStd"] == "cxlibcpp/2", "missing cxlibcpp capability")
         call("new", "starter", "--runtime", "freestanding", cwd=root)
-        pinned = call("pin", "cxc", cwd=root / "starter")
+        pinned = call("toolchain", "pin", "cxc", cwd=root / "starter")
         require(pinned["compiler"]["runtime"] == "freestanding" and
                 len(pinned["compiler"]["runtimeSha256"]) == 64, "pin lost the runtime")
         header = (root / "starter/src/main.cpp").read_text()
@@ -266,7 +266,7 @@ int main() {
                       "Hello, cx!\n1\n2\n3")
         project_file.write_text(manifest)
         main_file.write_text("int main() { return 0; }\n")
-        hosted = call("pin", "cxc")
+        hosted = call("toolchain", "pin", "cxc")
         require(len(hosted["compiler"]["extensionsSha256"]) == 64, "pin lost installed modules")
         call("lock", "--runtime", "freestanding")
         call("build", "--locked", "--runtime", "freestanding")

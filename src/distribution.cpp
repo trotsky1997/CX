@@ -202,8 +202,8 @@ int publish(const Options &opt) {
         auto &folder = project.dirs.at(id);
         if (fs::is_regular_file(folder / "src/main.cpp") ||
             fs::is_regular_file(folder / "src/main.cpp2"))
-            fail("publish", "use cx pack for executable packages");
-        Strings args = {"pack", "-p", id, "--offline", "--release", "--json", "--dry-run"};
+            fail("publish", "use cx pkg pack for executable packages");
+        Strings args = {"pkg", "pack", "-p", id, "--offline", "--release", "--json", "--dry-run"};
         if (!opt.compiler.empty())
             args.insert(args.end(), {"--compiler", opt.compiler});
         if (opt.locked)

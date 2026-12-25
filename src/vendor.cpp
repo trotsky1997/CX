@@ -102,7 +102,7 @@ Path native_git_source(Plan &plan, const Options &opt, const Json &release) {
     if (fs::exists(path))
         return native_source(plan.root, release, true);
     if (opt.command == "plan")
-        fail("source", "run cx fetch to restore Git release " + sha);
+        fail("source", "run cx pkg fetch to restore Git release " + sha);
     Registry localIndex{"cx-index", "cx-index", {}};
     auto repo = git_package_source(localIndex, plan.root, opt, release);
     if (source_digest(repo.directory) != sha)
@@ -161,7 +161,7 @@ string restore_vendor(UpstreamResolver &r, const Node &owner, const string &key,
     auto dir = local(root, ".cx/store/" + sha, "source cache");
     if (!fs::exists(dir)) {
         if (r.opt.command == "plan") {
-            r.plan.issues.push_back("run cx fetch to restore " + id);
+            r.plan.issues.push_back("run cx pkg fetch to restore " + id);
             r.plan.missing_sources[id] = release;
             return {};
         }

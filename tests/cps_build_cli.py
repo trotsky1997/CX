@@ -25,7 +25,7 @@ class CpsBuildCommands(unittest.TestCase):
 
     def invoke(self, command: str, project: Path, *extra: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [self.cx, command, "--json", "--offline", "--compiler", self.compiler, *extra],
+            [self.cx, *command.split(), "--json", "--offline", "--compiler", self.compiler, *extra],
             cwd=project, text=True, encoding="utf-8", capture_output=True,
             check=False, timeout=60, shell=False, env={**os.environ, "NO_COLOR": "1"},
         )
@@ -38,7 +38,7 @@ class CpsBuildCommands(unittest.TestCase):
     def test_ordinary_plan_retains_installed_cps_identity_and_configuration(self) -> None:
         with tempfile.TemporaryDirectory(prefix="cx-cps-plan-") as directory:
             project = self.sample(directory)
-            result = self.invoke("plan", project)
+            result = self.invoke("project plan", project)
             self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
             serialized = result.stdout
             self.assertIn("installedCps", serialized)
@@ -56,7 +56,7 @@ class CpsBuildCommands(unittest.TestCase):
                 '[native]\nkind="app"\nsources=["main.cpp"]\n',
                 encoding="utf-8",
             )
-            result = self.invoke("plan", project)
+            result = self.invoke("project plan", project)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("absent", (result.stdout + result.stderr).lower())
 

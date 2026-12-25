@@ -1,12 +1,12 @@
 # 显式本地调试材料与源位置查询
 
-`cx debug symbols` 在进入项目构建之前读取明确选中的本地工程产物。它不构建、
+`cx dev debug symbols` 在进入项目构建之前读取明确选中的本地工程产物。它不构建、
 启动或附加到程序，也不打开调试材料里记录的源文件或符号路径。
 
 ```console
-cx debug symbols --root C:/project --program build/app.exe --symbols build/app.pdb --json
-cx debug symbols --root /home/me/project --program build/app --source src/main.cpp --line 25 --json
-cx debug symbols --root /home/me/project --program build/app --offset 0x401008 --json
+cx dev debug symbols --root C:/project --program build/app.exe --symbols build/app.pdb --json
+cx dev debug symbols --root /home/me/project --program build/app --source src/main.cpp --line 25 --json
+cx dev debug symbols --root /home/me/project --program build/app --offset 0x401008 --json
 cxdbg symbols --root C:/project --program build/app.exe --symbols build/app.pdb --json
 ```
 

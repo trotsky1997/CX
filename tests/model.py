@@ -15,7 +15,6 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--cx", type=Path, help="also compile two offline Strict projects")
 parser.add_argument("--compiler", type=Path, help="C++23 or CXC driver for the header API")
 parser.add_argument("--include", type=Path, help="stand-alone include root containing cx/model.hpp")
-parser.add_argument("--runtime-include", type=Path, help="external include root for cx/json.hpp")
 parser.add_argument("--reflect", action="store_true", help="C++29 reflection in the header suite")
 parser.add_argument("--schema", action="store_true", help="validate examples with jsonschema")
 parser.add_argument("--index", type=Path, help="test a specific source index in place of the packaged one")
@@ -74,11 +73,9 @@ def check_output(data):
 def headers():
     compiler = args.compiler.absolute()
     profile = ["-std=c++29", "-freflection", "-DTEST_REFLECTION"] if args.reflect else ["-std=c++23"]
-    include = args.include or repo / "cx-index/sources/cx-model/src"
+    include = args.include or repo / "support"
     flags = [*profile, "-O0", "-g0", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
              "-I", include.resolve(strict=True)]
-    if args.runtime_include:
-        flags.extend(["-I", args.runtime_include.resolve(strict=True)])
     exe = root / ("model.exe" if os.name == "nt" else "model")
     subprocess.run([compiler, *flags, repo / "tests/model.cpp", "-o", exe],
                    check=True, cwd=root, env=env)

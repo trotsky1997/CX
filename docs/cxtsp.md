@@ -1,11 +1,11 @@
 # CXTSP：CPP/C++ 与 CPP2/Cpp2 类型协议
 
-`cx tsp` 默认启动自有 CXTSP。它为 **CPP/C++ 和 CPP2/Cpp2** 提供 Type Server Protocol 请求、拥有的原生类型描述和版本化类型快照。它复用 CXLSP 的当前缓冲区、工作区、项目选择和本地 framed JSON-RPC 传输。
+`cx ide tsp` 默认启动自有 CXTSP。它为 **CPP/C++ 和 CPP2/Cpp2** 提供 Type Server Protocol 请求、拥有的原生类型描述和版本化类型快照。它复用 CXLSP 的当前缓冲区、工作区、项目选择和本地 framed JSON-RPC 传输。
 
 ```sh
-cx tsp --root /workspace --stdio
-cx tsp capabilities
-cx protocol serve --kind tsp --root /workspace
+cx ide tsp --root /workspace --stdio
+cx ide tsp capabilities
+cx ide protocol serve --kind tsp --root /workspace
 cxtsp --root /workspace --stdio
 cxtsp --capabilities
 ```
@@ -26,7 +26,7 @@ CPP/CPP2 返回显式的 `cx.native-type/1` 原生扩展：真实 CXC spelling�
 
 CPP2 的生成 C++ 类型观察仅通过现有显式 `sourceMaps` 映射回原始 `.cpp2`。原始和生成文档都必须已打开并精确匹配 provider 的文本、版本和快照；范围必须落在有效 UTF-16 边界，且 exact segment 能映射该实际观察。结果保留原始 report type 身份和 sourceMapping 材料。没有映射、冲突映射或过期生成文档时，不将生成代码位置冒充为 CPP2 来源。
 
-`cxtsp` 与 `cx tsp` 的能力和选项仅面向 CPP/CPP2。通用协议保留既有显式入口 `cx protocol serve --kind tsp --provider python-facts --facts <明确旧报告>`；它不属于 CXTSP 的语言能力。CXTSP 拒绝其他语言记录更新以及 Python search-path/import 方法，现有兼容实现没有扩展。
+`cxtsp` 与 `cx ide tsp` 的能力和选项仅面向 CPP/CPP2。通用协议保留既有显式入口 `cx ide protocol serve --kind tsp --provider python-facts --facts <明确旧报告>`；它不属于 CXTSP 的语言能力。CXTSP 拒绝其他语言记录更新以及 Python search-path/import 方法，现有兼容实现没有扩展。
 
 本次新增 native service、独立入口与测试源码；未构建或运行。
 

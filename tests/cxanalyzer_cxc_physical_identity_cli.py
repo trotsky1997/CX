@@ -13,7 +13,7 @@ def main():
     args = p.parse_args()
     root = args.directory.resolve(); root.mkdir(parents=True, exist_ok=True)
     source, header = root / "primary.cpp", root / "local.hpp"
-    source.write_bytes('#include "local.hpp"\n/* 計 */ int primary_value() { return header_value; }\n'.encode())
+    source.write_bytes('#include "local.hpp"\n/* 計 */ int primary_value(int n, double a) { return n; }\n#ifdef EXTRA_TYPE\nlong extra_sample(long v) { return v; }\n#endif\n'.encode())
     header.write_bytes('/* 入 */ double header_value = 1.5;\n'.encode())
     def run(argv):
         proc = subprocess.run(argv, cwd=root, capture_output=True, timeout=60)
@@ -65,6 +65,35 @@ def main():
             for key in ("occurrences","observations"):
                 expected = [r for r in raw.get(key,[]) if r.get("entity",r.get("entityId")) == entity["id"]]
                 assert [r["record"] for r in match[key]] == expected
+        # Exercise report-local function result/parameter edges via the public
+        # CLI, then make a genuinely different second compilation context.
+        function, = [t for t in types.values() if t.get("typeKindName") == "function" and len(t.get("parameters", [])) == 2]
+        select = {"kind":"typeGraph","typeId":function["id"]}
+        graph = query(select)
+        assert graph["status"] == "available" and graph["unit"] == raw["unit"]
+        node = graph["nodes"][0]
+        assert node["record"] == function
+        edges = {(e["field"], e.get("position")): e for e in node["edges"]}
+        assert edges["element",None]["target"] == function["element"]
+        for index, parameter in enumerate(function["parameters"]):
+            assert edges["parameters",index]["target"] == parameter
+            assert edges["parameters",index]["status"] == "resolved"
+        assert all(types[n["id"]] == n["record"] for n in graph["nodes"])
+        absent = query(dict(select,typeId=max(types)+1))
+        assert absent["status"] == "unknown-root" and not absent["nodes"]
+        secondary = run([args.cxc.resolve(), "emit", "editor-facts", "--backend=native", "--compile-device=cpu",
+                         "-std=c++29", "-DEXTRA_TYPE=1", source])
+        (root / "native-extra-report.json").write_bytes(secondary)
+        extra = json.loads(secondary)
+        assert any(e.get("name") == "extra_sample" for e in extra["entities"])
+        request["reports"].append({"material":"with-extra","report":extra})
+        ambiguous = query(select)
+        assert ambiguous["status"] == "ambiguous-material" and len(ambiguous["candidateMaterials"]) == 2
+        assert query(dict(select,materialId=graph["materialId"]))["nodes"] == graph["nodes"]
+        second_id, = set(ambiguous["candidateMaterials"]) - {graph["materialId"]}
+        unique, = [t for t in extra["types"] if t.get("typeKindName") == "function" and len(t.get("parameters",[]))==1]
+        selected = query(dict(select,materialId=second_id,typeId=unique["id"]))
+        assert selected["nodes"][0]["record"] == unique and selected["materialId"] == second_id
     print("native physical-source and entity ownership: actual compiler and Analyzer CLI passed")
 
 if __name__ == "__main__":

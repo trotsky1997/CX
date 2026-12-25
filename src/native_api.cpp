@@ -134,12 +134,12 @@ Options native_app_run_options(const Json& native, const Options& options) {
 void require_native_api_application(const Json& configuration) {
     if(!configuration.contains("native") ||
        native_api_configuration(configuration.at("native")).is_null())
-        api_error({},"cx api requires a native application with [native.api]");
+        api_error({},"cx interop api requires a native application with [native.api]");
 }
 
 Strings native_api_cli_arguments(const string& operation,const Strings& flags,const Strings& tail) {
     if(operation!="serve" && operation!="openapi" && operation!="client")
-        api_error({},"expected cx api serve, openapi, or client");
+        api_error({},"expected cx interop api serve, openapi, or client");
     Strings result;
     append(result,flags,"API command options");
     append(result,tail,"CLI arguments");

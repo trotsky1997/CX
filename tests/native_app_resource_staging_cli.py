@@ -72,7 +72,7 @@ int main(int argc,char** argv){
                 return json.loads(process.stdout)
             call("lock")
             saved=(root/"cx.lock").read_bytes()
-            plan=call("plan","--locked")
+            plan=call("project", "plan","--locked")
             pending,=plan["resourceStaging"]["applications"]
             self.assertEqual(pending["state"],"awaiting-linked-output")
             self.assertEqual({row["consumer"] for row in pending["outputs"]},{"app","library"})

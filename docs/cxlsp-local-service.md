@@ -1,20 +1,20 @@
 # CXLSP 本地语言服务
 
-`cx lsp` 的默认入口是 CX 自有 CXLSP。该入口直接启动语言服务，打开编辑器
+`cx ide lsp` 的默认入口是 CX 自有 CXLSP。该入口直接启动语言服务，打开编辑器
 会话不先创建构建计划、不先运行编译器，也不先生成 compilation database。
-另有专属 `cxlsp` 组件入口。历史 clangd 服务通过 `cx lsp --provider clangd`
+另有专属 `cxlsp` 组件入口。历史 clangd 服务通过 `cx ide lsp --provider clangd`
 显式选择，继续使用原有兼容路径。
 
 ```console
-cx lsp --root /path/to/workspace
-cx lsp --root /path/to/workspace --facts /path/to/editor-facts.json
+cx ide lsp --root /path/to/workspace
+cx ide lsp --root /path/to/workspace --facts /path/to/editor-facts.json
 cxlsp --stdio --root /path/to/workspace --target desktop --profile debug
 ```
 
 以上命令是后续使用入口；本轮没有启动服务或执行这些命令。
 
 需要显式本地 socket / named pipe 时，可使用
-`cx protocol serve --kind lsp --transport ipc --endpoint ... --root ...`。
+`cx ide protocol serve --kind lsp --transport ipc --endpoint ... --root ...`。
 端点命名、当前用户访问规则、单连接生命周期与客户端字节封装见
 [IPC 入口说明](protocol-ipc.md)。
 
@@ -105,14 +105,14 @@ Cpp2 生成物的诊断经现有 source-map 消费路径映射回原文件；定
 ## 编辑器源码
 
 `editors/vscode-cxlsp` 包含实际 VS Code language-client 扩展源码，默认命令为
-`cx lsp --provider cxlsp`，也可通过 `cxlsp.launcher: standalone` 选择独立组件。
+`cx ide lsp --provider cxlsp`，也可通过 `cxlsp.launcher: standalone` 选择独立组件。
 它将目标/profile/lint 设置送入初始化与配置通知，并转发清单/编译上下文变化。
 显式 clangd 选择只作用于 `cx` launcher。该客户端使用
 [Microsoft language-client 9.0.1 的 stdio 接口](https://github.com/microsoft/vscode-languageserver-node/tree/release/client/9.0.1/client)。
 本轮未安装依赖、打包或启动该扩展。
 
 Emacs 的 `editors/eglot-cxlsp.el` 提供 Eglot 命令配置；加载后在 C/C++ 缓冲区
-调用 `eglot`。其他 LSP 客户端也可把 stdio 命令设置为 `cx lsp` 或
+调用 `eglot`。其他 LSP 客户端也可把 stdio 命令设置为 `cx ide lsp` 或
 `cxlsp --stdio`。协议依据为 [LSP 3.17](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/)。
 
 ## 源码测试入口
@@ -124,7 +124,7 @@ main，参数为 `tests/fixtures/cxlsp`。固定微型工作区包含一个成�
 八组用例覆盖当前文本查询/声明与局部类型、UTF-16 增量与错误位置、真实工程
 上下文切换、原生 provider 生命周期、字面量隔离与重载歧义、Cpp2 诊断/定义
 映射及过期撤下、原生格式化/lint 编辑和版本、帧/取消/关闭生命周期。
-`tests/cxlsp_stdio.py` 另提供未来对 `cx lsp` 默认路由和独立组件的进程级客户端。
+`tests/cxlsp_stdio.py` 另提供未来对 `cx ide lsp` 默认路由和独立组件的进程级客户端。
 这些源码均未编译、未运行；没有执行采集、哈希、审查、基线或额外校验。
 
 在支持 `completionItem.resolveSupport` 的客户端中，CXLSP 可在 `completionItem/resolve` 按需返回 `detail` 和 `documentation`。解析使用初次补全绑定的文档版本、编译快照和符号身份。插入编辑在初次补全中返回。文档改变后，客户端可重新请求补全。 [LSP 3.17 补全协议](https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsp/3.17/language/completion.md)

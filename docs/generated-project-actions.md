@@ -4,7 +4,7 @@
 
 `add_custom_command(OUTPUT ... COMMAND ... DEPENDS ... VERBATIM)` 支持多个顺序执行的 `COMMAND`、多个输出、`BYPRODUCTS`、项目内 `WORKING_DIRECTORY` 和 `DEPFILE` 描述。`add_custom_target` 可作为依赖组，带命令时以 `always = true` 保留其每次执行语义；`ALL` 目标进入默认编译目标的生成步骤。`add_dependencies` 把声明的生成目标接到消费目标。`configure_file` 继续在迁移导出阶段写入配置好的静态内容，不调用上游 CMake。
 
-CMake 的虚拟二进制目录为 `cx-generated/<configuration>`。Debug 和 Release 导出分别保留 `generators-dev`、`generators-release` 以及配置对应的源文件集合。动作输入包含配置期产生的文本文件时，这些文件由迁移导出写入候选工程；单独的 `cx generate cmake` 只规划动作，不写入这些静态文件。
+CMake 的虚拟二进制目录为 `cx-generated/<configuration>`。Debug 和 Release 导出分别保留 `generators-dev`、`generators-release` 以及配置对应的源文件集合。动作输入包含配置期产生的文本文件时，这些文件由迁移导出写入候选工程；单独的 `cx project generate cmake` 只规划动作，不写入这些静态文件。
 
 Ninja 可将直接 argv 的源文件、头文件或资源生成边接入编译目标，保留显式、隐式、order-only 依赖及来源。规则内声明且内容已知的响应文件会展开为参数，外部或嵌套响应文件仍需显式规则。`depfile` 作为生成描述保留；当前动作每次执行，不声称已有依赖文件驱动的缓存或新鲜度复用。独立的外部 Ninja 构建树输出映射到候选工程内的 `cx-generated/ninja/<configuration>`。
 

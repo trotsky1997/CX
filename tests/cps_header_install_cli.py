@@ -113,7 +113,7 @@ class HeaderInstallation(unittest.TestCase):
         self.prefix.rename(self.moved)
         geometry, base = self.descriptors()
         self.assertTrue(base.is_file())
-        result = self.invoke("cps", "offline-usage", "--from", geometry, "--name",
+        result = self.invoke("interop", "cps", "offline-usage", "--from", geometry, "--name",
                              "Geometry", "--component", "Headers", "--json")
         self.assertNotEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("GeometryBase", result.stdout + result.stderr)
@@ -121,7 +121,7 @@ class HeaderInstallation(unittest.TestCase):
     def test_missing_source_header_refuses_materialization(self):
         self.data["packages"][0]["publicHeaders"][0]["headers"].append("absent.hpp")
         self.layout.write_text(json.dumps(self.data), encoding="utf-8")
-        result = self.invoke("cps", "install-package", "--installation", self.layout,
+        result = self.invoke("interop", "cps", "install-package", "--installation", self.layout,
                              "--destination", self.prefix, "--json")
         self.assertNotEqual(result.returncode, 0, result.stderr + result.stdout)
         report = json.loads(result.stdout)

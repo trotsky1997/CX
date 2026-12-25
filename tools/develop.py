@@ -83,10 +83,11 @@ def commands_for(cx: str, action: str, package: str | None, *, offline: bool = F
 
 def workspace_commands(cx: str, action: str, package: str | None) -> list[list[str]]:
     if action == "dogfood":
-        if package:
-            raise ValueError("dogfood uses its explicit workspace package list")
-        return ([[cx, "build", "--cpp", "29", "-p", p] for p in DOGFOOD_BUILDS] +
-                [[cx, "test", "--cpp", "29", "-p", p] for p in DOGFOOD_TESTS])
+        if package is not None and package not in (*DOGFOOD_BUILDS, *DOGFOOD_TESTS):
+            raise ValueError(f"not a registered dogfood package: {package}")
+        return [[cx, verb, "--cpp", "29", "-p", name]
+                for verb, names in (("build", DOGFOOD_BUILDS), ("test", DOGFOOD_TESTS))
+                for name in names if package is None or name == package]
     selection = ["-p", package] if package else []
     strict = ["--cpp", "29", "--strict"]
     if action == "test":
@@ -96,7 +97,7 @@ def workspace_commands(cx: str, action: str, package: str | None) -> list[list[s
     return [[cx, "doc" if action == "docs" else action, *strict, *selection]]
 
 
-def validate_dogfood_workspace(workspace: Path) -> None:
+def validate_dogfood_workspace(workspace: Path, package: str | None = None) -> None:
     try:
         with (workspace / "cx.toml").open("rb") as file:
             manifest = tomllib.load(file)
@@ -104,7 +105,7 @@ def validate_dogfood_workspace(workspace: Path) -> None:
         members = work.get("members") if isinstance(work, dict) else None
         if not isinstance(members, dict):
             raise ValueError("dogfood requires explicit workspace.members")
-        for name in (*DOGFOOD_BUILDS, *DOGFOOD_TESTS):
+        for name in ((package,) if package is not None else (*DOGFOOD_BUILDS, *DOGFOOD_TESTS)):
             relative = members.get(name)
             if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
                 raise ValueError(f"dogfood member missing or not relative: {name}")
@@ -166,7 +167,7 @@ def main() -> int:
     try:
         commands = commands_for(str(args.cx), args.action, args.package, offline=args.offline)
         if args.action == "dogfood":
-            validate_dogfood_workspace(workspace)
+            validate_dogfood_workspace(workspace, args.package)
     except ValueError as exc:
         parser.error(str(exc))
     if args.plan:

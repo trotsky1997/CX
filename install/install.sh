@@ -347,7 +347,7 @@ cx_dest=$cx_prefix/toolchains/$cx_sdk
 cx_verify_tree "$cx_dest"
 CX_SDK_STORE=$cx_prefix/toolchains "$cx_dest/bin/cx" toolchain verify "$cx_dest" --sha256 "$cx_sdk" --json > "$cx_stage/installed-verify.json" 2> "$cx_stage/installed-verify.err" || cx_fail integrity 'installed SDK verification failed'
 (cd "$cx_stage" && "$cx_dest/bin/cx" new smoke && cd smoke && CX_SDK_STORE=$cx_prefix/toolchains "$cx_dest/bin/cx" run --offline -j1) > "$cx_stage/smoke.log" 2>&1 || cx_fail smoke 'offline first project failed; the previous active version was preserved'
-CX_SDK_STORE=$cx_prefix/toolchains "$cx_dest/bin/cx" cppfront --json > "$cx_stage/cpp2.json" 2> "$cx_stage/cpp2.err" || cx_fail capability 'the selected CXC built-in Cpp2 frontend cannot run; the previous active version was preserved'
+CX_SDK_STORE=$cx_prefix/toolchains "$cx_dest/bin/cx" tool cppfront --json > "$cx_stage/cpp2.json" 2> "$cx_stage/cpp2.err" || cx_fail capability 'the selected CXC built-in Cpp2 frontend cannot run; the previous active version was preserved'
 (cd "$cx_stage" && "$cx_dest/bin/cx" new smoke-cpp2 --cpp2 --cpp 29 && cd smoke-cpp2 && CX_SDK_STORE=$cx_prefix/toolchains "$cx_dest/bin/cx" run --offline -j1) > "$cx_stage/cpp2-smoke.log" 2>&1 || cx_fail smoke 'offline CXC built-in Cpp2 C++29 project failed; the previous active version was preserved'
 cx_smoke=true cx_cpp2_smoke=true
 mkdir -p -- "$cx_prefix/state/versions/$cx_sdk"

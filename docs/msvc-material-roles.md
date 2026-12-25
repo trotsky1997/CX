@@ -2,7 +2,7 @@
 
 The normal MSVC plan now contains an owning materialRoles object with format
 cx-msvc-config-material-roles/1. Both ordinary manifest/workspace entry points
-and cx msvc plan use the same planner. Build/check reports contain the same
+and cx backend msvc plan use the same planner. Build/check reports contain the same
 view updated from their actual action execution rows and produced/reused output
 lists. Deferred generator/module/Cpp2 plans expose their pending planning state;
 the resolved plan is reported after those existing preparation phases complete.
@@ -47,8 +47,8 @@ new artifact cache behind this interface.
 For a selected native MSVC project, cx build --target windows-x64-msvc
 --dry-run exposes planned materialRoles; an actual normal build/check writes
 build-report.json/check-report.json in its existing identity output directory.
-The explicit-input equivalents are cx msvc plan --from request.json and
-cx msvc build --from request.json. Standard compile_commands.json remains the
+The explicit-input equivalents are cx backend msvc plan --from request.json and
+cx backend msvc build --from request.json. Standard compile_commands.json remains the
 ordinary commands array. This material view is additional owning metadata.
 
 Generator outputs, CXC Strict precondition execution and runtime staging keep

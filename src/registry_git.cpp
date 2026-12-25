@@ -168,7 +168,7 @@ Registry git_snapshot(const Path &root, const Options &o, const string &name, co
     if (!pin.empty() && !object_id(pin))
         fail("locked", "invalid Git commit in lock");
     if (o.command == "plan")
-        fail("source", "run cx fetch to populate Git sources");
+        fail("source", "run cx pkg fetch to populate Git sources");
     auto here = std::make_shared<Temp>();
     // A preview stages the edited manifest in a temporary project. Read its
     // caller's existing Git snapshots without publishing anything into them.
@@ -361,7 +361,7 @@ Json git_dependency(const Project &p, Options &o, string &alias) {
     auto v = named && o.arg.contains('@') ? o.arg.substr(o.arg.find('@') + 1) : "";
     auto repo = git_snapshot(p.root, o, "git", spec);
     if (repo.format != "cx")
-        fail("registry", "use cx registry add NAME URL for a multi-package index");
+        fail("registry", "use cx registry manage add NAME URL for a multi-package index");
     auto rel = git_release(repo.directory, id, v);
     auto name = rel.at("name").get<string>();
     alias = o.dependency_alias.empty() ? name : o.dependency_alias;

@@ -382,7 +382,7 @@ def run_cx_integration(cx: Path, cxc: Path | None, work: Path, validate_schema: 
     strict_run = call_cx(app_dir, "run", expected_status=0)
     if "bounded-app ok 153 8" not in str(strict_run.get("stdout", "")):
         raise RuntimeError(f"unexpected bounded-app stdout: {strict_run.get('stdout')!r}")
-    strict_report = call_cx(app_dir, "safety", "report", expected_status=0)
+    strict_report = call_cx(app_dir, "inspect", "safety", "report", expected_status=0)
     if not (
         strict_report.get("ok")
         and strict_report.get("complete")

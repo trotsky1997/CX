@@ -1,13 +1,13 @@
 # CXDAP 与 CXDBG 的本地启动路径
 
-`cx dap` 默认启动自有 CXDAP，并使用自有 CXDBG 引擎。`cx debug` 在原有构建
+`cx ide dap` 默认启动自有 CXDAP，并使用自有 CXDBG 引擎。`cx dev debug` 在原有构建
 流程交出所选应用产物后，默认把该程序、argv 和项目目录交给相同的本地引擎。
 原构建与材料保护前置路径保持原有归属。
 
 ```console
-cx dap --root /path/to/workspace
+cx ide dap --root /path/to/workspace
 cxdap --stdio --root /path/to/workspace
-cx debug --debugger cxdbg -- application-argument
+cx dev debug --debugger cxdbg -- application-argument
 cxdbg --cwd /path/to/workspace /path/to/workspace/bin/application -- application-argument
 ```
 
@@ -113,15 +113,15 @@ stderr 写 stderr。Ctrl+C 在会话循环中转成暂停请求。关闭控制�
 兼容工具由显式参数选择：
 
 ```console
-cx debug --debugger gdb
-cx debug --debugger lldb
-cx dap --backend gdb
-cx dap --backend lldb
-cx dap --backend msvc --adapter /explicit/path/to/adapter
+cx dev debug --debugger gdb
+cx dev debug --debugger lldb
+cx ide dap --backend gdb
+cx ide dap --backend lldb
+cx ide dap --backend msvc --adapter /explicit/path/to/adapter
 ```
 
-`cx protocol debug-config` 和 `cx/debugConfiguration` 默认返回
-`backend: cxdap`，adapter 命令为 `cx dap --backend cxdap --root ...`，引擎标为
+`cx ide protocol debug-config` 和 `cx/debugConfiguration` 默认返回
+`backend: cxdap`，adapter 命令为 `cx ide dap --backend cxdap --root ...`，引擎标为
 `cxdbg`。显式 GDB/LLDB/MSVC 配置保留外部能力协商。PDB、模块目录与 Cpp2
 映射可作为配置元数据保留；自有后端尚未消费这些符号信息，不把它们放入
 原生 launch 参数冒称已经实现查找。
@@ -147,7 +147,7 @@ cx dap --backend msvc --adapter /explicit/path/to/adapter
   启动/初始停止、受支持指令步进、输出与 Unicode argv、暂停、停止时终止和退出。
   尚不支持的平台返回 77，Linux/Windows 的实际失败不会被当成通过。
 - `tests/cxdap_stdio.py`：未来进程级客户端；可测试独立组件，`--cx` 则检查
-  `cx dap` 默认路由。只启动明确给出的 adapter 和测试 child。
+  `cx ide dap` 默认路由。只启动明确给出的 adapter 和测试 child。
 
 没有运行测试、调试会话、编译、哈希、交叉审查、基线或采集。源码已接通的
 生命周期能力不能外推为 22.3/22.4 的完整断点、符号、栈或表达式支持。

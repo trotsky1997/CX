@@ -518,7 +518,7 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
         if (opt.compile_facts && cc.family == "cxc" && cc.compile_device_backend == "native") {
             material = std::make_unique<Temp>();
             report = material->dir / "compile-facts.json";
-            output.command.push_back("--emit-compile-facts=" + u8(report));
+            output.command.insert(output.command.end(), {"--compile-facts", u8(report)});
         }
     }
     auto result = run_process(cc.exe, output.command, cwd);

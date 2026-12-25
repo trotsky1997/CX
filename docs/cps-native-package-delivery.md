@@ -4,8 +4,8 @@ The normal native-package path now consumes public headers/files, completed
 per-configuration reports, explicitly mapped MSVC IFCs and selected installed
 runtime dependencies. The CLI still separates observation/export from delivery:
 
-    cx cps export-workspace --from WORKSPACE --installation workspace-map.json --artifacts reports.json --destination PREFIX
-    cx cps install-package --installation native-layout.json --artifacts reports.json --destination PREFIX
+    cx interop cps export-workspace --from WORKSPACE --installation workspace-map.json --artifacts reports.json --destination PREFIX
+    cx interop cps install-package --installation native-layout.json --artifacts reports.json --destination PREFIX
 
 The first command returns owning CPS documents and installation/runtime plans.
 The second copies the selected existing files, writes the CPS documents and
@@ -18,7 +18,7 @@ their unit tests.
 An interface-only package needs no fabricated build result. Omit --artifacts
 when there are no binary or module bindings:
 
-    cx cps install-package --installation headers.json --destination PREFIX
+    cx interop cps install-package --installation headers.json --destination PREFIX
 
 Example headers.json, with the source roots changed to the chosen checkout:
 
@@ -168,7 +168,7 @@ copied external runtime files become owned files of the requesting installation.
 
 Read only an explicitly selected owning manifest:
 
-    cx cps installed-component --from lib/cps/Geometry/Geometry.install.json --destination PREFIX --name Geometry --component Headers
+    cx interop cps installed-component --from lib/cps/Geometry/Geometry.install.json --destination PREFIX --name Geometry --component Headers
 
 An optional --configuration selects a declared public configuration. Files and
 generated documents are reported separately from borrowed runtimeReferences.
@@ -176,7 +176,7 @@ The query does not open or inspect artifact paths.
 
 Resolve a complete explicit installed dependency set:
 
-    cx cps offline-usage --from PREFIX/lib/cps/App/App.cps --file VENDOR/lib/cps/Vendor/Vendor.cps --name App --configuration Debug
+    cx interop cps offline-usage --from PREFIX/lib/cps/App/App.cps --file VENDOR/lib/cps/Vendor/Vendor.cps --name App --configuration Debug
 
 This calls the ordinary CPS resolver over these explicit packages, including
 their normal adjacent supplements. It does not use CPS_PATH, default dependency

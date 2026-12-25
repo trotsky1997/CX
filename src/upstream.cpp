@@ -284,7 +284,7 @@ string UpstreamResolver::mount(const string &key, const Json &request, bool nati
                 release["catalog"] = catalog_record_context(catalog, observation);
             }
             plan.missing_sources[id] = release;
-            plan.issues.push_back("run cx fetch to resolve or restore " + id);
+            plan.issues.push_back("run cx pkg fetch to resolve or restore " + id);
         }
         return {};
     }

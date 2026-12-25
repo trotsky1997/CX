@@ -82,20 +82,20 @@ class Test:
                                    readonly=False))
 
     def cached(self, kind, name, *args, stdin="", status=0):
-        raw = self.run("query", kind, name, "--cached", "--offline", "--json", *args,
+        raw = self.run("inspect", "query", kind, name, "--cached", "--offline", "--json", *args,
                        stdin=stdin, status=status)
         return self.record(json.loads(raw))
 
     def rpc(self, method, params=None):
         request = lines([("cx/v1/" + method, params or {})])
-        data = json.loads(self.run("serve", "--stdio", stdin=request))
+        data = json.loads(self.run("ide", "serve", "--stdio", stdin=request))
         check("result" in data, data)
         return self.record(data["result"])
 
     def mcp(self, method, params):
         requests = lines([("initialize", {}), ("tools/list", {}),
                           ("tools/call", {"name": "cx_" + method, "arguments": params})])
-        _, catalog, call = map(json.loads, self.run("mcp", "--stdio", stdin=requests).splitlines())
+        _, catalog, call = map(json.loads, self.run("ide", "mcp", "--stdio", stdin=requests).splitlines())
         tool = next(t for t in catalog["result"]["tools"] if t["name"] == "cx_query")
         kinds = tool["inputSchema"]["properties"]["kind"]["enum"]
         check("affected" in kinds and "importers" in kinds, kinds)

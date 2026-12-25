@@ -75,24 +75,24 @@ def suite(args, root):
         print(f"{len(rows):02} {cmd[0]} {target or ''} {p.returncode} {elapsed}s", flush=True)
         return data
 
-    call("target", "add", "wasm32-wasi", "--from", sdk, "--sha256", "0"*64, status=1, fail="integrity")
-    installed = call("target", "add", "wasm32-wasip3", "--from", sdk, "--sha256", args.sha256)[0]
+    call("toolchain", "target", "add", "wasm32-wasi", "--from", sdk, "--sha256", "0"*64, status=1, fail="integrity")
+    installed = call("toolchain", "target", "add", "wasm32-wasip3", "--from", sdk, "--sha256", args.sha256)[0]
     require(installed["id"] == args.sha256 and installed["verification"] == "all files", installed)
-    listing = {r["id"]: r for r in call("target", "list")}
+    listing = {r["id"]: r for r in call("toolchain", "target", "list")}
     for t in ALL:
         require(listing[t]["installed"] and listing[t]["execution"] == "wasmtime", listing[t])
     require(len(list(store.glob("*.active"))) == 1, "one pack must serve all Wasm targets")
-    call("target", "verify", BARE, "--sha256", args.sha256)
+    call("toolchain", "target", "verify", BARE, "--sha256", args.sha256)
     for t in ALL:
         doc = call("doctor", "--target", t)
         require(doc["cpp23"] and doc["compiler"]["targetPack"] == args.sha256, doc)
         require(doc["compiler"]["wasm"]["target"] == t, doc)
-    details = call("toolchain", "--target", "wasm32-wasip1")
+    details = call("toolchain", "show", "--target", "wasm32-wasip1")
     require(details["triple"] == "wasm32-unknown-wasip1" and details["runner"] == "wasmtime", details)
-    plan = call("plan", "--target", WASI[1])
+    plan = call("project", "plan", "--target", WASI[1])
     require(plan["requestedCompiler"] == "clang" and not plan["blockers"], plan)
     require(not (app / ".cx").exists(), "plan must not build or generate files")
-    require(call("pin", "--target", WASI[1])["compiler"]["wasm"]["simd128"], "pin lost project flags")
+    require(call("toolchain", "pin", "--target", WASI[1])["compiler"]["wasm"]["simd128"], "pin lost project flags")
     matrix = call("build", "--all-targets", "--release", "--offline")
     require(matrix["passed"] == 4 and not matrix["failed"], matrix)
     lock = json.loads((app / "cx.lock").read_bytes())
@@ -106,7 +106,7 @@ def suite(args, root):
         exe = Path(repeat["outputs"]["app"])
         outputs[t] = exe
         require(exe.suffix == ".wasm" and exe.is_file(), exe)
-        inspect = call("wasm", "inspect", exe, "--target", t)
+        inspect = call("backend", "wasm", "inspect", exe, "--target", t)
         require(inspect["valid"] and inspect["kind"] == ("component" if i in (1, 2) else "module"), inspect)
         if t == BARE:
             require(any(e["name"] == "blend" and e["kind"] == "function" for e in inspect["exports"]), inspect)
@@ -122,22 +122,22 @@ def suite(args, root):
                 require(f"wasi:cli/run@0.{i+1}." in inspect["wit"], "unexpected WIT revision")
             run = call("run", *opts, "--sandbox", "--timeout", "8")
             require(run["stdout"] == "aurora 128\n" and run["runner"] == "wasmtime", run)
-            standalone = call("wasm", "run", exe)
+            standalone = call("backend", "wasm", "run", exe)
             require(standalone["stdout"] == run["stdout"] and standalone["target"] == t, standalone)
             tests = call("test", *opts, "--sandbox")
             require(tests["passed"] == 1 and tests["execution"] == tests["measurement"]["execution"] == "wasmtime", tests)
     require(len(set(outputs.values())) == 4, "different targets collided")
-    call("wasm", "validate", outputs[WASI[1]], "--target", WASI[2], status=1, fail="wasm")
-    call("wasm", "validate", outputs[BARE], "--target", WASI[1], status=1, fail="wasm")
-    call("wasm", "validate", outputs[WASI[0]])
-    call("wasm", "run", outputs[WASI[0]], "--wasm-fuel", "1", status=None)
-    call("wasm", "run", outputs[WASI[0]], "--wasm-memory", "65536", status=None)
-    require(call("wasm", "run", outputs[BARE], "--invoke", "blend", "--", "0", "255", "127")["stdout"].strip() == "127", "wrong export")
+    call("backend", "wasm", "validate", outputs[WASI[1]], "--target", WASI[2], status=1, fail="wasm")
+    call("backend", "wasm", "validate", outputs[BARE], "--target", WASI[1], status=1, fail="wasm")
+    call("backend", "wasm", "validate", outputs[WASI[0]])
+    call("backend", "wasm", "run", outputs[WASI[0]], "--wasm-fuel", "1", status=None)
+    call("backend", "wasm", "run", outputs[WASI[0]], "--wasm-memory", "65536", status=None)
+    require(call("backend", "wasm", "run", outputs[BARE], "--invoke", "blend", "--", "0", "255", "127")["stdout"].strip() == "127", "wrong export")
     (app / "stdout.txt").write_bytes(b"aurora 128\n")
-    packed = call("pack", "--target", WASI[2], "--smoke", "--expect-stdout", "stdout.txt",
+    packed = call("pkg", "pack", "--target", WASI[2], "--smoke", "--expect-stdout", "stdout.txt",
                   "--offline", "--locked", preserve_path=True)
     require(packed["executable"] == "bin/aurora.wasm" and packed["verification"]["execution"] == "wasmtime", packed)
-    caps = call("capabilities", "--target", WASI[1], "--probe", "std.expected", "--probe", "std.print")
+    caps = call("toolchain", "capabilities", "--target", WASI[1], "--probe", "std.expected", "--probe", "std.print")
     require(all(p["execution"] == "wasmtime" and p["status"] == "pass" for p in caps["probes"]), caps)
     call("build", "--target", WASI[0], "--compiler", "cxc", status=1, fail="target")
     call("run", "--target", BARE, status=1, fail="wasm")
@@ -149,18 +149,18 @@ def suite(args, root):
     (root / "bad.wasm").write_bytes(b"\0asm\1\0\0\0\7\5\1")
     (root / "other.bin").write_bytes(b"not a module")
     for filename in ("bad.wasm", "other.bin"):
-        call("wasm", "run", root / filename, status=1, fail="wasm")
+        call("backend", "wasm", "run", root / filename, status=1, fail="wasm")
     wat = root / "plain.wat"
     binary = root / "plain.wasm"
     wat.write_text('(module (func (export "sum") (param i32 i32) (result i32) local.get 0 local.get 1 i32.add))')
-    call("wasm", "assemble", wat, "--out", binary)
-    call("wasm", "disassemble", binary, "--out", root / "back.wat")
-    call("wasm", "assemble", wat, "--out", binary, status=1, fail="exists")
-    require(call("wasm", "run", binary, "--invoke", "sum", "--", "-13", "55")["stdout"].strip() == "42", "wrong sum")
+    call("backend", "wasm", "assemble", wat, "--out", binary)
+    call("backend", "wasm", "disassemble", binary, "--out", root / "back.wat")
+    call("backend", "wasm", "assemble", wat, "--out", binary, status=1, fail="exists")
+    require(call("backend", "wasm", "run", binary, "--invoke", "sum", "--", "-13", "55")["stdout"].strip() == "42", "wrong sum")
     require("sum" in (root / "back.wat").read_text(), "missing function name")
     (root / "loop.wat").write_text('(module (func (export "_start") (loop br 0)))')
-    call("wasm", "assemble", root / "loop.wat", "--out", root / "loop.wasm")
-    timeout = call("wasm", "run", root / "loop.wasm", "--timeout", "1", status=None)
+    call("backend", "wasm", "assemble", root / "loop.wat", "--out", root / "loop.wasm")
+    timeout = call("backend", "wasm", "run", root / "loop.wasm", "--timeout", "1", status=None)
     require(not timeout["ok"] and timeout["timeoutSeconds"] == 1, timeout)
     # Directory and environment access are explicit CLI grants, absent by default.
     (root / "env.cpp").write_text(r"""
@@ -218,7 +218,7 @@ int main(int argc,char** argv) {
     victim = Path(installed["path"]) / "share/wasi-sysroot/lib/wasm32-wasip2/libc.a"
     with victim.open("ab") as f:
         f.write(b"x")
-    call("target", "verify", WASI[0], status=1, fail="integrity")
+    call("toolchain", "target", "verify", WASI[0], status=1, fail="integrity")
     call("run", "--target", WASI[1], "--locked", "--offline", status=1, fail="integrity")
     return {"format": "cx-wasm-tests/1", "checks": rows, "targetPack": args.sha256, "schemaValidated": args.validate,
             "standardModules": args.modules, "node": args.node, "targets": ALL, "passed": len(rows)}

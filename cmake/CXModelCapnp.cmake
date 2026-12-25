@@ -137,7 +137,7 @@ install(FILES
     DESTINATION include/cx/core COMPONENT CXModel)
 install(FILES "${CX_MODEL_CAPNP_ROOT}/third_party/licenses/cx-json-Apache-2.0.txt"
     DESTINATION share/licenses/cx-model COMPONENT CXModel)
-install(FILES "${CX_MODEL_CAPNP_ROOT}/support/cx/json.hpp" DESTINATION include/cx COMPONENT CXModel)
+install(FILES "${CX_MODEL_CAPNP_ROOT}/support/cx/json.hpp" "${CX_MODEL_CAPNP_ROOT}/support/cx/safety.hpp" DESTINATION include/cx COMPONENT CXModel)
 install(FILES "${CX_MODEL_CAPNP_ROOT}/support/cx/model.cppm" DESTINATION share/cx-model/modules COMPONENT CXModel)
 install(FILES "${CX_MODEL_CAPNP_ROOT}/support/cx/model/capnp.hpp" "${CX_MODEL_CAPNP_ROOT}/support/cx/model/capnp_pointer_copy.hpp" "${CX_MODEL_CAPNP_ROOT}/support/cx/model/capnp_message_sequence.hpp" DESTINATION include/cx/model COMPONENT CXModelCapnp)
 install(FILES "${CX_MODEL_CAPNP_ROOT}/support/cx/model/capnp/names.inc" DESTINATION include/cx/model/capnp COMPONENT CXModelCapnp)

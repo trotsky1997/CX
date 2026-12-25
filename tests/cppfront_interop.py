@@ -64,7 +64,7 @@ def test(args, workspace):
             require(data["ok"] is False and data["error"]["code"] == error, command, data)
         return data
 
-    tool = cx("cppfront", "info")
+    tool = cx("tool", "cppfront", "info")
     require(tool["language"] == "cx.cpp2/1" and tool["dialect"] == "cx"
             and tool["minimumSafety"] == "strict", tool)
     report.update(host=tool["host"], version=tool["version"], frontend=tool["sha256"],

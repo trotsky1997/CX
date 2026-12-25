@@ -43,8 +43,8 @@ class ExplicitTempDir {
     [[nodiscard]] const std::filesystem::path &path() const noexcept { return root_; }
 };
 
-[[nodiscard]] cx::fs::Path to_cx_path(const std::filesystem::path &p) {
-    auto res = cx::fs::Path::native(p);
+[[nodiscard]] cx::Path to_cx_path(const std::filesystem::path &p) {
+    auto res = cx::Path::native(p);
     assert(res.has_value());
     return std::move(*res);
 }

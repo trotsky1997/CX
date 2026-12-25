@@ -65,7 +65,7 @@ class Test:
         return data
 
     def change(self, *args, **kwargs):
-        return self.run("change", *args, record=True, **kwargs)
+        return self.run("evidence", "change", *args, record=True, **kwargs)
 
     def reject(self, *args, codes):
         result = self.change(*args, status=1)

@@ -626,6 +626,10 @@ if(BUILD_TESTING AND CX_FEATURE_UNIT_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/tensor_gguf_shards_public_cli.py" --cx "$<TARGET_FILE:cx>")
       add_test(NAME cx.next.tensor_gguf_info_public_cli COMMAND "${Python3_EXECUTABLE}" -I
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/tensor_gguf_info_public_cli.py" --cx "$<TARGET_FILE:cx>")
+      if(CX_TENSOR_USE_GGML)
+        add_test(NAME cx.next.tensor-ggml-public-cli COMMAND "${Python3_EXECUTABLE}"
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/tensor_ggml_public_cli.py" --cx "$<TARGET_FILE:cx>")
+      endif()
       add_test(NAME cx.next.tensor_graph_cli COMMAND "${Python3_EXECUTABLE}" -I
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/tensor_graph_cli.py" --cx "$<TARGET_FILE:cx>")
       add_test(NAME cx.next.tensor_graph_multihead_attention_public_cli COMMAND "${Python3_EXECUTABLE}" -I
@@ -2429,6 +2433,9 @@ if(BUILD_TESTING AND CX_FEATURE_UNIT_TESTS)
   cx_feature_test(core-error-report tests/core_error_report.cpp CX::Core)
   cx_feature_test(regex-stream-matches tests/regex_stream_matches.cpp CX::CoreRegex)
   cx_feature_test(fs-file-transaction tests/fs_file_transaction.cpp CX::CoreFS)
+  cx_feature_test(core-fs-publication-trace tests/core_fs_publication_trace.cpp CX::CoreFS)
+  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/publication-test-fixture")
+  set_tests_properties(cx.next.core-fs-publication-trace PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/publication-test-fixture")
   cx_feature_test(fs-watch-changes tests/fs_watch_changes.cpp CX::CoreFS)
   cx_feature_test(async-work-scope tests/async_work_scope.cpp CX::CoreAsync)
   cx_feature_test(process-log-events tests/process_log_events.cpp CX::CoreAppLogging)
@@ -2438,6 +2445,12 @@ if(BUILD_TESTING AND CX_FEATURE_UNIT_TESTS)
   cx_feature_test(cxanalyzer-type-decomposition tests/cxanalyzer_type_decomposition.cpp CX::Analyzer)
   cx_feature_test(cxanalyzer-lock-order tests/cxanalyzer_lock_order.cpp CX::Analyzer)
   cx_feature_test(cxanalyzer-lock-cfg-paths tests/cxanalyzer_lock_cfg_paths.cpp CX::Analyzer)
+  if(TARGET cxlint AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT CMAKE_CROSSCOMPILING AND NOT MSVC)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME cx.next.cxlint-ignored-result-evaluation
+      COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/cxlint_ignored_result_evaluation_cli.py"
+        --cxlint "$<TARGET_FILE:cxlint>" --cxx "${CMAKE_CXX_COMPILER}")
+  endif()
   if(TARGET cxfmt AND TARGET cxlint AND CX_TEST_CXC_NATIVE)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(NAME owned-lint-fmt-native-compiler

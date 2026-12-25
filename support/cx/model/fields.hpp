@@ -105,7 +105,7 @@ struct state {
                std::optional<std::size_t> offset = {},
                std::optional<wire_position> wire = {}) {
         ++count;
-        if (failure.errors.size() < std::max<std::size_t>(1, config.max_errors))
+        if (failure.errors.size() < config.max_errors)
             failure.errors.push_back({std::string(code), path, std::string(reason), offset, wire});
         else
             failure.truncated = true;

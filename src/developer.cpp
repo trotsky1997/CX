@@ -1,4 +1,5 @@
 #include "native_api.hpp"
+#include "cli_paths.hpp"
 #include "manifest.hpp"
 #include "runner.hpp"
 #include "evidence_scope.hpp"
@@ -30,7 +31,7 @@
 
 namespace cx {
 Strings forward(const Options &o, const string &cmd) {
-    Strings args{cmd};
+    Strings args=cli::canonical_path(cmd);
     auto param = [&](const string &key, const string &value) {
         if (!value.empty())
             args.insert(args.end(), {key, value});
@@ -695,7 +696,7 @@ int monitor(const Options &opt) {
         watch = std::make_unique<WatchTree>(project.root);
         cerr << "Watching  " << u8(project.root) << "  (" << mode << ")\n"
 #ifdef _WIN32
-             << "Control   cx dev --control " << GetCurrentProcessId() << " pause|retry|stop\n";
+             << "Control   cx dev watch --control " << GetCurrentProcessId() << " pause|retry|stop\n";
 #else
              << "Control   PID " << getpid() << "  SIGUSR1 pause/resume  SIGUSR2 retry\n";
 #endif
@@ -883,7 +884,7 @@ int monitor(const Options &opt) {
                     paused = true;
                     dirty = true;
 #ifdef _WIN32
-                    cerr << "  Paused  use cx dev --control " << GetCurrentProcessId()
+                    cerr << "  Paused  use cx dev watch --control " << GetCurrentProcessId()
                          << " retry\n";
 #else
                     cerr << "  Paused  SIGUSR1 resumes and SIGUSR2 retries\n";

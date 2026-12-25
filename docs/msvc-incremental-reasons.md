@@ -41,7 +41,7 @@ complete dependency model retain their previous conservative execution policy.
 
 The normal entry is cx build/check --target windows-x64-msvc with the project's
 existing native.msvc.incremental or toolchain.msvc.incremental setting.
-Explicit JSON requests use cx msvc build/check --from request.json with
+Explicit JSON requests use cx backend msvc build/check --from request.json with
 incremental true. build-report.json/check-report.json include the explanations.
 Unit source covers PCH/IFC producer consumption, compiler-discovered headers,
 missing material, configuration/CRT changes, private environment key reporting,

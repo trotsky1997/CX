@@ -74,7 +74,7 @@ sources=["main.cpp"]
             call("lock")
             def prove(variant,other,value):
                 saved=lock.read_bytes()
-                graph=call("tree","--locked")
+                graph=call("pkg", "tree","--locked")
                 material=next(row["config"]["installedCps"] for row in graph["packages"].values()
                               if "installedCps" in row["config"])
                 self.assertIn(str(prefix/"include"/variant),material["usage"]["includes"])
@@ -93,7 +93,7 @@ sources=["main.cpp"]
             call("lock")
             release=prove("Release","Debug",29)
             select("Unused")
-            rejected=call("tree",status=1)
+            rejected=call("pkg", "tree",status=1)
             self.assertIn("Unused",rejected["error"]["message"])
             self.assertEqual(lock.read_bytes(),release)
             select("Release")

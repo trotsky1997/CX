@@ -72,7 +72,7 @@ sources=["answer.cpp"]
                                   "installInclude":"include/archive-demo","headers":["answer.hpp"]}],
             }]}
             layout_path.write_text(json.dumps(layout), encoding="utf-8")
-            installation = invoke(root,"cps","install-package","--installation",str(layout_path),
+            installation = invoke(root,"interop", "cps","install-package","--installation",str(layout_path),
                                   "--artifacts",str(report_path),"--destination",str(prefix))
             self.assertTrue(installation["ok"] and installation["materialized"], installation)
             self.assertTrue((prefix/"lib/libarchive-demo.a").is_file())
@@ -82,7 +82,7 @@ sources=["answer.cpp"]
             producer.rename(root/"retired-producer")
             self.assertFalse(Path(artifact["path"]).exists())
             descriptor = moved/"lib/cps/archive-demo/archive-demo.cps"
-            usage = invoke(root,"cps","offline-usage","--from",str(descriptor),
+            usage = invoke(root,"interop", "cps","offline-usage","--from",str(descriptor),
                            "--name","archive-demo","--component",component,"--configuration","Debug")
             self.assertFalse(usage["fetched"])
             self.assertFalse(usage["dependencySearchPerformed"])

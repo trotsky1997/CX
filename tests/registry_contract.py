@@ -163,6 +163,9 @@ def main(args):
         mirror = root / "mirror"
         native = mirror / "cx-index"
         call("registry", "manage", "init", native, "--name", "team", "--offline")
+        usage=(native / "README.md").read_text()
+        for cmd in ("cx registry manage link", "cx registry manage check", "cx registry manage add", "cx registry index yank"):
+            assert cmd in usage, cmd
         linked = call("registry", "manage", "link", library, "--ref", source_commit,
                       "--owner", "team", "--index-dir", native, "--offline")
         git(native, "add", ".")

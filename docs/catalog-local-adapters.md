@@ -1,6 +1,6 @@
 # Explicit local upstream record adapters
 
-The ordinary `cx catalog collect` command accepts an optional `adapter` field in its existing JSON request. This selects one supplied-input parser instead of the legacy default collector. It does not run both collectors or create another provider identity. Registry, snapshot, bounds, source ownership, metadata-only capability and normal query output use the existing collection pipeline.
+The ordinary `cx registry catalog collect` command accepts an optional `adapter` field in its existing JSON request. This selects one supplied-input parser instead of the legacy default collector. It does not run both collectors or create another provider identity. Registry, snapshot, bounds, source ownership, metadata-only capability and normal query output use the existing collection pipeline.
 
 ```json
 {
@@ -13,9 +13,9 @@ The ordinary `cx catalog collect` command accepts an optional `adapter` field in
 ```
 
 ```text
-cx catalog collect --request collect.json --out collected-view.json --json
-cx catalog publish-local --catalog collected-view.json --snapshot published-one --out C:/catalogs/local
-cx catalog versions alpha --catalog C:/catalogs/local --provider vcpkg --registry my-local-registry --json
+cx registry catalog collect --request collect.json --out collected-view.json --json
+cx registry catalog publish-local --catalog collected-view.json --snapshot published-one --out C:/catalogs/local
+cx registry catalog versions alpha --catalog C:/catalogs/local --provider vcpkg --registry my-local-registry --json
 ```
 
 The paths refer to the user's explicitly supplied local snapshots. These examples have not been executed as part of this source delivery. There is no registry fetch, package download, recipe execution, interpreter execution or installed-material authorization.
@@ -81,8 +81,8 @@ This does not implement NuGet version resolution or framework matching. The call
 The formula adapter puts its declared aliases into `manifest.aliases`. The portable local publisher preserves these declarations in the snapshot's `catalog.json`. The ordinary alias commands can read a collected view or a snapshot manifest as their explicit `--from` source:
 
 ```text
-cx catalog aliases --from collected-brew-view.json
-cx catalog alias-query --from collected-brew-view.json --catalog C:/catalogs/local --name alpha-compat --scope my-local-registry
+cx registry catalog aliases --from collected-brew-view.json
+cx registry catalog alias-query --from collected-brew-view.json --catalog C:/catalogs/local --name alpha-compat --scope my-local-registry
 ```
 
 Alias selection remains opt-in and scoped; ambiguity stays an error. A `versioned_formulae` reference is never silently registered as an alias.

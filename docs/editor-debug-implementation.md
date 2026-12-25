@@ -12,10 +12,10 @@ It produces:
 3. Typed DAP `launch` or `attach` request arguments (`requestArguments`).
 4. Normalized artifact paths/URIs (`artifacts`) and source/Cpp2 mapping metadata (`sourceMapping`).
 
-## Separation of Responsibilities (`cx dap` vs. Debug Features)
+## Separation of Responsibilities (`cx ide dap` vs. Debug Features)
 
 - **Configuration only**: `debug_configuration` never spawns processes, never attaches to PIDs, never reads files from disk, never scans `PATH`, and never fabricates DAP events (`stopped`, `stackTrace`, `variables`, `terminated`, etc.).
-- **Launching an adapter is distinct from all debug features**: Existing `cx dap` tooling can consume the returned external `adapter` launch spec (`program`, `args`, `transport: "stdio"`, `wireFormat: "dap-content-length"`) to start an external DAP adapter process over `Content-Length` framed stdio, then send `initializeArguments` and `requestArguments`.
+- **Launching an adapter is distinct from all debug features**: Existing `cx ide dap` tooling can consume the returned external `adapter` launch spec (`program`, `args`, `transport: "stdio"`, `wireFormat: "dap-content-length"`) to start an external DAP adapter process over `Content-Length` framed stdio, then send `initializeArguments` and `requestArguments`.
 - **Delegated capabilities**: `capabilities.delegatedToAdapter` is `true` and `capabilities.adapterCapabilities` is `null`. All debug capabilities (breakpoints, stepping, disassembly, evaluation, exception filters, etc.) come strictly from the actual external adapter's `initialize` response.
 
 ## Supported Backends and Adapter Selection
@@ -30,7 +30,7 @@ Supported `backend` values: `"gdb"`, `"lldb"`, `"msvc"`.
 
 - No blind `PATH` or registry lookup is performed.
 - When `adapterProgram` (or `adapter.program`) is explicitly configured, `adapter.explicitlyConfigured` is `true` and `adapter.source` is `"explicit"`. Path-like values or `file://` URIs are lexically normalized; bare command names are preserved verbatim.
-- When `backend == "msvc"` and no explicit adapter program is configured, `adapter.program` is `null` so external launchers (`cx dap`) know an explicit MSVC-compatible DAP adapter binary must be supplied before launching.
+- When `backend == "msvc"` and no explicit adapter program is configured, `adapter.program` is `null` so external launchers (`cx ide dap`) know an explicit MSVC-compatible DAP adapter binary must be supplied before launching.
 
 ## Configuration Schema and Profile Merging
 

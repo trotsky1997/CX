@@ -2,6 +2,8 @@
 #include "../src/cps_dependency_graph.hpp"
 
 #include <cassert>
+#include <fstream>
+#include <iostream>
 
 namespace {
 using namespace cx;
@@ -28,6 +30,7 @@ void diamond_graph() {
     auto b = package("B", {{"left", interface_component({{"requires", Json::array({"D:base"})}})}});
     auto c = package("C", {{"right", interface_component({{"requires", Json::array({"D:base"})}})}});
     auto d = package("D", {{"base", interface_component()}});
+    a.requirements={{"B",nullptr},{"C",nullptr}}; b.requirements={{"D",nullptr}};c.requirements={{"D",nullptr}};
     auto graph = dependency_graph({a, b, c, d}, {"A:root"});
     assert(graph);
     assert(graph->at("nodes").size() == 4);
@@ -39,12 +42,13 @@ void diamond_graph() {
 void config_and_scopes() {
     auto base = package("Base", {{"api", interface_component()}});
     auto dep = package("Dep", {{"all", interface_component({
-        {"requires", Json::array({"Base:api@"})},
-        {"compile_requires", Json::array({"Base:api@"})},
-        {"link_requires", Json::array({"Base:api@"})},
-        {"dyld_requires", Json::array({"Base:api@"})}})}});
+        {"requires", Json::array({"Base:api@@"})},
+        {"compile_requires", Json::array({"Base:api@@"})},
+        {"link_requires", Json::array({"Base:api@@"})},
+        {"dyld_requires", Json::array({"Base:api@@"})}})}});
     auto root = package("App", {{"app", interface_component({
         {"requires", Json::array({"Dep:all@debug"})}})}});
+    root.requirements={{"Dep",nullptr}};dep.requirements={{"Base",nullptr}};
     ResolveOptions options;
     options.preferences = {"release", "debug"};
     auto graph = dependency_graph({root, dep, base}, {"App:app@release"}, options);
@@ -65,13 +69,22 @@ void config_and_scopes() {
 
 void errors_are_not_graphs() {
     auto root = package("App", {{"app", interface_component({{"requires", Json::array({"Missing:thing"})}})}});
+    root.requirements={{"Missing",nullptr}};
     auto graph = dependency_graph({root}, {"App:app"});
     assert(!graph);
     assert(graph.error().code == "cps-missing-package");
 }
 } // namespace
 
-int main() {
+int main(int argc,char** argv) {
+    if(argc>1){
+        std::vector<Package> packages;
+        for(int i=1;i<argc;++i){
+            std::ifstream data(argv[i]);Json j;data>>j;
+            auto p=parse_package(j,fs::absolute(argv[i]));assert(p);packages.push_back(std::move(*p));
+        }
+        auto graph=dependency_graph(packages,{"Root"});assert(graph);std::cout<<graph->dump()<<'\n';return 0;
+    }
     diamond_graph();
     config_and_scopes();
     errors_are_not_graphs();

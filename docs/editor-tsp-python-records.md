@@ -77,9 +77,9 @@ A successful import advances the existing session snapshot once and returns that
 The offline command consumes the same report without opening or executing the described Python module:
 
 ```text
-cx protocol query --kind tsp --root C:/work --facts python-facts.json --method typeServer/getComputedType --from query.json
-cx protocol serve --kind tsp --root C:/work --facts python-facts.json
-cx lsp --provider cxlsp --root C:/work --facts python-facts.json
+cx ide protocol query --kind tsp --root C:/work --facts python-facts.json --method typeServer/getComputedType --from query.json
+cx ide protocol serve --kind tsp --root C:/work --facts python-facts.json
+cx ide lsp --provider cxlsp --root C:/work --facts python-facts.json
 ```
 
 The first two commands can query the explicitly frozen report directly. For an interactive CXLSP session, open documents and import a report bound to the session's current snapshot; document notifications change that snapshot.

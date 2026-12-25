@@ -68,6 +68,26 @@ def main():
     assert absent["status"] == "unknown" and not absent["observations"]
     request["query"].update(offset=offset, version=2)
     assert query("stale")["status"] == "stale"
+    request["query"] = {"kind":"constraintContext", "snapshot":4}
+    material = query("material-constraint")
+    identity = matches[0]["provenance"]["materialId"]
+    assert material["counts"]["constraintsReturned"] == len(material["constraints"])
+    assert material["counts"]["overloadsReturned"] == len(material["overloads"])
+    assert material["materialId"] == identity
+    records = [c for c in material["constraints"] if c.get("line") == row["line"] and
+               c["constraintContext"].get("parameterCount") == original["parameterCount"]]
+    assert records, material
+    for c in records:
+        cc = c["constraintContext"]
+        assert c["materialId"] == cc["materialId"] == identity
+        assert cc["predicateKnown"] is False and cc["satisfiability"] == "unavailable"
+        assert cc["satisfiabilityInferred"] is False and cc["reportUnit"] == report["unit"]
+        if row.get("extent") == "byte-range":
+            assert any(r.get("range") == row["range"] for r in records)
+    for ov in material["overloads"]:
+        assert ov["materialId"] == identity
+        for candidate in ov.get("candidates",[]):
+            assert candidate["materialId"] == identity
     print("actual native constraint context:", offset, "type parameter, predicate unknown, satisfiability unavailable")
 
 if __name__ == "__main__":

@@ -220,7 +220,7 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
         if (doc.contains("imports")) {
             if (!fs::is_regular_file(candidate / "cx.lock") ||
                 fs::is_symlink(candidate / "cx.lock"))
-                fail("migration", "run cx fetch --workspace in the candidate to lock the mapped "
+                fail("migration", "run cx pkg fetch --workspace in the candidate to lock the mapped "
                                   "dependencies first");
             flags.emplace_back("--offline");
             flags.emplace_back("--locked");

@@ -21,7 +21,7 @@ Strings frontend_arguments(const InterpreterCpp2Request &request,
         if (arg.starts_with("-fcx-safety="))
             fail("safety", "Cpp2 interpreter preparation requires Strict safety");
         if (arg == "-std" || arg.starts_with("-std=") || arg == "-fsyntax-only" ||
-            arg == "--backend=native" || arg == "--interpret")
+            arg == "--backend=native" || arg == "interpret" || arg == "plan")
             fail("interpreter", "compiler mode and language standard are controlled by preparation");
         if (arg.empty() || arg == "--" || arg.find('\0') != string::npos)
             fail("interpreter", "invalid Cpp2 frontend argument");

@@ -7,9 +7,9 @@ CxAanalyzer 是独立 owning 分析上下文和查询引擎。公共头为 `cx/a
 ## 正常命令和材料
 
 ```sh
-cx analyzer capabilities --json
-cx analyzer analyze --root /workspace --documents buffers.json --facts editor.json --json
-cx analyzer query --root /workspace --from request.json --json
+cx inspect analyzer capabilities --json
+cx inspect analyzer analyze --root /workspace --documents buffers.json --facts editor.json --json
+cx inspect analyzer query --root /workspace --from request.json --json
 cxanalyzer typecheck --root /workspace --documents buffers.json --facts compiler-facts.json --json
 ```
 
@@ -61,7 +61,7 @@ CXTSP 默认启用共享 Analyzer；CXLSP 可通过 `workspace/didChangeConfigur
 
 本批单元和 CLI 场景都是新增测试源码，微型报告明确为手写数据合同 fixture；没有执行编译器、测试或校验，也没有生成已构建/安装的声明。
 
-`[analyzer]`、正常 `cx check` 材料消费、`cx analyzer --project` 和 CXTSP 显式项目刷新现已接线，详见[本地工程分析路径](analyzer-project.md)。
+`[analyzer]`、正常 `cx check` 材料消费、`cx inspect analyzer --project` 和 CXTSP 显式项目刷新现已接线，详见[本地工程分析路径](analyzer-project.md)。
 
 ## 原生查询扩展
 

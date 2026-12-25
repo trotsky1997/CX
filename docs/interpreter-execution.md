@@ -1,6 +1,6 @@
 # Choosing execution mode
 
-`cx run`, `cx eval` and `cx repl` keep compilation as their default. Explicit
+`cx run`, `cx tool eval` and `cx repl` keep compilation as their default. Explicit
 `--mode interpret` selects the self-contained execution components shipped with
 CXC. It does not generate a native program as a fallback.
 
@@ -12,7 +12,7 @@ cx run --mode interpret plain.c
 cx run --mode interpret --entry add arguments.c -- i32:20 i32:22
 cx run --mode interpret --argv --argv0 demo argv.c -- "two words" "" -flag
 cx run --mode interpret --cwd ./work --max-steps 2000 main.cpp
-cx eval --mode interpret "6 * 7"
+cx tool eval --mode interpret "6 * 7"
 cx repl --mode interpret
 cx repl --mode interpret --json --script session.cxr
 ```

@@ -13,7 +13,7 @@ cxdbg> bt 16
 ```
 
 `bt` / `backtrace` 默认最多 64 帧，显式范围为 1–256。输出写入 debugger console，
-与程序 stdout 分开。CX 自有 `cx debug` 和 standalone `cxdbg` 复用同一终端实现。
+与程序 stdout 分开。CX 自有 `cx dev debug` 和 standalone `cxdbg` 复用同一终端实现。
 
 第一帧使用实际停止线程的 PC、SP、BP。Windows 调用已有 owned thread handle
 上的 GetThreadContext，Linux 调用当前 owned trace thread 的 PTRACE_GETREGS。

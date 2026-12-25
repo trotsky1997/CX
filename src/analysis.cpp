@@ -171,12 +171,12 @@ Json collect(const Plan &plan, const Compiler &cc, const Options &opts, const Js
 }
 Json changes(const Json &old, const Json &now) {
     if (old.value("contextSchema", 0) != 1)
-        fail("diff", "the semantic baseline predates compilation contexts. Recapture it with cx inspect --save.");
+        fail("diff", "the semantic baseline predates compilation contexts. Recapture it with cx inspect ast --save.");
     if (old.value("inputSchema", 0) != 2)
-        fail("diff", "the semantic baseline predates producer-bound inputs. Recapture it with cx inspect --save.");
+        fail("diff", "the semantic baseline predates producer-bound inputs. Recapture it with cx inspect ast --save.");
     if (!old.contains("inputValidation") || !old.at("inputValidation").is_object() ||
         old.at("inputValidation").value("factsProtocol", 0) != 2)
-        fail("diff", "the semantic baseline predates validated header inputs. Recapture it with cx inspect --save.");
+        fail("diff", "the semantic baseline predates validated header inputs. Recapture it with cx inspect ast --save.");
     for (const auto &key : {"compiler", "target", "roots"})
         if (old.at(key) != now.at(key))
             fail("diff", string(key) + " changed. Capture a comparable baseline.");
@@ -324,12 +324,12 @@ int compare_build(const Plan &plan, const Options &opt, const Json &summary) {
 } // namespace
 Json query_index(const Json &report, const string &kind, const string &name, size_t limit) {
     if (report.value("contextSchema", 0) != 1)
-        fail("inspect", "the recorded semantic index predates compilation contexts. Refresh it with cx inspect.");
+        fail("inspect", "the recorded semantic index predates compilation contexts. Refresh it with cx inspect ast.");
     if (report.value("inputSchema", 0) != 2)
-        fail("inspect", "the recorded semantic index predates producer-bound inputs. Refresh it with cx inspect.");
+        fail("inspect", "the recorded semantic index predates producer-bound inputs. Refresh it with cx inspect ast.");
     if (!report.contains("inputValidation") || !report.at("inputValidation").is_object() ||
         report.at("inputValidation").value("factsProtocol", 0) != 2)
-        fail("inspect", "the recorded semantic index predates validated header inputs. Refresh it with cx inspect.");
+        fail("inspect", "the recorded semantic index predates validated header inputs. Refresh it with cx inspect ast.");
     static const std::set<string> kinds = {"symbol",    "references",  "implementations", "calls",
                                            "callers",   "callees",     "overloads",       "layout",
                                            "constants", "constraints", "annotations"};
@@ -509,7 +509,7 @@ int analyze(const Plan &plan, const Compiler &cc, const Options &o, const Json &
     if (o.command == "diff") {
         auto before = load_snapshot(plan.root, "semantic/" + o.baseline);
         if (!before.is_object())
-            fail("diff", "capture the baseline with cx inspect --save " + o.baseline);
+            fail("diff", "capture the baseline with cx inspect ast --save " + o.baseline);
         render(o, changes(before, report));
         return 0;
     }
@@ -539,10 +539,10 @@ int explain_diagnostic(const Options &o) {
          "The compiler cannot establish the bounds of this access. Carry a span or checked range."},
         {"bugprone-dangling-handle",
          "A view or iterator may refer to an expired temporary. Keep its owner alive."},
-        {"permission", "Inspect the build dependency and its inputs with cx plan. Only enable "
+        {"permission", "Inspect the build dependency and its inputs with cx project plan. Only enable "
                        "--allow-tools for reviewed code."},
         {"module",
-         "Inspect providers, exported module names and imports with cx graph and cx plan."},
+         "Inspect providers, exported module names and imports with cx inspect graph and cx project plan."},
         {"lock", "Resolve the selected package and toolchain using cx lock, then review cx.lock."}};
     if (auto item = diagnostic_help(o.arg); item.is_object()) {
         item["format"] = "cx-diagnostic-explanation/1";
@@ -563,7 +563,7 @@ int explain_diagnostic(const Options &o) {
         key = "-W" + key.substr(8);
     auto it = known.find(key);
     if (it == known.end())
-        fail("explain", "no local explanation for " + key + ". Inspect cx diagnostics --json.");
+        fail("explain", "no local explanation for " + key + ". Inspect cx inspect diagnostics --json.");
     if (o.json)
         cout << Json{{"code", key}, {"explanation", it->second}}.dump(2) << "\n";
     else

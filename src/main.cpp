@@ -664,7 +664,7 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
         "--repair", options.apply,
         "On disagreement rebuild local products and recheck against the independent result");
     auto build = job("build", "Build the selected package or workspace");
-    build->option("--save", options.save, "Name this build for a later cx diff");
+    build->option("--save", options.save, "Name this build for a later cx inspect diff");
     build->flag("--all-targets", options.all_targets);
     build->flag("--timings", options.timings);
     build->flag("--json", options.json);
@@ -709,7 +709,7 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
     auto frozen_ci =
         ci->option("--frozen", options.arg,
                    "Replay this named change baseline with its original tests and inputs");
-    ci->option("--frozen-id", options.tag, "Trusted identifier printed by cx change save")
+    ci->option("--frozen-id", options.tag, "Trusted identifier printed by cx evidence change save")
         ->needs(frozen_ci);
     ci->option("--scenario", options.replays, "Also require a pinned scenario")->list();
     ci->flag("--feedback", options.ci_feedback,

@@ -1,5 +1,7 @@
 #include "build_state.hpp"
 #include "tu_invalidation.hpp"
+#include "p1689_tu.hpp"
+#include "gnu_module_batch.hpp"
 #include "resolutions.hpp"
 #include "diagnostic.hpp"
 #include "cps_consumer.hpp"
@@ -170,6 +172,7 @@ struct Unit {
     bool module_interface = false;
     Json diagnostics, compile_facts, tu_inputs, invalidation;
     unsigned compiler_actions = 0;
+    string batch_action;
 
     bool device() const { return file.extension() == ".cu"; }
     bool c_source() const { return file.extension() == ".c"; }
@@ -639,18 +642,12 @@ struct Group {
 
     void module_dependencies(Unit &u, const string &name) {
         auto report = Json::parse(read(base / (name + ".ddi")));
-        auto version = report.at("version").get<int>();
-        if ((version != 1 && (cc.clang || version != 0)) || report.at("revision") != 0 ||
-            report.at("rules").size() != 1)
-            fail("scan", "unsupported dependency report for " + u.label);
-        const auto &rule = report.at("rules").at(0);
-        if (rule.at("primary-output") != name)
-            fail("scan", "unexpected primary output for " + u.label);
-        if (rule.contains("provides")) {
-            if (rule.at("provides").size() != 1)
-                fail("scan", "expected one provider in " + u.label);
-            u.module = rule.at("provides").at(0).at("logical-name");
-            u.module_interface = rule.at("provides").at(0).value("is-interface", false);
+        auto facts=p1689_tu(report,name,!cc.clang);
+        if(!facts)fail("scan",facts.error()+" for "+u.label);
+        u.module=std::move(facts->module);
+        u.module_interface=facts->interface;
+        u.imports=std::move(facts->imports);
+        if (!u.module.empty()) {
             static const std::regex safe("^[a-zA-Z_][a-zA-Z0-9_]*([.][a-zA-Z_][a-zA-Z0-9_]*)*(:[a-"
                                          "zA-Z_][a-zA-Z0-9_]*([.][a-zA-Z_][a-zA-Z0-9_]*)*)?$");
             bool replacement = u.owner != "@std" && extension(u.module) &&
@@ -665,16 +662,7 @@ struct Group {
         if (!u.expected.empty() && u.module != u.expected)
             fail("generator", u.label + " must provide " + u.expected + ", got " +
                                   (u.module.empty() ? "no module" : u.module));
-        if (rule.contains("requires"))
-            for (const auto &r : rule.at("requires")) {
-                if (r.value("lookup-method", "by-name") != "by-name")
-                    fail("scan", "header units are not supported: " + u.label);
-                u.imports.push_back(r.at("logical-name"));
-            }
-        // P1689 lists dependency edges as an unordered set. GCC may enumerate those
-        // edges in a different order on each scan. Source order remains in the .ii hash.
-        std::sort(u.imports.begin(), u.imports.end());
-        u.imports.erase(std::unique(u.imports.begin(), u.imports.end()), u.imports.end());
+
     }
 
     void scan(Unit &u) {
@@ -683,7 +671,7 @@ struct Group {
         auto stamp = base / (name + ".scan");
         auto signature = base / (name + ".scan.json");
         auto identity =
-            hash(Json::array({"scan-v4", context, u8(u.file), args, u.expected, u.lookup_namespace}).dump());
+            hash(Json::array({"scan-v5", context, u8(u.file), args, u.expected, u.lookup_namespace}).dump());
         if (u.cpp2)
             identity = hash(identity + u.cpp2->key);
         auto prior = Receipt::load(stamp);
@@ -1249,6 +1237,61 @@ struct Group {
                               .count();
         u = std::move(fallback);
     }
+    // Cold GNU module pairs only: each provider still produces an independent
+    // object and BMI. Never coalesce a consumer behind its prerequisite.
+    std::optional<bool> cxc_batch_supported;
+    bool pair_candidate(const Unit& u) {
+#ifdef _WIN32
+        return false;
+#else
+        const bool hosted_gnu=cc.family=="cxc" && !cc.engine_version.empty() &&
+            (cc.compile_device_backend.empty() || cc.compile_device_backend=="gcc") &&
+            (cc.compile_device.empty() || cc.compile_device=="cpu");
+        bool eligible=(cc.family=="gcc" || hosted_gnu) && !root.is_host && !cc.cuda && !cc.wasm && !cc.clang &&
+            !opt.force && opt.command=="build" && !opt.compile_facts && !opt.analyzer_collect_semantic &&
+            !wants_resolutions(opt) && !u.compact && !u.cpp2 && u.test.empty() && u.owner!="@std" &&
+            named_native(plan.nodes.at(u.owner)) && u.module_interface && !u.module.empty() &&
+            u.imports.empty() && !u.module.contains(':') && !diagnostic_policies.at(u.owner).active &&
+            !fs::exists(u.object) && !fs::exists(base/(u8(u.object.filename())+".json")) &&
+            compiler_path(u.file)==u8(u.file);
+        if(!eligible||!hosted_gnu)return eligible;
+        if(!cxc_batch_supported){
+            const auto result=run_process(cc.exe,{"capabilities","--backend=gcc","--json"},base);
+            cxc_batch_supported=result.status==0 && cxc_batch_capability(Json::parse(result.out,nullptr,false));
+        }
+        return *cxc_batch_supported;
+#endif
+    }
+    void run_pair(size_t a,size_t b) {
+        const std::vector<size_t> pair{a,b};std::vector<gnu_batch::Unit> sources;
+        for(const auto i:pair) {
+            auto& u=units[i];auto bmi=base/"gcm.cache"/(u.module+".gcm");
+            if(restore_action(plan.root,u.key,{u.object,bmi})){run_unit(units[a]);run_unit(units[b]);return;}
+            sources.push_back({u.file,u.object,bmi});
+        }
+        auto flags=arguments(units[a],true);
+        if(cc.family=="cxc" && std::find(flags.begin(),flags.end(),"--backend=gcc")==flags.end())
+            flags.insert(flags.begin(),"--backend=gcc");
+        string invocation="gnu-pair/"+u8(units[a].object.filename())+"/"+u8(units[b].object.filename());
+        auto start=std::chrono::steady_clock::now();
+        auto result=gnu_batch::compile(base,flags,sources,[&](const Strings& argv) {
+            for(auto i:pair){++units[i].compiler_actions;units[i].batch_action=invocation;}
+            auto r=run_process(cc.exe,argv,base);
+            return r.status==0 && r.out.empty() && r.err.empty();
+        });
+        if(result!=gnu_batch::Result::compiled){run_unit(units[a]);run_unit(units[b]);return;}
+        const auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count();
+        for(size_t n=0;n<pair.size();++n) {
+            auto& u=units[pair[n]];u.command=flags;
+            // Compilation database keeps one replayable invocation per TU.
+            u.command.insert(u.command.end(),{"-c",compiler_path(u.file),"-o",u8(u.object.filename())});
+            u.micros=elapsed;u.reason="compiled independent module in GNU batch";
+            u.invalidation=tu_changes(Json(nullptr),u.tu_inputs);
+            Paths outputs{u.object,sources[n].bmi};
+            store_action(plan.root,u.key,outputs);
+            record(base/(u8(u.object.filename())+".json"),u.key,outputs,u.tu_inputs);
+        }
+    }
     void compile_all() {
         Strings stack;
         std::vector<std::vector<size_t>> needs(units.size());
@@ -1258,9 +1301,36 @@ struct Group {
             for (const auto &m : unit.imports)
                 needs[i].push_back(providers.at(m));
         }
-        auto times = dispatch_graph(needs, opt.jobs, [&](size_t i) { run_unit(units[i]); });
+        std::vector<std::vector<size_t>> jobs;
+        std::vector<size_t> job_of(units.size());
+        std::map<std::pair<string,Strings>,size_t> open;
+        const bool batch=env("CX_MODULE_BATCH")=="1";
+        std::map<Path,unsigned> reserved_outputs;
+        if(batch)for(const auto& u:units){
+            ++reserved_outputs[u.object];
+            ++reserved_outputs[base/(u8(u.file.stem())+".o")];
+        }
+        for(size_t i=0;i<units.size();++i) {
+            if(batch && reserved_outputs[base/(u8(units[i].file.stem())+".o")]==1 && pair_candidate(units[i])){
+                auto flags=arguments(units[i],true);
+                if(gnu_batch::flags_ok(flags)){
+                    auto key=std::make_pair(units[i].owner,flags);
+                    auto pos=open.find(key);
+                    if(pos!=open.end()){job_of[i]=pos->second;jobs[pos->second].push_back(i);open.erase(pos);continue;}
+                    open.emplace(std::move(key),jobs.size());
+                }
+            }
+            job_of[i]=jobs.size();jobs.push_back({i});
+        }
+        std::vector<std::vector<size_t>> job_needs(jobs.size());
+        for(size_t i=0;i<units.size();++i)
+            for(auto dep:needs[i])job_needs[job_of[i]].push_back(job_of[dep]);
+        auto times=dispatch_graph(job_needs,opt.jobs,[&](size_t j){
+            const auto& job=jobs[j];
+            if(job.size()==2)run_pair(job[0],job[1]);else run_unit(units[job[0]]);
+        });
         for (size_t i = 0; i < units.size(); ++i) {
-            units[i].dispatch = times[i];
+            units[i].dispatch = times[job_of[i]];
             if (units[i].hit)
                 ++hits;
             else
@@ -1476,6 +1546,7 @@ struct Builder {
                              {"cached", unit.hit},
                              {"scanCached", unit.scan_hit},
                              {"compilerActions",unit.compiler_actions},
+                             {"moduleBatchInvocation",unit.batch_action.empty()?Json(nullptr):Json(unit.batch_action)},
                              {"invalidation",unit.invalidation},
                              {"dependencyReport",unit.device() || unit.c_source() ? "depfile" : "p1689+depfile"},
                              {"reason", unit.reason},

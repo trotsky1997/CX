@@ -26,7 +26,7 @@ def main():
         declaration = root / "generator.json"
         declaration.write_text(json.dumps(spec), encoding="utf-8")
         def plan(*more):
-            return subprocess.run([str(executable), "generate", "plan", "--root", str(root), "--from",
+            return subprocess.run([str(executable), "project", "generate", "plan", "--root", str(root), "--from",
                                    str(declaration), *more], cwd=root, text=True, capture_output=True, check=False)
         result = plan()
         assert result.returncode == 0, result.stderr + result.stdout

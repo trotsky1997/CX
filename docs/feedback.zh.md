@@ -9,7 +9,7 @@
 ```bash
 cx fmt
 cx lock --dev --offline
-cx scenario pin price 'add(7)' --expect 9 --import cost --evaluation both --sandbox --offline --json
+cx evidence scenario pin price 'add(7)' --expect 9 --import cost --evaluation both --sandbox --offline --json
 cx ci --feedback --scenario price --offline --sandbox --out ../price-ci --json
 ```
 
@@ -26,9 +26,9 @@ cx ci --feedback --scenario price --offline --sandbox --out ../price-ci --json
 在产生失败的项目中显式选择那次观察。独立检出目录中的接收人核对摘要再导入。运行场景会执行项目代码，务必确认项目与证据来源。证据包可包含表达式和观察值，分享前先检查内容。`feedback` 部分只记录摘要、阶段和计数。
 
 ```bash
-cx scenario export price --evidence --at 1 --out ../price.json --json
+cx evidence scenario export price --evidence --at 1 --out ../price.json --json
 # 到另一个相同目标的检出目录
-cx scenario import ../price.json --sha256 "$PACKET_SHA256" --json
+cx evidence scenario import ../price.json --sha256 "$PACKET_SHA256" --json
 cx ci --offline --sandbox --feedback --scenario price --out ../review/receiver --json
 ```
 
