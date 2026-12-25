@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Actual default CX learner for local, readonly Native borrow scope."""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+# Reuse the S01 process/sidecar receipt mechanisms without altering that
+# released fixture's scalar policy or treating its prior evidence as S02.
+from s01_native_first_dogfood_cli import (
+    absolute, compiler_steps, exec_receipts, exact_diagnostics,
+    same_link_objects, safety_report,
+)
+
+PACKAGE = "s02-native-local-borrow"
+SOURCES = {"a.cpp", "main.cpp"}
+PROFILE = {"scope": "native-borrow-scope-v1", "fullStrict": False,
+           "frontend": "CXCfronted"}
+NEGATIVE = (
+    ("local-escape", "CX2004", 5),
+    ("alias-escape", "CX2004", 6),
+    ("mutable-owner", "CXN0001", 5),
+)
+
+
+def borrowed_policy_ok(policy, summary):
+    return (policy.get("kind") == "policy" and
+            policy.get("schema") == "cxc.native.safety.v1" and
+            policy.get("backend") == "native" and policy.get("mode") == 1 and
+            policy.get("frontend") == PROFILE["frontend"] and
+            policy.get("scope") == PROFILE["scope"] and policy.get("fullStrict") is False and
+            summary.get("kind") == "summary" and summary.get("accepted") is True and
+            summary.get("functions", 0) > 0 and
+            summary.get("initializedFunctions") == summary.get("functions") and
+            type(summary.get("referenceBindings")) is int and
+            summary["referenceBindings"] > 0 and
+            type(summary.get("closedAliasReads")) is int and
+            summary["closedAliasReads"] > 0 and
+            summary.get("errors") == 0 and summary.get("unsafe") == 0)
+
+
+def program_executions(records, exe, cwd):
+    return [row for row in records if absolute(row["exe"], cwd) == exe
+            or Path(row["exe"]).name == PACKAGE]
+
+
+def require_good(records, cxc, root, exe, execute, unit_reports=None):
+    compiles, links = compiler_steps(records, cxc, root)
+    assert set(compiles) == SOURCES and len(links) == 1, (compiles, links)
+    same_link_objects(links[0], compiles, root)
+    assert len(program_executions(records, exe, root)) == int(execute), records
+    reports = {}
+    for name, step in compiles.items():
+        assert step["object"].read_bytes()[:4] == b"\x7fELF", step
+        policy, summary, diagnostics = safety_report(step["sidecar"])
+        assert borrowed_policy_ok(policy, summary) and not diagnostics, (name, policy, summary, diagnostics)
+        reports[name] = {"policy": policy, "summary": summary}
+        if unit_reports is not None:
+            unit = unit_reports[name]
+            assert absolute(unit["source"], root) == step["source"], unit
+            assert absolute(unit["object"], root) == step["object"], unit
+            assert not unit["cached"], unit
+            assert unit["nativeSafety"] == reports[name], unit
+    return reports
+
+
+def require_bad(records, cxc, root, exe, result, code, line):
+    compiles, links = compiler_steps(records, cxc, root)
+    assert "a.cpp" in compiles and not links, (compiles, links)
+    assert not program_executions(records, exe, root), records
+    bad = compiles["a.cpp"]
+    assert not bad["object"].exists() and not bad["sidecar"].exists(), bad
+    # Rejected reports are temporary and intentionally not accepted/published.
+    # The forwarded actual diagnostic must be tied to the exact caller line.
+    matches = exact_diagnostics(result.stderr + "\n" + result.stdout,
+                                bad["source"], root, code, line)
+    assert matches, (code, line, result.stderr, result.stdout)
+    return {"actualDiagnostic": matches, "strictInvocationObserved": True,
+            "rejectedObjectAbsent": True, "acceptedSidecarAbsent": True,
+            "linkInvoked": False, "staleExecuted": False}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cx", required=True, type=Path)
+    parser.add_argument("--cxc", required=True, type=Path)
+    parser.add_argument("--work", type=Path)
+    parser.add_argument("--receipts", type=Path)
+    parser.add_argument("--strace", default="strace")
+    args = parser.parse_args()
+    cx, cxc = args.cx.resolve(), args.cxc.resolve()
+    fixture = Path(__file__).resolve().parent / "fixtures/s02-native-local-borrow"
+    env = {**os.environ, "CX_CXC": str(cxc), "NO_COLOR": "1", "LC_ALL": "C"}
+    receipt_dir = args.receipts.resolve() if args.receipts else None
+    if receipt_dir:
+        receipt_dir.mkdir(parents=True, exist_ok=True)
+    if args.work:
+        args.work.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="s02-native-borrow-", dir=args.work) as tmp:
+        root = Path(tmp).resolve()
+        shutil.copytree(fixture, root, dirs_exist_ok=True)
+
+        def call(label, *cmd):
+            trace = root / (label + ".exec")
+            # Actual user-facing default route only. No explicit Native/Strict
+            # flags, no hosted fallback, no compiler substitution.
+            result = subprocess.run([args.strace, "-f", "-e", "trace=execve", "-s", "16384",
+                                     "-o", str(trace), str(cx), *cmd],
+                                    cwd=root, env=env, capture_output=True,
+                                    text=True, timeout=180)
+            records = exec_receipts(trace.read_text())
+            if receipt_dir:
+                shutil.copyfile(trace, receipt_dir / trace.name)
+                (receipt_dir / (label + ".stdout")).write_text(result.stdout)
+                (receipt_dir / (label + ".stderr")).write_text(result.stderr)
+                (receipt_dir / (label + ".exit")).write_text(str(result.returncode))
+                try:
+                    compiles, _ = compiler_steps(records, cxc, root)
+                    for name, step in compiles.items():
+                        if step["sidecar"].is_file():
+                            shutil.copyfile(step["sidecar"], receipt_dir / (label + "." + name + ".jsonl"))
+                except AssertionError:
+                    # Raw trace still retained for a real failed gate.
+                    pass
+            assert records, (label, result)
+            return result, records
+
+        build, records = call("good-build", "build", "--offline", "--json", "-j1")
+        assert build.returncode == 0, build
+        doc = json.loads(build.stdout)
+        report = doc.get("data", doc)
+        assert report["nativeSafety"] == PROFILE, report
+        assert report["compiler"]["engine"] == "native" and report["compiler"]["frontend"] == "CXCfronted", report["compiler"]
+        assert report["compiled"] == 2 and len(report["units"]) == 2, report
+        assert len(report["outputs"]) == 1, report
+        exe = absolute(next(iter(report["outputs"].values())), root)
+        assert exe.read_bytes()[:4] == b"\x7fELF"
+        units = {Path(u["source"]).name: u for u in report["units"]}
+        assert set(units) == SOURCES, units
+        accepted = require_good(records, cxc, root, exe, False, units)
+        run, records = call("good-run", "run", "--offline")
+        assert run.returncode == 42, run
+        require_good(records, cxc, root, exe, True)
+
+        before = (root / "a.cpp").read_bytes()
+        failures = {}
+        for case, code, line in NEGATIVE:
+            (root / "a.cpp").write_bytes((fixture / "changes" / (case + ".a.cpp")).read_bytes())
+            bad, records = call(case, "run", "--offline")
+            assert bad.returncode not in (0, 42), bad
+            failures[case] = require_bad(records, cxc, root, exe, bad, code, line)
+            (root / "a.cpp").write_bytes(before)
+            recovered, records = call(case + "-restored", "run", "--offline")
+            assert recovered.returncode == 42, recovered
+            require_good(records, cxc, root, exe, True)
+        output = {"nativeSafety": PROFILE, "actualIndependentLink": True,
+                  "nativeObjects": 2, "externalCallClaimed": False,
+                  "acceptedReports": accepted, "programExit": 42,
+                  "failedUpdates": failures, "recoveredExit": 42}
+        if receipt_dir:
+            (receipt_dir / "observation.json").write_text(json.dumps(output, indent=2))
+        print(json.dumps(output, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

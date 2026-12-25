@@ -14,6 +14,7 @@ p.add_argument("--cxc",type=Path,required=True)
 p.add_argument("--work",type=Path)
 p.add_argument("--strace",default="strace")
 p.add_argument("--hosted-cxc",type=Path)
+p.add_argument("--previous-native-cxc",type=Path)
 a=p.parse_args()
 cx=a.cx.resolve();cxc=a.cxc.resolve()
 env={**os.environ,"CX_CXC":str(cxc),"NO_COLOR":"1"}
@@ -60,28 +61,48 @@ int main(){return calc::answer();}
     # Native scope allows only what its typed rules prove, with no GCC frontend.
     res=call(pos,"build","--offline","--json","-j1",trace="build.exec")
     doc=json.loads(res.stdout);report=doc.get("data",doc)
-    assert report["nativeSafety"]=={"scope":"native-scalar-scope-v1","fullStrict":False,"frontend":"CXCfronted"},report
+    assert report["nativeSafety"]=={"scope":"native-borrow-scope-v1","fullStrict":False,"frontend":"CXCfronted"},report
     assert report["compiled"]==1 and len(report["units"])==1,report
     evidence=report["units"][0]["nativeSafety"]
     assert evidence["policy"]["schema"]=="cxc.native.safety.v1",evidence
     assert evidence["summary"]["accepted"] and evidence["summary"]["errors"]==0 and evidence["summary"]["unsafe"]==0,evidence
+    assert evidence["summary"]["referenceBindings"]==0 and evidence["summary"]["closedAliasReads"]==0,evidence
     exe=Path(next(iter(report["outputs"].values())))
     assert exe.read_bytes()[:4]==b"\x7fELF" and subprocess.run([str(exe)],cwd=pos).returncode==42
     build_records=verify_trace(pos,"build.exec",True)
     run=call(pos,"run","--offline",trace="run.exec",check=False)
     assert run.returncode==42,run
     run_records=verify_trace(pos,"run.exec",True)
+    def reject_evidence(result,code,line,column,unsupported):
+        assert result.returncode!=0,(result.stdout,result.stderr)
+        failure=json.loads(result.stdout)
+        evidence=failure["safety"]["nativeSafety"]
+        assert evidence["policy"]["scope"]=="native-borrow-scope-v1",evidence
+        assert not evidence["summary"]["accepted"] and evidence["summary"]["errors"]==len(evidence["diagnostics"]),evidence
+        expected=[row for row in evidence["diagnostics"] if row["code"]==code and
+                  Path(row["file"]).name=="main.cpp" and row["line"]==line and row["column"]==column and
+                  row["unsupported"] is unsupported]
+        assert expected,evidence
+        assert any(row["code"]==code and Path(row["source"]).name=="main.cpp" and
+                   row["line"]==line and row["column"]==column and row["unsupported"] is unsupported
+                   for row in failure["diagnostics"]),failure
+        return evidence
     # Real source diagnostics reject, with no linking or execution.
     bad=project("uninitialized","int main(){int value; return value;}\n")
-    res=call(bad,"build","--offline","-j1",trace="bad.exec",check=False)
-    assert res.returncode!=0 and "CXN1003" in res.stderr+res.stdout,res
+    res=call(bad,"build","--offline","--json","-j1",trace="bad.exec",check=False)
+    uninitialized=reject_evidence(res,"CXN1003",1,30,False)
     bad_records=verify_trace(bad,"bad.exec",False)
     assert not any(bad.rglob("*.o")),list(bad.rglob("*.o"))
     aggregate=project("aggregate","struct Pair { int first; int second; };\nint main(){Pair v{1,2};return v.first;}\n")
-    res=call(aggregate,"build","--offline","-j1",trace="unknown.exec",check=False)
-    assert res.returncode!=0 and "CXN0001" in res.stderr+res.stdout,res
+    res=call(aggregate,"build","--offline","--json","-j1",trace="unknown.exec",check=False)
+    unknown=reject_evidence(res,"CXN0001",1,1,True)
     unknown_records=verify_trace(aggregate,"unknown.exec",False)
     assert not any(aggregate.rglob("*.o")),list(aggregate.rglob("*.o"))
+    escape=project("escape","// SPDX-License-Identifier: Apache-2.0\nconst int& invalid() {\n    int local=7;\n    return local;\n}\nint main(){return 0;}\n")
+    res=call(escape,"build","--offline","--json","-j1",trace="escape.exec",check=False)
+    escaped=reject_evidence(res,"CX2004",4,12,False)
+    escape_records=verify_trace(escape,"escape.exec",False)
+    assert not any(escape.rglob("*.o")),list(escape.rglob("*.o"))
     for flags in [("--native",),("--native-strict",),("--strict",),("--compiler","gcc")]:
         res=call(pos,"build",*flags,"--offline",trace="conflict.exec",check=False)
         assert res.returncode!=0,res
@@ -93,6 +114,17 @@ int main(){return calc::answer();}
         assert res.returncode!=0 and "independent CXCfronted SDK" in res.stderr+res.stdout,res
         trace=(pos/"hosted.exec").read_text()
         assert "-print-prog-name" not in trace and "-dumpfullversion" not in trace and "-print-search-dirs" not in trace,trace
+    if a.previous_native_cxc:
+        prior=a.previous_native_cxc.resolve()
+        info=json.loads(subprocess.check_output([str(prior),"--backend=native","--version","--json"],text=True))
+        assert info["safetyScope"]=="native-scalar-scope-v1",info
+        command=[a.strace,"-f","-e","trace=execve","-s","8192","-o",str(pos/"previous.exec"),
+                 str(cx),"build","--offline"]
+        res=subprocess.run(command,cwd=pos,env={**env,"CX_CXC":str(prior)},
+                           text=True,capture_output=True,timeout=180)
+        assert res.returncode!=0 and "native-borrow-scope-v1" in res.stderr+res.stdout,res
+        trace=(pos/"previous.exec").read_text()
+        assert '"-c"' not in trace and "--linker=cxclinker" not in trace,trace
     print(json.dumps({"profile":report["nativeSafety"],"summary":evidence["summary"],
                      "programExit":42,"uninitializedRejected":True,"aggregateUnknownRejected":True,
-                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"execReceipts":build_records+run_records+bad_records+unknown_records}))
+                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"escapeRejected":True,"actualRejectedEvidence":[uninitialized,unknown,escaped],"execReceipts":build_records+run_records+bad_records+unknown_records+escape_records}))

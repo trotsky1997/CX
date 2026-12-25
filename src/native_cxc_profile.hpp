@@ -32,43 +32,67 @@ inline bool native_cxc_sdk(const Compiler& cc) {
 inline bool native_strict_request(const Options& opt) {
     return opt.compiler == "native-strict";
 }
-inline bool native_scalar_strict_capability(const Json& info) {
+inline bool native_borrow_strict_capability(const Json& info) {
     try {
         return info.value("backend",string{})=="native" &&
             info.value("frontend",string{})=="CXCfronted" &&
             info.value("safetyFrontend",string{})=="cxc.native.safety.v1" &&
-            info.value("safetyScope",string{})=="native-scalar-scope-v1" &&
+            info.value("safetyScope",string{})=="native-borrow-scope-v1" &&
             info.contains("fullStrict") && info.at("fullStrict")==false;
     } catch(const Json::exception&) {return false;}
 }
-// An accepted v1 report contains only the policy and summary: any diagnostic,
-// unsupported event, incomplete/malformed record or unsafe grant fails closed.
-inline std::optional<Json> native_scalar_strict_report(std::string_view bytes) {
-    if(bytes.empty() || bytes.size()>1024*1024)return {};
+// The unique S02 compiler scope has two record kinds surrounding zero or
+// more actual diagnostics. Verify the envelope before exposing either
+// accepted or rejected reports; never synthesize borrow/type facts from
+// compiler stderr, object bytes, or absent records.
+inline std::optional<Json> native_borrow_strict_evidence(std::string_view bytes) {
+    constexpr std::size_t max_events=4098;
+    if(bytes.empty() || bytes.size()>1024*1024 || bytes.back()!='\n')return {};
     std::istringstream stream{string(bytes)};
     string line; Json events=Json::array();
     while(std::getline(stream,line)) {
-        if(events.size()>=2 || line.empty())return {};
+        if(events.size()>=max_events || line.empty())return {};
         auto entry=Json::parse(line,nullptr,false);
         if(!entry.is_object())return {};
         events.push_back(std::move(entry));
     }
-    if(events.size()!=2)return {};
+    if(events.size()<2)return {};
     try {
-        const auto& p=events.at(0);const auto& s=events.at(1);
+        const auto& p=events.front();const auto& s=events.back();
         if(p.at("kind")!="policy" || p.at("schema")!="cxc.native.safety.v1" ||
            p.at("mode")!=1 || !p.at("mode").is_number_integer() ||
            p.at("backend")!="native" || p.at("frontend")!="CXCfronted" ||
-           p.at("scope")!="native-scalar-scope-v1" || p.at("fullStrict")!=false ||
-           s.at("kind")!="summary" || s.at("accepted")!=true) return {};
-        for(auto name:{"errors","unsafe","functions","initializedFunctions","initializationPartitions"})
+           p.at("scope")!="native-borrow-scope-v1" || p.at("fullStrict")!=false ||
+           s.at("kind")!="summary" || !s.at("accepted").is_boolean())return {};
+        for(auto name:{"errors","unsafe","functions","initializedFunctions","initializationPartitions",
+                       "referenceBindings","closedAliasReads"})
             if(!s.at(name).is_number_unsigned())return {};
-        if(s.at("errors")!=0 || s.at("unsafe")!=0 || s.at("functions")==0 ||
-           s.at("functions")!=s.at("initializedFunctions"))return {};
-        return Json{{"policy",p},{"summary",s}};
+        if(s.at("unsafe")!=0 || s.at("errors")!=events.size()-2)return {};
+        Json diagnostics=Json::array();
+        for(std::size_t i=1;i+1<events.size();++i) {
+            const auto& d=events.at(i);
+            if(d.at("kind")!="diagnostic" || !d.at("code").is_string() ||
+               d.at("code").get_ref<const string&>().empty() ||
+               !d.at("file").is_string() || d.at("file").get_ref<const string&>().empty() ||
+               !d.at("line").is_number_unsigned() || !d.at("column").is_number_unsigned() ||
+               !d.at("message").is_string() || !d.at("unsupported").is_boolean())return {};
+            diagnostics.push_back(d);
+        }
+        const bool accepted=s.at("accepted").get<bool>();
+        if(accepted) {
+            if(!diagnostics.empty() || s.at("functions")==0 ||
+               s.at("functions")!=s.at("initializedFunctions") ||
+               (s.at("closedAliasReads")!=0 && s.at("referenceBindings")==0))return {};
+        } else if(diagnostics.empty())return {};
+        return Json{{"policy",p},{"summary",s},{"diagnostics",std::move(diagnostics)}};
     }catch(const Json::exception&){return {};}
 }
-inline Path native_scalar_strict_sidecar(Path object) {
+inline std::optional<Json> native_borrow_strict_report(std::string_view bytes) {
+    auto evidence=native_borrow_strict_evidence(bytes);
+    if(!evidence || !evidence->at("summary").at("accepted").get<bool>())return {};
+    return Json{{"policy",evidence->at("policy")},{"summary",evidence->at("summary")}};
+}
+inline Path native_borrow_strict_sidecar(Path object) {
     object += ".native-safety.jsonl";
     return object;
 }

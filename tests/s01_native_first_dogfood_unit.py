@@ -26,12 +26,13 @@ class ReceiptUnit(unittest.TestCase):
 
     def test_policy_rejects_false_success(self):
         policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
-                  "backend": "native", "frontend": "CXCfronted", "mode": 1, "scope": "native-scalar-scope-v1",
+                  "backend": "native", "frontend": "CXCfronted", "mode": 1, "scope": "native-borrow-scope-v1",
                   "fullStrict": False}
         summary = {"kind": "summary", "accepted": True, "functions": 2,
-                   "initializedFunctions": 2, "errors": 0, "unsafe": 0}
+                   "initializedFunctions": 2, "referenceBindings": 0, "closedAliasReads": 0,
+                   "errors": 0, "unsafe": 0}
         self.assertTrue(gate.policy_ok(policy, summary))
-        for key, wrong in (("backend", "gcc"), ("scope", "hosted-subset"),
+        for key, wrong in (("backend", "gcc"), ("scope", "hosted-subset"), ("scope", "native-scalar-scope-v1"),
                            ("mode", 0), ("fullStrict", True)):
             self.assertFalse(gate.policy_ok({**policy, key: wrong}, summary))
         for key, wrong in (("accepted", False), ("functions", 0), ("errors", 1), ("unsafe", 1)):
