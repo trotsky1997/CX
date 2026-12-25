@@ -3,6 +3,8 @@
 #include "detail.hpp"
 
 #include <array>
+#include <cstdint>
+#include <limits>
 #include <string>
 
 namespace cx::analyzer {
@@ -15,6 +17,35 @@ bool identity(const Json& value) {
 bool matches(const Json& row, const Json& query, const char* key) {
     return !query.contains(key) ||
         (row.is_object() && row.contains(key) && row.at(key) == query.at(key));
+}
+
+bool native_id_matches(const Json& row, const Json& query, const char* query_key,
+                       const char* row_key) {
+    if (!query.contains(query_key)) return true;
+    if (!row.contains(row_key)) return false;
+    const auto& value = row.at(row_key);
+    const auto& wanted = query.at(query_key);
+    return detail::natural(value) && detail::natural(wanted) &&
+        value < std::numeric_limits<std::uint32_t>::max() && value == wanted;
+}
+
+bool matches_temp(const Json& row, const Json& query, const char* stage) {
+    if (!query.contains("temp")) return true;
+    // These native CXC stage schemas use "temporary", not the legacy
+    // "temp" spelling. Never reinterpret another stage's arbitrary field,
+    // nor fall back to a legacy field when an explicit native ID is unknown.
+    const std::string name = stage;
+    // The stored pointer and the destination pointer are distinct native IDs.
+    // A timeline temp selector names the stored value only.
+    if (name == "stackAddressStores")
+        return native_id_matches(row, query, "temp", "valueTemp");
+    if ((name == "returnPointerOrigins" || name == "stackLifetime" || name == "liveAliases") &&
+        row.contains("temporary")) {
+        const auto& value = row.at("temporary");
+        const auto& wanted = query.at("temp");
+        return detail::natural(value) && detail::natural(wanted) && value == wanted;
+    }
+    return matches(row, query, "temp");
 }
 
 bool matches_function(const Json& function, const Json& query) {
@@ -63,14 +94,19 @@ void collect_stage(Json& result, const Json& function, std::size_t function_inde
         std::size_t index = 0;
         for (const auto& row : rows) {
             const auto row_index = index++;
-            if (!row.is_object() || !matches(row, query, "slot") ||
-                !matches(row, query, "temp")) continue;
+            if (!row.is_object() ||
+                !(std::string(stage) == "stackAddressStores"
+                    ? native_id_matches(row, query, "slot", "slot")
+                    : matches(row, query, "slot")) ||
+                !matches_temp(row, query, stage)) continue;
             result["events"].push_back({{"function", function_identity(function)},
                 {"functionIndex", function_index}, {"stage", stage}, {"field", field},
                 {"recordIndex", row_index}, {"record", row}});
         }
     };
     if (value.is_array()) {
+        result["coverage"].push_back({{"function", function_identity(function)}, {"stage", stage},
+            {"status", "reported"}, {"recordCount", value.size()}});
         collect_array(value, stage);
         return;
     }
@@ -123,8 +159,8 @@ Json lifetime_timeline_query(const Json& report, const Json& query) {
 
     // Stage enumeration is presentation order only. Each record retains its
     // stage, array field and original index for interpreting the source report.
-    constexpr std::array<const char*, 11> stages{{"stackEpochs", "stackEpochAccesses", "stackLifetime", "liveAliases",
-        "liveBorrow", "liveBorrowUses", "liveBorrows", "localInitialization", "localOwnership", "returnPointerOrigins", "cleanupExitPaths"}};
+    constexpr std::array<const char*, 12> stages{{"stackEpochs", "stackEpochAccesses", "stackLifetime", "liveAliases",
+        "liveBorrow", "liveBorrowUses", "liveBorrows", "localInitialization", "localOwnership", "returnPointerOrigins", "cleanupExitPaths", "stackAddressStores"}};
     std::size_t function_index = 0;
     for (const auto& function : report.at("functions")) {
         const auto index = function_index++;

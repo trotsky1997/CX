@@ -36,6 +36,16 @@ int main() {
         mapping(original, range(0, 3), generated, range(4, 7)),
         mapping(original, range(0, 3), second, range(0, 3)), first});
 
+    session.facts["sourceMaps"] = Json::array({first});
+    auto ordinary = cxlsp_location(session, {{"uri", original}, {"range", range(0,3)}});
+    assert(ordinary && ordinary->at("uri") == original);
+    auto projected = cxlsp_location(session, {{"uri", generated}, {"range", range(0,3)}});
+    assert(projected && projected->at("uri") == original && projected->at("range") == range(0,3));
+    (*projected)["uri"] = other;
+    assert(cxlsp_location(session, {{"uri", generated}, {"range", range(0,3)}})->at("uri") == original);
+    assert(!cxlsp_location(session, {{"uri", generated}, {"range", range(4,7)}}));
+    assert(!cxlsp_location(session, Json::object()));
+
     auto result = cpp2_reverse_map(session, original, range(0, 3), 7);
     assert(result.status == Cpp2ReverseMapStatus::current);
     assert(result.locations.size() == 3);

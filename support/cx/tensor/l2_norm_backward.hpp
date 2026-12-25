@@ -3,6 +3,7 @@
 
 #include "tensor.hpp"
 #include <cstddef>
+#include <stop_token>
 
 namespace cx::tensor {
 
@@ -16,6 +17,10 @@ Result<Tensor> l2_norm(TensorView input,
                        std::ptrdiff_t axis = -1,
                        bool keep_dims = false);
 
+// Same owning result with cooperative cancellation during slice traversal.
+Result<Tensor> l2_norm(TensorView input, std::ptrdiff_t axis, bool keep_dims,
+                       std::stop_token stop);
+
 // Computes the analytic input gradient for `l2_norm` along `axis`.
 // `output_gradient` must be F32 with shape matching `l2_norm(input, axis, keep_dims)`.
 // `epsilon` must be finite and nonnegative; when a vector's norm is <= epsilon
@@ -26,5 +31,9 @@ Result<Tensor> l2_norm_backward(TensorView input,
                                 std::ptrdiff_t axis = -1,
                                 bool keep_dims = false,
                                 double epsilon = 0.0);
+
+Result<Tensor> l2_norm_backward(TensorView input, TensorView output_gradient,
+                                std::ptrdiff_t axis, bool keep_dims, double epsilon,
+                                std::stop_token stop);
 
 } // namespace cx::tensor

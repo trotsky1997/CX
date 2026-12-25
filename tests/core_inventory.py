@@ -86,6 +86,9 @@ class Fixture:
         self.outer.update(core["CPP2"]["inspect"](self.root / self.prefix,
             "windows" if win else "linux", self.compiler))
         self.put("bin/clang.exe" if win else "sdk/usr/bin/clang", bytes(4096))
+        if not win:
+            for soname in core["LINUX_LINKER_NAMES"].values():
+                self.put("sdk/usr/lib/" + soname, b"library")
 
     def input(self, name):
         payload = name.encode()
@@ -166,9 +169,12 @@ class InventoryTests(unittest.TestCase):
                 self.assertEqual(report["nativeBackend"]["omittedBytes"], (f.root / native).stat().st_size)
                 self.assertNotIn(native, actual["files"])
                 for name, item in actual["files"].items():
-                    self.assertEqual(sha(output / name), item["sha256"])
+                    if "link" in item:
+                        self.assertEqual(os.readlink(output / name), item["link"])
+                    else:
+                        self.assertEqual(sha(output / name), item["sha256"])
                 for tree, key in ((f.root, "fullBytes"), (output, "unpackedBytes")):
-                    size = sum(p.stat().st_size for p in tree.rglob("*") if p.is_file())
+                    size = sum(p.stat().st_size for p in tree.rglob("*") if p.is_file() and not p.is_symlink())
                     self.assertEqual(size, report[key])
                 repeat = builder.stage(f.root.parent / "repeat")
                 self.assertEqual(repeat, report)

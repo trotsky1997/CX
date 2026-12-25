@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "call_graph_query.hpp"
+#include "call_target_policy.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <map>
@@ -209,8 +210,7 @@ Json call_graph_query(const Json& report, const Json& request) {
             continue;
         }
         const Id caller = row.at("caller").get<Id>();
-        bool indirect = row.contains("targetKind") && row.at("targetKind") == "indirect";
-        if (indirect || !has_id(row, "callee")) {
+        if (!detail::reported_defined_target(row) || !has_id(row, "callee")) {
             result["unavailableEdges"].push_back({{"reason", "unresolved-target"}, {"record", row}});
             if (caller == root) result["outgoing"].push_back(row);
             continue;

@@ -45,8 +45,21 @@ int main() {
     auto decoded_name = cx::Text::from_utf8(decoded->name);
     if (!decoded_name || decoded_name->utf8() != name->utf8()) return 5;
 
+    const auto wire_size = bytes->size();
+    {
+        auto reader = cx::model::capnp::Reader::parse(*bytes);
+        if (!reader) return 6;
+        auto root = reader->root().as_struct();
+        if (!root || root->scalar<std::uint64_t>(0).value() != original.id) return 7;
+        auto emails = root->pointer(1).as_list();
+        if (!emails || emails->size() != 2 || emails->pointer(0).value().text().value() != "ada@example.test" ||
+            emails->pointer(1).value().text().value() != "ada@work.test") return 8;
+    }
+    bytes->clear();
+    if (decoded->email != original.email || decoded->name != original.name) return 9;
+    std::printf("Observed installed_wire_bytes=%zu list_values=%zu owning_after_release=1\n", wire_size, decoded->email.size());
     std::printf("%llu %s (%zu unpacked bytes)\n",
                 static_cast<unsigned long long>(decoded->id),
-                decoded->name.c_str(), bytes->size());
+                decoded->name.c_str(), wire_size);
     return 0;
 }

@@ -4,6 +4,7 @@
 #include <cx/test/unit.hpp>
 #include <algorithm>
 #include <iostream>
+#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
@@ -43,7 +44,7 @@ void check_formatted(const std::string& source, cx::fmt::Language language) {
     check_edits(result.text, again);
 }
 
-CX_TEST(cxfmt, cpp_format) {
+CX_TEST("cxfmt", "cpp_format") {
     const std::string source =
         "int add(int a,int b){\n"
         "return a+b;\n"
@@ -54,21 +55,23 @@ CX_TEST(cxfmt, cpp_format) {
     CX_CHECK(result.text.find("add") != std::string::npos);
     CX_CHECK(result.text.find("return") != std::string::npos);
     CX_CHECK(result.text.find("    return") != std::string::npos);
+    std::cout << nlohmann::json{{"formatted",result.text},{"edits",result.edits.size()}}.dump();
 }
 
-CX_TEST(cxfmt, cpp2_format) {
+CX_TEST("cxfmt", "cpp2_format") {
     const std::string source =
-        "add: (a: int, b: int) -> int = {\n"
+        "add :(a :int,b:int)->int={\n"
         "return a+b;\n"
         "}\n";
     check_formatted(source, cx::fmt::Language::cpp2);
     const auto result = cx::fmt::format(source, cx::fmt::Language::cpp2);
     CX_REQUIRE(result.ok);
-    CX_CHECK(result.text.find("add:") != std::string::npos);
-    CX_CHECK(result.text.find("return") != std::string::npos);
+    // Cpp2 normalizes recognized declarations but preserves opaque body lines.
+    CX_CHECK(result.text == "add: (a: int, b: int) -> int = {\nreturn a+b;\n}\n");
+    std::cout << nlohmann::json{{"formatted",result.text},{"edits",result.edits.size()}}.dump();
 }
 
-CX_TEST(cxfmt, original_coordinates) {
+CX_TEST("cxfmt", "original_coordinates") {
     const std::string source =
         "int first(){return 1;}\n"
         "\n"
@@ -79,20 +82,31 @@ CX_TEST(cxfmt, original_coordinates) {
     check_edits(source, result);
     CX_CHECK(result.text.find("first") != std::string::npos);
     CX_CHECK(result.text.find("second") != std::string::npos);
+    auto edits=nlohmann::json::array();
+    for (const auto& e : result.edits) edits.push_back({{"begin",e.range.begin},{"end",e.range.end},{"replacement",e.replacement}});
+    std::cout << nlohmann::json{{"formatted",result.text},{"edits",edits}}.dump();
 }
 
-CX_TEST(cxfmt, malformed_cpp_string) {
+CX_TEST("cxfmt", "malformed_cpp_string") {
     const std::string source = "const char* value = \"unterminated\n";
     const auto result = cx::fmt::format(source, cx::fmt::Language::cpp);
     CX_CHECK(!result.ok);
-    CX_CHECK(!result.diagnostics.empty());
+    CX_REQUIRE(!result.diagnostics.empty());
+    auto diags=nlohmann::json::array();
+    for (const auto& d : result.diagnostics)
+        diags.push_back({{"code",d.code},{"begin",d.range.begin},{"end",d.range.end},{"line",d.position.line},{"column",d.position.column},{"error",d.error}});
+    std::cout << nlohmann::json{{"ok",result.ok},{"diagnostics",diags}}.dump();
 }
 
-CX_TEST(cxfmt, malformed_cpp2_string) {
+CX_TEST("cxfmt", "malformed_cpp2_string") {
     const std::string source = "value: () -> std::string = {\nreturn \"unterminated\n";
     const auto result = cx::fmt::format(source, cx::fmt::Language::cpp2);
     CX_CHECK(!result.ok);
-    CX_CHECK(!result.diagnostics.empty());
+    CX_REQUIRE(!result.diagnostics.empty());
+    auto diags=nlohmann::json::array();
+    for (const auto& d : result.diagnostics)
+        diags.push_back({{"code",d.code},{"begin",d.range.begin},{"end",d.range.end},{"line",d.position.line},{"column",d.position.column},{"error",d.error}});
+    std::cout << nlohmann::json{{"ok",result.ok},{"diagnostics",diags}}.dump();
 }
 
 } // namespace

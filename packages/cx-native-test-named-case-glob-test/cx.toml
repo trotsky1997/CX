@@ -1,0 +1,16 @@
+[package]
+name = "cx-native-test-named-case-glob-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[native]
+kind = "test"
+label = "unit"
+output = "cx-native-test-named-case-glob-test"
+modules = false
+sources = ["tests/cx_test_named_case_glob.cpp"]
+[native.common]
+includes = ["support"]

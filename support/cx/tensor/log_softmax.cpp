@@ -46,15 +46,21 @@ Result<Tensor> log_softmax(TensorView input, std::size_t axis) {
 
             const bool all_negative_infinity =
                 maximum == -std::numeric_limits<float>::infinity();
-            double exponential_sum = 0.0;
+            double exponential_other = 0.0;
+            bool removed_maximum = false;
             if (!has_nan && positive_infinities == 0 &&
                 !all_negative_infinity) {
                 for (std::size_t k = 0; k < width; ++k) {
                     auto value = read_f32(
                         input, detail::axis_index(shape, axis, base, k));
                     if (!value) return std::unexpected(value.error());
-                    exponential_sum +=
-                        std::exp(static_cast<double>(*value) - maximum);
+                    // Remove one exact exp(0) term and use log1p so even a
+                    // tiny non-max probability remains visible in log p_max.
+                    if(!removed_maximum && *value==maximum) {
+                        removed_maximum=true;
+                        continue;
+                    }
+                    exponential_other += std::exp(static_cast<double>(*value)-maximum);
                 }
             }
 
@@ -77,7 +83,7 @@ Result<Tensor> log_softmax(TensorView input, std::size_t axis) {
                 } else {
                     result = static_cast<float>(
                         static_cast<double>(*value) - maximum -
-                        std::log(exponential_sum));
+                        std::log1p(exponential_other));
                 }
 
                 auto written = write_f32(destination, index, result);

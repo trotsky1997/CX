@@ -141,4 +141,27 @@ CX_TEST("fixture_hooks", "move-only parameter lifetime") {
         CX_CHECK(result.passed == 1);
     }
 }
+CX_TEST("fixture_hooks", "teardown failure remains visible after body skip") {
+    std::vector<std::string> trace;
+    Registry registry;
+    std::vector<ParameterCase<int>> cases;
+    cases.emplace_back("skip", 1);
+    FixtureFactory factory = [&] { return std::make_unique<TraceFixture>(trace, false, true); };
+    FixtureParameterBody<int> body = [&](Context& context, Fixture&, const int&) {
+        trace.push_back("body");
+        context.skip("not applicable");
+        trace.push_back("unreachable");
+    };
+    CX_REQUIRE(add_scoped_parameterized<int>(registry, "suite", "test", std::move(cases), factory, body));
+    const auto result = run(registry);
+    CX_REQUIRE(result.tests.size() == 1);
+    CX_CHECK(result.failed == 1 && result.skipped == 0);
+    const auto& test = result.tests.front();
+    CX_CHECK(test.status == Status::failed);
+    CX_REQUIRE(test.events.size() == 2);
+    CX_CHECK(test.events[0].kind == EventKind::skip && test.events[0].message == "not applicable");
+    CX_CHECK(test.events[1].kind == EventKind::assertion && !test.events[1].passed);
+    CX_CHECK(test.events[1].message == "fixture teardown threw: cleanup failed");
+    CX_CHECK(trace == std::vector<std::string>({"construct", "setup", "body", "teardown", "destroy"}));
+}
 } // namespace

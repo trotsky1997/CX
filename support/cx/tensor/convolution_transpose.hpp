@@ -21,6 +21,7 @@ struct ConvTranspose2DOptions {
 // Output padding extends the trailing side of the output. It must be smaller
 // than either stride or dilation on each axis. Negative output extents are
 // rejected. Zero extents are supported.
+// Products and compensated sums use F64 before one F32 narrowing per output.
 // The result is an owning contiguous tensor, limited by max_bytes.
 Result<Shape> conv_transpose2d_shape(const Shape& input, const Shape& weights,
                                     const ConvTranspose2DOptions& options = {});

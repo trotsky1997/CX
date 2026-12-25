@@ -19,16 +19,25 @@ public:
     std::vector<std::string> messages;
     bool fail_next = false;
     bool hold = false;
+    bool entered = false;
+    int fail_count = 0;
+    bool fail_flush = false;
 
     Result<void> write(const Event& event) override {
         std::unique_lock lock(mutex);
+        entered = true; changed.notify_all();
         changed.wait(lock, [this] { return !hold; });
+        if (fail_count > 0) { --fail_count; return std::unexpected(Error{ErrorCode::io, "pending delivery failure"}); }
         if (fail_next) { fail_next = false; return std::unexpected(Error{ErrorCode::io, "fake failure"}); }
         messages.push_back(event.message);
         changed.notify_all();
         return {};
     }
-    Result<void> flush() override { return {}; }
+    Result<void> flush() override {
+        std::lock_guard lock(mutex);
+        if (fail_flush) return std::unexpected(Error{ErrorCode::io, "fake flush failure"});
+        return {};
+    }
 };
 
 Event event(std::string message) {
@@ -52,7 +61,7 @@ void overflow_and_drop_status() {
     AsyncSink sink(target, AsyncOptions{1, AsyncOverflow::drop_newest});
     assert(sink.submit(event("first"))->accepted);
     // Wait until the worker has removed the first item; it is now in flight.
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    { std::unique_lock lock(target->mutex); target->changed.wait(lock, [&] { return target->entered; }); }
     assert(sink.submit(event("second"))->accepted);
     auto dropped = sink.submit(event("third"));
     assert(dropped && dropped->dropped && !dropped->accepted);
@@ -74,10 +83,26 @@ void downstream_error_and_close() {
     assert(sink.close(AsyncCloseMode::drain));
     assert(!sink.submit(event("late")));
 }
+void multiple_failures_and_flush_error() {
+    auto target = std::make_shared<RecordingSink>();
+    { std::lock_guard lock(target->mutex); target->fail_count = 2; target->fail_flush = true; }
+    AsyncSink sink(target);
+    assert(sink.submit(event("failure one"))->accepted);
+    assert(sink.submit(event("failure two"))->accepted);
+    auto flush_error = sink.flush();
+    assert(!flush_error && flush_error.error().message == "fake flush failure");
+    { std::lock_guard lock(target->mutex); target->fail_flush = false; }
+    auto first = sink.flush();
+    assert(!first && first.error().message == "pending delivery failure");
+    assert(sink.stats().failed == 2);
+    auto remaining = sink.close();
+    assert(!remaining && remaining.error().message == "pending delivery failure");
+}
 } // namespace
 
 int main() {
     fifo_and_flush();
     overflow_and_drop_status();
     downstream_error_and_close();
+    multiple_failures_and_flush_error();
 }

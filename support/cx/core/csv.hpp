@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -52,11 +53,11 @@ class CsvReader {
     std::size_t bytes_ = 0;
     std::size_t row_start_ = 0;
     bool pending_cr_ = false;
-    bool failed_ = false;
+    std::optional<CsvError> failed_;
 
     [[nodiscard]] CsvError error(CsvErrorCode code, std::size_t at) noexcept {
-        failed_ = true;
-        return {code, at};
+        if (!failed_) failed_ = CsvError{code, at};
+        return *failed_;
     }
     [[nodiscard]] CsvError add_field(std::size_t at) {
         if (row_.size() >= limits_.max_columns) return error(CsvErrorCode::column_limit, at);
@@ -79,7 +80,7 @@ class CsvReader {
     explicit CsvReader(CsvLimits limits = {}) : limits_(limits) {}
 
     [[nodiscard]] Result<void, CsvError> feed(std::string_view chunk) {
-        if (failed_) return std::unexpected(CsvError{CsvErrorCode::byte_limit, bytes_});
+        if (failed_) return std::unexpected(*failed_);
         for (char c : chunk) {
             const std::size_t at = bytes_;
             if (bytes_ >= limits_.max_bytes) return std::unexpected(error(CsvErrorCode::byte_limit, at));
@@ -87,14 +88,13 @@ class CsvReader {
             if (pending_cr_) {
                 pending_cr_ = false;
                 if (c != '\n') return std::unexpected(error(CsvErrorCode::bare_carriage_return, at - 1));
-                if (state_ == State::quoted) { field_.push_back('\r'); field_.push_back('\n'); continue; }
                 if (state_ == State::quote_closed || state_ == State::unquoted || state_ == State::field_start) {
                     (void)end_row(at + 1);
-                    if (failed_) return std::unexpected(CsvError{row_.size() >= limits_.max_columns ? CsvErrorCode::column_limit : CsvErrorCode::row_limit, at + 1});
+                    if (failed_) return std::unexpected(*failed_);
                     continue;
                 }
             }
-            if (c == '\r') { pending_cr_ = true; continue; }
+            if (c == '\r' && state_ != State::quoted) { pending_cr_ = true; continue; }
             if (state_ == State::quoted) {
                 if (c == '"') state_ = State::quote_closed;
                 else field_.push_back(c);
@@ -102,11 +102,23 @@ class CsvReader {
             }
             if (state_ == State::quote_closed) {
                 if (c == '"') { field_.push_back('"'); state_ = State::quoted; }
-                else if (c == ',') { (void)add_field(at); if (failed_) return std::unexpected(CsvError{CsvErrorCode::column_limit, at}); state_ = State::field_start; }
+                else if (c == ',') {
+                    (void)add_field(at);
+                    if (failed_) return std::unexpected(*failed_);
+                    if (row_.size() >= limits_.max_columns)
+                        return std::unexpected(error(CsvErrorCode::column_limit, at));
+                    state_ = State::field_start;
+                }
                 else return std::unexpected(error(CsvErrorCode::data_after_quote, at));
                 continue;
             }
-            if (c == ',') { (void)add_field(at); if (failed_) return std::unexpected(CsvError{CsvErrorCode::column_limit, at}); state_ = State::field_start; }
+            if (c == ',') {
+                (void)add_field(at);
+                if (failed_) return std::unexpected(*failed_);
+                if (row_.size() >= limits_.max_columns)
+                    return std::unexpected(error(CsvErrorCode::column_limit, at));
+                state_ = State::field_start;
+            }
             else if (c == '"') {
                 if (state_ != State::field_start) return std::unexpected(error(CsvErrorCode::unexpected_quote, at));
                 state_ = State::quoted;
@@ -117,10 +129,10 @@ class CsvReader {
     }
 
     [[nodiscard]] Result<std::vector<CsvRow>, CsvError> finish() {
-        if (failed_) return std::unexpected(CsvError{CsvErrorCode::byte_limit, bytes_});
+        if (failed_) return std::unexpected(*failed_);
         if (pending_cr_) return std::unexpected(error(CsvErrorCode::bare_carriage_return, bytes_ - 1));
         if (state_ == State::quoted) return std::unexpected(error(CsvErrorCode::unterminated_quote, bytes_));
-        if (bytes_ != row_start_ || !rows_.empty()) {
+        if (bytes_ != row_start_) {
             if (rows_.size() >= limits_.max_rows) return std::unexpected(error(CsvErrorCode::row_limit, bytes_));
             if (row_.size() >= limits_.max_columns) return std::unexpected(error(CsvErrorCode::column_limit, bytes_));
             row_.push_back(std::move(field_));
@@ -139,7 +151,8 @@ class CsvReader {
         for (std::size_t c = 0; c < rows[r].size(); ++c) {
             if (c) out.push_back(',');
             const auto& field = rows[r][c];
-            const bool quote = field.find_first_of(",\"\r\n") != std::string::npos;
+            const bool quote = (rows[r].size() == 1 && field.empty()) ||
+                               field.find_first_of(",\"\r\n") != std::string::npos;
             if (!quote) { out += field; continue; }
             out.push_back('"');
             for (char ch : field) { if (ch == '"') out.push_back('"'); out.push_back(ch); }

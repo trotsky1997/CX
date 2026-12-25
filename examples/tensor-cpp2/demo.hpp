@@ -13,19 +13,23 @@ inline cx::tensor::Result<cx::tensor::Tensor> input() {
         return std::unexpected(second.error());
     return matrix;
 }
-inline int infer(const cx::tensor::Tensor& values) {
+inline cx::tensor::Result<cx::tensor::Tensor> probabilities(const cx::tensor::Tensor& values) {
     using namespace cx::tensor;
     auto weights=Tensor::allocate(DType::f32,{2,2});
-    if(!weights) return 1;
+    if(!weights) return std::unexpected(weights.error());
     for(std::size_t i=0;i<2;++i)
         for(std::size_t j=0;j<2;++j)
-            if(!write_f32(weights->view(),Shape{i,j},i==j?1.0f:0.0f)) return 1;
+            if(auto written=write_f32(weights->view(),Shape{i,j},i==j?1.0f:0.0f);!written) return std::unexpected(written.error());
     auto logits=matmul(values.view(),weights->view());
-    if(!logits) return 1;
-    auto probabilities=softmax(logits->view(),1);
-    if(!probabilities) return 1;
+    if(!logits) return std::unexpected(logits.error());
+    return softmax(logits->view(),1);
+}
+inline int infer(const cx::tensor::Tensor& values) {
+    using namespace cx::tensor;
+    auto output=probabilities(values);
+    if(!output) return 1;
     for(std::size_t i=0;i<2;++i) {
-        auto p=read_f32(probabilities->view(),Shape{0,i});
+        auto p=read_f32(output->view(),Shape{0,i});
         if(!p) return 1;
         std::cout<<*p<<'\n';
     }

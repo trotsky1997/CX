@@ -58,6 +58,34 @@ void test_editor_native_type_alias_chain() {
     assert(result.at("nodes").size() == 1);
     expect_fault(session, Json{{"typeId", 1}, {"compilerMaterial", 0},
         {"textDocument", {{"uri", "file:///example.cpp2"}, {"version", 1}}}}, -32802);
+    // The genuine producer's absent element sentinel must not manufacture
+    // an unresolved alias. Legacy explicit record zero still owns its edge.
+    session.snapshot=7;session.documents=Json::object();
+    session.analyzer_materials=Json::array({material(Json::array({{{"id",1},{"element",0}}}))});
+    result=native_type_alias_chain(session,{{"typeId",1}});
+    assert(result.at("edges").empty()&&result.at("unresolved").empty());
+    session.analyzer_materials.at(0)["report"]["types"].push_back({{"id",0}});
+    result=native_type_alias_chain(session,{{"typeId",1}});
+    assert(result.at("edges").size()==1&&result.at("nodes").at(1).at("id")==0);
+
+    const string file="/tmp/aggregate-alias/main.cpp",uri=document_file_uri(path(file)),other="file:///tmp/aggregate-alias/other.cpp",text="int item;";
+    session.root="/tmp/aggregate-alias";
+    session.documents={{uri,{{"version",1},{"text",text}}},{other,{{"version",1},{"text","other"}}}};
+    auto report=[&](const char* spelling){return Json{{"format","cxc.editor-facts.v1"},{"unit",file},{"types",Json::array({
+        {{"id",1},{"spelling",spelling},{"element",0}},{{"id",2},{"aliasOf",1}}})}};};
+    auto unit=[&](const char* spelling){return Json{{"status","collected"},{"source",file},{"sourceText",text},{"report",report(spelling)}};};
+    auto install=[&](const Json& a,const Json& b){session.analyzer_materials=Json::array({{{"snapshot",7},{"directory",u8(session.root)},
+      {"documents",session.documents},{"report",{{"format","cx-compile-facts/1"},{"units",Json::array({a,b})}}}}});};
+    const auto a=unit("int"),b=unit("double");install(a,b);
+    const Json p={{"snapshot",7},{"compilerMaterial",0},{"compileUnit",0},{"typeId",2},{"textDocument",{{"uri",uri},{"version",1}}}};
+    result=native_type_alias_chain(session,p);
+    assert(result.at("compileUnit")==0&&result.at("reportUnit")==file&&result.at("primaryUri")==uri&&result.at("edges").size()==1&&result.at("edges").at(0).at("field")=="aliasOf");
+    assert(result.at("nodes").at(1).at("spelling")=="int"&&result.at("unresolved").empty());
+    auto q=p;q["compileUnit"]=1;assert(native_type_alias_chain(session,q).at("nodes").at(1).at("spelling")=="double");
+    q["textDocument"]["uri"]=other;expect_fault(session,q,-32802);
+    q=p;q["compileUnit"]=0.0;expect_fault(session,q,-32602);
+    auto stale=a;stale["sourceText"]="stale";install(stale,b);expect_fault(session,p,-32802);
+
 }
 
 int main() { test_editor_native_type_alias_chain(); }

@@ -79,6 +79,8 @@ struct NativeApiService;
 class Cpp2IndexReplay;
 class SemanticInputs;
 struct Options {
+    // Set by dispatch after validated explicit project manifest selection.
+    bool explicit_project_manifest = false;
     string pattern_operation = "explain", pattern_input, pattern_directory;
     string pattern_selector, pattern_path, catalog_export_format;
     string msvc_operation = "plan", msvc_input, msvc_directory;
@@ -101,6 +103,7 @@ struct Options {
     std::uint64_t debug_range_base = 0;
     std::uint32_t debug_line = 0, debug_column = 0;
     string capnp_operation = "parse", capnp_input, capnp_namespace = "cx_generated", capnp_import_root;
+    string capnp_against, capnp_module_mode;
     string capnp_generic_name, capnp_specialized_name;
     string capnp_data, capnp_type;
     Strings capnp_type_arguments;
@@ -134,7 +137,7 @@ struct Options {
     string format_backend = "cxfmt", format_config;
     Strings format_files;
     bool format_write = false, format_generated = false;
-    int format_start = 0, format_end = 0;
+    int format_start = -1, format_end = -1;
     Strings catalog_inputs;
     string catalog_operation = "search", catalog_store, catalog_provider, catalog_registry,
         catalog_name, catalog_version, catalog_id, catalog_role,
@@ -214,6 +217,8 @@ struct Machine {
     Json data() const { return {{"os", os}, {"arch", arch}, {"abi", abi}}; }
 };
 Machine machine(const string &id);
+// Static canonical target identities and aliases; no installed/execution claims.
+Json target_catalog();
 Machine host();
 
 struct Project {

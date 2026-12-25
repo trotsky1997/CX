@@ -176,7 +176,7 @@ void ErrorReport::wrap(Error outer_error, std::string_view outer_message,
 void ErrorReport::wrap_impl(ErrorContext<Error> outer_ctx, bool outer_ctx_truncated,
                             std::string_view outer_message, std::string_view outer_operation) {
     ErrorCause previous(context_, std::move(message_), std::move(source_operation_));
-    previous.context_truncated = source_context_truncated_;
+    previous.context_truncated = previous.context_truncated || source_context_truncated_;
 
     context_ = std::move(outer_ctx);
     source_context_truncated_ = outer_ctx_truncated;

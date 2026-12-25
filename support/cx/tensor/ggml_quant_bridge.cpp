@@ -19,6 +19,10 @@ Result<Tensor> ggml_quantized_rows_matmul(TensorView input,const QuantizedRows& 
        input.shape()[1]!=weights.shape[1]||!weights.shape[1]||weights.shape[1]%32||
        options.threads<1||options.threads>256)
         return detail::fail(ErrorCode::invalid_shape,"Invalid ggml quantized matmul shape or threads");
+    if(format!=GgmlRowFormat::q4_0&&format!=GgmlRowFormat::q8_0)
+        return detail::fail(ErrorCode::invalid_data,"Unknown ggml quantized row format");
+    if(auto status=detail::view_status(input);!status)
+        return std::unexpected(status.error());
     const auto m=input.shape()[0],k=input.shape()[1],n=weights.shape[0];
     const auto count=elements(weights.shape);if(!count)return std::unexpected(count.error());
     const std::size_t block=format==GgmlRowFormat::q4_0?18:34;
@@ -26,6 +30,10 @@ Result<Tensor> ggml_quantized_rows_matmul(TensorView input,const QuantizedRows& 
         return detail::fail(ErrorCode::invalid_data,"Invalid ggml quantized row byte count");
     auto fallback=[&]()->Result<Tensor>{
         if(options.fallback!=GgmlFallback::cpu)return detail::fail(ErrorCode::unsupported,"ggml quantized backend unavailable");
+        // A validated empty output does not need a decoded weight tensor.
+        // Keep the same owning shape and byte-budget semantics as the
+        // enabled backend's empty-output path.
+        if(!m||!n)return Tensor::allocate(DType::f32,{m,n},max_bytes);
         auto decoded=format==GgmlRowFormat::q4_0?dequantize_q4_0(weights.shape,weights.bytes,max_bytes):
             dequantize_q8_0(weights.shape,weights.bytes,max_bytes);
         if(!decoded)return std::unexpected(decoded.error());

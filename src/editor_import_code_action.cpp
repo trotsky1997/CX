@@ -3,6 +3,7 @@
 #include "editor_completion_import_edits.hpp"
 #include "editor_current.hpp"
 #include <algorithm>
+#include <limits>
 
 namespace cx::editor {
 namespace {
@@ -49,6 +50,35 @@ Json workspace_edit(const Session& session, const string& uri, const Json& versi
     return {{"changes", {{uri, edits}}}};
 }
 
+bool exact_version(const Json& a, const Json& b) {
+    const auto representable = [](const Json& value) {
+        return value.is_number_integer() && (!value.is_number_unsigned() ||
+            value.get<std::uint64_t>() <= static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()));
+    };
+    return representable(a) && representable(b) && a.get<std::int64_t>() == b.get<std::int64_t>();
+}
+
+bool observation_binding(const Session& session, const Json& observation,
+                         const string& uri, const Json& document) {
+    if (observation.contains("uri") && (!observation.at("uri").is_string() ||
+        document_uri_key(observation.at("uri").get<string>()) != uri)) return false;
+    if (observation.contains("version") &&
+        !exact_version(observation.at("version"), document.at("version"))) return false;
+    if (observation.contains("sourceText") && observation.at("sourceText") != document.at("text")) return false;
+    if (observation.contains("context")) {
+        const auto& context = observation.at("context");
+        if (!context.is_object()) return false;
+        const auto selected = session.configuration.is_object()
+            ? session.configuration.value("cxlsp", Json::object()) : Json::object();
+        if (!selected.is_object()) return false;
+        for (const char* field : {"target", "profile"})
+            if (context.contains(field) &&
+                (!context.at(field).is_string() || !selected.contains(field) || selected.at(field) != context.at(field)))
+                return false;
+    }
+    return true;
+}
+
 bool known_origin(const Json& origin) {
     if (!origin.is_object() || !origin.contains("kind") || !origin["kind"].is_string()) return false;
     const auto& kind = origin["kind"].get_ref<const string&>();
@@ -73,27 +103,33 @@ Json editor_import_code_actions(const Session& session, const Json& params) {
             (kind == "" || kind == "quickfix")) allowed = true;
         if (!allowed) return actions;
     }
-    const string uri = params["textDocument"]["uri"].get<string>();
+    const string uri = document_uri_key(params["textDocument"]["uri"].get<string>());
     const Json* document = editor_document(session.documents, uri);
     if (!document || !document->is_object() || !document->contains("text") ||
         !(*document)["text"].is_string() || !document->contains("version") ||
         !(*document)["version"].is_number_integer()) return actions;
     if (params["textDocument"].contains("version") &&
-        params["textDocument"]["version"] != (*document)["version"]) return actions;
+        (!exact_version(params["textDocument"]["version"], (*document)["version"]))) return actions;
     // Require a snapshot stamp as well as the provider document version.
     if (!session.provider_facts.is_object() || !session.provider_facts.contains("snapshot") ||
         session.provider_facts["snapshot"] != session.snapshot) return actions;
     const Json* facts = current_editor_provider_document(session, uri);
-    if (!facts || !facts->contains("sourceText") || facts->at("sourceText") != document->at("text") ||
+    if (!facts || !exact_version(facts->at("version"), document->at("version")) || !facts->contains("sourceText") || facts->at("sourceText") != document->at("text") ||
         !facts->contains("unresolvedSymbols") || !(*facts)["unresolvedSymbols"].is_array())
         return actions;
+    const auto language = facts->value("language", document->value("languageId", string{}));
+    const bool c_family = language == "cpp" || language == "cpp2" || language == "c++" || language == "c";
+    // An explicitly different source language cannot consume C/C++ header
+    // or module proposals. Legacy reports may omit language.
+    if (!language.empty() && !c_family) return actions;
     const string& source = (*document)["text"].get_ref<const string&>();
     std::size_t request_begin = 0, request_end = 0;
     if (!exact_offsets(source, params["range"], request_begin, request_end)) return actions;
     Json emitted = Json::array();
     for (const auto& observation : (*facts)["unresolvedSymbols"]) {
         if (!observation.is_object() || !observation.contains("range") || !observation.contains("origin") ||
-            !known_origin(observation["origin"])) continue;
+            !known_origin(observation["origin"]) || !observation_binding(session, observation, uri, *document)) continue;
+        if (language == "c" && observation["origin"]["kind"] == "module") continue;
         std::size_t begin = 0, end = 0;
         if (!exact_offsets(source, observation["range"], begin, end) || begin == end) continue;
         // A cursor may sit at the end of the observed token.
@@ -113,8 +149,13 @@ Json editor_import_code_actions(const Session& session, const Json& params) {
         if (std::find(emitted.begin(), emitted.end(), edits) != emitted.end()) continue;
         emitted.push_back(edits);
         const string& kind = observation["origin"]["kind"].get_ref<const string&>();
-        Json action = {{"title", kind == "module" ? "Import module for unresolved symbol" :
-            "Include header for unresolved symbol"}, {"kind", "quickfix"},
+        // The planner has validated this explicit origin. Expose its name
+        // so alternate header/module proposals remain distinguishable in UI.
+        const auto name = observation["origin"].value("name",
+            observation["origin"].value(kind == "header" ? "header" : "module", string{}));
+        const auto title = (kind == "module" ? "Import module " : "Include header ") + name +
+            " for unresolved symbol";
+        Json action = {{"title", title}, {"kind", "quickfix"},
             {"edit", workspace_edit(session, uri, (*document)["version"], edits)}};
         actions.push_back(std::move(action));
     }

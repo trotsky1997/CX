@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cx/model/capnp_specialize.hpp"
 #include "cx/model/capnp_schema_layout.hpp"
+#include "cx/model/capnp_schema_emit.hpp"
 
 #include <cassert>
 #include <string>
+#include <iostream>
 
 using namespace cx::model::capnp::schema;
 
@@ -46,7 +48,19 @@ struct Box(T) {
     Document derivative;
     derivative.file_id=parsed->file_id;
     derivative.declarations.push_back(*result);
-    auto layout=layout_document(derivative);
+    // Formatting and reparsing the generic source retain both the parameter
+    // and nested argument structure. Formatting the derivative emits concrete
+    // source, independently reparsed before the native layout consumer.
+    auto generic_source=emit(*parsed);
+    assert(generic_source);
+    auto generic_again=parse(*generic_source);
+    assert(generic_again&&generic_again->declarations[0].generic_parameters[0]=="T");
+    assert(generic_again->declarations[0].fields[2].type.arguments[0].arguments[0].name=="T");
+    auto specialized_source=emit(derivative);
+    assert(specialized_source);
+    auto specialized_again=parse(*specialized_source);
+    assert(specialized_again&&specialized_again->declarations[0].generic_parameters.empty());
+    auto layout=layout_document(*specialized_again);
     assert(layout);
     assert(layout->structures.size() == 1);
     assert(layout->structures[0].name == "TextBox");
@@ -54,6 +68,7 @@ struct Box(T) {
     assert(layout->structures[0].fields[0].type.kind == WireType::text);
     assert(layout->structures[0].fields[1].type.kind == WireType::list);
     assert(layout->structures[0].fields[1].type.arguments[0].kind == WireType::text);
+    assert(layout->structures[0].fields[2].type.arguments[0].arguments[0].kind == WireType::text);
 
     request.id=0xabcdef1234567891ULL;
     auto identified=specialize(*parsed, request);
@@ -78,4 +93,12 @@ struct Box(T) {
     auto rejected=specialize(*recursive, Specialization{"Node", {Type{"Text", {}}}, "TextNode", {}});
     assert(!rejected);
     assert(rejected.error().location.offset == recursive->declarations[0].fields[0].location.offset);
+    std::cout<<"PASS generic parse/format/local specialization workflow\n"
+             <<"Observed generic_source_bytes="<<generic_source->size()
+             <<" specialized_source_bytes="<<specialized_source->size()
+             <<" concrete_fields="<<layout->structures[0].fields.size()
+             <<" nested_type_depth=2 generic_parameter="<<generic_again->declarations[0].generic_parameters[0]
+             <<" concrete_nested_leaf="<<specialized_again->declarations[0].fields[2].type.arguments[0].arguments[0].name
+             <<" arity_error_source_offset="<<arity.error().location.offset
+             <<" recursive_error_source_offset="<<rejected.error().location.offset<<"\n";
 }

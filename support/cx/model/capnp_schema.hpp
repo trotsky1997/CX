@@ -66,6 +66,7 @@ struct Document {
     std::vector<Import> imports;
     std::vector<AnnotationApplication> annotations; // File annotations.
     std::vector<AnnotationDeclaration> annotation_declarations;
+    std::optional<Location> file_id_location; // Source @ token; absent for synthetic documents.
 };
 struct ParseLimits { std::size_t max_bytes=2*1024*1024, max_tokens=100000, max_depth=64, max_annotations=4096; };
 

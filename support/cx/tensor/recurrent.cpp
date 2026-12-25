@@ -1,4 +1,7 @@
 #include "recurrent.hpp"
+#include "cpu_detail.hpp"
+#include <span>
+#include <vector>
 
 #include <cmath>
 #include <limits>
@@ -102,21 +105,28 @@ Result<float> gate_affine(TensorView input, TensorView hidden,
                           const std::optional<TensorView>& bh,
                           std::size_t batch_row, std::size_t gate_row,
                           std::size_t input_size, std::size_t hidden_size,
-                          bool reset_recurrent = false, float reset = 1.0f) {
-    float total = 0.0f;
+                          std::span<const float> reset = {}) {
+    double total=0, correction=0;
+    auto add=[&](double term) {
+        const double next=total+term;
+        if(std::isfinite(total)&&std::isfinite(term))
+            correction+=std::abs(total)>=std::abs(term)?(total-next)+term:(term-next)+total;
+        else correction=0;
+        total=next;
+    };
     for (std::size_t j = 0; j < input_size; ++j) {
         auto x = value(input, batch_row, j); if (!x) return std::unexpected(x.error());
         auto w = value(wi, gate_row, j); if (!w) return std::unexpected(w.error());
-        total += *x * *w;
+        add(static_cast<double>(*x)* *w);
     }
     for (std::size_t j = 0; j < hidden_size; ++j) {
         auto h = value(hidden, batch_row, j); if (!h) return std::unexpected(h.error());
         auto w = value(wh, gate_row, j); if (!w) return std::unexpected(w.error());
-        total += (reset_recurrent ? reset * *h : *h) * *w;
+        add(static_cast<double>(reset.empty() ? *h : reset[j] * *h) * *w);
     }
     auto a = vector_value(bi, gate_row); if (!a) return std::unexpected(a.error());
     auto b = vector_value(bh, gate_row); if (!b) return std::unexpected(b.error());
-    return total + *a + *b;
+    add(*a);add(*b);return static_cast<float>(total+correction);
 }
 
 } // namespace
@@ -134,6 +144,12 @@ Result<LstmState> lstm_cell(TensorView input, TensorView previous_hidden,
     r = require_shape(previous_cell, Shape{batch, hidden_size}, "previous cell");
     if (!r) return std::unexpected(r.error());
 
+    // Both tensors belong to the returned state, so their combined logical
+    // bytes must fit the caller's output budget before either allocation.
+    const auto count = elements(Shape{batch, hidden_size});
+    if (!count) return std::unexpected(count.error());
+    if (*count > max_output_bytes / sizeof(float) / 2)
+        return std::unexpected(error(ErrorCode::allocation, "LSTM hidden and cell outputs exceed combined byte limit"));
     auto out_h = Tensor::zeros(DType::f32, Shape{batch, hidden_size}, max_output_bytes);
     if (!out_h) return std::unexpected(out_h.error());
     auto out_c = Tensor::zeros(DType::f32, Shape{batch, hidden_size}, max_output_bytes);
@@ -166,8 +182,106 @@ Result<LstmState> lstm_cell(TensorView input, TensorView previous_hidden,
     return LstmState{std::move(*out_h), std::move(*out_c)};
 }
 
+Result<LstmCellBackwardResult> lstm_cell_backward(TensorView input,
+    TensorView previous_hidden, TensorView previous_cell, const LstmWeights& weights,
+    TensorView upstream, LstmOutput output, std::stop_token stop) {
+    return detail::guard([&]() -> Result<LstmCellBackwardResult> {
+        if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "LSTM differentiation cancelled");
+        if (output != LstmOutput::hidden && output != LstmOutput::cell)
+            return detail::fail(ErrorCode::invalid_data, "Unknown LSTM output selector");
+        std::size_t batch=0,in_size=0,h_size=0;
+        auto valid=validate_common(input,previous_hidden,weights.input,weights.recurrent,
+            weights.input_bias,weights.recurrent_bias,4,batch,in_size,h_size);
+        if (!valid) return std::unexpected(valid.error());
+        for (auto view : {input,previous_hidden,previous_cell,weights.input,weights.recurrent,upstream}) {
+            auto status=detail::f32_view(view);
+            if (!status) return std::unexpected(status.error());
+        }
+        for (auto bias : {weights.input_bias,weights.recurrent_bias}) {
+            if (bias) { auto status=detail::f32_view(*bias); if (!status) return std::unexpected(status.error()); }
+        }
+        auto shape=Shape{batch,h_size};
+        auto status=require_shape(previous_cell,shape,"previous cell");
+        if (!status) return std::unexpected(status.error());
+        status=require_shape(upstream,shape,"LSTM upstream");
+        if (!status) return std::unexpected(status.error());
+        auto dx=Tensor::zeros(DType::f32,input.shape());if(!dx)return std::unexpected(dx.error());
+        auto dh=Tensor::zeros(DType::f32,previous_hidden.shape());if(!dh)return std::unexpected(dh.error());
+        auto dc=Tensor::zeros(DType::f32,previous_cell.shape());if(!dc)return std::unexpected(dc.error());
+        auto dwi=Tensor::zeros(DType::f32,weights.input.shape());if(!dwi)return std::unexpected(dwi.error());
+        auto dwh=Tensor::zeros(DType::f32,weights.recurrent.shape());if(!dwh)return std::unexpected(dwh.error());
+        LstmCellBackwardResult result{std::move(*dx),std::move(*dh),std::move(*dc),std::move(*dwi),std::move(*dwh),{},{}};
+        if(weights.input_bias) {
+            auto t=Tensor::zeros(DType::f32,weights.input_bias->shape());if(!t)return std::unexpected(t.error());
+            result.input_bias=std::move(*t);
+        }
+        if(weights.recurrent_bias) {
+            auto t=Tensor::zeros(DType::f32,weights.recurrent_bias->shape());if(!t)return std::unexpected(t.error());
+            result.recurrent_bias=std::move(*t);
+        }
+        const auto add=[](MutableTensorView view,const Shape& index,float delta)->Result<void>{
+            auto old=read_f32(view,index);if(!old)return std::unexpected(old.error());
+            return write_f32(view,index,*old+delta);
+        };
+        for(std::size_t b=0;b<batch;++b) for(std::size_t j=0;j<h_size;++j) {
+            if(stop.stop_requested()) return detail::fail(ErrorCode::cancelled,"LSTM differentiation cancelled");
+            float gates[4]{};
+            for(std::size_t g=0;g<4;++g) {
+                auto a=gate_affine(input,previous_hidden,weights.input,weights.recurrent,
+                    weights.input_bias,weights.recurrent_bias,b,g*h_size+j,in_size,h_size);
+                if(!a)return std::unexpected(a.error());
+                gates[g]=*a;
+            }
+            const float f=sigmoid(gates[0]), i=sigmoid(gates[1]), candidate=std::tanh(gates[2]), o=sigmoid(gates[3]);
+            auto old=value(previous_cell,b,j);if(!old)return std::unexpected(old.error());
+            auto grad=value(upstream,b,j);if(!grad)return std::unexpected(grad.error());
+            const float c=f* *old+i*candidate, tanh_c=std::tanh(c);
+            // Evaluate the analytic derivatives from the preactivations.
+            // Rounded F32 sigmoid/tanh values can already equal +/-1 even
+            // though a weighted derivative is still representable as F32.
+            const auto sigmoid_slope=[](float x) {
+                const double t=std::exp(-std::abs(static_cast<double>(x)));
+                return t/((1+t)*(1+t));
+            };
+            const auto tanh_slope=[](float x) {
+                const double t=std::exp(-2*std::abs(static_cast<double>(x)));
+                return 4*t/((1+t)*(1+t));
+            };
+            const double dc_new=output==LstmOutput::hidden
+                ? static_cast<double>(*grad)*o*tanh_slope(c) : *grad;
+            const double dg[4]{dc_new* *old*sigmoid_slope(gates[0]),
+                dc_new*candidate*sigmoid_slope(gates[1]),
+                dc_new*i*tanh_slope(gates[2]),
+                output==LstmOutput::hidden ? static_cast<double>(*grad)*tanh_c*sigmoid_slope(gates[3]) : 0.0};
+            status=write_f32(result.previous_cell.view(),Shape{b,j},dc_new*f);
+            if(!status)return std::unexpected(status.error());
+            for(std::size_t g=0;g<4;++g) {
+                // Cell output has no path through the output gate.
+                if(output==LstmOutput::cell && g==3)continue;
+                const auto row=g*h_size+j;const auto delta=dg[g];
+                if(result.input_bias) {status=add(result.input_bias->view(),Shape{row},delta);if(!status)return std::unexpected(status.error());}
+                if(result.recurrent_bias) {status=add(result.recurrent_bias->view(),Shape{row},delta);if(!status)return std::unexpected(status.error());}
+                for(std::size_t k=0;k<in_size;++k) {
+                    auto x=value(input,b,k);if(!x)return std::unexpected(x.error());
+                    auto w=value(weights.input,row,k);if(!w)return std::unexpected(w.error());
+                    status=add(result.input_weights.view(),Shape{row,k},delta* *x);if(!status)return std::unexpected(status.error());
+                    status=add(result.input.view(),Shape{b,k},delta* *w);if(!status)return std::unexpected(status.error());
+                }
+                for(std::size_t k=0;k<h_size;++k) {
+                    auto h=value(previous_hidden,b,k);if(!h)return std::unexpected(h.error());
+                    auto w=value(weights.recurrent,row,k);if(!w)return std::unexpected(w.error());
+                    status=add(result.recurrent_weights.view(),Shape{row,k},delta* *h);if(!status)return std::unexpected(status.error());
+                    status=add(result.previous_hidden.view(),Shape{b,k},delta* *w);if(!status)return std::unexpected(status.error());
+                }
+            }
+        }
+        return result;
+    });
+}
+
 Result<Tensor> gru_cell(TensorView input, TensorView previous_hidden,
                         const GruWeights& weights, std::size_t max_output_bytes) {
+    return detail::guard([&]() -> Result<Tensor> {
     std::size_t batch = 0, input_size = 0, hidden_size = 0;
     auto valid = validate_common(input, previous_hidden, weights.input, weights.recurrent,
                                  weights.input_bias, weights.recurrent_bias,
@@ -176,34 +290,41 @@ Result<Tensor> gru_cell(TensorView input, TensorView previous_hidden,
     auto output = Tensor::zeros(DType::f32, Shape{batch, hidden_size}, max_output_bytes);
     if (!output) return std::unexpected(output.error());
     auto out = output->view();
+    std::vector<float> resets(hidden_size);
     for (std::size_t b = 0; b < batch; ++b) {
+        // Reset-before-matrix means each previous-hidden coordinate has
+        // its own reset gate, shared by every candidate output row.
+        for (std::size_t k = 0; k < hidden_size; ++k) {
+            const auto row = static_cast<std::size_t>(GruGate::reset) * hidden_size + k;
+            auto reset = gate_affine(input, previous_hidden, weights.input, weights.recurrent,
+                weights.input_bias, weights.recurrent_bias, b, row, input_size, hidden_size);
+            if (!reset) return std::unexpected(reset.error());
+            resets[k] = sigmoid(*reset);
+        }
         for (std::size_t j = 0; j < hidden_size; ++j) {
             const std::size_t zrow = static_cast<std::size_t>(GruGate::update) * hidden_size + j;
-            const std::size_t rrow = static_cast<std::size_t>(GruGate::reset) * hidden_size + j;
             const std::size_t nrow = static_cast<std::size_t>(GruGate::candidate) * hidden_size + j;
             auto z = gate_affine(input, previous_hidden, weights.input, weights.recurrent,
                                  weights.input_bias, weights.recurrent_bias,
                                  b, zrow, input_size, hidden_size);
             if (!z) return std::unexpected(z.error());
-            auto reset = gate_affine(input, previous_hidden, weights.input, weights.recurrent,
-                                     weights.input_bias, weights.recurrent_bias,
-                                     b, rrow, input_size, hidden_size);
-            if (!reset) return std::unexpected(reset.error());
             auto n = gate_affine(input, previous_hidden, weights.input, weights.recurrent,
                                  weights.input_bias, weights.recurrent_bias,
-                                 b, nrow, input_size, hidden_size, true, sigmoid(*reset));
+                                 b, nrow, input_size, hidden_size, resets);
             if (!n) return std::unexpected(n.error());
             const std::size_t ix[] = {b, j};
             auto old = read_f32(previous_hidden, ix);
             if (!old) return std::unexpected(old.error());
-            const float update = sigmoid(*z);
+            const double update = 1.0/(1.0+std::exp(-static_cast<double>(*z)));
+            const double complement = 1.0/(1.0+std::exp(static_cast<double>(*z)));
             const float candidate = std::tanh(*n);
             // z is the retained previous-state fraction in this convention.
-            auto wr = write_f32(out, ix, update * *old + (1.0f - update) * candidate);
+            auto wr = write_f32(out, ix, update * *old + complement * candidate);
             if (!wr) return std::unexpected(wr.error());
         }
     }
     return std::move(*output);
+    });
 }
 
 } // namespace cx::tensor

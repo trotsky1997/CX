@@ -96,7 +96,7 @@ std::vector<Finding> analyze(std::string_view source, std::string_view selection
     style_rules(source, lexical.tokens, findings);
     if (!safe_only) {
         arithmetic_rules(lexical.tokens, findings);
-        control_rules(lexical.tokens, findings);
+        control_rules(source, lexical.tokens, findings);
         local_rules(lexical.tokens, findings);
     }
     std::erase_if(findings, [&](const Finding& finding) {

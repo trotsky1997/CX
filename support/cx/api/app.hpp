@@ -29,6 +29,7 @@ struct ParameterSpec {
     bool required = false;
     cx::json::value schema;
     std::string description;
+    bool deprecated = false;
 };
 struct BodySpec {
     std::string media_type = "application/json";
@@ -48,6 +49,23 @@ struct ResponseSpec {
     std::vector<BodySpec> additional_bodies;
     std::vector<ResponseHeaderSpec> headers;
 };
+/// Documentation link metadata, not a request to resolve or fetch a URL.
+struct OpenApiExternalDocs {
+    std::string url;
+    std::string description;
+};
+/// Server variable documentation. An empty choices list means no enum.
+struct OpenApiServerVariable {
+    std::string default_value;
+    std::vector<std::string> choices;
+    std::string description;
+};
+/// Server URL metadata for documentation; not a network endpoint binding.
+struct OpenApiServer {
+    std::string url;
+    std::string description;
+    std::map<std::string, OpenApiServerVariable> variables;
+};
 struct RouteSpec {
     std::string method = "GET", path, operation_id, summary, description;
     std::vector<std::string> tags;
@@ -55,6 +73,9 @@ struct RouteSpec {
     std::optional<BodySpec> request_body;
     std::vector<ResponseSpec> responses;
     bool include_in_schema=true;
+    bool deprecated = false;
+    std::optional<OpenApiExternalDocs> external_docs;
+    std::vector<OpenApiServer> servers;
 };
 
 struct QueryFailure {

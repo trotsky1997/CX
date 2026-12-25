@@ -67,7 +67,7 @@ Result<Tensor> group_norm(TensorView input, std::size_t groups,
             for (std::size_t g = 0; g < groups; ++g) {
                 const auto begin = g * width;
                 const auto end = begin + width;
-                double mean = 0, m2 = 0, count = 0;
+                double sum = 0, correction = 0, m2 = 0, count = 0;
                 for (std::size_t c = begin; c < end; ++c)
                     for (std::size_t h = 0; h < shape[2]; ++h)
                         for (std::size_t w = 0; w < shape[3]; ++w) {
@@ -77,9 +77,18 @@ Result<Tensor> group_norm(TensorView input, std::size_t groups,
                             if (!std::isfinite(*value))
                                 return detail::fail(ErrorCode::invalid_data, "Normalization input must be finite");
                             ++count;
-                            const double delta = static_cast<double>(*value) - mean;
-                            mean += delta / count;
-                            m2 += delta * (static_cast<double>(*value) - mean);
+                            const double term=*value,next=sum+term;
+                            correction+=std::abs(sum)>=std::abs(term)?(sum-next)+term:(term-next)+sum;
+                            sum=next;
+                        }
+                const double mean=(sum+correction)/count;
+                for (std::size_t c=begin;c<end;++c)
+                    for (std::size_t h=0;h<shape[2];++h)
+                        for (std::size_t w=0;w<shape[3];++w) {
+                            auto x=read_f32(input,Shape{n,c,h,w});
+                            if(!x)return std::unexpected(x.error());
+                            const double delta=static_cast<double>(*x)-mean;
+                            m2+=delta*delta;
                         }
                 const double denominator = std::sqrt(m2 / count + static_cast<double>(epsilon));
                 if (!(denominator > 0))

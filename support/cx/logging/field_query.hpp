@@ -21,6 +21,9 @@ struct FieldQuery {
     // Values are compared using FieldValue equality, including the variant type.
     std::vector<Field> fields;
     std::size_t limit = 256;
+    // Inclusive input index to resume from; size or larger yields no results.
+    // This is an input position, not a count of matching events.
+    std::size_t start_index = 0;
 };
 
 // Returns matching indices in input order. The caller owns the events and must

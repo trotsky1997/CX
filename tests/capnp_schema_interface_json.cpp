@@ -103,5 +103,25 @@ interface Service extends(Base) {
     contains(json, "\"parameters\":[");
     contains(json, "\"results\":[");
     contains(json, "\"arguments\":[{\"arguments\":[],\"name\":\"Entry\"}],\"name\":\"List\"");
+    const std::string annotation_source = R"capnp(@0xded0ded0ded0ded0;
+annotation role @0xded0ded0ded0ded1 (file, struct, field, enum, enumerant, interface) :Text;
+interface Service $role("service") {}
+enum State { ready @0 $role("member"); }
+)capnp";
+    auto annotated = schema::parse(annotation_source);
+    require(annotated.has_value(), "Parse interface annotation declaration");
+    const auto annotation_json = schema::schema_json_text(*annotated);
+    require(annotation_json == cx::json::stringify(schema::schema_json(*annotated)),
+            "Annotation JSON serializers disagree");
+    contains(annotation_json, R"json("targets":["file","struct","field","enum","enumerator","interface"])json");
+    contains(annotation_json, R"json("id":"0xded0ded0ded0ded1")json");
+    contains(annotation_json, R"json("expression":"\"service\"")json");
+    contains(annotation_json, R"json("expression":"\"member\"")json");
+    require(annotation_json.find("\"unknown\"") == std::string::npos,
+            "Known annotation target not serialized as unknown");
+    const auto& annotation = annotated->annotation_declarations.front();
+    check_location(annotation_source, annotation.location.offset, annotation.location.line,
+                   annotation.location.column, "annotation role");
+    std::cout << "PASS Capnp JSON ordered interface annotation target metadata\n";
     return EXIT_SUCCESS;
 }

@@ -7,11 +7,13 @@
 #include <cmath>
 #include <concepts>
 #include <cstddef>
+#include <initializer_list>
 #include <iterator>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 namespace cx::test {
 
@@ -47,16 +49,21 @@ std::string describe(const T& value) {
     }
 }
 
+template<class T> struct is_initializer_list : std::false_type {};
+template<class T> struct is_initializer_list<std::initializer_list<T>> : std::true_type {};
+
 template<class Range>
-std::string describe_range(const Range& range) {
-    using std::begin;
-    using std::end;
-    auto it = begin(range);
-    const auto last = end(range);
-    std::size_t size = 0;
-    for (; it != last; ++it) ++size;
-    return "range(size=" + std::to_string(size) + ")";
+auto expected_range(Range&& expected) {
+    using Value = std::decay_t<Range>;
+    if constexpr (is_initializer_list<Value>::value) {
+        // initializer_list copies only a view of its backing array.
+        // Own the values for a matcher that may outlive the expression.
+        return std::vector<typename Value::value_type>(expected.begin(),expected.end());
+    } else {
+        return Value(std::forward<Range>(expected));
+    }
 }
+
 } // namespace matcher_detail
 
 // Factories return ordinary value objects and can be moved into or captured by
@@ -141,7 +148,9 @@ auto contains(Needle&& needle) {
         using std::end;
         if constexpr (requires { begin(range); end(range); }) {
             std::size_t index = 0;
-            for (auto it = begin(range), last = end(range); it != last; ++it, ++index) {
+            auto it = begin(range);
+            const auto last = end(range);
+            for (; it != last; ++it, ++index) {
                 if constexpr (requires { { *it == wanted } -> std::convertible_to<bool>; }) {
                     if (static_cast<bool>(*it == wanted)) return {true, {}};
                 } else {
@@ -149,7 +158,9 @@ auto contains(Needle&& needle) {
                                       matcher_detail::describe(wanted)};
                 }
             }
-            return {false, "range " + matcher_detail::describe_range(range) + " does not contain " +
+            // The traversal already counted the inspected elements. Do not
+            // restart a range just to format its mismatch.
+            return {false, "range range(size=" + std::to_string(index) + ") does not contain " +
                               matcher_detail::describe(wanted)};
         } else {
             return {false, "actual value is not a range"};
@@ -157,10 +168,11 @@ auto contains(Needle&& needle) {
     };
 }
 
+// Explicit initializer_list input is copied into owned values. Other range
+// value/view types retain their normal capture ownership semantics.
 template<class ExpectedRange>
 auto range_equal(ExpectedRange&& expected) {
-    using Value = std::decay_t<ExpectedRange>;
-    return [wanted = Value(std::forward<ExpectedRange>(expected))](const auto& actual) -> MatchResult {
+    return [wanted = matcher_detail::expected_range(std::forward<ExpectedRange>(expected))](const auto& actual) -> MatchResult {
         using std::begin;
         using std::end;
         if constexpr (requires { begin(actual); end(actual); begin(wanted); end(wanted); }) {

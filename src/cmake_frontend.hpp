@@ -54,13 +54,22 @@ struct CustomCommand {
     Location at;
     Path source, binary, directory;
     std::vector<Strings> commands;
+    std::vector<Location> command_origins;
     Pieces depends;
     Strings outputs;
-    bool all = false, verbatim = false;
+    bool all = false, verbatim = false, expand_lists = false;
+};
+struct DeferredFile {
+    Location at;
+    Path source, binary;
+    string output, input, condition = "1";
+    bool from_input = false, explicit_newline = false, crlf = false;
 };
 struct TestCase {
     string exe;
     Test test;
+    Path directory;
+    Variables raw_properties;
 };
 struct Function {
     Program code;
@@ -82,7 +91,11 @@ struct Project {
     string profile;
     Variables aliases, cache;
     std::map<string, Model> models;
+    std::map<Path, Strings> directory_target_names;
+    std::map<Path, Strings> directory_children;
+    std::map<Path, Strings> directory_imported_targets;
     std::map<string, CustomCommand> custom;
+    std::vector<DeferredFile> deferred_files;
     std::map<string, string> custom_outputs;
     std::map<string, Properties> perFile;
     std::map<string, TestCase> tests;
@@ -104,6 +117,7 @@ struct Project {
     bool files(Scope &, const string &cmd, const Strings &, const Location &);
     bool custom_command(Scope &, const string &cmd, const Strings &, const Location &);
     bool packages(Scope &, const string &cmd, const Strings &, const Location &);
+    void generate_deferred_files();
     Graph lower_graph();
     std::pair<Target, Target> library(const string &name);
     string resolve(string id, const Location &) const;
@@ -117,6 +131,7 @@ struct Project {
 struct Match {
     size_t start = string::npos, size = 0;
     Strings groups;
+    std::vector<bool> present;
 };
 Match match(const string &pattern, const string &value, const Location &at, Context &ctx);
 void save_match(Scope &, const Match &);
@@ -125,6 +140,31 @@ bool boolean(const string &);
 bool ident(char c);
 bool known(const string &);
 Strings list(const string &s, bool empty = false);
+void apply_test_labels(Test &, const string &value, bool append);
+void apply_directory_includes(Scope &, std::map<string, Model> &, const Strings &, const Location &);
+void apply_compile_definition(Usage &, string value, const Location &, bool ordered_raw = false);
+void prioritize_source_includes(Target &, const std::map<string, Strings> &);
+void capture_current_include_setting(const Scope &, std::map<string, Model> &);
+void apply_current_directory_includes(Context &, const Model &, Usage &);
+void configure_inline_file(Context &, Scope &, const Strings &, const Location &);
+void configure_string(Context &, Scope &, const Strings &, const Location &);
+void list_sublist(Scope &, const Strings &, const Location &);
+void list_read(Scope &, const Strings &, const Location &);
+void list_transform(Scope &, const Strings &, const Location &, Context &);
+void list_sort(Scope &, const Strings &, const Location &, Context &);
+void string_genex_strip(Scope &, const Strings &, const Location &, Context &);
+void string_json_read(Scope &, const Strings &, const Location &, Context &);
+Strings evaluate_custom_argv(Project &, const CustomCommand &, const Strings &);
+Strings lower_link_options(const string &, const Location &);
+void math_expression(Scope &, const Strings &, const Location &);
+void string_compare(Scope &, const Strings &, const Location &);
+void string_repeat(Scope &, const Strings &, const Location &, Context &);
+void string_make_c_identifier(Scope &, const Strings &, const Location &);
+void string_hex(Scope &, const Strings &, const Location &, Context &);
+void string_ascii(Scope &, const Strings &, const Location &, Context &);
+void string_regex_quote(Scope &, const Strings &, const Location &, Context &);
+void string_find(Scope &, const Strings &, const Location &);
+void string_join(Scope &, const Strings &, const Location &, Context &);
 Strings slice(const Strings &, size_t, size_t end = string::npos);
 void expect(const Strings &, size_t, const Location &, const string &operation);
 void replace_all(string &, std::string_view, std::string_view);

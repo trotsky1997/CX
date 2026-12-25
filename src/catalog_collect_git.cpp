@@ -91,7 +91,10 @@ Json dependencies_of(const Json& row) {
 void emit_release(CollectionBuilder& builder, const string& package_name,
                   const string& package_path, const string& version,
                   const Json& release, const Json& package_defaults) {
-    if (version.empty() || !release.is_object()) return;
+    if (version.empty() || !release.is_object()) {
+        builder.issue(package_path, "invalid-release", "Git registry release requires a version and JSON object.");
+        return;
+    }
     Json merged = package_defaults.is_object() ? package_defaults : Json::object();
     for (auto it = release.begin(); it != release.end(); ++it) merged[it.key()] = it.value();
 
@@ -170,11 +173,10 @@ void collect_package(CollectionBuilder& builder, const string& path,
             }
         } else if (releases->is_array()) {
             for (const auto& release : *releases) {
-                if (!release.is_object()) continue;
                 string version = text_at(release, "version");
                 if (version.empty()) version = text_at(release, "tag");
                 emit_release(builder, name, path, version, release, defaults);
-                if (version == current) emitted_current = true;
+                if (!version.empty() && version == current && release.is_object()) emitted_current = true;
             }
         } else {
             builder.issue(path, "invalid-releases", "Package releases must be an object or array.");

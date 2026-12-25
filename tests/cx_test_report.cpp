@@ -12,11 +12,13 @@ int main() {
     run.passed = 1;
     run.failed = 1;
     run.skipped = 1;
+    run.elapsed_ns = 1234567890;
 
     TestResult passed{};
     passed.info.suite = "suite<&";
     passed.info.name = "pass\"";
     passed.status = Status::passed;
+    passed.elapsed_ns = 123456789;
     passed.setup_completed = true;
     passed.body_started = true;
     passed.teardown_started = true;
@@ -71,7 +73,8 @@ int main() {
     assert(xml.find("<failure message=") != std::string::npos);
     assert(xml.find("<skipped message=") != std::string::npos);
     assert(xml.find("duplicate &lt;name&gt;") != std::string::npos);
-    assert(xml.find("time=\"") == std::string::npos);
+    assert(xml.find("time=\"1.234567890\"") != std::string::npos);
+    assert(xml.find("name=\"pass&quot;\" time=\"0.123456789\"") != std::string::npos);
 
     RunResult bytes{};
     TestResult unusual{};

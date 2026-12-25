@@ -1,11 +1,13 @@
 #pragma once
 #include "parallel.hpp"
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <limits>
 #include <mutex>
 #include <queue>
 #include <stdexcept>
+#include <string>
 
 namespace cx {
 struct Dispatch {
@@ -23,27 +25,55 @@ std::vector<Dispatch> dispatch_graph(const std::vector<std::vector<size_t>> &nee
     const size_t count = needs.size();
     if (!count)
         return {};
+    // Dependencies are a relation, not repeated link operands. A duplicate
+    // provider for the same node must not inflate its fanout priority.
+    auto parents = needs;
+    for (auto &list : parents) {
+        std::sort(list.begin(), list.end());
+        list.erase(std::unique(list.begin(), list.end()), list.end());
+    }
     std::vector<Dispatch> times(count);
     std::vector<std::vector<size_t>> consumers(count);
     std::vector<size_t> waiting(count), fanout(count), reversed;
     for (size_t i = 0; i < count; ++i) {
-        waiting[i] = needs[i].size();
-        for (auto p : needs[i])
-            consumers.at(p).push_back(i);
+        waiting[i] = parents[i].size();
+        for (auto p : parents[i]) {
+            if (p >= count)
+                throw std::out_of_range("dispatch graph action " + std::to_string(i) +
+                                        " references missing prerequisite " + std::to_string(p));
+            consumers[p].push_back(i);
+        }
     }
     for (size_t i = 0; i < count; ++i)
         if (!(fanout[i] = consumers[i].size()))
             reversed.push_back(i);
     for (size_t n = 0; n < reversed.size(); ++n) {
         auto v = reversed[n];
-        for (auto p : needs[v]) {
+        for (auto p : parents[v]) {
             times[p].downstream = std::max(times[p].downstream, times[v].downstream + 1);
             if (!--fanout[p])
                 reversed.push_back(p);
         }
     }
-    if (reversed.size() != count)
-        throw std::logic_error("cycle in dispatch graph");
+    if (reversed.size() != count) {
+        // A node left after the reverse topological pass has an unresolved
+        // consumer. Follow only these edges until encountering a repeated
+        // node, then report the closed cycle, not its acyclic ancestors.
+        auto current = static_cast<size_t>(std::find_if(fanout.begin(), fanout.end(),
+            [](size_t n) { return n != 0; }) - fanout.begin());
+        std::vector<size_t> walk, seen(count, count);
+        while (seen[current] == count) {
+            seen[current] = walk.size();
+            walk.push_back(current);
+            current = *std::find_if(consumers[current].begin(), consumers[current].end(),
+                [&](size_t next) { return fanout[next] != 0; });
+        }
+        std::string message = "cycle in dispatch graph: ";
+        for (size_t i = seen[current]; i < walk.size(); ++i)
+            message += std::to_string(walk[i]) + " -> ";
+        message += std::to_string(current);
+        throw std::logic_error(message);
+    }
     auto lower_priority = [&](size_t a, size_t b) {
         if (times[a].downstream != times[b].downstream)
             return times[a].downstream < times[b].downstream;
@@ -98,21 +128,10 @@ std::vector<Dispatch> dispatch_graph(const std::vector<std::vector<size_t>> &nee
                 changed.notify_all();
         }
     };
-    {
-        // The calling thread participates, including at -j1.
-        std::vector<std::jthread> workers;
-        auto jobs = job_budget(count, requested);
-        try {
-            for (size_t i = 1; i < jobs; ++i)
-                workers.emplace_back(run);
-        } catch (...) {
-            std::lock_guard lock(mutex);
-            cancelled = true;
-            changed.notify_all();
-            throw;
-        }
-        run();
-    }
+    // Use the ABI-backed worker launcher so automatic dispatch nested in
+    // a graph action inherits the runtime's active-worker budget. The caller
+    // participates and every worker is joined before returning.
+    parallel_for(job_budget(count, requested), requested, [&](size_t) { run(); });
     for (const auto &error : errors)
         if (error)
             std::rethrow_exception(error);

@@ -13,6 +13,8 @@ namespace cx::upstream_native {
 //
 // Add requires a new filename and a complete name/version/build record.
 // Update shallowly replaces supplied record fields; omitted fields survive.
+// Previously declared name/version/build/subdir cannot change during update.
+// A deliberate replacement under the same filename requires remove then add.
 // Remove deletes an existing record. Revoke marks an existing record with
 // revoked=true, preserving its metadata and dependencies.
 //

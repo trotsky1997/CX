@@ -14,6 +14,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -39,14 +40,20 @@ bool text_field(const Json& row, const char* key, std::string& out) {
     return out.size() <= max_text && out.find('\0') == std::string::npos;
 }
 
-bool range_field(const Json& row, const char* key, SourceRange& out, std::size_t size) {
+bool range_field(const Json& row, const char* key, SourceRange& out, std::string_view source) {
     if (!row.contains(key) || !row[key].is_object()) return false;
     const auto& r = row[key];
     if (!r.contains("offset") || !r.contains("length") ||
         !natural(r["offset"]) || !natural(r["length"])) return false;
     const auto offset = r["offset"].get<std::uint64_t>();
     const auto length = r["length"].get<std::uint64_t>();
+    const auto size = source.size();
     if (offset > size || length > size - offset) return false;
+    const auto boundary = [&](std::size_t point) {
+        return point == size || (static_cast<unsigned char>(source[point]) & 0xc0) != 0x80;
+    };
+    if (!boundary(static_cast<std::size_t>(offset)) ||
+        !boundary(static_cast<std::size_t>(offset + length))) return false;
     out = {static_cast<std::size_t>(offset), static_cast<std::size_t>(length)};
     return true;
 }
@@ -121,7 +128,7 @@ std::vector<Finding> import_typed_facts(std::string_view source,
         if (kind == "use-after-move") {
             UseAfterMoveFact f;
             std::string name;
-            if (!range_field(row, "use", f.use, source.size()) ||
+            if (!range_field(row, "use", f.use, source) ||
                 !flag(row, "objectWasMoved", f.object_was_moved) || !flag(row, "useIsAfterMove", f.use_is_after_move) ||
                 (row.contains("objectName") && !text_field(row, "objectName", name))) {
                 diagnostics.push_back(prefix + "invalid use-after-move range, name or semantic flags"); continue;
@@ -130,18 +137,19 @@ std::vector<Finding> import_typed_facts(std::string_view source,
         } else if (kind == "dangling-reference-return") {
             DanglingReferenceReturnFact f;
             std::string name;
-            if (!range_field(row, "returnExpression", f.return_expression, source.size()) ||
+            if (!range_field(row, "returnExpression", f.return_expression, source) ||
                 !flag(row, "returnsReference", f.returns_reference) ||
                 !flag(row, "refersToLocalStorage", f.refers_to_local_storage) ||
                 !flag(row, "storageDiesAtReturn", f.storage_dies_at_return) ||
+                (row.contains("sourcePoint") && !flag(row, "sourcePoint", f.source_point)) ||
                 (row.contains("objectName") && !text_field(row, "objectName", name))) {
                 diagnostics.push_back(prefix + "invalid dangling-reference-return range, name or semantic flags"); continue;
             }
             backing.push_back(std::move(name)); f.object_name = backing.back(); lifetime.emplace_back(f);
         } else if (kind == "redundant-move-temporary") {
             RedundantMoveTemporaryFact f;
-            if (!range_field(row, "expression", f.expression, source.size()) ||
-                !range_field(row, "removableMove", f.removable_move, source.size()) ||
+            if (!range_field(row, "expression", f.expression, source) ||
+                !range_field(row, "removableMove", f.removable_move, source) ||
                 !flag(row, "expressionIsTemporary", f.expression_is_temporary) ||
                 !flag(row, "moveIsRedundant", f.move_is_redundant) ||
                 !flag(row, "removalPreservesSemantics", f.removal_preserves_semantics)) {
@@ -151,7 +159,7 @@ std::vector<Finding> import_typed_facts(std::string_view source,
         } else if (kind == "discarded-owning-resource") {
             DiscardedOwningResourceFact f;
             std::string type;
-            if (!range_field(row, "expression", f.expression, source.size()) ||
+            if (!range_field(row, "expression", f.expression, source) ||
                 !flag(row, "ownsResource", f.owns_resource) || !flag(row, "resultIsDiscarded", f.result_is_discarded) ||
                 !flag(row, "destructionLosesResource", f.destruction_loses_resource) ||
                 (row.contains("resourceType") && !text_field(row, "resourceType", type))) {
@@ -160,8 +168,8 @@ std::vector<Finding> import_typed_facts(std::string_view source,
             backing.push_back(std::move(type)); f.resource_type = backing.back(); lifetime.emplace_back(f);
         } else if (kind == "ignored-result") {
             IgnoredResultFact f;
-            if (!range_field(row, "expression", f.expression, source.size()) ||
-                !range_field(row, "statement", f.statement, source.size()) ||
+            if (!range_field(row, "expression", f.expression, source) ||
+                !range_field(row, "statement", f.statement, source) ||
                 !flag(row, "nonvoid", f.nonvoid) || !flag(row, "nodiscard", f.nodiscard) ||
                 !flag(row, "standaloneExpressionStatement", f.standalone_expression_statement)) {
                 diagnostics.push_back(prefix + "invalid range or required boolean flag for ignored-result"); continue;
@@ -170,7 +178,7 @@ std::vector<Finding> import_typed_facts(std::string_view source,
         } else if (kind == "narrowing") {
             NarrowingFact f;
             std::string from, to;
-            if (!range_field(row, "conversion", f.conversion, source.size()) ||
+            if (!range_field(row, "conversion", f.conversion, source) ||
                 !text_field(row, "sourceType", from) || !text_field(row, "destinationType", to) ||
                 !flag(row, "valueMayChange", f.value_may_change)) {
                 diagnostics.push_back(prefix + "invalid range, type text, or required boolean flag for narrowing"); continue;
@@ -181,7 +189,7 @@ std::vector<Finding> import_typed_facts(std::string_view source,
         } else if (kind == "impossible-comparison") {
             ImpossibleComparisonFact f;
             std::string explanation;
-            if (!range_field(row, "comparison", f.comparison, source.size()) ||
+            if (!range_field(row, "comparison", f.comparison, source) ||
                 !text_field(row, "explanation", explanation) ||
                 !flag(row, "compilerProvedImpossible", f.compiler_proved_impossible)) {
                 diagnostics.push_back(prefix + "invalid range, explanation, or required boolean flag for impossible-comparison"); continue;
@@ -191,7 +199,7 @@ std::vector<Finding> import_typed_facts(std::string_view source,
         } else if (kind == "uninitialized-local-read") {
             UninitializedLocalReadFact fact;
             std::string name;
-            if (!range_field(row, "access", fact.access, source.size()) ||
+            if (!range_field(row, "access", fact.access, source) ||
                 !flag(row, "possibleUninitialized", fact.possible_uninitialized) ||
                 (row.contains("slotName") && !text_field(row, "slotName", name))) {
                 diagnostics.push_back(prefix + "invalid range, slot or initialization fact"); continue;
@@ -199,14 +207,14 @@ std::vector<Finding> import_typed_facts(std::string_view source,
             backing.push_back(std::move(name)); fact.slot_name = backing.back(); facts.emplace_back(fact);
         } else if (kind == "nullable-dereference") {
             NullableDereferenceFact fact;
-            if (!range_field(row, "access", fact.access, source.size()) ||
+            if (!range_field(row, "access", fact.access, source) ||
                 !flag(row, "possibleNull", fact.possible_null) || !flag(row, "explicitNull", fact.explicit_null)) {
                 diagnostics.push_back(prefix + "invalid nullable-dereference fact"); continue;
             }
             facts.emplace_back(fact);
         } else if (kind == "optional-value-access") {
             OptionalValueAccessFact fact;
-            if (!range_field(row, "access", fact.access, source.size()) ||
+            if (!range_field(row, "access", fact.access, source) ||
                 !flag(row, "receiverIsOptional", fact.receiverIsOptional) ||
                 !flag(row, "directValueCall", fact.directValueCall) ||
                 !flag(row, "engagedOnAllPaths", fact.engagedOnAllPaths)) {
@@ -216,7 +224,7 @@ std::vector<Finding> import_typed_facts(std::string_view source,
         } else if (kind == "local-shadow") {
             LocalShadowFact f;
             std::string name, hidden;
-            if (!range_field(row, "declaration", f.declaration, source.size()) ||
+            if (!range_field(row, "declaration", f.declaration, source) ||
                 !text_field(row, "name", name) || !text_field(row, "hiddenDeclaration", hidden) ||
                 !flag(row, "sameScope", f.same_scope) ||
                 !flag(row, "distinctSemanticIdentity", f.distinct_semantic_identity) ||
@@ -230,12 +238,13 @@ std::vector<Finding> import_typed_facts(std::string_view source,
             NnodiscardContractFact fact;
             SourceRange expression, statement;
             std::string contract, use;
-            if (!range_field(row, "expression", expression, source.size()) ||
-                !range_field(row, "statement", statement, source.size()) ||
+            if (!range_field(row, "expression", expression, source) ||
+                !range_field(row, "statement", statement, source) ||
                 !text_field(row, "contract", contract) || !text_field(row, "use", use) ||
                 !flag(row, "declaredByProvider", fact.declared_by_provider) ||
                 !flag(row, "nonvoid", fact.nonvoid_result) ||
-                !flag(row, "standaloneExpressionStatement", fact.standalone_expression_statement)) {
+                !flag(row, "standaloneExpressionStatement", fact.standalone_expression_statement) ||
+                (row.contains("sourcePoint") && !flag(row, "sourcePoint", fact.source_point))) {
                 diagnostics.push_back(prefix + "invalid result contract facts"); continue;
             }
             fact.expression = {expression.offset, expression.length};
@@ -259,8 +268,8 @@ std::vector<Finding> import_typed_facts(std::string_view source,
         } else if (kind == "local-reference-origin") {
             LocalReferenceOriginFact fact;
             std::string name;
-            if (!range_field(row, "ownerDeclaration", fact.owner_declaration, source.size()) ||
-                !range_field(row, "escapeExpression", fact.escape_expression, source.size()) ||
+            if (!range_field(row, "ownerDeclaration", fact.owner_declaration, source) ||
+                !range_field(row, "escapeExpression", fact.escape_expression, source) ||
                 !row.contains("ownerIdentity") || !natural(row["ownerIdentity"]) ||
                 !row.contains("escapeIdentity") || !natural(row["escapeIdentity"]) ||
                 !flag(row, "returnsReferenceOrView", fact.returns_reference_or_view) ||
@@ -277,7 +286,7 @@ std::vector<Finding> import_typed_facts(std::string_view source,
         } else if (kind == "noexcept-throw") {
             NoexceptThrowFact f;
             bool nonthrowing=false,escapes=false;
-            if(!range_field(row,"throwExpression",f.throw_expression,source.size())||
+            if(!range_field(row,"throwExpression",f.throw_expression, source)||
                !flag(row,"nonthrowing",nonthrowing)||!flag(row,"escapesBoundary",escapes)){
                 diagnostics.push_back(prefix+"invalid noexcept throw range or semantic flags");continue;
             }
@@ -286,7 +295,7 @@ std::vector<Finding> import_typed_facts(std::string_view source,
             noexcept_throws.push_back(f);
         } else if (kind == "unreachable-source") {
             UnreachableSourceFact f;
-            if (!range_field(row, "location", f.location, source.size()) ||
+            if (!range_field(row, "location", f.location, source) ||
                 !flag(row, "unreachable", f.unreachable)) {
                 diagnostics.push_back(prefix + "invalid range or required boolean flag for unreachable-source"); continue;
             }
@@ -315,10 +324,17 @@ std::vector<Finding> import_cxc_typed_facts(std::string_view source, std::string
         return {};
     }
     std::map<std::uint64_t, std::string> types;
+    std::set<std::uint64_t> class_types;
+    std::set<std::uint64_t> duplicate_types;
     for (const auto& row : report["types"]) {
         if (row.is_object() && row.contains("id") && natural(row["id"]) &&
-            row.contains("spelling") && row["spelling"].is_string())
-            types.emplace(row["id"].get<std::uint64_t>(), row["spelling"].get<std::string>());
+            row.contains("spelling") && row["spelling"].is_string()) {
+            const auto id = row["id"].get<std::uint64_t>();
+            if (!types.emplace(id, row["spelling"].get<std::string>()).second)
+                duplicate_types.insert(id);
+            if (id && row.contains("typeKindName") && row["typeKindName"] == "class")
+                class_types.insert(id);
+        }
     }
     const auto current = std::filesystem::absolute(std::filesystem::path(current_source)).lexically_normal();
     Json normalized = {{"format", "cx-lint-typed-facts/1"}, {"facts", Json::array()}};
@@ -337,6 +353,7 @@ std::vector<Finding> import_cxc_typed_facts(std::string_view source, std::string
             normalized["facts"].push_back({{"path",current.generic_string()},{"kind","noexcept-throw"},
                 {"throwExpression",{{"offset",*point},{"length",5}}},{"nonthrowing",true},{"escapesBoundary",true}});
         }
+    std::set<std::size_t> optional_accesses;
     for (const auto& row : report["observations"]) {
         if (!row.is_object() || !row.contains("file") || !row["file"].is_string() ||
             !row.contains("line") || !natural(row["line"]) ||
@@ -366,6 +383,7 @@ std::vector<Finding> import_cxc_typed_facts(std::string_view source, std::string
                 dangling.value("refersToLocalStorage", false) && dangling.value("storageDiesAtReturn", false)) {
                 Json fact{{"path", current.generic_string()}, {"kind", "dangling-reference-return"},
                     {"returnExpression", {{"offset", offset}, {"length", std::size_t(0)}}},
+                    {"sourcePoint", true},
                     {"returnsReference", true}, {"refersToLocalStorage", true}, {"storageDiesAtReturn", true}};
                 if (dangling.contains("objectName") && dangling["objectName"].is_string())
                     fact["objectName"] = dangling["objectName"];
@@ -373,17 +391,63 @@ std::vector<Finding> import_cxc_typed_facts(std::string_view source, std::string
                 if (normalized["facts"].size() >= max_records) break;
             }
         }
+        // The native producer establishes selected std::optional member identity
+        // and a disengaged temporary. Unknown states are not negative facts.
+        if (row.contains("optionalValueAccess") && row["optionalValueAccess"].is_object()) {
+            const auto& access = row["optionalValueAccess"];
+            if (access.contains("state") && access["state"] == "disengaged-temporary" &&
+                access.contains("receiverTypeId") && natural(access["receiverTypeId"]) &&
+                class_types.contains(access["receiverTypeId"].get<std::uint64_t>()) &&
+                !duplicate_types.contains(access["receiverTypeId"].get<std::uint64_t>()) &&
+                access.contains("member") && access["member"].is_object()) {
+                const auto& member = access["member"];
+                std::string member_file, range_file;
+                if (member.contains("extent") && member["extent"] == "byte-range" &&
+                    text_field(member, "file", member_file) && !member_file.empty() &&
+                    std::filesystem::absolute(member_file).lexically_normal() == current &&
+                    member.contains("range") && member["range"].is_object()) {
+                    const auto& range = member["range"];
+                    const auto member_point = source_point(source, lines, member);
+                    if (member_point && text_field(range, "file", range_file) && !range_file.empty() &&
+                        std::filesystem::absolute(range_file).lexically_normal() == current &&
+                        range.contains("beginByte") && natural(range["beginByte"]) &&
+                        range.contains("endByte") && natural(range["endByte"])) {
+                        const auto begin = range["beginByte"].get<std::uint64_t>();
+                        const auto end = range["endByte"].get<std::uint64_t>();
+                        if (begin == *member_point && end >= begin && end - begin == 5 &&
+                            end <= source.size() && source.substr(*member_point, 5) == "value" &&
+                            optional_accesses.insert(*member_point).second) {
+                            normalized["facts"].push_back({{"path", current.generic_string()},
+                                {"kind", "optional-value-access"},
+                                {"access", {{"offset", *member_point}, {"length", 5}}},
+                                {"receiverIsOptional", true}, {"directValueCall", true},
+                                {"engagedOnAllPaths", false}});
+                            if (normalized["facts"].size() >= max_records) break;
+                        }
+                    }
+                }
+            }
+        }
         if (!row.contains("computed") || !natural(row["computed"])) continue;
         const auto from = types.find(row["computed"].get<std::uint64_t>());
         if (from == types.end()) continue;
-        if (row.contains("ignoredResult") && row["ignoredResult"].is_object()) {
+        if (row.contains("ignoredResult")) {
             const auto& ignored = row["ignoredResult"];
-            if (ignored.value("nonvoid", false) && ignored.value("standaloneExpressionStatement", false)) {
+            bool nonvoid = false, standalone = false, nodiscard = false;
+            const bool valid_flags = ignored.is_object() &&
+                (!ignored.contains("nonvoid") || flag(ignored, "nonvoid", nonvoid)) &&
+                (!ignored.contains("standaloneExpressionStatement") ||
+                    flag(ignored, "standaloneExpressionStatement", standalone)) &&
+                (!ignored.contains("nodiscard") || flag(ignored, "nodiscard", nodiscard));
+            if (!valid_flags) {
+                diagnostics.emplace_back("invalid CXC ignoredResult semantic flags");
+            } else if (nonvoid && standalone) {
                 const Json point_range{{"offset", offset}, {"length", std::size_t(0)}};
-                if (ignored.value("nodiscard", false)) {
+                if (nodiscard) {
                     Json contract{{"path", current.generic_string()}, {"kind", "nodiscard-contract"},
                         {"expression", point_range}, {"statement", point_range}, {"nonvoid", true},
                         {"contract", "nodiscard"}, {"use", "discarded"}, {"declaredByProvider", true},
+                        {"sourcePoint", true},
                         {"standaloneExpressionStatement", true}};
                     if (ignored.contains("reason")) contract["reason"] = ignored.at("reason");
                     normalized["facts"].push_back(std::move(contract));

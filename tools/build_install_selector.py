@@ -44,6 +44,7 @@ def main():
     frontend = sdk / sdk_data['frontend']
     sources = {'cx.toml': ROOT / 'install/selector.cx.toml',
                'src/install_selector.cpp': ROOT / 'tools/install_selector.cpp',
+               'src/install_selector_plan.hpp': ROOT / 'tools/install_selector_plan.hpp',
                'windows.manifest': ROOT / 'src/windows.manifest'}
     inputs = {name: {'path': str(path), 'sha256': sha(path)} for name, path in sources.items()}
     producers = {name: {'path': str(path), 'sha256': sha(path)} for name, path in

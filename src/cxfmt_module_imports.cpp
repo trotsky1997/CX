@@ -112,7 +112,7 @@ Declaration declaration(const std::vector<Token>& t, Index first, Index& end) {
     return module ? Declaration::module : Declaration::import;
 }
 
-void format_declaration(Layout& layout, Index first, Index end) {
+void format_declaration(Layout& layout, std::string_view source, Index first, Index end) {
     const auto& t = layout.document.tokens;
     Index keyword = first;
     if (is_word(t[keyword], "export")) ++keyword;
@@ -123,8 +123,7 @@ void format_declaration(Layout& layout, Index first, Index end) {
     // treats '<', '>' and path punctuation as operators.
     if (is_word(t[keyword], "import") && punctuation(t[operand], "<")) {
         for (Index i = operand + 1; i < end; ++i) {
-            if (t[i - 1].end == t[i].begin) set_gap(layout, i, "");
-            else if (!has_line_break(layout.gaps[i])) set_gap(layout, i, " ");
+            set_gap(layout, i, std::string(source.substr(t[i - 1].end, t[i].begin - t[i - 1].end)));
         }
         set_gap(layout, operand, " ");
         set_gap(layout, end, "");
@@ -142,7 +141,7 @@ void format_declaration(Layout& layout, Index first, Index end) {
 }
 } // namespace
 
-void format_module_import_gaps(Layout& layout, const Style& style, std::string_view newline) {
+void format_module_import_gaps(Layout& layout, std::string_view source, const Style& style, std::string_view newline) {
     const auto& tokens = layout.document.tokens;
     if (tokens.empty() || layout.gaps.size() != tokens.size() + 1) return;
 
@@ -173,7 +172,7 @@ void format_module_import_gaps(Layout& layout, const Style& style, std::string_v
             continue;
         }
 
-        format_declaration(layout, i, end);
+        format_declaration(layout, source, i, end);
         const bool adjacent = previous_end < tokens.size() && previous_end + 1 == i;
         const auto breaks = line_breaks(layout.gaps[i]);
         const auto indent = indent_of(layout.gaps[i]);

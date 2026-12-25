@@ -1,0 +1,8 @@
+cx_mapped_conflict_read: () -> long = {
+    independent: int = 7;
+    total: CX_TEST_MAPPED_TYPE = 9;
+    return total;
+}
+main: () -> int = {
+    return 0;
+}

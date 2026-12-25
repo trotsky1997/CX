@@ -4,6 +4,8 @@
 #include <cassert>
 
 using namespace cx::editor;
+using cx::Json;
+using cx::string;
 
 namespace {
 
@@ -52,6 +54,20 @@ void opaque_delimiters() {
     check_chain(result[0], Json::array({range(2, 2, 2, 3), range(2, 0, 2, 4), range(0, 0, 3, 1)}));
 }
 
+void opaque_token_parents() {
+    const string source = "const char* s = \"hello world\";\n";
+    const auto result = selection_ranges(source, Json::array({pos(0, 18)}));
+    check_chain(result[0], Json::array({range(0, 17, 0, 22), range(0, 16, 0, 29),
+        range(0, 0, 0, 30), range(0, 0, 1, 0)}));
+    const string raw = "auto s=R\"tag(\nhello world\n)tag\";\n";
+    const auto multi = selection_ranges(raw, Json::array({pos(1,2)}));
+    check_chain(multi[0], Json::array({range(1,0,1,5),range(1,0,1,11),
+        range(0,7,2,5), range(0,0,3,0)}));
+    const string comment = "int x; /* hello\nworld */ int y;\n";
+    const auto crossing = selection_ranges(comment, Json::array({pos(0,12)}));
+    check_chain(crossing[0], Json::array({range(0,10,0,15),range(0,7,1,8),range(0,0,2,0)}));
+}
+
 void empty_and_unmapped() {
     assert(selection_ranges("", Json::array()).empty());
     const auto empty = selection_ranges("", Json::array({pos(0, 0)}));
@@ -78,6 +94,7 @@ int main() {
     nested_ranges();
     utf16_and_crlf();
     opaque_delimiters();
+    opaque_token_parents();
     empty_and_unmapped();
     invalid_positions();
 }

@@ -15,7 +15,7 @@ int main() {
     write(root / "common.capnp", "@0xbad0bad0bad0bad2; struct Other {}\n");
     write(root / "schemas/person.capnp", "@0xbad0bad0bad0bad1;\nusing Other = import \"../common.capnp\";\nstruct Person { id @0 :UInt64; name @1 :Text; }\n");
     const Json capnp{{"input", "schemas/person.capnp"}, {"stem", "generated/person"}, {"configuration", "Debug"},
-        {"namespace", "example"}, {"module", "example.person"}};
+        {"namespace", "example"}, {"module", "example.person"}, {"mode", "bound"}};
     const auto files = builtin_capnp_files(root, capnp);
     assert(files.at("materialized") == false && files.at("files").size() == 2);
     assert(contains(files.at("inputs"), "schemas/person.capnp") && contains(files.at("inputs"), "common.capnp"));
@@ -62,6 +62,7 @@ stem = "generated/person"
 configuration = "Debug"
 namespace = "example"
 module = "example.person"
+mode = "bound"
 )";
     write(root / "cx.toml", toml);
     const auto normalized = check_manifest(parse_toml(toml, u8(root / "cx.toml")), root / "cx.toml", false);

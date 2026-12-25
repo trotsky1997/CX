@@ -11,12 +11,13 @@ channel = "preview"
 [dependencies]
 cx-logging = "workspace"
 cx-test = "workspace"
+cx-test-logging = "workspace"
 
 [native]
 kind = "test"
 label = "unit"
 output = "cx-native-logging-report"
-sources = ["examples/cx-native-logging-report/main.cpp"]
+sources = ["examples/cx-native-logging-report/main.cpp", "examples/cx-native-logging-report/module.cpp"]
 
 [native.common]
 includes = ["support"]

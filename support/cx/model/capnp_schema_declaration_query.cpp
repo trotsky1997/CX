@@ -71,7 +71,8 @@ std::expected<DeclarationDescription, LookupError> query_declaration(
     if (matches.size() != 1) return std::unexpected(LookupError::ambiguous_declaration);
 
     const auto& match = matches.front();
-    auto methods = find_interface_methods(match.path, interface_indices);
+    auto methods = find_interface_methods(match.path,
+        match.declaration->kind == Kind::interface_type ? interface_indices : std::span<const interface_index::Index>{});
     if (!methods) return std::unexpected(methods.error());
 
     std::vector<ChildDeclaration> children;
@@ -79,7 +80,8 @@ std::expected<DeclarationDescription, LookupError> query_declaration(
     for (const auto& nested : match.declaration->nested) {
         std::vector<std::string> child_path = match.path;
         child_path.push_back(nested.name);
-        auto child_methods = find_interface_methods(child_path, interface_indices);
+        auto child_methods = find_interface_methods(child_path,
+            nested.kind == Kind::interface_type ? interface_indices : std::span<const interface_index::Index>{});
         if (!child_methods) return std::unexpected(child_methods.error());
         children.push_back(ChildDeclaration{
             .kind = nested.kind,
@@ -88,6 +90,10 @@ std::expected<DeclarationDescription, LookupError> query_declaration(
             .id = nested.id,
             .location = nested.location,
             .interface_methods = std::move(*child_methods),
+            .interface_extends = nested.interface_extends,
+            .declared_interface_methods = nested.interface_methods,
+            .generic_parameters = nested.generic_parameters,
+            .annotations = nested.annotations,
         });
     }
 
@@ -103,7 +109,66 @@ std::expected<DeclarationDescription, LookupError> query_declaration(
         .generic_parameters = match.declaration->generic_parameters,
         .children = std::move(children),
         .interface_methods = std::move(*methods),
+        .interface_extends = match.declaration->interface_extends,
+        .declared_interface_methods = match.declaration->interface_methods,
     };
+}
+
+std::expected<AnnotationDeclaration, LookupError> query_annotation_declaration(
+    const Document& document, const AnnotationIdentity& identity) {
+    const AnnotationDeclaration* found = nullptr;
+    for (const auto& annotation : document.annotation_declarations) {
+        bool match = false;
+        if (const auto* id = std::get_if<std::uint64_t>(&identity))
+            match = annotation.id == *id;
+        else
+            match = annotation.name == std::get<std::string>(identity);
+        if (!match) continue;
+        if (found) return std::unexpected(LookupError::ambiguous_declaration);
+        found = &annotation;
+    }
+    if (!found) return std::unexpected(LookupError::unknown_declaration);
+    return *found;
+}
+
+std::vector<AnnotationOccurrence> query_annotation_applications(
+    const Document& document, std::string_view name) {
+    std::vector<AnnotationOccurrence> result;
+    std::vector<std::string> path;
+    auto collect = [&](const auto& apps, AnnotationTarget target,
+                       std::optional<std::string> member_name = {},
+                       std::optional<std::uint16_t> ordinal = {}) {
+        for (const auto& app : apps)
+            if (app.name == name)
+                result.push_back({target,path,member_name,ordinal,app});
+    };
+    collect(document.annotations, AnnotationTarget::file);
+    auto visit = [&](auto&& self, const Declaration& declaration) -> void {
+        path.push_back(declaration.name);
+        const auto target = declaration.kind == Kind::structure ? AnnotationTarget::structure :
+            declaration.kind == Kind::enumeration ? AnnotationTarget::enumeration : AnnotationTarget::interface_type;
+        collect(declaration.annotations, target);
+        for (const auto& field : declaration.fields)
+            collect(field.annotations, AnnotationTarget::field, field.name, field.ordinal);
+        for (const auto& member : declaration.enumerators)
+            collect(member.annotations, AnnotationTarget::enumerator, member.name, member.ordinal);
+        for (const auto& child : declaration.nested) self(self, child);
+        path.pop_back();
+    };
+    for (const auto& declaration : document.declarations) visit(visit, declaration);
+    return result;
+}
+
+std::expected<Import, LookupError> query_import_declaration(
+    const Document& document, std::string_view alias) {
+    const Import* found = nullptr;
+    for (const auto& import : document.imports) {
+        if (import.alias != alias) continue;
+        if (found) return std::unexpected(LookupError::ambiguous_declaration);
+        found = &import;
+    }
+    if (!found) return std::unexpected(LookupError::unknown_declaration);
+    return *found;
 }
 
 } // namespace cx::model::capnp::schema

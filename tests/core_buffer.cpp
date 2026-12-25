@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <cx/core/buffer.hpp>
 #include <array>
+#include <limits>
 #include <type_traits>
 #include <utility>
 
@@ -47,5 +48,23 @@ int main() {
     for (auto byte : zeroed.bytes()) if (byte != std::byte{0}) return 10;
     zeroed.clear();
     if (!zeroed.empty()) return 11;
+    auto slice = destination.copy_slice(1, 2);
+    if (!slice || slice->size() != 2 || slice->bytes()[0] != std::byte{0xff} ||
+        slice->bytes()[1] != std::byte{0x41}) return 12;
+    slice->bytes()[0] = std::byte{0};
+    if (destination.bytes()[1] != std::byte{0xff}) return 13;
+    auto endpoint = destination.copy_slice(destination.size(), 0);
+    if (!endpoint || !endpoint->empty()) return 14;
+    auto beyond = destination.copy_slice(destination.size() + 1, 0);
+    if (beyond || beyond.error().kind() != cx::ErrorCode::out_of_range ||
+        beyond.error().operation_id() != cx::CoreOperation::slice) return 15;
+    auto huge = destination.copy_slice(1, (std::numeric_limits<std::size_t>::max)());
+    if (huge || huge.error().operation_id() != cx::CoreOperation::slice) return 16;
+    auto huge_offset = destination.copy_slice((std::numeric_limits<std::size_t>::max)(), 2);
+    if (huge_offset || huge_offset.error().kind() != cx::ErrorCode::out_of_range) return 17;
+    auto empty_range = empty.copy_slice(0, 0);
+    if (!empty_range || !empty_range->empty()) return 18;
+    destination.clear();
+    if (slice->size() != 2 || slice->bytes()[1] != std::byte{0x41}) return 19;
     return 0;
 }

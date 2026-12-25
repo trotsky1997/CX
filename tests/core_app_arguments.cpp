@@ -7,6 +7,7 @@
 #include <vector>
 
 namespace {
+using cx::Text;
 using namespace cx::app;
 
 void test_parse_values_and_ownership() {
@@ -36,8 +37,8 @@ void test_parse_values_and_ownership() {
         assert(parsed.has_value());
         positionals = parsed->positionals();
         assert(positionals.size() == 2);
-        assert(positionals[0].view().utf8().empty());
-        assert(positionals[1].view().utf8() == "\xF0\x9F\x8C\x8D");
+        assert(positionals[0].utf8().empty());
+        assert(positionals[1].utf8() == "\xF0\x9F\x8C\x8D");
         assert(parsed->find("output") != nullptr);
         output_values = *parsed->find("output");
         tag_values = *parsed->find("tag");
@@ -46,12 +47,12 @@ void test_parse_values_and_ownership() {
         assert(parsed->find("verbose")->size() == 1);
     }
     assert(output_values.size() == 1);
-    assert(output_values[0].view().utf8() == "path with spaces/\xE2\x98\x83");
+    assert(output_values[0].utf8() == "path with spaces/\xE2\x98\x83");
     assert(tag_values.size() == 2);
-    assert(tag_values[0].view().utf8() == "first");
-    assert(tag_values[1].view().utf8() == "second");
+    assert(tag_values[0].utf8() == "first");
+    assert(tag_values[1].utf8() == "second");
     assert(mode_values.size() == 1);
-    assert(mode_values[0].view().utf8() == "final");
+    assert(mode_values[0].utf8() == "final");
 }
 
 void test_option_terminator_and_errors() {
@@ -64,9 +65,9 @@ void test_option_terminator_and_errors() {
         auto parsed = parse_arguments(spec, args);
         assert(parsed.has_value());
         assert(parsed->positionals().size() == 3);
-        assert(parsed->positionals()[0].view().utf8() == "--flag");
-        assert(parsed->positionals()[1].view().utf8() == "-n");
-        assert(parsed->positionals()[2].view().utf8() == "value");
+        assert(parsed->positionals()[0].utf8() == "--flag");
+        assert(parsed->positionals()[1].utf8() == "-n");
+        assert(parsed->positionals()[2].utf8() == "value");
         assert(parsed->find("flag") == nullptr);
     }
     {
@@ -92,6 +93,40 @@ void test_option_terminator_and_errors() {
     }
 }
 
+void test_separate_value_error_indices() {
+    const std::array spec{
+        ArgumentOption{"name", 'n', ArgumentMode::value, Repetition::reject},
+        ArgumentOption{"flag", 'f', ArgumentMode::flag, Repetition::reject},
+    };
+    {
+        std::string literal = "--flag";
+        const std::array<std::string_view, 2> args{"-n", literal};
+        auto parsed = parse_arguments(spec, args);
+        assert(parsed);
+        literal.assign("changed");
+        assert(parsed->find("name")->front().utf8() == "--flag");
+        assert(parsed->find("flag") == nullptr);
+    }
+    {
+        const std::array<std::string_view, 4> args{"--name", "first", "-n", "second"};
+        auto parsed = parse_arguments(spec, args);
+        assert(!parsed && parsed.error().reason() == ArgumentErrorReason::repeated_option);
+        assert(parsed.error().argument_index() == 2);
+    }
+    {
+        const std::array<std::string_view, 3> args{"--name=first", "--name", "--"};
+        auto parsed = parse_arguments(spec, args);
+        assert(!parsed && parsed.error().reason() == ArgumentErrorReason::missing_value);
+        assert(parsed.error().argument_index() == 1);
+    }
+    {
+        const std::string invalid{"x\0y", 3};
+        const std::array<std::string_view, 2> args{"--name", invalid};
+        auto parsed = parse_arguments(spec, args);
+        assert(!parsed && parsed.error().reason() == ArgumentErrorReason::embedded_nul);
+        assert(parsed.error().argument_index() == 1 && parsed.error().byte_offset() == 1);
+    }
+}
 void test_input_boundaries_and_bounded_counts() {
     const std::array spec{
         ArgumentOption{"item", {}, ArgumentMode::value, Repetition::append},
@@ -120,9 +155,9 @@ void test_input_boundaries_and_bounded_counts() {
         assert(parsed.has_value());
         const auto *values = parsed->find("item");
         assert(values != nullptr && values->size() == 3);
-        assert((*values)[0].view().utf8() == "a");
-        assert((*values)[1].view().utf8().empty());
-        assert((*values)[2].view().utf8() == "c");
+        assert((*values)[0].utf8() == "a");
+        assert((*values)[1].utf8().empty());
+        assert((*values)[2].utf8() == "c");
     }
     {
         const std::array invalid_spec{
@@ -141,4 +176,5 @@ int main() {
     test_parse_values_and_ownership();
     test_option_terminator_and_errors();
     test_input_boundaries_and_bounded_counts();
+    test_separate_value_error_indices();
 }

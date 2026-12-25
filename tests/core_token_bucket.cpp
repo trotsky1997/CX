@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "../support/cx/async/token_bucket.hpp"
 #include <chrono>
 #include <cstdlib>
 #include <stdexcept>
+#include <iostream>
+#include <vector>
+#ifdef CX_CORE_MODULE_SIDE
+import cx.async;
+#else
+#include <cx/async.hpp>
+#endif
 
 namespace {
 using namespace std::chrono_literals;
@@ -11,9 +17,13 @@ using cx::async::TokenBucket;
 using Time = TokenBucket::time_point;
 using Duration = TokenBucket::duration;
 
-void check(bool condition) {
-    if (!condition) std::abort();
+void check_impl(bool condition, const char* expression, int line) {
+    if (!condition) {
+        std::cerr << "token bucket failure line " << line << ": " << expression << '\n';
+        std::abort();
+    }
 }
+#define check(...) check_impl((__VA_ARGS__), #__VA_ARGS__, __LINE__)
 
 template <class F>
 void check_invalid(F f) {
@@ -59,7 +69,12 @@ void test_limits() {
     check(!bucket.next_available(Time::max()));
     TokenBucket slow(2, Duration::max(), Time::min());
     check(slow.try_acquire(Time::min(), 2));
-    check(!slow.next_available(Time::min(), 2));
+    // Across the signed epoch the full time-point domain has room for
+    // two max-duration intervals: min + 2*max == max - one tick.
+    check(slow.next_available(Time::min(), 2) == Time::max() - tick);
+    TokenBucket overflowing(2, Duration::max(), Time::min() + tick + tick);
+    check(overflowing.try_acquire(Time::min() + tick + tick, 2));
+    check(!overflowing.next_available(Time::min() + tick + tick, 2));
     check(slow.next_available(Time::min()) == Time::min() + Duration::max());
 }
 
@@ -85,10 +100,43 @@ void test_backoff() {
     check(large.schedule_retry(Time::min()) == Time::min() + Duration::max());
     check(large.schedule_retry(Time::min()) == Time::min() + Duration::max());
 }
+void explicit_schedule_probe() {
+    const Time start{};
+    TokenBucket bucket(2, 10ms, start);
+    RetryBackoff retry(3, 5ms, 10ms);
+    cx::async::EventLoop loop;
+    std::vector<TokenBucket::count_type> token_states;
+    unsigned accepted=0, rejected=0, retry_issued=0;
+    for (auto at : {start, start+5ms, start+10ms, start+20ms}) {
+        auto posted=loop.post([&,at] {
+            if (bucket.try_acquire(at,2)) ++accepted;
+            else ++rejected;
+            token_states.push_back(bucket.available(at));
+        });
+        check(static_cast<bool>(posted));
+    }
+    auto dispatched=loop.run_until_idle();
+    check(dispatched && *dispatched==4);
+    check(accepted==2 && rejected==2);
+    check(token_states==std::vector<TokenBucket::count_type>({0,0,1,0}));
+    check(!retry.schedule_retry(Time::max()));
+    check(retry.scheduled_retries()==0);
+    auto at=start;
+    for (auto expected : {5ms,15ms,25ms}) {
+        auto next=retry.schedule_retry(at);
+        check(next && *next==start+expected);
+        at=*next; ++retry_issued;
+    }
+    check(!retry.schedule_retry(at) && retry.scheduled_retries()==3);
+    std::cout << "TRACE bucket dispatches=" << *dispatched << " accepted=" << accepted
+              << " rejected=" << rejected << " token_states=0,0,1,0 retry_issued=" << retry_issued
+              << " overflow_consumed=0 exhausted_remaining=0\n";
+}
 } // namespace
 
 int main() {
     test_bucket();
     test_limits();
     test_backoff();
+    explicit_schedule_probe();
 }

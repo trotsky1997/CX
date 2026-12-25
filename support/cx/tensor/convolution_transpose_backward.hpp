@@ -17,7 +17,8 @@ struct ConvTranspose2DGradients {
 // weights and optional [Cout] bias. The bias values are not needed.
 // All operands must be f32 CPU views and may have arbitrary valid byte
 // strides. output_gradient must have exactly the forward output shape.
-// Gradients own independent contiguous storage. max_bytes applies to each
+// Gradients use compensated F64 products/sums before one F32 narrowing,
+// and own independent contiguous storage. max_bytes applies to each
 // allocation. compute_bias requests a gradient even if no forward bias was
 // supplied. Cancellation is checked before allocation and during computation.
 Result<ConvTranspose2DGradients> conv_transpose2d_backward(

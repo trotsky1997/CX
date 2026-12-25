@@ -146,7 +146,13 @@ MappedWrite::open(const std::filesystem::path &path, std::uint64_t offset,
 }
 
 Result<void, FileError> MappedWrite::flush() & noexcept {
-    if (!base_ && size_ != 0)
+    // A zero-length mapping can still own an open file. Distinguish it
+    // from default-constructed, moved-from and explicitly closed owners.
+#ifdef _WIN32
+    if (!file_)
+#else
+    if (fd_ < 0)
+#endif
         return std::unexpected(error(FileErrorCode::closed, FileOperation::flush));
     if (!size_) return {};
 #ifdef _WIN32

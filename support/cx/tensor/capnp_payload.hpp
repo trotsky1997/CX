@@ -28,7 +28,8 @@ using PayloadResult = ::cx::model::capnp::impl::Result<Tensor>;
 using EncodedPayloadResult = ::cx::model::capnp::impl::Result<cx::Buffer>;
 
 // Packs any valid CPU F32 view by logical index order. The serialized payload
-// always owns dense row-major bytes and carries its shape and dtype.
+// always owns dense row-major bytes and carries its shape and dtype. Rank zero
+// denotes one scalar; any zero extent denotes empty storage.
 EncodedPayloadResult encode_payload(TensorView tensor, PayloadLimits limits = {});
 // Decodes into an owning, contiguous CPU tensor.
 PayloadResult decode_payload(cx::Bytes message, PayloadLimits limits = {});

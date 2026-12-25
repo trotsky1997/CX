@@ -30,7 +30,10 @@ struct MultiheadAttentionBackwardOptions {
 // contributions. Causal and negative-infinity mask exclusions have zero
 // gradient. Rows with no allowed keys have zero gradients. Input data and
 // upstream gradients must be finite; mask values may additionally be -inf.
-// All returned tensors and temporary workspace share the max_bytes budget.
+// Value-gradient contributions across query heads/rows accumulate in compensated F64
+// before returning F32; unrepresentable final dV returns overflow.
+// All returned tensors and temporary workspace, including dV accumulation,
+// share the max_bytes budget.
 // Cancellation or any error discards all partial results.
 Result<MultiheadAttentionBackwardResult> multihead_attention_backward(
     TensorView query, TensorView key, TensorView value, TensorView upstream,

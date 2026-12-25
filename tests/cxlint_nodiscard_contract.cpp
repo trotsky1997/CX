@@ -59,13 +59,27 @@ int main() {
     outside.expression = {8, 7};
     auto empty = ignored;
     empty.expression.length = 0;
+    auto empty_both = ignored;
+    empty_both.expression = {source.size(), 0};
+    empty_both.statement = empty_both.expression;
+    auto empty_at_start = empty_both;
+    empty_at_start.expression.offset = 0;
+    empty_at_start.statement.offset = 0;
+    assert(nodiscard_contract_findings({}, std::array{empty_at_start}).empty());
     auto overflow = ignored;
     overflow.statement = {1, std::numeric_limits<std::size_t>::max()};
     auto bad_offset = ignored;
     bad_offset.expression.offset = std::numeric_limits<std::size_t>::max();
     const std::array omitted{unknown_contract, ordinary, unknown_use, untrusted,
-                             void_result, nested, outside, empty, overflow, bad_offset};
+                             void_result, nested, outside, empty, empty_both, empty_at_start, overflow, bad_offset};
     assert(nodiscard_contract_findings(source, omitted).empty());
     assert(nodiscard_contract_findings({}, facts).empty());
     assert(nodiscard_contract_findings(source, {}).empty());
+    auto producer_point = empty_at_start;
+    producer_point.source_point = true;
+    const auto point_findings = nodiscard_contract_findings(source, std::array{producer_point});
+    assert(point_findings.size() == 1 && point_findings[0].length == 0 && !point_findings[0].edit);
+    producer_point.expression.offset = producer_point.statement.offset = source.size();
+    assert(nodiscard_contract_findings(source, std::array{producer_point}).empty());
+
 }

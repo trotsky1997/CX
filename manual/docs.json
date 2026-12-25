@@ -15,40 +15,63 @@
         "default": true,
         "groups": [
           {
-            "group": "First steps",
+            "group": "Get started",
             "pages": [
               "index",
               "setup",
-              "runtime",
-              "cppfront",
-              "model",
-              "cuda",
-              "wasm",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Development",
+            "pages": [
               "project",
-              "migration"
+              "checks",
+              "interactive",
+              "runtime",
+              "automation"
             ]
           },
           {
             "group": "Packages",
             "pages": [
               "registries",
+              "git",
+              "conan",
               "homebrew",
               "conda-forge",
-              "windows-packages",
-              "git",
-              "conan"
+              "windows-packages"
             ]
           },
           {
-            "group": "Development",
+            "group": "Guides",
             "pages": [
-              "checks",
+              "guides",
+              "incremental-builds",
+              "tensor-gradients",
+              "manifest-selection",
+              "resource-refresh",
+              "local-dependency-lifecycle",
+              "migration"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "cli-reference",
               "reference",
-              "interactive",
+              "model"
+            ]
+          },
+          {
+            "group": "Advanced",
+            "pages": [
+              "cppfront",
+              "cuda",
+              "wasm",
               "safety",
-              "automation",
-              "bootstrap",
-              "dependencies"
+              "dependencies",
+              "bootstrap"
             ]
           }
         ]
@@ -61,36 +84,59 @@
             "pages": [
               "zh/index",
               "zh/setup",
-              "zh/runtime",
-              "zh/cppfront",
-              "zh/model",
-              "zh/cuda",
-              "zh/wasm",
+              "zh/quickstart"
+            ]
+          },
+          {
+            "group": "开发",
+            "pages": [
               "zh/project",
+              "zh/checks",
+              "zh/interactive",
+              "zh/runtime",
+              "zh/automation"
+            ]
+          },
+          {
+            "group": "包管理",
+            "pages": [
+              "zh/registries",
+              "zh/git",
+              "zh/conan",
+              "zh/homebrew",
+              "zh/conda-forge",
+              "zh/windows-packages"
+            ]
+          },
+          {
+            "group": "实用指南",
+            "pages": [
+              "zh/guides",
+              "zh/incremental-builds",
+              "zh/tensor-gradients",
+              "zh/manifest-selection",
+              "zh/resource-refresh",
+              "zh/local-dependency-lifecycle",
               "zh/migration"
             ]
           },
           {
-            "group": "包与注册表",
+            "group": "参考",
             "pages": [
-              "zh/registries",
-              "zh/homebrew",
-              "zh/conda-forge",
-              "zh/windows-packages",
-              "zh/git",
-              "zh/conan"
+              "zh/cli-reference",
+              "zh/reference",
+              "zh/model"
             ]
           },
           {
-            "group": "开发与交付",
+            "group": "进阶",
             "pages": [
-              "zh/checks",
-              "zh/reference",
-              "zh/interactive",
+              "zh/cppfront",
+              "zh/cuda",
+              "zh/wasm",
               "zh/safety",
-              "zh/automation",
-              "zh/bootstrap",
-              "zh/dependencies"
+              "zh/dependencies",
+              "zh/bootstrap"
             ]
           }
         ]

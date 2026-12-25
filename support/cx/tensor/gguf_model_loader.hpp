@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -40,6 +41,9 @@ struct GgufTensorDeclaration {
 
 struct GgufModelLoaderOptions {
     std::size_t max_tensor_bytes = default_max_bytes;
+    // Explicit independent budget for retaining the complete owned GGUF image.
+    // Default preserves existing support for models larger than one tensor.
+    std::size_t max_image_bytes = std::numeric_limits<std::size_t>::max();
 };
 
 // Owns its source image and loaded tensor values.

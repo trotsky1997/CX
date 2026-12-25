@@ -54,6 +54,7 @@ struct ReadResult {
     bool available = false;
     bool any_available = false;
     bool optimized = false;
+    bool unavailable = false;
 };
 
 ReadResult read_scalar(LocalDebugBytes local, std::size_t offset,
@@ -71,6 +72,7 @@ ReadResult read_scalar(LocalDebugBytes local, std::size_t offset,
         if (state != ByteState::available) {
             r.available = false;
             if (state == ByteState::optimized_out) r.optimized = true;
+            else r.unavailable = true;
             continue;
         }
         r.any_available = true;
@@ -81,7 +83,7 @@ ReadResult read_scalar(LocalDebugBytes local, std::size_t offset,
 }
 
 Value incomplete(std::string name, const ReadResult& r) {
-    if (!r.any_available && r.optimized)
+    if (!r.any_available && r.optimized && !r.unavailable)
         return Value::optimized_out(std::move(name), "Bytes optimized out");
     return Value::unavailable(std::move(name), r.any_available
         ? "Partial bytes" : "Bytes unavailable");
@@ -89,7 +91,7 @@ Value incomplete(std::string name, const ReadResult& r) {
 
 std::string incomplete_state(const ReadResult& r) {
     if (r.any_available) return "partial";
-    return r.optimized ? "optimized-out" : "unavailable";
+    return r.optimized && !r.unavailable ? "optimized-out" : "unavailable";
 }
 
 Value decode_scalar(const ScalarLayout& s, std::uint64_t bits) {

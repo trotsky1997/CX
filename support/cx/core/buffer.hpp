@@ -39,6 +39,14 @@ class Buffer {
     }
     [[nodiscard]] Buffer clone() const { return copy(bytes()); }
 
+    // An independent owner of an exact range, including arbitrary byte values.
+    // A zero-length range at size() is valid; invalid ranges never allocate.
+    [[nodiscard]] Result<Buffer> copy_slice(std::size_t offset, std::size_t count) const {
+        if (offset > storage_.size() || count > storage_.size() - offset)
+            return std::unexpected(Error::out_of_range(CoreOperation::slice));
+        return copy(bytes().subspan(offset, count));
+    }
+
     [[nodiscard]] MutableBytes bytes() & noexcept { return storage_; }
     [[nodiscard]] Bytes bytes() const & noexcept { return storage_; }
     MutableBytes bytes() && = delete;

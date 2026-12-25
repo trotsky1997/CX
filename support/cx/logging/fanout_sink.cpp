@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "fanout_sink.hpp"
 
+#include <exception>
 #include <utility>
 
 namespace cx::logging {
@@ -48,9 +49,15 @@ FanoutSink::WriteResult FanoutSink::write_all(const Event& event) {
     }
     WriteResult result;
     for (const auto& child : snapshot) {
-        auto written = child.sink->write(event);
-        if (written) ++result.delivered;
-        else result.failures.push_back(written.error());
+        try {
+            auto written = child.sink->write(event);
+            if (written) ++result.delivered;
+            else result.failures.push_back(std::move(written.error()));
+        } catch (const std::exception& error) {
+            result.failures.push_back({ErrorCode::io, error.what()});
+        } catch (...) {
+            result.failures.push_back({ErrorCode::io, "fanout child write threw"});
+        }
     }
     return result;
 }
@@ -64,9 +71,15 @@ FanoutSink::FlushResult FanoutSink::flush_all() {
     }
     FlushResult result;
     for (const auto& child : snapshot) {
-        auto flushed = child.sink->flush();
-        if (flushed) ++result.flushed;
-        else result.failures.push_back(flushed.error());
+        try {
+            auto flushed = child.sink->flush();
+            if (flushed) ++result.flushed;
+            else result.failures.push_back(std::move(flushed.error()));
+        } catch (const std::exception& error) {
+            result.failures.push_back({ErrorCode::io, error.what()});
+        } catch (...) {
+            result.failures.push_back({ErrorCode::io, "fanout child flush threw"});
+        }
     }
     return result;
 }

@@ -2,10 +2,25 @@
 #pragma once
 #include "tensor.hpp"
 #include <cstring>
+#include <cmath>
 #include <new>
 #include <stdexcept>
 #include <utility>
 namespace cx::tensor::detail {
+// Host fmin/fmax may select either representation of equal zeros.
+// Preserve the explicit IEEE minimum/maximum signed-zero ordering
+// while callers retain their established NaN propagation policy.
+inline float ordered_min(float a,float b) noexcept {
+    if(a==0.0f && b==0.0f)
+        return std::signbit(a)||std::signbit(b)?-0.0f:0.0f;
+    return std::fmin(a,b);
+}
+inline float ordered_max(float a,float b) noexcept {
+    if(a==0.0f && b==0.0f)
+        return std::signbit(a)&&std::signbit(b)?-0.0f:0.0f;
+    return std::fmax(a,b);
+}
+
 inline auto fail(ErrorCode code,std::string message){return std::unexpected(Error{code,std::move(message)});}
 template<class F> auto guard(F&& action)->decltype(action()){
     try{return action();}catch(const std::bad_alloc&){return fail(ErrorCode::allocation,"CPU tensor allocation failed");}

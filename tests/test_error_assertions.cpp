@@ -62,3 +62,59 @@ CX_TEST("error assertions", "matcher reports result state") {
     CX_CHECK(cx::test::has_error()(failure).matched);
     CX_CHECK(cx::test::error_code_is("cx.core.out_of_range")(failure).matched);
 }
+
+CX_TEST("error assertions", "matcher owns expected code and context path") {
+    auto code_matcher = [] {
+        const std::string expected = "cx.core.overflow";
+        return cx::test::error_code_is(expected);
+    }();
+    auto path_matcher = [] {
+        std::array expected{
+            cx::ContextEntry{cx::ContextKey::stage, 2},
+            cx::ContextEntry{cx::ContextKey::item_index, 7},
+        };
+        auto matcher = cx::test::error_path_is(expected);
+        expected[1] = {cx::ContextKey::item_index, 8};
+        return matcher;
+    }();
+    const auto result = contextual_failure();
+    CX_CHECK(code_matcher(result).matched && code_matcher(result.error()).matched);
+    CX_CHECK(path_matcher(result).matched && path_matcher(result.error()).matched);
+    const auto wrong = cx::Result<int>(42);
+    auto missing_code = code_matcher(wrong);
+    CX_CHECK(!missing_code.matched);
+    CX_CHECK(missing_code.detail == "expected error code \"cx.core.overflow\", got a value");
+    auto missing_path = path_matcher(wrong);
+    CX_CHECK(!missing_path.matched && missing_path.detail == "expected an error context path, got a value");
+}
+
+CX_TEST("error assertions", "failed helper records caller expression and source") {
+    using namespace cx::test;
+    Registry local;
+    CX_REQUIRE(local.add_function("typed", "mismatch", [](Context& context) {
+        const auto failure = contextual_failure();
+        // Nonfatal error code and fatal context path report distinct assertions.
+        const bool matches = check_error_code(context, failure, "cx.core.out_of_range",
+            "expected core range", {"caller.cc", "fixture", 12, 4});
+        if (matches) context.fail("unexpected code match");
+        const std::array expected{
+            cx::ContextEntry{cx::ContextKey::stage, 2},
+            cx::ContextEntry{cx::ContextKey::item_index, 8},
+        };
+        require_error_path(context, failure, expected,
+            "expected item path", {"caller.cc", "fixture", 18, 6});
+        context.fail("unreachable after fatal assertion");
+    }));
+    const auto result = run(local);
+    CX_REQUIRE(result.failed == 1 && result.tests.size() == 1);
+    const auto& events = result.tests.front().events;
+    CX_REQUIRE(events.size() == 2);
+    CX_CHECK(events[0].expression == "expected core range" && !events[0].fatal);
+    CX_CHECK(events[0].message == "expected error code \"cx.core.out_of_range\", got \"cx.core.overflow\"");
+    CX_CHECK(events[0].source.file == "caller.cc" && events[0].source.line == 12 &&
+             events[0].source.column == 4);
+    CX_CHECK(events[1].expression == "expected item path" && events[1].fatal);
+    CX_CHECK(events[1].message == "error context path differs at frame 1");
+    CX_CHECK(events[1].source.file == "caller.cc" && events[1].source.line == 18 &&
+             events[1].source.column == 6);
+}

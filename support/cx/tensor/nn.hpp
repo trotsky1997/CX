@@ -14,6 +14,11 @@ namespace cx::tensor {
 Result<Tensor> softmax(TensorView input, std::size_t axis);
 Result<Tensor> layer_norm(TensorView input, std::size_t axis, float epsilon);
 Result<Tensor> rms_norm(TensorView input, std::size_t axis, float epsilon);
+// Per-axis learnable affine parameters have exact shape [input.shape[axis]].
+Result<Tensor> layer_norm_affine(TensorView input, TensorView scale, TensorView bias,
+                                std::size_t axis, float epsilon);
+Result<Tensor> rms_norm_affine(TensorView input, TensorView scale,
+                              std::size_t axis, float epsilon);
 Result<Tensor> embedding(TensorView table, std::span<const std::size_t> ids);
 
 } // namespace cx::tensor

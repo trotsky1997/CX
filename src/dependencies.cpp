@@ -1,4 +1,5 @@
 #include "manifest.hpp"
+#include "project_selection.hpp"
 #include "upstream.hpp"
 #include "package_registry.hpp"
 #include "output.hpp"
@@ -263,9 +264,10 @@ Json import_bundle(const Path &root, const Options &opt) {
     return manifest;
 }
 
-int edit_dependency(const Options &options) {
+int edit_dependency(const Options &options) { return edit_dependency(options, {}); }
+int edit_dependency(const Options &options, const Path &manifest_directory) {
     auto opt = options;
-    Project p(fs::current_path());
+    Project p(manifest_directory.empty() ? fs::current_path() : manifest_directory);
     opt.registry_base = p.root;
     string arg = opt.arg, origin, name, req;
     Json direct = nullptr;

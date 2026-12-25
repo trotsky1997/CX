@@ -60,4 +60,41 @@ Result<GradientClipValueResult> clip_grad_value(
     });
 }
 
+Result<GradientClipNormResult> clip_grad_norm(std::span<const TensorView> gradients,
+    double max_norm, std::stop_token stop) {
+    return detail::guard([&]() -> Result<GradientClipNormResult> {
+        if (!std::isfinite(max_norm) || max_norm < 0.0)
+            return detail::fail(ErrorCode::invalid_data, "Gradient norm bound must be finite and nonnegative");
+        if (stop.stop_requested())
+            return detail::fail(ErrorCode::cancelled, "Gradient clipping cancelled");
+        GradientClipNormResult result;
+        for (const TensorView input:gradients) {
+            if (auto status=detail::f32_view(input); !status) return std::unexpected(status.error());
+            auto count=elements(input.shape()); if (!count) return std::unexpected(count.error());
+            for (std::size_t i=0;i<*count;++i) {
+                if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "Gradient clipping cancelled");
+                auto value=detail::linear(input,i); if (!value) return std::unexpected(value.error());
+                if (!std::isfinite(*value))
+                    return detail::fail(ErrorCode::invalid_data, "Global norm requires finite gradients");
+                result.total_norm=std::hypot(result.total_norm,static_cast<double>(*value));
+            }
+        }
+        if (result.total_norm > max_norm) result.scale=max_norm/result.total_norm;
+        result.gradients.reserve(gradients.size());
+        for (const TensorView input:gradients) {
+            auto output=Tensor::allocate(DType::f32,input.shape()); if (!output) return std::unexpected(output.error());
+            auto count=elements(input.shape()); if (!count) return std::unexpected(count.error());
+            for (std::size_t i=0;i<*count;++i) {
+                if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "Gradient clipping cancelled");
+                auto value=detail::linear(input,i); if (!value) return std::unexpected(value.error());
+                auto status=detail::linear(output->view(),i,static_cast<float>(static_cast<double>(*value)*result.scale));
+                if (!status) return std::unexpected(status.error());
+            }
+            result.gradients.push_back(std::move(*output));
+        }
+        if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "Gradient clipping cancelled");
+        return result;
+    });
+}
+
 } // namespace cx::tensor

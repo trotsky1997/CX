@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cmath>
 #include <limits>
+#include <cstdio>
 
 using namespace cx::tensor;
 
@@ -13,14 +14,14 @@ Tensor make_tensor(Shape shape, std::initializer_list<float> values) {
     assert(tensor);
     std::size_t i = 0;
     for (float value : values) {
-        auto status = detail::linear(tensor->view(), i++, value);
+        auto status = write_f32(tensor->view(), index_from_linear(tensor->shape(), i++), value);
         assert(status);
     }
     return std::move(*tensor);
 }
 
 float at(TensorView tensor, std::size_t i) {
-    auto value = detail::linear(tensor, i);
+    auto value = read_f32(tensor, index_from_linear(tensor.shape(), i));
     assert(value);
     return *value;
 }
@@ -68,5 +69,34 @@ int main() {
     auto failed_shape = rms->step(mismatch.view(), mismatch.view());
     assert(!failed_shape && rms->step_count() == 2);
     assert(at(rms->mean_square(), 0) == saved_square);
+    // Unit: a restored finite momentum buffer and coupled decay cancel,
+    // leaving an actual residual gradient one, not rounded zero.
+    const float hi=std::numeric_limits<float>::max();
+    auto residual=MomentumSGD::from_state(make_tensor({1},{hi}),3,1,.5f,1);
+    auto rp=make_tensor({1},{-.5f*hi}),rg=make_tensor({1},{1});
+    auto step=residual->step(rp.view(),rg.view());
+    assert(step&&residual->step_count()==4&&at(residual->velocity(),0)==1);
+    auto zero=make_tensor({1},{0});
+    auto resumed=residual->step(zero.view(),zero.view());
+    assert(resumed&&at(resumed->view(),0)==-.5f&&residual->step_count()==5);
+    // Real strided two-coordinate state, late nonfinite lane rollback,
+    // then retry exactly once and confirm independently owned state.
+    auto owner=make_tensor({4},{-.5f*hi,99,0,99});
+    auto grad_owner=make_tensor({4},{1,99,std::numeric_limits<float>::infinity(),99});
+    TensorView pv=owner.view(),gv=grad_owner.view();
+    pv.layout.shape[0]=gv.layout.shape[0]=2;pv.layout.strides[0]*=2;gv.layout.strides[0]*=2;
+    auto probe=MomentumSGD::from_state(make_tensor({2},{hi,0}),7,1,.5f,1);
+    assert(probe);
+    auto failed=probe->step(pv,gv);
+    assert(!failed&&failed.error().code==ErrorCode::invalid_data&&probe->step_count()==7);
+    assert(at(probe->velocity(),0)==hi&&at(probe->velocity(),1)==0);
+    assert(write_f32(grad_owner.view(),Shape{2},2));
+    auto retry=probe->step(pv,gv);
+    assert(retry&&probe->step_count()==8);
+    assert(at(probe->velocity(),0)==1&&at(probe->velocity(),1)==2);
+    assert(at(retry->view(),1)==-2&&probe->velocity().storage.data()!=gv.storage.data());
+    assert(write_f32(grad_owner.view(),Shape{0},99));
+    assert(at(probe->velocity(),0)==1);
+    std::puts("instrumentation: actual restored strided MomentumSGD late failure retains step/state; retry commits residual velocity and owning output once");
     return 0;
 }

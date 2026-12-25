@@ -72,10 +72,18 @@ Result<BatchNormTrainingResult> batch_norm_training(TensorView input,TensorView 
         if(!mean)return std::unexpected(mean.error());if(!variance)return std::unexpected(variance.error());
         const auto spatial=*count/shape[0]/channels;
         for(std::size_t c=0;c<channels;++c){
-            double mu=0,m2=0;std::size_t seen=0;
+            double sum=0,correction=0;std::size_t seen=0;
             for(std::size_t n=0;n<shape[0];++n)for(std::size_t i=0;i<spatial;++i){
                 const double value=get(x->view(),(n*channels+c)*spatial+i);
-                const double delta=value-mu;mu+=delta/static_cast<double>(++seen);m2+=delta*(value-mu);
+                const double next=sum+value;
+                correction+=std::abs(sum)>=std::abs(value)?(sum-next)+value:(value-next)+sum;
+                sum=next;++seen;
+            }
+            const double mu=(sum+correction)/static_cast<double>(seen);
+            double m2=0;
+            for(std::size_t n=0;n<shape[0];++n)for(std::size_t i=0;i<spatial;++i){
+                const double delta=static_cast<double>(get(x->view(),(n*channels+c)*spatial+i))-mu;
+                m2+=delta*delta;
             }
             put(*mean,c,static_cast<float>(mu));put(*variance,c,static_cast<float>(m2/seen));
         }

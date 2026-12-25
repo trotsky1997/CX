@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "unit.hpp"
 #include "capnp_artifacts.hpp"
-#include "../../examples/gpui-artifacts/model.hpp"
+#include "examples/gpui-artifacts/model.hpp"
+#include <fstream>
+#include <iostream>
 using Json=nlohmann::json;
 Json sample() {
     Json target={{"node","cxlibc@0.1.0"},{"component","cxlibc"},{"package","cxlibc"},{"version","0.1.0"},
@@ -15,7 +17,8 @@ Json sample() {
         {"workspace","C:/project"},{"target","windows-x64"},{"targetTriple","x86_64-pc-windows-msvc"},
         {"configuration","dev"},{"artifacts",Json::array({target,host})}};
 }
-int main() {
+int main(int argc, char** argv) {
+    CHECK(argc==1 || argc==2 || argc==4);
     auto original=sample();
     auto owner=cx::parse_artifact_report(original); CHECK(owner); CHECK(owner->artifacts.size()==2);
     CHECK(owner->artifacts[0].cpp==29); CHECK(owner->artifacts[0].link_status=="linked"); CHECK(!owner->artifacts[1].link_status);
@@ -46,4 +49,57 @@ int main() {
     CHECK(view.receive(encoded->bytes())); encoded->clear(); CHECK(updates==1); CHECK(view.rows()[0].component=="cxlibc");
     const auto before=view.rows(); std::array<std::byte,1> bad{std::byte{0}};
     CHECK(!view.receive(bad)); CHECK(!view.error().empty()); CHECK(updates==1); CHECK(view.rows().size()==before.size());
+    std::cout << "sample_rows=" << before.size() << " sample_updates=" << updates
+              << " malformed_report_errors=" << errors.error().errors.size() << '\n';
+    auto state_invalid=original; state_invalid["artifacts"][0]["state"]="unexpected";
+    CHECK(!cx::encode_artifact_report(state_invalid));
+    auto graph_invalid=original; graph_invalid["graph"]={{"edgeModel","native-plan-deps"},{"roots",Json::array()},{"nodes",Json::array()},{"unexpected",true}};
+    CHECK(!cx::encode_artifact_report(graph_invalid));
+    if (argc >= 2) {
+        // A real build-report JSON is passed unchanged. argc==4 consumes actual
+        // public binary outputs; argc==2 exercises the modified native codec.
+        std::ifstream source(argv[1]);
+        Json real; source >> real; CHECK(source);
+        auto expected = cx::parse_artifact_report(real);
+        CHECK(expected && !expected->artifacts.empty() && expected->graph && !expected->graph->nodes.empty());
+        std::size_t edges=0, state_fields=0;
+        for (const auto& node:expected->graph->nodes) edges+=node.dependencies.size();
+        for (const auto& item:expected->artifacts) if(item.state) ++state_fields;
+        CHECK(state_fields==expected->artifacts.size());
+        artifact_example::ArtifactViewModel real_view;
+        std::size_t observed_updates=0, wire_bytes=0, owned_frames=0;
+        auto observed=real_view.state().subscribe([&](const auto& result) {
+            ++observed_updates; CHECK(result==*expected);
+        });
+        for (int i=2; i<4; ++i) {
+            cx::model::capnp::CodecOptions mode; mode.packed=(i==3);
+            std::string bytes;
+            if (argc==4) {
+                std::ifstream file(argv[i], std::ios::binary);
+                CHECK(file);
+                bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+            } else {
+                auto actual=cx::encode_artifact_report(real,mode); CHECK(actual);
+                bytes.assign(reinterpret_cast<const char*>(actual->bytes().data()),actual->size());
+            }
+            auto data=std::as_bytes(std::span(bytes.data(),bytes.size()));
+            auto decode=cx::decode_artifact_report_json(data,mode);
+            CHECK(decode && *decode==real);
+            CHECK(real_view.receive(data,mode));
+            wire_bytes+=bytes.size();
+            bytes.clear(); bytes.shrink_to_fit();
+            auto rows=real_view.rows();
+            CHECK(rows.size()==expected->artifacts.size());
+            CHECK(rows.front().component==expected->artifacts.front().component);
+            CHECK(rows.front().path==expected->artifacts.front().path);
+            ++owned_frames;
+        }
+        CHECK(observed_updates==2 && owned_frames==2);
+        CHECK(!real_view.receive(bad) && observed_updates==2 && !real_view.error().empty());
+        CHECK(real_view.rows().size()==expected->artifacts.size());
+        std::cout << "actual_build_rows=" << expected->artifacts.size() << " wire_bytes=" << wire_bytes << " graph_nodes=" << expected->graph->nodes.size()
+                  << " dependency_edges=" << edges << " observed_states=" << state_fields
+                  << " view_updates=" << observed_updates << " owning_frames=" << owned_frames
+                  << " failed_receive_preserved=1 source_mode=" << (argc==4?"public":"native") << "\n";
+    }
 }

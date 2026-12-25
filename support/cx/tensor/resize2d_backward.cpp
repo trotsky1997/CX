@@ -2,6 +2,7 @@
 #include "resize2d_backward.hpp"
 #include "cpu_detail.hpp"
 #include <utility>
+#include <cmath>
 
 namespace cx::tensor {
 namespace {
@@ -38,6 +39,34 @@ std::size_t nearest_index(const Sample& sample) {
     return sample.fraction >= 0.5 ? sample.hi : sample.lo;
 }
 
+// Each axis has monotonically ordered nonzero interpolation support.
+// Find exactly the output interval that may contribute to a source index,
+// without an output-sized scratch accumulator or a quadratic all-pairs scan.
+std::pair<std::size_t,std::size_t> contribution_range(
+    std::size_t source,std::size_t input_size,std::size_t output_size,
+    Resize2dCoordinates mode,Resize2dMethod method) {
+    auto boundary=[&](bool first) {
+        std::size_t lo=0,hi=output_size;
+        while(lo<hi) {
+            const auto mid=lo+(hi-lo)/2;
+            const auto sample=sample_axis(mid,input_size,output_size,mode);
+            const auto lower=method==Resize2dMethod::nearest?nearest_index(sample):
+                (sample.fraction==1.0?sample.hi:sample.lo);
+            const auto upper=method==Resize2dMethod::nearest?nearest_index(sample):
+                (sample.fraction==0.0?sample.lo:sample.hi);
+            if(first?upper<source:lower<=source)lo=mid+1;
+            else hi=mid;
+        }
+        return lo;
+    };
+    return {boundary(true),boundary(false)};
+}
+double coefficient(Sample sample,std::size_t source,Resize2dMethod method) {
+    if(method==Resize2dMethod::nearest)return nearest_index(sample)==source?1.0:0.0;
+    return (sample.lo==source?1.0-sample.fraction:0.0)+
+           (sample.hi==source?sample.fraction:0.0);
+}
+
 } // namespace
 
 Result<Tensor> resize2d_backward(TensorView input, TensorView output_gradient,
@@ -62,82 +91,36 @@ Result<Tensor> resize2d_backward(TensorView input, TensorView output_gradient,
         const auto& dims = input.shape();
         if (dims[0] == 0 || dims[1] == 0) return result;
 
-        Shape source_index(4), target_index(4);
-        // Initialize explicitly so accumulation does not depend on allocation contents.
-        for (std::size_t n = 0; n < dims[0]; ++n) {
-            source_index[0] = n;
-            for (std::size_t c = 0; c < dims[1]; ++c) {
-                source_index[1] = c;
-                for (std::size_t y = 0; y < dims[2]; ++y) {
-                    if (stop.stop_requested())
-                        return detail::fail(ErrorCode::cancelled, "Resize backward cancelled");
-                    source_index[2] = y;
-                    for (std::size_t x = 0; x < dims[3]; ++x) {
-                        if ((x & 1023u) == 0 && stop.stop_requested())
-                            return detail::fail(ErrorCode::cancelled, "Resize backward cancelled");
-                        source_index[3] = x;
-                        auto written = write_f32(destination, source_index, 0.0f);
-                        if (!written) return std::unexpected(written.error());
+        for(std::size_t n=0;n<dims[0];++n)
+        for(std::size_t c=0;c<dims[1];++c)
+        for(std::size_t iy=0;iy<dims[2];++iy) {
+            if(stop.stop_requested())return detail::fail(ErrorCode::cancelled,"Resize backward cancelled");
+            const auto yr=contribution_range(iy,dims[2],options.output_h,options.coordinates,method);
+            for(std::size_t ix=0;ix<dims[3];++ix) {
+                if(stop.stop_requested())return detail::fail(ErrorCode::cancelled,"Resize backward cancelled");
+                const auto xr=contribution_range(ix,dims[3],options.output_w,options.coordinates,method);
+                double sum=0,correction=0;
+                for(std::size_t y=yr.first;y<yr.second;++y) {
+                    const double wy=coefficient(sample_axis(y,dims[2],options.output_h,options.coordinates),iy,method);
+                    if(wy==0)continue;
+                    for(std::size_t x=xr.first;x<xr.second;++x) {
+                        if((x&1023u)==0&&stop.stop_requested())return detail::fail(ErrorCode::cancelled,"Resize backward cancelled");
+                        const double wx=coefficient(sample_axis(x,dims[3],options.output_w,options.coordinates),ix,method);
+                        if(wx==0)continue;
+                        const auto g=read_f32(output_gradient,Shape{n,c,y,x});
+                        if(!g)return std::unexpected(g.error());
+                        const double term=static_cast<double>(*g)*wy*wx,next=sum+term;
+                        if(std::isfinite(sum)&&std::isfinite(term))
+                            correction+=std::abs(sum)>=std::abs(term)?(sum-next)+term:(term-next)+sum;
+                        else correction=0;
+                        sum=next;
                     }
                 }
+                auto written=write_f32(destination,Shape{n,c,iy,ix},static_cast<float>(sum+correction));
+                if(!written)return std::unexpected(written.error());
             }
         }
-
-        // Accumulate into logical source indices, even when input storage aliases.
-        auto add = [&](std::size_t y, std::size_t x, double contribution) -> Result<void> {
-            source_index[2] = y;
-            source_index[3] = x;
-            auto previous = read_f32(destination, source_index);
-            if (!previous) return std::unexpected(previous.error());
-            return write_f32(destination, source_index,
-                             static_cast<float>(static_cast<double>(*previous) + contribution));
-        };
-        for (std::size_t n = 0; n < dims[0]; ++n) {
-            source_index[0] = target_index[0] = n;
-            for (std::size_t c = 0; c < dims[1]; ++c) {
-                source_index[1] = target_index[1] = c;
-                for (std::size_t y = 0; y < options.output_h; ++y) {
-                    if (stop.stop_requested())
-                        return detail::fail(ErrorCode::cancelled, "Resize backward cancelled");
-                    target_index[2] = y;
-                    const auto sy = sample_axis(y, dims[2], options.output_h, options.coordinates);
-                    for (std::size_t x = 0; x < options.output_w; ++x) {
-                        if ((x & 1023u) == 0 && stop.stop_requested())
-                            return detail::fail(ErrorCode::cancelled, "Resize backward cancelled");
-                        target_index[3] = x;
-                        const auto sx = sample_axis(x, dims[3], options.output_w, options.coordinates);
-                        auto gradient = read_f32(output_gradient, target_index);
-                        if (!gradient) return std::unexpected(gradient.error());
-                        if (method == Resize2dMethod::nearest) {
-                            auto written = add(nearest_index(sy), nearest_index(sx), *gradient);
-                            if (!written) return std::unexpected(written.error());
-                            continue;
-                        }
-                        // Skip unused neighbors, including at clamped borders.
-                        // This also prevents zero weights from propagating NaNs.
-                        const double g = *gradient;
-                        const double wy0 = 1.0 - sy.fraction;
-                        const double wy1 = sy.fraction;
-                        const double wx0 = 1.0 - sx.fraction;
-                        const double wx1 = sx.fraction;
-                        auto written = add(sy.lo, sx.lo, g * wy0 * wx0);
-                        if (!written) return std::unexpected(written.error());
-                        if (wx1 != 0.0) {
-                            written = add(sy.lo, sx.hi, g * wy0 * wx1);
-                            if (!written) return std::unexpected(written.error());
-                        }
-                        if (wy1 != 0.0) {
-                            written = add(sy.hi, sx.lo, g * wy1 * wx0);
-                            if (!written) return std::unexpected(written.error());
-                            if (wx1 != 0.0) {
-                                written = add(sy.hi, sx.hi, g * wy1 * wx1);
-                                if (!written) return std::unexpected(written.error());
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        if(stop.stop_requested())return detail::fail(ErrorCode::cancelled,"Resize backward cancelled");
         return result;
     });
 }

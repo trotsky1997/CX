@@ -109,6 +109,8 @@ Result<std::size_t> locate(const Layout& layout, std::span<const std::size_t> in
 }
 
 Result<Layout> reshape(const Layout& layout, Shape shape) {
+    // Like transpose and slice, validate the full reachable byte extent.
+    if (auto extent = required_bytes(layout); !extent) return std::unexpected(extent.error());
     auto old_count = elements(layout.shape);
     if (!old_count) return std::unexpected(old_count.error());
     auto new_count = elements(shape);
@@ -144,11 +146,16 @@ Result<Layout> slice(const Layout& layout, std::size_t axis, std::size_t first, 
     if (!step) return std::unexpected(error(ErrorCode::invalid_shape, "slice step must be positive"));
     if (first > last || last > layout.shape[axis]) return std::unexpected(error(ErrorCode::bounds, "invalid slice range"));
     Layout out = layout;
-    std::size_t displacement;
-    if (mul_overflow(first, out.strides[axis], displacement) || add_overflow(out.offset, displacement, out.offset))
-        return std::unexpected(error(ErrorCode::overflow, "slice offset overflow"));
     const auto length = (last - first) / step + ((last - first) % step != 0);
     out.shape[axis] = length;
+    // No element address exists in an empty result. Keep the already
+    // validated parent offset rather than displacing beyond the allocation
+    // (e.g. a zero-length tail of a strided, nonzero-offset subview).
+    if (std::find(out.shape.begin(), out.shape.end(), 0) == out.shape.end()) {
+        std::size_t displacement;
+        if (mul_overflow(first, out.strides[axis], displacement) || add_overflow(out.offset, displacement, out.offset))
+            return std::unexpected(error(ErrorCode::overflow, "slice offset overflow"));
+    }
     if (mul_overflow(out.strides[axis], step, out.strides[axis]))
         return std::unexpected(error(ErrorCode::overflow, "slice stride overflow"));
     return out;

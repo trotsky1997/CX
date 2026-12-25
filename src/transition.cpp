@@ -2,6 +2,7 @@
 #include "migration_ir.hpp"
 #include "migration_install.hpp"
 #include "migration_reference.hpp"
+#include "migration_test_inventory.hpp"
 #include <algorithm>
 #include <regex>
 #include <sstream>
@@ -277,14 +278,7 @@ Json verify(const Path &candidate, const Json &doc, const Options &opt) {
             if (test.status)
                 fail("migration", "candidate tests failed\n" + test.err);
             auto report = Json::parse(test.out);
-            std::set<string> actual;
-            for (auto &[id, event] : report.at("cases").items()) {
-                if (event.at("status") != 0)
-                    fail("migration", "failed test " + id);
-                actual.insert(id.substr(id.find('/') + 1));
-            }
-            if (actual != expected || report.at("passed").get<size_t>() != doc.at("tests").size())
-                fail("migration", "different test inventory");
+            const auto actual = migration::verified_test_inventory(doc.at("tests"), report);
             profile["tests"] = "pass";
             profile["testNames"] = actual;
         }

@@ -1,3 +1,4 @@
+#include "project_selection.hpp"
 #include "manifest.hpp"
 #include "programs.hpp"
 #include <algorithm>
@@ -181,9 +182,10 @@ int show_config(Project &project, const Options &opt) {
 }
 } // namespace
 
-int config_command(const Options &opt) {
+int config_command(const Options &opt) { return config_command(opt, {}); }
+int config_command(const Options &opt, const Path &manifest_directory) {
     try {
-        Project project(fs::current_path());
+        Project project(manifest_directory.empty() ? fs::current_path() : manifest_directory);
         return show_config(project, opt);
     } catch (const internal::Failure &error) {
         if (!opt.json || !opt.format_check)

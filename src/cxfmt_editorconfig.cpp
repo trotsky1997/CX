@@ -56,10 +56,22 @@ bool glob_match(std::string_view p, std::string_view s) {
     for (std::size_t i=0;i<p.size();) {
         std::fill(next.begin(),next.end(),0);
         if (p[i]=='*') {
-            bool doublestar = i+1<p.size() && p[i+1]=='*'; i += doublestar ? 2 : 1;
+            const bool doublestar = i+1<p.size() && p[i+1]=='*';
+            const bool directory_globstar = doublestar && i+2<p.size() && p[i+2]=='/' &&
+                (i == 0 || p[i-1]=='/');
+            i += directory_globstar ? 3 : doublestar ? 2 : 1;
             next[0]=prev[0];
-            for(std::size_t j=1;j<=s.size();++j)
-                next[j]=static_cast<unsigned char>(prev[j] || (next[j-1] && (doublestar || s[j-1]!='/')));
+            if (directory_globstar) {
+                // **/ matches zero or more whole directory components.
+                bool reachable = prev[0] != 0;
+                for (std::size_t j=1;j<=s.size();++j) {
+                    next[j] = static_cast<unsigned char>(prev[j] || (reachable && s[j-1]=='/'));
+                    reachable = reachable || prev[j] != 0;
+                }
+            } else {
+                for(std::size_t j=1;j<=s.size();++j)
+                    next[j]=static_cast<unsigned char>(prev[j] || (next[j-1] && (doublestar || s[j-1]!='/')));
+            }
         } else if (p[i]=='?') {
             ++i; for(std::size_t j=1;j<=s.size();++j) if(s[j-1]!='/' && prev[j-1]) next[j]=1;
         } else if (p[i]=='[') {
@@ -98,7 +110,9 @@ Document parse(std::string_view text) {
         auto s=trim(raw);
         if(!s.empty()&&s[0]!='#'&&s[0]!=';') {
             if(s.front()=='[') {
-                auto close=s.find(']');
+                // The enclosing section delimiter is the final bracket;
+                // a glob can itself contain bracket character classes.
+                auto close=s.rfind(']');
                 if(close==std::string::npos||!trim(std::string_view(s).substr(close+1)).empty()||trim(std::string_view(s).substr(1,close==std::string::npos?0:close-1)).empty()) {
                     d.diagnostics.push_back({line,"malformed section header"}); current=nullptr;
                 } else { d.sections.push_back({trim(std::string_view(s).substr(1,close-1)),line,{}}); current=&d.sections.back(); }
@@ -119,7 +133,16 @@ Applied apply(const Document& d, std::string_view path) {
     Applied a; a.diagnostics=d.diagnostics; a.properties=d.properties;
     std::string normalized(path); std::replace(normalized.begin(),normalized.end(),'\\','/');
     while(normalized.rfind("./",0)==0) normalized.erase(0,2);
-    for(const auto& sec:d.sections) if(glob_match(sec.glob,normalized)) overlay(a.properties,sec.properties);
+    const std::string_view relative(normalized);
+    const auto slash = relative.find_last_of('/');
+    const auto basename = slash == std::string_view::npos ? relative : relative.substr(slash + 1);
+    for (const auto& sec : d.sections) {
+        std::string_view pattern(sec.glob);
+        const bool anchored = pattern.starts_with("/");
+        if (anchored) pattern.remove_prefix(1);
+        const auto subject = !anchored && pattern.find('/') == std::string_view::npos ? basename : relative;
+        if (glob_match(pattern, subject)) overlay(a.properties, sec.properties);
+    }
     return a;
 }
 Applied read_apply(std::string_view text, std::string_view path) { return apply(parse(text),path); }

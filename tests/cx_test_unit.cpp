@@ -188,6 +188,33 @@ void filtering_order_fail_fast_and_nested_context() {
     const auto nested = run(outer);
     expect(only(nested).events.size() == 2 && nested.passed == 1 && !active_context(), "nested runs restore the outer context without mixing events");
 }
+void registration_changes_only_affect_next_run() {
+    Registry registry;
+    int original_runs = 0;
+    int late_runs = 0;
+    expect(registry.add_function("snapshot", "original", [&](Context&) {
+        ++original_runs;
+        if (original_runs == 1)
+            expect(registry.add_function("snapshot", "late", [&](Context&) { ++late_runs; }),
+                   "late registration succeeds");
+    }), "original registration succeeds");
+    RunOptions options;
+    options.repeat = 2;
+    auto first = run(registry, options);
+    expect(first.ok() && first.selected == 1 && first.passed == 2 &&
+           original_runs == 2 && late_runs == 0,
+           "late registration cannot enter current repeated snapshot");
+    auto subsequent = run(registry);
+    expect(subsequent.ok() && subsequent.selected == 2 && subsequent.passed == 2 &&
+           original_runs == 3 && late_runs == 1,
+           "subsequent explicit run observes the late case");
+    expect(!registry.add_function("snapshot", "late", [&](Context&) { ++late_runs; }),
+           "duplicate is rejected");
+    auto rejected = run(registry);
+    expect(rejected.exit_code() == 2 && rejected.tests.empty() &&
+           rejected.registration_issues.size() == 1 && original_runs == 3 && late_runs == 1,
+           "duplicate registry issue blocks future execution");
+}
 struct MacroFixture : Fixture {
     int value = 0;
     void set_up(Context&) override { value = 42; }
@@ -201,6 +228,7 @@ int main() {
         identities_and_registration_errors(); assertions_single_evaluation_and_source();
         fresh_fixtures_and_phase_lifetimes(); skip_failure_precedence_and_exception_positions();
         filtering_order_fail_fast_and_nested_context();
+        registration_changes_only_affect_next_run();
         cx::test::RunOptions options; options.repeat = 2;
         options.filter = [](const cx::test::TestInfo& info) { return info.suite == "macro"; };
         const auto macros = cx::test::run(options);

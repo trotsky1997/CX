@@ -98,6 +98,26 @@ int main() {
     assert(pages.page_selection(selected, false));
     assert(selected == 3);
 
+    VirtualListModel tall(10, 10.0F, 4.0F);
+    assert(tall.ensure_visible(3) == 30.0F);
+    assert(tall.ensure_visible(3) == 30.0F);
+    tall.set_scroll_offset(34.0F);
+    assert(tall.ensure_visible(3) == 30.0F);
+    tall.set_scroll_offset(75.0F);
+    assert(tall.ensure_visible(3) == 30.0F);
+    assert(tall.ensure_visible(9) == 90.0F);
+    assert(tall.ensure_visible(9) == 90.0F);
+    selected = 9;
+    assert(tall.move_selection(selected, 0));
+    assert(selected == 9 && tall.scroll_offset() == 90.0F);
+
+    tall.set_viewport_height(12.0F);
+    tall.set_scroll_offset(21.0F);
+    assert(tall.ensure_visible(3) == 28.0F);
+    assert(tall.ensure_visible(3) == 28.0F);
+    tall.set_scroll_offset(29.0F);
+    assert(tall.ensure_visible(3) == 29.0F);
+
     selected = 42;
     assert(!empty.page_selection(selected, true));
     assert(selected == 42);

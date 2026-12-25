@@ -28,7 +28,8 @@ install(TARGETS cxlint RUNTIME DESTINATION bin COMPONENT Runtime)
 target_sources(cx PRIVATE
   src/cxfmt_command.cpp
   src/cxlint_command.cpp src/cxlint_facts.cpp
-  src/editor_selection_ranges.cpp src/editor_cxlsp.cpp src/editor_local_facts.cpp src/editor_tool_hooks.cpp)
+  src/editor_selection_ranges.cpp src/editor_cxlsp.cpp src/editor_local_facts.cpp src/editor_tool_hooks.cpp
+  src/editor_folding_ranges.cpp src/editor_type_fact_hover.cpp src/editor_workspace_edits.cpp)
 target_link_libraries(cx PRIVATE CX::FMT CX::Lint)
 target_sources(cx PRIVATE
   src/msvc_module_partitions.cpp src/msvc_dependency_context.cpp
@@ -55,6 +56,7 @@ target_sources(cx PRIVATE
   src/cxdbg_dwarf_frame_locals.cpp
   src/cxdbg_pdb_symbol_lookup.cpp
   src/cxdbg_symbol_queries.cpp
+  src/cxdbg_dwarf_scope_types.cpp
   src/cxdbg_dwarf_address_table.cpp src/cxdbg_dwarf_string_offsets.cpp
   src/cxdbg_pdb_public_symbols.cpp src/cxdbg_pdb_type_records.cpp src/cxdbg_pe_section_address.cpp
   src/cxdbg_source_breakpoint_plan.cpp src/cxdbg_value_rendering_core.cpp

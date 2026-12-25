@@ -6,7 +6,7 @@
 
 using namespace cx::test;
 
-CX_TEST(TapReport, PassedFailedAndSkipped) {
+CX_TEST("TapReport", "PassedFailedAndSkipped") {
     RunResult result;
     TestResult passed;
     passed.info.suite = "suite";
@@ -48,7 +48,7 @@ CX_TEST(TapReport, PassedFailedAndSkipped) {
     CX_CHECK(tap.find("ok 3 - suite.skip [0] # SKIP unavailable\n") != std::string::npos);
 }
 
-CX_TEST(TapReport, EscapesAndBoundsDiagnostics) {
+CX_TEST("TapReport", "EscapesAndBoundsDiagnostics") {
     RunResult result;
     TestResult failed;
     failed.info.name = "name # TODO\nnext\\end";
@@ -66,7 +66,7 @@ CX_TEST(TapReport, EscapesAndBoundsDiagnostics) {
     CX_CHECK(tap.find(std::string(1025, 'x')) == std::string::npos);
 }
 
-CX_TEST(TapReport, EmptyAndRunErrors) {
+CX_TEST("TapReport", "EmptyAndRunErrors") {
     RunResult empty;
     CX_CHECK(format_tap_report(empty) == "TAP version 13\n1..0 # SKIP No tests ran\n");
 
@@ -81,4 +81,30 @@ CX_TEST(TapReport, EmptyAndRunErrors) {
     CX_CHECK(tap.find("not ok 1 - registration\n") != std::string::npos);
     CX_CHECK(tap.find("not ok 2 - run\n") != std::string::npos);
     CX_CHECK(tap.find("not ok 3 - run cancelled\n") != std::string::npos);
+}
+
+CX_TEST("TapReport", "Actual repeated invocation points") {
+    Registry local;
+    unsigned calls = 0;
+    bool after_fatal = false;
+    CX_REQUIRE(local.add_function("repeat", "case", [&](Context& ctx) {
+        if (++calls == 1)
+            ctx.skip("ordinary # skip");
+        ctx.require(false, "must pass", {"owned.cpp", "test", 21, 0}, "fatal <detail>");
+        after_fatal = true;
+    }));
+    RunOptions options;
+    options.repeat = 2;
+    const auto result = run(local, options);
+    CX_REQUIRE(calls == 2 && result.tests.size() == 2);
+    CX_CHECK(!after_fatal && result.skipped == 1 && result.failed == 1);
+    const auto tap = format_tap_report(result);
+    CX_CHECK(tap.starts_with("TAP version 13\n1..2\n"));
+    const auto skip = tap.find("ok 1 - repeat.case [0] # SKIP ordinary \\x23 skip\n");
+    const auto fail = tap.find("not ok 2 - repeat.case [1]\n");
+    CX_CHECK(skip != std::string::npos && fail != std::string::npos && skip < fail);
+    CX_CHECK(tap.find("file: \"owned.cpp\"") != std::string::npos);
+    CX_CHECK(tap.find("line: 21") != std::string::npos);
+    CX_CHECK(tap.find("expression: \"must pass\"") != std::string::npos);
+    CX_CHECK(tap.find("message: \"fatal <detail>\"") != std::string::npos);
 }

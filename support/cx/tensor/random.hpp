@@ -29,7 +29,8 @@ Result<Tensor> uniform(Shape shape, float low, float high, RandomGenerator& rng)
 
 // Normal requires a finite mean and finite standard deviation >= 0.
 // A zero standard deviation fills the tensor with mean without drawing.
-// Samples outside the finite f32 range are reported as errors.
+// Samples outside the finite f32 range are reported as errors without
+// advancing the caller-owned random stream.
 Result<Tensor> normal(Shape shape, float mean, float stddev, RandomGenerator& rng);
 
 struct DropoutResult {

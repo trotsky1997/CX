@@ -142,4 +142,33 @@ int main() {
     auto invalid_offset = graph.operation(GraphOp::multihead_attention, valid_inputs, overflow);
     REQUIRE(!invalid_offset);
     REQUIRE(invalid_offset.error().code == ErrorCode::overflow);
+
+    // Actual ordinary Graph path with two query heads sharing one KV head.
+    {
+    Graph residual;
+    auto rq=residual.input(DType::f32,{1,2,1,1});
+    auto rk=residual.input(DType::f32,{1,1,3,1});
+    auto rv=residual.input(DType::f32,{1,1,3,1});
+    auto rm=residual.input(DType::f32,{3});
+    REQUIRE(rq&&rk&&rv&&rm);
+    GraphParameters params;params.causal=true;params.causal_offset=2;
+    auto plain=residual.operation(GraphOp::multihead_attention,std::array{*rq,*rk,*rv},params);
+    auto blocked=residual.operation(GraphOp::multihead_attention,std::array{*rq,*rk,*rv,*rm},params);
+    REQUIRE(plain&&blocked);
+    auto qv=tensor_test::make({1,2,1,1},{0,0});
+    auto kv=tensor_test::make({1,1,3,1},{0,0,0});
+    const auto huge=std::numeric_limits<float>::max();
+    auto vv=tensor_test::make({1,1,3,1},{huge,1,-huge});
+    auto mv=tensor_test::make({3},{neg_inf,0,neg_inf});
+    const std::array bindings{InputBinding{*rq,qv.view()},InputBinding{*rk,kv.view()},
+        InputBinding{*rv,vv.view()},InputBinding{*rm,mv.view()}};
+    auto real=residual.execute(bindings,std::array{*plain,*blocked,*plain});REQUIRE(real);
+    for(std::size_t h=0;h<2;++h){
+        REQUIRE(tensor_test::at((*real)[0].view(),{0,h,0,0})==1.0f/3);
+        REQUIRE(tensor_test::at((*real)[1].view(),{0,h,0,0})==1);
+    }
+    REQUIRE(write_f32(vv.view(),Shape{0,0,1,0},99));
+    REQUIRE(write_f32((*real)[0].view(),Shape{0,0,0,0},77));
+    REQUIRE(tensor_test::at((*real)[2].view(),{0,0,0,0})==1.0f/3);
+    }
 }

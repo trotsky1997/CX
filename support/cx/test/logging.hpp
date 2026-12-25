@@ -22,7 +22,8 @@ struct LoggingReport {
 // exceptions, and skips in their original order. The supplied Logger is borrowed.
 [[nodiscard]] LoggingReport log_test_result(logging::Logger&, const TestResult&);
 
-// Emits a run summary, then every TestResult and registration issue in input
+// Emits a run summary (including actual cancellation and exit code; error
+// severity for any unsuccessful run), then every TestResult and registration issue in input
 // order. Logger failures are collected without changing RunResult or TestResult.
 [[nodiscard]] LoggingReport log_run_result(logging::Logger&, const RunResult&);
 

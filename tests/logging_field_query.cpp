@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdint>
 #include <string>
+#include <limits>
 #include <vector>
 
 using namespace cx::logging;
@@ -60,4 +61,24 @@ int main() {
     query.category = "Worker";
     assert((select_event_fields(events, query) == std::vector<std::size_t>{3}));
     assert(select_event_fields({}, query).empty());
+
+    // Page through sparse matches using the original input positions.
+    query = FieldQuery{};
+    query.category = "worker";
+    query.minimum_level = Level::warn;
+    query.limit = 1;
+    auto first = select_event_fields(events, query);
+    assert((first == std::vector<std::size_t>{1}));
+    query.start_index = first.back() + 1;
+    auto next = select_event_fields(events, query);
+    assert((next == std::vector<std::size_t>{2}));
+    query.start_index = next.back() + 1;
+    assert(select_event_fields(events, query).empty());
+    query.start_index = events.size();
+    assert(select_event_fields(events, query).empty());
+    query.start_index = std::numeric_limits<std::size_t>::max();
+    assert(select_event_fields(events, query).empty());
+    query.start_index = 1;
+    query.limit = 0;
+    assert(select_event_fields(events, query).empty());
 }

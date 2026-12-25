@@ -1,8 +1,15 @@
+#include "project_selection.hpp"
 #include "build_state.hpp"
 #include "diagnostic.hpp"
 #include "sdk.hpp"
 #include "output.hpp"
 #include "arguments.hpp"
+#include "cxfmt_range_options.hpp"
+#include "cli_paths.hpp"
+#include "cli_directory.hpp"
+#include "cli_manifest_path.hpp"
+#include "cli_manifest.hpp"
+#include "cli_help_ownership.hpp"
 #include "doc_reference.hpp"
 #include "native_catalog.hpp"
 #include "generate_command.hpp"
@@ -94,8 +101,10 @@ cx::Json describe_cli(const cx::cli::Catalog &app, const std::string &selection)
             {"version", CX_VERSION},
             {"commands", std::move(commands)}};
 }
-int cli(cx::Strings args, bool machine) {
+int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {}) {
     cx::Options options;
+    if (!manifest_directory.empty() && args.size() > 1 && args[1].starts_with("+"))
+        cx::fail("manifest-path","--manifest-path with an SDK selector is not yet supported");
     if (args.size() > 1 && args[1].starts_with("+") && args[1] != "+preview") {
         cx::exec_sdk(args[1].substr(1), cx::Strings(args.begin() + 2, args.end()));
     }
@@ -104,6 +113,37 @@ int cli(cx::Strings args, bool machine) {
         args.erase(args.begin() + 1);
     }
     command_before_json(args);
+    const bool manifest_v2 = !machine && args.size() == 3 &&
+                             args[1] == "help" && args[2] == "--format=json-v2";
+    if (manifest_v2) args = {args[0], "--help"};
+    bool full_help = !machine && args.size() == 3 &&
+                     args[1] == "help" && args[2] == "--all";
+    if (full_help) args = {args[0], "--help"};
+    if (!machine && args.size() >= 2 && args[1] == "help") {
+        if (args.size() == 2) {
+            std::cout << cx::cli::primary_usage();
+            return 0;
+        }
+        if (args.size() == 3 && cx::cli::is_group(args[2])) {
+            std::cout << cx::cli::group_usage(args[2]);
+            return 0;
+        }
+        if (args.size() == 3 || args.size() == 4) {
+            args.erase(args.begin() + 1);
+            args.push_back("--help");
+        }
+    }
+    const auto *route = cx::cli::resolve_path(args);
+    if (!manifest_directory.empty() &&
+        (args.size() < 2 || !cx::cli::manifest_path_supported(args[1])))
+        cx::fail("manifest-path", "--manifest-path currently supports project config, project metadata, build, run, check, test, lock, sync, add, remove, pkg tree, update and pkg why only");
+    if (!machine && !route && args.size() >= 2 &&
+        cx::cli::is_group(args[1]) && !cx::cli::legacy_group(args[1]) &&
+        (args.size() == 2 ||
+         (args.size() == 3 && (args[2] == "--help" || args[2] == "-h")))) {
+        std::cout << cx::cli::group_usage(args[1]);
+        return 0;
+    }
     bool version_request = std::find(args.begin() + 1, args.end(), "--version") != args.end() &&
                            std::all_of(args.begin() + 1, args.end(), [](const auto &arg) {
                                return arg == "--version" || json_argument(arg);
@@ -375,8 +415,7 @@ int cli(cx::Strings args, bool machine) {
     format->flag("--diff", options.diff, "Preview changes as a patch");
     format->flag("--edits", options.preview, "Preview text edit ranges");
     format->flag("--generated", options.format_generated, "Include explicitly selected generated sources");
-    format->option("--start-byte", options.format_start, "Start of UTF-8 byte range");
-    format->option("--end-byte", options.format_end, "End of UTF-8 byte range");
+    cx::register_format_range_options(*format, options);
     format->option("-p,--package", options.selector);
     format->flag("--check", options.format_check, "Report pending changes without rewriting files");
     format->flag("--workspace", options.workspace);
@@ -523,6 +562,13 @@ int cli(cx::Strings args, bool machine) {
         s->flag("--offline", options.offline,
                 "Require local sources, local Git or cached snapshots");
     }
+    auto sync = add("sync", "Materialize the existing locked dependency selection without updating it");
+    sync->flag("--workspace", options.workspace, "Select all workspace members");
+    sync->flag("--dev", options.dev_dependencies, "Include development dependencies");
+    sync->option("--index-dir", options.index_dir, "Local registry snapshot or parent of named snapshots");
+    sync->flag("--offline", options.offline, "Use local indexes and cached sources only");
+    sync->flag("--locked", options.locked, "Always require the existing matching lock (also the default)");
+    sync->option("--runtime", options.runtime, "CXC runtime selection")->choices({"auto","static","shared","freestanding"});
     auto lock_command = job("lock", "Resolve packages and record the local toolchain");
     bool prune_stale = false;
     auto prune = lock_command->flag("--prune-stale", prune_stale,
@@ -1194,10 +1240,12 @@ int cli(cx::Strings args, bool machine) {
     cps->option("--out", options.out, "Write the selected report or package");
     cps->flag("--json", options.json);
     auto capnp = app.command("capnp", "Parse, format or generate from native Cap'n Proto schema");
-    capnp->option("operation", options.capnp_operation)->choices({"parse", "format", "layout", "imports", "interface", "generate-interface", "generate", "generate-bound", "specialize", "artifacts-encode", "artifacts-decode", "constants", "codegen-index", "dynamic-encode", "dynamic-decode", "docs", "generate-module"});
+    capnp->option("operation", options.capnp_operation)->choices({"parse", "format", "layout", "imports", "interface", "generate-interface", "generate", "generate-bound", "specialize", "artifacts-encode", "artifacts-decode", "constants", "codegen-index", "dynamic-encode", "dynamic-decode", "docs", "generate-module", "evolution"});
     capnp->option("--from", options.capnp_input, "Local .capnp schema")->required();
+    capnp->option("--against", options.capnp_against, "New local schema for source evolution comparison");
     capnp->option("--out", options.out, "Write the selected operation output");
     capnp->option("--namespace", options.capnp_namespace, "Namespace for generated C++");
+    capnp->option("--module-mode", options.capnp_module_mode, "Module model generator; defaults to standalone")->choices({"standalone", "bound"});
     capnp->option("--generic", options.capnp_generic_name, "Top-level generic struct to specialize");
     capnp->option("--as", options.capnp_specialized_name, "Name of the derived concrete struct");
     capnp->option("--type", options.capnp_type_arguments, "Concrete generic type argument; one root type for dynamic encode/decode")->repeat();
@@ -1239,12 +1287,21 @@ int cli(cx::Strings args, bool machine) {
         if (!protocol(command.name) && !command.find("--json"))
             command.flag("--json", options.json, "Machine-readable output");
     }
+    if (manifest_v2) {
+        std::cout << cx::json_text(cx::cli::describe_cli_v2(app, CX_VERSION, protocol));
+        return 0;
+    }
     if (machine) {
         auto end = std::find(args.begin(), args.end(), "--");
-        bool help = std::find(args.begin(), end, "--help") != end ||
-                    std::find(args.begin(), end, "-h") != end;
         bool version = std::find(args.begin(), end, "--version") != end;
-        if (output_only || help || version_request) {
+        // Command-level help is a parser result, not a raw token search.
+        // Preserve discovery for root or unknown commands, but let the
+        // command own preceding values and reject missing values first.
+        const bool registered = args.size() > 1 &&
+            std::any_of(app.commands.begin(), app.commands.end(),
+                        [&](const auto &cmd) { return cmd.name == args[1]; });
+        const auto help = cx::cli::help_ownership(args, registered, output_only, version_request);
+        if (help.discovery) {
             std::string selection;
             for (auto it = args.begin() + 1; it != end; ++it)
                 if (!it->starts_with('-')) {
@@ -1262,7 +1319,7 @@ int cli(cx::Strings args, bool machine) {
                 std::cout << cx::json_text(describe_cli(app, selection));
             return 0;
         }
-        if (protocol(args.at(1)))
+        if (!help.requested && protocol(args.at(1)))
             cx::fail("arguments", args.at(1) + " uses an interactive or dedicated stream protocol");
     }
     if (args.size() >= 3 && args[1] == "explain") {
@@ -1279,7 +1336,13 @@ int cli(cx::Strings args, bool machine) {
         args.erase(sep, args.end());
     }
     if (args.size() == 1 || output_only || args[1] == "-h" || args[1] == "--help") {
-        std::cout << app.usage();
+        if (full_help) {
+            std::cout << cx::cli::primary_usage();
+            for (auto group : cx::cli::groups)
+                std::cout << '\n' << cx::cli::group_usage(group);
+            std::cout << "\nLEGACY COMMAND REFERENCE\n" << app.usage();
+        } else
+            std::cout << cx::cli::primary_usage();
         return 0;
     }
     try {
@@ -1289,7 +1352,7 @@ int cli(cx::Strings args, bool machine) {
             if (machine)
                 std::cout << cx::json_text(describe_cli(app, selected.name));
             else
-                std::cout << selected.usage();
+                std::cout << cx::cli::path_usage(selected.usage(), route);
             return 0;
         }
     } catch (const cx::cli::Invalid &e) {
@@ -1513,7 +1576,7 @@ int cli(cx::Strings args, bool machine) {
         options.api_arguments = std::move(flags);
         return cx::api_service_command(options);
     }
-    return cx::dispatch(options);
+    return cx::dispatch(options, manifest_directory);
 }
 } // namespace
 int main(int argc, char **argv) {
@@ -1557,6 +1620,10 @@ int main(int argc, char **argv) {
 #endif
         auto output = json_output(args);
         machine = output.enabled;
+        // Global directory ownership must be resolved before command name
+        // discovery, so a path is never mistaken for an error's command.
+        std::optional<cx::string> manifest;
+        auto directory = cx::cli::take_directory(args, &manifest);
         auto end = std::find(args.begin() + 1, args.end(), "--");
         for (auto it = args.begin() + 1; it != end; ++it)
             if (!it->starts_with('+') && !it->starts_with('-')) {
@@ -1565,8 +1632,11 @@ int main(int argc, char **argv) {
             }
         if (output.invalid)
             throw cx::cli::Invalid{104, "--json expects true or false"};
+        if (directory)
+            cx::cli::change_directory(*directory);
+        auto selected_manifest = manifest ? cx::cli::manifest_directory(*manifest) : cx::Path{};
         command_before_json(args);
-        return cli(std::move(args), machine);
+        return cli(std::move(args), machine, selected_manifest);
     } catch (const cx::cli::Invalid &e) {
         if (machine)
             std::cout << cx::json_text(cx::failure(command, "arguments", e.message, e.status));

@@ -115,23 +115,30 @@ class StaticVec {
 
     [[nodiscard]] constexpr bool empty() const noexcept { return size_ == 0; }
 
-    // Checks capacity before forwarding/moving value so full rejection leaves
-    // the caller's source untouched. Increments size_ only after emplace
-    // succeeds, preserving container shape if T's constructor throws.
-    template <class U = T>
-        requires std::constructible_from<T, U &&>
+    // Construct directly in the next inline slot, including elements that
+    // cannot be copied or moved. Full rejection never invokes T's constructor.
+    template <class... Args>
+        requires std::constructible_from<T, Args &&...>
     [[nodiscard]] Result<void, StaticVecError>
-    try_push(U &&value) noexcept(std::is_nothrow_constructible_v<T, U &&>) {
+    try_emplace(Args &&...args) noexcept(std::is_nothrow_constructible_v<T, Args &&...>) {
         if constexpr (N == 0) {
-            (void)value;
             return std::unexpected(StaticVecError::full);
         } else {
             if (size_ >= N)
                 return std::unexpected(StaticVecError::full);
-            slots_[size_].emplace(std::forward<U>(value));
+            slots_[size_].emplace(std::forward<Args>(args)...);
             ++size_;
             return {};
         }
+    }
+
+    // Checks capacity before forwarding/moving value so full rejection leaves
+    // the caller's source untouched. A throwing constructor does not grow size.
+    template <class U = T>
+        requires std::constructible_from<T, U &&>
+    [[nodiscard]] Result<void, StaticVecError>
+    try_push(U &&value) noexcept(std::is_nothrow_constructible_v<T, U &&>) {
+        return try_emplace(std::forward<U>(value));
     }
 
     // Removes and returns the last element. Constrained to nothrow

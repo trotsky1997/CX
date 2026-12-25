@@ -2,6 +2,7 @@
 #include "pattern_consumers.hpp"
 #include "editor_protocol.hpp"
 #include <cassert>
+#include "editor_advanced_test.hpp"
 
 int main() {
     using cx::Json;
@@ -34,4 +35,65 @@ int main() {
     assert(first.at("range").at("start").at("character") == 7);
     assert(first.at("range").at("end").at("character") == 8);
     assert(doc.at("types")[1].at("id") == "flat-x");
+    // Byte offsets need source text; canonical UTF-16 coordinates do not.
+    auto offsets = raw;
+    auto& record = offsets["documents"][uri]["types"][0];
+    record["range"] = {{"start", 9}, {"end", 10}};
+    auto copy = cx::cxc_editor_facts(offsets);
+    record["range"]["start"] = 0;
+    assert(copy.at("documents").begin().value().at("types")[0].at("range") == first.at("range"));
+    offsets["documents"][uri].erase("text");
+    const auto missing = cx::cxc_editor_facts(offsets);
+    const auto& remaining = missing.at("documents").begin().value().at("types");
+    assert(remaining.size() == 1 && remaining[0].at("id") == "flat-x");
+    assert(remaining[0].at("range") == first.at("range"));
+    assert(missing.at("unsupported").size() == 2);
+    // Cross-document provider metadata survives raw fact adaptation. The
+    // normal completion consumer must respect the supplied current binding.
+    cx::editor::test::Client client;
+    const auto target = client.uri("consumer.cpp");
+    const auto declaration = client.uri("provider.hpp");
+    const cx::string consumerText = "/*😀*/ su";
+    const cx::string declarationText = "int supplied();";
+    client.open(target, consumerText, 7);
+    client.open(declaration, declarationText, 2);
+    const auto snapshot = client.session.snapshot;
+    const Json row{{"identity", {{"provider","cxc"}, {"id","declared-supply"}}},
+        {"name","supplied"}, {"kind",12}, {"textDocument", {{"uri",target}, {"version",7}}},
+        {"completion", {{"label","supplied"}, {"insertText","supplied"}}}};
+    const Json navigation{{"snapshot",snapshot},{"documents",Json::object()},
+        {"occurrences",Json::array()},{"targets",Json::array()},{"relations",Json::array()}};
+    Json multi{{"provider","cxc"},{"language","cpp"},{"snapshot",snapshot},
+        {"workspaceCompletions",Json::array({row})},{"implementationNavigation",navigation},
+        {"documents",{{target,{{"text",consumerText},{"version",7},{"encoding","byte"},
+            {"types",Json::array({Json{{"kind",13},{"id","consumer"},
+                {"range",{{"start",consumerText.size()-2},{"end",consumerText.size()}}}}})}}},
+            {declaration,{{"text",declarationText},{"version",2},{"encoding","utf16"},
+                {"types",Json::array({Json{{"kind",13},{"id","declaration"},
+                    {"range",{{"start",{{"line",0},{"character",4}}},{"end",{{"line",0},{"character",12}}}}}}})}}}}}};
+    const auto normalized = cx::cxc_editor_facts(multi);
+    assert(normalized.at("workspaceCompletions") == multi.at("workspaceCompletions"));
+    assert(normalized.at("implementationNavigation") == navigation);
+    assert(normalized.at("documents").size() == 2);
+    assert(normalized.at("documents").at(target).at("types")[0].at("range") ==
+        cx::editor::test::range(consumerText, consumerText.size()-2, consumerText.size()));
+    assert(normalized.at("documents").at(declaration).at("types")[0].at("id") == "declaration");
+    auto publish = [&](Json input) {
+        input["snapshot"] = client.session.snapshot;
+        input["implementationNavigation"]["snapshot"] = client.session.snapshot;
+        client.request("cx/updateFacts", {{"snapshot",client.session.snapshot},{"facts",cx::cxc_editor_facts(input)}});
+    };
+    const auto has = [&](const char* id) {
+        const auto completion = client.request("textDocument/completion",
+            cx::editor::test::at(target, consumerText, consumerText.size()));
+        for (const auto& candidate : completion.at("items"))
+            if (candidate.contains("data") && candidate["data"].contains("identity") &&
+                candidate["data"]["identity"]["id"] == id) return true;
+        return false;
+    };
+    publish(multi);
+    assert(has("declared-supply"));
+    multi["workspaceCompletions"][0]["textDocument"]["uri"] = declaration;
+    publish(multi);
+    assert(!has("declared-supply"));
 }

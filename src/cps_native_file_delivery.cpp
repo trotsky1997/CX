@@ -102,7 +102,20 @@ Result<NativeFileSetPlan> native_file_set_plan(const NativeFileSetInput& input) 
         if (!below(source, root))
             return std::unexpected(Error{"source_escape", "Source is outside the declared root", source});
         auto observed = check_source(source);
-        if (!observed) return std::unexpected(observed.error());
+        if (!observed) {
+            auto error = observed.error();
+            if (error.code == "source_status") {
+                // The requested file is already proven lexically beneath the
+                // declared root. Report that relative request, not an absolute
+                // failing ancestor, which may reveal unrelated host paths.
+                const auto spelling = source.lexically_relative(root).generic_u8string();
+                const auto relative = string(spelling.begin(), spelling.end());
+                error.message = "Public source " +
+                    Json(relative).dump(-1, ' ', false, Json::error_handler_t::replace) +
+                    ": " + error.message;
+            }
+            return std::unexpected(std::move(error));
+        }
 
         if (file.include_directory) {
             const Path& raw = *file.include_directory;

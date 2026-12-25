@@ -39,7 +39,8 @@ public:
     ScopedFixture& operator=(const ScopedFixture&) = delete;
     ~ScopedFixture() override = default;
 
-    // Factories are invoked during set_up, in registration order.
+    // Factories are invoked during set_up, in registration order. Teardown
+    // and ownership release of entered children occur in reverse order.
     void add(FixtureFactory factory);
 
     void set_up(Context&) override;

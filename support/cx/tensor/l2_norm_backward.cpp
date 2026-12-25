@@ -54,10 +54,11 @@ Result<SliceNorm> compute_slice_norm(TensorView input,
                                      std::size_t axis,
                                      bool keep_dims,
                                      const Shape& outer,
-                                     std::size_t width) {
+                                     std::size_t width, std::stop_token stop) {
     double sum_sq = 0.0;
     bool has_nan = false;
     for (std::size_t k = 0; k < width; ++k) {
+        if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "L2 norm cancelled");
         const Shape index =
             input_coordinate(input.layout.shape, axis, keep_dims, outer, k);
         auto value = read_f32(input, index);
@@ -79,7 +80,13 @@ Result<SliceNorm> compute_slice_norm(TensorView input,
 Result<Tensor> l2_norm(TensorView input,
                        std::ptrdiff_t axis,
                        bool keep_dims) {
+    return l2_norm(input, axis, keep_dims, {});
+}
+
+Result<Tensor> l2_norm(TensorView input, std::ptrdiff_t axis, bool keep_dims,
+                       std::stop_token stop) {
     return detail::guard([&]() -> Result<Tensor> {
+        if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "L2 norm cancelled");
         if (auto status = detail::f32_view(input); !status) {
             return std::unexpected(status.error());
         }
@@ -101,9 +108,10 @@ Result<Tensor> l2_norm(TensorView input,
         const std::size_t width = shape[*resolved_axis];
         auto destination = output->view();
         for (std::size_t linear = 0; linear < *count; ++linear) {
+            if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "L2 norm cancelled");
             const Shape out = index_from_linear(output_shape, linear);
             auto slice = compute_slice_norm(
-                input, *resolved_axis, keep_dims, out, width);
+                input, *resolved_axis, keep_dims, out, width, stop);
             if (!slice) {
                 return std::unexpected(slice.error());
             }
@@ -114,6 +122,7 @@ Result<Tensor> l2_norm(TensorView input,
                 return std::unexpected(status.error());
             }
         }
+        if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "L2 norm cancelled");
         return std::move(*output);
     });
 }
@@ -123,7 +132,14 @@ Result<Tensor> l2_norm_backward(TensorView input,
                                 std::ptrdiff_t axis,
                                 bool keep_dims,
                                 double epsilon) {
+    return l2_norm_backward(input, output_gradient, axis, keep_dims, epsilon, {});
+}
+
+Result<Tensor> l2_norm_backward(TensorView input, TensorView output_gradient,
+                                std::ptrdiff_t axis, bool keep_dims, double epsilon,
+                                std::stop_token stop) {
     return detail::guard([&]() -> Result<Tensor> {
+        if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "L2 norm cancelled");
         if (auto status = detail::f32_view(input); !status) {
             return std::unexpected(status.error());
         }
@@ -157,19 +173,21 @@ Result<Tensor> l2_norm_backward(TensorView input,
         const std::size_t width = shape[*resolved_axis];
         auto destination = output->view();
         for (std::size_t linear = 0; linear < *grad_count; ++linear) {
+            if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "L2 norm cancelled");
             const Shape out = index_from_linear(expected_grad_shape, linear);
             auto grad_value = read_f32(output_gradient, out);
             if (!grad_value) {
                 return std::unexpected(grad_value.error());
             }
             auto slice = compute_slice_norm(
-                input, *resolved_axis, keep_dims, out, width);
+                input, *resolved_axis, keep_dims, out, width, stop);
             if (!slice) {
                 return std::unexpected(slice.error());
             }
             const bool emit_nan = slice->has_nan || std::isnan(*grad_value);
             const bool zero_derivative = !emit_nan && slice->norm <= epsilon;
             for (std::size_t k = 0; k < width; ++k) {
+                if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "L2 norm cancelled");
                 const Shape index =
                     input_coordinate(shape, *resolved_axis, keep_dims, out, k);
                 float dx = 0.0f;
@@ -189,6 +207,7 @@ Result<Tensor> l2_norm_backward(TensorView input,
                 }
             }
         }
+        if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "L2 norm cancelled");
         return std::move(*output);
     });
 }

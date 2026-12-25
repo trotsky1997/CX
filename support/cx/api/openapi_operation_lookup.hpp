@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace cx::api {
 
@@ -36,6 +37,13 @@ struct OpenApiOperation {
     cx::json::value components;
 };
 
+/// Lightweight owning identity for browsing indexed operations.
+struct OpenApiOperationSummary {
+    std::string operation_id;
+    std::string path;
+    std::string method;
+};
+
 /// Owns an index of the operations in an OpenAPI document. Returned operations
 /// remain valid after the index, source document, or App is destroyed.
 class OpenApiOperationLookup {
@@ -53,6 +61,11 @@ public:
     /// Paths are matched literally. HTTP method names are ASCII case-insensitive.
     std::expected<OpenApiOperation, OpenApiOperationLookupError>
     by_path_method(std::string_view path, std::string_view method) const;
+
+    /// Return operation identities in lexicographic operation ID order.
+    /// The returned strings own their data; operation bodies remain queryable
+    /// by ID or path/method without copying them into this summary.
+    [[nodiscard]] std::vector<OpenApiOperationSummary> operations() const;
 
 private:
     OpenApiOperationLookup() = default;

@@ -105,7 +105,8 @@ NativeComponentRuntimeResult native_component_runtime_plan(
                     a.value("configuration", string{}) == graph.configuration &&
                     a.value("target", string{}) == graph.target &&
                     a.value("role", string{}) == "target" &&
-                    !a.value("path", string{}).empty(),
+                    path(a.value("path", string{})).is_absolute() &&
+                    !path(a.value("path", string{})).filename().empty(),
                     "Native artifact metadata mismatch: " + id);
             if (a.contains("linkStatus"))
                 require(a.at("linkStatus") == "linked" || a.at("linkStatus")=="reused" ||

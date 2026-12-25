@@ -3,6 +3,7 @@
 #include <cx/model/capnp_schema_bundle.hpp>
 
 #include <cassert>
+#include <iostream>
 #include <string>
 #include <variant>
 #include <vector>
@@ -19,9 +20,10 @@ int main() {
     auto graph = bundle->parse_graph("person.capnp");
     assert(graph);
 
-    // Exercise the native generators with an empty native document. The graph
-    // representation is independent of the generated-file planning API.
-    schema::Document document{};
+    // Generate from an actual parsed source document, not an empty placeholder.
+    const auto* node=graph->find(graph->root_identity);
+    assert(node&&node->identity=="/schemas/person.capnp");
+    const auto& document=node->document;
     files::SchemaOptions options;
     options.output = {"./demo//person", "/schemas/person.capnp", {"z.capnp", "a.capnp", "z.capnp"}};
     options.cpp_namespace = "demo::model";
@@ -32,12 +34,15 @@ int main() {
     auto header = schema::generate_cpp(document, options.cpp_namespace);
     assert(header);
     assert((*result)[0].source == *header);
+    assert(header->find("Person")!=std::string::npos&&header->find("name")!=std::string::npos&&header->find("age")!=std::string::npos);
     schema::ModuleCodegenOptions module{};
     module.module_name = options.module_name;
     module.cpp_namespace = options.cpp_namespace;
     auto module_source = schema::generate_module_cpp(document, module);
     assert(module_source);
     assert((*result)[1].source == *module_source);
+    assert(module_source->find("export module demo.person;")!=std::string::npos);
+    assert(module_source->find("Person")!=std::string::npos);
     assert((*result)[0].record.kind == files::SourceKind::schema_header);
     assert((*result)[1].record.kind == files::SourceKind::schema_module);
     assert((*result)[0].record.path == "demo/person.hpp");
@@ -67,20 +72,40 @@ int main() {
     assert(!empty_dependency && std::holds_alternative<files::PlanningError>(empty_dependency.error()));
 
     files::InterfaceOptions interface_options;
-    interface_options.output = {"../bad", "/schemas/person.capnp", {}};
-    cx::model::capnp::interface_model::Document interface_document{};
-    auto invalid_interface = files::plan_interface(interface_document, interface_options);
-    assert(!invalid_interface && std::holds_alternative<files::PlanningError>(invalid_interface.error()));
-    interface_options.output.stem = "demo/service";
-    auto native_interface = cx::model::capnp::interface_codegen::generate(interface_document, interface_options.codegen);
-    auto interface_result = files::plan_interface(interface_document, interface_options);
-    if (native_interface) {
-        assert(interface_result && interface_result->size() == 1);
-        assert(interface_result->front().record.kind == files::SourceKind::interface_header);
-        assert(interface_result->front().record.path == "demo/service.interface.hpp");
-        assert(interface_result->front().source == *native_interface);
-    } else {
-        assert(!interface_result);
-        assert(std::holds_alternative<cx::model::capnp::interface_codegen::Error>(interface_result.error()));
-    }
+    interface_options.output = {"demo/service", "/schemas/service.capnp", {"/schemas/remote.capnp","/schemas/remote.capnp"}};
+    interface_options.codegen.cpp_namespace="demo::service";
+    namespace iface=cx::model::capnp::interface_model;
+    namespace codegen=cx::model::capnp::interface_codegen;
+    auto service=iface::parse(R"(@0xaaaaaaaaaaaaaaaa;
+using Other = import "remote.capnp";
+interface Service {
+    call @0 (items :List(Other.Row)) -> (accepted :Other.Status);
+})");
+    assert(service&&service->imports.size()==1);
+    auto interface_bundle=schema::CapnpSchemaBundle::create("/schemas", {
+        {"remote.capnp", "@0xbbbbbbbbbbbbbbbb; struct Row { value @0 :UInt32; } enum Status { ok @0; rejected @1; }"}
+    });
+    assert(interface_bundle);
+    auto loader=interface_bundle->loader();
+    auto native_interface=codegen::generate(*service,interface_options.output.source_identity,loader,interface_options.codegen);
+    assert(native_interface);
+    auto planned=files::plan_interface(*service,loader,interface_options);
+    assert(planned&&planned->size()==1);
+    assert(planned->front().record.kind==files::SourceKind::interface_header);
+    assert(planned->front().record.path=="demo/service.interface.hpp");
+    assert(planned->front().record.source_identity=="/schemas/service.capnp");
+    assert(planned->front().record.dependencies==std::vector<std::string>{"/schemas/remote.capnp"});
+    assert(planned->front().source==*native_interface);
+    assert(native_interface->find("CxRpc_Service_call_Request")!=std::string::npos);
+    assert(native_interface->find("call_ordinal = 0")!=std::string::npos);
+    auto unsupported=files::plan_interface(*service,interface_options);
+    assert(!unsupported&&std::holds_alternative<codegen::Error>(unsupported.error()));
+    auto invalid=interface_options;
+    invalid.output.source_identity.clear();
+    auto bad=files::plan_interface(*service,loader,invalid);
+    assert(!bad&&std::holds_alternative<files::PlanningError>(bad.error()));
+    std::cout<<"PASS actual generated-files planner source identity and native outputs\n"
+             <<"Observed header_bytes="<<header->size()<<" module_bytes="<<module_source->size()
+             <<" interface_bytes="<<native_interface->size()<<" outputs=3 deduplicated_schema_deps=2"
+             <<" deduplicated_interface_deps=1 missing_loader_error=1 missing_identity_error=1\n";
 }

@@ -91,6 +91,17 @@ bool hierarchy_supported(const Session& s) {
     }
     return p->is_boolean() && p->get<bool>();
 }
+bool deprecated_tag_supported(const Session& s) {
+    const Json* p = &s.client_capabilities;
+    for (const char* key : {"textDocument", "documentSymbol", "tagSupport", "valueSet"}) {
+        if (!p->is_object() || !p->contains(key)) return false;
+        p = &p->at(key);
+    }
+    if (!p->is_array()) return false;
+    for (const auto& value : *p)
+        if (value.is_number_integer() && value == 1) return true;
+    return false;
+}
 struct Symbol {
     string id, parent;
     Span extent;
@@ -109,14 +120,36 @@ Json native_document_symbols(Session& s, const Json& params) {
     Boundaries lines;
     if (!boundaries(doc.at("text").get<string>(), lines)) return result;
     const Json& input = facts->at("symbols");
+    // Normalized provider facts can carry explicit children as well as
+    // flat parentId edges. Preserve the tree evidence rather than
+    // guessing ancestry from spelling or overlapping declarations.
+    struct Row { const Json* value; const Json* structural_parent; };
+    constexpr std::size_t max_symbols = 16384;
+    std::vector<Row> pending, rows;
+    if (input.size() > max_symbols) return result;
+    for (auto it = input.rbegin(); it != input.rend(); ++it) pending.push_back({&*it, nullptr});
+    while (!pending.empty()) {
+        auto row = pending.back(); pending.pop_back();
+        rows.push_back(row);
+        const auto& e = *row.value;
+        if (e.is_object() && e.contains("children") && e.at("children").is_array()) {
+            const auto& children = e.at("children");
+            if (children.size() > max_symbols - rows.size() - pending.size()) return result;
+            for (auto it = children.rbegin(); it != children.rend(); ++it) pending.push_back({&*it, row.value});
+        }
+    }
+    const bool deprecated_tag = deprecated_tag_supported(s);
     // Ambiguous IDs cannot safely identify a parent, even if one entry is malformed.
     std::map<string, std::size_t> counts;
-    for (const auto& entry : input)
+    for (const auto& row : rows) {
+        const auto& entry = *row.value;
         if (entry.is_object() && entry.contains("id") && entry.at("id").is_string())
             ++counts[entry.at("id").get<string>()];
+    }
     std::vector<Symbol> symbols;
     std::map<string, std::size_t> index;
-    for (const auto& e : input) {
+    for (const auto& row : rows) {
+        const auto& e = *row.value;
         if (!e.is_object() || !e.contains("id") || !e.at("id").is_string() ||
             !e.contains("name") || !e.at("name").is_string() ||
             !e.contains("kind") || !e.contains("range") || !e.contains("selectionRange")) continue;
@@ -132,6 +165,14 @@ Json native_document_symbols(Session& s, const Json& params) {
             parent = e.at("parentId").get<string>();
             if (parent.empty()) continue;
         }
+        if (row.structural_parent) {
+            const auto& explicit_parent = *row.structural_parent;
+            if (!explicit_parent.is_object() || !explicit_parent.contains("id") ||
+                !explicit_parent.at("id").is_string()) continue;
+            const auto structural_id = explicit_parent.at("id").get<string>();
+            if (structural_id.empty() || (e.contains("parentId") && parent != structural_id)) continue;
+            parent = structural_id;
+        }
         std::size_t kind;
         Span range, selection;
         if (!natural(e.at("kind"), kind) || kind < 1 || kind > 26 ||
@@ -140,7 +181,11 @@ Json native_document_symbols(Session& s, const Json& params) {
         Json item = {{"name", name}, {"kind", kind}, {"range", e.at("range")},
                      {"selectionRange", e.at("selectionRange")}};
         if (e.contains("detail") && e.at("detail").is_string()) item["detail"] = e.at("detail");
-        if (e.contains("deprecated") && e.at("deprecated").is_boolean()) item["deprecated"] = e.at("deprecated");
+        if (e.contains("deprecated") && e.at("deprecated").is_boolean()) {
+            item["deprecated"] = e.at("deprecated");
+            if (deprecated_tag && e.at("deprecated").get<bool>())
+                item["tags"] = Json::array({1});
+        }
         index[id] = symbols.size();
         symbols.push_back({id, parent, range, std::move(item)});
     }
@@ -166,6 +211,7 @@ Json native_document_symbols(Session& s, const Json& params) {
                          {"location", {{"uri", uri}, {"range", sym.item.at("range")}}}};
             if (!sym.parent.empty()) flat["containerName"] = symbols[index.at(sym.parent)].item.at("name");
             if (sym.item.contains("deprecated")) flat["deprecated"] = sym.item.at("deprecated");
+            if (sym.item.contains("tags")) flat["tags"] = sym.item.at("tags");
             result.push_back(std::move(flat));
         }
         return result;

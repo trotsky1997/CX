@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "../src/cxfmt_editorconfig_path.hpp"
+#include "cxfmt_editorconfig.hpp"
 #include <cassert>
 #include <chrono>
 #include <filesystem>
@@ -71,6 +72,42 @@ int main() {
     assert(!oversized.ok());
     assert(!style_for_file(project.root, "../outside.cpp", base).ok());
     assert(!style_for_file(project.root, project.root.parent_path() / "outside.cpp", base).ok());
+
+    project.write("classes/.editorconfig", "root = true\n[src/**/test?.[ch]pp]\nindent_size = 6\n"
+                                          "[src/**/test?.[!ch]pp]\nindent_size = 7\n");
+    assert(style_for_file(project.root, "classes/src/a/test1.cpp", base).style.indent_width == 6);
+    assert(style_for_file(project.root, "classes/src/a/test7.hpp", base).style.indent_width == 6);
+    assert(style_for_file(project.root, "classes/src/a/test1.zpp", base).style.indent_width == 7);
+    assert(style_for_file(project.root, "classes/src/a/other.cpp", base).style.indent_width == base.indent_width);
+    assert(style_for_file(project.root, "classes/src/a/test1.cpp", base).ok());
+    project.write("classes/.editorconfig", "[src/**/test?.[ch]pp] trailing\nindent_size=6\n");
+    assert(!style_for_file(project.root, "classes/src/a/test1.cpp", base).ok());
+
+    const std::string patterns = "[*.cpp]\nindent_size=6\n[/main.cpp]\nindent_size=7\n[src/*.cpp]\nindent_size=8\n";
+    const auto config = cx::fmt::editorconfig::parse(patterns);
+    assert(config.ok());
+    const auto direct = [&](const char* path) {
+        return cx::fmt::editorconfig::apply(config, path).properties.indent_size.value();
+    };
+    project.write("patterns/.editorconfig", "root=true\n" + patterns);
+    for (const auto& path : {"main.cpp", "nested/main.cpp", "src/main.cpp", "src/nested/main.cpp"}) {
+        const auto resolved = style_for_file(project.root, std::string("patterns/")+path, base);
+        assert(resolved.ok() && resolved.style.indent_width == direct(path));
+    }
+    assert(direct("main.cpp") == 7);
+    assert(direct("nested/main.cpp") == 6);
+    assert(direct("src/main.cpp") == 8);
+    assert(direct("src/nested/main.cpp") == 6);
+    assert(!cx::fmt::editorconfig::apply(config, "nested/main.h").properties.indent_size);
+
+    project.write("star/.editorconfig", "root = true\n[src/**/test.cpp]\nindent_size=6\n"
+                                       "[**/main.cpp]\nindent_size=7\n");
+    assert(style_for_file(project.root, "star/src/test.cpp", base).style.indent_width == 6);
+    assert(style_for_file(project.root, "star/src/a/b/test.cpp", base).style.indent_width == 6);
+    assert(style_for_file(project.root, "star/src/prefix-test.cpp", base).style.indent_width == base.indent_width);
+    assert(style_for_file(project.root, "star/main.cpp", base).style.indent_width == 7);
+    assert(style_for_file(project.root, "star/a/b/main.cpp", base).style.indent_width == 7);
+    assert(style_for_file(project.root, "star/a/premain.cpp", base).style.indent_width == base.indent_width);
 
     // Creating symlinks can require elevated privileges on Windows.
     std::error_code ec;

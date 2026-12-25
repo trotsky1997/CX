@@ -144,6 +144,13 @@ class OwnedLineStream {
                 pos_ = 0;
                 end_ = step->count;
                 eof_ = step->eof;
+                // A synchronous reader may request cancellation during a
+                // successful read, including a final LF-only or EOF chunk.
+                // Do not emit a newly buffered line after observing the stop.
+                if (stop_.stop_requested()) {
+                    terminal_ = true;
+                    return std::unexpected(failure(OwnedLineStreamFailure::cancelled));
+                }
                 if (step->count == 0 && !step->eof) {
                     terminal_ = true;
                     return std::unexpected(failure(OwnedLineStreamFailure::line_reader_error,

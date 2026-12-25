@@ -18,7 +18,7 @@ cx::Bytes bytes(std::string_view input) {
     return std::as_bytes(std::span(input.data(), input.size()));
 }
 
-CX_TEST(core_text, owned_utf8_preserves_bytes) {
+CX_TEST("core_text", "owned_utf8_preserves_bytes") {
     std::string input("A\0\xC3\xA9\xF0\x9F\x98\x80", 8);
     auto from_string = cx::Text::from_utf8(std::string_view(input));
     auto from_bytes = cx::Text::from_utf8(bytes(input));
@@ -34,7 +34,7 @@ CX_TEST(core_text, owned_utf8_preserves_bytes) {
     CX_CHECK(view->utf8() == from_string->utf8());
 }
 
-CX_TEST(core_text, owned_copy_and_move) {
+CX_TEST("core_text", "owned_copy_and_move") {
     auto original = cx::Text::from_utf8("hello\xC3\xA9");
     CX_REQUIRE(original);
     cx::Text copy = *original;
@@ -49,7 +49,7 @@ CX_TEST(core_text, owned_copy_and_move) {
     CX_CHECK(original->utf8() == "hello\xC3\xA9");
 }
 
-CX_TEST(core_text, rejects_invalid_owned_utf8) {
+CX_TEST("core_text", "rejects_invalid_owned_utf8") {
     const std::string_view invalid[] = {
         "x\x80", "x\xC0\xAF", "x\xED\xA0\x80", "x\xF4\x90\x80\x80", "x\xE2\x82"
     };
@@ -63,7 +63,7 @@ CX_TEST(core_text, rejects_invalid_owned_utf8) {
     }
 }
 
-CX_TEST(core_text, streaming_all_split_points) {
+CX_TEST("core_text", "streaming_all_split_points") {
     const std::string input = "A\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80Z";
     for (std::size_t split = 0; split <= input.size(); ++split) {
         cx::IncrementalUtf8Text stream;
@@ -81,7 +81,7 @@ CX_TEST(core_text, streaming_all_split_points) {
     }
 }
 
-CX_TEST(core_text, streaming_bytewise_emits_complete_scalars) {
+CX_TEST("core_text", "streaming_bytewise_emits_complete_scalars") {
     cx::IncrementalUtf8Text stream;
     const std::string input = "\xF0\x9F\x98\x80";
     for (std::size_t i = 0; i < input.size(); ++i) {
@@ -96,7 +96,7 @@ CX_TEST(core_text, streaming_bytewise_emits_complete_scalars) {
     CX_REQUIRE(stream.finish());
 }
 
-CX_TEST(core_text, streaming_errors_are_sticky) {
+CX_TEST("core_text", "streaming_errors_are_sticky") {
     cx::IncrementalUtf8Text stream;
     auto first = stream.feed(bytes("ab\xE2"));
     CX_REQUIRE(first);
@@ -120,7 +120,7 @@ CX_TEST(core_text, streaming_errors_are_sticky) {
     CX_CHECK(end.error().offset == 1);
 }
 
-CX_TEST(core_text, streaming_rejects_invalid_scalars_and_limits) {
+CX_TEST("core_text", "streaming_rejects_invalid_scalars_and_limits") {
     const std::string_view invalid[] = {"\x80", "\xC0\xAF", "\xED\xA0\x80", "\xF4\x90\x80\x80"};
     for (auto input : invalid) {
         cx::IncrementalUtf8Text stream;
@@ -140,7 +140,7 @@ CX_TEST(core_text, streaming_rejects_invalid_scalars_and_limits) {
     CX_CHECK(overflow.error().offset == 3);
 }
 
-CX_TEST(core_text, source_positions_and_lines) {
+CX_TEST("core_text", "source_positions_and_lines") {
     // Bytes 0..7 contain A, e-acute, and a supplementary scalar.
     const std::string input = "A\xC3\xA9\xF0\x9F\x98\x80\r\nB\n";
     auto index = cx::SourceLineIndex::from_utf8(input);
@@ -171,7 +171,7 @@ CX_TEST(core_text, source_positions_and_lines) {
     CX_CHECK(line2->utf8().empty());
 }
 
-CX_TEST(core_text, source_position_errors) {
+CX_TEST("core_text", "source_position_errors") {
     auto index = cx::SourceLineIndex::from_utf8("A\xF0\x9F\x98\x80\r\n");
     CX_REQUIRE(index);
     for (std::size_t offset : {std::size_t{2}, std::size_t{6}}) {
@@ -199,7 +199,7 @@ CX_TEST(core_text, source_position_errors) {
     CX_CHECK(invalid.error().offset() == 1);
 }
 
-CX_TEST(core_text, source_updates_and_borrowed_index) {
+CX_TEST("core_text", "source_updates_and_borrowed_index") {
     auto text = cx::Text::from_utf8("a\xC3\xA9\r\nb");
     auto replacement = cx::Text::from_utf8("X\nY");
     CX_REQUIRE(text);
@@ -228,7 +228,7 @@ CX_TEST(core_text, source_updates_and_borrowed_index) {
     CX_CHECK(split_crlf->line_count() == 3);
 }
 
-CX_TEST(core_text, empty_and_lone_cr_lines) {
+CX_TEST("core_text", "empty_and_lone_cr_lines") {
     cx::SourceLineIndex empty;
     CX_CHECK(empty.line_count() == 1);
     auto zero = empty.position_at(0);

@@ -740,6 +740,10 @@ seal_cpp2_index(const Plan &plan, const Compiler &cc, const Options &opt, const 
         state->pin(action.translation->generated, unit.at("generatedSha256"));
         state->pin(path(frontend.at("path")), frontend.at("executableSha256"));
         state->pin(path(frontend.at("cxcDriver")), frontend.at("cxcDriverSha256"));
+        if (frontend.contains("cxcLauncher")) {
+            state->pin(path(frontend.at("cxcLauncher")), frontend.at("cxcLauncherSha256"));
+            state->pin(path(frontend.at("cxSdkManifest")), frontend.at("cxSdkManifestSha256"));
+        }
         state->pin(path(frontend.at("cxcSdkManifest")), frontend.at("cxcSdkManifestSha256"));
         state->pin(path(frontend.at("componentManifest")), frontend.at("componentManifestSha256"));
         const auto component_root = path(frontend.at("cxcRoot"));

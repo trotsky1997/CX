@@ -1,0 +1,66 @@
+---
+title: "观察增量构建"
+description: "修改一个翻译单元，观察本机构建复用哪些工作。"
+---
+
+
+在新目录创建以下三个文件。按照[快速开始](/zh/quickstart)配置兼容的 preview SDK，
+不要在第一条命令前提前构建。
+
+```toml cx.toml
+[package]
+name = "incremental-demo"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[native]
+kind = "app"
+modules = false
+output = "incremental-demo"
+sources = ["main.cpp", "value.cpp"]
+```
+
+```cpp main.cpp
+#include <cstdio>
+
+int value();
+
+int main() {
+    std::printf("%d\n", value());
+}
+```
+
+```cpp value.cpp
+int value() { return 42; }
+```
+
+## 连续构建两次
+
+```bash
+cx build --offline --json
+cx build --offline --json
+```
+
+针对这个项目，第一次构建编译两个单元，第二次编译零个并复用两个。
+查看命令特定 JSON 报告中的 `compiled` 与 `cached`。
+
+## 修改一个文件
+
+将 `value.cpp` 替换为：
+
+```cpp value.cpp
+int value() { return 43; }
+```
+
+```bash
+cx build --offline --json
+cx run --offline
+```
+
+此次构建编译一个单元、复用一个单元，程序输出 `43`。
+这是该本机项目的对象复用示例，并不能证明整体构建加速比例或不同工具链、
+目标或构建配置之间的缓存行为。

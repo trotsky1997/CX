@@ -69,7 +69,8 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
     for (const auto& package : packages) candidates[package.name].push_back(&package);
     std::map<string, const Package*> selected_packages;
 
-    auto choose = [&](const string& name, const Package* requester) -> Result<const Package*> {
+    auto choose = [&](const ComponentRef& reference, const Package* requester) -> Result<const Package*> {
+        const auto& name = reference.package;
         Json requirement = Json::object();
         if (requester && requester->name != name) {
             if (!requester->requirements.contains(name))
@@ -89,40 +90,77 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
         }
         auto names = references(requirement, "components", requester ? requester->descriptor : Path{});
         if (!names) return std::unexpected(names.error());
-        auto compatible = [&](const Package& package) -> Result<bool> {
+        // Empty mismatch means compatible; evaluation errors remain distinct
+        // from an ordinary unsatisfied constraint.
+        auto mismatch = [&](const Package& package) -> Result<string> {
             if (!options.target.empty()) {
                 auto match = platform_matches(package.platform, options.target);
-                if (!match || !*match) return match;
+                if (!match) return std::unexpected(match.error());
+                if (!*match) return string("target platform does not match");
             }
             auto version_ok = version_requirement_matches(package, version);
-            if (!version_ok || !*version_ok) return version_ok;
+            if (!version_ok) return std::unexpected(version_ok.error());
+            if (!*version_ok) return "version requirement '" + version + "' is not satisfied";
             for (const auto& component : *names)
-                if (!package.components.contains(component)) return false;
-            return true;
+                if (!package.components.contains(component)) return "required component '" + component + "' is missing";
+            return string{};
         };
         if (const auto prior = selected_packages.find(name); prior != selected_packages.end()) {
-            auto match = compatible(*prior->second);
-            if (!match) return std::unexpected(match.error());
-            if (!*match) return std::unexpected(error("cps-conflict", "selected package does not satisfy another requirement: " + name,
-                                                       prior->second->descriptor));
+            auto reason = mismatch(*prior->second);
+            if (!reason) return std::unexpected(reason.error());
+            if (!reason->empty()) {
+                const auto& chosen = *prior->second;
+                string message = "selected package " + name +
+                    (chosen.version.empty() ? string(" (unversioned)") : "@" + chosen.version) +
+                    " does not satisfy another requirement";
+                if (requester) message += " from " + requester->name;
+                return std::unexpected(error("cps-conflict", message + ": " + *reason, chosen.descriptor));
+            }
             return prior->second;
         }
         const auto found = candidates.find(name);
         if (found == candidates.end()) return std::unexpected(error("cps-missing-package", "package not supplied: " + name));
+        std::optional<Error> missing_component;
         for (const auto* candidate : found->second) {
-            auto match = compatible(*candidate);
-            if (!match) return std::unexpected(match.error());
-            if (*match) {
+            auto reason = mismatch(*candidate);
+            if (!reason) return std::unexpected(reason.error());
+            if (reason->empty()) {
+                // Component/configuration eligibility applies to both an
+                // explicit request and the descriptor's default component set.
+                const auto requested_components = reference.component.empty()
+                    ? candidate->default_components : Strings{reference.component};
+                if (requested_components.empty()) {
+                    if (!missing_component)
+                        missing_component = error("cps-component", "package has no default components", candidate->descriptor);
+                    continue;
+                }
+                bool available = true;
+                for (const auto& requested_component : requested_components) {
+                    auto component = select_component(*candidate, requested_component,
+                                                      options.preferences, reference.configuration);
+                    if (!component) {
+                        const auto& diagnostic = component.error();
+                        // A declared default component that does not exist is
+                        // malformed, not merely an unavailable request.
+                        if ((diagnostic.code != "component-not-found" || reference.component.empty()) &&
+                            diagnostic.code != "configuration-not-found")
+                            return std::unexpected(diagnostic);
+                        if (!missing_component) missing_component = diagnostic;
+                        available = false;
+                    }
+                }
+                if (!available) continue;
                 selected_packages.emplace(name, candidate);
                 return candidate;
             }
         }
+        if (missing_component) return std::unexpected(*missing_component);
         return std::unexpected(error("cps-missing-package", "no compatible CPS package supplied: " + name));
     };
 
     std::vector<Vertex> nodes;
     std::map<std::tuple<string, string, string>, std::size_t> index;
-    std::set<std::size_t> active;
+    std::vector<std::size_t> active;
     std::vector<std::size_t> roots;
     using Ids = std::vector<std::size_t>;
     std::function<Result<Ids>(const ComponentRef&, const Package*, unsigned, std::size_t)> visit;
@@ -130,7 +168,7 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
                 unsigned modes, std::size_t depth) -> Result<Ids> {
         if (depth > options.limits.max_depth)
             return std::unexpected(error("cps-limit", "component dependency depth exceeded"));
-        auto package_result = choose(reference.package, requester);
+        auto package_result = choose(reference, requester);
         if (!package_result) return std::unexpected(package_result.error());
         const Package* package = *package_result;
         const auto names = reference.component.empty() ? package->default_components : Strings{reference.component};
@@ -149,13 +187,23 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
                     return std::unexpected(error("cps-limit", "component count exceeds resolve budget"));
                 nodes.push_back({package, std::move(*selected), 0, {}});
             }
-            if (active.contains(id))
-                return std::unexpected(error("cps-cycle", "component dependency cycle at " + package->name + ":" + name, package->descriptor));
+            if (const auto cycle = std::find(active.begin(), active.end(), id); cycle != active.end()) {
+                const auto coordinate = [&](std::size_t node_id) {
+                    const auto& node = nodes[node_id];
+                    return node.package->name + ":" + node.component.name +
+                        (node.component.configuration.empty() ? string{} : "@" + node.component.configuration);
+                };
+                string message = "component dependency cycle: ";
+                for (auto it = cycle; it != active.end(); ++it)
+                    message += coordinate(*it) + " -> ";
+                message += coordinate(id);
+                return std::unexpected(error("cps-cycle", std::move(message), package->descriptor));
+            }
             result.push_back(id);
             const auto additional = modes & ~nodes[id].modes;
             if (!additional) continue;
             nodes[id].modes |= additional;
-            active.insert(id);
+            active.push_back(id);
             const auto attributes = nodes[id].component.attributes;
             const auto configuration = nodes[id].component.configuration;
             struct Edge { const char* field; unsigned child; };
@@ -179,7 +227,7 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
                     }
                 }
             }
-            active.erase(id);
+            active.pop_back();
         }
         return result;
     };

@@ -66,4 +66,18 @@ int main() {
     Document absent;
     auto empty = Vocabulary::from_document(absent);
     assert(empty && empty->size() == 0);
+
+    // RFC 3629 only permits F0..F4 as four-byte leaders, even if the
+    // masked payload of an otherwise invalid leader reconstructs a valid scalar.
+    Document malformed;
+    for(const auto& token:{std::string("\xf8\x90\x80\x80"),std::string("\xf9\x80\x80\x80"),
+                           std::string("\xf4\x90\x80\x80"),std::string("\xed\xa0\x80")}) {
+        malformed.metadata={{"tokenizer.ggml.tokens",9,strings({token})}};
+        auto invalid=Vocabulary::from_document(malformed);
+        assert(!invalid && invalid.error().code==cx::tensor::ErrorCode::invalid_data);
+    }
+    const std::string valid="\xf0\x90\x80\x80";
+    malformed.metadata={{"tokenizer.ggml.tokens",9,strings({valid})}};
+    auto unicode=Vocabulary::from_document(malformed);
+    assert(unicode && unicode->id(valid)==0 && unicode->token(0)==valid);
 }

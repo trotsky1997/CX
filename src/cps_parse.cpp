@@ -101,8 +101,15 @@ Result<Package> parse_package(const Json& document, const Path& descriptor, Limi
 
     for (const char* key : {"default_components", "configurations"}) {
         auto it = document.find(key);
-        if (it != document.end() && !it->is_null() && !valid_string_array(*it))
+        if (it == document.end() || it->is_null()) continue;
+        if (!valid_string_array(*it))
             return std::unexpected(error(descriptor, "invalid_package", string(key) + " must be an array of strings"));
+        std::set<string> names;
+        for (const auto& value : *it) {
+            const auto& identity = value.get_ref<const string&>();
+            if (identity.empty() || !names.insert(identity).second)
+                return std::unexpected(error(descriptor, "invalid_package", string(key) + " must contain unique nonempty names"));
+        }
     }
     if (document.contains("default_components") && !document.at("default_components").is_null())
         result.default_components = document.at("default_components").get<Strings>();
@@ -115,7 +122,28 @@ Result<Package> parse_package(const Json& document, const Path& descriptor, Limi
             return std::unexpected(error(descriptor, "invalid_package", string(key) + " must be an object"));
     }
     if (document.contains("platform") && !document.at("platform").is_null()) result.platform = document.at("platform");
-    if (document.contains("requires") && !document.at("requires").is_null()) result.requirements = document.at("requires");
+    if (document.contains("requires") && !document.at("requires").is_null()) {
+        const auto& requirements = document.at("requires");
+        for (auto it = requirements.begin(); it != requirements.end(); ++it) {
+            const string context = "package requirement '" + it.key() + "'";
+            if (it.key().empty() || (!it.value().is_null() && !it.value().is_object()))
+                return std::unexpected(error(descriptor, "invalid_package", context + " requires a nonempty name and an object or null value"));
+            if (it.value().is_null()) continue;
+            const auto& declaration = it.value();
+            if (declaration.contains("version") && !declaration.at("version").is_null() &&
+                !declaration.at("version").is_string())
+                return std::unexpected(error(descriptor, "invalid_package", context + " version must be a string or null"));
+            if (declaration.contains("components") && !declaration.at("components").is_null()) {
+                const auto& names = declaration.at("components");
+                if (!valid_string_array(names))
+                    return std::unexpected(error(descriptor, "invalid_package", context + " components must be a string array or null"));
+                for (const auto& name : names)
+                    if (name.get_ref<const string&>().empty())
+                        return std::unexpected(error(descriptor, "invalid_package", context + " component names must not be empty"));
+            }
+        }
+        result.requirements = requirements;
+    }
 
     result.components = Json::object();
     for (auto it = components_it->begin(); it != components_it->end(); ++it) {
@@ -124,8 +152,19 @@ Result<Package> parse_package(const Json& document, const Path& descriptor, Limi
         auto type = it.value().find("type");
         if (type == it.value().end() || !type->is_string())
             return std::unexpected(error(descriptor, "invalid_component", "component '" + it.key() + "' requires a string type"));
-        if (recognized_type(type->get_ref<const string&>()))
+        if (recognized_type(type->get_ref<const string&>())) {
+            const auto configurations = it.value().find("configurations");
+            if (configurations != it.value().end()) {
+                if (!configurations->is_object())
+                    return std::unexpected(error(descriptor, "invalid_component", "component '" + it.key() + "' configurations must be an object"));
+                for (auto config = configurations->begin(); config != configurations->end(); ++config) {
+                    if (config.key().empty() || !config.value().is_object() || config.value().contains("type"))
+                        return std::unexpected(error(descriptor, "invalid_component", "component '" + it.key() +
+                            "' configuration '" + config.key() + "' requires a nonempty name and object without type"));
+                }
+            }
             result.components[it.key()] = it.value();
+        }
     }
 
     for (const auto& component : result.default_components) {

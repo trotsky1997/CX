@@ -110,8 +110,7 @@ Result<std::vector<Frame>> FrameDecoder::push(::cx::Bytes input) {
             if (!parse_header(pending_, header))
                 return fail(ErrorCode::invalid_frame);
             if (header.length > limits_.max_payload ||
-                header.length > std::numeric_limits<std::size_t>::max() - frame_header_bytes ||
-                frames.size() >= limits_.max_frames_per_push)
+                header.length > std::numeric_limits<std::size_t>::max() - frame_header_bytes)
                 return fail(ErrorCode::limit);
             const auto total = frame_header_bytes + std::size_t(header.length);
             const auto count = std::min(total - pending_.size(), input.size());
@@ -120,6 +119,10 @@ Result<std::vector<Frame>> FrameDecoder::push(::cx::Bytes input) {
             input = input.subspan(count);
             if (pending_.size() < total)
                 break;
+            // The limit counts completed frames emitted by this call, not
+            // the header of a partially received frame for the next push.
+            if (frames.size() >= limits_.max_frames_per_push)
+                return fail(ErrorCode::limit);
             Frame frame;
             frame.kind = header.kind;
             frame.format = header.format;

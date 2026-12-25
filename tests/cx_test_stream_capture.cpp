@@ -70,6 +70,45 @@ void nested_capture() {
     (void)next.finish();
 }
 
+void preserves_stream_error_state() {
+    std::cout.setstate(std::ios::failbit);
+    std::cerr.setstate(std::ios::eofbit);
+    const auto out = std::cout.rdstate(), err = std::cerr.rdstate(), log = std::clog.rdstate();
+    {
+        StreamCapture capture;
+        std::cout << "fresh";
+        std::clog.setstate(std::ios::badbit);
+        const auto result = capture.finish();
+        expect(result.stdout_bytes == "fresh", "capture starts with fresh buffers");
+    }
+    const bool restored = std::cout.rdstate() == out && std::cerr.rdstate() == err && std::clog.rdstate() == log;
+    std::cout.clear(); std::cerr.clear(); std::clog.clear();
+    expect(restored, "capture must preserve the caller's error state, not leak the case's");
+}
+
+void retained_result_ownership() {
+    const auto retained = [] {
+        StreamCapture first(3, 3);
+        std::cout.write("a\0bc", 4);
+        std::clog.write("old", 3);
+        return first.finish();
+    }();
+    {
+        StreamCapture next(4, 4);
+        std::cout << "new";
+        std::cerr << "more!";
+        const auto current = next.finish();
+        expect(current.stdout_bytes == "new" && !current.stdout_truncated,
+            "new capture has independent stdout");
+        expect(current.stderr_bytes == "more" && current.stderr_truncated,
+            "new capture has independent stderr");
+    }
+    expect(retained.stdout_bytes == std::string("a\0b", 3) && retained.stdout_truncated,
+        "transferred stdout owns bytes after all capture objects die");
+    expect(retained.stderr_bytes == "old" && !retained.stderr_truncated,
+        "transferred stderr owns bytes and flags independently");
+}
+
 void exception_scope() {
     OriginalBuffers original;
     try {
@@ -91,6 +130,8 @@ int main() {
         separate_outputs_and_boundaries();
         nested_capture();
         exception_scope();
+        retained_result_ownership();
+        preserves_stream_error_state();
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

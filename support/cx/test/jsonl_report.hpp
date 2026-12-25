@@ -12,4 +12,10 @@ namespace cx::test {
 // includes its original bytes and truncation flags, as in the JSON report.
 [[nodiscard]] std::string format_jsonl_report(const RunResult& result);
 
+struct AggregateResult;
+namespace detail {
+// Aggregate metadata is emitted before the final run record.
+[[nodiscard]] std::string format_aggregate_jsonl_report(const AggregateResult& result);
+} // namespace detail
+
 } // namespace cx::test

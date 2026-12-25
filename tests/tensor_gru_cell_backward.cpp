@@ -138,6 +138,39 @@ void shapes_and_zero() {
     w.input_bias.reset();
     require(!gru_cell_backward(x.view(), h.view(), w, g.view(), 1).has_value());
 }
+void saturated_tail() {
+    auto x=make({1,1},{0}), h=make({1,1},{0}), g=make({1,1},{1e10f});
+    auto wi=make({3,1},{0,0,0}), wh=make({3,1},{0,0,0});
+    auto b=make({3},{20,0,20});
+    GruWeights w{wi.view(),wh.view(),b.view(),{}};
+    auto relative=[](float actual,double ref) {
+        require(ref!=0&&std::abs(actual/ref-1)<1e-5);
+    };
+    const double t20=std::exp(-20.),t40=std::exp(-40.);
+    auto d=gru_cell_backward(x.view(),h.view(),w,g.view());
+    require(d&&d->input_bias);
+    relative(*read_f32(d->input_bias->view(),Shape{0}),-1e10*t20/((1+t20)*(1+t20)));
+    relative(*read_f32(d->input_bias->view(),Shape{2}),1e10*t20/(1+t20)*4*t40/((1+t40)*(1+t40)));
+    auto f=gru_cell(x.view(),h.view(),w);
+    require(f.has_value());
+    relative(*read_f32(f->view(),Shape{0,0}),t20/(1+t20));
+    // Real strided reset-before-matrix forward and VJP, saturated reset.
+    auto owned=make({1,2},{1,99});
+    TensorView strided=owned.view();strided.layout.shape[1]=1;strided.layout.strides[1]*=2;
+    auto rw=make({3,1},{0,0,1}), rb=make({3},{0,20,0});
+    GruWeights reset{wi.view(),rw.view(),rb.view(),{}};
+    auto rf=gru_cell(x.view(),strided,reset);
+    auto rd=gru_cell_backward(x.view(),strided,reset,g.view());
+    require(rf&&rd&&rd->input_bias);
+    const double cand=std::tanh(1.);
+    relative(*read_f32(rf->view(),Shape{0,0}),.5+.5*cand);
+    relative(*read_f32(rd->input_bias->view(),Shape{1}),.5e10*(1-cand*cand)*t20/((1+t20)*(1+t20)));
+    require(rd->previous_hidden.view().storage.data()!=strided.storage.data());
+    require(write_f32(owned.view(),Shape{0,0},0).has_value());
+    relative(*read_f32(rf->view(),Shape{0,0}),.5+.5*cand);
+    relative(*read_f32(rd->input_bias->view(),Shape{1}),.5e10*(1-cand*cand)*t20/((1+t20)*(1+t20)));
+    std::puts("instrumentation: native GRU saturated update/candidate and strided reset forward/VJP retain derivative tails and ownership");
+}
 } // namespace
 
 int main() {
@@ -145,4 +178,5 @@ int main() {
     scalar_candidate();
     reset_before_matrix();
     shapes_and_zero();
+    saturated_tail();
 }

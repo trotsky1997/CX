@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cstddef>
 #include <memory>
+#include <iostream>
 #include <vector>
 
 namespace capnp = cx::model::capnp;
@@ -43,8 +44,14 @@ public:
     explicit Factory(rpc::CapabilityId child) : child_(child) {}
     std::expected<standard::ExportedCallResult, rpc::Error> call_exported(
             std::uint64_t interface_id, std::uint16_t method, cx::Bytes, std::stop_token) override {
-        if (interface_id != 8 || method != 1)
+        if (interface_id != 8 || (method != 1 && method != 2))
             return std::unexpected(rpc::Error{rpc::ErrorCode::unsupported_method, "Unknown method"});
+        if(method==2) {
+            standard::ExportedCallResult result;
+            result.root_capability=true;
+            result.capabilities.push_back(child_);
+            return result;
+        }
         capnp::impl::Builder builder;
         auto root=builder.root().init_struct({1,1});
         if(!root || !root->set_scalar<std::uint32_t>(0,42))
@@ -155,6 +162,8 @@ void promised_answers() {
     for (auto question : {3u, 4u, 5u, 6u, 7u, 8u, 1u})
         receive(standard::Finish{question, true});
     assert(server.pending() == 0 && server.exports() == 0);
+    std::cout<<"Observed server_field_value="<<number->value<<" callbacks="<<child->calls
+             <<" server_pending="<<server.pending()<<" server_exports="<<server.exports()<<"\n";
     server.close();
     assert(server.closed());
     assert(table.resolve(*child_id) && table.resolve(*factory_id));
@@ -187,8 +196,35 @@ void local_promised_answers() {
     assert(client.release(factory_result->capabilities.front().id));
     assert(session.pump(32));
     assert(!client.submit_pipelined(*parent,path,7,1,number_payload(0)));
+    // A distinct root result can be used before the parent is consumed, too.
+    auto root_parent=client.submit(8,2,number_payload(0));
+    assert(root_parent);
+    const std::array<std::uint16_t,0> root_path{};
+    auto root_child=client.submit_pipelined(*root_parent,root_path,7,1,number_payload(99));
+    assert(root_child&&client.pending()==2);
+    auto root_pending=client.consume(*root_child);
+    assert(!root_pending&&root_pending.error().code==standard::ClientErrorCode::not_ready);
+    auto delivered=session.pump(32);
+    assert(delivered);
+    auto root_answer=client.consume(*root_child);
+    assert(root_answer);
+    auto root_number=bind::decode_model<Number>(root_answer->content.bytes());
+    assert(root_number&&root_number->value==100&&child->calls==2);
+    auto root_result=client.consume(*root_parent);
+    assert(root_result&&root_result->content_is_capability&&root_result->capabilities.size()==1);
+    assert(client.release(root_result->capabilities.front().id));
+    auto drained=session.pump(32);
+    assert(drained&&client.pending()==0&&session.queued()==0);
+    assert(!client.submit_pipelined(*root_parent,root_path,7,1,number_payload(0)));
     session.close();
+    assert(session.closed()&&session.queued()==0);
     assert(table.resolve(*child_id) && table.resolve(*factory));
+    assert(number->value==42&&root_number->value==100);
+    std::cout<<"PASS actual local standard promised-answer root and field paths\n"
+             <<"Observed local_field_value="<<number->value<<" local_root_value="<<root_number->value
+             <<" callbacks="<<child->calls<<" root_delivery_messages="<<*delivered
+             <<" root_finish_release_messages="<<*drained<<" local_pending="<<client.pending()
+             <<" local_queue="<<session.queued()<<" owning_after_close=2\n";
 }
 }
 

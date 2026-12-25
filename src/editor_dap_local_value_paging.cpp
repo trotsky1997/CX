@@ -10,7 +10,10 @@ Json dap_local_variable_json(const DapLocalVariable& child) {
     Json item = {{"name", v.name}, {"value", v.value},
                  {"variablesReference", v.variables_reference}};
     if (!v.type.empty()) item["type"] = v.type;
-    if (child.presentation_hint) item["presentationHint"] = *child.presentation_hint;
+    // DAP VariablePresentationHint is an optional object. A present
+    // optional with null or another non-object value is not a valid hint.
+    if (child.presentation_hint && child.presentation_hint->is_object())
+        item["presentationHint"] = *child.presentation_hint;
     if (child.named_count) item["namedVariables"] = child.named_count;
     if (child.indexed_count) item["indexedVariables"] = child.indexed_count;
     return item;

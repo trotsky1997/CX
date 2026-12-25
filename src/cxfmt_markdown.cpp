@@ -43,10 +43,15 @@ Result format_markdown(std::string_view source, const Style& style) {
                     std::size_t z = scan; while (z < source.size() && (source[z] == ' ' || source[z] == '\t')) ++z;
                     std::size_t count = 0; while (z + count < source.size() && source[z + count] == marker) ++count;
                     std::size_t end = after_line(source, scan);
-                    if (z - scan <= 3 && count >= n && line_end(source, z + count)) { close_b = scan; close_e = end; break; }
+                    auto suffix = z + count;
+                    while (suffix < source.size() && (source[suffix] == ' ' || source[suffix] == '\t')) ++suffix;
+                    if (z - scan <= 3 && count >= n && line_end(source, suffix)) { close_b = scan; close_e = end; break; }
                     scan = end;
                 }
                 if (close_b != source.size()) { fences.push_back({lb, body, close_b, close_e, marker, n, language}); p = close_e; continue; }
+                // An unclosed opener owns the remaining document. Do not
+                // reinterpret apparent nested fences as separate editable blocks.
+                break;
             }
         }
         p = le;
@@ -73,6 +78,12 @@ Result format_markdown(std::string_view source, const Style& style) {
         if (!r.ok) out.ok = false;
         if (r.text != source.substr(f.body_begin, f.body_end - f.body_begin))
             out.edits.push_back({{f.body_begin, f.body_end}, std::move(r.text)});
+    }
+    // A failed code body makes the document-level preview non-applicable.
+    // Preserve all diagnostics, but return the original document and no edits.
+    if (!out.ok) {
+        out.edits.clear();
+        return out;
     }
     out.text = apply_edits(source, out.edits);
     return out;

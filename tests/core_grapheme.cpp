@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "cx/core/grapheme.hpp"
+
 
 #include <cassert>
 #include <cstddef>
 #include <string_view>
+
+#include <iostream>
+#ifdef CX_CORE_MODULE_SIDE
+import cx.core;
+#else
+#include <cx/core.hpp>
+#endif
 
 namespace {
 
@@ -38,7 +45,7 @@ int main() {
     expect_cluster("\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x92\xBB", 0, 11, 2); // ZWJ
     expect_cluster("\r\n", 0, 2, 0);
 
-    const auto mixed = checked("a\xCC\x81b");
+    const auto mixed = checked("a\xCC\x81" "b");
     auto next = cx::grapheme_next_boundary(mixed, 0);
     assert(next && *next == 3);
     next = cx::grapheme_next_boundary(mixed, 3);
@@ -48,6 +55,15 @@ int main() {
     previous = cx::grapheme_previous_boundary(mixed, 3);
     assert(previous && *previous == 0);
 
+    const auto flag_run = checked("\xF0\x9F\x87\xBA\xF0\x9F\x87\xB8\xF0\x9F\x87\xA8" "\r\n");
+    std::size_t at = 0; unsigned total_width = 0, clusters = 0;
+    while (at < flag_run.utf8().size()) {
+        const auto item = cx::grapheme_at(flag_run, at);
+        assert(item);
+        total_width += item->width; ++clusters; at = item->byte_end;
+    }
+    assert(at == 14 && clusters == 3 && total_width == 4);
+    std::cout << "TRACE grapheme clusters=" << clusters << " width=" << total_width << " final byte=" << at << '\n';
     const auto empty = checked("");
     next = cx::grapheme_next_boundary(empty, 0);
     assert(next && *next == 0);

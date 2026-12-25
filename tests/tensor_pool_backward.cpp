@@ -115,6 +115,20 @@ void nan_and_invalid_requests_have_explicit_errors() {
     result = max_pool2d_backward(input.view(), gradient.view(), kernel_two(), cancellation.get_token());
     REQUIRE(!result && result.error().code == ErrorCode::cancelled);
 }
+void overlapping_residual_precision() {
+    auto input=tensor_test::make({1,1,1,5},{0,1,9,1,0});
+    const float large=std::numeric_limits<float>::max();
+    auto seed=tensor_test::make({1,1,1,3},{large,1,-large});
+    Pool2dOptions options;options.kernel_h=1;options.kernel_w=3;
+    auto max_grad=max_pool2d_backward(input.view(),seed.view(),options);
+    auto avg_grad=average_pool2d_backward(input.view(),seed.view(),options);
+    REQUIRE(max_grad && avg_grad);
+    expect(max_grad->view(),{1,1,1,5},{0,0,1,0,0});
+    REQUIRE(tensor_test::at(avg_grad->view(),{0,0,0,2})==1.0f/3.0f);
+    REQUIRE(write_f32(seed.view(),Shape{0,0,0,1},7));
+    REQUIRE(tensor_test::at(max_grad->view(),{0,0,0,2})==1);
+    REQUIRE(tensor_test::at(avg_grad->view(),{0,0,0,2})==1.0f/3.0f);
+}
 } // namespace
 
 int main() {
@@ -123,4 +137,5 @@ int main() {
     average_valid_and_full_kernel_divisors();
     batches_channels_and_empty_outputs();
     nan_and_invalid_requests_have_explicit_errors();
+    overlapping_residual_precision();
 }

@@ -10,6 +10,7 @@ struct MultiheadAttentionOptions {
     bool causal = false;
     std::optional<TensorView> additive_mask;
     std::size_t causal_offset = 0;
+    // Bounds owning output plus one reused score/visibility workspace row.
     std::size_t max_bytes = default_max_bytes;
     std::stop_token stop_token;
 };

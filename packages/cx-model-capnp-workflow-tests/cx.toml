@@ -11,12 +11,17 @@ channel = "preview"
 [dependencies]
 cx-model-capnp-schema = "workspace"
 cx-model-capnp-rpc = "workspace"
+cx-test = "workspace"
 
 [native]
 kind = "test"
-modules = false
-sources = ["tests/capnp_model_workflow.cpp"]
+modules = true
+label = "unit"
+sources = ["tests/capnp_model_workflow.cpp", "tests/model-capnp/rpc_workflow_module_unit.cpp"]
 
 [native.common]
 includes = ["support", "examples/core-next/compat"]
-defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "CX_CAPNP_WORKFLOW_REGISTERED"]
+
+[native.test-runner]
+kind = "cx-test"

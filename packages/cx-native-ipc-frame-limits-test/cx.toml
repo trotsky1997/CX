@@ -1,0 +1,15 @@
+[package]
+name = "cx-native-ipc-frame-limits-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[native]
+kind = "test"
+label = "unit"
+output = "ipc-frame-limits"
+sources = ["tests/ipc_frame_limits.cpp", "support/cx/ipc/frame.cpp"]
+[native.common]
+includes = ["support", "third_party/include"]

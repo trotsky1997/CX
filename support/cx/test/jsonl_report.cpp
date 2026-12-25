@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <cx/test/jsonl_report.hpp>
+#include <cx/test/merge.hpp>
 
 #include <cstdint>
 #include <string_view>
@@ -215,9 +216,7 @@ void event_record(std::string& out, const Event& event, std::size_t test_index,
     out += "}\n";
 }
 
-} // namespace
-
-std::string format_jsonl_report(const RunResult& result) {
+std::string render_jsonl(const RunResult& result,const AggregateResult* aggregate) {
     std::string out;
     for (std::size_t i = 0; i < result.tests.size(); ++i) {
         const auto& test = result.tests[i];
@@ -233,6 +232,27 @@ std::string format_jsonl_report(const RunResult& result) {
         out += ",\"previous_source\":";
         location(out, issue.previous_source);
         out += "}\n";
+    }
+    if(aggregate) {
+        // These ranges refer to the unchanged global test_index sequence.
+        // Empty shards retain their ordinal and zero-width range.
+        for(std::size_t index=0; index<aggregate->shard_ranges.size(); ++index) {
+            const auto& shard=aggregate->shard_ranges[index];
+            out += "{\"type\":\"shard\",\"shard_index\":";
+            number(out,index);
+            out += ",\"label\":";
+            json_string(out,aggregate->shard_labels.at(index));
+            out += ",\"test_begin\":";
+            number(out,shard.test_begin);
+            out += ",\"test_count\":";
+            number(out,shard.test_count);
+            if(shard.seed) {
+                out += ",\"seed\":";
+                number(out,*shard.seed);
+            }
+            if(shard.cancelled) out += ",\"cancelled\":true";
+            out += "}\n";
+        }
     }
     out += "{\"type\":\"run\",\"selected\":";
     number(out, result.selected);
@@ -260,6 +280,16 @@ std::string format_jsonl_report(const RunResult& result) {
     json_string(out, result.error);
     out += "}\n";
     return out;
+}
+
+} // namespace
+
+std::string format_jsonl_report(const RunResult& result) {
+    return render_jsonl(result,nullptr);
+}
+
+std::string detail::format_aggregate_jsonl_report(const AggregateResult& result) {
+    return render_jsonl(result.result,&result);
 }
 
 } // namespace cx::test

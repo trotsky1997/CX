@@ -8,7 +8,12 @@ namespace cx::lint {
 namespace {
 
 bool valid(SourceRange range, std::string_view source) {
-    return range.offset <= source.size() && range.length <= source.size() - range.offset;
+    if (range.length == 0 || range.offset > source.size() ||
+        range.length > source.size() - range.offset) return false;
+    const auto boundary = [&](std::size_t at) {
+        return at == source.size() || (static_cast<unsigned char>(source[at]) & 0xc0) != 0x80;
+    };
+    return boundary(range.offset) && boundary(range.offset + range.length);
 }
 
 } // namespace
@@ -30,8 +35,12 @@ std::vector<Finding> lifetime_rule_findings(std::string_view source,
                 finding.length = item.use.length;
                 output.push_back(std::move(finding));
             } else if constexpr (std::is_same_v<T, DanglingReferenceReturnFact>) {
+                const auto range = item.return_expression;
+                const bool point = item.source_point && range.length == 0 &&
+                    range.offset < source.size() &&
+                    (static_cast<unsigned char>(source[range.offset]) & 0xc0) != 0x80;
                 if (!item.returns_reference || !item.refers_to_local_storage ||
-                    !item.storage_dies_at_return || !valid(item.return_expression, source)) return;
+                    !item.storage_dies_at_return || (!point && !valid(range, source))) return;
                 std::string message = "returning a reference to storage that dies at return";
                 if (!item.object_name.empty())
                     message = "returning a reference to local '" +

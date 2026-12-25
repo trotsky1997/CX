@@ -43,6 +43,9 @@ void ScopedFixture::set_up(Context& context) {
             return;
         }
 
+        // A factory may record a nonfatal failure and still return an owned
+        // object. Do not enter its setup; destroy it before earlier cleanup.
+        if (context.failed() || context.skipped()) return;
         const auto index = fixtures_.size();
         fixtures_.push_back(std::move(fixture));
         // Register before entering setup so partial setup also gets teardown.
@@ -64,7 +67,9 @@ std::vector<ScopedFixtureCleanupFailure> ScopedFixture::clean_up(Context& contex
             failures.push_back({index, std::current_exception()});
         }
     }
-    fixtures_.clear();
+    // Preserve ownership release order as well as explicit teardown order.
+    // A dependent child may hold its resource until its destructor.
+    while (!fixtures_.empty()) fixtures_.pop_back();
     return failures;
 }
 

@@ -27,11 +27,6 @@ struct DataTableSelectRow {
     static constexpr std::string_view action_name="gpui.table.select";
     std::optional<std::uint64_t> id;
 };
-struct DataTableSort {
-    static constexpr std::string_view action_name="gpui.table.sort";
-    std::size_t column{};
-    bool ascending{true};
-};
 struct DataTableMoveSelection {
     static constexpr std::string_view action_name="gpui.table.move";
     int delta{1};

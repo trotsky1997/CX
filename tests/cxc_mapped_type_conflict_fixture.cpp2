@@ -1,0 +1,5 @@
+main: () -> int = {
+    independent: int = 7;
+    total: CX_TEST_MAPPED_TYPE = 9;
+    return total;
+}

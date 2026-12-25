@@ -125,6 +125,9 @@ parse_arguments(std::span<const ArgumentOption> specification,
             continue;
         }
 
+        // Option-specific errors identify the spelling, even when its
+        // value occupies the next token. Invalid value errors identify that value.
+        const auto option_index = i;
         if (selected->mode == ArgumentMode::flag) {
             if (has_attached_value)
                 return std::unexpected(ArgumentError(ArgumentErrorReason::unexpected_value, i));
@@ -144,7 +147,7 @@ parse_arguments(std::span<const ArgumentOption> specification,
         for (auto &entry : result.options_)
             if (entry.name == selected->name) { stored = &entry; break; }
         if (stored && selected->repetition == Repetition::reject)
-            return std::unexpected(ArgumentError(ArgumentErrorReason::repeated_option, i));
+            return std::unexpected(ArgumentError(ArgumentErrorReason::repeated_option, option_index));
         auto owned = Text::from_utf8(value);
         if (!stored) {
             result.options_.push_back(ParsedArguments::OptionValue{std::string(selected->name), {}});

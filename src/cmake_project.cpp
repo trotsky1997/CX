@@ -28,6 +28,7 @@ bool known(const string &id) {
                                            "option",
                                            "cmake_dependent_option",
                                            "cmake_parse_arguments",
+                                           "cmake_path",
                                            "math",
                                            "string",
                                            "list",
@@ -56,6 +57,7 @@ bool known(const string &id) {
                                            "add_library",
                                            "target_compile_features",
                                            "target_compile_options",
+                                           "target_precompile_headers",
                                            "target_compile_definitions",
                                            "target_include_directories",
                                            "target_link_libraries",
@@ -68,6 +70,7 @@ bool known(const string &id) {
                                            "add_link_options",
                                            "link_libraries",
                                            "get_target_property",
+                                           "get_test_property",
                                            "get_directory_property",
                                            "get_property",
                                            "set_target_properties",
@@ -252,6 +255,8 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
         child.put("CMAKE_CURRENT_SOURCE_DIR", u8(child.dir));
         child.put("CMAKE_CURRENT_BINARY_DIR", u8(child.binary));
         run(child, dir / "CMakeLists.txt", at);
+        directory_children[sc.binary].push_back(u8(child.dir));
+        capture_current_include_setting(child, models);
         for (auto &[key, v] : cache)
             sc.vars.try_emplace(key, v);
         return true;
@@ -350,6 +355,8 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
         return true;
     }
     if (cmd == "get_property") {
+        if (a.size() >= 2 && (a[1] == "TARGET" || a[1] == "TEST"))
+            return targets(sc, cmd, a, at);
         if (a.size() == 4 && a[1] == "GLOBAL" && a[2] == "PROPERTY" &&
             a[3] == "GENERATOR_IS_MULTI_CONFIG") {
             // CX evaluates each configuration in its own single-config context.
@@ -376,6 +383,7 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
             ref.name = target;
             ref.kind = "import";
             ref.dir = sc.dir;
+            if (!models.contains(target)) directory_imported_targets[sc.binary].push_back(target);
             models[target] = std::move(ref);
             sc.put(name + "_FOUND", "TRUE");
             sc.put(upper(name) + "_FOUND", "TRUE");
@@ -397,6 +405,7 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
                 t.exposed.add("COMPILE_OPTIONS", {"-pthread"}, at, sc.dir);
                 t.exposed.add("LINK_OPTIONS", {"-pthread"}, at, sc.dir);
                 models.emplace(t.name, t);
+                directory_imported_targets[sc.binary].push_back(t.name);
             }
         } else if (required)
             at.error("find_package(" + name + ") needs an explicit CX dependency mapping",
@@ -558,6 +567,7 @@ std::vector<Graph> parse_cmake(Context &ctx, const PresetChoices &presets) {
         }
         Location start{ctx.entry};
         p.run(p.top, ctx.root / path(ctx.entry), start);
+        cmake::capture_current_include_setting(p.top, p.models);
         if (p.top.value("CMAKE_BUILD_TYPE") != profile)
             start.error(
                 "CMAKE_BUILD_TYPE changed during interpretation. Select --config explicitly.",

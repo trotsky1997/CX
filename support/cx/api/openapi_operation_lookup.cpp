@@ -62,7 +62,11 @@ OpenApiOperationLookup::from_document(const value& document) {
 
         object metadata;
         for (const auto& [key, entry] : item.as<object>()) {
-            if (!is_method(key)) metadata.emplace(key, entry);
+            if (!is_method(key)) {
+                if (is_method(lowercase(key)))
+                    return invalid("OpenAPI operation method must use lowercase at " + key + " " + path);
+                metadata.emplace(key, entry);
+            }
         }
         // Preserve path-level parameters, servers, references and extensions.
         for (const auto& [method, operation] : item.as<object>()) {
@@ -109,6 +113,14 @@ OpenApiOperationLookup::by_path_method(std::string_view path, std::string_view m
     if (it == paths_.end())
         return std::unexpected(Error{Code::unknown_operation, "Unknown operation: " + normalized + " " + std::string(path)});
     return operations_.at(it->second);
+}
+
+std::vector<OpenApiOperationSummary> OpenApiOperationLookup::operations() const {
+    std::vector<OpenApiOperationSummary> result;
+    result.reserve(operations_.size());
+    for (const auto& [id, operation] : operations_)
+        result.push_back({id, operation.path, operation.method});
+    return result;
 }
 
 } // namespace cx::api

@@ -52,12 +52,17 @@ bool check_property(Context& context, Generator generator, Predicate predicate,
         return context.check(false, "property trials", source, "property requires at least one trial");
     PropertyRandom random(options.seed);
     for (std::size_t trial = 0; trial < options.trials; ++trial) {
-        if (context.stop_requested()) {
+        auto cancelled = [&] {
             return context.check(false, "property cancelled", source,
                 "seed=" + std::to_string(options.seed) + " trial=" + std::to_string(trial));
-        }
+        };
+        if (context.stop_requested()) return cancelled();
         auto sample = std::invoke(generator, random, trial);
-        if (std::invoke(predicate, sample)) continue;
+        if (context.stop_requested()) return cancelled();
+        if (std::invoke(predicate, sample)) {
+            if (context.stop_requested()) return cancelled();
+            continue;
+        }
         using Sample = std::decay_t<decltype(sample)>;
         std::size_t attempts = 0;
         while (attempts < options.max_shrinks && !context.stop_requested()) {

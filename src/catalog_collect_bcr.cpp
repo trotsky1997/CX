@@ -131,6 +131,34 @@ CollectionResult collect_bcr(const CollectionInput& input, const Bounds& bounds)
             for (auto it = versions.begin(); it != versions.end(); ++it) listed.push_back(it.key());
         }
 
+        // Yanked-only coordinates remain observations even when absent from
+        // the normal version list. Preserve the list order and append each
+        // additional explicitly named yanked release once.
+        std::set<string> seen(listed.begin(), listed.end());
+        const auto remember_yanked = [&](const string& version) {
+            if (version.empty()) {
+                builder.issue(metadata_path, "invalid_yanked_version", "BCR yanked release requires a version string");
+            } else if (seen.insert(version).second) {
+                listed.push_back(version);
+            }
+        };
+        const auto yanked_entries = metadata.find("yanked_versions");
+        if (yanked_entries != metadata.end()) {
+            if (yanked_entries->is_object()) {
+                for (auto it = yanked_entries->begin(); it != yanked_entries->end(); ++it)
+                    remember_yanked(it.key());
+            } else if (yanked_entries->is_array()) {
+                for (const auto& item : *yanked_entries) {
+                    if (item.is_string()) remember_yanked(item.get<string>());
+                    else if (item.is_object() && item.contains("version") && item.at("version").is_string())
+                        remember_yanked(item.at("version").get<string>());
+                    else builder.issue(metadata_path, "invalid_yanked_version", "BCR yanked release requires a version string");
+                }
+            } else {
+                builder.issue(metadata_path, "invalid_yanked_versions", "BCR yanked_versions must be an array or object");
+            }
+        }
+
         for (const auto& version : listed) {
             const string version_path = prefix + name + "/" + version + "/";
             const string source_path = version_path + "source.json";

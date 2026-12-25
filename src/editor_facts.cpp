@@ -25,6 +25,7 @@ constexpr std::size_t kMaxSymbolsPerDoc = 16384;
 constexpr std::size_t kMaxDiagnosticsPerDoc = 4096;
 constexpr std::size_t kMaxEmittedDiagnostics = 2048;
 constexpr std::size_t kMaxTypesPerDoc = 16384;
+constexpr std::size_t kMaxSemanticTokensPerDoc = 65536;
 constexpr std::size_t kMaxImportsPerDoc = 4096;
 constexpr std::size_t kMaxSearchPathsPerUri = 1024;
 constexpr std::size_t kMaxSourceMapEntries = 65536;
@@ -471,6 +472,24 @@ Json normalize_symbol(const Json& sym) {
             cx::fail("editor.invalid_facts", "Symbol definition must be Location or Location[].");
         }
     }
+    if (sym.contains("declaration") && !sym.at("declaration").is_null()) {
+        const auto& declaration = sym.at("declaration");
+        auto normalize_declaration = [&](const Json& item) {
+            auto location = normalize_location(item, "symbol.declaration");
+            if (location.contains("version") && location.at("version").get<std::int64_t>() < 0)
+                cx::fail("editor.invalid_facts", "Declaration location version must be nonnegative.");
+            if (item.contains("sourceText"))
+                location["sourceText"] = require_string(item.at("sourceText"), "symbol.declaration.sourceText");
+            return location;
+        };
+        if (declaration.is_object()) out["declaration"] = normalize_declaration(declaration);
+        else if (declaration.is_array()) {
+            if (declaration.size() > kMaxLocationsPerEntry)
+                cx::fail("editor.oversize_facts", "Symbol declaration array exceeds limit.");
+            out["declaration"] = Json::array();
+            for (const auto& item : declaration) out["declaration"].push_back(normalize_declaration(item));
+        } else cx::fail("editor.invalid_facts", "Symbol declaration must be Location or Location[].");
+    }
     if (sym.contains("references") && !sym.at("references").is_null()) {
         const Json& refs = sym.at("references");
         if (!refs.is_array()) {
@@ -518,6 +537,13 @@ Json normalize_type_entry(const Json& entry) {
     }
     for (const char* key : {"name", "detail"})
         if (entry.contains(key)) out[key] = require_string(entry.at(key), (string("types[].") + key).c_str());
+    if (entry.contains("selectionRange")) out["selectionRange"] = to_json(parse_range(entry.at("selectionRange"), "types[].selectionRange"));
+    if (entry.contains("uri")) out["uri"] = require_uri_or_abs_path(entry.at("uri"), "types[].uri");
+    if (entry.contains("version")) out["version"] = require_int64(entry.at("version"), "types[].version");
+    if (entry.contains("deprecated")) {
+        if (!entry.at("deprecated").is_boolean()) cx::fail("editor.invalid_facts", "types[].deprecated requires a boolean");
+        out["deprecated"] = entry.at("deprecated");
+    }
     if (entry.contains("kind")) {
         if (entry.at("kind") == "auto") out["kind"] = "auto";
         else {
@@ -1195,6 +1221,8 @@ Json normalize_facts(const Json& input) {
             if (out_docs.contains(doc_uri)) {
                 if (in_doc.contains("pythonTypeRecords") || out_docs.at(doc_uri).contains("pythonTypeRecords"))
                     cx::fail("editor.invalid_facts", "URI aliases cannot merge independent Python type record tables.");
+                if (in_doc.contains("semantic") || out_docs.at(doc_uri).contains("semantic"))
+                    cx::fail("editor.invalid_facts", "URI aliases cannot merge explicit semantic token observations.");
                 out_doc = out_docs.at(doc_uri);
             }
 
@@ -1202,6 +1230,36 @@ Json normalize_facts(const Json& input) {
                 out_doc["version"] = require_int64(in_doc.at("version"), "document.version");
             }
             if (in_doc.contains("sourceText")) out_doc["sourceText"] = require_string(in_doc.at("sourceText"), "document.sourceText");
+            if (in_doc.contains("semanticCoverage")) {
+                if (in_doc.at("semanticCoverage") != "partial" || !in_doc.contains("semantic"))
+                    cx::fail("editor.invalid_facts", "Explicit semanticCoverage must be partial and accompany observations.");
+                out_doc["semanticCoverage"] = "partial";
+            }
+            if (in_doc.contains("semantic")) {
+                const auto& rows = in_doc.at("semantic");
+                if (!rows.is_array() || rows.size() > kMaxSemanticTokensPerDoc ||
+                    !out_doc.contains("sourceText") || !out_doc.contains("version") ||
+                    out_doc.at("version").get<std::int64_t>() < 0)
+                    cx::fail("editor.invalid_facts", "Semantic token observations require a bounded array, sourceText and version.");
+                out_doc["semantic"] = Json::array();
+                const auto& text = out_doc.at("sourceText").get_ref<const string&>();
+                for (const auto& row : rows) {
+                    if (!row.is_object() || !row.contains("range") || !row.contains("type") || !row.contains("modifiers"))
+                        cx::fail("editor.invalid_facts", "Semantic token observations require range, type and modifiers.");
+                    const auto type = require_int64(row.at("type"), "semantic[].type");
+                    const auto modifiers = require_int64(row.at("modifiers"), "semantic[].modifiers");
+                    // The current CXLSP legend advertises 12 token types and
+                    // three modifier bits. Never reinterpret an unknown index.
+                    if (type < 0 || type >= 12 || modifiers < 0 || modifiers > 7)
+                        cx::fail("editor.invalid_facts", "Semantic token observation is outside the CXLSP legend.");
+                    auto range = to_json(parse_range(row.at("range"), "semantic[].range"));
+                    bool exact = false;
+                    try { exact = position_offset(text, range.at("start")) < position_offset(text, range.at("end")); }
+                    catch (const std::exception&) {}
+                    if (!exact) cx::fail("editor.invalid_facts", "Semantic token range is not a nonempty source span.");
+                    out_doc["semantic"].push_back({{"range", std::move(range)}, {"type", type}, {"modifiers", modifiers}});
+                }
+            }
             if (in_doc.contains("unresolvedSymbols")) {
                 const auto& entries = in_doc.at("unresolvedSymbols");
                 if (!entries.is_array() || entries.size() > kMaxSymbolsPerDoc) cx::fail("editor.invalid_facts", "unresolvedSymbols requires a bounded array");
@@ -1296,8 +1354,19 @@ Json normalize_facts(const Json& input) {
                 out_doc["autoTypes"] = Json::array();
                 for (const auto& type : types) {
                     if (!type.is_object() || !type.contains("range") || !type.contains("type")) cx::fail("editor.invalid_facts", "auto type requires exact range and type text.");
-                    out_doc["autoTypes"].push_back({{"range", to_json(parse_range(type.at("range"), "autoTypes[].range"))},
-                        {"type", require_string(type.at("type"), "autoTypes[].type")}});
+                    Json row{{"range", to_json(parse_range(type.at("range"), "autoTypes[].range"))},
+                        {"type", require_string(type.at("type"), "autoTypes[].type")}};
+                    if (type.contains("inlayPoint")) {
+                        if (!type.at("inlayPoint").is_boolean())
+                            cx::fail("editor.invalid_facts", "autoTypes[].inlayPoint must be boolean.");
+                        if (type.at("inlayPoint") == true) {
+                            if (row.at("range").at("start") != row.at("range").at("end") ||
+                                !out_doc.contains("sourceText") || !out_doc.contains("version"))
+                                cx::fail("editor.invalid_facts", "Explicit inlay point requires point-only range and current source binding.");
+                            row["inlayPoint"] = true;
+                        }
+                    }
+                    out_doc["autoTypes"].push_back(std::move(row));
                 }
             }
             for (const char* field : {"nodes", "declarations", "nativeContexts"}) if (in_doc.contains(field)) {
@@ -1651,7 +1720,7 @@ Json diagnostic_notifications(Session& session, const string& uri) {
             auto project_range = [&](const Json& range) -> std::optional<Json> {
                 const auto mapped = cpp2_editor_location(source_map, {{"uri", gen_u}, {"range", range}});
                 if (!mapped.at("mapped").get<bool>()) return std::nullopt;
-                return mapped.at("location").at("range");
+                return std::optional<Json>(std::in_place, mapped.at("location").at("range"));
             };
             for (Json& gd : gen_diags) {
                 try {

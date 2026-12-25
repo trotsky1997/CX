@@ -9,7 +9,7 @@ compiler = "cxc"
 channel = "preview"
 
 [dependencies]
-cx-model = "workspace"
+cx-model-native = "workspace"
 cx-model-capnp = "workspace"
 
 [native]

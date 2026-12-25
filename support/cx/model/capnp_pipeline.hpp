@@ -51,6 +51,9 @@ public:
         PipelinePromiseId promise, CapabilityId capability);
     [[nodiscard]] std::expected<void, Error> fail(PipelinePromiseId promise, Error reason);
     [[nodiscard]] std::expected<void, Error> cancel(PipelineCallId call);
+    // Consumes a dispatched question once, including calls enqueued after
+    // resolution. A pending or not-yet-resolved call returns limit (would wait).
+    [[nodiscard]] std::expected<QuestionResult, Error> consume(PipelineCallId call);
     [[nodiscard]] std::optional<Error> failure(PipelinePromiseId promise) const;
     void close() noexcept;
     [[nodiscard]] bool closed() const noexcept { return closed_; }

@@ -40,6 +40,19 @@ int main() {
                                                   DwarfAddressTableEndian::little);
     assert(!wrong_size && wrong_size.error == DwarfAddressTableErrorCode::address_size_mismatch);
 
+    // A scan budget is not a proof that a contribution does not exist.
+    std::vector<std::uint8_t> many;
+    for (unsigned i = 0; i < 4097; ++i)
+        many.insert(many.end(), bytes.begin(), bytes.end());
+    auto last_within_budget = resolve_dwarf_address_index(many, 4095 * bytes.size() + 8, 0, 4,
+                                                           DwarfAddressTableEndian::little);
+    assert(last_within_budget && last_within_budget.address == 0x1234);
+    auto beyond_budget = resolve_dwarf_address_index(many, 4096 * bytes.size() + 8, 0, 4,
+                                                     DwarfAddressTableEndian::little);
+    assert(!beyond_budget && beyond_budget.error == DwarfAddressTableErrorCode::resource_limit);
+    auto nonexistent = resolve_dwarf_address_index(many, 9, 0, 4, DwarfAddressTableEndian::little);
+    assert(!nonexistent && nonexistent.error == DwarfAddressTableErrorCode::index_out_of_range);
+
     auto truncated = bytes;
     truncated.pop_back();
     auto truncated_result = parse_dwarf_address_table(truncated, 0, DwarfAddressTableEndian::little);

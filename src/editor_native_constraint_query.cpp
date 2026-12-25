@@ -32,6 +32,93 @@ bool matches_context(const Json& record, const string& unit, const string& type_
            record["typeId"].get<string>() == type_id;
 }
 
+const Json* native_exception_context(const Json& entry,const Json& metadata,const Json& type,
+                                     const string& role) {
+    if ((!role.empty() && role != "declared") ||
+        metadata.value("origin", string{}) != "cxc.editor-facts.v1" ||
+        metadata.value("observationKind", string{}) != "declaration" ||
+        !metadata.contains("exceptionContext") || !metadata.at("exceptionContext").is_object() ||
+        !metadata.contains("entity") || !metadata.at("entity").is_object() ||
+        !entry.contains("declared") || entry.at("declared") != type || !type.is_object() ||
+        type.value("kind", string{}) != "cx.native-type/1" || type.value("provider", string{}) != "cxc" ||
+        type.value("typeKindName", string{}) != "function") return nullptr;
+    const auto& evidence=metadata.at("exceptionContext");
+    const auto& entity=metadata.at("entity");
+    if (evidence.value("origin", string{}) != "cxc.editor-facts.v1" ||
+        !evidence.contains("provenance") || !evidence.at("provenance").is_object() ||
+        !evidence.contains("reportUnit") || !evidence.at("reportUnit").is_string() ||
+        evidence.at("reportUnit").get_ref<const string&>().empty() ||
+        !evidence.contains("reportTypeId") || !evidence.at("reportTypeId").is_number_integer() ||
+        !evidence.contains("reportEntityId") || !evidence.at("reportEntityId").is_number_integer() ||
+        entity.value("isFunction", Json{}) != true ||
+        !entity.contains("reportUnit") || entity.at("reportUnit") != evidence.at("reportUnit") ||
+        !entity.contains("reportEntityId") || entity.at("reportEntityId") != evidence.at("reportEntityId") ||
+        !type.contains("reportUnit") || type.at("reportUnit") != evidence.at("reportUnit") ||
+        !type.contains("reportTypeId") || type.at("reportTypeId") != evidence.at("reportTypeId")) return nullptr;
+    const auto& provenance = evidence.at("provenance");
+    bool have = false;
+    if (evidence.contains("declaredNoexcept")) {
+        if (!evidence.at("declaredNoexcept").is_boolean() ||
+            provenance.value("declaredNoexcept",string{}) != "observations[].declaredNoexcept") return nullptr;
+        have = true;
+    }
+    if (evidence.contains("entityNoexceptState")) {
+        if (!evidence.at("entityNoexceptState").is_number_integer() ||
+            !entity.contains("noexceptState") || entity.at("noexceptState") != evidence.at("entityNoexceptState") ||
+            provenance.value("entityNoexceptState",string{}) != "entities[].noexceptState") return nullptr;
+        have = true;
+    }
+    if (evidence.contains("typeNoexceptKind")) {
+        if (!evidence.at("typeNoexceptKind").is_string() ||
+            !type.contains("typeAttributes") || !type.at("typeAttributes").is_object() ||
+            !type.at("typeAttributes").contains("noexceptKind") ||
+            type.at("typeAttributes").at("noexceptKind") != evidence.at("typeNoexceptKind") ||
+            provenance.value("typeNoexceptKind",string{}) != "types[].typeAttributes.noexceptKind") return nullptr;
+        have = true;
+    }
+    return have ? &evidence : nullptr;
+}
+
+const Json* native_declaration_context(const Json& entry,const Json& metadata,const Json& type,
+                                      const string& role) {
+    if ((!role.empty() && role != "declared") ||
+        metadata.value("origin", string{}) != "cxc.editor-facts.v1" ||
+        metadata.value("observationKind", string{}) != "declaration" ||
+        !metadata.contains("declarationContext") || !metadata.at("declarationContext").is_object() ||
+        !metadata.contains("entity") || !metadata.at("entity").is_object() ||
+        !entry.contains("declared") || entry.at("declared") != type || !type.is_object() ||
+        type.value("kind", string{}) != "cx.native-type/1" || type.value("provider", string{}) != "cxc")
+        return nullptr;
+    const auto& evidence = metadata.at("declarationContext");
+    const auto& entity = metadata.at("entity");
+    if (evidence.value("origin", string{}) != "cxc.editor-facts.v1" ||
+        !evidence.contains("reportUnit") || !nonempty_string(evidence.at("reportUnit")) ||
+        !evidence.contains("reportTypeId") || !evidence.at("reportTypeId").is_number_integer() ||
+        !evidence.contains("reportEntityId") || !evidence.at("reportEntityId").is_number_integer() ||
+        entity.value("identityScope", string{}) != "report" ||
+        entity.value("reportUnit", Json{}) != evidence.at("reportUnit") ||
+        entity.value("reportEntityId", Json{}) != evidence.at("reportEntityId") ||
+        type.value("reportUnit", Json{}) != evidence.at("reportUnit") ||
+        type.value("reportTypeId", Json{}) != evidence.at("reportTypeId") ||
+        !evidence.contains("provenance") || !evidence.at("provenance").is_object()) return nullptr;
+    const auto& provenance = evidence.at("provenance");
+    bool have = false;
+    for (auto [field,limit] : {std::pair{"storageFlags",255}, std::pair{"constexprState",2}}) {
+        if (!evidence.contains(field)) continue;
+        const auto& value = evidence.at(field);
+        if (!value.is_number_integer() || value < 0 || value > limit ||
+            entity.value(field,Json{}) != value ||
+            provenance.value(field,string{}) != string("entities[].")+field) return nullptr;
+        have = true;
+    }
+    for (const char* field : {"isVariable","isFunction"}) {
+        if (!evidence.contains(field)) continue;
+        if (!evidence.at(field).is_boolean() || entity.value(field,Json{}) != evidence.at(field) ||
+            provenance.value(field,string{}) != string("entities[].")+field) return nullptr;
+    }
+    return have ? &evidence : nullptr;
+}
+
 bool valid_native_record(const Json& record) {
     if (!record.is_object() || !record.contains("kind") || !record["kind"].is_string())
         return false;
@@ -156,15 +243,56 @@ Json native_context_query(const Session& session, const Json& params) {
     if (params.contains("position")) point = position_offset(text, params.at("position"));
     const auto requested_unit = params.value("reportUnit", string{});
     const auto requested_type = params.value("typeId", string{});
+    string requested_role;
+    if (params.contains("typeRole")) {
+        if (!params.at("typeRole").is_string()) throw RpcFault(-32602, "typeRole must be computed, declared, or expected");
+        requested_role = params.at("typeRole").get<string>();
+        if (requested_role != "computed" && requested_role != "declared" && requested_role != "expected")
+            throw RpcFault(-32602, "typeRole must be computed, declared, or expected");
+    }
     if (!point && (requested_unit.empty() || requested_type.empty()))
         throw RpcFault(-32602, "Supply a current document position or explicit reportUnit and typeId");
     std::set<string> seen;
     const auto append = [&](const Json& entry, const Json& metadata, const Json& native_type) {
         if (!entry.is_object() || !entry.contains("range") || !metadata.is_object()) return;
-        if (!metadata.contains("constraintContext") && !metadata.contains("callContext") && !metadata.contains("ownershipContext")) return;
+        if (entry.contains("uri") && (!entry.at("uri").is_string() ||
+            document_uri_key(entry.at("uri").get<string>()) != uri)) return;
+        if (entry.contains("version") && (!entry.at("version").is_number_integer() ||
+            !document.at("version").is_number_integer() || entry.at("version") != document.at("version"))) return;
+        const auto* exception = native_exception_context(entry,metadata,native_type,requested_role);
+        const auto* declaration = native_declaration_context(entry,metadata,native_type,requested_role);
+        const Json* scope = nullptr;
+        if (point && requested_role.empty() && native_type.is_null() &&
+            entry.value("rangeMeaning",Json{}) == "compiler-source-point" &&
+            metadata.contains("scopeLookupContext") && metadata.at("scopeLookupContext").is_object()) {
+            const auto& lookup = metadata.at("scopeLookupContext");
+            if (lookup.value("origin",Json{}) == "cxc.editor-facts.v1" &&
+                lookup.value("status",Json{}) == "computed" &&
+                lookup.contains("reportUnit") && nonempty_string(lookup.at("reportUnit")) &&
+                entry.value("reportUnit",Json{}) == lookup.at("reportUnit") &&
+                lookup.value("sourceUri",Json{}) == uri &&
+                lookup.contains("sourceVersion") && lookup.at("sourceVersion").is_number_integer() &&
+                lookup.at("sourceVersion") == document.at("version") &&
+                lookup.contains("record") && lookup.at("record").is_object() &&
+                lookup.at("record").value("extent",Json{}) == "point") {
+                const auto& record = lookup.at("record");
+                bool valid = !record.contains("range") && record.contains("name") &&
+                    nonempty_string(record.at("name")) && record.contains("state") &&
+                    nonempty_string(record.at("state"));
+                for (const char* field : {"scopeId","resolvedScopeId","matchCount","unsupportedFlags"})
+                    if (!record.contains(field) || !record.at(field).is_number_integer() ||
+                        record.at(field) < 0) valid = false;
+                if (valid) scope = &lookup;
+            }
+        }
+        if (!metadata.contains("constraintContext") && !metadata.contains("callContext") &&
+            !metadata.contains("ownershipContext") && !exception && !declaration && !scope) return;
         const auto& range = entry.at("range");
         const auto begin = position_offset(text, range.at("start"));
         const auto end = position_offset(text, range.at("end"));
+        if (scope && begin != end) scope = nullptr;
+        if (!scope && !metadata.contains("constraintContext") && !metadata.contains("callContext") &&
+            !metadata.contains("ownershipContext") && !exception && !declaration) return;
         if (end < begin || (point && !(begin == end ? *point == begin : begin <= *point && *point < end))) return;
         string unit;
         Json type_id = nullptr;
@@ -172,6 +300,7 @@ Json native_context_query(const Session& session, const Json& params) {
             if (native_type.contains("reportUnit") && native_type.at("reportUnit").is_string()) unit = native_type.at("reportUnit").get<string>();
             if (native_type.contains("reportTypeId")) type_id = native_type.at("reportTypeId");
         }
+        if (!requested_role.empty() && (unit.empty() || type_id.is_null())) return;
         if (unit.empty() && entry.contains("reportUnit") && entry.at("reportUnit").is_string()) unit = entry.at("reportUnit").get<string>();
         if (unit.empty() && metadata.contains("constraintContext") && metadata.at("constraintContext").is_object()) {
             const auto& constraint = metadata.at("constraintContext");
@@ -181,20 +310,29 @@ Json native_context_query(const Session& session, const Json& params) {
         if (!requested_unit.empty() && requested_unit != unit) return;
         const auto id_text = type_id.is_string() ? type_id.get<string>() : type_id.dump();
         if (!requested_type.empty() && (type_id.is_null() || requested_type != id_text)) return;
+        const auto meaning = entry.value("rangeMeaning", metadata.value("rangeMeaning", string("compiler-source-point")));
         Json context{{"reportUnit", unit}, {"typeId", type_id}, {"range", range},
-            {"rangeMeaning", entry.value("rangeMeaning", string("compiler-source-point"))}};
+            {"rangeMeaning", meaning}};
+        if (!requested_role.empty()) context["typeRole"] = requested_role;
         for (const char* field : {"constraintContext", "callContext", "ownershipContext"})
             if (metadata.contains(field)) context[field] = metadata.at(field);
+        if (exception) context["exceptionContext"] = *exception;
+        if (declaration) context["declarationContext"] = *declaration;
+        if (scope) context["scopeLookupContext"] = *scope;
         if (seen.insert(context.dump()).second) result["contexts"].push_back(std::move(context));
     };
     if (facts->contains("types")) for (const auto& entry : facts->at("types")) {
         if (!entry.is_object() || !entry.contains("cx")) continue;
         Json type = nullptr;
-        for (const char* field : {"computed", "declared", "expected"})
+        if (!requested_role.empty()) {
+            if (!entry.contains(requested_role) || !entry.at(requested_role).is_object()) continue;
+            type = entry.at(requested_role);
+        } else for (const char* field : {"computed", "declared", "expected"})
             if (entry.contains(field) && entry.at(field).is_object()) { type = entry.at(field); break; }
         append(entry, entry.at("cx"), type);
     }
-    if (facts->contains("nativeContexts")) for (const auto& entry : facts->at("nativeContexts")) append(entry, entry, nullptr);
+    if (requested_role.empty() && facts->contains("nativeContexts"))
+        for (const auto& entry : facts->at("nativeContexts")) append(entry, entry, nullptr);
     if (!result.at("contexts").empty()) result["status"] = "ok";
     else result["reason"] = "The bound provider has no native context at this location or report type";
     return result;

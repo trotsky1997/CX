@@ -3,6 +3,7 @@
 #include "cpu_detail.hpp"
 #include <array>
 #include <cmath>
+#include <vector>
 
 namespace cx::tensor {
 namespace {
@@ -15,10 +16,19 @@ bool coordinate(std::size_t output, std::size_t kernel, std::size_t stride,
     index = padded - padding;
     return true;
 }
-Result<void> add_value(MutableTensorView output, std::span<const std::size_t> index, float increment) {
-    auto previous = read_f32(output, index);
-    if (!previous) return std::unexpected(previous.error());
-    return write_f32(output, index, *previous + increment);
+struct GradientSum {
+    double sum=0, correction=0;
+    void add(double term) {
+        const double next=sum+term;
+        if(std::isfinite(sum)&&std::isfinite(term)&&std::isfinite(next))
+            correction+=std::abs(sum)>=std::abs(term)?(sum-next)+term:(term-next)+sum;
+        else correction=0;
+        sum=next;
+    }
+    float value() const { return static_cast<float>(sum+correction); }
+};
+std::size_t logical_index(const Shape& shape,const std::array<std::size_t,4>& index) {
+    return ((index[0]*shape[1]+index[1])*shape[2]+index[2])*shape[3]+index[3];
 }
 
 Result<Tensor> backward(TensorView input, TensorView gradient, const Pool2dOptions& options,
@@ -31,6 +41,10 @@ Result<Tensor> backward(TensorView input, TensorView gradient, const Pool2dOptio
         if (!shape) return std::unexpected(shape.error());
         if (gradient.shape() != *shape)
             return detail::fail(ErrorCode::incompatible_shape, "Pooling output gradient shape differs");
+        auto count=elements(input.shape());if(!count)return std::unexpected(count.error());
+        if(*count>default_max_bytes/sizeof(GradientSum))
+            return detail::fail(ErrorCode::allocation,"Pooling gradient workspace exceeds byte budget");
+        std::vector<GradientSum> sums(*count);
         auto result = Tensor::allocate(DType::f32, input.shape());
         if (!result) return std::unexpected(result.error());
         auto destination = result->view();
@@ -67,12 +81,11 @@ Result<Tensor> backward(TensorView input, TensorView gradient, const Pool2dOptio
             }
             if (!used) return detail::fail(ErrorCode::invalid_shape, "Pooling gradient window contains no input samples");
             if (maximum) {
-                auto status = add_value(destination, winner, *upstream);
-                if (!status) return std::unexpected(status.error());
+                sums[logical_index(input.shape(),winner)].add(*upstream);
                 continue;
             }
             const auto divisor = options.count_include_pad.value_or(false) ? kernel_count : used;
-            const auto increment = *upstream / static_cast<float>(divisor);
+            const auto increment = static_cast<double>(*upstream) / static_cast<double>(divisor);
             for (std::size_t ky = 0; ky < options.kernel_h; ++ky) {
                 if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "Pooling differentiation cancelled");
                 std::size_t iy;
@@ -81,11 +94,16 @@ Result<Tensor> backward(TensorView input, TensorView gradient, const Pool2dOptio
                     if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "Pooling differentiation cancelled");
                     std::size_t ix;
                     if (!coordinate(x, kx, options.stride_w, options.padding_left, input.shape()[3], ix)) continue;
-                    auto status = add_value(destination, std::array{n,c,iy,ix}, increment);
-                    if (!status) return std::unexpected(status.error());
+                    sums[logical_index(input.shape(),std::array{n,c,iy,ix})].add(increment);
                 }
             }
         }
+        for(std::size_t i=0;i<*count;++i){
+            if(stop.stop_requested())return detail::fail(ErrorCode::cancelled,"Pooling differentiation cancelled");
+            auto status=write_f32(destination,index_from_linear(input.shape(),i),sums[i].value());
+            if(!status)return std::unexpected(status.error());
+        }
+        if(stop.stop_requested())return detail::fail(ErrorCode::cancelled,"Pooling differentiation cancelled");
         return std::move(*result);
     });
 }

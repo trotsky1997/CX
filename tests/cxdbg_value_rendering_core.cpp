@@ -84,6 +84,21 @@ void test_optional_and_capture_states() {
     value = render_tagged_scalar("option", l, {bytes, hidden});
     expect_state(value, "optimized-out");
     assert(field(value, "tag").kind() == ValueKind::optimized_out);
+    const std::array<ByteState, 5> mixed_missing{ByteState::available,
+        ByteState::optimized_out, ByteState::unavailable,
+        ByteState::optimized_out, ByteState::optimized_out};
+    value = render_tagged_scalar("option", l, {bytes, mixed_missing});
+    expect_state(value, "unavailable");
+    assert(field(value, "value").kind() == ValueKind::unavailable);
+    value = render_tagged_scalar("option", l, {std::span(bytes).first(2), states});
+    expect_state(value, "unavailable"); // short capture leaves remaining bytes unknown
+    assert(field(value, "value").kind() == ValueKind::unavailable);
+    const std::array<ByteState, 5> partial_mixed{ByteState::available,
+        ByteState::available, ByteState::optimized_out,
+        ByteState::unavailable, ByteState::optimized_out};
+    value = render_tagged_scalar("option", l, {bytes, partial_mixed});
+    expect_state(value, "partial");
+    assert(field(value, "value").kind() == ValueKind::unavailable);
     const std::array<ByteState, 1> tag_only{ByteState::available};
     value = render_tagged_scalar("option", l, {bytes, tag_only});
     expect_state(value, "unavailable");

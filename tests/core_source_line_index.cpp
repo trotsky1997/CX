@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "cx/core/source_line_index.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -7,6 +6,13 @@
 #include <string>
 #include <string_view>
 #include <utility>
+
+#include <iostream>
+#ifdef CX_CORE_MODULE_SIDE
+import cx.core;
+#else
+#include <cx/core.hpp>
+#endif
 
 namespace {
 
@@ -155,8 +161,8 @@ void test_updates() {
     CHECK(split.has_value());
     CHECK(split->text().utf8() == "a\xc3\xa9\rX\nb");
     check_position(*split, 5, 0, 4);
-    check_position(*split, 6, 0, 5);
-    check_position(*split, 7, 1, 0);
+    check_position(*split, 6, 1, 0);
+    check_position(*split, 7, 1, 1);
     check_error(owned.updated(2, 3, checked("")), Code::invalid_boundary, Op::update, 2);
     check_error(owned.updated(1, 2, checked("")), Code::invalid_boundary, Op::update, 2);
     check_error(owned.updated(3, 1, checked("")), Code::out_of_range, Op::update, 1);
@@ -195,4 +201,11 @@ int main() {
     test_lines();
     test_updates();
     test_invalid_utf8();
+    std::string transient = "x\xF0\x9F\x98\x80\r\ny";
+    SourceLineIndex index(checked(transient));
+    transient.assign("deleted");
+    auto at = index.position_at(5);
+    CHECK(at && at->line == 0 && at->character == 3);
+    CHECK(index.byte_at(*at) == 5);
+    std::cout << "TRACE owning line index changed source, byte=5 UTF16=" << at->character << '\n';
 }

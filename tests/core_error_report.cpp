@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
-#include <cx/core/error_report.hpp>
-
 #include <array>
+#include <cstddef>
+#include <expected>
+#include <span>
+#include <utility>
 #include <cstdint>
 #include <iostream>
 #include <string>
 #include <string_view>
 #include <variant>
+
+#ifdef CX_CORE_MODULE_SIDE
+import cx.core;
+#else
+#include <cx/core/error_report.hpp>
+#include <cx/core/buffer.hpp>
+#endif
 
 namespace {
 
@@ -61,6 +70,58 @@ void test_owning_identity_and_context_normalization() {
     CX_CHECK(wide_report.context().frames().size() == 4);
     CX_CHECK(wide_report.context_truncated());
     CX_CHECK(wide_report.has_truncation());
+}
+
+void test_preserved_context_truncation_and_real_owner_failure() {
+    cx::Buffer source = cx::Buffer::with_size(2);
+    source.bytes()[0] = std::byte{42};
+    auto retained = source.copy_slice(0, 1);
+    CX_CHECK(retained && retained->bytes()[0] == std::byte{42});
+    const auto failed = source.copy_slice(2, 1);
+    CX_CHECK(!failed);
+    if (failed || !retained) return;
+
+    // The underlying real typed failure retains one frame but drops another.
+    // Normalization to a larger context must not silently clear the lost frame.
+    cx::ErrorContext<cx::Error, 1> narrow(failed.error());
+    CX_CHECK(narrow.push_context({cx::ContextKey::byte_offset, 2}));
+    CX_CHECK(!narrow.push_context({cx::ContextKey::limit, 2}));
+    CX_CHECK(narrow.truncated());
+
+    std::string path = "buffer.second";
+    std::string target = "buffer.first";
+    cx::ErrorReport report(narrow, "second copy failed", "copy_slice", path);
+    CX_CHECK(report.context_truncated() && report.has_truncation());
+    CX_CHECK(report.context().frames().size() == 1);
+    CX_CHECK(report.context().frames()[0] == (cx::ContextEntry{cx::ContextKey::byte_offset, 2}));
+    CX_CHECK(report.error_code() == cx::ErrorCode::out_of_range);
+    CX_CHECK(report.record_side_effect("copy_slice",target,cx::SideEffectStatus::committed,"one byte"));
+    CX_CHECK(report.add_cause(narrow,"actual slice cause"));
+    CX_CHECK(report.causes().size()==1 && report.causes()[0].truncated());
+    std::array<char, 128> output{};
+    const auto printed = report.format_into(output);
+    CX_CHECK(std::string_view(output.data(),printed.written).find("[truncated]") != std::string_view::npos);
+
+    // Wrapping retains the original normalized loss marker and does not move
+    // borrowed source paths or the successfully copied byte into the report.
+    report.wrap(cx::Error::out_of_range(),"batch incomplete","copy_batch");
+    CX_CHECK(report.causes().size()==2 && report.causes()[0].truncated() && report.causes()[1].truncated());
+    CX_CHECK(!report.context_truncated() && report.has_truncation());
+    path.clear(); target.clear(); source.clear();
+    CX_CHECK(report.path()=="buffer.second");
+    CX_CHECK(report.side_effects()[0].target=="buffer.first");
+    CX_CHECK(retained->bytes()[0]==std::byte{42});
+    const auto formatted=report.format_tree();
+    CX_CHECK(formatted.find("buffer.second")!=std::string::npos);
+    CX_CHECK(formatted.find("buffer.first")!=std::string::npos);
+    CX_CHECK(formatted.find("truncated")!=std::string::npos);
+
+    cx::ErrorReport normal(cx::Error::overflow());
+    for (int i=0;i<4;++i) CX_CHECK(normal.push_context({cx::ContextKey::attempt,static_cast<std::uint64_t>(i)}));
+    CX_CHECK(!normal.push_context({cx::ContextKey::attempt,4}));
+    normal.wrap(cx::Error::out_of_range());
+    CX_CHECK(normal.causes().size()==1 && normal.causes()[0].truncated());
+    std::cout<<"instrumentation: real Buffer partial owner and range error preserved, nested truncation and cause markers after wrap\n";
 }
 
 void test_cause_chain_wrap_and_bounds() {
@@ -271,6 +332,7 @@ void test_formatting_and_truncation_markers() {
 
 int main() {
     test_owning_identity_and_context_normalization();
+    test_preserved_context_truncation_and_real_owner_failure();
     test_cause_chain_wrap_and_bounds();
     test_typed_fields_and_bounds();
     test_side_effects_and_bounds();

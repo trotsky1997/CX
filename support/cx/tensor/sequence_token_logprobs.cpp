@@ -2,7 +2,9 @@
 #include "sequence_token_logprobs.hpp"
 #include "cpu_detail.hpp"
 #include <array>
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace cx::tensor {
 Result<SequenceTokenLogProbabilities> sequence_token_log_probabilities(
@@ -38,16 +40,27 @@ Result<SequenceTokenLogProbabilities> sequence_token_log_probabilities(
             auto written=write_f32(values->view(),std::array<std::size_t,2>{b,t},*selected);
             if (!written) return std::unexpected(written.error());
             const float weight=upstream_weights.empty()?1.0f:upstream_weights[p];
+            // Sum the non-selected probabilities directly rather than
+            // subtracting a near-one rounded probability for the selected
+            // class. Widen exp and multiply by the upstream before F32
+            // conversion, retaining small but representable weighted tails.
+            double other_probability=0.0;
             for (std::size_t c=0;c<shape[2];++c) {
+                if(c==labels[p])continue;
                 const std::array<std::size_t,3> index{b,t,c};
                 auto lp=read_f32(normalized->view(),index);
                 if (!lp) return std::unexpected(lp.error());
-                // log_softmax defines the same limiting distribution for +inf
-                // and all -inf rows; exp(lp) inherits that stable convention.
-                const float derivative=weight==0?0.0f:weight*((c==labels[p]?1.0f:0.0f)-std::exp(*lp));
+                const double probability=std::exp(static_cast<double>(*lp));
+                other_probability+=probability;
+                const float derivative=weight==0?0.0f:static_cast<float>(-static_cast<double>(weight)*probability);
                 auto stored=write_f32(gradient->view(),index,derivative);
                 if (!stored) return std::unexpected(stored.error());
             }
+            if(std::isnan(*selected))other_probability=std::numeric_limits<double>::quiet_NaN();
+            else if(std::isfinite(other_probability))other_probability=std::min(1.0,other_probability);
+            const auto target_derivative=weight==0?0.0f:static_cast<float>(static_cast<double>(weight)*other_probability);
+            auto target_written=write_f32(gradient->view(),std::array<std::size_t,3>{b,t,labels[p]},target_derivative);
+            if(!target_written)return std::unexpected(target_written.error());
         }
         return SequenceTokenLogProbabilities{std::move(*values),std::move(*gradient)};
     });

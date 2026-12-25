@@ -2,6 +2,7 @@
 #include "cx/tensor/log_softmax_backward.hpp"
 #include "cx/tensor/log_softmax.hpp"
 #include <cmath>
+#include <array>
 #include <cstdlib>
 #include <cstdio>
 #include <source_location>
@@ -156,6 +157,38 @@ void test_infinities_and_nan() {
     require(std::isnan(get(nan_dx->view(), {0})));
     near(get(nan_dx->view(), {1}), -1);
 }
+
+void test_weighted_cancellation_and_ownership() {
+    const float hi=std::numeric_limits<float>::max(), inf=std::numeric_limits<float>::infinity();
+    auto uniform=make_tensor({3},{0,0,0});
+    auto y=log_softmax(uniform.view(),0);require(y.has_value());
+    auto g=make_tensor({3},{hi,1,-hi});
+    auto dx=log_softmax_backward(y->view(),g.view(),0);require(dx.has_value());
+    near(get(dx->view(),{1}),2.0/3.0);
+    auto nonfinite=make_tensor({3},{inf,1,-inf});
+    auto nan=log_softmax_backward(y->view(),nonfinite.view(),0);require(nan.has_value());
+    for(std::size_t i=0;i<3;++i)require(std::isnan(get(nan->view(),{i})));
+    auto positive=make_tensor({3},{inf,1,2});
+    auto signed_inf=log_softmax_backward(y->view(),positive.view(),0);require(signed_inf.has_value());
+    require(std::isnan(get(signed_inf->view(),{0}))&&get(signed_inf->view(),{1})==-inf);
+    // Actual forward/backward with independently strided logits and seeds.
+    auto logits=make_tensor({3,2},{0,0,0,0,0,0});
+    auto seeds=make_tensor({3,2},{hi,-hi,1,2,-hi,hi});
+    auto strides=transpose(logits.layout(),std::array<std::size_t,2>{1,0});require(strides.has_value());
+    auto seed_strides=transpose(seeds.layout(),std::array<std::size_t,2>{1,0});require(seed_strides.has_value());
+    auto forward=log_softmax({*strides,logits.view().storage},1);require(forward.has_value());
+    auto backward=log_softmax_backward(forward->view(),{*seed_strides,seeds.view().storage},1,24);require(backward.has_value());
+    near(get(backward->view(),{0,1}),2.0/3.0);
+    near(get(backward->view(),{1,1}),4.0/3.0);
+    require(backward->view().storage.data()!=seeds.view().storage.data());
+    require(backward->view().storage.data()!=forward->view().storage.data());
+    auto too_small=log_softmax_backward(forward->view(),{*seed_strides,seeds.view().storage},1,23);
+    require(!too_small&&too_small.error().code==ErrorCode::allocation);
+    require(write_f32(seeds.view(),Shape{1,0},99).has_value());
+    require(write_f32(forward->view(),Shape{0,1},99).has_value());
+    near(get(backward->view(),{0,1}),2.0/3.0);
+    std::puts("instrumentation: actual strided log-softmax forward/backward retained weighted residual and owned gradient after source mutation");
+}
 } // namespace
 
 int main() {
@@ -164,4 +197,5 @@ int main() {
     test_strided_views();
     test_empty_and_errors();
     test_infinities_and_nan();
+    test_weighted_cancellation_and_ownership();
 }

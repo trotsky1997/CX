@@ -12,7 +12,7 @@ std::string render(std::string source, Newline requested = Newline::lf) {
     style.newline = requested;
     const std::string_view eol = requested == Newline::crlf ? "\r\n" : "\n";
     auto layout = layout_cpp(source, Language::cpp, style, eol);
-    format_module_import_gaps(layout, style, eol);
+    format_module_import_gaps(layout, source, style, eol);
     std::string result;
     for (std::size_t i = 0; i < layout.document.tokens.size(); ++i) {
         result += layout.gaps[i];
@@ -51,4 +51,14 @@ int main() {
         assert(output.find("int module = 0;") != std::string::npos);
         assert(output.find("int import = module;") != std::string::npos);
     }
+    {
+        const std::string input = "import <my  headers/file.h>;\nimport <normal/file.h>;\n";
+        const auto output = render(input);
+        assert(output.find("import <my  headers/file.h>;") != std::string::npos);
+        assert(output.find("import <normal/file.h>;") != std::string::npos);
+        assert(render(output) == output);
+        const std::string quoted = "import \"my  headers/file.h\";\n";
+        assert(render(quoted).find(quoted) != std::string::npos);
+    }
+
 }

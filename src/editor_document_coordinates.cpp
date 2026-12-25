@@ -138,6 +138,16 @@ void validate_utf8(std::string_view text) {
     }
 }
 
+std::uint64_t utf16_length(std::string_view text) {
+    std::uint64_t units = 0;
+    for (std::size_t pos = 0; pos < text.size();) {
+        const auto step = decode_utf8_at(text, pos);
+        units += step.codepoint > 0xFFFFu ? 2 : 1;
+        pos += step.byte_len;
+    }
+    return units;
+}
+
 std::uint64_t parse_nonneg_u64(const Json& value, const char* field_name) {
     if (value.is_number_unsigned()) {
         return value.get<std::uint64_t>();

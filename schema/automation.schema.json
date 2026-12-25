@@ -6264,6 +6264,18 @@
             "pattern": "^[0-9a-f]{64}$"
           }
         },
+        "materialDirectories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "outcome"],
+            "additionalProperties": false,
+            "properties": {
+              "path": {"type": "string", "minLength": 1},
+              "outcome": {"enum": ["present", "created-generated", "created-source"]}
+            }
+          }
+        },
         "configurations": {
           "type": "array",
           "minItems": 1,

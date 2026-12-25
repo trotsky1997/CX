@@ -1,4 +1,5 @@
 #include "manifest.hpp"
+#include "migration_ir.hpp"
 #include "cx.hpp"
 #include "output.hpp"
 #include <algorithm>
@@ -149,27 +150,11 @@ Targets lower_ir(const Json &graph, Json &notes, const string &version) {
         }
         if (!order_only.empty())
             native["orderOnly"] = order_only;
-        auto &origin = notes["origins"][alias];
-        if (origin.is_null()) {
-            origin = {{"target", name},
-                      {"output", native.at("output")},
-                      {"artifacts", t.at("artifacts")},
-                      {"install", t.at("install")},
-                      {"location", t.at("origin")},
-                      {"auxiliary", t.at("auxiliary")}};
-        } else if (origin.at("target") != name || origin.at("install") != t.at("install") ||
-                   origin.at("auxiliary") != t.at("auxiliary"))
-            block(name, "incompatible target or installation metadata");
-        origin["profiles"][profile] = {{"output", native.at("output")},
-                                       {"artifacts", t.at("artifacts")},
-                                       {"sources", t.at("sources")},
-                                       {"uses", t.at("uses")}};
+        migration::record_candidate_origin(notes["origins"][alias], t, profile);
         auto &cases = t.at("tests");
         for (auto &test : cases) {
             string key = cases.size() > 1 ? alias + "/" + test.at("name").get<string>() : alias;
-            if (notes["tests"].contains(key) && notes["tests"].at(key) != test)
-                block(name, "test contract changes between configurations");
-            notes["tests"][key] = test;
+            migration::record_candidate_test(notes["tests"], key, test, name, profile);
         }
         result[alias] = std::move(config);
     }
@@ -474,6 +459,13 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
         merge(targets, choices.at("Release"), direct);
     }
     std::set<string> inputs, include_dirs, action_outputs;
+    const auto virtual_directories = direct
+        ? findings.value("configuredDirectories", std::set<string>{})
+        : std::set<string>{};
+    if (!virtual_directories.empty()) {
+        notes["configuredDirectories"] = virtual_directories;
+        include_dirs.insert(virtual_directories.begin(), virtual_directories.end());
+    }
     for (const auto &[_, target] : targets) {
         const auto &native = target.at("native");
         for (const char *field : {"generators", "generatorsDev", "generatorsRelease"})
@@ -503,13 +495,8 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
             for (auto &file : notes.at("origins").at(alias).at("auxiliary").get<Strings>())
                 if (!action_outputs.contains(file) && !notes.at("generated").contains(file))
                     inputs.insert(file);
-            for (const char *field : {"generators", "generatorsDev", "generatorsRelease"})
-                if (n.contains(field))
-                    for (const auto &action : n.at(field).at("actions"))
-                        for (const auto &file : action.at("inputs")) {
-                            const auto name = file.get<string>();
-                            if (!action_outputs.contains(name) && !notes.at("generated").contains(name)) inputs.insert(name);
-                        }
+            migration::collect_candidate_action_material(source, n, action_outputs,
+                                                         notes.at("generated"), inputs, include_dirs);
             for (auto key : {"common", "dev", "release"})
                 if (n.contains(key))
                     collect_dirs(n.at(key));
@@ -583,24 +570,11 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
                 persist(stage, file, body.get<string>(), notes, "files");
             }
         }
-        // An empty but valid search path still has to exist in a standalone
-        // candidate. Do not copy unrelated files merely to create a directory.
-        for (auto &relative : include_dirs) {
-            auto dir = local(stage, relative, "include directory");
-            if (fs::is_directory(dir))
-                continue;
-            auto original = local(source, relative, "source include directory");
-            const bool generated_directory = std::any_of(action_outputs.begin(), action_outputs.end(),
-                [&](const string &output) { return output.starts_with(relative + "/"); });
-            if (generated_directory) {
-                fs::create_directories(dir);
-                continue;
-            }
-            if (original != source / path(relative) || !fs::is_directory(original))
-                fail("migration", "missing include directory " + relative);
-            fs::create_directories(dir);
-            notes["probes"][relative]["directory"] = true;
-        }
+        // Materialize declared search/order-only directories even when
+        // there are no source files to copy there. Report actual outcomes.
+        if (!include_dirs.empty())
+            notes["materialDirectories"] = migration::materialize_candidate_directories(
+                source, stage, include_dirs, action_outputs, notes["probes"], virtual_directories);
         Json workspace = {{"workspace", {{"default", default_member}, {"members", members}}}};
         if (opt.migration_rules.contains("registries"))
             workspace["registries"] = opt.migration_rules.at("registries");

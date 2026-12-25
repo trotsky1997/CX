@@ -37,6 +37,7 @@ const char* format_name(test::runner_detail::Format format) {
     case Format::human: return "human";
     case Format::json: return "json";
     case Format::junit: return "junit";
+    case Format::junit_suites: return "junit-suites";
     case Format::tap: return "tap";
     case Format::jsonl: return "jsonl";
     }
@@ -84,8 +85,8 @@ Json native_test_component_plan(const Json& project, const Json& manifest) {
         invalid_component_plan("test binary must be a nonempty string");
     const string binary = binary_value.get<string>();
 
-    // Parse the actual runner arguments with the runner's own parser. Keep the
-    // original argument boundaries, including spaces and empty values.
+    // Parse the actual runner arguments with the runner's own parser. Keep
+    // argument boundaries; reject embedded NUL before conversion to C argv.
     std::vector<string> args{binary};
     if (project.contains("runnerArgs")) {
         const auto supplied = string_array(project.at("runnerArgs"), "runnerArgs");
@@ -93,7 +94,11 @@ Json native_test_component_plan(const Json& project, const Json& manifest) {
     }
     std::vector<char*> argv;
     argv.reserve(args.size() + 1);
-    for (auto& arg : args) argv.push_back(arg.data());
+    for (auto& arg : args) {
+        if (arg.find('\0') != string::npos)
+            invalid_component_plan("runner binary and arguments must not contain embedded NUL");
+        argv.push_back(arg.data());
+    }
     argv.push_back(nullptr);
     test::runner_detail::Options options;
     string error;
@@ -110,6 +115,7 @@ Json native_test_component_plan(const Json& project, const Json& manifest) {
             {"filter", options.filter}, {"name", options.name},
             {"tag", options.tag}, {"id", options.id},
             {"format", format_name(options.format)}, {"list", options.list}, {"repeat", options.repeat}, {"failFast", options.fail_fast},
+            {"captureOutput", options.capture_output},
             {"seed", options.seed ? Json(*options.seed) : Json{}},
             {"maxInvocations", options.max_invocations ? Json(*options.max_invocations) : Json{}}
         }}

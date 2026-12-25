@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include <cstdio>
+#include "install_selector_plan.hpp"
 
 namespace {
 std::wstring quote(const std::wstring &value) {
@@ -54,30 +55,16 @@ int wmain(int argc, wchar_t **argv) {
         wchar_t system[32768];
         DWORD length = GetEnvironmentVariableW(L"SystemRoot", system, 32768);
         if (!length || length >= 32768) return 1;
-        std::vector<std::wstring> args{L"-NoProfile", L"-ExecutionPolicy", L"Bypass", L"-File",
-                                      root + L"\\libexec\\install.ps1", L"-Prefix", root};
-        if (std::wstring(argv[1]) == L"uninstall") args.push_back(L"-Uninstall");
-        for (int i = 2; i < argc; ++i) {
-            const std::wstring value(argv[i]);
-            if (value == L"--json") args.push_back(L"-Json");
-            else if (value == L"--offline") args.push_back(L"-Offline");
-            else if (value == L"--rollback") args.push_back(L"-Rollback");
-            else if (value == L"--uninstall") args.push_back(L"-Uninstall");
-            else if (value == L"--purge") args.push_back(L"-Purge");
-            else if (value == L"--no-modify-path") args.push_back(L"-NoModifyPath");
-            else if (value == L"--from" || value == L"--record-sha256" || value == L"--version" || value == L"--channel" ||
-                     value == L"--index" || value == L"--index-sha256" || value == L"--archive") {
-                if (++i == argc) return 1;
-                args.push_back(value == L"--from" ? L"-From" : value == L"--record-sha256" ? L"-RecordSha256" :
-                               value == L"--version" ? L"-Version" : value == L"--channel" ? L"-Channel" :
-                               value == L"--index" ? L"-Index" : value == L"--index-sha256" ? L"-IndexSha256" : L"-Archive");
-                args.push_back(argv[i]);
-            } else {
-                std::fprintf(stderr, "cx: unsupported installer option\n");
-                return 1;
-            }
+        std::vector<std::wstring> options;
+        for (int i = 2; i < argc; ++i) options.emplace_back(argv[i]);
+        try {
+            auto args = cx::installer::windows_install_args(root, argv[1], options);
+            return launch(std::wstring(system, length) + L"\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", args);
+        } catch (const cx::installer::WindowsInstallError &error) {
+            if (error.json) std::printf("%s\n", error.report().c_str());
+            else std::fprintf(stderr, "cx: %s\n", error.what());
+            return 1;
         }
-        return launch(std::wstring(system, length) + L"\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", args);
     }
     auto active = root + L"\\state\\active";
     HANDLE input = CreateFileW(active.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,

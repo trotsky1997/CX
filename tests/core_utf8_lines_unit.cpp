@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "cx/core/utf8_lines.hpp"
+
 
 #include <cassert>
 #include <cstddef>
 #include <string_view>
+
+#include <iostream>
+#ifdef CX_CORE_MODULE_SIDE
+import cx.core;
+#else
+#include <cx/core.hpp>
+#endif
 
 namespace {
 
@@ -62,4 +69,23 @@ int main() {
     split_scalar_and_crlf();
     invalid_and_truncated();
     limits_offsets_and_finished_state();
+    cx::Utf8Lines split(2);
+    auto first=split.push(bytes("ab\r"));
+    assert(first && first->empty());
+    auto second=split.push(bytes("\n"));
+    assert(second && second->size()==1 && (*second)[0].text=="ab");
+    cx::Utf8Lines lone(2);
+    assert(lone.push(bytes("ab\r")));
+    auto error=lone.finish();
+    assert(!error && error.error().kind()==cx::Utf8LineErrorCode::line_too_long && error.error().byte_offset()==2);
+    cx::Utf8Lines followed(2);
+    assert(followed.push(bytes("ab\r")));
+    auto excess=followed.push(bytes("x"));
+    assert(!excess && excess.error().byte_offset()==2);
+    cx::Utf8Lines zero(0);
+    assert(zero.push(bytes("\r")));
+    auto empty=zero.push(bytes("\n"));
+    assert(empty && empty->size()==1 && (*empty)[0].text.empty());
+    std::cout << "TRACE CRLF split boundary=2 loneCR_offset=" << error.error().byte_offset()
+              << " zero_capacity_line=" << (*empty)[0].text.size() << '\n';
 }

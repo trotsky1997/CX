@@ -2,6 +2,7 @@
 #pragma once
 
 #include "cx/test/unit.hpp"
+#include "cx/test/detail/fixture_lifecycle.hpp"
 
 #include <memory>
 #include <string>
@@ -61,14 +62,9 @@ bool add_parameterized(Registry& target, std::string_view suite, std::string_vie
                 return;
             }
             if (factory) {
-                auto fixture = factory();
-                if (!fixture) {
-                    context.fail("fixture factory returned null", SourceLocation::current(), true);
-                    return;
-                }
-                fixture->set_up(context);
-                if (!context.failed() && !context.skipped()) body(context, *value);
-                fixture->tear_down(context);
+                detail::run_scoped_fixture(context, factory, [&](Fixture&) {
+                    body(context, *value);
+                });
             } else {
                 body(context, *value);
             }
@@ -85,7 +81,12 @@ bool add_parameterized(Registry& target, std::string_view suite, std::string_vie
                        SourceLocation source = SourceLocation::current(),
                        std::vector<std::string> tags = {}, FixtureFactory factory = {}) {
     std::vector<ParameterCase<T>> owned;
-    for (const auto& item : cases) owned.emplace_back(item.name, item.value);
+    for (const auto& item : cases) {
+        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(item)>, ParameterCase<T>>)
+            owned.push_back(item); // retain the existing immutable owned value
+        else
+            owned.emplace_back(item.name, item.value);
+    }
     return add_parameterized<T>(target, suite, name, std::move(owned), std::move(body),
                                 std::move(source), std::move(tags), std::move(factory));
 }

@@ -53,6 +53,9 @@ class InputData:
             put(self.source / "tools/windows-lock.json", {})
         else:
             self.spec["packages"] = {}
+            for soname in inventory["core"]["LINUX_LINKER_NAMES"].values():
+                path = "sdk/usr/lib/" + soname
+                self.files[path] = put(self.base / path, b"library")
             self.files["sdk/usr/bin/cx"] = {"link": "../lib/cx/bin/cx"}
             (self.base / "sdk/usr/bin/cx").symlink_to("../lib/cx/bin/cx")
         for rel in (self.entry, "lib/cxc/bin/old-driver", "cx-index/sources/removed/src/demo.cpp",

@@ -6,6 +6,8 @@
 
 namespace cx::tensor {
 
+// Channel gradient reductions use compensated F64 before final F32 narrowing.
+
 // All gradients own contiguous F32 storage. Scale and bias gradients have
 // shape [C], where C is the size of the selected channel axis.
 struct BatchNormBackwardResult {

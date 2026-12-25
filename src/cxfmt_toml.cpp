@@ -165,7 +165,11 @@ Configuration parse_config(std::string_view source) {
                 };
                 if (name == "indent-width") integer(output.style.indent_width, 1, 16);
                 else if (name == "continuation-indent") integer(output.style.continuation_indent, 0, 32);
-                else if (name == "column-limit") integer(output.style.column_limit, 20, 1000);
+                else if (name == "column-limit") {
+                    const auto number = value.value<std::int64_t>();
+                    if (number && *number == 0) output.style.column_limit = 0;
+                    else integer(output.style.column_limit, 20, 1000);
+                }
                 else if (name == "maximum-blank-lines") integer(output.style.maximum_blank_lines, 0, 4);
                 else if (name == "use-tabs") boolean(output.style.use_tabs);
                 else if (name == "break-blocks") boolean(output.style.break_blocks);

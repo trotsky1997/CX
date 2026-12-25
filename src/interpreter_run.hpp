@@ -30,6 +30,6 @@ InterpreterRunRequest interpreter_run_request(const Options&, const Json& config
     const std::vector<Path>& sources, const Path& package_directory, const Path& invocation_directory);
 InterpreterCommand interpreter_run_command(const Options&, const InterpreterRunRequest&, const Path& cxc);
 // nullopt leaves the existing compile path in charge.
-std::optional<int> interpret_run(const Options&);
+std::optional<int> interpret_run(const Options&, const Path& manifest_directory = {});
 }
 

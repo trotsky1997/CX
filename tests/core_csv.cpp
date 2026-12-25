@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "../support/cx/core/csv.hpp"
 
 #include <cassert>
 #include <string>
 #include <vector>
+
+#include <iostream>
+#ifdef CX_CORE_MODULE_SIDE
+import cx.core;
+#else
+#include <cx/core.hpp>
+#endif
 
 int main() {
     using namespace cx;
@@ -16,7 +22,11 @@ int main() {
     assert(parsed.has_value());
     const std::vector<CsvRow> expected{{"name", "comment"}, {"Ada", "hello,\r\nworld"}, {"Bob", "say \"hi"}};
     assert(*parsed == expected);
-    assert(csv_write(*parsed) == "name,comment\r\nAda,\"hello,\r\nworld\"\r\nBob,\"say \"\"hi\"\"");
+    const auto encoded=csv_write(*parsed);
+    assert(encoded == "name,comment\r\nAda,\"hello,\r\nworld\"\r\nBob,\"say \"\"hi\"");
+    CsvReader reparse;
+    assert(reparse.feed(encoded));
+    assert(reparse.finish().value()==expected);
 
     CsvReader bad;
     assert(bad.feed("a,\"b\"x").has_value() == false);
@@ -30,4 +40,30 @@ int main() {
     auto too_many = column_limited.feed("a,b");
     assert(!too_many);
     assert(too_many.error().code == CsvErrorCode::column_limit);
+    // Actual chunk ownership and RFC 4180 quoted independent CR/LF.
+    CsvReader split;
+    std::string chunk="\"A\r";
+    assert(split.feed(chunk));
+    chunk.assign("B\nC\",\"\"\r");
+    assert(split.feed(chunk));
+    chunk.assign("\n");
+    assert(split.feed(chunk));
+    chunk.clear();
+    auto rows=split.finish();
+    assert(rows && *rows==std::vector<CsvRow>({{"A\rB\nC",""}}));
+    CsvReader single;
+    assert(single.feed(csv_write(std::vector<CsvRow>{{""}})));
+    auto roundtrip=single.finish();
+    assert(roundtrip && *roundtrip==std::vector<CsvRow>({{""}}));
+    CsvReader one_row(CsvLimits{10,1,2});
+    assert(one_row.feed("a,b\r\n"));
+    auto one=one_row.finish();
+    assert(one && one->size()==1);
+    CsvReader sticky;
+    auto first=sticky.feed("a,\"b\"x");
+    assert(!first && first.error().code==CsvErrorCode::data_after_quote);
+    auto repeated=sticky.feed("ignored");
+    auto ended=sticky.finish();
+    assert(!repeated && !ended && repeated.error()==first.error() && ended.error()==first.error());
+    std::cout<<"instrumentation: chunk ownership, quoted bare CR/LF, exact terminated row and sticky first error\n";
 }

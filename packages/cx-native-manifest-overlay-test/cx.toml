@@ -1,0 +1,19 @@
+[package]
+name = "cx-native-manifest-overlay-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[native]
+kind = "test"
+label = "unit"
+output = "native-manifest-overlay"
+sources = ["tests/native_manifest_overlay_schema.cpp", "src/manifest.cpp", "src/manifest_parse.cpp", "src/toml.cpp", "src/system.cpp", "src/system_primitives.cpp", "src/path_conversion.cpp", "src/project_machine.cpp"]
+[native.common]
+includes = ["src", "support", "third_party/include"]
+defines = ["CX_EMBED_SCHEMA"]
+flags = ["-ffunction-sections", "-fdata-sections"]
+[native.target.linux-x64]
+link = ["-Wl,--gc-sections"]

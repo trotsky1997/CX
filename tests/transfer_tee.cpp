@@ -1,13 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "../support/cx/core/transfer_tee.hpp"
 #include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstddef>
 #include <vector>
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <span>
+#include <utility>
+#include <iostream>
+#ifdef CX_CORE_MODULE_SIDE
+import cx.core;
+#else
+#include <cx/core.hpp>
+#endif
 
 namespace {
 using namespace cx::io;
+using cx::Result;
+using cx::Bytes;
+using cx::MutableBytes;
 
 struct Reader {
     std::vector<std::byte> data;
@@ -77,7 +90,7 @@ void short_writes_and_resume() {
     third.chunk = 3;
     std::array<Writer *, 3> writers{&first, &second, &third};
     std::array<std::byte, 4> scratch{};
-    TransferTee session(reader, writers, scratch);
+    TransferTee<Reader, Writer> session(reader, writers, scratch);
     auto failed = session.pump();
     assert(!failed);
     assert(failed.error().reason == CopyFailure::writer_error);
@@ -98,12 +111,42 @@ void short_writes_and_resume() {
     assert(calls == reader.calls + first.calls + second.calls + third.calls);
 }
 
+void destination_list_and_report_ownership() {
+    Reader reader{sample()};
+    Writer first, second, untouched;
+    first.chunk = 4;
+    second.chunk = 2;
+    second.fail_at = 2;
+    std::array<Writer *, 2> writers{&first, &second};
+    std::array<std::byte, 4> scratch{};
+    TransferTee<Reader, Writer> session(reader, writers, scratch, TransferOptions{{}, 7});
+    // The pointer list is copied at construction; modifying the caller's list
+    // does not change borrowed destinations or their order.
+    writers = {&untouched, &first};
+    auto live = session.committed();
+    assert(live.size() == 2 && live[0] == 0 && live[1] == 0);
+    const auto failed = session.pump();
+    assert(!failed && failed.error().destination == 1);
+    assert(failed.error().consumed == 4);
+    assert((failed.error().committed == std::vector<std::uint64_t>{4, 2}));
+    assert(live[0] == 4 && live[1] == 2);
+    const auto complete = session.pump();
+    assert(complete && complete->completion == TransferCompletion::exact);
+    assert((complete->committed == std::vector<std::uint64_t>{7, 7}));
+    assert(live[0] == 7 && live[1] == 7);
+    // Error results own historical count snapshots independently of live view.
+    assert((failed.error().committed == std::vector<std::uint64_t>{4, 2}));
+    assert(first.data == reader.data && second.data == reader.data);
+    assert(untouched.calls == 0 && untouched.data.empty());
+    assert(session.pump()->committed == complete->committed);
+}
+
 void bounds_and_eof() {
     std::array<std::byte, 3> scratch{};
     Reader reader{sample()};
     Writer writer;
     std::array<Writer *, 1> writers{&writer};
-    TransferTee limited(reader, writers, scratch, TransferOptions{4, {}});
+    TransferTee<Reader, Writer> limited(reader, writers, scratch, TransferOptions{4, {}});
     auto result = limited.pump();
     assert(result && result->completion == TransferCompletion::limit);
     assert(reader.position == 4 && writer.data.size() == 4);
@@ -111,7 +154,7 @@ void bounds_and_eof() {
     Reader short_reader{sample()};
     Writer short_writer;
     std::array<Writer *, 1> short_writers{&short_writer};
-    TransferTee exact(short_reader, short_writers, scratch, TransferOptions{{}, 8});
+    TransferTee<Reader, Writer> exact(short_reader, short_writers, scratch, TransferOptions{{}, 8});
     auto short_result = exact.pump();
     assert(!short_result && short_result.error().reason == CopyFailure::end_of_stream);
     assert(short_result.error().committed[0] == 7);
@@ -122,7 +165,7 @@ void bounds_and_eof() {
     Reader empty_reader{sample()};
     Writer empty_writer;
     std::array<Writer *, 1> empty_writers{&empty_writer};
-    TransferTee zero(empty_reader, empty_writers, MutableBytes{}, TransferOptions{{}, 0});
+    TransferTee<Reader, Writer> zero(empty_reader, empty_writers, MutableBytes{}, TransferOptions{{}, 0});
     auto zero_result = zero.pump();
     assert(zero_result && zero_result->completion == TransferCompletion::exact);
     assert(empty_reader.calls == 0 && empty_writer.calls == 0);
@@ -134,7 +177,7 @@ void retry_read_and_stall() {
     Writer writer;
     std::array<Writer *, 1> writers{&writer};
     std::array<std::byte, 4> scratch{};
-    TransferTee session(reader, writers, scratch);
+    TransferTee<Reader, Writer> session(reader, writers, scratch);
     auto error = session.pump();
     assert(!error && error.error().reason == CopyFailure::reader_error);
     assert(error.error().readerCause == 7);
@@ -155,7 +198,7 @@ void invalid_counts_stop() {
     writer.invalid_next = true;
     std::array<Writer *, 1> writers{&writer};
     std::array<std::byte, 4> scratch{};
-    TransferTee session(reader, writers, scratch);
+    TransferTee<Reader, Writer> session(reader, writers, scratch);
     auto error = session.pump();
     assert(!error && error.error().reason == CopyFailure::invalid_write_count);
     assert(!error.error().progressKnown);
@@ -167,7 +210,7 @@ void invalid_counts_stop() {
     bad_reader.invalid_next = true;
     Writer untouched;
     std::array<Writer *, 1> other{&untouched};
-    TransferTee bad(bad_reader, other, scratch);
+    TransferTee<Reader, Writer> bad(bad_reader, other, scratch);
     auto read_error = bad.pump();
     assert(!read_error && read_error.error().reason == CopyFailure::invalid_read_count);
     assert(!read_error.error().progressKnown && untouched.calls == 0);
@@ -178,24 +221,73 @@ void invalid_options() {
     Writer writer;
     std::array<Writer *, 2> duplicates{&writer, &writer};
     std::array<std::byte, 2> scratch{};
-    TransferTee duplicate(reader, duplicates, scratch);
+    TransferTee<Reader, Writer> duplicate(reader, duplicates, scratch);
     auto error = duplicate.pump();
     assert(!error && error.error().reason == CopyFailure::invalid_options);
     assert(reader.calls == 0);
     std::array<Writer *, 1> writers{&writer};
-    TransferTee conflicting(reader, writers, scratch, TransferOptions{1, 1});
+    TransferTee<Reader, Writer> conflicting(reader, writers, scratch, TransferOptions{1, 1});
     auto options = conflicting.pump();
     assert(!options && options.error().reason == CopyFailure::invalid_options);
-    TransferTee no_scratch(reader, writers, MutableBytes{});
+    TransferTee<Reader, Writer> no_scratch(reader, writers, MutableBytes{});
     auto empty = no_scratch.pump();
     assert(!empty && empty.error().reason == CopyFailure::empty_scratch);
+}
+void retained_second_block_terminal_probe() {
+    auto snapshots=[] {
+        Reader reader{sample()};
+        Writer first, second, third;
+        first.chunk=4;
+        second.chunk=2;
+        second.fail_at=4; // fourth actual write, second block after two bytes
+        third.chunk=4;
+        std::array<Writer*,3> writers{&first,&second,&third};
+        std::array<std::byte,4> scratch{};
+        TransferTee<Reader,Writer> session(reader,writers,scratch);
+        auto known=session.pump();
+        assert(!known && known.error().reason==CopyFailure::writer_error &&
+               known.error().progressKnown && known.error().destination==1 &&
+               known.error().writerCause==9);
+        assert(known.error().consumed==7);
+        assert((known.error().committed==std::vector<std::uint64_t>{7,6,4}));
+        assert(reader.calls==2 && first.calls==2 && second.calls==4 && third.calls==1);
+        third.invalid_next=true;
+        auto terminal=session.pump();
+        assert(!terminal && terminal.error().reason==CopyFailure::invalid_write_count &&
+               !terminal.error().progressKnown && terminal.error().destination==2);
+        assert(terminal.error().consumed==7);
+        assert((terminal.error().committed==std::vector<std::uint64_t>{7,7,4}));
+        assert(reader.calls==2 && first.calls==2 && second.calls==5 && third.calls==2);
+        assert(first.data==reader.data && second.data==reader.data);
+        assert(third.data==std::vector<std::byte>(reader.data.begin(),reader.data.begin()+4));
+        auto repeated=session.pump();
+        assert(!repeated && repeated.error().reason==terminal.error().reason &&
+               repeated.error().destination==terminal.error().destination &&
+               !repeated.error().progressKnown &&
+               repeated.error().committed==terminal.error().committed);
+        assert(reader.calls==2 && first.calls==2 && second.calls==5 && third.calls==2);
+        std::cout << "TRACE tee second_block consumed=" << terminal.error().consumed
+                  << " read_calls=" << reader.calls << " writer_calls=" << first.calls
+                  << "," << second.calls << "," << third.calls
+                  << " known_offsets=7,6,4 terminal_offsets=7,7,4 terminal_known="
+                  << terminal.error().progressKnown << " repeated_calls=0\n";
+        return std::pair{std::move(known.error()),std::move(terminal.error())};
+    }();
+    // Snapshot data remains readable after every borrowed endpoint/session
+    // and scratch block have been destroyed.
+    assert((snapshots.first.committed==std::vector<std::uint64_t>{7,6,4}));
+    assert((snapshots.second.committed==std::vector<std::uint64_t>{7,7,4}));
+    assert(snapshots.first.writerCause==9 && snapshots.second.destination==2);
+    std::cout << "TRACE tee owning_snapshots=2 retained_prefixes=7,6,4/7,7,4\n";
 }
 } // namespace
 
 int main() {
     short_writes_and_resume();
+    destination_list_and_report_ownership();
     bounds_and_eof();
     retry_read_and_stall();
     invalid_counts_stop();
     invalid_options();
+    retained_second_block_terminal_probe();
 }

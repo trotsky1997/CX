@@ -68,6 +68,27 @@ def load_report(report_path: Path) -> list[dict[str, str]]:
     return result
 
 
+def artifact_plan(artifacts: list[dict[str, str]], report_path: Path,
+                  library_dir: Path, triple: str) -> list[tuple[Path, Path]]:
+    """Resolve the declared artifact destination namespace before any copies."""
+    result: list[tuple[Path, Path]] = []
+    destinations: dict[str, str] = {}
+    for artifact in artifacts:
+        source = Path(artifact["path"])
+        if not source.is_absolute():
+            source = report_path.parent / source
+        source = Path(os.path.abspath(source))
+        name = source.name
+        # Windows destinations must be conservatively unique even when this
+        # planning code is being executed on a case-sensitive Linux host.
+        key = name.casefold() if triple == "x86_64-w64-mingw32" else name
+        if key in destinations:
+            raise AssemblyError(f"artifact destination collision: {destinations[key]} and {artifact['component']} use {name}")
+        destinations[key] = artifact["component"]
+        result.append((source, library_dir / name))
+    return result
+
+
 def copy_atomic(source: Path, destination: Path) -> None:
     reject_link_path(source, "artifact source")
     try:
@@ -139,12 +160,9 @@ def main(argv: list[str] | None = None) -> int:
         if not runtime.is_dir():
             raise AssemblyError(f"runtime source is not a directory: {runtime}")
         library_dir = sdk / "lib" / "gcc" / args.triple / VERSION
-        for artifact in artifacts:
-            source = Path(artifact["path"])
-            if not source.is_absolute():
-                source = args.build_report.parent / source
-            source = Path(os.path.abspath(source))
-            copy_atomic(source, library_dir / source.name)
+        plan = artifact_plan(artifacts, args.build_report, library_dir, args.triple)
+        for source, destination in plan:
+            copy_atomic(source, destination)
         count = install_headers(runtime, sdk)
         print(f"Assembled {len(artifacts)} declared artifacts and {count} headers for {args.triple}.")
         return 0

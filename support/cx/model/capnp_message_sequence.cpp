@@ -3,11 +3,16 @@
 #include <algorithm>
 
 namespace cx::model::capnp::sequence_impl {
+void MessageSequence::release_storage() {
+    input_=::cx::Buffer{};
+    frames_=impl::FrameDecoder{};
+}
 impl::Result<std::optional<::cx::Buffer>> MessageSequence::next() {
     if (failure_) return std::unexpected(*failure_);
     if (finished_) return std::optional<::cx::Buffer>{};
     auto fail = [&](impl::Error error) -> impl::Result<std::optional<::cx::Buffer>> {
         failure_ = error;
+        release_storage();
         return std::unexpected(error);
     };
     for (;;) {
@@ -31,6 +36,7 @@ impl::Result<std::optional<::cx::Buffer>> MessageSequence::next() {
                 return std::move(*final);
             }
             finished_ = true;
+            release_storage();
             return std::optional<::cx::Buffer>{};
         }
         const auto amount = std::min({std::size_t{4096}, limits_.max_message_bytes,

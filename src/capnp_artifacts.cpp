@@ -63,11 +63,20 @@ nlohmann::json artifact_report_json(const BuildArtifactReport& report) {
             {"sourceKind",artifact.source_kind},{"sourceDirectory",artifact.source_directory},
             {"workspaceMember",artifact.workspace_member}};
         if (artifact.link_status) item["linkStatus"]=*artifact.link_status;
+        if (artifact.state) item["state"]=*artifact.state;
         artifacts.push_back(std::move(item));
     }
-    return {{"format",report.format},{"command",report.command},{"status",report.status},{"ok",report.ok},
+    nlohmann::json result={{"format",report.format},{"command",report.command},{"status",report.status},{"ok",report.ok},
         {"workspace",report.workspace},{"target",report.target},{"targetTriple",report.target_triple},
         {"configuration",report.configuration},{"artifacts",std::move(artifacts)}};
+    if (report.graph) {
+        nlohmann::json nodes=nlohmann::json::array();
+        for (const auto& node:report.graph->nodes)
+            nodes.push_back({{"id",node.id},{"kind",node.kind},{"role",node.role},{"package",node.package},
+                {"dependencies",node.dependencies},{"runtimeDependencies",node.runtime_dependencies},{"tools",node.tools}});
+        result["graph"]={{"edgeModel",report.graph->edge_model},{"roots",report.graph->roots},{"nodes",std::move(nodes)}};
+    }
+    return result;
 }
 model::result<Buffer> encode_artifact_report(const nlohmann::json& input, model::capnp::CodecOptions options) {
     auto report=parse_artifact_report(input,options.model);

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "optimizer_schedule.hpp"
+#include "scheduled_adamw.hpp"
+#include "cpu_detail.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -108,6 +110,37 @@ float OptimizerSchedule::rate_at(std::size_t completed_steps) const noexcept {
 
 ScheduleState OptimizerSchedule::state(std::size_t completed_steps) const noexcept {
     return {config_, completed_steps};
+}
+
+Result<ScheduledAdamWGroup> ScheduledAdamWGroup::from_optimizers(
+    std::vector<AdamW> states, OptimizerSchedule schedule) {
+    if (states.empty()) return detail::fail(ErrorCode::invalid_shape, "AdamW group must be nonempty");
+    const auto completed=states.front().step_count();
+    for (const auto& state:states)
+        if (state.step_count()!=completed)
+            return detail::fail(ErrorCode::invalid_data, "AdamW group completed steps differ");
+    return ScheduledAdamWGroup(std::move(states),std::move(schedule));
+}
+Result<std::vector<Tensor>> ScheduledAdamWGroup::step(std::span<const TensorView> parameters,
+    std::span<const TensorView> gradients, std::stop_token stop) {
+    return detail::guard([&]() -> Result<std::vector<Tensor>> {
+        if (states_.empty() || parameters.size()!=states_.size() || gradients.size()!=states_.size())
+            return detail::fail(ErrorCode::invalid_shape, "AdamW group parameter or gradient count differs");
+        if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "AdamW group update cancelled");
+        const auto rate=next_learning_rate();
+        std::vector<AdamW> next; next.reserve(states_.size());
+        std::vector<Tensor> outputs; outputs.reserve(states_.size());
+        for (std::size_t i=0;i<states_.size();++i) {
+            if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "AdamW group update cancelled");
+            auto snapshot=states_[i].clone(); if (!snapshot) return std::unexpected(snapshot.error());
+            auto updated=snapshot->step(parameters[i],gradients[i],rate);
+            if (!updated) return std::unexpected(updated.error());
+            next.push_back(std::move(*snapshot)); outputs.push_back(std::move(*updated));
+        }
+        if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "AdamW group update cancelled");
+        states_=std::move(next);
+        return outputs;
+    });
 }
 
 } // namespace cx::tensor

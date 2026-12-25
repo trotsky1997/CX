@@ -156,3 +156,56 @@ CX_TEST("jsonl_report", "empty_run_and_zero_seed") {
     CX_CHECK(contains(summary, "\"ok\":true,\"exit_code\":0"));
     CX_CHECK(lines.empty());
 }
+
+CX_TEST("jsonl_report", "cancelled_run_completed_prefix") {
+    Registry registry;
+    std::stop_source stop;
+    int called = 0;
+    CX_REQUIRE(registry.add_function("cancel", "a-first", [&](Context& ctx) {
+        ++called;
+        ctx.check(true, "completed check");
+        stop.request_stop();
+    }));
+    CX_REQUIRE(registry.add_function("cancel", "b-second", [&](Context&) {
+        ++called;
+    }));
+    RunOptions options;
+    options.repeat = 2;
+    options.stop = stop.get_token();
+    const auto run_result = run(registry, options);
+    CX_REQUIRE(run_result.tests.size() == 1);
+    CX_CHECK(called == 1 && run_result.selected == 2 && run_result.repeat == 2);
+    CX_CHECK(run_result.cancelled && run_result.passed == 1 && run_result.exit_code() == 2);
+    const auto report = format_jsonl_report(run_result);
+    std::string_view lines = report;
+    const auto test_line = next_line(lines);
+    CX_CHECK(contains(test_line, "\"type\":\"test\""));
+    CX_CHECK(contains(test_line, "\"name\":\"a-first\""));
+    CX_CHECK(contains(test_line, "\"test_index\":0"));
+    CX_CHECK(contains(test_line, "\"repetition\":0"));
+    CX_CHECK(contains(test_line, "\"status\":\"passed\""));
+    const auto event_line = next_line(lines);
+    CX_CHECK(contains(event_line, "\"type\":\"event\""));
+    CX_CHECK(contains(event_line, "\"test_index\":0"));
+    CX_CHECK(contains(event_line, "\"event_index\":0"));
+    CX_CHECK(contains(event_line, "\"expression\":\"completed check\""));
+    const auto summary_line = next_line(lines);
+    CX_CHECK(contains(summary_line, "\"type\":\"run\""));
+    CX_CHECK(contains(summary_line, "\"selected\":2,\"repeat\":2"));
+    CX_CHECK(contains(summary_line, "\"passed\":1,\"failed\":0,\"skipped\":0"));
+    CX_CHECK(contains(summary_line, "\"cancelled\":true,\"ok\":false,\"exit_code\":2"));
+    CX_CHECK(contains(summary_line, "\"error\":\"test run cancelled\""));
+    CX_CHECK(lines.empty());
+
+    // An already stopped run has no synthetic test/event records.
+    const auto pre_cancelled = run(registry, options);
+    CX_CHECK(called == 1 && pre_cancelled.tests.empty());
+    const auto empty_report = format_jsonl_report(pre_cancelled);
+    lines = empty_report;
+    const auto empty_summary = next_line(lines);
+    CX_CHECK(contains(empty_summary, "\"type\":\"run\""));
+    CX_CHECK(contains(empty_summary, "\"selected\":0,\"repeat\":2"));
+    CX_CHECK(contains(empty_summary, "\"passed\":0,\"failed\":0,\"skipped\":0"));
+    CX_CHECK(contains(empty_summary, "\"cancelled\":true,\"ok\":false,\"exit_code\":2"));
+    CX_CHECK(lines.empty());
+}

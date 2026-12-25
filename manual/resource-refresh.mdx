@@ -1,0 +1,61 @@
+---
+title: "Refresh application resources"
+description: "Change a runtime data resource without recompiling C++ source."
+---
+
+This recipe needs a CX development build with `native.resource-stage` and a compatible Linux CXC SDK. It uses local files and no extra packages. Create a new directory and save these three files.
+
+```toml cx.toml
+[package]
+name = "resource-guide"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[native]
+kind = "app"
+modules = false
+sources = ["main.cpp"]
+
+[native.resource-stage]
+directory = "resources"
+
+[[native.resource-outputs]]
+package = "resource-guide"
+resource = "theme/current.txt"
+kind = "data"
+path = "assets/theme.txt"
+```
+
+```cpp main.cpp
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string>
+int main(int argc, char** argv) {
+    if (argc < 1) return 1;
+    auto root = std::filesystem::absolute(argv[0]).parent_path();
+    std::ifstream in(root / "resources/theme/current.txt");
+    std::string theme;
+    if (!std::getline(in, theme)) return 2;
+    std::cout << theme << "\n";
+}
+```
+
+```text assets/theme.txt
+light
+```
+
+## Build and run
+
+Create the lock first and use the executable path in the JSON `outputs` object. Run that executable; it prints `light`. It reads data from `resources/theme/current.txt` next to the executable.
+
+```sh build
+cx lock --offline --json
+cx build --locked --offline --json
+```
+
+Change `assets/theme.txt` to `dark` and run the same build command again. No source compilation is needed: the report has `compiled` equal to 0, and the next execution prints `dark`. If the declared resource is missing, the build fails and retains the previous committed resource directory; do not mistake old output for a successful new build. This recipe covers local application data resources, not arbitrary generated assets or cross-platform behavior.

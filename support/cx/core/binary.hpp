@@ -12,7 +12,7 @@
 
 namespace cx {
 
-enum class BinaryErrorKind : std::uint8_t { insufficient_bytes, invalid_varint, overflow };
+enum class BinaryErrorKind : std::uint8_t { insufficient_bytes, invalid_varint, overflow, payload_limit };
 
 class BinaryError {
     BinaryErrorKind kind_;
@@ -28,6 +28,7 @@ class BinaryError {
         case BinaryErrorKind::insufficient_bytes: return "cx.core.binary.insufficient_bytes";
         case BinaryErrorKind::invalid_varint: return "cx.core.binary.invalid_varint";
         case BinaryErrorKind::overflow: return "cx.core.binary.overflow";
+        case BinaryErrorKind::payload_limit: return "cx.core.binary.payload_limit";
         }
         return "cx.core.binary.unknown";
     }

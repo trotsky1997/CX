@@ -10,6 +10,8 @@ Json native_type_decomposition(const Session& session, const Json& params) {
                                                  graph.at("truncated").get<bool>());
     result["snapshot"] = graph.at("snapshot");
     result["compilerMaterial"] = graph.at("compilerMaterial");
+    for (const char* field : {"compileUnit", "reportUnit", "primaryUri"})
+        if (graph.contains(field)) result[field] = graph.at(field);
     return result;
 }
 }

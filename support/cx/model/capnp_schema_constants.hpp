@@ -43,7 +43,8 @@ struct ConstantOptions {
     std::size_t max_value_depth=64;
 };
 
-// Extracts top-level constants. Nested constants remain the responsibility of
+// Extracts top-level constants, ignoring #, // and /* */ comments just like
+// the schema parser. Nested constants remain the responsibility of
 // the underlying schema parser. Values are retained as source expressions.
 ConstantResult<ConstantDocument> parse_constants(
     std::string_view source, ConstantOptions options={});
@@ -57,6 +58,7 @@ struct ResolvedConstant {
 };
 
 // Resolves local scalar and enum constants using the supplied schema layout.
+// Dotted enum references accept normal IDL whitespace and comments.
 // Pointer constants and imported types are deliberately unsupported.
 ConstantResult<ResolvedConstant> resolve_constant(
     const ConstantDeclaration& constant, const LayoutDocument& layout);

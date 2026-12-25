@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "support/cx/tensor/l2_norm_backward.hpp"
+#include <cx/tensor/l2_norm_backward.hpp>
 
 #include <cassert>
 #include <cmath>
@@ -131,11 +131,45 @@ void test_unsupported_dtype() {
     assert(bwd_grad_res.error().code == ErrorCode::dtype);
 }
 
+void test_borrowed_strides_and_cancellation() {
+    auto storage = make_f32_tensor({2,4}, {99,3,99,4,99,0,99,0});
+    auto layout = cx::tensor::slice(storage.layout(),1,1,4,2);
+    assert(layout);
+    TensorView view{*layout,storage.view().storage};
+    auto seeds = make_f32_tensor({2,2}, {5,999,8,999});
+    auto seed_layout = cx::tensor::slice(seeds.layout(),1,0,1);
+    assert(seed_layout);
+    TensorView seed{*seed_layout,seeds.view().storage};
+    auto norms=l2_norm(view,-1,true);
+    auto grads=l2_norm_backward(view,seed,-1,true);
+    assert(norms && grads);
+    assert(norms->shape()==Shape({2,1}) && grads->shape()==Shape({2,2}));
+    expect_close(*read_f32(norms->view(),Shape{0,0}),5);
+    expect_close(*read_f32(norms->view(),Shape{1,0}),0);
+    expect_close(*read_f32(grads->view(),Shape{0,0}),3);
+    expect_close(*read_f32(grads->view(),Shape{0,1}),4);
+    expect_close(*read_f32(grads->view(),Shape{1,0}),0);
+    expect_close(*read_f32(grads->view(),Shape{1,1}),0);
+    assert(write_f32(storage.view(),Shape{0,1},42));
+    assert(write_f32(seeds.view(),Shape{0,0},100));
+    expect_close(*read_f32(norms->view(),Shape{0,0}),5);
+    expect_close(*read_f32(grads->view(),Shape{0,0}),3);
+    std::stop_source cancelled; cancelled.request_stop();
+    auto f=l2_norm(view,-1,true,cancelled.get_token());
+    assert(!f && f.error().code==ErrorCode::cancelled);
+    auto b=l2_norm_backward(view,seed,-1,true,0,cancelled.get_token());
+    assert(!b && b.error().code==ErrorCode::cancelled);
+    auto truncated=TensorView{*layout,view.storage.first(sizeof(float))};
+    assert(!l2_norm(truncated,-1,true));
+    assert(!l2_norm_backward(truncated,seed,-1,true));
+}
+
 } // namespace
 
 int main() {
     test_typical_vector();
     test_zero_norm();
     test_unsupported_dtype();
+    test_borrowed_strides_and_cancellation();
     return 0;
 }

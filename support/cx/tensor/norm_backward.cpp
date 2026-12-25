@@ -6,6 +6,17 @@
 
 namespace cx::tensor {
 namespace {
+struct Sum {
+    double value=0, correction=0;
+    void add(double term) {
+        const double next=value+term;
+        if(std::isfinite(value)&&std::isfinite(term))
+            correction+=std::abs(value)>=std::abs(term)?(value-next)+term:(term-next)+value;
+        else correction=0.0;
+        value=next;
+    }
+    double result()const{return value+correction;}
+};
 
 Result<Tensor> normalize_backward(TensorView input,
                                   TensorView output_gradient,
@@ -45,6 +56,7 @@ Result<Tensor> normalize_backward(TensorView input,
             double m2 = 0.0;
             double squares = 0.0;
             for (std::size_t k = 0; k < width; ++k) {
+                if(stop.stop_requested())return detail::fail(ErrorCode::cancelled,"Normalization backward cancelled");
                 const auto index = detail::axis_index(shape, axis, base, k);
                 auto value = read_f32(input, index);
                 if (!value) return std::unexpected(value.error());
@@ -56,36 +68,37 @@ Result<Tensor> normalize_backward(TensorView input,
             }
             const double variance = (centered ? m2 : squares) / static_cast<double>(width);
             const double inverse = 1.0 / std::sqrt(variance + static_cast<double>(epsilon));
-            double sum_dy = 0.0;
-            double sum_dy_xhat = 0.0;
+            Sum sum_dy, projection;
             for (std::size_t k = 0; k < width; ++k) {
+                if(stop.stop_requested())return detail::fail(ErrorCode::cancelled,"Normalization backward cancelled");
                 const auto index = detail::axis_index(shape, axis, base, k);
                 auto dy = read_f32(output_gradient, index);
                 auto x = read_f32(input, index);
                 if (!dy) return std::unexpected(dy.error());
                 if (!x) return std::unexpected(x.error());
-                const double xhat = (static_cast<double>(*x) - (centered ? mean : 0.0)) * inverse;
-                sum_dy += static_cast<double>(*dy);
-                sum_dy_xhat += static_cast<double>(*dy) * xhat;
+                const double centered_x=static_cast<double>(*x)-(centered?mean:0.0);
+                sum_dy.add(static_cast<double>(*dy));
+                projection.add(static_cast<double>(*dy)*centered_x);
             }
+            // Raw projection avoids normalizing each operand twice and
+            // leaving a spurious radial gradient from rounded intermediates.
+            const double n=static_cast<double>(width);
+            const double projection_scale=projection.result()/n*inverse*inverse;
             for (std::size_t k = 0; k < width; ++k) {
+                if(stop.stop_requested())return detail::fail(ErrorCode::cancelled,"Normalization backward cancelled");
                 const auto index = detail::axis_index(shape, axis, base, k);
                 auto dy = read_f32(output_gradient, index);
                 auto x = read_f32(input, index);
                 if (!dy) return std::unexpected(dy.error());
                 if (!x) return std::unexpected(x.error());
-                const double xhat = (static_cast<double>(*x) - (centered ? mean : 0.0)) * inverse;
-                double dx;
-                if (centered) {
-                    dx = inverse / static_cast<double>(width) *
-                         (static_cast<double>(width) * static_cast<double>(*dy) - sum_dy - xhat * sum_dy_xhat);
-                } else {
-                    dx = inverse * (static_cast<double>(*dy) - xhat * sum_dy_xhat / static_cast<double>(width));
-                }
+                const double centered_x=static_cast<double>(*x)-(centered?mean:0.0);
+                const double dx=inverse*(static_cast<double>(*dy)-
+                    (centered?sum_dy.result()/n:0.0)-centered_x*projection_scale);
                 auto written = write_f32(destination, index, static_cast<float>(dx));
                 if (!written) return std::unexpected(written.error());
             }
         }
+        if(stop.stop_requested())return detail::fail(ErrorCode::cancelled,"Normalization backward cancelled");
         return std::move(*output);
     });
 }

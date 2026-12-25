@@ -68,7 +68,7 @@ template <typename T>
         throw std::length_error("cx::async::when_all task limit exceeded");
     }
     for (const auto& task : tasks) {
-        if (!task.valid() || task.done()) {
+        if (!task.valid() || task.started() || task.done()) {
             throw std::logic_error("cx::async::when_all requires valid unstarted tasks");
         }
     }

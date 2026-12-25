@@ -260,6 +260,10 @@ string invoke_environment(const Path &program, Strings args, const Path &dir, co
     return r.out;
 }
 #endif
+internal::ProcessResult child::run_logged(const Path &program, const Strings &args, const Path &dir,
+                                          bool capture, const Environment &extra) {
+    return spawn_child(program, args, dir, capture, -1, &extra);
+}
 internal::ProcessResult run_process(const Path &program, const Strings &args, const Path &dir,
                                     bool capture) {
     return spawn_child(program, args, dir, capture, -1);

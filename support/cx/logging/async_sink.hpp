@@ -51,14 +51,19 @@ class AsyncSink final : public Sink {
     std::condition_variable space_;
     std::condition_variable completed_;
     std::deque<Item> queue_;
+    std::mutex downstream_mutex_; // Serializes child write/flush callbacks.
+    std::mutex join_mutex_; // Serializes ownership of the worker join.
     std::thread worker_;
+    std::thread::id worker_id_;
     std::uint64_t next_sequence_ = 0;
     std::uint64_t completed_sequence_ = 0;
+    std::uint64_t cancelled_from_ = 0; // First dropped admitted sequence, or zero.
     AsyncStats stats_;
     bool closing_ = false;
     bool cancel_ = false;
     bool worker_done_ = false;
-    std::vector<Error> failures_;
+    struct Failure { std::uint64_t sequence; Error error; };
+    std::vector<Failure> failures_;
 
     void run() noexcept;
     void join_worker() noexcept;
@@ -71,9 +76,14 @@ public:
 
     // Sink::write reports queue admission only. Use submit() for explicit
     // accepted/dropped status and flush() to observe downstream failures.
+    // Child writes and flushes are serialized; callbacks must not reenter
+    // this wrapper. A successful downstream flush reports at most one pending write failure
+    // from its barrier; subsequent flush/close can observe remaining failures.
     Result<void> write(const Event&) override;
     Result<AsyncWrite> submit(const Event&);
     Result<void> flush() override;
+    // Concurrent close callers wait for the same worker. The first close
+    // selects the shutdown mode; no caller may destroy this live object.
     Result<void> close(AsyncCloseMode mode = AsyncCloseMode::drain);
     [[nodiscard]] AsyncStats stats() const;
 };

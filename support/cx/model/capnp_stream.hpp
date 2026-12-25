@@ -10,11 +10,15 @@ namespace wire=::cx::model::capnp::impl;
 class StreamReader {
     std::istream* stream_;
     wire::FrameDecoder decoder_;
-    bool eof_=false;
+    bool eof_=false, ended_=false;
+    std::optional<wire::Error> failure_;
 public:
     explicit StreamReader(std::istream& input, bool packed=false, wire::Limits limits={})
         : stream_(&input), decoder_(packed,limits) {}
+    // Terminal EOF/errors are stable; constructing a new reader starts a
+    // new sequence on the caller-owned stream.
     wire::Result<std::optional<::cx::Buffer>> next();
+    std::size_t buffered_bytes() const noexcept {return decoder_.buffered_bytes();}
 };
 wire::Result<void> write_message(std::ostream& output, ::cx::Bytes unpacked,
                                  bool packed=false, wire::Limits limits={});

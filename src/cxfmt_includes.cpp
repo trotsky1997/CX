@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_includes.hpp"
+#include "cxfmt_internal.hpp"
 #include <algorithm>
 #include <string>
 #include <string_view>
@@ -58,11 +59,25 @@ IncludeSortResult plan_include_sort(std::string_view source, std::optional<ByteR
     IncludeSortResult result;
     if (range && (range->begin > range->end || range->end > source.size())) return result;
 
+    const auto document = detail::lex_cpp(source, Style{});
     std::vector<Line> lines;
     for (std::size_t begin = 0; begin < source.size();) {
         const auto lf = source.find('\n', begin);
         const auto end = lf == std::string_view::npos ? source.size() : lf + 1;
-        lines.push_back(classify(source, begin, end));
+        auto line = classify(source, begin, end);
+        if (line.include) {
+            auto hash = line.begin;
+            while (hash < line.content_end && (source[hash] == ' ' || source[hash] == '\t')) ++hash;
+            const auto token = std::lower_bound(document.tokens.begin(), document.tokens.end(), hash,
+                [](const detail::Token& value, std::size_t point) { return value.begin < point; });
+            // Only actual, enabled preprocessing tokens on their own logical
+            // line can be reordered. A matching physical line inside a raw
+            // string, comment, macro continuation or fmt-off region is data.
+            if (token == document.tokens.end() || token->begin != hash ||
+                token->end != line.content_end || token->kind != detail::Kind::directive ||
+                token->disabled) line.include = false;
+        }
+        lines.push_back(line);
         begin = end;
     }
 
@@ -77,8 +92,14 @@ IncludeSortResult plan_include_sort(std::string_view source, std::optional<ByteR
         std::stable_sort(ordered.begin(), ordered.end(), less_include);
         std::string replacement;
         replacement.reserve(end - begin);
-        for (const auto& line : ordered)
-            replacement.append(source.substr(line.begin, line.end - line.begin));
+        for (std::size_t offset = 0; offset < ordered.size(); ++offset) {
+            const auto& line = ordered[offset];
+            const auto& position = lines[i + offset];
+            replacement.append(source.substr(line.begin, line.content_end - line.begin));
+            // Keep line separators at their original positions, including an
+            // absent final newline, rather than attaching them to moved headers.
+            replacement.append(source.substr(position.content_end, position.end - position.content_end));
+        }
         if (replacement != source.substr(begin, end - begin))
             result.edits.push_back({{begin, end}, std::move(replacement)});
         i = last;

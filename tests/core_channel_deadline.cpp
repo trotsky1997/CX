@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "support/cx/async/channel.hpp"
+
 
 #include <cassert>
 #include <chrono>
@@ -7,6 +7,15 @@
 #include <stop_token>
 #include <thread>
 #include <utility>
+
+#include <atomic>
+#include <latch>
+#include <iostream>
+#ifdef CX_CORE_MODULE_SIDE
+import cx.async;
+#else
+#include <cx/async.hpp>
+#endif
 
 namespace {
 using namespace std::chrono_literals;
@@ -129,6 +138,57 @@ void test_waiters() {
     waiting.join();
     assert(cancelled);
 }
+struct CountDelete {
+    std::atomic<int>* destroyed;
+    void operator()(int* p) const noexcept { ++*destroyed; delete p; }
+};
+void test_real_move_only_close_and_cancel_trace() {
+    using Tracked=std::unique_ptr<int,CountDelete>;
+    std::atomic<int> queued_destroyed{}, retained_destroyed{};
+    auto created=cx::async::make_channel<Tracked>(1);
+    assert(created);
+    auto& [sender,receiver]=*created;
+    Tracked queued(new int(10),CountDelete{&queued_destroyed});
+    Tracked retained(new int(20),CountDelete{&retained_destroyed});
+    assert(sender.send_for(queued,0ns) && !queued); // predicate ready even at deadline
+    auto exact_timeout=sender.send_until(retained,Clock::now());
+    assert(!exact_timeout && exact_timeout.error()==ChannelError::timed_out);
+    assert(retained && *retained==20 && retained_destroyed==0 && queued_destroyed==0);
+    auto worker_sender=sender.clone();
+    std::latch entered(1);
+    unsigned calls=0;
+    bool closed=false;
+    std::jthread worker([&] {
+        ++calls; entered.count_down();
+        auto result=worker_sender.send_for(retained,5s);
+        closed=!result && result.error()==ChannelError::closed;
+    });
+    entered.wait();
+    receiver.close();
+    worker.join();
+    assert(closed && calls==1);
+    assert(queued_destroyed==1 && retained_destroyed==0);
+    assert(retained && *retained==20);
+
+    auto second=cx::async::make_channel<Tracked>(1);
+    assert(second);
+    auto& [s2,r2]=*second;
+    assert(s2.send_for(retained,0ns) && !retained);
+    std::stop_source stop; stop.request_stop();
+    auto canceled=r2.receive_for(1s,stop.get_token());
+    assert(!canceled && canceled.error()==ChannelError::cancelled && retained_destroyed==0);
+    auto owned=r2.receive_until(Clock::now());
+    assert(owned && *owned && ***owned==20);
+    s2.close(); auto eof=r2.receive_for(0ns);
+    assert(eof && !*eof);
+    owned->reset();
+    assert(retained_destroyed==1);
+    std::cout << "TRACE channel real worker calls=" << calls
+              << " queued_destroyed=" << queued_destroyed.load()
+              << " retained_destroyed=" << retained_destroyed.load()
+              << " cancelled preserved=20 EOF=1\n";
+}
+
 } // namespace
 
 int main() {
@@ -136,4 +196,5 @@ int main() {
     test_cancel_and_closed();
     test_endpoint_lifetimes();
     test_waiters();
+    test_real_move_only_close_and_cancel_trace();
 }

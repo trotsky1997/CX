@@ -1,0 +1,44 @@
+---
+title: "Build a project from another directory"
+description: "Select a manifest explicitly without confusing project and caller directories."
+---
+
+This recipe is for a development build of CX whose `cx help --format=json-v2` lists `build` in the supported paths for `--manifest-path`. A previously published preview may not have that capability.
+
+## Create the fixture
+
+Create a folder containing `app` and an empty sibling folder called `caller`. Save these files inside `app`.
+
+```toml app/cx.toml
+[package]
+name = "manifest-guide"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[native]
+kind = "app"
+modules = false
+output = "manifest-guide"
+sources = ["main.cpp"]
+```
+
+```cpp app/main.cpp
+#include <cstdio>
+int main() { std::puts("Selected manifest"); }
+```
+
+## Build without changing project directory
+
+From the `caller` directory, execute:
+
+```sh caller
+cx --manifest-path ../app/cx.toml build --offline --json
+```
+
+The build report's executable is under the selected `app` project's build directory. Running that executable prints `Selected manifest`. The caller does not acquire build state.
+
+`--manifest-path` explicitly selects the owning CX project. `-C` / `--directory` instead changes the initial working directory for the command, so relative manifest paths are interpreted after that selection. Use the installed machine-readable help to see which commands support the global prefix. This recipe demonstrates project build; it does not claim the current released preview supports all commands with explicit manifest selection.

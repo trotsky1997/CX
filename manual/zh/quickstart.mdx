@@ -1,0 +1,80 @@
+---
+title: "快速开始"
+description: "编写、检查、构建和运行一个小型 C++ 程序。"
+---
+
+
+创建没有外部依赖的本机 C++ 应用，再了解重新构建时 CX 完成了哪些工作。
+
+**前提：** Linux x86-64 上的 CX 和兼容的 CXC preview SDK，见[安装](/zh/setup)。
+示例使用普通源码文件和宿主 C++ 运行时，并不依赖标准库模块。
+C++29 是预览语言配置，不代表完整标准兼容。
+
+## 1. 创建项目
+
+```bash
+mkdir hello-cx
+cd hello-cx
+```
+
+创建 `cx.toml`：
+
+```toml cx.toml
+[package]
+name = "hello-cx"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[native]
+kind = "app"
+modules = false
+output = "hello-cx"
+sources = ["main.cpp"]
+```
+
+在同一目录创建 `main.cpp`：
+
+```cpp main.cpp
+#include <cstdio>
+
+int main() {
+    std::printf("Hello, CX! The answer is %d\n", 6 * 7);
+}
+```
+
+## 2. 检查并运行
+
+```bash
+cx check --offline
+cx run --offline
+```
+
+预期程序输出：
+
+```text
+Hello, CX! The answer is 42
+```
+
+检查通过仅表示所选项目通过编译器检查，并不能替代运行时测试。
+离线模式不会下载依赖。
+
+## 3. 构建并观察结果
+
+```bash
+cx build --offline --json
+```
+
+结果包含产物路径与实际编译、复用的翻译单元数（`compiled`、`cached`；
+机器报告可能将命令特定字段放在 `data` 内）。此前运行可能已构建应用，
+因此本次构建可以复用已有成果。
+想通过可控的双文件项目理解复用机制，请看[观察增量构建](/zh/incremental-builds)。
+
+## 下一步
+
+- [添加程序或工作区](/zh/project)。
+- [了解测试和检查命令](/zh/checks)。
+- [查找命令选项](/zh/cli-reference)。

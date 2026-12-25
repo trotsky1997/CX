@@ -1,0 +1,49 @@
+---
+title: "本地依赖生命周期"
+description: "分离锁定、修改依赖、物化与查看依赖树。"
+---
+
+需要支持显式清单下 add/remove/sync/pkg tree 的 CX 开发版，当前预览版本不一定具备这些路径。示例只使用本地 workspace，不下载或编译。创建 `project/app`、`project/helper` 和空 sibling `caller`，保存三个清单。
+
+```toml project/cx.toml
+[workspace]
+default = "app"
+[workspace.members]
+app = "app"
+helper = "helper"
+```
+
+```toml project/app/cx.toml
+[package]
+name = "app"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+```
+
+```toml project/helper/cx.toml
+[package]
+name = "helper"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+```
+
+从 `caller` 执行以下命令。首次锁定选择 app；add 修改 app 清单并更新锁；sync 只物化匹配的现有锁，不升级或编译；第一次依赖树包含 app 和 helper，remove 后只剩 app。caller 保持没有项目 build/lock 状态。
+
+```sh caller
+cx --manifest-path ../project/cx.toml lock -p app --offline --json
+cx --manifest-path ../project/app/cx.toml add helper --offline --json
+cx --manifest-path ../project/app/cx.toml sync --offline --json
+cx --manifest-path ../project/app/cx.toml pkg tree --locked --offline --json
+cx --manifest-path ../project/cx.toml remove helper -p app --offline --json
+cx --manifest-path ../project/app/cx.toml pkg tree --locked --offline --json
+```
+
+`--offline` 禁止远程访问，而 `--locked` 要求使用匹配的现有锁。sync 总是要求匹配锁，即使没有写出 `--locked`。显式清单选择项目所有权，不改变初始工作目录。两语言示例均已在 CX 开发版 v13 实际通过。

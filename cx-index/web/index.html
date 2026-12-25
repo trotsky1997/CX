@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CX Index · Find C++ packages</title>
+<meta name="description" content="Local CX Index package discovery interface preview.">
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header id="fixture-header" class="header"><div class="wrap bar">
+  <a class="brand" href="./" aria-label="CX Index home"><span class="mark" aria-hidden="true">CX</span><strong>Index</strong></a>
+  <form class="search compact" data-search role="search" action="./">
+    <label class="sr-only" for="top-q">Search packages</label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+    <input id="top-q" name="q" type="search" placeholder="Search packages" autocomplete="off" maxlength="200"><button type="submit">Search</button><kbd aria-hidden="true">/</kbd>
+  </form>
+  <nav aria-label="Main navigation"><a href="?mode=api">API status</a><a href="./?view=results&amp;snapshot=fixture-local-01">Packages</a><a href="?view=history&amp;snapshot=input-S1">Snapshots</a><a href="#sources">Sources</a><a href="#about">About</a></nav>
+</div></header>
+<div id="fixture-banner" class="preview"><div class="wrap"><span class="dot"></span><strong>Local UI fixture</strong><span>Illustrative records only · no live index or installation</span></div></div>
+<main id="main" class="wrap">
+<section id="api-source-detail" hidden aria-labelledby="api-source-heading">
+  <header class="detail-heading"><a href="?mode=api">Current API status</a><h1 id="api-source-heading">Source scope</h1><p>Live API mode · pinned declared source scope only</p><p><a href="?mode=fixture">Switch explicitly to synthetic fixture</a></p></header>
+  <p id="api-source-detail-status" role="status" aria-live="polite"></p><button id="api-source-retry" class="primary" type="button">Retry pinned source</button><div id="api-source-detail-data"></div>
+</section>
+<section id="api-release-detail" hidden aria-labelledby="api-release-detail-heading">
+  <header class="detail-heading"><a id="api-release-detail-back" hidden>Return to pinned package</a><h1 id="api-release-detail-heading">Release details</h1><p>Live API mode · pinned release metadata</p><p><a href="?mode=fixture">Switch explicitly to synthetic fixture</a></p></header>
+  <p id="api-release-detail-status" role="status" aria-live="polite"></p>
+  <button id="api-release-detail-retry" class="primary" type="button">Retry pinned release</button><div id="api-release-detail-data"></div>
+  <section id="api-dependencies" hidden aria-labelledby="api-dependencies-heading">
+    <h2 id="api-dependencies-heading">Direct dependency observations</h2>
+    <form id="api-dependency-form"><label for="api-dependency-role">Role</label> <select name="role" id="api-dependency-role"><option value="">All recorded roles</option><option>build</option><option>host</option><option>target</option><option>run</option><option>test</option><option>optional</option><option>unknown</option></select> <button type="submit" class="primary">Filter roles</button></form>
+    <p id="api-dependency-status" role="status" aria-live="polite"></p><div id="api-dependency-rows"></div><button id="api-dependency-next" class="primary" type="button" hidden>Next dependency page</button>
+    <p>Source assertions only; not resolved targets, reverse dependencies or installation instructions.</p>
+  </section>
+</section>
+<section id="api-package-detail" hidden aria-labelledby="api-detail-heading">
+  <header class="detail-heading"><a href="?mode=api">API search / current snapshot</a><h1 id="api-detail-heading">Package details</h1><p>Live API mode · pinned package summary</p><p><a href="?mode=fixture">Switch explicitly to synthetic fixture</a></p></header>
+  <p id="api-detail-status" role="status" aria-live="polite"></p>
+  <button id="api-detail-retry" type="button" class="primary">Retry pinned detail</button>
+  <div id="api-detail-result" class="detail-layout" hidden><article id="api-detail-summary"></article><aside id="api-detail-coverage" class="detail-meta" aria-label="Declared source coverage"></aside></div>
+<section id="api-releases" hidden aria-labelledby="api-releases-heading">
+  <h2 id="api-releases-heading">Release records</h2><p id="api-release-status" role="status" aria-live="polite"></p><div id="api-release-rows"></div><button id="api-release-next" class="primary" type="button" hidden>Next release page</button>
+  <p>Release metadata only. Version ordering does not determine compatibility or installation.</p>
+</section>
+<section id="api-dependents" hidden aria-labelledby="api-dependents-heading">
+    <h2 id="api-dependents-heading">Source-asserted dependents</h2>
+    <form id="api-dependent-form"><label for="api-dependent-role">Role</label> <select name="role" id="api-dependent-role"><option value="">All recorded roles</option><option>build</option><option>host</option><option>target</option><option>run</option><option>test</option><option>optional</option><option>unknown</option></select> <button type="submit" class="primary">Filter roles</button></form>
+    <p id="api-dependent-status" role="status" aria-live="polite"></p><div id="api-dependent-rows"></div><button id="api-dependent-next" class="primary" type="button" hidden>Next dependent page</button>
+    <p>Explicit source-bound target only; owner release does not establish a resolved or compatible dependency.</p>
+</section>
+</section>
+<section id="api-current" hidden aria-labelledby="api-heading">
+  <header class="detail-heading"><a class="brand" href="?mode=api"><span class="mark" aria-hidden="true">CX</span><strong>Index</strong></a><h1 id="api-heading">Selected snapshot</h1><p>Live API mode · current snapshot, source coverage and pinned package search</p><p><a href="?mode=fixture">Switch explicitly to synthetic fixture</a></p></header>
+  <p id="api-status" role="status" aria-live="polite"></p>
+  <button id="api-retry" class="primary" type="button">Refresh selected snapshot</button> <a href="?mode=api">Return to current snapshot</a>
+  <section id="api-snapshot-history" hidden aria-labelledby="api-history-heading">
+  <h2 id="api-history-heading">Published snapshot history</h2><p id="api-history-status" role="status" aria-live="polite"></p><div id="api-history-rows"></div><button id="api-history-next" class="primary" type="button" hidden>Next history page</button>
+  <p>Published parent chain in server order, not timestamp ranking. Select a snapshot explicitly to change the pinned search scope.</p>
+</section>
+<section id="api-search-area" hidden aria-labelledby="api-search-heading">
+  <h2 id="api-search-heading">Search pinned packages</h2>
+  <form id="api-package-form" role="search"><div class="search"><label class="sr-only" for="api-query">Search packages</label><input id="api-query" name="query" type="search" placeholder="Find a package" maxlength="512"><button type="submit">Search</button></div>
+    <label for="api-provider">Provider</label> <input id="api-provider" name="provider" maxlength="64">
+    <label for="api-registry">Registry</label> <input id="api-registry" name="registry" maxlength="64">
+    <label for="api-sort">Sort</label> <select id="api-sort" name="sort"><option value="relevance">Relevance</option><option value="name">Name</option><option value="provider">Provider</option></select>
+  </form>
+  <p id="api-package-status" role="status" aria-live="polite"></p><div id="api-package-results" class="package-list"></div><button id="api-next" hidden type="button" class="primary">Next page</button>
+  <p>Target/capability filters and release details are not available in this reader. Search does not establish installability.</p>
+</section>
+<section id="api-source-list" hidden aria-labelledby="api-source-list-heading">
+  <h2 id="api-source-list-heading">Declared source scopes</h2><p id="api-source-list-status" role="status" aria-live="polite"></p><div id="api-source-list-rows"></div><button id="api-source-next" class="primary" type="button" hidden>Next source page</button>
+</section>
+<section id="api-data" class="detail-layout" hidden aria-label="Current snapshot coverage"><article id="api-sources"></article><aside class="detail-meta" id="api-meta"></aside></section>
+</section>
+<section id="home">
+  <div class="hero">
+    <span class="eyebrow">CX · PACKAGE INDEX</span>
+    <h1>Find C++ packages<span>.</span></h1>
+    <p>Explore independently sourced packages, their versions and supported targets in one directory.</p>
+    <form class="search hero-search" data-search role="search" action="./">
+      <label class="sr-only" for="hero-q">Find a package</label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+      <input id="hero-q" name="q" type="search" placeholder="Try fmt or cx-core" autocomplete="off" maxlength="200"><button type="submit">Search packages</button>
+    </form>
+    <div class="examples">Try <a href="?view=results&amp;q=fmt&amp;snapshot=fixture-local-01">fmt</a><a href="?view=results&amp;q=cx-core&amp;snapshot=fixture-local-01">cx-core</a><a href="?view=results&amp;snapshot=fixture-local-01">Browse all</a></div>
+  </div>
+  <section class="snapshot-strip" aria-label="Fixture coverage"><div><span>Current fixture snapshot</span><strong>fixture-local-01</strong></div><div><span>Example records</span><strong>5</strong></div><div><span>Coverage</span><strong class="partial-text">Partial</strong></div></section>
+  <section class="browse" aria-labelledby="browse-title"><div class="section-heading"><h2 id="browse-title">Browse packages</h2><a href="?view=results&amp;snapshot=fixture-local-01">View all →</a></div>
+    <div id="home-list" class="package-list"><article class="package"><h3>cx-core</h3><p>Core C++ library interfaces and runtime primitives.</p><small>Example source: CX / native · 0.1.0</small></article><article class="package"><h3>fmt</h3><p>Illustrative formatting package metadata.</p><small>Example source: vcpkg / default · 11.2.0</small></article></div>
+  </section>
+</section>
+<section id="results" hidden aria-labelledby="result-heading">
+  <div class="results-heading"><h1 id="result-heading" tabindex="-1">Packages</h1><p>Search results for a pinned local fixture snapshot.</p></div>
+  <div class="results-layout"><aside class="filters"><details open><summary>Filters</summary>
+    <label for="provider">Provider</label><select id="provider" name="provider"><option value="">All providers</option><option value="cx">CX</option><option value="vcpkg">vcpkg</option><option value="conan">Conan</option><option value="bcr">Bazel Central Registry</option></select>
+    <label for="capability">Capability</label><select id="capability" name="capability"><option value="">All capabilities</option><option value="native">CX native</option><option value="metadata-only">Metadata only</option><option value="unknown">Unknown</option><option value="withdrawn">Withdrawn</option></select>
+    <label for="target">Target</label><select id="target" name="target"><option value="">All targets</option><option value="linux-x64">Linux x64</option><option value="windows-x64">Windows x64</option><option value="unknown">Unknown target</option></select>
+    <button class="text-button" id="clear">Clear filters</button></details></aside>
+    <div class="results-content">
+      <div class="notice" id="coverage"><strong>Partial fixture coverage</strong> Some sources and targets are unavailable; missing records are not proof that a package does not exist.</div>
+      <div class="result-toolbar"><p id="result-count" role="status" aria-live="polite"></p><label for="sort">Sort <select id="sort"><option value="relevance">Relevance</option><option value="name">Name</option><option value="observed">Recently observed</option></select></label></div>
+      <div id="result-list" class="package-list"></div>
+      <div id="empty-state" class="state" hidden><h2>No matching records</h2><p>Try another search or clear filters. Coverage is partial.</p><button id="reset-empty" class="primary">Clear search and filters</button></div>
+      <div id="error-state" class="state error" hidden role="alert"><h2>Query unavailable</h2><p id="error-detail"></p><button id="reset-error" class="primary">Return to the available fixture</button></div>
+    </div>
+  </div>
+</section>
+<section id="package-detail" hidden aria-labelledby="detail-heading">
+  <p class="breadcrumb"><a href="?view=results&amp;snapshot=fixture-local-01">Packages</a> / Package detail</p>
+  <div id="detail-error" class="state error" role="alert" hidden><h1>Package unavailable</h1><p id="detail-error-text"></p><a href="?view=results&amp;snapshot=fixture-local-01">Browse available fixture packages</a></div>
+  <div id="detail-body">
+    <header class="detail-heading"><h1 id="detail-heading" tabindex="-1"></h1><p id="detail-coordinate" class="coord"></p><p id="detail-description"></p></header>
+    <nav id="detail-tabs" class="detail-tabs" aria-label="Package sections"></nav>
+    <div class="detail-layout"><article id="detail-content" aria-labelledby="detail-section-heading"></article><aside id="detail-meta" class="detail-meta" aria-label="Package metadata"></aside></div>
+  </div>
+</section>
+<section id="history" hidden aria-labelledby="history-heading">
+  <header class="detail-heading"><h1 id="history-heading" tabindex="-1">Snapshot history</h1><p>Shared input fixture only — no published snapshot, live index or inferred withdrawal.</p></header>
+  <div id="history-status" role="status" aria-live="polite"></div>
+  <nav id="history-links" class="detail-tabs" aria-label="Fixture snapshots"></nav>
+  <div id="history-content" class="detail-layout"><article id="history-records" aria-labelledby="history-records-heading"></article><aside id="history-sources" aria-label="Snapshot source coverage"></aside></div>
+</section>
+<section id="sources" class="sources"><div class="section-heading"><h2>Sources</h2><span>Illustrative scope</span></div><div id="source-list" class="source-list"></div></section>
+<section id="about" class="about"><h2>Know what a package can do.</h2><p>Source-qualified identifiers remain distinct. Indexed metadata is not evidence of a compatible build or binary. This local preview uses synthetic fixture data and does not connect to a database, run recipes or authorize downloads.</p></section>
+<noscript><p class="notice">Interactive search requires JavaScript in this local fixture. The package preview remains readable without it.</p></noscript>
+</main>
+<footer id="fixture-footer" class="footer"><div class="wrap"><strong>CX Index</strong><span>Local fixture · not a published registry</span><a href="#main">Back to top ↑</a></div></footer>
+<script type="module" src="./app.mjs"></script>
+</body></html>

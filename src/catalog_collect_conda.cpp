@@ -86,6 +86,15 @@ CollectionResult collect_conda(const CollectionInput& input, const Bounds& bound
             builder.issue(path, "invalid_repodata", "repodata document must be a JSON object");
             continue;
         }
+        const auto declared_info = document.find("info");
+        if (declared_info != document.end() &&
+            (!declared_info->is_object() ||
+             (declared_info->contains("subdir") &&
+              json_string(*declared_info, "subdir") != subdir))) {
+            builder.issue(path, "invalid_repodata_subdir",
+                          "repodata info must be an object and declared subdir must match its path");
+            continue;
+        }
         platforms.push_back({{"subdir", subdir}, {"sourcePath", path}, {"partial", partial}});
 
         const bool has_packages = document.find("packages") != document.end();
@@ -104,6 +113,11 @@ CollectionResult collect_conda(const CollectionInput& input, const Bounds& bound
                 const Json& info = it.value();
                 if (!info.is_object()) {
                     builder.issue(path, "invalid_package", string("package metadata is not an object: ") + native_filename);
+                    continue;
+                }
+                if (info.contains("subdir") && json_string(info, "subdir") != subdir) {
+                    builder.issue(path, "invalid_package_subdir",
+                                  "package subdir must match repodata path: " + native_filename);
                     continue;
                 }
                 const string name = json_string(info, "name");

@@ -47,5 +47,34 @@ int main() {
     assert(repeated.aggregate.shard_labels.size() == 2);
     assert(repeated.aggregate.shard_labels[0] == repeated.aggregate.shard_labels[1]);
     assert(repeated.successful());
-    assert(!aggregate_native_workspace_test_reports({}).successful());
+    auto none = aggregate_native_workspace_test_reports({});
+    assert(!none.successful() && none.aggregate.result.exit_code() == 2);
+    assert(Json::parse(none.format(test::ReportFormat::json)).at("ok") == false);
+
+    auto reported_failure = first;
+    reported_failure.report->failed = 1;
+    auto contradictory = aggregate_native_workspace_test_reports({reported_failure});
+    assert(!contradictory.successful());
+    assert(contradictory.aggregate.result.error.find("disagrees") != string::npos);
+    auto json = Json::parse(contradictory.format(test::ReportFormat::json));
+    assert(json.at("exit_code") == 2 && json.at("ok") == false);
+    reported_failure.exit_status = 1;
+    auto agreed_failure = aggregate_native_workspace_test_reports({reported_failure});
+    assert(!agreed_failure.successful() && agreed_failure.aggregate.result.exit_code() == 1);
+    assert(agreed_failure.aggregate.result.error.empty());
+
+    auto incomplete = first;
+    incomplete.partial = true;
+    auto partial = aggregate_native_workspace_test_reports({incomplete});
+    assert(!partial.successful() && partial.aggregate.result.exit_code() == 2);
+    incomplete.partial = false;
+    incomplete.exit_status.reset();
+    auto absent_exit = aggregate_native_workspace_test_reports({incomplete});
+    assert(!absent_exit.successful() && absent_exit.aggregate.result.exit_code() == 2);
+    incomplete.exit_status = 0;
+    incomplete.report.reset();
+    auto absent_report = aggregate_native_workspace_test_reports({incomplete});
+    assert(!absent_report.successful() && absent_report.aggregate.result.exit_code() == 2);
+    assert(absent_report.aggregate.result.tests.empty() && absent_report.aggregate.shard_labels.empty());
+    assert(Json::parse(repeated.format(test::ReportFormat::json)).at("ok") == true);
 }

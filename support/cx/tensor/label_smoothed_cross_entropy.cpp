@@ -63,25 +63,35 @@ Result<LossResult> compute(TensorView logits, std::span<const Target> targets,
                 maximum = std::max(maximum, static_cast<double>(*value));
             }
             if (!included) continue;
-            double denominator = 0;
+            double other_than_maximum = 0, other_than_target = 0;
+            bool removed_maximum = false;
             double row_loss = 0;
             for (std::size_t c = 0; c < classes; ++c) {
                 auto value = read_f32(logits, detail::axis_index(shape, axis, index, c));
                 if (!value) return std::unexpected(value.error());
                 const double shifted = static_cast<double>(*value) - maximum;
-                denominator += std::exp(shifted);
+                const double exponential=std::exp(shifted);
+                if(c!=*target)other_than_target+=exponential;
+                if(!removed_maximum&&shifted==0)removed_maximum=true;
+                else other_than_maximum+=exponential;
                 const double mass = uniform + (c == *target ? 1.0 - smooth : 0.0);
                 row_loss -= mass * shifted;
             }
-            loss += row_loss + std::log(denominator);
+            const double denominator=1.0+other_than_maximum;
+            loss += row_loss + std::log1p(other_than_maximum);
             for (std::size_t c = 0; c < classes; ++c) {
                 const auto position = detail::axis_index(shape, axis, index, c);
                 auto value = read_f32(logits, position);
                 if (!value) return std::unexpected(value.error());
                 const double probability = std::exp(static_cast<double>(*value) - maximum) / denominator;
-                const double mass = uniform + (c == *target ? 1.0 - smooth : 0.0);
+                // The selected class derivative uses the complement of
+                // its probability and target mass, without subtracting two
+                // near-one values. This also retains very small smoothing.
+                const double derivative=c==*target
+                    ? (smooth-uniform)-other_than_target/denominator
+                    : probability-uniform;
                 auto written = write_f32(gradient->view(), position,
-                    static_cast<float>((probability - mass) / static_cast<double>(active)));
+                    static_cast<float>(derivative / static_cast<double>(active)));
                 if (!written) return std::unexpected(written.error());
             }
         }

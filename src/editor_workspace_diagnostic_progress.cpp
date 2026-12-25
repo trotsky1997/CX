@@ -66,8 +66,9 @@ Json native_workspace_diagnostics_with_progress(
     try {
         if (work) {
             send_progress(notify, params.at("workDoneToken"),
-                {{"kind", "begin"}, {"title", "Workspace diagnostics"}, {"cancellable", true}});
+                {{"kind", "begin"}, {"title", "Workspace diagnostics"}, {"cancellable", true}, {"percentage", 0}});
             begun = true;
+            check_cancelled(cancelled);
         }
         // Use the existing synchronous provider once so previous IDs, closed
         // documents and result IDs have exactly the native handler's semantics.
@@ -83,6 +84,7 @@ Json native_workspace_diagnostics_with_progress(
                 Json batch = Json::array();
                 for (std::size_t i = 0; i < count; ++i) batch.push_back(items.at(sent + i));
                 send_progress(notify, params.at("partialResultToken"), {{"items", std::move(batch)}});
+                check_cancelled(cancelled);
             }
             sent += count;
             if (work) {

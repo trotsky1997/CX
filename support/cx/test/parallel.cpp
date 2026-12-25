@@ -43,6 +43,10 @@ RunResult ParallelRunner::run(const Registry& registry, const RunOptions& option
         result.error = "global stream capture requires the serial runner";
         return finish();
     }
+    if (options.listener) {
+        result.error = "live event listeners require the serial runner; use notify_results after parallel completion";
+        return finish();
+    }
     if (workers_ == 0) {
         result.error = "parallel runner requires at least one worker";
         return finish();
@@ -55,16 +59,23 @@ RunResult ParallelRunner::run(const Registry& registry, const RunOptions& option
     std::vector<Job> jobs;
     std::vector<std::optional<TestResult>> completed;
     try {
+        // Keep selection pointers in a local snapshot. A caller-thread filter
+        // may register a test without invalidating this run's definitions.
+        const auto definitions = registry.tests();
         std::vector<const TestCase*> ordered;
-        for (const auto& test : registry.tests()) ordered.push_back(&test);
+        for (const auto& test : definitions) ordered.push_back(&test);
         std::sort(ordered.begin(), ordered.end(), [](const auto* a, const auto* b) {
             return a->info.id < b->info.id;
         });
         std::vector<const TestCase*> selected;
         for (const auto* test : ordered) {
+            if (options.stop.stop_requested()) { result.cancelled = true; return finish(); }
             if (!options.filter || options.filter(test->info)) selected.push_back(test);
+            result.selected = selected.size();
+            if (options.stop.stop_requested()) { result.cancelled = true; return finish(); }
         }
         result.selected = selected.size();
+        if (options.stop.stop_requested()) { result.cancelled = true; return finish(); }
         if (options.repeat && selected.size() > std::numeric_limits<std::size_t>::max() / options.repeat) {
             result.error = "parallel runner job count overflow";
             return finish();

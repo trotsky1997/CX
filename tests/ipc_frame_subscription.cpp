@@ -2,6 +2,7 @@
 #include <cx/ipc/frame_subscription.hpp>
 
 #include <cstdlib>
+#include <array>
 #include <utility>
 
 namespace {
@@ -73,6 +74,36 @@ void test_unsubscribe_and_lifetime() {
     require(survivor.try_receive().outcome == SubscriptionRead::closed);
 }
 
+void test_payload_copy_isolates_subscribers() {
+    using namespace cx::ipc;
+    FrameSubscriptions publisher;
+    auto first = publisher.subscribe(2);
+    auto second = publisher.subscribe(2);
+    const std::array<std::byte, 3> payload{std::byte{0}, std::byte{0xff}, std::byte{7}};
+    Frame frame = notification(17);
+    frame.format = PayloadFormat::bytes;
+    frame.payload = cx::Buffer::copy(payload);
+    auto published = publisher.publish(frame);
+    require(published.sequence == 1 && published.delivered == 2);
+    frame.payload.bytes()[1] = std::byte{1};
+    frame.id = 99;
+    auto a = first.try_receive();
+    require(a.message && a.message->frame.id == 17);
+    require(a.message->frame.payload.bytes()[1] == std::byte{0xff});
+    a.message->frame.payload.bytes()[1] = std::byte{2};
+    auto b = second.try_receive();
+    require(b.message && b.message->frame.id == 17);
+    require(b.message->frame.payload.bytes()[1] == std::byte{0xff});
+    require(b.message->frame.payload.bytes()[0] == std::byte{0});
+    Frame invalid;
+    invalid.kind = FrameKind::response;
+    invalid.payload = cx::Buffer::copy(payload);
+    auto rejected = publisher.publish(invalid);
+    require(rejected.sequence == 0 && rejected.delivered == 0);
+    require(first.try_receive().outcome == SubscriptionRead::empty);
+    require(second.try_receive().outcome == SubscriptionRead::empty);
+    require(publisher.publish(notification(18)).sequence == 2);
+}
 void test_move_assignment_detaches_old_queue() {
     using namespace cx::ipc;
     FrameSubscriptions publisher;
@@ -91,4 +122,5 @@ int main() {
     test_fanout_and_overflow();
     test_unsubscribe_and_lifetime();
     test_move_assignment_detaches_old_queue();
+    test_payload_copy_isolates_subscribers();
 }

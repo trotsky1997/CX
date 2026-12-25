@@ -81,13 +81,19 @@ Result<LossResult> compute_masked_mse(TensorView prediction, TensorView target,
             auto tgt = detail::linear(target, i);
             if (!tgt) return std::unexpected(tgt.error());
             const double diff = static_cast<double>(*pred) - static_cast<double>(*tgt);
-            value = static_cast<float>(2.0 * diff / count);
+            const double derivative=2.0 * diff / count;
+            if (!std::isfinite(derivative) || std::abs(derivative)>std::numeric_limits<float>::max())
+                return detail::fail(ErrorCode::overflow,"Masked MSE gradient is outside finite F32");
+            value = static_cast<float>(derivative);
         }
         if (auto status = detail::linear(grad_view, i, value); !status) {
             return std::unexpected(status.error());
         }
     }
-    return LossResult{static_cast<float>(squared_sum / count), std::move(*gradient)};
+    const double mean=squared_sum/count;
+    if (!std::isfinite(mean) || mean>std::numeric_limits<float>::max())
+        return detail::fail(ErrorCode::overflow,"Masked MSE loss is outside finite F32");
+    return LossResult{static_cast<float>(mean), std::move(*gradient)};
 }
 
 template<class Mask>
@@ -116,17 +122,26 @@ Result<LossResult> masked_mean_squared_error(TensorView prediction, TensorView t
     return detail::guard([&]() -> Result<LossResult> {
         auto total = validate_inputs(prediction, target);
         if (!total) return std::unexpected(total.error());
-        if (auto status = detail::f32_view(mask); !status) {
-            return std::unexpected(status.error());
-        }
+        if (mask.dtype()!=DType::u8) {
+            if (auto status = detail::f32_view(mask); !status) return std::unexpected(status.error());
+        } else if (auto status = detail::view_status(mask); !status) return std::unexpected(status.error());
         if (mask.layout.shape != prediction.layout.shape) {
             return detail::fail(ErrorCode::bounds, "Masked MSE mask shape must match prediction");
         }
         auto read_mask = [&](std::size_t i) -> Result<bool> {
-            auto value = detail::linear(mask, i);
-            if (!value) return std::unexpected(value.error());
-            if (*value == 0.0f) return false;
-            if (*value == 1.0f) return true;
+            if (mask.dtype()==DType::u8) {
+                auto index=index_from_linear(mask.shape(),i);
+                auto offset=locate(mask.layout,index,mask.storage.size());
+                if (!offset) return std::unexpected(offset.error());
+                const auto byte=std::to_integer<unsigned>(mask.storage[*offset]);
+                if (byte==0) return false;
+                if (byte==1) return true;
+            } else {
+                auto value=detail::linear(mask,i);
+                if (!value) return std::unexpected(value.error());
+                if (*value==0.0f) return false;
+                if (*value==1.0f) return true;
+            }
             return detail::fail(ErrorCode::bounds, "Masked MSE mask values must be 0 or 1");
         };
         return compute_masked_mse(prediction, target, *total, options, read_mask);

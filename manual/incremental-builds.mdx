@@ -1,0 +1,68 @@
+---
+title: "Observe incremental builds"
+description: "Change one translation unit and see what the native build reuses."
+---
+
+
+In a fresh directory, create the three files below. Use a compatible preview SDK
+as in [Quickstart](/quickstart), and do not run a build before the first command.
+
+```toml cx.toml
+[package]
+name = "incremental-demo"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[native]
+kind = "app"
+modules = false
+output = "incremental-demo"
+sources = ["main.cpp", "value.cpp"]
+```
+
+```cpp main.cpp
+#include <cstdio>
+
+int value();
+
+int main() {
+    std::printf("%d\n", value());
+}
+```
+
+```cpp value.cpp
+int value() { return 42; }
+```
+
+## Build twice
+
+```bash
+cx build --offline --json
+cx build --offline --json
+```
+
+For this exact project, the first build reports two compiled units; the second
+reports zero compiled and two cached. Inspect `compiled` and `cached` in the
+command-specific JSON report.
+
+## Change one file
+
+Replace `value.cpp` with:
+
+```cpp value.cpp
+int value() { return 43; }
+```
+
+```bash
+cx build --offline --json
+cx run --offline
+```
+
+The changed build reports one compiled unit and one cached unit. The program now
+prints `43`. This illustrates object reuse in one native project; it does not
+establish wall-clock acceleration or cache behavior across different toolchains,
+targets or build settings.

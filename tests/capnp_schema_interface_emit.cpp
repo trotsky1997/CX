@@ -37,6 +37,111 @@ bool check_metadata(const schema::Document& doc) {
     return check(ping.name == "ping" && ping.ordinal == 1 && ping.parameters.empty() && ping.results.empty(), "empty method signature");
 }
 
+bool generic_interface_round_trip() {
+    constexpr std::string_view source = R"capnp(@0xdadbeef012345678;
+struct Holder(T) { value @0 :T; }
+interface Generic(T, U) {
+  exchange @0 (items :List(T), value :U) -> (result :T);
+}
+)capnp";
+    auto parsed = schema::parse(source);
+    if (!check(parsed.has_value(), "parse generic interface")) return false;
+    auto emitted = schema::emit(*parsed);
+    if (!check(emitted.has_value(), "emit generic interface")) return false;
+    auto round = schema::parse(*emitted);
+    if (!check(round.has_value() && round->declarations.size() == 2, "reparse generic interface")) return false;
+    const auto& generic = round->declarations[1];
+    if (!check(generic.kind == schema::Kind::interface_type &&
+               generic.generic_parameters == std::vector<std::string>{"T", "U"},
+               "generic interface parameters retained in order")) return false;
+    if (!check(round->declarations[0].generic_parameters == std::vector<std::string>{"T"},
+               "generic struct control")) return false;
+    const auto& method = generic.interface_methods.front();
+    if (!check(method.ordinal == 0 && method.parameters.size() == 2 &&
+               method.parameters[0].type.name == "List" &&
+               method.parameters[0].type.arguments[0].name == "T" &&
+               method.parameters[1].type.name == "U" &&
+               method.results[0].type.name == "T", "generic method signature retained")) return false;
+    auto duplicate = schema::parse("@0xdadbeef012345678; interface Bad(T,T) {}");
+    if (!check(!duplicate, "duplicate generic parameter rejected")) return false;
+    std::cout << "PASS Capnp generic interface source parameter roundtrip\n";
+    return true;
+}
+
+bool interface_annotation_round_trip() {
+    constexpr std::string_view source = R"capnp(@0xdadbeef012345678;
+annotation flags @0xcafebabecafebabe (struct, interface) :Text;
+interface Service $flags("service") {
+  ping @0 () -> ();
+}
+struct Record $flags("record") { value @0 :UInt16; }
+)capnp";
+    const auto parsed = schema::parse(source);
+    if (!parsed) std::cerr << parsed.error().message << " at " << parsed.error().location.line << ":" << parsed.error().location.column << "\n";
+    if (!check(parsed.has_value(), "parse interface annotation target")) return false;
+    if (!check(parsed->annotation_declarations.size() == 1 &&
+               parsed->annotation_declarations[0].location.line == 2 &&
+               parsed->annotation_declarations[0].location.column == 1,
+               "annotation declaration starts at keyword")) return false;
+    const auto emitted = schema::emit(*parsed);
+    if (!check(emitted.has_value() &&
+               emitted->find("(struct, interface)") != std::string::npos,
+               "emit ordered interface annotation targets")) return false;
+    const auto round = schema::parse(*emitted);
+    if (!check(round.has_value(), "reparse interface annotation target")) return false;
+    const auto& a = round->annotation_declarations.front();
+    if (!check(a.name == "flags" && a.id == 0xcafebabecafebabeULL &&
+               a.targets == std::vector<schema::AnnotationTarget>{
+                   schema::AnnotationTarget::structure, schema::AnnotationTarget::interface_type} &&
+               a.value_type.name == "Text", "retained annotation metadata")) return false;
+    for (std::size_t i = 0; i < 2; ++i) {
+        const auto& before = parsed->declarations[i].annotations;
+        const auto& after = round->declarations[i].annotations;
+        if (!check(after.size() == 1 && after[0].name == before[0].name &&
+                   after[0].expression == before[0].expression,
+                   "retained annotation application")) return false;
+    }
+    auto duplicate = schema::parse("@0xdadbeef012345678; annotation x @0xcafebabecafebabe (interface, interface) :Void;");
+    if (!check(!duplicate, "duplicate interface annotation target rejected")) return false;
+    std::cout << "PASS Capnp interface annotation declaration target roundtrip\n";
+    return true;
+}
+
+bool local_annotation_targets() {
+    auto valid = schema::parse(R"capnp(@0xdadbeef012345678;
+$external.tag;
+struct Box {
+  value @0 :UInt16 $fieldNote;
+  enum Mode { enabled @0 $memberNote; }
+}
+annotation fieldNote @0xcafebabecafebabe (field) :Void;
+annotation memberNote @0xcafebabecafebabf (enumerant) :Void;
+)capnp");
+    if (!check(valid.has_value() && valid->annotations[0].name == "external.tag" &&
+               valid->declarations[0].fields[0].annotations[0].name == "fieldNote" &&
+               valid->declarations[0].nested[0].enumerators[0].annotations[0].name == "memberNote",
+               "forward local targets and unresolved references retained")) return false;
+    const std::string_view invalid[] = {
+        "@1; annotation only @2 (field) :Void; $only;",
+        "@1; annotation only @2 (field) :Void; struct Box $only {}",
+        "@1; annotation only @2 (struct) :Void; struct Box { x @0 :UInt16 $only; }",
+        "@1; annotation only @2 (struct) :Void; enum Mode $only { on @0; }",
+        "@1; annotation only @2 (enum) :Void; enum Mode { on @0 $only; }",
+        "@1; interface Service $only {} annotation only @2 (field) :Void;"
+    };
+    for (auto input : invalid) {
+        auto result = schema::parse(input);
+        if (!check(!result && result.error().message == "annotation target not declared: only" &&
+                   result.error().location.offset == input.find("$only"),
+                   "incorrect target rejected at application")) return false;
+    }
+    auto duplicate = schema::parse("@1; annotation x @2 (field) :Void; annotation x @3 (struct) :Void;");
+    if (!check(!duplicate && duplicate.error().message == "duplicate annotation declaration: x",
+               "ambiguous local declaration rejected")) return false;
+    std::cout << "PASS Capnp local annotation target validity including forward and nested use\n";
+    return true;
+}
+
 } // namespace
 
 int main() {
@@ -72,5 +177,8 @@ interface Service @0xcafebabecafebabe extends(Reader, Writer) {
         return 1;
     }
     if (!check_metadata(*round_trip)) return 1;
+    if (!generic_interface_round_trip()) return 1;
+    if (!interface_annotation_round_trip()) return 1;
+    if (!local_annotation_targets()) return 1;
     return 0;
 }

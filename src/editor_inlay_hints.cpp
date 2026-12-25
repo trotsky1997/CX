@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
-#include <set>
+#include <map>
 #include <vector>
 
 namespace cx::editor {
@@ -108,6 +108,17 @@ bool supports_tooltip_resolve(const Json& capabilities) {
     return false;
 }
 
+bool exact_inlay_observation(const Session& session, const Json& document, const Json* facts) {
+    if (!facts || !facts->contains("sourceText") || !facts->at("sourceText").is_string() ||
+        facts->at("sourceText") != document.at("text") ||
+        !facts->contains("version") || !facts->at("version").is_number_integer() ||
+        !document.at("version").is_number_integer() ||
+        facts->at("version") != document.at("version") ||
+        !session.provider_facts.contains("snapshot")) return false;
+    const auto& generation = session.provider_facts.at("snapshot");
+    return generation.is_number_integer() && generation == session.snapshot;
+}
+
 string hint_tooltip(const Json& hint) {
     if (hint.contains("tooltip") && hint.at("tooltip").is_string())
         return hint.at("tooltip").get<string>();
@@ -134,36 +145,53 @@ Json prepare_inlay_hints(const Json& document, const Json& facts, const Json& ra
     last = clamp_point(last, lengths);
     if (first >= last) return result;
 
-    std::set<string> seen;
-    auto add = [&](Point point, const string& label, int kind) {
-        if (result.size() >= limit || point < first || point >= last || label.empty()) return false;
-        if (!seen.insert(write_point(point).dump() + ":" + std::to_string(kind) + ":" + label).second) return false;
+    std::map<string, std::size_t> seen;
+    auto add = [&](Point point, const string& label, int kind) -> std::optional<std::size_t> {
+        if (point < first || point >= last || label.empty()) return std::nullopt;
+        const auto key = write_point(point).dump() + ":" + std::to_string(kind) + ":" + label;
+        const auto existing = seen.find(key);
+        if (existing != seen.end()) return existing->second;
+        if (result.size() >= limit) return std::nullopt;
+        const auto index = result.size();
+        seen.emplace(key, index);
         result.push_back(Json{{"position", write_point(point)}, {"label", label}, {"kind", kind}});
-        return true;
+        return index;
     };
-    auto add_type = [&](const Json& entry) {
+    auto add_type = [&](const Json& entry, bool allow_explicit_point = false) {
         Point start, end;
         const auto type = fact_string(entry, "type");
-        if (!type.empty() && fact_range(entry, start, end, lengths, text) && start < end)
-            add(end, ": " + type, 1);
+        if (type.empty() || !fact_range(entry, start, end, lengths, text)) return;
+        const bool explicit_point = allow_explicit_point && start == end &&
+            entry.contains("inlayPoint") && entry.at("inlayPoint").is_boolean() && entry.at("inlayPoint") == true &&
+            document.contains("version") && document.at("version").is_number_integer() &&
+            facts.contains("version") && facts.at("version").is_number_integer() &&
+            facts.at("version") == document.at("version") &&
+            facts.contains("sourceText") && facts.at("sourceText") == document.at("text");
+        if (start < end || explicit_point) add(end, ": " + type, 1);
     };
     if (facts.contains("autoTypes") && facts.at("autoTypes").is_array()) {
         for (const auto& entry : facts.at("autoTypes")) {
             if (result.size() >= limit) break;
-            add_type(entry);
+            add_type(entry, true);
         }
     }
     if (facts.contains("types") && facts.at("types").is_array()) {
         for (const auto& entry : facts.at("types")) {
-            if (result.size() >= limit) break;
+            // An explicit observation can enrich a retained duplicate even
+            // after the display count limit prevents new hints.
             if (fact_string(entry, "kind") == "auto") add_type(entry);
             if (entry.is_object() && entry.contains("computed") && entry.at("computed").is_object()) {
                 const auto& type = entry.at("computed");
-                const auto spelling = fact_string(type, "spelling");
+                auto spelling = fact_string(type, "cppSpelling");
+                if (spelling.empty()) spelling = fact_string(type, "spelling");
                 Point start, end;
                 if (fact_string(type, "kind") == "cx.native-type/1" && !spelling.empty() &&
-                    fact_range(entry, start, end, lengths, text) && start < end && add(end, ": " + spelling, 1)) {
-                    auto& hint = result.back();
+                    fact_range(entry, start, end, lengths, text) && start < end) {
+                    const auto index = add(end, ": " + spelling, 1);
+                    if (!index) continue;
+                    auto& hint = result.at(*index);
+                    // Preserve the first explicit provider observation.
+                    if (hint.contains("tooltip")) continue;
                     hint["paddingLeft"] = true;
                     const auto provider = fact_string(type, "provider");
                     hint["tooltip"] = "Explicit " + (provider.empty() ? string("provider") : provider) + " type observation";
@@ -213,7 +241,7 @@ Json inlay_hints(Session& session, const Json& params, std::size_t limit) {
     const auto* facts = current_editor_provider_document(session, uri);
     const Json empty = Json::object();
     auto hints = prepare_inlay_hints(document, facts ? *facts : empty, params.at("range"), limit);
-    if (supports_tooltip_resolve(session.client_capabilities)) {
+    if (supports_tooltip_resolve(session.client_capabilities) && exact_inlay_observation(session, document, facts)) {
         for (auto& hint : hints) {
             if (hint_tooltip(hint).empty()) continue;
             hint.erase("tooltip");
@@ -246,12 +274,22 @@ Json resolve_inlay_hint(Session& session, const Json& hint) {
         document->at("version") != data.at("version") || snapshot != session.snapshot)
         throw RpcFault(-32801, "The inlay hint document is stale or absent");
     const auto* facts = current_editor_provider_document(session, uri);
-    if (!facts) throw RpcFault(-32801, "The inlay hint facts are stale or absent");
+    if (!exact_inlay_observation(session, *document, facts))
+        throw RpcFault(-32801, "The inlay hint facts are stale, absent or unbound");
 
     // Recreate hints from the current facts at this position. The data supplied
     // by the client only identifies the document and its generation.
-    const Point end = point.second < 2147483647u ? Point{point.first, point.second + 1} :
+    Point end = point.second < 2147483647u ? Point{point.first, point.second + 1} :
         Point{point.first + 1, 0};
+    // A hint at the end of a non-final line is a real position. The
+    // same-line upper bound would clamp back to the hint itself, creating
+    // an empty half-open range; use the following line's start instead.
+    if (document->contains("text") && document->at("text").is_string()) {
+        const auto lengths = line_lengths(document->at("text").get_ref<const string&>());
+        if (point.first < 2147483647u && static_cast<std::size_t>(point.first) + 1 < lengths.size() &&
+            point.second == lengths[point.first])
+            end = {point.first + 1, 0};
+    }
     const Json range{{"start", write_point(point)}, {"end", write_point(end)}};
     const auto candidates = prepare_inlay_hints(*document, *facts, range, (std::numeric_limits<std::size_t>::max)());
     for (auto candidate : candidates) {

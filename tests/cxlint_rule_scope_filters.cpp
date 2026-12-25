@@ -57,6 +57,16 @@ void test_cxlint_rule_scope_filters() {
     const auto untouched = filter_diagnostic_scopes(one, {}, partial);
     assert(untouched.visible.size() == 1 && untouched.suppressed.empty());
 
+    const std::vector<RangeSuppressionRecord> blank{
+        {"CXC-123", "src/a.cpp", {12, 4}, " \t\r\n\f\v"}
+    };
+    assert(filter_diagnostic_scopes(one, {}, blank).visible.size() == 1);
+    auto justified = blank;
+    justified.front().reason = "  generated code ";
+    const auto justified_result = filter_diagnostic_scopes(one, {}, justified);
+    assert(justified_result.suppressed.size() == 1);
+    assert(justified_result.suppressed.front().suppression.reason == "  generated code ");
+
     const auto maximum = std::numeric_limits<std::size_t>::max();
     auto overflowing = imported;
     overflowing.finding.offset = maximum - 1;

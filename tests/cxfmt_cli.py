@@ -95,6 +95,29 @@ class CxfmtCommands(unittest.TestCase):
         self.assertEqual(apply_edits(source, row["edits"]), "int a=1;\nint b = 2;\n")
         self.assertEqual(self.file("src/main.cpp").read_text(), source)
 
+    def test_explicit_zero_byte_point_is_not_whole_file(self):
+        source = "int a=1;\nint b=2;\n"
+        file = self.file("src/main.cpp", source)
+        result, report = self.call("src/main.cpp", "--start-byte", 0, "--end-byte", 0, "--edits")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        row = report["files"][0]
+        self.assertEqual(row["effectiveRange"], {"startByte": 0, "endByte": 9})
+        self.assertEqual(apply_edits(source, row["edits"]), "int a = 1;\nint b=2;\n")
+        self.assertEqual(file.read_text(), source)
+
+    def test_positional_file_list_accepts_interleaved_options(self):
+        source = "int x=1;\n"
+        first = self.file("src/main.cpp", source)
+        second = self.file("src/other.cpp", source)
+        result, report = self.call("src/main.cpp", "--edits", "src/other.cpp")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        rows = {row["file"]: row for row in report["files"]}
+        self.assertEqual(set(rows), {"src/main.cpp", "src/other.cpp"})
+        for row in rows.values():
+            self.assertEqual(apply_edits(source, row["edits"]), "int x = 1;\n")
+        self.assertEqual(first.read_text(), source)
+        self.assertEqual(second.read_text(), source)
+
     def test_cpp2_header_and_module_files_use_owned_frontend(self):
         result, report = self.call("src/typed.cpp2", "src/api.h", "src/module.cppm")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -193,7 +216,7 @@ class CxfmtCommands(unittest.TestCase):
         self.assertEqual(bad.read_bytes(), bad_before)
 
     def test_unknown_style_and_unsupported_cpp2_compatibility_are_errors(self):
-        self.file(".cxfmt.toml", "[style]\ninclude-order = 'sort'\n")
+        self.file(".cxfmt.toml", "[style]\ninclude-order = 'invalid'\n")
         result, report = self.call("src/main.cpp")
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertEqual(report["diagnostics"][0]["code"], "CXFMT202")

@@ -18,32 +18,38 @@ std::string local_name() {
     return "cx-native-mailbox-"+std::to_string(source())+"-"+
         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
 }
-CX_TEST(ipc_mailbox, owning_message_and_backpressure) {
+CX_TEST("ipc_mailbox", "owning_message_and_backpressure") {
     const auto name=local_name();
     auto producer=Mailbox::create(name,MailboxRole::producer,16);CX_REQUIRE(producer);
     auto consumer=Mailbox::open(name,MailboxRole::consumer,16);CX_REQUIRE(consumer);
     const std::array<std::byte,2> payload{std::byte{0},std::byte{255}};
     CX_REQUIRE(producer->send(payload,1000ms));
-    CX_CHECK(!producer->send(payload,0ms));
+    auto full=producer->send(payload,0ms);CX_CHECK(!full);
     auto received=consumer->receive(1000ms);CX_REQUIRE(received);
-    CX_CHECK(received->size()==2);
+    CX_REQUIRE(received->size()==2);
     CX_CHECK(received->bytes()[1]==std::byte{255});
     CX_REQUIRE(producer->send({},1000ms));
     auto empty=consumer->receive(1000ms);CX_REQUIRE(empty);CX_CHECK(empty->empty());
     CX_CHECK(received->bytes()[0]==std::byte{0});
     std::stop_source stopping;stopping.request_stop();
     auto stopped=consumer->receive(1000ms,stopping.get_token());CX_CHECK(!stopped);
+    std::cout << "received:" << received->size() << "," << std::to_integer<int>(received->bytes()[0])
+              << "," << std::to_integer<int>(received->bytes()[1]) << ";backpressure:" << !full
+              << ";empty:" << empty->size() << ";stopped:" << !stopped << ";";
 }
-CX_TEST(ipc_mailbox, ordered_bounded_queue) {
+CX_TEST("ipc_mailbox", "ordered_bounded_queue") {
     const auto name=local_name();
     auto producer=MessageQueue::create(name,MessageQueueRole::producer,2,8);CX_REQUIRE(producer);
     auto consumer=MessageQueue::open(name,MessageQueueRole::consumer,2,8);CX_REQUIRE(consumer);
     const std::array<std::byte,1> left{std::byte{1}},right{std::byte{2}};
     CX_REQUIRE(producer->send(left,1000ms));CX_REQUIRE(producer->send(right,1000ms));
-    CX_CHECK(!producer->send(left,0ms));
+    auto full=producer->send(left,0ms);CX_CHECK(!full);
     auto a=consumer->receive(1000ms);auto b=consumer->receive(1000ms);
-    CX_REQUIRE(a);CX_REQUIRE(b);CX_CHECK(a->bytes()[0]==std::byte{1});CX_CHECK(b->bytes()[0]==std::byte{2});
-    CX_CHECK(!consumer->receive(0ms));
+    CX_REQUIRE(a);CX_REQUIRE(b);CX_REQUIRE(a->size()==1 && b->size()==1);CX_CHECK(a->bytes()[0]==std::byte{1});CX_CHECK(b->bytes()[0]==std::byte{2});
+    auto empty=consumer->receive(0ms);CX_CHECK(!empty);
+    std::cout << "queue:" << std::to_integer<int>(a->bytes()[0]) << ","
+              << std::to_integer<int>(b->bytes()[0]) << ";backpressure:" << !full
+              << ";empty:" << !empty << ";";
 }
 }
 int main(int argc,char** argv){return cx::test::run_main(cx::test::registry(),argc,argv,std::cout,std::cerr);}

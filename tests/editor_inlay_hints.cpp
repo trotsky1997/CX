@@ -104,6 +104,8 @@ void test_resolve() {
     session.snapshot = 7;
     session.documents[uri] = document();
     session.provider_facts["documents"][uri] = facts();
+    session.provider_facts["documents"][uri]["sourceText"] = document()["text"];
+    session.provider_facts["snapshot"] = session.snapshot;
     session.client_capabilities = Json{{"textDocument", Json{{"inlayHint", Json{
         {"resolveSupport", Json{{"properties", Json::array({"tooltip"})}}}
     }}}}};
@@ -156,6 +158,8 @@ void test_native_tooltip() {
     const string uri = "file:///inlay-native.cpp";
     session.documents[uri] = document();
     auto data = facts();
+    data["sourceText"] = document()["text"];
+    session.provider_facts["snapshot"] = session.snapshot;
     data.erase("autoTypes");
     data["types"] = Json::array({Json{{"range", span(0, 0, 4)}, {"computed", Json{
         {"kind", "cx.native-type/1"}, {"spelling", "int"}, {"provider", "test"}, {"origin", "auto"}
@@ -174,6 +178,60 @@ void test_native_tooltip() {
     const auto resolved = resolve_inlay_hint(session, deferred);
     assert(resolved.at("tooltip") == eager.at("tooltip"));
     assert(resolved.at("paddingLeft") == true);
+
+    // A generic autoType and explicit computed observation can project to
+    // one hint. Keep its count/order but preserve explicit provenance.
+    data["autoTypes"] = facts().at("autoTypes");
+    auto distinct = data["types"][0];
+    distinct["computed"]["spelling"] = "long";
+    auto other = data["types"][0];
+    other["computed"]["provider"] = "other";
+    data["types"].insert(data["types"].begin(), distinct);
+    data["types"].push_back(other);
+    session.provider_facts["documents"][uri] = data;
+    session.client_capabilities = Json::object();
+    auto one = inlay_hints(session, params, 1);
+    assert(one.size() == 1 && one[0]["label"] == ": int");
+    assert(one[0].at("tooltip") == "Explicit test type observation");
+    assert(one[0].at("data").at("provider") == "test");
+    auto all = inlay_hints(session, params, 10);
+    assert(all.size() == 3 && all[0] == one[0] && all[1]["label"] == ": long" && all[2]["label"] == "count:");
+    session.client_capabilities = Json{{"textDocument", Json{{"inlayHint", Json{
+        {"resolveSupport", Json{{"properties", Json::array({"tooltip"})}}}
+    }}}}};
+    const auto only = inlay_hints(session, params, 1);
+    assert(only.size() == 1 && !only[0].contains("tooltip"));
+    assert(resolve_inlay_hint(session, only[0]).at("tooltip") == "Explicit test type observation");
+}
+void test_native_cpp_spelling() {
+    Session session;
+    const string uri = "file:///inlay-cpp.cpp";
+    session.documents[uri] = document();
+    auto data = facts();
+    data["sourceText"] = document()["text"];
+    session.provider_facts["snapshot"] = session.snapshot;
+    data.erase("autoTypes");
+    data["types"] = Json::array({Json{{"range", span(0, 0, 4)}, {"computed", Json{
+        {"kind", "cx.native-type/1"}, {"spelling", "legacy_type"}, {"cppSpelling", "int const*"},
+        {"provider", "cxc"}, {"origin", "auto"}
+    }}}});
+    session.provider_facts["documents"][uri] = data;
+    const Json params{{"textDocument", Json{{"uri", uri}}},
+        {"range", Json{{"start", pos(0, 0)}, {"end", pos(2, 0)}}}};
+    auto eager = inlay_hints(session, params).at(0);
+    assert(eager.at("label") == ": int const*");
+    session.client_capabilities = Json{{"textDocument", Json{{"inlayHint", Json{
+        {"resolveSupport", Json{{"properties", Json::array({"tooltip"})}}}
+    }}}}};
+    const auto deferred = inlay_hints(session, params).at(0);
+    assert(deferred.at("label") == eager.at("label"));
+    assert(resolve_inlay_hint(session, deferred).at("label") == eager.at("label"));
+    auto& type = session.provider_facts["documents"][uri]["types"][0]["computed"];
+    type.erase("spelling");
+    assert(inlay_hints(session, params).at(0).at("label") == ": int const*");
+    type["spelling"] = "legacy_type";
+    type["cppSpelling"] = "";
+    assert(inlay_hints(session, params).at(0).at("label") == ": legacy_type");
 }
 } // namespace
 
@@ -184,4 +242,5 @@ int main() {
     test_utf16_clamping();
     test_resolve();
     test_native_tooltip();
+    test_native_cpp_spelling();
 }

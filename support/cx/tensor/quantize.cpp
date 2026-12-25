@@ -3,6 +3,7 @@
 #include "cpu_detail.hpp"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 namespace cx::tensor {
 Result<QuantizedTensor> quantize(TensorView input,QuantizedFormat format){return detail::guard([&]()->Result<QuantizedTensor>{
     if(format!=QuantizedFormat::q4_symmetric&&format!=QuantizedFormat::q8_symmetric)return detail::fail(ErrorCode::unsupported,"Unknown quantized format");
@@ -13,7 +14,12 @@ Result<QuantizedTensor> quantize(TensorView input,QuantizedFormat format){return
     const auto range=format==QuantizedFormat::q4_symmetric?7:127;
     for(std::size_t block=0;block<blocks;++block){float values[32]{};float largest=0;
         for(std::size_t j=0;j<32&&block*32+j<*count;++j){auto value=detail::linear(input,block*32+j);if(!value)return std::unexpected(value.error());if(!std::isfinite(*value))return detail::fail(ErrorCode::invalid_data,"Quantization requires finite inputs");values[j]=*value;largest=std::max(largest,std::abs(*value));}
-        float scale=largest/static_cast<float>(range);if(largest!=0&&scale==0)scale=largest;output.scales[block]=scale;
+        float scale=largest/static_cast<float>(range);if(largest!=0&&scale==0)scale=largest;
+        // Rounded F32 scale can overflow when reconstructed at the largest code.
+        // Only move down when the actual endpoint would be nonfinite.
+        if (!std::isfinite(scale*static_cast<float>(range)))
+            scale=std::nextafter(scale,0.0f);
+        output.scales[block]=scale;
         for(std::size_t j=0;j<32;++j){const int q=scale==0?0:std::clamp(static_cast<int>(std::round(static_cast<double>(values[j])/scale)),-range,range);
             if(format==QuantizedFormat::q4_symmetric)output.bytes[block*16+j/2]|=static_cast<std::uint8_t>((static_cast<unsigned>(q)&15u)<<((j%2)*4));
             else output.bytes[block*32+j]=static_cast<std::uint8_t>(q);}}

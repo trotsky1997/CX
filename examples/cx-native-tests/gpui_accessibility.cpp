@@ -52,6 +52,7 @@ void expect_error(const AccessibilityActionResult& result,
     CX_REQUIRE(err != nullptr);
     CX_CHECK(err->code == expected_code);
     CX_CHECK(err->node_id == expected_node_id);
+    std::cout << "rejected:" << err->node_id << ";";
 }
 
 ElementAccessibilityMetadataLookup make_lookup(
@@ -69,12 +70,13 @@ bool throws_invalid_argument(Fn&& fn) {
     try {
         fn();
     } catch (const std::invalid_argument&) {
+        std::cout << "invalid;";
         return true;
     }
     return false;
 }
 
-CX_TEST(gpui_accessibility, tree_invariants_queries_and_rollback) {
+CX_TEST("gpui_accessibility", "tree_invariants_queries_and_rollback") {
     AccessibilityTree tree;
     const std::vector<AccessibilityNode> valid_nodes{
         {1, 0, AccessibilityRole::Window, Rect{0, 0, 800, 600}, "Main", "", true, false},
@@ -141,21 +143,23 @@ CX_TEST(gpui_accessibility, tree_invariants_queries_and_rollback) {
     CX_CHECK(tree.size() == 4);
     CX_REQUIRE(tree.focused() != nullptr);
     CX_CHECK(tree.focused()->id == 3);
+    std::cout << "rollback:" << tree.size() << ":" << tree.focused()->id
+              << ";hits:" << tree.hit_test(50, 35)->id << "," << tree.hit_test(50, 85)->id << ";";
 }
 
-CX_TEST(gpui_accessibility, builds_element_tree_snapshot_with_roles_and_pruning) {
-    Element root = Element::div()
+CX_TEST("gpui_accessibility", "builds_element_tree_snapshot_with_roles_and_pruning") {
+    Element root = cx::gpui::div()
         .id("window-root")
-        .child(Element::div()
+        .child(cx::gpui::div()
             .id("toolbar")
             .child(Element::text("Settings").id("title-text"))
-            .child(Element::div().id("save-btn").focusable(true))
-            .child(Element::div().id("auto-save").focusable(true)))
-        .child(Element::div()
+            .child(cx::gpui::div().id("save-btn").focusable(true))
+            .child(cx::gpui::div().id("auto-save").focusable(true)))
+        .child(cx::gpui::div()
             .id("disabled-panel")
             .enabled(false)
-            .child(Element::div().id("locked-btn").focusable(true)))
-        .child(Element::div()
+            .child(cx::gpui::div().id("locked-btn").focusable(true)))
+        .child(cx::gpui::div()
             .id("hidden-panel")
             .visible(false)
             .child(Element::text("Hidden").id("hidden-text")));
@@ -205,12 +209,15 @@ CX_TEST(gpui_accessibility, builds_element_tree_snapshot_with_roles_and_pruning)
     CX_CHECK(snapshot.tree.find(9) == nullptr);
     CX_CHECK(snapshot.routes.find(8) == snapshot.routes.end());
     CX_CHECK(snapshot.routes.find(9) == snapshot.routes.end());
+    std::cout << "snapshot:" << snapshot.tree.size() << ":" << snapshot.routes.size()
+              << ";label:" << title->label << ";checked:" << checkbox->checked
+              << ";locked:" << locked->enabled << ";";
 }
 
-CX_TEST(gpui_accessibility, rejects_invalid_element_accessibility_metadata) {
+CX_TEST("gpui_accessibility", "rejects_invalid_element_accessibility_metadata") {
     {
         ElementTree missing_role_tree(
-            Element::div().id("win").child(Element::div().id("unnamed-container")));
+            cx::gpui::div().id("win").child(cx::gpui::div().id("unnamed-container")));
         missing_role_tree.arrange(Rect{0, 0, 400, 300});
         const auto lookup = make_lookup({
             {"win", {1, AccessibilityRole::Window}},
@@ -223,7 +230,7 @@ CX_TEST(gpui_accessibility, rejects_invalid_element_accessibility_metadata) {
 
     {
         ElementTree duplicate_id_tree(
-            Element::div()
+            cx::gpui::div()
                 .id("win")
                 .child(Element::text("A").id("t1"))
                 .child(Element::text("B").id("t2")));
@@ -240,7 +247,7 @@ CX_TEST(gpui_accessibility, rejects_invalid_element_accessibility_metadata) {
 
     {
         ElementTree missing_element_id_tree(
-            Element::div().id("win").child(Element::text("Anon")));
+            cx::gpui::div().id("win").child(Element::text("Anon")));
         missing_element_id_tree.arrange(Rect{0, 0, 400, 300});
         const auto lookup = make_lookup({
             {"win", {1, AccessibilityRole::Window}},
@@ -251,7 +258,7 @@ CX_TEST(gpui_accessibility, rejects_invalid_element_accessibility_metadata) {
     }
 
     {
-        ElementTree valid_tree(Element::div().id("win"));
+        ElementTree valid_tree(cx::gpui::div().id("win"));
         valid_tree.arrange(Rect{0, 0, 400, 300});
         CX_CHECK(throws_invalid_argument([&] {
             (void)build_element_accessibility(valid_tree, ElementAccessibilityMetadataLookup{});
@@ -259,14 +266,14 @@ CX_TEST(gpui_accessibility, rejects_invalid_element_accessibility_metadata) {
     }
 }
 
-CX_TEST(gpui_accessibility, focus_navigation_without_platform_session) {
-    Element root = Element::div()
+CX_TEST("gpui_accessibility", "focus_navigation_without_platform_session") {
+    Element root = cx::gpui::div()
         .id("win")
         .child(Element::text("Form").id("heading"))
-        .child(Element::div().id("btn-first").focusable(true))
-        .child(Element::div().id("input-name").focusable(true))
-        .child(Element::div().id("btn-nonfocusable").focusable(false))
-        .child(Element::div().id("btn-disabled").focusable(true).enabled(false));
+        .child(cx::gpui::div().id("btn-first").focusable(true))
+        .child(cx::gpui::div().id("input-name").focusable(true))
+        .child(cx::gpui::div().id("btn-nonfocusable").focusable(false))
+        .child(cx::gpui::div().id("btn-disabled").focusable(true).enabled(false));
 
     ElementTree elements(std::move(root));
     elements.arrange(Rect{0, 0, 640, 480});
@@ -302,6 +309,8 @@ CX_TEST(gpui_accessibility, focus_navigation_without_platform_session) {
     CX_CHECK(after_second.tree.focused()->id == 4);
     CX_REQUIRE(after_second.tree.find(3) != nullptr);
     CX_CHECK(!after_second.tree.find(3)->focused);
+    std::cout << "focus:" << after_first.tree.focused()->id << ","
+              << after_second.tree.focused()->id << ";";
 
     // Reject focus on labels, non-focusable routes, disabled nodes, and unknown IDs.
     expect_error(
@@ -318,39 +327,39 @@ CX_TEST(gpui_accessibility, focus_navigation_without_platform_session) {
         AccessibilityActionErrorCode::MissingNode, 999);
 }
 
-CX_TEST(gpui_accessibility, dispatches_semantic_actions_and_value_changes) {
+CX_TEST("gpui_accessibility", "dispatches_semantic_actions_and_value_changes") {
     int submit_count = 0;
     int fallback_enter_count = 0;
     std::string field_value = "initial";
 
-    Element root = Element::div()
+    Element root = cx::gpui::div()
         .id("win")
-        .child(Element::div()
+        .child(cx::gpui::div()
             .id("submit-btn")
             .focusable(true)
-            .on_action("form.submit", [&](const Action&) {
+            .on_action("form.submit", [&](const Action&, cx::gpui::EventContext&) {
                 ++submit_count;
-                return true;
             }))
-        .child(Element::div()
+        .child(cx::gpui::div()
             .id("name-input")
             .focusable(true)
-            .on_action("form.set_name", [&](const Action& action) {
-                field_value = action.payload;
-                return true;
+            .on_action("form.set_name", [&](const Action& action, cx::gpui::EventContext&) {
+                const auto* value = action.get<std::string>();
+                CX_REQUIRE(value != nullptr);
+                field_value = *value;
             }))
-        .child(Element::div()
+        .child(cx::gpui::div()
             .id("fallback-btn")
             .focusable(true)
-            .on_key_down([&](const KeyEvent& ev) {
-                if (ev.pressed && ev.key == Key::enter) {
+            .on_input([&](const InputEvent& event, cx::gpui::EventContext& ctx) {
+                const auto* ev = std::get_if<KeyEvent>(&event);
+                if (ev && ev->pressed && ev->key == Key::enter) {
                     ++fallback_enter_count;
-                    return true;
+                    ctx.stop_propagation();
                 }
-                return false;
             }))
         .child(Element::text("Status").id("status-label"))
-        .child(Element::div().id("disabled-btn").focusable(true).enabled(false));
+        .child(cx::gpui::div().id("disabled-btn").focusable(true).enabled(false));
 
     ElementTree elements(std::move(root));
     elements.arrange(Rect{0, 0, 800, 600});
@@ -369,8 +378,8 @@ CX_TEST(gpui_accessibility, dispatches_semantic_actions_and_value_changes) {
     const ElementAccessibilityActionFactory factory =
         [](std::string_view name, const AccessibilityAction& request) -> std::optional<Action> {
         if (const auto* change = std::get_if<AccessibilityValueChange>(&request))
-            return Action{std::string(name), change->value};
-        return Action{std::string(name), ""};
+            return Action::named(std::string(name), change->value);
+        return Action{std::string(name)};
     };
 
     auto snapshot = build_element_accessibility(elements, lookup());
@@ -395,6 +404,9 @@ CX_TEST(gpui_accessibility, dispatches_semantic_actions_and_value_changes) {
         elements, updated_snapshot, AccessibilityActivate{4}));
     CX_CHECK(fallback_enter_count == 1);
     CX_CHECK(elements.focused_id() == "fallback-btn");
+    std::cout << "action:" << submit_count << "," << fallback_enter_count
+              << ";value:" << updated_snapshot.tree.find(3)->value
+              << ";focus:" << elements.focused_id() << ";";
 
     // Role and configuration failures.
     expect_error(
@@ -415,7 +427,7 @@ CX_TEST(gpui_accessibility, dispatches_semantic_actions_and_value_changes) {
 
     const ElementAccessibilityActionFactory mismatched_factory =
         [](std::string_view, const AccessibilityAction&) -> std::optional<Action> {
-        return Action{"wrong.action", ""};
+        return Action{"wrong.action"};
     };
     expect_error(
         dispatch_element_accessibility_action(
@@ -423,10 +435,10 @@ CX_TEST(gpui_accessibility, dispatches_semantic_actions_and_value_changes) {
         AccessibilityActionErrorCode::CallbackRejected, 2);
 }
 
-CX_TEST(gpui_accessibility, key_activation_and_stale_tree_rejection) {
-    ElementTree tree1(Element::div()
+CX_TEST("gpui_accessibility", "key_activation_and_stale_tree_rejection") {
+    ElementTree tree1(cx::gpui::div()
         .id("win")
-        .child(Element::div().id("ephemeral-btn").focusable(true)));
+        .child(cx::gpui::div().id("ephemeral-btn").focusable(true)));
     tree1.arrange(Rect{0, 0, 320, 240});
 
     const auto lookup = make_lookup({
@@ -452,6 +464,7 @@ CX_TEST(gpui_accessibility, key_activation_and_stale_tree_rejection) {
     space_press.pressed = true;
     expect_ok(cx::gpui::dispatch_accessibility_key(snapshot.tree, 2, space_press, key_cb));
     CX_CHECK(key_activations == 2);
+    std::cout << "keys:" << key_activations << ";";
 
     KeyEvent enter_release{};
     enter_release.key = Key::enter;
@@ -461,7 +474,7 @@ CX_TEST(gpui_accessibility, key_activation_and_stale_tree_rejection) {
         AccessibilityActionErrorCode::UnsupportedRole, 2);
 
     // Dispatching an old snapshot against a new ElementTree without the routed ID fails cleanly.
-    ElementTree tree2(Element::div().id("win"));
+    ElementTree tree2(cx::gpui::div().id("win"));
     tree2.arrange(Rect{0, 0, 320, 240});
     expect_error(
         dispatch_element_accessibility_action(tree2, snapshot, AccessibilityActivate{2}),

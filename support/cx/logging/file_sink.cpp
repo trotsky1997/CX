@@ -128,7 +128,7 @@ Result<void> FileSink::write(const Event& event) {
     auto record = format_event(event, format_);
     if (!record) return std::unexpected(record.error());
     try {
-        record->push_back('\n');
+        // format_event owns the single record delimiter for both formats.
         if (record->size() > static_cast<std::uintmax_t>(
                 std::numeric_limits<std::streamsize>::max()))
             return std::unexpected(Error{ErrorCode::limit, "Log record is too large"});

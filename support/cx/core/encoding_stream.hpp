@@ -221,4 +221,79 @@ class Base64Decoder {
     }
 };
 
+// Hex output is emitted by update; decoding retains a single high nibble.
+class HexEncoder {
+    HexCase case_;
+    std::size_t limit_, input_{}, output_{};
+    bool finished_{};
+    std::optional<EncodingError> error_;
+    std::unexpected<EncodingError> fail(EncodingErrorKind kind, std::size_t offset) {
+        error_.emplace(kind, offset);
+        return std::unexpected(*error_);
+    }
+  public:
+    explicit HexEncoder(HexCase letter_case = HexCase::lower,
+                        std::size_t max_output = encoding_detail::unlimited) noexcept
+        : case_(letter_case), limit_(max_output) {}
+    [[nodiscard]] Result<Text, EncodingError> update(Bytes input) {
+        if (error_) return std::unexpected(*error_);
+        if (finished_) return fail(EncodingErrorKind::invalid_length, input_);
+        if (input.size() > encoding_detail::unlimited - input_)
+            return fail(EncodingErrorKind::size_overflow, input_);
+        auto result = hex_encode(input, case_, limit_ - output_);
+        if (!result) return fail(result.error().kind(), result.error().byte_offset());
+        input_ += input.size();
+        output_ += input.size() * 2;
+        return result;
+    }
+    [[nodiscard]] Result<Text, EncodingError> update(const Buffer &input) { return update(input.bytes()); }
+    [[nodiscard]] Result<Text, EncodingError> finalize() {
+        if (error_) return std::unexpected(*error_);
+        if (finished_) return fail(EncodingErrorKind::invalid_length, input_);
+        finished_ = true;
+        return encoding_detail::ascii_text({});
+    }
+};
+class HexDecoder {
+    std::size_t limit_, input_{}, output_{};
+    int high_ = -1;
+    bool finished_{};
+    std::optional<EncodingError> error_;
+    std::unexpected<EncodingError> fail(EncodingErrorKind kind, std::size_t offset) {
+        error_.emplace(kind, offset);
+        return std::unexpected(*error_);
+    }
+  public:
+    explicit HexDecoder(std::size_t max_output = encoding_detail::unlimited) noexcept
+        : limit_(max_output) {}
+    [[nodiscard]] Result<Buffer, EncodingError> update(std::string_view input) {
+        if (error_) return std::unexpected(*error_);
+        if (finished_) return fail(EncodingErrorKind::invalid_length, input_);
+        if (input.size() > encoding_detail::unlimited - input_)
+            return fail(EncodingErrorKind::size_overflow, input_);
+        std::vector<std::byte> out;
+        for (char c : input) {
+            const auto at = input_++;
+            const int value = encoding_detail::hex_value(c);
+            if (value < 0) return fail(EncodingErrorKind::invalid_character, at);
+            if (high_ == -1) high_ = value;
+            else {
+                if (out.size() >= limit_ - output_) return fail(EncodingErrorKind::output_limit, 0);
+                if (out.size() == out.max_size()) return fail(EncodingErrorKind::size_overflow, 0);
+                out.push_back(static_cast<std::byte>((high_ << 4) | value));
+                high_ = -1;
+            }
+        }
+        output_ += out.size();
+        return Buffer::copy(Bytes(out.data(), out.size()));
+    }
+    [[nodiscard]] Result<Buffer, EncodingError> update(TextView input) { return update(input.utf8()); }
+    [[nodiscard]] Result<Buffer, EncodingError> finalize() {
+        if (error_) return std::unexpected(*error_);
+        if (finished_ || high_ != -1) return fail(EncodingErrorKind::invalid_length, input_);
+        finished_ = true;
+        return Buffer::copy(Bytes{});
+    }
+};
+
 } // namespace cx

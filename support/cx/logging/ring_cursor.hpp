@@ -32,6 +32,10 @@ public:
     // anchor reports a gap with unknown loss; prefer poll(RingSink, limit).
     [[nodiscard]] Batch poll(const std::vector<Event>& snapshot, std::size_t limit);
     [[nodiscard]] Batch poll(const RingSink& sink, std::size_t limit);
+    // Bind to the sink's current recording tail, intentionally skipping all
+    // records already written. Subsequent poll(sink, ...) sees later records
+    // and reports any unread records lost after this boundary.
+    void follow(const RingSink& sink);
     void clear() noexcept {
         initialized_ = false; last_sequence_ = 0; source_.reset(); next_record_ = 0;
     }

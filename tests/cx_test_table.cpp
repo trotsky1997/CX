@@ -160,3 +160,42 @@ CX_TEST("table", "registry collisions and invalid tables") {
     CX_REQUIRE(second.issues.size() == 1);
     CX_CHECK(second.issues[0].kind == TableIssueKind::registration);
 }
+
+CX_TEST("table", "JSON text rows own decoded values and retain original indices") {
+    Registry local;
+    std::vector<int> executed;
+    int decodes = 0;
+    {
+        auto parsed = cx::model::impl::json::parse(
+            R"([{"input":2,"expected":4},{"input":"bad","expected":6},{"input":5,"expected":10}])");
+        CX_REQUIRE(parsed);
+        ParameterBody<Record> body = [&](Context& context, const Record& row) {
+            context.check(row.input * 2 == row.expected, "decoded JSON fields");
+            executed.push_back(row.input);
+        };
+        auto decode = [&](const value& row) {
+            ++decodes;
+            return decode_record(row);
+        };
+        auto rejected = add_table<Record>(local, "suite", "json", *parsed, body,
+                                          decode, TableOptions{2});
+        CX_REQUIRE(rejected.issues.size() == 1);
+        CX_CHECK(rejected.issues[0].kind == TableIssueKind::row_limit);
+        CX_CHECK(decodes == 0 && rejected.registered == 0);
+        auto registered = add_table<Record>(local, "suite", "json", *parsed,
+                                            body, decode, TableOptions{3});
+        CX_REQUIRE(registered.issues.size() == 1);
+        CX_CHECK(registered.issues[0].kind == TableIssueKind::decode);
+        CX_CHECK(registered.issues[0].index == 1 && registered.registered == 2);
+        CX_CHECK(decodes == 3 && executed.empty());
+    }
+    // Original parse tree no longer exists; select only the third source row
+    // twice by its original index-bearing stable name.
+    RunOptions options;
+    options.repeat = 2;
+    options.filter = [](const TestInfo& info) { return info.name == "json/case:9:index:1:2"; };
+    auto result = Runner{}.run(local, options);
+    CX_CHECK(result.ok() && result.passed == 2);
+    CX_CHECK(executed == std::vector<int>({5, 5}));
+    CX_CHECK(decodes == 3);
+}

@@ -13,7 +13,19 @@ Result<Sample> sample(TensorView logits,double u,SamplingOptions options){return
     std::stable_sort(values.begin(),values.end(),[](const Candidate& a,const Candidate& b){return a.score>b.score;});const auto maximum=values.front().score,inf=std::numeric_limits<double>::infinity();if(maximum==-inf)return detail::fail(ErrorCode::invalid_data,"Sampling logits are all negative infinity");
     if(options.temperature==0)return Sample{values.front().id,1};if(options.top_k&&values.size()>options.top_k)values.resize(options.top_k);
     double total=0;for(auto& value:values){value.weight=maximum==inf?(value.score==inf?1.0:0.0):std::exp((value.score-maximum)/options.temperature);total+=value.weight;}
-    std::size_t keep=0;double cumulative=0;do{cumulative+=values[keep++].weight/total;}while(keep<values.size()&&cumulative<options.top_p);values.resize(keep);total=0;for(const auto& value:values)total+=value.weight;
+    // Top-p 1 means no nucleus filtering, even if a rounded cumulative
+    // probability reaches 1 before the last positive representable weight.
+    if(options.top_p<1.0) {
+        std::size_t keep=0;double cumulative=0;
+        do{cumulative+=values[keep++].weight/total;}while(keep<values.size()&&cumulative<options.top_p);
+        values.resize(keep);total=0;for(const auto& value:values)total+=value.weight;
+    }
+    // The inclusive endpoint is the last supported token, independent of
+    // rounded total or subtraction error; never select zero weight.
+    if(u==1.0) {
+        for(auto i=values.rbegin();i!=values.rend();++i)
+            if(i->weight>0)return Sample{i->id,i->weight/total};
+    }
     double threshold=u*total;std::size_t last=0;for(std::size_t i=0;i<values.size();++i)if(values[i].weight>0){last=i;if(threshold<values[i].weight)return Sample{values[i].id,values[i].weight/total};threshold-=values[i].weight;}return Sample{values[last].id,values[last].weight/total};
 });}
 }

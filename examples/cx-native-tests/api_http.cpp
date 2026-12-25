@@ -21,7 +21,7 @@ struct Item {
     }
 };
 
-CX_TEST(api_http, response_model) {
+CX_TEST("api_http", "response_model") {
     cx::api::App app;
     cx::api::RouteSpec route;
     route.method = "GET";
@@ -39,16 +39,18 @@ CX_TEST(api_http, response_model) {
     CX_REQUIRE(body);
     CX_CHECK(body->at("id").integer() == 7);
     CX_CHECK(body->at("name").as<std::string>() == "Notebook");
+    std::cout << "status:" << result->response.status << ";body:" << cx::json::stringify(*body) << ";";
 }
 
-CX_TEST(api_http, typed_body_and_invalid_model) {
+CX_TEST("api_http", "typed_body_and_invalid_model") {
     cx::api::App app;
     cx::api::RouteSpec route;
     route.method = "POST";
     route.path = "/items";
     route.operation_id = "createItem";
+    int calls=0;
     CX_REQUIRE((cx::api::add_typed<Item, Item>(app, std::move(route),
-        [](Item item) { return item; })));
+        [&](Item item) { ++calls; return item; })));
 
     cx::api::TestClient client(app);
     cx::api::TestRequest valid("POST", "/items");
@@ -69,9 +71,13 @@ CX_TEST(api_http, typed_body_and_invalid_model) {
     auto problem = cx::api::TestClient::json(*rejected);
     CX_REQUIRE(problem);
     CX_CHECK(problem->at("status").integer() == 422);
+    CX_CHECK(calls==1);
+    std::cout << "valid:" << result->response.status << ";body:" << cx::json::stringify(*body)
+              << ";invalid:" << rejected->response.status << ";problem:" << problem->at("status").integer()
+              << ";calls:" << calls << ";";
 }
 
-CX_TEST(api_http, parameter_decoding) {
+CX_TEST("api_http", "parameter_decoding") {
     cx::api::App app;
     cx::api::RouteSpec route;
     route.method = "GET";
@@ -87,7 +93,7 @@ CX_TEST(api_http, parameter_decoding) {
             auto response = cx::http::json_response(item);
             if (!response) return cx::api::internal_error_response();
             return std::move(*response);
-        })));
+        }));
 
     cx::api::TestClient client(app);
     cx::api::TestRequest request("GET", "/search");
@@ -108,20 +114,24 @@ CX_TEST(api_http, parameter_decoding) {
     auto optional_body = cx::api::TestClient::json(*optional);
     CX_REQUIRE(optional_body);
     CX_CHECK(optional_body->at("name").as<std::string>() == "book");
+    std::cout << "present:" << result->response.status << ";body:" << cx::json::stringify(*body)
+              << ";absent:" << optional->response.status << ";optional-body:" << cx::json::stringify(*optional_body) << ";";
 }
 
-CX_TEST(api_http, parameter_errors) {
+CX_TEST("api_http", "parameter_errors") {
     cx::api::App app;
     cx::api::RouteSpec route;
     route.path = "/count";
     route.operation_id = "count";
+    int calls=0;
     CX_REQUIRE(cx::api::add_parameters(app, std::move(route),
         std::tuple{cx::api::query<int>("n")},
-        [](int n) {
+        [&](int n) {
+            ++calls;
             auto response = cx::http::json_response(Item{n, "count"});
             if (!response) return cx::api::internal_error_response();
             return std::move(*response);
-        })));
+        }));
 
     cx::api::TestClient client(app);
     cx::api::TestRequest malformed("GET", "/count");
@@ -142,9 +152,13 @@ CX_TEST(api_http, parameter_errors) {
     auto missing = client.send(cx::api::TestRequest("GET", "/count"));
     CX_REQUIRE(missing);
     CX_CHECK(missing->response.status == 422);
+    CX_CHECK(calls==0);
+    std::cout << "validation-statuses:" << invalid->response.status << "," << repeated->response.status
+              << "," << missing->response.status << ";problem:" << problem->at("status").integer()
+              << ";calls:" << calls << ";";
 }
 
-CX_TEST(api_http, routing_and_methods) {
+CX_TEST("api_http", "routing_and_methods") {
     cx::api::App app;
     cx::api::RouteSpec route;
     route.method = "GET";
@@ -161,6 +175,7 @@ CX_TEST(api_http, routing_and_methods) {
     auto method = client.send(cx::api::TestRequest("POST", "/item"));
     CX_REQUIRE(method);
     CX_CHECK(method->response.status == 405);
+    std::cout << "routing:" << missing->response.status << "," << method->response.status << ";";
 }
 
 } // namespace

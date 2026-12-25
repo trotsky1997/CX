@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt.hpp"
+#include "cxfmt_range_options.hpp"
 #include "output.hpp"
 #include "cxfmt_json.hpp"
 #include "cxfmt_editorconfig_path.hpp"
@@ -34,10 +35,11 @@ int format_project(const Project& project, const Options& options) {
         fail("format-backend", "format backend must be cxfmt or the explicit clang-format compatibility backend");
     if (options.format_write && (options.format_check || options.diff || options.preview))
         fail("arguments", "--write cannot be combined with --check, --diff or --edits");
-    if (options.format_start < 0 || options.format_end < options.format_start)
-        fail("format-range", "format byte range must be ordered and nonnegative");
+    std::optional<fmt::ByteRange> range;
+    try { range = project_format_range(options); }
+    catch (const std::invalid_argument& error) { fail("format-range", error.what()); }
     const bool preview = options.format_check || options.diff || options.preview;
-    const bool range_selected = options.format_start || options.format_end;
+    const bool range_selected = range.has_value();
     if (range_selected && options.format_backend != "cxfmt")
         fail("format-range", "range edits are supplied by the CXFMT backend");
     fmt::Configuration configuration;
@@ -159,7 +161,7 @@ int format_project(const Project& project, const Options& options) {
             change.result.text = invoke(tool("clang-format"), {"--style=" + style.dump(), u8(change.file)}, temporary.dir, "clang-format");
             if (change.result.text != change.before) change.result.edits.push_back({{0, change.before.size()}, change.result.text});
         } else change.result = fmt::format(change.before, language, selected_style,
-            range_selected ? std::optional<fmt::ByteRange>(fmt::ByteRange{static_cast<std::size_t>(options.format_start), static_cast<std::size_t>(options.format_end)}) : std::nullopt);
+            range);
     });
     const bool failed = std::any_of(changes.begin(), changes.end(), [](const auto& change) { return !change.result.ok; });
     const auto changed = static_cast<std::size_t>(std::count_if(changes.begin(), changes.end(), [](const auto& change) { return !change.result.edits.empty(); }));

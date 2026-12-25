@@ -141,7 +141,7 @@ private:
             case 0x08: return Key::backspace; case 0x2e: return Key::delete_key;
             case 0x74: return Key::f5; case 0x75: return Key::f6;
             case 'A': return Key::a; case 'C': return Key::c; case 'V': return Key::v;
-            case 'X': return Key::x; case 'Z': return Key::z; case 'F': return Key::f; case 'G': return Key::g;
+            case 'X': return Key::x; case 'Z': return Key::z; case 'Y': return Key::y; case 'F': return Key::f; case 'G': return Key::g;
             default: return Key::unknown;
             }
         }
@@ -155,7 +155,7 @@ private:
         case 0xffc2: return Key::f5; case 0xffc3: return Key::f6;
         case 'a': case 'A': return Key::a; case 'c': case 'C': return Key::c;
         case 'v': case 'V': return Key::v; case 'x': case 'X': return Key::x;
-        case 'z': case 'Z': return Key::z; case 'f': case 'F': return Key::f; case 'g': case 'G': return Key::g;
+        case 'z': case 'Z': return Key::z; case 'y': case 'Y': return Key::y; case 'f': case 'F': return Key::f; case 'g': case 'G': return Key::g;
         default: return Key::unknown;
         }
     }

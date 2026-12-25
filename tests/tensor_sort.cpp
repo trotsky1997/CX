@@ -124,6 +124,26 @@ void test_nan_and_ties() {
     expect_indices(*top, {6, 3, 7, 1, 2, 5, 0});
 }
 
+void test_owned_result_budget() {
+    auto input=make_tensor({3},{3,1,2});
+    constexpr std::size_t item=sizeof(float)+sizeof(std::int64_t);
+    auto rejected=cx::tensor::sort(input.view(),0,SortOrder::ascending,3*item-1);
+    assert(!rejected&&rejected.error().code==ErrorCode::allocation);
+    auto sorted=cx::tensor::sort(input.view(),0,SortOrder::ascending,3*item);
+    assert(sorted);expect_values(sorted->values,{1,2,3});expect_indices(*sorted,{1,2,0});
+    auto too_small=top_k(input.view(),0,2,TopKMode::largest,2*item-1);
+    assert(!too_small&&too_small.error().code==ErrorCode::allocation);
+    auto selected=top_k(input.view(),0,2,TopKMode::largest,2*item);
+    assert(selected);expect_values(selected->values,{3,2});expect_indices(*selected,{0,2});
+    assert(write_f32(input.view(),Shape{0},999));
+    expect_values(selected->values,{3,2});
+    assert(write_f32(sorted->values.view(),Shape{2},-10));
+    expect_values(selected->values,{3,2});
+    expect_indices(*sorted,{1,2,0});
+    auto empty=top_k(input.view(),0,0,TopKMode::largest,0);
+    assert(empty&&empty->indices.values.empty()&&empty->values.shape()==Shape{0});
+}
+
 void test_empty_and_errors() {
     auto empty = make_tensor({2, 0, 3}, {});
     auto along_empty = cx::tensor::sort(empty.view(), 1);
@@ -160,4 +180,5 @@ int main() {
     test_strided_view();
     test_nan_and_ties();
     test_empty_and_errors();
+    test_owned_result_budget();
 }

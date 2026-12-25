@@ -3,6 +3,7 @@
 #include "cpu_detail.hpp"
 #include <cmath>
 #include <limits>
+#include <optional>
 namespace cx::tensor {
 namespace {
 Result<Tensor> normalize(TensorView input,std::size_t axis,float epsilon,bool centered){return detail::guard([&]()->Result<Tensor>{
@@ -33,6 +34,44 @@ Result<Tensor> softmax(TensorView input,std::size_t axis){return detail::guard([
 });}
 Result<Tensor> layer_norm(TensorView input,std::size_t axis,float epsilon){return normalize(input,axis,epsilon,true);}
 Result<Tensor> rms_norm(TensorView input,std::size_t axis,float epsilon){return normalize(input,axis,epsilon,false);}
+namespace {
+Result<Tensor> affine_normalize(TensorView input,TensorView scale,std::optional<TensorView> bias,
+                                std::size_t axis,float epsilon,bool centered) {
+    return detail::guard([&]()->Result<Tensor>{
+        if(axis>=input.shape().size())return detail::fail(ErrorCode::invalid_axis,"Normalization axis is outside rank");
+        if(auto r=detail::f32_view(scale);!r)return std::unexpected(r.error());
+        const Shape parameter_shape{input.shape()[axis]};
+        if(scale.shape()!=parameter_shape)return detail::fail(ErrorCode::incompatible_shape,"Normalization scale shape differs");
+        if(bias) {
+            if(auto r=detail::f32_view(*bias);!r)return std::unexpected(r.error());
+            if(bias->shape()!=parameter_shape)return detail::fail(ErrorCode::incompatible_shape,"Normalization bias shape differs");
+        }
+        auto normalized=normalize(input,axis,epsilon,centered);
+        if(!normalized)return std::unexpected(normalized.error());
+        auto count=elements(input.shape());if(!count)return std::unexpected(count.error());
+        auto out=normalized->view();
+        for(std::size_t k=0;k<*count;++k) {
+            auto index=index_from_linear(input.shape(),k);
+            auto y=read_f32(out,index);if(!y)return std::unexpected(y.error());
+            auto gamma=read_f32(scale,Shape{index[axis]});if(!gamma)return std::unexpected(gamma.error());
+            float result=*y * *gamma;
+            if(bias) {
+                auto beta=read_f32(*bias,Shape{index[axis]});if(!beta)return std::unexpected(beta.error());
+                result+=*beta;
+            }
+            auto w=write_f32(out,index,result);if(!w)return std::unexpected(w.error());
+        }
+        return std::move(*normalized);
+    });
+}
+} // namespace
+Result<Tensor> layer_norm_affine(TensorView input,TensorView scale,TensorView bias,
+                                std::size_t axis,float epsilon) {
+    return affine_normalize(input,scale,bias,axis,epsilon,true);
+}
+Result<Tensor> rms_norm_affine(TensorView input,TensorView scale,std::size_t axis,float epsilon) {
+    return affine_normalize(input,scale,{},axis,epsilon,false);
+}
 Result<Tensor> embedding(TensorView table,std::span<const std::size_t> ids){return detail::guard([&]()->Result<Tensor>{
     if(auto r=detail::f32_view(table);!r)return std::unexpected(r.error());if(table.layout.shape.size()!=2)return detail::fail(ErrorCode::invalid_shape,"Embedding table must have rank two");
     for(auto id:ids)if(id>=table.layout.shape[0])return detail::fail(ErrorCode::index,"Embedding ID is outside the vocabulary");

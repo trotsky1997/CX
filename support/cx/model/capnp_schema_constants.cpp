@@ -47,6 +47,31 @@ ConstantResult<std::vector<Token>> tokenize(std::string_view source, ParseLimits
             while (pos.offset < source.size() && source[pos.offset] != '\n') advance();
             continue;
         }
+        if (c == '/' && pos.offset + 1 < source.size()) {
+            if (source[pos.offset + 1] == '/') {
+                while (pos.offset < source.size() && source[pos.offset] != '\n') advance();
+                continue;
+            }
+            if (source[pos.offset + 1] == '*') {
+                const auto comment_start = pos;
+                advance();
+                advance();
+                bool closed = false;
+                while (pos.offset < source.size()) {
+                    if (source[pos.offset] == '*' && pos.offset + 1 < source.size() &&
+                        source[pos.offset + 1] == '/') {
+                        advance();
+                        advance();
+                        closed = true;
+                        break;
+                    }
+                    advance();
+                }
+                if (!closed)
+                    return fail(ConstantErrorCode::syntax, comment_start, "Unterminated comment");
+                continue;
+            }
+        }
         Location start = pos;
         if (c == '"' || c == '\'') {
             char quote=c;
@@ -257,6 +282,27 @@ std::string_view trim(std::string_view s) {
     return s;
 }
 
+// An enum reference is an identifier or dotted identifier sequence. Use
+// the same comment/whitespace token rules as extraction, not raw spelling.
+std::optional<std::string> enum_reference(std::string_view source) {
+    auto tokens = tokenize(source, ParseLimits{});
+    if (!tokens) return std::nullopt;
+    std::string result;
+    bool expected_name = true;
+    for (const auto& token : *tokens) {
+        if (token.text.empty()) break;
+        if (expected_name) {
+            if (!identifier(token)) return std::nullopt;
+        } else if (token.text != ".") {
+            return std::nullopt;
+        }
+        result += token.text;
+        expected_name = !expected_name;
+    }
+    if (expected_name) return std::nullopt;
+    return result;
+}
+
 struct Integer { bool negative; std::uint64_t magnitude; };
 std::optional<Integer> integer(std::string_view s) {
     bool negative=false;
@@ -313,6 +359,9 @@ ConstantResult<ResolvedConstant> resolve_constant(const ConstantDeclaration& c, 
                     return fail(ConstantErrorCode::unsupported_type, c.location, "Struct constants are unsupported");
             return fail(ConstantErrorCode::unknown_type, c.location, "Unknown local constant type");
         }
+        auto spelling = enum_reference(s);
+        if (!spelling) return invalid();
+        s = *spelling;
         auto prefix=std::string_view(enumeration->name);
         if (s.size() > prefix.size() && s.substr(0, prefix.size()) == prefix && s[prefix.size()] == '.')
             s.remove_prefix(prefix.size()+1);

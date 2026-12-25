@@ -2,6 +2,8 @@
 #include "editor_hierarchical_symbols.hpp"
 #include <cassert>
 
+using cx::Json;
+using cx::string;
 using namespace cx::editor;
 namespace {
 Json pos(int line, int character) {
@@ -92,6 +94,63 @@ void invalid_graphs() {
     r = native_document_symbols(s, request());
     assert(r.size() == 1 && !r[0]["children"][0].contains("children"));
 }
+void optional_identity_and_metadata() {
+    auto s = fixture();
+    auto& symbols = s.provider_facts["documents"][uri]["symbols"];
+    symbols[0]["uri"] = uri;
+    symbols[0]["version"] = 7;
+    symbols[0]["detail"] = "member type";
+    symbols[0]["deprecated"] = true;
+    auto r = native_document_symbols(s, request());
+    assert(r[0]["children"][0]["children"][0]["detail"] == "member type");
+    assert(r[0]["children"][0]["children"][0]["deprecated"] == true);
+
+    // Another document cannot supply the parent of a current symbol.
+    symbols[1]["uri"] = "file:///other.cx";
+    r = native_document_symbols(s, request());
+    assert(r.size() == 1 && r[0]["name"] == "N" && !r[0].contains("children"));
+    symbols[1]["uri"] = uri;
+    symbols[1]["version"] = 6;
+    r = native_document_symbols(s, request());
+    assert(r.size() == 1 && !r[0].contains("children"));
+    symbols[1]["version"] = 7;
+    r = native_document_symbols(s, request());
+    assert(r[0]["children"][0]["children"][0]["name"] == "m");
+
+    // Even a malformed duplicate parent ID makes ancestry ambiguous.
+    symbols.push_back(Json{{"id", "c"}});
+    r = native_document_symbols(s, request());
+    assert(r.size() == 1 && r[0]["name"] == "N" && !r[0].contains("children"));
+    s.client_capabilities = Json::object();
+    r = native_document_symbols(s, request());
+    assert(r.size() == 1 && r[0]["location"]["uri"] == uri);
+}
+void deprecated_tags_when_supported() {
+    auto s = fixture();
+    auto& symbols = s.provider_facts["documents"][uri]["symbols"];
+    symbols[0]["deprecated"] = true;
+    symbols[1]["deprecated"] = false;
+    auto& cap = s.client_capabilities["textDocument"]["documentSymbol"];
+    cap["tagSupport"] = {{"valueSet", Json::array({1})}};
+    auto r = native_document_symbols(s, request());
+    assert(r[0]["children"][0]["children"][0].at("tags") == Json::array({1}));
+    assert(r[0]["children"][0]["children"][0]["deprecated"] == true);
+    assert(!r[0]["children"][0].contains("tags") && r[0]["children"][0]["deprecated"] == false);
+    assert(!r[0].contains("tags"));
+    cap["hierarchicalDocumentSymbolSupport"] = false;
+    r = native_document_symbols(s, request());
+    assert(r[0].at("tags") == Json::array({1}));
+    assert(r[0]["deprecated"] == true && r[1]["deprecated"] == false);
+    assert(!r[1].contains("tags") && !r[2].contains("tags"));
+    for (const auto& unsupported : {Json::array(), Json::array({2}), Json::array({1.0}), Json("1"), Json()}) {
+        cap["tagSupport"]["valueSet"] = unsupported;
+        r = native_document_symbols(s, request());
+        assert(!r[0].contains("tags") && r[0]["deprecated"] == true);
+    }
+    cap.erase("tagSupport");
+    r = native_document_symbols(s, request());
+    assert(!r[0].contains("tags") && r[0]["deprecated"] == true);
+}
 void utf16_and_selection() {
     auto s = fixture();
     const string text = "a\xf0\x9f\x98\x80" "b\r\nx";
@@ -114,4 +173,6 @@ int main() {
     no_name_inference();
     invalid_graphs();
     utf16_and_selection();
+    optional_identity_and_metadata();
+    deprecated_tags_when_supported();
 }

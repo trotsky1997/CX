@@ -241,3 +241,21 @@ footer .wrap{gap:11px}
 footer .logo{width:100%}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+/* Reader-intent indexes: deliberately retain the existing brand and tokens. */
+.section-index{max-width:1000px;padding-block:52px 84px}
+.section-intro{padding-bottom:28px;border-bottom:1px solid var(--rule)}
+.section-intro h1{font-size:clamp(36px,5vw,58px);line-height:1.12;letter-spacing:-.045em}
+.section-intro p{color:var(--muted);font-size:18px;margin-top:12px}
+.chapter-group{margin-top:32px}
+.chapter-group h2{font-size:21px;letter-spacing:-.025em;margin-bottom:16px}
+.chapter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.chapter-card{display:block;border:1px solid var(--rule);border-radius:10px;padding:20px;min-width:0}
+.chapter-card:hover{background:var(--wash);border-color:var(--link)}
+.chapter-card h3{display:flex;justify-content:space-between;gap:10px;font-size:17px;letter-spacing:-.02em}
+.chapter-card h3 svg{width:16px;height:16px}
+.chapter-card p{color:var(--muted);font-size:14px;line-height:1.55;margin-top:9px}
+@media(max-width:750px){.chapter-grid{grid-template-columns:1fr}.section-index{padding-block:30px 52px}.chapter-card{padding:16px}}
+
+article .manual-cards .chapter-card h3{font-size:17px}
+article .manual-cards .chapter-card p{margin:9px 0 0}

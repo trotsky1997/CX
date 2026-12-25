@@ -84,18 +84,19 @@ string left_trim(const string &s) {
     auto b = s.find_first_not_of(" \t");
     return b == string::npos ? "" : s.substr(b);
 }
-struct Line {
-    string text;
-    Location at;
-    bool indent;
-};
-std::vector<Line> lines(const string &text, const string &file) {
+} // namespace
+std::vector<Line> logical_lines(const string &text, const string &file) {
     std::vector<Line> result;
     int number = 0;
     string merged;
     Location start{file};
     bool continuation = false;
-    for (auto &part : split(text, '\n', true)) {
+    auto physical = split(text, '\n', true);
+    // split preserves the empty field after a terminal newline; it is not
+    // another physical line that could satisfy a pending continuation.
+    if (text.ends_with('\n'))
+        physical.pop_back();
+    for (auto &part : physical) {
         ++number;
         if (!continuation) {
             if (part.empty() || left_trim(part).starts_with('#'))
@@ -124,6 +125,7 @@ std::vector<Line> lines(const string &text, const string &file) {
         start.error("unclosed Ninja continuation", "syntax");
     return result;
 }
+namespace {
 Strings tokens(const string &s, const Location &at) {
     Strings out;
     string word;
@@ -231,7 +233,7 @@ struct Parser {
             origin.error("Ninja include cycle", "cycle");
         if (active.size() > 96)
             origin.error("Ninja include depth limit", "limit");
-        auto body = lines(ctx.load(file, origin), ctx.name(file));
+        auto body = logical_lines(ctx.load(file, origin), ctx.name(file));
         for (size_t i = 0; i < body.size();) {
             const auto &line = body[i++];
             auto &at = line.at;

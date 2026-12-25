@@ -27,14 +27,15 @@ int main() {
     assert(logger.log(Level::info, "service.critical", "first overlapping rule wins"));
     assert(logger.log(Level::error, "service.critical", "accepted at error"));
     assert(logger.log(Level::fatal, "disabled.feature", "off rule filters all levels"));
-    assert(logger.log(Level::warn, "unmatched", "fallback filters below info"));
+    assert(logger.log(Level::warn, "unmatched", "fallback accepts warn"));
     assert(logger.log(Level::info, "unmatched", "fallback accepts info"));
 
     const auto events = memory->snapshot();
     assert(events.size() == 4);
     assert(events[0].category == "service.api" && events[0].level == Level::warn);
     assert(events[1].category == "service.critical" && events[1].level == Level::error);
-    assert(events[2].category == "unmatched" && events[2].level == Level::info);
+    assert(events[2].category == "unmatched" && events[2].level == Level::warn);
+    assert(events[3].category == "unmatched" && events[3].level == Level::info);
 
     auto counts = (*filtered)->counts();
     assert(counts.emitted == 4 && counts.filtered == 3);

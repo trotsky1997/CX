@@ -45,7 +45,10 @@ struct Positions {
     const string& text;
     std::vector<std::size_t> lines{0};
     explicit Positions(const string& input) : text(input) {
-        for (std::size_t i = 0; i < text.size(); ++i) if (text[i] == '\n') lines.push_back(i + 1);
+        for (std::size_t i = 0; i < text.size(); ++i) {
+            if (text[i] == '\r' && i + 1 < text.size() && text[i + 1] == '\n') ++i;
+            if (text[i] == '\r' || text[i] == '\n') lines.push_back(i + 1);
+        }
     }
     Json at(std::size_t offset) const {
         offset = std::min(offset, text.size());

@@ -1,0 +1,49 @@
+---
+title: "Local dependency lifecycle"
+description: "Separate lock selection, dependency edits, materialization and dependency inspection."
+---
+
+This recipe requires a CX development build supporting explicit manifest selection for add/remove/sync/pkg tree. The released preview may not include all of those paths. It uses a local workspace and does not download or compile. Create `project/app`, `project/helper` and an empty sibling `caller`; save these three manifests.
+
+```toml project/cx.toml
+[workspace]
+default = "app"
+[workspace.members]
+app = "app"
+helper = "helper"
+```
+
+```toml project/app/cx.toml
+[package]
+name = "app"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+```
+
+```toml project/helper/cx.toml
+[package]
+name = "helper"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+```
+
+Run these commands from `caller`. The first lock selects app. Add edits the app manifest and updates the lock. Sync only materializes the existing matching selection, without updating or compiling. The first dependency tree contains app and helper; the second, after remove, contains app only. The caller does not acquire project build or lock state.
+
+```sh caller
+cx --manifest-path ../project/cx.toml lock -p app --offline --json
+cx --manifest-path ../project/app/cx.toml add helper --offline --json
+cx --manifest-path ../project/app/cx.toml sync --offline --json
+cx --manifest-path ../project/app/cx.toml pkg tree --locked --offline --json
+cx --manifest-path ../project/cx.toml remove helper -p app --offline --json
+cx --manifest-path ../project/app/cx.toml pkg tree --locked --offline --json
+```
+
+`--offline` prohibits network access; `--locked` requires a matching existing lock. Sync always requires that matching lock even when `--locked` is not spelled out. Explicit manifest selection chooses project ownership without changing the initial working directory. Both authored versions passed actual CX development build testing (v13).

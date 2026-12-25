@@ -73,8 +73,7 @@ namespace detail {
 // edges are excluded. Invalid points and empty rectangles never contain a point.
 [[nodiscard]] inline bool contains(Rect rect, Point point) noexcept {
     rect = detail::normalized(rect);
-    point.x = detail::finite_or_zero(point.x);
-    point.y = detail::finite_or_zero(point.y);
+    if (!std::isfinite(point.x) || !std::isfinite(point.y)) return false;
     return !empty(rect) && point.x >= rect.x && point.y >= rect.y &&
            point.x < rect.x + rect.width && point.y < rect.y + rect.height;
 }

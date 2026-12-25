@@ -86,13 +86,19 @@ ShardResult<GgufShards> GgufShards::from_images(
         if (!doc) return error(Code::parse, i, "Invalid GGUF document");
         auto split = split_metadata(*doc, i);
         if (!split) return std::unexpected(split.error());
-        if (split->count && *split->count != images.size())
+        if (images.size() > 1 && !split->count)
+            return error(Code::missing_shard, i, "Missing split.count in a multi-shard collection");
+        // llama-gguf-split merge deliberately writes split.count=0.
+        const bool merged_single = images.size() == 1 && split->count == 0;
+        if (split->count && !merged_single && *split->count != images.size())
             return error(Code::missing_shard, i, "split.count differs from supplied shard count");
         if (!split->number && images.size() != 1)
             return error(Code::shard_number, i, "Missing split.no in a multi-shard collection");
         const auto number = split->number.value_or(0);
         if (number >= images.size()) return error(Code::shard_number, i, "split.no is out of range");
         const auto slot = static_cast<std::size_t>(number);
+        if (images.size() > 1 && slot == 0 && !split->tensors)
+            return error(Code::tensor_count, i, "Missing split.tensors.count in shard zero");
         if (occupied[slot]) return error(Code::duplicate_shard, i, "Duplicate split.no");
         if (split->tensors) {
             if (declared_tensors && *declared_tensors != *split->tensors)

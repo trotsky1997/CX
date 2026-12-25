@@ -2,12 +2,64 @@
 #include "cmake_frontend.hpp"
 
 namespace cx::migration::cmake {
-namespace {
-string val(const Model &m, const string &key, const string &fallback = {}) {
-    auto it = m.settings.find(key);
-    return it == m.settings.end() ? fallback : it->second;
+Strings evaluate_custom_argv(Project &project, const CustomCommand &definition, const Strings &command) {
+    Strings result;
+    for (const auto &raw : command) {
+        auto value = project.expr(raw, definition.at);
+        project.ctx.tick(definition.at, 1 + value.size() / 64);
+        if (definition.expand_lists) {
+            auto pieces = list(value);
+            result.insert(result.end(), pieces.begin(), pieces.end());
+        } else {
+            result.push_back(std::move(value));
+        }
+        if (result.size() > 4097)
+            definition.at.error("expanded generator arguments exceed native argv limit", "limit");
+    }
+    if (result.empty() || result.front().empty())
+        definition.at.error("empty generator executable", "generator");
+    return result;
 }
-void macro(Usage &u, string d, const Location &at) {
+
+Strings lower_link_options(const string &value, const Location &at) {
+    Strings result;
+    auto emit = [&](const string& flag) {
+        option(flag, true, at); // same existing native allowlist; never widen it
+        result.push_back(flag);
+    };
+    auto linker = [&](const string& spelling) {
+        const auto body = spelling.substr(7);
+        const bool shell = body.starts_with("SHELL:");
+        const auto args = shell ? words(body.substr(6), at) : split(body, ',', true);
+        if (args.empty() || args.size() > 64)
+            at.error("LINKER wrapper requires 1 to 64 native arguments", "option");
+        for (size_t i = 0; i < args.size(); ++i) {
+            const auto &arg = args[i];
+            if (arg.empty() || arg.contains(',') || arg.starts_with("SHELL:"))
+                at.error("invalid LINKER wrapper argument", "option");
+            if (arg == "-z") {
+                if (i + 1 == args.size() || args[i+1].empty() || args[i+1].contains(','))
+                    at.error("LINKER -z requires an operand", "option");
+                emit("-Wl,-z," + args[++i]);
+            } else {
+                // Existing native approved linker options remain individual
+                // driver tokens. Split only because the native driver
+                // contract does not carry arbitrary linker argv groups.
+                emit("-Wl," + arg);
+            }
+        }
+    };
+    if (value.starts_with("LINKER:")) linker(value);
+    else if (value.starts_with("SHELL:")) {
+        for (const auto& word : words(value.substr(6), at)) {
+            if (word.starts_with("LINKER:")) linker(word);
+            else emit(word);
+        }
+    } else emit(value);
+    return result;
+}
+
+void apply_compile_definition(Usage &u, string d, const Location &at, bool ordered_raw) {
     if (d.starts_with("-D"))
         d.erase(0, 2);
     if (d.empty())
@@ -18,7 +70,55 @@ void macro(Usage &u, string d, const Location &at) {
     if (id.empty() || !std::all_of(id.begin(), id.end(), ident) ||
         d.find_first_of("\r\n") != string::npos)
         at.error("malformed compile definition", "option");
-    unique_add(u.defines, d);
+    if (ordered_raw) {
+        Usage addition;
+        addition.defines.push_back(std::move(d));
+        u.append(addition);
+    } else
+        unique_add(u.defines, d);
+}
+void prioritize_source_includes(Target &target, const std::map<string, Strings> &priorities) {
+    if (std::none_of(priorities.begin(), priorities.end(),
+                     [](const auto &entry) { return !entry.second.empty(); }))
+        return;
+    // Native common options precede per-file options. Move only the normal
+    // include sequence into each unit so the CMake source INCLUDE_DIRECTORIES
+    // property can take precedence, without changing other option ordering.
+    for (auto &unit : target.units) {
+        Strings ordered;
+        if (const auto it = priorities.find(unit.file); it != priorities.end())
+            for (const auto &dir : it->second) unique_add(ordered, dir);
+        for (const auto &dir : target.common.includes) unique_add(ordered, dir);
+        for (const auto &dir : unit.options.includes) unique_add(ordered, dir);
+        unit.options.includes = std::move(ordered);
+    }
+    target.common.includes.clear();
+}
+void capture_current_include_setting(const Scope &scope, std::map<string, Model> &models) {
+    const auto enabled = boolean(scope.value("CMAKE_INCLUDE_CURRENT_DIR"));
+    for (auto &[_, model] : models)
+        if (model.dir == scope.dir && model.binary == scope.binary)
+            model.settings["INCLUDE_CURRENT_DIR"] = enabled ? "ON" : "OFF";
+}
+void apply_current_directory_includes(Context &ctx, const Model &model, Usage &usage) {
+    const auto setting = model.settings.find("INCLUDE_CURRENT_DIR");
+    if (setting == model.settings.end() || !boolean(setting->second)) return;
+    // Native configure never creates directories in the upstream project.
+    // The current binary directory is real candidate material even if empty.
+    ctx.make_directory(model.binary, model.at);
+    Strings ordered;
+    for (const auto &directory : {model.binary, model.dir}) {
+        const auto name = ctx.file(ctx.root, u8(directory.lexically_relative(ctx.root)), model.at, true);
+        if (std::find(usage.system.begin(), usage.system.end(), name) == usage.system.end())
+            unique_add(ordered, name);
+    }
+    for (const auto &directory : usage.includes) unique_add(ordered, directory);
+    usage.includes = std::move(ordered);
+}
+namespace {
+string val(const Model &m, const string &key, const string &fallback = {}) {
+    auto it = m.settings.find(key);
+    return it == m.settings.end() ? fallback : it->second;
 }
 int c_standard(const string &v, const Location &at) {
     for (int x : {90, 99, 11, 17, 23})
@@ -95,7 +195,6 @@ class Lower {
         }
         const auto directory = u8(definition.directory.lexically_relative(ctx.root));
         auto argument = [&](string value) {
-            value = p.expr(value, definition.at);
             // CMake has already expanded source/binary variables. Relocate that
             // declared project root so the staged project uses its own files.
             const string original = u8(ctx.root);
@@ -114,12 +213,12 @@ class Lower {
             return value;
         };
         for (size_t i = 0; i < definition.commands.size(); ++i) {
-            const auto &command = definition.commands[i];
+            const auto command = evaluate_custom_argv(p, definition, definition.commands[i]);
             GeneratorAction action;
             action.id = "cmake:" + graph.profile + ":" + id + ":" + std::to_string(i + 1);
-            action.origin = definition.at;
+            action.origin = i < definition.command_origins.size() ? definition.command_origins[i] : definition.at;
             action.directory = directory.empty() ? "." : directory;
-            const auto executable = p.expr(command.front(), definition.at);
+            const auto &executable = command.front();
             const auto driver = lower(u8(path(executable).filename()));
             static const std::set<string> shells = {"sh", "bash", "dash", "zsh", "ksh", "cmd", "cmd.exe",
                                                      "powershell", "powershell.exe", "pwsh", "pwsh.exe"};
@@ -147,6 +246,7 @@ class Lower {
             action.always = !last || !definition.target.empty();
             action.provenance = {{"frontend", "cmake"}, {"configuration", graph.profile},
                                  {"customTarget", definition.target}, {"verbatim", true}};
+            if (definition.expand_lists) action.provenance["commandExpandLists"] = true;
             dependencies = {action.id};
             actions.push_back(std::move(action));
         }
@@ -259,7 +359,8 @@ class Lower {
                 fn(entry, piece);
         }
     }
-    void flags(Usage &use, const Strings &all, const Path &dir, const Location &at) {
+    void flags(Usage &use, const Strings &all, const Path &dir, const Location &at,
+               bool ordered_raw = false, bool ordered_flags = false) {
         for (size_t i = 0; i < all.size(); ++i) {
             auto flag = all[i];
             auto operand = [&](size_t count) {
@@ -270,24 +371,25 @@ class Lower {
                 return all[i];
             };
             if (flag.starts_with("-D"))
-                macro(use, operand(2), at);
+                apply_compile_definition(use, operand(2), at, ordered_raw);
             else if (flag.starts_with("-I"))
                 unique_add(use.includes, ctx.file(dir, operand(2), at, true));
             else if (flag.starts_with("-isystem"))
                 unique_add(use.system, ctx.file(dir, operand(8), at, true));
             else if (!flag.empty()) {
                 option(flag, false, at);
-                unique_add(use.flags, flag);
+                if (ordered_flags) use.flags.push_back(flag);
+                else unique_add(use.flags, flag);
             }
         }
     }
     Usage options(Target &t, const Model &model, const Properties &props, const string &lang,
-                  bool global) {
+                  bool global, Strings *source_includes = nullptr) {
         Usage u;
         if (global) {
             for (auto &k : Strings{lang + "_FLAGS", lang + "_FLAGS_" + upper(p.profile)}) {
                 auto ff = words(val(model, k), model.at);
-                flags(u, ff, model.dir, model.at);
+                flags(u, ff, model.dir, model.at, true);
             }
             auto visibility = val(model, lang + "_VISIBILITY_PRESET");
             if (!visibility.empty())
@@ -304,9 +406,10 @@ class Lower {
                 for (char &c : symbol)
                     if (!ident(c))
                         c = '_';
-                macro(u, val(model, "DEFINE_SYMBOL", symbol), t.origin);
+                apply_compile_definition(u, val(model, "DEFINE_SYMBOL", symbol), t.origin);
             }
         }
+        std::set<string> seen_compile_options;
         for (string key : {"COMPILE_FEATURES", "INCLUDE_DIRECTORIES", "SYSTEM_INCLUDE_DIRECTORIES",
                            "COMPILE_DEFINITIONS", "COMPILE_OPTIONS", "COMPILE_FLAGS"}) {
             each(props, key, lang, t.name, [&](string value, const Piece &piece) {
@@ -322,22 +425,42 @@ class Lower {
                     } else if (!list_has_feature(value, t.cpp))
                         at.error("unsupported compile feature " + value, "feature");
                 } else if (key == "COMPILE_DEFINITIONS")
-                    macro(u, value, at);
+                    apply_compile_definition(u, value, at);
                 else if (key == "COMPILE_OPTIONS" || key == "COMPILE_FLAGS") {
-                    auto ff = value.starts_with("SHELL:") ? words(value.substr(6), at)
-                              : key == "COMPILE_FLAGS"    ? words(value, at)
-                                                          : Strings{value};
-                    flags(u, ff, piece.dir, at);
+                    const bool grouped = value.starts_with("SHELL:");
+                    const bool ordered = key == "COMPILE_OPTIONS";
+                    // CMake de-duplicates complete option spellings before
+                    // expansion of SHELL groups. A distinct plain flag can
+                    // legitimately repeat a flag produced by a group.
+                    if (ordered && !seen_compile_options.insert(value).second) return;
+                    auto ff = grouped ? words(value.substr(6), at)
+                              : key == "COMPILE_FLAGS" ? words(value, at)
+                                                        : Strings{value};
+                    const auto begin = u.flags.size();
+                    flags(u, ff, piece.dir, at, ordered || key == "COMPILE_FLAGS", ordered);
+                    if (ordered && grouped) {
+                        Strings emitted(u.flags.begin() + begin, u.flags.end());
+                        t.provenance.push_back({{"compileOption", value}, {"nativeFlags", emitted},
+                            {"language", lang}, {"scope", global ? "target" : "source"},
+                            {"origin", at.data()}});
+                    }
                 } else {
                     auto name = ctx.file(piece.dir, value, at, true);
                     auto &dest = key == "SYSTEM_INCLUDE_DIRECTORIES" ? u.system : u.includes;
                     unique_add(dest, name);
+                    if (source_includes && key == "INCLUDE_DIRECTORIES")
+                        unique_add(*source_includes, name);
                 }
             });
         }
         std::erase_if(u.includes, [&](auto &inc) {
             return std::find(u.system.begin(), u.system.end(), inc) != u.system.end();
         });
+        if (global) apply_current_directory_includes(ctx, model, u);
+        if (source_includes)
+            std::erase_if(*source_includes, [&](const string &dir) {
+                return std::find(u.includes.begin(), u.includes.end(), dir) == u.includes.end();
+            });
         return u;
     }
     static bool list_has_feature(const string &feature, int &cpp) {
@@ -358,14 +481,23 @@ class Lower {
     }
     void link_args(Target &t, const Properties &props) {
         each(props, "LINK_OPTIONS", "CXX", t.name, [&](string value, const Piece &entry) {
-            if (value.starts_with("LINKER:"))
-                value = "-Wl," + value.substr(7);
-            auto opts =
-                value.starts_with("SHELL:") ? words(value.substr(6), entry.at) : Strings{value};
-            for (auto &opt : opts) {
-                option(opt, true, entry.at);
-                unique_add(t.link, opt);
-            }
+            auto opts = lower_link_options(value, entry.at);
+            const bool wrapped = value.starts_with("LINKER:") ||
+                (value.starts_with("SHELL:") && value.contains("LINKER:"));
+            if (wrapped) {
+                // CMake de-duplicates complete option spellings before
+                // expanding a wrapper. Keep the ordered atoms inside a
+                // distinct group; deduplicating individual atoms could
+                // change the final as-needed mode.
+                const auto seen = std::any_of(t.provenance.begin(), t.provenance.end(), [&](const auto& item) {
+                    return item.contains("linkOption") && item.at("linkOption") == value;
+                });
+                if (!seen) {
+                    extend(t.link, opts);
+                    t.provenance.push_back({{"linkOption", value}, {"nativeOptions", opts},
+                                            {"origin", entry.at.data()}});
+                }
+            } else for (const auto &opt : opts) unique_add(t.link, opt);
         });
     }
     struct Link {
@@ -570,14 +702,26 @@ class Lower {
                 return;
             }
             auto &special = p.perFile[file];
-            if (!special.get("HEADER_FILE_ONLY").empty() &&
-                truth(special.get("HEADER_FILE_ONLY").back().value)) {
-                if (t.module_interfaces.contains(file))
-                    piece.at.error("a CXX_MODULES interface cannot be HEADER_FILE_ONLY", "file-set");
-                return;
+            const auto &header_only = special.get("HEADER_FILE_ONLY");
+            const auto &language_setting = special.get("LANGUAGE");
+            for (const auto *setting : {&header_only, &language_setting})
+                if (!setting->empty() && setting->back().dir != model.dir)
+                    setting->back().at.error("source scalar property belongs to another defining directory", "property");
+            if (!header_only.empty()) {
+                const auto &setting = header_only.back();
+                const bool skip = truth(setting.value);
+                t.provenance.push_back({{"sourceHeaderOnly", file}, {"enabled", skip},
+                                        {"origin", setting.at.data()}});
+                if (skip) {
+                    if (t.module_interfaces.contains(file))
+                        piece.at.error("a CXX_MODULES interface cannot be HEADER_FILE_ONLY", "file-set");
+                    return;
+                }
             }
-            auto language =
-                special.get("LANGUAGE").empty() ? "" : special.get("LANGUAGE").back().value;
+            auto language = language_setting.empty() ? "" : language_setting.back().value;
+            if (!language_setting.empty())
+                t.provenance.push_back({{"sourceLanguage", file}, {"language", language},
+                                        {"origin", language_setting.back().at.data()}});
             if (ext != ".c" && ext != ".C" && ext != ".cc" && ext != ".cpp" && ext != ".cxx" &&
                 ext != ".c++" && ext != ".CPP" && !t.module_interfaces.contains(file))
                 piece.at.error("unsupported translation unit " + file, "language");
@@ -603,12 +747,47 @@ class Lower {
             v = options(t, model, usage, "CXX", true);
         if (!(c && cxx))
             t.common = c ? u : v;
+        std::map<string, Strings> priorities;
         for (auto &unit : t.units) {
             if (c && cxx)
                 unit.options = unit.c ? u : v;
             unit.options.append(
-                options(t, model, p.perFile.at(unit.file), unit.c ? "C" : "CXX", false));
+                options(t, model, p.perFile.at(unit.file), unit.c ? "C" : "CXX", false,
+                        &priorities[unit.file]));
         }
+        prioritize_source_includes(t, priorities);
+        const auto &headers = model.own.get("PRECOMPILE_HEADERS");
+        if (!headers.empty() && boolean(val(model, "DISABLE_PRECOMPILE_HEADERS"))) {
+            const auto &setting = model.own.get("DISABLE_PRECOMPILE_HEADERS");
+            t.provenance.push_back({{"precompileDisabled", true},
+                {"source", setting.empty() ? "target-initial-value" : "target-property"},
+                {"origin", setting.empty() ? model.at.data() : setting.back().at.data()}});
+            return;
+        }
+        for (const auto& header : headers) {
+            if (c || !cxx || t.named_modules)
+                header.at.error("native C++ precompiled headers require a non-module C++-only target", "precompile");
+            string spelling = header.value;
+            if (!spelling.starts_with("<")) {
+                const auto file = path(spelling);
+                if (!ctx.available(file, header.at))
+                    header.at.error("precompiled header is not ordinary or configured material", "precompile");
+                spelling = ctx.file(header.dir, spelling, header.at);
+                unique_add(t.auxiliary, spelling);
+            }
+            t.precompile_headers.push_back(spelling);
+            t.provenance.push_back({{"precompileHeader", spelling}, {"scope", "PRIVATE"},
+                                    {"origin", header.at.data()}});
+        }
+        if (!t.precompile_headers.empty())
+            for (const auto &unit : t.units) {
+                const auto &skip = p.perFile.at(unit.file).get("SKIP_PRECOMPILE_HEADERS");
+                if (!skip.empty() && boolean(skip.back().value)) {
+                    t.precompile_excluded_sources.push_back(unit.file);
+                    t.provenance.push_back({{"precompileExcludedSource", unit.file},
+                                            {"origin", skip.back().at.data()}});
+                }
+            }
     }
     void build(const string &id) {
         if (graph.targets.contains(id))
@@ -729,6 +908,8 @@ class Lower {
         if (modules) {
             const auto &first = graph.targets.begin()->second;
             for (auto &[_, target] : graph.targets) {
+                if (!target.precompile_headers.empty())
+                    target.origin.error("named-module migration cannot combine native C++ precompiled headers", "precompile");
                 if ((target.kind != "static" && target.kind != "app") ||
                     !target.imports.empty() || !target.install.empty() || !target.tests.empty() ||
                     target.cpp < 20 || target.cpp != first.cpp || target.gnu != first.gnu ||
@@ -758,8 +939,9 @@ class Lower {
     }
 };
 } // namespace
-Graph Project::lower_graph() { return Lower(*this).run(); }
+Graph Project::lower_graph() { generate_deferred_files(); return Lower(*this).run(); }
 std::pair<Target, Target> Project::library(const string &name) {
+    generate_deferred_files();
     return Lower(*this).library(name);
 }
 } // namespace cx::migration::cmake

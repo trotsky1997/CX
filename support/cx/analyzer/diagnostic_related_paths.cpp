@@ -38,15 +38,17 @@ std::vector<std::string> references(const Json& row) {
     return out;
 }
 
-bool compatible(const Json& reason, const Json& diagnostic, const Json& report) {
+bool context_compatible(const Json& reason, const Json& diagnostic) {
     for (const char* key : {"materialId", "analysisContext"}) {
         if (diagnostic.contains(key) && (!reason.contains(key) || reason.at(key) != diagnostic.at(key))) return false;
     }
-    if (report.contains("snapshot")) {
-        if (reason.contains("snapshot") && reason.at("snapshot") != report.at("snapshot")) return false;
-    } else if (diagnostic.contains("snapshot") && reason.contains("snapshot") &&
-               diagnostic.at("snapshot") != reason.at("snapshot")) return false;
     return true;
+}
+
+bool stale_reason(const Json& reason, const Json& diagnostic, const Json& report) {
+    if (!reason.contains("snapshot")) return false;
+    if (report.contains("snapshot")) return reason.at("snapshot") != report.at("snapshot");
+    return diagnostic.contains("snapshot") && reason.at("snapshot") != diagnostic.at("snapshot");
 }
 
 struct Step {
@@ -103,11 +105,15 @@ Json project_related_paths(const Json& report, RelatedPathLimits limits) {
                 const auto found = index.find(step.id);
                 const bool stale = diagnostic.is_object() && diagnostic.contains("snapshot") && report.contains("snapshot") &&
                                    diagnostic.at("snapshot") != report.at("snapshot");
+                bool stale_candidate = false;
                 if (!stale && found != index.end())
-                    for (const auto* candidate : found->second)
-                        if (compatible(*candidate, diagnostic, report)) matches.push_back(candidate);
+                    for (const auto* candidate : found->second) {
+                        if (!context_compatible(*candidate, diagnostic)) continue;
+                        if (stale_reason(*candidate, diagnostic, report)) stale_candidate = true;
+                        else matches.push_back(candidate);
+                    }
                 if (matches.empty()) {
-                    event["status"] = stale ? "stale" : "missing-reason";
+                    event["status"] = stale || stale_candidate ? "stale" : "missing-reason";
                     visited.insert(step.id);
                 } else if (matches.size() != 1) {
                     event["status"] = "ambiguous-reason";

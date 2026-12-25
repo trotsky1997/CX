@@ -299,8 +299,10 @@ void resolve_inlay(const Path& fixtures) {
     const auto uri = document_file_uri(fixtures / "demo/src/main.cpp");
     const string text = "auto count = 3;\n";
     client.open(uri, text);
+    client.session.provider_facts["snapshot"] = client.session.snapshot;
     client.session.provider_facts["documents"][uri] = {
-        {"version", 1}, {"autoTypes", Json::array({{{"range", range(text, 0, 4)}, {"type", "int"}}})}
+        {"version", 1}, {"sourceText", text},
+        {"autoTypes", Json::array({{{"range", range(text, 0, 4)}, {"type", "int"}}})}
     };
     const auto hints = client.request("textDocument/inlayHint", {
         {"textDocument", {{"uri", uri}}}, {"range", range(text, 0, text.size())}

@@ -151,7 +151,10 @@ Result<LossResult> compute_masked_huber_loss(TensorView prediction,
         }
     }
 
-    return LossResult{static_cast<float>(loss_sum / count_d), std::move(*gradient)};
+    const auto mean=loss_sum/count_d;
+    if (!std::isfinite(mean) || mean>std::numeric_limits<float>::max())
+        return detail::fail(ErrorCode::overflow,"Masked Huber loss is outside finite F32");
+    return LossResult{static_cast<float>(mean), std::move(*gradient)};
 }
 
 } // namespace
@@ -164,9 +167,9 @@ Result<LossResult> masked_huber_loss(TensorView prediction, TensorView target,
             !status) {
             return std::unexpected(status.error());
         }
-        if (auto status = detail::f32_view(mask); !status) {
-            return std::unexpected(status.error());
-        }
+        if (mask.dtype()!=DType::u8) {
+            if (auto status=detail::f32_view(mask); !status) return std::unexpected(status.error());
+        } else if (auto status=detail::view_status(mask); !status) return std::unexpected(status.error());
         if (mask.layout.shape != prediction.layout.shape) {
             return detail::fail(kInvalidValueError,
                                 "Masked Huber loss requires mask shape to match prediction");
@@ -177,15 +180,18 @@ Result<LossResult> masked_huber_loss(TensorView prediction, TensorView target,
         }
 
         auto read_mask = [&](std::size_t index) -> Result<bool> {
-            auto value = detail::linear(mask, index);
-            if (!value) {
-                return std::unexpected(value.error());
-            }
-            if (*value == 1.0f) {
-                return true;
-            }
-            if (*value == 0.0f) {
-                return false;
+            if (mask.dtype()==DType::u8) {
+                auto logical=index_from_linear(mask.shape(),index);
+                auto offset=locate(mask.layout,logical,mask.storage.size());
+                if (!offset) return std::unexpected(offset.error());
+                const auto byte=std::to_integer<unsigned>(mask.storage[*offset]);
+                if (byte==0) return false;
+                if (byte==1) return true;
+            } else {
+                auto value=detail::linear(mask,index);
+                if (!value) return std::unexpected(value.error());
+                if (*value==1.0f) return true;
+                if (*value==0.0f) return false;
             }
             return detail::fail(kInvalidValueError,
                                 "Masked Huber loss mask entries must be 0 or 1");

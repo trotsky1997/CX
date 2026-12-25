@@ -55,6 +55,22 @@ void test_local_value_paging() {
     assert(view.variables("", 4, 1).at("variables").empty());
     assert(view.variables("indexed", std::numeric_limits<std::int64_t>::max(), 0).at("variables").empty());
     assert(view.variables("", 3, std::numeric_limits<std::int64_t>::max()).at("variables").size() == 1);
+    std::vector<DapLocalVariable> invalid_hints;
+    for (const Json& hint : {Json(nullptr), Json("property"), Json::array({"readOnly"}), Json(7)}) {
+        auto child = record("badHint", "7", "int", 0, DapChildKind::named);
+        child.presentation_hint.emplace(hint);
+        const auto direct = dap_local_variable_json(child);
+        assert(!direct.contains("presentationHint") && direct["value"] == "7");
+        invalid_hints.push_back(std::move(child));
+    }
+    auto valid_hint = record("goodHint", "8", "int", 0, DapChildKind::named);
+    valid_hint.presentation_hint.emplace(Json{{"kind", "property"}});
+    invalid_hints.push_back(std::move(valid_hint));
+    const auto hint_page = DapLocalValuePaging(invalid_hints).variables("named", 0, 0)["variables"];
+    assert(hint_page.size() == 5);
+    for (std::size_t i = 0; i < 4; ++i) assert(!hint_page[i].contains("presentationHint"));
+    assert(hint_page[4]["presentationHint"]["kind"] == "property");
+
     DapLocalValuePaging empty({});
     assert(empty.variables().at("variables").empty());
 

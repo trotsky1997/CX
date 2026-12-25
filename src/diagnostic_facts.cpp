@@ -41,13 +41,21 @@ Json location(const Json &raw, const Path &cwd) {
     return loc;
 }
 
-void group(Groups &groups, const Json &loc, string level, size_t i) {
+string diagnostic_level(string level) {
     if (level == "fatal" || level == "fatal error")
-        level = "error";
+        return "error";
+    return level;
+}
+
+void group(Groups &groups, const Json &loc, string level, size_t i) {
+    level = diagnostic_level(std::move(level));
     if (level != "error" && level != "warning" && level != "note")
         return;
-    if (loc.is_object() && loc.contains("source") && loc.contains("line"))
-        groups[{loc.at("source").get<string>(), loc.at("line").get<int>(), level}].push_back(i);
+    const auto &source = member(loc, "source");
+    const auto &line = member(loc, "line");
+    if (source.is_string() && !source.get_ref<const string&>().empty() &&
+        line.is_number_integer() && line > 0 && line <= 0x7fffffff)
+        groups[{source.get<string>(), line.get<int>(), level}].push_back(i);
 }
 
 Json read_facts(const Path &file) {
@@ -61,7 +69,8 @@ Json read_facts(const Path &file) {
             return nullptr;
         auto record = Json::parse(line, nullptr, false);
         if (!record.is_object() || label(record, "schema") != "cxc.diagnostic-facts.v1" ||
-            label(record, "kind") != "diagnostic" || member(record, "ordinal") != facts.size() + 1)
+            label(record, "kind") != "diagnostic" || !member(record, "ordinal").is_number_integer() ||
+            member(record, "ordinal") != facts.size() + 1)
             return nullptr;
         facts.push_back(std::move(record));
     }
@@ -109,7 +118,7 @@ void attach(Json &row, const Json &raw, const Path &cwd, const Path &input) {
     // Project only reviewed fields. Facts may contain deep, compiler-specific
     // trees and paths. Never use them to open arbitrary files.
     row["frontendOrdinal"] = raw.at("ordinal");
-    if (label(raw, "severity") == "error") {
+    if (diagnostic_level(label(raw, "severity")) == "error") {
         for (auto &frame : member(raw, "instantiations")) {
             auto loc = location(member(frame, "location"), cwd);
             if (!loc.is_object() || loc.value("system", false) ||

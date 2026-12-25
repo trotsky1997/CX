@@ -9,4 +9,8 @@ int main(){auto parameters=tensor_test::make({2},{1,-2}),gradient=tensor_test::m
     REQUIRE(!AdamW::create(p.view(),0.1f,1,0.9f));REQUIRE(!AdamW::create(p.view(),0.1f,0.9f,0.999f,0));REQUIRE(!optimizer->step(parameters.view(),gradient.view()));REQUIRE(optimizer->step_count()==2);
 
     REQUIRE(!AdamW::from_state(tensor_test::make({1},{0}),tensor_test::make({1},{-1}),1,0.1f));
+    auto zero=AdamW::from_state(tensor_test::make({1},{0}),tensor_test::make({1},{0}),0,0.1f);
+    REQUIRE(zero&&zero->step_count()==0);
+    auto bad_count=AdamW::from_state(tensor_test::make({1},{1}),tensor_test::make({1},{1}),0,0.1f);
+    REQUIRE(!bad_count&&bad_count.error().code==ErrorCode::invalid_data);
 }

@@ -1,0 +1,61 @@
+---
+title: "更新应用资源"
+description: "修改数据资源而无需重新编译 C++ 源文件。"
+---
+
+此示例需要具有 `native.resource-stage` 的 CX 开发版和兼容 Linux CXC SDK，使用本地文件，无需额外包。新建目录并保存以下三个文件。
+
+```toml cx.toml
+[package]
+name = "resource-guide"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[native]
+kind = "app"
+modules = false
+sources = ["main.cpp"]
+
+[native.resource-stage]
+directory = "resources"
+
+[[native.resource-outputs]]
+package = "resource-guide"
+resource = "theme/current.txt"
+kind = "data"
+path = "assets/theme.txt"
+```
+
+```cpp main.cpp
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string>
+int main(int argc, char** argv) {
+    if (argc < 1) return 1;
+    auto root = std::filesystem::absolute(argv[0]).parent_path();
+    std::ifstream in(root / "resources/theme/current.txt");
+    std::string theme;
+    if (!std::getline(in, theme)) return 2;
+    std::cout << theme << "\n";
+}
+```
+
+```text assets/theme.txt
+light
+```
+
+## 构建运行
+
+先创建锁，构建后找到 JSON 中的 `outputs` 可执行路径。执行该文件，输出 `light`。程序会从可执行文件旁的 `resources/theme/current.txt` 读取数据。
+
+```sh build
+cx lock --offline --json
+cx build --locked --offline --json
+```
+
+把 `assets/theme.txt` 改为 `dark`，重新执行同一个 build 命令，不需要重新编译源代码。报告 `compiled` 为 0，新的运行输出为 `dark`。如果声明的资源不存在，构建失败并保留之前已提交的资源目录；不要把旧资源误当作本次构建成功。该示例只演示本地应用的数据资源更新，不代表任意生成资源或跨平台行为。

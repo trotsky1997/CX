@@ -9,6 +9,17 @@ namespace {
 
 using detail::fail;
 constexpr auto limit = std::numeric_limits<std::size_t>::max();
+struct Sum {
+    double value=0, correction=0;
+    void add(double term) {
+        const double next=value+term;
+        if(std::isfinite(value)&&std::isfinite(term))
+            correction+=std::abs(value)>=std::abs(term)?(value-next)+term:(term-next)+value;
+        else correction=0;
+        value=next;
+    }
+    double result()const{return value+correction;}
+};
 
 Result<std::size_t> add(std::size_t a, std::size_t b) {
     if (b > limit - a) return fail(ErrorCode::overflow, "Size addition overflow");
@@ -113,6 +124,7 @@ Result<Tensor> pool(TensorView input, const Pool2DOptions& o,
         for (std::size_t y=0; y<(*shape)[2]; ++y)
         for (std::size_t x=0; x<(*shape)[3]; ++x) {
             float value = maximum ? -std::numeric_limits<float>::infinity() : 0.0f;
+            Sum average;
             std::size_t used = 0;
             for (std::size_t ky=0; ky<o.kernel.h; ++ky) {
                 std::size_t iy;
@@ -124,12 +136,12 @@ Result<Tensor> pool(TensorView input, const Pool2DOptions& o,
                     ++used;
                     if (maximum) {
                         if (std::isnan(v) || v > value) value = v;
-                    } else value += v;
+                    } else average.add(v);
                 }
             }
             if (!maximum) {
                 auto d = divisor == AverageDivisor::full_kernel ? *count : used;
-                value = d ? value / static_cast<float>(d) : 0.0f;
+                value = d ? static_cast<float>(average.result() / static_cast<double>(d)) : 0.0f;
             }
             store4(dst, n, c, y, x, value);
         }
@@ -177,7 +189,7 @@ Result<Tensor> conv2d(TensorView input, TensorView weights, const Conv2DOptions&
         for (std::size_t oc=0; oc<(*shape)[1]; ++oc)
         for (std::size_t y=0; y<(*shape)[2]; ++y)
         for (std::size_t x=0; x<(*shape)[3]; ++x) {
-            float sum = bias ? load1(*bias, oc) : 0.0f;
+            Sum sum{bias ? load1(*bias, oc) : 0.0f};
             auto first_channel = (oc / outputs_per_group) * k[1];
             for (std::size_t ic=0; ic<k[1]; ++ic)
             for (std::size_t ky=0; ky<k[2]; ++ky) {
@@ -186,10 +198,10 @@ Result<Tensor> conv2d(TensorView input, TensorView weights, const Conv2DOptions&
                 for (std::size_t kx=0; kx<k[3]; ++kx) {
                     std::size_t ix;
                     if (!coordinate(x, kx, o.stride.w, o.dilation.w, o.padding.left, s[3], ix)) continue;
-                    sum += load4(input, n, first_channel+ic, iy, ix) * load4(weights, oc, ic, ky, kx);
+                    sum.add(static_cast<double>(load4(input, n, first_channel+ic, iy, ix)) * load4(weights, oc, ic, ky, kx));
                 }
             }
-            store4(dst, n, oc, y, x, sum);
+            store4(dst, n, oc, y, x, static_cast<float>(sum.result()));
         }
         return result;
     });

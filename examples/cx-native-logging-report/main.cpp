@@ -38,6 +38,7 @@ void ring_retention(cx::test::Context& context) {
     const auto matches = cx::logging::select_event_fields(snapshot.events, query);
     context.require(matches.size() == 1, "one retained end event matches");
     context.check(matches.front() == 0, "retained events are oldest first");
+    std::cout<<"retained="<<snapshot.events.size()<<" overwritten="<<sink.overwritten()<<" match="<<matches.front();
 }
 
 void structured_selection(cx::test::Context& context) {
@@ -58,8 +59,9 @@ void structured_selection(cx::test::Context& context) {
     context.check(matches.front() == 3, "matching event has the original input index");
 
     query.limit = 0;
-    context.check(cx::logging::select_event_fields(events, query).empty(),
-                  "zero limit selects no events");
+    const auto limited=cx::logging::select_event_fields(events, query);
+    context.check(limited.empty(), "zero limit selects no events");
+    std::cout<<"recorded="<<events.size()<<" match="<<matches.front()<<" limit0="<<limited.size();
 }
 
 const cx::test::Registrar retention_test("logging-report", "ring retention", ring_retention);

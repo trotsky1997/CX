@@ -69,14 +69,13 @@ class AsyncOnce final {
         std::optional<Result> result;
         bool producer_finished = false, producer_taken = false;
 
-        void publish(Result value) {
-            {
-                std::lock_guard lock(mutex);
-                if (producer_finished) return;
-                producer_finished = true;
-                result.emplace(std::move(value));
-            }
-            ready.signal();
+        void store(Result&& value) {
+            std::lock_guard lock(mutex);
+            if (producer_finished) return;
+            // A producer error can throw during its move into shared storage.
+            // Keep the producer live until a result is actually stored.
+            result.emplace(std::move(value));
+            producer_finished = true;
         }
     };
 
@@ -100,25 +99,18 @@ public:
         [[nodiscard]] bool set_value(U&& value) {
             if (!state_) return false;
             Result result{std::make_shared<const T>(std::forward<U>(value))};
-            auto state = std::exchange(state_,{});
-            state->publish(std::move(result));
-            return true;
+            return publish(std::move(result));
         }
 
         [[nodiscard]] bool set_error(E error) {
             if (!state_) return false;
             Result result=std::unexpected(AsyncOnceError<E>::failure(std::move(error)));
-            auto state = std::exchange(state_,{});
-            state->publish(std::move(result));
-            return true;
+            return publish(std::move(result));
         }
 
         [[nodiscard]] bool cancel() {
             if (!state_) return false;
-            auto state = state_;
-            state_.reset();
-            state->publish(std::unexpected(AsyncOnceError<E>::cancelled()));
-            return true;
+            return publish(std::unexpected(AsyncOnceError<E>::cancelled()));
         }
 
         [[nodiscard]] bool finished() const noexcept { return !state_; }
@@ -126,11 +118,20 @@ public:
     private:
         friend class AsyncOnce;
         explicit Producer(std::shared_ptr<State> state) noexcept : state_(std::move(state)) {}
+        bool publish(Result&& result) {
+            state_->store(std::move(result));
+            // Consume the producer before resuming waiters inline; reentrant
+            // settlement must see a finished producer.
+            auto state = std::exchange(state_, {});
+            state->ready.signal();
+            return true;
+        }
         void abandon() noexcept {
             if (!state_) return;
             auto state = std::exchange(state_, {});
             try {
-                state->publish(std::unexpected(AsyncOnceError<E>::producer_abandoned()));
+                state->store(std::unexpected(AsyncOnceError<E>::producer_abandoned()));
+                state->ready.signal();
             } catch (...) {
                 // Destruction cannot propagate. Publishing only fails on allocation
                 // while constructing the error/result, in which case waiters remain

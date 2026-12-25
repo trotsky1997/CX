@@ -1,4 +1,7 @@
 #include "sdk.hpp"
+#include "sdk_profile_materials.hpp"
+#include "sdk_native_descriptor.hpp"
+#include "sdk_file_record.hpp"
 #include "cxlib_wait.hpp"
 #include "cppfront.hpp"
 #include "cross.hpp"
@@ -141,6 +144,7 @@ class WindowsTree {
             auto record = files.find(key);
             if (record == files.end())
                 fail("integrity", "untracked SDK file " + key);
+            sdk_require_file_record_shape(*record, key);
             uint64_t size = (uint64_t(entry.nFileSizeHigh) << 32) | entry.nFileSizeLow;
             if (record->contains("link") || size != record->at("size").get<uint64_t>() ||
                 (component.extension() == L".exe") != record->at("executable").get<bool>())
@@ -185,30 +189,17 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
         fail("integrity", "unexpected SDK manifest digest in " + u8(root));
     auto doc = Json::parse(contents);
     bool cross = !target.empty() && target != host().id;
-    if (doc.at("platform") != host().id || !doc.at("files").is_object())
-        fail("sdk", "an SDK for " + host().id + " is required");
+    sdk_require_host_descriptor(doc, host().id);
     if (cross && wasm_target(target)) {
-        auto provided = doc.value("targets", Strings{});
-        if (doc.at("format") != "cx-target/1" || doc.at("target") != wasm_pack(target) ||
-            doc.at("entry") != u8(binary("bin/clang++")) ||
-            doc.at("runner") != u8(binary("bin/wasmtime")) ||
-            provided !=
-                Strings{"wasm32-wasi", "wasm32-wasip2", "wasm32-wasip3", "wasm32-unknown-unknown"})
-            fail("target", "this target pack cannot build for " + target);
-    } else if (cross && windows_cross(target)) {
-        if (doc.at("format") != "cx-target/1" || doc.at("target") != target ||
-            doc.at("entry") != "bin/cxc" || doc.at("triple") != "x86_64-w64-mingw32" ||
-            doc.at("runner") != "external")
-            fail("target", "this target pack cannot build for " + target);
-    } else if (cross) {
-        if (target != "linux-arm64" || doc.at("format") != "cx-target/1" ||
-            doc.at("target") != target || doc.at("entry") != "bin/aarch64-linux-gnu-g++-16" ||
-            doc.at("runner") != "bin/qemu-aarch64-static")
-            fail("target", "this target pack cannot build for " + target);
-    } else if (doc.at("format") != "cx-sdk/1" || doc.at("entry") != u8(binary("bin/cx")))
-        fail("sdk", "use a native CX SDK for " + host().id);
+        sdk_require_wasm_target_descriptor(doc, target, wasm_pack(target),
+                                           u8(binary("bin/clang++")), u8(binary("bin/wasmtime")));
+    } else if (cross)
+        sdk_require_native_cross_descriptor(doc, target, windows_cross(target));
+    else
+        sdk_require_native_descriptor(doc, host().id, u8(binary("bin/cx")));
     const auto &files = doc.at("files");
     auto verify_file = [&](const string &key, const Json &record, Path &checked_parent) {
+        sdk_require_file_record_shape(record, key);
         auto file = root / path(key);
         if (key.empty() || path(key).is_absolute() || key.find_first_of("\\\r\n") != string::npos ||
             u8(file.lexically_relative(root)) != key || key.contains(':'))
@@ -239,14 +230,11 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
                 fail("integrity", "SDK file changed or missing: " + key);
         }
     };
-    const auto profile = doc.value("profile", "full");
+    const auto profile = sdk_profile_name(doc, cross);
     const bool core = !cross && profile == "core";
-    if (profile != "full" && !core)
-        fail("sdk", "unsupported SDK profile");
-    if (core && (!doc.contains("cxc") || !valid_id(doc.value("parentSha256", ""))))
+    if (core && (!doc.contains("parentSha256") || !doc.at("parentSha256").is_string() ||
+                 !valid_id(doc.at("parentSha256").get<string>())))
         fail("sdk", "a core SDK requires CXC and the full SDK identity");
-    if (!cross && !doc.contains("cxc"))
-        fail("sdk", "a complete CX SDK requires CXC and its built-in Cpp2 frontend");
 #ifdef _WIN32
     Strings entrypoints{"bin/cx.exe",
                         "bin/cx-clang-worker.exe",
@@ -364,10 +352,9 @@ Json inspect(const Path &root, const string &expected, bool deep, const string &
             require_wait_headers(entrypoints, root, files, base + "include/c++/17.0.0/");
         }
     }
+    sdk_require_declared_materials(files, entrypoints);
     Path last_parent;
     for (auto &entry : entrypoints) {
-        if (!files.contains(entry))
-            fail("sdk", "required component missing from manifest: " + entry);
         if (!deep)
             verify_file(entry, files.at(entry), last_parent);
     }
@@ -473,6 +460,32 @@ void print(const Json &data, bool json) {
     }
 }
 } // namespace
+Json packaged_cxc_driver(const Path &selected) {
+#ifdef _WIN32
+    (void)selected;
+    return nullptr;
+#else
+    if (selected.filename() != "cxc" || selected.parent_path().filename() != "bin")
+        return nullptr;
+    const auto root = selected.parent_path().parent_path();
+    const auto inventory = root / "toolchain.json";
+    if (!fs::exists(fs::symlink_status(inventory)))
+        return nullptr;
+    if (fs::canonical(selected) != selected ||
+        !fs::equivalent(selected, local(root, "bin/cxc", "CX SDK CXC launcher")))
+        fail("sdk", "unexpected CX SDK CXC launcher location");
+    // This checks the ordinary SDK entry points (including the selected launcher),
+    // actual inner driver, and complete Cpp2 component. Its recursive Cppfront
+    // inspection names the inner driver directly.
+    const auto sdk = inspect(root, "", false);
+    if (sdk.value("cxc", "").empty())
+        fail("sdk", "the selected CX SDK has no CXC component");
+    const auto inner = local(root, "sdk/usr/lib/cx/lib/cxc/bin/cxc", "CX SDK CXC driver");
+    return {{"driver", u8(inner)}, {"launcher", u8(selected)},
+            {"launcherSha256", file_hash(selected)}, {"sdkManifest", u8(inventory)},
+            {"sdkManifestSha256", sdk.at("id")}};
+#endif
+}
 bool target_installed(const string &id) {
     if (id == host().id)
         return true;

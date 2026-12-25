@@ -15,9 +15,42 @@ Error query_error(string code, string message, const Path& source = {}) {
 }
 
 bool relative_manifest_path(const Path& path) {
-    if (path.empty() || path.has_root_path()) return false;
-    for (const auto& part : path) if (part == "..") return false;
+    if (path.empty() || path.has_root_path() || path.filename().empty()) return false;
+    const auto spelling = path.generic_string();
+    if (spelling.find_first_of(":\\\r\n") != string::npos ||
+        spelling.find('\0') != string::npos) return false;
+    for (const auto& part : path) if (part == ".." || part == ".") return false;
     return true;
+}
+
+Result<void> ordinary_manifest_path(const Path& prefix, const Path& relative) {
+    auto current = prefix;
+    std::error_code ec;
+    // Check the selected root and each descendant without accepting links.
+    // This is preflight, not an atomic filesystem open/containment guarantee.
+    auto directory = [&]() -> Result<void> {
+        const auto status = fs::symlink_status(current, ec);
+        if (!ec && fs::is_symlink(status))
+            return std::unexpected(query_error("invalid-manifest-path", "Linked installation directory", current));
+        if (ec || !fs::is_directory(current, ec))
+            return std::unexpected(query_error("manifest-read-failed", "Cannot open installation manifest directory", current));
+        return {};
+    };
+    if (auto checked = directory(); !checked) return checked;
+    const auto end = relative.end();
+    for (auto it = relative.begin(); it != end; ++it) {
+        current /= *it;
+        if (std::next(it) != end) {
+            if (auto checked = directory(); !checked) return checked;
+            continue;
+        }
+        const auto status = fs::symlink_status(current, ec);
+        if (!ec && fs::is_symlink(status))
+            return std::unexpected(query_error("invalid-manifest-path", "Linked installation manifest", current));
+        if (ec || !fs::is_regular_file(current, ec))
+            return std::unexpected(query_error("manifest-read-failed", "Installation manifest is not a readable regular file", current));
+    }
+    return {};
 }
 
 string field(const Json& object, const char* name, const string& fallback = {}) {
@@ -167,7 +200,9 @@ Result<Json> installed_component_query(const Path& prefix, const Path& manifest_
                                       const InstalledComponentQuery& query) {
     if (prefix.empty() || !relative_manifest_path(manifest_path))
         return std::unexpected(query_error("invalid-manifest-path",
-            "An explicit prefix and a relative manifest path without parent traversal are required.", manifest_path));
+            "An explicit prefix and a portable prefix-relative manifest file without dot components are required.", manifest_path));
+    if (auto checked = ordinary_manifest_path(prefix, manifest_path); !checked)
+        return std::unexpected(checked.error());
     const auto source = prefix / manifest_path;
     std::ifstream stream(source, std::ios::binary);
     if (!stream) return std::unexpected(query_error("manifest-read-failed", "Cannot open installation manifest.", source));

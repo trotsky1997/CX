@@ -1,44 +1,27 @@
 ---
-title: "Your first C++ program"
-description: "Run a file, create a project and find out what the build produced."
+title: "Welcome to CX"
+description: "A toolkit for developing and distributing C++ projects."
 ---
 
-CX handles the build graph, dependencies and developer commands. [CXC](https://trotsky1997.github.io/CXC/) compiles the C++ code. [Set up CX](/setup) if `cx doctor --json` fails.
 
-## Run a file
+CX organizes your C++ project, resolves its dependencies and drives the build. The
+[CXC compiler](https://trotsky1997.github.io/CXC/) translates your program into
+native code. The project is in preview: this manual describes the current
+development line, not a promise of complete C++29 conformance or a stable release.
 
-Save `hello.cpp` in an empty folder. The compiler needs a C++23 library with `<print>`.
+## Start here
 
-```cpp
-#include <print>
+<CardGroup cols={2}>
+  <Card title="Install CX" href="/setup">Select a supported distribution and toolchain.</Card>
+  <Card title="Build your first program" href="/quickstart">Write, check, build and run a C++ project.</Card>
+  <Card title="Organize a workspace" href="/project">Share settings and select programs or packages.</Card>
+  <Card title="Work with packages" href="/registries">Discover dependencies and understand their source and material status.</Card>
+  <Card title="Follow a guide" href="/guides">Solve a specific development task with examples.</Card>
+  <Card title="Command and symbol reference" href="/cli-reference">Find commands and separate tool output from program output.</Card>
+</CardGroup>
 
-int main() {
-    std::println("The answer is {}", 6 * 7);
-}
-```
+## Explore farther
 
-```bash
-cx run hello.cpp
-```
-
-Expect `The answer is 42`. CX does not need a project manifest for this command. Start a real project when you want to share settings, build several targets or add a dependency.
-
-## Start a project
-
-```bash
-cx new aurora
-cd aurora
-cx check
-cx run
-cx build --release --json
-```
-
-The last command returns a JSON document. Read `outputs` for artifact paths and `compiled` and `cached` for work done by the compiler. Run it again without editing the sources to see which results CX reuses.
-
-## Next
-
-- [Set up a workspace](/project) with a module library and an application.
-- [Add a Git library](/git) directly from its repository.
-- [Run WebAssembly and WASI](/wasm) from the same C++ workspace.
-- [Automate a build](/automation) and distinguish project failures from program output.
-- [Audit dependencies and size](/dependencies) when choosing between Core and Full.
+- [Development checks](/checks) and [CI](/automation).
+- [Cpp2](/cppfront), [CUDA](/cuda), and [WebAssembly](/wasm).
+- [Current project roadmap](https://github.com/trotsky1997/CX/blob/milestone/0.1.0-m1/CX-roadmap.md) for implementation and test status.

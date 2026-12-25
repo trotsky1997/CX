@@ -22,17 +22,18 @@ void append_error(std::string& destination, std::string_view message) {
 
 } // namespace
 
-std::string AggregateResult::format(ReportFormat format) const {
-    return format_report(result, format);
-}
-
 AggregateResult aggregate_runs(const std::vector<RunShard>& shards) {
     AggregateResult aggregate;
+    aggregate.result.repeat = 0;
     aggregate.shard_labels.reserve(shards.size());
+    aggregate.shard_ranges.reserve(shards.size());
+    if (!shards.empty()) aggregate.result.seed = shards.front().result.seed;
 
     for (const auto& shard : shards) {
         aggregate.shard_labels.push_back(shard.label);
         const auto& source = shard.result;
+        aggregate.shard_ranges.push_back({aggregate.result.tests.size(), source.tests.size(), source.seed, source.cancelled});
+        if (aggregate.result.seed != source.seed) aggregate.result.seed.reset();
 
         if (!add_checked(aggregate.result.selected, source.selected))
             append_error(aggregate.result.error, "aggregate selected count overflow");
@@ -51,9 +52,19 @@ AggregateResult aggregate_runs(const std::vector<RunShard>& shards) {
                                       source.tests.begin(), source.tests.end());
         aggregate.result.registration_issues.insert(aggregate.result.registration_issues.end(),
             source.registration_issues.begin(), source.registration_issues.end());
-        if (!source.error.empty()) append_error(aggregate.result.error, source.error);
+        // Canonical Runner cancellation is already represented by the
+        // aggregate flag. Do not turn duplicate shard cancellation messages
+        // into an independent synthetic run error.
+        if (!source.error.empty() && !(source.cancelled && source.error == "test run cancelled"))
+            append_error(aggregate.result.error, source.error);
         aggregate.result.cancelled = aggregate.result.cancelled || source.cancelled;
-        if (source.seed) aggregate.result.seed = source.seed;
+    }
+    if (aggregate.result.cancelled) {
+        if (aggregate.result.error.empty()) aggregate.result.error = "test run cancelled";
+        else if (aggregate.result.error == "test run cancelled")
+            // This spelling came from an independently failing, noncancelled
+            // shard. Keep it distinct from the actual cancellation flag.
+            aggregate.result.error = "aggregate shard error: test run cancelled";
     }
     return aggregate;
 }

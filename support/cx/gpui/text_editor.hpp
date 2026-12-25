@@ -341,6 +341,7 @@ public:
             case Key::x: return cut();
             case Key::v: return paste();
             case Key::z: return undo(extend);
+            case Key::y: return extend ? Result::unhandled : undo(true);
             case Key::home: return move_to(0,extend);
             case Key::end: return move_to(text().size(),extend);
             case Key::left: return horizontal_word(false,extend);
@@ -465,51 +466,17 @@ private:
         else offset=buffer_.previous_grapheme(offset);
         return move_to(offset,extend);
     }
-    enum class WordClass { whitespace, word, punctuation };
-    static WordClass word_class(unsigned char byte) noexcept {
-        if(byte==' ' || byte=='\t' || byte=='\n' || byte=='\r' || byte=='\f' || byte=='\v')
-            return WordClass::whitespace;
-        if(byte>=0x80 || (byte>='a' && byte<='z') || (byte>='A' && byte<='Z') ||
-           (byte>='0' && byte<='9') || byte=='_') return WordClass::word;
-        return WordClass::punctuation;
-    }
-    // Navigation uses grapheme boundaries with ASCII word/punctuation classes.
-    // Non-ASCII graphemes join a word run and whitespace separates runs.
-    std::size_t word_boundary(std::size_t offset,bool right) const noexcept {
-        const GraphemeText graphemes(text());
-        if(right) {
-            if(offset==text().size()) return offset;
-            const auto first=word_class(static_cast<unsigned char>(text()[offset]));
-            if(first!=WordClass::whitespace) {
-                while(offset<text().size() && word_class(static_cast<unsigned char>(text()[offset]))==first)
-                    offset=graphemes.at_boundary(offset).end;
-            }
-            while(offset<text().size() && word_class(static_cast<unsigned char>(text()[offset]))==WordClass::whitespace)
-                offset=graphemes.at_boundary(offset).end;
-            return offset;
-        }
-        std::size_t previous_start=0,run_start=0;
-        WordClass previous=WordClass::whitespace;
-        for(std::size_t at=0;at<offset;) {
-            const auto kind=word_class(static_cast<unsigned char>(text()[at]));
-            if(at==0 || kind!=previous) run_start=at;
-            if(kind!=WordClass::whitespace) previous_start=run_start;
-            previous=kind;
-            at=graphemes.at_boundary(at).end;
-        }
-        return previous_start;
-    }
     Result horizontal_word(bool right,bool extend) {
         const auto selected=selection();
         const auto offset=!extend && !selected.empty()
-            ? (right?selected.end:selected.begin) : word_boundary(caret(),right);
+            ? (right?selected.end:selected.begin) : buffer_.word_boundary(caret(),right);
         return move_to(offset,extend);
     }
     Result erase_word(bool right) {
         if(read_only_) return fail(Result::read_only,"editor is read-only");
         const bool composing=invalidate_ime();
         const auto selected=selection();
-        const auto boundary=selected.empty()?word_boundary(caret(),right):caret();
+        const auto boundary=selected.empty()?buffer_.word_boundary(caret(),right):caret();
         const auto begin=selected.empty()?std::min(caret(),boundary):selected.begin;
         const auto end=selected.empty()?std::max(caret(),boundary):selected.end;
         if(begin==end) {

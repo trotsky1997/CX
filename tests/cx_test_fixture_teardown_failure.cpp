@@ -112,6 +112,36 @@ Registrar cleanup_only_test("scoped_fixture", "cleanup_failure_after_success",
                       "cleanup exception message retained");
     }));
 
+Registrar reuse_test("scoped_fixture", "run_again_after_thrown_body",
+    TestFunction([](Context& context) {
+        std::vector<std::string> calls;
+        unsigned constructions = 0;
+        ScopedFixture scope;
+        scope.add([&]() {
+            ++constructions;
+            return std::make_unique<MemoryFixture>(calls, "only", false, false);
+        });
+        const auto first = scope.run(context, [&](Context&) {
+            calls.push_back("body first");
+            throw std::runtime_error("first failed");
+        });
+        const auto second = scope.run(context, [&](Context&) {
+            calls.push_back("body second");
+        });
+        scope.tear_down(context);
+        const std::vector<std::string> expected{
+            "setup only", "body first", "cleanup only",
+            "setup only", "body second", "cleanup only"};
+        context.check(calls == expected && constructions == 2,
+            "two fresh resource instances, exactly one cleanup each");
+        context.check(first.failure_phase == Phase::body &&
+                      exception_message(first.exception) == "first failed" &&
+                      first.cleanup_failures.empty(),
+            "first returned exception remains owned after rerun");
+        context.check(!second.exception && second.cleanup_failures.empty(),
+            "second run succeeds independently");
+    }));
+
 } // namespace
 
 int main(int argc, char** argv) { return cx::test::run_main(cx::test::registry(),argc,argv,std::cout,std::cerr); }

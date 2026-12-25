@@ -105,11 +105,23 @@ struct Resolver {
     // Keep a single module mode per node. Every edge is checked on visit,
     // including a second parent with different requirements in a diamond.
     std::map<string, Json> consumers;
-    void remember_mode(const string &alias, bool native, const Json *parent) {
-        if (!parent || parent->contains("native") || (!native && top.contains(alias)))
-            return;
-        consumers.try_emplace(scope(alias, native), Json{{"cpp", parent->at("cpp")},
-                                                         {"requires", parent->at("requires")}});
+    void remember_mode(const string &alias, bool native, const Json *parent,
+                       const string &parent_alias = {}) {
+        if (!parent || (!native && top.contains(alias))) return;
+        const auto id = scope(alias, native);
+        bool graph = false;
+        if (parent->contains("native")) {
+            auto inherited = consumers.find(scope(parent_alias, native));
+            graph = parent->at("native").value("modules", false) ||
+                    (inherited != consumers.end() && inherited->second.value("nativeGraph", false));
+            if (!graph || !project.dirs.contains(alias))
+                return; // Ordinary native and external binary dependencies retain their own modes.
+        }
+        Json requested = {{"cpp", parent->at("cpp")}, {"requires", parent->at("requires")}};
+        if (graph) requested["nativeGraph"] = true;
+        auto [pos, inserted] = consumers.try_emplace(id, requested);
+        if (!inserted && graph && pos->second != requested)
+            fail("mode", alias + ": incompatible native module graph environments");
     }
     Json config(const string &alias, bool native) {
         auto key = scope(alias, native);
@@ -148,10 +160,11 @@ struct Resolver {
         }
         return all;
     }
-    void gather(const string &alias, bool native, const Json *parent = nullptr) {
+    void gather(const string &alias, bool native, const Json *parent = nullptr,
+                const string &parent_alias = {}) {
+        remember_mode(alias, native, parent, parent_alias);
         if (!visited.insert((native ? "host:" : "") + alias).second)
             return;
-        remember_mode(alias, native, parent);
         auto cfg = config(alias, native);
         auto deps = dependencies(cfg, alias, native);
         for (auto &[name, range] : deps.items()) {
@@ -191,9 +204,9 @@ struct Resolver {
                 pending.push_back({alias, native, name, request});
             } else if (range == "workspace") {
                 require_member(name, alias);
-                gather(name, native, &cfg);
+                gather(name, native, &cfg, alias);
             } else if (project.meta.at("sources").contains(name))
-                gather(name, native, &cfg);
+                gather(name, native, &cfg, alias);
             else
                 constraints[binding_id(name, native)].push_back(range);
         }
@@ -300,7 +313,7 @@ struct Resolver {
             auto package = upstream.mount(key, request, native, cfg);
             upstream_edges[{scope(parent, native), key}] = package;
             if (!package.empty())
-                gather(package, native, &cfg);
+                gather(package, native, &cfg, parent);
         }
         if (solve(constraints))
             return true;
@@ -418,7 +431,7 @@ struct Resolver {
                 provider = mount(key, dep.get<string>(), native);
             if (provider.empty())
                 continue;
-            remember_mode(provider, native, &cfg);
+            remember_mode(provider, native, &cfg, alias);
             auto child = visit(provider, native);
             if (external && n.cfg.contains("native") && n.cfg.at("native").contains("linkOrder")) {
                 for (auto &link : n.cfg["native"]["linkOrder"])

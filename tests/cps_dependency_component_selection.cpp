@@ -4,12 +4,13 @@
 #include <cassert>
 
 using namespace cx::cps;
+using cx::Json;
 
-// Source-only tests. The parent test runner may call this function.
+// The parent test runner may call this function.
 void test_cps_dependency_component_selection() {
     const Json target = {
-        {"architecture", "x86_64"}, {"abi", "gnu"}, {"crt", "glibc"},
-        {"configuration", "Release"}, {"role", "library"}, {"toolset", "gcc"}
+        {"architecture", "x86_64"}, {"abi", "gnu"},
+        {"configuration", "Release"}, {"role", "shared"}, {"toolset", "gcc"}
     };
     Json matching = {
         {"type", "dylib"}, {"location", "@prefix@/lib/libgood.so"},
@@ -55,6 +56,27 @@ void test_cps_dependency_component_selection() {
     assert(unavailable.status == NativeAbiStatus::unknown && !unavailable.index);
     auto ambiguous = select_dependency_component({package, package}, {candidates[2]}, target);
     assert(ambiguous.status == NativeAbiStatus::unknown && !ambiguous.index);
+
+    auto other = package;
+    other.name = "Other";
+    package.default_components = {"good"};
+    package.configurations = {"Release", "Debug"};
+    const std::vector<DependencyComponentCandidate> aliases{
+        {"Sample", "good", "Release", "Other:good@Release"},
+        {"Sample", "good", "Release", "Sample:bad@Release"},
+        {"Sample", "good", "Release", "Sample"},
+        {"Sample", "good", "Release", "Sample:good@Debug"},
+        {"Sample", "good", "Release", "Sample:good@"},
+        {"Sample", "good", "Release", "Sample:good@Release"}
+    };
+    auto identities = select_dependency_component({package, other}, aliases, target);
+    assert(identities.status == NativeAbiStatus::compatible && identities.index == 5);
+    for (std::size_t index = 0; index < 5; ++index) {
+        assert(identities.candidates[index].abi.status == NativeAbiStatus::unknown);
+        assert(!identities.candidates[index].resolution);
+    }
+    assert(identities.candidates[4].resolution_error.has_value());
+    assert(identities.candidates[5].resolution->selected.front().at("configuration") == "Release");
 
     auto broken = package;
     broken.components["good"]["requires"] = Json::array({"Absent:missing"});

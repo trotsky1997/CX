@@ -6,7 +6,7 @@
 
 namespace cx::tensor {
 
-// The supplied forward ScatterReduceOp does not contain sum or mean.
+// Sum/mean currently have implementations; min/max return a typed invalid_shape error.
 enum class ScatterBackwardOp { sum, mean, minimum, maximum };
 
 struct ScatterGradients {

@@ -90,7 +90,11 @@ float bfloat16_bits_to_float(std::uint16_t bits) noexcept {
 Result<Tensor> convert_float(TensorView source,DType target,std::size_t max_bytes){return detail::guard([&]()->Result<Tensor>{
     auto supported=[](DType value){return value==DType::f32||value==DType::f16||value==DType::bf16;};
     if(!supported(source.layout.dtype)||!supported(target))return detail::fail(ErrorCode::dtype,"Float conversion supports f32, f16 and bf16");
-    if(auto r=detail::view_status(source);!r)return std::unexpected(r.error());auto output=Tensor::allocate(target,source.layout.shape,max_bytes);if(!output)return std::unexpected(output.error());auto destination=output->view();
+    if(auto r=detail::view_status(source);!r)return std::unexpected(r.error());
+    // Same dtype is an owning bit-preserving copy, not a floating-point
+    // round trip that can quiet a signaling NaN in half/bfloat16.
+    if(source.layout.dtype==target)return pack(source,max_bytes);
+    auto output=Tensor::allocate(target,source.layout.shape,max_bytes);if(!output)return std::unexpected(output.error());auto destination=output->view();
     auto count=elements(source.layout.shape);if(!count)return std::unexpected(count.error());
     for(std::size_t i=0;i<*count;++i){auto index=index_from_linear(source.layout.shape,i);auto at=locate(source.layout,index,source.storage.size());if(!at)return std::unexpected(at.error());float value=0;
         if(source.layout.dtype==DType::f32)std::memcpy(&value,source.storage.data()+*at,4);else{std::uint16_t bits;std::memcpy(&bits,source.storage.data()+*at,2);value=source.layout.dtype==DType::f16?half_bits_to_float(bits):bfloat16_bits_to_float(bits);}

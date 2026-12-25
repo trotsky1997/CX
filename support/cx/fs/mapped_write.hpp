@@ -44,8 +44,8 @@ class MappedWrite {
     [[nodiscard]] std::size_t size() const noexcept { return size_; }
     [[nodiscard]] bool empty() const noexcept { return size_ == 0; }
 
-    // Flushes this region through the OS mapping API, then closes the mapping
-    // and owned file handle. Cleanup is completed even if an operation fails.
+    // Flushes this region through the OS mapping API without closing it.
+    // close() releases the mapping and file; cleanup is attempted even on error.
     [[nodiscard]] Result<void, FileError> flush() & noexcept;
     void flush() && = delete;
     void flush() const && = delete;

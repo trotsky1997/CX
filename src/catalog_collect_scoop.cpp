@@ -19,30 +19,40 @@ bool supported_architecture(const string& arch) {
     return arch == "32bit" || arch == "64bit" || arch == "arm64";
 }
 
-void append_edge(Json& result, const Json& item, const char* role, const string& group = {}) {
-    if (!item.is_string()) return;
+void append_edge(CollectionBuilder& builder, const string& path, Json& result,
+                 const Json& item, const char* role, const string& group = {}) {
+    if (!item.is_string()) {
+        builder.issue(path, "invalid_dependency", "Scoop dependency must be a package name string");
+        return;
+    }
     const string spec = item.get<string>();
     const auto slash = spec.find('/');
     const string name = spec.substr(slash == string::npos ? 0 : slash + 1);
-    if (!component(name)) return;
-    Json edge = {{"name", name}, {"role", role}};
+    if (!component(name)) {
+        builder.issue(path, "invalid_dependency", "Scoop dependency has an invalid package name");
+        return;
+    }
+    Json edge = {{"name", name}, {"requirement", ""}, {"role", role}};
     if (slash != string::npos) {
         const string bucket = spec.substr(0, slash);
-        if (!component(bucket)) return;
+        if (!component(bucket)) {
+            builder.issue(path, "invalid_dependency", "Scoop dependency has an invalid bucket name");
+            return;
+        }
         edge["bucket"] = bucket;
     }
     if (!group.empty()) edge["suggestion"] = group;
     result.push_back(std::move(edge));
 }
 
-Json dependencies(const Json& manifest) {
+Json dependencies(CollectionBuilder& builder, const string& path, const Json& manifest) {
     Json result = Json::array();
     const auto depends = manifest.find("depends");
     if (depends != manifest.end()) {
         if (depends->is_array()) {
-            for (const auto& item : *depends) append_edge(result, item, "runtime");
+            for (const auto& item : *depends) append_edge(builder, path, result, item, "runtime");
         } else {
-            append_edge(result, *depends, "runtime");
+            append_edge(builder, path, result, *depends, "runtime");
         }
     }
     const auto suggest = manifest.find("suggest");
@@ -51,15 +61,15 @@ Json dependencies(const Json& manifest) {
             for (auto it = suggest->begin(); it != suggest->end(); ++it) {
                 if (it.value().is_array()) {
                     for (const auto& item : it.value())
-                        append_edge(result, item, "suggest", it.key());
+                        append_edge(builder, path, result, item, "suggest", it.key());
                 } else {
-                    append_edge(result, it.value(), "suggest", it.key());
+                    append_edge(builder, path, result, it.value(), "suggest", it.key());
                 }
             }
         } else if (suggest->is_array()) {
-            for (const auto& item : *suggest) append_edge(result, item, "suggest");
+            for (const auto& item : *suggest) append_edge(builder, path, result, item, "suggest");
         } else {
-            append_edge(result, *suggest, "suggest");
+            append_edge(builder, path, result, *suggest, "suggest");
         }
     }
     return result;
@@ -89,7 +99,7 @@ void emit_manifest(CollectionBuilder& builder, const string& path, const string&
         Json metadata = {{"scoop", effective}, {"historical", historical}};
         if (effective.contains("url")) metadata["url"] = effective.at("url");
         builder.add(name, version, native_id, Json{{"version", version}},
-                    std::move(variant), dependencies(effective), std::move(metadata), path);
+                    std::move(variant), dependencies(builder, path, effective), std::move(metadata), path);
     };
     if (architectures == manifest.end() || architectures->empty()) {
         emit(manifest, {});

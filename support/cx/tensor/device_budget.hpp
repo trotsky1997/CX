@@ -63,6 +63,33 @@ public:
     std::optional<BudgetReservation> reserve(std::size_t bytes) const;
 };
 
+// CPU bytes and charge share one move-only lifetime. The charge precedes
+// allocation and is returned only after storage is relinquished.
+class BudgetedCpuBuffer {
+    BudgetReservation reservation_;
+    ::cx::Buffer buffer_;
+    BudgetedCpuBuffer(BudgetReservation reservation, ::cx::Buffer buffer) noexcept;
+public:
+    BudgetedCpuBuffer() noexcept = default;
+    ~BudgetedCpuBuffer() = default;
+    BudgetedCpuBuffer(const BudgetedCpuBuffer&) = delete;
+    BudgetedCpuBuffer& operator=(const BudgetedCpuBuffer&) = delete;
+    BudgetedCpuBuffer(BudgetedCpuBuffer&&) noexcept = default;
+    BudgetedCpuBuffer& operator=(BudgetedCpuBuffer&&) noexcept;
+
+    // Charges exact logical CPU byte count. Invalid resource, capacity, or
+    // host allocation failure returns empty; a zero-byte owner is valid.
+    static std::optional<BudgetedCpuBuffer> allocate(
+        const DeviceBudget&, std::size_t bytes, std::size_t max_bytes=default_max_bytes);
+    bool valid() const noexcept { return reservation_.valid(); }
+    std::size_t size() const noexcept { return buffer_.size(); }
+    ::cx::MutableBytes bytes() & noexcept { return buffer_.bytes(); }
+    ::cx::Bytes bytes() const & noexcept { return buffer_.bytes(); }
+    ::cx::MutableBytes bytes() && = delete;
+    ::cx::Bytes bytes() const && = delete;
+    void release() noexcept;
+};
+
 // Owns a CUDA allocation and its budget charge. The charge is acquired before
 // allocation and is returned on allocation failure. Explicit release retains
 // the charge if CUDA reports a release failure.

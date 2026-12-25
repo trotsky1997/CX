@@ -50,27 +50,6 @@ string platform_id(const string& platform) {
     return result;
 }
 
-Json dependencies_for(const Json& formula) {
-    Json result = Json::array();
-    const char* groups[] = {"dependencies", "build_dependencies", "recommended_dependencies",
-                            "optional_dependencies", "test_dependencies", "uses_from_macos"};
-    for (const char* group : groups) {
-        const Json values = array_or_empty(formula, group);
-        for (const auto& item : values) {
-            string name;
-            string requirement;
-            if (item.is_string()) name = item.get<string>();
-            else if (item.is_object()) {
-                name = field(item, "name");
-                requirement = field(item, "version");
-            }
-            if (name.empty()) continue;
-            result.push_back(Json{{"name", name}, {"requirement", requirement}, {"role", group}});
-        }
-    }
-    return result;
-}
-
 Json cask_dependencies(const Json& cask) {
     Json deps = Json::array();
     if (has(cask, "depends_on") && cask.at("depends_on").is_object()) {
@@ -90,6 +69,9 @@ Json effective_entry(const Json& base, const Json& variation) {
     for (auto it = variation.begin(); it != variation.end(); ++it) {
         if (!it.value().is_null()) effective[it.key()] = it.value();
     }
+    // Positional bounds belong to the dependency list they accompany.
+    if (has(variation, "uses_from_macos") && !has(variation, "uses_from_macos_bounds"))
+        effective.erase("uses_from_macos_bounds");
     return effective;
 }
 
@@ -107,7 +89,7 @@ void collect_formula(CollectionBuilder& builder, const Json& formula, const stri
         return;
     }
 
-    const Json deps = dependencies_for(formula);
+    const Json deps = homebrew_formula_dependencies(formula);
     Json metadata = Json::object();
     for (const char* key : {"full_name", "tap", "desc", "homepage", "license", "urls",
                             "versions", "oldnames", "aliases", "ruby_source_path", "source"})
@@ -164,7 +146,7 @@ void collect_formula(CollectionBuilder& builder, const Json& formula, const stri
             version = field(effective.at("versions"), "stable");
         if (version.empty()) version = native_variants.front().version;
         const Json revision = has(effective, "revision") ? effective.at("revision") : native_variants.front().revision;
-        const Json variation_deps = dependencies_for(effective);
+        const Json variation_deps = homebrew_formula_dependencies(effective);
         Json variant{{"kind", "formula"}, {"platform", platform}};
         if (bottles.contains(platform)) variant["bottle"] = bottles.at(platform);
         Json record_metadata = metadata;

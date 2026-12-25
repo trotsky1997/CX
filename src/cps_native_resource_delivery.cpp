@@ -26,8 +26,12 @@ Path report_path(const Json& record, const char* key) {
 
 // Compare path components, including the root, without filesystem access.
 Path beneath(const Path& file, const Path& root) {
-    const auto normalized_root = root.lexically_normal();
+    auto normalized_root = root.lexically_normal();
+    if (normalized_root.has_relative_path() && normalized_root.filename().empty())
+        normalized_root = normalized_root.parent_path();
     const auto normalized_file = file.lexically_normal();
+    if (normalized_file.filename().empty())
+        throw std::invalid_argument("Staged resource must name a file beneath its root");
     auto r = normalized_root.begin();
     auto f = normalized_file.begin();
     for (; r != normalized_root.end(); ++r, ++f) {

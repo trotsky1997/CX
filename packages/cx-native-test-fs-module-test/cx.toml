@@ -1,0 +1,17 @@
+[package]
+name = "cx-native-test-fs-module-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[dependencies]
+cx-test-fs = "workspace"
+[native]
+kind = "test"
+label = "unit"
+output = "cx-native-test-fs-module-test"
+sources = ["tests/cx_test_fs_module.cpp"]
+[native.test-runner]
+kind = "cx-test"

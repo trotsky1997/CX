@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "catalog_cps_usage.hpp"
+#include "cps_conditional_usage.hpp"
 
 namespace cx {
 namespace {
@@ -25,10 +26,46 @@ cps::Result<Json> catalog_cps_usage(const cps::Package &package,
     if (!registry_record.is_object() || !catalog_record.is_object())
         return std::unexpected(invalid_record(package, "Registry and catalog records must be objects"));
 
-    const auto name = registry_record.find("name");
-    if (name != registry_record.end() &&
-        (!name->is_string() || name->get<string>() != package.name))
-        return std::unexpected(invalid_record(package, "Registry name does not match the loaded CPS package"));
+    // Compare exact observed coordinates, not version compatibility. Partial
+    // metadata may omit identity fields but may not contradict the descriptor.
+    const auto matches = [&](const Json& record) {
+        for (const auto& [key, expected] : {std::pair{"name", package.name},
+                                           std::pair{"version", package.version}}) {
+            const auto value = record.find(key);
+            if (value != record.end() && (!value->is_string() || value->get<string>() != expected))
+                return false;
+        }
+        return true;
+    };
+    if (!matches(registry_record))
+        return std::unexpected(invalid_record(package, "Registry name/version does not match the loaded CPS package"));
+    if (!matches(catalog_record))
+        return std::unexpected(invalid_record(package, "Catalog name/version does not match the loaded CPS package"));
+    const auto identity = catalog_record.find("identity");
+    if (identity != catalog_record.end() && (!identity->is_object() || !matches(*identity)))
+        return std::unexpected(invalid_record(package, "Catalog identity does not match the loaded CPS package"));
+
+    // The same package/version can have more than one installed descriptor.
+    // Match each explicitly supplied producer coordinate using its exact path
+    // spelling, without opening or resolving paths.
+    const auto descriptor_matches = [&](const Json& record, const string& expected) {
+        if (!record.is_object()) return true;
+        const auto descriptor = record.find("descriptor");
+        return descriptor == record.end() ||
+            (descriptor->is_string() && descriptor->get<string>() == expected);
+    };
+    const auto provenance = registry_record.find("provenance");
+    if (provenance != registry_record.end() && provenance->is_object()) {
+        const auto native = package.descriptor.string();
+        if (!descriptor_matches(*provenance, native) ||
+            (provenance->contains("source") && !descriptor_matches(provenance->at("source"), native)))
+            return std::unexpected(invalid_record(package, "Registry descriptor does not match the loaded CPS package"));
+    }
+    const auto generic = u8(package.descriptor);
+    if ((catalog_record.contains("variant") && !descriptor_matches(catalog_record.at("variant"), generic)) ||
+        (identity != catalog_record.end() && identity->contains("variant") &&
+         !descriptor_matches(identity->at("variant"), generic)))
+        return std::unexpected(invalid_record(package, "Catalog descriptor does not match the loaded CPS package"));
 
     Strings names;
     if (!options.component.empty()) {
@@ -69,6 +106,11 @@ cps::Result<Json> catalog_cps_usage(const cps::Package &package,
         configuration = registry_record.at("component").at("configuration").get<string>();
     for (const auto &component : names) {
         auto selected = cps::select_component(package, component, options.preferences, configuration);
+        if (!selected) return std::unexpected(selected.error());
+        cps::ResolveOptions condition_options;
+        condition_options.language = options.language;
+        condition_options.target = options.target;
+        selected = cps::conditional_usage(package, *selected, condition_options);
         if (!selected) return std::unexpected(selected.error());
         auto usage = cps::component_usage(package, *selected, options.language, options.windows);
         if (!usage) return std::unexpected(usage.error());

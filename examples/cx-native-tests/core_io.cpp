@@ -40,29 +40,9 @@ namespace {
     return true;
 }
 
-[[nodiscard]] bool slice_equals(const cx::io::OwnedTextSlice &slice,
+[[nodiscard]] bool slice_equals(const cx::OwnedTextSlice &slice,
                                 std::string_view expected) {
-    if constexpr (requires { { slice.view() } -> std::convertible_to<std::string_view>; }) {
-        return std::string_view(slice.view()) == expected;
-    } else if constexpr (requires { { slice.as_view() } -> std::convertible_to<std::string_view>; }) {
-        return std::string_view(slice.as_view()) == expected;
-    } else if constexpr (requires { { slice.str() } -> std::convertible_to<std::string_view>; }) {
-        return std::string_view(slice.str()) == expected;
-    } else if constexpr (requires { { slice.as_str() } -> std::convertible_to<std::string_view>; }) {
-        return std::string_view(slice.as_str()) == expected;
-    } else if constexpr (requires { { slice.text().view() } -> std::convertible_to<std::string_view>; }) {
-        return std::string_view(slice.text().view()) == expected;
-    } else if constexpr (std::convertible_to<const cx::io::OwnedTextSlice &, std::string_view>) {
-        return static_cast<std::string_view>(slice) == expected;
-    } else if constexpr (requires { { slice.bytes() } -> std::convertible_to<cx::Bytes>; }) {
-        return bytes_equal(cx::Bytes(slice.bytes()), expected);
-    } else if constexpr (requires { { slice.as_bytes() } -> std::convertible_to<cx::Bytes>; }) {
-        return bytes_equal(cx::Bytes(slice.as_bytes()), expected);
-    } else {
-        static_assert(sizeof(cx::io::OwnedTextSlice) == 0,
-                      "OwnedTextSlice must expose view/str/bytes accessor");
-        return false;
-    }
+    return slice.utf8() == expected;
 }
 
 enum class TestStreamFault : std::uint8_t {
@@ -166,7 +146,7 @@ class ChunkedFaultWriter {
     }
 };
 
-CX_TEST(core_io, span_reader_and_writer_partial_and_error) {
+CX_TEST("core_io", "span_reader_and_writer_partial_and_error") {
     const auto input = to_bytes("hello");
     cx::io::SpanReader reader(cx::Bytes{input});
 
@@ -232,9 +212,14 @@ CX_TEST(core_io, span_reader_and_writer_partial_and_error) {
     CX_REQUIRE(!full_fail);
     CX_CHECK(full_fail.error() == cx::io::MemoryStreamError::no_space);
     CX_CHECK(cx::io::error_code(full_fail.error()) == "cx.io.no_space");
+    std::cout<<"read:"<<zero_read->count<<","<<head->count<<","<<tail->count<<","<<at_eof->count
+             <<";write:"<<*zero_write<<","<<*w1<<","<<*w2<<","<<*empty_at_full
+             <<";sink:";
+    std::cout.write(reinterpret_cast<const char*>(sink.data()),sink.size());
+    std::cout<<";error:"<<cx::io::error_code(full_fail.error())<<";";
 }
 
-CX_TEST(core_io, owned_line_stream_partial_reads_crlf_and_independent_ownership) {
+CX_TEST("core_io", "owned_line_stream_partial_reads_crlf_and_independent_ownership") {
     cx::io::OwnedLineStreamOptions options{};
     options.line.buffer_bytes = 3; // Forces CR/LF and lines to split across reads.
     options.line.strip_cr_before_lf = true;
@@ -253,6 +238,7 @@ CX_TEST(core_io, owned_line_stream_partial_reads_crlf_and_independent_ownership)
         CX_CHECK((*l1)->line_number == 1);
         CX_CHECK((*l1)->terminated);
         CX_CHECK(slice_equals((*l1)->text, "alpha"));
+        std::cout<<(*l1)->line_number<<":"<<(*l1)->source_offset<<":"<<(*l1)->terminated<<":"<<(*l1)->text.utf8()<<";";
         detached_first = std::move(*l1);
 
         auto l2 = stream.next();
@@ -262,6 +248,7 @@ CX_TEST(core_io, owned_line_stream_partial_reads_crlf_and_independent_ownership)
         CX_CHECK((*l2)->line_number == 2);
         CX_CHECK((*l2)->terminated);
         CX_CHECK(slice_equals((*l2)->text, "beta"));
+        std::cout<<(*l2)->line_number<<":"<<(*l2)->source_offset<<":"<<(*l2)->terminated<<":"<<(*l2)->text.utf8()<<";";
 
         auto l3 = stream.next();
         CX_REQUIRE(l3);
@@ -270,6 +257,7 @@ CX_TEST(core_io, owned_line_stream_partial_reads_crlf_and_independent_ownership)
         CX_CHECK((*l3)->line_number == 3);
         CX_CHECK(!(*l3)->terminated);
         CX_CHECK(slice_equals((*l3)->text, "gamma"));
+        std::cout<<(*l3)->line_number<<":"<<(*l3)->source_offset<<":"<<(*l3)->terminated<<":"<<(*l3)->text.utf8()<<";";
 
         auto end = stream.next();
         CX_REQUIRE(end);
@@ -282,6 +270,7 @@ CX_TEST(core_io, owned_line_stream_partial_reads_crlf_and_independent_ownership)
     }
     CX_REQUIRE(detached_first);
     CX_CHECK(slice_equals(detached_first->text, "alpha"));
+    std::cout<<"detached:"<<detached_first->text.utf8()<<";";
 
     const auto raw_cr_input = to_bytes("a\r\nb\n");
     cx::io::SpanReader raw_reader(cx::Bytes{raw_cr_input});
@@ -305,9 +294,10 @@ CX_TEST(core_io, owned_line_stream_partial_reads_crlf_and_independent_ownership)
     CX_CHECK((*r2)->line_number == 2);
     CX_CHECK((*r2)->terminated);
     CX_CHECK(slice_equals((*r2)->text, "b"));
+    std::cout<<"raw:"<<(*r1)->text.utf8()<<","<<(*r2)->text.utf8()<<";";
 }
 
-CX_TEST(core_io, owned_line_stream_incomplete_line_and_budget_error) {
+CX_TEST("core_io", "owned_line_stream_incomplete_line_and_budget_error") {
     const auto input = to_bytes("one\ntwo");
     cx::io::SpanReader reader_drop(cx::Bytes{input});
     cx::io::OwnedLineStreamOptions drop_opts{};
@@ -345,9 +335,11 @@ CX_TEST(core_io, owned_line_stream_incomplete_line_and_budget_error) {
     CX_CHECK(b2.error().line_number == 2);
     CX_CHECK(!b2.error().line_error.has_value());
     CX_CHECK(budget_reader.position() == 4);
+    std::cout<<"drop:"<<(!second->has_value())<<";first:"<<(*first)->text.utf8()
+             <<";budget:"<<b2.error().source_offset<<","<<b2.error().line_number<<","<<budget_reader.position()<<";";
 }
 
-CX_TEST(core_io, owned_line_stream_validation_cancellation_and_reader_error) {
+CX_TEST("core_io", "owned_line_stream_validation_cancellation_and_reader_error") {
     // Empty scratch buffer.
     {
         const auto input = to_bytes("hi\n");
@@ -419,6 +411,7 @@ CX_TEST(core_io, owned_line_stream_validation_cancellation_and_reader_error) {
         auto after_terminal = stream.next();
         CX_REQUIRE(!after_terminal);
         CX_CHECK(after_terminal.error().reason == cx::io::OwnedLineStreamFailure::line_reader_error);
+        std::cout<<"cancel:"<<cancelled.error().source_offset<<","<<cancelled.error().line_number<<";";
     }
 
     // Underlying reader error transitions stream to terminal error state.
@@ -444,10 +437,12 @@ CX_TEST(core_io, owned_line_stream_validation_cancellation_and_reader_error) {
         auto sticky = stream.next();
         CX_REQUIRE(!sticky);
         CX_CHECK(sticky.error().reason == cx::io::OwnedLineStreamFailure::line_reader_error);
+        std::cout<<"reader:"<<failed.error().source_offset<<","<<failed.error().line_number
+                 <<";sticky:"<<(!sticky)<<";";
     }
 }
 
-CX_TEST(core_io, transfer_session_eof_limit_exact_and_no_space) {
+CX_TEST("core_io", "transfer_session_eof_limit_exact_and_no_space") {
     // Full EOF transfer over small scratch budget.
     {
         const auto input = to_bytes("0123456789abcde");
@@ -475,6 +470,7 @@ CX_TEST(core_io, transfer_session_eof_limit_exact_and_no_space) {
         CX_CHECK(r_consumed == 15);
         CX_CHECK(r_accepted == 15);
         CX_CHECK(r_completion == cx::io::TransferCompletion::eof);
+        std::cout<<"eof:"<<consumed<<","<<accepted<<";repeat:"<<r_consumed<<","<<r_accepted<<";";
     }
 
     // Partial copy bounded by limit.
@@ -496,6 +492,7 @@ CX_TEST(core_io, transfer_session_eof_limit_exact_and_no_space) {
         CX_CHECK(reader.position() == 7);
         CX_CHECK(writer.position() == 7);
         CX_CHECK(bytes_equal(cx::Bytes{sink}.first(7), "0123456"));
+        std::cout<<"limit:"<<consumed<<","<<accepted<<";";
     }
 
     // Exact copy succeeding when source has enough bytes, failing on short EOF.
@@ -514,6 +511,7 @@ CX_TEST(core_io, transfer_session_eof_limit_exact_and_no_space) {
         CX_CHECK(consumed == 7);
         CX_CHECK(accepted == 7);
         CX_CHECK(completion == cx::io::TransferCompletion::exact);
+        std::cout<<"exact:"<<consumed<<","<<accepted<<";";
     }
     {
         const auto input = to_bytes("0123456789abcde");
@@ -531,6 +529,7 @@ CX_TEST(core_io, transfer_session_eof_limit_exact_and_no_space) {
         CX_CHECK(status.error().accepted == 15);
         CX_CHECK(status.error().pending == 0);
         CX_CHECK(status.error().progressKnown);
+        std::cout<<"short:"<<status.error().consumed<<","<<status.error().accepted<<","<<status.error().pending<<";";
     }
 
     // Destination too small: retains unwritten pending bytes on writer_error.
@@ -553,10 +552,13 @@ CX_TEST(core_io, transfer_session_eof_limit_exact_and_no_space) {
         CX_CHECK(!status.error().readerCause.has_value());
         CX_CHECK(bytes_equal(cx::Bytes{small_sink}, "012345"));
         CX_CHECK(bytes_equal(session.pending(), "67"));
+        std::cout<<"no-space:"<<status.error().consumed<<","<<status.error().accepted<<","<<status.error().pending<<";pending:";
+        std::cout.write(reinterpret_cast<const char*>(session.pending().data()),session.pending().size());
+        std::cout<<";";
     }
 }
 
-CX_TEST(core_io, transfer_session_partial_io_fault_recovery_and_validation) {
+CX_TEST("core_io", "transfer_session_partial_io_fault_recovery_and_validation") {
     // Chunked partial reads/writes + recoverable writer_error and reader_error.
     {
         const auto input = to_bytes("0123456789ABCDEF");
@@ -574,6 +576,9 @@ CX_TEST(core_io, transfer_session_partial_io_fault_recovery_and_validation) {
         CX_REQUIRE(first_stop.error().writerCause.has_value());
         CX_CHECK(*first_stop.error().writerCause == TestStreamFault::write_failed);
         CX_CHECK(bytes_equal(session.pending(), "345"));
+        std::cout<<"write-stop:"<<first_stop.error().consumed<<","<<first_stop.error().accepted<<","<<first_stop.error().pending<<";pending:";
+        std::cout.write(reinterpret_cast<const char*>(session.pending().data()),session.pending().size());
+        std::cout<<";";
 
         auto second_stop = session.pump();
         CX_REQUIRE(!second_stop);
@@ -584,6 +589,7 @@ CX_TEST(core_io, transfer_session_partial_io_fault_recovery_and_validation) {
         CX_REQUIRE(second_stop.error().readerCause.has_value());
         CX_CHECK(*second_stop.error().readerCause == TestStreamFault::read_failed);
         CX_CHECK(session.pending().empty());
+        std::cout<<"read-stop:"<<second_stop.error().consumed<<","<<second_stop.error().accepted<<","<<second_stop.error().pending<<";";
 
         auto finished = session.pump();
         CX_REQUIRE(finished);
@@ -592,6 +598,9 @@ CX_TEST(core_io, transfer_session_partial_io_fault_recovery_and_validation) {
         CX_CHECK(accepted == 16);
         CX_CHECK(completion == cx::io::TransferCompletion::eof);
         CX_CHECK(bytes_equal(cx::Bytes{sink}, "0123456789ABCDEF"));
+        std::cout<<"finished:"<<consumed<<","<<accepted<<";payload:";
+        std::cout.write(reinterpret_cast<const char*>(sink.data()),sink.size());
+        std::cout<<";";
     }
 
     // Invalid options, zero-ceiling shortcut, empty scratch, and no_progress.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "editor_protocol.hpp"
+#include "editor_stable_declaration.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -544,6 +544,36 @@ std::optional<Json> normalize_location(const Session& session, const Json& item)
     return std::nullopt;
 }
 
+// A declaration with explicit binding evidence must resolve against that
+// exact current destination. Unversioned ordinary Locations remain explicit
+// provider observations, not inferred current document identity.
+std::optional<Json> normalize_declaration_location(const Session& session, const Json& item) {
+    auto mapped = normalize_location(session, item);
+    if (!mapped || !item.is_object()) return std::nullopt;
+    if (!item.contains("version") && !item.contains("sourceText")) return mapped;
+    if (!item.contains("uri") || !item.at("uri").is_string() ||
+        canonical_uri_key(item.at("uri").get_ref<const string&>()) !=
+        canonical_uri_key(mapped->at("uri").get_ref<const string&>())) return std::nullopt;
+    const auto open = find_object_entry(session.documents, item.at("uri").get_ref<const string&>());
+    if (!open || !open->value->contains("text") || !open->value->at("text").is_string())
+        return std::nullopt;
+    const auto& doc = *open->value;
+    if (item.contains("version") && (!item.at("version").is_number_integer() ||
+        !doc.contains("version") || !doc.at("version").is_number_integer() ||
+        item.at("version") != doc.at("version"))) return std::nullopt;
+    if (item.contains("sourceText") && (!item.at("sourceText").is_string() ||
+        item.at("sourceText") != doc.at("text"))) return std::nullopt;
+    try {
+        const auto& text = doc.at("text").get_ref<const string&>();
+        const auto& range = mapped->at("range");
+        const auto begin = position_offset(text, range.at("start"));
+        const auto end = position_offset(text, range.at("end"));
+        if (begin > end || offset_position(text, begin) != range.at("start") ||
+            offset_position(text, end) != range.at("end")) return std::nullopt;
+    } catch (const std::exception&) { return std::nullopt; }
+    return mapped;
+}
+
 string location_dedup_key(const Json& loc) {
     return canonical_uri_key(loc["uri"].get_ref<const string&>()) + "|" +
            std::to_string(loc["range"]["start"]["line"].get<std::int64_t>()) + ":" +
@@ -560,7 +590,9 @@ void append_locations_field(const Session& session,
     const auto it = sym.find(field);
     if (it == sym.end()) return;
     auto add_one = [&](const Json& entry) {
-        if (auto norm = normalize_location(session, entry)) {
+        auto norm = std::string_view(field) == "declaration" ?
+            normalize_declaration_location(session, entry) : normalize_location(session, entry);
+        if (norm) {
             const string key = location_dedup_key(*norm);
             if (seen.insert(key).second) {
                 out.push_back(std::move(*norm));
@@ -1495,6 +1527,38 @@ Json handle_code_action(const Session& session, const Json& params) {
 
 } // namespace
 
+std::optional<Json> explicit_stable_declaration_locations(const Session& session, const Json& params) {
+    const auto ctx = resolve_document_context(session, params);
+    if (!ctx.fact_doc) return std::nullopt;
+    const auto candidates = select_smallest_candidates(*ctx.fact_doc, extract_position(params));
+    std::vector<const Json*> selected;
+    for (const auto& candidate : candidates) {
+        const auto& symbol = *candidate.symbol;
+        if (!symbol.contains("declaration") || symbol.at("declaration").is_null() ||
+            !symbol.contains("identity") || !symbol.at("identity").is_object()) continue;
+        const auto& identity = symbol.at("identity");
+        if (!identity.contains("provider") || !identity.at("provider").is_string() ||
+            identity.at("provider").get_ref<const string&>().empty() ||
+            !identity.contains("id") || !identity.at("id").is_string() ||
+            identity.at("id").get_ref<const string&>().empty()) continue;
+        selected.push_back(&symbol);
+    }
+    if (selected.empty()) return std::nullopt;
+    if (ctx.open_doc && ctx.fact_doc->contains("sourceText") &&
+        (!ctx.open_doc->contains("text") || ctx.fact_doc->at("sourceText") != ctx.open_doc->at("text")))
+        return Json::array();
+    std::vector<Json> locations;
+    std::set<string> seen;
+    // Distinct stable identities selected ambiguously cannot authorize a
+    // target, even if their displayed source ranges are identical.
+    const auto& identity = selected.front()->at("identity");
+    for (const auto* symbol : selected) {
+        if (symbol->at("identity") != identity) return Json::array();
+        append_locations_field(session, *symbol, "declaration", locations, seen);
+    }
+    return Json(locations);
+}
+
 Json lsp_features(Session& session, const string& method, const Json& params) {
     if (method == "textDocument/documentSymbol") {
         return handle_document_symbol(session, params);
@@ -1509,6 +1573,7 @@ Json lsp_features(Session& session, const string& method, const Json& params) {
         return handle_definition_or_declaration(session, params, "definition");
     }
     if (method == "textDocument/declaration") {
+        if (auto declared = explicit_stable_declaration_locations(session, params)) return *declared;
         return handle_definition_or_declaration(session, params, "declaration");
     }
     if (method == "textDocument/references") {

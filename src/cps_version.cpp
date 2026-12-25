@@ -99,12 +99,16 @@ Result<bool> version_matches(const Package& package, std::string_view requested,
     if (!wanted) return std::unexpected(wanted.error());
     const int package_order = compare_parsed(*wanted, *package_version);
     if (exact) return package_order == 0;
-    if (package_order > 0) return false;
-
     const auto& compatibility = package.compat_version.empty() ? package.version : package.compat_version;
     auto compatible = parse_simple(compatibility);
-    if (!compatible) return std::unexpected(compatible.error());
-    return compare_parsed(*wanted, *compatible) >= 0;
+    if (!compatible) {
+        auto diagnostic = compatible.error();
+        diagnostic.source = package.descriptor;
+        return std::unexpected(std::move(diagnostic));
+    }
+    if (compare_parsed(*compatible, *package_version) > 0)
+        return std::unexpected(Error{"invalid-compat-version", "CPS compatibility version exceeds the declared package version", package.descriptor});
+    return package_order <= 0 && compare_parsed(*wanted, *compatible) >= 0;
 }
 
 } // namespace cx::cps

@@ -5,7 +5,9 @@
 
 namespace cx::tensor {
 
-// Computes the embedding table gradient in logical token order.
+// Computes the embedding table gradient in logical token order per row.
+// Repeated indices accumulate in compensated double, narrowed once to F32;
+// the token-order workspace is independently bounded by default_max_bytes.
 // output_gradient has shape indices.shape followed by the embedding width.
 // The result has shape [num_embeddings, width] and dtype F32.
 // If padding_idx is supplied, occurrences of that index contribute nothing.

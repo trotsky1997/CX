@@ -16,6 +16,7 @@ struct Decoder {
     const schema::LayoutDocument& layout;
     Options options;
     std::size_t count = 0;
+    std::size_t* observed_count=nullptr;
 
     static std::unexpected<Error> fail(ErrorCode code, const std::string& path, std::string message) {
         return std::unexpected(Error{code, path, std::move(message)});
@@ -29,6 +30,7 @@ struct Decoder {
         if (count >= options.max_values || depth > std::min(options.max_depth, options.wire.max_depth))
             return fail(ErrorCode::limit, path, "Dynamic decoding value or depth limit exceeded");
         ++count;
+        if(observed_count)*observed_count=count;
         return {};
     }
     const schema::StructureLayout* structure(std::string_view name) const {
@@ -266,9 +268,15 @@ Result<::cx::json::value> decode(::cx::Bytes message, const schema::LayoutDocume
     return decoder.record(*root, *structure, "$", 0);
 }
 
-Result<::cx::json::value> decode_path(::cx::Bytes message,const schema::LayoutDocument& layout,
-    std::string_view root_name,std::span<const PathElement> elements,Options options) {
-    Decoder decoder{layout,options};
+static Result<::cx::json::value> decode_path_impl(::cx::Bytes message,const schema::LayoutDocument& layout,
+    std::string_view root_name,std::span<const PathElement> elements,Options options,
+    PathError* path_error,WireQueryStats* stats) {
+    Decoder decoder{layout,options,0,stats?&stats->visited_values:nullptr};
+    auto path_failure=[&](PathErrorCode code,std::size_t element,ErrorCode native,
+                         const std::string& path,std::string message) {
+        if(path_error)*path_error=PathError{code,element};
+        return Decoder::fail(native,path,std::move(message));
+    };
     auto root=decoder.structure(root_name);
     if(!root)return Decoder::fail(ErrorCode::unknown_root,"$","Unknown root structure");
     auto reader=Decoder::wire(impl::Reader::parse(message,options.wire),"$");
@@ -285,6 +293,7 @@ Result<::cx::json::value> decode_path(::cx::Bytes message,const schema::LayoutDo
     const schema::ResolvedType* list_type=nullptr;
     std::string path="$";
     for(std::size_t i=0;i<elements.size();++i) {
+        if(path_error)*path_error=PathError{PathErrorCode::decode_error,i};
         const bool last=i+1==elements.size();
         const auto depth=i+1;
         const schema::ResolvedType* type=nullptr;
@@ -292,18 +301,18 @@ Result<::cx::json::value> decode_path(::cx::Bytes message,const schema::LayoutDo
         if(const auto* name=std::get_if<std::string>(&elements[i])) {
             path=detail::member_path(path,*name);
             auto count=decoder.enter(path,depth);if(!count)return std::unexpected(count.error());
-            if(!record || !structure)return Decoder::fail(ErrorCode::type_mismatch,path,"Expected a structure");
+            if(!record || !structure)return path_failure(PathErrorCode::wrong_kind,i,ErrorCode::type_mismatch,path,"Expected a structure");
             auto field=std::find_if(structure->fields.begin(),structure->fields.end(),[&](const auto& f){return f.name==*name;});
-            if(field==structure->fields.end())return Decoder::fail(ErrorCode::unknown_field,path,"Unknown field");
+            if(field==structure->fields.end())return path_failure(PathErrorCode::unknown_field,i,ErrorCode::unknown_field,path,"Unknown field");
             if(field->discriminant) {
                 if(!structure->discriminant_bit_offset)return Decoder::fail(ErrorCode::invalid_layout,path,"Missing union discriminator");
                 auto tag=Decoder::wire(record->scalar<std::uint16_t>(*structure->discriminant_bit_offset),path);
                 if(!tag)return std::unexpected(tag.error());
-                if(*tag!=*field->discriminant)return Decoder::fail(ErrorCode::unknown_field,path,"Union field is inactive");
+                if(*tag!=*field->discriminant)return path_failure(PathErrorCode::unknown_field,i,ErrorCode::unknown_field,path,"Union field is inactive");
             }
             type=&field->type;
             if(!type->is_pointer()) {
-                if(!last)return Decoder::fail(ErrorCode::type_mismatch,path,"Scalar has no child fields");
+                if(!last)return path_failure(PathErrorCode::wrong_kind,i+1,ErrorCode::type_mismatch,path,"Scalar has no child fields");
                 if(type->kind==W::void_)return Value(nullptr);
                 if(field->storage!=Storage::data)return Decoder::fail(ErrorCode::invalid_layout,path,"Scalar field lacks storage");
                 return decoder.read_scalar(*type,[&]<class U>() {
@@ -314,15 +323,15 @@ Result<::cx::json::value> decode_path(::cx::Bytes message,const schema::LayoutDo
             pointer=record->pointer(field->pointer_index);
             if(pointer.is_null()) {
                 if(last)return decoder.defaults(*type,field->default_value,path,depth);
-                return Decoder::fail(ErrorCode::type_mismatch,path,"Cannot traverse a null wire pointer");
+                return path_failure(PathErrorCode::missing_value,i+1,ErrorCode::type_mismatch,path,"Cannot traverse a null wire pointer");
             }
         } else {
             const auto index=std::get<std::size_t>(elements[i]);
             path=detail::index_path(path,index);
             auto count=decoder.enter(path,depth);if(!count)return std::unexpected(count.error());
             if(!list || !list_type || list_type->arguments.size()!=1)
-                return Decoder::fail(ErrorCode::type_mismatch,path,"Expected a list");
-            if(index>=list->size())return Decoder::fail(ErrorCode::out_of_range,path,"List index is outside the list");
+                return path_failure(PathErrorCode::wrong_kind,i,ErrorCode::type_mismatch,path,"Expected a list");
+            if(index>=list->size())return path_failure(PathErrorCode::out_of_range,i,ErrorCode::out_of_range,path,"List index is outside the list");
             type=&list_type->arguments.front();
             if(type->kind==W::structure) {
                 auto next=Decoder::wire(list->structure(index),path);
@@ -335,7 +344,7 @@ Result<::cx::json::value> decode_path(::cx::Bytes message,const schema::LayoutDo
                 continue;
             }
             if(!type->is_pointer()) {
-                if(!last)return Decoder::fail(ErrorCode::type_mismatch,path,"Scalar list element has no child fields");
+                if(!last)return path_failure(PathErrorCode::wrong_kind,i+1,ErrorCode::type_mismatch,path,"Scalar list element has no child fields");
                 return decoder.read_scalar(*type,[&]<class U>() {return list->scalar<U>(index);},path);
             }
             auto next=Decoder::wire(list->pointer(index),path);
@@ -343,7 +352,7 @@ Result<::cx::json::value> decode_path(::cx::Bytes message,const schema::LayoutDo
             pointer=*next;
         }
         if(last)return decoder.pointer_value(*type,pointer,path,depth);
-        if(pointer.is_null())return Decoder::fail(ErrorCode::type_mismatch,path,"Cannot traverse null pointer");
+        if(pointer.is_null())return path_failure(PathErrorCode::missing_value,i+1,ErrorCode::type_mismatch,path,"Cannot traverse null pointer");
         if(type->kind==W::structure) {
             structure=decoder.structure(type->declaration);
             if(!structure)return Decoder::fail(ErrorCode::invalid_layout,path,"Unknown structure");
@@ -354,9 +363,29 @@ Result<::cx::json::value> decode_path(::cx::Bytes message,const schema::LayoutDo
             auto next=Decoder::wire(pointer.as_list(),path);
             if(!next)return std::unexpected(next.error());
             list=*next;list_type=type;record.reset();structure=nullptr;
-        } else return Decoder::fail(ErrorCode::type_mismatch,path,"Selected value has no child fields");
+        } else return path_failure(PathErrorCode::wrong_kind,i+1,ErrorCode::type_mismatch,path,"Selected value has no child fields");
     }
     return Decoder::fail(ErrorCode::type_mismatch,path,"Incomplete schema path");
+}
+
+Result<::cx::json::value> decode_path(::cx::Bytes message,const schema::LayoutDocument& layout,
+    std::string_view root_name,std::span<const PathElement> elements,Options options) {
+    return decode_path_impl(message,layout,root_name,elements,options,nullptr,nullptr);
+}
+
+std::expected<::cx::json::value,PathError> query_wire(
+    ::cx::Bytes message,const schema::LayoutDocument& layout,
+    std::string_view root_name,std::span<const PathElement> path,
+    Options options,WireQueryStats* stats) {
+    if(stats)stats->visited_values=0;
+    PathError error{PathErrorCode::decode_error,0};
+    auto result=decode_path_impl(message,layout,root_name,path,options,&error,stats);
+    if(!result) {
+        if(result.error().code==ErrorCode::limit || result.error().wire_code==impl::ErrorCode::limit)
+            error.code=PathErrorCode::limit;
+        return std::unexpected(error);
+    }
+    return std::move(*result);
 }
 Result<::cx::json::value> detail::decode_default(const schema::ResolvedType& type,
     const schema::DefaultValue& value,const schema::LayoutDocument& layout,Options options,

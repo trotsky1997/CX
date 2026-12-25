@@ -94,12 +94,17 @@ void test_no_merging_by_name_or_symbol_id() {
     const auto composed = compose_ctu_effects(Json::array({tu_a, tu_b, tu_c, tu_d}), links);
     assert(composed.at("functions").size() == 4);
 
-    const auto fn_a = find_ctu_function(composed, "tu-a", 5);
+    assert(!find_ctu_function(Json::object(), "tu-a", 5));
+    assert(!find_ctu_function(composed, "unknown", 5));
+    assert(!find_ctu_function(composed, "tu-a", 99));
+    auto fn_a = find_ctu_function(composed, "tu-a", 5);
     const auto fn_b = find_ctu_function(composed, "tu-b", 5);
     const auto fn_c = find_ctu_function(composed, "tu-c", 1);
     const auto fn_d = find_ctu_function(composed, "tu-d", 2);
     assert(fn_a.has_value() && fn_b.has_value() && fn_c.has_value() && fn_d.has_value());
 
+    (*fn_a)["copyMarker"] = true;
+    assert(!find_ctu_function(composed, "tu-a", 5)->contains("copyMarker"));
     assert(fn_a->at("effects").at("mayReadNonlocalMemory") == true);
     assert(!fn_a->at("effects").contains("mayUnwind"));
 

@@ -2,11 +2,18 @@
 #include "request_state.hpp"
 
 #include <utility>
+#include <algorithm>
 
 namespace cx::ipc {
+namespace {
+bool known_format(PayloadFormat format) noexcept {
+    return format == PayloadFormat::bytes || format == PayloadFormat::json ||
+           format == PayloadFormat::capnp;
+}
+} // namespace
 
 std::optional<Frame> RequestState::request(PayloadFormat format, ::cx::Buffer payload) {
-    if (closed_ || next_id_ == 0 || entries_.size() >= limits_.max_pending ||
+    if (closed_ || !known_format(format) || next_id_ == 0 || entries_.size() >= limits_.max_pending ||
         payload.size() > limits_.max_request_bytes) return std::nullopt;
 
     const auto id = next_id_;
@@ -28,10 +35,32 @@ std::optional<Frame> RequestState::cancel(std::uint64_t id) {
     return frame;
 }
 
+std::vector<Frame> RequestState::cancel_pending() {
+    if (closed_ || pending_ == 0) return {};
+    std::vector<Frame> frames;
+    // Reserve and construct all output before modifying the correlation state.
+    frames.reserve(pending_);
+    for (const auto& [id, entry] : entries_) {
+        if (!entry.reply) {
+            Frame frame;
+            frame.kind = FrameKind::cancel;
+            frame.id = id;
+            frames.push_back(std::move(frame));
+        }
+    }
+    std::sort(frames.begin(), frames.end(), [](const Frame& a, const Frame& b) {
+        return a.id < b.id;
+    });
+    for (const auto& frame : frames) entries_.erase(frame.id);
+    pending_ = 0;
+    return frames;
+}
+
 ReplyStatus RequestState::accept(Frame reply) {
     if (closed_) return ReplyStatus::closed;
     if (reply.kind != FrameKind::response && reply.kind != FrameKind::error)
         return ReplyStatus::invalid_kind;
+    if (!known_format(reply.format)) return ReplyStatus::invalid_format;
     const auto it = entries_.find(reply.id);
     if (it == entries_.end()) {
         // Issued IDs are contiguous and never reused, including after take or cancel.

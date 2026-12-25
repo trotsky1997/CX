@@ -22,6 +22,8 @@ module;
 #include <variant>
 #include <vector>
 #include <random>
+#include <new>
+#include <stdexcept>
 #include "cx/core/buffer.hpp"
 
 export module cx.tensor;

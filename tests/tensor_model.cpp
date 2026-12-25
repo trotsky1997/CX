@@ -42,11 +42,35 @@ int main(){
     auto half=convert_float(embeddings.view(),DType::f16);REQUIRE(half);
     auto image=write_gguf("cxdenseembedding",{{"embedding",half->view()},{"head",head.view()},{"bias",bias.view()}});REQUIRE(image);
     DenseModelNames names;names.embeddings="embedding";names.output="head";names.bias="bias";
-    auto loaded=DenseEmbeddingModel::from_gguf(image->bytes(),names,plain);REQUIRE(loaded);
+    // Encoded f16 embeddings use 12 bytes but canonical f32 weights count 24.
+    // Exact aggregate canonical budget is 24+16+8=48; reject one short.
+    auto exact=plain;exact.max_weight_bytes=48;
+    auto loaded=DenseEmbeddingModel::from_gguf(image->bytes(),names,exact);REQUIRE(loaded);
+    auto short_budget=exact;--short_budget.max_weight_bytes;
+    auto truncated_budget=DenseEmbeddingModel::from_gguf(image->bytes(),names,short_budget);
+    REQUIRE(!truncated_budget&&truncated_budget.error().code==ErrorCode::allocation);
+    REQUIRE(truncated_budget.error().message.find("Dense bias")!=std::string::npos);
+    auto f16_budget=plain;f16_budget.max_weight_bytes=23;
+    auto too_small=DenseEmbeddingModel::from_gguf(image->bytes(),names,f16_budget);
+    REQUIRE(!too_small&&too_small.error().code==ErrorCode::allocation);
+    REQUIRE(too_small.error().message.find("Embedding weights")!=std::string::npos);
+    auto normalized_gguf=normalized;normalized_gguf.max_weight_bytes=48;
+    auto loaded_rms=DenseEmbeddingModel::from_gguf(image->bytes(),names,normalized_gguf);
+    REQUIRE(loaded_rms);
     auto missing=DenseEmbeddingModel::from_gguf(image->bytes(),{},plain);REQUIRE(!missing);REQUIRE(missing.error().code==ErrorCode::index);REQUIRE(missing.error().message.find("token_embd.weight")!=std::string::npos);
     auto bad_names=names;bad_names.bias="absent";REQUIRE(!DenseEmbeddingModel::from_gguf(image->bytes(),bad_names,plain));bad_names=names;bad_names.embeddings="";REQUIRE(!DenseEmbeddingModel::from_gguf(image->bytes(),bad_names,plain));
     auto tied_names=names;tied_names.output=tied_names.embeddings;tied_names.bias.reset();auto tied=DenseEmbeddingModel::from_gguf(image->bytes(),tied_names,plain);REQUIRE(tied);auto tied_output=tied->infer_tokens(Shape{2});REQUIRE(tied_output);REQUIRE(tied_output->logits.shape()==Shape({1,3}));REQUIRE(tensor_test::at(tied_output->logits.view(),{0,2})==2);
-    image->clear();auto after_release=loaded->infer_tokens(Shape{0});REQUIRE(after_release);REQUIRE(tensor_test::at(after_release->logits.view(),{0,0})==1.5f);
+    image->clear();
+    auto rms_batch=loaded_rms->infer_tokens(Shape{0,1});REQUIRE(rms_batch);
+    REQUIRE(rms_batch->logits.shape()==Shape({2,2}));
+    const float root2=std::sqrt(2.f);
+    REQUIRE(tensor_test::near(tensor_test::at(rms_batch->logits.view(),{0,0}),root2+.5f));
+    REQUIRE(tensor_test::near(tensor_test::at(rms_batch->logits.view(),{1,1}),root2-.5f));
+    for(std::size_t r=0;r<2;++r)REQUIRE(tensor_test::near(tensor_test::at(rms_batch->probabilities.view(),{r,0})+tensor_test::at(rms_batch->probabilities.view(),{r,1}),1));
+    REQUIRE(write_f32(rms_batch->logits.view(),Shape{0,0},999));
+    auto reread=loaded_rms->infer_tokens(Shape{0});REQUIRE(reread);
+    REQUIRE(tensor_test::near(tensor_test::at(reread->logits.view(),{0,0}),root2+.5f));
+    auto after_release=loaded->infer_tokens(Shape{0});REQUIRE(after_release);REQUIRE(tensor_test::at(after_release->logits.view(),{0,0})==1.5f);
     // Typed input, naming, dimension and resource errors.
     auto bad_id=model->infer_tokens(Shape{3});REQUIRE(!bad_id);REQUIRE(bad_id.error().code==ErrorCode::index);
     auto wrong_width=tensor_test::make({1,3},{1,2,3});auto wrong=model->infer_dense(wrong_width.view());REQUIRE(!wrong);REQUIRE(wrong.error().code==ErrorCode::incompatible_shape);

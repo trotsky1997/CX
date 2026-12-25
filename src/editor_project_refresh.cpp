@@ -5,6 +5,7 @@
 #include "editor_project_context_selection.hpp"
 #include "editor_cpp2_reverse_map.hpp"
 #include "analyzer_project.hpp"
+#include "cpp2_compile_material.hpp"
 #include "analyzer_compiler.hpp"
 #include "build_state.hpp"
 #include <algorithm>
@@ -20,22 +21,44 @@ Json input_paths(const Json& materials) {
     return paths;
 }
 bool same_uri(const string& a, const string& b) { return document_uri_key(a) == document_uri_key(b); }
-Json current_bindings(const Session& session) {
+} // namespace
+Json project_fact_bindings(const Session& session, const string& generated_uri, const string& original_uri) {
     Json bindings = Json::object(); std::size_t bytes = 0;
     for (const auto& [uri, document] : session.documents.items()) {
         if (!document.is_object() || !document.contains("text") || !document.at("text").is_string() || !document.contains("version")) continue;
         const auto file = document_file_path(uri);
         // Generated C++ positions are not interpreted as CPP2 columns. Original
         // CPP2 types still require explicit current exact source-map material.
-        if (file.extension() == ".cpp2" || document.value("languageId", string{}) == "cpp2") continue;
+        if (file.extension() == ".cpp2" || file.extension() == ".h2" || document.value("languageId", string{}) == "cpp2") continue;
         if (!inside(session.root, file) || !fs::is_regular_file(file)) continue;
         const auto& text = document.at("text").get_ref<const string&>();
         if (text.size() > 16u * 1024u * 1024u - bytes || fs::file_size(file) != text.size() || read(file) != text)
             throw RpcFault(-32802, "Save current project buffers before a disk-based CXC refresh, or import explicitly bound external facts");
         bytes += text.size(); bindings[uri] = document;
     }
+    // Include only the selected original Cpp2 document for exact map
+    // projection, and only alongside its bound physical generated input.
+    // Never interpret its text as C++ or prevent a physical report because
+    // an unrelated or unsaved original Cpp2 buffer is open.
+    if (!original_uri.empty() && !same_uri(original_uri, generated_uri) &&
+        editor_document(bindings, generated_uri)) {
+        for (const auto& [uri, document] : session.documents.items()) {
+            if (!same_uri(uri, original_uri) || !document.is_object() ||
+                !document.contains("text") || !document.at("text").is_string() ||
+                !document.contains("version") || !document.at("version").is_number_integer()) continue;
+            const auto file = document_file_path(uri);
+            if ((file.extension() != ".cpp2" && file.extension() != ".h2") ||
+                !inside(session.root, file) || !fs::is_regular_file(file)) continue;
+            const auto& text = document.at("text").get_ref<const string&>();
+            if (text.size() > 16u * 1024u * 1024u - bytes ||
+                fs::file_size(file) != text.size() || read(file) != text) continue;
+            bytes += text.size();
+            bindings[uri] = document;
+        }
+    }
     return bindings;
 }
+namespace {
 void require_bindings_unchanged(const Session& session, const Json& bindings) {
     for (const auto& [uri, binding] : bindings.items()) {
         const auto* current = editor_document(session.documents, uri); const auto file = document_file_path(uri);
@@ -138,7 +161,7 @@ Json project_facts_request(Session& session, const string& method, const Json& p
     const auto package = project.package(alias, machine(context.at("target").get<string>()), 0, "");
     auto policy = analyzer_project_config(package);
     if (refresh && (!policy.enabled || !policy.semantic)) return {{"status", "disabled"}, {"snapshot", snapshot}, {"compilerExecuted", false}, {"reason", "Enable [analyzer].enabled and semantic in the selected project"}};
-    auto bindings = current_bindings(session);
+    auto bindings = project_fact_bindings(session, context.at("uri").get<string>(), context.value("originalUri", string{}));
     if (bindings.empty()) return {{"status", "unavailable"}, {"snapshot", snapshot}, {"compilerExecuted", false},
         {"reason", "No current physical C++ buffer is bound; original Cpp2 requires an explicit exact mapping and its generated C++ buffer"}};
     Json semantic;
@@ -150,8 +173,9 @@ Json project_facts_request(Session& session, const string& method, const Json& p
         if (!policy.compiler.empty()) executable = absolute(path(policy.compiler), project.dirs.at(alias));
         semantic = collect_analyzer_semantics(analyzer_semantic_invocation(executable, arguments, path(context.at("directory").get<string>()), compiled_source(unit, session.root), policy.compile_device));
         if (semantic.at("status") != "collected") return {{"status", semantic.at("status")}, {"snapshot", snapshot}, {"material", semantic}, {"compilerExecuted", semantic.at("compilerExecuted")}};
+        auto observed = analyzer_observed_inputs(session.root, semantic.at("report"), path(context.at("directory").get<string>()));
+        unit["inputMaterials"] = refreshed_cpp2_compile_materials(session.root, unit, semantic.at("sourceText"), std::move(observed));
         unit["status"] = "collected"; unit["report"] = semantic.at("report"); unit["sourceText"] = semantic.at("sourceText"); unit["semantic"] = semantic;
-        unit["inputMaterials"] = analyzer_observed_inputs(session.root, semantic.at("report"), path(context.at("directory").get<string>()));
     } else {
         if (unit.contains("inputMaterials") && !analyzer_input_changes(session.root, unit.at("inputMaterials")).empty()) throw RpcFault(-32802, "Recorded compiler input content changed");
         const auto source = compiled_source(unit, session.root);
@@ -160,7 +184,10 @@ Json project_facts_request(Session& session, const string& method, const Json& p
     require_bindings_unchanged(session, bindings);
     require_cpp2_current();
     Json current_maps = Json::array();
-    if (session.provider_facts.contains("sourceMaps") && session.provider_facts.at("sourceMaps").is_array()) for (const auto& map : session.provider_facts.at("sourceMaps")) {
+    // Cpp2 refresh must use only newly revalidated historical artifacts.
+    // A previous editor map may otherwise bypass the artifact-byte check.
+    if (!(refresh && unit.value("language", string{}) == "cpp2") &&
+        session.provider_facts.contains("sourceMaps") && session.provider_facts.at("sourceMaps").is_array()) for (const auto& map : session.provider_facts.at("sourceMaps")) {
         if (!map.is_object() || !map.contains("originalUri") || !map.at("originalUri").is_string() || !map.contains("generatedUri") || !map.at("generatedUri").is_string() || !map.contains("originalRange")) continue;
         if (!same_uri(map.at("generatedUri").get<string>(), context.at("uri").get<string>())) continue;
         const auto reverse = cpp2_reverse_map(session, map.at("originalUri").get<string>(), map.at("originalRange"), snapshot);

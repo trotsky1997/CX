@@ -71,7 +71,7 @@ void decl_out(std::ostream& o, const Declaration& d, unsigned n) {
     case Kind::interface_type: keyword = "interface "; break;
     }
     o << pad << keyword << d.name;
-    if (d.kind == Kind::structure && !d.generic_parameters.empty()) {
+    if (d.kind != Kind::enumeration && !d.generic_parameters.empty()) {
         o << '(';
         for (std::size_t i = 0; i < d.generic_parameters.size(); ++i) {
             if (i) o << ", ";
@@ -144,6 +144,7 @@ std::expected<std::string, Error> emit(const Document& d) {
             case AnnotationTarget::field: o << "field"; break;
             case AnnotationTarget::enumeration: o << "enum"; break;
             case AnnotationTarget::enumerator: o << "enumerant"; break;
+            case AnnotationTarget::interface_type: o << "interface"; break;
             }
         }
         o << ") :";

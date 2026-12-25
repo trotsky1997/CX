@@ -75,6 +75,11 @@ struct resolver {
                 const auto& ref = it->second.as<std::string>();
                 auto name = openapi_schema_ref_name(ref);
                 if (!name) return std::unexpected(name.error());
+                // Substitution is not a general JSON Schema evaluator:
+                // never silently discard sibling assertions or annotations.
+                if (fields.size() != 1)
+                    return std::unexpected(error(code::invalid_schema, location,
+                        "schema projection does not support $ref siblings"));
                 return resolve_name(*name, ref, depth + 1);
             }
             object result;
@@ -135,10 +140,37 @@ openapi_schema_ref_name(std::string_view reference) {
     if (!reference.starts_with(prefix) || reference.size() == prefix.size())
         return std::unexpected(error(code::malformed_reference, std::string(reference),
                                      "only #/components/schemas/<name> references are supported"));
-    const auto token = reference.substr(prefix.size());
-    if (token.find('/') != std::string_view::npos || token.find('#') != std::string_view::npos)
+    const auto encoded_token = reference.substr(prefix.size());
+    auto malformed = [&](std::string detail) {
         return std::unexpected(error(code::malformed_reference, std::string(reference),
-                                     "schema reference must contain exactly one JSON Pointer token"));
+                                     std::move(detail)));
+    };
+    if (encoded_token.find('#') != std::string_view::npos)
+        return malformed("schema reference has an unescaped fragment delimiter");
+    auto hex = [](char c) noexcept -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    std::string token;
+    token.reserve(encoded_token.size());
+    for (std::size_t i = 0; i < encoded_token.size(); ++i) {
+        if (encoded_token[i] != '%') {
+            token.push_back(encoded_token[i]);
+            continue;
+        }
+        if (encoded_token.size() - i < 3)
+            return malformed("invalid URI fragment percent escape");
+        int high = hex(encoded_token[i + 1]), low = hex(encoded_token[i + 2]);
+        if (high < 0 || low < 0)
+            return malformed("invalid URI fragment percent escape");
+        token.push_back(static_cast<char>(high * 16 + low));
+        i += 2;
+    }
+    // URI percent decoding precedes JSON Pointer token decoding.
+    if (token.find('/') != std::string::npos)
+        return malformed("schema reference must contain exactly one JSON Pointer token");
     std::string decoded;
     decoded.reserve(token.size());
     for (std::size_t i = 0; i < token.size(); ++i) {

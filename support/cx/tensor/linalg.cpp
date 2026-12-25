@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <limits>
+#include <vector>
 
 namespace cx::tensor {
 namespace {
@@ -26,44 +27,47 @@ Result<Tensor> cholesky(TensorView input, Triangle triangle, std::size_t max_byt
         if (input.shape().size() != 2 || input.shape()[0] != input.shape()[1])
             return detail::fail(ErrorCode::invalid_shape, "Cholesky requires a square rank-2 matrix");
         const std::size_t n = input.shape()[0];
-        auto output = Tensor::zeros(DType::f32, input.shape(), max_bytes);
-        if (!output) return std::unexpected(output.error());
-        auto out = output->view();
-        for (std::size_t i = 0; i < n; ++i) {
-            for (std::size_t j = 0; j <= i; ++j) {
-                auto vi = read_f32(input, Shape{i, j});
-                auto vj = read_f32(input, Shape{j, i});
-                if (!vi || !vj) return std::unexpected((!vi ? vi.error() : vj.error()));
-                if (std::abs(static_cast<double>(*vi) - *vj) > 1e-5 * (1.0 + std::max(std::abs(*vi), std::abs(*vj))))
-                    return detail::fail(ErrorCode::invalid_data, "Cholesky input is not symmetric");
-                double sum = *vi;
-                for (std::size_t k = 0; k < j; ++k) {
-                    auto x = read_f32(output->view(), Shape{i, k});
-                    auto y = read_f32(output->view(), Shape{j, k});
-                    if (!x || !y) return std::unexpected((!x ? x.error() : y.error()));
-                    sum -= static_cast<double>(*x) * *y;
+        if(triangle!=Triangle::lower&&triangle!=Triangle::upper)
+            return detail::fail(ErrorCode::invalid_data,"Unknown Cholesky triangle");
+        auto count=elements(input.shape());
+        if(!count)return std::unexpected(count.error());
+        if(*count>default_max_bytes/sizeof(double))
+            return detail::fail(ErrorCode::allocation,"Cholesky factor workspace exceeds byte budget");
+        auto output=Tensor::zeros(DType::f32,input.shape(),max_bytes);
+        if(!output)return std::unexpected(output.error());
+        // Do not round intermediate factor entries to F32 before using them
+        // in the next pivot. That can make a valid near-singular SPD matrix
+        // falsely fail, even for a 2x2 matrix with exactly represented input.
+        std::vector<double> factor(*count,0.0);
+        auto out=output->view();
+        for(std::size_t i=0;i<n;++i) {
+            for(std::size_t j=0;j<=i;++j) {
+                auto vi=read_f32(input,Shape{i,j}), vj=read_f32(input,Shape{j,i});
+                if(!vi||!vj)return std::unexpected(!vi?vi.error():vj.error());
+                if(std::abs(static_cast<double>(*vi)-*vj)>1e-5*(1.0+std::max(std::abs(*vi),std::abs(*vj))))
+                    return detail::fail(ErrorCode::invalid_data,"Cholesky input is not symmetric");
+                double sum=*vi,correction=0;
+                for(std::size_t k=0;k<j;++k) {
+                    const double term=-factor[i*n+k]*factor[j*n+k],next=sum+term;
+                    correction+=std::abs(sum)>=std::abs(term)?(sum-next)+term:(term-next)+sum;
+                    sum=next;
                 }
-                if (i == j) {
-                    if (!(sum > 0.0) || !std::isfinite(sum)) return detail::fail(ErrorCode::invalid_data, "Cholesky matrix is not positive definite");
-                    auto r = write_f32(out, Shape{i, j}, static_cast<float>(std::sqrt(sum)));
-                    if (!r) return std::unexpected(r.error());
-                } else {
-                    auto d = read_f32(output->view(), Shape{j, j});
-                    auto r = write_f32(out, Shape{i, j}, static_cast<float>(sum / *d));
-                    if (!d || !r) return std::unexpected(!d ? d.error() : r.error());
-                }
+                sum+=correction;
+                double value;
+                if(i==j) {
+                    if(!(sum>0.0)||!std::isfinite(sum))
+                        return detail::fail(ErrorCode::invalid_data,"Cholesky matrix is not positive definite");
+                    value=std::sqrt(sum);
+                } else value=sum/factor[j*n+j];
+                if(!std::isfinite(value)||std::abs(value)>std::numeric_limits<float>::max())
+                    return detail::fail(ErrorCode::overflow,"Cholesky factor exceeds finite F32 range");
+                const float rounded=static_cast<float>(value);
+                if(i==j&&!(rounded>0))
+                    return detail::fail(ErrorCode::overflow,"Cholesky diagonal is not representable as positive F32");
+                factor[i*n+j]=value;
+                auto r=write_f32(out,triangle==Triangle::lower?Shape{i,j}:Shape{j,i},rounded);
+                if(!r)return std::unexpected(r.error());
             }
-        }
-        if (triangle == Triangle::upper) {
-            auto upper = Tensor::zeros(DType::f32, input.shape(), max_bytes);
-            if (!upper) return std::unexpected(upper.error());
-            auto dst = upper->view();
-            for (std::size_t i = 0; i < n; ++i) for (std::size_t j = i; j < n; ++j) {
-                auto x = read_f32(output->view(), Shape{j, i});
-                auto r = write_f32(dst, Shape{i, j}, *x);
-                if (!x || !r) return std::unexpected(!x ? x.error() : r.error());
-            }
-            return std::move(*upper);
         }
         return std::move(*output);
     });
@@ -88,17 +92,22 @@ Result<Tensor> triangular_solve(TensorView a, TensorView rhs, Triangle triangle,
             for (std::size_t step = 0; step < n; ++step) {
                 const std::size_t i = lower ? step : n - 1 - step;
                 double sum = vector ? *read_f32(rhs, Shape{i}) : *read_f32(rhs, Shape{i, c});
+                double correction = 0.0;
                 for (std::size_t j = 0; j < n; ++j) {
                     if ((lower && j < i) || (!lower && j > i)) {
                         auto av = transpose ? read_f32(a, Shape{j, i}) : read_f32(a, Shape{i, j});
                         auto xv = vector ? read_f32(output->view(), Shape{j}) : read_f32(output->view(), Shape{j, c});
                         if (!av || !xv) return std::unexpected(!av ? av.error() : xv.error());
-                        sum -= static_cast<double>(*av) * *xv;
+                        const double term = -static_cast<double>(*av) * *xv;
+                        const double next = sum + term;
+                        correction += std::abs(sum) >= std::abs(term)
+                            ? (sum - next) + term : (term - next) + sum;
+                        sum = next;
                     }
                 }
                 auto diagonal = read_f32(a, Shape{i, i});
                 if (!diagonal || *diagonal == 0.0f) return detail::fail(ErrorCode::invalid_data, "Triangular solve has zero diagonal");
-                float x = static_cast<float>(sum / *diagonal);
+                float x = static_cast<float>((sum + correction) / *diagonal);
                 if (!std::isfinite(x)) return detail::fail(ErrorCode::invalid_data, "Triangular solve produced a nonfinite value");
                 auto r = vector ? write_f32(dst, Shape{i}, x) : write_f32(dst, Shape{i, c}, x);
                 if (!r) return std::unexpected(r.error());

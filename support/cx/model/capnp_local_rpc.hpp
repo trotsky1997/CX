@@ -65,6 +65,8 @@ public:
         CapabilityId capability, std::uint64_t interface_id,
         std::uint16_t method_id, ::cx::Buffer parameters);
     [[nodiscard]] std::size_t pump(std::size_t max_calls = static_cast<std::size_t>(-1));
+    // A known outstanding question that is not ready returns limit (would wait);
+    // consuming it does not discard the question. Invalid identities remain errors.
     [[nodiscard]] std::expected<QuestionResult, Error> consume(LocalQuestionId question);
     [[nodiscard]] std::expected<void, Error> cancel(LocalQuestionId question);
     void close() noexcept;

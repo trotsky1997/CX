@@ -119,6 +119,27 @@ class Defaults {
     void space(){for(;;){while(cursor<source.size()&&(source[cursor]==' '||source[cursor]=='\t'||source[cursor]=='\r'||source[cursor]=='\n'))++cursor;if(cursor<source.size()&&source[cursor]=='#'){while(cursor<source.size()&&source[cursor]!='\n')++cursor;}else break;}}
     bool eat(char value){space();if(cursor<source.size()&&source[cursor]==value){++cursor;return true;}return false;}
     std::string name(){space();const auto begin=cursor;while(cursor<source.size()){char c=source[cursor];if((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='.')++cursor;else break;}if(begin==cursor)error("Expected a schema default name");return std::string(source.substr(begin,cursor-begin));}
+    std::string qualified_enum_name() {
+        auto component = [&]() {
+            space();
+            const auto begin = cursor;
+            while (cursor < source.size()) {
+                const char c = source[cursor];
+                if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                    (c >= '0' && c <= '9') || c == '_') ++cursor;
+                else break;
+            }
+            const auto part = source.substr(begin, cursor - begin);
+            if (!identifier(part)) error("Expected an enum default name");
+            return part;
+        };
+        std::string result(component());
+        while (eat('.')) {
+            result += '.';
+            result += component();
+        }
+        return result;
+    }
     std::string_view token(){space();const auto begin=cursor;while(cursor<source.size()){char c=source[cursor];if(c==','||c==']'||c==')'||c==' '||c=='\t'||c=='\r'||c=='\n'||c=='#')break;++cursor;}if(begin==cursor)error("Expected a schema default value");return source.substr(begin,cursor-begin);}
     static int hex(char c){if(c>='0'&&c<='9')return c-'0';if(c>='a'&&c<='f')return c-'a'+10;if(c>='A'&&c<='F')return c-'A'+10;return -1;}
     std::uint32_t unicode(unsigned digits){std::uint32_t value=0;for(unsigned i=0;i<digits;++i){if(cursor==source.size()||hex(source[cursor])<0)error("Invalid Unicode escape in Text default");value=(value<<4)|static_cast<unsigned>(hex(source[cursor++]));}return value;}
@@ -168,7 +189,7 @@ public:
         case WireType::float32:case WireType::float64:{auto number=token();if(number.starts_with('+'))number.remove_prefix(1);if(type.kind==WireType::float32){float n=0;auto [end,ec]=std::from_chars(number.data(),number.data()+number.size(),n);if(ec!=std::errc{}||end!=number.data()+number.size()||!std::isfinite(n))error("Floating default must be a finite Float32 literal");out.bits=std::bit_cast<std::uint32_t>(n);}else{double n=0;auto [end,ec]=std::from_chars(number.data(),number.data()+number.size(),n);if(ec!=std::errc{}||end!=number.data()+number.size()||!std::isfinite(n))error("Floating default must be a finite Float64 literal");out.bits=std::bit_cast<std::uint64_t>(n);}break;}
         case WireType::text:out.text=text();break;
         case WireType::data:out.text=data();break;
-        case WireType::enumeration:{auto symbol=name();auto dot=symbol.rfind('.');auto member=dot==std::string::npos?symbol:symbol.substr(dot+1);if(dot!=std::string::npos){auto prefix=catalog.lookup(symbol.substr(0,dot),scope,origin);if(prefix!=type.declaration)error("Enum default names a different enum type");}bool found=false;for(const auto& candidate:catalog.entries.at(type.declaration).declaration->enumerators)if(candidate.name==member){out.text=member;out.bits=candidate.ordinal;found=true;break;}if(!found)error("Enum default does not name an enumerator");break;}
+        case WireType::enumeration:{auto symbol=qualified_enum_name();auto dot=symbol.rfind('.');auto member=dot==std::string::npos?symbol:symbol.substr(dot+1);if(dot!=std::string::npos){auto prefix=catalog.lookup(symbol.substr(0,dot),scope,origin);if(prefix!=type.declaration)error("Enum default names a different enum type");}bool found=false;for(const auto& candidate:catalog.entries.at(type.declaration).declaration->enumerators)if(candidate.name==member){out.text=member;out.bits=candidate.ordinal;found=true;break;}if(!found)error("Enum default does not name an enumerator");break;}
         case WireType::list:{if(!eat('['))error("List default requires brackets");if(eat(']'))break;for(;;){out.elements.push_back(value(type.arguments.at(0),depth+1));if(eat(']'))break;if(!eat(','))error("Expected a comma in List default");if(eat(']'))break;}break;}
         case WireType::structure:{if(!eat('('))error("Struct default requires named assignments in parentheses");if(eat(')'))break;std::set<std::string> names;std::size_t union_fields=0;for(;;){auto member=name();if(member.find('.')!=std::string::npos||!names.insert(member).second)error("Invalid or duplicate member in struct default");if(!eat('='))error("Expected equals in struct default");const auto* declaration=catalog.entries.at(type.declaration).declaration;const Field* selected=nullptr;for(const auto& field:declaration->fields)if(field.name==member){selected=&field;break;}if(!selected)error("Unknown member in struct default");if(selected->union_member&&++union_fields>1)error("Struct default selects more than one union arm");auto field_type=catalog.resolve(selected->type,type.declaration,selected->location);out.names.push_back(member);auto outer_scope=scope;scope=type.declaration;out.elements.push_back(value(field_type,depth+1));scope=std::move(outer_scope);if(eat(')'))break;if(!eat(','))error("Expected a comma in struct default");if(eat(')'))break;}break;}
         }
@@ -258,13 +279,17 @@ StructureLayout structure(Catalog& catalog,const std::string& name,const Declara
 } // namespace
 std::expected<LayoutDocument,Error> layout_document(const Document& source,LayoutOptions options) {
     try {
-        if(options.require_file_id&&(source.file_id>>63)==0)fail({},"A standard schema file ID must have the high bit set");
+        if(options.require_file_id&&(source.file_id>>63)==0)fail(source.file_id_location.value_or(Location{}),"A standard schema file ID must have the high bit set");
         if(!source.imports.empty())fail(source.imports.front().location,"Imported schemas require an explicitly resolved document set");
         Catalog catalog{source,options};catalog.gather(source.declarations,{},0);
-        LayoutDocument result;result.file_id=source.file_id;std::size_t fields=0;
+        LayoutDocument result;result.file_id=source.file_id;result.file_id_location=source.file_id_location;std::size_t fields=0;
         for(const auto& [name,entry]:catalog.entries) {
             const auto& source_type=*entry.declaration;
-            if(!source_type.generic_parameters.empty()) fail(source_type.location,"Generic declarations require an explicit concrete specialization before layout");
+            // Interfaces are catalogued as source declarations but never receive
+            // wire layouts here. A generic interface signature can therefore
+            // coexist with concrete data declarations without specialization.
+            if(source_type.kind!=Kind::interface_type && !source_type.generic_parameters.empty())
+                fail(source_type.location,"Generic declarations require an explicit concrete specialization before layout");
             const auto count=source_type.kind==Kind::enumeration?source_type.enumerators.size():source_type.fields.size();
             if(count>options.max_fields||fields>options.max_fields-count)fail(source_type.location,"Total schema member count exceeds its configured limit");fields+=count;
             if(source_type.kind!=Kind::enumeration)continue;

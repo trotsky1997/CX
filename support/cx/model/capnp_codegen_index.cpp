@@ -113,14 +113,17 @@ std::expected<CodegenIndex, Error> build_codegen_index(const ImportGraph& graph,
         return graph.nodes[a].identity < graph.nodes[b].identity;
     });
     std::vector<unsigned char> state(graph.nodes.size(), 0);
+    std::vector<std::size_t> depth(graph.nodes.size(), 0);
     std::vector<std::size_t> order;
     order.reserve(graph.nodes.size());
     std::function<bool(std::size_t)> visit = [&](std::size_t current) {
         if (state[current] == 2) return true;
         if (state[current] == 1) return false;
         state[current] = 1;
-        for (std::size_t dependency : dependencies[current])
+        for (std::size_t dependency : dependencies[current]) {
             if (!visit(dependency)) return false;
+            depth[current] = std::max(depth[current], depth[dependency] + 1);
+        }
         state[current] = 2;
         order.push_back(current);
         return true;
@@ -129,6 +132,13 @@ std::expected<CodegenIndex, Error> build_codegen_index(const ImportGraph& graph,
         if (!visit(node))
             return std::unexpected(index_error("Import graph contains a cycle involving: " + graph.nodes[node].identity));
     }
+
+    // Distinct branches at the same dependency depth use identity order,
+    // regardless of which root or sibling first visited them.
+    std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+        if (depth[a] != depth[b]) return depth[a] < depth[b];
+        return graph.nodes[a].identity < graph.nodes[b].identity;
+    });
 
     CodegenIndex result;
     result.root_identity = graph.root_identity;

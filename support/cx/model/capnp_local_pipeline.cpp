@@ -143,7 +143,7 @@ std::size_t LocalPipeline::pump(std::size_t max_calls) {
             auto result = session_.consume(*job.question);
             if (result) {
                 finish(job, std::move(*result));
-            } else if (result.error().code != ErrorCode::failed) {
+            } else if (result.error().code != ErrorCode::limit) {
                 finish(job, failure_result(result.error().message));
             }
         }

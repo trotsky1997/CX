@@ -24,6 +24,11 @@ public:
         : source_(source), style_(style), newline_(newline) {}
 
     Layout run() {
+        // A pre-existing UTF-8 BOM is a document prefix, not a JSON token.
+        // Parse after it, but preserve it in the first source gap.
+        constexpr std::string_view utf8_bom = "\xef\xbb\xbf";
+        const bool bom = source_.starts_with(utf8_bom);
+        if (bom) at_ = utf8_bom.size();
         skip_space();
         if (at_ == source_.size()) {
             fail("expected a JSON value", at_, at_);
@@ -43,7 +48,7 @@ public:
             return std::move(output_);
         }
         if (tokens.empty()) return std::move(output_);
-        output_.gaps[0].clear();
+        output_.gaps[0] = bom ? utf8_bom : std::string_view{};
         unsigned depth = 0;
         for (std::size_t i = 0; i < tokens.size(); ++i) {
             const auto text = tokens[i].text;

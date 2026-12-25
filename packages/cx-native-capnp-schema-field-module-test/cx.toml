@@ -1,0 +1,18 @@
+[package]
+name = "cx-native-capnp-schema-field-module-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[dependencies]
+cx-model = "workspace"
+[native]
+kind = "test"
+label = "unit"
+output = "capnp-schema-field-module"
+modules = true
+sources = ["tests/model-capnp/schema_field_lookup_module_unit.cpp"]
+[native.common]
+includes = ["support"]

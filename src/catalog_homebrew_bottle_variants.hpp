@@ -15,6 +15,9 @@ struct HomebrewBottleVariant {
     Json dependencies = Json::array();
 };
 
+// Describe dependency roles and native requirements without evaluating formulas.
+Json homebrew_formula_dependencies(const Json& formula);
+
 // Extract current-snapshot formula variants from a supplied Homebrew JSON object.
 // Platform is the native bottle tag. An empty tag denotes a formula without
 // bottles or platform variations. No bottle URLs or checksums are extracted.

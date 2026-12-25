@@ -2,6 +2,7 @@
 #include "editor_cxtsp.hpp"
 #include "editor_tsp_snapshot_query.hpp"
 #include "editor_current.hpp"
+#include <algorithm>
 
 namespace cx::editor {
 bool cxtsp_native_type(const Json& type) { return type.is_object() && type.value("kind", string{}) == "cx.native-type/1"; }
@@ -20,16 +21,21 @@ const Json* cxtsp_bound_document(const Session& session, const string& uri) {
     return document && facts && facts->contains("sourceText") && facts->at("sourceText") == document->at("text") &&
         session.provider_facts.contains("snapshot") && session.provider_facts.at("snapshot") == session.snapshot ? facts : nullptr;
 }
-std::optional<Json> cxtsp_mapped_type(const Session& session, const Json& params, const string& field) {
+namespace {
+struct MappedTypeSelection {
+    std::optional<Json> value;
+    bool ambiguous = false;
+};
+MappedTypeSelection selected_mapped_type(const Session& session, const Json& params, const string& field) {
     if (params.contains("snapshot") && params.at("snapshot") != session.snapshot) throw RpcFault(-32802, "CXTSP snapshot is stale");
     const Json* target = params.contains("arg") ? &params.at("arg") : params.contains("node") ? &params.at("node") : nullptr;
-    if (!target || !target->is_object() || !target->contains("uri") || !target->at("uri").is_string() || !target->contains("range")) return std::nullopt;
+    if (!target || !target->is_object() || !target->contains("uri") || !target->at("uri").is_string() || !target->contains("range")) return {};
     const auto uri = document_uri_key(target->at("uri").get<string>());
     if (!exact_range(session, uri, target->at("range"))) throw RpcFault(-32602, "CXTSP query range must address the exact current buffer");
     const auto* original = cxtsp_bound_document(session, uri);
-    if (!original || !session.provider_facts.contains("documents")) return std::nullopt;
+    if (!original || !session.provider_facts.contains("documents")) return {};
     const auto* open = editor_document(session.documents, uri);
-    if (original->value("language", string{}) != "cpp2" && open->value("languageId", string{}) != "cpp2" && !uri.ends_with(".cpp2")) return std::nullopt;
+    if (original->value("language", string{}) != "cpp2" && open->value("languageId", string{}) != "cpp2" && !uri.ends_with(".cpp2")) return {};
     std::optional<Json> found;
     for (const auto& [generated_uri, document] : session.provider_facts.at("documents").items()) {
         if (document_uri_key(generated_uri) == uri || !cxtsp_bound_document(session, generated_uri) || !document.contains("types")) continue;
@@ -52,30 +58,53 @@ std::optional<Json> cxtsp_mapped_type(const Session& session, const Json& params
             auto type = observation.at(field);
             type["sourceMapping"] = {{"kind", "exact"}, {"generatedUri", generated_uri}, {"generatedRange", observation.at("range")},
                 {"originalUri", uri}, {"originalRange", mapped_range}, {"snapshot", session.snapshot}};
-            if (found && *found != type) throw RpcFault(-32802, "Conflicting Cpp2 type observations map to the same source range");
+            if (found && *found != type) return {std::nullopt, true};
             found = std::move(type);
         }
     }
-    return found;
+    return {std::move(found), false};
 }
+} // namespace
+
+std::optional<Json> cxtsp_mapped_type(const Session& session, const Json& params, const string& field) {
+    auto selected = selected_mapped_type(session, params, field);
+    if (selected.ambiguous) throw RpcFault(-32802, "Conflicting Cpp2 type observations map to the same source range");
+    return std::move(selected.value);
+}
+
 Json cxtsp_snapshot_query(const Session& session, const Json& params) {
     auto result = native_snapshot_query(session, params);
     if (result.value("status", string{}) == "staleSnapshot") return result;
     const auto uri = document_uri_key(params.at("textDocument").at("uri").get<string>());
     if (!cxtsp_bound_document(session, uri)) {
         for (const char* field : {"computedType", "declaredType", "expectedType"}) result[field] = nullptr;
-        result["declarations"] = Json::array(); result["status"] = "typeAbsent";
+        result["declarations"] = Json::array(); result.erase("ambiguousTypes"); result["status"] = "typeAbsent";
         result["reason"] = "No exact current native provider document"; return result;
     }
     auto query = params;
     query["arg"] = {{"uri", params.at("textDocument").at("uri")}, {"range", params.at("range")}};
+    auto ambiguous = result.value("ambiguousTypes", Json::array());
     bool available = false;
     for (const auto& [field, destination] : {std::pair{"computed", "computedType"}, std::pair{"declared", "declaredType"}, std::pair{"expected", "expectedType"}}) {
+        if (std::find(ambiguous.begin(), ambiguous.end(), destination) != ambiguous.end()) continue;
         if (!cxtsp_native_type(result.at(destination))) result[destination] = nullptr;
-        if (result.at(destination).is_null()) if (auto mapped = cxtsp_mapped_type(session, query, field)) result[destination] = std::move(*mapped);
+        if (result.at(destination).is_null()) {
+            auto mapped = selected_mapped_type(session, query, field);
+            if (mapped.ambiguous) {
+                ambiguous.push_back(destination);
+                continue;
+            }
+            if (mapped.value) result[destination] = std::move(*mapped.value);
+        }
         available = available || !result.at(destination).is_null();
     }
-    result["status"] = available ? "ok" : "typeAbsent";
+    if (!ambiguous.empty()) {
+        result["ambiguousTypes"] = Json::array();
+        for (const char* role : {"declaredType","computedType","expectedType"})
+            if (std::find(ambiguous.begin(), ambiguous.end(), role) != ambiguous.end())
+                result["ambiguousTypes"].push_back(role);
+    }
+    result["status"] = !ambiguous.empty() ? "typeAmbiguous" : available ? "ok" : "typeAbsent";
     result["provider"] = "cxtsp";
     return result;
 }

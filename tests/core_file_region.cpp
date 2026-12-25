@@ -50,6 +50,12 @@ void test_file_region() {
     auto at_end = view.read_some(cx::MutableBytes{buffer});
     assert(at_end && at_end->count == 0 && at_end->eof);
     assert(view.close());
+    auto closed_at_end = view.read_some(cx::MutableBytes{buffer});
+    assert(!closed_at_end && closed_at_end.error().file_error() &&
+           closed_at_end.error().file_error()->kind() == cx::fs::FileErrorCode::closed);
+    auto closed_empty_read = view.read_some(cx::MutableBytes{});
+    assert(!closed_empty_read && closed_empty_read.error().file_error() &&
+           closed_empty_read.error().file_error()->kind() == cx::fs::FileErrorCode::closed);
 
     auto empty_file = cx::fs::open_read(temporary->path());
     assert(empty_file);
@@ -59,7 +65,12 @@ void test_file_region() {
     assert(empty.length() == 0 && empty.remaining() == 0);
     auto empty_read = empty.read_some(cx::MutableBytes{buffer});
     assert(empty_read && empty_read->count == 0 && empty_read->eof);
+    auto zero_noop = empty.read_some(cx::MutableBytes{});
+    assert(zero_noop && zero_noop->count == 0 && !zero_noop->eof);
     assert(empty.close());
+    auto zero_closed = empty.read_some(cx::MutableBytes{buffer});
+    assert(!zero_closed && zero_closed.error().file_error() &&
+           zero_closed.error().file_error()->kind() == cx::fs::FileErrorCode::closed);
 
     // Empty destinations do not consume bytes or report the region boundary.
     auto short_file = cx::fs::open_read(temporary->path());
@@ -78,13 +89,47 @@ void test_file_region() {
     assert(two_read && two_read->count == 1 && two_read->eof);
     assert(static_cast<char>(one[0]) == '2');
 
-    auto closed = short_region.close();
+    auto moved = std::move(short_region);
+    assert(moved.length() == 2 && moved.position() == 2 && moved.remaining() == 0);
+    auto moved_from_read = short_region.read_some(cx::MutableBytes{one});
+    assert(!moved_from_read && moved_from_read.error().file_error() &&
+           moved_from_read.error().file_error()->kind() == cx::fs::FileErrorCode::closed);
+    auto moved_eof = moved.read_some(cx::MutableBytes{one});
+    assert(moved_eof && moved_eof->count == 0 && moved_eof->eof);
+    auto closed = moved.close();
     assert(closed);
-    auto closed_read = short_region.read_some(cx::MutableBytes{one});
+    auto closed_read = moved.read_some(cx::MutableBytes{one});
     assert(!closed_read);
     assert(closed_read.error().kind() == cx::fs::RegionErrorCode::file_error);
     assert(closed_read.error().file_error());
     assert(closed_read.error().file_error()->kind() == cx::fs::FileErrorCode::closed);
+
+    // The range is live, not a snapshot. A short underlying file confirms
+    // only the available prefix; a later append can complete the remainder.
+    auto prefix_file = cx::fs::open_read(temporary->path());
+    assert(prefix_file);
+    auto prefix_result = cx::fs::region(std::move(*prefix_file), 8, 4);
+    assert(prefix_result);
+    auto live = std::move(*prefix_result);
+    std::array<std::byte, 4> tail{std::byte{'?'}, std::byte{'?'}, std::byte{'?'}, std::byte{'?'}};
+    auto partial = live.read_some(cx::MutableBytes{tail});
+    assert(!partial && partial.error().kind() == cx::fs::RegionErrorCode::early_eof);
+    assert(partial.error().confirmed_bytes() == 2);
+    assert(live.position() == 2 && live.remaining() == 2);
+    assert(tail[0] == std::byte{'8'} && tail[1] == std::byte{'9'});
+    assert(tail[2] == std::byte{'?'} && tail[3] == std::byte{'?'});
+    auto no_more = live.read_some(cx::MutableBytes{tail}.subspan(2));
+    assert(!no_more && no_more.error().kind() == cx::fs::RegionErrorCode::early_eof);
+    assert(no_more.error().confirmed_bytes() == 0 && live.position() == 2);
+    auto append = cx::fs::open_write(temporary->path(), cx::fs::WriteMode::append);
+    assert(append);
+    write_bytes(*append, "ab");
+    assert(append->close());
+    auto recovered = live.read_some(cx::MutableBytes{tail}.subspan(2));
+    assert(recovered && recovered->count == 2 && recovered->eof);
+    assert(live.position() == 4 && live.remaining() == 0);
+    assert((tail == std::array{std::byte{'8'}, std::byte{'9'}, std::byte{'a'}, std::byte{'b'}}));
+    assert(live.close());
 
     auto closed_file = cx::fs::File{};
     auto closed_region = cx::fs::region(std::move(closed_file), 0, 0);

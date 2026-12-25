@@ -16,10 +16,19 @@ Error failure(string code, string message, const Path& source = {}) {
 bool safe_relative(const Path& path) {
     if (path.empty() || path.is_absolute() || path.has_root_name() || path.has_root_directory())
         return false;
+    const auto spelling = path.generic_string();
+    // Descriptors are published as prefix-relative portable file paths.
+    // Reject foreign drive/separator spellings even when planning on POSIX.
+    if (spelling.find(':') != string::npos || spelling.find('\\') != string::npos ||
+        std::any_of(spelling.begin(), spelling.end(), [](unsigned char c) {
+            return c < 0x20 || c == 0x7f;
+        }))
+        return false;
     for (const auto& part : path) {
         if (part == "..") return false;
     }
-    return true;
+    const auto normalized = path.lexically_normal();
+    return !normalized.empty() && normalized != "." && !normalized.filename().empty();
 }
 
 int kind_order(const string& kind) {
@@ -49,7 +58,7 @@ Result<InstallPlan> installation_plan(const InstallManifestOptions& options) {
     if (!safe_relative(descriptor))
         return std::unexpected(failure("invalid-descriptor", "Descriptor destination must be a safe relative path."));
 
-    InstallPlan plan{options.package, options.version, options.prefix, descriptor, {}};
+    InstallPlan plan{options.package, options.version, options.prefix, descriptor.lexically_normal(), {}};
     plan.records.reserve(options.artifacts.size());
     std::set<string> destinations;
     for (const auto& artifact : options.artifacts) {
@@ -93,7 +102,7 @@ Result<Json> owning_manifest(const InstallPlan& plan) {
             return std::unexpected(failure("invalid-plan", "The installation plan contains an invalid artifact path.", record.source));
         Json item = Json::object();
         item["source"] = path_text(record.source);
-        item["destination"] = path_text(record.destination);
+        item["destination"] = path_text(record.destination.lexically_normal());
         item["kind"] = record.kind;
         item["component"] = record.component;
         files.push_back(std::move(item));
@@ -103,7 +112,7 @@ Result<Json> owning_manifest(const InstallPlan& plan) {
     manifest["package"] = plan.package;
     manifest["version"] = plan.version;
     manifest["prefix"] = path_text(plan.prefix);
-    manifest["descriptor"] = path_text(plan.descriptor);
+    manifest["descriptor"] = path_text(plan.descriptor.lexically_normal());
     manifest["files"] = std::move(files);
     return manifest;
 }

@@ -37,8 +37,11 @@ string field(const Json& object, const char* name, const string& fallback = {}) 
 Result<string> relative_path(string path) {
     std::replace(path.begin(), path.end(), '\\', '/');
     if (path.empty() || path.front() == '/' || path.find(':') != string::npos ||
-        path.find('\0') != string::npos)
+        std::any_of(path.begin(), path.end(), [](unsigned char c) { return c < 0x20 || c == 0x7f; }))
         return std::unexpected(invalid_manifest("Invalid relative host runtime path."));
+    const auto final = path.substr(path.find_last_of('/') == string::npos ? 0 : path.find_last_of('/') + 1);
+    if (final.empty() || final == ".")
+        return std::unexpected(invalid_manifest("Host runtime path names no file."));
     string result;
     std::size_t start = 0;
     while (start <= path.size()) {

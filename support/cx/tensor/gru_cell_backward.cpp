@@ -103,28 +103,47 @@ Result<GruCellBackwardResult> gru_cell_backward(
             result.recurrent_bias.emplace(std::move(*t));
         }
 
-        std::vector<float> z(h), r(h), n(h), rh(h), dz(h), dr(h), dn(h), d_rh(h);
+        std::vector<float> r(h), n(h), rh(h);
+        std::vector<double> z(h), complement(h), z_slope(h), r_slope(h), dz(h), dr(h), dn(h);
+        const auto sigmoid_slope=[](float x) {
+            const double t=std::exp(-std::abs(static_cast<double>(x)));
+            return t/((1+t)*(1+t));
+        };
+        const auto tanh_slope=[](float x) {
+            const double t=std::exp(-2*std::abs(static_cast<double>(x)));
+            return 4*t/((1+t)*(1+t));
+        };
         auto affine = [&](std::size_t b, std::size_t row, bool candidate) -> Result<float> {
-            float a = 0.0f;
+            double a=0, correction=0;
+            auto add=[&](double term) {
+                const double next=a+term;
+                if(std::isfinite(a)&&std::isfinite(term))
+                    correction+=std::abs(a)>=std::abs(term)?(a-next)+term:(term-next)+a;
+                else correction=0;
+                a=next;
+            };
             for (std::size_t j = 0; j < in; ++j) {
                 auto x = at2(input, b, j); if (!x) return std::unexpected(x.error());
                 auto w = at2(weights.input, row, j); if (!w) return std::unexpected(w.error());
-                a += *x * *w;
+                add(static_cast<double>(*x)* *w);
             }
             for (std::size_t j = 0; j < h; ++j) {
                 auto p = at2(previous_hidden, b, j); if (!p) return std::unexpected(p.error());
                 auto w = at2(weights.recurrent, row, j); if (!w) return std::unexpected(w.error());
-                a += (candidate ? rh[j] : *p) * *w;
+                add(static_cast<double>(candidate ? rh[j] : *p)* *w);
             }
             auto bi = bias_at(weights.input_bias, row); if (!bi) return std::unexpected(bi.error());
             auto bh = bias_at(weights.recurrent_bias, row); if (!bh) return std::unexpected(bh.error());
-            return a + *bi + *bh;
+            add(*bi);add(*bh);return static_cast<float>(a+correction);
         };
         for (std::size_t b = 0; b < batch; ++b) {
             for (std::size_t j = 0; j < h; ++j) {
                 auto az = affine(b, j, false); if (!az) return std::unexpected(az.error());
                 auto ar = affine(b, h + j, false); if (!ar) return std::unexpected(ar.error());
-                z[j] = sigmoid(*az);
+                z[j] = 1.0/(1.0+std::exp(-static_cast<double>(*az)));
+                complement[j] = 1.0/(1.0+std::exp(static_cast<double>(*az)));
+                z_slope[j] = sigmoid_slope(*az);
+                r_slope[j] = sigmoid_slope(*ar);
                 r[j] = sigmoid(*ar);
                 auto p = at2(previous_hidden, b, j); if (!p) return std::unexpected(p.error());
                 rh[j] = r[j] * *p;
@@ -135,27 +154,26 @@ Result<GruCellBackwardResult> gru_cell_backward(
                 auto p = at2(previous_hidden, b, j); if (!p) return std::unexpected(p.error());
                 auto g = at2(upstream, b, j); if (!g) return std::unexpected(g.error());
                 // output = z * previous_hidden + (1 - z) * candidate
-                dz[j] = *g * (*p - n[j]) * z[j] * (1.0f - z[j]);
-                dn[j] = *g * (1.0f - z[j]) * (1.0f - n[j] * n[j]);
+                dz[j] = static_cast<double>(*g) * (static_cast<double>(*p) - n[j]) * z_slope[j];
+                dn[j] = *g * complement[j] * tanh_slope(*an);
                 s = add2(result.previous_hidden.view(), b, j, *g * z[j]);
                 if (!s) return std::unexpected(s.error());
             }
             // Propagate through the candidate recurrent matrix to reset_hidden.
             for (std::size_t k = 0; k < h; ++k) {
-                float v = 0.0f;
+                double v = 0.0;
                 for (std::size_t j = 0; j < h; ++j) {
                     auto w = at2(weights.recurrent, 2 * h + j, k);
                     if (!w) return std::unexpected(w.error());
                     v += dn[j] * *w;
                 }
-                d_rh[k] = v;
                 auto p = at2(previous_hidden, b, k); if (!p) return std::unexpected(p.error());
-                dr[k] = v * *p * r[k] * (1.0f - r[k]);
+                dr[k] = v * *p * r_slope[k];
                 s = add2(result.previous_hidden.view(), b, k, v * r[k]);
                 if (!s) return std::unexpected(s.error());
             }
             for (std::size_t row = 0; row < rows; ++row) {
-                const float d = row < h ? dz[row] : row < 2 * h ? dr[row - h] : dn[row - 2 * h];
+                const double d = row < h ? dz[row] : row < 2 * h ? dr[row - h] : dn[row - 2 * h];
                 s = add_bias(result.input_bias, row, d); if (!s) return std::unexpected(s.error());
                 s = add_bias(result.recurrent_bias, row, d); if (!s) return std::unexpected(s.error());
                 for (std::size_t j = 0; j < in; ++j) {

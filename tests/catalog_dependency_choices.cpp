@@ -82,5 +82,32 @@ int main() {
     result = catalog_dependency_choices(records, rule);
     check(result.choices.size() == 1 && result.choices[0].candidate.version == "1.3-rc1",
           "opaque exact version must match verbatim");
+    // Components are decimal strings, not uint64_t. Preserve exact
+    // version spelling separately from ordered numeric equivalence.
+    const std::vector<CatalogDependencyCandidate> huge{
+        candidate("local", "fixture", "pkg", "Package", "18446744073709551616.1"),
+        candidate("local", "fixture", "pkg", "Package", "018446744073709551616.1.0"),
+        candidate("local", "fixture", "pkg", "Package", "18446744073709551615.9"),
+        candidate("local", "fixture", "pkg", "Package", "18446744073709551617"),
+        candidate("local", "fixture", "pkg", "Package", "18446744073709551616.1-rc"),
+        candidate("other", "fixture", "pkg", "Package", "18446744073709551616.1")
+    };
+    CatalogDependencyRule large_rule{"local", "fixture", "pkg", DependencyKeyKind::native_id,
+        ">=18446744073709551616.1, <=18446744073709551616.1.0"};
+    const auto numeric = catalog_dependency_choices(huge, large_rule);
+    check(numeric.status == DependencyChoiceStatus::available && numeric.choices.size() == 2,
+          "large numeric components and leading/trailing zeros compare exactly");
+    check(numeric.choices[0].candidate.version == "018446744073709551616.1.0" &&
+          numeric.choices[1].candidate.version == "18446744073709551616.1",
+          "distinct exact version identities remain visible");
+    large_rule.version_expression = "=18446744073709551616.1";
+    const auto exact = catalog_dependency_choices(huge, large_rule);
+    check(exact.status == DependencyChoiceStatus::available && exact.choices.size() == 1 &&
+          exact.choices[0].candidate.version == "18446744073709551616.1",
+          "exact spelling excludes numerically equivalent and prerelease versions");
+    large_rule.version_expression = ">18446744073709551616.1-rc";
+    const auto invalid_large = catalog_dependency_choices(huge, large_rule);
+    check(invalid_large.status == DependencyChoiceStatus::invalid_rule && invalid_large.choices.empty(),
+          "opaque suffix cannot become an ordered numeric comparison");
     return 0;
 }

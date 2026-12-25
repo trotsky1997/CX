@@ -95,6 +95,15 @@ Json apply_conda_repodata_incremental(const Json& repodata, const Json& patch) {
             Json updated = op == "add" ? Json::object() : section.at(filename);
             if (!updated.is_object())
                 throw std::invalid_argument("existing package record must be an object");
+            if (op == "update") {
+                // Preserve explicit native identity of an existing filename.
+                // A metadata update may amend dependency/other observations,
+                // but re-identification needs an explicit remove/add.
+                for (const char* field : {"name", "version", "build", "subdir"})
+                    if (updated.contains(field) && record->contains(field) &&
+                        updated.at(field) != record->at(field))
+                        throw std::invalid_argument(string("update changes declared package identity: ") + field);
+            }
             for (auto it = record->begin(); it != record->end(); ++it)
                 updated[it.key()] = it.value();
             validate_record(updated);

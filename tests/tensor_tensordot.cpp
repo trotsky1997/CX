@@ -4,6 +4,9 @@
 #include <cassert>
 #include <cstddef>
 #include <utility>
+#include <cmath>
+#include <cstdio>
+#include <limits>
 
 using namespace cx::tensor;
 
@@ -104,8 +107,10 @@ void test_strided() {
     auto layout = transpose(a.layout(), permutation);
     assert(layout);
     TensorView transposed{*layout, a.view().storage};
-    const std::array<std::size_t, 1> axis{0};
-    auto result = tensordot(transposed, b.view(), axis, axis);
+    const std::array<std::size_t, 1> lhs_axis{1}, rhs_axis{0};
+    auto wrong_axis = tensordot(transposed, b.view(), rhs_axis, rhs_axis);
+    assert(!wrong_axis && wrong_axis.error().code == ErrorCode::incompatible_shape);
+    auto result = tensordot(transposed, b.view(), lhs_axis, rhs_axis);
     assert(result);
     assert((result->shape() == Shape{3}));
     assert(at(result->view(), {0}) == 9.0f);
@@ -140,6 +145,41 @@ void test_errors() {
     auto rank = tensordot(high.view(), b.view(), {}, {});
     assert(!rank && rank.error().code == ErrorCode::invalid_shape);
 }
+
+void test_contraction_residual_and_instrumentation() {
+    const float hi=std::numeric_limits<float>::max(),inf=std::numeric_limits<float>::infinity();
+    auto vector=[](Shape shape,std::initializer_list<float> values) {
+        auto result=Tensor::allocate(DType::f32,shape);assert(result);
+        std::size_t i=0;for(float x:values)assert(write_f32(result->view(),index_from_linear(shape,i++),x));
+        return std::move(*result);
+    };
+    const std::array<std::size_t,1> axis{0};
+    auto a=vector({3},{hi,1,-hi}),b=vector({3},{2,1,2});
+    auto scalar=tensordot(a.view(),b.view(),axis,axis);
+    assert(scalar&&at(scalar->view(),{})==1);
+    auto nonfinite=vector({3},{inf,1,-inf});
+    auto nan=tensordot(nonfinite.view(),b.view(),axis,axis);
+    assert(nan&&std::isnan(at(nan->view(),{})));
+    // Real transposed two-axis contraction then another contraction.
+    auto backing=vector({2,2},{hi,-hi,1,0});
+    const std::array<std::size_t,2> axes{0,1}, perm{1,0};
+    auto strides=transpose(backing.layout(),perm);assert(strides);
+    auto right=vector({2,2,2},{2,2,1,2,2,2,1,1});
+    auto result=tensordot({*strides,backing.view().storage},right.view(),axes,axes,8);
+    assert(result&&result->shape()==Shape({2}));
+    assert(at(result->view(),{0})==1&&at(result->view(),{1})==2);
+    auto short_budget=tensordot({*strides,backing.view().storage},right.view(),axes,axes,7);
+    assert(!short_budget&&short_budget.error().code==ErrorCode::allocation);
+    auto weights=vector({2},{3,4});
+    auto total=tensordot(result->view(),weights.view(),axis,axis);
+    assert(total&&at(total->view(),{})==11);
+    assert(result->view().storage.data()!=backing.view().storage.data());
+    assert(total->view().storage.data()!=result->view().storage.data());
+    assert(write_f32(backing.view(),Shape{1,0},99));
+    assert(write_f32(result->view(),Shape{0},99));
+    assert(at(total->view(),{})==11);
+    std::puts("instrumentation: actual strided two-axis tensordot and chained contraction retain finite residual, exact budget and ownership");
+}
 } // namespace
 
 int main() {
@@ -149,4 +189,5 @@ int main() {
     test_zero_extents();
     test_strided();
     test_errors();
+    test_contraction_residual_and_instrumentation();
 }

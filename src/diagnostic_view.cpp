@@ -185,6 +185,10 @@ string file_name(const Json &r) {
     return plain(source, 384);
 }
 
+bool failure_severity(const string& level) {
+    return level == "error" || level == "fatal" || level == "fatal error";
+}
+
 struct View {
     std::ostringstream stream;
     const bool color;
@@ -218,7 +222,17 @@ struct View {
                << plain(source, std::max(120, col + 28), true) << '\n';
         if (!precise || col <= 0)
             return;
-        int end = row.value("endDisplayColumn", row.value("endColumn", col));
+        const auto unit = row.value("columnUnit", "backend");
+        // The reported coordinate remains in the header, but the caret is
+        // measured in display cells. An unmapped byte position or unknown
+        // backend column on a non-ASCII/tabbed line is not a display offset.
+        const bool ascii_coincident = unit != "byte" &&
+            std::all_of(source.begin(), source.end(), [](unsigned char c) {
+                return c >= 32 && c < 127;
+            }) && static_cast<size_t>(col) <= source.size() + 1;
+        if (!row.contains("displayColumn") && unit != "display" && !ascii_coincident)
+            return;
+        int end = row.value("endDisplayColumn", unit == "byte" ? col : row.value("endColumn", col));
         int length = row.value("endLine", line) == line && end > col ? end - col : 1;
         stream << margin << paint("| ", "36") << string(size_t(col - 1), ' ')
                << paint("^" + string(size_t(std::min(60, length) - 1), '~'), ink) << '\n';
@@ -249,14 +263,18 @@ struct View {
     void item(const Json &row) {
         auto level = row.value("severity", "error");
         auto code = row.value("code", "");
-        auto ink = level == "error" ? "1;31" : "1;33";
+        auto ink = failure_severity(level) ? "1;31" : "1;33";
         auto title = row.value("title", row.value("message", ""));
         auto banner = level;
         if (!code.empty() && code != "compiler" && code != "cppfront")
             banner += "[" + code + "]";
         stream << paint(plain(banner, 64), ink) << " " << paint(plain(title, 190), "1") << '\n';
-        location(row, row.value("primaryRole", "") == "detectedAt" ? "detected here" : "", ink);
+        const auto primary_role = row.value("primaryRole", "");
+        location(row, primary_role == "detectedAt" ? "detected here" :
+                      primary_role == "instantiation" ? "instantiated here" : "", ink);
         size_t extra = 0;
+        size_t instantiations = 0;
+        size_t requirements = 0;
         if (row.contains("related")) {
             for (auto &note : row.at("related")) {
                 auto role = note.value("role", "");
@@ -271,23 +289,64 @@ struct View {
                     location(note, "previous line", "36");
                 else if (role == "declaration" && extra++ < 2)
                     location(note, note.value("message", ""), "36");
+                else if (code == "CX4006" && role == "failedRequirement" && requirements < 2) {
+                    if (note.value("source", "").empty()) continue;
+                    ++requirements;
+                    location(note, "requirement failed here", "36");
+                    // The primary why text may be a specialized summary; keep
+                    // other explicit requirement messages available inline.
+                    if (note.value("message", "") != row.value("failedRequirement", ""))
+                        detail("requires", note.value("message", ""));
+                }
+                else if (role == "instantiation" && instantiations < 2) {
+                    // The promoted primary site may also occur as a related
+                    // frame. Do not repeat that exact location in the view.
+                    if (note.value("source", "") == row.value("source", "") &&
+                        note.value("line", 0) == row.value("line", 0) &&
+                        note.value("column", 0) == row.value("column", 0)) continue;
+                    if (note.value("source", "").empty()) continue;
+                    ++instantiations;
+                    location(note, note.value("message", "instantiation context"), "36");
+                }
             }
         }
         if (row.contains("failedRequirement"))
             detail("why", row.at("failedRequirement").get<string>());
         else if (row.contains("explanation"))
             detail("why", row.at("explanation").get<string>());
-        if (row.contains("actions") && !row.at("actions").empty()) {
-            auto &action = row.at("actions").front();
-            if (action.contains("edits"))
-                detail("review", action.value("title", ""), "32");
+        if (row.contains("actions") && row.at("actions").is_array()) {
+            for (const auto &action : row.at("actions")) {
+                if (!action.is_object() || !action.contains("title") ||
+                    !action.at("title").is_string()) continue;
+                const auto title = action.at("title").get<string>();
+                if (title.empty()) continue;
+                const bool review = action.contains("applicability") && action.at("applicability") == "review";
+                if (!review && !action.contains("edits")) continue;
+                // Review-only guidance may deliberately have no edits.
+                // Retain its explicit conditions without suggesting automatic application.
+                detail("review", title, "32");
+                if (review && action.contains("requires") && action.at("requires").is_array()) {
+                    string conditions;
+                    for (const auto &condition : action.at("requires")) {
+                        if (!condition.is_string() || condition.get_ref<const string&>().empty()) continue;
+                        if (!conditions.empty()) conditions += "; ";
+                        conditions += condition.get_ref<const string&>();
+                    }
+                    detail("if", conditions, "32");
+                }
+                break;
+            }
         }
         if (row.contains("suggestions") && !row.at("suggestions").empty())
             detail("help", row.at("suggestions").front().get<string>(), "32");
         if (row.contains("related") && code == "CX4005") {
             for (auto &note : row.at("related"))
-                if (note.value("role", "") == "candidate" && extra++ < 2)
+                if (note.value("role", "") == "candidate" && extra++ < 2) {
+                    // Keep the actual reported candidate location alongside
+                    // its existing needs explanation when one is available.
+                    location(note, "candidate reported here", "36");
                     detail("needs", note.value("message", ""));
+                }
         }
     }
 };
@@ -317,7 +376,7 @@ string render_diagnostics(const Json &records, bool color) {
     // Keep the first actionable failure ahead of cascades and incidental warnings.
     for (bool errors : {true, false})
         for (const auto &row : records) {
-            if (!selected(row) || (row.value("severity", "") == "error") != errors || printed >= 5)
+            if (!selected(row) || failure_severity(row.value("severity", "")) != errors || printed >= 5)
                 continue;
             if (printed++)
                 view.stream << "\n";

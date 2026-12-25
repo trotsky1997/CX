@@ -6,6 +6,7 @@
 #include <cx/json.hpp>
 
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -30,6 +31,27 @@ struct OpenApiSecurityScheme {
 /// use an empty scope list.
 using OpenApiSecurityRequirement = std::map<std::string, std::vector<std::string>>;
 
+/// Top-level descriptive tag metadata, in display order.
+struct OpenApiTag {
+    std::string name;
+    std::string description;
+    std::optional<OpenApiExternalDocs> external_docs;
+};
+
+/// License information for generated documentation. Identifier is a caller-
+/// supplied SPDX expression; this metadata API does not validate that expression.
+struct OpenApiLicense {
+    std::string name;
+    std::string identifier;
+};
+
+/// Descriptive contact information for generated docs only.
+struct OpenApiContact {
+    std::string name;
+    std::string email;
+    std::string url;
+};
+
 struct OpenApiInfo {
     std::string title;
     std::string version;
@@ -40,6 +62,13 @@ struct OpenApiInfo {
     /// explicitly marks the operation public.
     std::map<std::string, std::vector<OpenApiSecurityRequirement>> operation_security;
     OpenApiExamples examples;
+    std::vector<OpenApiTag> tags;
+    std::optional<OpenApiLicense> license;
+    std::optional<OpenApiContact> contact;
+    std::string summary;
+    std::string terms_of_service;
+    std::optional<OpenApiExternalDocs> external_docs;
+    std::vector<OpenApiServer> servers;
 };
 
 struct OpenApiError {

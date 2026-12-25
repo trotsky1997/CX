@@ -6,6 +6,15 @@
 
 namespace cx::tensor {
 namespace {
+struct Sum {
+    double value=0, correction=0;
+    void add(double term) {
+        const double next=value+term;
+        correction+=std::abs(value)>=std::abs(term)?(value-next)+term:(term-next)+value;
+        value=next;
+    }
+    double result()const{return value+correction;}
+};
 
 Result<void> validate_channels(TensorView view, std::size_t channels) {
     if (auto r = detail::f32_view(view); !r) return std::unexpected(r.error());
@@ -51,7 +60,7 @@ Result<GroupNormBackwardResult> group_norm_backward(
         if (auto r = check_stop(stop); !r) return std::unexpected(r.error());
 
         std::vector<double> scales(channels);
-        std::vector<double> dscale(channels, 0), dbias(channels, 0);
+        std::vector<Sum> dscale(channels), dbias(channels);
         for (std::size_t c = 0; c < channels; ++c) {
             if (auto r = check_stop(stop); !r) return std::unexpected(r.error());
             auto s = finite_value(scale, Shape{c});
@@ -79,8 +88,9 @@ Result<GroupNormBackwardResult> group_norm_backward(
                 for (std::size_t g = 0; g < groups; ++g) {
                     const auto begin = g * width;
                     const auto end = begin + width;
-                    double mean = 0, m2 = 0, count = 0;
-                    // Match the forward operator's Welford accumulation order.
+                    Sum total;
+                    double m2 = 0, count = 0;
+                    // Match the forward compensated mean and centered variance.
                     for (std::size_t c = begin; c < end; ++c)
                         for (std::size_t h = 0; h < shape[2]; ++h) {
                             if (auto r = check_stop(stop); !r) return std::unexpected(r.error());
@@ -88,16 +98,25 @@ Result<GroupNormBackwardResult> group_norm_backward(
                                 auto x = finite_value(input, Shape{n, c, h, w});
                                 if (!x) return std::unexpected(x.error());
                                 ++count;
-                                const double delta = *x - mean;
-                                mean += delta / count;
-                                m2 += delta * (*x - mean);
+                                total.add(*x);
+                            }
+                        }
+                    const double mean=total.result()/count;
+                    for (std::size_t c=begin;c<end;++c)
+                        for (std::size_t h=0;h<shape[2];++h) {
+                            if (auto r=check_stop(stop);!r)return std::unexpected(r.error());
+                            for (std::size_t w=0;w<shape[3];++w) {
+                                auto x=finite_value(input,Shape{n,c,h,w});
+                                if(!x)return std::unexpected(x.error());
+                                const double delta=*x-mean;
+                                m2+=delta*delta;
                             }
                         }
                     const double denominator = std::sqrt(m2 / count + static_cast<double>(epsilon));
                     if (!(denominator > 0))
                         return detail::fail(ErrorCode::invalid_data, "Normalization denominator is zero");
                     const double inv_std = 1.0 / denominator;
-                    double sum_dhat = 0, sum_dhat_xhat = 0;
+                    Sum sum_dhat, sum_dhat_xhat;
                     for (std::size_t c = begin; c < end; ++c)
                         for (std::size_t h = 0; h < shape[2]; ++h) {
                             if (auto r = check_stop(stop); !r) return std::unexpected(r.error());
@@ -109,14 +128,14 @@ Result<GroupNormBackwardResult> group_norm_backward(
                                 if (!dy) return std::unexpected(dy.error());
                                 const double xhat = (*x - mean) * inv_std;
                                 const double dhat = *dy * scales[c];
-                                sum_dhat += dhat;
-                                sum_dhat_xhat += dhat * xhat;
-                                dscale[c] += *dy * xhat;
-                                dbias[c] += *dy;
+                                sum_dhat.add(dhat);
+                                sum_dhat_xhat.add(dhat * xhat);
+                                dscale[c].add(*dy * xhat);
+                                dbias[c].add(*dy);
                             }
                         }
-                    const double avg_dhat = sum_dhat / count;
-                    const double avg_dhat_xhat = sum_dhat_xhat / count;
+                    const double avg_dhat = sum_dhat.result() / count;
+                    const double avg_dhat_xhat = sum_dhat_xhat.result() / count;
                     for (std::size_t c = begin; c < end; ++c)
                         for (std::size_t h = 0; h < shape[2]; ++h) {
                             if (auto r = check_stop(stop); !r) return std::unexpected(r.error());
@@ -139,9 +158,9 @@ Result<GroupNormBackwardResult> group_norm_backward(
         for (std::size_t c = 0; c < channels; ++c) {
             if (auto r = check_stop(stop); !r) return std::unexpected(r.error());
             const Shape index{c};
-            auto s = write_f32(ds_view, index, static_cast<float>(dscale[c]));
+            auto s = write_f32(ds_view, index, static_cast<float>(dscale[c].result()));
             if (!s) return std::unexpected(s.error());
-            auto b = write_f32(db_view, index, static_cast<float>(dbias[c]));
+            auto b = write_f32(db_view, index, static_cast<float>(dbias[c].result()));
             if (!b) return std::unexpected(b.error());
         }
         return GroupNormBackwardResult{std::move(*dx), std::move(*ds), std::move(*db)};

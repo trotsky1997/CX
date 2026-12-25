@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <functional>
 #include <numeric>
+#include <set>
 
 namespace cx {
 namespace {
@@ -88,6 +89,27 @@ void explain_build(const Path &root, const Options &opt) {
         unit_names.push_back(id);
         nodes_key[id] = u.at("key").get<string>();
     }
+    // A prefix id identifies its action slot, not the current closure.
+    // Compare only producer keys present in both recorded observations.
+    const auto prefix_keys = [](const Json& report) {
+        std::map<string, string> keys;
+        std::set<string> ambiguous;
+        const auto entries = report.find("precompiledHeaders");
+        if (entries != report.end() && entries->is_array())
+            for (const auto& prefix : *entries) {
+                if (!prefix.is_object() || !prefix.contains("id") || !prefix.at("id").is_string() ||
+                    !prefix.contains("key") || !prefix.at("key").is_string())
+                    continue;
+                const auto id = prefix.at("id").get<string>();
+                const auto key = prefix.at("key").get<string>();
+                if (id.empty() || key.empty()) continue;
+                if (!keys.emplace(id, key).second) ambiguous.insert(id);
+            }
+        for (const auto& id : ambiguous) keys.erase(id);
+        return keys;
+    };
+    const auto old_prefixes = compare ? prefix_keys(before) : std::map<string, string>{};
+    const auto new_prefixes = prefix_keys(now);
     if (now.contains("precompiledHeaders"))
         for (auto &prefix : now.at("precompiledHeaders"))
             if (prefix.contains("id"))
@@ -103,8 +125,10 @@ void explain_build(const Path &root, const Options &opt) {
         auto id = identity(u);
         auto &step = nodes["compile/" + id];
         step.own = u.at("microseconds");
-        step.selected = opt.label.empty() || u.at("group") == opt.label ||
-                        u.at("package") == opt.label || u.value("label", "").contains(opt.label);
+        step.selected = opt.label.empty() || id == opt.label ||
+                        u.value("source", "") == opt.label ||
+                        u.at("group") == opt.label || u.at("package") == opt.label ||
+                        u.value("label", "").contains(opt.label);
         const Json *prev = old.contains(id) ? old.at(id) : nullptr;
         Strings upstream, changed;
         if (prev) {
@@ -130,8 +154,17 @@ void explain_build(const Path &root, const Options &opt) {
                 (!old.contains(provider) || old.at(provider)->at("key") != nodes_key.at(provider)))
                 upstream.push_back(provider);
         }
-        if (!u.value("prefix", "").empty())
-            step.needs.push_back("prefix/" + u.value("prefix", ""));
+        const auto prefix = u.value("prefix", "");
+        bool prefix_changed = false;
+        if (!prefix.empty()) {
+            step.needs.push_back("prefix/" + prefix);
+            if (prev && prev->value("prefix", "") == prefix &&
+                old_prefixes.contains(prefix) && new_prefixes.contains(prefix) &&
+                old_prefixes.at(prefix) != new_prefixes.at(prefix)) {
+                prefix_changed = true;
+                changed.push_back("precompiled-header");
+            }
+        }
         bool modified = prev && prev->at("key") != u.at("key");
         if (modified && changed.empty() &&
             (upstream.empty() || (u.contains("localKey") && prev->contains("localKey") &&
@@ -146,6 +179,8 @@ void explain_build(const Path &root, const Options &opt) {
                       {"reason", u.at("reason")},
                       {"keyChanged", prev ? Json(modified) : Json(nullptr)},
                       {"cached", u.at("cached")}};
+        if (prefix_changed)
+            causes[id]["upstreamPrefix"] = "prefix/" + prefix;
         if (!step.selected)
             continue;
         units.push_back(u);

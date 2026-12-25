@@ -158,6 +158,7 @@ byte_to_codepoint_index(TextView text, std::size_t offset) noexcept {
         i += unicode_detail::decode(text.utf8(), i).byte_size;
         ++count;
     }
+    if (i != offset) return std::unexpected(UnicodeError::invalid_boundary(UnicodeOperation::byte_to_codepoint, offset));
     return count;
 }
 
@@ -231,6 +232,18 @@ byte_to_utf16_offset(TextView text, std::size_t offset) noexcept {
     }
     auto text = Text::from_utf8(std::string_view(out));
     return std::move(*text);
+}
+
+// Arrays preserve embedded zero code units, excluding only a final terminator.
+template <std::size_t N>
+[[nodiscard]] inline Result<Text, UnicodeError> text_from_utf16(const char16_t (&input)[N]) {
+    const auto size = N && input[N - 1] == 0 ? N - 1 : N;
+    return text_from_utf16(std::u16string_view(input, size));
+}
+template <std::size_t N>
+[[nodiscard]] inline Result<Text, UnicodeError> text_from_utf32(const char32_t (&input)[N]) {
+    const auto size = N && input[N - 1] == 0 ? N - 1 : N;
+    return text_from_utf32(std::u32string_view(input, size));
 }
 
 [[nodiscard]] inline Result<std::u16string, UnicodeError> to_utf16(const TextView text) {

@@ -10,6 +10,8 @@
 #endif
 
 #include <cassert>
+#include <limits>
+#include <cstdint>
 #include <string>
 
 namespace { // test fixtures and assertions
@@ -273,11 +275,48 @@ void test_bounded_and_material_local_behavior() {
     assert(threw_range);
 }
 
+void test_legacy_offset_length_placement() {
+    Json report = sample_cxc_report();
+    report["observations"] = Json::array();
+    report["overloads"] = Json::array();
+    auto add = [&](const char* entity, std::uint64_t offset, Json length) {
+        report["observations"].push_back(Json{
+            {"entity", entity}, {"file", "src/legacy.cpp"},
+            {"offset", offset}, {"length", length},
+            {"constraintContext", {{"status", "dependent"}}}
+        });
+    };
+    add("valid", 40, 5);
+    add("point", 50, 0);
+    add("missing-length", 60, 0);
+    report["observations"].back().erase("length");
+    add("negative", 40, -1);
+    add("not-integer", 40, "5");
+    add("overflow", std::numeric_limits<std::uint64_t>::max(), 1);
+    const auto all = constraint_query(report);
+    assert(all.at("constraints").size() == 3);
+    assert(all.at("limitations").size() == 2);
+    for (const auto& limitation : all.at("limitations"))
+        assert(limitation.at("code") == "invalid_physical_range");
+    const auto at40 = constraint_query(report, Json{{"offset", 40}});
+    assert(at40.at("constraints").size() == 1);
+    assert(at40.at("constraints").at(0).at("entity") == "valid");
+    const auto at45 = constraint_query(report, Json{{"offset", 45}});
+    assert(at45.at("constraints").empty());
+    const auto at50 = constraint_query(report, Json{{"offset", 50}});
+    assert(at50.at("constraints").size() == 1);
+    assert(at50.at("constraints").at(0).at("entity") == "point");
+    const auto at60 = constraint_query(report, Json{{"offset", 60}});
+    assert(at60.at("constraints").size() == 1);
+    assert(at60.at("constraints").at(0).at("entity") == "missing-length");
+}
+
 } // namespace
 
 int main() {
     test_preserves_parameters_status_and_no_satisfiability_inference();
     test_filters_by_entity_type_and_source_range();
     test_bounded_and_material_local_behavior();
+    test_legacy_offset_length_placement();
     return 0;
 }

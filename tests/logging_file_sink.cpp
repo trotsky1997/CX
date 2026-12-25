@@ -53,7 +53,7 @@ Event event(std::uint64_t sequence, std::string message) {
 std::string line(const Event& e, Format format) {
     auto formatted = format_event(e, format);
     assert(formatted);
-    return *formatted + '\n';
+    return *formatted; // format_event already owns the single newline.
 }
 
 void append_test(const fs::path& dir) {

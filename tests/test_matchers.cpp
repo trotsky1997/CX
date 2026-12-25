@@ -3,6 +3,7 @@
 
 #include <array>
 #include <limits>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
@@ -122,4 +123,47 @@ CX_TEST("matchers", "move-only expected values remain owned by callable") {
     };
     auto moved_matcher = std::move(matcher);
     CX_CHECK(check_that(cx_test_context, 17, std::move(moved_matcher), "move-only matcher"));
+}
+
+CX_TEST("matchers", "contains accepts a distinct sentinel and traverses once") {
+    struct CountedRange {
+        const int* values;
+        std::ptrdiff_t count;
+        mutable unsigned begins = 0;
+        auto begin() const {
+            ++begins;
+            return std::counted_iterator(values, count);
+        }
+        auto end() const { return std::default_sentinel; }
+    };
+    const std::array data{3, 5, 8};
+    CountedRange present{data.data(), 3};
+    CX_CHECK(cx::test::contains(5)(present).matched);
+    CX_CHECK(present.begins == 1);
+    CountedRange absent{data.data(), 3};
+    const auto missing = cx::test::contains(9)(absent);
+    CX_CHECK(!missing.matched);
+    CX_CHECK(missing.detail == "range range(size=3) does not contain 9");
+    CX_CHECK(absent.begins == 1); // Diagnostics don't restart the range.
+    CountedRange empty{data.data(), 0};
+    const auto empty_result = cx::test::contains(9)(empty);
+    CX_CHECK(!empty_result.matched);
+    CX_CHECK(empty_result.detail == "range range(size=0) does not contain 9");
+    CX_CHECK(empty.begins == 1);
+}
+
+CX_TEST("matchers", "owned expected range retains first extra and mismatch diagnostics") {
+    auto matcher = [] {
+        std::vector<int> local{2, 4};
+        auto result = cx::test::range_equal(local);
+        local[1] = 9;
+        return result;
+    }();
+    CX_CHECK(matcher(std::vector<int>{2, 4}).matched);
+    const auto extra = matcher(std::vector<int>{2, 4, 6});
+    CX_CHECK(!extra.matched);
+    CX_CHECK(extra.detail == "actual range has more elements; first extra index 2");
+    const auto difference = matcher(std::vector<int>{2, 9});
+    CX_CHECK(!difference.matched);
+    CX_CHECK(difference.detail == "ranges differ at index 1: expected 4, got 9");
 }

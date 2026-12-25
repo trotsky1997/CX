@@ -1,6 +1,8 @@
 #include "output.hpp"
 #include "compile_device.hpp"
 #include "native_sources.hpp"
+#include "native_generator_preview.hpp"
+#include "native_workflow.hpp"
 #include "native_resource_outputs.hpp"
 #include "native_resource_stage.hpp"
 #include "cppfront.hpp"
@@ -208,8 +210,26 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
             auto &target = n.cfg.at("native");
             if (target.contains("generateHeader"))
                 prerequisites.push_back(generate(n, "header", target.at("generateHeader"), true));
-            for (auto &f : native_sources(target, opt.release))
-                input(id, p.root, f.get<string>(), "source");
+            if (const auto *specification = native_generators(target, opt.release)) {
+                // Validate exactly the selected declarations; this is read-only
+                // planning, not permission to run a generator.
+                auto projected = project_native_generator_preview(
+                    p.root, id, generator_plan(p.root, *specification));
+                for (const auto &f : native_sources(target, opt.release)) {
+                    const auto file = f.get<string>();
+                    projected.observe(p.root, id, file, "source");
+                    if (path(file).extension() == ".cpp2") cpp2.push_back(file);
+                }
+                for (auto &row : projected.tasks) steps.push_back(std::move(row));
+                for (auto &row : projected.permissions) permissions.push_back(std::move(row));
+                for (auto &row : projected.inputs) inputs.push_back(std::move(row));
+                for (auto &row : projected.blockers) blockers.push_back(std::move(row));
+                prerequisites.insert(prerequisites.end(), projected.prerequisites.begin(),
+                                     projected.prerequisites.end());
+            } else {
+                for (auto &f : native_sources(target, opt.release))
+                    input(id, p.root, f.get<string>(), "source");
+            }
             if (target.contains("precompile")) {
                 auto name = "prefix/" + id;
                 steps.push_back({{"id", name},

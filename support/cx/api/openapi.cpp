@@ -17,6 +17,62 @@ using cx::json::object;
 [[noreturn]] void invalid(std::string_view reason) {
     throw std::invalid_argument("OpenAPI metadata: "+std::string(reason));
 }
+object external_docs_json(const OpenApiExternalDocs& docs) {
+    if (docs.url.empty()) invalid("external documentation URL is required");
+    object result{{"url", docs.url}};
+    if (!docs.description.empty()) result["description"] = docs.description;
+    return result;
+}
+
+array servers_json(const std::vector<OpenApiServer>& servers) {
+    array result;
+    for (const auto& server : servers) {
+        if (server.url.empty()) invalid("server URL is required");
+        std::set<std::string> placeholders;
+        for (std::size_t i = 0; i < server.url.size(); ++i) {
+            if (server.url[i] == '}') invalid("unmatched server URL variable brace");
+            if (server.url[i] != '{') continue;
+            const auto close = server.url.find('}', i + 1);
+            if (close == std::string::npos || close == i + 1)
+                invalid("invalid server URL variable placeholder");
+            auto name = server.url.substr(i + 1, close - i - 1);
+            if (name.find('{') != std::string::npos)
+                invalid("nested server URL variable placeholder");
+            placeholders.insert(std::move(name));
+            i = close;
+        }
+        if (placeholders.size() != server.variables.size())
+            invalid("server URL placeholders and variables do not match");
+        object variables;
+        for (const auto& name : placeholders) {
+            const auto found = server.variables.find(name);
+            if (found == server.variables.end())
+                invalid("server URL placeholder lacks a variable declaration");
+            const auto& variable = found->second;
+            object declaration{{"default", variable.default_value}};
+            if (!variable.description.empty()) declaration["description"] = variable.description;
+            if (!variable.choices.empty()) {
+                std::set<std::string> distinct;
+                array choices;
+                for (const auto& choice : variable.choices) {
+                    if (!distinct.insert(choice).second)
+                        invalid("duplicate server variable enum value");
+                    choices.emplace_back(choice);
+                }
+                if (!distinct.contains(variable.default_value))
+                    invalid("server variable default must belong to enum");
+                declaration["enum"] = std::move(choices);
+            }
+            variables.emplace(name, std::move(declaration));
+        }
+        object entry{{"url", server.url}};
+        if (!server.description.empty()) entry["description"] = server.description;
+        if (!variables.empty()) entry["variables"] = std::move(variables);
+        result.emplace_back(std::move(entry));
+    }
+    return result;
+}
+
 std::string pointer_token(std::string_view key) {
     std::string out;
     for(char c:key) {
@@ -152,6 +208,9 @@ value openapi_document(std::span<const RouteSpec> routes,OpenApiInfo info,value 
         object operation{{"operationId",route.operation_id}};
         if(!route.summary.empty()) operation["summary"]=route.summary;
         if(!route.description.empty()) operation["description"]=route.description;
+        if(route.deprecated) operation["deprecated"]=true;
+        if (route.external_docs) operation["externalDocs"] = external_docs_json(*route.external_docs);
+        if (!route.servers.empty()) operation["servers"] = servers_json(route.servers);
         if(!route.tags.empty()) {
             array tags;
             for(const auto& tag:route.tags) {
@@ -169,6 +228,7 @@ value openapi_document(std::span<const RouteSpec> routes,OpenApiInfo info,value 
                         {"required",parameter.location==ParameterLocation::path || parameter.required},
                         {"schema",schemas.reference(parameter.schema)}};
             if(!parameter.description.empty()) item["description"]=parameter.description;
+            if(parameter.deprecated) item["deprecated"]=true;
             parameters.emplace_back(std::move(item));
         }
         if(!parameters.empty()) operation["parameters"]=std::move(parameters);
@@ -245,7 +305,38 @@ value openapi_document(std::span<const RouteSpec> routes,OpenApiInfo info,value 
 
     object information{{"title",info.title},{"version",info.version}};
     if(!info.description.empty()) information["description"]=info.description;
+    if (!info.summary.empty()) information["summary"] = info.summary;
+    if (!info.terms_of_service.empty()) information["termsOfService"] = info.terms_of_service;
+    if (info.license) {
+        if (info.license->name.empty()) invalid("license name is required");
+        object license{{"name", info.license->name}};
+        if (!info.license->identifier.empty())
+            license["identifier"] = info.license->identifier;
+        information["license"] = std::move(license);
+    }
+    if (info.contact) {
+        object contact;
+        if (!info.contact->name.empty()) contact["name"] = info.contact->name;
+        if (!info.contact->email.empty()) contact["email"] = info.contact->email;
+        if (!info.contact->url.empty()) contact["url"] = info.contact->url;
+        if (!contact.empty()) information["contact"] = std::move(contact);
+    }
     object result{{"openapi","3.1.0"},{"info",std::move(information)},{"paths",std::move(paths)}};
+    if (info.external_docs) result["externalDocs"] = external_docs_json(*info.external_docs);
+    if (!info.servers.empty()) result["servers"] = servers_json(info.servers);
+    if (!info.tags.empty()) {
+        array tags;
+        std::set<std::string> names;
+        for (const auto& tag : info.tags) {
+            if (tag.name.empty() || !names.insert(tag.name).second)
+                invalid("empty or duplicate top-level tag");
+            object entry{{"name", tag.name}};
+            if (!tag.description.empty()) entry["description"] = tag.description;
+            if (tag.external_docs) entry["externalDocs"] = external_docs_json(*tag.external_docs);
+            tags.emplace_back(std::move(entry));
+        }
+        result["tags"] = std::move(tags);
+    }
     if(!info.security.empty()) result["security"]=security_json(info.security,scheme_names);
     object components;
     auto schema_components=schemas.take();

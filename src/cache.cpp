@@ -17,9 +17,18 @@ class Database {
     sqlite3 *db = nullptr;
     Path stable_file;
     string stable_identity;
+    mutable bool usable = true;
     void exec(const char *sql) const {
         if (sqlite3_exec(db, sql, nullptr, nullptr, nullptr) != SQLITE_OK)
             fail("cache", sqlite3_errmsg(db));
+    }
+
+    // SQLite may implicitly roll back a transaction on an error. Cleanup
+    // must not overwrite that primary failure with a secondary SQL error.
+    void rollback() const noexcept {
+        if (!sqlite3_get_autocommit(db) &&
+            sqlite3_exec(db, "ROLLBACK;", nullptr, nullptr, nullptr) != SQLITE_OK)
+            usable = false;
     }
 
     static bool journal(const Path &file, const string &suffix) {
@@ -96,6 +105,7 @@ class Database {
         }
     }
     Database(const Database &) = delete;
+    bool reusable() const noexcept { return usable; }
     Json actions() const {
         Json result = Json::object();
         sqlite3_stmt *stmt = nullptr;
@@ -127,7 +137,7 @@ class Database {
                 query(key, &row);
             exec("COMMIT;");
         } catch (...) {
-            exec("ROLLBACK;");
+            rollback();
             throw;
         }
     }
@@ -140,7 +150,7 @@ class Database {
             query("snapshot/build", &value);
             exec("COMMIT;");
         } catch (...) {
-            exec("ROLLBACK;");
+            rollback();
             throw;
         }
     }
@@ -151,7 +161,7 @@ class Database {
             exec("COMMIT;");
             return pair;
         } catch (...) {
-            exec("ROLLBACK;");
+            rollback();
             throw;
         }
     }
@@ -184,7 +194,8 @@ Database &session(const Path &root) {
     // A connection per worker avoids re-opening SQLite for every object.
     thread_local Path folder;
     thread_local std::unique_ptr<Database> db;
-    if (!db || folder != root || !fs::exists(artifact_root(root) / "cache.sqlite3")) {
+    if (!db || !db->reusable() || folder != root || !fs::exists(artifact_root(root) / "cache.sqlite3")) {
+        db.reset();
         db = std::make_unique<Database>(root);
         folder = root;
     }

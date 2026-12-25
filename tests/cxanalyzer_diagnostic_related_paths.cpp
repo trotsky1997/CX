@@ -36,6 +36,19 @@ int main() {
     const auto shallow = project_related_paths(report, {20, 0});
     assert(shallow.at("diagnostics").at(0).at("events").at(1).at("status") == "depth-limit");
 
+    auto stale_child = report;
+    stale_child["reasons"][1]["snapshot"] = 8;
+    auto stale_event = project_related_paths(stale_child)["diagnostics"][0]["events"][1];
+    assert(stale_event["status"] == "stale" && !stale_event.contains("reason") && stale_event["positions"].empty());
+
+    // A current candidate wins over an obsolete candidate for the same ID.
+    stale_child["reasons"].push_back(child);
+    auto current_event = project_related_paths(stale_child)["diagnostics"][0]["events"][1];
+    assert(current_event["status"] == "available" && current_event["reason"] == child);
+    stale_child["reasons"].erase(2);
+    stale_child["reasons"][1]["materialId"] = "different";
+    assert(project_related_paths(stale_child)["diagnostics"][0]["events"][1]["status"] == "missing-reason");
+
     report["reasons"].push_back(root);
     assert(project_related_paths(report).at("diagnostics").at(0).at("events").at(0).at("status") == "ambiguous-reason");
     report["diagnostics"][0]["snapshot"] = 8;

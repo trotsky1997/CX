@@ -40,7 +40,7 @@ WorkScopeError WorkScope::map_error(JobGroupError error) noexcept {
 
 cx::Result<std::size_t, WorkScopeError> WorkScope::submit(Job job) {
     std::lock_guard lock(mutex_);
-    if (drained_) return std::unexpected(WorkScopeError::closed);
+    if (draining_ || drained_) return std::unexpected(WorkScopeError::closed);
     if (!job) return std::unexpected(WorkScopeError::submission_failure);
 
     const auto index = next_index_;
@@ -67,28 +67,43 @@ void WorkScope::request_stop() noexcept {
 }
 
 cx::Result<std::vector<WorkOutcome>, WorkScopeError> WorkScope::drain() {
-    std::lock_guard lock(mutex_);
-    if (drained_) return std::vector<WorkOutcome>{};
-
-    auto joined = group_->join();
-    if (!joined) return std::unexpected(map_error(joined.error()));
-
+    if (group_->in_callback_here())
+        return std::unexpected(WorkScopeError::self_join);
     std::vector<WorkOutcome> outcomes;
-    try {
-        outcomes.reserve(entries_.size());
-        for (auto& entry : entries_) {
-            WorkOutcome outcome{entry.index, {}};
-            try {
-                entry.join.get();
-            } catch (...) {
-                outcome.failure = std::current_exception();
-            }
-            outcomes.push_back(std::move(outcome));
+    {
+        std::lock_guard lock(mutex_);
+        if (drained_) return outcomes;
+        if (draining_) return std::unexpected(WorkScopeError::closed);
+        // Reserve before closing admission or consuming any futures. An
+        // allocation failure leaves a retryable scope and all owners intact.
+        try {
+            outcomes.reserve(entries_.size());
+        } catch (...) {
+            return std::unexpected(WorkScopeError::submission_failure);
         }
-    } catch (...) {
-        return std::unexpected(WorkScopeError::submission_failure);
+        draining_ = true;
+    }
+
+    // Never hold the scope mutex while joining callbacks: a callback may
+    // attempt submit() or drain() and must observe closure/self_join rather
+    // than wait on a lock held by its own outside joiner.
+    auto joined = group_->join();
+    std::lock_guard lock(mutex_);
+    if (!joined) {
+        draining_ = false;
+        return std::unexpected(map_error(joined.error()));
+    }
+    for (auto& entry : entries_) {
+        WorkOutcome outcome{entry.index, {}};
+        try {
+            entry.join.get();
+        } catch (...) {
+            outcome.failure = std::current_exception();
+        }
+        outcomes.push_back(std::move(outcome));
     }
     drained_ = true;
+    draining_ = false;
     entries_.clear();
     return outcomes;
 }

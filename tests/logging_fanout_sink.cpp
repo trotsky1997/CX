@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -18,14 +19,20 @@ public:
     RecordingSink(std::vector<std::string>& c, std::string n) : calls(c), name(std::move(n)) {}
     Result<void> write(const Event&) override {
         calls.push_back("write:" + name);
-        if (fail_write) return Error{ErrorCode::io, name + " write failed"};
+        if (fail_write) return std::unexpected(Error{ErrorCode::io, name + " write failed"});
         return {};
     }
     Result<void> flush() override {
         calls.push_back("flush:" + name);
-        if (fail_flush) return Error{ErrorCode::io, name + " flush failed"};
+        if (fail_flush) return std::unexpected(Error{ErrorCode::io, name + " flush failed"});
         return {};
     }
+};
+
+class ThrowingSink final : public Sink {
+public:
+    Result<void> write(const Event&) override { throw std::runtime_error("throwing write"); }
+    Result<void> flush() override { throw 42; }
 };
 
 Event event() {
@@ -36,7 +43,31 @@ Event event() {
 }
 }
 
+void throwing_children() {
+    using namespace cx::logging;
+    std::vector<std::string> calls;
+    FanoutSink fanout(3);
+    auto failing = std::make_shared<RecordingSink>(calls, "failing");
+    failing->fail_write = true;
+    failing->fail_flush = true;
+    assert(fanout.add(failing));
+    assert(fanout.add(std::make_shared<ThrowingSink>()));
+    assert(fanout.add(std::make_shared<RecordingSink>(calls, "healthy")));
+    auto write = fanout.write_all(event());
+    assert(write.delivered == 1 && write.failures.size() == 2);
+    assert(write.failures[0].message == "failing write failed");
+    assert(write.failures[1].code == ErrorCode::io && write.failures[1].message == "throwing write");
+    assert((calls == std::vector<std::string>{"write:failing", "write:healthy"}));
+    calls.clear();
+    auto flush = fanout.flush_all();
+    assert(flush.flushed == 1 && flush.failures.size() == 2);
+    assert(flush.failures[0].message == "failing flush failed");
+    assert(flush.failures[1].code == ErrorCode::io);
+    assert((calls == std::vector<std::string>{"flush:failing", "flush:healthy"}));
+}
+
 int main() {
+    throwing_children();
     using namespace cx::logging;
     std::vector<std::string> calls;
     FanoutSink fanout(2);

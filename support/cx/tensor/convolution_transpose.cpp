@@ -1,6 +1,7 @@
 #include "convolution_transpose.hpp"
 #include "cpu_detail.hpp"
 #include <cstring>
+#include <cmath>
 #include <limits>
 
 namespace cx::tensor {
@@ -71,23 +72,17 @@ void store4(const MutableTensorView& v, std::size_t n, std::size_t c,
     std::memcpy(v.storage.data() + offset4(v.layout, n, c, y, x), &value, sizeof(value));
 }
 
-void accumulate4(const MutableTensorView& v, std::size_t n, std::size_t c,
-                 std::size_t y, std::size_t x, float value) {
-    auto p = v.storage.data() + offset4(v.layout, n, c, y, x);
-    float current;
-    std::memcpy(&current, p, sizeof(current));
-    current += value;
-    std::memcpy(p, &current, sizeof(current));
-}
-
-// The full uncropped extent was checked before entering the scatter loops.
-bool output_coordinate(std::size_t i, std::size_t k, std::size_t stride,
-                       std::size_t dilation, std::size_t padding,
-                       std::size_t extent, std::size_t& position) {
-    auto p = i*stride + k*dilation;
-    if (p < padding || p - padding >= extent) return false;
-    position = p - padding;
-    return true;
+// The checked uncropped extent guarantees these additions/products for
+// an existing output coordinate and nonempty spatial input.
+bool input_coordinate(std::size_t output,std::size_t kernel,std::size_t stride,
+                      std::size_t dilation,std::size_t padding,
+                      std::size_t input_extent,std::size_t& input) {
+    const auto pos=output+padding, spread=kernel*dilation;
+    if(pos<spread)return false;
+    const auto delta=pos-spread;
+    if(delta%stride)return false;
+    input=delta/stride;
+    return input<input_extent;
 }
 
 } // namespace
@@ -137,35 +132,38 @@ Result<Tensor> conv_transpose2d(TensorView input, TensorView weights,
         auto dst = result->view();
         const auto& s = input.shape();
         const auto& k = weights.shape();
-        for (std::size_t n = 0; n < (*shape)[0]; ++n)
-        for (std::size_t c = 0; c < (*shape)[1]; ++c) {
-            float initial = bias ? load_bias(*bias, c) : 0.0f;
-            for (std::size_t y = 0; y < (*shape)[2]; ++y)
-            for (std::size_t x = 0; x < (*shape)[3]; ++x)
-                store4(dst, n, c, y, x, initial);
-        }
         if (!(*shape)[0] || !(*shape)[2] || !(*shape)[3]) return result;
-        auto inputs_per_group = s[1] / o.groups;
-        auto outputs_per_group = k[1];
-        for (std::size_t n = 0; n < s[0]; ++n)
-        for (std::size_t ic = 0; ic < s[1]; ++ic) {
-            auto first_output = (ic / inputs_per_group) * outputs_per_group;
-            for (std::size_t iy = 0; iy < s[2]; ++iy)
-            for (std::size_t ix = 0; ix < s[3]; ++ix) {
-                float value = load4(input, n, ic, iy, ix);
-                for (std::size_t ky = 0; ky < k[2]; ++ky) {
-                    std::size_t oy;
-                    if (!output_coordinate(iy, ky, o.stride.h, o.dilation.h,
-                                           o.padding.top, (*shape)[2], oy)) continue;
-                    for (std::size_t kx = 0; kx < k[3]; ++kx) {
-                        std::size_t ox;
-                        if (!output_coordinate(ix, kx, o.stride.w, o.dilation.w,
-                                               o.padding.left, (*shape)[3], ox)) continue;
-                        for (std::size_t oc = 0; oc < outputs_per_group; ++oc)
-                            accumulate4(dst, n, first_output + oc, oy, ox,
-                                        value * load4(weights, ic, oc, ky, kx));
+        const auto inputs_per_group = s[1] / o.groups;
+        const auto outputs_per_group = k[1];
+        // Gather each output's valid contributors, retaining a local F64
+        // residual before one final narrowing. This avoids an extra output-
+        // sized scratch allocation and preserves the existing byte budget.
+        for(std::size_t n=0;n<(*shape)[0];++n)
+        for(std::size_t c=0;c<(*shape)[1];++c) {
+            const auto first_input=(c/outputs_per_group)*inputs_per_group;
+            const auto oc=c%outputs_per_group;
+            for(std::size_t oy=0;oy<(*shape)[2];++oy)
+            for(std::size_t ox=0;ox<(*shape)[3];++ox) {
+                double sum=bias?load_bias(*bias,c):0.0,correction=0.0;
+                for(std::size_t ic=first_input;ic<first_input+inputs_per_group;++ic) {
+                    // Descending kernel coordinates preserve original
+                    // ascending contributing input coordinates per output.
+                    for(std::size_t ky=k[2];ky-- >0;) {
+                        std::size_t iy;
+                        if(!input_coordinate(oy,ky,o.stride.h,o.dilation.h,o.padding.top,s[2],iy))continue;
+                        for(std::size_t kx=k[3];kx-- >0;) {
+                            std::size_t ix;
+                            if(!input_coordinate(ox,kx,o.stride.w,o.dilation.w,o.padding.left,s[3],ix))continue;
+                            const double term=static_cast<double>(load4(input,n,ic,iy,ix))*load4(weights,ic,oc,ky,kx);
+                            const double next=sum+term;
+                            if(std::isfinite(sum)&&std::isfinite(term))
+                                correction+=std::abs(sum)>=std::abs(term)?(sum-next)+term:(term-next)+sum;
+                            else correction=0;
+                            sum=next;
+                        }
                     }
                 }
+                store4(dst,n,c,oy,ox,static_cast<float>(sum+correction));
             }
         }
         return result;

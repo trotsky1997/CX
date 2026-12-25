@@ -4,6 +4,7 @@
 #include <cassert>
 #include <deque>
 #include <memory>
+#include <iostream>
 
 namespace capnp = cx::model::capnp;
 namespace bind = capnp::binding_impl;
@@ -31,6 +32,22 @@ public:
         auto response = bind::encode_model(Number{number->value + 1});
         if (!response) return std::unexpected(rpc::Error{rpc::ErrorCode::failed, "Encoding failed"});
         return std::move(*response);
+    }
+};
+class Factory final : public standard::ExportingCapability {
+    rpc::CapabilityId child_;
+public:
+    unsigned calls=0;
+    explicit Factory(rpc::CapabilityId child):child_(child){}
+    std::expected<standard::ExportedCallResult,rpc::Error> call_exported(
+        std::uint64_t interface_id,std::uint16_t method,cx::Bytes parameters,std::stop_token) override {
+        if(interface_id!=8||method!=1||!bind::decode_model<Number>(parameters))
+            return std::unexpected(rpc::Error{rpc::ErrorCode::unsupported_method,"Unknown factory method"});
+        ++calls;
+        standard::ExportedCallResult result;
+        result.root_capability=true;
+        result.capabilities.push_back(child_);
+        return result;
     }
 };
 using Queue = std::deque<cx::Buffer>;
@@ -103,6 +120,63 @@ void typed_calls() {
     assert(table.resolve(*registered));
 }
 
+void caller_owned_exports(){
+    rpc::CapabilityTable table(4);
+    auto child=std::make_shared<Increment>();auto child_id=table.insert(child);assert(child_id);
+    auto factory=std::make_shared<Factory>(*child_id);auto factory_id=table.insert(factory);assert(factory_id);
+    Queue outgoing,incoming;
+    std::size_t sent_bytes=0,finish_messages=0,release_messages=0;
+    standard::StandardServer server(table,*factory_id,[&](const auto& message){
+        if(!enqueue(outgoing,message))return false;
+        sent_bytes+=outgoing.back().size();return true;
+    });
+    standard::StandardClient client([&](const auto& message){
+        if(std::holds_alternative<standard::Finish>(message))++finish_messages;
+        if(std::holds_alternative<standard::Release>(message))++release_messages;
+        if(!enqueue(incoming,message))return false;
+        sent_bytes+=incoming.back().size();return true;
+    });
+    assert(client.bootstrap());
+    drain(incoming,server);assert(server.pending()==1&&server.exports()==1);
+    drain(outgoing,client);drain(incoming,server);
+    assert(server.pending()==0&&server.exports()==1);
+    auto acquire=[&] {
+        auto q=client.submit(8,1,number_payload(0));assert(q);
+        drain(incoming,server);
+        assert(server.pending()==1&&server.exports()==2);
+        drain(outgoing,client);auto result=client.consume(*q);
+        assert(result&&result->content_is_capability&&result->capabilities.size()==1);
+        drain(incoming,server);
+        assert(server.pending()==0&&server.exports()==2);
+        return std::move(*result);
+    };
+    auto first=acquire(),second=acquire();
+    const auto wire_id=first.capabilities.front().id;
+    assert(wire_id==second.capabilities.front().id&&factory->calls==2);
+    assert(client.release(wire_id));drain(incoming,server);
+    assert(server.exports()==2); // another consumed result retains the same wire identity.
+    auto q=client.submit_to(wire_id,7,1,number_payload(41));assert(q);
+    drain(incoming,server);assert(server.pending()==1);
+    drain(outgoing,client);auto answer=client.consume(*q);assert(answer);
+    auto number=bind::decode_model<Number>(answer->content.bytes());
+    assert(number&&number->value==42&&child->calls==1);
+    drain(incoming,server);assert(server.pending()==0&&server.exports()==2);
+    assert(client.release(wire_id));drain(incoming,server);
+    assert(server.exports()==1); // released exactly the final caller-owned reference.
+    assert(!client.submit_to(wire_id,7,1,number_payload(0)));
+    client.close();drain(incoming,server);
+    assert(server.pending()==0&&server.exports()==0&&incoming.empty()&&outgoing.empty());
+    server.close();
+    assert(table.resolve(*child_id)&&table.resolve(*factory_id)&&number->value==42);
+    assert(first.capabilities.front().id==wire_id&&second.capabilities.front().id==wire_id);
+    std::cout<<"PASS actual caller-owned StandardServer root export and release\n"
+             <<"Observed wire_bytes="<<sent_bytes<<" reused_wire_id="<<wire_id
+             <<" factory_calls="<<factory->calls<<" direct_calls="<<child->calls
+             <<" direct_value="<<number->value<<" finish_messages="<<finish_messages
+             <<" release_messages="<<release_messages<<" final_pending="<<server.pending()
+             <<" final_exports="<<server.exports()<<" owner_results=2\n";
+}
+
 void bootstrap_answer_target() {
     rpc::CapabilityTable table(2);
     auto registered = table.insert(std::make_shared<Increment>());
@@ -135,4 +209,5 @@ void bootstrap_answer_target() {
 int main() {
     typed_calls();
     bootstrap_answer_target();
+    caller_owned_exports();
 }

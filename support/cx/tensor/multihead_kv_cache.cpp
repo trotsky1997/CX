@@ -3,8 +3,27 @@
 #include "cpu_detail.hpp"
 #include <array>
 #include <limits>
+#include <utility>
 
 namespace cx::tensor {
+
+MultiheadKvCache::MultiheadKvCache(MultiheadKvCache&& other) noexcept
+    : keys_(std::move(other.keys_)), values_(std::move(other.values_)),
+      batch_(std::exchange(other.batch_,0)), kv_heads_(std::exchange(other.kv_heads_,0)),
+      capacity_(std::exchange(other.capacity_,0)), key_depth_(std::exchange(other.key_depth_,0)),
+      value_depth_(std::exchange(other.value_depth_,0)), length_(std::exchange(other.length_,0)),
+      max_bytes_(std::exchange(other.max_bytes_,0)) {}
+
+MultiheadKvCache& MultiheadKvCache::operator=(MultiheadKvCache&& other) noexcept {
+    if(this == &other) return *this;
+    keys_=std::move(other.keys_);values_=std::move(other.values_);
+    batch_=std::exchange(other.batch_,0);kv_heads_=std::exchange(other.kv_heads_,0);
+    capacity_=std::exchange(other.capacity_,0);key_depth_=std::exchange(other.key_depth_,0);
+    value_depth_=std::exchange(other.value_depth_,0);length_=std::exchange(other.length_,0);
+    max_bytes_=std::exchange(other.max_bytes_,0);
+    return *this;
+}
+
 
 Result<MultiheadKvCache> MultiheadKvCache::create(
     std::size_t batch, std::size_t kv_heads, std::size_t capacity,
@@ -41,6 +60,7 @@ Result<MultiheadKvCache> MultiheadKvCache::create(
 
 Result<void> MultiheadKvCache::append(TensorView keys, TensorView values) {
     return detail::guard([&]() -> Result<void> {
+        if (!kv_heads_) return detail::fail(ErrorCode::invalid_data, "Multihead KV cache was moved from");
         if (auto status = detail::f32_view(keys); !status)
             return std::unexpected(status.error());
         if (auto status = detail::f32_view(values); !status)
@@ -110,12 +130,14 @@ Result<TensorView> active_view(const Tensor& tensor, std::size_t length) {
 
 Result<TensorView> MultiheadKvCache::keys() const & {
     return detail::guard([&]() -> Result<TensorView> {
+        if (!kv_heads_) return detail::fail(ErrorCode::invalid_data, "Multihead KV cache was moved from");
         return active_view(keys_, length_);
     });
 }
 
 Result<TensorView> MultiheadKvCache::values() const & {
     return detail::guard([&]() -> Result<TensorView> {
+        if (!kv_heads_) return detail::fail(ErrorCode::invalid_data, "Multihead KV cache was moved from");
         return active_view(values_, length_);
     });
 }

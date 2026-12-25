@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "catalog_flow.hpp"
+#include "catalog_index_identity.hpp"
 
 #include <sqlite3.h>
 
@@ -239,6 +240,7 @@ struct IndexMetadata {
     Json snapshot;
     Json coverage;
     Json manifest;
+    bool legacy_columns = true;
 };
 
 IndexMetadata read_index_metadata(sqlite3* db, const Bounds& bounds) {
@@ -282,6 +284,10 @@ IndexMetadata read_index_metadata(sqlite3* db, const Bounds& bounds) {
                          "unsupported catalog index format: " + string(value));
             }
             has_format = true;
+        } else if (key == "identityProjection") {
+            if (value != catalog_index_projection)
+                cx::fail("catalog.index.unsupported_format", "unsupported index identity projection");
+            meta.legacy_columns = false;
         } else if (key == "snapshot") {
             meta.snapshot = parse_json_bounded(value, bounds.max_manifest_bytes, bounds.max_depth,
                                                "metadata.snapshot", "catalog.index.invalid_metadata");
@@ -359,7 +365,7 @@ Path resolve_catalog_root(const Path& database, const Json& snapshot, const Json
     return database;
 }
 
-Json read_indexed_records(sqlite3* db, const Query& query, const Bounds& bounds) {
+Json read_indexed_records(sqlite3* db, const Query& query, const Bounds& bounds, bool legacy_columns) {
     struct SqlFilter {
         const char* column;
         const string* value;
@@ -372,47 +378,22 @@ Json read_indexed_records(sqlite3* db, const Query& query, const Bounds& bounds)
         {"version", &query.version},
     };
 
-    std::vector<std::string_view> bound_values;
-    string sql = "SELECT id, record FROM records";
-    bool first = true;
+    // Validate all bounded rows before applying the canonical query core.
+    // Filtering on stale legacy columns hid authoritative nested observations.
     for (const auto& filter : filters) {
-        if (filter.value->empty()) {
-            continue;
-        }
-        if (filter.value->find('\0') != string::npos) {
-            cx::fail("catalog.index.invalid_query",
-                     string("query filter '") + filter.column + "' contains NUL byte");
-        }
-        if (filter.value->size() > bounds.max_manifest_bytes ||
-            filter.value->size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
-            cx::fail("catalog.index.invalid_query",
-                     string("query filter '") + filter.column + "' exceeds size limit");
-        }
-        sql += first ? " WHERE " : " AND ";
-        first = false;
-        sql += filter.column;
-        sql += " = ?";
-        bound_values.emplace_back(*filter.value);
+        if (filter.value->find('\0') != string::npos)
+            cx::fail("catalog.index.invalid_query", "query filter contains NUL");
+        if (filter.value->size() > bounds.max_manifest_bytes)
+            cx::fail("catalog.index.invalid_query", "query filter exceeds size limit");
     }
-    sql += " ORDER BY rowid ASC LIMIT ?";
-
-    StmtPtr stmt = prepare_stmt(db, sql);
-    for (std::size_t i = 0; i < bound_values.size(); ++i) {
-        const std::string_view val = bound_values[i];
-        const int bind_rc = sqlite3_bind_text(stmt.get(), static_cast<int>(i + 1), val.data(),
-                                              static_cast<int>(val.size()), SQLITE_TRANSIENT);
-        if (bind_rc != SQLITE_OK) {
-            fail_sqlite("catalog.index.sqlite_error", db, bind_rc,
-                        "failed to bind identity filter parameter");
-        }
-    }
+    StmtPtr stmt = prepare_stmt(db, "SELECT id, provider, registry, name, version, capability, record FROM records ORDER BY rowid ASC LIMIT ?");
 
     if (bounds.max_records >= static_cast<std::size_t>(std::numeric_limits<sqlite3_int64>::max())) {
         cx::fail("catalog.index.invalid_bounds", "max_records bound exceeds SQLite integer range");
     }
     const sqlite3_int64 row_limit = static_cast<sqlite3_int64>(bounds.max_records) + 1;
     const int limit_rc =
-        sqlite3_bind_int64(stmt.get(), static_cast<int>(bound_values.size() + 1), row_limit);
+        sqlite3_bind_int64(stmt.get(), 1, row_limit);
     if (limit_rc != SQLITE_OK) {
         fail_sqlite("catalog.index.sqlite_error", db, limit_rc, "failed to bind row limit");
     }
@@ -428,7 +409,7 @@ Json read_indexed_records(sqlite3* db, const Query& query, const Bounds& bounds)
         }
 
         const std::string_view row_id = read_required_text(stmt.get(), 0, "records.id");
-        const std::string_view record_text = read_required_text(stmt.get(), 1, "records.record");
+        const std::string_view record_text = read_required_text(stmt.get(), 6, "records.record");
 
         if (record_text.size() > bounds.max_shard_bytes) {
             cx::fail("catalog.index.too_large", "catalog index record exceeds max_shard_bytes");
@@ -452,6 +433,15 @@ Json read_indexed_records(sqlite3* db, const Query& query, const Bounds& bounds)
         } else if (!row_id.empty()) {
             record["id"] = string(row_id);
         }
+        const auto id_fields = catalog_index_identity(record, legacy_columns);
+        for (std::size_t i=0; i<id_fields.size(); ++i) {
+            const auto stored = read_optional_text(stmt.get(), static_cast<int>(i+1), "identity projection");
+            if ((stored ? string(*stored) : string{}) != id_fields[i])
+                cx::fail("catalog.index.invalid_record", "stored record and index identity columns disagree");
+        }
+        const auto stored_capability = read_optional_text(stmt.get(), 5, "capability projection");
+        if ((stored_capability ? string(*stored_capability) : string{}) != catalog_index_text(record,"capability"))
+            cx::fail("catalog.index.invalid_record", "stored record and index capability disagree");
         records.push_back(std::move(record));
     }
 
@@ -470,13 +460,14 @@ Json query_catalog_index(const Path& database, const Query& query) {
     catalog.root = resolve_catalog_root(database, meta.snapshot, meta.manifest);
     catalog.manifest = std::move(meta.manifest);
     catalog.coverage = std::move(meta.coverage);
-    catalog.records = read_indexed_records(db.get(), query, bounds);
+    catalog.records = read_indexed_records(db.get(), query, bounds, meta.legacy_columns);
 
     Json result = query_catalog({catalog}, query);
     if (!result.is_object()) {
         cx::fail("catalog.index.query_failed", "query_catalog returned non-object JSON");
     }
     result["snapshot"] = std::move(meta.snapshot);
+    result["identityProjection"] = meta.legacy_columns ? "legacy-read-through" : catalog_index_projection;
     result["coverage"] = catalog.coverage;
     return result;
 }

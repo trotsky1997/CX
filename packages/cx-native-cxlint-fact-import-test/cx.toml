@@ -1,0 +1,38 @@
+[package]
+name = "cx-native-cxlint-fact-import-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[native]
+kind = "test"
+label = "unit"
+output = "cxlint-fact-import-test"
+sources = [
+    "tests/cxlint_fact_import.cpp",
+    "src/cxlint_local_reference_origin.cpp",
+    "src/cxlint_nodiscard_contract.cpp",
+    "src/cxlint_rule_scope_filters.cpp",
+    "src/cxlint_lowir_region_rules.cpp",
+    "src/cxlint_return_pointer_origin.cpp",
+    "src/cxlint_noexcept_facts.cpp",
+    "src/cxlint_resource_escape_facts.cpp",
+    "src/cxlint.cpp",
+    "src/cxlint_lexer.cpp",
+    "src/cxlint_style.cpp",
+    "src/cxlint_arithmetic.cpp",
+    "src/cxlint_control.cpp",
+    "src/cxlint_local.cpp",
+    "src/cxlint_edits.cpp",
+    "src/cxlint_typed_rules.cpp",
+    "src/cxlint_lifetime_rules.cpp",
+    "src/cxlint_fact_import.cpp"
+]
+
+[native.common]
+includes = ["src", "support", "third_party/include"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

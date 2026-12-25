@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <cx/test/report.hpp>
+#include <cx/test/merge.hpp>
 #include <cx/test/junit_report.hpp>
 #include <cx/test/tap_report.hpp>
 #include <cx/test/jsonl_report.hpp>
+#include <cx/test/detail/registration_report.hpp>
 
 #include <cstdint>
 #include <string_view>
@@ -88,7 +90,7 @@ void byte_array(std::string& out,std::string_view bytes) {
     out += ']';
 }
 
-void json_string(std::string& out, std::string_view s) {
+void json_string(std::string& out, std::string_view s, bool display_line = false) {
     constexpr char hex[] = "0123456789abcdef";
     out += '"';
     for (std::size_t i = 0; i < s.size();) {
@@ -96,9 +98,11 @@ void json_string(std::string& out, std::string_view s) {
         if (cp == '"' || cp == '\\') {
             out += '\\';
             out += static_cast<char>(cp);
-        } else if (cp < 0x20) {
-            out += "\\u00";
-            out += hex[cp >> 4];
+        } else if (cp < 0x20 || (display_line && ((cp >= 0x7f && cp <= 0x9f) || cp == 0x2028 || cp == 0x2029))) {
+            out += "\\u";
+            out += hex[(cp >> 12) & 15];
+            out += hex[(cp >> 8) & 15];
+            out += hex[(cp >> 4) & 15];
             out += hex[cp & 15];
         } else utf8(out, cp);
     }
@@ -281,6 +285,7 @@ std::string event_text(const Event& e) {
     s += std::to_string(e.source.line);
     if (!e.expression.empty()) { s += " "; s += e.expression; }
     if (!e.message.empty()) { s += ": "; s += e.message; }
+    if (e.kind == EventKind::assertion && !e.passed) s += e.fatal ? " [fatal]" : " [nonfatal]";
     return s;
 }
 
@@ -297,13 +302,17 @@ std::string seconds(std::uint64_t nanos) {
     return std::to_string(nanos/1000000000u)+"."+std::string(9-fraction.size(),'0')+fraction;
 }
 
-std::string junit(const RunResult& r) {
+std::string junit(const RunResult& r,const std::vector<std::string>& names={}) {
     std::size_t failures = 0, skipped = 0;
     for (const auto& t : r.tests) {
         failures += t.status == Status::failed;
         skipped += t.status == Status::skipped;
     }
-    const auto errors = r.registration_issues.size() + !r.error.empty();
+    const bool independent_error = !r.error.empty() &&
+                                   (!r.cancelled || r.error != "test run cancelled");
+    const auto errors = r.registration_issues.size() +
+                        static_cast<std::size_t>(independent_error) +
+                        static_cast<std::size_t>(r.cancelled);
     std::string out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite";
     attribute(out, "name", "cx-test");
     attribute(out, "tests", std::to_string(r.tests.size() + errors));
@@ -312,11 +321,18 @@ std::string junit(const RunResult& r) {
     attribute(out, "errors", std::to_string(errors));
     attribute(out,"time",seconds(r.elapsed_ns));
     out += ">\n";
+    std::size_t case_index=0;
     for (const auto& t : r.tests) {
         out += "  <testcase";
         attribute(out, "classname", t.info.suite);
-        attribute(out, "name", t.info.name);
+        // CI readers may deduplicate names. A repeated record's identity
+        // includes the canonical stable ID and its own repetition.
+        if (!names.empty() && !names.at(case_index).empty()) attribute(out,"name",names.at(case_index));
+        else attribute(out, "name", r.repeat>1 ? stable_id(t.info.suite,t.info.name)+"#"+std::to_string(t.repetition)
+                                           : t.info.name);
+        ++case_index;
         attribute(out,"time",seconds(t.elapsed_ns));
+        if (!t.info.source.file.empty()) attribute(out,"file",t.info.source.file);
         out += '>';
         if (t.status == Status::failed || t.status == Status::skipped) {
             const bool skip = t.status == Status::skipped;
@@ -345,23 +361,28 @@ std::string junit(const RunResult& r) {
         }
         out += "</testcase>\n";
     }
+    std::map<std::string,std::size_t> registration_cases;
     for (const auto& issue : r.registration_issues) {
         out += "  <testcase";
         attribute(out, "classname", "cx-test.registration");
-        attribute(out, "name", issue.info.name);
+        attribute(out, "name", detail::registration_case_name(issue,registration_cases));
+        if (!issue.info.source.file.empty()) attribute(out, "file", issue.info.source.file);
+        if (issue.info.source.line) attribute(out, "line", std::to_string(issue.info.source.line));
         out += "><error";
         attribute(out, "message", issue.message);
         out += ">";
-        xml_string(out, issue.message);
+        xml_string(out, detail::registration_details(issue,issue.message));
         out += "</error></testcase>\n";
     }
-    if (!r.error.empty()) {
+    if (independent_error) {
         out += "  <testcase classname=\"cx-test\" name=\"run\"><error";
         attribute(out, "message", r.error);
         out += '>';
         xml_string(out, r.error);
         out += "</error></testcase>\n";
     }
+    if (r.cancelled)
+        out += "  <testcase classname=\"cx-test\" name=\"cancelled\"><error message=\"Run cancelled\">Run cancelled</error></testcase>\n";
     out += "</testsuite>\n";
     return out;
 }
@@ -378,7 +399,9 @@ std::string human(const RunResult& r) {
         number(out, t.repetition);
         out += "] ";
         number(out,t.elapsed_ns);
-        out += " ns\n";
+        out += " ns";
+        if (!t.info.id.empty()) { out += " id="; json_string(out,t.info.id); }
+        out += '\n';
         if(t.output) {
             out += "  stdout: "; json_string(out,t.output->stdout_bytes);
             if(t.output->stdout_truncated) out += " [truncated]";
@@ -394,14 +417,41 @@ std::string human(const RunResult& r) {
         }
     }
     for (const auto& issue : r.registration_issues) {
-        out += "registration: ";
-        out += issue.info.name;
-        out += ": ";
-        out += issue.message;
+        const auto field = [&](std::string_view value) {
+            json_string(out,detail::registration_field(value),true);
+        };
+        out += "registration: id=";
+        field(detail::registration_identity(issue));
+        out += " suite=";
+        field(issue.info.suite);
+        out += " name=";
+        field(issue.info.name);
+        out += " message=";
+        field(issue.message);
         out += '\n';
+        const auto source = [&](std::string_view label,const SourceLocation& loc) {
+            if(!detail::registration_source_known(loc)) return;
+            out += "  ";
+            out += label;
+            out += ": file=";
+            field(loc.file);
+            out += " line=";
+            number(out,loc.line);
+            out += " column=";
+            number(out,loc.column);
+            out += " function=";
+            field(loc.function);
+            out += '\n';
+        };
+        source("source",issue.info.source);
+        source("previous source",issue.previous_source);
     }
-    if (!r.error.empty()) { out += "error: "; out += r.error; out += '\n'; }
+    if (!r.error.empty() && (!r.cancelled || r.error != "test run cancelled")) {
+        out += "error: "; out += r.error; out += '\n';
+    }
+    if (r.cancelled) out += "Run cancelled\n";
     if (r.seed) { out += "seed: "; number(out,*r.seed); out += '\n'; }
+    out += "run elapsed: "; number(out,r.elapsed_ns); out += " ns\n";
     number(out, r.passed);
     out += " passed, ";
     number(out, r.failed);
@@ -423,6 +473,45 @@ std::string format_report(const RunResult& result, ReportFormat format) {
     case ReportFormat::jsonl: return format_jsonl_report(result);
     }
     return {};
+}
+
+std::string AggregateResult::format(ReportFormat format) const {
+    if (format == ReportFormat::junit || format == ReportFormat::junit_suites) {
+        // Only XML display names require shard identity. Preserve raw stable
+        // test IDs and actual local repetition values in the RunResult.
+        std::vector<std::string> names(result.tests.size());
+        for (std::size_t i=0; i<shard_ranges.size(); ++i) {
+            const auto& shard=shard_ranges[i];
+            for (std::size_t j=0;j<shard.test_count;++j) {
+                const auto index=shard.test_begin+j;
+                const auto& test=result.tests.at(index);
+                names.at(index)=stable_id(test.info.suite,test.info.name)+"#"+
+                    std::to_string(test.repetition)+"@shard"+std::to_string(i);
+            }
+        }
+        return format == ReportFormat::junit ? junit(result,names)
+                                              : detail::format_junit_report_named(result,names);
+    }
+    if (format == ReportFormat::jsonl) return detail::format_aggregate_jsonl_report(*this);
+    if (format != ReportFormat::json) return format_report(result, format);
+    auto out = json(result);
+    out.pop_back();
+    out += ",\"shards\":[";
+    for (std::size_t i = 0; i < shard_ranges.size(); ++i) {
+        if (i) out += ',';
+        const auto& shard = shard_ranges[i];
+        out += "{\"label\":";
+        json_string(out, shard_labels.at(i));
+        out += ",\"test_begin\":";
+        number(out, shard.test_begin);
+        out += ",\"test_count\":";
+        number(out, shard.test_count);
+        if (shard.seed) { out += ",\"seed\":"; number(out, *shard.seed); }
+        if (shard.cancelled) out += ",\"cancelled\":true";
+        out += '}';
+    }
+    out += "]}";
+    return out;
 }
 
 } // namespace cx::test

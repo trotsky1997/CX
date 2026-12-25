@@ -4,6 +4,9 @@ std::vector<Finding> local_address_escape_findings(std::string_view source,std::
     std::vector<Finding> result;
     for(const auto& fact:facts){
         if(!fact.exclusive_origin||fact.offset>source.size())continue;
+        if (fact.offset < source.size() &&
+            (static_cast<unsigned char>(source[fact.offset]) & 0xc0) == 0x80)
+            continue;
         Finding item;
         item.rule="cx.lifetime.return-local-address";
         item.severity=Severity::warning;

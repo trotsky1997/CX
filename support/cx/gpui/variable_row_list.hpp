@@ -90,7 +90,9 @@ public:
     [[nodiscard]] float ensure_visible(std::size_t index) noexcept {
         if (index >= rows_.size() || viewport_height_ <= 0.0F) return scroll_offset_;
         const auto top = row_top(index), bottom = row_bottom(index);
-        if (top < scroll_offset_) scroll_offset_ = top;
+        // Like a fixed-height list, reveal the leading edge when a row
+        // cannot fit; repeated selection must not alternate scroll offsets.
+        if (bottom - top > viewport_height_ || top < scroll_offset_) scroll_offset_ = top;
         else if (bottom > scroll_offset_ + viewport_height_)
             scroll_offset_ = bottom - viewport_height_;
         clamp_offset();

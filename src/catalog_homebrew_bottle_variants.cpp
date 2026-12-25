@@ -24,7 +24,9 @@ Json number_or_zero(const Json& value, const char* key) {
     return Json(0);
 }
 
-Json dependencies_for(const Json& formula) {
+} // namespace
+
+Json homebrew_formula_dependencies(const Json& formula) {
     Json result = Json::array();
     const char* groups[] = {"dependencies", "build_dependencies", "recommended_dependencies",
                             "optional_dependencies", "test_dependencies", "uses_from_macos"};
@@ -59,8 +61,6 @@ Json dependencies_for(const Json& formula) {
     }
     return result;
 }
-
-} // namespace
 
 std::vector<HomebrewBottleVariant> homebrew_bottle_variants(const Json& formula) {
     std::vector<HomebrewBottleVariant> result;
@@ -100,6 +100,8 @@ std::vector<HomebrewBottleVariant> homebrew_bottle_variants(const Json& formula)
                 // Homebrew variation fields replace the corresponding base fields.
                 for (auto it = variation.begin(); it != variation.end(); ++it)
                     effective[it.key()] = it.value();
+                if (variation.contains("uses_from_macos") && !variation.contains("uses_from_macos_bounds"))
+                    effective.erase("uses_from_macos_bounds");
             }
         }
         HomebrewBottleVariant variant;
@@ -108,7 +110,7 @@ std::vector<HomebrewBottleVariant> homebrew_bottle_variants(const Json& formula)
         variant.platform = platform;
         variant.revision = revision;
         variant.rebuild = rebuild;
-        variant.dependencies = dependencies_for(effective);
+        variant.dependencies = homebrew_formula_dependencies(effective);
         result.push_back(variant);
     }
     return result;

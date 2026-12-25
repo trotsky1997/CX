@@ -65,13 +65,13 @@ copy_tree(const Path &source, const Path &destination, TreeCopyLimits limits) {
     const auto src = native_fs::canonical(source.native(), ec);
     if (ec) {
         auto e = error(TreeCopyFailure::source_status, report);
-        e.filesystemCause.emplace(source.native(), ec, "canonical source");
+        e.filesystemCause.emplace("canonical source", source.native(), ec);
         return std::unexpected(std::move(e));
     }
     const auto src_status = native_fs::symlink_status(src, ec);
     if (ec || src_status.type() != native_fs::file_type::directory) {
         auto e = error(TreeCopyFailure::source_status, report);
-        if (ec) e.filesystemCause.emplace(src, ec, "inspect source");
+        if (ec) e.filesystemCause.emplace("inspect source", src, ec);
         return std::unexpected(std::move(e));
     }
 #ifdef _WIN32
@@ -81,7 +81,7 @@ copy_tree(const Path &source, const Path &destination, TreeCopyLimits limits) {
     const auto dst_abs = native_fs::absolute(destination.native(), ec).lexically_normal();
     if (ec) {
         auto e = error(TreeCopyFailure::destination_status, report);
-        e.filesystemCause.emplace(destination.native(), ec, "resolve destination");
+        e.filesystemCause.emplace("resolve destination", destination.native(), ec);
         return std::unexpected(std::move(e));
     }
     const auto src_norm = src.lexically_normal();
@@ -91,12 +91,12 @@ copy_tree(const Path &source, const Path &destination, TreeCopyLimits limits) {
     const auto dst_status = native_fs::symlink_status(dst_abs, ec);
     if (!ec && dst_status.type() != native_fs::file_type::not_found) {
         auto e = error(TreeCopyFailure::destination_status, report);
-        e.filesystemCause.emplace(dst_abs, std::make_error_code(std::errc::file_exists), "destination exists");
+        e.filesystemCause.emplace("destination exists", dst_abs, std::make_error_code(std::errc::file_exists));
         return std::unexpected(std::move(e));
     }
     if (ec && ec != std::errc::no_such_file_or_directory) {
         auto e = error(TreeCopyFailure::destination_status, report);
-        e.filesystemCause.emplace(dst_abs, ec, "inspect destination");
+        e.filesystemCause.emplace("inspect destination", dst_abs, ec);
         return std::unexpected(std::move(e));
     }
     ec.clear();
@@ -114,7 +114,7 @@ copy_tree(const Path &source, const Path &destination, TreeCopyLimits limits) {
         if (item.depth == 0) {
             if (!native_fs::create_directory(item.to, ec) || ec) {
                 auto e = error(TreeCopyFailure::create_directory, report);
-                e.filesystemCause.emplace(item.to, ec ? ec : std::make_error_code(std::errc::file_exists), "create destination root");
+                e.filesystemCause.emplace("create destination root", item.to, ec ? ec : std::make_error_code(std::errc::file_exists));
                 return std::unexpected(std::move(e));
             }
             ++report.directories_created;
@@ -122,12 +122,12 @@ copy_tree(const Path &source, const Path &destination, TreeCopyLimits limits) {
         std::vector<native_fs::directory_entry> children;
         native_fs::directory_iterator it(item.from, native_fs::directory_options::none, ec), end;
         if (ec) {
-            auto e = error(TreeCopyFailure::enumerate, report); e.filesystemCause.emplace(item.from, ec, "enumerate directory");
+            auto e = error(TreeCopyFailure::enumerate, report); e.filesystemCause.emplace("enumerate directory", item.from, ec);
             return std::unexpected(std::move(e));
         }
         for (; it != end; it.increment(ec)) {
             if (ec) {
-                auto e = error(TreeCopyFailure::enumerate, report); e.filesystemCause.emplace(item.from, ec, "advance directory iterator");
+                auto e = error(TreeCopyFailure::enumerate, report); e.filesystemCause.emplace("advance directory iterator", item.from, ec);
                 return std::unexpected(std::move(e));
             }
             children.push_back(*it);
@@ -143,7 +143,7 @@ copy_tree(const Path &source, const Path &destination, TreeCopyLimits limits) {
             const auto child_depth = item.depth + 1;
             const auto status = native_fs::symlink_status(child_path, ec);
             if (ec) {
-                auto e = error(TreeCopyFailure::source_status, report); e.filesystemCause.emplace(child_path, ec, "inspect entry");
+                auto e = error(TreeCopyFailure::source_status, report); e.filesystemCause.emplace("inspect entry", child_path, ec);
                 return std::unexpected(std::move(e));
             }
 #ifdef _WIN32
@@ -158,7 +158,7 @@ copy_tree(const Path &source, const Path &destination, TreeCopyLimits limits) {
                 }
                 if (!native_fs::create_directory(target, ec) || ec) {
                     auto e = error(TreeCopyFailure::create_directory, report);
-                    e.filesystemCause.emplace(target, ec ? ec : std::make_error_code(std::errc::file_exists), "create directory");
+                    e.filesystemCause.emplace("create directory", target, ec ? ec : std::make_error_code(std::errc::file_exists));
                     return std::unexpected(std::move(e));
                 }
                 ++report.entries_copied; ++report.directories_created;
@@ -166,7 +166,7 @@ copy_tree(const Path &source, const Path &destination, TreeCopyLimits limits) {
             } else if (status.type() == native_fs::file_type::regular) {
                 const auto size = native_fs::file_size(child_path, ec);
                 if (ec) {
-                    auto e = error(TreeCopyFailure::source_status, report); e.filesystemCause.emplace(child_path, ec, "query file size");
+                    auto e = error(TreeCopyFailure::source_status, report); e.filesystemCause.emplace("query file size", child_path, ec);
                     return std::unexpected(std::move(e));
                 }
                 if (size > limits.max_file_bytes) {
@@ -178,7 +178,14 @@ copy_tree(const Path &source, const Path &destination, TreeCopyLimits limits) {
                     auto e = error(TreeCopyFailure::total_size_limit, report); e.observed_size = size;
                     return std::unexpected(std::move(e));
                 }
-                auto copied = copy_file(child_path, target);
+                auto from = Path::native(child_path);
+                auto to = Path::native(target);
+                if (!from || !to) {
+                    // Native filesystem traversal owns these paths. Preserve
+                    // the checked Path boundary if a conversion is refused.
+                    return std::unexpected(error(TreeCopyFailure::unsupported_entry, report));
+                }
+                auto copied = cx::fs::copy_file(*from, *to);
                 if (!copied) {
                     auto e = error(TreeCopyFailure::copy_file, report); e.fileCause = std::move(copied.error());
                     return std::unexpected(std::move(e));

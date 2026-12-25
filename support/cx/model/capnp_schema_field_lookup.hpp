@@ -23,6 +23,9 @@ struct FieldDescription {
     std::vector<std::string> declaration_path;
     std::optional<std::uint64_t> declaration_id;
     Field field;
+    Location declaration_location;
+    std::vector<AnnotationApplication> declaration_annotations;
+    std::vector<std::string> generic_parameters;
 };
 
 std::expected<FieldDescription, LookupError> lookup_field(

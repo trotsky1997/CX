@@ -1,0 +1,406 @@
+{
+  "format": "cx-index-snapshot-cursor-fixture/1",
+  "query": {
+    "text": "fmt",
+    "name": "fmt",
+    "limit": 2,
+    "includePackage": true
+  },
+  "snapshots": {
+    "S1": {
+      "format": "cx-catalog-view/1",
+      "manifest": {
+        "snapshotId": "input-S1",
+        "sources": [
+          {
+            "id": "fixture-c-r1",
+            "provider": "fixture-c",
+            "registry": "local",
+            "snapshot": {
+              "id": "r1"
+            },
+            "coverage": {
+              "status": "partial",
+              "complete": false
+            }
+          },
+          {
+            "id": "fixture-a-r1",
+            "provider": "fixture-a",
+            "registry": "local",
+            "snapshot": {
+              "id": "r1"
+            },
+            "coverage": {
+              "status": "partial",
+              "complete": false
+            }
+          },
+          {
+            "id": "fixture-b-r1",
+            "provider": "fixture-b",
+            "registry": "local",
+            "snapshot": {
+              "id": "r1"
+            },
+            "coverage": {
+              "status": "partial",
+              "complete": false
+            }
+          }
+        ]
+      },
+      "coverage": {
+        "status": "partial",
+        "complete": false
+      },
+      "records": [
+        {
+          "format": "cx-upstream-record/1",
+          "id": "C-r1",
+          "identity": {
+            "provider": "fixture-c",
+            "registry": "local",
+            "name": "fmt",
+            "version": "1.0",
+            "revision": "r1",
+            "variant": {
+              "architecture": "x64",
+              "abi": "abi-one"
+            }
+          },
+          "capability": "metadata-only",
+          "sourceIds": [
+            "fixture-c-r1"
+          ],
+          "package": {
+            "format": "cx-package/1",
+            "provider": "fixture-c",
+            "registry": "local",
+            "name": "fmt",
+            "version": "1.0",
+            "revision": "r1",
+            "variant": {
+              "architecture": "x64",
+              "abi": "abi-one"
+            },
+            "description": "fmt library",
+            "dependencies": [],
+            "source": {
+              "revision": "r1"
+            }
+          }
+        },
+        {
+          "format": "cx-upstream-record/1",
+          "id": "A-r1",
+          "identity": {
+            "provider": "fixture-a",
+            "registry": "local",
+            "name": "fmt",
+            "version": "1.0",
+            "revision": "r1",
+            "variant": {
+              "architecture": "x64",
+              "abi": "abi-one"
+            }
+          },
+          "capability": "metadata-only",
+          "sourceIds": [
+            "fixture-a-r1"
+          ],
+          "package": {
+            "format": "cx-package/1",
+            "provider": "fixture-a",
+            "registry": "local",
+            "name": "fmt",
+            "version": "1.0",
+            "revision": "r1",
+            "variant": {
+              "architecture": "x64",
+              "abi": "abi-one"
+            },
+            "description": "fmt library",
+            "dependencies": [],
+            "source": {
+              "revision": "r1"
+            }
+          }
+        },
+        {
+          "format": "cx-upstream-record/1",
+          "id": "B-r1",
+          "identity": {
+            "provider": "fixture-b",
+            "registry": "local",
+            "name": "fmt",
+            "version": "1.0",
+            "revision": "r1",
+            "variant": {
+              "architecture": "x64",
+              "abi": "abi-one"
+            }
+          },
+          "capability": "metadata-only",
+          "sourceIds": [
+            "fixture-b-r1"
+          ],
+          "package": {
+            "format": "cx-package/1",
+            "provider": "fixture-b",
+            "registry": "local",
+            "name": "fmt",
+            "version": "1.0",
+            "revision": "r1",
+            "variant": {
+              "architecture": "x64",
+              "abi": "abi-one"
+            },
+            "description": "fmt library",
+            "dependencies": [],
+            "source": {
+              "revision": "r1"
+            }
+          }
+        }
+      ]
+    },
+    "S2": {
+      "format": "cx-catalog-view/1",
+      "manifest": {
+        "snapshotId": "input-S2",
+        "sources": [
+          {
+            "id": "fixture-c-r2",
+            "provider": "fixture-c",
+            "registry": "local",
+            "snapshot": {
+              "id": "r2"
+            },
+            "coverage": {
+              "status": "partial",
+              "complete": false
+            }
+          },
+          {
+            "id": "fixture-b-r1",
+            "provider": "fixture-b",
+            "registry": "local",
+            "snapshot": {
+              "id": "r1"
+            },
+            "coverage": {
+              "status": "partial",
+              "complete": false
+            }
+          },
+          {
+            "id": "fixture-aa-r1",
+            "provider": "fixture-aa",
+            "registry": "local",
+            "snapshot": {
+              "id": "r1"
+            },
+            "coverage": {
+              "status": "partial",
+              "complete": false
+            }
+          },
+          {
+            "id": "fixture-a-r1",
+            "provider": "fixture-a",
+            "registry": "local",
+            "snapshot": {
+              "id": "r1"
+            },
+            "coverage": {
+              "status": "partial",
+              "complete": false
+            }
+          }
+        ]
+      },
+      "coverage": {
+        "status": "partial",
+        "complete": false
+      },
+      "records": [
+        {
+          "format": "cx-upstream-record/1",
+          "id": "C-r2",
+          "identity": {
+            "provider": "fixture-c",
+            "registry": "local",
+            "name": "fmt",
+            "version": "1.0",
+            "revision": "r2",
+            "variant": {
+              "architecture": "x64",
+              "abi": "abi-two"
+            }
+          },
+          "capability": "metadata-only",
+          "sourceIds": [
+            "fixture-c-r2"
+          ],
+          "package": {
+            "format": "cx-package/1",
+            "provider": "fixture-c",
+            "registry": "local",
+            "name": "fmt",
+            "version": "1.0",
+            "revision": "r2",
+            "variant": {
+              "architecture": "x64",
+              "abi": "abi-two"
+            },
+            "description": "fmt library",
+            "dependencies": [],
+            "source": {
+              "revision": "r2"
+            }
+          }
+        },
+        {
+          "format": "cx-upstream-record/1",
+          "id": "B-r1",
+          "identity": {
+            "provider": "fixture-b",
+            "registry": "local",
+            "name": "fmt",
+            "version": "1.0",
+            "revision": "r1",
+            "variant": {
+              "architecture": "x64",
+              "abi": "abi-one"
+            }
+          },
+          "capability": "metadata-only",
+          "sourceIds": [
+            "fixture-b-r1"
+          ],
+          "package": {
+            "format": "cx-package/1",
+            "provider": "fixture-b",
+            "registry": "local",
+            "name": "fmt",
+            "version": "1.0",
+            "revision": "r1",
+            "variant": {
+              "architecture": "x64",
+              "abi": "abi-one"
+            },
+            "description": "fmt library",
+            "dependencies": [],
+            "source": {
+              "revision": "r1"
+            }
+          }
+        },
+        {
+          "format": "cx-upstream-record/1",
+          "id": "AA-r1",
+          "identity": {
+            "provider": "fixture-aa",
+            "registry": "local",
+            "name": "fmt",
+            "version": "1.0",
+            "revision": "r1",
+            "variant": {
+              "architecture": "x64",
+              "abi": "abi-one"
+            }
+          },
+          "capability": "metadata-only",
+          "sourceIds": [
+            "fixture-aa-r1"
+          ],
+          "package": {
+            "format": "cx-package/1",
+            "provider": "fixture-aa",
+            "registry": "local",
+            "name": "fmt",
+            "version": "1.0",
+            "revision": "r1",
+            "variant": {
+              "architecture": "x64",
+              "abi": "abi-one"
+            },
+            "description": "fmt library",
+            "dependencies": [],
+            "source": {
+              "revision": "r1"
+            }
+          }
+        },
+        {
+          "format": "cx-upstream-record/1",
+          "id": "A-r1",
+          "identity": {
+            "provider": "fixture-a",
+            "registry": "local",
+            "name": "fmt",
+            "version": "1.0",
+            "revision": "r1",
+            "variant": {
+              "architecture": "x64",
+              "abi": "abi-one"
+            }
+          },
+          "capability": "metadata-only",
+          "sourceIds": [
+            "fixture-a-r1"
+          ],
+          "package": {
+            "format": "cx-package/1",
+            "provider": "fixture-a",
+            "registry": "local",
+            "name": "fmt",
+            "version": "1.0",
+            "revision": "r1",
+            "variant": {
+              "architecture": "x64",
+              "abi": "abi-one"
+            },
+            "description": "fmt library",
+            "dependencies": [],
+            "source": {
+              "revision": "r1"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "expected": {
+    "S1": {
+      "first": [
+        "A-r1",
+        "B-r1"
+      ],
+      "remaining": [
+        "C-r1"
+      ],
+      "C": {
+        "id": "C-r1",
+        "revision": "r1",
+        "abi": "abi-one"
+      }
+    },
+    "S2": {
+      "first": [
+        "A-r1",
+        "AA-r1"
+      ],
+      "remaining": [
+        "B-r1",
+        "C-r2"
+      ],
+      "C": {
+        "id": "C-r2",
+        "revision": "r2",
+        "abi": "abi-two"
+      }
+    }
+  }
+}

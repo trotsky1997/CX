@@ -17,7 +17,7 @@ void variable_rows_measure_visible_content_and_selection() {
     model.set_scroll_offset(35.0F);
     const auto range = model.visible_range();
     assert(range.first == 1);
-    assert(range.last == 3);
+    assert(range.last == 4); // [35, 70) also intersects row 44.
     assert(model.row_top(2) == 40.0F);
     assert(model.row_bottom(2) == 60.0F);
 
@@ -28,7 +28,30 @@ void variable_rows_measure_visible_content_and_selection() {
     assert(model.scroll_offset() == 25.0F);
     assert(model.move_selection(1));
     assert(model.selected_id() == 44);
-    assert(model.scroll_offset() == 65.0F);
+    assert(model.scroll_offset() == 60.0F); // Tall row aligns its leading edge.
+    assert(model.select(44));
+    assert(model.scroll_offset() == 60.0F);
+    assert(model.move_selection(0));
+    assert(model.scroll_offset() == 60.0F);
+}
+
+void variable_tall_rows_and_resize() {
+    VariableRowListModel model({{1, 10.0F}, {2, 80.0F}, {3, 30.0F}}, 25.0F, 0);
+    assert(model.select(2) && model.scroll_offset() == 10.0F);
+    assert(model.select(2) && model.scroll_offset() == 10.0F);
+    model.set_scroll_offset(70.0F);
+    assert(model.select(2) && model.scroll_offset() == 10.0F);
+    assert(model.move_selection(1) && model.scroll_offset() == 90.0F);
+    assert(model.move_selection(-1) && model.scroll_offset() == 10.0F);
+    // Stable identity can be selected after reorder; the new row geometry is used.
+    assert(model.set_rows({{3, 30.0F}, {2, 80.0F}, {1, 10.0F}}));
+    assert(model.select(2) && model.scroll_offset() == 30.0F);
+    assert(model.move_selection(0) && model.scroll_offset() == 30.0F);
+    model.set_viewport_height(90.0F);
+    model.set_scroll_offset(25.0F); // Row fits entirely at this offset.
+    assert(model.select(2) && model.scroll_offset() == 25.0F);
+    model.set_scroll_offset(10.0F);
+    assert(model.select(2) && model.scroll_offset() == 20.0F);
 }
 
 void variable_rows_render_only_visible_rows_and_keep_identity() {
@@ -53,6 +76,7 @@ void variable_rows_render_only_visible_rows_and_keep_identity() {
 
 int main() {
     variable_rows_measure_visible_content_and_selection();
+    variable_tall_rows_and_resize();
     variable_rows_render_only_visible_rows_and_keep_identity();
     using namespace cx::gpui;
     VariableRowListModel model({{1,20},{2,25},{3,30}},40,0);

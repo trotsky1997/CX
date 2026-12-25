@@ -1,5 +1,6 @@
 #include "cx.hpp"
 #include "native_sources.hpp"
+#include "native_language_policy.hpp"
 #include "config_patterns.hpp"
 #include "pattern_consumers.hpp"
 #include "diagnostic_patterns.hpp"
@@ -33,6 +34,14 @@ void check_language(Json &cfg, const Json &rules, int cpp, const string &name,
                     const Json &consumer) {
     auto &required = cfg.at("requires");
     auto &toolchain = cfg.at("toolchain");
+    if (cfg.contains("native") && !consumer.is_null() && consumer.value("nativeGraph", false)) {
+        const int edition = consumer.at("cpp").get<int>();
+        if (cfg.contains("cpp") && cfg.at("cpp") != edition)
+            fail("mode", name + ": native module graph members need the same C++ edition");
+        cfg["cpp"] = edition;
+        if (!native_graph_requirements(required, consumer.at("requires")))
+            fail("mode", name + ": explicit native module requirements conflict with its importer");
+    }
     if (!toolchain.contains("channel"))
         toolchain["channel"] = "stable";
     auto imply = [&](const string &condition, const string &value) {
@@ -59,9 +68,12 @@ void check_language(Json &cfg, const Json &rules, int cpp, const string &name,
     // Only a library that ships its module sources can opt into recompilation.
     // Check constraints before defaulting missing switches to false. An explicit
     // negative requirement must never be silently enabled by an importer.
-    if (cfg.contains("consumer-cpp")) {
+    if (cfg.contains("consumer-cpp") && cfg.contains("native")) {
+        if (!native_consumer_modes(cfg))
+            fail("toml", name + ": native consumer-cpp requires a public module library and distinct modes including package.cpp");
+    } else if (cfg.contains("consumer-cpp")) {
         const auto &modes = cfg.at("consumer-cpp");
-        if (!cfg.contains("cpp") || !cfg.contains("exports") || cfg.contains("native"))
+        if (!cfg.contains("cpp") || !cfg.contains("exports"))
             fail("toml", name + ": consumer-cpp needs package.cpp and module exports");
         std::set<int> supported;
         for (const auto &mode : modes)
@@ -300,7 +312,8 @@ Json Project::package(const string &alias, const Machine &platform, int cpp,
         Json values={{"target",{{"id",platform.id},{"os",platform.os},{"arch",platform.arch},{"abi",platform.abi}}},
                      {"package",{{"name",cfg.value("name",alias)},{"version",cfg.value("version",string("0.1.0"))}}},
                      {"features",Json::object()}};
-        for (const auto& [name,value] : cfg.value("features",Json::object()).items())
+        const auto features = cfg.value("features", Json::object());
+        for (const auto& [name,value] : features.items())
             values["features"][name]=value.is_string() ? value : Json(value.dump());
         cfg=apply_pattern_overlays(cfg,values,cfg.at("conditional")).at("configuration");
     }
@@ -368,12 +381,16 @@ Json Project::package(const string &alias, const Machine &platform, int cpp,
     if (cfg.contains("native") && (cfg.contains("programs") || cfg.contains("default-run")))
         fail("mode", "a native source set uses [native] for its entry");
     if (cfg.contains("native") && (!cfg.at("generate").empty() ||
-                                   !cfg.at("buildDependencies").empty() || cfg.contains("exports")))
-        fail("mode", "a native source set cannot also declare module exports or module "
-                     "generators");
+                                   !cfg.at("buildDependencies").empty()))
+        fail("mode", "a native source set cannot also declare module generators");
+    if (cfg.contains("native") && cfg.contains("exports") && !native_public_module_library(cfg))
+        fail("mode", "native exports require a public module library");
     if (cfg.contains("native")) {
         // Native source paths and declared generator outputs share the build's
         // workspace root, including manifests stored under cx-members/.
+        for (auto key : {"kind", "sources"})
+            if (!cfg.at("native").contains(key))
+                fail("toml", alias + ": resolved native." + key + " is required");
         expand_native_patterns(cfg["native"], root);
         const auto &native = cfg.at("native");
         if (native.contains("tests")) {

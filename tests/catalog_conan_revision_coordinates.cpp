@@ -4,6 +4,7 @@
 #include <cassert>
 
 using cx::upstream_native::ConanRevisionCoordinates;
+using cx::Json;
 using cx::upstream_native::parse_conan_revision_coordinates;
 
 int main() {
@@ -35,11 +36,25 @@ int main() {
     assert(parsed.platforms.empty());
     assert(parsed.variants.empty());
 
+    assert(parse_conan_revision_coordinates(
+        "lib/1.0#Rev-A:ID-B#Rev-C", settings, options, parsed));
+    assert(parsed.name == "lib" && parsed.version == "1.0");
+    assert(parsed.user.empty() && parsed.channel.empty());
+    assert(parsed.recipe_revision == "Rev-A" && parsed.package_id == "ID-B");
+    assert(parsed.package_revision == "Rev-C");
+    assert(parsed.variants["settings"] == settings && parsed.variants["options"] == options);
+    assert(parsed.platforms.size() == 2);
+
     // Reject incomplete and structurally malformed references without
     // overwriting the last successful result.
     const auto prior_name = parsed.name;
     assert(!parse_conan_revision_coordinates("zlib/1@user/channel#r:pid", Json(), Json(), parsed));
     assert(!parse_conan_revision_coordinates("zlib/1@user#r:pid#p", Json(), Json(), parsed));
     assert(!parse_conan_revision_coordinates("zlib/1@user/channel#r:pid#p:extra", Json(), Json(), parsed));
-    assert(parsed.name == prior_name);
+    for (const char* invalid : {"lib/1.0@#r:id#p", "lib/1.0@/channel#r:id#p",
+                                "lib/1.0@user/#r:id#p", "lib/1.0@user/channel/extra#r:id#p",
+                                "lib/1.0#r:id", "lib/1.0/extra#r:id#p"})
+        assert(!parse_conan_revision_coordinates(invalid, Json(), Json(), parsed));
+    assert(parsed.name == prior_name && parsed.user.empty() && parsed.channel.empty());
+    assert(parsed.recipe_revision == "Rev-A" && parsed.package_id == "ID-B");
 }

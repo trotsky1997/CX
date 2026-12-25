@@ -103,6 +103,32 @@ static_assert(!noexcept(std::declval<cx::StaticVec<ThrowingMove, 3> &>() =
 static_assert(noexcept(std::declval<cx::StaticVec<int, 4> &>().try_push(1)));
 static_assert(!noexcept(std::declval<cx::StaticVec<std::string, 4> &>().try_push("alloc")));
 
+struct EmplaceOnly {
+    int value;
+    explicit EmplaceOnly(int& constructed, int a, int b) noexcept : value(a + b) { ++constructed; }
+    EmplaceOnly(const EmplaceOnly&) = delete;
+    EmplaceOnly(EmplaceOnly&&) = delete;
+};
+static_assert(noexcept(std::declval<cx::StaticVec<EmplaceOnly, 1>&>().try_emplace(
+    std::declval<int&>(), 2, 3)));
+
+void test_emplacement(std::uint64_t &checks) {
+    int constructed = 0;
+    cx::StaticVec<EmplaceOnly, 2> vec;
+    CHECK(vec.try_emplace(constructed, 2, 3).has_value());
+    CHECK(vec.try_emplace(constructed, 4, 5).has_value());
+    CHECK(constructed == 2 && vec.size() == 2);
+    CHECK(vec.try_at(0)->get().value == 5 && vec.try_at(1)->get().value == 9);
+    const auto full = vec.try_emplace(constructed, 6, 7);
+    CHECK(!full && full.error() == cx::StaticVecError::full && constructed == 2);
+    vec.clear();
+    CHECK(vec.empty());
+    CHECK(vec.try_emplace(constructed, 1, 1).has_value() && constructed == 3);
+    cx::StaticVec<EmplaceOnly, 0> none;
+    const auto rejected = none.try_emplace(constructed, 1, 1);
+    CHECK(!rejected && rejected.error() == cx::StaticVecError::full && constructed == 3);
+}
+
 void test_order_capacity_and_const_borrow(std::uint64_t &checks) {
     cx::StaticVec<int, 3> v;
     CHECK(v.empty());
@@ -497,6 +523,7 @@ void test_throwing_copy_and_move_assignment(std::uint64_t &checks) {
 int main() {
     std::uint64_t checks = 0;
     test_order_capacity_and_const_borrow(checks);
+    test_emplacement(checks);
     test_rejected_move_source_and_move_only(checks);
     test_clear_and_destructor_counts(checks);
     test_zero_capacity(checks);

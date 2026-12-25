@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+cmake_minimum_required(VERSION 3.28)
+project(CXModelCapnpStandardRPCInstalledConsumer LANGUAGES CXX)
+enable_testing()
+find_package(CXModelCapnp CONFIG REQUIRED COMPONENTS StandardRPC)
+add_executable(cx-capnp-installed-greeting ../main.cpp)
+target_link_libraries(cx-capnp-installed-greeting PRIVATE CX::ModelCapnpStandardRPC)
+add_test(NAME cx-capnp-installed-greeting COMMAND cx-capnp-installed-greeting)
+set_tests_properties(cx-capnp-installed-greeting PROPERTIES PASS_REGULAR_EXPRESSION "Hello, local CX developer!")
+add_executable(cx-capnp-installed-standard-stream stream.cpp)
+target_link_libraries(cx-capnp-installed-standard-stream PRIVATE CX::ModelCapnpStandardRPC)
+add_test(NAME cx-capnp-installed-standard-stream COMMAND cx-capnp-installed-standard-stream)

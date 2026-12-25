@@ -24,12 +24,14 @@ class ObservedRing final : public Sink {
 public:
     RingSink ring{1024};
     unsigned flushes = 0;
+    bool reject_flush = false;
 
     Result<void> write(const Event& event) override {
         return ring.write(event);
     }
     Result<void> flush() override {
         ++flushes;
+        if (reject_flush) return std::unexpected(Error{ErrorCode::io, "flush refused"});
         return {};
     }
 };
@@ -92,6 +94,32 @@ void test_ownership_and_null() {
     assert(previous.expired());
 }
 
+void test_failed_switch_keeps_configuration_and_owner() {
+    auto old = std::make_shared<ObservedRing>();
+    auto next = std::make_shared<ObservedRing>();
+    std::weak_ptr<ObservedRing> retired = old;
+    ReconfigurableSink sink(old, Level::info);
+    old->reject_flush = true;
+    auto rejected = sink.reconfigure(next, Level::error);
+    assert(!rejected && rejected.error().code == ErrorCode::io);
+    assert(rejected.error().message == "flush refused");
+    assert(old->flushes == 1 && sink.minimum() == Level::info);
+    auto remains = sink.write_selected(make_event(Level::info));
+    assert(remains.selected && remains.result);
+    assert(old->ring.snapshot().size() == 1 && next->ring.snapshot().empty());
+
+    old->reject_flush = false;
+    old.reset();
+    assert(!retired.expired());
+    auto accepted = sink.reconfigure(next, Level::error);
+    assert(accepted && retired.expired());
+    assert(sink.minimum() == Level::error);
+    auto filtered = sink.write_selected(make_event(Level::info));
+    assert(!filtered.selected && filtered.result);
+    auto delivered = sink.write_selected(make_event(Level::error));
+    assert(delivered.selected && delivered.result);
+    assert(next->ring.snapshot().size() == 1);
+}
 void test_concurrent_switches() {
     auto first = std::make_shared<RingSink>(4096);
     auto second = std::make_shared<RingSink>(4096);
@@ -137,4 +165,5 @@ int main() {
     test_switch_and_filter();
     test_ownership_and_null();
     test_concurrent_switches();
+    test_failed_switch_keeps_configuration_and_owner();
 }

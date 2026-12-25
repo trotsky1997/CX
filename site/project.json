@@ -15,5 +15,30 @@
   "subtitle": [
     "The C++ Experience",
     "C++ 开发工具链"
-  ]
+  ],
+  "manualSections": {
+    "guides": [
+      "setup",
+      "migration",
+      "homebrew",
+      "conda-forge",
+      "windows-packages",
+      "git",
+      "conan",
+      "automation",
+      "bootstrap",
+      "interactive",
+      "guides",
+      "incremental-builds"
+    ],
+    "reference": [
+      "reference",
+      "registries",
+      "dependencies",
+      "checks",
+      "safety",
+      "cli-reference",
+      "model"
+    ]
+  }
 }

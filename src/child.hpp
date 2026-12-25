@@ -38,4 +38,8 @@ using Environment = std::map<string, string>;
 // platforms. It never modifies the parent process environment.
 internal::ProcessResult run(const Path &, const Strings &, const Path &, bool capture, int input,
                             const Environment *extra);
+// Same process logging and capture semantics as run_process, with an owned
+// child-only overlay. Values are not command-line arguments.
+internal::ProcessResult run_logged(const Path&, const Strings&, const Path&, bool capture,
+                                   const Environment& extra);
 } // namespace cx::child

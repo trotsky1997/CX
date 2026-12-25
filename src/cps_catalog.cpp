@@ -69,8 +69,10 @@ Result<Json> collect_catalog(const std::vector<Package>& packages,
 
                 Json dependencies = Json::array();
                 Json component_data = Json::object();
-                if (!component.empty() && package.components.contains(component))
-                    component_data = package.components.at(component);
+                // Use the same configured attributes as registry_package.
+                // Raw descriptor data remains in variant.cps.
+                if (!component.empty())
+                    component_data = mapped->at("component").at("attributes");
                 if (component_data.is_object()) {
                     for (const char* key : {"requires", "dependencies"}) {
                         if (component_data.contains(key)) {

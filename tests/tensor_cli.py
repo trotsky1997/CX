@@ -41,6 +41,26 @@ def main():
                 response = self.command("add", "--from", str(source))
                 self.assertEqual(response["values"], [[6, 8], [8, 10]])
 
+        def test_cpu_multiply_two_axis_broadcast(self):
+            with tempfile.TemporaryDirectory() as folder:
+                source = pathlib.Path(folder) / "matrices.json"
+                request = {"a": [[2], [-3]], "b": [[4, 5, 6]]}
+                source.write_text(json.dumps(request), encoding="utf-8")
+                response = self.command("mul", "--from", str(source), "--backend", "cpu")
+                self.assertEqual((response["format"], response["backend"]),
+                                 ("cx-tensor-result/1", "cpu"))
+                self.assertEqual(response["shape"], [2, 3])
+                self.assertEqual(response["values"], [[8, 10, 12], [-12, -15, -18]])
+                # Independent reversed operands and a second real command
+                # after replacing the source document check dispatch/isolation.
+                request["a"], request["b"] = request["b"], request["a"]
+                source.write_text(json.dumps(request), encoding="utf-8")
+                self.assertEqual(self.command("mul", "--from", str(source),
+                                              "--backend", "cpu"), response)
+                source.write_text(json.dumps({"a": [[1, 2], [3, 4]], "b": [[1, 2, 3]]}),
+                                  encoding="utf-8")
+                self.command("mul", "--from", str(source), "--backend", "cpu", success=False)
+
         def test_cpu_reductions(self):
             with tempfile.TemporaryDirectory() as folder:
                 source = pathlib.Path(folder) / "matrix.json"

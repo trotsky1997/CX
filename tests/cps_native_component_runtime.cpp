@@ -109,6 +109,32 @@ void invalid_destination_fails() {
     assert(!f.plan());
 }
 
+void artifact_path_and_role_are_checked() {
+    Fixture f;
+    assert(f.plan());
+    f.report["artifacts"][1]["path"] = "build/front.dll";
+    assert(!f.plan());
+    f.report["artifacts"][1]["path"] = u8(f.root / "build" / "front.dll");
+    assert(f.plan());
+    f.report["artifacts"][1]["role"] = "host";
+    assert(!f.plan());
+    f.report["artifacts"][1]["role"] = "target";
+    f.report["artifacts"][1]["path"] = u8(f.root / "build" / "");
+    assert(!f.plan());
+}
+
+void runtime_destination_collision_is_rejected() {
+    Fixture f;
+    auto duplicate = f.candidate.files[0];
+    f.candidate.files.push_back(duplicate);
+    assert(!f.plan()); // ambiguous source mapping must not be chosen
+    f.candidate.files.pop_back();
+    f.graph.nodes[3].installed_runtime = f.root / "another" / "FRONT.dll";
+    f.candidate.files[1] = {f.graph.nodes[3].installed_runtime,
+                           f.options.destination_directory / "FRONT.dll"};
+    assert(!f.plan()); // Windows basename collision despite different sources
+}
+
 void interface_only_has_empty_runtime() {
     Fixture f;
     f.graph.roots = {"api"};
@@ -127,5 +153,7 @@ int main() {
     unknown_dependency_fails();
     cycles_and_shared_dependencies_are_deduplicated();
     invalid_destination_fails();
+    artifact_path_and_role_are_checked();
+    runtime_destination_collision_is_rejected();
     interface_only_has_empty_runtime();
 }

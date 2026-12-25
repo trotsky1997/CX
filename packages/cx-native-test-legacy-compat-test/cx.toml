@@ -1,0 +1,20 @@
+[package]
+name = "cx-native-test-legacy-compat-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[native]
+kind = "test"
+label = "unit"
+output = "cx-native-test-legacy-compat-test"
+modules = false
+sources = ["tests/cx_test_legacy_compat.cpp", "support/cx/test/unit.cpp", "support/cx/test/capture_streams.cpp", "support/cx/test/event_listener.cpp", "support/cx/test/jsonl_report.cpp", "support/cx/test/runner_main.cpp", "support/cx/test/report.cpp", "support/cx/test/merge.cpp", "support/cx/test/junit_report.cpp", "support/cx/test/tap_report.cpp"]
+[native.common]
+includes = ["support", "third_party/include"]
+[native.target.linux-x64]
+link = ["-pthread"]
+[native.target.linux-arm64]
+link = ["-pthread"]

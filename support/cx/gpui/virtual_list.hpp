@@ -92,7 +92,9 @@ public:
         }
         const float top = row_top(index);
         const float bottom = row_bottom(index);
-        if (top < scroll_offset_) scroll_offset_ = top;
+        // A row taller than the viewport cannot fit; consistently reveal
+        // its leading edge, even for repeated selection/visibility requests.
+        if (row_height_ > viewport_height_ || top < scroll_offset_) scroll_offset_ = top;
         else if (bottom > scroll_offset_ + viewport_height_)
             scroll_offset_ = bottom - viewport_height_;
         clamp_offset();

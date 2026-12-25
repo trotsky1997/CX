@@ -25,7 +25,7 @@ public:
 };
 }
 
-CX_TEST(NamedCases, OwnsMoveOnlyValuesAndUsesMeaningfulLabels) {
+CX_TEST("NamedCases", "OwnsMoveOnlyValuesAndUsesMeaningfulLabels") {
     Registry registry;
     std::vector<NamedCase<std::unique_ptr<int>>> cases;
     cases.emplace_back("small input", std::make_unique<int>(7));
@@ -39,11 +39,13 @@ CX_TEST(NamedCases, OwnsMoveOnlyValuesAndUsesMeaningfulLabels) {
     CX_CHECK(registration.ok());
     CX_CHECK(registration.registered == 2);
     CX_CHECK(registry.tests().size() == 2);
-    CX_CHECK(registry.tests()[0].info.name == "Pointer/case:18:name:11:small input");
-    CX_CHECK(registry.tests()[1].info.name == "Pointer/case:21:name:10:large/input");
+    CX_CHECK(registry.tests()[0].info.name == "Pointer/case:19:name:11:small input");
+    CX_CHECK(registry.tests()[1].info.name == "Pointer/case:19:name:11:large/input");
+    const auto actual = cx::test::run(registry);
+    CX_CHECK(actual.ok() && actual.passed == 2);
 }
 
-CX_TEST(NamedCases, ReportsInvalidDuplicateAndRegistrationIssues) {
+CX_TEST("NamedCases", "ReportsInvalidDuplicateAndRegistrationIssues") {
     Registry registry;
     std::vector<NamedCase<int>> cases;
     cases.emplace_back("same", 1);
@@ -67,7 +69,7 @@ CX_TEST(NamedCases, ReportsInvalidDuplicateAndRegistrationIssues) {
     CX_CHECK(rejected.issues[0].message == "Registry rejected case");
 }
 
-CX_TEST(NamedCases, MissingBodyIsAttachedAsAnIssue) {
+CX_TEST("NamedCases", "MissingBodyIsAttachedAsAnIssue") {
     Registry registry;
     auto result = add_named_cases<int>(registry, "Named", "Empty", {}, {});
     CX_CHECK(!result.ok());
@@ -77,7 +79,7 @@ CX_TEST(NamedCases, MissingBodyIsAttachedAsAnIssue) {
     CX_CHECK(registry.tests().empty());
 }
 
-CX_TEST(NamedCases, FailureReportKeepsNamedTestAndAssertionData) {
+CX_TEST("NamedCases", "FailureReportKeepsNamedTestAndAssertionData") {
     Registry registry;
     std::vector<NamedCase<int>> cases;
     cases.emplace_back("expected failure", 0);
@@ -87,19 +89,14 @@ CX_TEST(NamedCases, FailureReportKeepsNamedTestAndAssertionData) {
         });
     CX_CHECK(result.ok());
     CX_CHECK(registry.tests().size() == 1);
-    TestResult test;
-    test.info = registry.tests()[0].info;
-    test.status = Status::failed;
-    test.body_started = true;
-    test.body_completed = true;
-    test.events.push_back({EventKind::assertion, Phase::body,
-        SourceLocation{"named_cases.cpp", "named body", 73, 9}, "value != 0", "zero is invalid", false, false});
-    RunResult run;
-    run.tests.push_back(test);
-    run.selected = 1;
-    run.failed = 1;
+    const auto run = cx::test::run(registry);
+    CX_REQUIRE(run.failed == 1 && run.tests.size() == 1);
+    const auto& test = run.tests.front();
+    CX_REQUIRE(test.events.size() == 1);
+    CX_CHECK(test.status == Status::failed && test.body_started && test.body_completed);
+    CX_CHECK(test.events[0].source.line == 73 && test.events[0].source.column == 9);
     const auto report = format_report(run, ReportFormat::json);
-    CX_CHECK(report.find("Check/case:25:name:14:expected failure") != std::string::npos);
+    CX_CHECK(report.find("Check/case:24:name:16:expected failure") != std::string::npos);
     CX_CHECK(report.find("value != 0") != std::string::npos);
     CX_CHECK(report.find("zero is invalid") != std::string::npos);
     CX_CHECK(report.find("named_cases.cpp") != std::string::npos);

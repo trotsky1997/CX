@@ -4,6 +4,8 @@
 #include <cmath>
 #include <initializer_list>
 #include <stop_token>
+#include <limits>
+#include <cstdio>
 
 using namespace cx::tensor;
 
@@ -155,6 +157,21 @@ void test_grouped_strided_differences() {
     }
 }
 
+void test_bias_accumulation() {
+    auto x = make_tensor({1,1,1,3}, {0,0,0});
+    auto w = make_tensor({1,1,1,1}, {0});
+    auto g = make_tensor({1,1,1,3}, {1e10f,1,-1e10f});
+    auto r = conv_transpose2d_backward(x.view(), w.view(), g.view(), unit_options(), true);
+    assert(r && r->bias && at(r->bias->view(), {0}) == 1);
+    const float max = std::numeric_limits<float>::max();
+    auto high = make_tensor({1,1,1,3}, {max,max,-max});
+    r = conv_transpose2d_backward(x.view(), w.view(), high.view(), unit_options(), true);
+    assert(r && r->bias && at(r->bias->view(), {0}) == max);
+    auto overflow = make_tensor({1,1,1,3}, {max,max,0});
+    auto failed = conv_transpose2d_backward(x.view(), w.view(), overflow.view(), unit_options(), true);
+    assert(!failed && failed.error().code == ErrorCode::overflow);
+}
+
 void test_errors_and_empty() {
     auto x = make_tensor({1,1,1,1}, {2});
     auto w = make_tensor({1,1,1,1}, {3});
@@ -192,10 +209,44 @@ void test_errors_and_empty() {
     near(at(empty->bias->view(), {0}), 0);
 }
 
+
+void test_extreme_weighted_gradients() {
+    const float hi=std::numeric_limits<float>::max();
+    auto x=make_tensor({1,1,1,1},{1});
+    auto w=make_tensor({1,1,1,3},{2,1,2});
+    auto g=make_tensor({1,1,1,3},{hi,1,-hi});
+    auto result=conv_transpose2d_backward(x.view(),w.view(),g.view(),unit_options(),true);
+    assert(result&&result->bias);
+    assert(at(result->input.view(),{0,0,0,0})==1);
+    assert(at(result->bias->view(),{0})==1);
+    // Actual forward -> strided weighted VJP. Three input positions share
+    // one weight, with finite individual products exceeding F32.
+    auto xs=make_tensor({1,1,1,3},{2,2,2});
+    auto ws=make_tensor({1,1,1,1},{1});
+    auto o=unit_options();o.max_bytes=12;
+    auto forward=conv_transpose2d(xs.view(),ws.view(),o);assert(forward);
+    assert(at(forward->view(),{0,0,0,1})==2);
+    auto backing=make_tensor({1,1,1,6},{hi,99,1,99,-hi,99});
+    TensorView upstream=backing.view();upstream.layout.shape[3]=3;upstream.layout.strides[3]*=2;
+    auto grad=conv_transpose2d_backward(xs.view(),ws.view(),upstream,o,true);
+    assert(grad&&grad->bias);
+    assert(at(grad->weights.view(),{0,0,0,0})==2);
+    assert(at(grad->bias->view(),{0})==1);
+    assert(at(grad->input.view(),{0,0,0,1})==1);
+    auto short_o=o;short_o.max_bytes=11;
+    auto short_budget=conv_transpose2d_backward(xs.view(),ws.view(),upstream,short_o,true);
+    assert(!short_budget&&short_budget.error().code==ErrorCode::allocation);
+    assert(grad->input.view().storage.data()!=upstream.storage.data());
+    assert(write_f32(backing.view(),Shape{0,0,0,2},99));
+    assert(at(grad->weights.view(),{0,0,0,0})==2&&at(grad->bias->view(),{0})==1);
+    std::puts("instrumentation: actual strided transposed-conv forward/VJP retains finite dx,dw,db residuals and exact result budget/ownership");
+}
 } // namespace
 
 int main() {
     test_overlap();
     test_grouped_strided_differences();
     test_errors_and_empty();
+    test_bias_accumulation();
+    test_extreme_weighted_gradients();
 }

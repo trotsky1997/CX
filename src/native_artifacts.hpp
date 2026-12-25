@@ -3,6 +3,24 @@
 #include "cx.hpp"
 
 namespace cx {
+// A named-native group can produce a dependency in its own build directory.
+// A workspace build may later link that dependency as an explicit root in a
+// different group. Keep an observed root's exact product and LinkResult state
+// together; dependency-only observations must not overwrite that root identity.
+struct NamedNativeArtifactLedger {
+    std::map<string, Path> products;
+    std::map<string, string> link_status;
+    std::set<string> selected_roots;
+
+    void observe(const string &root, const string &node, const Path &output,
+                 const string &status) {
+        if (root != node && selected_roots.contains(node)) return;
+        products[node] = output;
+        link_status[node] = status;
+        if (root == node) selected_roots.insert(node);
+    }
+};
+
 // Product metadata from a completed native build. This describes the actual
 // linked outputs; it is separate from compiler evidence and input identities.
 inline Json native_artifact_report(const Plan &plan, const Compiler &compiler,

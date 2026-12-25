@@ -1,0 +1,44 @@
+---
+title: "从其他目录构建指定项目"
+description: "显式选择项目清单，区分项目目录与调用者目录。"
+---
+
+此配方适用于 `cx help --format=json-v2` 中明确将 `build` 列为 `--manifest-path` 支持路径的开发版 CX。之前已发布的 preview 可能尚不支持该功能。
+
+## 创建示例项目
+
+在一个目录中创建 `app` 与同级的空目录 `caller`。将下列文件保存到 `app` 中。
+
+```toml app/cx.toml
+[package]
+name = "manifest-guide"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[native]
+kind = "app"
+modules = false
+output = "manifest-guide"
+sources = ["main.cpp"]
+```
+
+```cpp app/main.cpp
+#include <cstdio>
+int main() { std::puts("Selected manifest"); }
+```
+
+## 不更改调用目录地构建
+
+进入 `caller` 目录，执行：
+
+```sh caller
+cx --manifest-path ../app/cx.toml build --offline --json
+```
+
+报告中的可执行文件在所选 `app` 项目的构建目录下。运行它将输出 `Selected manifest`。调用目录不会被写入构建状态。
+
+`--manifest-path` 显式选择所属 CX 项目；`-C` / `--directory` 则改变命令起始工作目录，清单相对路径按该目录解析。通过实际安装版本的机器可读帮助判断哪些命令支持此全局前缀。本配方仅演示项目构建，并不声明已发布版的所有命令均支持显式清单选择。

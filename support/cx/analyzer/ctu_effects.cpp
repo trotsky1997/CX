@@ -1093,7 +1093,7 @@ std::optional<Json> find_ctu_function(
         if (detail::text(fn, "materialId") == material_id &&
             fn.contains("symbol") && detail::natural(fn.at("symbol")) &&
             fn.at("symbol").get<std::uint64_t>() == symbol) {
-            return fn;
+            return std::optional<Json>(std::in_place, fn);
         }
     }
     return std::nullopt;

@@ -69,9 +69,9 @@ function search(){
   if(!pages)return
   const terms=input.value.toLowerCase().split(/\s+/).filter(Boolean)
   const hits=pages.map(p=>{
-    const fields=[p.title,p.group,p.desc,p.text].map(s=>s.toLowerCase())
+    const fields=[p.title,p.sectionTitle||"",p.group,p.desc,p.text].map(s=>s.toLowerCase())
     const matches=terms.map(q=>fields.findIndex(t=>t.includes(q)))
-    return {p,rank:matches.includes(-1)?-1:matches.reduce((sum,i)=>sum+4-i,0)}
+    return {p,rank:matches.includes(-1)?-1:matches.reduce((sum,i)=>sum+5-i,0)}
   }).filter(x=>x.rank>=0).sort((a,b)=>b.rank-a.rank)
   if(!hits.length)return message(zh?"没有匹配的章节":"No matching chapters")
   results.replaceChildren()
@@ -79,7 +79,7 @@ function search(){
     const link=document.createElement("a")
     link.href=base+p.path
     const group=document.createElement("small"),title=document.createElement("b"),desc=document.createElement("span")
-    group.textContent=p.group
+    group.textContent=[p.sectionTitle,p.group].filter(Boolean).join(" / ")
     title.textContent=p.title
     desc.textContent=p.desc
     link.append(group,title,desc)

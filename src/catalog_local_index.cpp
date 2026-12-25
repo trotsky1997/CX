@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "catalog_flow.hpp"
+#include "catalog_index_identity.hpp"
 
 #include <sqlite3.h>
 
@@ -158,8 +159,9 @@ Rows normalize(const Catalog& catalog) {
     std::size_t bytes = 0;
     for (const Json& record : catalog.records) {
         if (!record.is_object()) cx::fail("catalog.index.invalid_record", "record must be an object");
-        Row row{field(record, "id"), field(record, "provider"), field(record, "registry"),
-                field(record, "name"), field(record, "version"), field(record, "capability"), record.dump()};
+        const auto id_fields = catalog_index_identity(record);
+        Row row{field(record, "id"), id_fields[0], id_fields[1],
+                id_fields[2], id_fields[3], field(record, "capability"), record.dump()};
         if (row[0].find_first_not_of(" \t\r\n\f\v") == string::npos || row[0].find('\0') != string::npos)
             cx::fail("catalog.index.invalid_record", "record requires a nonempty stable id");
         if (row[6].size() > bounds.max_shard_bytes || row[6].size() > bounds.max_expanded_bytes - bytes)
@@ -210,7 +212,7 @@ void verify_schema(sqlite3* db) {
     check("PRAGMA table_info(records)", {"id", "provider", "registry", "name", "version", "capability", "record"});
 }
 
-void check_metadata(sqlite3* db) {
+bool check_metadata(sqlite3* db) {
     auto stmt = prepare(db, "SELECT key,value FROM metadata");
     std::map<string, string> meta;
     while (step(db, stmt.get()) == SQLITE_ROW) {
@@ -228,9 +230,13 @@ void check_metadata(sqlite3* db) {
         !snapshot.contains("id") || !snapshot.at("id").is_string() ||
         snapshot.at("id").get<string>() != snapshot_id(manifest))
         cx::fail("catalog.index.invalid_metadata", "inconsistent index snapshot metadata");
+    if (!meta.contains("identityProjection")) return true;
+    if (meta.at("identityProjection") != catalog_index_projection)
+        cx::fail("catalog.index.unsupported_format", "unsupported index identity projection");
+    return false;
 }
 
-Rows read_rows(sqlite3* db) {
+Rows read_rows(sqlite3* db, bool legacy_columns) {
     const Bounds bounds;
     auto stmt = prepare(db, "SELECT id,provider,registry,name,version,capability,record FROM records");
     Rows rows;
@@ -244,9 +250,10 @@ Rows read_rows(sqlite3* db) {
             cx::fail("catalog.index.too_large", "index records exceed size bounds");
         bytes += row[6].size();
         const Json record = Json::parse(row[6], nullptr, false);
+        const auto id_fields = catalog_index_identity(record, legacy_columns);
         if (!record.is_object() || field(record, "id") != row[0] || row[0].empty() ||
-            field(record, "provider") != row[1] || field(record, "registry") != row[2] ||
-            field(record, "name") != row[3] || field(record, "version") != row[4] ||
+            id_fields[0] != row[1] || id_fields[1] != row[2] ||
+            id_fields[2] != row[3] || id_fields[3] != row[4] ||
             field(record, "capability") != row[5])
             cx::fail("catalog.index.invalid_record", "stored record and index columns disagree");
         const string id = row[0];
@@ -293,8 +300,8 @@ Json index_impl(const Catalog& catalog, const Path& database, bool incremental) 
     Rows previous;
     if (existed) {
         verify_schema(db.get());
-        check_metadata(db.get());
-        previous = read_rows(db.get());
+        const bool legacy_columns = check_metadata(db.get());
+        previous = read_rows(db.get(), legacy_columns);
     } else {
         create_schema(db.get());
     }
@@ -324,6 +331,7 @@ Json index_impl(const Catalog& catalog, const Path& database, bool incremental) 
         ++removed;
     }
     write_metadata(db.get(), "format", format);
+    write_metadata(db.get(), "identityProjection", catalog_index_projection);
     write_metadata(db.get(), "snapshot", snapshot.dump());
     write_metadata(db.get(), "manifest", manifest_text);
     write_metadata(db.get(), "coverage", coverage_text);

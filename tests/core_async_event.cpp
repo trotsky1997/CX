@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "cx/async/event.hpp"
-#include "cx/async/loop.hpp"
-#include "cx/async/task.hpp"
 
 #include <cassert>
 #include <expected>
 #include <vector>
+#include <coroutine>
+#include <iostream>
+#ifdef CX_CORE_MODULE_SIDE
+import cx.async;
+#else
+#include <cx/async.hpp>
+#endif
 
 namespace {
 using namespace cx::async;
@@ -139,6 +143,48 @@ void reentrant_destruction_test() {
     assert(event.pending_waiters() == 0);
 }
 
+void cancel_and_rearm_test() {
+    for (const auto mode : {EventMode::auto_reset, EventMode::manual_reset}) {
+        Event event(mode);
+        std::vector<Completion> completions;
+        auto a = observe(event, 10, completions);
+        auto b = observe(event, 11, completions);
+        a.start();
+        b.start();
+        assert(event.pending_waiters() == 2);
+        event.cancel_waiters();
+        event.cancel_waiters(); // Repeated cancellation does not replay a waiter.
+        assert(a.done() && b.done());
+        a.result();
+        b.result();
+        assert(completions.size() == 2);
+        assert(!event.is_closed() && !event.is_signaled() && event.pending_waiters() == 0);
+        for (std::size_t i = 0; i < 2; ++i) {
+            assert(completions[i].id == 10 + static_cast<int>(i));
+            assert(!completions[i].result &&
+                   completions[i].result.error() == EventError::cancelled);
+        }
+        auto next = observe(event, 12, completions);
+        auto later = observe(event, 13, completions);
+        next.start();
+        later.start();
+        event.signal();
+        assert(next.done() && completions[2].id == 12 && completions[2].result);
+        if (mode == EventMode::auto_reset) {
+            assert(!later.done() && !event.is_signaled());
+            event.signal();
+        } else {
+            assert(later.done() && event.is_signaled());
+            event.reset();
+        }
+        assert(later.done() && completions.size() == 4);
+        assert(completions[3].id == 13 && completions[3].result);
+        assert(!event.is_signaled() && event.pending_waiters() == 0);
+        next.result();
+        later.result();
+    }
+}
+
 void event_destruction_test() {
     std::vector<Completion> completions;
     Task<void> task;
@@ -152,6 +198,60 @@ void event_destruction_test() {
     assert(completions.size() == 1 && !completions[0].result);
     assert(completions[0].result.error() == EventError::closed);
 }
+void cancellation_batch_owner_probe() {
+    EventLoop loop;
+    Event event(EventMode::manual_reset);
+    int live=0, cancelled=0, abandoned_resumes=0, rearmed=0;
+    struct Frame {
+        int& live;
+        explicit Frame(int& n):live(n){++live;}
+        ~Frame(){--live;}
+    };
+    Task<void> abandoned;
+    auto replacement = [&]() -> Task<void> {
+        Frame frame(live);
+        auto result=co_await event.wait();
+        assert(result);
+        ++rearmed;
+    };
+    Task<void> replacement_owner;
+    auto first = [&]() -> Task<void> {
+        Frame frame(live);
+        auto result=co_await event.wait();
+        assert(!result && result.error()==EventError::cancelled);
+        ++cancelled;
+        assert(event.pending_waiters()==0); // entire old batch detached
+        abandoned=Task<void>{};
+        replacement_owner=replacement();
+        replacement_owner.start();
+        assert(event.pending_waiters()==1);
+    };
+    auto last = [&]() -> Task<void> {
+        Frame frame(live);
+        auto result=co_await event.wait();
+        assert(!result && result.error()==EventError::cancelled);
+        ++cancelled;
+    };
+    auto discarded = [&]() -> Task<void> {
+        Frame frame(live);
+        (void)co_await event.wait();
+        ++abandoned_resumes;
+    };
+    auto a=first(); abandoned=discarded(); auto b=last();
+    a.start(); abandoned.start(); b.start();
+    assert(live==3 && event.pending_waiters()==3);
+    assert(loop.post([&] { event.cancel_waiters(); }));
+    auto step=loop.run_one();
+    assert(step && *step && a.done() && b.done());
+    assert(cancelled==2 && abandoned_resumes==0 && live==1 && event.pending_waiters()==1);
+    assert(loop.post([&] { event.signal(); }));
+    step=loop.run_one();
+    assert(step && *step && replacement_owner.done());
+    assert(rearmed==1 && live==0 && event.pending_waiters()==0);
+    std::cout << "TRACE Event old_batch=3 cancelled=" << cancelled
+              << " abandoned_resumes=" << abandoned_resumes << " rearmed=" << rearmed
+              << " remaining_frames=" << live << " remaining_waiters=" << event.pending_waiters() << '\n';
+}
 } // namespace
 
 int main() {
@@ -159,5 +259,7 @@ int main() {
     auto_reset_test();
     cancellation_and_lifetime_test();
     reentrant_destruction_test();
+    cancel_and_rearm_test();
     event_destruction_test();
+    cancellation_batch_owner_probe();
 }

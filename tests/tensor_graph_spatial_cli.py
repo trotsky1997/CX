@@ -64,6 +64,23 @@ def main():
             self.assertEqual(gradients[2]["values"], [1])
             self.assertEqual(gradients[3], gradients[0])
 
+        def test_conv_bias_gradient_finite_residual_and_overflow(self):
+            request = {"nodes": [
+                {"id": "x", "op": "input", "shape": [1, 1, 1, 3], "values": [0, 0, 0]},
+                {"id": "w", "op": "input", "shape": [1, 1, 1, 1], "values": [0]},
+                {"id": "b", "op": "input", "shape": [1], "values": [0]},
+                {"id": "coeff", "op": "constant", "shape": [1, 1, 1, 3], "values": [1e10, 1, -1e10]},
+                {"id": "y", "op": "conv2d", "inputs": ["x", "w", "b"]},
+                {"id": "weighted", "op": "mul", "inputs": ["y", "coeff"]},
+                {"id": "loss", "op": "sum", "inputs": ["weighted"]}],
+                "outputs": ["loss"], "gradients": {"loss": "loss", "wrt": ["x", "w", "b"]}}
+            result = self.graph(request)
+            self.assertEqual(result["outputs"][0]["values"], [0])
+            gradients = result["gradients"]["values"]
+            self.assertEqual([g["values"] for g in gradients], [[0, 0, 0], [0], [1]])
+            request["nodes"][3]["values"] = [3e38, 3e38, 0]
+            self.graph(request, success=False)
+
         def test_old_outputs_shape_and_mean_keep_dims(self):
             request = {"nodes": [
                 {"id": "x", "op": "input", "value": [[1, 3], [5, 7]]},
@@ -130,6 +147,50 @@ def main():
                     gradient = result["gradients"]["values"][0]
                     self.assertEqual(gradient["shape"], [1, 1, 2, 2])
                     self.assertEqual(gradient["values"], [.5, .375, .375, .3125] if include else [.8125, .4375, .4375, .3125])
+
+        def test_pooling_overlapping_weighted_gradients_preserve_residual(self):
+            max_f32 = float.fromhex("0x1.fffffep127")
+            # CLI gradients take scalar loss, so multiplying pooled values by
+            # these coefficients supplies the actual overlapping upstream VJP.
+            # Keep pooled magnitudes <= .5 so intermediate products stay finite.
+            for op, forward, expected in [
+                ("max_pool2d", .5, 1),
+                ("average_pool2d", 1.0 / 6.0, 1.0 / 3.0),
+            ]:
+                with self.subTest(op=op):
+                    request = {"nodes": [
+                        {"id": "x", "op": "input", "shape": [1, 1, 1, 5],
+                         "values": [0, 0, .5, 0, 0]},
+                        {"id": "pool", "op": op, "inputs": ["x"], "kernel": [1, 3],
+                         "stride": [1, 1]},
+                        {"id": "seed", "op": "constant", "shape": [1, 1, 1, 3],
+                         "values": [max_f32, 1, -max_f32]},
+                        {"id": "weighted", "op": "mul", "inputs": ["pool", "seed"]},
+                        {"id": "loss", "op": "sum", "inputs": ["weighted"]}],
+                        "outputs": ["pool", "loss", "pool"],
+                        "gradients": {"loss": "loss", "wrt": ["x", "x"]}}
+                    result = self.graph(request)
+                    self.assertEqual((result["format"], result["backend"]),
+                                     ("cx-tensor-result/1", "cpu"))
+                    outputs = result["outputs"]
+                    self.assertEqual([item["id"] for item in outputs], ["pool", "loss", "pool"])
+                    self.assertEqual(outputs[0]["shape"], [1, 1, 1, 3])
+                    self.assertEqual(len(outputs[0]["values"]), 3)
+                    for actual in outputs[0]["values"]:
+                        self.assertAlmostEqual(actual, forward, places=7)
+                    self.assertEqual(outputs[2], outputs[0])
+                    self.assertEqual(outputs[1]["shape"], [])
+                    # Scalar loss may itself round the weighted sum; the
+                    # independent seeded gradient is the exact contract here.
+                    self.assertEqual(result["gradients"]["loss"], "loss")
+                    gradients = result["gradients"]["values"]
+                    self.assertEqual([grad["id"] for grad in gradients], ["x", "x"])
+                    self.assertEqual(gradients[0]["shape"], [1, 1, 1, 5])
+                    self.assertEqual(gradients[1], gradients[0])
+                    if op == "max_pool2d":
+                        self.assertEqual(gradients[0]["values"], [0, 0, 1, 0, 0])
+                    else:
+                        self.assertAlmostEqual(gradients[0]["values"][2], expected, places=7)
 
         def test_max_pooling_first_tie_and_empty_results(self):
             request = {"nodes": [

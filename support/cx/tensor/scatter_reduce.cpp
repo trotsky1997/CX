@@ -2,6 +2,9 @@
 #include "scatter_reduce.hpp"
 #include "cpu_detail.hpp"
 #include <limits>
+#include <algorithm>
+#include <cmath>
+#include <numeric>
 
 namespace cx::tensor {
 namespace {
@@ -36,16 +39,44 @@ Result<Tensor> run(TensorView base, TensorView updates, const Indices& indices,
     auto out = output->view(); auto src = packed->view();
     for (std::size_t i=0;i<*n;++i) { auto v=detail::linear(src,i); if(!v)return std::unexpected(v.error()); auto w=detail::linear(out,i,*v); if(!w)return std::unexpected(w.error()); }
     if (!include_base) for(std::size_t i=0;i<*n;++i) { auto w=detail::linear(out,i,0.0f); if(!w)return std::unexpected(w.error()); }
-    std::vector<std::size_t> counts;
-    if(op==ScatterReduceOp::mean) counts.assign(*n,include_base?1:0);
-    for(std::size_t i=0;i<*un;++i) { auto d=destinations[i]; if(!counts.empty()) ++counts[d]; auto x=detail::linear(updates,i); if(!x)return std::unexpected(x.error()); auto old=detail::linear(output->view(),d); if(!old)return std::unexpected(old.error()); auto w=detail::linear(out,d,combine(*old,*x,op)); if(!w)return std::unexpected(w.error()); }
-    if(op==ScatterReduceOp::mean) {
-        for(std::size_t i=0;i<*n;++i) if(counts[i]) {
-            auto value=detail::linear(output->view(),i); if(!value)return std::unexpected(value.error());
-            auto written=detail::linear(out,i,*value/static_cast<float>(counts[i]));
-            if(!written)return std::unexpected(written.error());
-        }
+    if (op == ScatterReduceOp::sum || op == ScatterReduceOp::mean) {
+        // Keep exact logical update order inside each destination, then narrow once.
+        if (*un > default_max_bytes / sizeof(std::size_t))
+            return fail(ErrorCode::allocation, "Scatter reduction order workspace exceeds byte budget");
+        return detail::guard([&]() -> Result<Tensor> {
+            std::vector<std::size_t> order(*un);
+            std::iota(order.begin(), order.end(), 0);
+            std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+                return destinations[a] == destinations[b] ? a < b : destinations[a] < destinations[b];
+            });
+            for (std::size_t first = 0; first < order.size();) {
+                const auto d = destinations[order[first]];
+                auto old = detail::linear(output->view(), d);
+                if (!old) return std::unexpected(old.error());
+                double sum = *old, correction = 0;
+                std::size_t last = first;
+                do {
+                    auto value = detail::linear(updates, order[last]);
+                    if (!value) return std::unexpected(value.error());
+                    const double term = *value, next = sum + term;
+                    if (std::isfinite(sum) && std::isfinite(term) && std::isfinite(next))
+                        correction += std::abs(sum) >= std::abs(term)
+                            ? (sum - next) + term : (term - next) + sum;
+                    else correction = 0;
+                    sum = next;
+                    ++last;
+                } while (last < order.size() && destinations[order[last]] == d);
+                const double count = static_cast<double>(last - first) + (include_base ? 1.0 : 0.0);
+                const auto value = static_cast<float>(op == ScatterReduceOp::mean
+                    ? (sum + correction) / count : sum + correction);
+                auto written = detail::linear(out, d, value);
+                if (!written) return std::unexpected(written.error());
+                first = last;
+            }
+            return std::move(*output);
+        });
     }
+    for(std::size_t i=0;i<*un;++i) { auto d=destinations[i]; auto x=detail::linear(updates,i); if(!x)return std::unexpected(x.error()); auto old=detail::linear(output->view(),d); if(!old)return std::unexpected(old.error()); auto w=detail::linear(out,d,combine(*old,*x,op)); if(!w)return std::unexpected(w.error()); }
     return std::move(*output);
 }
 }

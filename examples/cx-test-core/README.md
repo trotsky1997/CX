@@ -16,3 +16,11 @@ semantics. The existing `cx/test.hpp` scenario functions remain separate and can
 coexist with this header.
 
 This is a source example. It was not compiled or executed while adding it.
+
+The same source is also registered as the native workspace package
+`cx-test-core-example`. From the checkout:
+`cx test --offline -p cx-test-core-example --json` performs two
+repetitions per case by default, and the produced runner accepts normal
+runner arguments such as `--list --format json`. Direct invocation
+without arguments retains the original example's two repetitions and
+human summary. This is the native route, not proof of CMake execution.

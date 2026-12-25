@@ -36,6 +36,14 @@ RingCursor::Batch RingCursor::poll(const std::vector<Event>& snapshot, std::size
     return batch;
 }
 
+void RingCursor::follow(const RingSink& sink) {
+    const auto snapshot = sink.snapshot_with_cursor();
+    source_ = snapshot.source;
+    next_record_ = snapshot.next_record;
+    initialized_ = false;
+    last_sequence_ = 0;
+}
+
 RingCursor::Batch RingCursor::poll(const RingSink& sink, std::size_t limit) {
     Batch batch;
     batch.dropped_known = true;

@@ -9,5 +9,6 @@ target_sources(cx PRIVATE
   src/pattern_diagnostics.cpp
   src/editor_cxc_facts.cpp
   src/editor_cpp2_map.cpp
+  src/pattern_cxc_facts.cpp
   src/pattern_command.cpp
 )

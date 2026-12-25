@@ -285,7 +285,7 @@ InterpreterCommand interpreter_run_command(const Options& options, const Interpr
     return command;
 }
 
-std::optional<int> interpret_run(const Options& options) {
+std::optional<int> interpret_run(const Options& options, const Path& manifest_directory) {
     if (options.command != "run") return std::nullopt;
     if (options.execution_mode_explicit && options.execution_mode == "compile") {
         if (!options.interpreter_overrides.empty()) unsupported("execution.mode", "interpreter options require interpret mode");
@@ -302,7 +302,7 @@ std::optional<int> interpret_run(const Options& options) {
         const auto cwd = fs::current_path();
         return execute_source(options, interpreter_run_request(options, Json::object(), path(options.arg), cwd, cwd));
     }
-    Project project(fs::current_path());
+    Project project(manifest_directory.empty() ? fs::current_path() : manifest_directory);
     const auto alias = options.selector.empty() ? project.current : options.selector;
     const auto cfg = project.package(alias, options.target.empty() ? host() : machine(options.target),
                                      options.cpp, options.experiment, options.features);

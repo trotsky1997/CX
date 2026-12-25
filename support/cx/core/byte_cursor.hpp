@@ -94,11 +94,19 @@ class ByteCursor {
     // A canonical varuint byte count followed by that many bytes. The entire
     // operation is atomic on failure, including consumption of the prefix.
     [[nodiscard]] Result<Bytes, BinaryError> read_length_prefixed() noexcept {
+        return read_length_prefixed((std::numeric_limits<std::size_t>::max)());
+    }
+
+    // Reject a declared payload beyond the caller's byte limit without consuming
+    // the prefix or payload. The error refers to the prefix's original offset.
+    [[nodiscard]] Result<Bytes, BinaryError> read_length_prefixed(std::size_t max_payload) noexcept {
         auto trial = *this;
         auto length = trial.read_varuint();
         if (!length) return std::unexpected(length.error());
         if (*length > (std::numeric_limits<std::size_t>::max)())
             return std::unexpected(BinaryError(BinaryErrorKind::overflow, offset()));
+        if (*length > max_payload)
+            return std::unexpected(BinaryError(BinaryErrorKind::payload_limit, offset()));
         auto bytes = trial.read_bytes(static_cast<std::size_t>(*length));
         if (!bytes) return std::unexpected(bytes.error());
         *this = trial;
@@ -106,8 +114,13 @@ class ByteCursor {
     }
 
     [[nodiscard]] Result<ByteCursor, BinaryError> read_length_prefixed_cursor() noexcept {
+        return read_length_prefixed_cursor((std::numeric_limits<std::size_t>::max)());
+    }
+
+    [[nodiscard]] Result<ByteCursor, BinaryError>
+    read_length_prefixed_cursor(std::size_t max_payload) noexcept {
         auto trial = *this;
-        auto bytes = trial.read_length_prefixed();
+        auto bytes = trial.read_length_prefixed(max_payload);
         if (!bytes) return std::unexpected(bytes.error());
         const auto start = trial.offset() - bytes->size();
         *this = trial;

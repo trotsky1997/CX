@@ -172,20 +172,32 @@ void append_declaration_references(const ImportGraph& graph,
     if (declaration->kind != Kind::interface_type) return;
 
     // Extensions use the interface location and their position in the extends
-    // list. Method references use the method name and ordinal in the method list.
-    for (std::size_t i = 0; i < declaration->interface_extends.size(); ++i)
+    // list. Method references keep the method list index, ordinal, and the
+    // parameter/result role plus member index independently.
+    for (std::size_t i = 0; i < declaration->interface_extends.size(); ++i) {
+        const auto begin = output.size();
         append_name(graph, owner, "extends", i, declaration->interface_extends[i],
                     declaration->location, arguments, output);
+        for (std::size_t j = begin; j < output.size(); ++j)
+            output[j].source_kind = DependencySourceKind::interface_base;
+    }
     for (std::size_t i = 0; i < declaration->interface_methods.size(); ++i) {
         const auto& method = declaration->interface_methods[i];
-        for (const auto& parameter : method.parameters)
-            append_references(graph, owner, method.name + "." + parameter.name, i,
-                              schema_location(parameter.location), parameter.type,
-                              arguments, output);
-        for (const auto& result : method.results)
-            append_references(graph, owner, method.name + "." + result.name, i,
-                              schema_location(result.location), result.type,
-                              arguments, output);
+        auto append_members = [&](const auto& members, DependencySourceKind role) {
+            for (std::size_t member_index = 0; member_index < members.size(); ++member_index) {
+                const auto& member = members[member_index];
+                const auto begin = output.size();
+                append_references(graph, owner, method.name + "." + member.name, i,
+                                  schema_location(member.location), member.type, arguments, output);
+                for (std::size_t j = begin; j < output.size(); ++j) {
+                    output[j].source_kind = role;
+                    output[j].method_ordinal = method.ordinal;
+                    output[j].method_member_index = member_index;
+                }
+            }
+        };
+        append_members(method.parameters, DependencySourceKind::method_parameter);
+        append_members(method.results, DependencySourceKind::method_result);
     }
 }
 

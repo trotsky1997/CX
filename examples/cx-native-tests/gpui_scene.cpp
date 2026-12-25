@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <cx/gpui/element.hpp>
+#include <cx/gpui/data_table_element.hpp>
 #include <cx/gpui/layout.hpp>
 #include <cx/gpui/scene.hpp>
 #include <cx/test/runner_main.hpp>
@@ -21,9 +22,10 @@ void check_rect(const ui::Rect& actual, float x, float y, float width, float hei
     CX_CHECK(actual.y == y);
     CX_CHECK(actual.width == width);
     CX_CHECK(actual.height == height);
+    std::cout << actual.x << "," << actual.y << "," << actual.width << "," << actual.height << ";";
 }
 
-CX_TEST(gpui_scene, commands_and_clips) {
+CX_TEST("gpui_scene", "commands_and_clips") {
     ui::Scene scene(8);
     CX_CHECK(scene.complete());
     CX_REQUIRE(scene.push_clip({10, 20, 100, 80}));
@@ -46,7 +48,7 @@ CX_TEST(gpui_scene, commands_and_clips) {
     check_rect(std::get<ui::DrawRect>(commands[1]).bounds, 12, 24, 30, 40);
 }
 
-CX_TEST(gpui_scene, capacity_and_recovery) {
+CX_TEST("gpui_scene", "capacity_and_recovery") {
     ui::Scene scene(1);
     CX_CHECK(!scene.pop_clip());
     CX_REQUIRE(scene.push_clip({0, 0, 10, 10}));
@@ -54,15 +56,18 @@ CX_TEST(gpui_scene, capacity_and_recovery) {
     CX_CHECK(!scene.rect({{0, 0, 1, 1}, {}, 0}));
     CX_CHECK(!scene.complete());
     CX_CHECK(scene.commands().size() == 1);
+    std::cout << "before-clear:" << scene.commands().size() << "," << scene.complete() << ";";
     scene.clear();
     CX_CHECK(scene.complete());
     CX_CHECK(scene.commands().empty());
+    std::cout << "cleared:" << scene.commands().size() << "," << scene.complete() << ";";
     CX_CHECK(!scene.pop_clip());
     CX_REQUIRE(scene.rect({{2, 3, 4, 5}, {}, 0}));
     CX_CHECK(scene.commands().size() == 1);
+    std::cout << "commands:" << scene.commands().size() << ";";
 }
 
-CX_TEST(gpui_scene, owned_image_rejects_missing_resources) {
+CX_TEST("gpui_scene", "owned_image_rejects_missing_resources") {
     ui::Scene scene(2);
     auto lease = std::make_shared<int>(42);
     CX_CHECK(!scene.image_owned({{0, 0, 10, 10}, 1, 1}, {}, lease));
@@ -70,9 +75,10 @@ CX_TEST(gpui_scene, owned_image_rejects_missing_resources) {
     CX_CHECK(scene.owned_image_store() == nullptr);
     CX_CHECK(scene.complete());
     CX_CHECK(lease.use_count() == 1);
+    std::cout << "commands:" << scene.commands().size() << ";store:" << (scene.owned_image_store()!=nullptr) << ";lease:" << lease.use_count() << ";";
 }
 
-CX_TEST(gpui_scene, vertical_layout_geometry) {
+CX_TEST("gpui_scene", "vertical_layout_geometry") {
     std::array<ui::LayoutItem, 2> items{};
     items[0].preferred = {20, 10};
     items[0].grow = 1;
@@ -89,7 +95,7 @@ CX_TEST(gpui_scene, vertical_layout_geometry) {
     check_rect(bounds[1], 45, 45, 30, 35);
 }
 
-CX_TEST(gpui_scene, shrink_respects_minimum) {
+CX_TEST("gpui_scene", "shrink_respects_minimum") {
     std::array<ui::LayoutItem, 2> items{};
     items[0].preferred = {40, 10};
     items[0].minimum = {30, 0};
@@ -102,7 +108,7 @@ CX_TEST(gpui_scene, shrink_respects_minimum) {
     check_rect(bounds[1], 30, 0, 20, 20);
 }
 
-CX_TEST(gpui_scene, empty_layout) {
+CX_TEST("gpui_scene", "empty_layout") {
     const auto none = ui::layout({0, 0, 100, 100}, {});
     CX_CHECK(none.empty());
     std::array<ui::LayoutItem, 2> items{};
@@ -112,9 +118,10 @@ CX_TEST(gpui_scene, empty_layout) {
     CX_CHECK(collapsed[0].height == 0);
     CX_CHECK(collapsed[1].width == 0);
     CX_CHECK(collapsed[1].height == 0);
+    std::cout << "empty:" << none.size() << ";collapsed:" << collapsed[0].width << "," << collapsed[0].height << "," << collapsed[1].width << "," << collapsed[1].height << ";";
 }
 
-CX_TEST(gpui_scene, vertical_element_composition) {
+CX_TEST("gpui_scene", "vertical_element_composition") {
     auto root = ui::div();
     root.id("column");
     auto heading = ui::text("Heading");
@@ -131,6 +138,7 @@ CX_TEST(gpui_scene, vertical_element_composition) {
     const auto& nested = children[1].child_elements();
     CX_REQUIRE(nested.size() == 1);
     CX_CHECK(nested[0].text_value() == "Content");
+    std::cout << "children:" << children.size() << ";text:" << children[0].text_value() << "," << nested[0].text_value() << ";";
 
     // Lay out the two children as a vertical stack using explicit measurements.
     std::array<ui::LayoutItem, 2> items{};
@@ -145,7 +153,7 @@ CX_TEST(gpui_scene, vertical_element_composition) {
     check_rect(bounds[1], 3, 22, 80, 24);
 }
 
-CX_TEST(gpui_scene, custom_paint_failure) {
+CX_TEST("gpui_scene", "custom_paint_failure") {
     auto element = ui::Element::custom(
         [](ui::Size available) { return available; },
         [](ui::Scene& scene, ui::Rect bounds) {
@@ -156,6 +164,30 @@ CX_TEST(gpui_scene, custom_paint_failure) {
     CX_REQUIRE(scene.rect({{0, 0, 4, 4}, {}, 0}));
     CX_CHECK(!scene.rect({{4, 0, 4, 4}, {}, 0}));
     CX_CHECK(scene.commands().size() == 1);
+    std::cout << "commands:" << scene.commands().size() << ";";
+}
+
+CX_TEST("gpui_scene", "shared_sort_model_and_action") {
+    ui::DataTableModel table({{"Name",40}, {"Group",20}},
+       {{1,{"Z","x"}},{2,{"A","x"}},{3,{"B","a"}}});
+    const auto action=ui::Action::of(ui::DataTableSort{0,true});
+    CX_CHECK(action.name=="gpui.table.sort");
+    const auto* sort=action.get<ui::DataTableSort>();
+    CX_REQUIRE(sort!=nullptr);
+    CX_CHECK(sort->column==0 && sort->ascending);
+    const std::array<ui::DataTableSort,2> keys{ui::DataTableSort{1,true}, *sort};
+    CX_REQUIRE(table.sort_by_columns(keys));
+    CX_REQUIRE(table.rows().size()==3);
+    CX_CHECK(table.rows()[0].id==3);
+    CX_CHECK(table.rows()[1].id==2);
+    CX_CHECK(table.rows()[2].id==1);
+    const std::array<ui::DataTableSort,1> bad{ui::DataTableSort{2,true}};
+    const bool rejected=!table.sort_by_columns(bad);
+    CX_CHECK(rejected);
+    CX_CHECK(table.rows()[0].id==3 && table.rows()[1].id==2 && table.rows()[2].id==1);
+    std::cout << "action:" << action.name << ";keys:" << keys.size()
+              << ";order:" << table.rows()[0].id << "," << table.rows()[1].id
+              << "," << table.rows()[2].id << ";invalid-preserved:" << rejected << ";";
 }
 
 } // namespace

@@ -21,6 +21,7 @@ struct Diagnostic {
 };
 struct Edit { ByteRange range; std::string replacement; };
 struct Style {
+    // A zero column limit disables width-driven wrapping.
     unsigned indent_width = 4, continuation_indent = 4, column_limit = 100;
     unsigned maximum_blank_lines = 1;
     bool use_tabs = false, break_blocks = true, final_newline = true;
@@ -51,6 +52,7 @@ Result format(std::string_view source, Language language, const Style& style = {
 Configuration parse_config(std::string_view source);
 std::string apply_edits(std::string_view source, const std::vector<Edit>& edits);
 std::size_t map_offset(std::size_t offset, const std::vector<Edit>& edits, Bias bias = Bias::right);
+// One-based scalar coordinates; LF, CRLF and standalone CR delimit lines.
 Position position_at(std::string_view source, std::size_t offset);
 bool matches_path(std::string_view path, std::string_view pattern);
 std::string unified_diff(std::string_view before, std::string_view after, std::string_view filename);

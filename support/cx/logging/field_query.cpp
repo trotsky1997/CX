@@ -26,7 +26,7 @@ std::vector<std::size_t> select_event_fields(std::span<const Event> events,
     std::vector<std::size_t> selected;
     if (query.limit == 0) return selected;
 
-    for (std::size_t i = 0; i < events.size(); ++i) {
+    for (std::size_t i = query.start_index; i < events.size(); ++i) {
         if (!matches_query(events[i], query)) continue;
         selected.push_back(i);
         if (selected.size() == query.limit) break;

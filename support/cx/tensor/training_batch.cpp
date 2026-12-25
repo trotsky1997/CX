@@ -1,6 +1,8 @@
 #include "training_batch.hpp"
+#include "cpu_detail.hpp"
 #include <algorithm>
 #include <cstddef>
+#include <cstring>
 #include <stdexcept>
 #include <utility>
 
@@ -64,6 +66,76 @@ TrainingBatch make_training_batch(
     if (!tensor) throw std::runtime_error(tensor.error().message);
     return {std::move(tensor).value(), std::move(labels), std::move(lengths),
             sequences.size(), time};
+}
+
+Result<Tensor> training_batch_supervision_mask(const TrainingBatch& batch,std::size_t max_bytes) {
+    return detail::guard([&]() -> Result<Tensor> {
+        const Shape expected{batch.batch_size,batch.time};
+        if (batch.input_ids.dtype()!=DType::i64 || batch.input_ids.shape()!=expected ||
+            batch.lengths.size()!=batch.batch_size)
+            return detail::fail(ErrorCode::invalid_shape,"Training batch metadata differs");
+        auto count=elements(expected);if (!count) return std::unexpected(count.error());
+        if (batch.labels.size()!=*count)
+            return detail::fail(ErrorCode::invalid_shape,"Training batch label count differs");
+        for (const auto length:batch.lengths)
+            if (length>batch.time) return detail::fail(ErrorCode::invalid_shape,"Training batch length exceeds time");
+        auto result=Tensor::allocate(DType::u8,expected,max_bytes);
+        if (!result) return std::unexpected(result.error());
+        auto storage=result->view().storage;
+        std::fill(storage.begin(),storage.end(),std::byte{0});
+        for (std::size_t b=0;b<batch.batch_size;++b)
+            if (batch.lengths[b])
+                std::fill_n(storage.begin()+b*batch.time,batch.lengths[b],std::byte{1});
+        return result;
+    });
+}
+
+Result<std::vector<std::int64_t>> training_batch_token_indices(const TrainingBatch& batch,
+    std::size_t max_bytes) {
+    return detail::guard([&]() -> Result<std::vector<std::int64_t>> {
+        const Shape shape{batch.batch_size,batch.time};
+        if (batch.input_ids.dtype()!=DType::i64 || batch.input_ids.shape()!=shape ||
+            batch.lengths.size()!=batch.batch_size)
+            return detail::fail(ErrorCode::invalid_shape,"Training batch metadata differs");
+        auto count=elements(shape);if (!count) return std::unexpected(count.error());
+        if (batch.labels.size()!=*count)
+            return detail::fail(ErrorCode::invalid_shape,"Training batch label count differs");
+        for (const auto length:batch.lengths)
+            if (length>batch.time) return detail::fail(ErrorCode::invalid_shape,"Training batch length exceeds time");
+        if (*count>max_bytes/sizeof(std::int64_t))
+            return detail::fail(ErrorCode::allocation,"Training batch token indices exceed byte limit");
+        const auto view=batch.input_ids.view();
+        if (auto checked=detail::view_status(view); !checked) return std::unexpected(checked.error());
+        std::vector<std::int64_t> tokens;tokens.reserve(*count);
+        for (std::size_t k=0;k<*count;++k) {
+            auto offset=locate(view.layout,index_from_linear(shape,k),view.storage.size());
+            if (!offset) return std::unexpected(offset.error());
+            std::int64_t token;
+            std::memcpy(&token,view.storage.data()+*offset,sizeof(token));
+            if (token<0) return detail::fail(ErrorCode::index,"Training batch token must be nonnegative");
+            tokens.push_back(token);
+        }
+        return tokens;
+    });
+}
+
+Result<Tensor> training_batch_attention_mask(const TrainingBatch& batch,AttentionMaskOptions options) {
+    return detail::guard([&]() -> Result<Tensor> {
+        const Shape shape{batch.batch_size,batch.time};
+        if (batch.input_ids.dtype()!=DType::i64 || batch.input_ids.shape()!=shape ||
+            batch.lengths.size()!=batch.batch_size)
+            return detail::fail(ErrorCode::invalid_shape,"Training batch metadata differs");
+        auto count=elements(shape);if (!count) return std::unexpected(count.error());
+        if (batch.labels.size()!=*count)
+            return detail::fail(ErrorCode::invalid_shape,"Training batch label count differs");
+        for (const auto length:batch.lengths)
+            if (length>batch.time) return detail::fail(ErrorCode::invalid_shape,"Training batch length exceeds time");
+        if (options.window && !*options.window)
+            return detail::fail(ErrorCode::invalid_data,"Attention mask window must be positive");
+        if (batch.time && options.causal_offset>std::numeric_limits<std::size_t>::max()-(batch.time-1))
+            return detail::fail(ErrorCode::overflow,"Attention mask query position overflows");
+        return make_attention_mask(batch.lengths,batch.lengths,batch.time,batch.time,options);
+    });
 }
 
 } // namespace cx::tensor

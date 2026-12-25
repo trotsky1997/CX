@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "wasm.hpp"
+#include "wasm_memory_plan.hpp"
+#include "wasm_export_names.hpp"
 #include "cuda.hpp"
 #include "output.hpp"
 #include "sdk.hpp"
@@ -129,9 +131,7 @@ void resolve_backend(Compiler &cc, const string &target, const Json &config) {
     w->reactor = config.value("reactor", false);
     bool exceptions = config.value("exceptions", !w->bare);
     bool simd = config.value("simd", false);
-    auto symbols = config.value("exports", Strings{});
-    std::sort(symbols.begin(), symbols.end());
-    symbols.erase(std::unique(symbols.begin(), symbols.end()), symbols.end());
+    auto symbols = wasm_export_names(config);
     if (w->bare && (exceptions || w->reactor))
         fail("wasm", "the bare target has no WASI reactor or C++ exception runtime");
     if (w->component && (w->reactor || !symbols.empty()))
@@ -163,23 +163,8 @@ void resolve_backend(Compiler &cc, const string &target, const Json &config) {
     }
     if (simd)
         w->compile.emplace_back("-msimd128");
-    auto initial = config.value("initialMemory", std::uint64_t(0));
-    auto maximum = config.value("maxMemory", std::uint64_t(0));
-    auto stack = config.value("stackSize", std::uint64_t(0));
-    if (initial % 65536 || maximum % 65536 || (maximum && maximum < initial))
-        fail("wasm", "initial-memory and max-memory must be ordered multiples of 65536 bytes");
-    if (stack % 16 || stack > 4294967295ull || (initial && stack >= initial))
-        fail("wasm", "stack-size must be 16-byte aligned and smaller than initial-memory");
-    if (initial)
-        w->link.emplace_back("-Wl,--initial-memory=" + std::to_string(initial));
-    if (maximum)
-        w->link.emplace_back("-Wl,--max-memory=" + std::to_string(maximum));
-    if (stack)
-        w->link.emplace_back("-Wl,-z,stack-size=" + std::to_string(stack));
-    static const std::regex symbol("^[A-Za-z_][A-Za-z_0-9]*$");
-    for (auto &name : symbols)
-        if (!std::regex_match(name, symbol))
-            fail("wasm", "invalid export name " + name + ". Export an extern \"C\" symbol.");
+    const auto memory = wasm32_memory_plan(config);
+    w->link.insert(w->link.end(), memory.linker.begin(), memory.linker.end());
     w->identity = {{"target", w->target},
                    {"backend", "wasi-sdk"},
                    {"kind", w->component ? "component" : "module"},
@@ -189,9 +174,9 @@ void resolve_backend(Compiler &cc, const string &target, const Json &config) {
                    {"exceptions", exceptions},
                    {"simd128", simd},
                    {"exports", symbols},
-                   {"initialMemory", initial},
-                   {"maxMemory", maximum},
-                   {"stackSize", stack}};
+                   {"initialMemory", memory.initial},
+                   {"maxMemory", memory.maximum},
+                   {"stackSize", memory.stack}};
     cc.wasm = std::move(w);
 }
 } // namespace
@@ -271,8 +256,8 @@ void configure_wasm(Compiler &cc, const Plan &plan, const Options &o) {
                 fail("wasm", string("manifest disables wasm.") + name);
             config[name] = true;
         }
-    for (auto &name : o.wasm_exports)
-        config["exports"].push_back(name);
+    if (!o.wasm_exports.empty())
+        config["exports"] = wasm_export_names(config, o.wasm_exports);
     resolve_backend(cc, plan.target.id, config);
     if ((cc.wasm->bare || cc.wasm->reactor) && o.wasm_invoke.empty() &&
         (o.command == "run" || (o.command == "pack" && o.smoke)))

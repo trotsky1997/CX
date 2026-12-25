@@ -183,6 +183,7 @@ struct Regex {
         if (result.start != string::npos)
             for (int n = 0; n <= groups; ++n) {
                 auto b = captures[2 * n], e = captures[2 * n + 1];
+                result.present.push_back(b >= 0 && e >= b);
                 result.groups.push_back(b >= 0 && e >= b ? text.substr(b, e - b) : "");
             }
         return result;

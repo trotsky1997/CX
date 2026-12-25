@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstddef>
+#include <ios>
 #include <mutex>
 #include <streambuf>
 #include <string>
@@ -46,6 +47,7 @@ class StreamCapture final {
     std::streambuf* old_cout_ = nullptr;
     std::streambuf* old_cerr_ = nullptr;
     std::streambuf* old_clog_ = nullptr;
+    std::ios::iostate out_state_{}, err_state_{}, log_state_{};
     bool active_ = false;
 
     void restore() noexcept;

@@ -24,7 +24,7 @@ struct Options {
     std::optional<std::uint64_t> seed;
     std::optional<std::size_t> max_invocations;
     std::string filter;
-    std::string name, tag, id;
+    std::string name, tag, id, name_regex;
     Format format = Format::human;
 };
 

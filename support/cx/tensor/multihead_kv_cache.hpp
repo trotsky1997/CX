@@ -7,7 +7,10 @@ namespace cx::tensor {
 
 // Fixed-capacity, owning F32 key/value storage with shapes
 // [batch, kv_heads, capacity, key_depth/value_depth]. Views borrow the cache's
-// allocations and remain valid while the cache lives.
+// allocations and remain valid until the owning allocation is destroyed or
+// replaced by move-assignment. Moving transfers the live allocation. The
+// moved-from cache reports zero size/capacity and rejects data operations
+// until it is assigned a new cache.
 class MultiheadKvCache {
     Tensor keys_;
     Tensor values_;
@@ -28,8 +31,8 @@ class MultiheadKvCache {
           value_depth_(value_depth), max_bytes_(max_bytes) {}
 
 public:
-    MultiheadKvCache(MultiheadKvCache&&) noexcept = default;
-    MultiheadKvCache& operator=(MultiheadKvCache&&) noexcept = default;
+    MultiheadKvCache(MultiheadKvCache&&) noexcept;
+    MultiheadKvCache& operator=(MultiheadKvCache&&) noexcept;
     MultiheadKvCache(const MultiheadKvCache&) = delete;
     MultiheadKvCache& operator=(const MultiheadKvCache&) = delete;
 

@@ -69,7 +69,16 @@ class CpsBuildCommands(unittest.TestCase):
                 with self.subTest(command=command):
                     result = self.invoke(command, project)
                     self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
-                    self.assertIn("installedCps", result.stdout)
+                    if command == "run":
+                        # Run reports process results, not the resolved package plan.
+                        # The fixture's exit status verifies its installed header and
+                        # transitive header/definition were actually consumed.
+                        report = json.loads(result.stdout)
+                        self.assertEqual(report["format"], "cx-process/1")
+                        self.assertEqual(report["exitCode"], 0)
+                        self.assertTrue(report["ok"])
+                    else:
+                        self.assertIn("installedCps", result.stdout)
 
     def test_changed_explicit_configuration_does_not_reuse_old_cps_lock(self) -> None:
         if not self.build_commands:

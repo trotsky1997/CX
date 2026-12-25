@@ -517,8 +517,9 @@ Json handle_did_change(Session& session, const Json& params) {
         const string& replacement = change.at("text").get_ref<const string&>();
         validate_utf8(replacement);
 
+        std::optional<std::uint64_t> range_length;
         if (change.contains("rangeLength") && !change.at("rangeLength").is_null()) {
-            (void)parse_nonneg_u64(change.at("rangeLength"), "rangeLength");
+            range_length = parse_nonneg_u64(change.at("rangeLength"), "rangeLength");
         }
 
         if (change.contains("range") && !change.at("range").is_null()) {
@@ -532,6 +533,8 @@ Json handle_did_change(Session& session, const Json& params) {
                 throw RpcFault(-32602, "range start exceeds range end");
             }
             const std::size_t removed_len = end_off - start_off;
+            if (range_length && *range_length != utf16_length(std::string_view(working_text).substr(start_off, removed_len)))
+                throw RpcFault(-32602, "rangeLength does not match UTF-16 range");
             const std::size_t next_len = working_text.size() - removed_len + replacement.size();
             enforce_document_caps(session, uri, next_len, false);
             working_text.replace(start_off, removed_len, replacement);

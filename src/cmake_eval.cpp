@@ -166,7 +166,15 @@ struct Predicate {
         if (is("TARGET")) {
             ++pos;
             auto name = take();
-            return p.models.contains(name) || p.aliases.contains(name);
+            const auto custom = p.custom.find(name);
+            return p.models.contains(name) || p.aliases.contains(name) ||
+                   (custom != p.custom.end() && !custom->second.target.empty());
+        }
+        if (is("TEST")) {
+            ++pos;
+            const auto name = take();
+            const auto test = p.tests.find(name);
+            return test != p.tests.end() && test->second.directory == scope.dir;
         }
         if (is("COMMAND")) {
             ++pos;
@@ -292,6 +300,20 @@ string Project::expr(const string &s, const Location &at, const string &language
         ctx.tick(at);
         auto head = fields(body, ':', 2);
         auto op = eval(head.front());
+        // Generation-phase files do not have a consuming target or language.
+        // Explicit named target existence is context-free and may resolve
+        // after the complete configure pass. Restrict other expressions to
+        // the current bounded context-independent evaluator.
+        if (language == "GENERATION") {
+            static const std::set<string> allowed = {"0", "1", "CONFIG", "BOOL", "NOT", "IF",
+                "AND", "OR", "STREQUAL", "EQUAL", "VERSION_LESS", "VERSION_GREATER",
+                "VERSION_EQUAL", "VERSION_LESS_EQUAL", "VERSION_GREATER_EQUAL",
+                "SEMICOLON", "COMMA", "ANGLE-R", "LOWER_CASE", "UPPER_CASE", "IN_LIST",
+                "JOIN", "TARGET_EXISTS", "TARGET_NAME_IF_EXISTS", "TARGET_NAME", "PLATFORM_ID",
+                "CXX_COMPILER_ID", "C_COMPILER_ID", "CXX_COMPILER_VERSION", "C_COMPILER_VERSION"};
+            if (!allowed.contains(op))
+                at.error("file(GENERATE) expression requires unsupported generation context: " + op, "generator");
+        }
         auto tail = head.size() > 1 ? head[1] : string{};
         if (op == "0" || op == "INSTALL_INTERFACE")
             return "";

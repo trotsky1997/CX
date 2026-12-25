@@ -85,4 +85,24 @@ int main() {
     auto moved_values = moved.values();
     REQUIRE(moved_values);
     REQUIRE(tensor_test::at(*moved_values, {0, 1, 0, 0}) == 230);
+    // Real moved-from ownership probes: no stale length/capacity or views.
+    REQUIRE(cache->size()==0&&cache->capacity()==0&&cache->kv_heads()==0);
+    auto gone=cache->values();REQUIRE(!gone&&gone.error().code==ErrorCode::invalid_data);
+    REQUIRE(!cache->keys()&&!cache->append(fresh_keys.view(),fresh_values.view()));
+    REQUIRE(!cache->attend(query.view()));
+    // Append using the real active views as aliased borrowed sources.
+    auto active_k=moved.keys(),active_v=moved.values();
+    REQUIRE(active_k&&active_v&&moved.append(*active_k,*active_v));
+    REQUIRE(moved.size()==2);
+    auto repeated=moved.values();REQUIRE(repeated);
+    REQUIRE(tensor_test::at(*repeated,{0,1,1,0})==230);
+    *cache=std::move(moved);
+    REQUIRE(moved.size()==0&&moved.capacity()==0&&!moved.keys());
+    REQUIRE(cache->size()==2&&cache->capacity()==4);
+    *cache=std::move(*cache);
+    REQUIRE(cache->size()==2&&cache->capacity()==4);
+    auto own=cache->values();REQUIRE(own);
+    REQUIRE(tensor_test::at(*own,{0,1,1,0})==230);
+    REQUIRE(write_f32(fresh_values.view(),Shape{0,1,0,0},999));
+    REQUIRE(tensor_test::at(*own,{0,1,0,0})==230);
 }

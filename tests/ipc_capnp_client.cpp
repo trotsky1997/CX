@@ -4,6 +4,7 @@
 #include <chrono>
 #include <filesystem>
 #include <memory>
+#include <iostream>
 #include <stdexcept>
 #include <thread>
 namespace ipc=cx::ipc;
@@ -66,6 +67,7 @@ void reordered_owned_results(){
     decoded=bind::decode_model<Model>((**second).bytes());require(bool(decoded)&&decoded->text=="second","second correlation");
     require(moved.retained()==0&&moved.retained_bytes()==0,"take releases retained budget");
     auto consumed=moved.take(*a);require(bool(consumed)&&!*consumed,"single consumption");
+    std::cout<<"Observed reversed_responses=2 owning_after_close=2 retained_final="<<moved.retained()<<" single_consumption=1\n";
 }
 void cancellation_late_reply_and_close(){
     auto pair=local_pair();auto client=make_client(pair);auto payload=encode("cancel");
@@ -85,6 +87,8 @@ void cancellation_late_reply_and_close(){
     auto decoded=bind::decode_model<Model>((**answer).bytes());require(bool(decoded)&&decoded->text=="fresh","late reply cannot complete another call");
     auto abandoned=client.submit({iface,0},payload.bytes());require(bool(abandoned),"abandoned call");
     client.close();require(!client.take(*abandoned)&&!client.open(),"close ends pending calls");
+    std::cout<<"Observed cancel_frame_id="<<cancel.id<<" late_reply_discarded=1 fresh_value="<<decoded->text
+             <<" close_pending="<<client.pending()<<"\n";
 }
 void real_service_session_and_call(){
     auto pair=local_pair();auto client=make_client(pair);
@@ -112,6 +116,7 @@ void real_service_session_and_call(){
     worker.join();require(!server_error&&bool(response),"real caller/session roundtrip");
     auto decoded=bind::decode_model<Model>(response->bytes());require(bool(decoded)&&decoded->text=="service:normal","typed owning application response");
     require(client.retained()==0&&client.pending()==0,"call consumes its result");
+    std::cout<<"Observed typed_service_result="<<decoded->text<<" remote_missing_method=1 retained="<<client.retained()<<"\n";
 }
 void stopped_call_sends_cancel(){
     auto pair=local_pair();auto client=make_client(pair);auto payload=encode("stop waiting");
@@ -126,6 +131,7 @@ void stopped_call_sends_cancel(){
     peer.join();require(!result&&saw_cancel,"stopped call emits real cancel frame");
     auto* diagnostic=std::get_if<ipc::SessionDiagnostic>(&result.error());
     require(diagnostic&&diagnostic->fault==ipc::SessionFault::cancelled&&client.open()&&client.retained()==0,"stop consumes only its terminal result");
+    std::cout<<"Observed stop_cancel="<<saw_cancel<<" retained="<<client.retained()<<"\n";
 }
 void terminal_peer_and_deadline(){
     auto pair=local_pair();auto client=make_client(pair);auto request=encode("unanswered");
@@ -136,6 +142,31 @@ void terminal_peer_and_deadline(){
     auto expired=timed.call({iface,0},request.bytes());require(!expired,"finite response deadline");
     auto* fault=std::get_if<ipc::SessionDiagnostic>(&expired.error());
     require(fault&&fault->fault==ipc::SessionFault::deadline&&!timed.open()&&timed.retained()==0,"deadline ends owned request");
+    std::cout<<"Observed eof_closed="<<!client.open()<<" deadline_closed="<<!timed.open()<<" timeout_retained="<<timed.retained()<<"\n";
+}
+void retained_budget(){
+    auto pair=local_pair();
+    ipc::CapnpClientOptions options;options.session.timeout=2s;options.requests.max_pending=1;
+    options.requests.max_response_bytes=96;
+    auto opened=ipc::CapnpClient::from_stream(std::move(pair.client),options);require(bool(opened),"bounded client");
+    auto client=std::move(*opened);auto payload=encode("request");
+    auto id=client.submit({iface,0},payload.bytes());require(bool(id),"initial call");
+    auto full=client.submit({iface,0},payload.bytes());
+    require(!full&&client.pending()==1,"pending count bound");
+    auto request=receive(pair.peer);reply(pair.peer,request,"small");
+    require(bool(client.pump())&&client.pending()==0&&client.retained()==1,"completed reply retained");
+    const auto retained_bytes=client.retained_bytes();require(retained_bytes>0,"actual retained wire bytes");
+    auto retained_full=client.submit({iface,0},payload.bytes());
+    require(!retained_full,"completed reply charges count until take");
+    auto first=client.take(*id);require(first&&*first&&client.retained_bytes()==0,"take releases byte budget");
+    auto decoded=bind::decode_model<Model>((**first).bytes());require(decoded&&decoded->text=="small","retained model");
+    auto next=client.submit({iface,0},payload.bytes());require(bool(next),"budget released");
+    auto fresh=receive(pair.peer);reply(pair.peer,fresh,std::string(128,'x'));
+    auto oversized=client.pump();require(!oversized&&!client.open(),"ordinary reply above configured byte budget closes local client");
+    auto rejected=client.take(*next);require(!rejected&&client.retained()==0&&client.retained_bytes()==0,"terminal result releases budget");
+    require(decoded->text=="small","previous owning reply survives");
+    std::cout<<"Observed retained_bytes="<<retained_bytes<<" pending_limit=1 completed_limit=1 reply_budget_error=1"
+             <<" final_retained="<<client.retained()<<" final_retained_bytes="<<client.retained_bytes()<<"\n";
 }
 }
-int main(){reordered_owned_results();cancellation_late_reply_and_close();real_service_session_and_call();stopped_call_sends_cancel();terminal_peer_and_deadline();}
+int main(){reordered_owned_results();cancellation_late_reply_and_close();real_service_session_and_call();stopped_call_sends_cancel();terminal_peer_and_deadline();retained_budget();std::cout<<"PASS ordinary same-user local CapnpClient lifecycle\n";}

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <new>
+#include <stdexcept>
 #include <utility>
 
 namespace cx::tensor {
@@ -29,12 +30,16 @@ GgufTensorDescriptor describe(const gguf::TensorInfo& tensor) {
 
 Result<GgufModelLoader> GgufModelLoader::from_image(
     cx::Bytes image, GgufModelLoaderOptions options, gguf::Limits limits) {
+    if (image.size() > options.max_image_bytes)
+        return std::unexpected(Error{ErrorCode::allocation, "GGUF image exceeds ownership byte budget"});
     auto parsed = gguf::read(image, limits);
     if (!parsed) return std::unexpected(parsed.error());
     try {
         return GgufModelLoader(std::move(*parsed), cx::Buffer::copy(image), options);
     } catch (const std::bad_alloc&) {
         return std::unexpected(Error{ErrorCode::allocation, "GGUF image allocation failed"});
+    } catch (const std::length_error&) {
+        return std::unexpected(Error{ErrorCode::allocation, "GGUF image exceeds container size limit"});
     }
 }
 

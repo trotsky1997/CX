@@ -4,6 +4,8 @@
 #include <stdexcept>
 
 using namespace cx::upstream_native;
+using cx::Json;
+using cx::string;
 
 namespace {
 
@@ -74,6 +76,28 @@ void test_unbottled_and_malformed() {
     check(homebrew_bottle_variants(Json::object()).empty(), "Missing identity accepted");
 }
 
+void test_positional_bounds_replacement() {
+    const Json formula = Json::parse(R"json({
+      "name":"tool","version":"1",
+      "uses_from_macos":["zlib"],"uses_from_macos_bounds":[{"since":"ventura"}],
+      "variations":{
+        "arm":{"uses_from_macos":["other"],"uses_from_macos_bounds":[{"since":"sonoma"}]},
+        "linux":{"uses_from_macos":["other"]},
+        "inherited":{}
+      }
+    })json");
+    const auto variants = homebrew_bottle_variants(formula);
+    check(variants.size() == 3, "Missing variation");
+    const auto& arm = find_platform(variants, "arm");
+    const auto& linux = find_platform(variants, "linux");
+    const auto& inherited = find_platform(variants, "inherited");
+    check(arm.dependencies[0]["bounds"]["since"] == "sonoma", "Replacement bounds lost");
+    check(linux.dependencies[0]["name"] == "other" && !linux.dependencies[0].contains("bounds"),
+          "Prior list bounds borrowed");
+    check(inherited.dependencies[0]["name"] == "zlib" && inherited.dependencies[0]["bounds"]["since"] == "ventura",
+          "Base bounds not inherited");
+}
+
 void test_variation_without_bottle() {
     const Json formula = Json::parse(R"json({
       "name": "tool", "version": "1", "dependencies": ["base"],
@@ -90,5 +114,6 @@ int main() {
     test_platform_variations();
     test_unbottled_and_malformed();
     test_variation_without_bottle();
+    test_positional_bounds_replacement();
     return 0;
 }

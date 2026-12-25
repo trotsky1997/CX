@@ -108,6 +108,7 @@ namespace grapheme_detail {
     while (end < bytes.size()) {
         const auto next = scalar(bytes, end);
         if (extender(next.value)) {
+            if (next.value == 0xFE0F && has_base) emoji_sequence = true;
             end += next.byte_size;
             continue;
         }

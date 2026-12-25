@@ -75,6 +75,12 @@ const Option* find_option(std::string_view name) {
     return nullptr;
 }
 
+bool recognized_switch(std::string_view value) {
+    if (value.size() < 2 || (value.front() != '/' && value.front() != '-')) return false;
+    const auto body = value.substr(1);
+    return find_option(body.substr(0, body.find(':'))) != nullptr;
+}
+
 LinkArgumentRole positional_role(std::string_view value) {
     if (ends_ci(value, ".lib")) return LinkArgumentRole::library;
     if (ends_ci(value, ".obj") || ends_ci(value, ".res") ||
@@ -100,19 +106,16 @@ std::vector<LinkArgument> classify_msvc_link_arguments(
             const auto name = body.substr(0, colon);
             if (const auto* option = find_option(name)) {
                 item.role = option->role;
-                if (colon != std::string_view::npos) {
+                if (colon != std::string_view::npos)
                     item.value = std::string(body.substr(colon + 1));
-                    if (option->takes_value && item.value.empty()) {
-                        if (i + 1 < arguments.size()) {
-                            item.value = arguments[++i];
-                            item.spelling.push_back(arguments[i]);
-                        } else item.missing_value = true;
-                    }
-                } else if (option->takes_value) {
-                    if (i + 1 < arguments.size()) {
+                if (option->takes_value && item.value.empty()) {
+                    // A subsequent recognized switch is not the data of a
+                    // missing value. Preserve it as an independent argv row.
+                    if (i + 1 < arguments.size() && !recognized_switch(arguments[i + 1])) {
                         item.value = arguments[++i];
                         item.spelling.push_back(arguments[i]);
-                    } else item.missing_value = true;
+                    }
+                    item.missing_value = item.value.empty();
                 }
                 result.push_back(std::move(item));
                 continue;

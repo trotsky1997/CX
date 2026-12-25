@@ -61,9 +61,9 @@ void test_broadcast_and_metrics() {
 
 void test_views_and_axis() {
     const float values[] = {1, 2, 3, 4, 5, 6};
-    const float ones[] = {1, 1};
+    const float ones[] = {1, 1, 1};
     auto a = make_tensor({2, 3}, values);
-    auto b = make_tensor({2, 1}, ones);
+    auto b = make_tensor({3, 1}, ones);
     const std::size_t permutation[] = {1, 0};
     auto transposed = transpose(a.layout(), permutation);
     require(transposed.has_value(), "transpose failed");

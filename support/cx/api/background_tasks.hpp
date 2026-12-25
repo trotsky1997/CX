@@ -50,6 +50,9 @@ public:
     // state, not an extra completion owner that could prolong pending captures.
     // Never replace another completion or attach to a second response.
     std::expected<void, BackgroundTaskError> attach(cx::http::Response& response);
+    // Explicitly discard unattached tasks, releasing their captures without
+    // invoking them. Seals the collection. Attached work is response-owned.
+    std::expected<void, BackgroundTaskError> cancel_unattached();
     BackgroundTaskReport report() const;
 
 private:

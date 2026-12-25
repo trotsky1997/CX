@@ -81,6 +81,10 @@ std::expected<std::vector<LocalQuestionId>, Error> LocalCapnpPipeline::resolve(
         if (!submitted) {
             promise->error = submitted.error();
             promise->state = Promise::State::failed;
+            // No result IDs can be returned after partial submission fails.
+            // Roll back previously submitted calls while they're still queued.
+            for (const auto& [_, question] : promise->dispatched) (void)session_.cancel(question);
+            promise->dispatched.clear();
             (void)table_.release(capability);
             for (const auto& pending : promise->queued) { queued_bytes_ -= pending.parameters.size(); --queued_calls_; }
             promise->queued.clear();
@@ -121,6 +125,24 @@ std::expected<void, Error> LocalCapnpPipeline::cancel(PipelineCallId call) {
     return std::unexpected(make_error(ErrorCode::failed, "Unknown pipeline call"));
 }
 
+std::expected<QuestionResult, Error> LocalCapnpPipeline::consume(PipelineCallId call) {
+    if (closed_ || call.generation != generation_)
+        return std::unexpected(make_error(ErrorCode::closed, "Pipeline is closed"));
+    for (auto& [id, promise] : promises_) {
+        const auto queued = std::find_if(promise.queued.begin(), promise.queued.end(),
+            [&](const QueuedCall& item) { return item.id == call; });
+        if (queued != promise.queued.end())
+            return std::unexpected(make_error(ErrorCode::limit, "Pipeline call is pending resolution"));
+        auto dispatched = promise.dispatched.find(call.id);
+        if (dispatched != promise.dispatched.end()) {
+            auto result = session_.consume(dispatched->second);
+            if (result || result.error().code != ErrorCode::limit) promise.dispatched.erase(dispatched);
+            return result;
+        }
+    }
+    return std::unexpected(make_error(ErrorCode::failed, "Unknown pipeline call"));
+}
+
 std::optional<Error> LocalCapnpPipeline::failure(PipelinePromiseId id) const {
     auto* promise = find(id);
     return promise ? promise->error : std::optional<Error>{};
@@ -130,6 +152,11 @@ void LocalCapnpPipeline::close() noexcept {
     if (closed_) return;
     closed_ = true;
     for (auto& [id, promise] : promises_) {
+        for (const auto& [_, question] : promise.dispatched) {
+            try {
+                if (!session_.cancel(question)) (void)session_.consume(question);
+            } catch (...) {}
+        }
         if (promise.state == Promise::State::resolved) (void)table_.release(promise.capability);
     }
     promises_.clear();

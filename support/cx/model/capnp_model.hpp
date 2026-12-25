@@ -100,8 +100,8 @@ template<class T> void check_rules(const T& value, model::state& state, const mo
 }
 template<class Schema> bool check_schema(const Schema& schema, model::state& state) {
     struct Slot { std::uint16_t ordinal; bool pointer; std::uint64_t begin,end; bool arm; std::uint16_t tag; std::string_view name; };
-    constexpr auto count=std::tuple_size_v<decltype(schema.fields)>;
-    std::array<Slot,count> slots{};std::size_t used=0;std::optional<std::uint64_t> discriminant;
+    using Fields=decltype(std::declval<Schema>().fields);
+    std::array<Slot,std::tuple_size_v<Fields>> slots{};std::size_t used=0;std::optional<std::uint64_t> discriminant;
     const void* selector=nullptr;const auto before=state.count;
     std::apply([&](const auto&... field){([&]{
         using F=std::remove_cvref_t<decltype(field)>;using T=member_value<F::member>;

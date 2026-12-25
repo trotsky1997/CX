@@ -3,6 +3,7 @@
 #include <cx/tensor/convolution_backward.hpp>
 #include <array>
 #include <stop_token>
+#include <limits>
 
 namespace {
 using namespace cx::tensor;
@@ -70,6 +71,21 @@ void batch_and_empty_outputs() {
     expect(result->weights.view(), {1,1,2,2}, {0,0,0,0});
     expect(result->bias->view(), {1}, {0});
 }
+void bias_reduction_precision() {
+    auto x=tensor_test::make({1,1,1,3},{0,0,0}),w=tensor_test::make({1,1,1,1},{0});
+    auto seed=tensor_test::make({1,1,1,3},{1e10f,1,-1e10f});
+    auto r=conv2d_backward(x.view(),w.view(),seed.view(),{},true);
+    REQUIRE(r&&r->bias);
+    expect(r->bias->view(),{1},{1});
+    const float max=std::numeric_limits<float>::max();
+    auto high=tensor_test::make({1,1,1,3},{max,max,-max});
+    r=conv2d_backward(x.view(),w.view(),high.view(),{},true);
+    REQUIRE(r&&r->bias); REQUIRE(tensor_test::at(r->bias->view(),{0})==max);
+    auto overflow=tensor_test::make({1,1,1,3},{max,max,0});
+    REQUIRE(!conv2d_backward(x.view(),w.view(),overflow.view(),{},true));
+    auto no_bias=conv2d_backward(x.view(),w.view(),overflow.view(),{},false);
+    REQUIRE(no_bias&&!no_bias->bias);
+}
 void explicit_errors_and_cancellation() {
     auto input = tensor_test::make({1,1,2,2}, {1,2,3,4});
     auto weights = tensor_test::make({1,1,1,1}, {2});
@@ -91,6 +107,32 @@ void explicit_errors_and_cancellation() {
     result = conv2d_backward(input.view(), weights.view(), input.view(), {}, true, stop.get_token());
     REQUIRE(!result && result.error().code == ErrorCode::cancelled);
 }
+
+void extreme_weighted_gradients() {
+    const float hi=std::numeric_limits<float>::max();
+    // A single input contributes to three output channels; the dX weighted
+    // products overflow in F32 intermediates but cancel to a finite residual.
+    auto input=tensor_test::make({1,1,1,1},{1});
+    auto weights=tensor_test::make({3,1,1,1},{2,1,2});
+    auto seeds=tensor_test::make({1,3,1,1},{hi,1,-hi});
+    auto result=conv2d_backward(input.view(),weights.view(),seeds.view());
+    REQUIRE(result);expect(result->input.view(),{1,1,1,1},{1});
+    // Actual convolution with three output positions, shared kernel, and
+    // strided extreme seed provides dW and db residuals.
+    auto x=tensor_test::make({1,1,1,3},{2,2,2});
+    auto w=tensor_test::make({1,1,1,1},{1});
+    auto forward=conv2d(x.view(),w.view());REQUIRE(forward);
+    expect(forward->view(),{1,1,1,3},{2,2,2});
+    auto backing=tensor_test::make({1,1,1,6},{hi,99,1,99,-hi,99});
+    TensorView g=backing.view();g.layout.shape[3]=3;g.layout.strides[3]*=2;
+    auto grads=conv2d_backward(x.view(),w.view(),g,{},true);REQUIRE(grads&&grads->bias);
+    expect(grads->weights.view(),{1,1,1,1},{2});expect(grads->bias->view(),{1},{1});
+    REQUIRE(tensor_test::at(grads->input.view(),{0,0,0,1})==1);
+    REQUIRE(grads->input.view().storage.data()!=g.storage.data());
+    REQUIRE(write_f32(backing.view(),Shape{0,0,0,2},99));
+    expect(grads->weights.view(),{1,1,1,1},{2});expect(grads->bias->view(),{1},{1});
+    std::puts("instrumentation: actual strided convolution forward/backward retains finite dX,dW,db residuals and independent result storage");
+}
 } // namespace
 
 int main() {
@@ -98,4 +140,6 @@ int main() {
     grouped_strided_dilated_and_asymmetric_padding();
     batch_and_empty_outputs();
     explicit_errors_and_cancellation();
+    bias_reduction_precision();
+    extreme_weighted_gradients();
 }

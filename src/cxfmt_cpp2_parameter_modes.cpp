@@ -51,7 +51,11 @@ Cpp2ParameterModesResult plan_cpp2_parameter_modes(std::string_view source,
     Cpp2ParameterModesResult result;
     const Document document = lex_cpp(source, style);
     const auto& tokens = document.tokens;
-    if (tokens.size() < 6) return result;
+    if (!document.diagnostics.empty() || tokens.size() < 6) return result;
+    // This planner owns only one physical line (an optional trailing
+    // newline is outside the token span). Do not collapse multi-line gaps.
+    if (source.substr(tokens.front().begin, tokens.back().end - tokens.front().begin)
+            .find_first_of("\r\n") != std::string_view::npos) return result;
 
     // Accept a declaration prefix `name: (` or `name : (`. The lexer owns all
     // tokenization, so nested expressions and literal contents stay opaque.

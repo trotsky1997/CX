@@ -37,7 +37,13 @@ string node_id(const Json& value) {
     }
     const auto package = field_string(value, "package");
     const auto component = field_string(value, "component");
-    if (!package.empty() && !component.empty()) return package + ":" + component;
+    if (!package.empty() && !component.empty()) {
+        // Object-form references without explicit graph IDs must still
+        // distinguish independently selected configurations. Never guess
+        // one configuration from an unqualified package/component pair.
+        const auto configuration = field_string(value, "configuration");
+        return package + ":" + component + (configuration.empty() ? string{} : "@" + configuration);
+    }
     return {};
 }
 

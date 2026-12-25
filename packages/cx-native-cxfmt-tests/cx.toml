@@ -19,6 +19,7 @@ output = "cx-native-cxfmt-tests"
 # The app entry point and CLI commands are deliberately excluded.
 sources = [
     "examples/cx-native-tests/cxfmt_tool.cpp",
+    "src/cxfmt.cpp",
     "src/cxfmt_cpp2_parameter_modes.cpp",
     "src/cxfmt_cpp2_import_layout.cpp",
     "src/cxfmt_cpp2_contract_layout.cpp",

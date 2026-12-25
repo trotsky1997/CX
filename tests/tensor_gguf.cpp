@@ -22,4 +22,15 @@ int main(){tensor_test::GgufFixture fixture;fixture.header(1,5);fixture.alignmen
     tensor_test::GgufFixture invalid;invalid.header(0,1);invalid.text("sample.boolean");invalid.word(7,4);invalid.word(2,1);invalid.pad(32);REQUIRE(!gguf::read(invalid.bytes));
     tensor_test::GgufFixture unknown;unknown.header(1,0);unknown.directory("unknown",999,{1});unknown.pad(32);auto metadata=gguf::read(unknown.bytes);REQUIRE(metadata);REQUIRE(!gguf::load_tensor(*metadata,unknown.bytes,"unknown"));
     gguf::Limits limited;limited.max_metadata_entries=0;tensor_test::GgufFixture header;header.header(0,1);header.alignment(32);header.pad(32);REQUIRE(!gguf::read(header.bytes,limited));
+
+    // Both individually in-range and aligned; the known payloads intersect.
+    tensor_test::GgufFixture overlapping;overlapping.header(2,0);
+    overlapping.directory("first",0,{10});
+    overlapping.directory("second",0,{2});
+    overlapping.bytes[overlapping.bytes.size()-8]=std::byte{32};
+    overlapping.pad(32);
+    for(unsigned i=0;i<10;++i)overlapping.word(std::bit_cast<std::uint32_t>(1.0f),4);
+    auto overlap=gguf::read(overlapping.bytes);
+    REQUIRE(!overlap && overlap.error().code==ErrorCode::invalid_data);
+    REQUIRE(overlap.error().message=="GGUF tensor payloads overlap");
 }

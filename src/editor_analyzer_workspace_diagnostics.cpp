@@ -41,7 +41,8 @@ Json project_analyzer_workspace_diagnostics(const Json& analysis, const Json& bi
     // Keep coverage and other report metadata, including each compiler analysis.
     // Diagnostic rows are projected separately and retain their original data.
     result["report"] = analysis;
-    result["status"] = analysis.value("status", string("unknown"));
+    result["status"] = analysis.contains("status") && analysis.at("status").is_string()
+        ? analysis.at("status") : Json("unknown");
     if (!analysis.contains("diagnostics") || !analysis.at("diagnostics").is_array()) {
         result["status"] = "unsupported";
         return result;
@@ -56,6 +57,7 @@ Json project_analyzer_workspace_diagnostics(const Json& analysis, const Json& bi
             !binding.contains("text") || !binding.at("text").is_string()) continue;
         const auto source = binding.at("source").get<string>();
         Binding value{binding.at("uri").get<string>(), binding.at("version"), binding.at("text").get<string>()};
+        if (source.empty() || value.uri.empty()) continue;
         const auto [it, inserted] = sources.emplace(source, value);
         if (!inserted && (it->second.uri != value.uri || it->second.version != value.version || it->second.text != value.text))
             ambiguous[source] = true;
@@ -66,8 +68,10 @@ Json project_analyzer_workspace_diagnostics(const Json& analysis, const Json& bi
             result["unplaced"].push_back({{"reason", reason}, {"diagnostic", diagnostic}});
         };
         if (!diagnostic.is_object()) { reject("unsupported"); continue; }
-        const Json& location = diagnostic.contains("location") && diagnostic.at("location").is_object()
-            ? diagnostic.at("location") : diagnostic;
+        if (diagnostic.contains("location") && !diagnostic.at("location").is_object()) {
+            reject("unsupported-location"); continue;
+        }
+        const Json& location = diagnostic.contains("location") ? diagnostic.at("location") : diagnostic;
         if (!location.contains("source") || !location.at("source").is_string() ||
             !location.contains("version") || !location.at("version").is_number_integer() ||
             !location.contains("offset")) { reject("unsupported-location"); continue; }
@@ -83,15 +87,22 @@ Json project_analyzer_workspace_diagnostics(const Json& analysis, const Json& bi
             !boundary(binding.text, offset) || !boundary(binding.text, offset + length)) {
             reject("unsupported-byte-range"); continue;
         }
+        Json projected;
+        try {
+            projected = Json{{"range", {{"start", offset_position(binding.text, offset)},
+                                        {"end", offset_position(binding.text, offset + length)}}},
+                             {"diagnostic", diagnostic}};
+        } catch (const RpcFault&) {
+            // CRLF interiors and malformed UTF-8 have no editor position.
+            // Keep the offending evidence unplaced without losing other rows.
+            reject("unsupported-byte-range"); continue;
+        }
         const auto context = context_of(diagnostic);
         std::size_t index = 0;
         while (index < rows.size() && !(rows.at(index).at("uri") == binding.uri &&
                rows.at(index).at("source") == source && rows.at(index).at("analysisContext") == context)) ++index;
         if (index == rows.size()) rows.push_back({{"uri", binding.uri}, {"source", source},
             {"version", binding.version}, {"analysisContext", context}, {"diagnostics", Json::array()}});
-        Json projected{{"range", {{"start", offset_position(binding.text, offset)},
-                                   {"end", offset_position(binding.text, offset + length)}}},
-                       {"diagnostic", diagnostic}};
         rows.at(index)["diagnostics"].push_back(std::move(projected));
     }
     return result;

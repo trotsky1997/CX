@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 
 namespace cx::gpui {
@@ -62,6 +63,7 @@ public:
 
     // Keeps the child visible where possible. For a child larger than the
     // viewport, its leading edge is aligned, making the result deterministic.
+    // An axis without a positive child extent or viewport extent stays put.
     void ensure_visible(Rect child) noexcept {
         child = normalized_rect(child);
         offset_.x = ensure_axis(offset_.x, child.x, child.width, viewport_.width, max_offset_x());
@@ -84,6 +86,20 @@ public:
     [[nodiscard]] std::optional<ScrollbarThumb> vertical_thumb(
         float track_length, float minimum_thumb_length = 0.0F) const noexcept {
         return thumb(content_.height, viewport_.height, offset_.y, track_length, minimum_thumb_length);
+    }
+
+    // Set one axis from a thumb's leading-edge position in track coordinates.
+    // Clamp finite positions to the available travel. Invalid positions,
+    // missing thumbs and zero travel leave the axis unchanged.
+    [[nodiscard]] bool scroll_to_horizontal_thumb(
+        float position, float track_length, float minimum_thumb_length = 0.0F) noexcept {
+        return scroll_to_thumb(offset_.x, content_.width, viewport_.width,
+                               position, track_length, minimum_thumb_length);
+    }
+    [[nodiscard]] bool scroll_to_vertical_thumb(
+        float position, float track_length, float minimum_thumb_length = 0.0F) noexcept {
+        return scroll_to_thumb(offset_.y, content_.height, viewport_.height,
+                               position, track_length, minimum_thumb_length);
     }
 
 private:
@@ -118,7 +134,7 @@ private:
     }
     [[nodiscard]] static float ensure_axis(float offset, float start, float extent,
                                            float viewport, float maximum) noexcept {
-        if (extent <= 0.0F || viewport <= 0.0F) return 0.0F;
+        if (extent <= 0.0F || viewport <= 0.0F) return clamp_component(offset, maximum);
         const float end = safe_add(start, extent);
         float next = offset;
         if (start < offset) next = start;
@@ -142,6 +158,19 @@ private:
         const float position = max_offset > 0.0F ? travel * (clamp_component(offset, max_offset) / max_offset) : 0.0F;
         return ScrollbarThumb{position, length};
     }
+    [[nodiscard]] static bool scroll_to_thumb(
+        float& offset, float content, float viewport, float position, float track,
+        float minimum) noexcept {
+        if (!std::isfinite(position)) return false;
+        const auto geometry = thumb(content, viewport, offset, track, minimum);
+        if (!geometry) return false;
+        const float travel = track - geometry->length;
+        if (travel <= 0.0F) return false;
+        const float fraction = std::clamp(position, 0.0F, travel) / travel;
+        offset = fraction * (content - viewport);
+        return true;
+    }
+
 };
 
 } // namespace cx::gpui

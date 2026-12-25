@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cx/tensor/graph.hpp"
+#include <cx/tensor/activation.hpp>
+#include <cx/tensor/autograd.hpp>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -106,9 +108,32 @@ void softmax_special_values() {
     for (std::size_t i = 3; i < 6; ++i) close(at(values[0], i), 1.0 / 3);
     for (std::size_t i = 6; i < 9; ++i) require(std::isnan(at(values[0], i)));
 }
+void gelu_tail_instrumentation() {
+    Graph graph;
+    const auto input=take(graph.input(DType::f32,{2}));
+    const auto activated=take(graph.operation(GraphOp::gelu,std::array{input}));
+    auto value=make_tensor({2},{-10,10});
+    const std::array bindings{InputBinding{input,value.view()}};
+    auto eager=take(activate(value.view(),ActivationOp::gelu));
+    auto actual=take(graph.execute(bindings,std::array{activated}));
+    // These independent analytic references are for exact GELU, not tanh approximation.
+    constexpr double expected=-7.61985302416047e-23;
+    require(at(eager,0)<0 && std::abs(at(eager,0)/expected-1)<2e-6);
+    require(at(actual[0],0)==at(eager,0));
+    require(at(actual[0],1)==10);
+    auto upstream=make_tensor({2},{2,3});
+    auto gradient=take(differentiate_seeded(graph,bindings,activated,upstream.view(),std::array{input}));
+    constexpr double derivative=-7.61840009646418e-22;
+    require(at(gradient[0],0)<0 && std::abs(at(gradient[0],0)/(2*derivative)-1)<2e-6);
+    require(at(gradient[0],1)==3);
+    require(write_f32(value.view(),Shape{0},0).has_value());
+    require(at(actual[0],0)==at(eager,0));
+}
+
 }
 int main() {
     activations();
     normalization();
     softmax_special_values();
+    gelu_tail_instrumentation();
 }

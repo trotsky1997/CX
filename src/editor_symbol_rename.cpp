@@ -90,7 +90,8 @@ Json typed_symbol_rename(Session& session,const Json& params,bool prepare) {
     const auto version=document.at("version").get<std::int64_t>();
     std::vector<SymbolOccurrence> occurrences;
     std::set<string> seen;
-    for(auto& entry:current_symbol_occurrences(session)){
+    std::vector<SymbolIdentity> unavailable;
+    for(auto& entry:current_symbol_occurrences(session,&unavailable)){
         auto& item=entry.occurrence;
         const auto key=item.symbol.provider+"|"+item.symbol.id+"|"+item.uri+"|"+item.range.dump();
         if(seen.insert(key).second)occurrences.push_back(std::move(item));
@@ -103,7 +104,7 @@ Json typed_symbol_rename(Session& session,const Json& params,bool prepare) {
             if(identity&&*identity!=item.symbol)return nullptr;
             identity=item.symbol;
         }
-    if(!identity)return nullptr;
+    if(!identity||std::find(unavailable.begin(),unavailable.end(),*identity)!=unavailable.end())return nullptr;
     std::erase_if(occurrences,[&](const auto& item){return item.symbol!=*identity;});
     if(prepare){
         (void)prepare_symbol_rename(*identity,prepared["placeholder"].get<string>(),occurrences,session.documents);
@@ -116,7 +117,12 @@ Json typed_document_highlight(Session& session,const Json& params) {
     string uri;
     const auto& document=current_editor_document(session,params,uri);
     if(!params.contains("position"))invalid("Document highlight requires a position");
-    return document_highlights(uri,document.at("text").get_ref<const string&>(),
-        document.at("version").get<std::int64_t>(),params.at("position"),current_symbol_occurrences(session));
+    const auto occurrences = current_symbol_occurrences(session);
+    auto stable = document_highlights(uri,document.at("text").get_ref<const string&>(),
+        document.at("version").get<std::int64_t>(),params.at("position"),occurrences);
+    if (stable.empty() && std::none_of(occurrences.begin(), occurrences.end(), [&](const auto& entry) {
+            return document_uri_key(entry.occurrence.uri) == uri; }))
+        return native_report_document_highlights(session, uri, params.at("position"));
+    return stable;
 }
 } // namespace cx::editor

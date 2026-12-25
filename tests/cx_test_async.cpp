@@ -157,3 +157,32 @@ CX_TEST("async", "invalid task and options") {
     CX_CHECK(assertion_with_message(result.tests[0], "empty task") != nullptr);
     CX_CHECK(assertion_with_message(result.tests[1], "must be positive") != nullptr);
 }
+
+CX_TEST("async", "exact callback budget and deadline creation failure") {
+    cx::test::Registry local;
+    bool finished = false;
+    int factories = 0;
+    CX_REQUIRE(local.add_function("inner", "exact", [&](Context& context) {
+        AsyncOptions options;
+        options.max_callbacks = 1;
+        options.timeout = 10s;
+        cx::test::check_async(context, [&](EventLoop& loop, std::stop_token stop) {
+            ++factories;
+            return sleep_success(loop, stop, finished);
+        }, options);
+    }));
+    CX_REQUIRE(local.add_function("inner", "no-deadline", [&](Context& context) {
+        AsyncOptions options;
+        options.loop_config.max_timers = 0;
+        cx::test::check_async(context, [&](EventLoop& loop, std::stop_token stop) {
+            ++factories;
+            return sleep_success(loop, stop, finished);
+        }, options);
+    }));
+    const auto result = cx::test::Runner{}.run(local);
+    CX_REQUIRE(result.tests.size() == 2);
+    CX_CHECK(result.passed == 1 && result.failed == 1);
+    CX_CHECK(result.tests[0].status == cx::test::Status::passed);
+    CX_CHECK(assertion_with_message(result.tests[1], "cannot schedule async deadline") != nullptr);
+    CX_CHECK(finished && factories == 1); // Failed deadline never starts its factory.
+}

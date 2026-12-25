@@ -3,6 +3,8 @@
 #include <cassert>
 #include <cstdlib>
 #include <utility>
+#include <limits>
+#include <cmath>
 
 using namespace cx::tensor;
 
@@ -60,12 +62,14 @@ void test_index_ops() {
     TensorView update_view{update_layout, borrow(updates).storage};
     const std::array<std::int64_t, 3> destinations{1, 0, 1};
     auto scattered = take(scatter_add(base.view(), 1, destinations, update_view));
-    const std::array<float, 6> scatter_expected{2, 5, 2, 7, 14, 5};
+    const std::array<float, 6> scatter_expected{3, 7, 2, 7, 12, 5};
     expect(borrow(scattered), {2, 3}, scatter_expected);
     expect(base.view(), {2, 3}, data);
 
-    auto assigned = take(slice_assign(trans, 0, 0, 3, 2, update_view));
-    const std::array<float, 6> slice_expected{1, 4, 1, 4, 2, 5};
+    auto sliced_updates=update_view;
+    sliced_updates.layout=take(slice(update_view.layout,1,0,2));
+    auto assigned = take(slice_assign(trans, 0, 0, 3, 2, sliced_updates));
+    const std::array<float, 6> slice_expected{1, 3, 1, 4, 2, 4};
     expect(borrow(assigned), {3, 2}, slice_expected);
     expect(base.view(), {2, 3}, data);
 
@@ -104,6 +108,22 @@ void test_index_ops() {
     expect(cube.view(), {2, 2, 2}, cube_data);
 }
 
+void test_repeated_scatter_precision() {
+    const float max=std::numeric_limits<float>::max();
+    const std::array<float,4> base_values{max,9,max,8};
+    const std::array<float,4> updates{1,-max,2,-max};
+    const std::array<std::int64_t,2> indices{0,0};
+    auto base=make_tensor({2,2},base_values),u=make_tensor({2,2},updates);
+    auto added=take(scatter_add(base.view(),1,indices,u.view(),4*sizeof(float)));
+    const std::array<float,4> expected{1,9,2,8};
+    expect(added.view(),{2,2},expected);
+    expect(base.view(),{2,2},base_values);
+    assert(!scatter_add(base.view(),1,indices,u.view(),4*sizeof(float)-1));
+    auto empty=take(Tensor::allocate(DType::f32,{2,0}));
+    auto out=take(scatter_add(base.view(),1,{},empty.view()));
+    expect(out.view(),{2,2},base_values);
+}
+
 } // namespace
 
-int main() { test_index_ops(); }
+int main() { test_index_ops(); test_repeated_scatter_precision(); }

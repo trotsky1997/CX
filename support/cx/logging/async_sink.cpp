@@ -16,6 +16,7 @@ AsyncSink::AsyncSink(std::shared_ptr<Sink> downstream, AsyncOptions options)
     : downstream_(std::move(downstream)), capacity_(options.capacity), overflow_(options.overflow) {
     if (!downstream_ || capacity_ == 0) throw std::invalid_argument("AsyncSink requires a sink and nonzero capacity");
     worker_ = std::thread([this] { run(); });
+    worker_id_ = worker_.get_id();
 }
 
 AsyncSink::~AsyncSink() {
@@ -29,7 +30,7 @@ Result<AsyncWrite> AsyncSink::submit(const Event& event) {
 
     std::unique_lock lock(mutex_);
     if (closing_) return std::unexpected(async_error(ErrorCode::closed, "async sink is closed"));
-    if (overflow_ == AsyncOverflow::block && std::this_thread::get_id() != worker_.get_id())
+    if (overflow_ == AsyncOverflow::block && std::this_thread::get_id() != worker_id_)
         space_.wait(lock, [this] { return closing_ || queue_.size() < capacity_; });
     if (closing_) return std::unexpected(async_error(ErrorCode::closed, "async sink is closed"));
     if (queue_.size() >= capacity_) {
@@ -59,35 +60,52 @@ Result<void> AsyncSink::write(const Event& event) {
 
 Result<void> AsyncSink::flush() {
     std::unique_lock lock(mutex_);
-    if (std::this_thread::get_id() == worker_.get_id())
+    if (!worker_done_ && std::this_thread::get_id() == worker_id_)
         return std::unexpected(async_error(ErrorCode::cancelled, "flush from async worker would deadlock"));
     const auto barrier = next_sequence_;
-    completed_.wait(lock, [this, barrier] { return completed_sequence_ >= barrier || worker_done_; });
-    if (completed_sequence_ < barrier) return std::unexpected(async_error(ErrorCode::cancelled, "flush barrier was cancelled"));
+    completed_.wait(lock, [this, barrier] {
+        return completed_sequence_ >= barrier || worker_done_ ||
+               (cancelled_from_ != 0 && barrier >= cancelled_from_);
+    });
+    if ((cancelled_from_ != 0 && barrier >= cancelled_from_) || completed_sequence_ < barrier) return std::unexpected(async_error(ErrorCode::cancelled, "flush barrier was cancelled"));
     lock.unlock();
-    try { return downstream_->flush(); }
-    catch (...) { return std::unexpected(async_error(ErrorCode::io, "downstream flush threw")); }
+    // Flush the downstream even if an earlier write failed. If this flush
+    // itself fails, keep all pending delivery failures for later observation.
+    try {
+        std::lock_guard downstream_lock(downstream_mutex_);
+        auto result = downstream_->flush();
+        if (!result) return result;
+    } catch (...) { return std::unexpected(async_error(ErrorCode::io, "downstream flush threw")); }
+    lock.lock();
+    if (!failures_.empty() && failures_.front().sequence <= barrier) {
+        auto error = std::move(failures_.front().error);
+        failures_.erase(failures_.begin());
+        return std::unexpected(std::move(error));
+    }
+    return {};
 }
 
 Result<void> AsyncSink::close(AsyncCloseMode mode) {
+    bool on_worker = false;
     {
         std::lock_guard lock(mutex_);
+        on_worker = !worker_done_ && std::this_thread::get_id() == worker_id_;
         if (!closing_) {
             closing_ = true;
             cancel_ = mode == AsyncCloseMode::cancel;
             if (cancel_) {
                 stats_.dropped += queue_.size();
-                if (!queue_.empty()) completed_sequence_ = std::max(completed_sequence_, queue_.back().sequence);
+                if (!queue_.empty()) cancelled_from_ = queue_.front().sequence;
                 queue_.clear();
             }
         }
     }
     changed_.notify_all(); space_.notify_all(); completed_.notify_all();
-    if (std::this_thread::get_id() == worker_.get_id())
+    if (on_worker)
         return std::unexpected(async_error(ErrorCode::cancelled, "close from async worker cannot join itself"));
     join_worker();
     std::lock_guard lock(mutex_);
-    if (!failures_.empty()) return std::unexpected(failures_.front());
+    if (!failures_.empty()) return std::unexpected(failures_.front().error);
     return {};
 }
 
@@ -97,6 +115,7 @@ AsyncStats AsyncSink::stats() const {
 }
 
 void AsyncSink::join_worker() noexcept {
+    std::lock_guard join(join_mutex_);
     if (worker_.joinable()) worker_.join();
 }
 
@@ -113,14 +132,17 @@ void AsyncSink::run() noexcept {
         space_.notify_all();
         bool delivered = false;
         try {
-            auto result = downstream_->write(item.event);
+            auto result = [&] {
+                std::lock_guard downstream_lock(downstream_mutex_);
+                return downstream_->write(item.event);
+            }();
             if (result) delivered = true;
             else {
                 std::lock_guard lock(mutex_);
-                failures_.push_back(result.error());
+                failures_.push_back({item.sequence, result.error()});
             }
         } catch (...) {
-            try { std::lock_guard lock(mutex_); failures_.push_back(async_error(ErrorCode::io, "downstream write threw")); }
+            try { std::lock_guard lock(mutex_); failures_.push_back({item.sequence, async_error(ErrorCode::io, "downstream write threw")}); }
             catch (...) {}
         }
         {

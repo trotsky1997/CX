@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <cstdio>
 #include <limits>
 #include <stop_token>
 
@@ -94,5 +95,38 @@ int main() {
     stop.request_stop();
     options.stop = stop.get_token();
     require(!label_smoothed_cross_entropy(logits->view(), labels, options));
+
+    // Zero smoothing must retain exactly the same confident-tail loss and
+    // selected gradient as ordinary CE, not round both to zero.
+    auto confident=Tensor::zeros(DType::f32,{1,2});require(confident.has_value());
+    put(*confident,{0,1},-40);
+    const std::array<std::size_t,1> target{0};
+    auto ce=cross_entropy(confident->view(),target);
+    auto ls=label_smoothed_cross_entropy(confident->view(),target);
+    require(ce&&ls&&ls->value>0);
+    require(ls->value==ce->value);
+    require(at(ls->gradient.view(),{0,0})==at(ce->gradient.view(),{0,0}));
+    require(at(ls->gradient.view(),{0,0})<0);
+    // Actual strided non-last class-axis use, one ignored row and extremely
+    // small label smoothing. Uniform smoothing mass must survive inside
+    // the selected derivative even when 1-smoothing rounds to one.
+    auto backing=Tensor::zeros(DType::f32,{2,4});require(backing.has_value());
+    put(*backing,{1,0},-40);put(*backing,{1,2},-40);
+    TensorView strided=backing->view();strided.layout.shape[1]=2;strided.layout.strides[1]*=2;
+    LabelSmoothedCrossEntropyOptions precise;
+    precise.class_axis=0;precise.smoothing=1e-20f;precise.cross_entropy.ignored_id=99;
+    const std::array<std::size_t,2> tail_targets{0,99};
+    auto exact=label_smoothed_cross_entropy(strided,tail_targets,precise);require(exact.has_value());
+    const double exponential=std::exp(-40.0),uniform=precise.smoothing/2.0;
+    const double expected_loss=std::log1p(exponential)+40*uniform;
+    const double expected_grad=uniform-exponential/(1+exponential);
+    require(std::abs(exact->value/expected_loss-1)<1e-6);
+    require(std::abs(at(exact->gradient.view(),{0,0})/expected_grad-1)<1e-6);
+    require(std::abs(at(exact->gradient.view(),{1,0})/-expected_grad-1)<1e-6);
+    require(at(exact->gradient.view(),{0,1})==0&&at(exact->gradient.view(),{1,1})==0);
+    require(exact->gradient.view().storage.data()!=strided.storage.data());
+    put(*backing,{1,0},99);
+    require(std::abs(at(exact->gradient.view(),{0,0})/expected_grad-1)<1e-6);
+    std::puts("instrumentation: actual strided class-axis smoothed CE retains tiny target/other gradient, ignored zeros and independent owner");
     return 0;
 }

@@ -16,7 +16,8 @@ enum class DwarfAbbrevErrorCode {
     invalid_tag,
     invalid_children,
     invalid_attribute_form,
-    resource_limit
+    resource_limit,
+    duplicate_code
 };
 
 struct DwarfAbbrevAttribute {

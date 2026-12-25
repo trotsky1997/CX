@@ -134,7 +134,7 @@ std::optional<Json> cxlsp_location(const Session& session, const Json& location)
     if (!generated) return canonical;
     const auto mapped = cpp2_editor_location({{"provider", "cxlsp"}, {"segments", segments}}, canonical);
     if (!mapped.value("mapped", false)) return std::nullopt;
-    return mapped["location"];
+    return std::optional<Json>(std::in_place, mapped["location"]);
 }
 
 } // namespace cx::editor

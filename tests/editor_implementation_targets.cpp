@@ -5,6 +5,8 @@
 // Source-only tests. Link with editor_implementation_targets.cpp and the
 // editor protocol/current-document utilities used by the normal LSP tests.
 using namespace cx::editor;
+using cx::Json;
+using cx::string;
 
 namespace {
 Json identity(const char* kind, const char* id) {
@@ -69,6 +71,48 @@ void overloads_and_cross_file_targets() {
     assert(!f.resolve(4, "implementation").complete);
 }
 
+void exact_point_occurrence() {
+    Fixture f;
+    // An explicit source point is useful at exactly the reported UTF-16
+    // coordinate, without inventing a declaration or identifier extent.
+    f.facts["occurrences"][0]["range"] = range(3,3);
+    f.facts["targets"][0]["range"] = range(0,0);
+    auto impl = f.resolve(3,"implementation");
+    assert(impl.complete && impl.locations.size()==1);
+    assert(impl.locations[0]["range"]==range(0,0));
+    auto type = f.resolve(3,"typeDefinition");
+    assert(type.complete && type.locations.size()==1 && type.locations[0]["range"]==range(5,9));
+    assert(!f.resolve(2,"implementation").complete && !f.resolve(4,"implementation").complete);
+    auto other=f.resolve(5,"implementation");
+    assert(other.complete && other.locations.empty());
+    f.facts["occurrences"].push_back(occurrence(f.a.c_str(),3,3,f.second));
+    assert(!f.resolve(3,"implementation").complete);
+}
+
+void duplicate_relation_observations() {
+    Fixture f;
+    auto& relations=f.facts["relations"];
+    const Json same=relations[0];
+    relations.push_back(same);
+    const auto impl=f.resolve(3,"implementation");
+    assert(impl.complete && impl.locations.size()==1 && impl.locations[0]["range"]==range(0,4));
+    // Duplicate exact identity does not relax contradictory completeness,
+    // target list or additional producer metadata.
+    relations.back()["complete"]=false;
+    auto ambiguous=f.resolve(3,"implementation");
+    assert(!ambiguous.complete && ambiguous.locations.empty());
+    relations.back()=same;
+    relations.back()["targets"]=Json::array({f.type});
+    ambiguous=f.resolve(3,"implementation");
+    assert(!ambiguous.complete && ambiguous.locations.empty());
+    relations.back()=same;
+    relations.back()["reportedExtra"]=true;
+    ambiguous=f.resolve(3,"implementation");
+    assert(!ambiguous.complete && ambiguous.locations.empty());
+    const auto type=f.resolve(3,"typeDefinition");
+    assert(type.complete && type.locations.size()==1 && type.locations[0]["range"]==range(5,9));
+}
+
 void current_source_bindings() {
     Fixture f;
     f.docs[f.b]["version"] = 8;
@@ -108,6 +152,8 @@ void incomplete_and_invalid_facts() {
 
 int main() {
     overloads_and_cross_file_targets();
+    exact_point_occurrence();
+    duplicate_relation_observations();
     current_source_bindings();
     incomplete_and_invalid_facts();
 }

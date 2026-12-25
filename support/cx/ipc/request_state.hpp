@@ -8,6 +8,7 @@
 #include <limits>
 #include <optional>
 #include <unordered_map>
+#include <vector>
 
 namespace cx::ipc {
 
@@ -19,7 +20,7 @@ struct RequestLimits {
 };
 
 enum class ReplyStatus {
-    accepted, invalid_kind, unknown_id, duplicate, late, closed, byte_limit
+    accepted, invalid_kind, unknown_id, duplicate, late, closed, byte_limit, invalid_format
 };
 
 // Owning, single-threaded correlation state for local IPC frames.
@@ -40,11 +41,16 @@ public:
     RequestState(const RequestState&) = delete;
     RequestState& operator=(const RequestState&) = delete;
 
-    // Returns no frame when closed, at capacity, or the payload is too large.
+    // Returns no frame when closed, at capacity, the format is invalid,
+    // or the payload is too large. No request ID is consumed on rejection.
     [[nodiscard]] std::optional<Frame> request(PayloadFormat, ::cx::Buffer payload);
     // Removes a pending request and returns a cancellation frame for the caller to send.
     [[nodiscard]] std::optional<Frame> cancel(std::uint64_t id);
-    // Only response and error frames can complete a pending request.
+    // Removes every pending request and returns cancellation frames in issuance
+    // order. Completed replies remain available; no transport I/O is performed.
+    [[nodiscard]] std::vector<Frame> cancel_pending();
+    // Only response and error frames with a known payload format can
+    // complete a pending request.
     [[nodiscard]] ReplyStatus accept(Frame reply);
     // Transfers ownership of a completed reply and releases its byte budget.
     [[nodiscard]] std::optional<Frame> take(std::uint64_t id);

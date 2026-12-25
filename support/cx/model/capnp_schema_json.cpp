@@ -97,6 +97,7 @@ const char* target_name(AnnotationTarget target) {
     case AnnotationTarget::field: return "field";
     case AnnotationTarget::enumeration: return "enum";
     case AnnotationTarget::enumerator: return "enumerator";
+    case AnnotationTarget::interface_type: return "interface";
     }
     return "unknown";
 }
@@ -156,10 +157,62 @@ value declaration_json(const Declaration& declaration) {
     return result;
 }
 
+const char* evolution_kind_name(EvolutionKind kind) {
+    switch (kind) {
+    case EvolutionKind::declaration_added: return "declaration_added";
+    case EvolutionKind::declaration_removed: return "declaration_removed";
+    case EvolutionKind::declaration_kind_changed: return "declaration_kind_changed";
+    case EvolutionKind::field_added: return "field_added";
+    case EvolutionKind::field_removed: return "field_removed";
+    case EvolutionKind::field_renamed: return "field_renamed";
+    case EvolutionKind::field_ordinal_changed: return "field_ordinal_changed";
+    case EvolutionKind::field_type_changed: return "field_type_changed";
+    case EvolutionKind::field_default_changed: return "field_default_changed";
+    case EvolutionKind::field_union_membership_changed: return "field_union_membership_changed";
+    case EvolutionKind::enumerator_added: return "enumerator_added";
+    case EvolutionKind::enumerator_removed: return "enumerator_removed";
+    case EvolutionKind::enumerator_renamed: return "enumerator_renamed";
+    case EvolutionKind::enumerator_ordinal_changed: return "enumerator_ordinal_changed";
+    case EvolutionKind::declaration_id_changed: return "declaration_id_changed";
+    case EvolutionKind::method_added: return "method_added";
+    case EvolutionKind::method_removed: return "method_removed";
+    case EvolutionKind::method_signature_changed: return "method_signature_changed";
+    case EvolutionKind::generic_parameters_changed: return "generic_parameters_changed";
+    case EvolutionKind::interface_bases_changed: return "interface_bases_changed";
+    case EvolutionKind::annotation_declaration_added: return "annotation_declaration_added";
+    case EvolutionKind::annotation_declaration_removed: return "annotation_declaration_removed";
+    case EvolutionKind::annotation_declaration_changed: return "annotation_declaration_changed";
+    case EvolutionKind::annotation_applications_changed: return "annotation_applications_changed";
+    case EvolutionKind::file_id_changed: return "file_id_changed";
+    case EvolutionKind::import_metadata_changed: return "import_metadata_changed";
+    }
+    return "unknown";
+}
+
+const char* compatibility_name(Compatibility compatibility) {
+    switch (compatibility) {
+    case Compatibility::compatible: return "compatible";
+    case Compatibility::incompatible: return "incompatible";
+    case Compatibility::unknown: return "unknown";
+    }
+    return "unknown";
+}
+
+value change_json(const EvolutionChange& change) {
+    return object{{"kind", evolution_kind_name(change.kind)},
+                  {"declaration", change.declaration},
+                  {"subject", change.subject},
+                  {"message", change.message},
+                  {"compatibility", compatibility_name(change.compatibility)},
+                  {"oldLocation", change.has_old_location ? location_json(change.old_location) : value(nullptr)},
+                  {"newLocation", change.has_new_location ? location_json(change.new_location) : value(nullptr)}};
+}
+
 } // namespace
 
 ::cx::json::value schema_json(const Document& document) {
     return object{{"fileId", id_string(document.file_id)},
+                  {"fileIdLocation", document.file_id_location ? location_json(*document.file_id_location) : value(nullptr)},
                   {"imports", encode_array(document.imports, import_json)},
                   {"declarations", encode_array(document.declarations, declaration_json)},
                   {"annotationDeclarations", encode_array(document.annotation_declarations,
@@ -169,6 +222,26 @@ value declaration_json(const Declaration& declaration) {
 
 std::string schema_json_text(const Document& document) {
     return ::cx::json::stringify(schema_json(document));
+}
+
+::cx::json::value evolution_json(const EvolutionReport& report) {
+    return object{{"compatibility", compatibility_name(report.compatibility)},
+                  {"changes", encode_array(report.changes, change_json)}};
+}
+
+std::string evolution_json_text(const EvolutionReport& report) {
+    return ::cx::json::stringify(evolution_json(report));
+}
+
+std::expected<std::string, EvolutionSourceError> evolution_json_sources(
+    std::string_view before, std::string_view after, ParseLimits limits) {
+    auto old_document = parse(before, limits);
+    if (!old_document)
+        return std::unexpected(EvolutionSourceError{EvolutionSourceError::Side::before, old_document.error()});
+    auto new_document = parse(after, limits);
+    if (!new_document)
+        return std::unexpected(EvolutionSourceError{EvolutionSourceError::Side::after, new_document.error()});
+    return evolution_json_text(compare(*old_document, *new_document));
 }
 
 } // namespace cx::model::capnp::schema

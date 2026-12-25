@@ -57,7 +57,14 @@ Position position_at(std::string_view source, std::size_t offset) {
     Position result;
     offset = std::min(offset, source.size());
     for (std::size_t i = 0; i < offset; ++i) {
-        if (source[i] == '\n') { ++result.line; result.column = 1; }
+        if (source[i] == '\r') {
+            // CRLF is one break. The position between its bytes remains
+            // at the preceding line end rather than advancing a column.
+            if (i + 1 == source.size() || source[i + 1] != '\n') {
+                ++result.line;
+                result.column = 1;
+            }
+        } else if (source[i] == '\n') { ++result.line; result.column = 1; }
         else if ((static_cast<unsigned char>(source[i]) & 0xc0) != 0x80) ++result.column;
     }
     return result;
@@ -116,16 +123,28 @@ std::string apply_edits(std::string_view source, const std::vector<Edit>& edits)
     return output;
 }
 std::size_t map_offset(std::size_t offset, const std::vector<Edit>& edits, Bias bias) {
-    std::size_t old = 0, mapped = 0;
+    // Validate the complete edit set before returning any mapped position.
+    // A query before the first edit must not hide a later overlapping range.
+    std::size_t old = 0;
     for (const auto& edit : edits) {
         if (edit.range.begin < old || edit.range.end < edit.range.begin)
             throw std::invalid_argument("CXFMT edits must be ordered and disjoint");
-        if (offset < edit.range.begin || (offset == edit.range.begin && bias == Bias::left)) return mapped + offset-old;
-        mapped += edit.range.begin-old;
-        if (offset < edit.range.end) return mapped + (bias == Bias::right ? edit.replacement.size() : 0);
-        mapped += edit.replacement.size(); old = edit.range.end;
+        old = edit.range.end;
     }
-    return mapped + offset-old;
+    old = 0;
+    std::size_t mapped = 0;
+    const auto add = [](std::size_t a, std::size_t b) {
+        if (b > (std::numeric_limits<std::size_t>::max)() - a)
+            throw std::overflow_error("CXFMT mapped byte offset is not representable");
+        return a + b;
+    };
+    for (const auto& edit : edits) {
+        if (offset < edit.range.begin || (offset == edit.range.begin && bias == Bias::left)) return add(mapped, offset-old);
+        mapped = add(mapped, edit.range.begin-old);
+        if (offset < edit.range.end) return add(mapped, bias == Bias::right ? edit.replacement.size() : 0);
+        mapped = add(mapped, edit.replacement.size()); old = edit.range.end;
+    }
+    return add(mapped, offset-old);
 }
 Result format(std::string_view source, Language language, const Style& style, std::optional<ByteRange> range) {
     Result result;
@@ -137,18 +156,26 @@ Result format(std::string_view source, Language language, const Style& style, st
     if (source.size() > 32u*1024*1024) { error("CXFMT001", "source exceeds the 32 MiB formatting limit", 0, 0); return result; }
     if (auto bad = invalid_utf8(source)) { error("CXFMT002", "source must be UTF-8 without NUL", *bad, *bad+1); return result; }
     if (style.indent_width < 1 || style.indent_width > 16 || style.continuation_indent > 32 ||
-        style.column_limit < 20 || style.column_limit > 1000 || style.maximum_blank_lines > 4) {
+        (style.column_limit != 0 && (style.column_limit < 20 || style.column_limit > 1000)) || style.maximum_blank_lines > 4) {
         error("CXFMT003", "unsupported indentation, width or blank-line setting", 0, 0); return result;
     }
     if (range) {
         if (range->begin > range->end || range->end > source.size() || !boundary(source, range->begin) || !boundary(source, range->end)) {
             error("CXFMT004", "range must use ordered UTF-8 byte boundaries inside the source", std::min(range->begin, source.size()), std::min(range->end, source.size())); return result;
         }
-        const auto previous = range->begin ? source.rfind('\n', range->begin-1) : std::string_view::npos;
+        auto previous = range->begin ? source.find_last_of("\r\n", range->begin-1) : std::string_view::npos;
+        // A byte position between CR and LF still belongs to the preceding
+        // physical line, not a zero-length artificial line.
+        if (previous != std::string_view::npos && previous + 1 == range->begin && source[previous] == '\r' &&
+            range->begin < source.size() && source[range->begin] == '\n') {
+            previous = previous ? source.find_last_of("\r\n", previous-1) : std::string_view::npos;
+        }
         const auto last = range->end > range->begin ? range->end-1 : range->begin;
-        const auto next = source.find('\n', last);
-        result.effective_range = ByteRange{previous == std::string_view::npos ? 0 : previous+1,
-            next == std::string_view::npos ? source.size() : next+1};
+        const auto next = source.find_first_of("\r\n", last);
+        auto end = next == std::string_view::npos ? source.size() : next+1;
+        if (next != std::string_view::npos && source[next] == '\r' &&
+            end < source.size() && source[end] == '\n') ++end;
+        result.effective_range = ByteRange{previous == std::string_view::npos ? 0 : previous+1, end};
     }
     if (language == Language::markdown) {
         auto markdown = format_markdown(source, style);
@@ -169,7 +196,7 @@ Result format(std::string_view source, Language language, const Style& style, st
         : detail::layout_cpp(source, language, style, newline);
     if(language==Language::cpp || language==Language::c)detail::layout_initializers(layout,source,style,newline);
     if(language==Language::cpp) {
-        detail::format_module_import_gaps(layout,style,newline);
+        detail::format_module_import_gaps(layout,source,style,newline);
         detail::layout_cpp29_requires_groups(layout,source,style,newline);
         detail::layout_cpp_contracts(layout,source,style,newline);
     }
@@ -216,6 +243,13 @@ Result format(std::string_view source, Language language, const Style& style, st
     }
     if (language == Language::c || language == Language::cpp) {
         auto directives = plan_preprocessor_layout(result.text, language, style, formatted_range);
+        if (formatted_range && formatted_range->end != result.text.size()) {
+            // The expanded formatting range is half-open. An indentation
+            // insertion at its end would modify the next unselected line.
+            std::erase_if(directives, [&](const Edit& edit) {
+                return edit.range.begin == formatted_range->end;
+            });
+        }
         if (!directives.empty()) {
             result.text = apply_edits(result.text, directives);
             postprocessed = true;

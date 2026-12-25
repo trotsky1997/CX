@@ -13,6 +13,16 @@ The CXLSP extension `cx/typeSnapshot` takes:
 The result owns `declaredType`, `computedType`, `expectedType` and
 `declarations`, alongside its `snapshot`, `uri` and `status`. `ok` means an
 explicit matching type description is present; missing fields remain null.
+`typeAmbiguous` means multiple explicit current CXC report-local observations
+of the same exact range disagree for at least one role. The result contains
+`ambiguousTypes` listing only the affected `declaredType`, `computedType` or
+`expectedType` fields, which remain null; other observed roles are retained.
+Identical owning observations are not a conflict; different report-local
+identities are not collapsed merely because their type spellings match.
+For exact Cpp2 source mappings, CXTSP applies the same field-local ambiguity
+when distinct generated observations map to the requested original role.
+An independent mapped role remains available; single-role CXTSP type
+requests continue to report conflicting mappings as an explicit error.
 `typeAbsent` means no exact-range type was supplied. `staleSnapshot` means the
 requested snapshot or the source-bound imported facts no longer match. Invalid
 or out-of-buffer ranges return a parameter error. Ranges use LSP UTF-16, and an

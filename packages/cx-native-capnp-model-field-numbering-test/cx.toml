@@ -1,0 +1,16 @@
+[package]
+name = "cx-native-capnp-model-field-numbering-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[native]
+kind = "test"
+label = "unit"
+output = "cx-native-capnp-model-field-numbering-test"
+modules = false
+sources = ["tests/capnp_model_field_numbering.cpp"]
+[native.common]
+includes = ["support"]

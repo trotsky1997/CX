@@ -57,7 +57,9 @@ std::expected<FieldDescription, LookupError> lookup_field(
         found = &candidate;
     }
     if (!found) return std::unexpected(LookupError::unknown_field);
-    return FieldDescription{match.path, match.declaration->id, *found};
+    return FieldDescription{match.path, match.declaration->id, *found,
+                            match.declaration->location, match.declaration->annotations,
+                            match.declaration->generic_parameters};
 }
 
 } // namespace cx::model::capnp::schema

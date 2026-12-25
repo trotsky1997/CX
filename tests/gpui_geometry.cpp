@@ -58,6 +58,19 @@ int main() {
 
     const float nan = std::numeric_limits<float>::quiet_NaN();
     const float inf = std::numeric_limits<float>::infinity();
+    // The hit-test contract rejects invalid coordinates rather than
+    // snapping them to zero, which could select an actual UI target.
+    assert(!contains(outer, Point{nan, 2.0F}));
+    assert(!contains(outer, Point{2.0F, nan}));
+    assert(!contains(outer, Point{inf, 2.0F}));
+    assert(!contains(outer, Point{2.0F, -inf}));
+    assert(!outer.contains(nan, 2.0) && !outer.contains(2.0, inf));
+    const Rect crossing_origin{-5.0F, -5.0F, 10.0F, 10.0F};
+    assert(contains(crossing_origin, Point{0.0F, 0.0F}));
+    assert(!contains(crossing_origin, Point{nan, nan}));
+    assert(!contains(crossing_origin, Point{-inf, 0.0F}));
+    assert(crossing_origin.contains(0.0, 0.0));
+    assert(!crossing_origin.contains(0.0, -inf));
     assert(empty(Rect{nan, 0.0F, inf, 4.0F}));
     const Rect safe = intersect(Rect{nan, 0.0F, inf, 4.0F}, outer);
     assert(std::isfinite(safe.x) && std::isfinite(safe.y));

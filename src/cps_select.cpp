@@ -83,9 +83,9 @@ Result<SelectedComponent> select_component(const Package& package, const string&
     attributes.erase("configurations");
     if (!selected.empty() && has_config_map) {
         const Json& overrides = config_map.at(selected);
-        if (!overrides.is_object()) {
+        if (!overrides.is_object() || overrides.contains("type")) {
             return std::unexpected(selection_error(package, "invalid-configuration",
-                "Configuration '" + selected + "' for component '" + name + "' must be an object"));
+                "Configuration '" + selected + "' for component '" + name + "' must be an object without type"));
         }
         for (const auto& [key, value] : overrides.items()) attributes[key] = value;
     }

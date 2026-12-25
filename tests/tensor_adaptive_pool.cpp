@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <cstdio>
+#include <array>
 
 using namespace cx::tensor;
 
@@ -27,7 +29,7 @@ int main() {
     auto average = average_adaptive_pool2d(input.view(), 2, 2);
     auto maximum = max_adaptive_pool2d(input.view(), 2, 2);
     assert(average && maximum);
-    const float expected_average[2][2] = {{3.0f, 4.5f}, {7.5f, 9.0f}};
+    const float expected_average[2][2] = {{3.0f, 4.0f}, {6.0f, 7.0f}};
     const float expected_maximum[2][2] = {{5.0f, 6.0f}, {8.0f, 9.0f}};
     for (std::size_t h = 0; h < 2; ++h) {
         for (std::size_t w = 0; w < 2; ++w) {
@@ -62,5 +64,45 @@ int main() {
     assert(nan_max);
     auto nan_result = read_f32(nan_max->view(), first);
     assert(nan_result && std::isnan(*nan_result));
+
+    const float hi=std::numeric_limits<float>::max();
+    auto source=Tensor::allocate(DType::f32,{1,1,1,3});assert(source);
+    assert(write_f32(source->view(),Shape{0,0,0,0},hi));
+    assert(write_f32(source->view(),Shape{0,0,0,1},1));
+    assert(write_f32(source->view(),Shape{0,0,0,2},-hi));
+    auto residual=average_adaptive_pool2d(source->view(),1,1);
+    assert(residual&&*read_f32(residual->view(),Shape{0,0,0,0})==1.f/3);
+    auto same_max=source->view();
+    assert(write_f32(same_max,Shape{0,0,0,1},hi));
+    assert(write_f32(same_max,Shape{0,0,0,2},hi));
+    auto large_mean=average_adaptive_pool2d(source->view(),1,1);
+    assert(large_mean&&*read_f32(large_mean->view(),Shape{0,0,0,0})==hi);
+    // Actual singleton upsample uses three overlapping adaptive windows.
+    auto singleton=Tensor::allocate(DType::f32,{1,1,1,1});assert(singleton);
+    assert(write_f32(singleton->view(),Shape{0,0,0,0},7));
+    auto forward_average=average_adaptive_pool2d(singleton->view(),1,3);
+    auto forward_maximum=max_adaptive_pool2d(singleton->view(),1,3);
+    assert(forward_average&&forward_maximum);
+    assert(*read_f32(forward_average->view(),Shape{0,0,0,1})==7);
+    assert(*read_f32(forward_maximum->view(),Shape{0,0,0,1})==7);
+    auto seed_backing=Tensor::allocate(DType::f32,{1,1,1,6});assert(seed_backing);
+    const std::array<float,6> weights{hi,99,1,99,-hi,99};
+    for(std::size_t i=0;i<weights.size();++i)
+        assert(write_f32(seed_backing->view(),Shape{0,0,0,i},weights[i]));
+    TensorView seed=seed_backing->view();seed.layout.shape[3]=3;seed.layout.strides[3]*=2;
+    auto avg_grad=average_adaptive_pool2d_backward(singleton->view(),seed,1,3);
+    auto max_grad=max_adaptive_pool2d_backward(singleton->view(),seed,1,3);
+    assert(avg_grad&&max_grad);
+    assert(*read_f32(avg_grad->view(),Shape{0,0,0,0})==1);
+    assert(*read_f32(max_grad->view(),Shape{0,0,0,0})==1);
+    assert(avg_grad->view().storage.data()!=seed.storage.data());
+    assert(max_grad->view().storage.data()!=seed.storage.data());
+    assert(write_f32(seed_backing->view(),Shape{0,0,0,2},99));
+    assert(*read_f32(avg_grad->view(),Shape{0,0,0,0})==1);
+    assert(*read_f32(max_grad->view(),Shape{0,0,0,0})==1);
+    std::stop_source stop;stop.request_stop();
+    auto cancelled=average_adaptive_pool2d_backward(singleton->view(),seed,1,3,stop.get_token());
+    assert(!cancelled&&cancelled.error().code==ErrorCode::cancelled);
+    std::puts("instrumentation: actual overlapping adaptive max/average forward/backward windows retain residual and independent owned gradients");
     return 0;
 }

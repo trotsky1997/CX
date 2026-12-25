@@ -1,0 +1,4 @@
+main: () -> int = {
+    total: int = 9;
+    return total;
+}

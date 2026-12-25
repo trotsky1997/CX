@@ -31,10 +31,13 @@ public:
                                 float epsilon = 1e-8f, float weight_decay = 0.0f);
 
     // Adopt owned moment tensors and the completed-step count from a checkpoint.
+    // A zero completed-step count requires both moments to be zero.
     static Result<AdamW> from_state(Tensor first, Tensor second, std::size_t completed_steps,
                                     float learning_rate, float beta1 = 0.9f,
                                     float beta2 = 0.999f, float epsilon = 1e-8f,
                                     float weight_decay = 0.0f);
+    // Snapshot all moments, hyperparameters and completed-step count.
+    Result<AdamW> clone() const;
     Result<Tensor> step(TensorView parameters, TensorView gradient);
     // A per-step rate override preserves the default rate and commits moments
     // and the completed-step count only on a successful update.

@@ -11,12 +11,15 @@ namespace cx::io {
 
 enum class MemoryStreamError : std::uint8_t {
     no_space,
+    out_of_range,
 };
 
 [[nodiscard]] constexpr std::string_view error_code(MemoryStreamError err) noexcept {
     switch (err) {
     case MemoryStreamError::no_space:
         return "cx.io.no_space";
+    case MemoryStreamError::out_of_range:
+        return "cx.io.out_of_range";
     }
     return "cx.io.unknown";
 }
@@ -64,6 +67,16 @@ class SpanReader {
         return source_.size() - position_;
     }
 
+    // Set the absolute position within the existing span, including its end.
+    // Invalid seeks leave the cursor and storage unchanged.
+    [[nodiscard]] constexpr Result<void, MemoryStreamError>
+    seek(std::size_t offset) noexcept {
+        if (offset > source_.size())
+            return std::unexpected(MemoryStreamError::out_of_range);
+        position_ = offset;
+        return {};
+    }
+
     // Copies at most min(destination.size(), remaining()) bytes and advances
     // position() by the copied count.
     // - Zero-length requests return Read{0, false} without inferring EOF or
@@ -102,6 +115,16 @@ class SpanWriter {
 
     [[nodiscard]] constexpr std::size_t remaining() const noexcept {
         return destination_.size() - position_;
+    }
+
+    // Set the absolute position within the existing span, including its end.
+    // Invalid seeks leave the cursor and storage unchanged.
+    [[nodiscard]] constexpr Result<void, MemoryStreamError>
+    seek(std::size_t offset) noexcept {
+        if (offset > destination_.size())
+            return std::unexpected(MemoryStreamError::out_of_range);
+        position_ = offset;
+        return {};
     }
 
     // Writes at most min(source.size(), remaining()) bytes and advances

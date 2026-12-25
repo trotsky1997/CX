@@ -105,6 +105,9 @@ def component(name, win):
         return "cx"
     if n in {"lib/libtinfo.so.6", "lib/libgcc_s.so.1"}:
         return "sysroot"
+    if n.startswith("lib/") and n[4:] in LINUX_LINKER_NAMES.values():
+        # Runtime SONAMEs are also inputs of the native CX devel link.
+        return "sysroot"
     if n in {"lib/wsl/.mount", "lib/cx-host/.mount", "lib/cx-nvidia/.mount"}:
         return "cx"
     if n.startswith(("lib/cx/cx-index/", "lib/cx/support/", "lib/cx/schema/",
@@ -136,6 +139,56 @@ def component(name, win):
 
 GLIBC_NAMES = ("ld-linux-", "libc.", "libm.", "libmvec.", "libutil.", "libanl.", "libnss_",
                "libdl.", "librt.", "libpthread.", "libresolv.", "libBrokenLocale.", "libthread_db.")
+
+
+# Keep the package's ABI-specific runtime SONAME; never guess a version
+# by glob, search an external directory or copy a host library.
+LINUX_LINKER_NAMES = {
+    "libarchive.so": "libarchive.so.13",
+    "libsqlite3.so": "libsqlite3.so.0",
+    "libyaml.so": "libyaml-0.so.2",
+}
+
+
+class SdkLinkerNameError(ValueError):
+    """The staged Linux SDK cannot expose its required native linker names."""
+
+
+def native_linker_names(staged, tree):
+    """Create relative native linker-name aliases from the staged SONAMEs."""
+    tree = tree.resolve(strict=True)
+    directory = "sdk/usr/lib/"
+    lib = tree / directory
+    if not lib.is_dir() or lib.resolve(strict=True) != lib:
+        raise SdkLinkerNameError("missing or aliased SDK library directory")
+    planned = {}
+    for name, soname in LINUX_LINKER_NAMES.items():
+        key, runtime = directory + name, directory + soname
+        target, alias = tree / runtime, tree / key
+        if runtime not in staged:
+            raise SdkLinkerNameError("missing staged SDK runtime " + runtime)
+        try:
+            real = target.resolve(strict=True)
+        except (OSError, RuntimeError) as exc:
+            raise SdkLinkerNameError("missing staged SDK runtime " + runtime) from exc
+        if real.parent != lib or not real.is_file() or directory + real.name not in staged:
+            raise SdkLinkerNameError("invalid staged SDK runtime " + runtime)
+        if key in staged or alias.is_symlink() or alias.exists():
+            # Existing owned links may point straight at the same versioned
+            # file. Preserve them rather than overwriting.
+            try:
+                existing = alias.is_symlink() and not Path(os.readlink(alias)).is_absolute() and (
+                    staged.get(key) == {"link": os.readlink(alias)} and alias.resolve(strict=True) == real)
+            except (OSError, RuntimeError):
+                existing = False
+            if not existing:
+                raise SdkLinkerNameError("conflicting SDK linker name " + key)
+        else:
+            planned[key] = {"link": soname}
+    # Validate the entire plan before writing any links.
+    for key, record in planned.items():
+        (tree / key).symlink_to(record["link"])
+    return planned
 
 
 def host_glibc_links(staged, tree):
@@ -454,6 +507,7 @@ class Core:
         additions = self.package_sources(staged, tree)
         staged.update(additions)
         if not self.win:
+            staged.update(native_linker_names(staged, tree))
             staged.update(host_glibc_links(staged, tree))
         inner = tree / self.metadata
         inner.write_text(json.dumps(self.compiler, indent=2, sort_keys=True) + "\n",

@@ -1,0 +1,20 @@
+[package]
+name = "cx-native-test-stream-capture-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[native]
+kind = "test"
+label = "unit"
+output = "cx-native-test-stream-capture-test"
+modules = false
+sources = ["tests/cx_test_stream_capture.cpp", "support/cx/test/capture_streams.cpp"]
+[native.common]
+includes = ["support"]
+[native.target.linux-x64]
+link = ["-pthread"]
+[native.target.linux-arm64]
+link = ["-pthread"]

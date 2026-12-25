@@ -458,6 +458,39 @@ void test_constructor_validation_and_concurrency() {
     CHECK(coordinator.available(BudgetResource::cuda(0)) == 2048);
 }
 
+void test_actual_cpu_owner_shared_with_compile_lease() {
+    using namespace cx::tensor;
+    DeviceBudget cpu(16,BudgetResource::cpu());
+    CompileDeviceBudgetCoordinator coordinator(cpu);
+    auto buffer=BudgetedCpuBuffer::allocate(cpu,12);
+    CHECK(buffer&&buffer->valid()&&buffer->size()==12);
+    if(!buffer)return;
+    buffer->bytes()[0]=std::byte{42};
+    // Explicit GPU request is only a logical selection label: no device
+    // registered or CUDA allocation. Its real CPU fallback lease shares
+    // the buffer's actual budget and can be cancelled independently.
+    CancelSource cancel;
+    CompileStageBudgetRequest request;
+    request.selection=make_selection("cuda:0","gpu","cuda:0","cuda");
+    request.bytes=4;request.stage_name="compile.host-fallback";
+    request.allow_cpu_fallback=true;request.cancel_token=cancel.token();
+    auto stage=coordinator.reserve_compile_stage(request);
+    CHECK(stage.ok()&&stage.fell_back()&&stage.granted_resource==BudgetResource::cpu());
+    CHECK(cpu.used()==16&&coordinator.active_bytes(BudgetLeaseOwner::compile_stage,BudgetResource::cpu())==4);
+    CHECK(!BudgetedCpuBuffer::allocate(cpu,1));
+    cancel.cancel();
+    CHECK(stage.lease&&stage.lease->cancelled());
+    CHECK(cpu.used()==12&&coordinator.active_lease_count()==0);
+    CHECK(buffer->bytes()[0]==std::byte{42});
+    request.cancel_token=CancelToken{};
+    auto retry=coordinator.reserve_compile_stage(request);
+    CHECK(retry.ok()&&cpu.used()==16);
+    if(retry.lease)retry.lease->release();
+    CHECK(cpu.used()==12);
+    buffer->release();
+    CHECK(cpu.used()==0&&coordinator.active_lease_count()==0);
+    std::puts("instrumentation: actual CPU owning bytes and structured compiler fallback lease share exact charge; cancellation, retry and release observed");
+}
 } // namespace
 
 int main() {
@@ -467,6 +500,7 @@ int main() {
     test_raii_move_and_lifetime();
     test_cancellation_paths();
     test_constructor_validation_and_concurrency();
+    test_actual_cpu_owner_shared_with_compile_lease();
 
     if (g_failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", g_failures);

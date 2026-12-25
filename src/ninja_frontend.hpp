@@ -3,6 +3,13 @@
 #include "migration_ir.hpp"
 
 namespace cx::migration::ninja {
+// Logical source lines from LF-normalized Ninja manifest bytes.
+struct Line {
+    string text;
+    Location at;
+    bool indent;
+};
+std::vector<Line> logical_lines(const string &text, const string &file);
 struct Rule {
     string name;
     Location at;

@@ -137,6 +137,34 @@ public:
         if(erased) align_grapheme_selection(); return erased;
     }
 
+    // Navigation uses grapheme boundaries with ASCII word/punctuation classes.
+    // Non-ASCII graphemes join a word run and whitespace separates runs.
+    std::size_t word_boundary(std::size_t offset,bool right) const noexcept {
+        const GraphemeText graphemes(text());
+        offset=graphemes.floor(std::min(offset,text().size()));
+        if(right) {
+            if(offset==text().size()) return offset;
+            const auto first=word_class(static_cast<unsigned char>(text()[offset]));
+            if(first!=WordClass::whitespace) {
+                while(offset<text().size() && word_class(static_cast<unsigned char>(text()[offset]))==first)
+                    offset=graphemes.at_boundary(offset).end;
+            }
+            while(offset<text().size() && word_class(static_cast<unsigned char>(text()[offset]))==WordClass::whitespace)
+                offset=graphemes.at_boundary(offset).end;
+            return offset;
+        }
+        std::size_t previous_start=0,run_start=0;
+        WordClass previous=WordClass::whitespace;
+        for(std::size_t at=0;at<offset;) {
+            const auto kind=word_class(static_cast<unsigned char>(text()[at]));
+            if(at==0 || kind!=previous) run_start=at;
+            if(kind!=WordClass::whitespace) previous_start=run_start;
+            previous=kind;
+            at=graphemes.at_boundary(at).end;
+        }
+        return previous_start;
+    }
+
     [[nodiscard]] LinePosition byte_to_line_position(std::size_t offset) const noexcept {
         offset = std::min(offset, text_.size());
         while (offset && offset < text_.size() && continuation(text_[offset])) --offset;
@@ -158,6 +186,14 @@ public:
     void clear_history() noexcept { undo_.clear(); redo_.clear(); history_bytes_ = 0; }
 
 private:
+    enum class WordClass { whitespace, word, punctuation };
+    static WordClass word_class(unsigned char byte) noexcept {
+        if(byte==' ' || byte=='\t' || byte=='\n' || byte=='\r' || byte=='\f' || byte=='\v')
+            return WordClass::whitespace;
+        if(byte>=0x80 || (byte>='a' && byte<='z') || (byte>='A' && byte<='Z') ||
+           (byte>='0' && byte<='9') || byte=='_') return WordClass::word;
+        return WordClass::punctuation;
+    }
     struct State { std::string text; std::size_t anchor{}, caret{}; };
     static bool continuation(char c) noexcept { return (static_cast<unsigned char>(c) & 0xc0) == 0x80; }
     static bool decode(std::string_view s, std::size_t i, std::size_t& w) noexcept {

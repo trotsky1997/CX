@@ -78,5 +78,30 @@ void cx_test_logging_tests() {
     }
     assert(cases == 6 && failures == 2 && skips == 2);
     assert(run.failed == 2 && run.skipped == 2); // Logging did not alter test outcomes.
+
+    struct RejectingSink final : logging::Sink {
+        std::size_t calls = 0;
+        logging::Result<void> write(const logging::Event&) override {
+            ++calls;
+            return std::unexpected(logging::Error{logging::ErrorCode::io, "test sink rejected event"});
+        }
+    };
+    auto rejected = std::make_shared<RejectingSink>();
+    auto accepted = std::make_shared<logging::MemorySink>(64);
+    logging::Logger filtered(logging::Level::error);
+    assert(filtered.add_sink(rejected));
+    assert(filtered.add_sink(accepted));
+    const auto partial = log_run_result(filtered, run);
+    // Summary, two failed cases and their two assertions pass the threshold;
+    // info/warn events are filtered, not delivery failures.
+    assert(!partial.ok() && partial.emitted == 5 && partial.failures.size() == 5);
+    assert(rejected->calls == 5);
+    for (const auto& error : partial.failures)
+        assert(error.code == logging::ErrorCode::io && error.message == "test sink rejected event");
+    const auto surviving = accepted->snapshot();
+    assert(surviving.size() == 5);
+    assert(surviving[0].category == "cx.test.run");
+    for (const auto& event : surviving) assert(event.level == logging::Level::error);
+    assert(run.failed == 2 && run.skipped == 2 && run.passed == 2 && run.tests.size() == 6);
 }
 } // namespace cx::test::tests

@@ -72,7 +72,9 @@ std::expected<Files, Error> plan_schema(
     if (!output) return std::unexpected(std::move(output.error()));
     Files files;
     if (options.emit_header) {
-        auto source = schema::generate_cpp(document, options.cpp_namespace);
+        auto source = options.module_mode == schema::ModuleCodegenMode::bound
+            ? schema::generate_bound_cpp(document, options.cpp_namespace, options.bound_options)
+            : schema::generate_cpp(document, options.cpp_namespace);
         if (!source) return std::unexpected(Error{std::move(source.error())});
         files.push_back(make_file(*output, SourceKind::schema_header, ".hpp", std::move(*source)));
     }

@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <cstdio>
+#include <cmath>
 #include <span>
 
 using namespace cx::tensor;
@@ -142,6 +144,33 @@ void invalid_data_and_limit() {
     require(!conv_transpose2d(input.view(), weights.view(), o), "Allocation limit ignored");
 }
 
+
+void residual_and_strided_instrumentation() {
+    const float hi=std::numeric_limits<float>::max();
+    const std::array<float,3> values{hi,1,-hi},kernel{2,1,2};
+    auto input=make_tensor({1,1,1,3},values);
+    auto weights=make_tensor({1,1,1,3},kernel);
+    auto ordinary=take(conv_transpose2d(input.view(),weights.view()));
+    auto middle=read_f32(ordinary.view(),Shape{0,0,0,2});
+    require(middle&&*middle==1,"finite overlap residual lost");
+    // Actual strided input, bias, and precisely budgeted output. Input
+    // padding slots are not sampled, and bias survives cancellation.
+    const std::array<float,6> backing_values{hi,99,1,99,-hi,99};
+    const std::array<float,1> bias_values{3};
+    auto backing=make_tensor({1,1,1,6},backing_values);
+    auto bias=make_tensor({1},bias_values);
+    TensorView view=backing.view();view.layout.shape[3]=3;view.layout.strides[3]*=2;
+    ConvTranspose2DOptions opts;opts.max_bytes=20;
+    auto output=take(conv_transpose2d(view,weights.view(),opts,bias.view()));
+    require(output.shape()==Shape({1,1,1,5}),"wrong overlap shape");
+    auto value=read_f32(output.view(),Shape{0,0,0,2});require(value&&*value==4,"bias + residual");
+    --opts.max_bytes;auto short_budget=conv_transpose2d(view,weights.view(),opts,bias.view());
+    require(!short_budget&&short_budget.error().code==ErrorCode::allocation,"short result budget accepted");
+    require(output.view().storage.data()!=backing.view().storage.data(),"output aliases input");
+    require(write_f32(backing.view(),Shape{0,0,0,2},100).has_value(),"source mutation failed");
+    value=read_f32(output.view(),Shape{0,0,0,2});require(value&&*value==4,"owned output changed");
+    std::puts("instrumentation: actual strided transposed convolution overlap and bias retain finite residual under exact budget and input mutation");
+}
 } // namespace
 
 int main() {
@@ -151,4 +180,5 @@ int main() {
     strided_view();
     invalid_parameters();
     invalid_data_and_limit();
+    residual_and_strided_instrumentation();
 }

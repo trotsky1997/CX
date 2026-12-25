@@ -24,6 +24,8 @@ string required_string(const Json& object, std::string_view key, const string& w
     }
     const string value = it->get<string>();
     if (value.empty()) invalid(where + "." + string(key) + " must not be empty");
+    if (value.find_first_not_of(" \t\r\n\v\f") == string::npos)
+        invalid(where + "." + string(key) + " must not be blank");
     return value;
 }
 
@@ -114,7 +116,8 @@ Json abi_profile(const Json& request) {
             declared["sharesAllocatorState"] = allocator;
             declared["passesExceptionObjects"] = exception_objects;
             const auto contract = item.find("boundaryContract");
-            if (contract == item.end() || !contract->is_string() || contract->get<string>().empty()) {
+            if (contract == item.end() || !contract->is_string() ||
+                contract->get_ref<const string&>().find_first_not_of(" \t\r\n\v\f") == string::npos) {
                 observations.push_back({{"level", "warning"}, {"code", "boundary-contract-required"},
                     {"package", name}, {"message", "A declared cross-DLL boundary needs an explicit boundaryContract describing ownership, allocation, and exception rules."}});
                 declared["boundaryContractRequired"] = true;

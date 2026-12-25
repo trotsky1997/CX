@@ -109,7 +109,7 @@ LoggingReport log_test_result(logging::Logger& logger, const TestResult& result)
 
 LoggingReport log_run_result(logging::Logger& logger, const RunResult& result) {
     LoggingReport report;
-    record_emit(logger, result.failed ? logging::Level::error : logging::Level::info,
+    record_emit(logger, result.ok() ? logging::Level::info : logging::Level::error,
                 "cx.test.run", "test run completed",
                 {unsigned_field("selected", static_cast<std::uint64_t>(result.selected)),
                  unsigned_field("repeat", static_cast<std::uint64_t>(result.repeat)),
@@ -118,6 +118,8 @@ LoggingReport log_run_result(logging::Logger& logger, const RunResult& result) {
                  unsigned_field("skipped", static_cast<std::uint64_t>(result.skipped)),
                  unsigned_field("elapsed_ns", result.elapsed_ns),
                  bool_field("ok", result.ok()),
+                 bool_field("cancelled", result.cancelled),
+                 unsigned_field("exit_code", static_cast<std::uint64_t>(result.exit_code())),
                  unsigned_field("registration_issue_count", static_cast<std::uint64_t>(result.registration_issues.size()))},
                 {}, report);
 

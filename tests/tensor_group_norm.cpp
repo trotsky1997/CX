@@ -124,4 +124,10 @@ int main() {
     test_group_norm();
     test_batch_norm();
     test_errors_and_empty();
+    auto x=make_tensor({1,1,1,3},{1e19f,1,-1e19f});
+    auto scale=make_tensor({1},{1e19f}),bias=make_tensor({1},{0});
+    auto y=group_norm(borrow(x),1,borrow(scale),borrow(bias),0);
+    require(static_cast<bool>(y),"Group residual failed");
+    auto middle=read_f32(y->view(),Shape{0,0,0,1});
+    require(middle&&std::abs(*middle-std::sqrt(2./3))<1e-6,"Mean residual incorrect");
 }

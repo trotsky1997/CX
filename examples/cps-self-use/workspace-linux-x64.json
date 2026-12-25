@@ -9,6 +9,7 @@
   "packages": {
     "cx-core": {
       "manifest": "packages/cx-core/cx.toml",
+      "moduleInterfaces": {"support/cx/core.cppm": {"name": "cx.core", "installedPath": "share/cx/modules/cx.core.cppm"}},
       "includePaths": {
         "support": "include"
       },
@@ -46,6 +47,7 @@
     },
     "cx-tensor": {
       "manifest": "packages/cx-tensor/cx.toml",
+      "moduleInterfaces": {"support/cx/tensor.cppm": {"name": "cx.tensor", "installedPath": "share/cx/modules/cx.tensor.cppm"}},
       "includePaths": {
         "support": "include"
       },
@@ -634,6 +636,12 @@
         "target": "linux-x64",
         "descriptor": "lib/cps/cx-core/cx-core.cps",
         "publicFiles": [
+          {
+            "source": "support/cx/core.cppm",
+            "destination": "share/cx/modules/cx.core.cppm",
+            "component": "cx-core",
+            "kind": "metadata"
+          },
           {
             "source": "support/cx/core/write.hpp",
             "destination": "include/cx/core/write.hpp",
@@ -1662,6 +1670,103 @@
         "target": "linux-x64",
         "descriptor": "lib/cps/cx-tensor/cx-tensor.cps",
         "publicFiles": [
+          {
+            "source": "support/cx/tensor/activation_backward.hpp",
+            "destination": "include/cx/tensor/activation_backward.hpp",
+            "component": "cx-tensor",
+            "kind": "header",
+            "includeDirectory": "include"
+          },
+          {
+            "source": "support/cx/tensor/cosine_similarity_backward.hpp",
+            "destination": "include/cx/tensor/cosine_similarity_backward.hpp",
+            "component": "cx-tensor",
+            "kind": "header",
+            "includeDirectory": "include"
+          },
+          {
+            "source": "support/cx/tensor/gguf_tensor_view_info.hpp",
+            "destination": "include/cx/tensor/gguf_tensor_view_info.hpp",
+            "component": "cx-tensor",
+            "kind": "header",
+            "includeDirectory": "include"
+          },
+          {
+            "source": "support/cx/tensor/gradient_clip_value.hpp",
+            "destination": "include/cx/tensor/gradient_clip_value.hpp",
+            "component": "cx-tensor",
+            "kind": "header",
+            "includeDirectory": "include"
+          },
+          {
+            "source": "support/cx/tensor/gru_cell_backward.hpp",
+            "destination": "include/cx/tensor/gru_cell_backward.hpp",
+            "component": "cx-tensor",
+            "kind": "header",
+            "includeDirectory": "include"
+          },
+          {
+            "source": "support/cx/tensor/l2_norm_backward.hpp",
+            "destination": "include/cx/tensor/l2_norm_backward.hpp",
+            "component": "cx-tensor",
+            "kind": "header",
+            "includeDirectory": "include"
+          },
+          {
+            "source": "support/cx/tensor/label_smoothed_cross_entropy.hpp",
+            "destination": "include/cx/tensor/label_smoothed_cross_entropy.hpp",
+            "component": "cx-tensor",
+            "kind": "header",
+            "includeDirectory": "include"
+          },
+          {
+            "source": "support/cx/tensor/log_softmax_backward.hpp",
+            "destination": "include/cx/tensor/log_softmax_backward.hpp",
+            "component": "cx-tensor",
+            "kind": "header",
+            "includeDirectory": "include"
+          },
+          {
+            "source": "support/cx/tensor/masked_huber_loss.hpp",
+            "destination": "include/cx/tensor/masked_huber_loss.hpp",
+            "component": "cx-tensor",
+            "kind": "header",
+            "includeDirectory": "include"
+          },
+          {
+            "source": "support/cx/tensor/masked_mse_loss.hpp",
+            "destination": "include/cx/tensor/masked_mse_loss.hpp",
+            "component": "cx-tensor",
+            "kind": "header",
+            "includeDirectory": "include"
+          },
+          {
+            "source": "support/cx/tensor/named_graph_training.hpp",
+            "destination": "include/cx/tensor/named_graph_training.hpp",
+            "component": "cx-tensor",
+            "kind": "header",
+            "includeDirectory": "include"
+          },
+          {
+            "source": "support/cx/tensor/scatter_reduce_backward.hpp",
+            "destination": "include/cx/tensor/scatter_reduce_backward.hpp",
+            "component": "cx-tensor",
+            "kind": "header",
+            "includeDirectory": "include"
+          },
+          {
+            "source": "support/cx/tensor/training_step.hpp",
+            "destination": "include/cx/tensor/training_step.hpp",
+            "component": "cx-tensor",
+            "kind": "header",
+            "includeDirectory": "include"
+          },
+          {
+            "source": "support/cx/tensor.cppm",
+            "destination": "share/cx/modules/cx.tensor.cppm",
+            "component": "cx-tensor",
+            "kind": "metadata"
+          },
           {
             "source": "support/cx/tensor/where.hpp",
             "destination": "include/cx/tensor/where.hpp",

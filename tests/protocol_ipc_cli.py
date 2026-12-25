@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Explicit future CLI test: python protocol_ipc_cli.py /path/to/cx.
+"""CLI test: python protocol_ipc_cli.py /path/to/cx.
 
-Only starts its own local CX server. Kept as test source; not executed during
-implementation. IPC carries the same Content-Length JSON-RPC bytes as stdio.
+Only starts its own local CX server. IPC carries the same Content-Length
+JSON-RPC bytes as stdio. Use --stdio-only to test stdio without claiming IPC.
 """
 from __future__ import annotations
 
@@ -196,11 +196,18 @@ def main():
     parser.add_argument("cx", nargs="?", type=Path, help="explicit already-built CX executable")
     parser.add_argument("--cx", dest="cx_flag", type=Path)
     parser.add_argument("--cxlsp", type=Path, help="optional standalone CXLSP executable")
+    parser.add_argument("--stdio-only", action="store_true", help="run stdio and transport rejection cases only")
     args = parser.parse_args()
+    if not (args.cx_flag or args.cx):
+        parser.error("an explicit CX executable is required")
     binary = (args.cx_flag or args.cx).resolve()
     with tempfile.TemporaryDirectory(prefix="cx-editor-ipc-") as directory:
         root = Path(directory).resolve()
         stdio_and_errors(binary, root)
+        print("PASS: stdio TSP lifecycle and explicit transport rejection", flush=True)
+        if args.stdio_only:
+            print("NOT RUN: local IPC sessions", flush=True)
+            return
         ipc_session(binary, root, "lsp")
         ipc_session(binary, root, "tsp")
         ipc_session(binary, root, "lsp", ["lsp"])

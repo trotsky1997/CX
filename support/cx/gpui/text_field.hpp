@@ -290,13 +290,21 @@ private:
         if (command && event.key == Key::c) return copy();
         if (command && event.key == Key::x) return cut();
         if (command && event.key == Key::v) return paste();
-        if (command && event.key == Key::z) {
+        if (command && (event.key == Key::z || (event.key == Key::y && !shift))) {
             invalidate_ime();
-            const bool changed = shift ? buffer_.redo() : buffer_.undo();
+            const bool changed = (shift || event.key == Key::y) ? buffer_.redo() : buffer_.undo();
             if(changed) buffer_.align_grapheme_selection();
             return changed ? Result::changed : Result::handled;
         }
-        if (command) return Result::unhandled;
+        if (command) {
+            switch (event.key) {
+            case Key::left: return move_word(false, shift);
+            case Key::right: return move_word(true, shift);
+            case Key::backspace: return erase_word(false);
+            case Key::delete_key: return erase_word(true);
+            default: return Result::unhandled;
+            }
+        }
         if (event.key == Key::escape && ime_.active()) return cancel_composition();
         switch (event.key) {
         case Key::left: invalidate_ime(); move_horizontal(false, shift); break;
@@ -317,6 +325,25 @@ private:
         default: return Result::unhandled;
         }
         return Result::handled;
+    }
+    Result move_word(bool right, bool extend) noexcept {
+        const auto range = buffer_.selection();
+        const auto cursor = !extend && !range.empty()
+            ? (right ? range.end : range.begin) : buffer_.word_boundary(buffer_.caret(), right);
+        return set_selection(extend ? buffer_.anchor() : cursor, cursor);
+    }
+    Result erase_word(bool right) {
+        invalidate_ime();
+        const auto range = buffer_.selection();
+        const auto cursor = buffer_.caret();
+        const auto boundary = range.empty() ? buffer_.word_boundary(cursor, right) : cursor;
+        const auto begin = range.empty() ? std::min(cursor, boundary) : range.begin;
+        const auto end = range.empty() ? std::max(cursor, boundary) : range.end;
+        if (begin == end) return Result::handled;
+        const auto status = buffer_.replace_range(begin, end, {}, begin, begin);
+        if (status != TextBuffer::Status::ok) return translate(status);
+        buffer_.align_grapheme_selection();
+        return Result::changed;
     }
     void move_horizontal(bool right, bool extend) noexcept {
         const auto range = buffer_.selection();

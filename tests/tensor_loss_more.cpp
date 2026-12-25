@@ -28,6 +28,7 @@ T take(Result<T> result) {
 }
 
 void close_to(float actual, float expected, float tolerance = 1e-6f) {
+    if (!std::isfinite(actual) || std::abs(actual-expected)>tolerance) std::cerr.precision(10), std::cerr << "actual " << actual << ", expected " << expected << "\n";
     require(std::isfinite(actual) && std::abs(actual - expected) <= tolerance,
             "Unexpected numeric result");
 }
@@ -51,7 +52,7 @@ void test_bce() {
     auto logits = make_tensor({5}, {-1000.0f, 1000.0f, -1000.0f, 1000.0f, 0.0f});
     auto target = make_tensor({5}, {0.0f, 1.0f, 1.0f, 0.0f, 0.25f});
     auto result = take(mean_bce_with_logits(logits.view(), target.view()));
-    close_to(result.value, (2000.0f + std::log(2.0f)) / 5.0f, 3e-5f);
+    close_to(result.value, static_cast<float>((2000.0 + std::log(2.0)) / 5.0), 3e-5f);
     close_to(at(result.gradient, 0), 0.0f);
     close_to(at(result.gradient, 1), 0.0f);
     close_to(at(result.gradient, 2), -0.2f);

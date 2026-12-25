@@ -1,5 +1,6 @@
 #include "cppfront.hpp"
 #include "output.hpp"
+#include "sdk.hpp"
 #include "upstream.hpp"
 #include <algorithm>
 #ifndef _WIN32
@@ -109,8 +110,15 @@ void select_cpp2(Node &node) {
 void Cppfront::locate(const Path &) {
     // The frontend belongs to the selected host CXC SDK. Cross-target tools
     // cannot supply a foreign executable for a host-side translation step.
-    compiler = fs::canonical(compiler.empty() ? tool("cxc") : compiler);
-    const auto prefix = compiler.parent_path().parent_path();
+    auto selected_driver = fs::canonical(compiler.empty() ? tool("cxc") : compiler);
+    Json packaged;
+    const auto direct_inventory = selected_driver.parent_path().parent_path() / "share/cxc/sdk.json";
+    if (!fs::exists(fs::symlink_status(direct_inventory))) {
+        packaged = packaged_cxc_driver(selected_driver);
+        if (!packaged.is_null())
+            selected_driver = path(packaged.at("driver").get<string>());
+    }
+    const auto prefix = selected_driver.parent_path().parent_path();
     const auto inventory = local(prefix, "share/cxc/sdk.json", "CXC inventory");
     const auto component = local(prefix, "share/cxc/cpp2.json", "CXC Cpp2 inventory");
     auto [sdk, sdk_digest] = manifest(inventory);
@@ -132,10 +140,10 @@ void Cppfront::locate(const Path &) {
         !data.contains("files") || !data.at("files").is_object() || data.at("files").size() > 256)
         fail("integrity", "incompatible CXC built-in Cpp2 component: " + u8(component));
     const auto &files = sdk.at("files");
-    const auto driver_digest = file_hash(compiler);
+    const auto driver_digest = file_hash(selected_driver);
     if (!field(files, driver.c_str(), driver_digest) ||
         !field(files, "share/cxc/cpp2.json", component_digest) ||
-        !fs::equivalent(compiler, local(prefix, driver, "CXC driver")))
+        !fs::equivalent(selected_driver, local(prefix, driver, "CXC driver")))
         fail("integrity", "the built-in Cpp2 component differs from the selected CXC SDK");
     const auto &component_files = data.at("files");
     for (const auto &[name, digest] : component_files.items()) {
@@ -166,11 +174,17 @@ void Cppfront::locate(const Path &) {
                     {"present", true},        {"executed", false},
                     {"requiredLanguage", cpp2_language}, {"provider", "cxc"}, {"builtin", true},
                     {"revision", data.at("revision")}, {"language", cpp2_language},
-                    {"cxcRoot", u8(prefix)}, {"cxcDriver", u8(compiler)},
+                    {"cxcRoot", u8(prefix)}, {"cxcDriver", u8(selected_driver)},
                     {"cxcDriverSha256", driver_digest}, {"cxcVersion", sdk.at("version")},
                     {"cxcSdkManifest", u8(inventory)}, {"cxcSdkManifestSha256", sdk_digest},
                     {"componentManifest", u8(component)},
                     {"componentManifestSha256", component_digest}, {"componentFiles", component_files}};
+    if (!packaged.is_null()) {
+        details["cxcLauncher"] = packaged.at("launcher");
+        details["cxcLauncherSha256"] = packaged.at("launcherSha256");
+        details["cxSdkManifest"] = packaged.at("sdkManifest");
+        details["cxSdkManifestSha256"] = packaged.at("sdkManifestSha256");
+    }
     identity = std::move(details);
 }
 

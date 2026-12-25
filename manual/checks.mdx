@@ -54,6 +54,54 @@ Both discovery and execution expose `imports` and `selection` by case. Check `so
 
 A failed test reports its arguments, contract, declared input digests and `replay` object. Run the `argv` array directly in `cwd` to retry that exact case with locked, offline dependencies. The command does not overwrite a saved baseline. Preserve the named input files alongside the project. Compare their digests when investigating a change.
 
+## Try two named native test cases
+
+Create these two files in a fresh directory with a compatible Linux CX/CXC
+preview SDK. This small local project has no dependencies. Both named cases
+use the same source; one intentionally fails.
+
+```toml cx.toml
+[package]
+name = "case-demo"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[native]
+kind = "test"
+modules = false
+output = "case-demo"
+sources = ["main.cpp"]
+tests = [
+  { label = "pass", arguments = ["ok"] },
+  { label = "fail", arguments = ["bad"] }
+]
+```
+
+```cpp main.cpp
+int main(int argc, char** argv) {
+    if (argc != 2) return 2;
+    return argv[1][0] == 'o' ? 0 : 7;
+}
+```
+
+```bash
+cx test --list --offline --json
+cx test --case case-demo/pass --offline --json
+cx test --case case-demo/fail --offline --json
+```
+
+The listing identifies two available and selected case IDs without running
+them. The second command selects only `case-demo/pass` and exits zero.
+The third selects only `case-demo/fail`; the program returns 7 and the
+CX test command returns a nonzero status. An intentionally failing
+example is not a passing suite. In its JSON report inspect `cases`,
+`passed`, `failed` and the failing case's `status` separately from the
+CLI exit code.
+
 ## Investigate a rebuild
 
 ```bash

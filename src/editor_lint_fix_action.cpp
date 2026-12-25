@@ -69,8 +69,11 @@ Json editor_lint_fix_actions(const string& uri, const Json& document,
 
     if (params.contains("textDocument")) {
         const auto& requested = params["textDocument"];
-        if (!requested.is_object() || !requested.contains("uri") || requested["uri"] != uri)
+        if (!requested.is_object() || !requested.contains("uri") || !requested["uri"].is_string() ||
+            document_uri_key(requested["uri"].get<string>()) != document_uri_key(uri))
             return actions;
+        if (requested.contains("version") && (!requested["version"].is_number_integer() ||
+            requested["version"] != document["version"])) return actions;
     }
 
     const auto& text = document["text"].get_ref<const string&>();
@@ -94,7 +97,12 @@ Json editor_lint_fix_actions(const string& uri, const Json& document,
         if (finding.offset > text.size() || finding.length > text.size() - finding.offset)
             continue;
         const auto finding_end = finding.offset + finding.length;
-        if (finding.offset > requested_end || finding_end < requested_begin) continue;
+        // Nonempty source ranges are half-open. Adjacent selections do
+        // not select this diagnostic. Preserve point/caret behavior,
+        // including insertion diagnostics such as final-newline at EOF.
+        if (requested_begin < requested_end && finding.offset < finding_end) {
+            if (finding.offset >= requested_end || finding_end <= requested_begin) continue;
+        } else if (finding.offset > requested_end || finding_end < requested_begin) continue;
         if (!exact_position(text, finding.offset) || !exact_position(text, finding_end)) continue;
         const auto& edit = *finding.edit;
         if (edit.offset > text.size() || edit.length > text.size() - edit.offset) continue;

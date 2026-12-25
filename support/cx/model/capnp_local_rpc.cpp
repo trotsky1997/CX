@@ -66,7 +66,7 @@ std::expected<QuestionResult, Error> LocalRpcSession::consume(LocalQuestionId qu
     if (generation == generations_.end() || generation->second != question.generation)
         return std::unexpected(error(ErrorCode::invalid_capability, "Unknown local question"));
     auto result = questions_.take(question.id);
-    if (!result) return std::unexpected(error(ErrorCode::failed, "Question is pending"));
+    if (!result) return std::unexpected(error(ErrorCode::limit, "Question is pending"));
     generations_.erase(generation);
     return std::move(*result);
 }

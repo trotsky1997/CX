@@ -66,14 +66,7 @@ struct VisibleToken {
 
 } // namespace
 
-void control_rules(std::span<const Token> tokens, std::vector<Finding>& output) {
-    // The empty-body rule needs source line boundaries, but tokens only borrow their
-    // spellings. Recover the containing input span from the furthest token end only
-    // for the tested same-line interval; line checking is done against token offsets
-    // and intervening token spellings below via their source-independent positions.
-    // A gap containing a newline cannot be reconstructed from tokens, so only the
-    // exact adjacent-token form is eligible here.
-
+void control_rules(std::string_view source, std::span<const Token> tokens, std::vector<Finding>& output) {
     for (std::size_t i = 0; i < tokens.size(); ++i) {
         const Token& keyword = tokens[i];
         if (keyword.kind != TokenKind::identifier ||
@@ -150,12 +143,8 @@ void control_rules(std::span<const Token> tokens, std::vector<Finding>& output) 
             continue;
         }
 
-        // Require an immediately following braced block on the same physical line.
-        // Since the API provides tokens rather than the source buffer, adjacent
-        // punctuation/token offsets establish this only when no source gap exists.
-        // For ordinary `if (x); { ... }`, whitespace is common, so use the token
-        // offsets to ensure there is no line break evidence by accepting only the
-        // same-line lexical sequence represented by a single line comment-free run.
+        // A separate physical line is insufficient evidence for this
+        // deliberately narrow, source-only warning.
         std::size_t after = body + 1;
         while (after < tokens.size() && tokens[after].kind == TokenKind::comment) {
             ++after;
@@ -163,7 +152,7 @@ void control_rules(std::span<const Token> tokens, std::vector<Finding>& output) 
         if (after >= tokens.size() || !is(tokens[after], "{")) {
             continue;
         }
-        if (tokens[after].offset < tokens[body].offset + tokens[body].text.size()) {
+        if (!same_line(source, tokens[body].offset + tokens[body].text.size(), tokens[after].offset)) {
             continue;
         }
 

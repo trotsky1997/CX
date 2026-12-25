@@ -19,6 +19,7 @@ struct LanguageMatch {
     bool matched = false;
     int specificity = -1;
     unsigned q = 0;
+    std::size_t prefix_length = 0;
 };
 
 constexpr bool is_ascii_alnum(char c) noexcept {
@@ -155,7 +156,7 @@ LanguageMatch match_range(const LanguageRange& range, std::string_view lower_tag
     if (lower_tag.size() > range.tag.size() &&
         lower_tag.compare(0, range.tag.size(), range.tag) == 0 &&
         lower_tag[range.tag.size()] == '-') {
-        return {true, 1, range.q};
+        return {true, 1, range.q, range.tag.size()};
     }
     return {};
 }
@@ -169,7 +170,9 @@ LanguageMatch best_match_for_tag(
         const auto candidate = match_range(range, lower_tag);
         if (candidate.matched &&
             (candidate.specificity > best.specificity ||
-             (candidate.specificity == best.specificity && candidate.q > best.q))) {
+             (candidate.specificity == best.specificity &&
+              (candidate.prefix_length > best.prefix_length ||
+               (candidate.prefix_length == best.prefix_length && candidate.q > best.q))))) {
             best = candidate;
         }
     }

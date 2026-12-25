@@ -15,14 +15,22 @@ Result<void> StreamSink::write(const Event& event) {
     auto formatted = format_event(event, format_);
     if (!formatted) return std::unexpected(formatted.error());
 
-    stream_.write(formatted->data(), static_cast<std::streamsize>(formatted->size()));
+    try {
+        stream_.write(formatted->data(), static_cast<std::streamsize>(formatted->size()));
+    } catch (...) {
+        return std::unexpected(Error{ErrorCode::io, "stream write failed"});
+    }
     if (!stream_) return std::unexpected(Error{ErrorCode::io, "stream write failed"});
     return {};
 }
 
 Result<void> StreamSink::flush() {
     std::lock_guard lock(mutex_);
-    stream_.flush();
+    try {
+        stream_.flush();
+    } catch (...) {
+        return std::unexpected(Error{ErrorCode::io, "stream flush failed"});
+    }
     if (!stream_) return std::unexpected(Error{ErrorCode::io, "stream flush failed"});
     return {};
 }

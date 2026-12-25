@@ -41,4 +41,13 @@ int main() {
     REQUIRE(tensor_test::at(relu->view(), {5}) == inf);
     REQUIRE(std::isnan(tensor_test::at(relu->view(), {6})));
     REQUIRE(!activate(relu_values.view(), ActivationOp::relu, 4));
+
+    const auto tail=tensor_test::make({3},{-10.0f,0.0f,10.0f});
+    auto exact=activate(tail.view(),ActivationOp::gelu);
+    REQUIRE(exact);
+    constexpr float expected=-7.61985302416047e-23f;
+    const auto negative=tensor_test::at(exact->view(),{0});
+    REQUIRE(negative<0 && std::abs(negative/expected-1)<2e-6f);
+    REQUIRE(tensor_test::at(exact->view(),{1})==0);
+    REQUIRE(tensor_test::at(exact->view(),{2})==10);
 }

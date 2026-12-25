@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <cx/tensor/resize2d_backward.hpp>
 #include <cmath>
+#include <limits>
 #include <cstdio>
 #include <stdexcept>
 #include <stop_token>
@@ -69,7 +70,7 @@ void test_bilinear() {
     Resize2dOptions options{3, 3, Resize2dCoordinates::align_corners};
     auto gradient = resize2d_bilinear_backward(input.view(), upstream.view(), options);
     require(gradient.has_value(), "Bilinear backward failed");
-    check_values(gradient->view(), {1, 1, 2, 2}, {5.25f, 9.75f, 18.75f, 23.25f});
+    check_values(gradient->view(), {1, 1, 2, 2}, {5.25f, 8.25f, 14.25f, 17.25f});
 
     auto ones = make_tensor({1, 1, 4, 4}, {1, 1, 1, 1, 1, 1, 1, 1,
                                          1, 1, 1, 1, 1, 1, 1, 1});
@@ -124,6 +125,43 @@ void test_errors() {
     require(!cancelled && cancelled.error().code == ErrorCode::cancelled, "Cancellation ignored");
 }
 
+
+void test_residual_and_actual_resize() {
+    const float hi=std::numeric_limits<float>::max(),nan=std::numeric_limits<float>::quiet_NaN();
+    auto singleton=make_tensor({1,1,1,1},{7});
+    auto singleton_seed=make_tensor({1,1,1,3},{hi,1,-hi});
+    Resize2dOptions o{1,3,Resize2dCoordinates::half_pixel};
+    auto nearest=resize2d_nearest_backward(singleton.view(),singleton_seed.view(),o,4);
+    auto linear=resize2d_bilinear_backward(singleton.view(),singleton_seed.view(),o,4);
+    require(nearest&&linear,"singleton residual");
+    check_values(nearest->view(),{1,1,1,1},{1});
+    check_values(linear->view(),{1,1,1,1},{1});
+    // Real half-pixel upsample, first three clamped outputs all contribute
+    // to the first input; weighted seed is borrowed from strided storage.
+    auto input=make_tensor({1,1,1,2},{7,9});
+    o={1,12,Resize2dCoordinates::half_pixel};
+    auto forward=resize2d_bilinear(input.view(),o);
+    require(forward.has_value(),"actual bilinear resize");
+    auto first=read_f32(forward->view(),Shape{0,0,0,0});require(first&&*first==7,"clamped first");
+    auto backing=make_tensor({1,1,1,24},{hi,99,1,99,-hi,99,0,99,0,99,0,99,0,99,0,99,0,99,0,99,0,99,0,99});
+    TensorView seed=backing.view();seed.layout.shape[3]=12;seed.layout.strides[3]*=2;
+    auto gradient=resize2d_bilinear_backward(input.view(),seed,o,8);
+    require(gradient.has_value(),"actual backward");
+    check_values(gradient->view(),{1,1,1,2},{1,0});
+    auto short_budget=resize2d_bilinear_backward(input.view(),seed,o,7);
+    require(!short_budget&&short_budget.error().code==ErrorCode::allocation,"short output budget");
+    require(gradient->view().storage.data()!=seed.storage.data(),"gradient aliases seed");
+    require(write_f32(backing.view(),Shape{0,0,0,2},99).has_value(),"mutate seed");
+    check_values(gradient->view(),{1,1,1,2},{1,0});
+    // A sample with zero coefficient must not propagate a NaN into the
+    // skipped input coordinate.
+    auto one=make_tensor({1,1,1,1},{nan});o={1,1,Resize2dCoordinates::align_corners};
+    auto border=resize2d_bilinear_backward(input.view(),one.view(),o);
+    require(border.has_value(),"border backward");
+    auto a=read_f32(border->view(),Shape{0,0,0,0}),b=read_f32(border->view(),Shape{0,0,0,1});
+    require(a&&b&&std::isnan(*a)&&*b==0,"zero weight propagated NaN");
+    std::puts("instrumentation: actual half-pixel resize and strided weighted VJP preserve residual, zero coefficients and independent output");
+}
 } // namespace
 
 int main() {
@@ -133,6 +171,7 @@ int main() {
         test_single_output_and_singleton();
         test_batches_and_channels();
         test_errors();
+        test_residual_and_actual_resize();
         return 0;
     } catch (const std::exception& error) {
         std::fprintf(stderr, "%s\n", error.what());

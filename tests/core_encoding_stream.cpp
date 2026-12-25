@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "cx/core/encoding_stream.hpp"
+
 
 #include <algorithm>
 #include <array>
@@ -10,6 +10,13 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include <iostream>
+#ifdef CX_CORE_MODULE_SIDE
+import cx.core;
+#else
+#include <cx/core.hpp>
+#endif
 
 namespace {
 
@@ -197,6 +204,35 @@ void test_vectors() {
 } // namespace
 
 int main() {
+    cx::HexEncoder hex(cx::HexCase::upper, 4);
+    std::string input = "Az";
+    auto first = hex.update(bytes(std::string_view(input).substr(0,1)));
+    auto second = hex.update(bytes(std::string_view(input).substr(1)));
+    input = "xx";
+    std::string encoded;
+    append(encoded, std::move(first));
+    append(encoded, std::move(second));
+    append(encoded, hex.finalize());
+    CHECK(encoded == "417A");
+    for (std::size_t split = 0; split <= encoded.size(); ++split) {
+        cx::HexDecoder decoder(2);
+        std::string out;
+        append(out, decoder.update(std::string_view(encoded).substr(0, split)));
+        append(out, decoder.update(std::string_view(encoded).substr(split)));
+        append(out, decoder.finalize());
+        CHECK(out == "Az");
+    }
+    cx::HexDecoder invalid;
+    CHECK(invalid.update("4"));
+    expect_error(invalid.update("g"), cx::EncodingErrorKind::invalid_character, 1);
+    expect_error(invalid.finalize(), cx::EncodingErrorKind::invalid_character, 1);
+    cx::HexDecoder odd;
+    CHECK(odd.update("F"));
+    expect_error(odd.finalize(), cx::EncodingErrorKind::invalid_length, 1);
+    cx::HexDecoder limited(1);
+    CHECK(limited.update("41"));
+    expect_error(limited.update("7A"), cx::EncodingErrorKind::output_limit, 0);
+    std::cout << "TRACE hex retained chunk=" << encoded << " split_cases=5 sticky_offset=1\n";
     test_vectors();
     test_errors();
     test_limits_and_lifecycle();

@@ -21,4 +21,11 @@ Result<std::vector<Tensor>> differentiate(const Graph& graph,
                                            std::span<const NodeId> wrt,
                                            std::stop_token stop = {});
 
+// Reverse-mode vector-Jacobian product for an F32 output of any shape. Seed
+// must be an F32 view with exactly the output shape (no broadcasting). It is
+// borrowed during this call; the returned gradient values own their storage.
+Result<std::vector<Tensor>> differentiate_seeded(const Graph& graph,
+    std::span<const InputBinding> inputs, NodeId output, TensorView seed,
+    std::span<const NodeId> wrt, std::stop_token stop = {});
+
 } // namespace cx::tensor

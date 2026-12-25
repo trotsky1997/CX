@@ -33,7 +33,9 @@ int main() {
         DanglingReferenceReturnFact{{17, 5}, "local", true, true, false},
         DiscardedOwningResourceFact{{32, 7}, "Handle", true, false, true}
     };
-    assert(lifetime_rule_findings(source, unproved).empty());
+    const auto unproved_findings = lifetime_rule_findings(source, unproved);
+    assert(unproved_findings.size() == 1);
+    assert(unproved_findings[0].rule == "cx.redundant-move-temporary" && !unproved_findings[0].edit);
 
     const std::vector<LifetimeFact> invalid_ranges{
         UseAfterMoveFact{{source.size(), 1}, "x", true, true},
@@ -49,4 +51,30 @@ int main() {
     assert(safe_findings.size() == 2);
     assert(safe_findings[0].edit.has_value());
     assert(!safe_findings[1].edit.has_value());
+    constexpr std::string_view unicode = "move(\xc3\xa9);";
+    const std::vector<LifetimeFact> split{
+        UseAfterMoveFact{{6,1}, "x", true, true},
+        DanglingReferenceReturnFact{{5,1}, "x", true,true,true},
+        RedundantMoveTemporaryFact{{0,8}, {5,1}, true,true,true},
+        DiscardedOwningResourceFact{{8,0}, "Handle", true,true,true}
+    };
+    assert(lifetime_rule_findings(unicode, split).empty());
+    const std::vector<LifetimeFact> complete{
+        UseAfterMoveFact{{5,2}, "x", true,true},
+        RedundantMoveTemporaryFact{{0,8}, {0,5}, true,true,false}
+    };
+    const auto projected = lifetime_rule_findings(unicode, complete);
+    assert(projected.size() == 2 && projected[0].offset == 5 && projected[0].length == 2);
+    assert(!projected[1].edit);
+
+    const std::vector<LifetimeFact> points{
+        DanglingReferenceReturnFact{{5,0},"x",true,true,true,true},
+        DanglingReferenceReturnFact{{6,0},"x",true,true,true,true},
+        DanglingReferenceReturnFact{{unicode.size(),0},"x",true,true,true,true},
+        DanglingReferenceReturnFact{{5,0},"x",true,true,true,false}
+    };
+    auto point_findings = lifetime_rule_findings(unicode, points);
+    assert(point_findings.size() == 1 && point_findings[0].offset == 5 && point_findings[0].length == 0);
+    assert(!point_findings[0].edit);
+
 }

@@ -34,6 +34,10 @@ Result<SortResult> sort_axis(TensorView input, std::size_t axis,
     output_shape[axis] = k;
     auto count = elements(output_shape);
     if (!count) return std::unexpected(count.error());
+    // Result ownership includes both values and axis indices.
+    // Division avoids overflowing the combined byte computation.
+    if (*count > max_bytes / (sizeof(float) + sizeof(std::int64_t)))
+        return detail::fail(ErrorCode::allocation, "Sort values and indices exceed combined result byte budget");
     auto values = Tensor::allocate(DType::f32, output_shape, max_bytes);
     if (!values) return std::unexpected(values.error());
     Indices indices{output_shape, {}};

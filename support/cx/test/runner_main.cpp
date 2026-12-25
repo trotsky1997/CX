@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <charconv>
 #include <ostream>
+#include <regex>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -33,15 +34,15 @@ bool parse_options(int argc, char** argv, Options& options, std::string& error) 
             parsed.capture_output = true;
         } else if (arg == "--fail-fast") {
             parsed.fail_fast = true;
-        } else if (arg == "--name" || arg == "--tag" || arg == "--id" ||
+        } else if (arg == "--name" || arg == "--name-regex" || arg == "--tag" || arg == "--id" ||
                    arg == "--repeat" || arg == "--seed" || arg == "--max-invocations" || arg == "--format") {
             if (i + 1 >= argc || !argv[i + 1] || !*argv[i + 1]) {
                 error = "missing value for " + std::string(arg);
                 return false;
             }
             const std::string_view value(argv[++i]);
-            if (arg == "--name" || arg == "--tag" || arg == "--id") {
-                auto& selected = arg == "--name" ? parsed.name : arg == "--tag" ? parsed.tag : parsed.id;
+            if (arg == "--name" || arg == "--name-regex" || arg == "--tag" || arg == "--id") {
+                auto& selected = arg == "--name" ? parsed.name : arg == "--name-regex" ? parsed.name_regex : arg == "--tag" ? parsed.tag : parsed.id;
                 if (!selected.empty()) {
                     error = "duplicate selector " + std::string(arg);
                     return false;
@@ -109,8 +110,15 @@ bool parse_options(int argc, char** argv, Options& options, std::string& error) 
 namespace {
 
 std::function<bool(const TestInfo&)> selection(const runner_detail::Options& options) {
-    return [name = options.name, tag = options.tag, id = options.id](const TestInfo& test) {
+    std::optional<std::regex> regex;
+    if (!options.name_regex.empty()) {
+        if (options.name_regex.size()>64u*1024u) throw std::invalid_argument("name regex exceeds 64 KiB");
+        regex.emplace(options.name_regex,std::regex_constants::ECMAScript);
+        if (regex->mark_count()>64) throw std::invalid_argument("name regex exceeds 64 capture groups");
+    }
+    return [name = options.name, tag = options.tag, id = options.id, regex = std::move(regex)](const TestInfo& test) {
         return (name.empty() || std::string_view(test.name).find(name) != std::string_view::npos) &&
+            (!regex || std::regex_search(test.name,*regex)) &&
             (tag.empty() || std::find(test.tags.begin(), test.tags.end(), tag) != test.tags.end()) &&
             (id.empty() || test.id == id);
     };
@@ -124,15 +132,22 @@ int run_main(const Registry& registry, int argc, char** argv,
     std::string error;
     if (!runner_detail::parse_options(argc, argv, options, error)) {
         err << error << '\n'
-            << "Usage: [--list] [--name TEXT] [--tag TEXT] [--id STABLE_ID] [--repeat 1..1000] "
+            << "Usage: [--list] [--name TEXT] [--name-regex PATTERN] [--tag TEXT] [--id STABLE_ID] [--repeat 1..1000] "
                "[--fail-fast] [--capture-output] [--seed N] [--max-invocations N] [--format human|json|junit|junit-suites|tap|jsonl]\n";
         return 2;
     }
 
-    const auto accept = selection(options);
+    std::function<bool(const TestInfo&)> accept;
+    try { accept = selection(options); }
+    catch (const std::regex_error&) { err << "invalid --name-regex ECMAScript pattern\n"; return 2; }
+    catch (const std::invalid_argument& problem) { err << problem.what() << '\n'; return 2; }
     if (options.list && registry.issues().empty()) {
         std::vector<TestInfo> selected;
-        for (const auto& test : registry.list()) if (accept(test)) selected.push_back(test);
+        try {
+            for (const auto& test : registry.list()) if (accept(test)) selected.push_back(test);
+        } catch (const std::regex_error&) {
+            err << "name regex selection failed\n"; return 2;
+        }
         if (options.format == runner_detail::Format::json) {
             out << "{\"format\":\"cx-test-registry/1\",\"selected\":" << selected.size() << ",\"ids\":[";
             for (std::size_t index = 0; index < selected.size(); ++index) { if (index) out << ','; out << '"' << selected[index].id << '"'; }
@@ -144,7 +159,9 @@ int run_main(const Registry& registry, int argc, char** argv,
     }
 
     RunOptions request; request.filter = accept; request.repeat = static_cast<std::size_t>(options.repeat); request.fail_fast = options.fail_fast;
-    request.capture_output = options.capture_output || options.format == runner_detail::Format::json || options.format == runner_detail::Format::tap || options.format == runner_detail::Format::jsonl;
+    // All machine-readable reports own the stdout protocol. Capture ordinary
+    // C++ streams per invocation by default; human output remains opt-in.
+    request.capture_output = options.capture_output || options.format != runner_detail::Format::human;
     request.seed = options.seed;
     if (options.max_invocations) request.max_invocations = *options.max_invocations;
     auto result = Runner{}.run(registry, request);

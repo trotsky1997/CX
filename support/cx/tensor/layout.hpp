@@ -34,6 +34,7 @@ bool is_contiguous(const Layout&);
 Result<std::size_t> locate(const Layout&, std::span<const std::size_t> index, std::size_t storage_size);
 Result<Layout> reshape(const Layout&, Shape);
 Result<Layout> transpose(const Layout&, std::span<const std::size_t> permutation);
+// Empty slices retain the parent byte offset: they contain no element address.
 Result<Layout> slice(const Layout&, std::size_t axis, std::size_t first,
                      std::size_t last, std::size_t step = 1);
 Result<Shape> broadcast_shape(const Shape&, const Shape&);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "tensordot.hpp"
 #include "cpu_detail.hpp"
+#include <cmath>
 
 namespace cx::tensor {
 
@@ -65,7 +66,7 @@ Result<Tensor> tensordot(TensorView a, TensorView b,
             for (std::size_t d = 0; d < rank_b; ++d)
                 if (!contracted_b[d]) index_b[d] = index_out[j++];
 
-            float sum = 0.0f;
+            double sum = 0.0, correction = 0.0;
             for (std::size_t k = 0; k < *reduction_count; ++k) {
                 const auto index_k = index_from_linear(reduction_shape, k);
                 for (std::size_t d = 0; d < axes_a.size(); ++d) {
@@ -76,9 +77,14 @@ Result<Tensor> tensordot(TensorView a, TensorView b,
                 if (!x) return std::unexpected(x.error());
                 auto y = read_f32(b, index_b);
                 if (!y) return std::unexpected(y.error());
-                sum += *x * *y;
+                const double term = static_cast<double>(*x) * static_cast<double>(*y);
+                const double next = sum + term;
+                if (std::isfinite(sum) && std::isfinite(term))
+                    correction += std::abs(sum) >= std::abs(term) ? (sum-next)+term : (term-next)+sum;
+                else correction = 0.0;
+                sum = next;
             }
-            auto written = write_f32(out, index_out, sum);
+            auto written = write_f32(out, index_out, static_cast<float>(sum+correction));
             if (!written) return std::unexpected(written.error());
         }
         return std::move(*output);

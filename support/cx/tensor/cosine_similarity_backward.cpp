@@ -16,6 +16,19 @@ std::size_t linear_index(const Shape& shape, const Shape& index) {
     return result;
 }
 
+struct CompensatedSum {
+    double sum = 0.0, correction = 0.0;
+    void add(double term) {
+        const double next = sum + term;
+        if (std::isfinite(sum) && std::isfinite(term) && std::isfinite(next))
+            correction += std::abs(sum) >= std::abs(term)
+                ? (sum-next)+term : (term-next)+sum;
+        else correction = 0;
+        sum = next;
+    }
+    double value() const { return sum + correction; }
+};
+
 } // namespace
 
 Result<std::pair<Tensor, Tensor>> cosine_similarity_backward(
@@ -57,8 +70,11 @@ Result<std::pair<Tensor, Tensor>> cosine_similarity_backward(
         if (!grad_rhs) return std::unexpected(grad_rhs.error());
 
         // Accumulate in double before converting each original input element.
-        std::vector<double> left_sum(*count_lhs, 0.0);
-        std::vector<double> right_sum(*count_rhs, 0.0);
+        if (*count_lhs > default_max_bytes / sizeof(CompensatedSum) ||
+            *count_rhs > default_max_bytes / sizeof(CompensatedSum) - *count_lhs)
+            return detail::fail(ErrorCode::allocation, "Cosine gradient workspace exceeds byte budget");
+        std::vector<CompensatedSum> left_sum(*count_lhs);
+        std::vector<CompensatedSum> right_sum(*count_rhs);
         Shape index(shape->size(), 0);
         for (std::size_t group = 0; group < *groups; ++group) {
             const auto outer = index_from_linear(output_shape, group);
@@ -98,18 +114,18 @@ Result<std::pair<Tensor, Tensor>> cosine_similarity_backward(
                 const double x = *a, y = *b;
                 const double dx = y / (left_norm * right_norm) - cosine * x / left_sq;
                 const double dy = x / (left_norm * right_norm) - cosine * y / right_sq;
-                left_sum[linear_index(lhs.shape(), li)] += static_cast<double>(*upstream) * dx;
-                right_sum[linear_index(rhs.shape(), ri)] += static_cast<double>(*upstream) * dy;
+                left_sum[linear_index(lhs.shape(), li)].add(static_cast<double>(*upstream) * dx);
+                right_sum[linear_index(rhs.shape(), ri)].add(static_cast<double>(*upstream) * dy);
             }
         }
         auto left_view = grad_lhs->view();
         auto right_view = grad_rhs->view();
         for (std::size_t i = 0; i < *count_lhs; ++i) {
-            auto status = write_f32(left_view, index_from_linear(lhs.shape(), i), static_cast<float>(left_sum[i]));
+            auto status = write_f32(left_view, index_from_linear(lhs.shape(), i), static_cast<float>(left_sum[i].value()));
             if (!status) return std::unexpected(status.error());
         }
         for (std::size_t i = 0; i < *count_rhs; ++i) {
-            auto status = write_f32(right_view, index_from_linear(rhs.shape(), i), static_cast<float>(right_sum[i]));
+            auto status = write_f32(right_view, index_from_linear(rhs.shape(), i), static_cast<float>(right_sum[i].value()));
             if (!status) return std::unexpected(status.error());
         }
         return std::pair<Tensor, Tensor>{std::move(*grad_lhs), std::move(*grad_rhs)};

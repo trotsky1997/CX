@@ -45,6 +45,8 @@ struct NnodiscardContractFact {
     bool nonvoid_result = false;
     bool standalone_expression_statement = false;
     std::string_view reason;
+    // Explicit producer point evidence, rather than an empty expression span.
+    bool source_point = false;
 };
 
 // Reports proven, implicitly discarded results with an explicit required contract.

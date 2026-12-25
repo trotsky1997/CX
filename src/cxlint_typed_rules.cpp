@@ -27,16 +27,31 @@ std::vector<Finding> typed_rule_findings(std::string_view source,
                                                  "non-void result is ignored"};
                 finding.offset = item.expression.offset;
                 finding.length = item.expression.length;
-                if (item.standalone_expression_statement && item.statement.length != 0 &&
+                if (item.standalone_expression_statement && item.expression.length != 0 &&
                     item.expression.offset >= item.statement.offset &&
                     item.expression.offset - item.statement.offset <= item.statement.length &&
                     item.expression.length <= item.statement.length -
                         (item.expression.offset - item.statement.offset)) {
-                    std::string replacement = "(void)(";
-                    replacement.append(source.substr(item.expression.offset, item.expression.length));
-                    replacement += ");";
-                    finding.edit = Edit{item.statement.offset, item.statement.length,
-                                        std::move(replacement)};
+                    const auto before = source.substr(item.statement.offset,
+                        item.expression.offset - item.statement.offset);
+                    const auto expression_end = item.expression.offset + item.expression.length;
+                    const auto after = source.substr(expression_end,
+                        item.statement.offset + item.statement.length - expression_end);
+                    // A semantic fact cannot justify deleting other source
+                    // tokens from the enclosing statement. Require whitespace
+                    // around the complete expression followed by its semicolon.
+                    const auto semicolon = after.find_first_not_of(" \t");
+                    if (before.find_first_not_of(" \t") == std::string_view::npos &&
+                        semicolon != std::string_view::npos && after[semicolon] == ';' &&
+                        after.substr(semicolon + 1).find_first_not_of(" \t") == std::string_view::npos) {
+                        std::string replacement(before);
+                        replacement += "(void)(";
+                        replacement.append(source.substr(item.expression.offset, item.expression.length));
+                        replacement += ")";
+                        replacement.append(after);
+                        finding.edit = Edit{item.statement.offset, item.statement.length,
+                                            std::move(replacement)};
+                    }
                 }
                 output.push_back(std::move(finding));
             } else if constexpr (std::is_same_v<T, NarrowingFact>) {

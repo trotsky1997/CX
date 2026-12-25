@@ -14,6 +14,7 @@ enum class TopKMode { largest, smallest };
 // last in either direction. Equal values (including signed zeros and NaNs)
 // retain their original axis order. Indices are positions along the input axis.
 // Values and indices own their storage and have the same logical shape.
+// max_bytes limits their combined logical F32 + I64 result storage.
 struct SortResult {
     Tensor values;
     Indices indices;

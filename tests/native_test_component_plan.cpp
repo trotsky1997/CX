@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <sstream>
 #include <vector>
 
 namespace {
@@ -52,10 +53,63 @@ void check_configuration(const cx::string& configuration, const cx::string& bina
     require(plan.at("runner").at("list") == true, "runner list option missing");
 }
 
+void check_grouped_format_and_argv() {
+    using namespace cx;
+    const auto manifest = manifest_fixture();
+    Json project{{"configuration", "Debug"},
+                 {"runnerArgs", Json::array({"--format", "junit-suites", "--capture-output",
+                                             "--name", "named case"})}};
+    const auto plan = native_test_component_plan(project, manifest);
+    const auto& runner = plan.at("runner");
+    require(runner.at("format") == "junit-suites", "grouped format projection");
+    require(runner.at("captureOutput") == true, "explicit capture option projection");
+    require(runner.at("name") == "named case", "literal selector projection");
+    require(runner.at("args") == project.at("runnerArgs"), "exact projected argv");
+    test::Registry registry;
+    int calls = 0;
+    require(registry.add_function("Suite", "named case", [&](test::Context&) {
+        ++calls; std::cout << "captured local output";
+    }), "register selected");
+    require(registry.add_function("Suite", "other", [&](test::Context&) { ++calls; }),
+            "register excluded");
+    Strings args{runner.at("binary").get<string>()};
+    for (const auto& item : runner.at("args")) args.push_back(item.get<string>());
+    std::vector<char*> argv;
+    for (auto& arg : args) argv.push_back(arg.data());
+    std::ostringstream out, err;
+    require(test::run_main(registry, static_cast<int>(argv.size()), argv.data(), out, err) == 0,
+            "actual runner accepts projected argv");
+    require(calls == 1 && out.str().find("<testsuites tests=\"1\"") != string::npos &&
+            out.str().find("<system-out>captured local output</system-out>") != string::npos,
+            "actual grouped test output/capture");
+
+    project["runnerArgs"] = Json::array({"--name", string("named\0ignored", 13)});
+    bool rejected = false;
+    try { (void)native_test_component_plan(project, manifest); }
+    catch (const internal::Failure& error) {
+        rejected = error.code == "invalid_native_test_component_plan" &&
+                   string(error.what()).contains("embedded NUL");
+    }
+    require(rejected, "NUL argument must not silently truncate");
+    project["runnerArgs"] = Json::array({"--format", "json"});
+    auto invalid = manifest;
+    invalid["testBinaries"]["Debug"] = string("test\0ignored", 12);
+    rejected = false;
+    try { (void)native_test_component_plan(project, invalid); }
+    catch (const internal::Failure& error) {
+        rejected = error.code == "invalid_native_test_component_plan" &&
+                   string(error.what()).contains("embedded NUL");
+    }
+    require(rejected, "NUL binary must not silently truncate");
+    require(native_test_component_plan(project, manifest).at("runner").at("captureOutput") == false,
+            "captureOutput represents explicit option, not automatic machine-format capture");
+}
+
 } // namespace
 
 int main() {
     check_configuration("Debug", "build/Debug/cx-test.exe");
     check_configuration("Release", "build/Release/cx-test.exe");
+    check_grouped_format_and_argv();
     return 0;
 }

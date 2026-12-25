@@ -1,11 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "adaptive_pool.hpp"
+#include "cpu_detail.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace cx::tensor {
 namespace {
+struct Sum {
+    double value=0, correction=0;
+    void add(double term) {
+        const double next=value+term;
+        if(std::isfinite(value)&&std::isfinite(term))
+            correction+=std::abs(value)>=std::abs(term)?(value-next)+term:(term-next)+value;
+        else correction=0;
+        value=next;
+    }
+    double result()const{return value+correction;}
+};
 
 Error make_error(ErrorCode code, const char* message) {
     return Error{code, message};
@@ -170,14 +183,14 @@ Result<Tensor> average_adaptive_pool2d(TensorView input,
                 for (std::size_t ow = 0; ow < output_width; ++ow) {
                     auto w_bounds = window_bounds(ow, in_w, output_width);
                     if (!w_bounds) return std::unexpected(w_bounds.error());
-                    float sum = 0.0f;
+                    Sum sum;
                     std::size_t count = 0;
                     for (std::size_t ih = h_bounds->first; ih < h_bounds->second; ++ih) {
                         for (std::size_t iw = w_bounds->first; iw < w_bounds->second; ++iw) {
                             const std::size_t index[] = {n, c, ih, iw};
                             auto value = read_f32(input, index);
                             if (!value) return std::unexpected(value.error());
-                            sum += *value;
+                            sum.add(*value);
                             ++count;
                         }
                     }
@@ -187,13 +200,99 @@ Result<Tensor> average_adaptive_pool2d(TensorView input,
                     }
                     const std::size_t out_index[] = {n, c, oh, ow};
                     auto written = write_f32(output->view(), out_index,
-                                             sum / static_cast<float>(count));
+                                             static_cast<float>(sum.result() / static_cast<double>(count)));
                     if (!written) return std::unexpected(written.error());
                 }
             }
         }
     }
     return std::move(*output);
+}
+
+namespace {
+Result<Tensor> adaptive_pool2d_backward(TensorView input,
+    TensorView output_gradient, std::size_t output_height,
+    std::size_t output_width, bool maximum, std::stop_token stop) {
+    return detail::guard([&]() -> Result<Tensor> {
+        if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "Adaptive pooling differentiation cancelled");
+        auto valid = validate_input(input, output_height, output_width);
+        if (!valid) return std::unexpected(valid.error());
+        if (auto status = detail::f32_view(input); !status) return std::unexpected(status.error());
+        if (auto status = detail::f32_view(output_gradient); !status) return std::unexpected(status.error());
+        auto shape = adaptive_pool2d_shape(input.shape(), output_height, output_width);
+        if (!shape) return std::unexpected(shape.error());
+        if (output_gradient.shape() != *shape)
+            return detail::fail(ErrorCode::incompatible_shape, "Adaptive pooling output gradient shape differs");
+        auto result = Tensor::zeros(DType::f32, input.shape());
+        if (!result) return std::unexpected(result.error());
+        auto count = elements(input.shape());
+        if (!count) return std::unexpected(count.error());
+        if(*count>default_max_bytes/sizeof(Sum))
+            return detail::fail(ErrorCode::allocation,"Adaptive pooling gradient workspace exceeds byte budget");
+        std::vector<Sum> sums(*count);
+        for (std::size_t n = 0; n < (*shape)[0]; ++n)
+        for (std::size_t c = 0; c < (*shape)[1]; ++c)
+        for (std::size_t h = 0; h < output_height; ++h) {
+            auto hb = window_bounds(h, input.shape()[2], output_height);
+            if (!hb) return std::unexpected(hb.error());
+            for (std::size_t w = 0; w < output_width; ++w) {
+                if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "Adaptive pooling differentiation cancelled");
+                auto wb = window_bounds(w, input.shape()[3], output_width);
+                if (!wb) return std::unexpected(wb.error());
+                const double divisor = static_cast<double>(hb->second - hb->first) *
+                    static_cast<double>(wb->second - wb->first);
+                auto seed = read_f32(output_gradient, Shape{n,c,h,w});
+                if (!seed) return std::unexpected(seed.error());
+                const double contribution = static_cast<double>(*seed) / divisor;
+                std::size_t winner = 0;
+                float best = 0;
+                bool have_winner = false;
+                for (std::size_t y = hb->first; y < hb->second; ++y) {
+                    if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "Adaptive pooling differentiation cancelled");
+                    for (std::size_t x = wb->first; x < wb->second; ++x) {
+                        const Shape position{n,c,y,x};
+                        const auto target = detail::linear_index(input.shape(), position);
+                        if (!maximum) {
+                            sums[target].add(contribution);
+                            continue;
+                        }
+                        auto value = read_f32(input, position);
+                        if (!value) return std::unexpected(value.error());
+                        if (std::isnan(*value))
+                            return detail::fail(ErrorCode::unsupported, "Adaptive max pooling derivative is unavailable for a window containing NaN");
+                        if (!have_winner || *value > best) {
+                            winner = target;
+                            best = *value;
+                            have_winner = true;
+                        }
+                    }
+                }
+                if (maximum) {
+                    if (!have_winner) return detail::fail(ErrorCode::invalid_shape, "Adaptive max pooling encountered an empty window");
+                    sums[winner].add(static_cast<double>(*seed));
+                }
+            }
+        }
+        for (std::size_t k = 0; k < sums.size(); ++k) {
+            if (stop.stop_requested()) return detail::fail(ErrorCode::cancelled, "Adaptive pooling differentiation cancelled");
+            auto status = detail::linear(result->view(), k, static_cast<float>(sums[k].result()));
+            if (!status) return std::unexpected(status.error());
+        }
+        return std::move(*result);
+    });
+}
+
+} // namespace
+
+Result<Tensor> average_adaptive_pool2d_backward(TensorView input,
+    TensorView output_gradient, std::size_t output_height,
+    std::size_t output_width, std::stop_token stop) {
+    return adaptive_pool2d_backward(input, output_gradient, output_height, output_width, false, stop);
+}
+Result<Tensor> max_adaptive_pool2d_backward(TensorView input,
+    TensorView output_gradient, std::size_t output_height,
+    std::size_t output_width, std::stop_token stop) {
+    return adaptive_pool2d_backward(input, output_gradient, output_height, output_width, true, stop);
 }
 
 } // namespace cx::tensor

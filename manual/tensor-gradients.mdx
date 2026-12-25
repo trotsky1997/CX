@@ -1,0 +1,32 @@
+---
+title: "Differentiate a CPU tensor graph"
+description: "Build a small JSON graph, compute a scalar loss, and inspect its gradients."
+---
+
+Use this recipe when you want to inspect a computation without creating a C++ project. The Linux preview CX driver must include the CPU tensor graph command; no GPU or model download is needed.
+
+## Define the graph
+
+Save this as `graph.json`. Nodes refer to earlier node IDs. Reusing `x` twice expresses both inputs to multiplication, and `sum` without an axis reduces all elements to a scalar.
+
+```json graph.json
+{
+  "nodes": [
+    {"id": "x", "op": "input", "value": [1, -2, 3]},
+    {"id": "square", "op": "mul", "inputs": ["x", "x"]},
+    {"id": "loss", "op": "sum", "inputs": ["square"]}
+  ],
+  "outputs": ["square", "loss"],
+  "gradients": {"loss": "loss", "wrt": ["x"]}
+}
+```
+
+## Run it
+
+```sh
+cx tensor graph --from graph.json --backend cpu
+```
+
+The `cx-tensor-result/1` JSON report identifies the CPU backend. Under `outputs`, `square` has shape `[3]` and flat values `[1, 4, 9]`; `loss` is a scalar (shape `[]`, values `[14]`). Under `gradients.values`, the requested derivative with respect to `x` has shape `[3]` and values `[2, -4, 6]`. Both uses of `x` contribute to the derivative.
+
+This is a small CPU graph, not a model training example. It does not certify GPU, GGML or other accelerator support.

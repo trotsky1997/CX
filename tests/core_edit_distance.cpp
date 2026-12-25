@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "../support/cx/core/edit_distance.hpp"
 
 #include <array>
 #include <cassert>
@@ -7,6 +6,15 @@
 #include <limits>
 #include <optional>
 #include <string_view>
+
+#include <iostream>
+#include <span>
+#include <string>
+#ifdef CX_CORE_MODULE_SIDE
+import cx.core;
+#else
+#include <cx/core.hpp>
+#endif
 
 namespace {
 
@@ -93,4 +101,11 @@ int main() {
     test_unicode_scalars();
     test_banded_distance();
     test_suggestions();
+    std::string owner="caf\xC3\xA9";
+    const std::array candidates{checked("cafe"),checked(owner)};
+    auto suggestion=cx::nearest_suggestion(checked(owner),candidates,1);
+    assert(suggestion && suggestion->index==1 && suggestion->distance==0);
+    owner.assign("mutated");
+    assert(suggestion->index==1 && suggestion->distance==0);
+    std::cout<<"instrumentation: Unicode scalar candidate selection retains independent index after source mutation\n";
 }

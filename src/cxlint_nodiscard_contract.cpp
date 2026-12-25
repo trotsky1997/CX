@@ -28,10 +28,14 @@ std::vector<Finding> nodiscard_contract_findings(
              fact.contract != ResultContract::mandatory_handling)) {
             continue;
         }
+        const bool point = fact.source_point && fact.expression.length == 0 &&
+            fact.statement.length == 0 && fact.expression.offset == fact.statement.offset &&
+            fact.expression.offset < source.size() &&
+            (static_cast<unsigned char>(source[fact.expression.offset]) & 0xc0) != 0x80;
         if (!valid_range(fact.expression, source.size()) ||
             !valid_range(fact.statement, source.size()) ||
             !contains(fact.statement, fact.expression) ||
-            (!fact.expression.length && fact.statement.length)) {
+            (!point && (fact.expression.length == 0 || fact.statement.length == 0))) {
             continue;
         }
         std::string message = fact.contract == ResultContract::nodiscard

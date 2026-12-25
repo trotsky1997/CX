@@ -42,16 +42,39 @@ int main() {
     assert(scheduler.complete(*animated, true));
     assert(!scheduler.next_wake(epoch + 10ms));
 
+    // A deadline-only frame restores its consumed deadline on failure,
+    // but must not replace a newer deadline installed by the caller.
+    scheduler.set_animation_deadline(epoch + 20ms);
+    auto failed_animation = scheduler.begin_frame(epoch + 20ms);
+    assert(failed_animation);
+    assert(scheduler.complete(*failed_animation, false));
+    assert(scheduler.next_wake(epoch + 20ms) == epoch + 20ms);
+    auto animation_retry = scheduler.begin_frame(epoch + 20ms);
+    assert(animation_retry && *animation_retry != *failed_animation);
+    assert(!scheduler.complete(*failed_animation, true));
+    scheduler.set_animation_deadline(epoch + 30ms);
+    assert(scheduler.complete(*animation_retry, false));
+    assert(scheduler.next_wake(epoch + 20ms) == epoch + 30ms);
+    assert(!scheduler.begin_frame(epoch + 29ms));
+    auto replacement = scheduler.begin_frame(epoch + 30ms);
+    assert(replacement);
+    scheduler.cancel();
+    assert(!scheduler.complete(*replacement, true));
+    assert(scheduler.next_wake(epoch + 30ms) == epoch + 30ms);
+    auto replacement_retry = scheduler.begin_frame(epoch + 30ms);
+    assert(replacement_retry && scheduler.complete(*replacement_retry, true));
+    assert(!scheduler.next_wake(epoch + 30ms));
+
     scheduler.request_redraw();
-    auto canceled = scheduler.begin_frame(epoch + 11ms);
+    auto canceled = scheduler.begin_frame(epoch + 31ms);
     assert(canceled);
     scheduler.cancel();
     assert(!scheduler.complete(*canceled, true)); // Canceled ticket is stale.
-    auto after_cancel = scheduler.begin_frame(epoch + 11ms);
+    auto after_cancel = scheduler.begin_frame(epoch + 31ms);
     assert(after_cancel);
     scheduler.close();
     assert(scheduler.closed());
     assert(!scheduler.complete(*after_cancel, true));
-    assert(!scheduler.begin_frame(epoch + 12ms));
-    assert(!scheduler.next_wake(epoch + 12ms));
+    assert(!scheduler.begin_frame(epoch + 32ms));
+    assert(!scheduler.next_wake(epoch + 32ms));
 }

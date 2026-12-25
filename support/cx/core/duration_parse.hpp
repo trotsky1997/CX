@@ -53,6 +53,10 @@ namespace detail {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
 }
 [[nodiscard]] constexpr bool duration_digit(char c) noexcept { return c >= '0' && c <= '9'; }
+[[nodiscard]] constexpr std::uint64_t duration_gcd(std::uint64_t a, std::uint64_t b) noexcept {
+    while (b != 0) { const auto remainder = a % b; a = b; b = remainder; }
+    return a;
+}
 }
 
 // Parses a signed decimal duration into an exact signed nanosecond count. Terms
@@ -101,6 +105,8 @@ parse_duration(TextView input) noexcept {
         }
         if (!have_digit)
             return std::unexpected(DurationParseError(DurationParseErrorCode::invalid_number, term_start));
+        // The canonical formatter emits a space before the unit.
+        while (i < s.size() && detail::duration_space(s[i])) ++i;
         const std::size_t unit_start = i;
         while (i < s.size() && ((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= 'A' && s[i] <= 'Z'))) ++i;
         if (unit_start == i)
@@ -119,9 +125,13 @@ parse_duration(TextView input) noexcept {
                 return std::unexpected(DurationParseError(DurationParseErrorCode::fractional_nanosecond, term_start));
             std::uint64_t denominator = 1;
             for (std::size_t n = 0; n < fraction_digits; ++n) denominator *= 10;
-            if (fraction > limit / scale || fraction * scale % denominator != 0)
+            // Reduce the ratio first so an exact fraction is not rejected
+            // by an overflowing intermediate product (e.g. .5 with 19 digits).
+            const auto common = detail::duration_gcd(scale, denominator);
+            const auto divisor = denominator / common;
+            if (fraction % divisor != 0)
                 return std::unexpected(DurationParseError(DurationParseErrorCode::fractional_nanosecond, term_start));
-            const auto part = fraction * scale / denominator;
+            const auto part = (fraction / divisor) * (scale / common);
             if (whole > limit / scale || whole * scale > limit - part || total > limit - whole * scale - part)
                 return std::unexpected(DurationParseError(DurationParseErrorCode::overflow, term_start));
             total += whole * scale + part;

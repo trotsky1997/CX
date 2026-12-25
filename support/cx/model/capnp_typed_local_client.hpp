@@ -66,7 +66,7 @@ public:
             return std::unexpected(Error{ErrorCode::failed, "Typed call is inactive"});
         auto result = session_->consume(question_);
         if (!result) {
-            if(result.error().code!=ErrorCode::failed)abandon();
+            if(result.error().code!=ErrorCode::limit)abandon();
             return std::unexpected(result.error());
         }
         session_ = nullptr;

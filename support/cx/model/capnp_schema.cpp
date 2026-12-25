@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <limits>
+#include <map>
 #include <set>
 #include <utility>
 
@@ -39,6 +41,16 @@ class Parser {
     bool qualified(std::string& out){if(!ident(out))return false;while(take(".")){out+='.';std::string n;if(!ident(n))return false;out+=n;}return true;}
     bool number(std::uint64_t& v){if(t().kind!=Token::number)return fail(t().loc,"expected numeric ID or ordinal");try{std::size_t z=0;v=std::stoull(t().text,&z,0);if(z!=t().text.size())return fail(t().loc,"invalid number");}catch(...){return fail(t().loc,"number out of range");}++i;return true;}
     bool id(std::uint64_t& v){return need("@")&&number(v);}
+    bool decimal_ordinal(std::uint64_t& value) {
+        if (!need("@")) return false;
+        if (t().kind != Token::number) return fail(t().loc, "expected decimal ordinal");
+        const auto& text = t().text;
+        auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value, 10);
+        if (ec != std::errc{} || end != text.data() + text.size())
+            return fail(t().loc, "invalid decimal ordinal");
+        ++i;
+        return true;
+    }
     template<class T> bool type(T& x,unsigned d){if(d>lim.max_depth)return fail(t().loc,"type nesting limit exceeded");if(!qualified(x.name))return false;if(take("(")||take("<")){const std::string close=ts[i-1].text=="("?")":">";if(t().text==close)return fail(t().loc,"generic argument list cannot be empty");do{T a;if(!type(a,d+1))return false;x.arguments.push_back(std::move(a));}while(take(","));if(!need(close))return false;}return true;}
     bool expression(std::string& out,std::string_view stop) {
         const auto b=i;
@@ -59,13 +71,39 @@ class Parser {
         out=join(b,i);
         return true;
     }
-    std::string join(std::size_t b,std::size_t e){std::string r;for(;b<e;++b){if(!r.empty()&&ts[b].kind==Token::word)r+=' ';r+=ts[b].text;}return r;}
-    bool apps(std::vector<AnnotationApplication>& a,AnnotationTarget target){while(take("$")){Location l=ts[i-1].loc;AnnotationApplication x;if(!qualified(x.name))return false;x.location=l;if(take("(")){if(take(")"))return fail(t().loc,"annotation argument cannot be empty");std::string v;if(!expression(v,")")||!need(")"))return false;x.expression=std::move(v);}a.push_back(std::move(x));if(a.size()>lim.max_annotations)return fail(l,"annotation limit exceeded");}(void)target;return true;}
+    std::string join(std::size_t b,std::size_t e){
+        std::string result;
+        for(;b<e;++b){
+            if(!result.empty()){
+                const auto& previous=ts[b-1];
+                const auto& current=ts[b];
+                // Keep distinct word/number tokens separated when whitespace
+                // or a comment occurred between them. A joined numeric
+                // expression must not turn two tokens into one literal.
+                const bool number_boundary=current.kind==Token::number &&
+                    (previous.kind==Token::word || previous.kind==Token::number) &&
+                    previous.loc.offset + previous.text.size() < current.loc.offset;
+                if(current.kind==Token::word || number_boundary) result+=' ';
+            }
+            result+=ts[b].text;
+        }
+        return result;
+    }
+    bool apps(std::vector<AnnotationApplication>& a,AnnotationTarget target){while(take("$")){Location l=ts[i-1].loc;AnnotationApplication x;if(!qualified(x.name))return false;x.location=l;if(take("(")){
+            const auto argument_begin = ts[i-1].loc.offset + 1;
+            if(take(")"))return fail(t().loc,"annotation argument cannot be empty");
+            if(t().text==",")return fail(t().loc,"annotation argument cannot begin with a comma");
+            std::string parsed_expression;
+            if(!expression(parsed_expression,")"))return false;
+            const auto argument_end = t().loc.offset;
+            if(!need(")"))return false;
+            x.expression = std::string(s.substr(argument_begin, argument_end - argument_begin));
+        }a.push_back(std::move(x));if(a.size()>lim.max_annotations)return fail(l,"annotation limit exceeded");}(void)target;return true;}
     bool field(Declaration& d, std::set<unsigned>& ord, std::set<std::string>& names, bool in_union) {
         Field f;
         f.location=t().loc;
         std::uint64_t o;
-        if(!ident(f.name)||!id(o)) return false;
+        if(!ident(f.name)||!decimal_ordinal(o)) return false;
         if(o>65535||!ord.insert(static_cast<unsigned>(o)).second)
             return fail(f.location,"invalid or duplicate ordinal");
         if(!names.insert(f.name).second) return fail(f.location,"duplicate field name");
@@ -104,7 +142,7 @@ class Parser {
             const auto loc=t().loc;
             method.location={loc.offset,loc.line,loc.column};
             std::uint64_t ordinal;
-            if(!ident(method.name)||!id(ordinal)) return false;
+            if(!ident(method.name)||!decimal_ordinal(ordinal)) return false;
             if(ordinal>65535||!ordinals.insert(static_cast<unsigned>(ordinal)).second)
                 return fail(loc,"invalid or duplicate method ordinal");
             if(!names.insert(method.name).second) return fail(loc,"duplicate method name");
@@ -181,7 +219,7 @@ class Parser {
             Enumerator e;
             e.location=t().loc;
             std::uint64_t o;
-            if(!ident(e.name)||!id(o)) return false;
+            if(!ident(e.name)||!decimal_ordinal(o)) return false;
             if(o>65535||!ord.insert(static_cast<unsigned>(o)).second)
                 return fail(e.location,"invalid or duplicate ordinal");
             if(!names.insert(e.name).second) return fail(e.location,"duplicate enumerator name");
@@ -191,10 +229,44 @@ class Parser {
         }
         return need("}");
     }
-    bool annotation(AnnotationDeclaration& a){a.location=t().loc;++i;if(!ident(a.name)||!id(a.id)||!need("("))return false;std::set<AnnotationTarget> seen;do{std::string x;if(!ident(x))return false;AnnotationTarget q;if(x=="file")q=AnnotationTarget::file;else if(x=="struct")q=AnnotationTarget::structure;else if(x=="field")q=AnnotationTarget::field;else if(x=="enum")q=AnnotationTarget::enumeration;else if(x=="enumerant")q=AnnotationTarget::enumerator;else if(x=="interface")q=AnnotationTarget::interface_type;else return fail(t().loc,"unsupported annotation target");if(!seen.insert(q).second)return fail(t().loc,"duplicate annotation target");a.targets.push_back(q);}while(take(","));if(!need(")")||!need(":")||!type(a.value_type,0)||!need(";"))return false;return true;}
+    bool annotation(AnnotationDeclaration& a){a.location=ts[i-1].loc;if(!ident(a.name)||!id(a.id)||!need("("))return false;std::set<AnnotationTarget> seen;do{std::string x;if(!ident(x))return false;AnnotationTarget q;if(x=="file")q=AnnotationTarget::file;else if(x=="struct")q=AnnotationTarget::structure;else if(x=="field")q=AnnotationTarget::field;else if(x=="enum")q=AnnotationTarget::enumeration;else if(x=="enumerant")q=AnnotationTarget::enumerator;else if(x=="interface")q=AnnotationTarget::interface_type;else return fail(t().loc,"unsupported annotation target");if(!seen.insert(q).second)return fail(t().loc,"duplicate annotation target");a.targets.push_back(q);}while(take(","));if(!need(")")||!need(":")||!type(a.value_type,0)||!need(";"))return false;return true;}
+    // Resolve locally declared annotation targets after the full source has
+    // been parsed, including declarations appearing after an application.
+    bool validate_annotation_targets(const Document& doc) {
+        std::map<std::string, const AnnotationDeclaration*> local;
+        for (const auto& decl : doc.annotation_declarations)
+            if (!local.emplace(decl.name, &decl).second)
+                return fail(decl.location, "duplicate annotation declaration: " + decl.name);
+        auto applications = [&](const auto& apps, AnnotationTarget target) {
+            for (const auto& app : apps) {
+                auto found = local.find(app.name);
+                if (found == local.end()) continue; // unresolved references retain source metadata
+                const auto& targets = found->second->targets;
+                if (std::find(targets.begin(), targets.end(), target) == targets.end())
+                    return fail(app.location, "annotation target not declared: " + app.name);
+            }
+            return true;
+        };
+        if (!applications(doc.annotations, AnnotationTarget::file)) return false;
+        auto visit = [&](auto&& self, const Declaration& decl) -> bool {
+            const auto target = decl.kind == Kind::structure ? AnnotationTarget::structure :
+                decl.kind == Kind::enumeration ? AnnotationTarget::enumeration : AnnotationTarget::interface_type;
+            if (!applications(decl.annotations, target)) return false;
+            for (const auto& field : decl.fields)
+                if (!applications(field.annotations, AnnotationTarget::field)) return false;
+            for (const auto& member : decl.enumerators)
+                if (!applications(member.annotations, AnnotationTarget::enumerator)) return false;
+            for (const auto& child : decl.nested)
+                if (!self(self, child)) return false;
+            return true;
+        };
+        for (const auto& decl : doc.declarations)
+            if (!visit(visit, decl)) return false;
+        return true;
+    }
 public:
     Parser(std::string_view x,ParseLimits z):s(x),lim(z){}
-    std::expected<Document,Error> run(){if(s.size()>lim.max_bytes)return std::unexpected(Error{{},"source byte limit exceeded"});if(!lex())return std::unexpected(*failure);Document d;bool have_id=false;while(t().kind!=Token::end){if(take("@")){if(have_id)return std::unexpected(err(t().loc,"duplicate file ID"));if(!number(d.file_id)||!need(";"))return std::unexpected(*failure);have_id=true;}else if(take("using")){Location l=ts[i-1].loc;std::string a;if(!ident(a)||!need("=")||!take("import")||t().kind!=Token::string_lit)return std::unexpected(err(t().loc,"expected using alias = import string"));std::string pth=t().text.substr(1,t().text.size()-2);++i;if(!need(";"))return std::unexpected(*failure);d.imports.push_back({a,pth,l});}else if(take("annotation")){AnnotationDeclaration a;if(!annotation(a))return std::unexpected(*failure);d.annotation_declarations.push_back(std::move(a));}else if(t().text=="struct"||t().text=="enum"||t().text=="interface"){Declaration x;if(!decl(x,0))return std::unexpected(*failure);d.declarations.push_back(std::move(x));}else if(t().text=="$"){if(!apps(d.annotations,AnnotationTarget::file)||!need(";"))return std::unexpected(*failure);}else return std::unexpected(err(t().loc,"unsupported or misplaced declaration"));}if(!have_id)return std::unexpected(err({0,1,1},"missing file ID"));return d;}
+    std::expected<Document,Error> run(){if(s.size()>lim.max_bytes)return std::unexpected(Error{{},"source byte limit exceeded"});if(!lex())return std::unexpected(*failure);Document d;bool have_id=false;while(t().kind!=Token::end){if(take("@")){if(have_id)return std::unexpected(err(t().loc,"duplicate file ID"));d.file_id_location=ts[i-1].loc;if(!number(d.file_id)||!need(";"))return std::unexpected(*failure);have_id=true;}else if(take("using")){Location l=ts[i-1].loc;std::string a;if(!ident(a)||!need("=")||!take("import")||t().kind!=Token::string_lit)return std::unexpected(err(t().loc,"expected using alias = import string"));std::string pth=t().text.substr(1,t().text.size()-2);++i;if(!need(";"))return std::unexpected(*failure);d.imports.push_back({a,pth,l});}else if(take("annotation")){AnnotationDeclaration a;if(!annotation(a))return std::unexpected(*failure);d.annotation_declarations.push_back(std::move(a));}else if(t().text=="struct"||t().text=="enum"||t().text=="interface"){Declaration x;if(!decl(x,0))return std::unexpected(*failure);d.declarations.push_back(std::move(x));}else if(t().text=="$"){if(!apps(d.annotations,AnnotationTarget::file)||!need(";"))return std::unexpected(*failure);}else return std::unexpected(err(t().loc,"unsupported or misplaced declaration"));}if(!have_id)return std::unexpected(err({0,1,1},"missing file ID"));if(!validate_annotation_targets(d))return std::unexpected(*failure);return d;}
 };
 }
 std::expected<Document,Error> parse(std::string_view source,ParseLimits limits){return Parser(source,limits).run();}

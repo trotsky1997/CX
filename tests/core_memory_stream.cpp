@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <iostream>
 #include <span>
+#include <limits>
 #include <type_traits>
 
 #include <cx/core/memory_stream.hpp>
@@ -291,6 +292,50 @@ void test_read_exact_and_write_all_integration(std::uint64_t &checks) {
           dst[4] == B(0x02) && dst[5] == B(0x03));
 }
 
+
+void test_span_seek(std::uint64_t &checks) {
+    using cx::io::MemoryStreamError;
+    const std::array<std::byte, 3> src{B(0), B(2), B(3)};
+    cx::io::SpanReader reader(cx::Bytes{src});
+    std::array<std::byte, 1> out{};
+    CHECK(reader.seek(2));
+    CHECK(reader.position() == 2 && reader.remaining() == 1);
+    auto last = reader.read_some(out);
+    CHECK(last && last->eof && out[0] == B(3));
+    CHECK(reader.seek(0));
+    auto first = reader.read_some(out);
+    CHECK(first && !first->eof && out[0] == B(0));
+    auto bad = reader.seek((std::numeric_limits<std::size_t>::max)());
+    CHECK(!bad && bad.error() == MemoryStreamError::out_of_range);
+    CHECK(reader.position() == 1 && reader.remaining() == 2);
+    CHECK(reader.seek(src.size()));
+    auto eof = reader.read_some(out);
+    CHECK(eof && eof->count == 0 && eof->eof);
+    cx::io::SpanReader empty(cx::Bytes{});
+    CHECK(empty.seek(0));
+    CHECK(!empty.seek(1));
+
+    std::array<std::byte, 3> dst{B(9), B(8), B(7)};
+    {
+        cx::io::SpanWriter writer(cx::MutableBytes{dst});
+        CHECK(writer.seek(2));
+        CHECK(writer.position() == 2 && writer.remaining() == 1);
+        CHECK(writer.write_some(cx::Bytes{src}.first(1)).value() == 1);
+        CHECK(writer.seek(0));
+        CHECK(writer.write_some(cx::Bytes{src}.subspan(1, 1)).value() == 1);
+        auto invalid = writer.seek(4);
+        CHECK(!invalid && invalid.error() == MemoryStreamError::out_of_range);
+        CHECK(writer.position() == 1 && writer.remaining() == 2);
+        CHECK(writer.seek(dst.size()));
+        CHECK(!writer.write_some(src));
+    }
+    CHECK((dst == std::array<std::byte, 3>{B(2), B(8), B(0)}));
+    cx::io::SpanWriter empty_writer(cx::MutableBytes{});
+    CHECK(empty_writer.seek(0));
+    CHECK(!empty_writer.seek(1));
+    CHECK(cx::io::error_code(MemoryStreamError::out_of_range) == "cx.io.out_of_range");
+}
+
 #ifndef CX_MEMORY_STREAM_STRICT_TEST
 void test_overlap_safe_copies(std::uint64_t &checks) {
     // 1. SpanReader overlap: dst > src (shift right by 2 within same buffer).
@@ -369,6 +414,7 @@ int main() {
     test_span_reader_chunks_eof_and_zero(checks);
     test_span_writer_capacity_zero_and_errors(checks);
     test_read_exact_and_write_all_integration(checks);
+    test_span_seek(checks);
 #ifndef CX_MEMORY_STREAM_STRICT_TEST
     test_overlap_safe_copies(checks);
 #endif

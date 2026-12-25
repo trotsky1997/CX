@@ -8,7 +8,8 @@
 namespace cx::upstream_native {
 
 // Parsed form of a Conan package reference:
-//   name/version@user/channel#recipe_revision:package_id#package_revision
+//   name/version[@user/channel]#recipe_revision:package_id#package_revision
+// An omitted user/channel remains empty; a present pair must be complete.
 //
 // Conan package IDs are opaque identifiers. Platforms and variants therefore
 // come only from explicitly declared settings/options supplied by the caller.

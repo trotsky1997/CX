@@ -6,6 +6,7 @@
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -59,6 +60,14 @@ struct MoveCtorOnly {
 
 template <class R>
 concept can_try_front = requires(R &&r) { std::forward<R>(r).try_front(); };
+template <class R>
+concept can_try_at = requires(R &&r) { std::forward<R>(r).try_at(0); };
+static_assert(can_try_at<cx::Ring<int, 4>&>);
+static_assert(can_try_at<const cx::Ring<int, 4>&>);
+static_assert(!can_try_at<cx::Ring<int, 4>&&>);
+static_assert(!can_try_at<const cx::Ring<int, 4>&&>);
+static_assert(std::same_as<decltype(std::declval<const cx::Ring<int, 4>&>().try_at(0)),
+              cx::Result<std::reference_wrapper<const int>, cx::RingError>>);
 template <class R>
 concept can_try_pop = requires(R &r) { r.try_pop(); };
 
@@ -488,6 +497,70 @@ void test_throwing_assignment_wrapped_no_hidden_slots(std::uint64_t &checks) {
 }
 #endif
 
+void test_fifo_index(std::uint64_t &checks) {
+    cx::Ring<int, 3> ring;
+    CHECK(!ring.try_at(0) && ring.try_at(0).error() == cx::RingError::out_of_range);
+    CHECK(ring.try_push(1));
+    CHECK(ring.try_push(2));
+    CHECK(ring.try_push(3));
+    CHECK(ring.try_pop().value() == 1);
+    CHECK(ring.try_push(4));
+    CHECK(ring.try_at(0)->get() == 2);
+    CHECK(ring.try_at(1)->get() == 3);
+    CHECK(ring.try_at(2)->get() == 4);
+    ring.try_at(2)->get() = 9;
+    const auto &view = ring;
+    CHECK(view.try_at(2)->get() == 9);
+    CHECK(!view.try_at(3) && view.try_at(3).error() == cx::RingError::out_of_range);
+    CHECK(!view.try_at((std::numeric_limits<std::size_t>::max)()));
+    CHECK(ring.try_pop().value() == 2);
+    CHECK(ring.try_pop().value() == 3);
+    CHECK(ring.try_pop().value() == 9);
+    CHECK(!ring.try_at(0));
+    cx::Ring<int, 0> zero;
+    CHECK(!zero.try_at(0) && zero.try_at(0).error() == cx::RingError::out_of_range);
+    CHECK(cx::error_code(cx::RingError::out_of_range) == "cx.core.out_of_range");
+}
+
+struct ImmovableRingItem {
+    int &constructed;
+    int &destroyed;
+    int value;
+    ImmovableRingItem(int &c, int &d, int v) noexcept
+        : constructed(c), destroyed(d), value(v) { ++constructed; }
+    ImmovableRingItem(const ImmovableRingItem &) = delete;
+    ImmovableRingItem(ImmovableRingItem &&) = delete;
+    ~ImmovableRingItem() noexcept { ++destroyed; }
+};
+
+void test_emplace_discard(std::uint64_t &checks) {
+    int constructed = 0, destroyed = 0;
+    cx::Ring<ImmovableRingItem, 2> ring;
+    CHECK(ring.try_emplace(constructed, destroyed, 1));
+    CHECK(ring.try_emplace(constructed, destroyed, 2));
+    auto full = ring.try_emplace(constructed, destroyed, 3);
+    CHECK(!full && full.error() == cx::RingError::full);
+    CHECK(constructed == 2 && destroyed == 0);
+    CHECK(ring.discard_front() && destroyed == 1);
+    CHECK(ring.try_emplace(constructed, destroyed, 3));
+    CHECK(ring.try_at(0)->get().value == 2);
+    CHECK(ring.try_at(1)->get().value == 3);
+    CHECK(ring.discard_front() && destroyed == 2);
+    CHECK(ring.discard_front() && destroyed == 3);
+    auto empty = ring.discard_front();
+    CHECK(!empty && empty.error() == cx::RingError::empty);
+    CHECK(ring.empty());
+    CHECK(ring.try_emplace(constructed, destroyed, 4));
+    ring.clear();
+    CHECK(constructed == 4 && destroyed == 4);
+    cx::Ring<ImmovableRingItem, 0> zero;
+    auto zero_full = zero.try_emplace(constructed, destroyed, 5);
+    CHECK(!zero_full && zero_full.error() == cx::RingError::full);
+    auto zero_empty = zero.discard_front();
+    CHECK(!zero_empty && zero_empty.error() == cx::RingError::empty);
+    CHECK(constructed == 4 && destroyed == 4);
+}
+
 } // namespace
 
 int main() {
@@ -496,6 +569,8 @@ int main() {
     test_rejected_input_and_move_only(checks);
     test_pop_clear_and_destructor_counts_wrapped(checks);
     test_zero_capacity(checks);
+    test_fifo_index(checks);
+    test_emplace_discard(checks);
 #ifndef CX_RING_STRICT_TEST
     test_throwing_assignment_wrapped_no_hidden_slots(checks);
 #endif

@@ -7,6 +7,7 @@
 #include "sdk.hpp"
 #include "inputs.hpp"
 #include <cerrno>
+#include <charconv>
 #include <memory>
 #ifdef _WIN32
 #include "windows.hpp"
@@ -150,6 +151,9 @@ Json parse_messages(const string &messages) {
     Json rows = Json::array();
     static const std::regex diagnostic(
         R"(^(.+):([0-9]+):([0-9]+): (fatal error|error|warning|note): (.*)$)");
+    // Native CXC emits ERROR: path:line:column: message rather than
+    // a GNU-style location followed by the severity.
+    static const std::regex native_error(R"(^ERROR: (.+):([0-9]+):([0-9]+): (.+)$)");
     static const std::regex code(R"(\[(-W[^\]]+)\]$)");
     while (std::getline(stream, line)) {
         if (line.ends_with('\r'))
@@ -167,6 +171,15 @@ Json parse_messages(const string &messages) {
                             {"severity", m[4].str()},
                             {"message", text},
                             {"code", kind}});
+        } else if (std::regex_match(line, m, native_error)) {
+            auto coordinate = [](const string& digits, int& value) {
+                const auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+                return parsed.ec == std::errc{} && parsed.ptr == digits.data() + digits.size() && value > 0;
+            };
+            int row = 0, column = 0;
+            if (coordinate(m[2].str(), row) && coordinate(m[3].str(), column))
+                rows.push_back({{"source", m[1].str()}, {"line", row}, {"column", column},
+                                {"severity", "error"}, {"message", m[4].str()}, {"code", "compiler"}});
         } else if (line.starts_with("fix-it:") && !rows.empty())
             rows.back()["fixits"].push_back(line.substr(7));
         else if (line.starts_with("cx[") && !line.starts_with("cx[compiler]"))

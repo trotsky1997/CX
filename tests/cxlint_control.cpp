@@ -10,7 +10,7 @@ std::vector<cx::lint::Finding> analyze_control(std::string_view source) {
     const cx::lint::Lexed lexed = cx::lint::lex(source);
     assert(!lexed.error.has_value());
     std::vector<cx::lint::Finding> findings;
-    cx::lint::control_rules(lexed.tokens, findings);
+    cx::lint::control_rules(source, lexed.tokens, findings);
     return findings;
 }
 
@@ -53,6 +53,17 @@ int main() {
         const auto findings = analyze_control(source);
         assert(count_rule(findings, empty_rule) == 2);
         assert(!first_rule(findings, empty_rule)->edit.has_value());
+    }
+    {
+        constexpr std::string_view source = "if (ready); /* same line */ { work(); }";
+        const auto findings = analyze_control(source);
+        assert(count_rule(findings, empty_rule) == 1);
+        assert(first_rule(findings, empty_rule)->offset == source.find(';'));
+    }
+    for (std::string_view source : {"if (ready);\n{ work(); }",
+                                   "while (ready);\r\n{ work(); }",
+                                   "for (;;); /* gap\n */ { work(); }"}) {
+        assert(count_rule(analyze_control(source), empty_rule) == 0);
     }
     {
         constexpr std::string_view source = "if (ready) {}";

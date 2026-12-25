@@ -13,9 +13,13 @@ std::string normalize_source_path(std::string_view path) {
     slashed.reserve(path.size());
     for (char ch : path) slashed.push_back(ch == '\\' ? '/' : ch);
 
-    const bool absolute = !slashed.empty() && slashed.front() == '/';
+    const bool drive_root = slashed.size() >= 3 &&
+        ((slashed[0] >= 'A' && slashed[0] <= 'Z') || (slashed[0] >= 'a' && slashed[0] <= 'z')) &&
+        slashed[1] == ':' && slashed[2] == '/';
+    const bool absolute = drive_root || (!slashed.empty() && slashed.front() == '/');
     std::vector<std::string> parts;
-    std::size_t pos = 0;
+    // Keep the drive prefix outside the components so '..' cannot remove it.
+    std::size_t pos = drive_root ? 3 : 0;
     while (pos < slashed.size()) {
         while (pos < slashed.size() && slashed[pos] == '/') ++pos;
         const std::size_t begin = pos;
@@ -30,7 +34,7 @@ std::string normalize_source_path(std::string_view path) {
         }
     }
 
-    std::string result = absolute ? "/" : "";
+    std::string result = drive_root ? slashed.substr(0, 3) : absolute ? "/" : "";
     for (const auto& part : parts) {
         if (!result.empty() && result.back() != '/') result.push_back('/');
         result += part;

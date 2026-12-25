@@ -73,6 +73,7 @@ struct Target {
     Json provenance = Json::array(), imports = Json::object();
     Variables module_interfaces;
     bool named_modules = false;
+    Strings precompile_headers, precompile_excluded_sources;
     Json config() const;
     Json data() const;
 };
@@ -118,7 +119,7 @@ struct Context {
          globs = Json::array(), probes = Json::object();
     Strings notes;
     // Future action outputs are paths, not configuration-time file contents.
-    std::set<string> declared_outputs;
+    std::set<string> declared_outputs, virtual_directories;
     unsigned long long bytes = 0, operations = 0;
     explicit Context(const Path &directory, const Options &opt);
     void tick(const Location &, std::size_t cost = 1);
@@ -129,6 +130,7 @@ struct Context {
     string load(const Path &, const Location &, bool raw_bytes = false);
     GeneratorInput generator_input(const string &, GeneratorRelation, const Location &);
     void emit(const string &relative, const string &body, const Location &);
+    void make_directory(const Path &, const Location &);
     string declare_output(const Path &base, const string &, const Location &);
     void note(const string &text) { unique_add(notes, text); }
 };
@@ -139,5 +141,15 @@ std::vector<Graph> parse_ninja(Context &);
 std::vector<Graph> parse_xmake(Context &);
 Json generator_constraints(const std::vector<Graph> &);
 Json generated_action_specification(const Graph &, const Json &overrides);
+void record_candidate_origin(Json &, const Json &target, const string &profile);
+void record_candidate_test(Json &tests, const string &key, const Json &test,
+                           const string &target, const string &profile);
+void collect_candidate_action_material(const Path &, const Json &native,
+                                       const std::set<string> &outputs, const Json &configured,
+                                       std::set<string> &inputs, std::set<string> &directories);
+Json materialize_candidate_directories(const Path &source, const Path &stage,
+                                       const std::set<string> &directories,
+                                       const std::set<string> &action_outputs, Json &probes,
+                                       const std::set<string> &virtual_directories = {});
 int compile(const Path &source, const Options &opt);
 } // namespace cx::migration

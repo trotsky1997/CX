@@ -24,7 +24,9 @@ Result<Tensor> index_select(TensorView input, std::size_t axis,
                            std::size_t max_bytes = default_max_bytes);
 
 // Updates have the same rank as base. Repeated indices are accumulated in
-// logical row-major update order into a new tensor.
+// logical row-major order per destination with compensated double sums
+// narrowed once to the new F32 tensor. The index order workspace is bounded
+// independently from max_bytes (the owning result budget).
 Result<Tensor> scatter_add(TensorView base, std::size_t axis,
                           std::span<const std::int64_t> indices, TensorView updates,
                           std::size_t max_bytes = default_max_bytes);

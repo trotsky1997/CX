@@ -63,6 +63,11 @@ Strings list(const string &s, bool empty) {
         r.push_back(value);
     return r;
 }
+void apply_test_labels(Test &test, const string &value, bool append) {
+    auto labels = list(value);
+    if (append) extend(test.labels, labels);
+    else test.labels = std::move(labels);
+}
 namespace {
 class Parser {
     const string &src;
@@ -251,7 +256,22 @@ class Parser {
     }
 };
 } // namespace
-Code parse(const string &text, const string &name) { return Parser(text, name).all(); }
+Code parse(const string &text, const string &name) {
+    // The parser's peek() uses zero to represent end of input. Its public
+    // bytes-to-IR boundary must reject an actual NUL rather than treating a
+    // prefix as a complete program, including when called without Context.
+    if (const auto offset = text.find('\0'); offset != string::npos) {
+        Location at{name};
+        for (size_t i = 0; i < offset; ++i) {
+            if (text[i] == '\n') {
+                ++at.line;
+                at.column = 1;
+            } else ++at.column;
+        }
+        at.error("NUL in CMake input", "syntax");
+    }
+    return Parser(text, name).all();
+}
 string Scope::value(const string &key, const string &fallback) const {
     auto it = vars.find(key);
     return it == vars.end() ? fallback : it->second;

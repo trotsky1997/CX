@@ -27,9 +27,12 @@ void validate(const Json& request) {
     for (const char* key : {"function", "materialId"})
         if (request.contains(key) && !request.at(key).is_string())
             throw std::invalid_argument(std::string(key) + " must be a string");
-    for (const char* key : {"symbol", "phi", "predecessor", "destination", "sourceTemp", "maxRecords"})
+    for (const char* key : {"symbol", "phi", "predecessor", "destination", "maxRecords"})
         if (request.contains(key) && !natural(request.at(key)))
             throw std::invalid_argument(std::string(key) + " must be a nonnegative integer");
+    if (request.contains("sourceTemp") && !request.at("sourceTemp").is_null() &&
+        !natural(request.at("sourceTemp")))
+        throw std::invalid_argument("sourceTemp must be a nonnegative integer or null");
 }
 
 struct Stage {
@@ -100,7 +103,8 @@ Json phi_edge_query(const Json& report, const Json& request, std::size_t record_
                 if (!row.is_object()) continue;
                 bool selected = true;
                 for (const char* key : {"phi", "predecessor", "destination", "sourceTemp"})
-                    if (!matches(request, key, field(row, key))) selected = false;
+                    if (request.contains(key) &&
+                        (!row.contains(key) || !matches(request, key, row.at(key)))) selected = false;
                 if (!selected) continue;
                 if (emitted >= limit) {
                     entry["truncated"] = true;

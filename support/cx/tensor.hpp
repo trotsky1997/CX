@@ -96,3 +96,5 @@
 #include "tensor/tensor_gated_feed_forward.hpp"
 #include "tensor/scheduled_momentum_rmsprop.hpp"
 #include "tensor/tensor_masked_sequence_loss.hpp"
+#include "tensor/training_step.hpp"
+#include "tensor/named_graph_training.hpp"

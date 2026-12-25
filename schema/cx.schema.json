@@ -1041,10 +1041,24 @@
         "name": { "type": "string", "minLength": 1 },
         "tag": { "type": "string", "minLength": 1 },
         "id": { "type": "string", "minLength": 1 },
+        "name-regex": { "type": "string", "minLength": 1, "x-cx-field": "nameRegex", "description": "Explicit case-sensitive ECMAScript regex search on the test name; combines with literal name/tag/id." },
         "repeat": { "type": "integer", "minimum": 1, "maximum": 1000 },
         "seed": { "type": "integer", "minimum": 0, "maximum": 9223372036854775807 },
         "max-invocations": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807, "x-cx-field": "maxInvocations" },
-        "fail-fast": { "type": "boolean", "x-cx-field": "failFast" }
+        "fail-fast": { "type": "boolean", "x-cx-field": "failFast" },
+        "working-directory": { "type": "string", "minLength": 1, "x-cx-field": "workingDirectory", "description": "Existing local Linux test invocation directory relative to the selected runtime root." },
+        "platform": { "$ref": "#/$defs/platform", "description": "Select native runner invocations for the resolved target; OR within a field, AND across fields." },
+        "environment": {
+          "type": "object",
+          "description": "Local Linux test child environment overlay. Literal values are nonsecret manifest configuration; use {from = NAME} to resolve a parent variable only at launch.",
+          "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "object", "properties": { "from": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" } }, "required": ["from"], "additionalProperties": false }
+            ]
+          }
+        }
       },
       "required": ["kind"],
       "additionalProperties": false
@@ -1074,6 +1088,10 @@
       "additionalProperties": false
     },
     "native": {
+      "$ref": "#/$defs/nativePartial",
+      "required": ["kind", "sources"]
+    },
+    "nativePartial": {
       "type": "object",
       "properties": {
         "api": { "$ref": "#/$defs/nativeApi" },
@@ -1241,6 +1259,13 @@
               "label": {
                 "type": "string",
                 "minLength": 1
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
               },
               "arguments": {
                 "type": "array",
@@ -1457,6 +1482,13 @@
           },
           "x-cx-field": "stripSections"
         },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "label": {
           "type": "string",
           "minLength": 1
@@ -1638,6 +1670,12 @@
             "actions"
           ],
           "properties": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cx-generated-plan/1"
+              ]
+            },
             "actions": {
               "type": "array",
               "maxItems": 256,
@@ -1655,6 +1693,12 @@
             "actions"
           ],
           "properties": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cx-generated-plan/1"
+              ]
+            },
             "actions": {
               "type": "array",
               "maxItems": 256,
@@ -1673,6 +1717,12 @@
             "actions"
           ],
           "properties": {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cx-generated-plan/1"
+              ]
+            },
             "actions": {
               "type": "array",
               "maxItems": 256,
@@ -2324,11 +2374,7 @@
           }
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "kind",
-        "sources"
-      ]
+      "additionalProperties": false
     },
     "overlay": {
       "type": "object",
@@ -2430,7 +2476,7 @@
           }
         },
         "native": {
-          "$ref": "#/$defs/native"
+          "$ref": "#/$defs/nativePartial"
         },
         "wasm": {
           "$ref": "#/$defs/wasm"
@@ -2937,7 +2983,7 @@
                 "type": "object",
                 "properties": {
                   "native": {
-                    "$ref": "#/$defs/native"
+                    "$ref": "#/$defs/nativePartial"
                   },
                   "features": {
                     "type": "object",
@@ -4382,7 +4428,7 @@
                 "type": "object",
                 "properties": {
                   "native": {
-                    "$ref": "#/$defs/native"
+                    "$ref": "#/$defs/nativePartial"
                   },
                   "features": {
                     "type": "object",
@@ -4824,6 +4870,7 @@
         },
         {
           "type": "object",
+          "x-cx-when": "git",
           "additionalProperties": false,
           "required": [
             "git"
@@ -4874,7 +4921,8 @@
           ],
           "properties": {
             "format": {
-              "const": "catalog"
+              "type": "string",
+              "enum": ["catalog"]
             },
             "path": {
               "type": "string",
@@ -5038,6 +5086,7 @@
         },
         {
           "type": "object",
+          "x-cx-when": "git",
           "additionalProperties": false,
           "required": [
             "git"
@@ -5070,6 +5119,7 @@
         },
         {
           "type": "object",
+          "x-cx-when": "cps",
           "additionalProperties": false,
           "required": [
             "cps"

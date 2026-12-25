@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <memory>
+#include <iostream>
 #include <stop_token>
 #include <utility>
 
@@ -37,6 +38,76 @@ public:
         return std::move(*response);
     }
 };
+
+class Factory final : public standard::ExportingCapability {
+    rpc::CapabilityId child_;
+public:
+    unsigned calls=0;
+    explicit Factory(rpc::CapabilityId child):child_(child){}
+    std::expected<standard::ExportedCallResult,rpc::Error> call_exported(
+        std::uint64_t interface_id,std::uint16_t method,cx::Bytes parameters,std::stop_token stop) override {
+        if(stop.stop_requested())
+            return std::unexpected(rpc::Error{rpc::ErrorCode::cancelled,"Canceled"});
+        if(interface_id!=8||method!=1||!bind::decode_model<Number>(parameters))
+            return std::unexpected(rpc::Error{rpc::ErrorCode::unsupported_method,"Unknown factory method"});
+        ++calls;
+        standard::ExportedCallResult result;
+        result.root_capability=true;
+        result.capabilities.push_back(child_);
+        return result;
+    }
+};
+
+standard::Payload payload(std::uint32_t value){
+    auto bytes=bind::encode_model(Number{value});assert(bytes);
+    standard::Payload p;p.content=std::move(*bytes);return p;
+}
+void acquired_capability_calls(){
+    rpc::CapabilityTable table(4);
+    auto child=std::make_shared<Increment>();auto child_id=table.insert(child);assert(child_id);
+    auto factory=std::make_shared<Factory>(*child_id);auto factory_id=table.insert(factory);assert(factory_id);
+    standard::StandardLocalSession::Limits limits;limits.client.max_pending=1;
+    standard::StandardLocalSession session(table,*factory_id,limits);
+    auto& client=session.client();
+    auto idle=client.submit_to_bootstrap(8,1,payload(0));
+    assert(!idle&&idle.error().code==standard::ClientErrorCode::not_ready);
+    assert(client.bootstrap());
+    auto early=client.submit_to_bootstrap(8,1,payload(0));assert(early);
+    assert(client.pending()==1&&session.queued()==2);
+    auto full=client.submit_to_bootstrap(8,1,payload(0));
+    assert(!full&&full.error().code==standard::ClientErrorCode::busy);
+    auto undelivered=session.pump(0);assert(undelivered&&*undelivered==0&&factory->calls==0);
+    auto bootstrap_delivered=session.pump(32);assert(bootstrap_delivered);
+    assert(client.state()==standard::StandardClient::State::ready&&factory->calls==1);
+    auto result=client.consume(*early);
+    assert(result&&result->content_is_capability&&result->capabilities.size()==1);
+    const auto acquired=result->capabilities.front().id;
+    auto direct=client.submit_to(acquired,7,1,payload(89));assert(direct);
+    auto waiting=client.consume(*direct);
+    assert(!waiting&&waiting.error().code==standard::ClientErrorCode::not_ready);
+    auto direct_delivered=session.pump(32);assert(direct_delivered);
+    auto answer=client.consume(*direct);assert(answer);
+    auto number=bind::decode_model<Number>(answer->content.bytes());
+    assert(number&&number->value==90&&child->calls==1);
+    auto canceled=client.submit_to(acquired,7,1,payload(100));assert(canceled);
+    assert(client.cancel(*canceled));
+    auto drained=session.pump(32);assert(drained);
+    assert(!client.consume(*canceled));
+    assert(!client.release(acquired,2)); // one caller-owned result reference
+    assert(client.release(acquired));
+    auto released=session.pump(32);assert(released);
+    auto gone=client.submit_to(acquired,7,1,payload(0));
+    assert(!gone&&gone.error().code==standard::ClientErrorCode::invalid_message);
+    assert(client.pending()==0&&session.queued()==0);
+    session.close();
+    assert(session.closed()&&table.resolve(*child_id)&&table.resolve(*factory_id)&&number->value==90);
+    std::cout<<"PASS local acquired capability and pending bootstrap\n"
+             <<"Observed bootstrap_messages="<<*bootstrap_delivered<<" factory_calls="<<factory->calls
+             <<" direct_delivery_messages="<<*direct_delivered<<" direct_value="<<number->value
+             <<" child_callbacks="<<child->calls<<" canceled_drain_messages="<<*drained
+             <<" release_messages="<<*released<<" pending_limit=1 excessive_release=1"
+             <<" rejected_after_release=1 final_pending="<<client.pending()<<" final_queue="<<session.queued()<<"\n";
+}
 
 void local_typed_calls() {
     rpc::CapabilityTable table(4);
@@ -138,6 +209,7 @@ void bounded_transport() {
 }
 
 int main() {
+    acquired_capability_calls();
     local_typed_calls();
     cancel_pending();
     bounded_transport();

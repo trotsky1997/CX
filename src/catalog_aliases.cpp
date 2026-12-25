@@ -2,6 +2,7 @@
 #include "catalog_aliases.hpp"
 #include <set>
 #include <stdexcept>
+#include <tuple>
 
 namespace cx::upstream_native {
 namespace {
@@ -47,6 +48,7 @@ AliasDocument parse_catalog_aliases(std::string_view text, const Bounds& bounds)
     if (root.at("aliases").size() > bounds.max_records) throw std::length_error("alias count exceeds bound");
     AliasDocument result;
     std::set<string> names;
+    std::size_t coordinate_count = 0;
     for (const auto& item : root.at("aliases")) {
         CatalogAlias alias;
         alias.name = required_text(item, "name");
@@ -55,11 +57,19 @@ AliasDocument parse_catalog_aliases(std::string_view text, const Bounds& bounds)
         if (!names.insert(alias.name).second) throw std::invalid_argument("duplicate alias declaration: " + alias.name);
         if (!item.contains("coordinates") || !item.at("coordinates").is_array() || item.at("coordinates").empty())
             throw std::invalid_argument("alias must declare coordinates");
+        std::set<std::tuple<string, string, string, std::optional<string>, std::optional<string>>> seen;
         for (const auto& value : item.at("coordinates")) {
+            // An alias can name multiple native coordinates. Bound the total
+            // coordinate inventory as well as the top-level alias count.
+            if (coordinate_count >= bounds.max_records)
+                throw std::length_error("alias coordinate count exceeds bound");
+            ++coordinate_count;
             AliasCoordinate c{required_text(value, "provider"), required_text(value, "registry"),
                               required_text(value, "package"), std::nullopt, std::nullopt};
             if (value.contains("version")) c.version = required_text(value, "version");
             if (value.contains("platform")) c.platform = required_text(value, "platform");
+            if (!seen.emplace(c.provider, c.registry, c.package, c.version, c.platform).second)
+                throw std::invalid_argument("duplicate alias coordinate: " + alias.name);
             alias.coordinates.push_back(std::move(c));
         }
         result.aliases.push_back(std::move(alias));

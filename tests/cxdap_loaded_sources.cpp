@@ -2,8 +2,10 @@
 #include "../src/cxdap_loaded_sources.hpp"
 #include <cassert>
 #include <stdexcept>
+#include <utility>
 
 using namespace cx::debug;
+using cx::string;
 
 namespace {
 MaterialLine line_at(const string& path) {
@@ -58,6 +60,28 @@ int main() {
     assert(!sources.source_for_path(""));
     assert(!sources.source_body(0) && !sources.source_body(-1));
     assert(!sources.source_body(9999));
+
+    // Return an owning object, not a dependent conversion of the map entry.
+    // Missing/invalid references and unrecorded paths remain disengaged.
+    assert(!sources.source_for_path("/build/project/src/absent.cpp"));
+    assert(main->is_object() && content->is_object() && empty_body->is_object());
+    auto body_copy = sources.source_body(main_ref);
+    auto source_copy = sources.source_for_path("/build/project/src/main.cpp");
+    assert(body_copy && source_copy);
+    (*body_copy)["content"] = nullptr;
+    (*source_copy)["path"] = nullptr;
+    assert(body_copy->at("content").is_null());
+    assert(source_copy->at("path").is_null());
+    assert(sources.source_body(main_ref)->at("content") == "int main() {}");
+    assert(sources.source_for_path("/build/project/src/main.cpp")->at("path") == "/workspace/src/main.cpp");
+    const auto detached = [&] {
+        DapLoadedSources local(material, "/workspace", files, maps);
+        const auto path = local.source_for_path("/build/project/src/main.cpp");
+        const auto body = local.source_body(path->at("sourceReference").get<std::int64_t>());
+        return std::pair{path, body};
+    }();
+    assert(detached.first && detached.first->at("path") == "/workspace/src/main.cpp");
+    assert(detached.second && detached.second->at("content") == "int main() {}");
 
     // Longest component prefix wins, including Windows-style recorded paths.
     DebugMaterials windows;

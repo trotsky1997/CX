@@ -16,6 +16,9 @@ struct NavigationTargets {
     // False when the provider has not supplied a complete answer or a target
     // cannot be bound to a current source document.
     bool complete = false;
+    // Populated only when every returned Location has an explicit,
+    // valid and unambiguous target selection range.
+    Json links = Json::array();
 };
 
 // Resolve against the current buffers in documents. Each buffer has text and
@@ -23,7 +26,7 @@ struct NavigationTargets {
 //   snapshot: integer
 //   documents: { uri: { version: integer, sourceText: string } }
 //   occurrences: [{ uri, range, identity: { provider, kind, id } }]
-//   targets: [{ identity, uri, range }]
+//   targets: [{ identity, uri, range, selectionRange? }]
 //   relations: [{ source: identity, method: implementation|typeDefinition,
 //                 targets: [identity], complete: boolean }]
 // Ranges use LSP UTF-16 positions. A target range is the source location of

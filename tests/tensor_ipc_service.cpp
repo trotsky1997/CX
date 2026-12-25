@@ -2,6 +2,8 @@
 #include <cx/tensor/ipc_service.hpp>
 
 #include <cassert>
+#include <cstdio>
+#include <string_view>
 #include <cmath>
 #include <cstddef>
 #include <span>
@@ -220,7 +222,8 @@ void operation_failure() {
     expect_remote_fault(*response, 91, ti::Fault::operation_failed);
 }
 
-void local_reduction_round_trip() {
+void local_tensor_round_trip(ti::TensorService service, std::uint64_t id,
+    const tensor::Shape& expected_shape, std::span<const float> expected) {
     using namespace std::chrono_literals;
     std::random_device random;
     const auto name=std::string("cx-tensor-reduce-")+std::to_string(random())+"-"+std::to_string(random());
@@ -232,6 +235,7 @@ void local_reduction_round_trip() {
 #endif
     assert(endpoint);
     auto listener=wire::Listener::listen(*endpoint,wire::ListenOptions{16,true});
+    if(!listener)std::fprintf(stderr,"local listener: %s: %s (native %d)\n", listener.error().operation.c_str(), listener.error().message.c_str(),listener.error().native_code);
     assert(listener);
     auto client=wire::Connection::connect(*endpoint,wire::ConnectOptions{2s,true});
     assert(client);
@@ -240,18 +244,40 @@ void local_reduction_round_trip() {
     bool served=false;
     ti::ServiceOptions options;
     options.timeout=2s;
-    std::jthread worker([connection=std::move(*server),&served,options](std::stop_token stop) mutable {
+    std::jthread worker([connection=std::move(*server),&served,options,service](std::stop_token stop) mutable {
         wire::MessageStream stream(std::move(connection));
-        ti::TensorService service{ti::Reduction{tensor::ReduceOp::sum}};
         served=ti::serve_tensor_once(stream,service,options,stop).has_value();
     });
     wire::MessageStream stream(std::move(*client));
-    auto input=make_input();
-    auto output=ti::call_tensor_once(stream,913,input.view(),options);
+    auto owner=tensor::Tensor::zeros(tensor::DType::f32,{2,4});assert(owner);
+    for(std::size_t i=0;i<2;++i) {
+        assert(tensor::write_f32(owner->view(),tensor::Shape{i,1},99));
+        assert(tensor::write_f32(owner->view(),tensor::Shape{i,2},2));
+        assert(tensor::write_f32(owner->view(),tensor::Shape{i,3},99));
+    }
+    tensor::TensorView input=owner->view();input.layout.shape[1]=2;input.layout.strides[1]*=2;
+    auto output=ti::call_tensor_once(stream,id,input,options);
     worker.join();
-    assert(served && output && output->shape().empty());
-    const auto value=tensor::read_f32(output->view(),tensor::Shape{});
-    assert(value && *value==4.0f);
+    assert(served && output && output->shape()==expected_shape);
+    assert(output->view().storage.data()!=input.storage.data());
+    assert(tensor::write_f32(owner->view(),tensor::Shape{0,2},99));
+    for(std::size_t i=0;i<expected.size();++i) {
+        const auto index=tensor::index_from_linear(expected_shape,i);
+        const auto value=tensor::read_f32(output->view(),index);
+        assert(value&&std::abs(*value-expected[i])<1e-6f);
+    }
+}
+
+void local_reduction_round_trip() {
+    const float scalar[]{4};
+    local_tensor_round_trip(ti::TensorService{ti::Reduction{tensor::ReduceOp::sum}},913,{},scalar);
+    const float rows[]{2,2};
+    local_tensor_round_trip(ti::TensorService{ti::Reduction{tensor::ReduceOp::sum,1,true}},914,{2,1},rows);
+    const float q=1.f/(1.f+std::exp(-2.f));
+    const float activation[]{.5f,q,.5f,q},softmax[]{1-q,q,1-q,q};
+    local_tensor_round_trip(ti::TensorService{tensor::ActivationOp::sigmoid},915,{2,2},activation);
+    local_tensor_round_trip(ti::TensorService{ti::SoftmaxAxis{1}},916,{2,2},softmax);
+    std::puts("instrumentation: actual local TensorIPC scalar/axis keepdims reduction, activation/softmax, strided input and owning correlated response");
 }
 
 void malformed_error() {
@@ -262,9 +288,26 @@ void malformed_error() {
     assert(!result);
     assert(std::get<ti::Fault>(result.error()) == ti::Fault::wrong_format);
 }
+void dispatch_strided_owner() {
+    auto owner=tensor::Tensor::zeros(tensor::DType::f32,{2,4});assert(owner);
+    assert(tensor::write_f32(owner->view(),tensor::Shape{0,2},2));
+    assert(tensor::write_f32(owner->view(),tensor::Shape{1,2},4));
+    tensor::TensorView input=owner->view();input.layout.shape[1]=2;input.layout.strides[1]*=2;
+    auto encoded=codec::encode_payload(input);assert(encoded);
+    wire::Frame request{wire::FrameKind::request,wire::PayloadFormat::capnp,917,std::move(*encoded)};
+    ti::TensorService service{ti::Reduction{tensor::ReduceOp::sum,1,true}};
+    auto response=ti::dispatch_tensor_frame(request,service);assert(response&&response->id==917);
+    auto output=ti::accept_tensor_response(*response,917);
+    assert(output&&output->shape()==(tensor::Shape{2,1}));
+    request.payload.clear();response->payload.clear();
+    assert(tensor::write_f32(owner->view(),tensor::Shape{0,2},99));
+    assert(*tensor::read_f32(output->view(),tensor::Shape{0,0})==2);
+    assert(*tensor::read_f32(output->view(),tensor::Shape{1,0})==4);
+    std::puts("instrumentation: actual strided Capnp payload direct dispatch/correlated response decode owns result after payload/source release");
+}
 } // namespace
 
-int main() {
+int main(int argc,char** argv) {
     activation_round_trip();
     softmax_round_trip();
     scalar_reduction();
@@ -275,5 +318,7 @@ int main() {
     malformed_and_budget();
     operation_failure();
     malformed_error();
+    dispatch_strided_owner();
+    if(argc==2&&std::string_view(argv[1])=="--dispatch-only")return 0;
     local_reduction_round_trip();
 }

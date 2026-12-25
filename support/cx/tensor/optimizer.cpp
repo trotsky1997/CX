@@ -16,9 +16,18 @@ Result<AdamW> AdamW::create(TensorView parameters,float learning_rate,float beta
 });}
 Result<AdamW> AdamW::from_state(Tensor first,Tensor second,std::size_t completed_steps,float learning_rate,float beta1,float beta2,float epsilon,float weight_decay){return detail::guard([&]()->Result<AdamW>{
     if(!hyper(learning_rate,weight_decay)||!std::isfinite(beta1)||!std::isfinite(beta2)||beta1<0||beta1>=1||beta2<0||beta2>=1||!std::isfinite(epsilon)||epsilon<=0)return detail::fail(ErrorCode::invalid_data,"AdamW hyperparameters are invalid");
-    if(auto status=pair_status(first.view(),second.view());!status)return std::unexpected(status.error());auto count=elements(first.shape());if(!count)return std::unexpected(count.error());for(std::size_t i=0;i<*count;++i){auto a=detail::linear(first.view(),i),b=detail::linear(second.view(),i);if(!a)return std::unexpected(a.error());if(!b)return std::unexpected(b.error());if(!std::isfinite(*a)||!std::isfinite(*b)||*b<0)return detail::fail(ErrorCode::invalid_data,"AdamW restored moments must be finite with nonnegative second moments");}
+    if(auto status=pair_status(first.view(),second.view());!status)return std::unexpected(status.error());auto count=elements(first.shape());if(!count)return std::unexpected(count.error());for(std::size_t i=0;i<*count;++i){auto a=detail::linear(first.view(),i),b=detail::linear(second.view(),i);if(!a)return std::unexpected(a.error());if(!b)return std::unexpected(b.error());if(!std::isfinite(*a)||!std::isfinite(*b)||*b<0)return detail::fail(ErrorCode::invalid_data,"AdamW restored moments must be finite with nonnegative second moments");if(completed_steps==0&&(*a!=0||*b!=0))return detail::fail(ErrorCode::invalid_data,"AdamW zero completed steps require zero initialized moments");}
     AdamW result(std::move(first),std::move(second),learning_rate,beta1,beta2,epsilon,weight_decay);result.step_=completed_steps;return result;
 });}
+Result<AdamW> AdamW::clone() const {
+    return detail::guard([&]() -> Result<AdamW> {
+        auto first=first_moment_.clone(); if (!first) return std::unexpected(first.error());
+        auto second=second_moment_.clone(); if (!second) return std::unexpected(second.error());
+        AdamW snapshot(std::move(*first),std::move(*second),learning_rate_,beta1_,beta2_,epsilon_,weight_decay_);
+        snapshot.step_=step_;
+        return snapshot;
+    });
+}
 Result<Tensor> AdamW::step(TensorView parameters,TensorView gradient) {
     return step(parameters, gradient, learning_rate_);
 }

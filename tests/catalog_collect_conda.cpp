@@ -116,5 +116,49 @@ int main() {
     assert(has_issue(invalid_result, "invalid_removed_entry", "linux-64/repodata.json"));
     assert(has_issue(invalid_result, "invalid_removed", "noarch/current_repodata.json"));
     assert(invalid_result.coverage.at("removed").size() == 1);
+    CollectionInput inconsistent;
+    inconsistent.registry = "conda-forge";
+    inconsistent.snapshot = "subdir-intent";
+    inconsistent.documents["linux-64/repodata.json"] = R"({
+      "info":{"subdir":"linux-64"},
+      "packages":{
+        "match.tar.bz2":{"name":"match","version":"1","build":"a","subdir":"linux-64"},
+        "legacy.tar.bz2":{"name":"legacy","version":"1","build":"a"},
+        "wrong.tar.bz2":{"name":"wrong","version":"1","build":"a","subdir":"osx-64"}
+      },
+      "packages.conda":{
+        "malformed.conda":{"name":"malformed","version":"1","build":"a","subdir":42},
+        "empty.conda":{"name":"empty","version":"1","build":"a","subdir":""}
+      },
+      "removed":["known.tar.bz2"]
+    })";
+    inconsistent.documents["osx-64/repodata.json"] = R"({
+      "info":{"subdir":"linux-64"},
+      "packages":{"rejected.tar.bz2":{"name":"rejected","version":"1","build":"a"}},
+      "removed":["wrong-platform.tar.bz2"]
+    })";
+    inconsistent.documents["noarch/repodata.json"] = R"({
+      "info":null, "packages":{},
+      "removed":["untrusted-noarch.tar.bz2"]
+    })";
+    const auto consistent = collect_conda(inconsistent);
+    assert(consistent.records.size() == 2 && consistent.issues.size() == 5);
+    assert(consistent.coverage["completeForInput"] == false);
+    assert(consistent.coverage["platforms"].size() == 1);
+    assert(consistent.coverage["platforms"][0]["subdir"] == "linux-64");
+    assert(consistent.coverage["removed"].size() == 1);
+    assert(consistent.coverage["removed"][0]["filename"] == "known.tar.bz2");
+    unsigned package_issues=0, index_issues=0;
+    for (const auto& issue:consistent.issues) {
+        if (issue["code"] == "invalid_package_subdir") ++package_issues;
+        else if (issue["code"] == "invalid_repodata_subdir") ++index_issues;
+    }
+    assert(package_issues == 3 && index_issues == 2);
+    for (const auto& row:consistent.records) {
+        assert(row["identity"]["variant"]["subdir"] == "linux-64");
+        assert(row["package"]["name"] == "match" || row["package"]["name"] == "legacy");
+        assert(row["capability"] == "metadata-only");
+        assert(row["observed"]["resolverAuthorized"] == false);
+    }
     return 0;
 }

@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include <cx/json.hpp>
+#include <cx/core/buffer.hpp>
 
 #include <algorithm>
 #include <array>
+#include <bitset>
 #include <charconv>
+#include <chrono>
 #include <cmath>
+#include <complex>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <expected>
+#include <forward_list>
 #include <limits>
+#include <list>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -18,6 +25,7 @@
 #include <string_view>
 #include <tuple>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -137,6 +145,17 @@ public:
     }
     void add(std::string_view field_name, std::string_view code, std::string_view message) {
         scope field_scope(ctx, field_name);
+        ctx.error(code, message);
+    }
+    // Paths are relative to the current record. Restore the original path
+    // even when reporting allocates or throws.
+    void add_at(const location& relative, std::string_view code, std::string_view message) {
+        struct restore_path {
+            location& path;
+            std::size_t original;
+            ~restore_path() { path.resize(original); }
+        } restore{ctx.path, ctx.path.size()};
+        ctx.path.insert(ctx.path.end(), relative.begin(), relative.end());
         ctx.error(code, message);
     }
 };
@@ -329,6 +348,18 @@ template<class T, class A>
 struct sequence<std::vector<T, A>> : std::true_type {
     static constexpr bool fixed = false;
 };
+template<class T, class A>
+struct sequence<std::deque<T, A>> : std::true_type {
+    static constexpr bool fixed = false;
+};
+template<class T, class A>
+struct sequence<std::list<T, A>> : std::true_type {
+    static constexpr bool fixed = false;
+};
+template<class T, class A>
+struct sequence<std::forward_list<T, A>> : std::true_type {
+    static constexpr bool fixed = false;
+};
 template<class T, std::size_t N>
 struct sequence<std::array<T, N>> : std::true_type {
     static constexpr bool fixed = true;
@@ -338,9 +369,20 @@ struct sequence<std::array<T, N>> : std::true_type {
 template<class T> struct dictionary : std::false_type {};
 template<class T, class C, class A>
 struct dictionary<std::map<std::string, T, C, A>> : std::true_type {};
+template<class T, class H, class E, class A>
+struct dictionary<std::unordered_map<std::string, T, H, E, A>> : std::true_type {};
+template<class T, class C, class A>
+struct dictionary<std::map<std::u8string, T, C, A>> : std::true_type {};
+template<class T, class H, class E, class A>
+struct dictionary<std::unordered_map<std::u8string, T, H, E, A>> : std::true_type {};
 
 template<class T>
 inline constexpr bool numeric = std::is_arithmetic_v<T> && !std::same_as<T, bool>;
+
+template<class T> struct duration_type : std::false_type {};
+template<class R, class P> struct duration_type<std::chrono::duration<R, P>>
+    : std::bool_constant<(std::integral<R> && !std::same_as<R, bool> && sizeof(R) <= 8)
+                         || std::same_as<R, float> || std::same_as<R, double>> {};
 
 template<class T> inline constexpr bool unsupported = false;
 
@@ -421,14 +463,16 @@ constexpr bool valid_rules(const D& d) {
                   "A model field must be writable");
     const auto& r = d.spec;
     if (r.key.empty()) return false;
-    constexpr bool allows_bounds = numeric<V> || [] {
+    constexpr bool allows_bounds = numeric<V> || std::same_as<V, std::byte>
+        || duration_type<V>::value || [] {
         if constexpr (custom_leaf<V>)
             return leaf_supports_bounds<resolved_leaf_codec<V>>();
         else
             return false;
     }();
-    constexpr bool allows_length = std::same_as<V, std::string>
-        || sequence<V>::value || dictionary<V>::value || [] {
+    constexpr bool allows_length = std::same_as<V, std::string> || std::same_as<V, std::u8string>
+        || std::same_as<V, std::u16string> || std::same_as<V, std::u32string> || std::same_as<V, std::wstring>
+        || std::same_as<V, ::cx::Buffer> || sequence<V>::value || dictionary<V>::value || [] {
         if constexpr (custom_leaf<V>)
             return leaf_supports_length<resolved_leaf_codec<V>>();
         else

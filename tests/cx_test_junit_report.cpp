@@ -95,6 +95,78 @@ const Registrar junit_run_errors("junit_report", "run failures", [](Context& ctx
     ctx.check(xml.find("Run cancelled") != std::string::npos, "cancellation included");
 });
 
+const Registrar junit_fixture_lifecycle("junit_report", "actual fixture capture and cleanup", [](Context& ctx) {
+    struct ReportFixture final : Fixture {
+        void set_up(Context& context) override {
+            context.check(true, "passing setup only");
+            std::cout << "setup<&";
+        }
+        void body(Context& context) override {
+            std::cerr << "body>";
+            context.check(false, "body check", {"body.cpp", "body", 8, 0}, "actual <failure>");
+        }
+        void tear_down(Context& context) override {
+            std::cout << "cleanup";
+            context.check(false, "cleanup check", {"cleanup.cpp", "cleanup", 19, 0},
+                          "cleanup & failure");
+        }
+    };
+
+    Registry local;
+    TestInfo info{"fixture", "owned output", stable_id("fixture", "owned output"),
+                  SourceLocation::current(), {}};
+    ctx.require(local.add(TestCase{std::move(info),
+                    [] { return std::make_unique<ReportFixture>(); }}), "register fixture");
+    RunOptions options;
+    options.capture_output = true;
+    const auto result = run(local, options);
+    ctx.require(result.tests.size() == 1 && result.failed == 1, "real failed invocation");
+    const auto xml = format_junit_report(result);
+    ctx.check(xml.find("<testsuites tests=\"1\" failures=\"1\" skipped=\"0\"") != std::string::npos,
+              "one failure per invocation, not per event");
+    ctx.check(xml.find("<failure message=\"actual &lt;failure&gt;\">") != std::string::npos,
+              "first actual failure message");
+    ctx.check(xml.find("body.cpp:8: actual &lt;failure&gt;") != std::string::npos,
+              "body failure location and escaped detail");
+    ctx.check(xml.find("cleanup.cpp:19: cleanup &amp; failure") != std::string::npos,
+              "teardown failure retained and escaped");
+    ctx.check(xml.find("passing setup only") == std::string::npos,
+              "passed assertions do not become JUnit failure details");
+    ctx.check(xml.find("<system-out>setup&lt;&amp;cleanup</system-out>") != std::string::npos,
+              "stdout includes setup and teardown");
+    ctx.check(xml.find("<system-err>body&gt;</system-err>") != std::string::npos,
+              "stderr remains distinct");
+});
+
+const Registrar junit_repeat_capture("junit_report", "actual repeated case capture", [](Context& ctx) {
+    Registry local;
+    unsigned calls = 0;
+    ctx.require(local.add_function("repeat", "case", [&](Context& detail) {
+        if (++calls == 1) {
+            std::cout << "first";
+            detail.skip("ordinary <skip>");
+        }
+        std::cout << "second";
+        std::cerr << "retained";
+    }), "register repeated case");
+    RunOptions options;
+    options.capture_output = true;
+    options.repeat = 2;
+    const auto result = run(local, options);
+    ctx.require(calls == 2 && result.tests.size() == 2 && result.passed == 1 &&
+                result.skipped == 1 && result.failed == 0, "actual repeat outcomes");
+    const auto xml = format_junit_report(result);
+    ctx.check(xml.find("<testsuites tests=\"2\" failures=\"0\" skipped=\"1\"") != std::string::npos,
+              "one testcase per invocation");
+    const auto skipped = xml.find("<skipped message=\"ordinary &lt;skip&gt;\"/>");
+    const auto first = xml.find("<system-out>first</system-out>");
+    const auto second = xml.find("<system-out>second</system-out><system-err>retained</system-err>");
+    ctx.check(skipped != std::string::npos && first != std::string::npos &&
+              second != std::string::npos && skipped < first && first < second,
+              "skip reason and each captured output belong to their own invocation");
+    ctx.check(xml.find("<failure") == std::string::npos, "skip is not failure");
+});
+
 } // namespace
 
 int main(int argc, char** argv) { return cx::test::run_main(cx::test::registry(),argc,argv,std::cout,std::cerr); }

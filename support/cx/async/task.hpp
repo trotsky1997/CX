@@ -300,6 +300,11 @@ public:
         return static_cast<bool>(handle_) && handle_.done();
     }
 
+    /** Whether this owner refers to a coroutine already started or awaited. */
+    [[nodiscard]] bool started() const noexcept {
+        return handle_ && handle_.promise().is_started();
+    }
+
     /**
      * @brief Eagerly starts a lazy, unstarted Task.
      *

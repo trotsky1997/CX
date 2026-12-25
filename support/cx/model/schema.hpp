@@ -65,6 +65,19 @@ object make_schema(schema_context& context, const std::string& path, const rules
         obj["type"] = "null";
     } else if constexpr (std::same_as<T,bool>) {
         obj["type"] = "boolean";
+    } else if constexpr (std::same_as<T, std::byte>) {
+        return make_schema<std::uint8_t>(context, path, r);
+    } else if constexpr (std::same_as<T, std::chrono::year_month_day>
+                         || std::same_as<T, std::chrono::sys_days>) {
+        obj["type"] = "string";
+        obj["format"] = "date";
+        obj["minLength"] = 10;
+        obj["maxLength"] = 10;
+        obj["pattern"] = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$";
+    } else if constexpr (duration_type<T>::value) {
+        obj = make_schema<typename T::rep>(context, path, r);
+        obj["x-cx-duration-period"] = object{
+            {"numerator", T::period::num}, {"denominator", T::period::den}};
     } else if constexpr (std::integral<T>) {
         static_assert(sizeof(T) <= 8);
         obj["type"] = "integer";
@@ -78,9 +91,33 @@ object make_schema(schema_context& context, const std::string& path, const rules
         obj["type"] = "number";
         obj["minimum"] = r.minimum ? value(*r.minimum) : value(std::numeric_limits<T>::lowest());
         obj["maximum"] = r.maximum ? value(*r.maximum) : value(std::numeric_limits<T>::max());
-    } else if constexpr (std::same_as<T, std::string>) {
+    } else if constexpr (std::same_as<T, std::string> || std::same_as<T, std::u8string> || std::same_as<T, std::u16string> || std::same_as<T, std::u32string> || std::same_as<T, std::wstring>) {
         obj["type"] = "string";
         lengths(obj, r, "minLength", "maxLength");
+    } else if constexpr (bitset_type<T>::value) {
+        obj["type"] = "string";
+        obj["minLength"] = bitset_type<T>::size;
+        obj["maxLength"] = bitset_type<T>::size;
+        // Reject any non-binary digit, without depending on end-anchor
+        // behavior around a trailing newline.
+        obj["not"] = object{{"pattern", "[^01]"}};
+    } else if constexpr (complex_type<T>::value) {
+        obj["type"] = "array";
+        obj["items"] = make_schema<typename T::value_type>(context, path + "/items");
+        obj["minItems"] = 2;
+        obj["maxItems"] = 2;
+    } else if constexpr (pair_type<T>::value) {
+        obj["type"] = "array";
+        obj["prefixItems"] = array{
+            make_schema<typename T::first_type>(context, path + "/prefixItems/0"),
+            make_schema<typename T::second_type>(context, path + "/prefixItems/1")};
+        obj["items"] = false;
+        obj["minItems"] = 2;
+        obj["maxItems"] = 2;
+    } else if constexpr (std::same_as<T, ::cx::Buffer>) {
+        obj["type"] = "array";
+        obj["items"] = make_schema<std::byte>(context, path + "/items");
+        lengths(obj, r, "minItems", "maxItems");
     } else if constexpr (sequence<T>::value) {
         obj["type"] = "array";
         obj["items"] = make_schema<typename T::value_type>(context, path + "/items");

@@ -1,0 +1,18 @@
+[package]
+name = "cx-native-capnp-split-bound-stream-module-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[dependencies]
+cx-model-capnp-bound-stream = "workspace"
+[native]
+kind = "test"
+label = "unit"
+output = "capnp-split-bound-stream-module"
+modules = true
+sources = ["tests/model-capnp/bound_stream_module_unit.cpp"]
+[native.common]
+includes = ["support"]

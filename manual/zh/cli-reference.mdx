@@ -1,0 +1,57 @@
+---
+title: "CLI 命令参考"
+description: "从实际安装的可执行文件发现命令与支持的选项。"
+---
+
+
+CX 与 CXC 独立版本管理。首先查阅实际安装的可执行文件的版本、
+帮助文本，不要假设包含全部预览功能。
+
+```bash
+cx --version
+cx --help
+cx build --help
+```
+
+| 命令 | 用途 | 示例 |
+| --- | --- | --- |
+| `cx check` | 由所选编译器检查源码 | `cx check --offline` |
+| `cx build` | 编译、链接所选程序 | `cx build --offline --json` |
+| `cx run` | 按需构建并运行程序 | `cx run --offline` |
+
+以上示例使用[快速开始](/zh/quickstart)的项目。
+在 `--json` 模式下需独立检查进程退出状态。命令成功不意味着未选目标或测试已执行。
+
+更多内容见 [CI 报告](/zh/automation)、[项目选择](/zh/project)、
+[符号查找](/zh/reference)。
+这是简明的任务型命令参考，并非自动生成的完整 C++ API 列表。
+
+## 配置与公共 API 参考
+
+```bash
+cx project schema > cx.schema.json
+cx doc --help
+```
+
+schema 命令输出实际安装的可执行文件内嵌的清单 JSON Schema。
+通过它查阅支持的字段，而不是猜测配置项。
+
+对于 C++ 符号，当前项目或 SDK 的声明是事实来源。例如创建如下头文件：
+
+```cpp shape.hpp
+namespace geometry {
+    int area(int side);
+}
+```
+
+```bash
+cx doc reference geometry::area --file shape.hpp --offline --json
+```
+
+这是本地源码查找，不是由编译器生成的语义 API 索引。
+在正确配置的开发环境中，`cx doc` 生成 API 索引；
+`--out` 选择输出位置，`--test` 执行标记的示例，
+`--private` 显式选择包含私有声明。
+查阅[符号参考](/zh/reference)了解覆盖范围和证据区别。
+从公共声明生成支持版本选择的全站符号浏览器是文档系统的发展目标，
+本示例并不声称该能力已发布。

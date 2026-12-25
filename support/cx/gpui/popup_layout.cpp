@@ -43,7 +43,13 @@ PopupLayout layout_popup(Rect anchor, Size content_size, Rect viewport,
     viewport = inset(viewport, {padding, padding, padding, padding});
     const float gap = nonnegative(options.gap);
     PopupSide side = options.preferred_side;
-    if (available(opposite(side), anchor, viewport) > available(side, anchor, viewport))
+    const bool vertical = side == PopupSide::below || side == PopupSide::above;
+    const float requested_extent = vertical ? content_size.height : content_size.width;
+    const float preferred_room = available(side, anchor, viewport);
+    // A preferred side that fits must not flip simply because the opposing
+    // side has even more free space. Reserve the requested gap as well.
+    if (requested_extent > preferred_room - gap &&
+        available(opposite(side), anchor, viewport) > preferred_room)
         side = opposite(side);
 
     const auto aligned = [](float start, float extent, float size, PopupAlignment alignment) {

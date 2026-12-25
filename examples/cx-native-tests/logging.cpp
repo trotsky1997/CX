@@ -13,7 +13,7 @@
 namespace {
 using namespace cx::logging;
 
-CX_TEST(logging, structured_delivery) {
+CX_TEST("logging", "structured_delivery") {
     Logger logger(Level::info);
     auto sink = std::make_shared<MemorySink>(4);
     CX_REQUIRE(logger.add_sink(sink));
@@ -39,9 +39,13 @@ CX_TEST(logging, structured_delivery) {
     const auto* id = std::get_if<std::string>(&events[0].fields[0].value);
     CX_REQUIRE(id != nullptr);
     CX_CHECK(*id == "req-17");
+    std::cout << "filtered:" << filtered->accepted << ";delivered:" << result->delivered
+              << ";events:" << events.size() << ";category:" << events[0].category
+              << ";body:" << events[0].message << ";fields:" << events[0].fields.size()
+              << ";request:" << *id << ";";
 }
 
-CX_TEST(logging, sink_failure_is_reported) {
+CX_TEST("logging", "sink_failure_is_reported") {
     Logger logger;
     auto full = std::make_shared<MemorySink>(1);
     auto healthy = std::make_shared<MemorySink>(4);
@@ -57,9 +61,12 @@ CX_TEST(logging, sink_failure_is_reported) {
     CX_CHECK(second->failures.size() == 1);
     CX_CHECK(full->snapshot().size() == 1);
     CX_CHECK(healthy->snapshot().size() == 2);
+    std::cout << "delivery:" << first->delivered << "," << second->delivered
+              << ";failures:" << second->failures.size() << ";sinks:"
+              << full->snapshot().size() << "," << healthy->snapshot().size() << ";";
 }
 
-CX_TEST(logging, context_snapshot_owns_and_overlays_fields) {
+CX_TEST("logging", "context_snapshot_owns_and_overlays_fields") {
     ContextSnapshot original("jobs");
     {
         std::vector<Field> fields{{"request_id", std::string("original")},
@@ -92,9 +99,11 @@ CX_TEST(logging, context_snapshot_owns_and_overlays_fields) {
     CX_REQUIRE(delivery);
     CX_CHECK(delivery->delivered == 1);
     CX_CHECK(sink->snapshot().size() == 1);
+    std::cout << "original:" << *previous << ";overlay:" << *replacement
+              << ";category:" << merged->category() << ";delivery:" << delivery->delivered << ";";
 }
 
-CX_TEST(logging, scoped_snapshot_restores_previous_context) {
+CX_TEST("logging", "scoped_snapshot_restores_previous_context") {
     CX_CHECK(ScopedContextSnapshot::current() == nullptr);
     std::optional<ContextSnapshot> captured;
     {
@@ -104,16 +113,20 @@ CX_TEST(logging, scoped_snapshot_restores_previous_context) {
             captured = ScopedContextSnapshot::capture();
             CX_REQUIRE(captured);
             CX_CHECK(captured->category() == "inner");
+            std::cout << "inner:" << captured->category() << ";";
         }
         CX_REQUIRE(ScopedContextSnapshot::current() != nullptr);
         CX_CHECK(ScopedContextSnapshot::current()->category() == "outer");
+        std::cout << "restored:" << ScopedContextSnapshot::current()->category() << ";";
     }
     CX_CHECK(ScopedContextSnapshot::current() == nullptr);
     CX_REQUIRE(captured);
     CX_CHECK(captured->category() == "inner");
+    std::cout << "cleared:" << (ScopedContextSnapshot::current() == nullptr)
+              << ";owned:" << captured->category() << ";";
 }
 
-CX_TEST(logging, redaction_preserves_original_and_drops_secrets) {
+CX_TEST("logging", "redaction_preserves_original_and_drops_secrets") {
     auto sink = std::make_shared<MemorySink>(4);
     RedactionOptions options;
     options.fields.push_back({"token", std::nullopt});
@@ -147,18 +160,28 @@ CX_TEST(logging, redaction_preserves_original_and_drops_secrets) {
     const auto both = sink->snapshot();
     CX_REQUIRE(both.size() == 2);
     CX_CHECK(both[1].message == "visible");
+    // Only emitted redacted fields and constant fixture state are recorded.
+    std::cout << "redacted:" << events[0].message << ";fields:"
+              << events[0].fields[0].name << "=" << *email << ","
+              << events[0].fields[1].name << ";public:" << both[1].message
+              << ";count:" << both.size() << ";";
 }
 
-CX_TEST(logging, redaction_rejects_invalid_configuration) {
-    CX_CHECK(!RedactingSink::create(nullptr));
+CX_TEST("logging", "redaction_rejects_invalid_configuration") {
+    auto no_sink = RedactingSink::create(nullptr);
+    CX_CHECK(!no_sink);
     auto sink = std::make_shared<MemorySink>(1);
     RedactionOptions duplicate;
     duplicate.fields.push_back({"token", std::nullopt});
     duplicate.fields.push_back({"token", std::nullopt});
-    CX_CHECK(!RedactingSink::create(sink, duplicate));
+    auto duplicate_result = RedactingSink::create(sink, duplicate);
+    CX_CHECK(!duplicate_result);
     RedactionOptions empty;
     empty.messages.push_back({"", "hidden"});
-    CX_CHECK(!RedactingSink::create(sink, empty));
+    auto empty_result = RedactingSink::create(sink, empty);
+    CX_CHECK(!empty_result);
+    std::cout << "rejected:" << !no_sink << "," << !duplicate_result
+              << "," << !empty_result << ";";
 }
 
 } // namespace

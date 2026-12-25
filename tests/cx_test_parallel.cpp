@@ -2,6 +2,9 @@
 #include "../support/cx/test/parallel.hpp"
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <iostream>
+#include <mutex>
 #include <memory>
 #include <stdexcept>
 #include <thread>
@@ -69,6 +72,36 @@ CX_TEST("ParallelRunner", "IndependentFixturesAndStableOrder") {
     }
 }
 
+CX_TEST("ParallelRunner", "Two workers overlap while reports retain order") {
+    Registry registry;
+    std::mutex mutex;
+    std::condition_variable changed;
+    bool first_entered = false, second_observed = false;
+    std::vector<std::string> body_order;
+    CX_REQUIRE(registry.add_function("parallel", "a", [&](Context& ctx) {
+        std::unique_lock lock(mutex);
+        first_entered = true;
+        changed.notify_all();
+        ctx.require(changed.wait_for(lock, std::chrono::seconds(5), [&] { return second_observed; }),
+                    "a second worker entered while first body was waiting");
+        body_order.emplace_back("a");
+    }));
+    CX_REQUIRE(registry.add_function("parallel", "b", [&](Context& ctx) {
+        std::unique_lock lock(mutex);
+        ctx.require(changed.wait_for(lock, std::chrono::seconds(5), [&] { return first_entered; }),
+                    "first worker was active before completing second body");
+        body_order.emplace_back("b");
+        second_observed = true;
+        changed.notify_all();
+    }));
+    const auto result = ParallelRunner(2).run(registry);
+    CX_REQUIRE(result.ok() && result.tests.size() == 2);
+    CX_CHECK((body_order == std::vector<std::string>{"b", "a"}));
+    CX_CHECK(result.tests[0].info.name == "a");
+    CX_CHECK(result.tests[1].info.name == "b");
+    CX_CHECK(result.passed == 2);
+}
+
 CX_TEST("ParallelRunner", "FailFastStopsNewJobs") {
     Registry registry;
     std::atomic<int> calls{0};
@@ -127,4 +160,10 @@ CX_TEST("ParallelRunner", "RegistrationIssuesReportedOnce") {
 }
 } // namespace
 
-int main() { return cx::test::run().exit_code(); }
+int main() {
+    const auto result = cx::test::run();
+    for (const auto& test : result.tests) if (test.status == cx::test::Status::failed)
+        for (const auto& event : test.events) if (!event.passed)
+            std::cerr << test.info.name << ": " << event.expression << " " << event.message << '\n';
+    return result.exit_code();
+}

@@ -39,6 +39,9 @@ class MigrationJsonCheck final : public nlohmann::json_sax<Json> {
     bool binary(binary_t &) override { return value(); }
     bool start_array(size_t) override {
         value(JsonRoot::array);
+        // Check the container depth on entry, even with zero child
+        // events: an empty object/array also occupies a nesting level.
+        if (depth >= limits.depth) throw JsonIssue::limit;
         ++depth;
         return true;
     }
@@ -48,6 +51,7 @@ class MigrationJsonCheck final : public nlohmann::json_sax<Json> {
     }
     bool start_object(size_t) override {
         value(JsonRoot::object);
+        if (depth >= limits.depth) throw JsonIssue::limit;
         ++depth;
         keys.emplace_back();
         return true;

@@ -79,7 +79,7 @@ struct KeyStroke {
             {"tab",Key::tab},{"enter",Key::enter},{"escape",Key::escape},{"space",Key::space},
             {"left",Key::left},{"right",Key::right},{"up",Key::up},{"down",Key::down},
             {"home",Key::home},{"end",Key::end},{"backspace",Key::backspace},{"delete",Key::delete_key},
-            {"a",Key::a},{"c",Key::c},{"v",Key::v},{"x",Key::x},{"z",Key::z},{"f",Key::f},{"g",Key::g},
+            {"a",Key::a},{"c",Key::c},{"v",Key::v},{"x",Key::x},{"z",Key::z},{"y",Key::y},{"f",Key::f},{"g",Key::g},
             {"f5",Key::f5},{"f6",Key::f6}};
         for (const auto& [name,value] : names) if (key == name) { out.key = value; return out; }
         throw std::invalid_argument("key is not represented by the platform input API: " + key);

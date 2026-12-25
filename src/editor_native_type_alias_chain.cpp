@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "editor_native_type_alias_chain.hpp"
+#include "editor_native_type_graph.hpp"
 #include "editor_current.hpp"
 #include <map>
 #include <set>
@@ -51,7 +52,12 @@ Json native_type_alias_chain(const Session& session, const Json& params) {
         throw RpcFault(-32602, "No CXC editor facts are available");
 
     std::size_t index = 0;
-    if (params.contains("compilerMaterial")) {
+    const bool aggregate = params.contains("compileUnit");
+    Json selected_graph;
+    if (aggregate) {
+        selected_graph = native_type_graph(session, params);
+        index = selected_graph.at("compilerMaterial").get<std::size_t>();
+    } else if (params.contains("compilerMaterial")) {
         const auto& selected = params.at("compilerMaterial");
         if (!selected.is_number_integer() || (!selected.is_number_unsigned() && selected.get<std::int64_t>() < 0) ||
             selected.get<std::uint64_t>() >= session.analyzer_materials.size())
@@ -81,11 +87,13 @@ Json native_type_alias_chain(const Session& session, const Json& params) {
         string uri;
         const auto& document = current_editor_document(session, params, uri);
         const auto* binding = editor_document(material.at("documents"), uri);
+        if (aggregate && document_uri_key(uri) != document_uri_key(selected_graph.at("primaryUri").get<string>()))
+            throw RpcFault(-32802, "Document is not the selected compile unit primary source");
         if (!binding || binding->at("version") != document.at("version") ||
             binding->at("text") != document.at("text"))
             throw RpcFault(-32802, "Document is not bound to the selected report");
     }
-    const auto& report = material.at("report");
+    const auto& report = aggregate ? native_type_graph_report(session, selected_graph) : material.at("report");
     if (!report.contains("types") || !report.at("types").is_array())
         throw RpcFault(-32602, "CXC editor facts have no type records");
     std::map<Json, const Json*> types;
@@ -111,6 +119,10 @@ Json native_type_alias_chain(const Session& session, const Json& params) {
             if (!record.contains(field)) continue;
             const auto* target = target_id(record.at(field));
             if (!target) continue;
+            // Native CXC serializes a missing element as integer zero. A
+            // legacy report that actually owns ID zero retains that edge.
+            if (string(field) == "element" && target->is_number_integer() &&
+                *target == 0 && !types.contains(*target)) continue;
             const bool available = types.find(*target) != types.end();
             edges.push_back(Json{{"from", id}, {"to", *target}, {"field", field},
                                  {"status", available ? "available" : "unresolved"}});
@@ -120,8 +132,11 @@ Json native_type_alias_chain(const Session& session, const Json& params) {
         // Advance without retaining references into the vector.
         pending.erase(pending.begin());
     }
-    return Json{{"typeId", root}, {"compilerMaterial", index}, {"snapshot", session.snapshot},
+    Json result{{"typeId", root}, {"compilerMaterial", index}, {"snapshot", session.snapshot},
                 {"nodes", std::move(nodes)}, {"edges", std::move(edges)},
                 {"unresolved", std::move(unresolved)}};
+    if (aggregate) for (const char* field : {"compileUnit", "reportUnit", "primaryUri"})
+        result[field] = selected_graph.at(field);
+    return result;
 }
 } // namespace cx::editor

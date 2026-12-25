@@ -3,6 +3,7 @@
 #include "editor_current.hpp"
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <vector>
 
 namespace cx::editor {
@@ -10,6 +11,25 @@ namespace {
 constexpr auto marker = "cxlsp-workspace-symbol";
 bool natural(const Json& value) {
     return value.is_number_integer() && (value.is_number_unsigned() || value.get<std::int64_t>() >= 0);
+}
+bool exact_version(const Json& a, const Json& b) {
+    const auto representable = [](const Json& value) {
+        return value.is_number_integer() && (!value.is_number_unsigned() ||
+            value.get<std::uint64_t>() <= static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()));
+    };
+    return representable(a) && representable(b) && a.get<std::int64_t>() == b.get<std::int64_t>();
+}
+bool exact_snapshot(const Json& value, std::uint64_t snapshot) {
+    return natural(value) && value.get<std::uint64_t>() == snapshot;
+}
+const Json* bound_workspace_symbol_facts(const Session& session, const string& uri) {
+    const auto* document = editor_document(session.documents, uri);
+    if (!document || !session.provider_facts.is_object() || !session.provider_facts.contains("snapshot") ||
+        !exact_snapshot(session.provider_facts.at("snapshot"), session.snapshot)) return nullptr;
+    const auto* facts = current_editor_provider_document(session, uri);
+    if (!facts || !facts->contains("sourceText") || facts->at("sourceText") != document->at("text") ||
+        !facts->contains("version") || !exact_version(facts->at("version"), document->at("version"))) return nullptr;
+    return facts;
 }
 Json identity(const Session& session, const Json& symbol) {
     if (symbol.contains("identity") && symbol.at("identity").is_object()) {
@@ -21,9 +41,17 @@ Json identity(const Session& session, const Json& symbol) {
         return {{"provider", session.provider_facts.value("provider", string{})}, {"id", symbol.at("symbolId")}};
     return nullptr;
 }
+bool current_symbol_binding(const Session& session, const string& uri, const Json& symbol) {
+    const auto* document = editor_document(session.documents, uri);
+    if (!document || !symbol.is_object()) return false;
+    if (symbol.contains("uri") && (!symbol.at("uri").is_string() ||
+        document_uri_key(symbol.at("uri").get<string>()) != document_uri_key(uri))) return false;
+    if (symbol.contains("version") && (!exact_version(symbol.at("version"), document->at("version")))) return false;
+    return true;
+}
 std::optional<Json> location(const Session& session, const string& uri, const Json& symbol) {
     const auto* document = editor_document(session.documents, uri);
-    if (!document || !symbol.contains("range")) return std::nullopt;
+    if (!document || !current_symbol_binding(session, uri, symbol) || !symbol.contains("range")) return std::nullopt;
     try {
         const auto& text = document->at("text").get_ref<const string&>();
         const auto& range = symbol.at("range");
@@ -48,12 +76,12 @@ std::vector<Candidate> candidates(const Session& session) {
     for (const auto& [name, ignored] : session.provider_facts.at("documents").items()) {
         (void)ignored;
         const auto uri = document_uri_key(name);
-        const auto* facts = current_editor_provider_document(session, uri);
+        const auto* facts = bound_workspace_symbol_facts(session, uri);
         if (!facts || !facts->contains("symbols")) continue;
         std::function<void(const Json&, Json)> collect = [&](const Json& symbols, Json prefix) {
             if (!symbols.is_array()) return;
             for (std::size_t i = 0; i < symbols.size(); ++i) {
-                const auto& symbol = symbols[i]; if (!symbol.is_object()) continue;
+                const auto& symbol = symbols[i]; if (!current_symbol_binding(session, uri, symbol)) continue;
                 auto indexes = prefix; indexes.push_back(i);
                 const auto id = identity(session, symbol);
                 const auto where = location(session, uri, symbol);
@@ -67,7 +95,9 @@ std::vector<Candidate> candidates(const Session& session) {
 }
 }
 Json native_workspace_symbols(Session& session, const Json& params) {
-    auto result = lsp_features(session, "workspace/symbol", params);
+    return bind_workspace_symbol_locations(session, lsp_features(session, "workspace/symbol", params));
+}
+Json bind_workspace_symbol_locations(Session& session, Json result) {
     const auto provided = candidates(session);
     const bool lazy = lazy_location_supported(session);
     for (auto& row : result) {
@@ -94,19 +124,21 @@ Json native_workspace_symbols(Session& session, const Json& params) {
 Json resolve_workspace_symbol(Session& session, const Json& item) {
     if (!item.is_object() || !item.contains("data") || !item.at("data").is_object()) throw RpcFault(-32602, "Workspace symbol has no resolution data");
     const auto& data = item.at("data");
-    if (data.value("provider", string{}) != marker || !data.contains("snapshot") || data.at("snapshot") != session.snapshot ||
+    if (data.value("provider", string{}) != marker || !data.contains("snapshot") || !exact_snapshot(data.at("snapshot"), session.snapshot) ||
         !data.contains("uri") || !data.at("uri").is_string() || !data.contains("version") || !data.contains("identity") ||
         !data.contains("path") || !data.at("path").is_array() || data.at("path").empty() || data.at("path").size() > 32)
         throw RpcFault(-32802, "Workspace symbol resolution data is missing or stale");
     const auto uri = document_uri_key(data.at("uri").get<string>());
     const auto* open = editor_document(session.documents, uri);
-    const auto* facts = current_editor_provider_document(session, uri);
-    if (!open || open->at("version") != data.at("version") || !facts || !facts->contains("symbols")) throw RpcFault(-32802, "Workspace symbol source binding is stale");
+    const auto* facts = bound_workspace_symbol_facts(session, uri);
+    if (!open || !exact_version(open->at("version"), data.at("version")) || !facts || !facts->contains("symbols")) throw RpcFault(-32802, "Workspace symbol source binding is stale");
     const Json* list = &facts->at("symbols"); const Json* symbol = nullptr;
     for (std::size_t i = 0; i < data.at("path").size(); ++i) {
         const auto& number = data.at("path")[i];
         if (!natural(number) || !list->is_array() || number.get<std::uint64_t>() >= list->size()) throw RpcFault(-32802, "Workspace symbol declaration path is unavailable");
         symbol = &(*list)[number.get<std::size_t>()];
+        if (!current_symbol_binding(session, uri, *symbol))
+            throw RpcFault(-32802, "Workspace symbol declaration source binding is stale");
         if (i+1 != data.at("path").size()) {
             if (!symbol->is_object() || !symbol->contains("children")) throw RpcFault(-32802, "Workspace symbol declaration path is unavailable");
             list = &symbol->at("children");

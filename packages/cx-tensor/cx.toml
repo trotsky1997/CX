@@ -2,6 +2,7 @@
 name = "cx-tensor"
 version = "0.1.0"
 cpp = 29
+exports = ["cx.tensor"]
 license = "Apache-2.0"
 
 [toolchain]

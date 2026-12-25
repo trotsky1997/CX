@@ -32,9 +32,11 @@ cx::Path checked_path(std::string_view text) {
 }
 
 bool is_missing(const cx::Path &path) {
+    if (path.empty()) return false;
     std::error_code ec;
     const auto status = std::filesystem::symlink_status(path.native(), ec);
-    return !ec && status.type() == std::filesystem::file_type::not_found;
+    return status.type() == std::filesystem::file_type::not_found &&
+           (!ec || ec == std::errc::no_such_file_or_directory);
 }
 
 int run(const cx::Path &parent) {
@@ -138,6 +140,36 @@ int run(const cx::Path &parent) {
     if (!is_missing(released_directory_path)) {
         auto removed = cx::fs::remove_empty_dir(released_directory_path);
         ok &= check(static_cast<bool>(removed), "test removes its released empty directory");
+    }
+
+    {
+        auto directory = TemporaryDirectory::create(parent, "retry-dir");
+        ok &= check(static_cast<bool>(directory), "directory for explicit retry succeeds");
+        if (directory) {
+            const auto path = directory->path();
+            auto child = TemporaryFile::create(path, "owned-child");
+            ok &= check(static_cast<bool>(child), "owned child creation succeeds");
+            if (child) {
+                const auto rejected = directory->remove();
+                ok &= check(!rejected &&
+                            rejected.error().code_id() == TemporaryErrorCode::remove_failed &&
+                            rejected.error().operation_id() == TemporaryOperation::cleanup_directory,
+                            "nonempty directory removal fails explicitly");
+                ok &= check(directory->owns_directory() && child->owns_file() &&
+                            std::filesystem::is_regular_file(child->path().native()),
+                            "failed removal preserves both owners and child");
+                ok &= check(static_cast<bool>(child->close_and_remove()),
+                            "explicit child cleanup succeeds");
+                ok &= check(!child->owns_file() && static_cast<bool>(child->close_and_remove()),
+                            "committed child cleanup is idempotent");
+                ok &= check(static_cast<bool>(directory->remove()),
+                            "empty directory removal retry succeeds");
+                ok &= check(!directory->owns_directory() && is_missing(path),
+                            "successful directory removal relinquishes ownership");
+                ok &= check(static_cast<bool>(directory->remove()),
+                            "committed directory cleanup is idempotent");
+            }
+        }
     }
 
     auto invalid_prefix = TemporaryFile::create(parent, "bad/name");

@@ -193,19 +193,7 @@ PathResult style_for_file(const fs::path& root, const fs::path& file, const Styl
     Properties combined;
     for (auto it = configs.rbegin(); it != configs.rend(); ++it) {
         const auto relative = absolute_file.lexically_relative(it->first.parent_path()).generic_string();
-        const auto basename = absolute_file.filename().generic_string();
-        overlay(combined, it->second.properties);
-        for (const auto& section : it->second.sections) {
-            auto pattern = section.glob;
-            bool anchored = !pattern.empty() && pattern.front() == '/';
-            if (anchored) pattern.erase(0, 1);
-            const auto& subject = !anchored && pattern.find('/') == std::string::npos ? basename : relative;
-            Document single;
-            auto copy = section;
-            copy.glob = std::move(pattern);
-            single.sections.push_back(std::move(copy));
-            overlay(combined, apply(single, subject).properties);
-        }
+        overlay(combined, apply(it->second, relative).properties);
     }
     apply_style(result.style, combined);
     return result;

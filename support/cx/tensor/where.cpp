@@ -54,16 +54,20 @@ Result<Tensor> where(TensorView mask, TensorView when_true, TensorView when_fals
     });
 }
 
+Result<Tensor> where(TensorView mask, TensorView when_true, TensorView when_false) {
+    return where(mask,when_true,when_false,default_max_bytes);
+}
+
 Result<Tensor> masked_fill_f32(TensorView input, TensorView mask, float value,
                                std::size_t max_bytes) {
     return detail::guard([&]() -> Result<Tensor> {
         if (input.layout.dtype != DType::f32)
             return detail::fail(ErrorCode::dtype, "masked_fill_f32 requires an f32 input");
-        auto fill = Tensor::allocate(DType::f32, {}, max_bytes);
-        if (!fill) return std::unexpected(fill.error());
-        auto scalar = fill->view();
-        if (!scalar.storage.empty()) std::memcpy(scalar.storage.data(), &value, sizeof(value));
-        return where(mask, input, fill->view(), max_bytes);
+        // The fill scalar is borrowed only during the synchronous byte-copy.
+        // max_bytes bounds the owning output, including an empty result.
+        const TensorView fill{Layout{DType::f32, {}, {}, 0},
+                              std::as_bytes(std::span(&value, 1))};
+        return where(mask, fill, input, max_bytes);
     });
 }
 

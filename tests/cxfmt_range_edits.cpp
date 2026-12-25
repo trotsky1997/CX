@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <string>
+#include <stdexcept>
 
 int main() {
     using namespace cx::fmt;
@@ -16,6 +17,21 @@ int main() {
     assert(utf16_offset(positions, Position{1, 5}) == 6);
     assert(utf16_offset(positions, Position{2, 1}) == 8);
     assert(utf16_offset(positions, Position{2, 99}) == positions.size());
+
+    const std::vector<Edit> valid{{{2, 4}, "X"}, {{4, 4}, "Y"}};
+    assert(map_offset(0, valid) == 0);
+    assert(map_offset(4, valid, Bias::left) == 3);
+    assert(map_offset(4, valid, Bias::right) == 4);
+    for (const std::vector<Edit>& bad : {
+            std::vector<Edit>{{{2, 5}, "X"}, {{4, 6}, "Y"}},
+            std::vector<Edit>{{{2, 4}, "X"}, {{7, 6}, "Y"}}}) {
+        for (auto bias : {Bias::left, Bias::right}) {
+            bool rejected = false;
+            try { (void)map_offset(0, bad, bias); }
+            catch (const std::invalid_argument&) { rejected = true; }
+            assert(rejected);
+        }
+    }
 
     Style style;
     const std::string source = "int  value=1;\nint  other=2;\n";
@@ -52,4 +68,15 @@ int main() {
     assert(!reversed.ok);
     assert(reversed.text == source);
     assert(reversed.edits.empty());
+
+    for (const auto request : {
+            Utf16Range{Position{2, 100}, Position{2, 99}},
+            Utf16Range{Position{99, 1}, Position{98, 1}}}) {
+        const auto collapsed = format_range_edits(source, Language::cpp, style, request);
+        assert(!collapsed.ok && collapsed.text == source && collapsed.edits.empty());
+        assert(collapsed.diagnostics.front().code == "range.invalid");
+    }
+    const auto forward = format_range_edits(source, Language::cpp, style,
+                                           Utf16Range{Position{2, 99}, Position{2, 100}});
+    assert(forward.ok);
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "editor_cxc_facts.hpp"
 #include "editor_cpp2_fact_projection.hpp"
+#include "editor_current.hpp"
+#include <sstream>
 #include "cxlint_fact_import.hpp"
 #include "editor_lint.hpp"
 #include "cxlint_typed_rules.hpp"
@@ -11,10 +13,141 @@
 #include <limits>
 #include <algorithm>
 #include <map>
+#include <set>
 #include <optional>
+#include <vector>
 
 namespace cx::editor {
 namespace {
+// Explicit producer display points are report observations, not a project-wide
+// type identity. Merge only matching current document bindings; defer point
+// conflict pruning until all collected reports have been seen.
+bool explicit_inlay_point(const Json& row) {
+    return row.is_object() && row.contains("inlayPoint") && row.at("inlayPoint") == true &&
+        row.contains("range") && row.at("range").is_object() &&
+        row.at("range").contains("start") && row.at("range").contains("end") &&
+        row.at("range").at("start") == row.at("range").at("end") &&
+        row.contains("type") && row.at("type").is_string();
+}
+void merge_inlay_points(Json& target, const Json& incoming) {
+    if (!target.contains("version") || !target.at("version").is_number_integer() ||
+        !incoming.contains("version") || !incoming.at("version").is_number_integer() ||
+        target.at("version") != incoming.at("version") ||
+        !target.contains("sourceText") || !target.at("sourceText").is_string() ||
+        !incoming.contains("sourceText") || incoming.at("sourceText") != target.at("sourceText") ||
+        !incoming.contains("autoTypes") || !incoming.at("autoTypes").is_array()) return;
+    for (const auto& row : incoming.at("autoTypes")) {
+        if (!explicit_inlay_point(row)) continue;
+        auto& rows = target["autoTypes"];
+        if (!rows.is_array()) rows = Json::array();
+        if (std::find(rows.begin(), rows.end(), row) == rows.end()) rows.push_back(row);
+    }
+}
+// Preserve explicit partial lexical overlays across collected reports only.
+// An unmarked explicit semantic array is not a partial provider report.
+void merge_partial_semantics(Json& target, const Json& incoming) {
+    if (!target.contains("version") || !target.at("version").is_number_integer() ||
+        !incoming.contains("version") || !incoming.at("version").is_number_integer() ||
+        target.at("version") != incoming.at("version") ||
+        !target.contains("sourceText") || !target.at("sourceText").is_string() ||
+        !incoming.contains("sourceText") || incoming.at("sourceText") != target.at("sourceText") ||
+        incoming.value("semanticCoverage", string{}) != "partial" ||
+        !incoming.contains("semantic") || !incoming.at("semantic").is_array()) return;
+    if (target.contains("semantic") && target.value("semanticCoverage", string{}) != "partial") return;
+    if (!target.contains("semantic")) target["semantic"] = Json::array();
+    if (!target.at("semantic").is_array()) return;
+    target["semanticCoverage"] = "partial";
+    auto& tokens = target["semantic"];
+    // Keep conflicting rows, not an arbitrarily chosen winner. The existing
+    // partial-overlay projection suppresses ambiguity and retains local tokens.
+    for (const auto& token : incoming.at("semantic"))
+        if (std::find(tokens.begin(), tokens.end(), token) == tokens.end()) tokens.push_back(token);
+}
+void omit_conflicting_inlay_points(Json& doc) {
+    if (!doc.contains("autoTypes") || !doc.at("autoTypes").is_array()) return;
+    const auto& rows = doc.at("autoTypes");
+    std::map<string, std::set<string>> types_at;
+    for (const auto& row : rows) if (explicit_inlay_point(row))
+        types_at[row.at("range").dump()].insert(row.at("type").get<string>());
+    Json retained = Json::array();
+    for (const auto& row : rows) {
+        if (explicit_inlay_point(row) && (types_at.at(row.at("range").dump()).size() != 1 ||
+            std::find(retained.begin(), retained.end(), row) != retained.end())) continue;
+        retained.push_back(row);
+    }
+    doc["autoTypes"] = std::move(retained);
+}
+// A compile-material source map is a recorded frontend artifact, not an
+// importer instruction to read any file. The original and generated buffers
+// must both match their actual independently recorded bytes.
+std::optional<string> recorded_cpp2_input(const Json& entry, const Path& expected,
+                                          const char* role) {
+    if (!entry.contains("inputMaterials") || !entry.at("inputMaterials").is_array()) return std::nullopt;
+    std::optional<string> result;
+    for (const auto& input : entry.at("inputMaterials")) {
+        if (!input.is_object() || input.value("role", string{}) != role ||
+            !input.contains("path") || !input.at("path").is_string()) continue;
+        const auto file = path(input.at("path").get<string>());
+        if (!file.is_absolute() || file.lexically_normal() != expected) continue;
+        if (input.value("state", string{}) != "file" || !input.contains("text") || !input.at("text").is_string()) return std::nullopt;
+        const auto& bytes = input.at("text").get_ref<const string&>();
+        if (result && *result != bytes) return std::nullopt;
+        result = bytes;
+    }
+    return result;
+}
+Json recorded_cpp2_projection(Json& normalized, const Json& entry, const Json& documents,
+                              const Json& bound, const string& generated, const Path& directory) {
+    if (entry.value("language", string{}) != "cpp2" || !directory.is_absolute() ||
+        !entry.contains("sourceMap") || !entry.at("sourceMap").is_string() ||
+        !entry.contains("source") || !entry.at("source").is_string()) return Json::array();
+    auto absolute = [&](const string& value) {
+        const auto file = path(value); return (file.is_absolute() ? file : directory / file).lexically_normal();
+    };
+    const auto original_file = absolute(entry.at("source").get<string>());
+    const auto map_file = absolute(entry.at("sourceMap").get<string>());
+    if ((original_file.extension() != ".cpp2" && original_file.extension() != ".h2") ||
+        map_file.extension() != ".cxmap") return Json::array();
+    const auto original = document_file_uri(original_file);
+    if (original == generated) return Json::array();
+    const auto* generated_binding = editor_document(bound, generated);
+    const auto* original_binding = editor_document(documents, original);
+    if (!generated_binding || !original_binding || !generated_binding->is_object() || !original_binding->is_object() ||
+        !generated_binding->contains("text") || generated_binding->at("text") != entry.at("sourceText") ||
+        !generated_binding->contains("version") || !generated_binding->at("version").is_number_integer() ||
+        !original_binding->contains("version") || !original_binding->at("version").is_number_integer() ||
+        !original_binding->contains("text") || !original_binding->at("text").is_string()) return Json::array();
+    const auto original_bytes = recorded_cpp2_input(entry, original_file, "original-Cpp2-input");
+    const auto map_bytes = recorded_cpp2_input(entry, map_file, "cpp2-source-line-map");
+    if (!original_bytes || original_binding->at("text") != *original_bytes || !map_bytes ||
+        map_bytes->size() > 256u * 1024u) return Json::array();
+    Json lines = Json::array();
+    std::istringstream file(*map_bytes);
+    string row;
+    while (std::getline(file, row)) {
+        std::istringstream fields(row);
+        unsigned long long from = 0, to = 0; string extra;
+        if (!(fields >> from >> to) || (fields >> extra) || !from || !to ||
+            from > 1000000 || to > 1000000 || lines.size() >= 4096) return Json::array();
+        lines.push_back(Json::array({from,to}));
+    }
+    if (lines.empty()) return lines;
+    const auto* generated_facts = editor_document(normalized.at("documents"), generated);
+    if (!generated_facts || !generated_facts->contains("sourceText") ||
+        generated_facts->at("sourceText") != generated_binding->at("text") ||
+        !generated_facts->contains("version") || generated_facts->at("version") != generated_binding->at("version"))
+        return Json::array();
+    Json projection{{"documents",{{generated,*generated_facts}}}};
+    Json map_bound{{generated,*generated_binding},{original,*original_binding}};
+    try {
+        project_cpp2_line_maps(projection, map_bound, Json::array({{
+            {"generatedUri",generated},{"originalUri",original},{"lines",lines}}}));
+    } catch (const RpcFault&) { return Json::array(); }
+    if (!projection.contains("sourceMaps") || projection.at("sourceMaps").empty()) return Json::array();
+    if (!normalized.at("documents").contains(original))
+        normalized["documents"][original] = projection.at("documents").at(original);
+    return projection.at("sourceMaps");
+}
 Json limitation(const char* code, const string& message) { return {{"code", code}, {"message", message}}; }
 std::optional<std::size_t> byte_point(const string& text, const Json& point) {
     if (!point.is_object() || point.value("columnUnit", string{}) != "byte" ||
@@ -96,33 +229,128 @@ Json cxc_type_facts(const Json& report, const Json& documents, std::uint64_t sna
                 if (document_uri_key(it.key()) == uri && it.value().is_object() &&
                     it.value().contains("text") && it.value()["text"] == entry["sourceText"])
                     bound[it.key()]=it.value();
+            bool primary_conflict = false;
+            std::map<string, const string*> observed_bytes;
+            std::set<string> observed_conflicts;
             if (entry.contains("inputMaterials") && entry.at("inputMaterials").is_array()) for (const auto& input : entry.at("inputMaterials")) {
                 if (!input.is_object() || input.value("state", string{}) != "file" || !input.contains("path") || !input.at("path").is_string() || !input.contains("text")) continue;
                 const auto input_uri = document_file_uri(path(input.at("path").get<string>()));
-                if (entry.value("language", string{}) == "cpp2" && path(input.at("path").get<string>()).extension() == ".cpp2") continue;
+                // The primary translation source is bound by the actual
+                // sourceText of this compile unit alone. An observed input
+                // with the same identity may corroborate it, never replace
+                // stale bytes or silently contradict the primary binding.
+                if (input_uri == uri) {
+                    if (input.at("text").is_string() && input.at("text") != entry.at("sourceText"))
+                        primary_conflict = true;
+                    continue;
+                }
+
+                const auto extension = path(input.at("path").get<string>()).extension();
+                if (entry.value("language", string{}) == "cpp2" &&
+                    (extension == ".cpp2" || extension == ".h2" || input.value("role", string{}) == "cpp2-source-line-map")) continue;
+                if (!input.at("text").is_string()) continue;
+                const auto& input_text = input.at("text").get_ref<const string&>();
+                const auto [previous, added] = observed_bytes.emplace(input_uri, &input_text);
+                if (!added && *previous->second != input_text)
+                    observed_conflicts.insert(input_uri);
                 for (auto it = documents.begin(); it != documents.end(); ++it)
                     if (document_uri_key(it.key()) == input_uri && it.value().is_object() && it.value().contains("text") && it.value().at("text") == input.at("text")) bound[it.key()] = it.value();
             }
+            if (primary_conflict) {
+                for (auto it=bound.begin(); it!=bound.end();) {
+                    if (document_uri_key(it.key()) == uri) it=bound.erase(it);
+                    else ++it;
+                }
+                auto conflict = limitation("compile_primary_binding_conflict",
+                    "Primary sourceText and the observed physical compiler source input disagree; no primary type facts were bound for this translation unit.");
+                conflict["uri"] = uri;
+                result["limitations"].push_back(std::move(conflict));
+            }
+            // Two explicit physical input records at an identical canonical
+            // URI cannot both describe this compiler invocation if their
+            // bytes differ. Remove only that input, regardless of record
+            // ordering or a later corroborating duplicate.
+            for (const auto& input_uri : observed_conflicts) {
+                for (auto it=bound.begin(); it!=bound.end();) {
+                    if (document_uri_key(it.key()) == input_uri) it=bound.erase(it);
+                    else ++it;
+                }
+                auto conflict = limitation("compile_observed_binding_conflict",
+                    "Observed physical compiler input records disagree on source bytes; no facts for this input were bound for this translation unit.");
+                conflict["uri"] = input_uri;
+                result["limitations"].push_back(std::move(conflict));
+            }
             if (bound.empty()) continue;
-            Json reports = Json::array();
+            // The collected nested semantic invocation owns a separate
+            // sourceText. Never let the unit's current compile bytes bind a
+            // stale or unbound semantic report to its primary document.
+            std::vector<std::pair<const Json*, bool>> reports;
             const bool has_semantic = entry.contains("semantic") && entry.at("semantic").is_object() && entry.at("semantic").value("status", string{}) == "collected" && entry.at("semantic").contains("report");
-            if (has_semantic) reports.push_back(entry.at("semantic").at("report"));
-            if (!has_semantic || !entry.at("report").is_object() || entry.at("report").value("format", string{}) != "cxc.editor-facts.v1") reports.push_back(entry.at("report"));
-            for (const auto& material : reports) {
-            auto normalized=cxc_type_facts(material,bound,snapshot,working);
+            if (has_semantic) {
+                const auto& semantic = entry.at("semantic");
+                const bool recorded = semantic.contains("sourceText") && semantic.at("sourceText").is_string();
+                const bool matches = recorded && semantic.at("sourceText") == entry.at("sourceText");
+                if (!matches) {
+                    auto issue = limitation(recorded ? "compile_semantic_binding_conflict" : "compile_semantic_binding_unavailable",
+                        recorded ? "Collected semantic sourceText differs from unit sourceText; no nested semantic primary facts were bound."
+                                 : "Collected semantic invocation has no recorded sourceText; no nested semantic primary facts were bound.");
+                    issue["uri"] = uri;
+                    result["limitations"].push_back(std::move(issue));
+                }
+                reports.emplace_back(&semantic.at("report"), matches);
+            }
+            // The top-level native editor report is the existing alias of a
+            // collected semantic invocation, not a second chance to rebind it.
+            // Independently collected LowIR material retains its own binding.
+            if (!has_semantic || !entry.at("report").is_object() || entry.at("report").value("format", string{}) != "cxc.editor-facts.v1")
+                reports.emplace_back(&entry.at("report"), true);
+            for (const auto& [report_data, primary_current] : reports) {
+            const auto& material = *report_data;
+            auto material_bound = bound;
+            if (!primary_current) {
+                for (auto it=material_bound.begin(); it!=material_bound.end();) {
+                    if (document_uri_key(it.key()) == uri) it=material_bound.erase(it);
+                    else ++it;
+                }
+            }
+            if (material_bound.empty()) continue;
+            auto normalized=cxc_type_facts(material,material_bound,snapshot,working);
+            Json recorded_maps = Json::array();
+            if (material.is_object() && material.value("format", string{}) == "cxc.editor-facts.v1")
+                recorded_maps = recorded_cpp2_projection(normalized,entry,documents,material_bound,uri,directory);
+
             for (auto it=normalized["documents"].begin(); it!=normalized["documents"].end(); ++it) {
                 if (!result["documents"].contains(it.key())) {
                     result["documents"][it.key()]=it.value();
                     continue;
                 }
+                merge_inlay_points(result["documents"][it.key()], it.value());
+                merge_partial_semantics(result["documents"][it.key()], it.value());
                 for (const char* field : {"types", "symbols", "nativeContexts", "diagnostics", "imports"}) if (it.value().contains(field) && it.value().at(field).is_array()) {
                     auto& rows = result["documents"][it.key()][field]; if (!rows.is_array()) rows = Json::array();
                     for (const auto& row : it.value().at(field)) if (std::find(rows.begin(), rows.end(), row) == rows.end()) rows.push_back(row);
                 }
             }
+            for (const auto& map : recorded_maps) {
+                const auto original = map.at("originalUri").get<string>();
+                const auto* existing_original = editor_document(result.at("documents"), original);
+                const auto* existing_generated = editor_document(result.at("documents"), uri);
+                const auto* projected_original = editor_document(normalized.at("documents"), original);
+                const auto* projected_generated = editor_document(normalized.at("documents"), uri);
+                auto matches = [](const Json* a, const Json* b) {
+                    return a && b && a->contains("sourceText") && b->contains("sourceText") &&
+                        a->at("sourceText") == b->at("sourceText") && a->contains("version") &&
+                        b->contains("version") && a->at("version") == b->at("version");
+                };
+                if (!matches(existing_original,projected_original) || !matches(existing_generated,projected_generated)) continue;
+                auto& maps = result["sourceMaps"];
+                if (maps.is_null()) maps = Json::array();
+                if (std::find(maps.begin(), maps.end(), map) == maps.end()) maps.push_back(map);
+            }
             for (const auto& item : normalized.value("limitations", Json::array())) result["limitations"].push_back(item);
             }
         }
+        for (auto& doc : result["documents"]) omit_conflicting_inlay_points(doc);
         result["limitations"].push_back(limitation("compile_facts_snapshot",
             "Native compile materials retain per-translation-unit semantic identity and advisory LowIR facts for explicitly matching source bindings."));
         return result;
@@ -169,10 +397,13 @@ Json cxc_type_facts(const Json& report, const Json& documents, std::uint64_t sna
             if (!types.emplace(key, type).second) throw RpcFault(-32602, "CXC type ids must be unique inside one report");
         }
         std::map<string, Json> entity_table, entity_declarations;
+        std::set<string> ambiguous_semantic_entities;
         if (report.contains("entities") && report["entities"].is_array()) {
             for (const auto& entity : report["entities"]) {
                 if (!entity.is_object() || !entity.contains("id") || !entity["id"].is_number_integer()) continue;
-                entity_table.emplace(entity["id"].dump(), entity);
+                const auto key = entity["id"].dump();
+                const auto [it, inserted] = entity_table.emplace(key, entity);
+                if (!inserted && it->second != entity) ambiguous_semantic_entities.insert(key);
             }
         }
         struct EntityPoint { string uri, entity; std::size_t type_index; };
@@ -195,6 +426,99 @@ Json cxc_type_facts(const Json& report, const Json& documents, std::uint64_t sna
                 if(item==types.end())return nullptr;
                 return item->second.value("cppSpelling",item->second.value("spelling",Json{}));
             };
+            if (row.contains("typeAttributes") && row.at("typeAttributes").is_object() &&
+                row.at("typeAttributes").contains("noexceptKind") && row.at("typeAttributes").at("noexceptKind").is_string()) {
+                const auto& kind = row.at("typeAttributes").at("noexceptKind");
+                if (kind == "nonthrowing" || kind == "potentially-throwing" || kind == "dependent")
+                    converted["typeAttributes"] = {{"noexceptKind",kind}};
+            }
+            if (row.value("typeKindName", string{}) == "fundamental" &&
+                row.contains("typeAttributes") && row.at("typeAttributes").is_object()) {
+                const auto& raw = row.at("typeAttributes");
+                Json attributes = Json::object();
+                // Raw enum/target values identify the reported scalar type.
+                // Neither value is an ABI, layout, signedness or target-name proof.
+                for (auto [field, limit] : {std::pair{"fundamentalKind",255}, std::pair{"target",15}})
+                    if (raw.contains(field) && raw.at(field).is_number_integer() &&
+                        raw.at(field) >= 0 && raw.at(field) <= limit) attributes[field] = raw.at(field);
+                if (!attributes.empty()) converted["typeAttributes"] = std::move(attributes);
+            }
+            if (row.value("typeKindName", string{}) == "function" &&
+                row.contains("typeAttributes") && row.at("typeAttributes").is_object()) {
+                const auto& raw = row.at("typeAttributes");
+                Json attributes = converted.value("typeAttributes", Json::object());
+                // Function cv is an independent producer byte, not the
+                // top-level cv or the reference qualifier.
+                if (raw.contains("functionCv") && raw.at("functionCv").is_number_integer() &&
+                    raw.at("functionCv") >= 0 && raw.at("functionCv") <= 255)
+                    attributes["functionCv"] = raw.at("functionCv");
+                if (raw.contains("unprototyped") && raw.at("unprototyped").is_boolean())
+                    attributes["unprototyped"] = raw.at("unprototyped");
+                if (raw.contains("variadic") && raw.at("variadic").is_boolean() &&
+                    (!row.contains("variadic") || (row.at("variadic").is_boolean() &&
+                                                  row.at("variadic") == raw.at("variadic"))))
+                    attributes["variadic"] = raw.at("variadic");
+                if (!attributes.empty()) converted["typeAttributes"] = std::move(attributes);
+            }
+            if (row.value("typeKindName", string{}) == "array" &&
+                row.contains("typeAttributes") && row.at("typeAttributes").is_object()) {
+                const auto& raw = row.at("typeAttributes");
+                Json attributes = Json::object();
+                for (const char* field : {"variablyModified","runtimeSized"})
+                    if (raw.contains(field) && raw.at(field).is_boolean())
+                        attributes[field] = raw.at(field);
+                // Bounds are discriminated observations, not inferred from
+                // the spelling, element type, or absence of a numeric bound.
+                if (raw.contains("arrayBoundKind") && raw.at("arrayBoundKind").is_string()) {
+                    const auto kind = raw.at("arrayBoundKind").get<string>();
+                    const bool numeric = raw.contains("arrayBound") &&
+                        raw.at("arrayBound").is_number_integer() && raw.at("arrayBound") >= 0;
+                    if (numeric && ((kind == "known" && raw.at("arrayBound") > 0) ||
+                                    (kind == "zero" && raw.at("arrayBound") == 0))) {
+                        attributes["arrayBoundKind"] = kind;
+                        attributes["arrayBound"] = raw.at("arrayBound");
+                    } else if (!raw.contains("arrayBound") &&
+                               (kind == "unknown" || kind == "dependent" ||
+                                kind == "runtime" || kind == "star")) {
+                        attributes["arrayBoundKind"] = kind;
+                    }
+                }
+                if (!attributes.empty()) converted["typeAttributes"] = std::move(attributes);
+            }
+            if (row.value("typeKindName", string{}) == "vector" &&
+                row.contains("typeAttributes") && row.at("typeAttributes").is_object()) {
+                const auto& raw = row.at("typeAttributes");
+                Json attributes = Json::object();
+                if (raw.contains("extendedVector") && raw.at("extendedVector").is_boolean())
+                    attributes["extendedVector"] = raw.at("extendedVector");
+                if (raw.contains("vectorBoundKind") && raw.at("vectorBoundKind").is_string()) {
+                    const auto kind = raw.at("vectorBoundKind").get<string>();
+                    if (kind == "known" && raw.contains("vectorBound") &&
+                        raw.at("vectorBound").is_number_integer() && raw.at("vectorBound") > 0) {
+                        attributes["vectorBoundKind"] = kind;
+                        attributes["vectorBound"] = raw.at("vectorBound");
+                    } else if ((kind == "unknown" || kind == "dependent") &&
+                               !raw.contains("vectorBound")) {
+                        attributes["vectorBoundKind"] = kind;
+                    }
+                }
+                if (!attributes.empty()) converted["typeAttributes"] = std::move(attributes);
+            }
+            // Native member-pointer owner is distinct from its element.
+            // CXC report IDs start at one; zero is not a type identity.
+            if (row.value("typeKindName", string{}) == "member-pointer" &&
+                row.contains("owner") && row.at("owner").is_number_integer() && row.at("owner") > 0) {
+                const auto found_owner = types.find(row.at("owner").dump());
+                if (found_owner != types.end() && found_owner->second.at("spelling").is_string() &&
+                    !found_owner->second.at("spelling").get_ref<const string&>().empty()) {
+                    const auto& native_owner = found_owner->second;
+                    converted["owner"] = row.at("owner");
+                    converted["ownerSpelling"] = native_owner.contains("cppSpelling") &&
+                        native_owner.at("cppSpelling").is_string() &&
+                        !native_owner.at("cppSpelling").get_ref<const string&>().empty() ?
+                        native_owner.at("cppSpelling") : native_owner.at("spelling");
+                }
+            }
             if(row.contains("element"))converted["elementSpelling"]=spelling(row["element"]);
             if(row.contains("parameters")&&row["parameters"].is_array()){
                 converted["parameterSpellings"]=Json::array();
@@ -314,6 +638,58 @@ Json cxc_type_facts(const Json& report, const Json& documents, std::uint64_t sna
             if (!constraint_context.is_null()) result["documents"][uri]["types"].back()["cx"]["constraintContext"] = constraint_context;
             if (has_physical) result["documents"][uri]["types"].back()["cx"]["physicalRange"] = observation.at("range");
             if (observation.contains("expectedContext")) result["documents"][uri]["types"].back()["cx"]["expectedContext"] = observation.at("expectedContext");
+            // Distinct explicit producer fields are retained separately.
+            // A missing declaration boolean is never synthesized from the
+            // reported entity state or function type attribute.
+            if (observation.value("kind", string{}) == "declaration" &&
+                !declared.is_null() && declared.value("typeKindName", string{}) == "function" &&
+                !entity_key.empty() && !ambiguous_semantic_entities.contains(entity_key) &&
+                entity_table.at(entity_key).value("isFunction", Json{}) == true &&
+                report.contains("unit") && report.at("unit").is_string() &&
+                !report.at("unit").get_ref<const string&>().empty()) {
+                Json context = {{"origin","cxc.editor-facts.v1"},{"reportUnit",report.at("unit")},
+                    {"reportEntityId",observation.at("entity")},{"reportTypeId",observation.at("declared")},
+                    {"provenance",Json::object()}};
+                if (observation.contains("declaredNoexcept") && observation.at("declaredNoexcept").is_boolean()) {
+                    context["declaredNoexcept"] = observation.at("declaredNoexcept");
+                    context["provenance"]["declaredNoexcept"] = "observations[].declaredNoexcept";
+                }
+                const auto& entity = entity_table.at(entity_key);
+                if (entity.contains("noexceptState") && entity.at("noexceptState").is_number_integer()) {
+                    context["entityNoexceptState"] = entity.at("noexceptState");
+                    context["provenance"]["entityNoexceptState"] = "entities[].noexceptState";
+                }
+                if (declared.contains("typeAttributes") && declared.at("typeAttributes").contains("noexceptKind")) {
+                    context["typeNoexceptKind"] = declared.at("typeAttributes").at("noexceptKind");
+                    context["provenance"]["typeNoexceptKind"] = "types[].typeAttributes.noexceptKind";
+                }
+                if (!context.at("provenance").empty()) result["documents"][uri]["types"].back()["cx"]["exceptionContext"] = std::move(context);
+            }
+            if (observation.value("kind", string{}) == "declaration" &&
+                !declared.is_null() && !entity_key.empty() && !ambiguous_semantic_entities.contains(entity_key) &&
+                observation.at("entity").is_number_integer() && observation.at("declared").is_number_integer() &&
+                report.contains("unit") && report.at("unit").is_string() &&
+                !report.at("unit").get_ref<const string&>().empty()) {
+                const auto& entity = entity_table.at(entity_key);
+                Json context = {{"origin","cxc.editor-facts.v1"},{"reportUnit",report.at("unit")},
+                    {"reportEntityId",observation.at("entity")},{"reportTypeId",observation.at("declared")},
+                    {"provenance",Json::object()}};
+                for (auto [field, limit] : {std::pair{"storageFlags",255}, std::pair{"constexprState",2}}) {
+                    if (!entity.contains(field) || !entity.at(field).is_number_integer() ||
+                        entity.at(field) < 0 || entity.at(field) > limit) continue;
+                    context[field] = entity.at(field);
+                    context["provenance"][field] = string("entities[].")+field;
+                }
+                // Category alone is not declaration-specifier evidence.
+                if (!context.at("provenance").empty()) {
+                    for (const char* field : {"isVariable","isFunction"})
+                        if (entity.contains(field) && entity.at(field).is_boolean()) {
+                            context[field] = entity.at(field);
+                            context["provenance"][field] = string("entities[].")+field;
+                        }
+                    result["documents"][uri]["types"].back()["cx"]["declarationContext"] = std::move(context);
+                }
+            }
             if (observation.contains("callContext") && observation["callContext"].is_object()) {
                 const auto& call = observation["callContext"];
                 if (call.contains("arityKnown") && call["arityKnown"].is_boolean() &&
@@ -323,8 +699,12 @@ Json cxc_type_facts(const Json& report, const Json& documents, std::uint64_t sna
                         {"arityKnown", call["arityKnown"]}, {"variadic", call["variadic"]},
                         {"returnType", import_type(call, "returnType")}, {"parameters", Json::array()}};
                     for (const auto& parameter : call["parameters"]) {
-                        if (!parameter.is_object() || !parameter.contains("position") || !parameter["position"].is_number_integer() || parameter["position"] < 0)
+                        if (!parameter.is_object() || !parameter.contains("position") || !parameter["position"].is_number_integer() || parameter["position"] < 0) {
+                            // A dropped positional row cannot make a shorter
+                            // array into a complete observed arity.
+                            context["arityKnown"] = false;
                             continue;
+                        }
                         Json item{{"position", parameter["position"]}, {"type", import_type(parameter, "type")}};
                         if (parameter.contains("name") && parameter["name"].is_string())
                             item["name"] = parameter["name"];
@@ -399,6 +779,16 @@ Json cxc_type_facts(const Json& report, const Json& documents, std::uint64_t sna
                 if(kind!="integer-range-exclusion" && kind!="float-width-reduction" && kind!="float-to-int-domain") continue;
                 const auto destination=import_type(conversion,"destination");
                 if(computed.is_null() || destination.is_null()) continue;
+                // Keep the original classified source/destination relation on
+                // this exact observation, separately from advisory diagnostics
+                // and without manufacturing a contextual expected type.
+                const auto unit = report.value("unit", Json{});
+                if (unit.is_string() && !unit.get_ref<const string&>().empty()) {
+                    result["documents"][uri]["types"].back()["cx"]["conversion"] = {
+                        {"kind",kind},{"origin","cxc.editor-facts.v1"},{"reportUnit",unit},
+                        {"sourceTypeId",observation.at("computed")},{"destinationTypeId",conversion.at("destination")},
+                        {"sourceType",computed},{"destinationType",destination}};
+                }
                 const lint::TypedFact fact=lint::NarrowingFact{{*offset,0},computed["spelling"].get_ref<const string&>(),
                     destination["spelling"].get_ref<const string&>(),true};
                 for(const auto& finding:lint::typed_rule_findings(text,std::span<const lint::TypedFact>(&fact,1))) {
@@ -407,6 +797,50 @@ Json cxc_type_facts(const Json& report, const Json& documents, std::uint64_t sna
                         {"sourceTypeId",observation["computed"]},{"destinationTypeId",conversion["destination"]},
                         {"rangeMeaning","compiler-source-point"}};
                     result["documents"][uri]["diagnostics"].push_back(std::move(diagnostic));
+                }
+            }
+        }
+        // Scope lookup is a dedicated producer point observation, not a
+        // declaration/type extent and not a stable symbol identity.
+        if (report.contains("scopeLookups") && report.at("scopeLookups").is_object() &&
+            report.contains("unit") && report.at("unit").is_string() &&
+            !report.at("unit").get_ref<const string&>().empty()) {
+            const auto& stage = report.at("scopeLookups");
+            if (stage.value("status",Json{}) == "computed" &&
+                stage.contains("rows") && stage.at("rows").is_array()) {
+                for (const auto& item : stage.at("rows")) {
+                    if (!item.is_object() || item.value("extent",Json{}) != "point" ||
+                        item.contains("range") || !item.contains("name") || !item.at("name").is_string() ||
+                        item.at("name").get_ref<const string&>().empty() ||
+                        !item.contains("state") || !item.at("state").is_string() ||
+                        item.at("state").get_ref<const string&>().empty()) continue;
+                    bool valid = true;
+                    for (const char* field : {"scopeId","resolvedScopeId","matchCount","unsupportedFlags"})
+                        if (!item.contains(field) || !item.at(field).is_number_integer() ||
+                            item.at(field) < 0) valid = false;
+                    if (!valid) continue;
+                    const auto uri = point_uri(item,directory);
+                    const auto* binding = editor_document(documents,uri);
+                    if (!binding || !binding->contains("version") || !binding->contains("text") ||
+                        !binding->at("text").is_string()) continue;
+                    const auto& text = binding->at("text").get_ref<const string&>();
+                    auto physical = item; physical["columnUnit"] = "byte";
+                    const auto offset = byte_point(text,physical);
+                    if (!offset) continue;
+                    const auto position = current_position(text,*offset);
+                    if (!position) continue;
+                    if (!result["documents"].contains(uri)) result["documents"][uri] = {
+                        {"version",binding->at("version")},{"sourceText",text},{"language","cpp"},
+                        {"types",Json::array()},{"symbols",Json::array()},
+                        {"diagnostics",Json::array()},{"imports",Json::array()}};
+                    Json context{{"origin","cxc.editor-facts.v1"},{"reportUnit",report.at("unit")},
+                        {"status",stage.at("status")},{"sourceUri",uri},{"sourceVersion",binding->at("version")},{"record",item}};
+                    for (const char* field : {"requested","device"})
+                        if (stage.contains(field) && stage.at(field).is_string()) context[field] = stage.at(field);
+                    result["documents"][uri]["nativeContexts"].push_back({
+                        {"range",{{"start",*position},{"end",*position}}},
+                        {"rangeMeaning","compiler-source-point"},{"reportUnit",report.at("unit")},
+                        {"scopeLookupContext",std::move(context)}});
                 }
             }
         }
@@ -427,11 +861,14 @@ Json cxc_type_facts(const Json& report, const Json& documents, std::uint64_t sna
                 const auto pos=current_position(text,*offset);
                 if(!pos)continue;
                 if(!result["documents"].contains(uri))result["documents"][uri]={
-                    {"version",binding->at("version")},{"language","cpp"},{"types",Json::array()},
+                    {"version",binding->at("version")},{"sourceText",text},{"language","cpp"},{"types",Json::array()},
                     {"symbols",Json::array()},{"diagnostics",Json::array()},{"imports",Json::array()}};
+                result["documents"][uri]["sourceText"] = text;
                 auto& rows=result["documents"][uri]["autoTypes"];
                 if(rows.is_null())rows=Json::array();
-                rows.push_back({{"range",{{"start",*pos},{"end",*pos}}},{"type",item["type"]}});
+                // A dedicated producer inlay location is a display point,
+                // not an identifier extent or a general type occurrence.
+                rows.push_back({{"range",{{"start",*pos},{"end",*pos}}},{"type",item["type"]},{"inlayPoint",true}});
             }
         }
         for (const auto& point : entity_points) {
@@ -443,6 +880,33 @@ Json cxc_type_facts(const Json& report, const Json& documents, std::uint64_t sna
                 if(entity.contains(field))metadata["entity"][field]=entity[field];
             const auto found=entity_declarations.find(point.entity);
             if (found!=entity_declarations.end()) metadata["declarations"]=found->second;
+
+            // Semantic highlighting is partial evidence only. Require the
+            // producer's explicit identifier extent, entity category and
+            // matching source spelling; never turn a point into a range.
+            if (ambiguous_semantic_entities.contains(point.entity) ||
+                metadata.value("rangeMeaning", string{}) != "compiler-identifier-byte-range" ||
+                !entity.contains("name") || !entity.at("name").is_string() ||
+                entity.at("name").get_ref<const string&>().empty() ||
+                !entity.contains("isVariable") || !entity.at("isVariable").is_boolean() ||
+                !entity.contains("isFunction") || !entity.at("isFunction").is_boolean()) continue;
+            const bool variable = entity.at("isVariable").get<bool>();
+            const bool function = entity.at("isFunction").get<bool>();
+            const auto kind = metadata.value("observationKind", string{});
+            if (variable == function || (kind != "declaration" && kind != "expression")) continue;
+            auto& doc = result["documents"][point.uri];
+            const auto& row = doc["types"][point.type_index];
+            const auto& range = row.at("range");
+            const auto& text = doc.at("sourceText").get_ref<const string&>();
+            const auto& physical = metadata.at("physicalRange");
+            const auto begin = physical.at("beginByte").get<std::size_t>();
+            const auto end = physical.at("endByte").get<std::size_t>();
+            if (begin >= end || text.substr(begin, end - begin) != entity.at("name").get_ref<const string&>()) continue;
+            doc["semanticCoverage"] = "partial";
+            auto& semantics = doc["semantic"];
+            if (semantics.is_null()) semantics = Json::array();
+            semantics.push_back({{"range", range}, {"type", function ? 4 : 5},
+                                 {"modifiers", kind == "declaration" ? 1 : 0}});
         }
         if(report.contains("noexceptThrows")&&report["noexceptThrows"].is_array())
             for(auto row:report["noexceptThrows"]){

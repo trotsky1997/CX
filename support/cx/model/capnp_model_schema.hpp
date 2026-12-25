@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include <cx/model/fields.hpp>
+#include <cx/model/codec.hpp>
 #include <cx/core/buffer.hpp>
 #include "capnp_schema_emit.hpp"
 
@@ -49,7 +49,7 @@ constexpr auto field_options(std::uint16_t ordinal,
 namespace detail {
 template<class T> struct member_type;
 template<class T, class C> struct member_type<T C::*> { using type = T; };
-template<auto M> using member_value = typename member_type<decltype(M)>::type;
+template<auto M> using member_value = typename member_type<std::remove_cv_t<decltype(M)>>::type;
 
 template<class T> struct optional_type : std::false_type { using type = T; };
 template<class T> struct optional_type<std::optional<T>> : std::true_type { using type = T; };
@@ -58,7 +58,7 @@ template<class T> std::expected<Type, Error> type_of(OptionalPolicy policy) {
     using V = std::remove_cv_t<T>;
     if constexpr (optional_type<V>::value) {
         using U = typename optional_type<V>::type;
-        if constexpr (std::is_arithmetic_v<U>) {
+        if constexpr ((std::is_arithmetic_v<U> || cx::model::impl::duration_type<U>::value)) {
             return std::unexpected(Error{{}, "optional scalar fields require an explicit presence field or union"});
         } else {
             if (policy == OptionalPolicy::reject)
@@ -66,6 +66,7 @@ template<class T> std::expected<Type, Error> type_of(OptionalPolicy policy) {
             return type_of<U>(policy);
         }
     } else if constexpr (std::same_as<V, bool>) return Type{"Bool", {}};
+    else if constexpr (std::same_as<V, std::byte>) return Type{"UInt8", {}};
     else if constexpr (std::same_as<V, std::int8_t>) return Type{"Int8", {}};
     else if constexpr (std::same_as<V, std::int16_t>) return Type{"Int16", {}};
     else if constexpr (std::same_as<V, std::int32_t>) return Type{"Int32", {}};
@@ -76,8 +77,23 @@ template<class T> std::expected<Type, Error> type_of(OptionalPolicy policy) {
     else if constexpr (std::same_as<V, std::uint64_t>) return Type{"UInt64", {}};
     else if constexpr (std::same_as<V, float>) return Type{"Float32", {}};
     else if constexpr (std::same_as<V, double>) return Type{"Float64", {}};
-    else if constexpr (std::same_as<V, std::string>) return Type{"Text", {}};
+    else if constexpr (cx::model::impl::duration_type<V>::value) {
+        using R=typename V::rep;
+        if constexpr (std::integral<R> && (sizeof(R)==1 || sizeof(R)==2 || sizeof(R)==4 || sizeof(R)==8)) {
+            return Type{std::string(std::is_signed_v<R>?"Int":"UInt")+std::to_string(sizeof(R)*8),{}};
+        } else return type_of<R>(policy);
+    }
+    else if constexpr (std::same_as<V, std::string> || std::same_as<V, std::u8string> ||
+                       std::same_as<V, std::u16string> || std::same_as<V, std::u32string> ||
+                       std::same_as<V, std::wstring>) return Type{"Text", {}};
+    else if constexpr (std::same_as<V, std::chrono::year_month_day> ||
+                       std::same_as<V, std::chrono::sys_days>) return Type{"Text", {}};
     else if constexpr (std::same_as<V, ::cx::Buffer>) return Type{"Data", {}};
+    else if constexpr (cx::model::impl::complex_type<V>::value) {
+        auto component=type_of<typename V::value_type>(policy);
+        if(!component)return std::unexpected(component.error());
+        return Type{"List",{std::move(*component)}};
+    }
     else if constexpr (cx::model::impl::sequence<V>::value) {
         using E = typename V::value_type;
         auto element = type_of<E>(policy);
@@ -123,6 +139,7 @@ struct ModelDescription {
     std::optional<Document> document;
     std::vector<ModelFieldError> errors;
     std::map<std::string,std::string> alias_to_field;
+    std::set<std::string> nullable_fields;
 };
 
 // Every descriptor has a stable, explicitly supplied ordinal. Named nested
@@ -153,6 +170,29 @@ ModelDescription describe_model_fields(ModelOptions model,O... supplied){
             if(!detail::valid_name(name)||!names.insert(name).second){issue(name,"invalid or duplicate field name");return;}
             if(matches!=1){issue(name,"field requires exactly one explicit ordinal");return;}
             if(!ordinals.insert(setting->ordinal).second){issue(name,"duplicate Cap'n Proto field ordinal");return;}
+            if constexpr (detail::optional_type<std::remove_cv_t<M>>::value) {
+                using U=typename detail::optional_type<std::remove_cv_t<M>>::type;
+                report.nullable_fields.insert(name);
+                if(setting->scalar_default) {
+                    issue(name,"optional pointer fields cannot specify an explicit wire default; null represents absence");return;
+                }
+                if(model.optional_policy==OptionalPolicy::reject) {
+                    issue(name,"optional fields are disabled by the selected policy");return;
+                }
+                if constexpr ((std::is_arithmetic_v<U> || cx::model::impl::duration_type<U>::value)) {
+                    issue(name,"optional scalar fields require an explicit presence field or union");return;
+                }
+                if(setting->wire_type) {
+                    const auto& wire_name=setting->wire_type->name;
+                    constexpr std::string_view scalar_names[]={
+                        "Void","Bool","Int8","Int16","Int32","Int64","UInt8","UInt16",
+                        "UInt32","UInt64","Float32","Float64"
+                    };
+                    if(std::find(std::begin(scalar_names),std::end(scalar_names),wire_name)!=std::end(scalar_names)) {
+                        issue(name,"optional fields cannot override to a scalar wire type without explicit presence");return;
+                    }
+                }
+            }
             auto type=setting->wire_type?std::expected<Type,Error>(*setting->wire_type):detail::type_of<M>(model.optional_policy);
             if(!type){report.errors.push_back({name,type.error()});return;}
             if(type->name.empty()){issue(name,"empty declared wire type");return;}

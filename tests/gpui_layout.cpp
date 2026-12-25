@@ -70,6 +70,35 @@ int main() {
     }
 
     {
+        // Padding/gaps are reserved first, an unshrinkable item retains its
+        // preferred extent, and saturated minima redistribute overflow.
+        const LayoutItem items[] = {
+            {{30, 20}, {25, 5}, {100, 100}, 0, 1, Alignment::stretch},
+            {{30, 20}, {10, 5}, {100, 100}, 0, 1, Alignment::stretch},
+            {{20, 20}, {5, 5}, {100, 100}, 0, 0, Alignment::stretch},
+        };
+        LayoutOptions options;
+        options.axis = Axis::horizontal;
+        options.padding = {2, 3, 2, 3};
+        options.gap = 2;
+        // Content width 64, usable width 60. First item hits 25,
+        // second absorbs the rest, third remains 20.
+        const auto exact = layout(Rect{10, 20, 70, 40}, items, options);
+        assert(near(exact[0].x, 13) && near(exact[0].width, 25));
+        assert(near(exact[1].x, 40) && near(exact[1].width, 15));
+        assert(near(exact[2].x, 57) && near(exact[2].width, 20));
+        assert(near(exact[0].y, 22) && near(exact[0].height, 36));
+
+        // If minima plus an unshrinkable item cannot fit, sizes are
+        // retained instead of violating item limits or becoming negative.
+        const auto narrow = layout(Rect{10, 20, 45, 40}, items, options);
+        assert(near(narrow[0].width, 25));
+        assert(near(narrow[1].width, 10));
+        assert(near(narrow[2].width, 20));
+        assert(near(narrow[1].x, 40) && near(narrow[2].x, 52));
+    }
+
+    {
         const LayoutItem items[] = {{{20, 10}, {}, {100, 100}, 0, 1, Alignment::stretch}};
         const auto rects = layout(Rect{0, 0, 0, 0}, items);
         assert(rects.size() == 1);

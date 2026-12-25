@@ -21,7 +21,7 @@ t::Result<void> put(t::Tensor& tensor, t::Shape index, float value) {
     return t::write_f32(tensor.view(), index, value);
 }
 
-CX_TEST(tensor_cpu, allocation_and_copy) {
+CX_TEST("tensor_cpu", "allocation_and_copy") {
     auto tensor = t::Tensor::zeros(t::DType::f32, {2, 3});
     CX_REQUIRE(tensor);
     CX_CHECK(tensor->dtype() == t::DType::f32);
@@ -36,9 +36,13 @@ CX_TEST(tensor_cpu, allocation_and_copy) {
     auto value = at(*copy, {1, 2});
     CX_REQUIRE(value);
     CX_CHECK(*value == 7.0f);
+    auto original=at(*tensor,{1,2});
+    CX_REQUIRE(original);
+    CX_CHECK(*original == -4.0f);
+    std::cout << "zero:" << *zero << ";copy:" << *value << ";original:" << *original << ";";
 }
 
-CX_TEST(tensor_cpu, strided_view_and_owner_move) {
+CX_TEST("tensor_cpu", "strided_view_and_owner_move") {
     auto tensor = t::Tensor::allocate(t::DType::f32, {2, 3});
     CX_REQUIRE(tensor);
     for (std::size_t i = 0; i < 2; ++i)
@@ -68,9 +72,12 @@ CX_TEST(tensor_cpu, strided_view_and_owner_move) {
     CX_REQUIRE(independent);
     CX_CHECK(*borrowed == 19.0f);
     CX_CHECK(*independent == 6.0f);
+    std::cout << "before:" << *view_value << ";borrowed:" << *borrowed
+              << ";packed:" << *independent << ";contiguous:"
+              << t::is_contiguous(transposed.layout) << "," << t::is_contiguous(packed->layout()) << ";";
 }
 
-CX_TEST(tensor_cpu, broadcast_add_and_scale) {
+CX_TEST("tensor_cpu", "broadcast_add_and_scale") {
     auto matrix = t::Tensor::allocate(t::DType::f32, {2, 3});
     auto bias = t::Tensor::allocate(t::DType::f32, {3});
     CX_REQUIRE(matrix);
@@ -92,11 +99,12 @@ CX_TEST(tensor_cpu, broadcast_add_and_scale) {
             auto value = at(*scaled, {i, j});
             CX_REQUIRE(value);
             CX_CHECK(*value == expected[i][j]);
+            std::cout << *value << ";";
         }
     }
 }
 
-CX_TEST(tensor_cpu, matrix_multiplication) {
+CX_TEST("tensor_cpu", "matrix_multiplication") {
     auto a = t::Tensor::allocate(t::DType::f32, {2, 3});
     auto b = t::Tensor::allocate(t::DType::f32, {3, 2});
     CX_REQUIRE(a);
@@ -116,11 +124,12 @@ CX_TEST(tensor_cpu, matrix_multiplication) {
             auto value = at(*product, {i, j});
             CX_REQUIRE(value);
             CX_CHECK(*value == expected[i][j]);
+            std::cout << *value << ";";
         }
     }
 }
 
-CX_TEST(tensor_cpu, batched_matmul_broadcast) {
+CX_TEST("tensor_cpu", "batched_matmul_broadcast") {
     auto a = t::Tensor::allocate(t::DType::f32, {2, 1, 2, 2});
     auto b = t::Tensor::allocate(t::DType::f32, {1, 3, 2, 2});
     CX_REQUIRE(a);
@@ -146,13 +155,14 @@ CX_TEST(tensor_cpu, batched_matmul_broadcast) {
                     auto value = at(*product, {x, y, i, j});
                     CX_REQUIRE(value);
                     CX_CHECK(*value == static_cast<float>((x + 1) * (y + 1) * (i * 2 + j + 1)));
+                    std::cout << *value << ";";
                 }
             }
         }
     }
 }
 
-CX_TEST(tensor_cpu, incompatible_shapes_and_bounds) {
+CX_TEST("tensor_cpu", "incompatible_shapes_and_bounds") {
     auto a = t::Tensor::zeros(t::DType::f32, {2, 3});
     auto b = t::Tensor::zeros(t::DType::f32, {4, 2});
     CX_REQUIRE(a);
@@ -167,9 +177,13 @@ CX_TEST(tensor_cpu, incompatible_shapes_and_bounds) {
     auto out_of_bounds = at(*a, {2, 0});
     CX_CHECK(!out_of_bounds);
     if (!out_of_bounds) CX_CHECK(out_of_bounds.error().code == t::ErrorCode::bounds);
+    CX_REQUIRE(!sum && !product && !out_of_bounds);
+    std::cout << "shape:" << (sum.error().code==t::ErrorCode::incompatible_shape)
+              << "," << (product.error().code==t::ErrorCode::incompatible_shape)
+              << ";bounds:" << (out_of_bounds.error().code==t::ErrorCode::bounds) << ";";
 }
 
-CX_TEST(tensor_cpu, unary_and_ieee_division) {
+CX_TEST("tensor_cpu", "unary_and_ieee_division") {
     auto input = t::Tensor::allocate(t::DType::f32, {3});
     CX_REQUIRE(input);
     CX_REQUIRE(put(*input, {0}, -2.0f));
@@ -182,6 +196,7 @@ CX_TEST(tensor_cpu, unary_and_ieee_division) {
         auto value = at(*relu, {i});
         CX_REQUIRE(value);
         CX_CHECK(*value == expected[i]);
+        std::cout << *value << ";";
     }
     auto zeros = t::full({3}, 0.0f);
     CX_REQUIRE(zeros);
@@ -197,6 +212,8 @@ CX_TEST(tensor_cpu, unary_and_ieee_division) {
     CX_CHECK(std::isinf(*negative) && std::signbit(*negative));
     CX_CHECK(std::isnan(*invalid));
     CX_CHECK(std::isinf(*positive) && !std::signbit(*positive));
+    std::cout << "ieee:" << (std::isinf(*negative) && std::signbit(*negative))
+              << "," << std::isnan(*invalid) << "," << (std::isinf(*positive) && !std::signbit(*positive)) << ";";
 }
 
 } // namespace

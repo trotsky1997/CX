@@ -1,4 +1,6 @@
+[package]
 name = "cxfmt-fixture"
+version = "0.1.0"
 cpp = 20
 
 [safety]

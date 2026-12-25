@@ -16,9 +16,34 @@
 namespace cx::api {
 
 /// Insert or update the representation for a status and media type.
-/// Other representations and response headers are preserved.
+/// Bare media type names are matched case-insensitively; parameterized names
+/// are matched exactly. Other representations and response headers are preserved.
 void declare_response_model(RouteSpec& route, unsigned status,
                             std::string description, BodySpec body);
+
+/// Declare a response without body metadata, replacing any earlier
+/// representations of this status but preserving its response headers.
+void declare_empty_response(RouteSpec& route, unsigned status, std::string description);
+
+inline void no_content_response(RouteSpec& route) {
+    declare_empty_response(route, 204, "No Content");
+}
+
+/// Insert or update a header on an already declared status. Header names
+/// are case-insensitive. Returns false without modifying the route if the
+/// status does not exist; ordinary App metadata validation still applies.
+[[nodiscard]] bool declare_response_header(RouteSpec& route, unsigned status,
+                                           ResponseHeaderSpec header);
+
+template<class T>
+[[nodiscard]] bool response_header_model(RouteSpec& route, unsigned status,
+                                         std::string name, bool required = false,
+                                         std::string description = {},
+                                         cx::http::JsonOptions options = {}) {
+    return declare_response_header(route, status,
+        ResponseHeaderSpec{std::move(name), required, cx::model::schema<T>(options.model),
+                           std::move(description)});
+}
 
 /// Declare a response using the model codec's schema.
 template<class Out>

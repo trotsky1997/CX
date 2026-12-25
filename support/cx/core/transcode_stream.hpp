@@ -70,51 +70,28 @@ class TranscodeStream {
 
     [[nodiscard]] Result<void, TranscodeStreamError> select_encoding(bool end) {
         if (encoding_selected_) return {};
-        if (!requested_) {
-            if (probe_size_ >= 2 && probe_[0] == 0xFFu && probe_[1] == 0xFEu) {
-                encoding_ = TranscodeEncoding::utf16le;
-                for (std::size_t i = 2; i < probe_size_; ++i) {
-                    pending_[pending_size_++] = probe_[i];
-                }
-                probe_size_ = 0;
-            } else if (probe_size_ >= 2 && probe_[0] == 0xFEu && probe_[1] == 0xFFu) {
-                encoding_ = TranscodeEncoding::utf16be;
-                for (std::size_t i = 2; i < probe_size_; ++i) pending_[pending_size_++] = probe_[i];
-                probe_size_ = 0;
-            } else if (probe_size_ == 3 && probe_[0] == 0xEFu && probe_[1] == 0xBBu && probe_[2] == 0xBFu) {
-                encoding_ = TranscodeEncoding::utf8;
-                probe_size_ = 0;
-            } else if (probe_size_ == 3 || end ||
-                       (probe_size_ > 0 && probe_[0] != 0xEFu && probe_[0] != 0xFFu && probe_[0] != 0xFEu)) {
-                encoding_ = TranscodeEncoding::utf8;
-                for (std::size_t i = 0; i < probe_size_; ++i) pending_[pending_size_++] = probe_[i];
-                probe_size_ = 0;
-            } else {
-                return {};
-            }
-        } else {
-            encoding_ = *requested_;
-            if (consume_bom_) {
-                if (encoding_ == TranscodeEncoding::utf8 && probe_size_ == 3 &&
-                    probe_[0] == 0xEFu && probe_[1] == 0xBBu && probe_[2] == 0xBFu) probe_size_ = 0;
-                else if (encoding_ == TranscodeEncoding::utf16le && probe_size_ >= 2 &&
-                         probe_[0] == 0xFFu && probe_[1] == 0xFEu) {
-                    for (std::size_t i = 2; i < probe_size_; ++i) pending_[pending_size_++] = probe_[i];
-                    probe_size_ = 0;
-                } else if (encoding_ == TranscodeEncoding::utf16be && probe_size_ >= 2 &&
-                           probe_[0] == 0xFEu && probe_[1] == 0xFFu) {
-                    for (std::size_t i = 2; i < probe_size_; ++i) pending_[pending_size_++] = probe_[i];
-                    probe_size_ = 0;
-                } else {
-                    for (std::size_t i = 0; i < probe_size_; ++i) pending_[pending_size_++] = probe_[i];
-                    probe_size_ = 0;
-                }
-            } else {
-                for (std::size_t i = 0; i < probe_size_; ++i) pending_[pending_size_++] = probe_[i];
-                probe_size_ = 0;
-            }
-        }
+        const bool le = probe_size_ >= 2 && probe_[0] == 0xFFu && probe_[1] == 0xFEu;
+        const bool be = probe_size_ >= 2 && probe_[0] == 0xFEu && probe_[1] == 0xFFu;
+        const bool utf8_bom = probe_size_ == 3 && probe_[0] == 0xEFu &&
+                              probe_[1] == 0xBBu && probe_[2] == 0xBFu;
+        // Hold only a possible leading BOM. Replay all other bytes through
+        // the ordinary decoder; its scalar buffer must be separate.
+        if (!end && probe_size_ < 3 &&
+            ((probe_[0] == 0xEFu && (probe_size_ == 1 || probe_[1] == 0xBBu)) ||
+             (probe_size_ == 1 && (probe_[0] == 0xFFu || probe_[0] == 0xFEu))))
+            return {};
+        encoding_ = requested_.value_or(le ? TranscodeEncoding::utf16le :
+                                       be ? TranscodeEncoding::utf16be : TranscodeEncoding::utf8);
+        const std::size_t skip = !consume_bom_ ? 0 :
+            (le && encoding_ == TranscodeEncoding::utf16le) ||
+            (be && encoding_ == TranscodeEncoding::utf16be) ? 2 :
+            utf8_bom && encoding_ == TranscodeEncoding::utf8 ? 3 : 0;
         encoding_selected_ = true;
+        for (std::size_t i = skip; i < probe_size_; ++i) {
+            auto result = process_byte(probe_[i], i);
+            if (!result) { failed_ = true; return result; }
+        }
+        probe_size_ = 0;
         return {};
     }
 
@@ -191,15 +168,10 @@ class TranscodeStream {
                 auto selected = select_encoding(false);
                 if (!selected) return selected;
                 if (!encoding_selected_) continue;
-                for (std::size_t i = 0; i < pending_size_; ++i) {
-                    auto result = process_byte(pending_[i], at - pending_size_ + i + 1);
-                    if (!result) return result;
-                }
-                pending_size_ = 0;
                 continue;
             }
             auto result = process_byte(byte, at);
-            if (!result) return result;
+            if (!result) { failed_ = true; return result; }
         }
         return {};
     }

@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "../support/cx/core/encoding.hpp"
 
 #include <array>
 #include <cassert>
 #include <cstddef>
 #include <string_view>
+#include <string>
+
+#include <iostream>
+#ifdef CX_CORE_MODULE_SIDE
+import cx.core;
+#else
+#include <cx/core.hpp>
+#endif
 
 namespace {
 
@@ -144,4 +151,12 @@ int main() {
     test_binary_and_alphabets();
     test_malformed();
     test_limits();
+    std::string src("A\0B",3);
+    auto encoded = cx::hex_encode(as_bytes(src));
+    src.assign("xxx");
+    assert(encoded && encoded->utf8() == "410042");
+    auto decoded = cx::hex_decode(*encoded);
+    assert(decoded);
+    expect_bytes(*decoded, std::string_view("A\0B",3));
+    std::cout << "TRACE hex owned bytes=" << decoded->bytes().size() << " encoded=" << encoded->utf8() << '\n';
 }

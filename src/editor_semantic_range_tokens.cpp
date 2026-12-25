@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <map>
 #include <stdexcept>
 #include <tuple>
 #include <vector>
@@ -43,55 +44,29 @@ Json get_range(const Json& obj, const char* key) {
     return value;
 }
 
+bool overlapping_tokens_supported(const Session& session) {
+    const auto& caps = session.client_capabilities;
+    if (!caps.is_object() || !caps.contains("textDocument") || !caps.at("textDocument").is_object())
+        return false;
+    const auto& document = caps.at("textDocument");
+    if (!document.contains("semanticTokens") || !document.at("semanticTokens").is_object()) return false;
+    const auto& semantic = document.at("semanticTokens");
+    return semantic.contains("overlappingTokenSupport") && semantic.at("overlappingTokenSupport") == true;
+}
+
 void check_position_shape(const Json& p) {
     if (!p.is_object() || !p.contains("line") || !p.contains("character"))
         throw RpcFault(-32602, "CXLSP requires a complete semantic token range");
     (void)nonnegative_size(p["line"], "line");
     (void)nonnegative_size(p["character"], "character");
 }
-}
-
-Json semantic_tokens_range(Session& session, const Json& params) {
-    if (!params.is_object() || !params.contains("textDocument") || !params["textDocument"].is_object() ||
-        !params["textDocument"].contains("uri") || !params["textDocument"]["uri"].is_string())
-        throw RpcFault(-32602, "CXLSP requires textDocument.uri");
-    if (!params.contains("range") || !params["range"].is_object() ||
-        !params["range"].contains("start") || !params["range"].contains("end"))
-        throw RpcFault(-32602, "CXLSP requires a semantic token range");
-    const auto& requested = params["range"];
-    check_position_shape(requested["start"]);
-    check_position_shape(requested["end"]);
-    const auto uri = params["textDocument"]["uri"].get<string>();
-    const auto* open = find_document(session.documents, uri);
-    if (!open || !open->is_object() || !open->contains("text") || !(*open)["text"].is_string())
-        throw RpcFault(-32602, "Document is not open", {{"uri", uri}});
-    if (params["textDocument"].contains("version") && open->contains("version") &&
-        params["textDocument"]["version"] != (*open)["version"])
-        throw RpcFault(-32802, "Document request version is stale", {{"uri", uri}, {"version", (*open)["version"]}});
-
-    const auto& text = (*open)["text"].get_ref<const string&>();
-    std::size_t range_begin, range_end;
-    try {
-        range_begin = position_offset(text, requested["start"]);
-        range_end = position_offset(text, requested["end"]);
-    } catch (const std::exception&) {
-        throw RpcFault(-32602, "Semantic token range is outside the document");
-    }
-    if (range_end < range_begin) throw RpcFault(-32602, "Semantic token range end precedes its start");
-
-    const Json* facts=current_editor_provider_document(session,uri);
-    if(!facts||!facts->contains("semantic")){
-        if(session.local_provider)facts=find_document(session.local_documents,uri);
-        else if(session.facts.is_object()&&session.facts.contains("documents"))
-            facts=find_document(session.facts["documents"],uri);
-    }
-    if(facts&&facts->contains("version")&&open->contains("version")&&facts->at("version")!=open->at("version"))
-        facts=nullptr;
-    if (!facts || !facts->is_object() || !facts->contains("semantic") || !(*facts)["semantic"].is_array())
-        return Json::array();
-
+Json encode_semantic_segments(const string& text, const Json& semantic,
+                              std::size_t range_begin, std::size_t range_end,
+                              bool allow_overlap) {
+    if (!semantic.is_array())
+        throw RpcFault(-32603, "Normalized semantic tokens are not an array");
     std::vector<Segment> segments;
-    for (const auto& token : (*facts)["semantic"]) {
+    for (const auto& token : semantic) {
         if (!token.is_object()) throw RpcFault(-32603, "Normalized semantic token is malformed");
         const auto token_range = get_range(token, "range");
         check_position_shape(token_range["start"]);
@@ -114,12 +89,12 @@ Json semantic_tokens_range(Session& session, const Json& params) {
 
         // LSP tokens cannot span lines. Split clipped byte ranges by line and
         // convert each boundary through the existing UTF-16 position helper.
-        std::size_t line_start = begin ? text.rfind('\n',begin-1) : string::npos;
-        line_start = line_start == string::npos ? 0 : line_start + 1;
+        // The position helpers recognize LF, CRLF and lone CR. Start at the
+        // clipped byte boundary and split using the same line-ending rules.
+        std::size_t line_start = begin;
         while (line_start < end) {
-            const auto newline = text.find('\n', line_start);
-            auto line_end = newline == string::npos ? text.size() : newline;
-            if(line_end>line_start&&text[line_end-1]=='\r')--line_end;
+            const auto newline = text.find_first_of("\r\n", line_start);
+            const auto line_end = newline == string::npos ? text.size() : newline;
             const auto part_begin = std::max(begin, line_start);
             const auto part_end = std::min(end, line_end);
             if (part_begin < part_end) {
@@ -132,6 +107,8 @@ Json semantic_tokens_range(Session& session, const Json& params) {
             }
             if (newline == string::npos || newline >= end) break;
             line_start = newline + 1;
+            if (text[newline] == '\r' && line_start < text.size() && text[line_start] == '\n')
+                ++line_start;
         }
     }
 
@@ -139,11 +116,22 @@ Json semantic_tokens_range(Session& session, const Json& params) {
         return std::tie(a.line, a.character, a.length, a.type, a.modifiers) <
                std::tie(b.line, b.character, b.length, b.type, b.modifiers);
     });
+    // Exact emitted records are redundant even when clients can display
+    // overlapping tokens. Preserve different types/modifiers at one range.
+    segments.erase(std::unique(segments.begin(), segments.end(), [](const Segment& a, const Segment& b) {
+        return std::tie(a.line, a.character, a.length, a.type, a.modifiers) ==
+               std::tie(b.line, b.character, b.length, b.type, b.modifiers);
+    }), segments.end());
     Json data = Json::array();
-    std::size_t previous_line = 0, previous_character = 0;
+    std::size_t previous_line = 0, previous_character = 0, previous_end = 0;
+    bool emitted = false;
     for (const auto& token : segments) {
         if (token.line < previous_line || (token.line == previous_line && token.character < previous_character))
             throw RpcFault(-32603, "Normalized semantic tokens are not orderable");
+        // Default LSP clients cannot represent overlapping semantic segments.
+        // Keep the first deterministically sorted reported segment.
+        if (!allow_overlap && emitted && token.line == previous_line && token.character < previous_end)
+            continue;
         data.push_back(token.line - previous_line);
         data.push_back(token.line == previous_line ? token.character - previous_character : token.character);
         data.push_back(token.length);
@@ -151,8 +139,90 @@ Json semantic_tokens_range(Session& session, const Json& params) {
         data.push_back(token.modifiers);
         previous_line = token.line;
         previous_character = token.character;
+        previous_end = token.character + token.length;
+        emitted = true;
     }
     return data;
+}
+}
+
+Json semantic_tokens_range(Session& session, const Json& params) {
+    if (!params.is_object() || !params.contains("textDocument") || !params["textDocument"].is_object() ||
+        !params["textDocument"].contains("uri") || !params["textDocument"]["uri"].is_string())
+        throw RpcFault(-32602, "CXLSP requires textDocument.uri");
+    if (!params.contains("range") || !params["range"].is_object() ||
+        !params["range"].contains("start") || !params["range"].contains("end"))
+        throw RpcFault(-32602, "CXLSP requires a semantic token range");
+    const auto& requested = params["range"];
+    check_position_shape(requested["start"]);
+    check_position_shape(requested["end"]);
+    const auto uri = params["textDocument"]["uri"].get<string>();
+    const auto* open = find_document(session.documents, uri);
+    if (!open || !open->is_object() || !open->contains("text") || !(*open)["text"].is_string())
+        throw RpcFault(-32602, "Document is not open", {{"uri", uri}});
+    if (params["textDocument"].contains("version") &&
+        (!params["textDocument"]["version"].is_number_integer() || !open->contains("version") ||
+         !open->at("version").is_number_integer() || params["textDocument"]["version"] != (*open)["version"]))
+        throw RpcFault(-32802, "Document request version is stale", {{"uri", uri}, {"version", open->value("version", Json{})}});
+
+    const auto& text = (*open)["text"].get_ref<const string&>();
+    std::size_t range_begin, range_end;
+    try {
+        range_begin = position_offset(text, requested["start"]);
+        range_end = position_offset(text, requested["end"]);
+    } catch (const std::exception&) {
+        throw RpcFault(-32602, "Semantic token range is outside the document");
+    }
+    if (range_end < range_begin) throw RpcFault(-32602, "Semantic token range end precedes its start");
+
+    const Json* facts=current_editor_provider_document(session,uri);
+    if(!facts||!facts->contains("semantic")){
+        if(session.local_provider)facts=find_document(session.local_documents,uri);
+        else if(session.facts.is_object()&&session.facts.contains("documents") &&
+                (!session.facts.contains("snapshot") || session.facts.at("snapshot") == session.snapshot))
+            facts=find_document(session.facts["documents"],uri);
+    }
+    if (facts && ((facts->contains("version") &&
+                   (!facts->at("version").is_number_integer() || !open->contains("version") ||
+                    !open->at("version").is_number_integer() || facts->at("version") != open->at("version"))) ||
+                  (facts->contains("snapshot") && facts->at("snapshot") != session.snapshot) ||
+                  (facts->contains("sourceText") && facts->at("sourceText") != open->at("text")) ||
+                  (facts->contains("text") && facts->at("text") != open->at("text"))))
+        facts = nullptr;
+    if (!facts || !facts->is_object() || !facts->contains("semantic") || !(*facts)["semantic"].is_array())
+        return Json::array();
+
+    if (facts->value("semanticCoverage", string{}) == "partial") {
+        // Native partial reports replace only exact matching local spans.
+        // Conflicting native projections at an identical span are omitted,
+        // retaining local evidence there instead of guessing a classification.
+        std::map<string, Json> native;
+        for (const auto& token : facts->at("semantic")) {
+            const auto key = token.at("range").dump();
+            auto [it, inserted] = native.emplace(key, token);
+            if (!inserted && it->second != token) it->second = nullptr;
+        }
+        Json combined = Json::array();
+        const auto* local = find_document(session.local_documents, uri);
+        if (session.local_provider && local && local->contains("version") &&
+            local->at("version").is_number_integer() && local->at("version") == open->at("version") &&
+            local->contains("text") && local->at("text") == open->at("text") &&
+            local->contains("semantic") && local->at("semantic").is_array()) {
+            for (const auto& token : local->at("semantic")) {
+                const auto it = native.find(token.at("range").dump());
+                if (it == native.end() || it->second.is_null()) combined.push_back(token);
+            }
+        }
+        for (const auto& [key, token] : native) if (!token.is_null()) combined.push_back(token);
+        return encode_semantic_segments(text, combined, range_begin, range_end,
+                                        overlapping_tokens_supported(session));
+    }
+    return encode_semantic_segments(text, facts->at("semantic"), range_begin, range_end,
+                                    overlapping_tokens_supported(session));
+}
+
+Json semantic_tokens_document(const Session& session, const string& text, const Json& semantic) {
+    return encode_semantic_segments(text, semantic, 0, text.size(), overlapping_tokens_supported(session));
 }
 
 } // namespace cx::editor

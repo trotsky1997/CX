@@ -186,7 +186,7 @@ bool Command::parse(const Strings &argv) {
     Strings extras;
     auto next_position = [&]() -> Field * {
         for (auto &entry : fields)
-            if (entry.positional() && !entry.given())
+            if (entry.positional() && (!entry.given() || entry.variadic))
                 return &entry;
         return nullptr;
     };

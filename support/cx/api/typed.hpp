@@ -4,6 +4,7 @@
 #include <cx/api/app.hpp>
 #include <cx/api/errors.hpp>
 #include <cx/api/parameters.hpp>
+#include <cx/api/response_models.hpp>
 #include <cx/http/model.hpp>
 #include <cx/http/problem.hpp>
 #include <cx/api/model_problem_fields.hpp>
@@ -112,12 +113,20 @@ template<class In, class Out, class Context, class F>
     }
 }
 
+/// Declare request body metadata using the model codec's schema.
+template<class In>
+void request_body_model(RouteSpec& spec, bool required = true,
+                        std::string media_type = "application/json",
+                        cx::http::JsonOptions options = {}) {
+    spec.request_body = BodySpec{std::move(media_type), cx::model::schema<In>(options.model), required};
+}
+
 // Route metadata is supplied by the caller. Replace its JSON body and add the
 // success response schema using the same descriptors as the runtime codec.
 template<class In, class Out, class Application, class F>
 std::expected<void,AppError> add_typed(Application& app, RouteSpec spec, F&& callable,
                unsigned status = 200, cx::http::JsonOptions options = {}) {
-    spec.request_body = BodySpec{"application/json", cx::model::schema<In>(options.model), true};
+    request_body_model<In>(spec, true, "application/json", options);
     BodySpec response_body{"application/json",cx::model::schema<Out>(options.model),true};
     const std::pair<unsigned,const char*> errors[] = {
         {400,"Bad Request"}, {413,"Content Too Large"}, {415,"Unsupported Media Type"},
@@ -128,8 +137,8 @@ std::expected<void,AppError> add_typed(Application& app, RouteSpec spec, F&& cal
             spec.responses.push_back({code,description,BodySpec{"application/problem+json",parameter_problem_schema(),true}});
     }
     auto response=std::find_if(spec.responses.begin(),spec.responses.end(),[&](const auto& item){return item.status==status;});
-    if(response==spec.responses.end()) spec.responses.push_back({status,"Success",std::move(response_body)});
-    else response->body=std::move(response_body);
+    auto description = response == spec.responses.end() ? std::string("Success") : response->description;
+    declare_response_model(spec, status, std::move(description), std::move(response_body));
     auto handler = [fn = std::make_shared<std::decay_t<F>>(std::forward<F>(callable)),
                     status, options](const RequestContext& context) -> cx::http::Response {
         return invoke_typed<In, Out>(context, *fn, status, options);

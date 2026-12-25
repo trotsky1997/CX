@@ -1,0 +1,23 @@
+[package]
+name = "cx-model-native"
+version = "0.3.0"
+cpp = 29
+consumer-cpp = [23, 26, 29]
+license = "Apache-2.0"
+exports = ["cx.model"]
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[dependencies]
+cx-core = "workspace"
+[native]
+kind = "static"
+output = "libcx-model-native.a"
+modules = true
+reproducible = true
+sources = ["support/cx/model.cppm"]
+[native.module-interfaces]
+"support/cx/model.cppm" = "PUBLIC"
+[native.common]
+includes = ["support", "examples/core-next/compat"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

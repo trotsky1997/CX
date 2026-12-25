@@ -9,6 +9,8 @@
 #include "editor_tsp_import.hpp"
 #include "editor_include_graph.hpp"
 #include "editor_symbol_rename.hpp"
+#include "editor_document_highlights.hpp"
+#include "editor_stable_declaration.hpp"
 #include "editor_code_lens.hpp"
 #include "editor_structure_ranges.hpp"
 #include "editor_selection_ranges.hpp"
@@ -186,43 +188,15 @@ const Json* occurrence_at(const Json& model, std::size_t offset) {
     }
     return boundary;
 }
-Json semantic_tokens(const Json& model, const string& result_id) {
-    const auto& text = model["text"].get_ref<const string&>();
-    std::vector<string> lines;
-    std::size_t start = 0;
-    do {
-        const auto end = text.find('\n', start);
-        const auto size = end == string::npos ? text.size() - start : end - start;
-        auto line = text.substr(start, size);
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        lines.push_back(std::move(line));
-        if (end == string::npos) break;
-        start = end + 1;
-    } while (start <= text.size());
-    using Segment = std::array<std::size_t, 5>;
-    std::vector<Segment> segments;
-    for (const auto& token : model["semantic"]) {
-        const auto& range = token["range"];
-        const auto first = range["start"]["line"].get<std::size_t>();
-        const auto last = range["end"]["line"].get<std::size_t>();
-        for (auto line = first; line <= last && line < lines.size(); ++line) {
-            const auto begin = line == first ? range["start"]["character"].get<std::size_t>() : 0;
-            const auto end = line == last ? range["end"]["character"].get<std::size_t>()
-                : offset_position(lines[line], lines[line].size())["character"].get<std::size_t>();
-            if (end > begin) segments.push_back({line, begin, end - begin, token["type"].get<std::size_t>(), token["modifiers"].get<std::size_t>()});
-        }
-    }
-    std::sort(segments.begin(), segments.end());
-    Json data = Json::array();
-    std::size_t previous_line = 0, previous_character = 0;
-    for (const auto& token : segments) {
-        data.push_back(token[0] - previous_line);
-        data.push_back(token[0] == previous_line ? token[1] - previous_character : token[1]);
-        data.push_back(token[2]); data.push_back(token[3]); data.push_back(token[4]);
-        previous_line = token[0]; previous_character = token[1];
-    }
-    return {{"resultId", result_id}, {"data", data}};
+Json semantic_tokens(Session& session, const string& uri, const string& text, const string& result_id) {
+    // Use the current provider/fallback selection as well as the shared
+    // encoder, so full and range requests cannot select different models.
+    return {{"resultId", result_id}, {"data", semantic_tokens_range(session,
+        {{"textDocument", {{"uri", uri}}},
+         {"range", {{"start", {{"line", 0}, {"character", 0}}},
+                    {"end", offset_position(text, text.size())}}}})}};
 }
+
 bool populated_native_feature(const Json* document, const char* field) {
     if (!document || !document->contains("symbols")) return false;
     for (const auto& symbol : (*document)["symbols"])
@@ -677,7 +651,7 @@ std::optional<Json> cxlsp_request(Session& session, const string& method, const 
     }
     const auto result_id = std::to_string(session.snapshot) + ":" + document["version"].dump();
     if (method == "textDocument/semanticTokens/full" || method == "textDocument/semanticTokens/full/delta") {
-        const auto tokens = semantic_tokens(*model, result_id);
+        const auto tokens = semantic_tokens(session, uri, document.at("text").get_ref<const string&>(), result_id);
         const auto version = document.at("version").get<std::int64_t>();
         if (method == "textDocument/semanticTokens/full")
             return session.semantic_tokens.full(uri, version, session.snapshot, tokens.at("data"));
@@ -739,7 +713,7 @@ std::optional<Json> cxlsp_request(Session& session, const string& method, const 
     const auto offset = position_offset(text, params["position"]);
     const auto* native = native_document(session, uri, document);
     if(method=="textDocument/hover" && current_editor_provider_document(session,uri)){
-        auto typed=type_fact_hover(session.provider_facts,uri,params["position"]);
+        auto typed=type_fact_hover(session.provider_facts,uri,params["position"],session.client_capabilities);
         if(!typed.is_null())return typed;
     }
     if (method == "textDocument/hover" && current_editor_provider_document(session, uri)) {
@@ -756,30 +730,20 @@ std::optional<Json> cxlsp_request(Session& session, const string& method, const 
     }
     const auto field = method == "textDocument/hover" ? "hover" : method == "textDocument/definition" ? "definition" :
         method == "textDocument/declaration" ? "declaration" : method == "textDocument/signatureHelp" ? "signature" : "completion";
+    if (method == "textDocument/declaration") {
+        if (auto declared = explicit_stable_declaration_locations(session, params)) return *declared;
+    }
     if (method != "textDocument/completion" && populated_native_feature(native, field)) {
         auto supplied = lsp_features(session, method, params);
         if (!supplied.is_null() && !supplied.empty()) return supplied;
     }
-    if (method == "textDocument/signatureHelp") {
-        const Json* selected = nullptr;
-        for (const auto& call : (*model)["calls"])
-            if (call["begin"].get<std::size_t>() <= offset && offset <= call["end"].get<std::size_t>() &&
-                (!selected || call["begin"].get<std::size_t>() > (*selected)["begin"].get<std::size_t>())) selected = &call;
-        if (!selected) return Json(nullptr);
-        const auto& declaration = (*model)["declarations"][(*selected)["symbol"].get<std::size_t>()];
-        std::size_t parameter = 0;
-        for (const auto& comma : (*selected)["commas"]) if (comma.get<std::size_t>() < offset) ++parameter;
-        if(const auto* facts=current_editor_provider_document(session,uri); facts&&selected->contains("callee")){
-            auto typed=signature_from_facts(*facts,text,(*selected)["callee"].get<std::size_t>(),
-                                            declaration["name"].get<string>(),parameter);
-            if(!typed.is_null())return typed;
-        }
-        if (!declaration.contains("signature")) return Json(nullptr);
-        auto signature = declaration["signature"];
-        const auto count = signature["signatures"][0]["parameters"].size();
-        if (count) signature["activeParameter"] = std::min(parameter, count - 1);
-        return signature;
+    if (method == "textDocument/declaration") {
+        if (auto observed = native_report_document_declarations(session, uri, params.at("position")))
+            return *observed;
     }
+    if (method == "textDocument/signatureHelp")
+        return signature_help_for_model(*model, current_editor_provider_document(session, uri),
+                                        text, offset, session.client_capabilities);
     if (method == "textDocument/completion") {
         auto begin = offset;
         while (begin && (static_cast<unsigned char>(text[begin - 1]) >= 0x80 || std::isalnum(static_cast<unsigned char>(text[begin - 1])) || text[begin - 1] == '_')) --begin;
@@ -821,9 +785,11 @@ std::optional<Json> cxlsp_request(Session& session, const string& method, const 
             const auto& lexical_scope = (*model)["scopes"][scope];
             if (offset < lexical_scope["begin"].get<std::size_t>() || offset > lexical_scope["end"].get<std::size_t>()) continue;
             if (items.size() >= 256) break;
-            items.push_back({{"label", name}, {"kind", declaration["kind"] == 12 ? 3 : 6}, {"detail", declaration["detail"]},
+            Json item{{"label", name}, {"kind", declaration["kind"] == 12 ? 3 : 6}, {"detail", declaration["detail"]},
                 {"textEdit", {{"range", {{"start", offset_position(text, begin)}, {"end", params["position"]}}}, {"newText", name}}},
-                {"data", {{"provider", "cxlsp-source"}, {"version", document["version"]}}}});
+                {"data", {{"provider", "cxlsp-source"}, {"version", document["version"]}}}};
+            (void)enrich_local_completion_detail(session, uri, declaration, item);
+            items.push_back(std::move(item));
             seen.insert(name);
         }
         defer_completion_metadata(session, items);

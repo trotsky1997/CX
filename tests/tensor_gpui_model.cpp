@@ -1,5 +1,4 @@
-#define CX_TENSOR_GPUI_MODEL_TEST
-#include "../examples/cx-tensor-gpui/main.cpp"
+#include "../examples/cx-tensor-gpui/application.hpp"
 
 #include <cmath>
 #include <iostream>
@@ -38,7 +37,7 @@ void test_tensor_table_mapping() {
 
 void test_activation_selection() {
     using namespace cx_tensor_gpui_example;
-    for (auto op : {ActivationOp::sigmoid, ActivationOp::silu, ActivationOp::gelu, ActivationOp::tanh}) {
+    for (auto op : {ActivationOp::sigmoid, ActivationOp::silu, ActivationOp::gelu, ActivationOp::tanh, ActivationOp::relu}) {
         const auto table = compute_table(op);
         const auto& model = table.model();
         require(model.columns()[2].title == std::string(activation_title(op)) + " [0]", "activation header");
@@ -52,6 +51,7 @@ void test_activation_selection() {
                 case ActivationOp::silu: expected = input / (1.0 + std::exp(-input)); break;
                 case ActivationOp::gelu: expected = 0.5 * input * (1.0 + std::erf(input / std::sqrt(2.0))); break;
                 case ActivationOp::tanh: expected = std::tanh(input); break;
+                case ActivationOp::relu: expected = std::max(input,0.0); break;
                 }
                 require(std::abs(output - expected) < 0.000002, "selected CPU activation value");
             }
@@ -93,6 +93,46 @@ void test_scene_capacity_failure() {
     }
     require(failed, "scene overflow reported");
 }
+void test_actual_workbench_snapshot() {
+    using namespace cx_tensor_gpui_example;
+    using namespace cx::tensor;
+    std::string input="-2 3\n0 1";
+    for(auto op:{ActivationOp::sigmoid,ActivationOp::silu,ActivationOp::gelu,ActivationOp::tanh,ActivationOp::relu}) {
+        auto snap=compute_activation(input,op);
+        require(snap.has_value(),"CPU worker snapshot");
+        auto before=decode_model_tensor_metadata_json(snap->input_metadata);
+        auto after=decode_model_tensor_metadata_json(snap->output_metadata);
+        require(before&&after,"real cx-model metadata decode");
+        require(before->shape==Shape{2,2}&&after->shape==Shape{2,2},"actual metadata shape");
+        require(before->strides==std::vector<std::size_t>{8,4}&&after->strides==before->strides,"actual metadata strides");
+        require(after->dtype==DType::f32&&after->device=="cpu","actual metadata dtype/device");
+        require(before->parameter=="input"&&after->parameter==activation_name(op),"actual metadata identity");
+        require(snap->rows.size()==2&&snap->rows[0].cells[1]=="-2.000000","worker input row");
+        const double a=-2.;
+        double expected=0;
+        switch(op) {
+            case ActivationOp::sigmoid: expected=1/(1+std::exp(-a));break;
+            case ActivationOp::silu: expected=a/(1+std::exp(-a));break;
+            case ActivationOp::gelu: expected=.5*a*(1+std::erf(a/std::sqrt(2.)));break;
+            case ActivationOp::tanh: expected=std::tanh(a);break;
+            case ActivationOp::relu: expected=0;break;
+        }
+        require(std::abs(std::stod(snap->rows[0].cells[2])-expected)<2e-6,"actual worker activation");
+        ui::DataTableModel model(snap->columns,snap->rows);
+        ui::Scene scene;render_table(model,scene);
+        require(scene.complete()&&scene.commands().size()==45,"actual complete scene");
+        auto label=std::get_if<ui::DrawText>(&scene.commands()[8]);
+        require(label&&label->text==std::string(activation_title(op))+" [0]","scene activation column");
+        snap->rows.clear();snap->columns.clear();snap->output_metadata.clear();
+        require(label->text==model.columns()[2].title&&after->parameter==activation_name(op),"scene and metadata independent ownership");
+    }
+    require(!compute_activation("1 2\n3",ActivationOp::relu),"ragged row reject");
+    require(!compute_activation("nan",ActivationOp::relu),"nonfinite input reject");
+    std::stop_source stop;stop.request_stop();
+    auto cancelled=compute_activation(input,ActivationOp::sigmoid,stop.get_token());
+    require(!cancelled&&cancelled.error()=="Computation cancelled","actual pre-cancel boundary");
+    std::cout<<"instrumentation: actual CPU worker snapshot five activation choices, owning cx-model metadata, headless scene, typed cancellation and independent owners\n";
+}
 } // namespace
 
 int main() {
@@ -101,6 +141,7 @@ int main() {
         test_activation_selection();
         test_scene_mapping();
         test_scene_capacity_failure();
+        test_actual_workbench_snapshot();
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

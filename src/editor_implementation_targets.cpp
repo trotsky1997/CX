@@ -33,6 +33,20 @@ bool read_uri(const Json& obj, string& uri) {
     return !uri.empty();
 }
 
+bool exact_version(const Json& a, const Json& b) {
+    const auto representable = [](const Json& v) {
+        return v.is_number_integer() && (!v.is_number_unsigned() ||
+            v.get<std::uint64_t>() <= static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()));
+    };
+    return representable(a) && representable(b) && a.get<std::int64_t>() == b.get<std::int64_t>();
+}
+
+bool exact_snapshot(const Json& value, std::uint64_t snapshot) {
+    return value.is_number_integer() &&
+        (value.is_number_unsigned() || value.get<std::int64_t>() >= 0) &&
+        value.get<std::uint64_t>() == snapshot;
+}
+
 const Json* bound_document(const Json& documents, const Json& navigation, const string& uri) {
     const auto* doc = editor_document(documents, uri);
     if (!doc || !doc->is_object() || !doc->contains("text") ||
@@ -40,7 +54,7 @@ const Json* bound_document(const Json& documents, const Json& navigation, const 
         !navigation.is_object() || !navigation.contains("documents")) return nullptr;
     const auto* binding = editor_document(navigation.at("documents"), uri);
     if (!binding || !binding->is_object() || !binding->contains("version") ||
-        !binding->contains("sourceText") || binding->at("version") != doc->at("version") ||
+        !binding->contains("sourceText") || !exact_version(binding->at("version"), doc->at("version")) ||
         binding->at("sourceText") != doc->at("text")) return nullptr;
     return doc;
 }
@@ -82,7 +96,7 @@ NavigationTargets resolve_navigation_targets(const Json& documents,
     const Json& position, const string& method) {
     NavigationTargets result;
     if (!valid_method(method) || !navigation.is_object() ||
-        !navigation.contains("snapshot") || navigation.at("snapshot") != snapshot) return result;
+        !navigation.contains("snapshot") || !exact_snapshot(navigation.at("snapshot"), snapshot)) return result;
     const auto* occurrences = array_field(navigation, "occurrences");
     const auto* relations = array_field(navigation, "relations");
     const auto* targets = array_field(navigation, "targets");
@@ -100,7 +114,8 @@ NavigationTargets resolve_navigation_targets(const Json& documents,
         std::size_t start, end;
         NavigationIdentity identity;
         if (!read_uri(occurrence, occurrence_uri) || occurrence_uri != key ||
-            !source_range(occurrence, text, start, end) || cursor < start || cursor >= end ||
+            !source_range(occurrence, text, start, end) ||
+            (start == end ? cursor != start : cursor < start || cursor >= end) ||
             !occurrence.contains("identity") || !read_identity(occurrence.at("identity"), identity)) continue;
         if (source && !(*source == identity)) return result;
         source = std::move(identity);
@@ -113,7 +128,12 @@ NavigationTargets resolve_navigation_targets(const Json& documents,
         if (!candidate.is_object() || !candidate.contains("source") ||
             !read_identity(candidate.at("source"), identity) || !(identity == *source) ||
             !candidate.contains("method") || candidate.at("method") != method) continue;
-        if (relation) return result;
+        if (relation) {
+            // Exact duplicate reports do not add another semantic relation.
+            // Conflicting records remain unavailable rather than merged.
+            if (*relation == candidate) continue;
+            return result;
+        }
         relation = &candidate;
     }
     if (!relation) return result;
@@ -121,6 +141,7 @@ NavigationTargets resolve_navigation_targets(const Json& documents,
     if (!ids) return result;
     result.complete = relation->contains("complete") && relation->at("complete") == true;
     std::vector<NavigationIdentity> seen_ids;
+    bool all_links = true;
     for (const auto& id : *ids) {
         NavigationIdentity identity;
         if (!read_identity(id, identity)) { result.complete = false; continue; }
@@ -141,11 +162,26 @@ NavigationTargets resolve_navigation_targets(const Json& documents,
             }
             found = true;
             Json location = {{"uri", target_uri}, {"range", target.at("range")}};
-            if (std::find(result.locations.begin(), result.locations.end(), location) == result.locations.end())
-                result.locations.push_back(std::move(location));
+            const auto duplicate = std::find(result.locations.begin(), result.locations.end(), location);
+            const auto index = static_cast<std::size_t>(std::distance(result.locations.begin(), duplicate));
+            const bool new_location = duplicate == result.locations.end();
+            if (new_location) result.locations.push_back(std::move(location));
+            Json link;
+            std::size_t selection_start, selection_end;
+            if (target.contains("selectionRange") &&
+                source_range(Json{{"range", target.at("selectionRange")}}, target_doc->at("text").get<string>(),
+                             selection_start, selection_end) &&
+                start <= selection_start && selection_end <= end) {
+                link = {{"targetUri", target_uri}, {"targetRange", target.at("range")},
+                        {"targetSelectionRange", target.at("selectionRange")}};
+            }
+            if (link.is_null()) all_links = false;
+            if (new_location) result.links.push_back(link);
+            else if (result.links.at(index) != link) all_links = false;
         }
         if (!found) result.complete = false;
     }
+    if (!all_links) result.links = Json::array();
     return result;
 }
 
@@ -155,7 +191,10 @@ Json lsp_implementation_targets(Session& session, const string& method, const Js
     else if (method == "textDocument/typeDefinition") operation = "typeDefinition";
     else throw RpcFault(-32601, "Unknown navigation method");
     string uri;
-    current_editor_document(session, params, uri);
+    const auto& document = current_editor_document(session, params, uri);
+    if (params.at("textDocument").contains("version") &&
+        !exact_version(params.at("textDocument").at("version"), document.at("version")))
+        throw RpcFault(-32802, "The requested document version is stale");
     if (!params.contains("position") || !valid_position(params.at("position")))
         throw RpcFault(-32602, "A valid position is required");
     Json navigation;
@@ -165,6 +204,13 @@ Json lsp_implementation_targets(Session& session, const string& method, const Js
                                               uri, params.at("position"), operation);
     if (!result.complete && result.locations.empty())
         throw RpcFault(-32803, "Current compiler navigation facts are unavailable");
+    const auto& capabilities = session.client_capabilities;
+    const auto document_caps = capabilities.is_object() ? capabilities.find("textDocument") : capabilities.end();
+    if (!result.links.empty() && document_caps != capabilities.end() && document_caps->is_object()) {
+        const auto kind = document_caps->find(operation);
+        if (kind != document_caps->end() && kind->is_object() && kind->value("linkSupport", Json(false)) == true)
+            return result.links;
+    }
     return result.locations;
 }
 } // namespace cx::editor

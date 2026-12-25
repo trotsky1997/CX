@@ -53,6 +53,29 @@ void single_select_keeps_only_requested_id() {
     assert((result->selected_ids == std::vector<std::uint64_t>{7}));
     assert(result->anchor_id == 7);
 }
+void reordered_ids_and_invalid_identity() {
+    constexpr std::array<std::uint64_t, 4> order{30, 10, 40, 20};
+    constexpr std::array<std::uint64_t, 1> selected{20};
+    auto reverse = apply_selection_change(order, selected, 20,
+        SelectionChangeMode::Extend, 10, true);
+    assert(reverse);
+    assert((reverse->selected_ids == std::vector<std::uint64_t>{10, 40, 20}));
+    assert(reverse->anchor_id == 20);
+
+    auto clear = apply_selection_change(order, selected, 20,
+        SelectionChangeMode::Replace, std::nullopt, true);
+    assert(clear && clear->selected_ids.empty() && !clear->anchor_id);
+    assert(!apply_selection_change(order, selected, 20,
+        SelectionChangeMode::Extend, std::nullopt, true));
+    assert(!apply_selection_change(order, selected, 99,
+        SelectionChangeMode::Extend, 10, true));
+    constexpr std::array<std::uint64_t, 2> duplicate_selected{20, 20};
+    assert(!apply_selection_change(order, duplicate_selected, 20,
+        SelectionChangeMode::Replace, 10, true));
+    constexpr std::array<std::uint64_t, 3> duplicate_order{20, 10, 20};
+    assert(!apply_selection_change(duplicate_order, selected, 20,
+        SelectionChangeMode::Replace, 10, true));
+}
 } // namespace
 
 int main() {
@@ -60,5 +83,6 @@ int main() {
     unknown_id_is_rejected();
     removal_preserves_order_and_clears_empty_anchor();
     single_select_keeps_only_requested_id();
+    reordered_ids_and_invalid_identity();
     return 0;
 }

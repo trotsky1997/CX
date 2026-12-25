@@ -1,5 +1,7 @@
 # CX · Linux 与 Windows 上的 C++ 工具链
 
+[0.1.0-m2 源码开发里程碑与交接](docs/milestones/0.1.0-m2-handoff.md) · [发布说明](docs/milestones/0.1.0-m2-release.md)
+
 [Core 首批实现与设计](docs/core.md) · [Formal 提案（延期）](docs/formal.md) · [安装与升级设计](docs/installation-design.zh.md)
 
 [CXLSP 项目上下文、原生语义摘要与 DAP 拥有值接口](docs/editor-project-native-context.md)

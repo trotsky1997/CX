@@ -54,7 +54,7 @@ public:
     explicit ChunkEncoder(ChunkOptions options = {}) noexcept : options_(options) {}
 
     Result<std::vector<std::byte>, ChunkError> write_chunk(std::span<const std::byte> data);
-    Result<std::vector<std::byte>, ChunkError> finish(Headers trailers = {});
+    Result<std::vector<std::byte>, ChunkError> finish(Headers trailers = Headers{});
 
     ChunkState state() const noexcept { return state_; }
     bool is_finished() const noexcept { return state_ == ChunkState::finished; }

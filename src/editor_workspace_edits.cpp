@@ -3,6 +3,7 @@
 #include "editor_current.hpp"
 #include <algorithm>
 #include <map>
+#include <limits>
 #include <tuple>
 #include <vector>
 
@@ -15,6 +16,7 @@ struct PlannedEdit {
     std::size_t end;
     Json range;
     string new_text;
+    Json annotation_id;
 };
 
 struct PlannedDocument {
@@ -28,6 +30,14 @@ string required_string(const Json& value, const char* key, const string& context
     return value[key].get<string>();
 }
 
+std::int64_t edit_version(const Json& value) {
+    if (!value.is_number_integer() ||
+        (value.is_number_unsigned() &&
+         value.get<std::uint64_t>() > static_cast<std::uint64_t>((std::numeric_limits<std::int64_t>::max)())))
+        invalid("Text document edit requires a representable integer version");
+    return value.get<std::int64_t>();
+}
+
 std::int64_t current_version(const Json& documents, const string& uri, const Json& version) {
     const auto* open=editor_document(documents,uri);
     if(!open)invalid("Workspace edit document is not open");
@@ -35,9 +45,8 @@ std::int64_t current_version(const Json& documents, const string& uri, const Jso
     if (!document.is_object() || !document.contains("text") || !document["text"].is_string() ||
         !document.contains("version") || !document["version"].is_number_integer())
         invalid("Current document requires text and integer version");
-    if (!version.is_number_integer()) invalid("Text document edit requires an integer version");
-    const auto expected = version.get<std::int64_t>();
-    if (document["version"].get<std::int64_t>() != expected)
+    const auto expected = edit_version(version);
+    if (edit_version(document["version"]) != expected)
         invalid("Workspace edit is stale for the current document version");
     return expected;
 }
@@ -48,8 +57,11 @@ bool valid_local_uri(const string& uri, const std::set<string>& local_file_uris)
 
 Json text_document_change(const string& uri, const PlannedDocument& document) {
     Json edits = Json::array();
-    for (const auto& edit : document.edits)
-        edits.push_back({{"range", edit.range}, {"newText", edit.new_text}});
+    for (const auto& edit : document.edits) {
+        Json row{{"range", edit.range}, {"newText", edit.new_text}};
+        if (!edit.annotation_id.is_null()) row["annotationId"] = edit.annotation_id;
+        edits.push_back(std::move(row));
+    }
     return {{"textDocument", {{"uri", uri}, {"version", document.version}}}, {"edits", std::move(edits)}};
 }
 }
@@ -60,13 +72,30 @@ Json plan_workspace_edit(const Json& workspace_edit, const Json& documents,
         !workspace_edit["documentChanges"].is_array())
         invalid("WorkspaceEdit requires documentChanges array");
 
+    const Json annotations = workspace_edit.contains("changeAnnotations")
+        ? workspace_edit.at("changeAnnotations") : Json::object();
+    if (!annotations.is_object()) invalid("Workspace edit changeAnnotations must be an object");
+    const auto annotation_id = [&](const Json& edit) -> Json {
+        if (!edit.contains("annotationId")) return nullptr;
+        const auto& id = edit.at("annotationId");
+        if (!id.is_string() || !annotations.contains(id.get<string>()))
+            invalid("Workspace edit annotation requires a declared ID");
+        const auto& annotation = annotations.at(id.get<string>());
+        if (!annotation.is_object() || !annotation.contains("label") || !annotation.at("label").is_string() ||
+            (annotation.contains("needsConfirmation") && !annotation.at("needsConfirmation").is_boolean()))
+            invalid("Workspace edit annotation is malformed");
+        return id;
+    };
+
     std::map<string, PlannedDocument> grouped;
     std::vector<Json> renames;
     for (const auto& change : workspace_edit["documentChanges"]) {
         if (!change.is_object()) invalid("Workspace document change must be an object");
         if (change.contains("textDocument")) {
             const auto& text_document = change["textDocument"];
-            const auto uri = required_string(text_document, "uri", "Text document edit");
+            // Match and group edits by the editor's existing document identity.
+            // URI aliases of one open buffer must share overlap/version checks.
+            const auto uri = document_uri_key(required_string(text_document, "uri", "Text document edit"));
             if (!change.contains("edits") || !change["edits"].is_array())
                 invalid("Text document edit requires edits array");
             const auto version = current_version(documents, uri,
@@ -81,7 +110,7 @@ Json plan_workspace_edit(const Json& workspace_edit, const Json& documents,
                     const auto begin = position_offset(text, edit["range"].at("start"));
                     const auto end = position_offset(text, edit["range"].at("end"));
                     if (begin > end) invalid("Text edit range is reversed");
-                    it->second.edits.push_back({begin, end, edit["range"], edit["newText"].get<string>()});
+                    it->second.edits.push_back({begin, end, edit["range"], edit["newText"].get<string>(), annotation_id(edit)});
                 } catch (const RpcFault&) { throw; }
                   catch (const std::exception&) { invalid("Text edit has an invalid LSP range"); }
             }
@@ -93,7 +122,7 @@ Json plan_workspace_edit(const Json& workspace_edit, const Json& documents,
             if (new_uri.empty()) invalid("RenameFile requires a non-empty newUri");
             Json rename{{"kind", "rename"}, {"oldUri", old_uri}, {"newUri", new_uri}};
             if (change.contains("options")) rename["options"] = change["options"];
-            if (change.contains("annotationId")) rename["annotationId"] = change["annotationId"];
+            if (change.contains("annotationId")) rename["annotationId"] = annotation_id(change);
             renames.push_back(std::move(rename));
         } else {
             invalid("Unsupported workspace document change");
@@ -118,7 +147,9 @@ Json plan_workspace_edit(const Json& workspace_edit, const Json& documents,
         return std::tie(a["oldUri"], a["newUri"]) < std::tie(b["oldUri"], b["newUri"]);
     });
     for (auto& rename : renames) planned.push_back(std::move(rename));
-    return {{"documentChanges", std::move(planned)}};
+    Json result{{"documentChanges", std::move(planned)}};
+    if (workspace_edit.contains("changeAnnotations")) result["changeAnnotations"] = annotations;
+    return result;
 }
 
 } // namespace cx::editor

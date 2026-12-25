@@ -16,6 +16,7 @@ struct Conv2DGradients {
 // Derivative of the actual NCHW/OIHW cross-correlation. All borrowed operands
 // are f32 and may be strided; gradients own independent contiguous storage.
 // output_gradient must exactly match conv2d_shape(input, weights, options).
+// Products and compensated F64 sums narrow once per gradient element.
 // compute_bias requests [O] sums; the forward bias value is not needed.
 Result<Conv2DGradients> conv2d_backward(TensorView input, TensorView weights,
     TensorView output_gradient, const Conv2DOptions& options = {},

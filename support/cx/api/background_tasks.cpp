@@ -78,6 +78,23 @@ std::expected<void, BackgroundTaskError> BackgroundTasks::attach(cx::http::Respo
     return {};
 }
 
+std::expected<void, BackgroundTaskError> BackgroundTasks::cancel_unattached() {
+    if (!state_) return std::unexpected(BackgroundTaskError::sealed);
+    cx::http::ResponseCompletion completion;
+    {
+        std::lock_guard lock(state_->mutex);
+        if (state_->attached) return std::unexpected(BackgroundTaskError::already_attached);
+        if (state_->consumed) return std::unexpected(BackgroundTaskError::sealed);
+        state_->consumed = true;
+        state_->status = cx::http::CompletionStatus::cancelled;
+        completion = std::move(completion_);
+    }
+    // Cancellation discards the Action and captures; their destructors may
+    // acquire the task-state mutex, so do it only after leaving the lock.
+    (void)completion.cancel();
+    return {};
+}
+
 BackgroundTaskReport BackgroundTasks::report() const {
     BackgroundTaskReport result;
     if (state_) {

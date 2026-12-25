@@ -1,0 +1,18 @@
+[package]
+name = "cx-native-capnp-standard-rpc-module-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[dependencies]
+cx-model = "workspace"
+[native]
+kind = "test"
+label = "unit"
+output = "capnp-standard-rpc-module"
+modules = true
+sources = ["tests/model-capnp/standard_rpc_module_unit.cpp"]
+[native.common]
+includes = ["support"]

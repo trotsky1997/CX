@@ -98,6 +98,20 @@ class TextBuilder {
         return {};
     }
 
+    // Append an entire validated UTF-8 fragment count times. Check the
+    // complete byte budget before changing the builder; empty repeats are
+    // no-ops even for very large counts.
+    [[nodiscard]] Result<void, TextBuilderError> append_repeat(TextView text,
+                                                               std::size_t count) {
+        const auto bytes = text.utf8();
+        if (bytes.empty() || count == 0) return {};
+        if (count > (max_bytes_ - utf8_.size()) / bytes.size())
+            return std::unexpected(TextBuilderError::output_limit);
+        for (std::size_t i = 0; i < count; ++i)
+            utf8_.append(bytes);
+        return {};
+    }
+
     // Append a separator-joined sequence in one bounded operation. Empty input
     // appends nothing; empty elements and separators are preserved.
     [[nodiscard]] Result<void, TextBuilderError>

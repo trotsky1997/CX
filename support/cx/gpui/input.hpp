@@ -37,7 +37,8 @@ enum class Key {
     f,
     g,
     f5,
-    f6
+    f6,
+    y
 };
 
 enum class MouseButton { none, left, middle, right };

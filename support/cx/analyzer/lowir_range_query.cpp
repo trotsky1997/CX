@@ -2,6 +2,7 @@
 #include <cx/analyzer/lowir_range_query.hpp>
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -43,6 +44,16 @@ struct Stage {
 Stage stage(const Json& function, const char* key) {
     if (!function.contains(key)) return {};
     const auto& value = function.at(key);
+    if (std::string(key) == "pointerNullness") {
+        // A completed value-state stage is distinct from null branch edges
+        // and from dereference observations. No fallback to alternate arrays.
+        if (!value.is_object()) return {nullptr, "unsupported"};
+        if (field(value, "status") != "computed" || field(value, "completed") != true)
+            return {nullptr, "unavailable"};
+        if (value.contains("rows") && value.at("rows").is_array())
+            return {&value.at("rows"), "computed"};
+        return {nullptr, "unsupported"};
+    }
     if (value.is_array()) return {&value, "reported"};
     if (!value.is_object()) return {nullptr, "unsupported"};
     const auto status = field(value, "status");
@@ -62,7 +73,7 @@ Stage stage(const Json& function, const char* key) {
 }
 
 constexpr const char* categories[] = {
-    "signedRanges", "valueIntervals", "knownBits", "unsignedBranchRanges", "signedBranchRanges", "nullBranchEdges", "affineLoopBounds"
+    "signedRanges", "valueIntervals", "knownBits", "unsignedBranchRanges", "signedBranchRanges", "nullBranchEdges", "affineLoopBounds", "pointerNullness"
 };
 }
 
@@ -117,8 +128,10 @@ Json lowir_range_query(const Json& report, const Json& request, std::size_t reco
                 // Only an explicitly reported temp identifies a temp. In
                 // particular, instruction and symbol IDs are not temp IDs.
                 if (request.contains("temp")) {
-                    const auto temp=field(row,row.contains("temporary")?"temporary":"temp");
-                    if(!natural(temp)||temp!=request.at("temp"))continue;
+                    const bool nullness = std::string(key) == "pointerNullness";
+                    const auto temp=field(row,nullness || row.contains("temporary")?"temporary":"temp");
+                    if(!natural(temp)||temp!=request.at("temp")||
+                       (nullness && temp>=std::numeric_limits<std::uint32_t>::max()))continue;
                 }
                 if (emitted >= limit) {
                     coverage["truncated"] = true;

@@ -83,6 +83,43 @@ void basic_strings_comments_and_utf16_are_preserved() {
     assert(position_offset(source, p) == at);
 }
 
+void quoted_pattern_field_complete() {
+    for (const string source : {
+        "[files]\n\"include\" = { regex = 'x', eng }",
+        "'sources' = [{ regex = 'x', eng }]"} ) {
+        const auto items = regex_pattern_completions(source, position(source, source.find("eng") + 3));
+        assert(items.size() == 1 && items[0]["label"] == "engine");
+        const auto loc = regex_pattern_location("file:///project/cx.toml", source,
+            position(source, source.find("regex") + 1));
+        assert(loc && (*loc)["range"]["start"] == position(source, source.find("regex")));
+    }
+    const string unrelated = "'settings' = [{ regex = 'x', eng }]";
+    assert(regex_pattern_completions(unrelated, position(unrelated, unrelated.find("eng") + 3)).empty());
+    const string escaped = "\"x\\\"include\" = { eng }";
+    assert(regex_pattern_completions(escaped, position(escaped, escaped.find("eng") + 3)).empty());
+}
+
+void quoted_inner_pattern_key_complete() {
+    for (const string source : {
+        "include = { \"regex\" = 'x', \"eng\" }",
+        "sources = [{ 'regex' = 'x', 'eng' }]"} ) {
+        const auto first = source.find("eng");
+        const auto items = regex_pattern_completions(source, position(source, first+3));
+        assert(items.size() == 1 && items[0]["label"] == "engine");
+        assert(items[0]["textEdit"]["range"]["start"] == position(source, first));
+        assert(items[0]["textEdit"]["range"]["end"] == position(source, first+3));
+        assert(items[0]["textEdit"]["newText"] == "engine");
+        const auto key = source.find("regex");
+        const auto loc = regex_pattern_location("file:///project/cx.toml", source, position(source,key+2));
+        assert(loc && (*loc)["range"]["start"] == position(source,key));
+        assert((*loc)["range"]["end"] == position(source,key+5));
+    }
+    for (const string source : {"include = { regex = 'eng' }", "include = { \"eng",
+                                 "include = { \"eng\\u0069ne\" }"}) {
+        assert(regex_pattern_completions(source, position(source,source.find("eng")+3)).empty());
+    }
+}
+
 } // namespace
 
 int main() {
@@ -92,4 +129,6 @@ int main() {
     literal_strings_do_not_change_table_boundaries();
     pattern_objects_in_arrays_complete();
     basic_strings_comments_and_utf16_are_preserved();
+    quoted_pattern_field_complete();
+    quoted_inner_pattern_key_complete();
 }

@@ -51,9 +51,17 @@ class Utf8Lines {
 
     [[nodiscard]] Result<void, Utf8LineError> append_byte(unsigned char byte,
                                                            std::size_t offset) {
+        // A trailing CR can temporarily exceed the line budget if the next
+        // byte is LF. If this is not LF, that CR was the first excess byte.
+        if (pending_.size() > max_line_bytes_)
+            return std::unexpected(Utf8LineError(Utf8LineErrorCode::line_too_long, offset - 1));
         pending_.push_back(static_cast<char>(byte));
         if (remaining_ == 0) {
-            if (byte <= 0x7f) return {};
+            if (byte <= 0x7f) {
+                if (pending_.size() > max_line_bytes_ && byte != '\r')
+                    return std::unexpected(Utf8LineError(Utf8LineErrorCode::line_too_long, offset));
+                return {};
+            }
             sequence_offset_ = offset;
             if (byte >= 0xc2 && byte <= 0xdf) {
                 scalar_ = byte & 0x1f; minimum_ = 0x80; remaining_ = 1;
@@ -75,7 +83,7 @@ class Utf8Lines {
                 return std::unexpected(Utf8LineError(Utf8LineErrorCode::invalid_utf8,
                                                      sequence_offset_));
         }
-        if (pending_.size() > max_line_bytes_)
+        if (pending_.size() > max_line_bytes_ && byte != '\r')
             return std::unexpected(Utf8LineError(Utf8LineErrorCode::line_too_long, offset));
         return {};
     }
@@ -123,6 +131,9 @@ class Utf8Lines {
         if (remaining_ != 0)
             return std::unexpected(Utf8LineError(Utf8LineErrorCode::invalid_utf8,
                                                  sequence_offset_));
+        if (pending_.size() > max_line_bytes_)
+            return std::unexpected(Utf8LineError(Utf8LineErrorCode::line_too_long,
+                                                 stream_offset_ - 1));
         if (!pending_.empty()) emit_line(stream_offset_);
         finished_ = true;
         return std::move(ready_);

@@ -35,14 +35,20 @@ Result<Tensor> log_softmax_backward(
             if (stop.stop_requested())
                 return detail::fail(ErrorCode::cancelled, "Log-softmax backward cancelled");
             const Shape base = index_from_linear(outer, slice);
-            double sum = 0.0;
+            double sum = 0.0, correction = 0.0;
             for (std::size_t k = 0; k < width; ++k) {
                 if (stop.stop_requested())
                     return detail::fail(ErrorCode::cancelled, "Log-softmax backward cancelled");
                 auto g = read_f32(dy, detail::axis_index(shape, axis, base, k));
                 if (!g) return std::unexpected(g.error());
-                sum += static_cast<double>(*g);
+                const double v = *g, next = sum + v;
+                if (std::isfinite(sum) && std::isfinite(v))
+                    correction += std::abs(sum) >= std::abs(v) ? (sum-next)+v : (v-next)+sum;
+                else
+                    correction = 0.0;
+                sum = next;
             }
+            sum += correction;
             for (std::size_t k = 0; k < width; ++k) {
                 if (stop.stop_requested())
                     return detail::fail(ErrorCode::cancelled, "Log-softmax backward cancelled");

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <cx/model/capnp_schema_constants.hpp>
+#include <cx/model/capnp_schema_emit.hpp>
+#include <cx/model/capnp_link_imports.hpp>
 
 #include <bit>
 #include <cstdlib>
@@ -45,8 +47,33 @@ const count :UInt16 = 42;
     require(source.substr(c.location.offset, c.name.size()) == c.name && c.location.line == 10, "original location");
     require(doc->constants[1].source_value == R"("quoted \";[()]\" and \\ slash")", "escaped string");
     require(doc->constants[2].source_value == "42", "scalar source");
-    auto layout=layout_document(doc->schema);
-    require(layout.has_value(), "layout retained schema");
+    auto unlinked=layout_document(doc->schema);
+    require(!unlinked && unlinked.error().message ==
+        "Imported schemas require an explicitly resolved document set",
+        "unlinked import must be rejected");
+    require(unlinked.error().location.offset == doc->schema.imports[0].location.offset,
+        "unlinked import error has original location");
+    // The extraction fixture contains an explicit import. Preserve it and
+    // exercise the supported in-memory resolution path before layout.
+    auto schema_source=emit(doc->schema);
+    require(schema_source.has_value(), "emit retained schema");
+    int loaded=0;
+    auto loader=[&](std::string_view key, std::string_view containing)
+        -> std::expected<ImportSource,Error> {
+        if (key != "other.capnp" || containing != "root.capnp")
+            return std::unexpected(Error{{}, "Unexpected fixture import"});
+        ++loaded;
+        return ImportSource{"other.capnp", "@0xabcdef0123456789; struct Imported { value @0 :UInt16; }"};
+    };
+    auto graph=parse_import_graph("root.capnp", *schema_source, loader);
+    require(graph.has_value() && loaded == 1, "resolve explicit in-memory import");
+    auto linked=link_import_graph(*graph);
+    require(linked.has_value() && linked->document.imports.empty(), "link retained schema");
+    require(linked->document.file_id == doc->schema.file_id, "root file identity retained");
+    require(linked->provenance.size() == 3, "declaration provenance retained");
+    auto layout=layout_document(linked->document);
+    require(layout.has_value(), "layout explicitly linked retained schema");
+    require(layout->structures.size() == 2 && layout->enumerations.size() == 1, "root/import layout");
     auto count=resolve_constant(doc->constants[2], *layout);
     require(count && count->kind == WireType::uint16 && count->bits == 42, "resolve unsigned");
     auto unsupported=resolve_constant(c, *layout);
@@ -121,4 +148,5 @@ int main() {
     extraction();
     errors();
     resolution();
+    std::cout << "PASS Capnp constants suite with explicit in-memory import contract\n";
 }

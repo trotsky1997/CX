@@ -24,14 +24,14 @@ std::optional<Json> position(const Json& point, const string& encoding,
             if (!offset || *offset > text->size()) return {};
             const auto converted = editor::offset_position(*text, *offset);
             if (editor::position_offset(*text, converted) != *offset) return {};
-            return converted;
+            return std::optional<Json>{std::in_place, converted};
         }
         if (!point.is_object() || !point.contains("line") || !point.contains("character")) return {};
         const auto line = index_value(point.at("line")), column = index_value(point.at("character"));
         if (!line || !column) return {};
         const Json canonical{{"line", *line}, {"character", *column}};
         if (encoding == "utf16") {
-            if (!text) return canonical;
+            if (!text) return std::optional<Json>{std::in_place, canonical};
             const auto offset = editor::position_offset(*text, canonical);
             const auto converted = editor::offset_position(*text, offset);
             return converted == canonical ? std::optional<Json>(converted) : std::nullopt;
@@ -46,7 +46,7 @@ std::optional<Json> position(const Json& point, const string& encoding,
         const auto offset = start + *column;
         const auto converted = editor::offset_position(*text, offset);
         if (editor::position_offset(*text, converted) != offset) return {};
-        return converted;
+        return std::optional<Json>{std::in_place, converted};
     } catch (const std::exception&) {
         return {};
     }
@@ -104,7 +104,7 @@ Json adapt_raw(const Json& input) {
     if (!input.is_object()) fail("editor.invalid_facts", "CXC observations require an object.");
     Json envelope{{"format","cx-editor-facts/1"},{"provider",input.value("provider",string("cxc"))},
         {"language",input.value("language",string("cpp"))},{"documents",Json::object()},{"limitations",Json::array()}};
-    for (const char* field : {"snapshot","sourceMaps","nativeFacts","nativeModuleReport","dependencyGraph","limitations"})
+    for (const char* field : {"snapshot","sourceMaps","nativeFacts","nativeModuleReport","dependencyGraph","implementationNavigation","workspaceCompletions","limitations"})
         if (input.contains(field)) envelope[field] = input.at(field);
     const auto top_encoding = input.value("encoding", string{});
     if (input.contains("documents")) {

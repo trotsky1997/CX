@@ -75,6 +75,39 @@ int main() {
     outside["range"]["start"]["character"] = 5;
     outside["range"]["end"]["character"] = 5;
     assert(editor_lint_fix_actions(uri, document, configuration, findings, outside).empty());
+    // Nonempty neighboring selection must not offer this diagnostic's fix.
+    auto after=request;
+    after["range"]["start"]["character"]=3;
+    after["range"]["end"]["character"]=4;
+    assert(editor_lint_fix_actions(uri,document,configuration,findings,after).empty());
+    auto before=request;
+    before["range"]["start"]["character"]=0;
+    before["range"]["end"]["character"]=2;
+    assert(editor_lint_fix_actions(uri,document,configuration,findings,before).empty());
+    // Preserve point selection at the diagnostic boundary and insertion
+    // findings at EOF; the user may request a fix at an empty selection.
+    auto caret=request;
+    caret["range"]["start"]["character"]=3;
+    assert(editor_lint_fix_actions(uri,document,configuration,findings,caret).size()==1);
+    const Json insert_doc={{"text","abc"},{"version",20}};
+    const Json insert_req={{"textDocument",{{"uri",uri}}},{"range",{{"start",{{"line",0},{"character",3}}},{"end",{{"line",0},{"character",3}}}}}};
+    const std::vector<lint::Finding> insertion{{"cx.style.final-newline","Add final newline",lint::Severity::warning,3,0,lint::Edit{3,0,"\n"}}};
+    const auto insert_action=editor_lint_fix_actions(uri,insert_doc,configuration,insertion,insert_req);
+    assert(insert_action.size()==1 && insert_action[0]["edit"]["documentChanges"][0]["edits"][0]["range"]==insert_req["range"]);
+    auto requested=request;
+    requested["textDocument"]["uri"]="file://localhost/fixture.cpp";
+    requested["textDocument"]["version"]=17;
+    auto aliased=editor_lint_fix_actions(uri,document,configuration,findings,requested);
+    assert(aliased==actions); // canonical current URI, same versioned edit
+    requested["textDocument"]["version"]=16;
+    assert(editor_lint_fix_actions(uri,document,configuration,findings,requested).empty());
+    requested["textDocument"]["version"]=17.0;
+    assert(editor_lint_fix_actions(uri,document,configuration,findings,requested).empty());
+    requested["textDocument"]["version"]=17;
+    requested["textDocument"]["uri"]="file:///other.cpp";
+    assert(editor_lint_fix_actions(uri,document,configuration,findings,requested).empty());
+    requested["textDocument"]["uri"]=nullptr;
+    assert(editor_lint_fix_actions(uri,document,configuration,findings,requested).empty());
     auto missing = document;
     missing.erase("version");
     assert(editor_lint_fix_actions(uri, missing, configuration, findings, request).empty());

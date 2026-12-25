@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "native_capnp_generation.hpp"
+#include <cx/model/capnp_link_imports.hpp>
 
 #include <algorithm>
 #include <utility>
@@ -70,7 +71,16 @@ plan_native_capnp_generation(const NativeCapnpGenerationOptions& options,
     const auto root = std::find_if(graph->nodes.begin(), graph->nodes.end(),
         [&](const auto& node) { return node.identity == graph->root_identity; });
     if (root == graph->nodes.end()) return planning_error("Import graph has no root document");
-    auto generated = files::plan_schema(root->document, native);
+    // Bound generation consumes the actual linked schema, not an unresolved
+    // root AST. Standalone keeps its documented limited local-schema contract.
+    std::optional<schema::Document> linked;
+    if (!root->document.imports.empty() &&
+        options.module_mode == schema::ModuleCodegenMode::bound) {
+        auto resolved = schema::link_import_graph(*graph);
+        if (!resolved) return std::unexpected(files::Error{resolved.error()});
+        linked.emplace(std::move(resolved->document));
+    }
+    auto generated = files::plan_schema(linked ? *linked : root->document, native);
     if (!generated) return std::unexpected(generated.error());
 
     NativeCapnpGenerationAction action;

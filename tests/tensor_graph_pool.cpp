@@ -95,6 +95,27 @@ void empty_output_and_invalid_graph_metadata() {
     REQUIRE(!graph.operation(GraphOp::max_pool2d, std::array{input}, invalid));
     REQUIRE(graph.nodes().size() == count);
 }
+void actual_seeded_overlapping_residual() {
+    Graph graph;
+    auto data=tensor_test::make({1,1,1,5},{0,1,9,1,0});
+    auto input=take(graph.input(DType::f32,data.shape()));
+    GraphParameters params;params.pooling.kernel_h=1;params.pooling.kernel_w=3;
+    auto maximum=take(graph.operation(GraphOp::max_pool2d,std::array{input},params));
+    auto average=take(graph.operation(GraphOp::average_pool2d,std::array{input},params));
+    const std::array bindings{InputBinding{input,data.view()}};
+    auto output=take(graph.execute(bindings,std::array{maximum,average}));
+    expect(output[0].view(),{1,1,1,3},{9,9,9});
+    expect(output[1].view(),{1,1,1,3},{10.0f/3,11.0f/3,10.0f/3});
+    const auto huge=std::numeric_limits<float>::max();
+    auto upstream=tensor_test::make({1,1,1,3},{huge,1,-huge});
+    auto vm=take(differentiate_seeded(graph,bindings,maximum,upstream.view(),std::array{input}));
+    auto va=take(differentiate_seeded(graph,bindings,average,upstream.view(),std::array{input}));
+    expect(vm[0].view(),{1,1,1,5},{0,0,1,0,0});
+    REQUIRE(tensor_test::at(va[0].view(),{0,0,0,2})==1.0f/3);
+    REQUIRE(write_f32(upstream.view(),Shape{0,0,0,1},7));
+    REQUIRE(tensor_test::at(vm[0].view(),{0,0,0,2})==1);
+    REQUIRE(tensor_test::at(va[0].view(),{0,0,0,2})==1.0f/3);
+}
 } // namespace
 
 int main() {
@@ -102,4 +123,5 @@ int main() {
     padded_average_option_changes_forward_and_gradient();
     first_max_ties_and_nan_unavailable();
     empty_output_and_invalid_graph_metadata();
+    actual_seeded_overlapping_residual();
 }

@@ -12,7 +12,7 @@ namespace {
 using namespace cx::tensor;
 
 checkpoint::NamedTensorView named(std::string_view name, TensorView tensor) {
-    return {name, tensor};
+    return {std::string(name), tensor};
 }
 
 void training_checkpoint_roundtrip_preserves_groups_names_and_types() {

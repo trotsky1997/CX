@@ -50,10 +50,15 @@ void unicode_escape(std::string& out, std::uint32_t cp) {
 
 // Single-line TAP descriptions cannot contain directive markers or controls.
 // Escape backslashes as well so literal escape sequences remain distinguishable.
-void description(std::string& out, std::string_view text) {
+void description(std::string& out, std::string_view text,
+                 std::size_t limit = std::string_view::npos) {
     for (std::size_t i = 0; i < text.size();) {
         const auto start = i;
         const auto cp = scalar(text, i);
+        if (i > limit) {
+            out += "...[truncated]";
+            break;
+        }
         if (cp < 0x20 || cp == 0x7F || cp == '#' || cp == '\\') {
             hex_byte(out, cp);
         } else if (cp == 0xFFFD && i == start + 1) {
@@ -113,6 +118,24 @@ void yaml_field(std::string& out, std::string_view key, std::string_view value) 
     out += ": ";
     yaml_string(out, value);
     out += '\n';
+}
+
+void yaml_location(std::string& out, std::string_view key, const SourceLocation& location) {
+    out += "    ";
+    out += key;
+    out += ":\n      file: ";
+    yaml_string(out, location.file);
+    out += "\n      function: ";
+    yaml_string(out, location.function);
+    out += "\n      line: ";
+    out += std::to_string(location.line);
+    out += "\n      column: ";
+    out += std::to_string(location.column);
+    out += '\n';
+}
+
+bool known_location(const SourceLocation& location) {
+    return !location.file.empty() || !location.function.empty() || location.line != 0 || location.column != 0;
 }
 
 bool relevant(const Event& event, Status status) {
@@ -182,8 +205,10 @@ void run_failure(std::string& out, std::size_t index, std::string_view label,
 
 std::string format_tap_report(const RunResult& result) {
     // The plan counts emitted points, including synthetic run-level failures.
+    const bool run_error = !result.error.empty() &&
+                           !(result.cancelled && result.error == "test run cancelled");
     const auto count = result.tests.size() + result.registration_issues.size() +
-                       static_cast<std::size_t>(!result.error.empty()) +
+                       static_cast<std::size_t>(run_error) +
                        static_cast<std::size_t>(result.cancelled);
     std::string out = "TAP version 13\n1.." + std::to_string(count);
     if (!count) out += " # SKIP No tests ran";
@@ -212,17 +237,24 @@ std::string format_tap_report(const RunResult& result) {
             }
             out += ' ';
             // Bound skip reasons as well as diagnostic fields.
-            const auto length = reason.size() < field_limit ? reason.size() : field_limit;
-            description(out, reason.substr(0, length));
-            if (length < reason.size()) out += "...[truncated]";
+            description(out, reason, field_limit);
         }
         out += '\n';
         diagnostics(out, test);
     }
     for (const auto& issue : result.registration_issues) {
-        run_failure(out, ++index, "registration", issue.message);
+        point(out, ++index, false, "registration");
+        out += "\n  ---\n";
+        yaml_field(out, "message", issue.message);
+        yaml_field(out, "id", issue.info.id);
+        yaml_field(out, "suite", issue.info.suite);
+        yaml_field(out, "name", issue.info.name);
+        yaml_location(out, "source", issue.info.source);
+        if (known_location(issue.previous_source))
+            yaml_location(out, "previous_source", issue.previous_source);
+        out += "  ...\n";
     }
-    if (!result.error.empty()) run_failure(out, ++index, "run", result.error);
+    if (run_error) run_failure(out, ++index, "run", result.error);
     if (result.cancelled) run_failure(out, ++index, "run cancelled", "Run cancelled");
     return out;
 }

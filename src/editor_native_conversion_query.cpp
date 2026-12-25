@@ -39,6 +39,35 @@ std::optional<Span> exact_span(const string& text, const Json& range) {
     return Span{*begin, *end};
 }
 
+// CXC classification is explicit report-local evidence, not a relation
+// reconstructed from computed/expected type spelling or a diagnostic.
+const Json* observed_native_conversion(const Json& record) {
+    if (!record.contains("cx") || !record.at("cx").is_object()) return nullptr;
+    const auto& cx = record.at("cx");
+    if (cx.value("origin", string{}) != "cxc.editor-facts.v1" ||
+        !cx.contains("conversion") || !cx.at("conversion").is_object()) return nullptr;
+    const auto& relation = cx.at("conversion");
+    if (relation.value("origin", string{}) != "cxc.editor-facts.v1") return nullptr;
+    const auto kind = relation.value("kind", string{});
+    if (kind != "integer-range-exclusion" && kind != "float-width-reduction" &&
+        kind != "float-to-int-domain") return nullptr;
+    if (!relation.contains("reportUnit") || !relation.at("reportUnit").is_string() ||
+        relation.at("reportUnit").get_ref<const string&>().empty()) return nullptr;
+    const auto& unit = relation.at("reportUnit");
+    for (const auto& [type_name,id_name] : {std::pair{"sourceType","sourceTypeId"},
+                                           std::pair{"destinationType","destinationTypeId"}}) {
+        if (!relation.contains(type_name) || !native_type(relation.at(type_name)) ||
+            !relation.contains(id_name)) return nullptr;
+        const auto& type = relation.at(type_name);
+        if (type.value("provider", string{}) != "cxc" || type.value("origin", string{}) != "cxc.editor-facts.v1" ||
+            !type.contains("reportUnit") || type.at("reportUnit") != unit ||
+            !type.contains("reportTypeId") || type.at("reportTypeId") != relation.at(id_name)) return nullptr;
+        const auto& id = relation.at(id_name);
+        if (!(id.is_number_integer() || (id.is_string() && !id.get_ref<const string&>().empty()))) return nullptr;
+    }
+    if (!record.contains("computed") || record.at("computed") != relation.at("sourceType")) return nullptr;
+    return &relation;
+}
 Json material(const Json& record) {
     Json evidence = Json::array();
     if (record.contains("conversion") && record.at("conversion").is_object())
@@ -46,8 +75,14 @@ Json material(const Json& record) {
     if (record.contains("conversions") && record.at("conversions").is_array())
         for (const auto& item : record.at("conversions"))
             if (item.is_object()) evidence.push_back(item);
-    return Json{{"reportUnit", identity_field(record, "reportUnit")},
-        {"typeId", identity_field(record, "typeId")},
+    auto unit = identity_field(record, "reportUnit"), id = identity_field(record, "typeId");
+    if (const auto* native = observed_native_conversion(record)) {
+        evidence.push_back(*native);
+        unit = native->at("reportUnit");
+        id = native->at("sourceTypeId");
+    }
+    return Json{{"reportUnit", unit},
+        {"typeId", id},
         {"computed", type_field(record, "computed")},
         {"declared", type_field(record, "declared")},
         {"expected", type_field(record, "expected")},

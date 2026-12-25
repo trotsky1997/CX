@@ -4,6 +4,8 @@
 #include "diagnostic_patterns.hpp"
 #include "cps_consumer.hpp"
 #include "native_sources.hpp"
+#include "native_test_dev_link_scope.hpp"
+#include "native_generator_namespace.hpp"
 #include "cx_test_runner.hpp"
 #include "native_api.hpp"
 #include "native_workflow.hpp"
@@ -712,20 +714,27 @@ struct NativeBuild {
         base = artifact(p.root, "native/" + compiler.substr(0, 12), "native build");
         fs::create_directories(base / "obj");
     }
-    void add(const Node &node, Inputs &in) {
-        if ((!node.registry.is_null() && !imported_source(node)) || node.is_host ||
-            !node.cfg.contains("native"))
-            fail("native", "explicit source sets require local targets");
-        const auto &n = node.cfg.at("native");
-        (void)cx_test_target(n);
-        (void)native_api_configuration(n);
-        const auto diagnostic_policy = std::make_shared<DiagnosticPatternPolicy>(
-            diagnostic_pattern_policy(node.cfg, plan.root, node.dir / "cx.toml"));
-        auto cwd = relative_dir(plan.root, n.value("directory", "."));
-        if (const auto *generators = native_generators(n, opt.release)) {
-            const auto planned = generator_plan(plan.root, *generators);
+    void prepare_generators() {
+        // The namespace consumed by the actual compile must be observed only
+        // after expected future generated sources exist. Scope the transition
+        // to outputs of the validated selected generator graphs.
+        for (const auto &name : plan.order) {
+            const auto &node = plan.nodes.at(name);
+            if ((!node.registry.is_null() && !imported_source(node)) || node.is_host ||
+                !node.cfg.contains("native"))
+                fail("native", "explicit source sets require local targets");
+            const auto &n = node.cfg.at("native");
+            (void)cx_test_target(n);
+            (void)native_api_configuration(n);
+            (void)relative_dir(plan.root, n.value("directory", "."));
+            const auto *generators = native_generators(n, opt.release);
+            if (!generators)
+                continue;
+            if (!opt.allow_tools)
+                fail("tools-not-allowed", "generator execution requires --allow-tools");
+            const auto graph = generator_plan(plan.root, *generators);
             Json remaining = {{"actions", Json::array()}};
-            for (auto action : planned.at("actions")) {
+            for (auto action : graph.at("actions")) {
                 action.erase("source");
                 const auto id = action.at("id").get<string>();
                 if (const auto previous = completed_generators.find(id);
@@ -743,13 +752,50 @@ struct NativeBuild {
             }
             if (!remaining.at("actions").empty()) {
                 const auto pending_plan = generator_plan(plan.root, remaining);
+                std::set<Path> outputs;
+                for (const auto &action : pending_plan.at("actions"))
+                    for (const auto &output : action.at("outputs"))
+                        outputs.insert(path(output.get<string>()));
+                auto snapshot = [&] {
+                    try {
+                        return native_generator_namespace::Guard(plan.root, outputs,
+                            [](const Path &file) { return file_identity(u8(file)); },
+                            [](const Path &file) {
+                                // file_identity starts with stable device/inode
+                                // or volume/file-index fields, followed by times.
+                                auto id = file_identity(u8(file));
+#ifdef _WIN32
+                                constexpr int stable_fields = 3;
+#else
+                                constexpr int stable_fields = 2;
+#endif
+                                size_t end = 0;
+                                for (int i = 0; i < stable_fields; ++i) {
+                                    end = id.find(':', end);
+                                    if (end == string::npos) return string{};
+                                    if (i + 1 < stable_fields) ++end;
+                                }
+                                return id.substr(0, end);
+                            });
+                    } catch (const std::exception &error) {
+                        fail("stale", string("cannot observe generator workspace names: ") + error.what());
+                    }
+                }();
                 const auto report = run_generators(plan.root, pending_plan, opt);
                 if (!report.value("ok", false)) {
                     internal::Failure error("generator", "a declared generator failed; generated sources were not consumed");
                     error.evidence = {{"schema", "cx-generated-run/1"}, {"report", report}};
                     throw error;
                 }
-                for (const auto &action : planned.at("actions")) {
+                bool unchanged = false;
+                try {
+                    unchanged = snapshot.matches();
+                } catch (const std::exception &error) {
+                    fail("stale", string("cannot observe generator workspace names: ") + error.what());
+                }
+                if (!unchanged)
+                    fail("stale", "undeclared workspace include names changed during native generation");
+                for (const auto &action : graph.at("actions")) {
                     for (const auto &output : action.at("outputs")) {
                         const auto file = local(plan.root, output.get<string>(), "native.generators.outputs");
                         if (!fs::is_regular_file(file) || fs::is_symlink(file))
@@ -761,6 +807,17 @@ struct NativeBuild {
                 }
             }
         }
+    }
+    void add(const Node &node, Inputs &in) {
+        if ((!node.registry.is_null() && !imported_source(node)) || node.is_host ||
+            !node.cfg.contains("native"))
+            fail("native", "explicit source sets require local targets");
+        const auto &n = node.cfg.at("native");
+        (void)cx_test_target(n);
+        (void)native_api_configuration(n);
+        const auto diagnostic_policy = std::make_shared<DiagnosticPatternPolicy>(
+            diagnostic_pattern_policy(node.cfg, plan.root, node.dir / "cx.toml"));
+        auto cwd = relative_dir(plan.root, n.value("directory", "."));
         auto shared = n.value("common", Json::object());
         string profile = opt.release ? "release" : "dev";
         auto mode = n.value(profile, Json::object());
@@ -1415,6 +1472,7 @@ struct NativeBuild {
         auto start = Clock::now();
         if (opt.cpp2_index_replay)
             opt.cpp2_index_replay->validate();
+        prepare_generators();
         Inputs in(plan.root, cc, opt.jobs != 1);
         EvidenceInputs evidence(plan, opt);
         auto prepared = Clock::now();
@@ -1697,7 +1755,12 @@ struct NativeBuild {
             auto &n = node.cfg.at("native");
             if (n.at("kind") != "test")
                 continue;
-            node.dir = relative_dir(plan.root, n.value("directory", "."));
+            // Native source/include paths and authored directory overrides
+            // remain workspace-relative. An explicit manifest test with no
+            // override uses the selected member's actual package directory;
+            // the legacy no-prefix default remains the workspace root.
+            if (!opt.explicit_project_manifest || opt.command != "test" || n.contains("directory"))
+                node.dir = relative_dir(plan.root, n.value("directory", "."));
             suite.run_native(node, products.at(id), file_hash(products.at(id)));
         }
         if (opt.command == "coverage")
@@ -1719,10 +1782,11 @@ int execute_native(const Plan &p, const Compiler &c, const Options &o) {
         }
         return suite.finish();
     }
+    Plan graph = p;
+    native_test_dev_link_scope(graph);
     if (std::none_of(p.nodes.begin(), p.nodes.end(),
                      [](auto &item) { return imported_source(item.second) || installed_cps(item.second); }))
-        return NativeBuild(p, c, o, p).run();
-    Plan graph = p;
+        return NativeBuild(graph, c, o, p).run();
     // Header-only nodes contribute flags but produce no linker inputs. A small
     // static target collects only the translation units selected by the user.
     std::erase_if(graph.order, [&](const string &id) {

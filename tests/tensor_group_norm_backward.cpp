@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <cx/tensor/group_norm_backward.hpp>
 #include <cassert>
+#include <cstdio>
 #include <cmath>
 #include <limits>
 #include <stop_token>
@@ -186,10 +187,64 @@ void edge_test() {
     assert(!group_norm_backward(empty.view(), empty.view(), 1, scale.view(), bias.view(), 0));
 }
 
+
+void test_extreme_weighted_group_gradients() {
+    const float hi=std::numeric_limits<float>::max();
+    auto x=make_tensor({1,1,1,3}),dy=make_tensor({1,1,1,3});
+    auto scale=make_tensor({1}),bias=make_tensor({1});
+    put(scale,{0},1);put(bias,{0},0);
+    put(dy,{0,0,0,0},hi);put(dy,{0,0,0,1},1);put(dy,{0,0,0,2},-hi);
+    auto residual=group_norm_backward(x.view(),dy.view(),1,scale.view(),bias.view(),1);
+    assert(residual);
+    near(get(residual->input_gradient.view(),{0,0,0,1}),2.0/3);
+    near(get(residual->bias_gradient.view(),{0}),1);
+    // Actual group forward/backward across three batch items with a strided
+    // width-two seed. xhat on the last pixel is +1 for each item, so both
+    // shared scale and bias gradients retain the unit residual.
+    auto input=make_tensor({3,1,1,2}),seed_backing=make_tensor({3,1,1,4});
+    const float weights[]{hi,1,-hi};
+    for(std::size_t n=0;n<3;++n) {
+        put(input,{n,0,0,0},-1);put(input,{n,0,0,1},1);
+        put(seed_backing,{n,0,0,2},weights[n]);
+        put(seed_backing,{n,0,0,1},99);put(seed_backing,{n,0,0,3},99);
+    }
+    TensorView seed=seed_backing.view();seed.layout.shape[3]=2;seed.layout.strides[3]*=2;
+    auto forward=group_norm(input.view(),1,scale.view(),bias.view(),0);
+    assert(forward);near(get(forward->view(),{0,0,0,1}),1);
+    auto actual=group_norm_backward(input.view(),seed,1,scale.view(),bias.view(),0);
+    assert(actual);
+    near(get(actual->scale_gradient.view(),{0}),1);
+    near(get(actual->bias_gradient.view(),{0}),1);
+    assert(actual->input_gradient.view().storage.data()!=seed.storage.data());
+    put(seed_backing,{1,0,0,2},99);
+    near(get(actual->scale_gradient.view(),{0}),1);
+    near(get(actual->bias_gradient.view(),{0}),1);
+    std::puts("instrumentation: actual strided GroupNorm forward/backward retains shared affine gradient residuals and independent owner");
+}
+void test_group_mean_residual() {
+    auto backing=make_tensor({1,1,1,6}),seed=make_tensor({1,1,1,3});
+    put(backing,{0,0,0,0},1e19f);put(backing,{0,0,0,2},1);put(backing,{0,0,0,4},-1e19f);
+    put(seed,{0,0,0,1},1);
+    TensorView strided=backing.view();strided.layout.shape[3]=3;strided.layout.strides[3]*=2;
+    auto scale=make_tensor({1}),bias=make_tensor({1});put(scale,{0},1e19f);
+    auto f=group_norm(strided,1,scale.view(),bias.view(),0);
+    auto b=group_norm_backward(strided,seed.view(),1,scale.view(),bias.view(),0);
+    assert(f&&b);
+    const double expected=std::sqrt(2./3);
+    assert(std::abs(get(f->view(),{0,0,0,1})/expected-1)<1e-6);
+    assert(std::abs(get(b->scale_gradient.view(),{0})/(expected/static_cast<double>(1e19f))-1)<1e-6);
+    assert(get(b->bias_gradient.view(),{0})==1);
+    put(backing,{0,0,0,2},99);
+    assert(std::abs(get(f->view(),{0,0,0,1})/expected-1)<1e-6);
+    assert(std::abs(get(b->scale_gradient.view(),{0})/(expected/static_cast<double>(1e19f))-1)<1e-6);
+    std::puts("instrumentation: actual strided GroupNorm forward and scale VJP preserve finite mean residual and independent owners");
+}
 } // namespace
 
 int main() {
     finite_difference_test();
     strided_test();
     edge_test();
+    test_extreme_weighted_group_gradients();
+    test_group_mean_residual();
 }

@@ -65,6 +65,10 @@ Result<bool> platform_matches(const Json& provided, const Json& target) {
         }
     }
 
+    // A valid but incompatible platform is different from a malformed
+    // descriptor or insufficient target metadata. Do not hide a later
+    // declared field error merely because an earlier field did not match.
+    bool matches = true;
     for (auto it = provided.begin(); it != provided.end(); ++it) {
         const auto& key = it.key();
         if (!it.value().is_string()) {
@@ -86,14 +90,14 @@ Result<bool> platform_matches(const Json& provided, const Json& target) {
         if (is_version_field(key)) {
             auto comparison = compare_version(actual, required, "simple");
             if (!comparison) return std::unexpected(comparison.error());
-            if (*comparison < 0) return false;
+            if (*comparison < 0) matches = false;
         } else if (key == "isa") {
-            if (canonical_isa(required) != canonical_isa(actual)) return false;
+            if (canonical_isa(required) != canonical_isa(actual)) matches = false;
         } else if (lower(required) != lower(actual)) {
-            return false;
+            matches = false;
         }
     }
-    return true;
+    return matches;
 }
 
 } // namespace cx::cps

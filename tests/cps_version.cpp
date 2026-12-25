@@ -40,6 +40,30 @@ int main() {
     assert(version_matches(package, "02.004", true).value());
     assert(!version_matches(package, "2.3", true).value());
 
+    Package reversed = package;
+    reversed.descriptor = cx::Path("fixture/Library.cps");
+    reversed.compat_version = "2.5";
+    for (const auto request : {"2.0", "2.4", "2.5", "3.0"}) {
+        const auto result = version_matches(reversed, request);
+        assert(!result && result.error().code == "invalid-compat-version");
+        assert(result.error().source == reversed.descriptor);
+    }
+    reversed.compat_version = "not-a-version";
+    const auto malformed = version_matches(reversed, "9.0");
+    assert(!malformed && malformed.error().code == "invalid-version");
+    assert(malformed.error().source == reversed.descriptor);
+    // Exact and unconstrained requests do not consult the compatibility bound.
+    assert(version_matches(reversed, "2.4", true).value());
+    assert(version_matches(reversed, "").value());
+
+    Package equal_bound = package;
+    equal_bound.compat_version = "02.004";
+    assert(version_matches(equal_bound, "2.4").value());
+    assert(!version_matches(equal_bound, "2.3").value());
+    assert(!version_matches(equal_bound, "2.5").value());
+    equal_bound.compat_version.clear();
+    assert(version_matches(equal_bound, "2.4").value());
+
     Package no_version;
     assert(version_matches(no_version, "").value());
     assert(!version_matches(no_version, "1.0").value());

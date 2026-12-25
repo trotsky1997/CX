@@ -57,9 +57,19 @@ inline float grid_add(float a, float b) noexcept {
     return static_cast<float>(std::min(sum, static_cast<double>(0x1.fffffep+127F)));
 }
 
+inline bool grid_axis_contains(std::size_t count, std::size_t start, std::size_t raw_span) noexcept {
+    return start < count && std::max<std::size_t>(1, raw_span) <= count - start;
+}
+
+inline bool grid_contains(const Grid& grid, const GridItem& item) noexcept {
+    return grid_axis_contains(grid.columns.size(), item.column, item.column_span) &&
+           grid_axis_contains(grid.rows.size(), item.row, item.row_span);
+}
+
 inline std::vector<float> resolve_grid_axis(
-    const std::vector<GridTrack>& tracks, const std::vector<GridItem>& items,
+    const Grid& grid, const std::vector<GridItem>& items,
     bool horizontal, float extent, float gap) {
+    const auto& tracks = horizontal ? grid.columns : grid.rows;
     std::vector<float> sizes(tracks.size(), 0.0F);
     for (std::size_t i = 0; i < tracks.size(); ++i) {
         if (tracks[i].kind == GridTrackKind::fixed)
@@ -67,10 +77,10 @@ inline std::vector<float> resolve_grid_axis(
     }
 
     for (const auto& item : items) {
+        if (!grid_contains(grid, item)) continue;
         const std::size_t start = horizontal ? item.column : item.row;
         const std::size_t raw_span = horizontal ? item.column_span : item.row_span;
         const std::size_t span = std::max<std::size_t>(1, raw_span);
-        if (start >= tracks.size() || span > tracks.size() - start) continue;
         const float wanted = grid_nonnegative(horizontal ? item.intrinsic.width : item.intrinsic.height);
         float current = grid_nonnegative(static_cast<float>(span - 1) * gap);
         std::size_t adjustable = 0;
@@ -114,9 +124,9 @@ inline std::vector<float> resolve_grid_axis(
     const float column_gap = detail::grid_nonnegative(grid.column_gap);
     const float row_gap = detail::grid_nonnegative(grid.row_gap);
     const auto columns = detail::resolve_grid_axis(
-        grid.columns, items, true, bounds.width, column_gap);
+        grid, items, true, bounds.width, column_gap);
     const auto rows = detail::resolve_grid_axis(
-        grid.rows, items, false, bounds.height, row_gap);
+        grid, items, false, bounds.height, row_gap);
     std::vector<float> x(columns.size() + 1, bounds.x);
     std::vector<float> y(rows.size() + 1, bounds.y);
     for (std::size_t i = 0; i < columns.size(); ++i)
@@ -130,8 +140,7 @@ inline std::vector<float> resolve_grid_axis(
         const auto& item = items[index];
         const std::size_t cs = std::max<std::size_t>(1, item.column_span);
         const std::size_t rs = std::max<std::size_t>(1, item.row_span);
-        if (item.column >= columns.size() || item.row >= rows.size() ||
-            cs > columns.size() - item.column || rs > rows.size() - item.row) continue;
+        if (!detail::grid_contains(grid, item)) continue;
         const float right = std::max(x[item.column], x[item.column + cs] - column_gap);
         const float bottom = std::max(y[item.row], y[item.row + rs] - row_gap);
         result.push_back({index, {x[item.column], y[item.row],

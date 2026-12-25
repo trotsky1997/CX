@@ -2,6 +2,7 @@
 #include "cxdbg_dwarf_abbrev.hpp"
 
 #include <limits>
+#include <unordered_set>
 
 namespace cx::debug {
 namespace {
@@ -78,6 +79,7 @@ DwarfAbbrevResult parse_dwarf_abbrev(const std::vector<std::uint8_t>& section,
         DwarfAbbrevTable table;
         table.offset = pos;
         bool terminated = false;
+        std::unordered_set<std::uint64_t> codes;
 
         while (pos < section.size()) {
             std::uint64_t code = 0;
@@ -92,6 +94,9 @@ DwarfAbbrevResult parse_dwarf_abbrev(const std::vector<std::uint8_t>& section,
             }
             if (entry_count >= max_entries)
                 return failure(DwarfAbbrevErrorCode::resource_limit, "abbreviation entry limit exceeded");
+
+            if (!codes.insert(code).second)
+                return failure(DwarfAbbrevErrorCode::duplicate_code, "duplicate abbreviation code within table");
 
             DwarfAbbrevEntry entry;
             entry.code = code;

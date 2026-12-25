@@ -35,4 +35,13 @@ std::expected<::cx::json::value, PathError> query(
     std::string_view root_name, std::span<const PathElement> path,
     Options options = {});
 
+// Explicit wire-only selection: does not decode sibling values. Traversal
+// through a null wire pointer is missing_value (even if it has a default);
+// selecting that pointer itself retains native default materialization.
+struct WireQueryStats {std::size_t visited_values=0;};
+std::expected<::cx::json::value,PathError> query_wire(
+    ::cx::Bytes message,const schema::LayoutDocument& layout,
+    std::string_view root_name,std::span<const PathElement> path,
+    Options options={},WireQueryStats* stats=nullptr);
+
 } // namespace cx::model::capnp::dynamic

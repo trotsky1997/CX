@@ -1,0 +1,16 @@
+[package]
+name = "cx-native-analyzer-phi-edge-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[native]
+kind = "test"
+label = "unit"
+output = "cx-native-analyzer-phi-edge-test"
+modules = false
+sources = ["tests/cxanalyzer_phi_edge_query.cpp", "support/cx/analyzer/phi_edge_query.cpp"]
+[native.common]
+includes = ["support", "third_party/include"]

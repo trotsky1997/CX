@@ -161,6 +161,7 @@ struct Linker {
             }
         }
         result.document.file_id = graph.nodes.front().document.file_id;
+        result.document.file_id_location = graph.nodes.front().document.file_id_location;
         for (std::size_t i = 0; i < graph.nodes.size(); ++i) {
             auto indexed = index(i, graph.nodes[i].document.declarations, {}, {});
             if (!indexed) return std::unexpected(indexed.error());

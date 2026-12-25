@@ -1,0 +1,16 @@
+[package]
+name = "cx-native-test-tap-utf8-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[native]
+kind = "test"
+label = "unit"
+output = "cx-test-tap-utf8"
+modules = false
+sources = ["tests/cx_test_tap_skip_utf8.cpp", "support/cx/test/tap_report.cpp"]
+[native.common]
+includes = ["support"]

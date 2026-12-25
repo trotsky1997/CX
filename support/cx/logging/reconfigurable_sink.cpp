@@ -5,6 +5,19 @@
 #include <utility>
 
 namespace cx::logging {
+namespace {
+template<class Callback>
+Result<void> child_result(Callback&& callback, const char* unknown) {
+    try {
+        return std::forward<Callback>(callback)();
+    } catch (const std::exception& error) {
+        return std::unexpected(Error{ErrorCode::io, error.what()});
+    } catch (...) {
+        return std::unexpected(Error{ErrorCode::io, unknown});
+    }
+}
+} // namespace
+
 
 ReconfigurableSink::ReconfigurableSink(std::shared_ptr<Sink> sink, Level minimum)
     : sink_(std::move(sink)), minimum_(minimum) {
@@ -25,7 +38,7 @@ Result<void> ReconfigurableSink::reconfigure(std::shared_ptr<Sink> sink,
     {
         std::lock_guard lock(mutex_);
         if (sink_.get() != sink.get()) {
-            auto flushed = sink_->flush();
+            auto flushed = child_result([&] { return sink_->flush(); }, "retired sink flush threw");
             if (!flushed) {
                 return flushed;
             }
@@ -44,16 +57,16 @@ Level ReconfigurableSink::minimum() const {
 
 bool ReconfigurableSink::enabled(Level level) const {
     std::lock_guard lock(mutex_);
-    return level >= minimum_;
+    return logging::enabled(level, minimum_);
 }
 
 ReconfigurableSink::WriteResult
 ReconfigurableSink::write_selected(const Event& event) {
     std::lock_guard lock(mutex_);
-    if (event.level < minimum_) {
+    if (!logging::enabled(event.level, minimum_)) {
         return {false, {}};
     }
-    return {true, sink_->write(event)};
+    return {true, child_result([&] { return sink_->write(event); }, "active sink write threw")};
 }
 
 Result<void> ReconfigurableSink::write(const Event& event) {
@@ -62,7 +75,7 @@ Result<void> ReconfigurableSink::write(const Event& event) {
 
 Result<void> ReconfigurableSink::flush() {
     std::lock_guard lock(mutex_);
-    return sink_->flush();
+    return child_result([&] { return sink_->flush(); }, "active sink flush threw");
 }
 
 } // namespace cx::logging

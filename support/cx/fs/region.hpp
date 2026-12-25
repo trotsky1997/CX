@@ -46,6 +46,10 @@ class FileRegion {
     [[nodiscard]] constexpr std::uint64_t position() const noexcept { return position_; }
     [[nodiscard]] constexpr std::uint64_t remaining() const noexcept { return length_ - position_; }
     [[nodiscard]] Result<io::Read, RegionError> read_some(MutableBytes destination) & {
+        // A closed region (including a moved-from one) cannot report a
+        // successful empty read or EOF merely because its range is exhausted.
+        if (!file_.is_open())
+            return std::unexpected(RegionError{FileError{FileErrorCode::closed, FileOperation::read_at}});
         if (destination.empty()) return io::Read{0, false};
         if (position_ == length_) return io::Read{0, true};
         const auto take64 = std::min<std::uint64_t>(remaining(), destination.size());

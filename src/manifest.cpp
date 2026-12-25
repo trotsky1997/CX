@@ -70,7 +70,11 @@ string child_path(const string &prefix, const string &name) {
 Json project_value(const Json &rule, const Json &v, const string &where, bool reverse) {
     if (rule.contains("$ref")) {
         auto ref = rule.at("$ref").get<string>();
-        return project_value(definition(ref.substr(ref.rfind('/') + 1)), v, where, reverse);
+        auto result = project_value(definition(ref.substr(ref.rfind('/') + 1)), v, where, reverse);
+        for (const auto &key : rule.value("required", Strings{}))
+            if (!(reverse ? result : v).contains(key))
+                invalid(child_path(where, key), "required field is missing");
+        return result;
     }
     if (rule.contains("oneOf")) {
         for (auto &r : rule.at("oneOf"))
@@ -86,6 +90,19 @@ Json project_value(const Json &rule, const Json &v, const string &where, bool re
     if (rule.contains("enum") &&
         std::find(rule.at("enum").begin(), rule.at("enum").end(), v) == rule.at("enum").end())
         invalid(where, "expected one of " + rule.at("enum").dump());
+    if (rule.contains("type") && rule.at("type").is_array()) {
+        // Current generator provenance is a type union: unstructured
+        // object or array. Select its declared type before normal projection.
+        for (const auto &choice : rule.at("type")) {
+            if ((choice == "object" && v.is_object()) ||
+                (choice == "array" && v.is_array())) {
+                auto selected = rule;
+                selected["type"] = choice;
+                return project_value(selected, v, where, reverse);
+            }
+        }
+        invalid(where, "expected a table or an array");
+    }
     const auto type = rule.value("type", "");
     if (type.empty())
         return v;
@@ -127,6 +144,8 @@ Json project_value(const Json &rule, const Json &v, const string &where, bool re
             invalid(where, "expected an array");
         if (v.size() < rule.value("minItems", 0u))
             invalid(where, "array must not be empty");
+        if (!rule.contains("items"))
+            return v; // Opaque provenance arrays have no item schema.
         Json result = Json::array();
         for (size_t i = 0; i < v.size(); ++i)
             result.push_back(project_value(rule.at("items"), v.at(i),

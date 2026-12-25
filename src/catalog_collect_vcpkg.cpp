@@ -72,12 +72,14 @@ string local_manifest_path(const string& registry_path) {
     return relative + "/vcpkg.json";
 }
 
-Json manifest_dependencies(const Json& manifest) {
+Json manifest_dependencies(const Json& manifest, CollectionBuilder& builder,
+                           const string& path) {
     Json dependencies = Json::array();
     const auto append = [&](const Json& items, const string& role) {
         if (!items.is_array()) return;
         for (const auto& item : items) {
             Json dependency = Json::object();
+            dependency["requirement"] = "";
             if (item.is_string()) {
                 dependency["name"] = item.get<string>();
             } else if (item.is_object()) {
@@ -88,12 +90,26 @@ Json manifest_dependencies(const Json& manifest) {
                     const auto it = item.find(key);
                     if (it != item.end()) dependency[key] = *it;
                 }
+                const auto host = item.find("host");
+                if (host != item.end()) {
+                    if (host->is_boolean()) dependency["host"] = *host;
+                    else builder.issue(path, "invalid-dependency", "vcpkg dependency host must be boolean");
+                }
+                const auto minimum = item.find("version>=");
+                if (minimum != item.end()) {
+                    const string value = field_string(item, "version>=");
+                    if (value.find_first_not_of(" \t\r\n") == string::npos) {
+                        builder.issue(path, "invalid-dependency", "vcpkg dependency version>= must be a nonempty string");
+                    } else {
+                        dependency["version>="] = value;
+                        dependency["requirement"] = ">=" + value;
+                    }
+                }
                 const auto defaults = item.find("default-features");
                 if (defaults != item.end()) dependency["default-features"] = *defaults;
             } else {
                 continue;
             }
-            dependency["requirement"] = "";
             dependency["role"] = role;
             dependencies.push_back(std::move(dependency));
         }
@@ -196,11 +212,20 @@ CollectionResult collect_vcpkg(const CollectionInput& input, const Bounds& bound
                     if (!declared_name.empty() && declared_name != name) {
                         builder.issue(manifest_path, "name-mismatch", "vcpkg manifest name does not match its versions file");
                     } else {
-                        metadata = manifest_metadata(manifest);
-                        metadata["scope"] = "history";
-                        metadata["versionScheme"] = vcpkg_version_scheme(entry);
-                        metadata["path"] = registry_path;
-                        dependencies = manifest_dependencies(manifest);
+                        VcpkgVersion declared;
+                        if (!normalize_vcpkg_version(manifest, declared) ||
+                            declared.scheme != vcpkg_version_scheme(entry) ||
+                            declared.value != version ||
+                            declared.port_version != port_version(entry).get<int>()) {
+                            builder.issue(manifest_path, "version-mismatch",
+                                          "vcpkg manifest version identity does not match its versions entry");
+                        } else {
+                            metadata = manifest_metadata(manifest);
+                            metadata["scope"] = "history";
+                            metadata["versionScheme"] = vcpkg_version_scheme(entry);
+                            metadata["path"] = registry_path;
+                            dependencies = manifest_dependencies(manifest, builder, manifest_path);
+                        }
                     }
                 }
             }
@@ -234,7 +259,7 @@ CollectionResult collect_vcpkg(const CollectionInput& input, const Bounds& bound
         const string native_id = path + "#current#" + version + "#" +
                                  std::to_string(port_version(manifest).get<int>());
         builder.add(name, version, native_id, std::move(revision), Json::object(),
-                    manifest_dependencies(manifest), std::move(metadata), path);
+                    manifest_dependencies(manifest, builder, path), std::move(metadata), path);
     }
     return builder.finish(saw_history ? "current-and-history" : "current", saw_history);
 }

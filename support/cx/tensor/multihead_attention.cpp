@@ -41,13 +41,20 @@ Result<Tensor> multihead_attention(TensorView q, TensorView k, TensorView v,
         }
         if (options.stop_token.stop_requested())
             return detail::fail(ErrorCode::cancelled, "Attention cancelled");
-        auto result = Tensor::allocate(DType::f32, {batches, heads, queries, value_depth}, options.max_bytes);
-        if (!result) return std::unexpected(result.error());
-        if (!batches || !queries || !value_depth || !keys) return std::move(*result);
-        const auto output_bytes = result->view().storage.size();
-        if (output_bytes > options.max_bytes ||
-            keys > (options.max_bytes - output_bytes) / (sizeof(double) + sizeof(std::uint8_t)))
-            return detail::fail(ErrorCode::allocation, "Attention workspace exceeds byte budget");
+        const Shape output_shape{batches, heads, queries, value_depth};
+        auto output_layout=contiguous_layout(DType::f32,output_shape);
+        if(!output_layout)return std::unexpected(output_layout.error());
+        auto output_bytes=required_bytes(*output_layout);
+        if(!output_bytes)return std::unexpected(output_bytes.error());
+        const bool active=batches && queries && value_depth && keys;
+        // Reject the complete output + reusable row workspace before
+        // committing the result allocation, including checked zero extents.
+        if (*output_bytes > options.max_bytes ||
+            (active && keys > (options.max_bytes - *output_bytes) / (sizeof(double) + sizeof(std::uint8_t))))
+            return detail::fail(ErrorCode::allocation, "Attention output/workspace exceeds byte budget");
+        auto result=Tensor::zeros(DType::f32,output_shape,options.max_bytes);
+        if(!result)return std::unexpected(result.error());
+        if(!active)return std::move(*result);
         std::vector<double> scores(keys);
         std::vector<std::uint8_t> allowed(keys);
         auto destination = result->view();
@@ -77,15 +84,21 @@ Result<Tensor> multihead_attention(TensorView q, TensorView k, TensorView v,
                             mask = *element;
                             if (mask == -std::numeric_limits<float>::infinity()) continue;
                         }
-                        double dot = 0;
+                        double dot = 0, correction = 0;
                         for (std::size_t f = 0; f < depth; ++f) {
+                            if ((f & 1023u)==0 && options.stop_token.stop_requested())
+                                return detail::fail(ErrorCode::cancelled, "Attention cancelled");
                             auto a = read_f32(q, Shape{b, h, row, f});
                             if (!a) return std::unexpected(a.error());
                             auto c = read_f32(k, Shape{b, kh, j, f});
                             if (!c) return std::unexpected(c.error());
-                            dot += static_cast<double>(*a) * static_cast<double>(*c);
+                            const double term = static_cast<double>(*a) * static_cast<double>(*c), next = dot + term;
+                            if (std::isfinite(dot) && std::isfinite(term))
+                                correction += std::abs(dot) >= std::abs(term) ? (dot-next)+term : (term-next)+dot;
+                            else correction = 0;
+                            dot = next;
                         }
-                        const double score = dot * scale + mask;
+                        const double score = (dot + correction) * scale + mask;
                         scores[j] = score;
                         allowed[j] = 1;
                         ++count;
@@ -107,15 +120,24 @@ Result<Tensor> multihead_attention(TensorView q, TensorView k, TensorView v,
                         if (options.stop_token.stop_requested())
                             return detail::fail(ErrorCode::cancelled, "Attention cancelled");
                         double value = nan ? std::numeric_limits<double>::quiet_NaN() : 0;
-                        if (!nan) for (std::size_t j = 0; j < keys; ++j) if (allowed[j]) {
+                        double correction=0;
+                        if (!nan) for (std::size_t j = 0; j < keys; ++j) {
+                            if ((j & 1023u)==0 && options.stop_token.stop_requested())
+                                return detail::fail(ErrorCode::cancelled, "Attention cancelled");
+                            if (!allowed[j]) continue;
                             auto element = read_f32(v, Shape{b, kh, j, f});
                             if (!element) return std::unexpected(element.error());
-                            value += scores[j] * static_cast<double>(*element);
+                            const double term=scores[j]*static_cast<double>(*element),next=value+term;
+                            if(std::isfinite(value)&&std::isfinite(term)&&std::isfinite(next))
+                                correction+=std::abs(value)>=std::abs(term)?(value-next)+term:(term-next)+value;
+                            else correction=0;
+                            value=next;
                         }
-                        auto written = write_f32(destination, Shape{b, h, row, f}, static_cast<float>(value));
+                        auto written = write_f32(destination, Shape{b, h, row, f}, static_cast<float>(value+correction));
                         if (!written) return std::unexpected(written.error());
                     }
                 }
+        if(options.stop_token.stop_requested())return detail::fail(ErrorCode::cancelled, "Attention cancelled");
         return std::move(*result);
     });
 }

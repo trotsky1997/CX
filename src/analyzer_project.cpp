@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "analyzer_project.hpp"
+#include "cpp2_compile_material.hpp"
 #include "analyzer_project_invalidation.hpp"
 #include "analyzer_compiler.hpp"
 #include "manifest.hpp"
@@ -244,7 +245,7 @@ Json refresh_analyzer_project_collection(const Path& root, const AnalyzerProject
         if (!configuration.compiler.empty()) executable = absolute(path(configuration.compiler), root);
         const auto semantic = collect_analyzer_semantics(analyzer_semantic_invocation(executable, arguments, directory, source, configuration.compile_device));
         output["semantic"] = semantic; output["compilerSource"] = u8(source);
-        if (semantic.at("status") == "collected") { output["status"] = "collected"; output["sourceText"] = semantic.at("sourceText"); output["report"] = semantic.at("report"); output["inputMaterials"] = analyzer_observed_inputs(root, semantic.at("report"), directory); }
+        if (semantic.at("status") == "collected") { output["status"] = "collected"; output["sourceText"] = semantic.at("sourceText"); output["report"] = semantic.at("report"); output["inputMaterials"] = refreshed_cpp2_compile_materials(root, unit, semantic.at("sourceText"), analyzer_observed_inputs(root, semantic.at("report"), directory)); }
         refreshed["units"].push_back(std::move(output));
     }
     return refreshed;

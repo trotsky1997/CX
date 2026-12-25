@@ -2,6 +2,7 @@
 #include "tensor_test.hpp"
 #include <cx/tensor/autograd.hpp>
 #include <array>
+#include <limits>
 
 namespace {
 using namespace cx::tensor;
@@ -150,7 +151,28 @@ void mean_axes_keep_dims_scalar_and_empty() {
     expect(scalar_result[0].view(), {}, {7});
 }
 
-void graph_metadata_failures_and_unchanged_sum() {
+void seeded_bias_reduction() {
+    Graph graph;
+    auto input=tensor_test::make({1,1,1,3},{0,0,0});
+    auto weights=tensor_test::make({1,1,1,1},{0});
+    auto bias=tensor_test::make({1},{0});
+    const auto x=take(graph.input(DType::f32,input.shape()));
+    const auto w=take(graph.input(DType::f32,weights.shape()));
+    const auto b=take(graph.input(DType::f32,bias.shape()));
+    const auto y=take(graph.operation(GraphOp::conv2d,std::array{x,w,b}));
+    const std::array bindings{InputBinding{x,input.view()},InputBinding{w,weights.view()},InputBinding{b,bias.view()}};
+    auto seed=tensor_test::make({1,1,1,3},{1e10f,1,-1e10f});
+    auto grad=take(differentiate_seeded(graph,bindings,y,seed.view(),std::array{x,w,b}));
+    expect(grad[0].view(),{1,1,1,3},{0,0,0});
+    expect(grad[1].view(),{1,1,1,1},{0});
+    expect(grad[2].view(),{1},{1});
+    const float max=std::numeric_limits<float>::max();
+    auto overflow=tensor_test::make({1,1,1,3},{max,max,0});
+    auto failed=differentiate_seeded(graph,bindings,y,overflow.view(),std::array{b});
+    REQUIRE(!failed&&failed.error().code==ErrorCode::overflow);
+}
+
+void graph_metadata_failures_and_sum_contract() {
     Graph graph;
     const auto x = take(graph.input(DType::f32, {2,3}));
     const auto before = graph.nodes().size();
@@ -163,11 +185,29 @@ void graph_metadata_failures_and_unchanged_sum() {
     REQUIRE(!graph.operation(GraphOp::reshape, std::array{x}, parameters));
     parameters.axis = 2;
     REQUIRE(!graph.operation(GraphOp::mean, std::array{x}, parameters));
+    REQUIRE(!graph.operation(GraphOp::sum, std::array{x}, parameters));
     REQUIRE(graph.nodes().size() == before);
+    // The original no-parameter sum remains an all-dimension scalar.
+    const auto old_sum = take(graph.operation(GraphOp::sum, std::array{x}));
+    REQUIRE(graph.nodes()[old_sum].shape.empty());
+    // Explicit axis and keep_dims now form part of the sum contract.
     parameters.axis = 0;
     parameters.keep_dims = true;
-    const auto old_sum = take(graph.operation(GraphOp::sum, std::array{x}, parameters));
-    REQUIRE(graph.nodes()[old_sum].shape.empty());
+    const auto axis_sum = take(graph.operation(GraphOp::sum, std::array{x}, parameters));
+    REQUIRE(graph.nodes()[axis_sum].shape == Shape({1,3}));
+    const auto input = tensor_test::make({2,3}, {1,2,3,4,5,6});
+    const std::array bindings{InputBinding{x,input.view()}};
+    const auto values = take(graph.execute(bindings, std::array{old_sum,axis_sum}));
+    expect(values[0].view(), {}, {21});
+    expect(values[1].view(), {1,3}, {5,7,9});
+    auto scalar_grad = take(differentiate(graph, bindings, old_sum, std::array{x}));
+    expect(scalar_grad[0].view(), {2,3}, {1,1,1,1,1,1});
+    auto coordinates = tensor_test::make({1,3}, {2,3,4});
+    const auto w = take(graph.constant(std::move(coordinates)));
+    const auto weighted = take(graph.operation(GraphOp::mul, std::array{axis_sum,w}));
+    const auto loss = take(graph.operation(GraphOp::sum, std::array{weighted}));
+    auto axis_grad = take(differentiate(graph, bindings, loss, std::array{x}));
+    expect(axis_grad[0].view(), {2,3}, {2,3,4,2,3,4});
     const auto image = take(graph.input(DType::f32, {1,2,2,2}));
     const auto weights = take(graph.input(DType::f32, {3,1,1,1}));
     parameters = {};
@@ -187,5 +227,6 @@ int main() {
     inverse_noninvolutive_transpose_and_reshape_gradient();
     grouped_convolution_parameters_and_optional_bias();
     mean_axes_keep_dims_scalar_and_empty();
-    graph_metadata_failures_and_unchanged_sum();
+    graph_metadata_failures_and_sum_contract();
+    seeded_bias_reduction();
 }

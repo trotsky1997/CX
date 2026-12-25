@@ -51,7 +51,7 @@ ScopeFilterResult filter_diagnostic_scopes(
         const DiagnosticRange actual{finding.offset, finding.length};
         const RangeSuppressionRecord* matched = nullptr;
         for (const auto& record : suppressions) {
-            if (record.reason.empty() ||
+            if (record.reason.find_first_not_of(" \t\r\n\f\v") == std::string::npos ||
                 !same_scope(finding.rule, current.source_path, record.rule, record.source_path))
                 continue;
             if (contains_range(record.range, actual)) {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "call_path_query.hpp"
+#include "call_target_policy.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <map>
@@ -118,7 +119,7 @@ Json call_path_query(const Json& report, const Json& request) {
             result["unavailableEdges"].push_back({{"reason", "missing-call-site-identity"}, {"record", row}});
             continue;
         }
-        if ((row.contains("targetKind") && row.at("targetKind") == "indirect") || !has_id(row, "callee")) {
+        if (!detail::reported_defined_target(row) || !has_id(row, "callee")) {
             result["unavailableEdges"].push_back({{"reason", "unresolved-target"}, {"record", row}});
             continue;
         }

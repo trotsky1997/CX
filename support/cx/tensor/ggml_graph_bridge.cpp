@@ -1,4 +1,5 @@
 #include "ggml_graph_bridge.hpp"
+#include "cpu_detail.hpp"
 
 #include <algorithm>
 #include <array>
@@ -100,13 +101,13 @@ Result<std::vector<Tensor>> ggml_graph_execute(
     std::span<const NodeId> outputs, GgmlGraphOptions options, std::stop_token stop) {
     auto fallback = [&](std::string reason) -> Result<std::vector<Tensor>> {
         if (stop.stop_requested())
-            return bridge_error(ErrorCode::device, "graph execution cancelled");
+            return bridge_error(ErrorCode::cancelled, "graph execution cancelled");
         if (options.fallback == GgmlFallback::cpu)
             return graph.execute(bindings, outputs, stop);
         return bridge_error(ErrorCode::device, std::move(reason));
     };
     if (stop.stop_requested())
-        return bridge_error(ErrorCode::device, "graph execution cancelled");
+        return bridge_error(ErrorCode::cancelled, "graph execution cancelled");
     if (options.threads < 1 || options.threads > 256)
         return bridge_error(ErrorCode::invalid_data, "invalid ggml thread count");
 
@@ -123,6 +124,8 @@ Result<std::vector<Tensor>> ggml_graph_execute(
             values[binding.node] || binding.value.dtype() != nodes[binding.node].dtype ||
             binding.value.shape() != nodes[binding.node].shape)
             return bridge_error(ErrorCode::invalid_data, "invalid graph input binding");
+        if (auto status = detail::view_status(binding.value); !status)
+            return std::unexpected(status.error());
         values[binding.node] = &binding.value;
     }
     for (std::size_t i = nodes.size(); i-- > 0;) {
@@ -217,7 +220,7 @@ Result<std::vector<Tensor>> ggml_graph_execute(
     std::vector<ggml_tensor*> tensors(nodes.size(), nullptr);
     for (std::size_t i = 0; i < nodes.size(); ++i) {
         if (!needed[i]) continue;
-        if (stop.stop_requested()) return bridge_error(ErrorCode::device, "graph execution cancelled");
+        if (stop.stop_requested()) return bridge_error(ErrorCode::cancelled, "graph execution cancelled");
         const auto& node = nodes[i];
         auto* a = node.inputs.empty() ? nullptr : tensors[node.inputs[0]];
         auto* b = node.inputs.size() < 2 ? nullptr : tensors[node.inputs[1]];
@@ -292,7 +295,7 @@ Result<std::vector<Tensor>> ggml_graph_execute(
     if (!buffer) return bridge_error(ErrorCode::allocation, "ggml backend buffer allocation failed");
     for (std::size_t i = 0; i < nodes.size(); ++i) {
         if (!needed[i]) continue;
-        if (stop.stop_requested()) return bridge_error(ErrorCode::device, "graph execution cancelled");
+        if (stop.stop_requested()) return bridge_error(ErrorCode::cancelled, "graph execution cancelled");
         const auto& node = nodes[i];
         if (node.op == GraphOp::input || node.op == GraphOp::constant) {
             TensorView src = node.op == GraphOp::input ? *values[i] : node.constant->view();
@@ -300,10 +303,10 @@ Result<std::vector<Tensor>> ggml_graph_execute(
             if (!result) return std::unexpected(result.error());
         }
     }
-    if (stop.stop_requested()) return bridge_error(ErrorCode::device, "graph execution cancelled");
+    if (stop.stop_requested()) return bridge_error(ErrorCode::cancelled, "graph execution cancelled");
     if (ggml_backend_graph_compute(backend, forward) != GGML_STATUS_SUCCESS)
         return fallback("ggml backend graph execution failed");
-    if (stop.stop_requested()) return bridge_error(ErrorCode::device, "graph execution cancelled");
+    if (stop.stop_requested()) return bridge_error(ErrorCode::cancelled, "graph execution cancelled");
     std::vector<Tensor> result;
     result.reserve(outputs.size());
     for (auto id : outputs) {

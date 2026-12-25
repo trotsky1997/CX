@@ -162,13 +162,18 @@ RunResult Runner::run(const Registry& source, const RunOptions& options) const {
         result.registration_issues = source.issues();
         if (!result.registration_issues.empty()) return finish();
         if (!options.repeat) { result.error = "repeat must be at least one"; return finish(); }
+        if (options.stop.stop_requested()) { result.cancelled = true; return finish(); }
         // Snapshot before selection or execution. Registration performed by a
         // test body participates only in a later explicit run.
         auto definitions = source.tests();
         std::sort(definitions.begin(), definitions.end(), [](const TestCase& left, const TestCase& right) { return info_less(left.info, right.info); });
         std::vector<TestCase> selected;
-        for (const auto& definition : definitions)
+        for (const auto& definition : definitions) {
+            if (options.stop.stop_requested()) { result.cancelled = true; return finish(); }
             if (!options.filter || options.filter(definition.info)) selected.push_back(definition);
+            result.selected = selected.size();
+            if (options.stop.stop_requested()) { result.cancelled = true; return finish(); }
+        }
         result.selected = selected.size();
         if (options.stop.stop_requested()) { result.cancelled = true; return finish(); }
         if (selected.empty()) return finish();
@@ -206,12 +211,25 @@ RunResult Runner::run(const Registry& source, const RunOptions& options) const {
                         fixture = definition.factory();
                         if (!fixture) context.exception("fixture factory returned null");
                     });
-                    if (constructed && fixture) {
+                    if (constructed && fixture && (options.stop.stop_requested() || context.failed() || context.skipped())) {
+                        // A complete fixture is owned, but setup has not started.
+                        // Destroy it normally without invoking its setup/teardown hooks.
+                        if (!context.failed() && !context.skipped())
+                            test.events.push_back({EventKind::skip, Phase::construction, {}, {},
+                                "test cancelled after construction", false, true});
+                    } else if (constructed && fixture) {
                         test.setup_started = true;
                         test.setup_completed = phase(Phase::setup, [&] { fixture->set_up(context); });
-                        if (test.setup_completed) {
-                            test.body_started = true;
-                            test.body_completed = phase(Phase::body, [&] { fixture->body(context); });
+                        if (test.setup_completed && !context.failed() && !context.skipped()) {
+                            if (options.stop.stop_requested()) {
+                                // Setup actually ran, but a cooperative cancellation
+                                // now prevents entry into the body; cleanup must still run.
+                                test.events.push_back({EventKind::skip, Phase::setup, {}, {},
+                                    "test cancelled after setup", false, true});
+                            } else {
+                                test.body_started = true;
+                                test.body_completed = phase(Phase::body, [&] { fixture->body(context); });
+                            }
                         }
                         test.teardown_started = true;
                         test.teardown_completed = phase(Phase::teardown, [&] { fixture->tear_down(context); });

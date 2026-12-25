@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <cx/test/junit_report.hpp>
+#include <cx/test/detail/registration_report.hpp>
 
 #include <cstdint>
 #include <string_view>
@@ -122,11 +123,14 @@ std::string event_message(const Event& event) {
     return event.kind == EventKind::exception ? "Exception" : "Assertion failed";
 }
 
-void write_case(std::string& out, const TestResult& test) {
+void write_case(std::string& out, const TestResult& test, bool repeated, std::string_view display_name) {
     out += "    <testcase";
     attribute(out, "classname", test.info.suite);
-    attribute(out, "name", test.info.name);
+    if (!display_name.empty()) attribute(out,"name",display_name);
+    else attribute(out, "name", repeated ? stable_id(test.info.suite,test.info.name)+"#"+std::to_string(test.repetition)
+                                     : test.info.name);
     attribute(out, "time", seconds(test.elapsed_ns));
+    if (!test.info.source.file.empty()) attribute(out, "file", test.info.source.file);
     out += '>';
     if (test.status == Status::failed) {
         std::string message;
@@ -145,6 +149,11 @@ void write_case(std::string& out, const TestResult& test) {
                 details += ": ";
             }
             details += current;
+            if (event.kind == EventKind::assertion && !event.passed) {
+                if (!event.expression.empty() && event.expression != current)
+                    details += " (expression: " + event.expression + ")";
+                details += event.fatal ? " [fatal]" : " [nonfatal]";
+            }
         }
         if (message.empty()) message = "Test failed";
         if (details.empty()) details = message;
@@ -168,8 +177,10 @@ void write_case(std::string& out, const TestResult& test) {
     if (test.output) {
         out += "<system-out>";
         escape(out, test.output->stdout_bytes);
+        if (test.output->stdout_truncated) out += "&#10;[truncated]";
         out += "</system-out><system-err>";
         escape(out, test.output->stderr_bytes);
+        if (test.output->stderr_truncated) out += "&#10;[truncated]";
         out += "</system-err>";
     }
     out += "</testcase>\n";
@@ -181,21 +192,26 @@ struct Suite {
     Counts counts;
 };
 
-void run_failure(std::string& out, std::string_view name, std::string_view message) {
+void run_failure(std::string& out, std::string_view name, std::string_view message,
+                 const RegistrationIssue* registration = nullptr) {
     out += "    <testcase";
     attribute(out, "classname", "cx::test");
     attribute(out, "name", name);
     attribute(out, "time", "0");
+    if(registration) {
+        if(!registration->info.source.file.empty()) attribute(out,"file",registration->info.source.file);
+        if(registration->info.source.line) attribute(out,"line",std::to_string(registration->info.source.line));
+    }
     out += "><failure";
     attribute(out, "message", message);
     out += '>';
-    escape(out, message);
+    escape(out, registration ? detail::registration_details(*registration,message) : std::string(message));
     out += "</failure></testcase>\n";
 }
 
 } // namespace
 
-std::string format_junit_report(const RunResult& result) {
+std::string detail::format_junit_report_named(const RunResult& result,const std::vector<std::string>& names) {
     std::vector<Suite> suites;
     for (const auto& test : result.tests) {
         std::size_t i = 0;
@@ -206,8 +222,10 @@ std::string format_junit_report(const RunResult& result) {
     }
     Counts total;
     for (const auto& test : result.tests) total.add(test);
+    const bool run_error = !result.error.empty() &&
+                           !(result.cancelled && result.error == "test run cancelled");
     const auto run_errors = result.registration_issues.size() +
-                            static_cast<std::size_t>(!result.error.empty()) +
+                            static_cast<std::size_t>(run_error) +
                             static_cast<std::size_t>(result.cancelled);
     total.tests += run_errors;
     total.failures += run_errors;
@@ -220,18 +238,22 @@ std::string format_junit_report(const RunResult& result) {
         attribute(out, "name", suite.name);
         counts(out, suite.counts);
         out += ">\n";
-        for (const auto* test : suite.tests) write_case(out, *test);
+        for (const auto* test : suite.tests) {
+            const auto index=static_cast<std::size_t>(test-result.tests.data());
+            write_case(out,*test,result.repeat>1,names.empty()?std::string_view{}:std::string_view(names.at(index)));
+        }
         out += "  </testsuite>\n";
     }
     if (run_errors) {
         out += "  <testsuite name=\"cx::test\"";
         counts(out, Counts{run_errors, run_errors, 0, 0});
         out += ">\n";
+        std::map<std::string,std::size_t> registration_cases;
         for (const auto& issue : result.registration_issues) {
-            run_failure(out, issue.info.suite + "." + issue.info.name,
-                        issue.message.empty() ? "Registration failed" : issue.message);
+            run_failure(out, detail::registration_case_name(issue,registration_cases),
+                        issue.message.empty() ? "Registration failed" : issue.message,&issue);
         }
-        if (!result.error.empty()) run_failure(out, "run", result.error);
+        if (run_error) run_failure(out, "run", result.error);
         if (result.cancelled) run_failure(out, "cancelled", "Run cancelled");
         out += "  </testsuite>\n";
     }
@@ -239,4 +261,7 @@ std::string format_junit_report(const RunResult& result) {
     return out;
 }
 
+std::string format_junit_report(const RunResult& result) {
+    return detail::format_junit_report_named(result,{});
+}
 } // namespace cx::test

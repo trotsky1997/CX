@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <cx/tensor/autograd.hpp>
+#include <cx/tensor/gradient_accumulation.hpp>
 #include <cx/tensor/ops.hpp>
 #include <cx/tensor/matmul.hpp>
 #include <cx/tensor/quantize.hpp>
@@ -21,7 +22,11 @@ int main(){
     auto square=graph.operation(GraphOp::mul,std::array{*residual,*residual});if(!square)return 1;
     auto loss=graph.operation(GraphOp::sum,std::array{*square});if(!loss)return 1;
     const std::array bindings{InputBinding{*x,features->view()},InputBinding{*w,weights->view()},InputBinding{*b,bias->view()},InputBinding{*y,targets->view()}};
-    auto gradient=differentiate(graph,bindings,*loss,std::array{*w,*b});if(!gradient){std::cerr<<gradient.error().message<<'\n';return 1;}
+    GradientAccumulator accumulated;
+    // Two equal microbatches are accumulated before the one optimizer update.
+    if(!accumulated.accumulate_graph(graph,bindings,*loss,std::array{*w,*b}) ||
+        !accumulated.accumulate_graph(graph,bindings,*loss,std::array{*w,*b}))return 1;
+    auto gradient=accumulated.mean();if(!gradient){std::cerr<<gradient.error().message<<'\n';return 1;}
     auto weight_step=scale((*gradient)[0].view(),-0.01f),bias_step=scale((*gradient)[1].view(),-0.01f);if(!weight_step||!bias_step)return 1;
     auto next_weights=binary(BinaryOp::add,weights->view(),weight_step->view()),next_bias=binary(BinaryOp::add,bias->view(),bias_step->view());if(!next_weights||!next_bias)return 1;
     auto compressed=quantize(next_weights->view(),QuantizedFormat::q8_symmetric);if(!compressed)return 1;auto restored=dequantize(*compressed);if(!restored)return 1;
@@ -32,5 +37,5 @@ int main(){
     auto scalar_bias=reshape(loaded_bias->layout(),{});if(!scalar_bias)return 1;
     auto weighted=matmul(features->view(),loaded->view());if(!weighted)return 1;
     auto inferred=binary(BinaryOp::add,weighted->view(),TensorView{*scalar_bias,loaded_bias->view().storage});if(!inferred)return 1;auto first=read_f32(inferred->view(),Shape{0,0});if(!first)return 1;
-    std::cout<<"one CPU gradient step, "<<compressed->bytes.size()<<" CX Q8 bytes, "<<bundle_bytes<<" GGUF bytes, prediction "<<*first<<'\n';return 0;
+    std::cout<<"one CPU gradient step after "+std::to_string(accumulated.microbatches())+" microbatches, "<<compressed->bytes.size()<<" CX Q8 bytes, "<<bundle_bytes<<" GGUF bytes, prediction "<<*first<<'\n';return 0;
 }

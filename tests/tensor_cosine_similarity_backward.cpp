@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "../support/cx/tensor/cosine_similarity_backward.hpp"
-#include "../support/cx/tensor/distance.hpp"
+#include <cx/tensor/cosine_similarity_backward.hpp>
+#include <cx/tensor/distance.hpp>
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
@@ -138,6 +138,22 @@ void test_finite_difference() {
     }
 }
 
+void test_broadcast_cancellation() {
+    auto lhs=make_tensor({1,2},{1,0});
+    auto rhs=make_tensor({3,2},{0,1,0,1,0,1});
+    const float big=std::numeric_limits<float>::max();
+    auto seed=make_tensor({3},{big,1,-big});
+    auto grad=cosine_similarity_backward(lhs.view(),rhs.view(),seed.view());
+    require(grad.has_value());
+    expect_values(grad->first,{1,2},{0,1});
+    expect_values(grad->second,{3,2},{big,0,1,0,-big,0});
+    auto reversed=cosine_similarity_backward(rhs.view(),lhs.view(),seed.view());
+    require(reversed.has_value());
+    expect_values(reversed->second,{1,2},{0,1});
+    require(write_f32(seed.view(),Shape{1},2).has_value());
+    expect_values(grad->first,{1,2},{0,1});
+}
+
 } // namespace
 
 int main() {
@@ -146,4 +162,5 @@ int main() {
     test_epsilon_and_nan();
     test_validation_and_empty();
     test_finite_difference();
+    test_broadcast_cancellation();
 }

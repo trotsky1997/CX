@@ -1,5 +1,6 @@
 #include "build_state.hpp"
 #include "diagnostic.hpp"
+#include "cpp2_compile_material.hpp"
 #include "analyzer_compiler.hpp"
 #include "analyzer_project.hpp"
 #include "diagnostic_patterns.hpp"
@@ -621,11 +622,7 @@ void publish_compile_facts(const Path& root, const Options& opt, Json& summary) 
         entry["source"] = unit.value("source",string{});
         entry["package"] = unit.value("package",string{});
         for (const char* field : {"arguments", "directory", "generatedSource", "frontend", "language", "originalSource", "sourceMap", "dependencies", "generatedInputs", "inputs", "imports", "module", "interface", "partition"}) if (unit.contains(field)) entry[field] = unit.at(field);
-        if (unit.value("language", string{}) == "cpp2" && unit.contains("source")) {
-            const auto originals = analyzer_input_materials(root, {unit.at("source").get<string>()});
-            if (!entry.contains("inputMaterials")) entry["inputMaterials"] = Json::array();
-            for (auto original : originals) { original["role"] = "original-Cpp2-input"; entry["inputMaterials"].push_back(std::move(original)); }
-        }
+        append_cpp2_compile_materials(root, entry);
         units.push_back(std::move(entry));
     }
     auto file = artifact_root(root) / "compile_facts.json";

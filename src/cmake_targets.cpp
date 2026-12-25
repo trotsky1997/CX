@@ -119,22 +119,47 @@ size_t header_set(Model &target, const Strings &args, size_t start, const string
     header_properties(target);
     return i;
 }
-void test_properties(Project &p, const string &name, const Strings &a, const Location &at) {
+void test_properties(Project &p, const string &name, const Strings &a, const Location &at,
+                     bool append = false, bool remove = false) {
     if (!p.tests.contains(name))
         at.error("unknown test " + name, "test");
-    auto &test = p.tests.at(name).test;
+    auto &entry = p.tests.at(name);
+    auto &test = entry.test;
     for (size_t i = 0; i < a.size(); i += 2) {
         expect(a, i + 2, at, "test properties");
         auto &key = a[i], &val = a[i + 1];
+        if (append && key != "LABELS")
+            at.error("unsupported TEST property append " + key, "property");
         if (key == "TIMEOUT")
-            test.timeout = number(val, at, 1, 86400);
+            test.timeout = remove ? 0 : number(val, at, 1, 86400);
         else if (key == "LABELS")
-            test.labels = list(val);
-        else if ((key == "WILL_FAIL" || key == "DISABLED") && !truth(val))
-            continue;
-        else
+            apply_test_labels(test, val, append);
+        else if (!((key == "WILL_FAIL" || key == "DISABLED") && (remove || !truth(val))))
             at.error("unsupported test property " + key, "test");
+        if (append) {
+            if (!val.empty()) {
+                auto &raw = entry.raw_properties[key];
+                if (!raw.empty()) raw += ';';
+                raw += val;
+            }
+        } else if (remove)
+            entry.raw_properties.erase(key);
+        else
+            entry.raw_properties[key] = val;
     }
+}
+void assign_source_scalar(Properties &bucket, const string &key, const string &value,
+                          const Location &at, const Path &dir, bool append) {
+    if (append)
+        at.error("cannot append scalar source property " + key, "property");
+    if (value.contains(';') ||
+        (key == "LANGUAGE" && !value.empty() && value != "C" && value != "CXX"))
+        at.error("unsupported scalar source property value " + key, "property");
+    const auto &previous = bucket.get(key);
+    if (!previous.empty() && previous.back().dir != dir)
+        at.error("multiple directory scopes for source property " + key, "property");
+    bucket.values.erase(key);
+    bucket.add(key, {value}, at, dir);
 }
 void assign(Model &t, string key, const string &val, const Location &at, const Path &dir,
             bool append) {
@@ -177,18 +202,25 @@ void assign(Model &t, string key, const string &val, const Location &at, const P
                                             "CXX_SCAN_FOR_MODULES",
                                             "SYSTEM",
                                             "WINDOWS_EXPORT_ALL_SYMBOLS",
-                                            "INTERPROCEDURAL_OPTIMIZATION"};
+                                            "INTERPROCEDURAL_OPTIMIZATION",
+                                            "DISABLE_PRECOMPILE_HEADERS"};
     if (!values.contains(k) && !k.starts_with("COMPILE_PDB_") && !k.ends_with("_POSTFIX") &&
         !k.starts_with("OUTPUT_NAME_") && !k.starts_with("ARCHIVE_OUTPUT_NAME_") &&
         !k.ends_with("_OUTPUT_DIRECTORY") && !k.starts_with("VS_"))
         at.error("unsupported target property " + key, "property");
     if (append)
         at.error("cannot append a scalar target property", "property");
+    if (k == "DISABLE_PRECOMPILE_HEADERS" && expose)
+        at.error("DISABLE_PRECOMPILE_HEADERS is a target-local property", "property");
     if (k == "EXCLUDE_FROM_ALL")
         t.exclude = truth(val);
     if (k == "LINKER_LANGUAGE" && val != "C" && val != "CXX")
         at.error("unsupported linker language " + val, "language");
     t.settings[key] = val;
+    if (k == "DISABLE_PRECOMPILE_HEADERS") {
+        t.own.values.erase(k);
+        t.own.add(k, {val}, at, dir);
+    }
 }
 void target_arguments(Model &t, const string &cmd, const Strings &a, const Location &at,
                       const Path &dir) {
@@ -274,6 +306,23 @@ void target_arguments(Model &t, const string &cmd, const Strings &a, const Locat
     flush();
 }
 } // namespace
+void apply_directory_includes(Scope &scope, std::map<string, Model> &models,
+                              const Strings &args, const Location &at) {
+    bool before = boolean(scope.value("CMAKE_INCLUDE_DIRECTORIES_BEFORE")), system = false;
+    size_t start = 0;
+    while (start < args.size() &&
+           (args[start] == "BEFORE" || args[start] == "AFTER" || args[start] == "SYSTEM")) {
+        if (args[start] == "SYSTEM") system = true;
+        else before = args[start] == "BEFORE";
+        ++start;
+    }
+    const string key = system ? "SYSTEM_INCLUDE_DIRECTORIES" : "INCLUDE_DIRECTORIES";
+    const auto paths = slice(args, start);
+    scope.defaults.add(key, paths, at, scope.dir, before);
+    for (auto &[_, model] : models)
+        if (model.dir == scope.dir)
+            model.own.add(key, paths, at, scope.dir, before);
+}
 bool Project::targets(Scope &sc, const string &cmd, const Strings &a, const Location &at) {
     auto require = [&](size_t n) { expect(a, n, at, cmd); };
     auto find = [&](const string &name) -> Model & {
@@ -343,6 +392,42 @@ bool Project::targets(Scope &sc, const string &cmd, const Strings &a, const Loca
         }
         t.own.add("SOURCES", slice(a, i), at, sc.dir);
         models.emplace(id, std::move(t));
+        directory_target_names[sc.dir].push_back(id);
+        return true;
+    }
+    if (cmd == "target_precompile_headers") {
+        require(3);
+        auto &model = find(a.front());
+        if (model.kind == "interface" || model.kind == "import" || a[1] != "PRIVATE")
+            at.error("static precompiled headers support only PRIVATE on a local compiled target", "precompile");
+        Strings headers;
+        for (size_t i = 2; i < a.size(); ++i) {
+            const auto &value = a[i];
+            if (value == "PRIVATE") continue;
+            if (visibility(value) || value == "REUSE_FROM" || value.empty() ||
+                value.contains("$<") || value.contains('\0') ||
+                value.find_first_of("\r\n\"\\") != string::npos)
+                at.error("unsupported static PRIVATE precompiled header spelling", "precompile");
+            if (value.starts_with("<")) {
+                auto safe = [](char ch) {
+                    return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+                           (ch >= '0' && ch <= '9');
+                };
+                if (value.size() < 3 || !value.ends_with(">") || !safe(value[1]) ||
+                    value.contains("..") ||
+                    !std::all_of(value.begin() + 1, value.end() - 1, [&](char ch) {
+                        return safe(ch) || ch == '_' || ch == '.' || ch == '/' || ch == '+' || ch == '-';
+                    }))
+                    at.error("invalid system precompiled header spelling", "precompile");
+                headers.push_back(value);
+            } else {
+                if (value.find_first_of("<>;") != string::npos)
+                    at.error("unsupported static PRIVATE precompiled header spelling", "precompile");
+                headers.push_back(u8((sc.dir / path(value)).lexically_normal()));
+            }
+        }
+        if (headers.empty()) at.error("PRIVATE precompiled header list is empty", "precompile");
+        model.own.add("PRECOMPILE_HEADERS", headers, at, sc.dir);
         return true;
     }
     if (cmd == "target_sources" || cmd == "target_include_directories" ||
@@ -353,41 +438,66 @@ bool Project::targets(Scope &sc, const string &cmd, const Strings &a, const Loca
         target_arguments(find(a[0]), cmd, a, at, sc.dir);
         return true;
     }
+    if (cmd == "include_directories") {
+        apply_directory_includes(sc, models, a, at);
+        return true;
+    }
     if (cmd == "add_definitions" || cmd == "add_compile_definitions" ||
-        cmd == "include_directories" || cmd == "add_compile_options" || cmd == "add_link_options" ||
-        cmd == "link_libraries") {
-        bool before = false, system = false;
-        size_t start = 0;
-        if (cmd == "include_directories")
-            while (start < a.size() &&
-                   (a[start] == "BEFORE" || a[start] == "AFTER" || a[start] == "SYSTEM")) {
-                if (a[start] == "SYSTEM")
-                    system = true;
-                else
-                    before = a[start] == "BEFORE";
-                ++start;
-            }
+        cmd == "add_compile_options" || cmd == "add_link_options" || cmd == "link_libraries") {
         string key = cmd == "add_compile_definitions" ? "COMPILE_DEFINITIONS"
-                     : cmd == "include_directories"
-                         ? (system ? "SYSTEM_INCLUDE_DIRECTORIES" : "INCLUDE_DIRECTORIES")
                      : cmd == "add_link_options" ? "LINK_OPTIONS"
                      : cmd == "link_libraries"   ? "LINK_LIBRARIES"
                                                  : "COMPILE_OPTIONS";
-        sc.defaults.add(key, slice(a, start), at, sc.dir, before);
-        if (cmd == "include_directories" || cmd == "add_compile_definitions" ||
-            cmd == "add_definitions")
+        sc.defaults.add(key, a, at, sc.dir);
+        if (cmd == "add_compile_definitions" || cmd == "add_definitions")
             for (auto &[_, model] : models)
                 if (model.dir == sc.dir)
-                    model.own.add(key, slice(a, start), at, sc.dir, before);
+                    model.own.add(key, a, at, sc.dir);
         return true;
     }
-    if (cmd == "get_target_property") {
-        require(3);
-        auto &t = find(resolve(a[1], at));
-        auto key = a[2];
-        string value = a[0] + "-NOTFOUND";
+    if (cmd == "get_test_property" ||
+        (cmd == "get_property" && a.size() >= 2 && a[1] == "TEST")) {
+        const bool general = cmd == "get_property";
+        if ((!general && (a.size() != 3 || a[0].empty() || a[2].empty())) ||
+            (general && ((a.size() != 5 && a.size() != 6) || a[0].empty() || a[2].empty() ||
+                         a[3] != "PROPERTY" || (a.size() == 6 && a[5] != "SET"))))
+            at.error("expected current-directory test property value or SET query", "property");
+        const auto &key = a[general ? 4 : 1];
+        const auto &name = a[general ? 2 : 0];
+        const auto &out = a[general ? 0 : 2];
+        if (key != "LABELS" && key != "TIMEOUT" && key != "WILL_FAIL" && key != "DISABLED")
+            at.error("unsupported test property query " + key, "property");
+        const auto entry = tests.find(name);
+        const bool present = entry != tests.end() && entry->second.directory == sc.dir;
+        if (general && !present)
+            at.error("unknown test in current directory " + name, "test");
+        const bool set = present && entry->second.raw_properties.contains(key);
+        if (general && a.size() == 6)
+            sc.put(out, set ? "1" : "0");
+        else if (set)
+            sc.put(out, entry->second.raw_properties.at(key));
+        else if (general)
+            sc.vars.erase(out);
+        else
+            sc.put(out, "NOTFOUND");
+        return true;
+    }
+    if (cmd == "get_target_property" ||
+        (cmd == "get_property" && a.size() >= 2 && a[1] == "TARGET")) {
+        const bool general = cmd == "get_property";
+        if ((!general && (a.size() != 3 || a[0].empty())) ||
+            (general && ((a.size() != 5 && a.size() != 6) || a[0].empty() ||
+                         a[3] != "PROPERTY" || (a.size() == 6 && a[5] != "SET"))))
+            at.error("expected a target property value or SET query", "property");
+        auto &t = find(resolve(a[general ? 2 : 1], at));
+        auto key = a[general ? 4 : 2];
+        std::optional<string> value;
         if (key == "NAME")
             value = t.name;
+        else if (key == "SOURCE_DIR")
+            value = u8(t.dir);
+        else if (key == "BINARY_DIR")
+            value = u8(t.binary);
         else if (key == "TYPE")
             value = t.kind == "app"       ? "EXECUTABLE"
                     : t.kind == "objects" ? "OBJECT_LIBRARY"
@@ -395,15 +505,26 @@ bool Project::targets(Scope &sc, const string &cmd, const Strings &a, const Loca
         else if (t.settings.contains(key))
             value = t.settings.at(key);
         else {
-            auto &pieces =
-                key.starts_with("INTERFACE_") ? t.exposed.get(key.substr(10)) : t.own.get(key);
-            Strings all;
-            for (auto &piece : pieces)
-                all.push_back(piece.value);
-            if (!all.empty())
-                value = join(all, ";");
+            const bool exposed = key.starts_with("INTERFACE_");
+            const auto name = exposed ? key.substr(10) : key;
+            const auto &props = exposed ? t.exposed : t.own;
+            if (props.values.contains(name)) {
+                Strings all;
+                for (const auto &piece : props.get(name))
+                    all.push_back(piece.value);
+                // Preserve the previous get_target_property empty-list behavior.
+                if (general || !all.empty())
+                    value = join(all, ";");
+            }
         }
-        sc.put(a[0], value);
+        if (general && a.size() == 6)
+            sc.put(a[0], value.has_value() ? "1" : "0");
+        else if (value.has_value())
+            sc.put(a[0], *value);
+        else if (general)
+            sc.vars.erase(a[0]);
+        else
+            sc.put(a[0], a[0] + "-NOTFOUND");
         return true;
     }
     if (cmd == "set_target_properties" || cmd == "set_tests_properties" ||
@@ -425,12 +546,16 @@ bool Project::targets(Scope &sc, const string &cmd, const Strings &a, const Loca
                     static const std::set<string> allowed = {
                         "COMPILE_OPTIONS", "COMPILE_DEFINITIONS",
                         "COMPILE_FLAGS",   "INCLUDE_DIRECTORIES",
-                        "LANGUAGE",        "HEADER_FILE_ONLY"};
+                        "LANGUAGE",        "HEADER_FILE_ONLY", "SKIP_PRECOMPILE_HEADERS"};
                     if (!allowed.contains(key))
                         at.error("unsupported source property " + key, "property");
                     auto &bucket = perFile[ctx.file(sc.dir, name, at)];
-                    bucket.values.erase(key);
-                    bucket.add(key, list(v), at, sc.dir);
+                    if (key == "LANGUAGE" || key == "HEADER_FILE_ONLY")
+                        assign_source_scalar(bucket, key, v, at, sc.dir, false);
+                    else {
+                        bucket.values.erase(key);
+                        bucket.add(key, key == "SKIP_PRECOMPILE_HEADERS" ? Strings{v} : list(v), at, sc.dir);
+                    }
                 }
             }
         }
@@ -452,15 +577,20 @@ bool Project::targets(Scope &sc, const string &cmd, const Strings &a, const Loca
         for (auto &id : names) {
             if (a[0] == "TARGET")
                 assign(find(id), key, v, at, sc.dir, append);
-            else if (a[0] == "TEST" && !append)
-                test_properties(*this, id, {key, v}, at);
-            else if (a[0] == "SOURCE" &&
+            else if (a[0] == "TEST")
+                test_properties(*this, id, {key, v}, at, append, !append && i + 2 == a.size());
+            else if (a[0] == "SOURCE" && (key == "LANGUAGE" || key == "HEADER_FILE_ONLY")) {
+                auto &bucket = perFile[ctx.file(sc.dir, id, at)];
+                assign_source_scalar(bucket, key, v, at, sc.dir, append);
+            } else if (a[0] == "SOURCE" &&
                      (key == "COMPILE_DEFINITIONS" || key == "COMPILE_OPTIONS" ||
-                      key == "INCLUDE_DIRECTORIES")) {
+                      key == "INCLUDE_DIRECTORIES" || key == "SKIP_PRECOMPILE_HEADERS")) {
+                if (key == "SKIP_PRECOMPILE_HEADERS" && append)
+                    at.error("cannot append a scalar source precompile policy", "property");
                 auto &bucket = perFile[ctx.file(sc.dir, id, at)];
                 if (!append)
                     bucket.values.erase(key);
-                bucket.add(key, list(v), at, sc.dir);
+                bucket.add(key, key == "SKIP_PRECOMPILE_HEADERS" ? Strings{v} : list(v), at, sc.dir);
             } else
                 at.error("unsupported " + a[0] + " property " + key, "property");
         }
@@ -490,15 +620,25 @@ bool Project::targets(Scope &sc, const string &cmd, const Strings &a, const Loca
         Test test;
         test.label = label;
         test.origin = at;
-        for (; pos < a.size(); ++pos) {
+        const bool expand_lists = named && pos < a.size() && a.back() == "COMMAND_EXPAND_LISTS";
+        const size_t end = a.size() - (expand_lists ? 1 : 0);
+        for (; pos < end; ++pos) {
             if (named && (a[pos] == "CONFIGURATIONS" || a[pos] == "WORKING_DIRECTORY" ||
-                          a[pos] == "COMMAND_EXPAND_LISTS"))
+                          a[pos] == "COMMAND_EXPAND_LISTS" || a[pos] == "BUILD_DEPENDS"))
                 at.error("test option requires a manual contract: " + a[pos], "test");
             if (credential(a[pos]) || a[pos].contains(u8(ctx.root)))
                 at.error("nonportable test argument", "test");
-            test.args.push_back(expr(a[pos], at, "TEST"));
+            const auto value = expr(a[pos], at, "TEST");
+            auto pieces = expand_lists ? list(value, true) : Strings{value};
+            for (auto &piece : pieces) {
+                if (credential(piece) || piece.contains(u8(ctx.root)))
+                    at.error("nonportable evaluated test argument", "test");
+                if (test.args.size() >= 4096)
+                    at.error("expanded test arguments exceed native argv limit", "limit");
+                test.args.push_back(std::move(piece));
+            }
         }
-        tests.emplace(label, TestCase{exe, test});
+        tests.emplace(label, TestCase{exe, test, sc.dir, {}});
         return true;
     }
     if (cmd == "install") {

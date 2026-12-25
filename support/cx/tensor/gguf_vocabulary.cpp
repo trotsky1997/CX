@@ -27,7 +27,9 @@ bool valid_utf8(std::string_view text) {
     while (i < text.size()) {
         const auto c = static_cast<unsigned char>(text[i]);
         if (c < 0x80) { ++i; continue; }
-        unsigned n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC2 ? 2 : 0;
+        unsigned n = c >= 0xF0 && c <= 0xF4 ? 4 :
+                     c >= 0xE0 && c <= 0xEF ? 3 :
+                     c >= 0xC2 && c <= 0xDF ? 2 : 0;
         if (!n || n > text.size() - i) return false;
         std::uint32_t cp = c & (n == 2 ? 0x1F : n == 3 ? 0x0F : 0x07);
         for (unsigned j = 1; j < n; ++j) {

@@ -113,7 +113,8 @@ Arguments arguments(const string &leaf, const string &signature) {
             if (!prefix.empty() && !prefix.ends_with("::") && prefix != "const" &&
                 prefix != "volatile" && prefix != "struct" && prefix != "class" &&
                 suffix != "const" && suffix != "volatile" && suffix != "int" && suffix != "long" &&
-                suffix != "short" && suffix != "char" && suffix != "double" && suffix != "float")
+                suffix != "short" && suffix != "char" && suffix != "double" && suffix != "float" &&
+                suffix != "signed" && suffix != "unsigned")
                 param = prefix;
             if (!param.empty() && param != "void")
                 types.push_back(compact(param));
@@ -329,6 +330,16 @@ void Index::add(const string &name, const string &kind, const string &signature,
             return;
         if (!same_location(prior, item))
             continue;
+        if (origin == "api" && text(prior, "source") == "api") {
+            // Same physical spelling and USR can be observed in independent
+            // packages/modules. The API producer scopes identity by both.
+            const auto differs = [&](const char *key) {
+                auto first = text(prior, key), second = text(metadata, key);
+                return !first.empty() && !second.empty() && first != second;
+            };
+            if (differs("package") || differs("module"))
+                continue;
+        }
         if (origin == "api" && prior.contains("usr") && metadata.contains("usr") &&
             prior.at("usr") != metadata.at("usr"))
             continue;

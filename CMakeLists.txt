@@ -182,6 +182,7 @@ file(COPY examples/ DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/examples"
 include(CTest)
 include(cmake/CXFeatureUnitTests.cmake)
 include(cmake/CXAdditionalUnitTests.cmake)
+include(cmake/CXIndexLocalAPI.cmake)
 set(CX_CPP2_CXC_ROOT "" CACHE PATH "Complete host CXC SDK with its built-in Cpp2 frontend for integration tests")
 if(BUILD_TESTING)
   add_executable(cx-core-regex-test tests/core_regex.cpp)
@@ -332,6 +333,9 @@ if(BUILD_TESTING)
       set_tests_properties(cx.json-contract PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE
         LABELS "integration;json")
     endif()
+    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+      add_test(NAME cx.core-native-linker-names COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/core_native_linker_names.py")
+    endif()
     if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" OR WIN32)
       add_test(NAME cx.core-inventory COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/core_inventory.py")
       add_test(NAME cx.application-inventory COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/application_sdk.py")
@@ -340,6 +344,7 @@ if(BUILD_TESTING)
       add_test(NAME cx.design-coverage COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/design_coverage.py"
         --cx "$<TARGET_FILE:cx>")
     endif()
+    add_test(NAME cx.tensor-ggml-native-source COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/tensor_ggml_native_source.py")
     add_test(NAME cx.resources COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/resources.py"
       --cx "$<TARGET_FILE:cx>" --tmp "${CMAKE_CURRENT_BINARY_DIR}/test runs")
     add_test(NAME cx.feedback COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/feedback.py"
@@ -447,6 +452,204 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND)
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration.py" --cx "$<TARGET_FILE:cx>"
       --work "${CMAKE_CURRENT_BINARY_DIR}/test runs" --static-only ${CX_CONTEXT_VALIDATE})
     set_tests_properties(cx.migration-static PROPERTIES TIMEOUT 600 LABELS "migration;json")
+    if(CX_CPP2_CXC_ROOT AND Python3_VERSION VERSION_GREATER_EQUAL "3.11")
+      add_test(NAME cx.migration-test-tags-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_test_tags_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-test-tags-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-auxiliary-matrix-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_auxiliary_matrix_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-auxiliary-matrix-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-directory-trace-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_directory_trace_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-directory-trace-cli PROPERTIES TIMEOUT 180 LABELS "migration;json")
+      add_test(NAME cx.migration-test-origin-matrix-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_test_origin_matrix_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-test-origin-matrix-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-ctest-label-append-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_ctest_label_append_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-ctest-label-append-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-ctest-expand-lists-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_ctest_expand_lists_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-ctest-expand-lists-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-target-dir-query-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_target_dir_query_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-target-dir-query-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-target-property-query-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_target_property_query_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-target-property-query-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-source-scalar-policy-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_source_scalar_policy_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-source-scalar-policy-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-path-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_path_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-path-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-file-size-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_file_size_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-file-size-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-path-get-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_path_get_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-path-get-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-parse-argv-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_parse_argv_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-parse-argv-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-directory-property-query-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_directory_property_query_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-directory-property-query-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-cache-property-query-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cache_property_query_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cache-property-query-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-if-test-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_if_test_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-if-test-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-if-custom-target-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_if_custom_target_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-if-custom-target-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-directory-tests-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_directory_tests_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-directory-tests-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-directory-general-lists-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_directory_general_lists_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-directory-general-lists-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-directory-cache-names-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_directory_cache_names_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-directory-cache-names-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-get-test-property-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_get_test_property_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-get-test-property-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-general-test-property-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_general_test_property_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-general-test-property-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-variable-property-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_variable_property_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-variable-property-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-buildsystem-targets-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_buildsystem_targets_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-buildsystem-targets-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-subdirectories-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_subdirectories_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-subdirectories-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-imported-targets-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_imported_targets_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-imported-targets-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-include-before-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_include_before_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-include-before-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-raw-macro-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_raw_macro_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-raw-macro-cli PROPERTIES TIMEOUT 300 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-source-includes-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_source_includes_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-source-includes-cli PROPERTIES TIMEOUT 300 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-virtual-directory-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_virtual_directory_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-virtual-directory-cli PROPERTIES TIMEOUT 180 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-current-includes-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_current_includes_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-current-includes-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-inline-configure-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_inline_configure_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-inline-configure-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-string-configure-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_inline_configure_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}" --string-configure)
+      set_tests_properties(cx.migration-cmake-string-configure-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-list-transform-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_list_transform_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-list-transform-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-list-sort-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_list_sort_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-list-sort-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-list-selector-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_list_selector_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-list-selector-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-list-regex-selector-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_list_regex_selector_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-list-regex-selector-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-genex-strip-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_genex_strip_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-genex-strip-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-list-replace-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_list_replace_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-list-replace-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-string-json-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_string_json_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-string-json-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-command-expand-lists-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_command_expand_lists_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-command-expand-lists-cli PROPERTIES TIMEOUT 600 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-command-append-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_command_append_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-command-append-cli PROPERTIES TIMEOUT 900 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-copy-file-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_copy_file_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-copy-file-cli PROPERTIES TIMEOUT 600 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-file-generate-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_file_generate_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-file-generate-cli PROPERTIES TIMEOUT 900 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-private-pch-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_private_pch_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-private-pch-cli PROPERTIES TIMEOUT 1200 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-linker-wrapper-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_linker_wrapper_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-linker-wrapper-cli PROPERTIES TIMEOUT 900 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-compile-shell-order-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_compile_shell_order_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-compile-shell-order-cli PROPERTIES TIMEOUT 600 LABELS "migration;json")
+      add_test(NAME cx.migration-cmake-pch-policy-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_cmake_pch_policy_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-cmake-pch-policy-cli PROPERTIES TIMEOUT 1200 LABELS "migration;json")
+      add_test(NAME cx.migration-redundant-order-cli COMMAND "${Python3_EXECUTABLE}" -I
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/migration_redundant_order_cli.py"
+        --cx "$<TARGET_FILE:cx>" --sdk "${CX_CPP2_CXC_ROOT}")
+      set_tests_properties(cx.migration-redundant-order-cli PROPERTIES TIMEOUT 450 LABELS "migration;json")
+    endif()
     if(CX_CPP2_CXC_ROOT)
       set(CX_MIGRATION_GENERATOR_ARGS --cx "$<TARGET_FILE:cx>"
         --cxc "${CX_CPP2_CXC_ROOT}/bin/cxc"

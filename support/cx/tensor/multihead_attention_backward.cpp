@@ -81,8 +81,10 @@ Result<MultiheadAttentionBackwardResult> multihead_attention_backward(
             if (!mb) return std::unexpected(mb.error());
             if (!add_size(total, *mb, total)) return detail::fail(ErrorCode::overflow, "Mask gradient size overflows");
         }
-        std::size_t workspace_elements, workspace_bytes;
+        std::size_t workspace_elements, workspace_bytes, value_accumulation_bytes;
         if (!mul_size(keys, 4, workspace_elements) || !mul_size(workspace_elements, sizeof(double), workspace_bytes) ||
+            !mul_size(*vb/sizeof(float),2*sizeof(double),value_accumulation_bytes) ||
+            !add_size(total, value_accumulation_bytes, total) ||
             !add_size(total, workspace_bytes, total) || total > options.max_bytes)
             return detail::fail(ErrorCode::allocation, "Attention backward outputs and workspace exceed byte budget");
 
@@ -101,10 +103,11 @@ Result<MultiheadAttentionBackwardResult> multihead_attention_backward(
 
         // Validate every input before accumulating into private outputs. This also
         // makes NaN and positive infinity explicitly unsupported training data.
-        auto finite = [](TensorView input, bool mask) -> Result<void> {
+        auto finite = [&](TensorView input, bool mask) -> Result<void> {
             auto count = elements(input.layout.shape);
             if (!count) return std::unexpected(count.error());
             for (std::size_t i = 0; i < *count; ++i) {
+                if(options.stop_token.stop_requested())return detail::fail(ErrorCode::cancelled,"Attention backward cancelled");
                 auto x = detail::linear(input, i);
                 if (!x) return std::unexpected(x.error());
                 if (!std::isfinite(*x) && !(mask && *x == -std::numeric_limits<float>::infinity()))
@@ -125,6 +128,10 @@ Result<MultiheadAttentionBackwardResult> multihead_attention_backward(
         std::optional<MutableTensorView> mm;
         if (dm) mm = dm->view();
         std::vector<double> score(keys), probability(keys), dp(keys), ds(keys);
+        // A shared KV head receives many query-head contributions. Narrow
+        // dV only once, preserving finite cancellation residuals.
+        std::vector<double> value_gradient(*vb/sizeof(float),0.0);
+        std::vector<double> value_correction(value_gradient.size(),0.0);
         const double scale = 1.0 / std::sqrt(static_cast<double>(depth));
         for (std::size_t b = 0; b < batches; ++b)
             for (std::size_t h = 0; h < heads; ++h)
@@ -147,15 +154,19 @@ Result<MultiheadAttentionBackwardResult> multihead_attention_backward(
                             if (*x == -std::numeric_limits<float>::infinity()) continue;
                             mask = *x;
                         }
-                        double dot = 0;
+                        double dot = 0, correction = 0;
                         for (std::size_t f = 0; f < depth; ++f) {
                             auto a = read_f32(q, Index4{b,h,r,f});
                             auto c = read_f32(k, Index4{b,kh,j,f});
                             if (!a) return std::unexpected(a.error());
                             if (!c) return std::unexpected(c.error());
-                            dot += static_cast<double>(*a) * *c;
+                            const double term = static_cast<double>(*a) * *c, next = dot + term;
+                            if (std::isfinite(dot) && std::isfinite(term))
+                                correction += std::abs(dot) >= std::abs(term) ? (dot-next)+term : (term-next)+dot;
+                            else correction = 0;
+                            dot = next;
                         }
-                        score[j] = dot * scale + mask;
+                        score[j] = (dot + correction) * scale + mask;
                         maximum = std::max(maximum, score[j]);
                         ++allowed;
                     }
@@ -181,15 +192,14 @@ Result<MultiheadAttentionBackwardResult> multihead_attention_backward(
                     } else dp[j] = 0;
                     for (std::size_t j = 0; j < keys; ++j) {
                         ds[j] = probability[j] * (dp[j] - weighted_dp);
-                        for (std::size_t f = 0; f < value_depth; ++f) {
-                            auto g = read_f32(upstream, Index4{b,h,r,f});
-                            auto old = read_f32(mv, Index4{b,kh,j,f});
-                            auto val = read_f32(v, Index4{b,kh,j,f});
+                        if (probability[j] != 0) for (std::size_t f = 0; f < value_depth; ++f) {
+                            auto g = read_f32(upstream,Index4{b,h,r,f});
                             if (!g) return std::unexpected(g.error());
-                            if (!old) return std::unexpected(old.error());
-                            if (!val) return std::unexpected(val.error());
-                            auto wr = write_f32(mv, Index4{b,kh,j,f}, static_cast<float>(*old + probability[j] * *g));
-                            if (!wr) return std::unexpected(wr.error());
+                            const auto offset=((b*kv_heads+kh)*keys+j)*value_depth+f;
+                            const double term=probability[j]*static_cast<double>(*g);
+                            const double old=value_gradient[offset],next=old+term;
+                            value_correction[offset]+=std::abs(old)>=std::abs(term)?(old-next)+term:(term-next)+old;
+                            value_gradient[offset]=next;
                         }
                         if (probability[j] == 0) continue;
                         for (std::size_t f = 0; f < depth; ++f) {
@@ -215,6 +225,15 @@ Result<MultiheadAttentionBackwardResult> multihead_attention_backward(
                         }
                     }
                 }
+        for(std::size_t i=0;i<value_gradient.size();++i) {
+            if(options.stop_token.stop_requested())return detail::fail(ErrorCode::cancelled,"Attention backward cancelled");
+            const auto value=value_gradient[i]+value_correction[i];
+            if(!std::isfinite(value) || std::abs(value)>std::numeric_limits<float>::max())
+                return detail::fail(ErrorCode::overflow,"Attention value gradient exceeds F32 range");
+            auto status=detail::linear(mv,i,static_cast<float>(value));
+            if(!status)return std::unexpected(status.error());
+        }
+        if(options.stop_token.stop_requested())return detail::fail(ErrorCode::cancelled,"Attention backward cancelled");
         return MultiheadAttentionBackwardResult{std::move(*dq), std::move(*dk), std::move(*dv), std::move(dm)};
     });
 }

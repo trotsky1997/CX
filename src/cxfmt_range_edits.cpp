@@ -17,6 +17,7 @@ struct Decoded {
 Decoded decode(std::string_view s, std::size_t at) {
     const auto first = static_cast<unsigned char>(s[at]);
     if (first < 0x80) return {first, 1};
+    if (first > 0xF4) return {0xFFFD, 1};
     std::size_t width = first >= 0xF0 ? 4 : first >= 0xE0 ? 3 : first >= 0xC2 ? 2 : 1;
     if (width == 1 || at + width > s.size()) return {0xFFFD, 1};
     std::uint32_t value = first & (width == 2 ? 0x1F : width == 3 ? 0x0F : 0x07);
@@ -34,18 +35,17 @@ Decoded decode(std::string_view s, std::size_t at) {
 std::size_t line_start(std::string_view source, std::size_t line) {
     std::size_t at = 0;
     for (std::size_t current = 1; current < line && at < source.size(); ++current) {
-        const auto nl = source.find('\n', at);
+        const auto nl = source.find_first_of("\r\n", at);
         if (nl == std::string_view::npos) return source.size();
         at = nl + 1;
+        if (source[nl] == '\r' && at < source.size() && source[at] == '\n') ++at;
     }
     return at;
 }
 
 std::size_t content_end(std::string_view source, std::size_t start) {
-    const auto nl = source.find('\n', start);
-    std::size_t end = nl == std::string_view::npos ? source.size() : nl;
-    if (end > start && source[end - 1] == '\r') --end;
-    return end;
+    const auto nl = source.find_first_of("\r\n", start);
+    return nl == std::string_view::npos ? source.size() : nl;
 }
 
 bool valid_edits(std::string_view source, const std::vector<Edit>& edits) {
@@ -82,7 +82,13 @@ Result format_range_edits(std::string_view source, Language language,
                           const Style& style, Utf16Range requested_range) {
     const std::size_t begin = utf16_offset(source, requested_range.start);
     const std::size_t end = utf16_offset(source, requested_range.end);
-    if (begin > end) {
+    const auto start = requested_range.start;
+    const auto finish = requested_range.end;
+    // Check the original positions before clamping: distinct positions
+    // can map to the same byte at end-of-line or within a surrogate pair.
+    const bool reversed = start.line > finish.line ||
+        (start.line == finish.line && start.column > finish.column);
+    if (reversed || begin > end) {
         Result result;
         result.ok = false;
         result.text.assign(source);

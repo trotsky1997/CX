@@ -95,6 +95,23 @@ void test_cps_native_resource_delivery() {
     escape["artifacts"][1]["resourceStaging"]["files"][0]["destination"] =
         u8(fixture_root() / "build/other.json");
     rejects([&] { native_resource_deliveries({binding}, escape); });
+    // Directory roots may be written with trailing separators or dot components.
+    auto directory_root = binding;
+    directory_root.staged_root /= "";
+    assert(native_resource_deliveries({directory_root}, report)[0].copies.size() == 2);
+    directory_root.staged_root = binding.staged_root / ".";
+    assert(native_resource_deliveries({directory_root}, report)[0].copies[0].destination ==
+           Path("share/Demo/viewer/config.json"));
+    directory_root.staged_root = fixture_root().root_path();
+    assert(native_resource_deliveries({directory_root}, report)[0].copies.size() == 2);
+    auto directory_mapping = report;
+    directory_mapping["artifacts"][1]["resourceStaging"]["files"][0]["destination"] =
+        u8(binding.staged_root / "nested" / "");
+    rejects([&] { native_resource_deliveries({binding}, directory_mapping); });
+    directory_mapping["artifacts"][1]["resourceStaging"]["files"][0]["destination"] =
+        u8(binding.staged_root);
+    rejects([&] { native_resource_deliveries({binding}, directory_mapping); });
+
     auto duplicate = report;
     auto file = duplicate["artifacts"][1]["resourceStaging"]["files"][0];
     duplicate["artifacts"][1]["resourceStaging"]["files"].push_back(file);

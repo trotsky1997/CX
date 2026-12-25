@@ -295,7 +295,7 @@ std::optional<Json> read_message(std::istream& input, WireOptions options) {
     }
 
     try {
-        return Json::parse(payload);
+        return std::optional<Json>{std::in_place, Json::parse(payload)};
     } catch (const Json::exception& err) {
         fail("editor.wire.invalid_json", string("failed to parse UTF-8 JSON payload: ") + err.what());
     }

@@ -58,7 +58,7 @@ std::vector<Finding> analyze(std::string_view source, std::string_view selection
 void style_rules(std::string_view source, std::span<const Token> tokens,
                  std::vector<Finding>& output);
 void arithmetic_rules(std::span<const Token> tokens, std::vector<Finding>& output);
-void control_rules(std::span<const Token> tokens, std::vector<Finding>& output);
+void control_rules(std::string_view source, std::span<const Token> tokens, std::vector<Finding>& output);
 void local_rules(std::span<const Token> tokens, std::vector<Finding>& output);
 
 // Conflicting or out-of-range edits are rejected as a single set.

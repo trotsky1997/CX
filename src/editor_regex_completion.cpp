@@ -83,8 +83,12 @@ bool assigned_pattern_field(const string& text, std::size_t at) {
     if (!at || text[at - 1] != '=') return false;
     --at;
     while (at && space(text[at - 1])) --at;
+    // Simple quoted TOML keys can name the same schema field as bare keys.
+    // Escaped keys are intentionally not decoded by this lexical helper.
+    const char quote = at && (text[at - 1] == '"' || text[at - 1] == '\'') ? text[--at] : 0;
     const auto end = at;
     while (at && ident(text[at - 1])) --at;
+    if (quote && (!at || text[at - 1] != quote || (at > 1 && text[at - 2] == '\\'))) return false;
     const auto field = std::string_view(text).substr(at, end - at);
     return field == "include" || field == "exclude" || field == "includes" || field == "excludes" ||
            field == "pattern" || field == "patterns" || field == "source" || field == "sources" ||
@@ -134,11 +138,16 @@ std::optional<std::pair<std::size_t,std::size_t>> key_span(
         if (!nested && c == '=') assignment = true;
         if (!nested && c == ',') { segment = i + 1; assignment = false; }
     }
-    if (assignment || nested || lex.comment || lex.quote) return std::nullopt;
+    if (assignment || nested || lex.comment) return std::nullopt;
     auto first = segment;
     while (first < cursor && space(text[first])) ++first;
+    const char quote = first < text.size() && (text[first] == '"' || text[first] == '\'') ? text[first++] : 0;
+    if (lex.quote && lex.quote != quote) return std::nullopt;
     auto end = first;
     while (end < text.size() && ident(text[end])) ++end;
+    // Replace only the simple quoted key's contents, never its delimiters.
+    // Incomplete or escaped strings do not establish an exact key span.
+    if (quote && (end >= text.size() || text[end] != quote)) return std::nullopt;
     if (cursor < first || cursor > end) return std::nullopt;
     return std::pair{first,end};
 }

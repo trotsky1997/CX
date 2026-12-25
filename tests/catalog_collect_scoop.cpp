@@ -129,11 +129,58 @@ void test_standalone_current_identity() {
     assert(result.coverage.at("historyAvailable") == false);
     assert(result.issues.empty());
 }
+void test_dependency_metadata_coverage() {
+    CollectionInput input;
+    input.registry = "scoop";
+    input.snapshot = "dependency-intent";
+    input.documents = {
+        {"bucket/demo.json", R"({
+          "version":"2",
+          "depends":["main/runtime",7],
+          "suggest":{"Editors":["extras/editor",null]},
+          "architecture":{"64bit":{},"arm64":{"depends":["arm-runtime"],"suggest":{}}}
+        })"},
+        {"history/1/bucket/demo.json", R"({
+          "version":"1","depends":["runtime",""],"suggest":["extras/tool","/empty-bucket"]
+        })"}
+    };
+    const auto result = collect_scoop(input);
+    assert(result.records.size() == 3 && result.issues.size() == 4);
+    assert(result.coverage["completeForInput"] == false);
+    bool saw64=false, sawarm=false, sawhistory=false;
+    for (const auto& row:result.records) {
+        const auto& pkg = row["package"];
+        const auto& deps = pkg["dependencies"];
+        assert(row["capability"] == "metadata-only" && row["observed"]["resolverAuthorized"] == false);
+        for (const auto& dep : deps) assert(dep["requirement"] == "");
+        if (pkg["version"] == "1") {
+            sawhistory=true;
+            assert(deps.size() == 2 && deps[0]["name"] == "runtime");
+            assert(deps[1]["name"] == "tool" && deps[1]["bucket"] == "extras");
+        } else if (pkg["variant"]["architecture"] == "64bit") {
+            saw64=true;
+            assert(deps.size() == 2 && deps[0]["role"] == "runtime" && deps[0]["bucket"] == "main");
+            assert(deps[1]["role"] == "suggest" && deps[1]["suggestion"] == "Editors");
+        } else {
+            sawarm=true;
+            assert(deps.size() == 1 && deps[0]["name"] == "arm-runtime");
+        }
+    }
+    assert(saw64 && sawarm && sawhistory);
+    unsigned current=0, history=0;
+    for (const auto& issue:result.issues) {
+        assert(issue["code"] == "invalid_dependency");
+        if (issue["source"] == "bucket/demo.json") ++current;
+        else if (issue["source"] == "history/1/bucket/demo.json") ++history;
+    }
+    assert(current == 2 && history == 2);
+}
 } // namespace
 
 int main() {
     test_versions_and_architectures();
     test_partial_coverage();
     test_standalone_current_identity();
+    test_dependency_metadata_coverage();
     return 0;
 }

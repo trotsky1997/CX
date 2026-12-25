@@ -31,7 +31,7 @@ Result<Tensor> activate(TensorView input, ActivationOp operation, std::size_t ma
                 if (operation == ActivationOp::sigmoid) output = sigmoid;
                 else if (x == -std::numeric_limits<double>::infinity()) output = -0.0;
                 else if (operation == ActivationOp::silu) output = x * sigmoid;
-                else output = 0.5 * x * (1 + std::erf(x / std::sqrt(2.0)));
+                else output = 0.5 * x * std::erfc(-x / std::sqrt(2.0));
             }
             auto written = write_f32(result->view(), index, static_cast<float>(output));
             if (!written) return std::unexpected(written.error());

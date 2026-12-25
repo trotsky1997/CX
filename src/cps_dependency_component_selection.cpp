@@ -25,6 +25,17 @@ DependencyComponentEvidence evaluate_candidate(
         return evidence;
     }
 
+    auto request = parse_component(candidate.request);
+    if (!request) {
+        evidence.abi = unknown_evidence("Candidate resolver request is malformed");
+        evidence.resolution_error = request.error();
+        return evidence;
+    }
+    if (request->package != candidate.package || request->component != candidate.component) {
+        evidence.abi = unknown_evidence("Resolver request does not identify the candidate component");
+        return evidence;
+    }
+
     const Package* package = nullptr;
     for (const auto& entry : packages) {
         if (entry.name != candidate.package) continue;
@@ -48,6 +59,11 @@ DependencyComponentEvidence evaluate_candidate(
     }
     if (!candidate.configuration.empty() && selected->configuration != candidate.configuration) {
         evidence.abi = unknown_evidence("Requested component configuration was not selected");
+        return evidence;
+    }
+
+    if (!request->configuration.empty() && request->configuration != selected->configuration) {
+        evidence.abi = unknown_evidence("Resolver request configuration differs from selected component");
         return evidence;
     }
 

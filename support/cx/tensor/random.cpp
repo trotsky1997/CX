@@ -55,12 +55,14 @@ Result<Tensor> normal(Shape shape, float mean, float stddev, RandomGenerator& rn
         constexpr double tau = 6.283185307179586476925286766559;
         constexpr double unit = 0x1p-32;
         constexpr double limit = std::numeric_limits<float>::max();
+        // Keep the caller's stream unchanged if a late sample cannot be represented.
+        auto pending_rng = rng;
         for (std::size_t i = 0; i < *count; ++i) {
             float value = mean;
             if (stddev != 0.0f) {
                 // Both uniforms are strictly inside (0, 1).
-                const double u1 = (static_cast<double>(rng.next_u32()) + 0.5) * unit;
-                const double u2 = (static_cast<double>(rng.next_u32()) + 0.5) * unit;
+                const double u1 = (static_cast<double>(pending_rng.next_u32()) + 0.5) * unit;
+                const double u2 = (static_cast<double>(pending_rng.next_u32()) + 0.5) * unit;
                 const double z = std::sqrt(-2.0 * std::log(u1)) * std::cos(tau * u2);
                 const double sample = static_cast<double>(mean) + static_cast<double>(stddev) * z;
                 if (sample < -limit || sample > limit)
@@ -70,6 +72,7 @@ Result<Tensor> normal(Shape shape, float mean, float stddev, RandomGenerator& rn
             auto written = detail::linear(dest, i, value);
             if (!written) return std::unexpected(written.error());
         }
+        rng = std::move(pending_rng);
         return std::move(*output);
     });
 }

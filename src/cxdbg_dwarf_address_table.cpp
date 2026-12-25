@@ -111,13 +111,18 @@ DwarfAddressResult resolve_dwarf_address_index(
 
     DwarfAddressTableResult parsed;
     bool found=false;
-    for(std::size_t offset=0,records=0;offset<section.size()&&records<4096;++records){
-        parsed=parse_dwarf_address_table(section,offset,endian);
+    constexpr std::size_t contribution_limit = 4096;
+    std::size_t scan_offset = 0, records = 0;
+    for (; scan_offset < section.size() && records < contribution_limit; ++records) {
+        parsed=parse_dwarf_address_table(section,scan_offset,endian);
         if(!parsed)return address_error(parsed.error,parsed.message.c_str());
         if(parsed.contribution_base==contribution_base){found=true;break;}
-        if(parsed.contribution_base>contribution_base||parsed.end_offset<=offset)break;
-        offset=static_cast<std::size_t>(parsed.end_offset);
+        if(parsed.contribution_base>contribution_base||parsed.end_offset<=scan_offset)break;
+        scan_offset=static_cast<std::size_t>(parsed.end_offset);
     }
+    if (!found && records == contribution_limit && scan_offset < section.size())
+        return address_error(DwarfAddressTableErrorCode::resource_limit,
+                             "address contribution scan limit exceeded");
     if(!found)return address_error(DwarfAddressTableErrorCode::index_out_of_range,"base does not identify a contribution");
     if (parsed.address_size != expected_address_size)
         return address_error(DwarfAddressTableErrorCode::address_size_mismatch, "expected address size differs from contribution");

@@ -8,6 +8,15 @@
 
 namespace cx::tensor {
 namespace {
+struct Sum {
+    double value=0, correction=0;
+    void add(double term) {
+        const double next=value+term;
+        correction+=std::abs(value)>=std::abs(term)?(value-next)+term:(term-next)+value;
+        value=next;
+    }
+    double result()const{return value+correction;}
+};
 
 Error failure(ErrorCode code, const char* message) { return {code, message}; }
 
@@ -63,7 +72,7 @@ Result<BatchNormBackwardResult> compute_backward(
     Tensor ds = std::move(*ds_result);
     Tensor db = std::move(*db_result);
 
-    std::vector<double> sum_dy(channels, 0.0), sum_dyx(channels, 0.0);
+    std::vector<Sum> sum_dy(channels), sum_dyx(channels);
     std::vector<double> means(channels, 0.0), inverse(channels, 0.0), gammas(channels, 0.0);
     const std::size_t per_channel = count / channels;
     for (std::size_t c = 0; c < channels; ++c) {
@@ -74,16 +83,16 @@ Result<BatchNormBackwardResult> compute_backward(
         gammas[c] = *gamma;
         if (training) {
             if (per_channel != 0) {
-                double total = 0.0;
+                Sum total;
                 for (std::size_t linear = 0; linear < count; ++linear) {
                     auto idx = index_from_linear(input.shape(), linear);
                     if (idx[axis] != c) continue;
                     auto x = read_f32(input, idx);
                     if (!x) return std::unexpected(x.error());
                     if (!std::isfinite(*x)) return std::unexpected(failure(ErrorCode::invalid_data, "input contains a nonfinite value"));
-                    total += *x;
+                    total.add(*x);
                 }
-                means[c] = total / static_cast<double>(per_channel);
+                means[c] = total.result() / static_cast<double>(per_channel);
                 double variance_sum = 0.0;
                 for (std::size_t linear = 0; linear < count; ++linear) {
                     auto idx = index_from_linear(input.shape(), linear);
@@ -126,13 +135,17 @@ Result<BatchNormBackwardResult> compute_backward(
         if (!std::isfinite(*x) || !std::isfinite(*dy))
             return std::unexpected(failure(ErrorCode::invalid_data, "input or output gradient contains a nonfinite value"));
         const double xhat = (static_cast<double>(*x) - means[c]) * inverse[c];
-        sum_dy[c] += *dy;
-        sum_dyx[c] += static_cast<double>(*dy) * xhat;
+        sum_dy[c].add(*dy);
+        sum_dyx[c].add(static_cast<double>(*dy) * xhat);
     }
     for (std::size_t c = 0; c < channels; ++c) {
+        if (!std::isfinite(sum_dyx[c].result()) || !std::isfinite(sum_dy[c].result()) ||
+            std::abs(sum_dyx[c].result()) > std::numeric_limits<float>::max() ||
+            std::abs(sum_dy[c].result()) > std::numeric_limits<float>::max())
+            return std::unexpected(failure(ErrorCode::overflow, "batch norm parameter gradient is outside finite F32"));
         const std::size_t idx[] = {c};
-        auto a = write_f32(ds.view(), idx, static_cast<float>(sum_dyx[c]));
-        auto b = write_f32(db.view(), idx, static_cast<float>(sum_dy[c]));
+        auto a = write_f32(ds.view(), idx, static_cast<float>(sum_dyx[c].result()));
+        auto b = write_f32(db.view(), idx, static_cast<float>(sum_dy[c].result()));
         if (!a) return std::unexpected(a.error());
         if (!b) return std::unexpected(b.error());
     }
@@ -149,7 +162,7 @@ Result<BatchNormBackwardResult> compute_backward(
         double value;
         if (training) {
             value = per_channel == 0 ? 0.0 : gammas[c] * inverse[c] / static_cast<double>(per_channel) *
-                (static_cast<double>(per_channel) * *dy - sum_dy[c] - xhat * sum_dyx[c]);
+                (static_cast<double>(per_channel) * *dy - sum_dy[c].result() - xhat * sum_dyx[c].result());
         } else {
             value = gammas[c] * inverse[c] * *dy;
         }

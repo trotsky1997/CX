@@ -2,6 +2,8 @@
 #include "convolution_transpose_backward.hpp"
 #include "cpu_detail.hpp"
 #include <cstring>
+#include <cmath>
+#include <limits>
 
 namespace cx::tensor {
 namespace {
@@ -22,19 +24,21 @@ float load4(const TensorView& v, std::size_t a, std::size_t b,
     return value;
 }
 
-void add_at(const MutableTensorView& v, std::size_t offset, float value) {
-    auto* p = v.storage.data() + offset;
-    float current;
-    std::memcpy(&current, p, sizeof(current));
-    current += value;
-    std::memcpy(p, &current, sizeof(current));
+void store4(const MutableTensorView& v,std::size_t a,std::size_t b,
+            std::size_t c,std::size_t d,float value) {
+    std::memcpy(v.storage.data()+offset4(v.layout,a,b,c,d),&value,sizeof(value));
 }
-
-void add4(const MutableTensorView& v, std::size_t a, std::size_t b,
-          std::size_t c, std::size_t d, float value) {
-    add_at(v, offset4(v.layout, a, b, c, d), value);
-}
-
+struct Sum {
+    double value=0, correction=0;
+    void add(double term) {
+        const double next=value+term;
+        if(std::isfinite(value)&&std::isfinite(term))
+            correction+=std::abs(value)>=std::abs(term)?(value-next)+term:(term-next)+value;
+        else correction=0.0;
+        value=next;
+    }
+    double result()const{return value+correction;}
+};
 void clear_tensor(const MutableTensorView& v) {
     if (!v.storage.empty()) std::memset(v.storage.data(), 0, v.storage.size());
 }
@@ -91,43 +95,71 @@ Result<ConvTranspose2DGradients> conv_transpose2d_backward(
         // Empty outputs have zero derivatives, including for nonempty weights.
         if ((*shape)[0] && (*shape)[2] && (*shape)[3]) {
             if (db) {
+                // Per-channel sum in widened precision avoids losing a finite
+                // residual or producing intermediate f32 overflow.
                 auto vb = db->view();
-                for (std::size_t n = 0; n < (*shape)[0]; ++n)
-                for (std::size_t c = 0; c < (*shape)[1]; ++c)
-                for (std::size_t y = 0; y < (*shape)[2]; ++y) {
-                    if (stop.stop_requested()) return cancelled();
-                    for (std::size_t x = 0; x < (*shape)[3]; ++x)
-                        add_at(vb, vb.layout.offset + c*vb.layout.strides[0],
-                               load4(output_gradient, n, c, y, x));
+                for (std::size_t c = 0; c < (*shape)[1]; ++c) {
+                    Sum sum;
+                    for (std::size_t n = 0; n < (*shape)[0]; ++n)
+                    for (std::size_t y = 0; y < (*shape)[2]; ++y) {
+                        if (stop.stop_requested()) return cancelled();
+                        for (std::size_t x = 0; x < (*shape)[3]; ++x)
+                            sum.add(load4(output_gradient, n, c, y, x));
+                    }
+                    if (!std::isfinite(sum.result()) || std::abs(sum.result()) > std::numeric_limits<float>::max())
+                        return detail::fail(ErrorCode::overflow, "Transposed convolution bias gradient exceeds finite f32");
+                    auto written = write_f32(vb, Shape{c}, static_cast<float>(sum.result()));
+                    if (!written) return std::unexpected(written.error());
                 }
             }
 
             const auto& s = input.shape();
             const auto& k = weights.shape();
             const auto inputs_per_group = s[1] / o.groups;
-            for (std::size_t n = 0; n < s[0]; ++n)
-            for (std::size_t ic = 0; ic < s[1]; ++ic) {
-                const auto first_output = (ic / inputs_per_group) * k[1];
-                for (std::size_t iy = 0; iy < s[2]; ++iy) {
-                    if (stop.stop_requested()) return cancelled();
-                    for (std::size_t ix = 0; ix < s[3]; ++ix) {
-                        const float value = load4(input, n, ic, iy, ix);
-                        for (std::size_t ky = 0; ky < k[2]; ++ky) {
+            // Each dX is local to one input coordinate. Each dW is local to
+            // one weight and accumulates over batch/spatial input coordinates.
+            // Retain compensated F64 until final narrowing without adding
+            // output-sized accumulator arrays or changing per-output budgets.
+            for(std::size_t n=0;n<s[0];++n)
+            for(std::size_t ic=0;ic<s[1];++ic) {
+                const auto first_output=(ic/inputs_per_group)*k[1];
+                for(std::size_t iy=0;iy<s[2];++iy) {
+                    if(stop.stop_requested())return cancelled();
+                    for(std::size_t ix=0;ix<s[3];++ix) {
+                        Sum sum;
+                        for(std::size_t ky=0;ky<k[2];++ky) {
                             std::size_t oy;
-                            if (!output_coordinate(iy, ky, o.stride.h, o.dilation.h,
-                                                   o.padding.top, (*shape)[2], oy)) continue;
-                            for (std::size_t kx = 0; kx < k[3]; ++kx) {
+                            if(!output_coordinate(iy,ky,o.stride.h,o.dilation.h,o.padding.top,(*shape)[2],oy))continue;
+                            for(std::size_t kx=0;kx<k[3];++kx) {
                                 std::size_t ox;
-                                if (!output_coordinate(ix, kx, o.stride.w, o.dilation.w,
-                                                       o.padding.left, (*shape)[3], ox)) continue;
-                                for (std::size_t oc = 0; oc < k[1]; ++oc) {
-                                    const float g = load4(output_gradient, n, first_output + oc, oy, ox);
-                                    add4(vx, n, ic, iy, ix, g * load4(weights, ic, oc, ky, kx));
-                                    add4(vw, ic, oc, ky, kx, g * value);
-                                }
+                                if(!output_coordinate(ix,kx,o.stride.w,o.dilation.w,o.padding.left,(*shape)[3],ox))continue;
+                                for(std::size_t oc=0;oc<k[1];++oc)
+                                    sum.add(static_cast<double>(load4(output_gradient,n,first_output+oc,oy,ox))*load4(weights,ic,oc,ky,kx));
                             }
                         }
+                        store4(vx,n,ic,iy,ix,static_cast<float>(sum.result()));
                     }
+                }
+            }
+            for(std::size_t ic=0;ic<s[1];++ic) {
+                const auto first_output=(ic/inputs_per_group)*k[1];
+                for(std::size_t oc=0;oc<k[1];++oc)
+                for(std::size_t ky=0;ky<k[2];++ky)
+                for(std::size_t kx=0;kx<k[3];++kx) {
+                    if(stop.stop_requested())return cancelled();
+                    Sum sum;
+                    for(std::size_t n=0;n<s[0];++n)
+                    for(std::size_t iy=0;iy<s[2];++iy) {
+                        if(stop.stop_requested())return cancelled();
+                        std::size_t oy;
+                        if(!output_coordinate(iy,ky,o.stride.h,o.dilation.h,o.padding.top,(*shape)[2],oy))continue;
+                        for(std::size_t ix=0;ix<s[3];++ix) {
+                            std::size_t ox;
+                            if(!output_coordinate(ix,kx,o.stride.w,o.dilation.w,o.padding.left,(*shape)[3],ox))continue;
+                            sum.add(static_cast<double>(load4(output_gradient,n,first_output+oc,oy,ox))*load4(input,n,ic,iy,ix));
+                        }
+                    }
+                    store4(vw,ic,oc,ky,kx,static_cast<float>(sum.result()));
                 }
             }
         }

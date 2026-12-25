@@ -24,6 +24,7 @@ struct DanglingReferenceReturnFact {
     bool returns_reference = false;
     bool refers_to_local_storage = false;
     bool storage_dies_at_return = false;
+    bool source_point = false;
 };
 
 struct RedundantMoveTemporaryFact {

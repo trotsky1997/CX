@@ -114,21 +114,29 @@ string output_uri(const Json& open, const string& fallback) {
 }
 
 std::optional<Json> mapped_range(const Session& session, const string& uri, const Json& range) {
-    if (!session.local_provider) return range;
+    if (!session.local_provider) return std::optional<Json>(std::in_place, range);
     const auto mapped = cxlsp_location(session, Json{{"uri", uri}, {"range", range}});
     if (!mapped || !member(*mapped, "range") || !valid_range(mapped->at("range")) ||
         !string_field(*mapped, "uri")) return std::nullopt;
     // The item URI is the open document URI. Do not mix ranges from other files.
     if (document_uri_key(mapped->at("uri").get<string>()) != document_uri_key(uri))
         return std::nullopt;
-    return mapped->at("range");
+    return std::optional<Json>(std::in_place, mapped->at("range"));
 }
 
+bool current_symbol_binding(const Json& sym, const Json& open, const string& uri) {
+    if (!sym.is_object()) return false;
+    if (sym.contains("uri") && (!sym.at("uri").is_string() ||
+        document_uri_key(sym.at("uri").get<string>()) != document_uri_key(uri))) return false;
+    if (sym.contains("version") && (!sym.at("version").is_number_integer() ||
+        sym.at("version") != open.at("version"))) return false;
+    return true;
+}
 void add_symbols(const Session& session, const Json& symbols, const Json& open,
                  const string& uri, Index& index) {
     if (!symbols.is_array()) return;
     for (const auto& sym : symbols) {
-        if (!sym.is_object()) continue;
+        if (!current_symbol_binding(sym, open, uri)) continue;
         const auto* range = member(sym, "range");
         const auto* selection = member(sym, "selectionRange");
         if (callable(sym) && string_field(sym, "symbolId") && string_field(sym, "name") &&
@@ -144,10 +152,16 @@ void add_symbols(const Session& session, const Json& symbols, const Json& open,
                           {"uri", uri}, {"range", *full}, {"selectionRange", *sel},
                           {"data", std::move(data)}};
                 if (string_field(sym, "detail")) item["detail"] = sym.at("detail");
+                if (const auto* deprecated = member(sym, "deprecated"); deprecated &&
+                    deprecated->is_boolean() && deprecated->get<bool>())
+                    item["tags"] = Json::array({1}); // SymbolTag.Deprecated
                 Symbol record{id, uri, std::move(item), *range, *selection};
-                const auto [it, inserted] = index.symbols.emplace(id, std::move(record));
+                // try_emplace leaves record intact when the ID is already
+                // indexed. Compare the full emitted item, not merely ranges.
+                const auto [it, inserted] = index.symbols.try_emplace(id, std::move(record));
                 if (!inserted && (it->second.uri != uri || it->second.source_range != *range ||
-                                  it->second.selection != *selection)) index.ambiguous.insert(id);
+                                  it->second.selection != *selection ||
+                                  it->second.item != record.item)) index.ambiguous.insert(id);
             }
         }
         if (const auto* children = member(sym, "children"))
@@ -265,6 +279,12 @@ Json expand(const Session& session, const Json& params, std::size_t limit, bool 
     }
     for (auto& [id, group] : groups) {
         (void)id;
+        // Navigation through explicit call sites follows document order,
+        // independently of the provider's edge enumeration order.
+        std::sort(group.ranges.begin(), group.ranges.end(), [](const Json& a, const Json& b) {
+            const auto first = compare(a.at("start"), b.at("start"));
+            return first != 0 ? first < 0 : compare(a.at("end"), b.at("end")) < 0;
+        });
         Json entry{{incoming ? "from" : "to", group.symbol->item},
                    {"fromRanges", std::move(group.ranges)}};
         result.push_back(std::move(entry));

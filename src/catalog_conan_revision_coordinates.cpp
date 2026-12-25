@@ -46,26 +46,26 @@ bool parse_conan_revision_coordinates(const string& reference,
     const string base = before_package_id.substr(0, recipe_rev_sep);
 
     const auto at = base.find('@');
-    if (at == string::npos || at == 0 || at + 1 == base.size() || base.find('@', at + 1) != string::npos)
-        return false;
     const string name_version = base.substr(0, at);
-    const string user_channel = base.substr(at + 1);
     const auto slash = name_version.find('/');
-    const auto channel_sep = user_channel.find('/');
     if (slash == string::npos || slash == 0 || slash + 1 == name_version.size() ||
-        channel_sep == string::npos || channel_sep == 0 || channel_sep + 1 == user_channel.size() ||
-        name_version.find('/', slash + 1) != string::npos || user_channel.find('/', channel_sep + 1) != string::npos)
+        name_version.find('/', slash + 1) != string::npos)
         return false;
 
     parsed.name = name_version.substr(0, slash);
     parsed.version = name_version.substr(slash + 1); // preserve upstream spelling
-    parsed.user = user_channel.substr(0, channel_sep);
-    parsed.channel = user_channel.substr(channel_sep + 1);
+    if (at != string::npos) {
+        const string user_channel = base.substr(at + 1);
+        const auto channel_sep = user_channel.find('/');
+        if (channel_sep == string::npos) return false;
+        parsed.user = user_channel.substr(0, channel_sep);
+        parsed.channel = user_channel.substr(channel_sep + 1);
+        if (!valid_component(parsed.user) || !valid_component(parsed.channel)) return false;
+    }
     parsed.recipe_revision = recipe_revision;
     parsed.package_id = package_id;
     parsed.package_revision = package_revision;
     if (!valid_component(parsed.name) || !valid_component(parsed.version) ||
-        !valid_component(parsed.user) || !valid_component(parsed.channel) ||
         !valid_component(parsed.recipe_revision) || !valid_component(parsed.package_id) ||
         !valid_component(parsed.package_revision)) return false;
 

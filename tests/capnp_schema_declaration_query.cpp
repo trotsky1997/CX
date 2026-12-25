@@ -2,6 +2,7 @@
 #include <cx/model/capnp_schema_declaration_query.hpp>
 
 #include <cassert>
+#include <iostream>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -203,6 +204,175 @@ struct Parent @0x9a1b2c3d4e5f6071 {
     assert(owned->children[0].interface_methods.empty());
 }
 
+void test_owned_declared_interface_metadata() {
+    std::optional<DeclarationDescription> root, service, nested;
+    constexpr std::string_view source=R"capnp(@1;
+struct Outer {
+    interface Reader @0xaabbccddeeff0011 extends(External.Base) {
+        read @0 (key :Text) -> (values :List(UInt16));
+    }
+}
+interface Service @0xaabbccddeeff0012 extends(External.Reader, External.Writer) {
+    ping @1 () -> (ready :Bool);
+}
+)capnp";
+    {
+        auto doc=parse_or_fail(source);
+        auto outer_result=query_declaration(doc,std::vector<std::string>{"Outer"});
+        auto service_result=query_declaration(doc,0xaabbccddeeff0012ULL);
+        auto reader_result=query_declaration(doc,std::vector<std::string>{"Outer","Reader"});
+        assert(outer_result && service_result && reader_result);
+        root=std::move(*outer_result);
+        service=std::move(*service_result);
+        nested=std::move(*reader_result);
+    }
+    assert(root->declared_interface_methods.empty() && root->interface_extends.empty());
+    assert(root->children.size()==1);
+    const auto& child=root->children.front();
+    assert(child.kind==Kind::interface_type && child.interface_methods.empty());
+    assert((child.interface_extends==std::vector<std::string>{"External.Base"}));
+    assert(child.declared_interface_methods.size()==1);
+    const auto& read=child.declared_interface_methods.front();
+    assert(read.name=="read" && read.ordinal==0 && read.location.offset==source.find("read @"));
+    assert(read.parameters.size()==1 && read.parameters[0].type.name=="Text");
+    assert(read.results.size()==1 && read.results[0].type.name=="List" &&
+           read.results[0].type.arguments[0].name=="UInt16");
+    assert(nested->declared_interface_methods.front().name==read.name &&
+           nested->interface_extends==child.interface_extends);
+    assert(service->kind==Kind::interface_type && service->interface_methods.empty());
+    assert((service->interface_extends==std::vector<std::string>{"External.Reader","External.Writer"}));
+    assert(service->declared_interface_methods.size()==1 && service->declared_interface_methods[0].ordinal==1);
+    assert(service->declared_interface_methods[0].results[0].type.name=="Bool");
+    std::cout << "PASS Capnp owning source interface declaration metadata without index\n";
+}
+
+void test_owned_annotation_declaration_query() {
+    std::optional<AnnotationDeclaration> owned;
+    constexpr std::string_view source=R"capnp(@1;
+annotation label @0xaabbccddeeff0011 (struct, interface) :List(Text);
+annotation tag @0xaabbccddeeff0012 (field) :Void;
+struct Box { value @0 :UInt16; }
+)capnp";
+    {
+        const auto doc=parse_or_fail(source);
+        auto by_name=query_annotation_declaration(doc,std::string("label"));
+        auto by_id=query_annotation_declaration(doc,0xaabbccddeeff0011ULL);
+        assert(by_name && by_id && by_name->name==by_id->name && by_name->id==by_id->id);
+        assert(by_name->location.offset==source.find("annotation label"));
+        auto missing=query_annotation_declaration(doc,std::string("Box"));
+        assert(!missing && missing.error()==LookupError::unknown_declaration);
+        auto qualified=query_annotation_declaration(doc,std::string("Other.label"));
+        assert(!qualified && qualified.error()==LookupError::unknown_declaration);
+        auto unknown=query_annotation_declaration(doc,0xaabbccddeeff0013ULL);
+        assert(!unknown && unknown.error()==LookupError::unknown_declaration);
+        owned=std::move(*by_name);
+    }
+    assert(owned && owned->name=="label" && owned->id==0xaabbccddeeff0011ULL);
+    assert((owned->targets==std::vector<AnnotationTarget>{AnnotationTarget::structure,AnnotationTarget::interface_type}));
+    assert(owned->value_type.name=="List" && owned->value_type.arguments[0].name=="Text");
+    const auto duplicates=parse_or_fail("@1; annotation a @2 (field) :Void; annotation b @2 (file) :Void;");
+    auto ambiguous=query_annotation_declaration(duplicates,2ULL);
+    assert(!ambiguous && ambiguous.error()==LookupError::ambiguous_declaration);
+    assert(query_annotation_declaration(duplicates,std::string("a")));
+    std::cout << "PASS Capnp owning local annotation declaration lookup\n";
+}
+
+void test_owned_annotation_applications_query() {
+    std::vector<AnnotationOccurrence> owned;
+    constexpr std::string_view source=R"capnp(@1;
+$tag("file");
+struct Box $tag("struct") {
+  value @0 :UInt16 $tag("first") $tag("second") $Other.tag;
+  enum Mode $tag("enum") { ready @0 $tag; }
+  interface Service $tag("interface") {}
+}
+)capnp";
+    {
+        auto doc=parse_or_fail(source);
+        owned=query_annotation_applications(doc,"tag");
+        auto qualified=query_annotation_applications(doc,"Other.tag");
+        assert(qualified.size()==1 && qualified[0].target==AnnotationTarget::field);
+        assert(query_annotation_applications(doc,"missing").empty());
+    }
+    assert(owned.size()==7);
+    assert(owned[0].target==AnnotationTarget::file && owned[0].declaration_path.empty() &&
+           !owned[0].member_name && !owned[0].member_ordinal);
+    assert(owned[1].target==AnnotationTarget::structure && owned[1].declaration_path==std::vector<std::string>{"Box"});
+    for(std::size_t i=2;i<=3;++i)
+        assert(owned[i].target==AnnotationTarget::field && owned[i].member_name=="value" && owned[i].member_ordinal==0);
+    assert(owned[2].application.expression=="\"first\"" && owned[3].application.expression=="\"second\"");
+    assert(owned[2].application.location.offset==source.find("$tag(\"first"));
+    assert(owned[4].target==AnnotationTarget::enumeration &&
+           (owned[4].declaration_path==std::vector<std::string>{"Box","Mode"}));
+    assert(owned[5].target==AnnotationTarget::enumerator && owned[5].member_name=="ready" &&
+           owned[5].member_ordinal==0 && !owned[5].application.expression);
+    assert(owned[6].target==AnnotationTarget::interface_type &&
+           (owned[6].declaration_path==std::vector<std::string>{"Box","Service"}));
+    std::cout << "PASS Capnp owning exact-name annotation application occurrences\n";
+}
+
+void test_owned_import_declaration_query() {
+    std::optional<Import> owned;
+    constexpr std::string_view source=R"capnp(@1;
+using First = import "./missing.capnp";
+using Other = import "another.capnp";
+struct Box { value @0 :First.Value; }
+)capnp";
+    {
+        const auto doc=parse_or_fail(source);
+        auto first=query_import_declaration(doc,"First");
+        auto other=query_import_declaration(doc,"Other");
+        assert(first && other);
+        assert(first->location.offset==source.find("using First"));
+        assert(other->path=="another.capnp");
+        for (auto alias : {"first","Box","First.Value","./missing.capnp"}) {
+            auto unknown=query_import_declaration(doc,alias);
+            assert(!unknown && unknown.error()==LookupError::unknown_declaration);
+        }
+        owned=std::move(*first);
+    }
+    assert(owned && owned->alias=="First" && owned->path=="./missing.capnp");
+    assert(owned->location.line==2 && owned->location.column==1);
+    auto duplicates=parse_or_fail("@1; using A=import \"a.capnp\"; using A=import \"b.capnp\";");
+    auto ambiguous=query_import_declaration(duplicates,"A");
+    assert(!ambiguous && ambiguous.error()==LookupError::ambiguous_declaration);
+    std::cout << "PASS Capnp owning exact alias source import declaration lookup\n";
+}
+
+void test_owned_child_generic_and_annotation_metadata() {
+    std::optional<DeclarationDescription> owned;
+    constexpr std::string_view source=R"capnp(@1;
+struct Parent {
+  struct Box(T,U) $label("data") { value @0 :T; }
+  interface Reader(T) $label("reader") { read @0 () -> (value :T); }
+  enum State $label { ready @0; }
+  struct Plain {}
+}
+)capnp";
+    {
+        auto doc=parse_or_fail(source);
+        auto root=query_declaration(doc,std::vector<std::string>{"Parent"});
+        assert(root && root->children.size()==4);
+        auto box=query_declaration(doc,std::vector<std::string>{"Parent","Box"});
+        assert(box && box->generic_parameters==root->children[0].generic_parameters);
+        assert(box->annotations[0].expression==root->children[0].annotations[0].expression);
+        owned=std::move(*root);
+    }
+    const auto& box=owned->children[0];
+    assert((box.generic_parameters==std::vector<std::string>{"T","U"}));
+    assert(box.annotations.size()==1 && box.annotations[0].expression=="\"data\"" &&
+           box.annotations[0].location.offset==source.find("$label(\"data"));
+    const auto& reader=owned->children[1];
+    assert(reader.generic_parameters==std::vector<std::string>{"T"});
+    assert(reader.annotations.size()==1 && reader.annotations[0].expression=="\"reader\"");
+    assert(reader.declared_interface_methods.front().results[0].type.name=="T");
+    const auto& state=owned->children[2];
+    assert(state.generic_parameters.empty() && state.annotations.size()==1 && !state.annotations[0].expression);
+    const auto& plain=owned->children[3];
+    assert(plain.generic_parameters.empty() && plain.annotations.empty());
+    std::cout << "PASS Capnp owning child generic and annotation source metadata\n";
+}
+
 } // namespace
 
 int main() {
@@ -211,5 +381,10 @@ int main() {
     test_unknown_declarations();
     test_ambiguous_declarations();
     test_owned_result_survives_document_destruction();
+    test_owned_declared_interface_metadata();
+    test_owned_annotation_declaration_query();
+    test_owned_annotation_applications_query();
+    test_owned_import_declaration_query();
+    test_owned_child_generic_and_annotation_metadata();
     return 0;
 }

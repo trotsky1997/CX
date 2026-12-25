@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <set>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,9 @@ bool contains_position(const Json& range, const Json& pos) {
         return x["line"].get<std::int64_t>() < y["line"].get<std::int64_t>() ||
                (x["line"] == y["line"] && x["character"].get<std::int64_t>() <= y["character"].get<std::int64_t>());
     };
+    // A provider can report an exact location point without a declaration
+    // extent. Keep the point selectable only at that exact coordinate.
+    if (a == b) return pos == a;
     return before(a, pos) && before(pos, b) && pos != b;
 }
 
@@ -65,6 +69,12 @@ bool current_document(const Session& session, const string& uri, const Json*& op
     return open && facts && open->is_object() && open->contains("text") && open->at("text").is_string();
 }
 
+bool displayable_type(const Json& entry) {
+    return entry.is_object() && entry.contains("name") && entry["name"].is_string() &&
+           !entry["name"].get_ref<const string&>().empty() &&
+           (!entry.contains("kind") || integer_value(entry["kind"]));
+}
+
 struct TypeRef {
     string uri;
     const Json* document = nullptr;
@@ -73,22 +83,46 @@ struct TypeRef {
     Json location;
 };
 
+bool encloses_range(const Json& outer, const Json& inner) {
+    if (!valid_range(outer) || !valid_range(inner)) return false;
+    const auto key = [](const Json& p) { return std::pair{p.at("line").get<std::int64_t>(), p.at("character").get<std::int64_t>()}; };
+    return key(outer.at("start")) <= key(inner.at("start")) && key(inner.at("end")) <= key(outer.at("end"));
+}
+
 bool type_location(const Session& session, const string& uri, const Json& entry, Json& out) {
     const Json* range = member(entry, "range");
     if (!range || !valid_range(*range)) return false;
     const Json* open = nullptr;
     const Json* facts = nullptr;
     if (!current_document(session, uri, open, facts)) return false;
+    if (const auto* bound_uri = member(entry, "uri"); bound_uri &&
+        (!bound_uri->is_string() || document_uri_key(bound_uri->get<string>()) != document_uri_key(uri))) return false;
+    if (const auto* version = member(entry, "version"); version &&
+        (!version->is_number_integer() || !open->at("version").is_number_integer() ||
+         *version != open->at("version"))) return false;
+    const auto* selection = member(entry, "selectionRange");
+    if (selection && !encloses_range(*range, *selection)) return false;
     try {
         const auto& text = open->at("text").get_ref<const string&>();
         const auto begin = position_offset(text, (*range)["start"]);
         const auto end = position_offset(text, (*range)["end"]);
         if (begin > end || end > text.size() || offset_position(text, begin) != (*range)["start"] ||
             offset_position(text, end) != (*range)["end"]) return false;
+        if (selection) for (const char* boundary : {"start", "end"}) {
+            const auto& point = selection->at(boundary);
+            if (offset_position(text, position_offset(text, point)) != point) return false;
+        }
     } catch (const std::exception&) { return false; }
     auto mapped = cxlsp_location(session, Json{{"uri", uri}, {"range", *range}});
     if (!mapped) return false;
     out = *mapped;
+    out["selectionRange"] = mapped->at("range");
+    if (selection) {
+        const auto mapped_selection = cxlsp_location(session, Json{{"uri", uri}, {"range", *selection}});
+        if (!mapped_selection || document_uri_key(mapped_selection->at("uri").get<string>()) != document_uri_key(mapped->at("uri").get<string>()) ||
+            !encloses_range(mapped->at("range"), mapped_selection->at("range"))) return false;
+        out["selectionRange"] = mapped_selection->at("range");
+    }
     return true;
 }
 
@@ -104,12 +138,10 @@ std::vector<TypeRef> collect_types(const Session& session) {
         const Json* types = member(*facts, "types");
         if (!types || !types->is_array()) continue;
         for (const auto& entry : *types) {
-            if (!entry.is_object()) continue;
-            if (entry.contains("kind") && !integer_value(entry["kind"])) continue;
+            if (!displayable_type(entry)) continue;
             const string id = identity(entry);
             Json location;
-            if (id.empty() || !entry.contains("name") || !entry["name"].is_string() ||
-                entry["name"].get_ref<const string&>().empty() || !type_location(session, uri, entry, location)) continue;
+            if (id.empty() || !type_location(session, uri, entry, location)) continue;
             result.push_back(TypeRef{uri, facts, &entry, id, std::move(location)});
         }
     }
@@ -153,9 +185,12 @@ Json hierarchy_item(const Session& session, const TypeRef& type) {
               {"kind", entry.value("kind", 5)},
               {"uri", type.location["uri"]},
               {"range", type.location["range"]},
-              {"selectionRange", type.location["range"]},
+              {"selectionRange", type.location["selectionRange"]},
               {"data", Json{{"snapshot", session.snapshot}, {"identity", type.id}, {"uri", type.uri}}}};
     if (entry.contains("detail") && entry["detail"].is_string()) item["detail"] = entry["detail"];
+    if (const auto* deprecated = member(entry, "deprecated"); deprecated &&
+        deprecated->is_boolean() && deprecated->get<bool>())
+        item["tags"] = Json::array({1}); // SymbolTag.Deprecated
     return item;
 }
 
@@ -163,7 +198,15 @@ TypeRef* resolve_exact(std::vector<TypeRef>& types, const string& id, const stri
     TypeRef* found = nullptr;
     for (auto& type : types) {
         if (type.id != id || (!uri.empty() && document_uri_key(type.uri) != document_uri_key(uri))) continue;
-        if (found) return nullptr; // ambiguous duplicate identity
+        if (found) {
+            // prepare() already collapses repeated identical observations.
+            // Continue resolving only if the entire producer record and
+            // mapped location agree; a conflicting duplicate stays ambiguous.
+            if (document_uri_key(found->uri) == document_uri_key(type.uri) &&
+                *found->entry == *type.entry && found->location == type.location)
+                continue;
+            return nullptr;
+        }
         found = &type;
     }
     return found;
@@ -181,8 +224,7 @@ Json prepare(Session& session, const Json& params) {
     const auto& text = doc.at("text").get_ref<const string&>();
     std::vector<const Json*> matches;
     for (const auto& entry : *types) {
-        if (!entry.is_object() || identity(entry).empty()) continue;
-        if (entry.contains("kind") && !integer_value(entry["kind"])) continue;
+        if (!displayable_type(entry) || identity(entry).empty()) continue;
         const Json* range = member(entry, "range");
         if (!range || !valid_range(*range)) continue;
         try {
@@ -223,9 +265,23 @@ Json related(Session& session, const Json& params, bool want_subtypes) {
     auto types = collect_types(session);
     TypeRef* selected = resolve_exact(types, raw_id->get<string>(), raw_uri->get<string>());
     if (!selected) return Json::array();
+    // A related item must itself be resolvable in the next hierarchy query.
+    // Keep exact equal duplicates, but omit a conflicting observation of the
+    // same provider identity in the same source document.
+    using IdentityKey = std::pair<string, string>;
+    std::map<IdentityKey, const TypeRef*> first;
+    std::set<IdentityKey> ambiguous;
+    for (const auto& candidate : types) {
+        const IdentityKey key{candidate.id, document_uri_key(candidate.uri)};
+        const auto [it, inserted] = first.emplace(key, &candidate);
+        if (!inserted && (*it->second->entry != *candidate.entry ||
+                          it->second->location != candidate.location))
+            ambiguous.insert(key);
+    }
     Json out = Json::array();
     std::set<string> seen;
     for (auto& candidate : types) {
+        if (ambiguous.contains({candidate.id, document_uri_key(candidate.uri)})) continue;
         bool related = false;
         if (want_subtypes) {
             const auto parent_ids = bases(*candidate.entry);

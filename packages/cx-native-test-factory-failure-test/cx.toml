@@ -1,0 +1,17 @@
+[package]
+name = "cx-native-test-factory-failure-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[dependencies]
+cx-test = "workspace"
+[native]
+kind = "test"
+label = "unit"
+output = "cx-native-test-factory-failure-test"
+sources = ["tests/cx_test_factory_failure_module.cpp"]
+[native.test-runner]
+kind = "cx-test"

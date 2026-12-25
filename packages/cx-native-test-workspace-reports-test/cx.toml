@@ -1,0 +1,16 @@
+[package]
+name = "cx-native-test-workspace-reports-test"
+version = "0.1.0"
+cpp = 29
+license = "Apache-2.0"
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+[native]
+kind = "test"
+label = "unit"
+output = "cx-native-test-workspace-reports-test"
+modules = false
+sources = ["tests/native_workspace_test_reports.cpp", "src/native_workspace_test_reports.cpp", "support/cx/test/merge.cpp", "support/cx/test/report.cpp", "support/cx/test/junit_report.cpp", "support/cx/test/tap_report.cpp", "support/cx/test/jsonl_report.cpp"]
+[native.common]
+includes = ["src", "support", "third_party/include"]

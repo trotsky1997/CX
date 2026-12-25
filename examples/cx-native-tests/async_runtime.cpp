@@ -82,7 +82,7 @@ cx::async::Task<void> misuse_await_task(
     co_return;
 }
 
-CX_TEST(async_runtime, channel_zero_capacity_and_fifo_bounds) {
+CX_TEST("async_runtime", "channel_zero_capacity_and_fifo_bounds") {
     auto zero = cx::async::make_channel<int>(0);
     CX_REQUIRE(!zero);
     CX_CHECK(zero.error() == cx::async::ChannelError::zero_capacity);
@@ -126,9 +126,11 @@ CX_TEST(async_runtime, channel_zero_capacity_and_fifo_bounds) {
     auto eof = ch->receiver.try_receive();
     CX_REQUIRE(eof);
     CX_CHECK(!eof->has_value());
+    std::cout<<"fifo:"<<**r1<<","<<**r2<<","<<**r3
+             <<";full:"<<(!full_res)<<";eof:"<<(!eof->has_value())<<";";
 }
 
-CX_TEST(async_runtime, channel_clone_and_close_ownership) {
+CX_TEST("async_runtime", "channel_clone_and_close_ownership") {
     auto ch = cx::async::make_channel<std::unique_ptr<int>>(4);
     CX_REQUIRE(ch);
 
@@ -186,9 +188,11 @@ CX_TEST(async_runtime, channel_clone_and_close_ownership) {
     auto closed_blocking_tx = ch2->sender.send(rejected);
     CX_REQUIRE(!closed_blocking_tx);
     CX_CHECK(closed_blocking_tx.error() == cx::async::ChannelError::closed);
+    std::cout<<"owned:"<<***d1<<","<<***d2<<";moved:"<<(p1==nullptr && p2==nullptr)
+             <<";closed:"<<(!closed_blocking_tx)<<";";
 }
 
-CX_TEST(async_runtime, channel_stop_token_cancellation) {
+CX_TEST("async_runtime", "channel_stop_token_cancellation") {
     auto ch = cx::async::make_channel<int>(1);
     CX_REQUIRE(ch);
 
@@ -252,9 +256,12 @@ CX_TEST(async_runtime, channel_stop_token_cancellation) {
     CX_REQUIRE(drained);
     CX_REQUIRE(drained->has_value());
     CX_CHECK(**drained == 1);
+    std::cout<<"rx-cancel:"<<(rx_entered && !rx_out)<<";tx-cancel:"
+             <<(tx_entered && tx_err==cx::async::ChannelError::cancelled)
+             <<";preserved:"<<**drained<<";";
 }
 
-CX_TEST(async_runtime, jthread_group_stop_ownership) {
+CX_TEST("async_runtime", "jthread_group_stop_ownership") {
     auto ch = cx::async::make_channel<int>(4);
     CX_REQUIRE(ch);
 
@@ -321,9 +328,11 @@ CX_TEST(async_runtime, jthread_group_stop_ownership) {
     auto send_after_drop = ch2->sender.try_send(after_stop);
     CX_REQUIRE(!send_after_drop);
     CX_CHECK(send_after_drop.error() == cx::async::ChannelError::closed);
+    std::cout<<"consumed:"<<consumed_count.load()<<";sum:"<<consumed_sum.load()
+             <<";worker-stopped:"<<(!worker_result)<<";closed:"<<(!send_after_drop)<<";";
 }
 
-CX_TEST(async_runtime, task_coroutine_lifecycle_and_errors) {
+CX_TEST("async_runtime", "task_coroutine_lifecycle_and_errors") {
     bool ran = false;
     auto flag_task = set_flag_task(ran);
     CX_CHECK(flag_task.valid());
@@ -384,6 +393,9 @@ CX_TEST(async_runtime, task_coroutine_lifecycle_and_errors) {
     CX_CHECK(caught_empty_rvalue);
     CX_CHECK(caught_empty_lvalue);
     CX_CHECK(caught_completed);
+    std::cout<<"task-value:"<<sum<<";borrowed-complete:"<<borrowed_done
+             <<";error:"<<caught_message<<";misuse:"
+             <<caught_empty_rvalue<<caught_empty_lvalue<<caught_completed<<";";
 }
 
 } // namespace

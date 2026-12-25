@@ -32,6 +32,7 @@ public:
                                           float learning_rate,
                                           float momentum = 0.9f,
                                           float weight_decay = 0.0f);
+    Result<MomentumSGD> clone() const;
     Result<Tensor> step(TensorView parameters, TensorView gradient);
     Result<Tensor> step(TensorView parameters, TensorView gradient, float learning_rate);
     std::size_t step_count() const noexcept { return step_; }
@@ -66,6 +67,7 @@ public:
                                       float learning_rate, float decay = 0.9f,
                                       float epsilon = 1e-8f,
                                       float weight_decay = 0.0f);
+    Result<RMSProp> clone() const;
     Result<Tensor> step(TensorView parameters, TensorView gradient);
     Result<Tensor> step(TensorView parameters, TensorView gradient, float learning_rate);
     std::size_t step_count() const noexcept { return step_; }

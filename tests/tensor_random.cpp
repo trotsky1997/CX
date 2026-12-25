@@ -82,6 +82,33 @@ void test_initializers() {
     require(!uniform({std::numeric_limits<std::size_t>::max(), 2}, 0.0f, 1.0f, stream));
 }
 
+void test_stream_commit() {
+    RandomGenerator stream(42), probe(42);
+    auto u = uniform({3}, -1, 1, stream);
+    require(bool(u));
+    for (int i = 0; i < 3; ++i) (void)probe.next_u32();
+    auto n = normal({4}, 0, 1, stream);
+    require(bool(n));
+    for (int i = 0; i < 8; ++i) (void)probe.next_u32();
+    auto d = dropout(n->view(), 0.5f, stream, true);
+    require(bool(d));
+    for (int i = 0; i < 4; ++i) (void)probe.next_u32();
+    require(stream.next_u32() == probe.next_u32());
+
+    // Seed 42 gives positive z on the first draw (cos(2*pi*.7965) > 0).
+    // The finite f32 maximum plus that draw exceeds the representable range.
+    RandomGenerator fault(42), untouched(42);
+    auto rejected = normal({8}, std::numeric_limits<float>::max(),
+                           std::numeric_limits<float>::max(), fault);
+    require(!rejected);
+    // Actual engine-state instrumentation: compare subsequent raw draws.
+    for (int i = 0; i < 16; ++i) require(fault.next_u32() == untouched.next_u32());
+    auto retry = normal({5}, 0, 1, fault);
+    auto clean = normal({5}, 0, 1, untouched);
+    require(retry && clean);
+    same_values(retry->view(), clean->view(), 5);
+}
+
 void test_dropout() {
     RandomGenerator init(1), a(42), b(42);
     auto input = uniform({8, 16}, 1.0f, 2.0f, init);
@@ -149,4 +176,5 @@ void test_dropout() {
 int main() {
     test_initializers();
     test_dropout();
+    test_stream_commit();
 }

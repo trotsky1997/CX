@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <span>
 #include <limits>
+#include <cstdio>
 
 using namespace cx::tensor;
 
@@ -70,4 +71,32 @@ int main() {
     near(read_f32(infinite->gradient.view(),std::array<std::size_t,3>{0,0,1}).value(),-.5f);
     near(read_f32(infinite->gradient.view(),std::array<std::size_t,3>{0,0,2}).value(),0);
 
+
+    // Actual strided logits and log-softmax->selected token gradient pipeline.
+    // The target probability of the first row rounds to 1 in F32 and F64,
+    // while the second row has a tail even below unweighted F32 range.
+    const std::array<float,8> tail_values{0,99,-40,99,0,99,-120,99};
+    auto tail_storage=Tensor::from_bytes(DType::f32,{1,2,4},std::as_bytes(std::span(tail_values)));
+    assert(tail_storage);
+    TensorView strided=tail_storage->view();strided.layout.shape[2]=2;strided.layout.strides[2]*=2;
+    const auto hi=std::numeric_limits<float>::max();
+    const std::array<float,2> tail_weights{1e20f,hi};
+    const std::array<std::size_t,2> tail_labels{0,0};
+    auto direct=log_softmax(strided,2);assert(direct);
+    auto stable=sequence_token_log_probabilities(strided,tail_labels,{},tail_weights);assert(stable);
+    const auto lp=read_f32(stable->values.view(),Shape{0,0}).value();
+    assert(lp<0&&std::abs(lp/-std::log1p(std::exp(-40.0))-1)<1e-6);
+    assert(lp==read_f32(direct->view(),Shape{0,0,0}).value());
+    for(std::size_t t=0;t<2;++t) {
+        const double unnormalized=std::exp(t==0?-40.0:-120.0);
+        const double expected=static_cast<double>(tail_weights[t])*unnormalized/(1+unnormalized);
+        const float chosen=read_f32(stable->gradient.view(),Shape{0,t,0}).value();
+        const float other=read_f32(stable->gradient.view(),Shape{0,t,1}).value();
+        assert(chosen>0&&std::abs(chosen/expected-1)<1e-6);
+        assert(other<0&&std::abs(other/-expected-1)<1e-6);
+    }
+    assert(stable->gradient.view().storage.data()!=strided.storage.data());
+    assert(write_f32(tail_storage->view(),Shape{0,0,2},99));
+    assert(read_f32(stable->values.view(),Shape{0,0}).value()==lp);
+    std::puts("instrumentation: actual strided log-softmax and selected-token weighted gradient retain gap40 and gap120 tails with owning outputs");
 }

@@ -87,6 +87,12 @@ std::vector<CxTestInvocation> cx_test_invocations(const Json& plan, const Option
         if (native.contains("timeout")) fail("test-runner", "MSVC cx-test invocation timeouts are not connected");
         const auto configured = cx_test_target(native);
         if (!configured.enabled) fail("test-runner", "each MSVC test invocation must explicitly select native.test-runner.kind = 'cx-test'");
+        if (!configured.working_directory.empty())
+            fail("test-runner", "native.test-runner.working-directory currently supports local Linux execution only");
+        if (!configured.platform.empty())
+            fail("test-runner", "native.test-runner.platform is not connected to the MSVC runner selection");
+        if (!configured.environment.empty() || !configured.environment_from.empty())
+            fail("test-runner", "native.test-runner.environment currently supports local Linux execution only");
         const auto label = native.value("label", package);
         const auto id = package + '/' + label;
         if (!labels.insert(id).second) fail("test-runner", "duplicate MSVC test target invocation: " + id);
@@ -137,11 +143,11 @@ Json cx_test_report(const Json& built, const std::vector<CxTestExecution>& execu
         auto observed = cx_test_observation(execution.process.out, execution.process.status, invocation.id);
         if (execution.stdout_truncated) {
             observed.problem = "MSVC cx-test stdout exceeded the capture limit or could not be retained";
-            observed.cases = Json::object(); observed.passed = observed.failed = observed.skipped = 0;
+            observed.cases = Json::object(); observed.invocations = nullptr; observed.passed = observed.failed = observed.skipped = 0;
         }
         report["unitRunners"][invocation.id] = {{"runner", "cx-test"}, {"program", invocation.action.at("program")},
             {"arguments", invocation.action.at("arguments")}, {"directory", invocation.action.at("directory")},
-            {"exitCode", execution.process.status}, {"report", observed.report}, {"problem", observed.problem},
+            {"exitCode", execution.process.status}, {"report", observed.report}, {"problem", observed.problem}, {"invocations", observed.invocations},
             {"stdoutTruncated", execution.stdout_truncated}, {"stderr", execution.process.err.substr(0, 65536)},
             {"stderrTruncated", execution.stderr_truncated || execution.process.err.size() > 65536}};
         if (execution.native_exit_code) report["unitRunners"][invocation.id]["nativeExitCode"] = *execution.native_exit_code;
@@ -162,6 +168,8 @@ Json cx_test_report(const Json& built, const std::vector<CxTestExecution>& execu
         }
     }
     if (executions.empty()) { report["error"] = "no selected test executable was run"; ++failed; }
+    if (!report.at("unitRunners").empty())
+        report["registeredInvocations"] = cx_test_invocations_summary(report.at("unitRunners"));
     report["passed"] = passed; report["failed"] = failed; report["skipped"] = skipped;
     report["success"] = failed == 0; report["status"] = failed ? 1 : 0; report["execution"] = failed ? "failed" : "completed";
     return report;

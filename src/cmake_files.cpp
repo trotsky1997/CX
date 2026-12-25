@@ -95,8 +95,9 @@ constexpr bool host_crlf = true;
 constexpr bool host_crlf = false;
 #endif
 } // namespace
-string Project::configured(Scope &scope, string body, const Location &at, bool at_only,
-                           bool escape) {
+namespace {
+string configure_text(Context &ctx, Scope &scope, string body, const Location &at,
+                      bool at_only, bool escape, bool material = true) {
     string output;
     for (size_t pos = 0; pos < body.size();) {
         auto end = body.find('\n', pos);
@@ -154,9 +155,66 @@ string Project::configured(Scope &scope, string body, const Location &at, bool a
         output += '\n';
         pos = end + 1;
     }
-    if (output.contains(u8(ctx.root)))
+    if (material && output.contains(u8(ctx.root)))
         at.error("configured output embeds an absolute project path", "path");
     return output;
+}
+} // namespace
+string Project::configured(Scope &scope, string body, const Location &at, bool at_only,
+                           bool escape) {
+    return configure_text(ctx, scope, std::move(body), at, at_only, escape);
+}
+void configure_string(Context &ctx, Scope &scope, const Strings &args, const Location &at) {
+    if (args.size() < 3 || args[2].empty())
+        at.error("string(CONFIGURE) requires input and output variable", "syntax");
+    bool at_only = false, escape = false;
+    for (size_t i = 3; i < args.size(); ++i) {
+        if (args[i] == "@ONLY")
+            at_only = true;
+        else if (args[i] == "ESCAPE_QUOTES")
+            escape = true;
+        else
+            at.error("unsupported string(CONFIGURE) option " + args[i], "syntax");
+    }
+    // This result is a scoped intermediate, not an emitted material file.
+    // Ordinary absolute project paths may subsequently be resolved as paths.
+    scope.put(args[2], configure_text(ctx, scope, args[1], at, at_only, escape, false));
+}
+void configure_inline_file(Context &ctx, Scope &scope, const Strings &args, const Location &at) {
+    std::optional<string> output, content;
+    bool escape = false, at_only = false, style_seen = false, crlf = host_crlf;
+    for (size_t i = 1; i < args.size(); ++i) {
+        const auto &keyword = args[i];
+        if (keyword == "OUTPUT" || keyword == "CONTENT") {
+            auto &value = keyword == "OUTPUT" ? output : content;
+            if (value || ++i == args.size())
+                at.error("invalid file(CONFIGURE) " + keyword, "syntax");
+            value = args[i];
+        } else if (keyword == "ESCAPE_QUOTES") escape = true;
+        else if (keyword == "@ONLY") at_only = true;
+        else if (keyword == "NEWLINE_STYLE") {
+            if (style_seen || ++i == args.size())
+                at.error("invalid file(CONFIGURE) NEWLINE_STYLE", "syntax");
+            style_seen = true;
+            if (args[i] == "LF" || args[i] == "UNIX") crlf = false;
+            else if (args[i] == "CRLF" || args[i] == "DOS" || args[i] == "WIN32") crlf = true;
+            else at.error("unknown file(CONFIGURE) NEWLINE_STYLE", "syntax");
+        } else at.error("unsupported file(CONFIGURE) argument " + keyword, "syntax");
+    }
+    if (!output || output->empty() || !content)
+        at.error("file(CONFIGURE) requires OUTPUT and CONTENT", "syntax");
+    if (output->find_first_of("<>") != string::npos || content->contains("$<"))
+        at.error("file(CONFIGURE) does not represent generator expressions", "unsupported");
+    if (content->contains('\0') || output->contains('\0') || output->find_first_of("\r\n") != string::npos)
+        at.error("invalid file(CONFIGURE) text or output", "syntax");
+    auto file = (scope.binary / path(*output)).lexically_normal();
+    if (!file.has_filename() || !inside(ctx.root, file) || file != fs::weakly_canonical(file))
+        at.error("file(CONFIGURE) output outside the virtual build tree", "path");
+    replace_all(*content, "\r\n", "\n");
+    if (style_seen && !content->empty() && !content->ends_with("\n")) *content += '\n';
+    auto body = configure_text(ctx, scope, std::move(*content), at, at_only, escape);
+    if (crlf) replace_all(body, "\n", "\r\n");
+    ctx.emit(u8(file.lexically_relative(ctx.root)), body, at);
 }
 bool Project::custom_command(Scope &sc, const string &cmd, const Strings &a, const Location &at) {
     const bool target = cmd == "add_custom_target";
@@ -191,17 +249,28 @@ bool Project::custom_command(Scope &sc, const string &cmd, const Strings &a, con
         if (field == "COMMAND") {
             if (argv.empty()) at.error("COMMAND requires an executable", "generator");
             definition.commands.push_back(std::move(argv));
+            definition.command_origins.push_back(at);
             argv.clear();
         }
     };
-    bool seen_working = false, seen_depfile = false;
+    bool seen_working = false, seen_depfile = false, append = false, seen_byproducts = false;
+    bool seen_main_dependency = false;
     for (; position < a.size(); ++position) {
         const auto &value = a[position];
         if (keywords.contains(value)) {
             flush();
             field = value;
-            if (value == "VERBATIM") {
+            if (value == "APPEND") {
+                if (target || append) at.error("APPEND requires one OUTPUT custom command", "generator");
+                append = true;
+                field.clear();
+            } else if (value == "BYPRODUCTS") {
+                seen_byproducts = true;
+            } else if (value == "VERBATIM") {
                 definition.verbatim = true;
+                field.clear();
+            } else if (value == "COMMAND_EXPAND_LISTS") {
+                definition.expand_lists = true;
                 field.clear();
             } else if (value == "WORKING_DIRECTORY" || value == "DEPFILE" || value == "COMMENT" ||
                        value == "MAIN_DEPENDENCY") {
@@ -213,10 +282,12 @@ bool Project::custom_command(Scope &sc, const string &cmd, const Strings &a, con
                     seen_working = true;
                 } else if (value == "DEPFILE") {
                     if (seen_depfile) at.error("repeated DEPFILE", "generator");
-                    definition.depfile = ctx.declare_output(sc.binary, expr(operand, at), at);
+                    definition.depfile = expr(operand, at);
                     seen_depfile = true;
-                } else if (value == "MAIN_DEPENDENCY")
+                } else if (value == "MAIN_DEPENDENCY") {
+                    seen_main_dependency = true;
                     definition.depends.push_back({operand, at, sc.dir});
+                }
                 field.clear();
             } else if (value != "OUTPUT" && value != "BYPRODUCTS" && value != "COMMAND" &&
                        value != "DEPENDS" && value != "SOURCES")
@@ -233,6 +304,29 @@ bool Project::custom_command(Scope &sc, const string &cmd, const Strings &a, con
         } else at.error("unexpected custom command argument " + value, "generator");
     }
     flush();
+    if (append) {
+        if (outputs.size() != 1 || (definition.commands.empty() && definition.depends.empty()))
+            at.error("APPEND requires a single existing first OUTPUT and COMMAND or DEPENDS", "generator");
+        if (definition.verbatim || definition.expand_lists || seen_depfile || seen_byproducts ||
+            seen_working || seen_main_dependency)
+            at.error("APPEND cannot change the initial native generator options", "generator");
+        const auto relative = u8((sc.binary / path(outputs.front())).lexically_normal().lexically_relative(ctx.root));
+        const auto owner = custom_outputs.find(relative);
+        if (owner == custom_outputs.end())
+            at.error("APPEND requires an existing custom command for " + relative, "generator");
+        auto &prior = custom.at(owner->second);
+        if (!prior.target.empty() || prior.source != sc.dir || prior.binary != sc.binary ||
+            prior.outputs.empty() || prior.outputs.front() != relative)
+            at.error("APPEND requires the first OUTPUT in the original directory", "generator");
+        if (prior.commands.size() + definition.commands.size() > 256 ||
+            prior.depends.size() + definition.depends.size() > 512)
+            at.error("APPEND exceeds generator command or dependency limit", "limit");
+        for (auto &command : definition.commands) prior.commands.push_back(std::move(command));
+        for (auto &origin : definition.command_origins) prior.command_origins.push_back(std::move(origin));
+        for (auto &dependency : definition.depends) prior.depends.push_back(std::move(dependency));
+        return true;
+    }
+    if (seen_depfile) definition.depfile = ctx.declare_output(sc.binary, definition.depfile, at);
     if (!definition.commands.empty() && !definition.verbatim)
         at.error("static argv migration requires VERBATIM on a custom command", "generator");
     if (!target && (outputs.empty() || definition.commands.empty()))
@@ -251,8 +345,63 @@ bool Project::custom_command(Scope &sc, const string &cmd, const Strings &a, con
     if (custom.size() >= 256 || custom.contains(definition.id))
         at.error("duplicate custom action or custom action count limit", "generator");
     for (const auto &output : definition.outputs) custom_outputs[output] = definition.id;
+    const auto name = definition.target;
     custom.emplace(definition.id, std::move(definition));
+    if (!name.empty()) directory_target_names[sc.dir].push_back(name);
     return true;
+}
+void Project::generate_deferred_files() {
+    // Read INPUT from ordinary or already-configured material, before any of
+    // the queued generation-phase files exist. Do not infer ordering between
+    // multiple file(GENERATE) declarations as an input dependency.
+    std::vector<string> bodies;
+    bodies.reserve(deferred_files.size());
+    for (const auto &item : deferred_files) {
+        auto body = item.input;
+        if (item.from_input) {
+            const auto source = (item.source / path(item.input)).lexically_normal();
+            if (!inside(ctx.root, source) || source != fs::weakly_canonical(source))
+                item.at.error("file(GENERATE) input outside the ordinary project tree", "path");
+            const auto relative = u8(source.lexically_relative(ctx.root));
+            body = ctx.generated.contains(relative) ? ctx.generated.at(relative).get<string>()
+                                                    : ctx.load(source, item.at, true);
+            replace_all(body, "\r\n", "\n");
+            if (!body.empty() && !body.ends_with("\n")) body += '\n';
+        }
+        if (body.contains('\0') || body.size() > 4 * 1024 * 1024)
+            item.at.error("file(GENERATE) requires bounded text material", "generator");
+        bodies.push_back(std::move(body));
+    }
+    std::set<string> outputs;
+    for (size_t i = 0; i < deferred_files.size(); ++i) {
+        const auto &item = deferred_files[i];
+        const auto condition = expr(item.condition, item.at, "GENERATION");
+        if (condition == "0") continue;
+        if (condition != "1")
+            item.at.error("file(GENERATE) CONDITION must evaluate to 0 or 1", "generator");
+        const auto name = expr(item.output, item.at, "GENERATION");
+        if (name.empty() || name.contains('\0') || name.find_first_of("\r\n") != string::npos)
+            item.at.error("file(GENERATE) requires a file path", "path");
+        const auto destination = (item.binary / path(name)).lexically_normal();
+        if (destination == top.binary || !inside(top.binary, destination) ||
+            destination != fs::weakly_canonical(destination))
+            item.at.error("file(GENERATE) output outside the virtual profile directory", "path");
+        const auto relative = u8(destination.lexically_relative(ctx.root));
+        if (!outputs.insert(relative).second || ctx.generated.contains(relative))
+            item.at.error("duplicate file(GENERATE) output " + relative, "generator");
+        auto body = expr(bodies[i], item.at, "GENERATION");
+        replace_all(body, "\r\n", "\n");
+        if (item.explicit_newline && !body.empty() && !body.ends_with("\n")) body += '\n';
+        if (item.crlf) replace_all(body, "\n", "\r\n");
+        if (body.size() > 4 * 1024 * 1024 || body.contains('\0'))
+            item.at.error("file(GENERATE) requires bounded text material", "generator");
+        try { (void)Json(body).dump(); }
+        catch (const Json::type_error&) {
+            item.at.error("file(GENERATE) requires UTF-8 material", "generator");
+        }
+        ctx.emit(relative, body, item.at);
+    }
+    deferred_files.clear();
 }
 bool Project::files(Scope &sc, const string &cmd, const Strings &a, const Location &at) {
     if (cmd != "file" && cmd != "configure_file" && cmd != "get_filename_component")
@@ -348,6 +497,112 @@ bool Project::files(Scope &sc, const string &cmd, const Strings &a, const Locati
         return true;
     }
     auto &op = a.front();
+    if (op == "CONFIGURE") {
+        configure_inline_file(ctx, sc, a, at);
+        return true;
+    }
+    if (op == "GENERATE") {
+        DeferredFile item;
+        item.at = at;
+        item.source = sc.dir;
+        item.binary = sc.binary;
+        item.crlf = host_crlf;
+        std::optional<string> output, input, content, condition;
+        for (size_t i = 1; i < a.size(); ++i) {
+            const auto &keyword = a[i];
+            if (keyword == "NO_SOURCE_PERMISSIONS") continue; // no permissions in static material
+            if (i + 1 == a.size()) at.error("missing file(GENERATE) option value", "syntax");
+            const auto &value = a[++i];
+            if (keyword == "OUTPUT" && !output) output = value;
+            else if (keyword == "INPUT" && !input && !content) input = value;
+            else if (keyword == "CONTENT" && !input && !content) content = value;
+            else if (keyword == "CONDITION" && !condition) condition = value;
+            else if (keyword == "NEWLINE_STYLE" && !item.explicit_newline) {
+                item.explicit_newline = true;
+                if (value == "LF" || value == "UNIX") item.crlf = false;
+                else if (value == "CRLF" || value == "DOS" || value == "WIN32") item.crlf = true;
+                else at.error("unknown file(GENERATE) NEWLINE_STYLE", "syntax");
+            } else at.error("unsupported or repeated file(GENERATE) option " + keyword, "syntax");
+        }
+        if (!output || output->empty() || (!input && !content))
+            at.error("file(GENERATE) requires OUTPUT and exactly one INPUT or CONTENT", "syntax");
+        if (input && (input->empty() || input->contains("$<") || input->contains('\0') ||
+                      input->find_first_of("\r\n") != string::npos))
+            at.error("file(GENERATE) requires an ordinary INPUT path", "path");
+        if (deferred_files.size() >= 256)
+            at.error("file(GENERATE) declaration limit exceeded", "limit");
+        item.output = std::move(*output);
+        item.from_input = input.has_value();
+        item.input = input ? std::move(*input) : std::move(*content);
+        if (condition) item.condition = std::move(*condition);
+        deferred_files.push_back(std::move(item));
+        return true;
+    }
+    if (op == "COPY_FILE") {
+        expect(a, 3, at, "file(COPY_FILE)");
+        bool only_if_different = false;
+        std::optional<string> result;
+        for (size_t i = 3; i < a.size(); ++i) {
+            if (a[i] == "ONLY_IF_DIFFERENT" && !only_if_different)
+                only_if_different = true;
+            else if (a[i] == "RESULT" && !result && i + 1 < a.size() && !a[i + 1].empty())
+                result = a[++i];
+            else at.error("unsupported file(COPY_FILE) option " + a[i], "syntax");
+        }
+        for (size_t i : {size_t{1}, size_t{2}})
+            if (a[i].empty() || a[i].contains('\0') || a[i].find_first_of("\r\n") != string::npos)
+                at.error("file(COPY_FILE) expects ordinary file paths", "path");
+        // Both relative operands are relative to the current source directory
+        // in CMake, not the current binary directory.
+        const auto source = (sc.dir / path(a[1])).lexically_normal();
+        const auto destination = (sc.dir / path(a[2])).lexically_normal();
+        if (destination == top.binary || !inside(top.binary, destination))
+            at.error("file(COPY_FILE) destination outside the virtual profile directory", "side-effect");
+        const auto input = relative(source), output = relative(destination);
+        auto ordinary_error = [&](const string& message) {
+            if (result) sc.put(*result, message);
+            else at.error(message, "file-copy");
+        };
+        if (ctx.available(source, at, true)) {
+            ordinary_error("cannot copy a directory");
+            return true;
+        }
+        if (ctx.available(destination, at, true)) {
+            ordinary_error("cannot copy to a directory");
+            return true;
+        }
+        if (!ctx.available(source, at)) {
+            ordinary_error("copy input file does not exist");
+            return true;
+        }
+        auto body = ctx.generated.contains(input) ? ctx.generated.at(input).get<string>()
+                                                  : ctx.load(source, at, true);
+        if (body.size() > 4 * 1024 * 1024)
+            at.error("copied file exceeds configured material size limit", "limit");
+        // The existing generated-material wire format is a JSON string.
+        // Reject unrepresentable bytes instead of replacing them or failing
+        // later in the public candidate serializer.
+        try { (void)Json(body).dump(); }
+        catch (const Json::type_error&) {
+            at.error("file(COPY_FILE) input is not representable as UTF-8 material", "file-copy");
+        }
+        if (ctx.generated.contains(output) && ctx.generated.at(output) == body && only_if_different) {
+            if (result) sc.put(*result, "0");
+            return true;
+        }
+        std::optional<Json> previous;
+        if (ctx.generated.contains(output)) {
+            previous = ctx.generated.at(output);
+            ctx.generated.erase(output);
+        }
+        try { ctx.emit(output, body, at); }
+        catch (...) {
+            if (previous) ctx.generated[output] = std::move(*previous);
+            throw;
+        }
+        if (result) sc.put(*result, "0");
+        return true;
+    }
     if (op == "GLOB" || op == "GLOB_RECURSE") {
         expect(a, 3, at, "file(" + op + ")");
         bool recursive = op == "GLOB_RECURSE", directories = !recursive;
@@ -386,6 +641,17 @@ bool Project::files(Scope &sc, const string &cmd, const Strings &a, const Locati
             }
         }
         sc.put(a[1], join(Strings(results.begin(), results.end()), ";"));
+    } else if (op == "SIZE") {
+        if (a.size() != 3 || a[1].empty() || a[2].empty())
+            at.error("file(SIZE) requires a file and output variable", "syntax");
+        const auto source = sc.dir / path(a[1]);
+        const auto rel = relative(source);
+        // Use original bytes, not normalized text, and retain ordinary
+        // source-input observation for dependent static selections.
+        const auto size = ctx.generated.contains(rel)
+            ? ctx.generated.at(rel).get_ref<const string &>().size()
+            : ctx.load(source, at, true).size();
+        sc.put(a[2], std::to_string(size));
     } else if (op == "READ" || op == "STRINGS") {
         expect(a, 3, at, "file(" + op + ")");
         auto source = sc.dir / path(a[1]);
@@ -497,9 +763,11 @@ bool Project::files(Scope &sc, const string &cmd, const Strings &a, const Locati
         ctx.emit(rel, body, at);
     } else if (op == "MAKE_DIRECTORY") {
         for (auto &name : slice(a, 1)) {
+            if (name.empty()) continue;
             auto f = (sc.dir / path(name)).lexically_normal();
             if (!inside(top.binary, f))
                 at.error("directory creation outside the virtual build directory", "side-effect");
+            ctx.make_directory(f, at);
         }
     } else
         at.error("file(" + op + ") would require an unsupported operation", "side-effect");

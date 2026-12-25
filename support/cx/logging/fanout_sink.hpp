@@ -12,6 +12,8 @@ namespace cx::logging {
 
 // Owns its children. Child callbacks run in insertion order without holding the
 // fanout mutex. Concurrent operations are serialized by operation_mutex_.
+// Child failures, including callback exceptions, do not stop later deliveries.
+// Callbacks must not recursively invoke or modify this fanout.
 class FanoutSink final : public Sink {
 public:
     using SinkId = std::uint64_t;

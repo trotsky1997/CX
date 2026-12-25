@@ -97,8 +97,8 @@ Result<Tensor> pad_copy(TensorView input,
                     } else {
                         const auto distance = output_coordinate - before[d] - extent + 1;
                         const auto remainder = distance % (span * 2);
-                        source[d] = remainder < span ? extent - 2 - remainder
-                                                     : remainder - span;
+                        source[d] = remainder <= span ? span - remainder
+                                                      : remainder - span;
                     }
                 }
             }

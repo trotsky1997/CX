@@ -10,6 +10,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -32,7 +33,9 @@ struct DataTableRowRange {
     std::size_t last{}; // Half-open range in the current sorted row order.
 };
 
+// The same value is a model sort key and a typed table action.
 struct DataTableSort {
+    static constexpr std::string_view action_name="gpui.table.sort";
     std::size_t column{};
     bool ascending{true};
 };

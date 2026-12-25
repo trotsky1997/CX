@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <iostream>
 #include <string>
 #include <utility>
 
@@ -139,6 +140,43 @@ struct Container {
     assert(result->references[2].kind == DependencyReferenceKind::generic_parameter);
     assert(result->references[2].name == "T");
 }
+void query_interface_reference_source_roles() {
+    auto owned=[] {
+        ImportGraph graph;
+        graph.root_identity="roles";
+        graph.nodes.push_back(make_node("roles",R"capnp(@1;
+struct Item {}
+interface Base {}
+interface Service extends(Base) {
+    exchange @7 (same :List(Item), other :Missing) -> (same :List(Item));
+}
+)capnp"));
+        return query_declaration_dependencies(graph,0,"Service");
+    }();
+    assert(owned && owned->references.size()==4);
+    const auto& base=owned->references[0];
+    assert(base.source_kind==DependencySourceKind::interface_base && base.field_index==0 &&
+           base.target && base.target->qualified_name=="Base");
+    assert(!base.method_ordinal && !base.method_member_index);
+    const auto& input=owned->references[1];
+    const auto& missing=owned->references[2];
+    const auto& output=owned->references[3];
+    assert(input.field_name=="exchange.same" && output.field_name==input.field_name);
+    assert(input.source_kind==DependencySourceKind::method_parameter &&
+           output.source_kind==DependencySourceKind::method_result);
+    assert(input.field_index==0 && output.field_index==0 && input.method_ordinal==7 && output.method_ordinal==7);
+    assert(input.method_member_index==0 && output.method_member_index==0);
+    assert(input.argument_path==std::vector<std::size_t>{0} && output.argument_path==input.argument_path);
+    assert(input.target && output.target && input.target->qualified_name=="Item" && output.target->qualified_name=="Item");
+    assert(missing.source_kind==DependencySourceKind::method_parameter && missing.method_ordinal==7 &&
+           missing.method_member_index==1 && missing.kind==DependencyReferenceKind::unresolved && missing.error);
+    auto graph=make_graph();
+    auto fields=query_declaration_dependencies(graph,0,"Root");
+    assert(fields && fields->references.front().source_kind==DependencySourceKind::field &&
+           !fields->references.front().method_ordinal && !fields->references.front().method_member_index);
+    std::cout << "PASS Capnp dependency source roles distinguish same-named method input/output\n";
+}
+
 } // namespace
 
 int main() {
@@ -147,4 +185,5 @@ int main() {
     results_own_their_data();
     query_unresolved_without_alias();
     query_generic_arguments();
+    query_interface_reference_source_roles();
 }

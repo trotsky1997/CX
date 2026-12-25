@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tensor.hpp"
+#include "attention_mask.hpp"
 #include <cstdint>
 #include <limits>
 #include <span>
@@ -34,5 +35,21 @@ struct TrainingBatch {
 TrainingBatch make_training_batch(
     std::span<const std::span<const std::int64_t>> sequences,
     TrainingBatchOptions options);
+
+// Owning binary U8 [batch,time] mask from per-row lengths, independent
+// of pad token values or ignored-label IDs. Invalid batch metadata fails.
+Result<Tensor> training_batch_supervision_mask(const TrainingBatch&,
+    std::size_t max_bytes = default_max_bytes);
+
+// Copy real I64 input tokens in logical row-major order, including padding.
+// IDs retain their exact signed integer representation; negative IDs fail.
+// The model's embedding table supplies the vocabulary upper bound.
+Result<std::vector<std::int64_t>> training_batch_token_indices(const TrainingBatch&,
+    std::size_t max_bytes = default_max_bytes);
+
+// Owning F32 [batch,1,time,time] additive mask for padded self-attention.
+// By default use causal attention; padded queries and keys are always hidden.
+Result<Tensor> training_batch_attention_mask(const TrainingBatch&,
+    AttentionMaskOptions options = {true});
 
 } // namespace cx::tensor

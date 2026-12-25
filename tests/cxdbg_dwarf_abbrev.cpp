@@ -12,7 +12,7 @@ int main() {
     // the second has no attributes. A second empty table follows.
     const std::vector<std::uint8_t> bytes = {
         0x01, 0x11, 0x01, 0x03, 0x21, 0x7d, 0x00, 0x00,
-        0x02, 0x2e, 0x00, 0x00, 0x00
+        0x02, 0x2e, 0x00, 0x00, 0x00, 0x00, 0x00
     };
     const DwarfAbbrevResult parsed = parse_dwarf_abbrev(bytes);
     assert(parsed);
@@ -29,7 +29,7 @@ int main() {
     assert(parsed.tables[0].entries[0].attributes[0].implicit_const == -3);
     assert(parsed.tables[0].entries[1].code == 2);
     assert(!parsed.tables[0].entries[1].has_children);
-    assert(parsed.tables[1].offset == 12);
+    assert(parsed.tables[1].offset == 14);
     assert(parsed.tables[1].entries.empty());
 
     const DwarfAbbrevResult truncated = parse_dwarf_abbrev({0x01, 0x11});
@@ -40,6 +40,17 @@ int main() {
     const DwarfAbbrevResult malformed = parse_dwarf_abbrev({0x01, 0x11, 0x02});
     assert(!malformed);
     assert(malformed.error == DwarfAbbrevErrorCode::invalid_children);
+
+    const auto duplicate = parse_dwarf_abbrev({
+        1, 0x11, 0, 0, 0, 2, 0x2e, 0, 0, 0, 1, 0x34, 0, 0, 0, 0});
+    assert(!duplicate && duplicate.error == DwarfAbbrevErrorCode::duplicate_code);
+    assert(duplicate.tables.empty());
+
+    const auto separate = parse_dwarf_abbrev({
+        1, 0x11, 0, 0, 0, 0, 1, 0x34, 0, 0, 0, 0});
+    assert(separate && separate.tables.size() == 2);
+    assert(separate.tables[0].entries[0].tag == 0x11);
+    assert(separate.tables[1].entries[0].tag == 0x34);
 
     const DwarfAbbrevResult limited = parse_dwarf_abbrev({0x00, 0x00}, 1, 100, 100);
     assert(!limited);

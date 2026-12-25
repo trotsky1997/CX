@@ -17,6 +17,7 @@ struct GroupNormBackwardResult {
 // input and output_gradient must have identical NCHW shapes. Scale and bias
 // must be F32 vectors of length C. All borrowed views may be strided.
 // Statistics use population variance, independently for each sample and group.
+// Gradient reductions use compensated F64 before narrowing results to F32.
 // Empty inputs produce empty input gradients and zero parameter gradients.
 // Nonfinite values, invalid epsilon and zero normalization denominators are
 // rejected, consistent with the forward operator. Cancellation returns an error.

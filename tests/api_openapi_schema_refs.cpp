@@ -2,6 +2,7 @@
 #include <cx/api/openapi_schema_refs.hpp>
 
 #include <cassert>
+#include <iostream>
 #include <string>
 
 namespace {
@@ -70,6 +71,36 @@ void missing_and_cyclic_references() {
     assert(!outside && outside.error().code == code::missing_schema);
 }
 
+void reference_siblings_are_not_discarded() {
+    auto top = openapi_schema_refs(document({
+        {"Base", object{{"type", "integer"}}},
+        {"Limited", object{{"$ref", "#/components/schemas/Base"}, {"minimum", 10}}}
+    }));
+    assert(!top && top.error().code == code::invalid_schema);
+    assert(top.error().reference == "#/components/schemas/Limited");
+    assert(top.error().detail.find("siblings") != std::string::npos);
+
+    auto nested = openapi_schema_refs(document({
+        {"A/B~C", object{{"properties", object{
+            {"item/name", object{{"$ref", "#/components/schemas/Boolean"}, {"description", "annotation"}}}
+        }}}},
+        {"Boolean", value(false)}
+    }));
+    assert(!nested && nested.error().code == code::invalid_schema);
+    assert(nested.error().reference == "#/components/schemas/A~1B~0C/properties/item~1name");
+
+    auto supported = openapi_schema_refs(document({
+        {"Base", object{{"type", "integer"}}},
+        {"Limited", object{{"allOf", array{ref("#/components/schemas/Base"),
+                                         object{{"minimum", 10}}}}}}
+    }));
+    assert(supported);
+    const auto& alternatives = supported->schemas.at("Limited").at("allOf").as<array>();
+    assert(alternatives.size() == 2);
+    assert(alternatives[0].at("type").string() == "integer");
+    assert(alternatives[1].at("minimum").integer() == 10);
+}
+
 void malformed_references_and_budget() {
     for (const char* text : {"other.json#/components/schemas/A", "#/components/schemas/",
                              "#/components/schemas/A/B", "#/components/schemas/A~2", "#/components/schemas/A~"}) {
@@ -88,11 +119,39 @@ void malformed_references_and_budget() {
     auto limited = openapi_schema_refs(document(std::move(chain)));
     assert(!limited && limited.error().code == code::invalid_schema);
 }
+void uri_fragment_names() {
+    auto spaced = openapi_schema_ref_name("#/components/schemas/Item%20Name");
+    assert(spaced && *spaced == "Item Name");
+    auto unicode = openapi_schema_ref_name("#/components/schemas/Caf%C3%A9");
+    assert(unicode && *unicode == "Café");
+    auto escaped = openapi_schema_ref_name("#/components/schemas/A%7E1B%7E0C");
+    assert(escaped && *escaped == "A/B~C");
+    auto percent = openapi_schema_ref_name("#/components/schemas/Rate%25");
+    assert(percent && *percent == "Rate%");
+    auto literal_hash = openapi_schema_ref_name("#/components/schemas/Item%23");
+    assert(literal_hash && *literal_hash == "Item#");
+    auto report = openapi_schema_refs(document({
+        {"Item Name", object{{"type","string"}}},
+        {"Café", object{{"type","integer"}}},
+        {"Alias", ref("#/components/schemas/Item%20Name")},
+        {"Choice", ref("#/components/schemas/Caf%C3%A9")}
+    }));
+    assert(report && report->schemas.at("Alias").at("type").string() == "string");
+    assert(report->schemas.at("Choice").at("type").string() == "integer");
+    assert(report->usages.at("Item Name").size() == 1);
+    for (auto text : {"#/components/schemas/Item%", "#/components/schemas/Item%2", "#/components/schemas/Item%ZZ"}) {
+        auto invalid = openapi_schema_ref_name(text);
+        assert(!invalid && invalid.error().code == code::malformed_reference);
+    }
+}
 } // namespace
 
 int main() {
     local_schema_projection();
     escaped_names_and_arrays();
     missing_and_cyclic_references();
+    reference_siblings_are_not_discarded();
     malformed_references_and_budget();
+    uri_fragment_names();
+    std::cout << "PASS OpenAPI local component URI fragment names\n";
 }

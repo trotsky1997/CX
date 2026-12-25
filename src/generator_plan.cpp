@@ -173,6 +173,20 @@ Json generator_plan(const Path& root, const Json& specification) {
         parsed.push_back(std::move(a));
     }
 
+    for (auto& action : parsed) {
+        auto infer = [&](const Strings& paths) {
+            for (const auto& file : paths) {
+                const auto owner = output_owner.find(file);
+                if (owner == output_owner.end() || owner->second == action.id) continue;
+                if (std::find(action.dependencies.begin(), action.dependencies.end(), owner->second) ==
+                    action.dependencies.end())
+                    action.dependencies.push_back(owner->second);
+            }
+        };
+        infer(action.inputs);
+        infer(action.order_only);
+    }
+
     for (const auto& a : parsed) {
         for (const auto& dep : a.dependencies)
             if (!by_id.contains(dep)) fail("generator-plan-dependency", "action " + a.id + " depends on unknown action " + dep);

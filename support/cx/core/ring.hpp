@@ -17,6 +17,7 @@ namespace cx {
 enum class RingError : std::uint8_t {
     full,
     empty,
+    out_of_range,
 };
 
 [[nodiscard]] constexpr std::string_view error_code(RingError err) noexcept {
@@ -25,6 +26,8 @@ enum class RingError : std::uint8_t {
         return "cx.core.full";
     case RingError::empty:
         return "cx.core.empty";
+    case RingError::out_of_range:
+        return "cx.core.out_of_range";
     }
     return "cx.core.unknown";
 }
@@ -117,21 +120,44 @@ class Ring {
 
     [[nodiscard]] constexpr bool empty() const noexcept { return size_ == 0; }
 
-    // Checks capacity before forwarding/moving value so full rejection leaves
-    // the caller's source untouched. Commits size_ only after emplace succeeds.
-    template <class U = T>
-        requires std::constructible_from<T, U &&>
+    // Constructs directly in the next FIFO slot. A full ring does not
+    // invoke the constructor; size commits only after successful construction.
+    template <class... Args>
+        requires std::constructible_from<T, Args &&...>
     [[nodiscard]] Result<void, RingError>
-    try_push(U &&value) noexcept(std::is_nothrow_constructible_v<T, U &&>) {
+    try_emplace(Args &&...args) noexcept(std::is_nothrow_constructible_v<T, Args &&...>) {
         if constexpr (N == 0) {
-            (void)value;
             return std::unexpected(RingError::full);
         } else {
             if (size_ >= N)
                 return std::unexpected(RingError::full);
-            const std::size_t dst = slot_index(size_);
-            slots_[dst].emplace(std::forward<U>(value));
+            slots_[slot_index(size_)].emplace(std::forward<Args>(args)...);
             ++size_;
+            return {};
+        }
+    }
+
+    // Capacity is checked before forwarding/moving the input.
+    template <class U = T>
+        requires std::constructible_from<T, U &&>
+    [[nodiscard]] Result<void, RingError>
+    try_push(U &&value) noexcept(std::is_nothrow_constructible_v<T, U &&>) {
+        return try_emplace(std::forward<U>(value));
+    }
+
+    // Removes the oldest element without moving it. This is also available
+    // for nonmovable element types. Empty rejection leaves the ring unchanged.
+    [[nodiscard]] Result<void, RingError> discard_front() noexcept {
+        if constexpr (N == 0) {
+            return std::unexpected(RingError::empty);
+        } else {
+            if (size_ == 0)
+                return std::unexpected(RingError::empty);
+            slots_[head_].reset();
+            advance_head();
+            --size_;
+            if (size_ == 0)
+                head_ = 0;
             return {};
         }
     }
@@ -207,6 +233,35 @@ class Ring {
 
     void try_front() && = delete;
     void try_front() const && = delete;
+
+    // Borrow an active element by its FIFO-relative index (front = zero).
+    // Reject temporary owners, out-of-range indices and zero-capacity rings.
+    [[nodiscard]] Result<std::reference_wrapper<T>, RingError>
+    try_at(std::size_t index) & noexcept {
+        if constexpr (N == 0) {
+            return std::unexpected(RingError::out_of_range);
+        } else {
+            if (index >= size_) return std::unexpected(RingError::out_of_range);
+            auto &slot = slots_[slot_index(index)];
+            if (!slot) return std::unexpected(RingError::out_of_range);
+            return std::ref(*slot);
+        }
+    }
+
+    [[nodiscard]] Result<std::reference_wrapper<const T>, RingError>
+    try_at(std::size_t index) const & noexcept {
+        if constexpr (N == 0) {
+            return std::unexpected(RingError::out_of_range);
+        } else {
+            if (index >= size_) return std::unexpected(RingError::out_of_range);
+            const auto &slot = slots_[slot_index(index)];
+            if (!slot) return std::unexpected(RingError::out_of_range);
+            return std::cref(*slot);
+        }
+    }
+
+    void try_at(std::size_t) && = delete;
+    void try_at(std::size_t) const && = delete;
 };
 
 } // namespace cx

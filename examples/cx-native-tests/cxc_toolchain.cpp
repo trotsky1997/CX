@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <stdexcept>
 #include <system_error>
 #include <vector>
 
@@ -18,8 +19,15 @@ namespace {
 
 namespace fs = std::filesystem;
 
-fs::path temporary_parent() {
-    return fs::temp_directory_path();
+cx::Path temporary_parent() {
+    auto parent = cx::Path::native(fs::temp_directory_path());
+    if (!parent) throw std::runtime_error("invalid native temporary directory");
+    return std::move(*parent);
+}
+cx::Text checked_text(std::string_view input) {
+    auto text = cx::Text::from_utf8(input);
+    if (!text) throw std::runtime_error("invalid UTF-8 compiler argument");
+    return std::move(*text);
 }
 
 fs::path compiler_path(cx::test::Context& context) {
@@ -56,46 +64,49 @@ protected:
     void run_compiler(cx::test::Context& context,
                       std::vector<std::string> arguments) const {
         cx::app::ProcessCommand command;
-        command.executable = executable_;
-        command.arguments = std::move(arguments);
-        command.working_directory = directory();
+        command.executable = checked_text(executable_.string());
+        for (const auto& arg : arguments) command.argv.push_back(checked_text(arg));
+        command.cwd = directory();
 
         cx::app::CaptureOptions options;
-        options.timeout = std::chrono::seconds(30);
+        options.deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         options.max_stdout_bytes = 65536;
         options.max_stderr_bytes = 65536;
         auto result = cx::test::capture_process(command, options);
-        cx::test::check_process(context, result, cx::test::ProcessExpectation{});
+        context.require(cx::test::check_process(context, result, cx::test::ProcessExpectation{}), "compiler process completed");
+        std::cout << "compile-exit:" << result->status.value << ";cancelled:" << result->cancelled << ";";
     }
 
 public:
     CxcFixture() : TemporaryFixture(temporary_parent(), "cx-cxc-toolchain") {}
 };
 
-CX_TEST_F(CxcFixture, cxc, version) {
+CX_TEST_F(CxcFixture, "cxc", "version") {
     cx::app::ProcessCommand command;
-    command.executable = executable_;
-    command.arguments = {"--version"};
-    command.working_directory = directory();
+    command.executable = checked_text(executable_.string());
+    command.argv = {checked_text("--version")};
+    command.cwd = directory();
 
     cx::app::CaptureOptions options;
-    options.timeout = std::chrono::seconds(30);
+    options.deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     options.max_stdout_bytes = 65536;
     options.max_stderr_bytes = 65536;
     auto result = cx::test::capture_process(command, options);
     cx::test::check_process(cx_test_context, result, cx::test::ProcessExpectation{});
     if (result) {
         CX_CHECK(!result->stdout_bytes.empty() || !result->stderr_bytes.empty());
+        std::cout << "version-exit:" << result->status.value << ";cancelled:" << result->cancelled << ";output-bytes:"
+                  << result->stdout_bytes.size()+result->stderr_bytes.size() << ";";
     }
 }
 
-CX_TEST_F(CxcFixture, cxc, compile_owned_source) {
+CX_TEST_F(CxcFixture, "cxc", "compile_owned_source") {
     auto& source = make_file(cx_test_context, "fixture");
-    const fs::path source_path = source.path();
+    CX_CHECK(fs::is_regular_file(source.path().native()));
     // Give the compiler a conventional C++ source suffix. The additional
     // source and object are explicitly owned and removed before teardown.
-    OwnedOutput cpp{directory() / "fixture.cpp"};
-    OwnedOutput object{directory() / "fixture.obj"};
+    OwnedOutput cpp{directory().native() / "fixture.cpp"};
+    OwnedOutput object{directory().native() / "fixture.obj"};
     {
         std::ofstream stream(cpp.path, std::ios::binary | std::ios::trunc);
         CX_REQUIRE(stream.is_open());
@@ -107,6 +118,7 @@ CX_TEST_F(CxcFixture, cxc, compile_owned_source) {
     std::error_code error;
     const auto size = fs::file_size(object.path, error);
     CX_CHECK(!error && size > 0);
+    std::cout << "object-bytes:" << size << ";";
 }
 
 } // namespace

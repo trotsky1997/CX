@@ -1,0 +1,2029 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cx:schema:catalog-http:1",
+  "title": "CX-Index P0 HTTP wire contract",
+  "description": "Schema data only; no HTTP server or snapshot publication.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/CurrentSnapshot"
+    },
+    {
+      "$ref": "#/$defs/SnapshotPage"
+    },
+    {
+      "$ref": "#/$defs/SnapshotDiff"
+    },
+    {
+      "$ref": "#/$defs/SourcePage"
+    },
+    {
+      "$ref": "#/$defs/SourceDetail"
+    },
+    {
+      "$ref": "#/$defs/PackagePage"
+    },
+    {
+      "$ref": "#/$defs/PackageDetail"
+    },
+    {
+      "$ref": "#/$defs/ReleasePage"
+    },
+    {
+      "$ref": "#/$defs/ReleaseDetail"
+    },
+    {
+      "$ref": "#/$defs/ManifestDetail"
+    },
+    {
+      "$ref": "#/$defs/DependencyPage"
+    },
+    {
+      "$ref": "#/$defs/DependentPage"
+    },
+    {
+      "$ref": "#/$defs/FacetResult"
+    },
+    {
+      "$ref": "#/$defs/SuggestionResult"
+    },
+    {
+      "$ref": "#/$defs/Problem"
+    }
+  ],
+  "$defs": {
+    "SnapshotId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "PublicId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "Cursor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "description": "Opaque cursor bound to effective snapshot, canonical query/filters, order and last key. Not a package ID."
+    },
+    "Limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 25
+    },
+    "CoverageState": {
+      "enum": [
+        "complete",
+        "partial",
+        "blocked",
+        "sample",
+        "failed",
+        "unknown"
+      ]
+    },
+    "Warning": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "Coordinate": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "registry": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "provider",
+        "registry",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "ReleaseCoordinate": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "registry": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "version": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 256
+        },
+        "versionScheme": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revision": {},
+        "variant": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "provider",
+        "registry",
+        "name",
+        "version",
+        "versionScheme",
+        "revision",
+        "variant"
+      ],
+      "additionalProperties": false
+    },
+    "Capability": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "native-source",
+            "source",
+            "binary",
+            "headers",
+            "auto-payload",
+            "payload",
+            "metadata-only",
+            "unknown"
+          ]
+        },
+        "metadataOnly": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "consumptionAllowed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "metadataOnly",
+        "consumptionAllowed"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "metadata-only"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "metadataOnly": {
+                "const": true
+              },
+              "consumptionAllowed": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "metadataOnly": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "consumptionAllowed": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "consumptionAllowed": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "metadataOnly": {
+                "const": false
+              },
+              "kind": {
+                "not": {
+                  "enum": [
+                    "metadata-only",
+                    "unknown"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Availability": {
+      "enum": [
+        "observed",
+        "withdrawn",
+        "removed",
+        "not-observed",
+        "unknown"
+      ]
+    },
+    "SourceCoverage": {
+      "type": "object",
+      "properties": {
+        "sourceId": {
+          "$ref": "#/$defs/PublicId"
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "registry": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "current": {
+          "$ref": "#/$defs/CoverageState"
+        },
+        "history": {
+          "$ref": "#/$defs/CoverageState"
+        },
+        "target": {
+          "$ref": "#/$defs/CoverageState"
+        },
+        "requestedScope": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "actualScope": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observedRecordCount": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "sourceId",
+        "provider",
+        "registry",
+        "current",
+        "history",
+        "target",
+        "requestedScope",
+        "actualScope",
+        "observedRecordCount"
+      ],
+      "additionalProperties": false
+    },
+    "Coverage": {
+      "type": "object",
+      "properties": {
+        "scopeBasis": {
+          "const": "declared-sources-only"
+        },
+        "status": {
+          "$ref": "#/$defs/CoverageState"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceCoverage"
+          },
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "scopeBasis",
+        "status",
+        "sources"
+      ],
+      "additionalProperties": false
+    },
+    "Provenance": {
+      "type": "object",
+      "properties": {
+        "sourceId": {
+          "$ref": "#/$defs/PublicId"
+        },
+        "checkpoint": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "publicLocator": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "sourceId",
+        "checkpoint",
+        "publicLocator"
+      ],
+      "additionalProperties": false
+    },
+    "PackageSummary": {
+      "type": "object",
+      "properties": {
+        "packageId": {
+          "$ref": "#/$defs/PublicId"
+        },
+        "coordinate": {
+          "$ref": "#/$defs/Coordinate"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 2048
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coverage": {
+          "$ref": "#/$defs/CoverageState"
+        }
+      },
+      "required": [
+        "packageId",
+        "coordinate",
+        "description",
+        "coverage"
+      ],
+      "additionalProperties": false
+    },
+    "Release": {
+      "type": "object",
+      "properties": {
+        "releaseId": {
+          "$ref": "#/$defs/PublicId"
+        },
+        "packageId": {
+          "$ref": "#/$defs/PublicId"
+        },
+        "coordinate": {
+          "$ref": "#/$defs/ReleaseCoordinate"
+        },
+        "capability": {
+          "$ref": "#/$defs/Capability"
+        },
+        "availability": {
+          "$ref": "#/$defs/Availability"
+        },
+        "yanked": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "releaseId",
+        "packageId",
+        "coordinate",
+        "capability",
+        "availability",
+        "yanked",
+        "provenance"
+      ],
+      "additionalProperties": false
+    },
+    "Source": {
+      "type": "object",
+      "properties": {
+        "coverage": {
+          "$ref": "#/$defs/SourceCoverage"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        }
+      },
+      "required": [
+        "coverage",
+        "provenance"
+      ],
+      "additionalProperties": false
+    },
+    "Snapshot": {
+      "type": "object",
+      "properties": {
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "publishedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "snapshotId",
+        "coverage",
+        "publishedAt"
+      ],
+      "additionalProperties": false
+    },
+    "Pagination": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "$ref": "#/$defs/Limit"
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "limit",
+        "nextCursor"
+      ],
+      "additionalProperties": false
+    },
+    "Problem": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "format": "uri-reference"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "status": {
+          "enum": [
+            400,
+            404,
+            409,
+            410,
+            422,
+            429,
+            503
+          ]
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "instance": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "snapshotId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnapshotId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Coverage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fieldPath": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "title",
+        "status",
+        "code",
+        "detail"
+      ],
+      "additionalProperties": false
+    },
+    "PageQuery": {
+      "type": "object",
+      "properties": {
+        "snapshot": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "cursor": {
+          "$ref": "#/$defs/Cursor"
+        },
+        "limit": {
+          "$ref": "#/$defs/Limit"
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "cursor": [
+          "snapshot"
+        ]
+      }
+    },
+    "PackageQuery": {
+      "type": "object",
+      "properties": {
+        "snapshot": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "cursor": {
+          "$ref": "#/$defs/Cursor"
+        },
+        "limit": {
+          "$ref": "#/$defs/Limit"
+        },
+        "query": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 512
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "registry": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "capability": {
+          "enum": [
+            "native-source",
+            "source",
+            "binary",
+            "headers",
+            "auto-payload",
+            "payload",
+            "metadata-only",
+            "unknown"
+          ]
+        },
+        "sort": {
+          "enum": [
+            "relevance",
+            "name",
+            "provider"
+          ],
+          "default": "relevance"
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "cursor": [
+          "snapshot"
+        ]
+      }
+    },
+    "CurrentSnapshot": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cx-catalog-http/1"
+        },
+        "kind": {
+          "const": "current-snapshot"
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          },
+          "maxItems": 100
+        },
+        "item": {
+          "$ref": "#/$defs/Snapshot"
+        }
+      },
+      "required": [
+        "format",
+        "kind",
+        "snapshotId",
+        "coverage",
+        "warnings",
+        "item"
+      ],
+      "additionalProperties": false
+    },
+    "SnapshotPage": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cx-catalog-http/1"
+        },
+        "kind": {
+          "const": "snapshot-page"
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          },
+          "maxItems": 100
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Snapshot"
+          },
+          "maxItems": 100
+        },
+        "pagination": {
+          "$ref": "#/$defs/Pagination"
+        }
+      },
+      "required": [
+        "format",
+        "kind",
+        "snapshotId",
+        "coverage",
+        "warnings",
+        "items",
+        "pagination"
+      ],
+      "additionalProperties": false
+    },
+    "SnapshotDiffQuery": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "cursor": {
+          "$ref": "#/$defs/Cursor"
+        },
+        "limit": {
+          "$ref": "#/$defs/Limit"
+        }
+      },
+      "required": [
+        "from"
+      ],
+      "additionalProperties": false
+    },
+    "DiffMembership": {
+      "type": "object",
+      "properties": {
+        "availability": {
+          "enum": [
+            "observed",
+            "withdrawn",
+            "removed",
+            "not-observed",
+            "yanked",
+            "unknown"
+          ]
+        },
+        "capability": {
+          "enum": [
+            "metadata-only",
+            "source",
+            "binary",
+            "unknown"
+          ]
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 256
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revision": {},
+        "variant": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "availability",
+        "capability",
+        "version",
+        "revision",
+        "variant"
+      ],
+      "additionalProperties": false
+    },
+    "SnapshotChange": {
+      "type": "object",
+      "properties": {
+        "recordId": {
+          "$ref": "#/$defs/PublicId"
+        },
+        "sourceId": {
+          "$ref": "#/$defs/PublicId"
+        },
+        "packageId": {
+          "$ref": "#/$defs/PublicId"
+        },
+        "eventKind": {
+          "enum": [
+            "add",
+            "update",
+            "remove",
+            "yank",
+            "withdraw",
+            "restore"
+          ]
+        },
+        "evidenceKind": {
+          "enum": [
+            "explicit-upstream",
+            "complete-comparable-scope",
+            "observation"
+          ]
+        },
+        "evidenceDimension": {
+          "enum": [
+            "current",
+            "history",
+            "target"
+          ]
+        },
+        "checkpoint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "before": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiffMembership"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiffMembership"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "recordId",
+        "sourceId",
+        "packageId",
+        "eventKind",
+        "evidenceKind",
+        "evidenceDimension",
+        "checkpoint",
+        "reason",
+        "before",
+        "after"
+      ],
+      "additionalProperties": false
+    },
+    "SnapshotDiff": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cx-catalog-http/1"
+        },
+        "kind": {
+          "const": "snapshot-diff"
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          },
+          "maxItems": 100
+        },
+        "fromSnapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SnapshotChange"
+          },
+          "maxItems": 100
+        },
+        "pagination": {
+          "$ref": "#/$defs/Pagination"
+        }
+      },
+      "required": [
+        "format",
+        "kind",
+        "snapshotId",
+        "coverage",
+        "warnings",
+        "fromSnapshotId",
+        "items",
+        "pagination"
+      ],
+      "additionalProperties": false
+    },
+    "SourcePage": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cx-catalog-http/1"
+        },
+        "kind": {
+          "const": "source-page"
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          },
+          "maxItems": 100
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "maxItems": 100
+        },
+        "pagination": {
+          "$ref": "#/$defs/Pagination"
+        }
+      },
+      "required": [
+        "format",
+        "kind",
+        "snapshotId",
+        "coverage",
+        "warnings",
+        "items",
+        "pagination"
+      ],
+      "additionalProperties": false
+    },
+    "SourceDetail": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cx-catalog-http/1"
+        },
+        "kind": {
+          "const": "source-detail"
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          },
+          "maxItems": 100
+        },
+        "item": {
+          "$ref": "#/$defs/Source"
+        }
+      },
+      "required": [
+        "format",
+        "kind",
+        "snapshotId",
+        "coverage",
+        "warnings",
+        "item"
+      ],
+      "additionalProperties": false
+    },
+    "PackagePage": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cx-catalog-http/1"
+        },
+        "kind": {
+          "const": "package-page"
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          },
+          "maxItems": 100
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PackageSummary"
+          },
+          "maxItems": 100
+        },
+        "pagination": {
+          "$ref": "#/$defs/Pagination"
+        }
+      },
+      "required": [
+        "format",
+        "kind",
+        "snapshotId",
+        "coverage",
+        "warnings",
+        "items",
+        "pagination"
+      ],
+      "additionalProperties": false
+    },
+    "PackageDetail": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cx-catalog-http/1"
+        },
+        "kind": {
+          "const": "package-detail"
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          },
+          "maxItems": 100
+        },
+        "item": {
+          "$ref": "#/$defs/PackageSummary"
+        }
+      },
+      "required": [
+        "format",
+        "kind",
+        "snapshotId",
+        "coverage",
+        "warnings",
+        "item"
+      ],
+      "additionalProperties": false
+    },
+    "ReleasePage": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cx-catalog-http/1"
+        },
+        "kind": {
+          "const": "release-page"
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          },
+          "maxItems": 100
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Release"
+          },
+          "maxItems": 100
+        },
+        "pagination": {
+          "$ref": "#/$defs/Pagination"
+        }
+      },
+      "required": [
+        "format",
+        "kind",
+        "snapshotId",
+        "coverage",
+        "warnings",
+        "items",
+        "pagination"
+      ],
+      "additionalProperties": false
+    },
+    "ReleaseDetail": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cx-catalog-http/1"
+        },
+        "kind": {
+          "const": "release-detail"
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          },
+          "maxItems": 100
+        },
+        "item": {
+          "$ref": "#/$defs/Release"
+        }
+      },
+      "required": [
+        "format",
+        "kind",
+        "snapshotId",
+        "coverage",
+        "warnings",
+        "item"
+      ],
+      "additionalProperties": false
+    },
+    "ShardEntry": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "compression": {
+          "enum": [
+            "none",
+            "gzip"
+          ]
+        },
+        "recordCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "uncompressedBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "compressedBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "recordIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PublicId"
+          },
+          "maxItems": 4096
+        },
+        "recordIdsComplete": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "compression",
+        "recordCount",
+        "uncompressedBytes",
+        "provider"
+      ],
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "compression": {
+                "const": "gzip"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "compressedBytes"
+            ]
+          }
+        }
+      ]
+    },
+    "ObservationManifest": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cx-catalog-observation-shards/1"
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "metadataOnly": {
+          "const": true
+        },
+        "consumptionAllowed": {
+          "const": false
+        },
+        "compression": {
+          "enum": [
+            "none",
+            "gzip"
+          ]
+        },
+        "coverage": {
+          "type": "object"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "shards": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShardEntry"
+          },
+          "maxItems": 500000
+        }
+      },
+      "required": [
+        "format",
+        "snapshotId",
+        "metadataOnly",
+        "consumptionAllowed",
+        "compression",
+        "coverage",
+        "sources",
+        "shards"
+      ],
+      "additionalProperties": true
+    },
+    "ShardReference": {
+      "type": "object",
+      "properties": {
+        "shardId": {
+          "$ref": "#/$defs/PublicId"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "shardId",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "ManifestDetail": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cx-catalog-http/1"
+        },
+        "kind": {
+          "const": "manifest-detail"
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          },
+          "maxItems": 100
+        },
+        "manifest": {
+          "$ref": "#/$defs/ObservationManifest"
+        },
+        "shards": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShardReference"
+          },
+          "maxItems": 500000
+        }
+      },
+      "required": [
+        "format",
+        "kind",
+        "snapshotId",
+        "coverage",
+        "warnings",
+        "manifest",
+        "shards"
+      ],
+      "additionalProperties": false
+    },
+    "DependencyObservation": {
+      "type": "object",
+      "properties": {
+        "ownerReleaseId": {
+          "$ref": "#/$defs/PublicId"
+        },
+        "recordId": {
+          "$ref": "#/$defs/PublicId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "registry": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "versionExpression": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 1024
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "condition": {},
+        "unresolved": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "raw": {
+          "type": [
+            "object",
+            "string"
+          ]
+        },
+        "consumptionAllowed": {
+          "const": false
+        }
+      },
+      "required": [
+        "ownerReleaseId",
+        "recordId",
+        "name",
+        "provider",
+        "registry",
+        "role",
+        "versionExpression",
+        "condition",
+        "unresolved",
+        "raw",
+        "consumptionAllowed"
+      ],
+      "additionalProperties": false
+    },
+    "DependencyPage": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cx-catalog-http/1"
+        },
+        "kind": {
+          "const": "dependency-page"
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          },
+          "maxItems": 100
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DependencyObservation"
+          },
+          "maxItems": 100
+        },
+        "pagination": {
+          "$ref": "#/$defs/Pagination"
+        }
+      },
+      "required": [
+        "format",
+        "kind",
+        "snapshotId",
+        "coverage",
+        "warnings",
+        "items",
+        "pagination"
+      ],
+      "additionalProperties": false
+    },
+    "DependentPage": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cx-catalog-http/1"
+        },
+        "kind": {
+          "const": "dependent-page"
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          },
+          "maxItems": 100
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DependencyObservation"
+          },
+          "maxItems": 100
+        },
+        "pagination": {
+          "$ref": "#/$defs/Pagination"
+        }
+      },
+      "required": [
+        "format",
+        "kind",
+        "snapshotId",
+        "coverage",
+        "warnings",
+        "items",
+        "pagination"
+      ],
+      "additionalProperties": false
+    },
+    "DependencyQuery": {
+      "type": "object",
+      "properties": {
+        "snapshot": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "cursor": {
+          "$ref": "#/$defs/Cursor"
+        },
+        "limit": {
+          "$ref": "#/$defs/Limit"
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "cursor": [
+          "snapshot"
+        ]
+      }
+    },
+    "FacetValue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "const": "missing"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "const": "null"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "const": "empty"
+            },
+            "value": {
+              "const": ""
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "const": "known"
+            },
+            "value": {
+              "not": {
+                "enum": [
+                  null,
+                  ""
+                ]
+              }
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "FacetGroup": {
+      "type": "object",
+      "properties": {
+        "identity": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "$ref": "#/$defs/FacetValue"
+            },
+            "registry": {
+              "$ref": "#/$defs/FacetValue"
+            },
+            "name": {
+              "$ref": "#/$defs/FacetValue"
+            },
+            "platform": {
+              "$ref": "#/$defs/FacetValue"
+            },
+            "variant": {
+              "$ref": "#/$defs/FacetValue"
+            }
+          },
+          "required": [
+            "provider",
+            "registry",
+            "name",
+            "platform",
+            "variant"
+          ],
+          "additionalProperties": false
+        },
+        "recordCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "versionCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknownVersionRecords": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "classifications": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "availability": {
+                "$ref": "#/$defs/FacetValue"
+              },
+              "material": {
+                "$ref": "#/$defs/FacetValue"
+              },
+              "recordCount": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "availability",
+              "material",
+              "recordCount"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 1000
+        }
+      },
+      "required": [
+        "identity",
+        "recordCount",
+        "versionCount",
+        "unknownVersionRecords",
+        "classifications"
+      ],
+      "additionalProperties": false
+    },
+    "FacetQuery": {
+      "type": "object",
+      "properties": {
+        "snapshot": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "limit": {
+          "$ref": "#/$defs/Limit"
+        },
+        "query": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 512
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "registry": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "capability": {
+          "enum": [
+            "native-source",
+            "source",
+            "binary",
+            "headers",
+            "auto-payload",
+            "payload",
+            "metadata-only",
+            "unknown"
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "FacetResult": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cx-catalog-http/1"
+        },
+        "kind": {
+          "const": "facet-result"
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          },
+          "maxItems": 100
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FacetGroup"
+          },
+          "maxItems": 100
+        },
+        "limit": {
+          "$ref": "#/$defs/Limit"
+        },
+        "matchedRecordCount": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "totalGroups": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "format",
+        "kind",
+        "snapshotId",
+        "coverage",
+        "warnings",
+        "items",
+        "limit",
+        "matchedRecordCount",
+        "totalGroups",
+        "truncated"
+      ],
+      "additionalProperties": false
+    },
+    "SuggestionQuery": {
+      "type": "object",
+      "properties": {
+        "snapshot": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "limit": {
+          "$ref": "#/$defs/Limit"
+        },
+        "query": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 512
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "registry": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "Suggestion": {
+      "type": "object",
+      "properties": {
+        "packageId": {
+          "$ref": "#/$defs/PublicId"
+        },
+        "nativeId": {
+          "$ref": "#/$defs/PublicId"
+        },
+        "coordinate": {
+          "$ref": "#/$defs/Coordinate"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "packageId",
+        "nativeId",
+        "coordinate",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "SuggestionResult": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cx-catalog-http/1"
+        },
+        "kind": {
+          "const": "suggestion-result"
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/SnapshotId"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          },
+          "maxItems": 100
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Suggestion"
+          },
+          "maxItems": 100
+        },
+        "limit": {
+          "$ref": "#/$defs/Limit"
+        }
+      },
+      "required": [
+        "format",
+        "kind",
+        "snapshotId",
+        "coverage",
+        "warnings",
+        "items",
+        "limit"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

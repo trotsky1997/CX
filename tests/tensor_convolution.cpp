@@ -173,10 +173,46 @@ void view_error_tests() {
     check(!bounds_error && bounds_error.error().code == ErrorCode::bounds, "bounds error");
 }
 
+
+void spatial_precision_and_instrumentation() {
+    const float hi=std::numeric_limits<float>::max();
+    const std::array<float,3> values{hi,1,-hi}, kernel{2,1,2};
+    auto input=make_tensor({1,1,1,3},values);
+    auto weights=make_tensor({1,1,1,3},kernel);
+    auto conv=conv2d(input.view(),weights.view());check(conv.has_value(),"finite convolution");
+    expect(conv->view(),{1,1,1,1},std::array<float,1>{1});
+    Pool2DOptions p;p.kernel={1,3};
+    auto avg=average_pool2d(input.view(),p,AverageDivisor::valid_elements);
+    check(avg.has_value(),"finite average");expect(avg->view(),{1,1,1,1},std::array<float,1>{1.f/3});
+    auto maximal=make_tensor({1,1,1,3},std::array<float,3>{hi,hi,hi});
+    auto high_avg=average_pool2d(maximal.view(),p,AverageDivisor::valid_elements);
+    check(high_avg.has_value(),"finite mean extreme");expect(high_avg->view(),{1,1,1,1},std::array<float,1>{hi});
+    // Actual strided source used by convolution/pooling, preserving bias
+    // and valid/full kernel divisor while padding is excluded from data.
+    auto backing=make_tensor({1,1,1,6},std::array<float,6>{hi,99,1,99,-hi,99});
+    TensorView view=backing.view();view.layout.shape[3]=3;view.layout.strides[3]*=2;
+    auto bias=make_tensor({1},std::array<float,1>{3});
+    auto owned=conv2d(view,weights.view(),{},bias.view());check(owned.has_value(),"strided conv");
+    expect(owned->view(),{1,1,1,1},std::array<float,1>{4});
+    p.kernel={1,4};p.padding={0,0,1,0};
+    auto valid=average_pool2d(view,p,AverageDivisor::valid_elements),full=average_pool2d(view,p,AverageDivisor::full_kernel);
+    check(valid&&full,"strided avg divisors");
+    expect(valid->view(),{1,1,1,1},std::array<float,1>{1.f/3});
+    expect(full->view(),{1,1,1,1},std::array<float,1>{.25f});
+    auto maximum=max_pool2d(view,p);check(maximum.has_value(),"max unchanged");
+    expect(maximum->view(),{1,1,1,1},std::array<float,1>{hi});
+    check(owned->view().storage.data()!=view.storage.data(),"conv output aliases source");
+    check(valid->view().storage.data()!=view.storage.data(),"pool output aliases source");
+    check(write_f32(backing.view(),Shape{0,0,0,2},99).has_value(),"source mutation");
+    expect(owned->view(),{1,1,1,1},std::array<float,1>{4});
+    expect(valid->view(),{1,1,1,1},std::array<float,1>{1.f/3});
+    std::puts("instrumentation: actual strided convolution and both average-pool divisors preserve finite residual and independent output storage");
+}
 } // namespace
 
 int main() {
     convolution_tests();
     pooling_tests();
     view_error_tests();
+    spatial_precision_and_instrumentation();
 }

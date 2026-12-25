@@ -1,4 +1,5 @@
 #include "runner.hpp"
+#include "child.hpp"
 #include "native_api_service.hpp"
 #include "cx_test_runner.hpp"
 #include "pattern_consumers.hpp"
@@ -297,10 +298,6 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
         run_cx_test(node, label, exe, key, scope);
         return;
     }
-    if (opt.command == "test" && opt.repeat)
-        fail("test-runner", "cx test --repeat requires an explicitly configured native cx-test target");
-    if (opt.command == "test" && (!opt.test_seed.empty() || opt.test_max_invocations))
-        fail("test-runner", "cx test --seed/--max-invocations require an explicitly configured native cx-test target");
     auto one = [&](const string &name, const Strings &args, const Json &contract) {
         auto id = node.alias + "/" + label + (name.empty() ? "" : "/" + name);
         auto tags = contract.value("tags", Strings{});
@@ -318,6 +315,12 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
             decision = reason;
             return;
         }
+        // Runner-only options are a contract of an actually selected case,
+        // not of every unrelated member in a mixed workspace.
+        if (opt.command == "test" && opt.repeat)
+            fail("test-runner", "cx test --repeat requires an explicitly configured native cx-test target");
+        if (opt.command == "test" && (!opt.test_seed.empty() || opt.test_max_invocations))
+            fail("test-runner", "cx test --seed/--max-invocations require an explicitly configured native cx-test target");
         if (list_tests(opt)) {
             decision = "selected";
             results[id] = {{"tags", tags},
@@ -604,6 +607,8 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                 auto argv = forward(exact, "test");
                 if (exact.channel_preview)
                     argv.insert(argv.begin(), "+preview");
+                if (exact.explicit_project_manifest)
+                    argv.insert(argv.begin(), {"--manifest-path", u8(plan.root / "cx.toml")});
                 argv.insert(argv.begin(), "cx");
                 argv.emplace_back("--json");
                 row["replay"] = {{"cwd", u8(plan.root)}, {"argv", argv}};
@@ -632,23 +637,37 @@ void Suite::run_cx_test(const Node& node, const string& label, const Path& exe,
     if (!pattern_selected(node, prefix, label, native.value("tags", Strings{}), scope.source)) {
         selection[prefix] = "excluded by manifest target pattern"; return;
     }
+    const auto platform_exclusion = cx_test_platform_exclusion(target, plan.target);
+    if (!platform_exclusion.empty()) {
+        selection[prefix] = platform_exclusion; return;
+    }
     const auto arguments = cx_test_arguments(target, opt, exact);
     if (list_tests(opt)) {
         selection[prefix] = "configured cx-test runner target";
         results[prefix] = {{"runner", "cx-test"}, {"kind", "runner-target"}, {"arguments", arguments},
             {"entry", "registered unit tests in the built executable"}, {"tags", Json::array()},
             {"discovery", "target configuration only; no test executable was run"}};
+        if (!target.working_directory.empty())
+            results[prefix]["workingDirectory"] = target.working_directory;
+        if (native.at(native.contains("testRunner") ? "testRunner" : "test-runner").contains("environment"))
+            results[prefix]["environmentNames"] = cx_test_environment_names(target);
         return;
     }
     if (exe.empty()) fail("test-runner", "missing executable for selected cx-test target " + prefix);
     auto settings = opt;
     if (!settings.timeout) settings.timeout = native.value("timeout", 0);
-    const auto execution = run_job(exe, arguments, node.dir, settings, true);
+    const auto cwd = cx_test_working_directory(target, node.dir, settings);
+    const auto environment = cx_test_environment(target, settings);
+    const auto execution = [&] {
+        if (environment.empty()) return run_job(exe, arguments, cwd, settings, true);
+        auto [program, command] = job_command(exe, arguments, cwd, settings);
+        return child::run_logged(program, command, cwd, true, environment);
+    }();
     auto observed = cx_test_observation(execution.out, execution.status, prefix);
-    Json contract{{"runner", "cx-test"}, {"settings", native.contains("testRunner") ? native.at("testRunner") : native.at("test-runner")}};
+    Json contract{{"runner", "cx-test"}, {"settings", cx_test_public_settings(native, target)}};
     unit_runners[prefix] = {{"runner", "cx-test"}, {"program", u8(exe)}, {"programId", key},
-        {"directory", u8(node.dir)}, {"arguments", arguments}, {"exitCode", execution.status},
-        {"report", observed.report}, {"problem", observed.problem},
+        {"directory", u8(cwd)}, {"arguments", arguments}, {"exitCode", execution.status},
+        {"report", observed.report}, {"problem", observed.problem}, {"invocations", observed.invocations},
         {"stderr", execution.err.substr(0, 65536)}, {"stderrTruncated", execution.err.size() > 65536}};
     if (!observed.problem.empty()) {
         unit_runners[prefix]["stdout"] = execution.out.substr(0, 65536);
@@ -816,7 +835,10 @@ int Suite::finish(const string &source_input_id) {
     if (opt.command == "test") {
         report["imports"] = imports;
         report["moduleFilter"] = opt.modules;
-        if (!unit_runners.empty()) report["unitRunners"] = unit_runners;
+        if (!unit_runners.empty()) {
+            report["unitRunners"] = unit_runners;
+            report["registeredInvocations"] = cx_test_invocations_summary(unit_runners);
+        }
     }
     if (opt.command == "bench")
         summarize_benchmarks(plan, opt, report);

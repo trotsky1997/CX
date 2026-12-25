@@ -1,0 +1,83 @@
+---
+title: "Quickstart"
+description: "Write, check, build and run a small C++ program."
+---
+
+
+You'll create a native C++ application with no external dependencies, then inspect
+the work CX performs when you rebuild it.
+
+**Prerequisites:** CX and a compatible CXC preview SDK on Linux x86-64; see
+[Installation](/setup). The examples use the native hosted C++ runtime and
+ordinary source files, not a standard-library module. C++29 selects a preview
+language profile, not complete conformance.
+
+## 1. Create the project
+
+```bash
+mkdir hello-cx
+cd hello-cx
+```
+
+Create `cx.toml`:
+
+```toml cx.toml
+[package]
+name = "hello-cx"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[native]
+kind = "app"
+modules = false
+output = "hello-cx"
+sources = ["main.cpp"]
+```
+
+Create `main.cpp` in the same directory:
+
+```cpp main.cpp
+#include <cstdio>
+
+int main() {
+    std::printf("Hello, CX! The answer is %d\n", 6 * 7);
+}
+```
+
+## 2. Check and run
+
+```bash
+cx check --offline
+cx run --offline
+```
+
+Expected program output:
+
+```text
+Hello, CX! The answer is 42
+```
+
+The check validates this selected project with the compiler; it isn't a substitute
+for runtime tests. Offline mode avoids fetching dependencies.
+
+## 3. Build and inspect
+
+```bash
+cx build --offline --json
+```
+
+The result includes artifact paths and the number of translation units compiled
+or reused (`compiled`, `cached`; machine reports may wrap command-specific fields
+in `data`). Since the preceding run may already have built the application, this
+build can reuse its work. To investigate reuse with a controlled two-file project,
+follow [Observe incremental builds](/incremental-builds).
+
+## Next
+
+- [Add programs or a workspace](/project).
+- [Explore test and check commands](/checks).
+- [Discover command options](/cli-reference).

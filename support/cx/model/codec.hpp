@@ -6,6 +6,15 @@ namespace cx::model::impl {
 template<class T> struct variant_type : std::false_type {};
 template<class... T>
 struct variant_type<std::variant<T...>> : std::true_type {};
+template<class T> struct bitset_type : std::false_type {};
+template<std::size_t N> struct bitset_type<std::bitset<N>> : std::true_type {
+    static constexpr std::size_t size = N;
+};
+template<class T> struct pair_type : std::false_type {};
+template<class A, class B> struct pair_type<std::pair<A, B>> : std::true_type {};
+template<class T> struct complex_type : std::false_type {};
+template<class T> struct complex_type<std::complex<T>>
+    : std::bool_constant<std::same_as<T, float> || std::same_as<T, double>> {};
 
 inline void check_length(state& s, std::size_t n, const rules& r, bool text) {
     if (r.shortest && n < *r.shortest)
@@ -18,10 +27,11 @@ inline void check_length(state& s, std::size_t n, const rules& r, bool text) {
 
 inline bool valid_text(state& s, std::string_view text, const rules& r = {}) {
     std::size_t points = 0;
+    const std::size_t bytes = text.size();
     while (!text.empty()) {
         auto n = json::utf8(text);
         if (!n) {
-            s.error("string_unicode", "Expected valid UTF-8");
+            s.error("string_unicode", "Expected valid UTF-8", bytes - text.size());
             return false;
         }
         text.remove_prefix(n);
@@ -29,6 +39,99 @@ inline bool valid_text(state& s, std::string_view text, const rules& r = {}) {
     }
     check_length(s, points, r, true);
     return true;
+}
+
+// The caller validates UTF-8 before converting its scalar sequences.
+inline unsigned consume_valid_utf8_scalar(std::string_view& text) {
+    const auto length = json::utf8(text);
+    const auto lead = static_cast<unsigned char>(text.front());
+    unsigned scalar = length == 1 ? lead : (lead & (0x7fu >> length));
+    for (std::size_t i = 1; i < length; ++i)
+        scalar = (scalar << 6) | (static_cast<unsigned char>(text[i]) & 0x3fu);
+    text.remove_prefix(length);
+    return scalar;
+}
+
+inline std::u16string utf16_from_valid_utf8(std::string_view text) {
+    std::u16string result;
+    result.reserve(text.size());
+    while (!text.empty()) {
+        auto scalar = consume_valid_utf8_scalar(text);
+        if (scalar <= 0xffffu) result.push_back(static_cast<char16_t>(scalar));
+        else {
+            scalar -= 0x10000u;
+            result.push_back(static_cast<char16_t>(0xd800u + (scalar >> 10)));
+            result.push_back(static_cast<char16_t>(0xdc00u + (scalar & 0x3ffu)));
+        }
+    }
+    return result;
+}
+
+inline std::u32string utf32_from_valid_utf8(std::string_view text) {
+    std::u32string result;
+    result.reserve(text.size());
+    while (!text.empty())
+        result.push_back(static_cast<char32_t>(consume_valid_utf8_scalar(text)));
+    return result;
+}
+
+inline value encode_utf32(std::u32string_view data, state& s, const rules& r) {
+    std::string text;
+    for (std::size_t i = 0; i < data.size(); ++i) {
+        const auto scalar = data[i];
+        if (scalar > 0x10ffffu || (scalar >= 0xd800u && scalar <= 0xdfffu)) {
+            s.error("string_unicode", "Expected a Unicode scalar value", i);
+            return nullptr;
+        }
+        json::append_utf8(text, static_cast<unsigned>(scalar));
+    }
+    check_length(s, data.size(), r, true);
+    return value(std::move(text));
+}
+
+inline value encode_utf16(std::u16string_view data, state& s, const rules& r) {
+    std::string text;
+    std::size_t points = 0;
+    for (std::size_t i = 0; i < data.size(); ++i, ++points) {
+        unsigned scalar = data[i];
+        if (scalar >= 0xd800u && scalar <= 0xdbffu) {
+            if (i + 1 >= data.size() || data[i + 1] < 0xdc00u || data[i + 1] > 0xdfffu) {
+                s.error("string_unicode", "Expected a UTF-16 surrogate pair", i);
+                return nullptr;
+            }
+            scalar = 0x10000u + ((scalar - 0xd800u) << 10) + (data[++i] - 0xdc00u);
+        } else if (scalar >= 0xdc00u && scalar <= 0xdfffu) {
+            s.error("string_unicode", "Unexpected UTF-16 low surrogate", i);
+            return nullptr;
+        }
+        json::append_utf8(text, scalar);
+    }
+    check_length(s, points, r, true);
+    return value(std::move(text));
+}
+
+// Native wide strings on supported platforms use UTF-16 (16-bit wchar_t)
+// or UTF-32 (32-bit wchar_t), independently of the process locale.
+inline std::wstring wide_from_valid_utf8(std::string_view text) {
+    static_assert(sizeof(wchar_t) == 2 || sizeof(wchar_t) == 4,
+                  "Model wide strings require 16-bit or 32-bit wchar_t");
+    if constexpr (sizeof(wchar_t) == 2) {
+        auto units = utf16_from_valid_utf8(text);
+        return {units.begin(), units.end()};
+    } else {
+        auto units = utf32_from_valid_utf8(text);
+        return {units.begin(), units.end()};
+    }
+}
+
+inline value encode_wide(std::wstring_view data, state& s, const rules& r) {
+    if constexpr (sizeof(wchar_t) == 2) {
+        std::u16string units(data.begin(), data.end());
+        return encode_utf16(units, s, r);
+    } else {
+        std::u32string units(data.begin(), data.end());
+        return encode_utf32(units, s, r);
+    }
 }
 
 // Keep signed and unsigned integers exact even above 2^53.
@@ -151,6 +254,58 @@ void decode_number(const value& v, T& out, state& s, const rules& r, bool coerce
     check_number(s, out, r);
 }
 
+inline void decode_calendar_date(const value& v, std::chrono::year_month_day& out, state& s) {
+    if (!v.is<std::string>()) {
+        s.error("string_type", "Expected a calendar date string");
+        return;
+    }
+    const auto& text = v.string();
+    if (text.size() != 10 || text[4] != '-' || text[7] != '-') {
+        s.error("date_format", "Expected YYYY-MM-DD");
+        return;
+    }
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (i != 4 && i != 7 && (text[i] < '0' || text[i] > '9')) {
+            s.error("date_format", "Expected an ASCII date digit", i);
+            return;
+        }
+    }
+    auto digits = [&](std::size_t start, std::size_t length) {
+        unsigned result = 0;
+        for (std::size_t i = start; i < start + length; ++i)
+            result = result * 10 + static_cast<unsigned>(text[i] - '0');
+        return result;
+    };
+    const auto year = digits(0,4);
+    const auto date = std::chrono::year(static_cast<int>(year)) /
+                      std::chrono::month(digits(5,2)) /
+                      std::chrono::day(digits(8,2));
+    if (year == 0 || !date.ok()) {
+        s.error("date_range", "Expected a valid calendar date in years 0001 through 9999");
+        return;
+    }
+    out = date;
+}
+
+inline value encode_calendar_date(std::chrono::year_month_day date, state& s) {
+    const auto year = static_cast<int>(date.year());
+    if (year < 1 || year > 9999 || !date.ok()) {
+        s.error("date_range", "Expected a valid calendar date in years 0001 through 9999");
+        return nullptr;
+    }
+    std::string text("0000-00-00");
+    auto digits = [&](unsigned number, std::size_t start, std::size_t length) {
+        while (length) {
+            text[start + --length] = static_cast<char>('0' + number % 10);
+            number /= 10;
+        }
+    };
+    digits(static_cast<unsigned>(year), 0, 4);
+    digits(static_cast<unsigned>(date.month()), 5, 2);
+    digits(static_cast<unsigned>(date.day()), 8, 2);
+    return value(std::move(text));
+}
+
 template<class T>
 void validate_record(const T& row, state& s, std::size_t before) {
     if (s.count != before) return;
@@ -224,11 +379,128 @@ void decode(const value& v, T& out, state& s, const rules& r = {}) {
         else if (coerce && v.is<std::string>() && (v.string()=="true" || v.string()=="false"))
             out = v.string()=="true";
         else s.error("bool_type", "Expected true or false");
+    } else if constexpr (std::same_as<T, std::byte>) {
+        std::uint8_t octet{};
+        const auto before = s.count;
+        decode_number(v, octet, s, r, coerce);
+        if (s.count == before) out = static_cast<std::byte>(octet);
+    } else if constexpr (std::same_as<T, std::chrono::sys_days>) {
+        std::chrono::year_month_day date{};
+        const auto before = s.count;
+        decode_calendar_date(v, date, s);
+        if (s.count == before) out = std::chrono::sys_days(date);
+    } else if constexpr (std::same_as<T, std::chrono::year_month_day>) {
+        decode_calendar_date(v, out, s);
+    } else if constexpr (duration_type<T>::value) {
+        typename T::rep count{};
+        const auto before = s.count;
+        decode_number(v, count, s, r, coerce);
+        if (s.count == before) out = T(count);
     } else if constexpr (numeric<T>) {
         decode_number(v, out, s, r, coerce);
+    } else if constexpr (std::same_as<T, std::wstring>) {
+        if (!v.is<std::string>()) s.error("string_type", "Expected a string");
+        else if (valid_text(s, v.string(), r))
+            out = wide_from_valid_utf8(v.string());
+    } else if constexpr (std::same_as<T, std::u32string>) {
+        if (!v.is<std::string>()) s.error("string_type", "Expected a string");
+        else if (valid_text(s, v.string(), r))
+            out = utf32_from_valid_utf8(v.string());
+    } else if constexpr (std::same_as<T, std::u16string>) {
+        if (!v.is<std::string>()) s.error("string_type", "Expected a string");
+        else if (valid_text(s, v.string(), r))
+            out = utf16_from_valid_utf8(v.string());
+    } else if constexpr (std::same_as<T, std::u8string>) {
+        if (!v.is<std::string>()) s.error("string_type", "Expected a string");
+        else if (valid_text(s, v.string(), r)) {
+            out.clear();
+            out.reserve(v.string().size());
+            for (unsigned char unit : v.string())
+                out.push_back(static_cast<char8_t>(unit));
+        }
     } else if constexpr (std::same_as<T, std::string>) {
         if (!v.is<std::string>()) s.error("string_type", "Expected a string");
         else if (valid_text(s, v.string(), r)) out = v.string();
+    } else if constexpr (bitset_type<T>::value) {
+        if (!v.is<std::string>()) {
+            s.error("string_type", "Expected a binary bitset string");
+            return;
+        }
+        const auto& text = v.string();
+        constexpr auto size = bitset_type<T>::size;
+        if (text.size() != size) {
+            s.error("bitset_size", "Expected exactly the declared number of binary digits");
+            return;
+        }
+        T converted{};
+        for (std::size_t i = 0; i < size; ++i) {
+            if (text[i] != '0' && text[i] != '1') {
+                s.error("bitset_digit", "Expected a binary digit", i);
+                return;
+            }
+            if (text[i] == '1') converted.set(size - 1 - i);
+        }
+        out = converted;
+    } else if constexpr (complex_type<T>::value) {
+        if (!v.is<array>()) {
+            s.error("list_type", "Expected a complex number array [real, imaginary]");
+            return;
+        }
+        const auto& items = v.as<array>();
+        if (!s.items(items.size())) return;
+        if (items.size() != 2) {
+            s.error("array_size", "Expected exactly two complex number components");
+            return;
+        }
+        typename T::value_type real{}, imaginary{};
+        const auto before = s.count;
+        {
+            scope at(s, std::size_t{0});
+            decode(items[0], real, s);
+        }
+        {
+            scope at(s, std::size_t{1});
+            decode(items[1], imaginary, s);
+        }
+        if (s.count == before) out = T(real, imaginary);
+    } else if constexpr (pair_type<T>::value) {
+        if (!v.is<array>()) {
+            s.error("list_type", "Expected a pair array");
+            return;
+        }
+        const auto& items = v.as<array>();
+        if (!s.items(items.size())) return;
+        if (items.size() != 2) {
+            s.error("array_size", "Expected exactly two pair elements");
+            return;
+        }
+        {
+            scope at(s, std::size_t{0});
+            decode(items[0], out.first, s);
+        }
+        {
+            scope at(s, std::size_t{1});
+            decode(items[1], out.second, s);
+        }
+    } else if constexpr (std::same_as<T, ::cx::Buffer>) {
+        if (!v.is<array>()) {
+            s.error("list_type", "Expected an array of octets");
+            return;
+        }
+        const auto& items=v.as<array>();
+        if(!s.items(items.size()))return;
+        const auto initial=s.count;
+        check_length(s,items.size(),r,false);
+        if(s.count!=initial)return;
+        auto buffer=::cx::Buffer::with_size(items.size());
+        for(std::size_t i=0;i<items.size() && !s.failure.truncated;++i) {
+            scope at(s,i);
+            std::uint8_t octet{};
+            auto before=s.count;
+            decode_number(items[i],octet,s,{},false);
+            if(s.count==before)buffer.bytes()[i]=static_cast<std::byte>(octet);
+        }
+        if(s.count==initial)out=std::move(buffer);
     } else if constexpr (sequence<T>::value) {
         if (!v.is<array>()) {
             s.error("list_type", "Expected an array");
@@ -237,23 +509,37 @@ void decode(const value& v, T& out, state& s, const rules& r = {}) {
         const auto& items = v.as<array>();
         if (!s.items(items.size())) return;
         check_length(s, items.size(), r, false);
-        if constexpr (sequence<T>::fixed) {
-            if (items.size() != sequence<T>::size) {
-                s.error("array_size", "Expected the exact number of array elements");
-                return;
+        if constexpr (requires { out.before_begin(); }) {
+            out.clear();
+            auto tail = out.before_begin();
+            for (std::size_t i=0; i<items.size() && !s.failure.truncated; ++i) {
+                scope at(s, i);
+                typename T::value_type item{};
+                auto before = s.count;
+                decode(items[i], item, s);
+                if (s.count == before)
+                    tail = out.insert_after(tail, std::move(item));
             }
         } else {
-            out.clear();
-            out.reserve(items.size());
-        }
-        for (std::size_t i=0; i<items.size() && !s.failure.truncated; ++i) {
-            scope at(s, i);
-            typename T::value_type item{};
-            auto before = s.count;
-            decode(items[i], item, s);
-            if (s.count == before) {
-                if constexpr (sequence<T>::fixed) out[i] = std::move(item);
-                else out.push_back(std::move(item));
+            if constexpr (sequence<T>::fixed) {
+                if (items.size() != sequence<T>::size) {
+                    s.error("array_size", "Expected the exact number of array elements");
+                    return;
+                }
+            } else {
+                out.clear();
+                if constexpr (requires { out.reserve(items.size()); })
+                    out.reserve(items.size());
+            }
+            for (std::size_t i=0; i<items.size() && !s.failure.truncated; ++i) {
+                scope at(s, i);
+                typename T::value_type item{};
+                auto before = s.count;
+                decode(items[i], item, s);
+                if (s.count == before) {
+                    if constexpr (sequence<T>::fixed) out[i] = std::move(item);
+                    else out.push_back(std::move(item));
+                }
             }
         }
     } else if constexpr (dictionary<T>::value) {
@@ -269,7 +555,15 @@ void decode(const value& v, T& out, state& s, const rules& r = {}) {
             if (s.failure.truncated) break;
             if (!valid_text(s, name)) continue;
             scope at(s, name);
-            auto [p, inserted] = out.try_emplace(name);
+            auto [p, inserted] = [&] {
+                if constexpr (std::same_as<typename T::key_type, std::u8string>) {
+                    std::u8string key;
+                    key.reserve(name.size());
+                    for (unsigned char unit : name)
+                        key.push_back(static_cast<char8_t>(unit));
+                    return out.try_emplace(std::move(key));
+                } else return out.try_emplace(name);
+            }();
             if (!inserted) s.error("key_collision", "Distinct keys compare equal in this map");
             else decode(item, p->second, s);
         }
@@ -338,23 +632,105 @@ value encode(const T& data, state& s, const rules& r) {
         return nullptr;
     } else if constexpr (std::same_as<T, bool>) {
         return data;
+    } else if constexpr (std::same_as<T, std::byte>) {
+        auto octet = std::to_integer<std::uint8_t>(data);
+        if (!check_number(s, octet, r)) return nullptr;
+        return value(octet);
+    } else if constexpr (std::same_as<T, std::chrono::sys_days>) {
+        using namespace std::chrono;
+        const auto minimum = sys_days{year(1)/month(1)/day(1)};
+        const auto maximum = sys_days{year(9999)/month(12)/day(31)};
+        // Avoid constructing a calendar date from an unrepresentable day count.
+        if (data < minimum || data > maximum) {
+            s.error("date_range", "Expected a valid calendar date in years 0001 through 9999");
+            return nullptr;
+        }
+        return encode_calendar_date(year_month_day(data), s);
+    } else if constexpr (std::same_as<T, std::chrono::year_month_day>) {
+        return encode_calendar_date(data, s);
+    } else if constexpr (duration_type<T>::value) {
+        return encode(data.count(), s, r);
     } else if constexpr (numeric<T>) {
         static_assert(sizeof(T) <= 8, "Number type is wider than the JSON implementation");
         if (!check_number(s, data, r)) return nullptr;
         if constexpr (std::is_floating_point_v<T>) return static_cast<double>(data);
         else return data;
+    } else if constexpr (std::same_as<T, std::wstring>) {
+        return encode_wide(data, s, r);
+    } else if constexpr (std::same_as<T, std::u32string>) {
+        return encode_utf32(data, s, r);
+    } else if constexpr (std::same_as<T, std::u16string>) {
+        return encode_utf16(data, s, r);
+    } else if constexpr (std::same_as<T, std::u8string>) {
+        const std::string_view text(reinterpret_cast<const char*>(data.data()), data.size());
+        if (!valid_text(s, text, r)) return nullptr;
+        return value(text);
     } else if constexpr (std::same_as<T, std::string>) {
         if (!valid_text(s, data, r)) return nullptr;
         return data;
+    } else if constexpr (bitset_type<T>::value) {
+        return value(data.to_string());
+    } else if constexpr (complex_type<T>::value) {
+        if (!s.items(2)) return nullptr;
+        array entries;
+        {
+            scope at(s, std::size_t{0});
+            entries.push_back(encode(data.real(), s));
+        }
+        {
+            scope at(s, std::size_t{1});
+            entries.push_back(encode(data.imag(), s));
+        }
+        return value(std::move(entries));
+    } else if constexpr (pair_type<T>::value) {
+        if (!s.items(2)) return nullptr;
+        array entries;
+        {
+            scope at(s, std::size_t{0});
+            entries.push_back(encode(data.first, s));
+        }
+        {
+            scope at(s, std::size_t{1});
+            entries.push_back(encode(data.second, s));
+        }
+        return value(std::move(entries));
+    } else if constexpr (std::same_as<T, ::cx::Buffer>) {
+        if(!s.items(data.size()))return nullptr;
+        check_length(s,data.size(),r,false);
+        value encoded(array{});
+        auto& result_=encoded.as<array>();
+        result_.reserve(data.size());
+        std::size_t index=0;
+        for(auto octet:data.bytes()) {
+            if(s.failure.truncated)break;
+            scope at(s,index++);
+            result_.push_back(encode(octet,s));
+        }
+        return encoded;
     } else if constexpr (sequence<T>::value) {
-        if (!s.items(data.size())) return nullptr;
-        check_length(s, data.size(), r, false);
+        std::size_t count = 0;
+        if constexpr (requires { data.size(); }) {
+            count = data.size();
+        } else {
+            for (const auto& item : data) {
+                (void)item;
+                if (count == s.config.max_items) {
+                    s.error("collection_limit", "The collection exceeds the configured size limit");
+                    return nullptr;
+                }
+                ++count;
+            }
+        }
+        if (!s.items(count)) return nullptr;
+        check_length(s, count, r, false);
         value encoded(array{});
         auto& result_ = encoded.as<array>();
-        result_.reserve(data.size());
-        for (std::size_t i=0; i<data.size() && !s.failure.truncated; ++i) {
-            scope at(s, i);
-            result_.push_back(encode(data[i], s));
+        result_.reserve(count);
+        std::size_t index = 0;
+        for (const auto& item : data) {
+            if (s.failure.truncated) break;
+            scope at(s, index++);
+            result_.push_back(encode(item, s));
         }
         return encoded;
     } else if constexpr (dictionary<T>::value) {
@@ -364,9 +740,14 @@ value encode(const T& data, state& s, const rules& r) {
         auto& result_ = encoded.as<object>();
         for (const auto& [name, item] : data) {
             if (s.failure.truncated) break;
-            if (!valid_text(s, name)) continue;
-            scope at(s, name);
-            result_.emplace(name, encode(item, s));
+            const std::string_view key = [&]() -> std::string_view {
+                if constexpr (std::same_as<typename T::key_type, std::u8string>)
+                    return {reinterpret_cast<const char*>(name.data()), name.size()};
+                else return name;
+            }();
+            if (!valid_text(s, key)) continue;
+            scope at(s, key);
+            result_.emplace(std::string(key), encode(item, s));
         }
         return encoded;
     } else if constexpr (custom_leaf<T>) {

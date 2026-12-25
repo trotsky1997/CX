@@ -34,7 +34,7 @@ public:
     }
 };
 
-CX_TEST(EventListener, RealCasesPreserveResults) {
+CX_TEST("EventListener", "RealCasesPreserveResults") {
     Registry local;
     local.add_function("listener", "pass", [](Context& context) {
         context.check(true, "true");
@@ -89,13 +89,13 @@ CX_TEST(EventListener, RealCasesPreserveResults) {
     CX_CHECK(report.str() == format_jsonl_report(result));
 }
 
-CX_TEST(EventListener, EmptyResultsProduceNoCallbacks) {
+CX_TEST("EventListener", "EmptyResultsProduceNoCallbacks") {
     RecordingListener listener;
     notify_results(RunResult{}, listener);
     CX_CHECK(listener.notifications.empty());
 }
 
-CX_TEST(EventListener, FilterAndFailFastArePreserved) {
+CX_TEST("EventListener", "FilterAndFailFastArePreserved") {
     Registry local;
     local.add_function("listener", "fail", [](Context& context) {
         context.fail("failure");

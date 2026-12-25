@@ -48,5 +48,17 @@ if(CX_MODEL_CAPNP_BUILD_MODULES)
       "${CX_MODEL_CAPNP_ROOT}/tests/model-capnp/list_stream_module_unit.cpp")
     target_link_libraries(cx-model-capnp-schema-list-module-unit PRIVATE cx-model-capnp-schema-module)
     add_test(NAME cx-model-capnp-schema-list-module COMMAND cx-model-capnp-schema-list-module-unit)
+    add_executable(cx-model-capnp-schema-field-module-unit
+      "${CX_MODEL_CAPNP_ROOT}/tests/model-capnp/schema_field_lookup_module_unit.cpp")
+    target_link_libraries(cx-model-capnp-schema-field-module-unit PRIVATE CX::ModelCapnpSchemaModule)
+    add_test(NAME cx-model-capnp-schema-field-module COMMAND cx-model-capnp-schema-field-module-unit)
+    add_executable(cx-model-capnp-schema-enum-default-union-module-unit
+      "${CX_MODEL_CAPNP_ROOT}/tests/model-capnp/schema_enum_default_union_module_unit.cpp")
+    target_link_libraries(cx-model-capnp-schema-enum-default-union-module-unit PRIVATE CX::ModelCapnpSchemaModule)
+    add_test(NAME cx-model-capnp-schema-enum-default-union-module COMMAND cx-model-capnp-schema-enum-default-union-module-unit)
+    add_executable(cx-model-capnp-schema-list-evolution-module-unit
+      "${CX_MODEL_CAPNP_ROOT}/tests/model-capnp/schema_list_evolution_module_unit.cpp")
+    target_link_libraries(cx-model-capnp-schema-list-evolution-module-unit PRIVATE CX::ModelCapnpSchemaModule)
+    add_test(NAME cx-model-capnp-schema-list-evolution-module COMMAND cx-model-capnp-schema-list-evolution-module-unit)
   endif()
 endif()

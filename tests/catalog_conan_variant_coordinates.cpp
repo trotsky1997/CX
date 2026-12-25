@@ -4,8 +4,9 @@
 #include <cassert>
 
 using namespace cx::upstream_native;
+using cx::string;
 
-// Source-only test entry point for the parent test runner.
+// Executable local collector regression.
 void test_catalog_conan_variant_coordinates() {
     CollectionInput input;
     input.registry = "conan";
@@ -51,6 +52,8 @@ void test_catalog_conan_variant_coordinates() {
     assert(found_repeat);
 
     CollectionInput invalid;
+    invalid.registry = "conan";
+    invalid.snapshot = "malformed";
     invalid.documents["bad.json"] = R"json({"recipes":[
       {"reference":"lib/1.0"},
       {"reference":"lib/2.0#r1","packages":[
@@ -61,4 +64,42 @@ void test_catalog_conan_variant_coordinates() {
     const auto partial = collect_conan_variant_coordinates(invalid);
     assert(partial.records.size() == 1);
     assert(!partial.issues.empty());
+}
+
+int main() {
+    test_catalog_conan_variant_coordinates();
+    CollectionInput anonymous;
+    anonymous.registry = "local-conan";
+    anonymous.snapshot = "anonymous";
+    anonymous.documents["one.json"] = R"json({"reference":"widget/1.0#r1","packages":[
+      {"package_id":"p","package_revision":"a","settings":{"os":"Linux"},"options":{"shared":true}}
+    ]})json";
+    anonymous.documents["two.json"] = R"json({"recipes":[
+      {"reference":"widget/1.0#r1","packages":[{"package_id":"p","package_revision":"a"}]},
+      {"reference":"widget/1.0@team/stable#r1","packages":[{"package_id":"p","package_revision":"a"}]}
+    ]})json";
+    const auto actual=collect_conan_variant_coordinates(anonymous);
+    assert(actual.records.size()==4 && actual.issues.empty());
+    bool anon_recipe=false,anon_binary=false,scoped=false;
+    for(const auto& row:actual.records) {
+        assert(row["capability"]=="metadata-only");
+        assert(row["observed"]["resolverAuthorized"]==false);
+        const auto& id=row["identity"]["nativeId"];
+        const auto& meta=row["package"]["metadata"];
+        if(id=="widget/1.0#r1") {
+            anon_recipe=true;
+            assert(meta["user"]=="" && meta["channel"]=="");
+            assert(meta["observations"].size()==2);
+        } else if(id=="widget/1.0#r1:p#a") {
+            anon_binary=true;
+            assert(meta["user"]=="" && meta["channel"]=="");
+            assert(meta["observations"].size()==2);
+            assert(row["identity"]["variant"]["variants"]["settings"]["os"]=="Linux");
+            assert(row["identity"]["variant"]["variants"]["options"]["shared"]==true);
+        } else if(id=="widget/1.0@team/stable#r1:p#a") {
+            scoped=true;
+            assert(meta["user"]=="team" && meta["channel"]=="stable");
+        }
+    }
+    assert(anon_recipe && anon_binary && scoped);
 }

@@ -5,7 +5,9 @@
 namespace cx::tensor {
 
 // Fixed-capacity, owning F32 key/value storage. Views borrow the cache's
-// allocations and remain valid while the cache lives.
+// allocations and remain valid until the owning allocation is destroyed or
+// replaced by move-assignment. Moving preserves that allocation and transfers
+// its active length; moved-from objects reject data operations until reassigned.
 class KvCache {
     Tensor keys_;
     Tensor values_;
@@ -21,8 +23,8 @@ class KvCache {
           key_features_(key_features), value_features_(value_features), max_bytes_(max_bytes) {}
 
 public:
-    KvCache(KvCache&&) noexcept = default;
-    KvCache& operator=(KvCache&&) noexcept = default;
+    KvCache(KvCache&&) noexcept;
+    KvCache& operator=(KvCache&&) noexcept;
     KvCache(const KvCache&) = delete;
     KvCache& operator=(const KvCache&) = delete;
 

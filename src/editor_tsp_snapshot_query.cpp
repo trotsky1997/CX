@@ -4,7 +4,11 @@
 #include "editor_tsp_python_type_records.hpp"
 
 #include <cstdint>
+#include <algorithm>
+#include <vector>
 #include <limits>
+#include <map>
+#include <set>
 
 namespace cx::editor {
 namespace {
@@ -41,6 +45,65 @@ bool snapshot_matches(const Json& object, std::uint64_t snapshot) {
     if (!object.contains("snapshot") || object.at("snapshot").is_null()) return true;
     const auto& value = object.at("snapshot");
     return unsigned_integer(value) && value.get<std::uint64_t>() == snapshot;
+}
+
+// Exact, owning native observations retain report-local identity. Comparing
+// only spelling would invent identity between unrelated compiler contexts.
+bool explicit_cxc_type(const Json& value) {
+    return value.is_object() && value.value("kind", string{}) == "cx.native-type/1" &&
+        value.value("provider", string{}) == "cxc" &&
+        value.value("origin", string{}) == "cxc.editor-facts.v1" &&
+        value.contains("reportTypeId") && unsigned_integer(value.at("reportTypeId")) &&
+        value.contains("reportUnit") && value.at("reportUnit").is_string() &&
+        !value.at("reportUnit").get_ref<const string&>().empty();
+}
+
+// The CXC fundamental leaf descriptor contains no report-local child IDs.
+// Scope this exception to the exact observed producer schema, same owning
+// unit and declared physical range. It is descriptor agreement, not type
+// graph identity, ABI equivalence or spelling-only equivalence.
+std::optional<Json> fundamental_leaf_descriptor(const Json& value) {
+    if (!explicit_cxc_type(value) || value.size()!=17 ||
+        value.at("reportTypeId")==0 ||
+        value.value("typeKindName", string{})!="fundamental" ||
+        !value.contains("typeKind") || !unsigned_integer(value.at("typeKind")) || value.at("typeKind")!=0 ||
+        !value.contains("cv") || !unsigned_integer(value.at("cv")) || value.at("cv")>255 ||
+        !value.contains("refQualifier") || !unsigned_integer(value.at("refQualifier")) || value.at("refQualifier")!=0 ||
+        !value.contains("element") || !unsigned_integer(value.at("element")) || value.at("element")!=0 ||
+        !value.contains("elementSpelling") || !value.at("elementSpelling").is_null() ||
+        !value.contains("parameters") || !value.at("parameters").is_array() || !value.at("parameters").empty() ||
+        !value.contains("parameterSpellings") || !value.at("parameterSpellings").is_array() || !value.at("parameterSpellings").empty() ||
+        !value.contains("variadic") || !value.at("variadic").is_boolean() || value.at("variadic")!=false ||
+        !value.contains("spelling") || !value.at("spelling").is_string() || value.at("spelling").get_ref<const string&>().empty() ||
+        !value.contains("cppSpelling") || !value.at("cppSpelling").is_string() || value.at("cppSpelling").get_ref<const string&>().empty() ||
+        !value.contains("typeAttributes") || !value.at("typeAttributes").is_object()) return std::nullopt;
+    const auto& attrs=value.at("typeAttributes");
+    // Current CXC FundamentalType's base standard enum prefix SignedChar
+    // through NullptrT (0..19); target-specific/extension cases are separate.
+    if(attrs.size()!=2 || !attrs.contains("fundamentalKind") || !unsigned_integer(attrs.at("fundamentalKind")) ||
+       attrs.at("fundamentalKind")>19 || !attrs.contains("target") || !unsigned_integer(attrs.at("target")) || attrs.at("target")!=0)
+        return std::nullopt;
+    auto descriptor=value;
+    descriptor.erase("reportTypeId");
+    descriptor.erase("reportUnit");
+    return descriptor;
+}
+std::optional<Json> agreed_fundamental_declaration(const std::vector<Json>& alternatives) {
+    if(alternatives.size()<2) return std::nullopt;
+    auto descriptor=fundamental_leaf_descriptor(alternatives.front());
+    if(!descriptor) return std::nullopt;
+    const auto& unit=alternatives.front().at("reportUnit");
+    std::set<Json> identities;
+    for(const auto& value:alternatives){
+        auto candidate=fundamental_leaf_descriptor(value);
+        if(!candidate || *candidate!=*descriptor || value.at("reportUnit")!=unit) return std::nullopt;
+        identities.insert(Json{{"reportUnit",value.at("reportUnit")},{"reportTypeId",value.at("reportTypeId")}});
+    }
+    if(identities.size()<2) return std::nullopt;
+    (*descriptor)["identityScope"]="fundamental-descriptor-agreement";
+    (*descriptor)["reportIdentities"]=Json::array();
+    for(const auto& identity:identities) (*descriptor)["reportIdentities"].push_back(identity);
+    return descriptor;
 }
 
 } // namespace
@@ -109,6 +172,12 @@ Json native_snapshot_query(const Session& session, const Json& params) {
 
     Json result = result_for(session, uri, "typeAbsent");
     const Json& range = params.at("range");
+    const bool exact_current_binding = fact_doc->contains("version") && open->contains("version") &&
+        fact_doc->at("version").is_number_integer() && fact_doc->at("version") == open->at("version") &&
+        fact_doc->contains("sourceText") && fact_doc->at("sourceText") == open->at("text");
+    std::map<string, std::vector<Json>> native_by_role;
+    std::set<string> ambiguous_roles;
+
     auto matches = [&](const Json& fact) {
         return fact.is_object() && fact.contains("range") && fact.at("range") == range;
     };
@@ -134,6 +203,12 @@ Json native_snapshot_query(const Session& session, const Json& params) {
             // their owning representation; no report-local IDs are invented.
             for (const char* key : {"declared", "computed", "expected"}) {
                 const string destination = string(key) + "Type";
+                if (exact_current_binding && type.contains(key) && explicit_cxc_type(type.at(key))) {
+                    auto& alternatives=native_by_role[destination];
+                    const auto& candidate=type.at(key);
+                    if(std::find(alternatives.begin(),alternatives.end(),candidate)==alternatives.end())
+                        alternatives.push_back(candidate);
+                }
                 if (result.at(destination).is_null() && type.contains(key) && !type.at(key).is_null())
                     result[destination] = session.native_tsp ? type.at(key) : python_type_record_response(session, uri, *fact_doc, type.at(key));
             }
@@ -145,6 +220,28 @@ Json native_snapshot_query(const Session& session, const Json& params) {
             copy_types(declaration);
             result["declarations"].push_back(declaration);
         }
+    }
+    for(const auto& [role,alternatives]:native_by_role){
+        if(alternatives.size()<2) continue;
+        // The physical declared-range query is the only exception: never
+        // assign a report-local graph ID to the agreed descriptor.
+        if(role=="declaredType"){
+            if(auto agreed=agreed_fundamental_declaration(alternatives)){
+                result[role]=std::move(*agreed);
+                continue;
+            }
+        }
+        ambiguous_roles.insert(role);
+    }
+    if (!ambiguous_roles.empty()) {
+        result["status"] = "typeAmbiguous";
+        result["ambiguousTypes"] = Json::array();
+        for (const char* field : {"declaredType", "computedType", "expectedType"}) {
+            if (!ambiguous_roles.contains(field)) continue;
+            result[field] = nullptr;
+            result["ambiguousTypes"].push_back(field);
+        }
+        return result;
     }
     if (!result.at("declaredType").is_null() || !result.at("computedType").is_null() ||
         !result.at("expectedType").is_null()) result["status"] = "ok";

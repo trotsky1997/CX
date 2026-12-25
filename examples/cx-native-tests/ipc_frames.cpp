@@ -17,11 +17,11 @@ namespace {
 using namespace cx::ipc;
 
 cx::Buffer payload(std::initializer_list<std::byte> bytes) {
-    return cx::Buffer(bytes);
+    return cx::Buffer::copy(cx::Bytes{bytes.begin(), bytes.size()});
 }
 
 cx::Bytes bytes_of(const cx::Buffer& buffer) {
-    return cx::Bytes{buffer.data(), buffer.size()};
+    return buffer.bytes();
 }
 
 bool equal_bytes(cx::Bytes a, cx::Bytes b) {
@@ -37,7 +37,7 @@ Frame sample_frame() {
     return frame;
 }
 
-CX_TEST(ipc_frames, wire_layout_and_round_trip) {
+CX_TEST("ipc_frames", "wire_layout_and_round_trip") {
     const auto frame = sample_frame();
     auto encoded = encode_frame(frame);
     CX_REQUIRE(encoded);
@@ -60,10 +60,13 @@ CX_TEST(ipc_frames, wire_layout_and_round_trip) {
     CX_CHECK(decoded.format == frame.format);
     CX_CHECK(decoded.id == frame.id);
     CX_CHECK(equal_bytes(bytes_of(decoded.payload), bytes_of(frame.payload)));
+    std::cout << "encoded:" << encoded->size() << ";decoded:" << decoded.payload.size()
+              << ";id-preserved:" << (decoded.id == frame.id) << ";bytes:"
+              << equal_bytes(bytes_of(decoded.payload), bytes_of(frame.payload)) << ";";
     CX_CHECK(decoder.finish());
 }
 
-CX_TEST(ipc_frames, fragmented_and_coalesced_stream) {
+CX_TEST("ipc_frames", "fragmented_and_coalesced_stream") {
     auto first = encode_frame(sample_frame());
     CX_REQUIRE(first);
     Frame notification;
@@ -90,10 +93,13 @@ CX_TEST(ipc_frames, fragmented_and_coalesced_stream) {
     CX_CHECK((*frames)[1].format == PayloadFormat::json);
     CX_CHECK(equal_bytes(bytes_of((*frames)[1].payload), bytes_of(notification.payload)));
     CX_CHECK(decoder.pending_bytes() == 0);
+    std::cout << "frames:" << frames->size() << ";payloads:"
+              << (*frames)[0].payload.size() << "," << (*frames)[1].payload.size()
+              << ";pending:" << decoder.pending_bytes() << ";";
     CX_CHECK(decoder.finish());
 }
 
-CX_TEST(ipc_frames, truncated_stream_and_reset) {
+CX_TEST("ipc_frames", "truncated_stream_and_reset") {
     auto wire = encode_frame(sample_frame());
     CX_REQUIRE(wire);
     for (const std::size_t length : {std::size_t{1}, frame_header_bytes - 1, frame_header_bytes, wire->size() - 1}) {
@@ -107,16 +113,17 @@ CX_TEST(ipc_frames, truncated_stream_and_reset) {
         auto recovered = decoder.push(bytes_of(*wire));
         CX_REQUIRE(recovered);
         CX_CHECK(recovered->size() == 1);
+        std::cout << "recovered:" << recovered->size() << ";";
         CX_CHECK(decoder.finish());
     }
 }
 
-CX_TEST(ipc_frames, malformed_headers_are_sticky) {
+CX_TEST("ipc_frames", "malformed_headers_are_sticky") {
     auto good = encode_frame(sample_frame());
     CX_REQUIRE(good);
     for (const std::size_t offset : {std::size_t{0}, std::size_t{4}, std::size_t{6}, std::size_t{20}}) {
-        auto bad = *good;
-        bad.data()[offset] = std::byte{0xff};
+        auto bad = good->clone();
+        bad.bytes()[offset] = std::byte{0xff};
         FrameDecoder decoder;
         CX_CHECK(!decoder.push(bytes_of(bad)));
         CX_CHECK(!decoder.push(bytes_of(*good)));
@@ -127,7 +134,7 @@ CX_TEST(ipc_frames, malformed_headers_are_sticky) {
     }
 }
 
-CX_TEST(ipc_frames, bounded_payload_and_frame_count) {
+CX_TEST("ipc_frames", "bounded_payload_and_frame_count") {
     auto frame = sample_frame();
     FrameLimits limits;
     limits.max_payload = 2;
@@ -145,7 +152,7 @@ CX_TEST(ipc_frames, bounded_payload_and_frame_count) {
     CX_CHECK(!count_decoder.push(cx::Bytes{twice.data(), twice.size()}));
 }
 
-CX_TEST(ipc_requests, completion_and_ownership) {
+CX_TEST("ipc_requests", "completion_and_ownership") {
     RequestState state;
     auto request = state.request(PayloadFormat::bytes, payload({std::byte{1}}));
     CX_REQUIRE(request);
@@ -156,10 +163,11 @@ CX_TEST(ipc_requests, completion_and_ownership) {
     reply.kind = FrameKind::response;
     reply.id = request->id;
     reply.payload = payload({std::byte{42}});
-    CX_CHECK(state.accept(reply) == ReplyStatus::accepted);
-    CX_CHECK(state.accept(reply) == ReplyStatus::duplicate);
+    CX_CHECK(state.accept(reply.clone()) == ReplyStatus::accepted);
+    CX_CHECK(state.accept(reply.clone()) == ReplyStatus::duplicate);
     CX_CHECK(state.pending() == 0);
     CX_CHECK(state.response_bytes() == 1);
+    std::cout << "completed:" << state.pending() << "," << state.response_bytes() << ";";
     auto taken = state.take(request->id);
     CX_REQUIRE(taken);
     CX_CHECK(taken->kind == FrameKind::response);
@@ -167,9 +175,11 @@ CX_TEST(ipc_requests, completion_and_ownership) {
     CX_CHECK(!state.take(request->id));
     CX_CHECK(state.response_bytes() == 0);
     CX_CHECK(state.retained() == 0);
+    std::cout << "taken:" << taken->payload.size() << ";remaining:"
+              << state.response_bytes() << "," << state.retained() << ";";
 }
 
-CX_TEST(ipc_requests, cancellation_and_close) {
+CX_TEST("ipc_requests", "cancellation_and_close") {
     RequestState state;
     auto request = state.request(PayloadFormat::bytes, {});
     CX_REQUIRE(request);
@@ -181,7 +191,7 @@ CX_TEST(ipc_requests, cancellation_and_close) {
     Frame late;
     late.kind = FrameKind::response;
     late.id = request->id;
-    CX_CHECK(state.accept(late) != ReplyStatus::accepted);
+    CX_CHECK(state.accept(late.clone()) != ReplyStatus::accepted);
     auto next = state.request(PayloadFormat::bytes, {});
     CX_REQUIRE(next);
     CX_CHECK(next->id != request->id);
@@ -190,10 +200,14 @@ CX_TEST(ipc_requests, cancellation_and_close) {
     CX_CHECK(state.pending() == 0);
     CX_CHECK(state.retained() == 0);
     CX_CHECK(!state.request(PayloadFormat::bytes, {}));
-    CX_CHECK(state.accept(late) == ReplyStatus::closed);
+    CX_CHECK(state.accept(late.clone()) == ReplyStatus::closed);
+    std::cout << "cancel-id:" << (cancel->id == request->id)
+              << ";next-id-distinct:" << (next->id != request->id)
+              << ";closed:" << state.closed() << ";pending-retained:"
+              << state.pending() << "," << state.retained() << ";";
 }
 
-CX_TEST(ipc_requests, limits_and_invalid_replies) {
+CX_TEST("ipc_requests", "limits_and_invalid_replies") {
     RequestLimits limits;
     limits.max_pending = 1;
     limits.max_request_bytes = 1;
@@ -206,21 +220,23 @@ CX_TEST(ipc_requests, limits_and_invalid_replies) {
     Frame reply;
     reply.kind = FrameKind::notification;
     reply.id = request->id;
-    CX_CHECK(state.accept(reply) == ReplyStatus::invalid_kind);
+    CX_CHECK(state.accept(reply.clone()) == ReplyStatus::invalid_kind);
     reply.kind = FrameKind::error;
     reply.id = 0;
-    CX_CHECK(state.accept(reply) != ReplyStatus::accepted);
+    CX_CHECK(state.accept(reply.clone()) != ReplyStatus::accepted);
     reply.id = request->id;
     reply.payload = payload({std::byte{1}, std::byte{2}});
-    CX_CHECK(state.accept(reply) == ReplyStatus::byte_limit);
+    CX_CHECK(state.accept(reply.clone()) == ReplyStatus::byte_limit);
     CX_CHECK(state.pending() == 1);
     reply.payload = payload({std::byte{3}});
-    CX_CHECK(state.accept(reply) == ReplyStatus::accepted);
+    CX_CHECK(state.accept(reply.clone()) == ReplyStatus::accepted);
     CX_CHECK(!state.request(PayloadFormat::bytes, {}));
     auto taken = state.take(request->id);
     CX_REQUIRE(taken);
     CX_CHECK(taken->kind == FrameKind::error);
-    CX_CHECK(state.request(PayloadFormat::bytes, {}).has_value());
+    auto reopened = state.request(PayloadFormat::bytes, {});
+    CX_CHECK(reopened.has_value());
+    std::cout << "taken:" << taken->payload.size() << ";new-admission:" << reopened.has_value() << ";";
 }
 
 } // namespace

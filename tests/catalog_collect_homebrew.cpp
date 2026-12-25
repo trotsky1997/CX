@@ -160,5 +160,46 @@ int main() {
     assert(cask_linux.at("package").at("dependencies").empty());
     const Json& cask_other = record_with_id(expanded, "homebrew/homebrew/core/cask:app#variation:other_platform");
     assert(cask_other.at("package").at("dependencies") == cask_base.at("package").at("dependencies"));
+    CollectionInput intent;
+    intent.registry = "homebrew/core";
+    intent.snapshot = "dependency-intent";
+    intent.documents["formula.json"] = R"({
+      "name":"intent", "version":"1.0", "aliases":["intent@1"],
+      "dependencies":[{"base-lib": {"version": "1.2"}}],
+      "uses_from_macos":["base-os"], "uses_from_macos_bounds":[{"since":"ventura"}],
+      "variations":{
+        "arm64_sonoma":{"dependencies":[{"name":"arm-lib","requirement":{"minimum":"2"}}],
+          "uses_from_macos":[{"arm-os":{"version":"new"}}],
+          "uses_from_macos_bounds":[{"since":"sonoma"}]},
+        "x86_64_linux":{"uses_from_macos":["linux-os"]},
+        "inherited":{},
+        "clear":{"uses_from_macos":[]}
+      }
+    })";
+    const auto observed = collect_homebrew(intent);
+    assert(observed.issues.empty() && observed.records.size() == 10);
+    for (const auto& row : observed.records) {
+        assert(row["capability"] == "metadata-only");
+        assert(row["observed"]["resolverAuthorized"] == false);
+        const auto& package = row["package"];
+        const auto& deps = package["dependencies"];
+        const string platform = package["variant"].value("platform", string{});
+        if (platform == "arm64_sonoma") {
+            assert(deps.size() == 2);
+            assert(deps[0]["name"] == "arm-lib" && deps[0]["requirement"]["minimum"] == "2");
+            assert(deps[1]["name"] == "arm-os" && deps[1]["requirement"]["version"] == "new");
+            assert(deps[1]["bounds"]["since"] == "sonoma");
+        } else {
+            assert(deps[0]["name"] == "base-lib" && deps[0]["requirement"]["version"] == "1.2");
+            if (platform == "clear") assert(deps.size() == 1);
+            else if (platform == "x86_64_linux") {
+                assert(deps.size() == 2 && deps[1]["name"] == "linux-os");
+                assert(!deps[1].contains("bounds"));
+            } else {
+                assert(deps.size() == 2 && deps[1]["name"] == "base-os");
+                assert(deps[1]["bounds"]["since"] == "ventura");
+            }
+        }
+    }
     return 0;
 }

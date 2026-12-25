@@ -19,36 +19,45 @@ struct Person {
     }
 };
 
-CX_TEST(model, decode_fields) {
+CX_TEST("model", "decode_fields") {
     cx::json::object input{{"name", "Ada"}, {"city", "Singapore"}};
-    auto person = cx::model::decode<Person>(input);
+    auto person = cx::model::validate<Person>(input);
     CX_REQUIRE(person);
     CX_CHECK(person->name == "Ada");
     CX_CHECK(person->city == "Singapore");
+    std::cout << "name:" << person->name << ";city:" << person->city << ";";
 }
 
-CX_TEST(model, encode_fields) {
+CX_TEST("model", "encode_fields") {
     Person person{"Ada", "Singapore"};
-    auto encoded = cx::model::encode(person);
+    auto encoded = cx::model::dump(person);
     CX_REQUIRE(encoded);
     CX_CHECK(encoded->at("name").as<std::string>() == "Ada");
     CX_CHECK(encoded->at("city").as<std::string>() == "Singapore");
+    std::cout << cx::json::stringify(*encoded);
 }
 
-CX_TEST(model, invalid_fields) {
+CX_TEST("model", "invalid_fields") {
     cx::json::object input{{"name", 42}, {"city", false}};
-    auto person = cx::model::decode<Person>(input);
-    CX_CHECK(!person);
+    auto person = cx::model::validate<Person>(input);
+    CX_REQUIRE(!person);
+    CX_CHECK(person.error().errors.size() == 2);
+    CX_CHECK(!person.error().truncated);
+    std::cout << person.error().json();
 }
 
-CX_TEST(model, owns_decoded_strings) {
+CX_TEST("model", "owns_decoded_strings") {
     auto person = [] {
         cx::json::object input{{"name", "Ada"}, {"city", "Singapore"}};
-        return cx::model::decode<Person>(input);
+        auto owned=cx::model::validate<Person>(input);
+        input["name"]=std::string("changed");
+        input["city"]=std::string("changed");
+        return owned;
     }();
     CX_REQUIRE(person);
     CX_CHECK(person->name == "Ada");
     CX_CHECK(person->city == "Singapore");
+    std::cout << "name:" << person->name << ";city:" << person->city << ";";
 }
 
 } // namespace

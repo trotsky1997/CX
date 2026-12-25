@@ -1,5 +1,6 @@
 #ifdef _WIN32
 #include "windows.hpp"
+#include "windows_command_line.hpp"
 #include "cross.hpp"
 #include "snapshot.hpp"
 #include "inputs.hpp"
@@ -57,25 +58,6 @@ struct Attributes {
             DeleteProcThreadAttributeList(list);
     }
 };
-std::wstring quote(const std::wstring &s) {
-    std::wstring result = L"\"";
-    size_t count = 0;
-    for (wchar_t c : s) {
-        if (c == L'\\') {
-            ++count;
-            continue;
-        }
-        if (c == L'"')
-            result.append(2 * count + 1, L'\\');
-        else
-            result.append(count, L'\\');
-        count = 0;
-        result += c;
-    }
-    result.append(2 * count, L'\\');
-    result += L'"';
-    return result;
-}
 std::wstring control(const string &id, const string &action) {
     return L"Local\\cx.dev." + path(id + "." + action).wstring();
 }
@@ -144,14 +126,16 @@ std::wstring environment_block(bool sealed, const Path &session, const Path &cwd
 }
 } // namespace
 std::wstring win_command_line(const Path &exe, const Strings &args) {
-    auto result = quote(exe.wstring());
-    for (const auto &arg : args) {
-        result += L' ';
-        result += quote(path(arg).wstring());
-    }
-    if (result.size() >= 32767)
-        fail("arguments", "Windows process command line exceeds 32766 UTF-16 code units");
-    return result;
+    static_assert(sizeof(wchar_t) == sizeof(char16_t), "Windows paths use UTF-16");
+    const auto units = [](const std::wstring& wide) {
+        return std::u16string(wide.begin(), wide.end());
+    };
+    std::vector<std::u16string> arguments;
+    arguments.reserve(args.size());
+    for (const auto& arg : args)
+        arguments.emplace_back(units(path(arg).wstring()));
+    const auto line = windows_command_line(units(exe.wstring()), arguments);
+    return std::wstring(line.begin(), line.end());
 }
 
 void set_windows_env(const char *key, const string &value) {

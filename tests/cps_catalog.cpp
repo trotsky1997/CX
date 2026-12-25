@@ -17,8 +17,14 @@ int main() {
     package.default_components = {"core"};
     package.configurations = {"Debug", "Release"};
     package.components = Json::object();
-    package.components["core"] = Json{{"requires", Json::array({"base >= 1"})},
-                                       {"abi", "cxx20"}};
+    package.components["core"] = Json{{"type", "interface"},
+        {"requires", Json::array({"base >= 1"})},
+        {"dependencies", Json::array({"shared"})},
+        {"abi", "cxx20"},
+        {"configurations", {
+            {"Debug", {{"requires", Json::array({"debug >= 2"})}}},
+            {"Release", {{"requires", Json::array()}, {"dependencies", Json::array({"release"})}}}
+        }}};
 
     auto result = collect_catalog({package}, "workspace", "snapshot-1");
     assert(result.has_value());
@@ -30,7 +36,24 @@ int main() {
     assert(first.at("variant").at("declaration_kind") == "metadata-only");
     assert(first.at("variant").at("component") == "core");
     assert(first.at("variant").at("configuration") == "Debug");
-    assert(first.at("dependencies").size() == 1);
+    assert(first.at("dependencies") == Json::array({"debug >= 2", "shared"}));
+    const auto& second = result->at(1);
+    assert(second.at("variant").at("configuration") == "Release");
+    assert(second.at("dependencies") == Json::array({"release"}));
+    for (const auto& record : *result) {
+        const auto& variant = record.at("variant");
+        const auto& mapped = record.at("metadata").at("registry_package");
+        assert(variant.at("component_data") == mapped.at("component").at("attributes"));
+        assert(!variant.at("component_data").contains("configurations"));
+        assert(variant.at("cps").at("components").at("core") == package.components.at("core"));
+        assert(variant.at("material_declaration") == false);
+        assert(variant.at("declaration_kind") == "metadata-only");
+        assert(mapped.at("provenance").at("material").at("available") == false);
+    }
+    Package invalid = package;
+    invalid.components["core"]["configurations"]["Release"] = Json::array();
+    const auto rejected = collect_catalog({invalid}, "workspace", "snapshot-1");
+    assert(!rejected && rejected.error().code == "invalid-configuration");
     assert(first.at("variant").at("native_identity") == first.at("native_id"));
     assert(result->at(0).at("id") != result->at(1).at("id"));
 

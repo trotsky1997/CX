@@ -18,10 +18,19 @@ struct RunShard {
 
 // Aggregate reports retain shard boundaries as metadata while also exposing a
 // conventional RunResult for the existing human, JSON, and JUnit formatters.
+struct ShardRange {
+    std::size_t test_begin = 0, test_count = 0;
+    std::optional<std::uint64_t> seed;
+    bool cancelled = false;
+};
+
 struct AggregateResult {
     RunResult result;
     std::vector<std::string> shard_labels;
+    std::vector<ShardRange> shard_ranges;
 
+    // JUnit display names include the shard ordinal to keep duplicate local
+    // identities distinct, without modifying the raw result.
     [[nodiscard]] std::string format(ReportFormat format) const;
 };
 

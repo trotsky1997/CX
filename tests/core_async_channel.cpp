@@ -86,6 +86,31 @@ void test_channel_send_receive_and_full_capacity() {
   assert(promoted.has_value() && *promoted == 21);
 }
 
+void test_move_only_value_ownership_after_close() {
+  AsyncChannel<std::unique_ptr<int>> channel(1);
+  auto buffered = std::make_unique<int>(11);
+  auto retained = std::make_unique<int>(22);
+  const auto* buffered_identity = buffered.get();
+  const auto* retained_identity = retained.get();
+  assert(channel.try_send(std::move(buffered)));
+  assert(!buffered && channel.full());
+  auto full = channel.try_send(std::move(retained));
+  assert(!full && full.error() == ChannelErrorCode::Full);
+  assert(retained.get() == retained_identity);
+  channel.close();
+  channel.close();
+  assert(channel.is_closed() && !channel.is_drained());
+  auto closed = channel.try_send(std::move(retained));
+  assert(!closed && closed.error() == ChannelErrorCode::Closed);
+  assert(retained.get() == retained_identity);
+  auto drained = channel.try_receive();
+  assert(drained && drained->get() == buffered_identity && **drained == 11);
+  assert(channel.is_drained());
+  auto empty = channel.try_receive();
+  assert(!empty && empty.error() == ChannelErrorCode::Closed);
+  assert(*retained == 22 && **drained == 11);
+}
+
 void test_close_wakes_waiters_and_errors_after_close() {
   AsyncChannel<int> receive_channel(1);
   bool receive_was_closed = false;
@@ -184,6 +209,7 @@ void test_semaphore_and_mutex_public_waiting_behavior() {
 
 int main() {
   test_channel_send_receive_and_full_capacity();
+  test_move_only_value_ownership_after_close();
   test_close_wakes_waiters_and_errors_after_close();
   test_destroy_suspended_task_then_close_or_destroy_channel();
   test_semaphore_and_mutex_public_waiting_behavior();

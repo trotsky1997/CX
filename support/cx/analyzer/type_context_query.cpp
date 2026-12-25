@@ -25,6 +25,19 @@ bool source_matches(const Json& object, const Json& source) {
 bool location_matches(const Json& row, const Json& request) {
     if (!row.is_object()) return false;
     const bool range = equal_field(row, "extent", "byte-range");
+    if (request.contains("byteOffset")) {
+        // Unlike legacy presumed points, this selector refers only to the
+        // producer's exact physical file and exclusive-ended byte extent.
+        if (!range || !row.contains("range") || !row.at("range").is_object()) return false;
+        const auto& r = row.at("range");
+        if (!equal_field(r, "file", request.at("source")) ||
+            !r.contains("beginByte") || !r.contains("endByte") ||
+            !natural(r.at("beginByte")) || !natural(r.at("endByte"))) return false;
+        const auto offset=request.at("byteOffset").get<std::uint64_t>();
+        const auto begin=r.at("beginByte").get<std::uint64_t>();
+        const auto end=r.at("endByte").get<std::uint64_t>();
+        return begin<=offset && offset<end;
+    }
     if (request.contains("beginByte")) {
         if (!range || !row.contains("range") || !row.at("range").is_object()) return false;
         const auto& r = row.at("range");
@@ -51,12 +64,22 @@ struct Ref {
 };
 std::vector<Ref> references(const Json& record) {
     std::vector<Ref> refs;
-    if (record.contains("element") && !record.at("element").is_null())
-        refs.push_back({record.at("element"), "element", 0});
+    const auto add = [&](const Json& value, const char* field, std::size_t position) {
+        if (value.is_object() && value.contains("type") && id_valid(value.at("type")))
+            refs.push_back({value.at("type"), field, position});
+        else if (value.is_object() && value.contains("typeId") && id_valid(value.at("typeId")))
+            refs.push_back({value.at("typeId"), field, position});
+        else refs.push_back({value, field, position});
+    };
+    for (const char* field : {"element", "owner", "alias", "aliasOf", "underlying",
+                              "underlyingType", "qualified", "unqualified", "pointee"}) {
+        if (record.contains(field) && !record.at(field).is_null())
+            add(record.at(field), field, 0);
+    }
     if (record.contains("parameters") && record.at("parameters").is_array()) {
         const auto& params = record.at("parameters");
         for (std::size_t i = 0; i < params.size(); ++i)
-            refs.push_back({params[i], "parameters", i});
+            add(params[i], "parameters", i);
     }
     return refs;
 }
@@ -76,13 +99,19 @@ Json type_context_query(const Json& report, const Json& request, std::size_t max
     if (!request.is_object()) throw std::invalid_argument("Expected a query object");
     const bool range = request.contains("beginByte") || request.contains("endByte");
     const bool point = request.contains("line") || request.contains("column");
-    if ((range && point) || ((range || point) && !request.contains("source")) ||
+    const bool offset = request.contains("byteOffset");
+    if ((range && point) || (offset && (range || point)) ||
+        ((range || point || offset) && !request.contains("source")) ||
+        (offset && (!natural(request.at("byteOffset")) || request.at("source")=="" ||
+            (report.contains("columnUnit") && report.at("columnUnit")!="byte"))) ||
         (request.contains("source") && !request.at("source").is_string()) ||
         (range && (!request.contains("beginByte") || !request.contains("endByte") ||
             !natural(request.at("beginByte")) || !natural(request.at("endByte")) ||
             request.at("endByte") < request.at("beginByte"))) ||
         (point && (!request.contains("line") || !request.contains("column") ||
-            !natural(request.at("line")) || !natural(request.at("column")))) ||
+            !natural(request.at("line")) || !natural(request.at("column")) ||
+            request.at("line") == 0 || request.at("column") == 0 ||
+            (report.contains("columnUnit") && report.at("columnUnit") != "byte"))) ||
         (request.contains("typeId") && !id_valid(request.at("typeId"))))
         throw std::invalid_argument("Invalid type context selector");
 
@@ -114,7 +143,7 @@ Json type_context_query(const Json& report, const Json& request, std::size_t max
         if (found == table.end()) return Json{{"status", "unknown"}, {"id", id}};
         return Json{{"status", "resolved"}, {"id", id}, {"record", *found->second}};
     };
-    if (request.contains("typeId") && !range && !point && !request.contains("source"))
+    if (request.contains("typeId") && !range && !point && !offset && !request.contains("source"))
         root(request.at("typeId"));
     for (const auto& row : report.at("observations")) {
         if (!location_matches(row, request)) continue;
@@ -154,7 +183,7 @@ Json type_context_query(const Json& report, const Json& request, std::size_t max
     if (report.contains("typeShapeQueries") && report.at("typeShapeQueries").is_array()) {
         for (const auto& query : report.at("typeShapeQueries")) {
             if (!query.is_object()) continue;
-            if (range || point || request.contains("source")) {
+            if (range || point || offset || request.contains("source")) {
                 if (!location_matches(query, request)) continue;
             }
             const char* fields[] = {"typeId", "root"};

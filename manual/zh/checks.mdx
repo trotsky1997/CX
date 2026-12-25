@@ -54,6 +54,52 @@ cx test --case calc/through/small --locked --offline --json
 
 测试失败时，报告保留参数、样本约定、已声明输入的摘要和 `replay` 对象。在 `cwd` 指定的目录内直接执行 `argv` 数组，即可锁定依赖并离线重跑该用例。重现命令不会覆盖已保存的基线。请把声明过的输入文件与工程一并保留，排查变化时核对文件摘要。
 
+## 实际选择两个命名原生用例
+
+在使用兼容 Linux CX/CXC preview SDK 的新目录中保存下面两个文件。
+这个本地小项目没有依赖。两个命名用例使用同一份源码，其中一个故意失败。
+
+```toml cx.toml
+[package]
+name = "case-demo"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+compiler = "cxc"
+channel = "preview"
+
+[native]
+kind = "test"
+modules = false
+output = "case-demo"
+sources = ["main.cpp"]
+tests = [
+  { label = "pass", arguments = ["ok"] },
+  { label = "fail", arguments = ["bad"] }
+]
+```
+
+```cpp main.cpp
+int main(int argc, char** argv) {
+    if (argc != 2) return 2;
+    return argv[1][0] == 'o' ? 0 : 7;
+}
+```
+
+```bash
+cx test --list --offline --json
+cx test --case case-demo/pass --offline --json
+cx test --case case-demo/fail --offline --json
+```
+
+列出用例的命令返回两个可用、已选中的用例 ID，不会执行它们。
+第二条命令只选择 `case-demo/pass`，退出状态为 0；第三条只选择
+`case-demo/fail`，程序返回 7，CX 测试命令返回非零状态。
+故意失败的示例不代表测试套件通过。请在 JSON 中分别查看
+`cases`、`passed`、`failed` 以及失败用例的 `status`，不要与 CLI
+本身的退出状态混淆。
+
 ## 追查为什么重新编译
 
 ```bash

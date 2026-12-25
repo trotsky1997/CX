@@ -1,0 +1,59 @@
+---
+title: "CLI reference"
+description: "Discover commands and their supported options from the installed executable."
+---
+
+
+CX is versioned independently of CXC. Start with the version and help from the
+actual installed executable, rather than assuming all preview features are present.
+
+```bash
+cx --version
+cx --help
+cx build --help
+```
+
+| Command | Purpose | Example |
+| --- | --- | --- |
+| `cx check` | Ask the selected compiler to check sources | `cx check --offline` |
+| `cx build` | Compile and link the selected program | `cx build --offline --json` |
+| `cx run` | Build as needed, then run the program | `cx run --offline` |
+
+These examples use the project from [Quickstart](/quickstart). With `--json`,
+keep the process status separate from the report. A successful command does not
+imply that unselected targets or tests were executed.
+
+For more detail, see [CI reports](/automation), [project selection](/project),
+and [symbol lookup](/reference). This page is a small task-oriented command
+reference, not a generated exhaustive list of C++ APIs.
+
+## Configuration and public API reference
+
+```bash
+cx project schema > cx.schema.json
+cx doc --help
+```
+
+The schema command prints the installed executable's manifest JSON Schema. Use
+it when looking up allowed fields rather than guessing configuration keys.
+
+For C++ symbols, the source of truth is the declaration in the current project
+or SDK. For example, create the following header:
+
+```cpp shape.hpp
+namespace geometry {
+    int area(int side);
+}
+```
+
+```bash
+cx doc reference geometry::area --file shape.hpp --offline --json
+```
+
+This is a local source lookup, not a compiler-generated semantic API index.
+In a suitably configured development environment, `cx doc` generates an API
+index; `--out` selects a destination, `--test` executes marked examples, and
+`--private` opts into private declarations. See [symbol reference](/reference)
+for scope and evidence distinctions. A website-wide, versioned symbol browser
+generated from public declarations is a direction for the documentation system,
+not a published feature claimed by these examples.

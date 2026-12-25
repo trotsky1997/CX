@@ -59,6 +59,7 @@ struct LayoutDocument {
     std::uint64_t file_id=0;
     std::vector<StructureLayout> structures;
     std::vector<EnumerationLayout> enumerations;
+    std::optional<Location> file_id_location; // Original source @ position when available.
 };
 struct LayoutOptions {
     std::size_t max_declarations=4096;

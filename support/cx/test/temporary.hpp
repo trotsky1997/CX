@@ -41,8 +41,9 @@ public:
     TemporaryFixture(TemporaryFixture&&) = delete;
     TemporaryFixture& operator=(TemporaryFixture&&) = delete;
 
-    // The runner invokes these methods. Setup failure also cleans up resources
-    // already acquired, including when on_setup() skips or throws.
+    // The runner invokes these methods. If on_setup() skips or throws, its
+    // acquired resources remain available through on_teardown() before cleanup.
+    // A failure to acquire the directory invokes neither custom hook.
     void set_up(Context& context) final;
     void tear_down(Context& context) final;
 

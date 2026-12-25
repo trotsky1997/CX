@@ -58,12 +58,14 @@ TypeKind type_kind(const Json& row) {
 
 using Nodes = std::map<Json, const Json*>;
 
-Json resolve(const Json* value, const Nodes& nodes) {
+Json resolve(const Json* value, const Nodes& nodes, bool graph_truncated) {
     const Json* id = value ? reference(*value) : nullptr;
     if (!id) return Json{{"status", "unresolved"}, {"reason", "missing-type-reference"}};
     auto found = nodes.find(*id);
     if (found == nodes.end())
-        return Json{{"status", "unresolved"}, {"reason", "type-record-unavailable"}, {"typeId", *id}};
+        return Json{{"status", graph_truncated ? "limited" : "unresolved"},
+                    {"reason", graph_truncated ? "type-record-outside-graph" : "type-record-unavailable"},
+                    {"typeId", *id}};
     return Json{{"status", "resolved"}, {"typeId", *id}, {"record", *found->second}};
 }
 
@@ -108,14 +110,16 @@ Json callable_signature(const Json& root, const Json& records, bool graph_trunca
         if (kind == TypeKind::function) {
             result["form"] = result.at("wrappers").empty() ? "direct" : "wrapped";
             result["function"] = row;
-            result["returnType"] = resolve(row.contains("element") ? &row.at("element") : nullptr, nodes);
+            result["returnType"] = resolve(row.contains("element") ? &row.at("element") : nullptr, nodes, graph_truncated);
             bool incomplete = result.at("returnType").at("status") != "resolved";
+            bool limited = result.at("returnType").at("status") == "limited";
             if (row.contains("parameters") && row.at("parameters").is_array()) {
                 const auto& arguments = row.at("parameters");
                 const auto count = std::min(arguments.size(), max_parameters);
                 for (std::size_t i = 0; i < count; ++i) {
-                    auto parameter = resolve(&arguments.at(i), nodes);
+                    auto parameter = resolve(&arguments.at(i), nodes, graph_truncated);
                     if (parameter.at("status") != "resolved") incomplete = true;
+                    if (parameter.at("status") == "limited") limited = true;
                     parameter["index"] = i;
                     parameter["reference"] = arguments.at(i);
                     result["parameters"].push_back(std::move(parameter));
@@ -126,6 +130,7 @@ Json callable_signature(const Json& root, const Json& records, bool graph_trunca
             }
             if (result.at("parametersTruncated") == true)
                 return finish("limited", "parameter-limit");
+            if (limited) return finish("limited", "function-types-outside-graph");
             if (incomplete) return finish("unresolved", "incomplete-function-types");
             return finish("available", "function-record-resolved");
         }

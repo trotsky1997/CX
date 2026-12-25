@@ -94,6 +94,13 @@ Result<MomentumSGD> MomentumSGD::from_state(Tensor velocity,
     });
 }
 
+Result<MomentumSGD> MomentumSGD::clone() const {
+    return detail::guard([&]() -> Result<MomentumSGD> {
+        auto velocity=velocity_.clone();if (!velocity) return std::unexpected(velocity.error());
+        MomentumSGD snapshot(std::move(*velocity),learning_rate_,momentum_,weight_decay_);
+        snapshot.step_=step_;return snapshot;
+    });
+}
 Result<Tensor> MomentumSGD::step(TensorView parameters, TensorView gradient) {
     return step(parameters,gradient,learning_rate_);
 }
@@ -122,8 +129,16 @@ Result<Tensor> MomentumSGD::step(TensorView parameters, TensorView gradient,floa
             if (!std::isfinite(*p) || !std::isfinite(*g))
                 return detail::fail(ErrorCode::invalid_data,
                                     "Momentum SGD parameters and gradients must be finite");
-            const double velocity = static_cast<double>(momentum_) * *old + *g +
-                                    static_cast<double>(weight_decay_) * *p;
+            // The previous velocity and coupled decay may nearly cancel.
+            // Retain a smaller gradient through that cancellation before
+            // rounding the next owning F32 momentum state.
+            double sum=static_cast<double>(momentum_)* *old, correction=0;
+            for(double term : {static_cast<double>(*g),static_cast<double>(weight_decay_)* *p}) {
+                const double next=sum+term;
+                correction+=std::abs(sum)>=std::abs(term)?(sum-next)+term:(term-next)+sum;
+                sum=next;
+            }
+            const double velocity=sum+correction;
             const double value = static_cast<double>(*p) -
                                  static_cast<double>(learning_rate) * velocity;
             if (!finite_f32(velocity) || !finite_f32(value))
@@ -187,6 +202,13 @@ Result<RMSProp> RMSProp::from_state(Tensor mean_square,
     });
 }
 
+Result<RMSProp> RMSProp::clone() const {
+    return detail::guard([&]() -> Result<RMSProp> {
+        auto mean=mean_square_.clone();if (!mean) return std::unexpected(mean.error());
+        RMSProp snapshot(std::move(*mean),learning_rate_,decay_,epsilon_,weight_decay_);
+        snapshot.step_=step_;return snapshot;
+    });
+}
 Result<Tensor> RMSProp::step(TensorView parameters, TensorView gradient) {
     return step(parameters,gradient,learning_rate_);
 }

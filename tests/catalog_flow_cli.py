@@ -105,12 +105,16 @@ class CatalogFlowCliTests(unittest.TestCase):
         self.assertEqual(shown["records"][0]["package"]["dependencies"][0]["name"], "fixture-lib")
 
     def test_view_operation_returns_metadata_view_flags(self):
-        viewed = self.json_command("catalog", "native-index", "--from", self.view)
+        index = self.root / "native-index.json"
+        index.write_text(json.dumps({"format": "cx-index/1", "registry": {"label": "fixture"},
+                                     "packages": {"alpha": {"versions": [{"version": "1"}]},
+                                                  "beta": {"versions": [{"version": "2"}]}}}), encoding="utf-8")
+        viewed = self.json_command("catalog", "native-index", "--from", index)
         self.assertEqual(viewed["format"], "cx-catalog-view/1")
         self.assertFalse(viewed["materialized"])
         self.assertFalse(viewed["consumptionAllowed"])
         self.assertEqual([r["id"] for r in viewed["records"]],
-                         ["fixture-record-alpha", "fixture-record-beta"])
+                         ["alpha@1", "beta@2"])
 
     def test_index_and_query_index_use_local_view(self):
         database = self.root / "fixture-index.sqlite"
@@ -124,31 +128,36 @@ class CatalogFlowCliTests(unittest.TestCase):
     def test_candidates_operation_matches_fixture_identity(self):
         result = self.json_command("catalog", "candidates", "--catalog", self.view,
                                    "--name", "alpha-tool")
-        self.assertTrue(result["records"])
-        self.assertTrue(any(item.get("id") == "fixture-record-alpha" for item in result["records"]))
-        self.assertFalse(result["consumptionAllowed"])
+        self.assertEqual(result["format"], "cx-catalog-candidates/1")
+        self.assertEqual(result["count"], 1)
+        candidate, = result["candidates"]
+        coord = candidate["adapterCoordinate"]
+        self.assertEqual((coord["id"], coord["provider"], coord["version"]),
+                         ("fixture-record-alpha", "fixture-provider", "1.2.3"))
+        self.assertFalse(candidate["consumptionAllowed"])
+        self.assertFalse(result["policy"]["fetchExecuted"])
 
     def test_unsupported_query_operation_is_rejected(self):
         result = self.run_cx("catalog", "unsupported-query-op", "--catalog", self.view,
-                             "--json", expected=0)
+                             "--json", expected=1)
         self.assertIn("unknown_operation", result.stderr + result.stdout)
 
     def test_missing_catalog_and_required_arguments_are_reported(self):
-        no_catalog = self.run_cx("catalog", "search", "--json", expected=0)
+        no_catalog = self.run_cx("catalog", "search", "--json", expected=1)
         self.assertIn("catalog_input_required", no_catalog.stderr + no_catalog.stdout)
 
-        no_database = self.run_cx("catalog", "query-index", expected=0)
+        no_database = self.run_cx("catalog", "query-index", expected=1)
         self.assertIn("catalog_request", no_database.stderr + no_database.stdout)
         self.assertIn("database", no_database.stderr + no_database.stdout)
 
-        no_source = self.run_cx("catalog", "native-index", expected=0)
+        no_source = self.run_cx("catalog", "native-index", expected=1)
         self.assertIn("catalog_request", no_source.stderr + no_source.stdout)
         self.assertIn("source", no_source.stderr + no_source.stdout)
 
     def test_view_cannot_be_published_as_materialized_catalog(self):
         destination = self.root / "published"
         result = self.run_cx("catalog", "publish", "--catalog", self.view,
-                             "--out", destination, expected=0)
+                             "--out", destination, expected=1)
         self.assertIn("catalog_material_required", result.stderr + result.stdout)
         self.assertFalse(destination.exists())
 

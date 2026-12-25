@@ -88,8 +88,10 @@ struct ErrorCause {
     template <std::size_t Cap>
     explicit ErrorCause(const ErrorContext<Error, Cap> &ctx, std::string msg = {},
                         std::string op = {})
-        : context(detail::normalize_context(ctx, context_truncated)),
-          source_operation(std::move(op)), message(std::move(msg)) {}
+        : context(ctx.cause()), source_operation(std::move(op)), message(std::move(msg)) {
+        // Normalize only after the truncation member has begun its lifetime.
+        context = detail::normalize_context(ctx, context_truncated);
+    }
 
     [[nodiscard]] const Error &error() const noexcept { return context.cause(); }
     [[nodiscard]] ErrorCode error_code() const noexcept { return context.cause().kind(); }
@@ -152,8 +154,11 @@ class ErrorReport {
     explicit ErrorReport(const ErrorContext<Error, Cap> &ctx, std::string_view message = {},
                          std::string_view source_operation = {}, std::string_view path = {},
                          ReportLimits limits = {})
-        : context_(detail::normalize_context(ctx, source_context_truncated_)),
-          source_operation_(source_operation), message_(message), path_(path), limits_(limits) {}
+        : context_(ctx.cause()), source_operation_(source_operation), message_(message),
+          path_(path), limits_(limits) {
+        // Preserve source truncation even when all retained frames fit here.
+        context_ = detail::normalize_context(ctx, source_context_truncated_);
+    }
 
     [[nodiscard]] static std::optional<ErrorReport>
     from_accumulator(ErrorAccumulator &accumulator, Error summary_error,

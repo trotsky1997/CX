@@ -54,8 +54,32 @@ void named_case_filter_source_tests() {
     assert(calls == 0);
 }
 
+void byte_glob_and_owned_snapshot() {
+    using namespace cx::test;
+    int calls = 0;
+    const std::string name = "\xc3\xa9";
+    const auto snapshot = [&] {
+        Registry registry;
+        auto registration = add_named_cases<int>(registry, "Suite.[x]", "case",
+            {NamedCase<int>(name, 1), NamedCase<int>("a", 2)},
+            [&](Context&, const int&) {++calls;});
+        assert(registration.ok() && registration.registered == 2);
+        const auto one_byte = select_named_cases(registry, {"Suite.[x]", "?"});
+        assert(one_byte.selected.size() == 1 && one_byte.cases[1].selected);
+        assert(select_named_cases(registry, {"Suite.x", "*"}).selected.empty());
+        auto two_bytes = select_named_cases(registry, {"Suite.[x]", "??"});
+        assert(two_bytes.selected.size() == 1 && two_bytes.cases[0].selected);
+        return two_bytes;
+    }();
+    assert(snapshot.cases.size() == 2 && snapshot.cases[0].name == name);
+    assert(snapshot.cases[0].registry_index == 0 && !snapshot.cases[1].selected);
+    assert(snapshot.selected[0].id == snapshot.cases[0].info.id);
+    assert(snapshot.selected[0].suite == "Suite.[x]" && calls == 0);
+}
+
 } // namespace
 
 int main() {
     named_case_filter_source_tests();
+    byte_glob_and_owned_snapshot();
 }

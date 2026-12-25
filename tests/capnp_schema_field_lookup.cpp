@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "support/cx/model/capnp_schema_field_lookup.hpp"
 #include <cassert>
+#include <iostream>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -56,7 +57,34 @@ int main() {
     parsed->declarations.push_back(root);
     auto duplicate_path = lookup_field(*parsed, container, std::string{"items"});
     assert(!duplicate_path && duplicate_path.error() == LookupError::ambiguous_declaration);
-    parsed.reset();
+    parsed = std::unexpected(Error{}); // Destroy the contained source document.
     assert(nested->field.type.name == "Text");
     assert(by_id->field.name == "items");
+    constexpr std::string_view source=R"capnp(@1;
+struct Outer {
+  struct Box(T,U) @0xaabbccddeeff0011 $tag("box") {
+    value @0 :List(T) $tag("field");
+  }
+}
+struct Plain { value @0 :UInt16; }
+)capnp";
+    std::optional<FieldDescription> owned;
+    {
+        auto doc=parse(source);
+        assert(doc);
+        auto box=lookup_field(*doc,std::vector<std::string>{"Outer","Box"},std::uint16_t{0});
+        auto explicit_id=lookup_field(*doc,0xaabbccddeeff0011ULL,std::string("value"));
+        assert(box && explicit_id && box->generic_parameters==explicit_id->generic_parameters);
+        auto plain=lookup_field(*doc,std::vector<std::string>{"Plain"},std::uint16_t{0});
+        assert(plain && plain->generic_parameters.empty() && plain->declaration_annotations.empty());
+        owned=std::move(*box);
+    }
+    assert(owned && (owned->generic_parameters==std::vector<std::string>{"T","U"}));
+    assert(owned->declaration_location.offset==source.find("struct Box"));
+    assert(owned->declaration_annotations.size()==1 &&
+           owned->declaration_annotations[0].expression=="\"box\"" &&
+           owned->declaration_annotations[0].location.offset==source.find("$tag(\"box"));
+    assert(owned->field.annotations.size()==1 && owned->field.annotations[0].expression=="\"field\"");
+    assert(owned->field.type.arguments[0].name=="T");
+    std::cout << "PASS Capnp field lookup owns declaration source metadata\n";
 }

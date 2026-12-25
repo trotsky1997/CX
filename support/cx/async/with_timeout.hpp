@@ -59,7 +59,7 @@ template <typename T>
     EventLoop& loop, Task<T> task, std::chrono::steady_clock::time_point deadline,
     std::stop_token token = {}) {
     using clock = std::chrono::steady_clock;
-    if (!task.valid() || task.done()) {
+    if (!task.valid() || task.started() || task.done()) {
         throw std::logic_error("cx::async::with_deadline requires an unstarted task");
     }
 

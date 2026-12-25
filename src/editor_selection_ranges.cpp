@@ -79,13 +79,12 @@ bool matches(char open, char close) {
            (open == '(' && close == ')');
 }
 
-std::vector<Span> block_spans(const string& source) {
+std::vector<Span> block_spans(const std::vector<lint::Token>& tokens) {
     struct Open { std::size_t offset; char delimiter; };
     std::vector<Open> stack;
     std::vector<Span> blocks;
     // The lexer keeps comments and literals opaque. Token text may reference source.
-    const auto lexed = lint::lex(source);
-    for (const auto& token : lexed.tokens) {
+    for (const auto& token : tokens) {
         if (token.kind != lint::TokenKind::punctuation || token.text.size() != 1) continue;
         const char c = token.text.front();
         if (c == '{' || c == '[' || c == '(') {
@@ -102,6 +101,20 @@ std::vector<Span> block_spans(const string& source) {
     return blocks;
 }
 
+std::vector<Span> qualified_names(const std::vector<lint::Token>& tokens) {
+    std::vector<Span> spans;
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        if (tokens[i].kind != lint::TokenKind::identifier) continue;
+        const auto first = i;
+        while (i + 2 < tokens.size() && tokens[i + 1].kind == lint::TokenKind::punctuation &&
+               tokens[i + 1].text == "::" && tokens[i + 2].kind == lint::TokenKind::identifier &&
+               tokens[i].offset + tokens[i].text.size() == tokens[i + 1].offset &&
+               tokens[i + 1].offset + tokens[i + 1].text.size() == tokens[i + 2].offset)
+            i += 2;
+        if (i > first) spans.push_back({tokens[first].offset, tokens[i].offset + tokens[i].text.size()});
+    }
+    return spans;
+}
 } // namespace
 
 Json selection_ranges(const string& source, const Json& positions) {
@@ -119,19 +132,55 @@ Json selection_ranges(const string& source, const Json& positions) {
     Json result = Json::array();
     if (offsets.empty()) return result;
     const auto lines = line_spans(text);
-    const auto blocks = block_spans(text);
+    const auto lexed = lint::lex(text);
+    const auto blocks = block_spans(lexed.tokens);
+    const auto names = qualified_names(lexed.tokens);
     const Span document{0, text.size()};
     for (const auto cursor : offsets) {
         std::vector<Span> candidates;
-        const auto word = word_at(text, cursor);
+        // At a matched opener immediately following an identifier, word_at
+        // would prefer the identifier to the left. That word is outside the
+        // delimiter span and prevents extending the selection into the group.
+        const bool opening_group = std::any_of(blocks.begin(), blocks.end(),
+            [cursor](Span block) { return block.begin == cursor; });
+        const auto word = opening_group ? Span{cursor, cursor} : word_at(text, cursor);
         if (word.begin != word.end) candidates.push_back(word);
         else candidates.push_back({cursor, cursor});
+        // Literal, comment and numeric tokens are meaningful selection parents, not
+        // delimiters. Prefer the exact opaque token over a crossing line span.
+        std::optional<Span> opaque;
+        for (const auto& token : lexed.tokens) {
+            if (token.offset > cursor) break;
+            if (token.kind != lint::TokenKind::literal && token.kind != lint::TokenKind::comment &&
+                token.kind != lint::TokenKind::number) continue;
+            Span span{token.offset, token.offset + token.text.size()};
+            if (cursor < span.end && contains(span, candidates.back())) {
+                opaque = span;
+                candidates.push_back(span);
+                break;
+            }
+        }
         const auto line = std::upper_bound(lines.begin(), lines.end(), cursor,
             [](std::size_t offset, Span span) { return offset < span.begin; });
-        if (line != lines.begin() && at_cursor(*std::prev(line), cursor))
-            candidates.push_back(*std::prev(line));
-        for (const auto block : blocks)
-            if (at_cursor(block, cursor)) candidates.push_back(block);
+        if (line != lines.begin() && at_cursor(*std::prev(line), cursor)) {
+            const auto span = *std::prev(line);
+            if (!opaque || contains(span, *opaque) || contains(*opaque, span))
+                candidates.push_back(span);
+        }
+        // Delimiter spans include their opening token but not the byte
+        // after the closing token. At adjacent groups, the caret belongs
+        // to the group beginning here, not the one that just ended.
+        for (const auto block : blocks) {
+            if (block.begin > cursor || cursor >= block.end) continue;
+            // Select argument/subscript content before its full matched group.
+            // Do not infer an interior at an opener/closer or for empty groups.
+            if ((text[block.begin] == '(' || text[block.begin] == '[') &&
+                block.end - block.begin > 2 && block.begin < cursor && cursor < block.end - 1)
+                candidates.push_back({block.begin + 1, block.end - 1});
+            candidates.push_back(block);
+        }
+        for (const auto name : names)
+            if (name.begin <= cursor && cursor < name.end) candidates.push_back(name);
         candidates.push_back(document);
         std::sort(candidates.begin(), candidates.end(), [](Span a, Span b) {
             const auto as = a.end - a.begin, bs = b.end - b.begin;

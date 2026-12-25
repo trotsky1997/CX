@@ -70,6 +70,41 @@ def main():
         assert optional_findings[0]["offset"] == maybe_access
         assert optional_findings[0]["length"] == len("maybe.value()")
 
+        # Native report boundary: the call point and the member's physical
+        # identifier range are distinct; only proven disengaged state is used.
+        value_offset = maybe_access + len("maybe.")
+        member = {"file": str(source), "line": 1, "column": value_offset + 1,
+                  "extent": "byte-range", "range": {"file": str(source),
+                  "beginByte": value_offset, "endByte": value_offset + 5}}
+        observation = {"file": str(source), "line": 1, "column": maybe_access + 1,
+                       "optionalValueAccess": {"state": "disengaged-temporary",
+                           "receiverTypeId": 1, "member": member}}
+        report = {"format": "cxc.editor-facts.v1", "columnUnit": "byte",
+                  "types": [{"id": 1, "spelling": "optional<int>", "typeKindName": "class"}],
+                  "observations": [observation, observation]}
+        def native_findings():
+            facts.write_text(json.dumps(report), encoding="utf-8")
+            result = invoke(exe, "--json", "--checks", "cx.optional.unchecked-value",
+                            "--typed-facts", str(facts), "--typed-facts-format", "cxc", str(source))
+            assert result.returncode == 0, result.stderr
+            result = json.loads(result.stdout)
+            assert result["diagnostics"] == [], result
+            return result["findings"]
+        actual = native_findings()
+        assert len(actual) == 1 and actual[0]["offset"] == value_offset and actual[0]["length"] == 5
+        assert "edit" not in actual[0]
+        observation["optionalValueAccess"]["state"] = "unknown"
+        assert native_findings() == []
+        observation["optionalValueAccess"]["state"] = "disengaged-temporary"
+        observation["optionalValueAccess"]["receiverTypeId"] = 999
+        assert native_findings() == []
+        observation["optionalValueAccess"]["receiverTypeId"] = 1
+        member["range"]["file"] = str(source.with_name("foreign.cpp"))
+        assert native_findings() == []
+        member["range"]["file"] = str(source)
+        member["column"] -= 1
+        assert native_findings() == []
+
 
 if __name__ == "__main__":
     main()

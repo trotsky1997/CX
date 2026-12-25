@@ -59,6 +59,9 @@ constexpr Rule rules[] = {
     {"CX4015", "deleted", "This call requires a deleted copy constructor",
      "The selected overload constructs an element from a constant reference, but copying this type is disabled.",
      "Decide whether to transfer the value, construct it in place or keep an independent object."},
+    {"CX4016", "conversion", "The implicit conversion is ambiguous",
+     "The compiler reported more than one possible conversion to the requested type.",
+     "Review the compiler's candidates and explicitly construct the intended result type. Avoid an unchecked cast."},
     {"CX4014", "member", "This type has no such member",
      "Member lookup did not find the requested name on this type.",
      "Check the receiver's type and the member spelling."},
@@ -180,6 +183,9 @@ string classify(const Json &row, const string &raw) {
         return "CX4006";
     if (s.contains("use of deleted function") || s.contains("call to deleted"))
         return "CX4008";
+    if (s.starts_with("conversion from '") && s.contains(" to '") &&
+        s.ends_with("' is ambiguous"))
+        return "CX4016";
     if (s.contains("invalid conversion from") || s.contains("cannot convert") ||
         s.contains("cannot initialize a variable of type") || s.contains("invalid initialization of reference"))
         return "CX4004";

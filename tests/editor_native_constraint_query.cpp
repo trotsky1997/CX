@@ -4,6 +4,7 @@
 #include <cassert>
 
 using namespace cx::editor;
+    using cx::Json;
 
 int main() {
     Session session;

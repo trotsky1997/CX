@@ -56,6 +56,8 @@ inline std::string table_label(std::string_view kind, std::string_view name) {
 inline bool table_valid_name(std::string_view name) {
     if (name.empty() || name.size() > table_name_limit) return false;
     while (!name.empty()) {
+        const auto byte = static_cast<unsigned char>(name.front());
+        if (byte < 0x20 || byte == 0x7f) return false;
         const auto n = cx::model::impl::json::utf8(name);
         if (!n) return false;
         name.remove_prefix(n);

@@ -86,10 +86,26 @@ int main() {
     auto outside = input;
     outside.files[0].source = temp.path / "outside.hpp";
     write_file(outside.files[0].source, "outside\n");
-    assert(!native_file_set_plan(outside));
+    auto outside_result = native_file_set_plan(outside);
+    assert(!outside_result && outside_result.error().code == "source_escape");
+    assert(outside_result.error().message.find(temp.path.generic_string()) == std::string::npos);
     auto missing = input;
     missing.files[1].source = "generated/missing.hpp";
-    assert(!native_file_set_plan(missing));
+    auto missing_leaf = native_file_set_plan(missing);
+    assert(!missing_leaf && missing_leaf.error().code == "source_status");
+    assert(missing_leaf.error().message.find("generated/missing.hpp") != std::string::npos);
+    assert(missing_leaf.error().message.find(root.generic_string()) == std::string::npos);
+    missing.files[1].source = "generated/absent-parent/missing.hpp";
+    auto missing_parent = native_file_set_plan(missing);
+    assert(!missing_parent && missing_parent.error().code == "source_status");
+    assert(missing_parent.error().message.find("generated/absent-parent/missing.hpp") != std::string::npos);
+    assert(missing_parent.error().message.find(root.generic_string()) == std::string::npos);
+    missing.files[1].source = root / "generated" / "absolute-missing.hpp";
+    auto absolute_declared = native_file_set_plan(missing);
+    assert(!absolute_declared && absolute_declared.error().code == "source_status");
+    assert(absolute_declared.error().message.find("generated/absolute-missing.hpp") != std::string::npos);
+    assert(absolute_declared.error().message.find(root.generic_string()) == std::string::npos);
+    assert(!fs::exists(prefix));
     auto wrong_include = input;
     wrong_include.files[0].include_directory = Path{"lib"};
     assert(!native_file_set_plan(wrong_include));
@@ -100,6 +116,9 @@ int main() {
     if (!ec) {
         auto linked = input;
         linked.files[0].source = "include/link.hpp";
-        assert(!native_file_set_plan(linked));
+        auto linked_result = native_file_set_plan(linked);
+        assert(!linked_result && linked_result.error().code == "source_symlink");
+        assert(linked_result.error().message.find(temp.path.generic_string()) == std::string::npos);
+        assert(linked_result.error().message.find("outside.hpp") == std::string::npos);
     }
 }

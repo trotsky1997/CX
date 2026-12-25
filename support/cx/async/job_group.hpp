@@ -124,6 +124,13 @@ class JobGroup {
     Executor& executor_;
     std::shared_ptr<detail::JobGroupState> state_;
 
+    // WorkScope must reject a callback's self-drain before contending
+    // with an outside owner that is already waiting for this callback.
+    friend class WorkScope;
+    [[nodiscard]] bool in_callback_here() const noexcept {
+        return detail::ActiveGroupScope::is_active(state_.get());
+    }
+
     JobGroup(Executor& executor, std::shared_ptr<detail::JobGroupState> state) noexcept
         : executor_(executor), state_(std::move(state)) {}
 
@@ -215,7 +222,7 @@ class JobGroup {
     // Must run outside worker callbacks to avoid pool starvation; joining from a
     // callback of this same group returns self_join without closing admission.
     [[nodiscard]] cx::Result<void, JobGroupError> join() {
-        if (detail::ActiveGroupScope::is_active(state_.get()))
+        if (in_callback_here())
             return std::unexpected(JobGroupError::self_join);
         std::unique_lock lock(state_->mutex);
         state_->closed = true;

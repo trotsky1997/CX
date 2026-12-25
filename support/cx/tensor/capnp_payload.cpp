@@ -21,15 +21,13 @@ wire::Error error(wire::ErrorCode code, std::string_view message) {
 bool shape_size(const Shape& shape, const PayloadLimits& limits,
                 std::size_t& count, std::size_t& bytes) {
     if (shape.size() > limits.max_rank) return false;
-    count = 1; // Rank zero is one scalar.
-    for (const auto dim : shape) {
-        if (dim == 0 || static_cast<std::uint64_t>(dim) > limits.max_dimension)
-            return false;
-        if (dim > limits.max_elements || count > limits.max_elements / dim)
-            return false;
-        if (count > std::numeric_limits<std::size_t>::max() / dim) return false;
-        count *= dim;
-    }
+    for (const auto dim : shape)
+        if (static_cast<std::uint64_t>(dim) > limits.max_dimension) return false;
+    // Exactly the owning Tensor shape contract: rank zero is a scalar,
+    // any zero extent means zero elements, including with other nonzero extents.
+    auto logical_count = elements(shape);
+    if (!logical_count || *logical_count > limits.max_elements) return false;
+    count = *logical_count;
     if (count > std::numeric_limits<std::size_t>::max() / sizeof(float)) return false;
     bytes = count * sizeof(float);
     return bytes <= limits.max_storage_bytes;
@@ -137,7 +135,7 @@ PayloadResult decode_payload(cx::Bytes message, PayloadLimits limits) {
     for (std::size_t i = 0; i < shape_reader->size(); ++i) {
         auto dim = shape_reader->scalar<std::uint64_t>(i);
         if (!dim) return std::unexpected(dim.error());
-        if (*dim == 0 || *dim > limits.max_dimension ||
+        if (*dim > limits.max_dimension ||
             *dim > std::numeric_limits<std::size_t>::max())
             return std::unexpected(error(wire::ErrorCode::invalid_value,
                                          "Invalid tensor dimension"));

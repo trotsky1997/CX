@@ -36,6 +36,10 @@ int main() {
         IgnoredResultFact{{source.size(), 2}, {0, 1}, true, false, true}};
     assert(typed_rule_findings(source, unproven).empty());
 
+    constexpr std::string_view nested = "consume(result);";
+    const std::vector<TypedFact> nested_fact{IgnoredResultFact{{8,6},{0,16},true,true,true}};
+    const auto nested_findings = typed_rule_findings(nested,nested_fact);
+    assert(nested_findings.size()==1 && !nested_findings[0].edit);
     constexpr std::string_view optional_source = "x.value();";
     std::vector<TypedFact> optional_facts{
         OptionalValueAccessFact{{0, 9}, true, true, false}};

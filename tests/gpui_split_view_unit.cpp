@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <limits>
 
 using namespace cx::gpui;
 
@@ -28,6 +29,10 @@ int main() {
     assert(split.begin_drag(bounds, Point{214.0F, 100.0F}));
     split.drag_to(bounds, Point{900.0F, 100.0F});
     assert(near(split.first_extent, 372.0F)); // second pane minimum is retained
+    split.drag_to(bounds, Point{std::numeric_limits<float>::quiet_NaN(), 100.0F});
+    assert(split.dragging && near(split.first_extent, 372.0F));
+    split.drag_to(bounds, Point{214.0F, std::numeric_limits<float>::infinity()});
+    assert(split.dragging && near(split.first_extent, 372.0F));
     split.drag_to(bounds, Point{-100.0F, 100.0F});
     assert(near(split.first_extent, 100.0F));
     split.end_drag();
@@ -48,6 +53,16 @@ int main() {
     assert(near(vertical.divider_bounds(vertical_bounds).y, 87.0F));
     assert(near(vertical.second_bounds(vertical_bounds).y, 91.0F));
 
+    assert(vertical.begin_drag(vertical_bounds, Point{20.0F, 89.0F}));
+    vertical.drag_to(vertical_bounds, Point{20.0F, 109.0F});
+    assert(vertical.dragging && near(vertical.first_extent, 100.0F));
+    vertical.drag_to(vertical_bounds, Point{20.0F, -std::numeric_limits<float>::infinity()});
+    assert(vertical.dragging && near(vertical.first_extent, 100.0F));
+    vertical.drag_to(vertical_bounds, Point{std::numeric_limits<float>::quiet_NaN(), 89.0F});
+    assert(vertical.dragging && near(vertical.first_extent, 100.0F));
+    vertical.drag_to(vertical_bounds, Point{20.0F, 89.0F});
+    assert(vertical.dragging && near(vertical.first_extent, 80.0F));
+    vertical.end_drag();
     vertical.set_extent(999.0F, Rect{0.0F, 0.0F, 100.0F, 30.0F});
     assert(near(vertical.first_extent, 26.0F));
     return 0;

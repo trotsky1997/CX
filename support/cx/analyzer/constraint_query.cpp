@@ -238,16 +238,22 @@ bool extract_location(const Json& row, Json& out, MaterialState& state) {
         if (row.contains("offset") && detail::natural(row.at("offset"))) {
             const auto offset = row.at("offset").get<std::uint64_t>();
             std::uint64_t length = 0;
-            if (row.contains("length") && detail::natural(row.at("length"))) {
+            if (row.contains("length")) {
+                if (!detail::natural(row.at("length"))) {
+                    state.add_limitation("invalid_physical_range", "Compiler offset length is not a non-negative integer");
+                    return false;
+                }
                 length = row.at("length").get<std::uint64_t>();
+            }
+            if (offset > std::numeric_limits<std::uint64_t>::max() - length) {
+                state.add_limitation("invalid_physical_range", "Compiler offset plus length overflows");
+                return false;
             }
             out["offset"] = offset;
             out["length"] = length;
-            if (offset <= std::numeric_limits<std::uint64_t>::max() - length) {
-                Json out_range{{"beginByte", offset}, {"endByte", offset + length}};
-                if (!file.empty()) out_range["file"] = file;
-                out["range"] = std::move(out_range);
-            }
+            Json out_range{{"beginByte", offset}, {"endByte", offset + length}};
+            if (!file.empty()) out_range["file"] = file;
+            out["range"] = std::move(out_range);
         }
     }
 

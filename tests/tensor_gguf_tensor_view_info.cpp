@@ -36,12 +36,33 @@ void test_tensor_gguf_tensor_view_info() {
     assert(other_info.byte_count == 32);
     assert(other_info.storage_offset == 0);
 
+    // The projected GGUF storage descriptor is independent of the decoded
+    // CPU tensor's row-major shape, f32 type, and allocated byte count.
+    auto value = Tensor::zeros(DType::f32, {3, 64});
+    assert(value && value->view().storage.size() == 3 * 64 * sizeof(float));
+    GgufTensorDescriptor descriptor{"decoded.weight", {64, 3}, 2, 256};
+    Result<GgufModelParameter> loaded = GgufModelParameter{
+        std::move(descriptor), std::move(*value)};
+    auto original = gguf_tensor_view_info(loaded, 108);
+    assert(original);
+    assert(original->name == "decoded.weight" && original->type == 2);
+    assert((original->shape == std::vector<std::uint64_t>{64, 3}));
+    assert(original->storage_offset == 256 && original->byte_count == 108);
+    assert(loaded->value.dtype() == DType::f32);
+    assert((loaded->value.shape() == Shape{3, 64}));
+    loaded->descriptor.name = "changed";
+    loaded->descriptor.dimensions.clear();
+    loaded->descriptor.offset = 0;
+    assert(original->name == "decoded.weight" && original->storage_offset == 256);
+    assert((original->shape == std::vector<std::uint64_t>{64, 3}));
+
     // A native loader failure must remain a failure with its original code.
     Result<GgufModelParameter> failed = std::unexpected(
         Error{ErrorCode::unsupported, "unsupported GGUF tensor encoding"});
     const auto result = gguf_tensor_view_info(failed, 108);
     assert(!result);
     assert(result.error().code == ErrorCode::unsupported);
+    assert(result.error().message == "unsupported GGUF tensor encoding");
 }
 
 int main() { test_tensor_gguf_tensor_view_info(); return 0; }

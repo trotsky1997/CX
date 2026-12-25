@@ -38,6 +38,7 @@ enum class AverageDivisor {
 
 // Input is NCHW. Weights are OIHW, with I equal to input channels per group.
 // Bias, when present, has shape [O]. Convolution uses cross-correlation.
+// Products and compensated sums use F64 before one F32 narrowing.
 // All tensors must be f32. Inputs may have arbitrary valid byte strides.
 // Output dimensions use floor division and become zero if the effective
 // kernel exceeds the padded input. Outputs are owning contiguous tensors.
@@ -51,6 +52,7 @@ Result<Tensor> conv2d(TensorView input, TensorView weights,
 // kernel samples. Padding contributes no samples to max pooling. A window
 // without valid samples returns -infinity for max and zero for average.
 // AverageDivisor::full_kernel counts padded positions in the divisor.
+// Average pooling sums in compensated F64 and divides before F32 narrowing.
 // Max pooling propagates NaN from any valid sample.
 Result<Shape> pool2d_shape(const Shape& input, const Pool2DOptions& options);
 Result<Tensor> max_pool2d(TensorView input, const Pool2DOptions& options);

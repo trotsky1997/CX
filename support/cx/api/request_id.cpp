@@ -31,6 +31,13 @@ cx::http::Response bad_request() {
     return response;
 }
 
+cx::http::Response generator_error() {
+    cx::http::Response response;
+    response.status = 500;
+    response.reason = "Internal Server Error";
+    return response;
+}
+
 } // namespace
 
 std::expected<void, RequestIdError> validate_request_id(
@@ -85,13 +92,17 @@ std::expected<cx::http::Middleware, RequestIdError> request_id(RequestIdOptions 
 
             if (id.empty()) {
                 if (generator) {
-                    std::lock_guard lock(*generator_mutex);
-                    id = generator();
+                    try {
+                        std::lock_guard lock(*generator_mutex);
+                        id = generator();
+                    } catch (...) {
+                        return generator_error();
+                    }
                 } else {
                     const auto value = counter->fetch_add(1, std::memory_order_relaxed);
                     id = std::to_string(value);
                 }
-                if (!validate_request_id(id, limit)) return bad_request();
+                if (!validate_request_id(id, limit)) return generator_error();
             }
 
             cx::http::Request request = original;

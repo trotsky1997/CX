@@ -397,7 +397,7 @@ Layout layout_cpp(std::string_view source, Language language, const Style& style
             gap = line_gap(newline, style, depth, blanks, continuation);
         } else if (cur.kind == Kind::line_comment || cur.kind == Kind::block_comment || comment(t[i-1])) {
             gap = " ";
-        } else if (prev == "," && parens && column + now.size() + 2 > style.column_limit) {
+        } else if (prev == "," && parens && style.column_limit && column + now.size() + 2 > style.column_limit) {
             gap = line_gap(newline, style, depth, 0, style.continuation_indent);
         } else {
             bool space = (angles && angles->touches(i) && now == "{" && block[i]) ||

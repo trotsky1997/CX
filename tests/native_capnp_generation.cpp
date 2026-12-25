@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <iostream>
 #include <string_view>
 #include <variant>
 
@@ -13,12 +14,12 @@ namespace files = cx::model::capnp::generated_files;
 void test_header_and_module() {
     const std::string source = R"(@0xbad0bad0bad0bad1;
 using Other = import "other.capnp";
-struct Person { name @0 :Text; }
+struct Person { name @0 :Text; row @1 :Other.Other; }
 )";
     const schema::ImportSourceLoader loader = [](std::string_view key, std::string_view)
         -> std::expected<schema::ImportSource, schema::Error> {
         if (key == "other.capnp")
-            return schema::ImportSource{"schemas/other.capnp", "@0xbad0bad0bad0bad2; struct Other {}"};
+            return schema::ImportSource{"schemas/other.capnp", "@0xbad0bad0bad0bad2; struct Other { value @0 :UInt16; }"};
         return std::unexpected(schema::Error{{}, "unexpected import"});
     };
     cx::NativeCapnpGenerationOptions options;
@@ -26,6 +27,8 @@ struct Person { name @0 :Text; }
     options.stem = "demo/person";
     options.configuration = "Debug";
     options.module_name = "demo.person";
+    options.cpp_namespace = "demo";
+    options.module_mode = schema::ModuleCodegenMode::bound;
     auto result = cx::plan_native_capnp_generation(options, source, loader);
     assert(result);
     assert(result->source_identity == options.input);
@@ -41,8 +44,22 @@ struct Person { name @0 :Text; }
     for (const auto& output : result->outputs) {
         assert(output.record.source_identity == options.input);
         assert(output.record.dependencies == std::vector<std::string>{"schemas/other.capnp"});
-        assert(!output.source.empty());
+        assert(output.source.find("cx_capnp") != std::string::npos);
+        assert(output.source.find("struct Person") != std::string::npos);
+        assert(output.source.find("uint16_t value") != std::string::npos);
     }
+    assert(result->outputs[1].source.find("export module demo.person;") != std::string::npos);
+    const auto namespace_header = result->outputs[0].source.find("namespace demo {");
+    const auto namespace_module = result->outputs[1].source.find("namespace demo {");
+    assert(namespace_header != std::string::npos && namespace_module != std::string::npos);
+    assert(result->outputs[1].source.substr(namespace_module, result->outputs[0].source.size() - namespace_header) ==
+           result->outputs[0].source.substr(namespace_header));
+    std::cout << "linked_inputs=" << result->inputs.size() << " bound_outputs=" << result->outputs.size()
+              << " header_bytes=" << result->outputs[0].source.size()
+              << " module_bytes=" << result->outputs[1].source.size() << " body_equal=1\n";
+    auto unsupported=options;
+    unsupported.module_mode=schema::ModuleCodegenMode::standalone;
+    assert(!cx::plan_native_capnp_generation(unsupported, source, loader));
     options.configuration = "Release";
     options.module_name.clear();
     auto release = cx::plan_native_capnp_generation(options, source, loader);

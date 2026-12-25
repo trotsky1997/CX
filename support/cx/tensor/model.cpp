@@ -14,6 +14,14 @@ Result<Tensor> canonical_float(Tensor value,std::size_t limit){
     if(value.dtype()!=DType::f16&&value.dtype()!=DType::bf16)return detail::fail(ErrorCode::dtype,"Dense model weights require f32, f16, bf16 or a supported GGUF quantized type");
     return convert_float(value.view(),DType::f32,limit);
 }
+Result<Tensor> canonical_budget(Tensor value,std::size_t& remaining){
+    auto canonical=canonical_float(std::move(value),remaining);
+    if(!canonical)return std::unexpected(canonical.error());
+    const auto bytes=canonical->view().storage.size();
+    if(bytes>remaining)return detail::fail(ErrorCode::allocation,"Dense model aggregate canonical weights exceed their byte budget");
+    remaining-=bytes;
+    return canonical;
+}
 Result<void> configuration(const DenseModelOptions& options){
     if(options.output_layout!=DenseWeightLayout::output_rows&&options.output_layout!=DenseWeightLayout::hidden_rows)return detail::fail(ErrorCode::unsupported,"Unknown dense output matrix layout");
     if(options.rms_normalize&&(!std::isfinite(options.epsilon)||options.epsilon<0))return detail::fail(ErrorCode::invalid_data,"Dense model RMS epsilon must be finite and nonnegative");return {};
@@ -27,9 +35,10 @@ std::size_t DenseEmbeddingModel::output_size()const noexcept{
 }
 Result<DenseEmbeddingModel> DenseEmbeddingModel::from_weights(Tensor embeddings,Tensor output,std::optional<Tensor> bias,DenseModelOptions options){return detail::guard([&]()->Result<DenseEmbeddingModel>{
     if(auto status=configuration(options);!status)return std::unexpected(status.error());
-    auto embedding_weight=canonical_float(std::move(embeddings),options.max_weight_bytes);if(!embedding_weight)return std::unexpected(embedding_weight.error());
-    auto output_weight=canonical_float(std::move(output),options.max_weight_bytes);if(!output_weight)return std::unexpected(output_weight.error());
-    std::optional<Tensor> bias_weight;if(bias){auto value=canonical_float(std::move(*bias),options.max_weight_bytes);if(!value)return std::unexpected(value.error());bias_weight.emplace(std::move(*value));}
+    std::size_t remaining=options.max_weight_bytes;
+    auto embedding_weight=canonical_budget(std::move(embeddings),remaining);if(!embedding_weight)return std::unexpected(embedding_weight.error());
+    auto output_weight=canonical_budget(std::move(output),remaining);if(!output_weight)return std::unexpected(output_weight.error());
+    std::optional<Tensor> bias_weight;if(bias){auto value=canonical_budget(std::move(*bias),remaining);if(!value)return std::unexpected(value.error());bias_weight.emplace(std::move(*value));}
     const auto& es=embedding_weight->shape();const auto& os=output_weight->shape();
     if(es.size()!=2||!es[0]||!es[1])return detail::fail(ErrorCode::invalid_shape,"Embedding weights must have positive [vocabulary, hidden] shape");
     if(os.size()!=2||!os[0]||!os[1])return detail::fail(ErrorCode::invalid_shape,"Dense output weights must be a positive rank-two matrix");
@@ -37,15 +46,23 @@ Result<DenseEmbeddingModel> DenseEmbeddingModel::from_weights(Tensor embeddings,
     const auto classes=options.output_layout==DenseWeightLayout::output_rows?os[0]:os[1];
     if(hidden!=es[1])return detail::fail(ErrorCode::incompatible_shape,"Embedding width and dense output hidden dimension differ");
     if(bias_weight&&(bias_weight->shape().size()!=1||bias_weight->shape()[0]!=classes))return detail::fail(ErrorCode::incompatible_shape,"Dense bias must have shape [classes]");
-    std::size_t bytes=0;auto consume=[&](const Tensor& value)->bool{const auto size=value.view().storage.size();if(size>options.max_weight_bytes||bytes>options.max_weight_bytes-size)return false;bytes+=size;return true;};
-    if(!consume(*embedding_weight)||!consume(*output_weight)||(bias_weight&&!consume(*bias_weight)))return detail::fail(ErrorCode::allocation,"Dense model aggregate f32 weights exceed their byte budget");
     return DenseEmbeddingModel(std::move(*embedding_weight),std::move(*output_weight),std::move(bias_weight),options);
 });}
 Result<DenseEmbeddingModel> DenseEmbeddingModel::from_gguf(cx::Bytes image,const DenseModelNames& names,DenseModelOptions options,gguf::Limits limits){return detail::guard([&]()->Result<DenseEmbeddingModel>{
     if(auto status=configuration(options);!status)return std::unexpected(status.error());
     if(names.embeddings.empty()||names.output.empty()||(names.bias&&names.bias->empty()))return detail::fail(ErrorCode::invalid_data,"GGUF dense model weight names must be explicit nonempty names");
     auto directory=gguf::read(image,limits);if(!directory)return std::unexpected(directory.error());
-    auto load=[&](const std::string& name,const char* role)->Result<Tensor>{auto value=gguf::load_tensor(*directory,image,name,options.max_weight_bytes);if(!value)return std::unexpected(Error{value.error().code,std::string(role)+" ("+name+"): "+value.error().message});return std::move(*value);};
+    // Decode/canonicalize each weight against the remaining aggregate
+    // allowance before decoding subsequent weights. F16/BF16 expansion
+    // consumes its canonical F32 size, not its encoded file size.
+    std::size_t remaining=options.max_weight_bytes;
+    auto load=[&](const std::string& name,const char* role)->Result<Tensor>{
+        auto value=gguf::load_tensor(*directory,image,name,remaining);
+        if(!value)return std::unexpected(Error{value.error().code,std::string(role)+" ("+name+"): "+value.error().message});
+        auto canonical=canonical_budget(std::move(*value),remaining);
+        if(!canonical)return std::unexpected(Error{canonical.error().code,std::string(role)+" ("+name+"): "+canonical.error().message});
+        return canonical;
+    };
     auto embeddings=load(names.embeddings,"Embedding weights");if(!embeddings)return std::unexpected(embeddings.error());auto output=load(names.output,"Dense output weights");if(!output)return std::unexpected(output.error());
     std::optional<Tensor> bias;if(names.bias){auto value=load(*names.bias,"Dense bias");if(!value)return std::unexpected(value.error());bias.emplace(std::move(*value));}
     return from_weights(std::move(*embeddings),std::move(*output),std::move(bias),options);

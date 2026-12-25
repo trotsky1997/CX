@@ -21,7 +21,8 @@ enum class MethodLookupError {
     missing_interface_index,
     ambiguous_interface_index,
     unknown_method,
-    ambiguous_method
+    ambiguous_method,
+    not_interface
 };
 
 // All data is owned, including the method's parameter and result types.
@@ -30,6 +31,12 @@ struct MethodDescription {
     std::optional<std::uint64_t> interface_id;
     std::string declaring_interface;
     interface_index::InterfaceModel::Method method;
+    // Source metadata of the requested interface, not necessarily the
+    // declaring interface when a resolved inherited method is returned.
+    Location interface_location;
+    std::vector<AnnotationApplication> interface_annotations;
+    std::vector<std::string> generic_parameters;
+    std::vector<std::string> interface_extends;
 };
 
 // Build the owned inheritance index from declarations in the source document.
@@ -37,6 +44,12 @@ struct MethodDescription {
 [[nodiscard]] std::expected<interface_index::Index, interface_index::Error> build_interface_index(
     const Document& document, std::string_view root,
     std::span<const interface_model::Interface> imported = {});
+
+// Query a method declared directly in a source interface by name or ordinal.
+// No inheritance/index resolution is performed, even if base names are present.
+[[nodiscard]] std::expected<MethodDescription, MethodLookupError> lookup_declared_method(
+    const Document& document, const DeclarationIdentity& declaration,
+    const MethodIdentity& method);
 
 // Resolve the requested interface by exact declaration path or explicit ID.
 // The index root must match the declaration's dotted path. An unqualified

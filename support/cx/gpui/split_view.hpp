@@ -78,7 +78,8 @@ struct SplitView {
     }
 
     void drag_to(Rect bounds, Point point) noexcept {
-        if (!dragging) return;
+        // Invalid pointer samples do not move or end an active divider drag.
+        if (!dragging || !std::isfinite(point.x) || !std::isfinite(point.y)) return;
         const float coordinate = axis == Axis::horizontal ? point.x : point.y;
         const float start = axis == Axis::horizontal ? bounds.x : bounds.y;
         set_extent(coordinate - start - drag_offset, bounds);

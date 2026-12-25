@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <cx/model/capnp_local_pipeline.hpp>
+#include <cx/model/capnp.hpp>
+#include <iostream>
 
 #include <cstdlib>
 #include <memory>
@@ -166,10 +168,77 @@ void test_failure_and_close() {
     require(!table.resolve(*id));
 }
 
+namespace wire=cx::model::capnp;
+cx::Buffer encode(std::uint64_t value) {
+    wire::Builder builder;
+    auto root=builder.root().init_struct({1,0});
+    require(bool(root)&&bool(root->set_scalar<std::uint64_t>(0,value)));
+    auto result=builder.finish(); require(bool(result)); return std::move(*result);
+}
+std::uint64_t decode(cx::Bytes bytes) {
+    auto reader=wire::Reader::parse(bytes); require(bool(reader));
+    auto root=reader->root().as_struct(); require(bool(root));
+    return root->scalar<std::uint64_t>(0).value();
+}
+class NativeIncrement final : public Capability {
+public:
+    unsigned calls=0;
+    std::expected<cx::Buffer, Error> call(std::uint64_t iface,std::uint16_t method,cx::Bytes parameters,
+        std::stop_token) override {
+        require(iface==interface_id&&method==1);
+        ++calls;
+        return encode(decode(parameters)+1);
+    }
+};
+void test_native_owning_chain_with_parallel_root() {
+    CapabilityTable table(2);
+    auto increment=std::make_shared<NativeIncrement>(); auto id=table.insert(increment); require(bool(id));
+    LocalRpcSession session(table);
+    LocalPipeline pipeline(session,4);
+    auto root=pipeline.submit(LocalPipelineCall{*id,interface_id,1,encode(10)});
+    auto parallel=pipeline.submit(LocalPipelineCall{*id,interface_id,1,encode(100)});
+    require(root&&parallel);
+    unsigned callbacks=0;
+    auto follow=[&](QuestionResult result)->std::expected<LocalPipelineCall,Error>{
+        require(result.state==QuestionState::fulfilled);
+        auto parent=std::move(result).take_buffer();
+        const auto value=decode(parent.bytes());
+        require(value==11+callbacks); ++callbacks;
+        return LocalPipelineCall{*id,interface_id,1,std::move(parent)};
+    };
+    auto child=pipeline.then(*root,follow); require(bool(child));
+    auto leaf=pipeline.then(*child,follow); require(bool(leaf));
+    auto full=pipeline.submit(LocalPipelineCall{*id,interface_id,1,encode(999)});
+    require(!full&&full.error().code==ErrorCode::limit);
+    require(!pipeline.consume(*root));
+    require(pipeline.pump(1)==1&&increment->calls==1&&callbacks==1);
+    // A parallel active root is still pending; consuming it prematurely cannot
+    // publish a rejection or lose its question while pumping another root.
+    require(!pipeline.consume(*parallel)&&session.pending()==2);
+    require(pipeline.pump(1)==1&&increment->calls==2);
+    auto parallel_reply=pipeline.consume(*parallel); require(parallel_reply&&parallel_reply->state==QuestionState::fulfilled);
+    auto parallel_owned=std::move(*parallel_reply).take_buffer();
+    require(decode(parallel_owned.bytes())==101&&!pipeline.consume(*parallel));
+    require(pipeline.pump(1)==1&&increment->calls==3&&callbacks==2);
+    require(pipeline.pump(1)==1&&increment->calls==4);
+    auto reply=pipeline.consume(*leaf); require(reply&&reply->state==QuestionState::fulfilled);
+    auto owned=std::move(*reply).take_buffer(); require(decode(owned.bytes())==13);
+    require(!pipeline.consume(*leaf)&&!pipeline.consume(*root)&&pipeline.size()==0&&session.pending()==0);
+    auto cancelled=pipeline.submit(LocalPipelineCall{*id,interface_id,1,encode(20)}); require(bool(cancelled));
+    auto follower=pipeline.then(*cancelled,follow);require(bool(follower));
+    require(bool(pipeline.cancel(*cancelled))&&pipeline.pump(10)==0&&increment->calls==4&&callbacks==2);
+    auto c=pipeline.consume(*follower);require(c&&c->state==QuestionState::cancelled);
+    require(pipeline.size()==0&&session.pending()==0);
+    std::cout<<"PASS local owning pipeline with interleaved root\n"
+             <<"Observed dispatch="<<increment->calls<<" callbacks="<<callbacks
+             <<" chain_final="<<decode(owned.bytes())<<" independent_final="<<decode(parallel_owned.bytes())
+             <<" queue_limit=1 cancelled_chain=1 remaining_jobs="<<pipeline.size()<<" pending="<<session.pending()<<"\n";
+}
 } // namespace
 
 int main() {
     test_chain();
     test_cancellation();
     test_failure_and_close();
+    test_native_owning_chain_with_parallel_root();
 }

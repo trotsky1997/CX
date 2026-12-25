@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "cx/core/byte_cursor.hpp"
 
 #include <array>
 #include <cstddef>
@@ -8,6 +7,13 @@
 #include <cstdlib>
 #include <limits>
 #include <utility>
+
+#include <span>
+#ifdef CX_CORE_MODULE_SIDE
+import cx.core;
+#else
+#include <cx/core.hpp>
+#endif
 
 namespace {
 
@@ -152,6 +158,37 @@ void test_subviews() {
     CHECK(short_cursor.position() == 0);
 }
 
+void test_payload_bound() {
+    const std::array<std::byte, 5> input{std::byte{0xff}, std::byte{2},
+        std::byte{0}, std::byte{0xa5}, std::byte{0}};
+    cx::ByteCursor root(input);
+    CHECK(root.read_u8().value() == 0xff);
+    auto sub = root.read_subcursor(4);
+    CHECK(sub);
+    auto too_large = sub->read_length_prefixed(1);
+    CHECK(!too_large);
+    check_error(too_large.error(), cx::BinaryErrorKind::payload_limit, 1);
+    CHECK(too_large.error().code() == "cx.core.binary.payload_limit");
+    CHECK(sub->position() == 0 && sub->offset() == 1);
+    auto bounded_cursor = sub->read_length_prefixed_cursor(2);
+    CHECK(bounded_cursor && bounded_cursor->offset() == 2);
+    CHECK(bounded_cursor->read_u8().value() == 0);
+    CHECK(bounded_cursor->read_u8().value() == 0xa5);
+    CHECK(sub->offset() == 4);
+    auto empty = sub->read_length_prefixed(0);
+    CHECK(empty && empty->empty() && sub->empty());
+
+    const std::array<std::byte, 1> truncated{std::byte{3}};
+    cx::ByteCursor cursor(truncated);
+    auto bound_first = cursor.read_length_prefixed_cursor(2);
+    CHECK(!bound_first);
+    check_error(bound_first.error(), cx::BinaryErrorKind::payload_limit, 0);
+    auto short_input = cursor.read_length_prefixed(3);
+    CHECK(!short_input);
+    check_error(short_input.error(), cx::BinaryErrorKind::insufficient_bytes, 1);
+    CHECK(cursor.position() == 0);
+}
+
 void test_writer() {
     cx::ByteWriter writer(6);
     CHECK(writer.write_u16_be(0x1234));
@@ -214,4 +251,6 @@ int main() {
     test_varints();
     test_subviews();
     test_writer();
+    test_payload_bound();
+    std::puts("instrumentation: real bounded transactional binary writer and nested cursor payload offsets");
 }

@@ -6,6 +6,7 @@
 #include <cx/gpui/async_view_updates.hpp>
 #include <cassert>
 #include <thread>
+#include <iostream>
 
 namespace {
 using namespace cx_tensor_gpui_example;
@@ -66,6 +67,56 @@ void stale_computation_retains_last_owned_table() {
     assert(!app.complete(6,app.source->document_version(),compute_activation("0")));
     assert(app.table==table);
 }
+void selected_activation_worker_and_cancelled_owner_update() {
+    Fixture fixture;
+    ui::Dispatcher dispatcher(8);
+    ui::View<Workbench> view(fixture.model());
+    ui::AsyncViewUpdater<Workbench> updates(dispatcher,view);
+    std::jthread worker;
+    auto owner=std::this_thread::get_id();
+    int applied=0;
+    view.update([&](Workbench& app,ui::Context<Workbench>& context) {
+        app.activation=ActivationOp::relu;
+        (void)app.source->set_text("-2 3\n0 1");
+        app.start=[&](std::string input,std::uint64_t generation,std::uint64_t job,ActivationOp operation) {
+            worker=std::jthread([&,input=std::move(input),generation,job,operation](std::stop_token token) {
+                assert(std::this_thread::get_id()!=owner);
+                auto result=compute_activation(input,operation,token);
+                assert(result && result->operation==ActivationOp::relu);
+                auto ticket=updates.dispatch([&,result=std::move(result),generation,job](Workbench& target,ui::Context<Workbench>& ctx) mutable {
+                    assert(std::this_thread::get_id()==owner);
+                    assert(target.complete(job,generation,std::move(result)));
+                    ++applied; ctx.notify();
+                },token);
+                assert(!ticket.is_done());
+            });
+        };
+        app.cancel=[&]{(void)worker.request_stop();};
+        app.begin();
+        assert(app.busy); context.notify();
+    });
+    worker.join();
+    assert(applied==0 && view.model().busy && view.model().table->model().rows().empty());
+    assert(dispatcher.run_pending(1)==1);
+    assert(applied==1 && !view.model().busy);
+    const auto first=view.model().table;
+    assert(first->model().columns()[2].title=="ReLU [0]");
+    assert(first->model().rows()[0].cells[2]=="0.000000" && first->model().rows()[0].cells[4]=="3.000000");
+    assert(view.model().metadata->text().find("relu")!=std::string::npos);
+    view.update([](Workbench& app,ui::Context<Workbench>& ctx) {
+        (void)app.source->set_text("9 9"); app.begin(); ctx.notify();
+    });
+    worker.join();
+    assert(view.model().busy && applied==1);
+    // The real selected worker finished, but its owner update has not run.
+    // Cancellation invalidates the queued result without publishing stale rows.
+    view.update([](Workbench& app,ui::Context<Workbench>& ctx) { app.stop(); ctx.notify(); });
+    (void)dispatcher.run_pending(1);
+    assert(!view.model().busy && applied==1 && view.model().table==first);
+    assert(view.model().status=="Computation cancelled");
+    std::cout<<"instrumentation: real selected CPU worker, owner dispatch one commit, cancelled queued update retains former owning rows\n";
+}
+
 void actual_view_owner_updates_and_snapshot() {
     Fixture fixture;
     ui::Dispatcher dispatcher(8);
@@ -112,5 +163,6 @@ int main() {
     tensor_projection_and_failures();
     edits_are_explicit_and_keep_undo_selection();
     stale_computation_retains_last_owned_table();
+    selected_activation_worker_and_cancelled_owner_update();
     actual_view_owner_updates_and_snapshot();
 }

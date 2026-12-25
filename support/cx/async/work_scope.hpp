@@ -35,6 +35,8 @@ struct WorkOutcome {
 // A bounded collection of explicitly submitted jobs. The Executor is borrowed
 // and must outlive this scope. Destruction requests cancellation and joins all
 // accepted jobs, so no submitted callback remains running after destruction.
+// Destroy from outside the scope's callbacks, after other callers have
+// finished using the scope; joining oneself cannot fulfil that contract.
 class WorkScope {
 public:
     using Job = std::function<void(std::stop_token)>;
@@ -52,6 +54,9 @@ public:
     // in submission order and outcomes are returned in that same order.
     [[nodiscard]] cx::Result<std::size_t, WorkScopeError> submit(Job job);
     void request_stop() noexcept;
+    // One caller owns draining; admission closes while it waits for callbacks.
+    // A callback of this scope receives self_join, another simultaneous
+    // outside drain receives closed. A completed second drain returns empty.
     [[nodiscard]] cx::Result<std::vector<WorkOutcome>, WorkScopeError> drain();
 
 private:
@@ -67,6 +72,7 @@ private:
     std::mutex mutex_;
     std::vector<Entry> entries_;
     std::size_t next_index_{0};
+    bool draining_{false};
     bool drained_{false};
 };
 

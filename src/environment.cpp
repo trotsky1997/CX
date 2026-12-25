@@ -15,23 +15,13 @@ int environment(const Options &opt) {
         return manage_sdk(opt);
     if (opt.command == "target") {
         Json list = Json::array();
-        for (auto id : {"linux-x64", "linux-arm64", "windows-x64-msvc", "windows-x64-gnu",
-                        "macos-x64", "macos-arm64", "wasm32-wasi", "wasm32-wasip2", "wasm32-wasip3",
-                        "wasm32-unknown-unknown"}) {
-            auto t = machine(id);
-            bool here = t.id == host().id;
-            auto info = t.data();
-            info["id"] = id;
+        for (auto info : target_catalog()) {
+            const auto id = info.at("id").get<string>();
+            bool here = id == host().id;
             info["native"] = here;
             auto installed = target_installed(id);
             info["installed"] = installed;
             info["execution"] = installed ? target_runner(id) : "planning";
-            if (t.id == "windows-x64-gnu")
-                info["aliases"] = Strings{"x86_64-windows", "x86_64-w64-mingw32"};
-            if (t.id == "linux-arm64")
-                info["aliases"] = Strings{"aarch64-linux"};
-            if (t.id == "linux-x64")
-                info["aliases"] = Strings{"x86_64-linux"};
             list.push_back(info);
             if (!opt.json)
                 cout << (here ? "* " : "  ") << id

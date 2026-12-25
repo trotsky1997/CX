@@ -199,13 +199,13 @@ std::optional<Json> DapLoadedSources::source_body(std::int64_t reference) const 
     if (reference <= 0) return std::nullopt;
     const auto it = bodies_.find(reference);
     if (it == bodies_.end()) return std::nullopt;
-    return it->second;
+    return std::optional<Json>{std::in_place, it->second};
 }
 
 std::optional<Json> DapLoadedSources::source_for_path(const string& recorded_path) const {
     const auto it = recorded_.find(recorded_path);
     if (it == recorded_.end()) return std::nullopt;
-    return it->second;
+    return std::optional<Json>{std::in_place, it->second};
 }
 DapSourceIdentity DapLoadedSources::resolve_request(const Json& source) const {
     const auto failure=[](string error) { return DapSourceIdentity{{},std::move(error)}; };

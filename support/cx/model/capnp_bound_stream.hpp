@@ -18,6 +18,7 @@ template<binding::BoundModel T>
 class BoundStreamReader {
     ::cx::model::capnp::stream_impl::StreamReader reader_;
     binding::CodecOptions options_;
+    std::size_t complete_frames_=0, rejected_frames_=0;
 public:
     explicit BoundStreamReader(std::istream& input,binding::CodecOptions options={})
         : reader_(input,options.packed,options.wire),options_(options) {
@@ -27,10 +28,19 @@ public:
         auto frame=reader_.next();
         if(!frame) return std::unexpected(BoundStreamError{std::move(frame.error())});
         if(!*frame) return std::optional<T>{};
+        ++complete_frames_;
         auto decoded=binding::decode_model<T>((*frame)->bytes(),options_);
-        if(!decoded) return std::unexpected(BoundStreamError{std::move(decoded.error())});
-        return std::optional<T>(std::move(*decoded));
+        if(!decoded) {
+            ++rejected_frames_;
+            return std::unexpected(BoundStreamError{std::move(decoded.error())});
+        }
+        return std::optional<T>(std::in_place,std::move(*decoded));
     }
+    // Complete transport frames and typed decode results are intentionally
+    // distinct; EOF and transport errors do not increment either count.
+    std::size_t complete_frames() const noexcept {return complete_frames_;}
+    std::size_t decoded_models() const noexcept {return complete_frames_-rejected_frames_;}
+    std::size_t rejected_frames() const noexcept {return rejected_frames_;}
 };
 
 template<binding::BoundModel T>

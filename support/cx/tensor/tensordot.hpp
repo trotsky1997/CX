@@ -13,7 +13,8 @@ namespace cx::tensor {
 // the remaining axes of b, in their original order.
 // Empty axis lists produce an outer product. A full contraction produces a
 // scalar. A contraction over a zero extent produces zeros.
-// Inputs may be strided. The result owns contiguous storage, bounded by
+// Inputs may be strided. Products and compensated sums use F64; the result
+// is narrowed once to F32. The result owns contiguous storage, bounded by
 // max_bytes. Errors are returned through Result.
 Result<Tensor> tensordot(TensorView a, TensorView b,
                          std::span<const std::size_t> axes_a,

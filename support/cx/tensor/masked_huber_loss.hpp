@@ -9,7 +9,7 @@ namespace cx::tensor {
 
 // Masked Huber loss and analytic gradient with respect to prediction.
 // Requires equal logical F32 shapes for prediction and target, finite strictly
-// positive delta, and an explicit mask matching the logical element layout with
+// positive delta, and an explicit F32 or U8 tensor mask matching the logical element layout with
 // 0 (excluded) / 1 (included) validity. Supports strided TensorView inputs;
 // gradient owns contiguous F32 storage with zeros at excluded positions.
 // Reduction is the arithmetic mean over included elements; nonfinite inputs

@@ -22,7 +22,19 @@ enum class EvolutionKind {
     enumerator_added,
     enumerator_removed,
     enumerator_renamed,
-    enumerator_ordinal_changed
+    enumerator_ordinal_changed,
+    declaration_id_changed,
+    method_added,
+    method_removed,
+    method_signature_changed,
+    generic_parameters_changed,
+    interface_bases_changed,
+    annotation_declaration_added,
+    annotation_declaration_removed,
+    annotation_declaration_changed,
+    annotation_applications_changed,
+    file_id_changed,
+    import_metadata_changed
 };
 
 enum class Compatibility { compatible, incompatible, unknown };

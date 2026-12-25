@@ -1,0 +1,32 @@
+---
+title: "对 CPU 张量计算图求导"
+description: "从 JSON 定义小型计算图，计算标量损失并查看梯度。"
+---
+
+无需创建 C++ 项目即可查看小型计算的结果。需要包含 CPU 张量计算图命令的 Linux preview CX，不需要 GPU 或下载模型。
+
+## 定义计算图
+
+将下面内容保存为 `graph.json`。节点引用前面定义的节点 ID；乘法的两个输入都引用 `x`，不指定轴的 `sum` 将全部元素归约为标量。
+
+```json graph.json
+{
+  "nodes": [
+    {"id": "x", "op": "input", "value": [1, -2, 3]},
+    {"id": "square", "op": "mul", "inputs": ["x", "x"]},
+    {"id": "loss", "op": "sum", "inputs": ["square"]}
+  ],
+  "outputs": ["square", "loss"],
+  "gradients": {"loss": "loss", "wrt": ["x"]}
+}
+```
+
+## 运行
+
+```sh
+cx tensor graph --from graph.json --backend cpu
+```
+
+`cx-tensor-result/1` JSON 报告标明 CPU 后端。在 `outputs` 中，`square` 的形状为 `[3]`，平铺值为 `[1, 4, 9]`；`loss` 为标量（形状 `[]`，值 `[14]`）。在 `gradients.values` 中，关于 `x` 的梯度形状为 `[3]`，值为 `[2, -4, 6]`。两次引用 `x` 都对梯度有所贡献。
+
+这是小型 CPU 图示例，而非模型训练；不代表 GPU、GGML 或其他加速器支持已经验收。

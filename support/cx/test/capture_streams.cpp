@@ -47,6 +47,9 @@ StreamCapture::StreamCapture(std::size_t stdout_limit, std::size_t stderr_limit)
     old_cout_ = std::cout.rdbuf();
     old_cerr_ = std::cerr.rdbuf();
     old_clog_ = std::clog.rdbuf();
+    out_state_ = std::cout.rdstate();
+    err_state_ = std::cerr.rdstate();
+    log_state_ = std::clog.rdstate();
     active_ = true;
     try {
         std::cout.rdbuf(&stdout_buffer_);
@@ -65,6 +68,11 @@ void StreamCapture::restore() noexcept {
     try { std::cout.rdbuf(old_cout_); } catch (...) {}
     try { std::cerr.rdbuf(old_cerr_); } catch (...) {}
     try { std::clog.rdbuf(old_clog_); } catch (...) {}
+    // rdbuf() clears the error bits. Restore the state that belonged to
+    // the caller, not failures produced by the captured case.
+    try { std::cout.clear(out_state_); } catch (...) {}
+    try { std::cerr.clear(err_state_); } catch (...) {}
+    try { std::clog.clear(log_state_); } catch (...) {}
     active_ = false;
     capture_owned.clear(std::memory_order_release);
 }

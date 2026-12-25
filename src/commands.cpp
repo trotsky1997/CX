@@ -1,3 +1,4 @@
+#include "project_selection.hpp"
 #include "build_state.hpp"
 #include "msvc_backend.hpp"
 #include "resolutions.hpp"
@@ -196,7 +197,7 @@ int work(const Plan &plan,const Options &opt,bool single);
 int work_impl(const Plan &plan, const Options &opt, bool single) {
     if (!plan.issues.empty())
         fail("blocked", join(plan.issues, "\n  "));
-    if (opt.command != "lock" && opt.command != "update" && opt.command != "fetch" &&
+    if (opt.command != "lock" && opt.command != "update" && opt.command != "fetch" && opt.command != "sync" &&
         !opt.allow_tools) {
         for (const auto &[id, node] : plan.nodes)
             if (!node.cfg.at("generate").empty())
@@ -213,7 +214,7 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
             fail("scenario", "the project defaults no longer match this scenario. Use scenario "
                              "derive to review changes.");
     }
-    bool resolving = opt.command == "update" || opt.command == "fetch" || opt.command == "lock";
+    bool resolving = opt.command == "update" || opt.command == "fetch" || opt.command == "lock" || opt.command == "sync";
     auto lock_bytes = [&] {
         auto file = plan.root / "cx.lock";
         if (fs::is_symlink(file))
@@ -269,7 +270,7 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
     bool preview = opt.dry && (opt.command == "pack" || opt.api_check);
     if (!single && (!preview || opt.locked))
         update_lock(plan, compiler, opt);
-    if (opt.command == "fetch" || opt.command == "update") {
+    if (opt.command == "fetch" || opt.command == "update" || opt.command == "sync") {
         cache_sources(plan);
         if (opt.command == "fetch")
             export_bundle(plan, opt);
@@ -789,8 +790,19 @@ Json Compiler::data() const {
     return result;
 }
 
-int dispatch(const Options &requested) {
+int dispatch(const Options &requested) { return dispatch(requested, {}); }
+int dispatch(const Options &requested, const Path &manifest_directory) {
+    if (!manifest_directory.empty() && requested.command != "config" && requested.command != "metadata" &&
+        requested.command != "build" && requested.command != "run" &&
+        requested.command != "check" && requested.command != "test" && requested.command != "lock" &&
+        requested.command != "sync" && requested.command != "add" && requested.command != "remove" &&
+        requested.command != "tree" && requested.command != "update" && requested.command != "why")
+        fail("manifest-path","manifest selection is not supported by this command");
     auto opt = requested;
+    opt.explicit_project_manifest = !manifest_directory.empty();
+    if (opt.command == "sync") opt.locked = true;
+    if (!manifest_directory.empty() && (opt.command == "run" || opt.command == "check") && !opt.arg.empty())
+        fail("manifest-path","--manifest-path selects a project, not a standalone source");
     if (opt.command == "debug" && opt.arg == "symbols") {
         const auto directory = opt.debug_directory.empty() ? fs::current_path()
             : fs::absolute(path(opt.debug_directory));
@@ -800,7 +812,7 @@ int dispatch(const Options &requested) {
         !opt.debug_source.empty() || !opt.debug_offset.empty() || !opt.debug_directory.empty() || opt.debug_line || opt.debug_column))
         fail("debug_symbols", "explicit offline material options require cx debug symbols");
     if (opt.command == "run")
-        if (const auto status = interpret_run(opt)) return *status;
+        if (const auto status = interpret_run(opt, manifest_directory)) return *status;
     if (opt.command == "cppfront")
         return cppfront_command(opt);
     if (opt.command == "wasm")
@@ -845,7 +857,7 @@ int dispatch(const Options &requested) {
     if (opt.command == "toolchain" || opt.command == "target" || opt.command == "pin")
         return environment(opt);
     if (opt.command == "add" || opt.command == "remove")
-        return edit_dependency(opt);
+        return edit_dependency(opt, manifest_directory);
     if (opt.command == "search" || opt.command == "info")
         return catalog(opt);
     if (opt.command == "new" || opt.command == "init") {
@@ -932,13 +944,13 @@ int dispatch(const Options &requested) {
         return work(standalone(opt), opt, true);
     }
     if (opt.command == "config")
-        return config_command(opt);
+        return config_command(opt, manifest_directory);
     if (opt.command == "cache" && opt.action == "modules")
         return cache_command(fs::current_path(), opt);
     bool cache = (opt.command == "build" || opt.command == "check" || opt.command == "run" ||
                   opt.command == "test" || opt.command == "inspect" || opt.command == "graph" ||
                   opt.command == "doc" || opt.command == "query");
-    Project project(fs::current_path(), cache);
+    Project project(manifest_directory.empty() ? fs::current_path() : manifest_directory, cache);
     auto logging_options=opt;
     if(project.meta.contains("logging")) logging_options.project_logging=project.meta["logging"];
     if (opt.command == "build" || opt.command == "check" || opt.command == "run" || opt.command == "test" || opt.command == "debug") {

@@ -4,6 +4,8 @@
 #include <cassert>
 
 using namespace cx::editor;
+using cx::Json;
+using cx::string;
 
 namespace {
 Json pos(int line, int character) {
@@ -20,7 +22,7 @@ Json call(const string& caller, const string& callee, int line, int start, int e
     return Json{{"callerId", caller}, {"calleeId", callee}, {"range", range(line, start, end)}};
 }
 void add_document(Session& session, const string& uri, const Json& symbols, const Json& calls) {
-    const string text = "foo() bar() baz()\nfoo() bar() baz()\nfoo() bar() baz()\n";
+    const string text = "foo() bar() baz() \nfoo() bar() baz() \nfoo() bar() baz() \n";
     session.documents[uri] = Json{{"uri", uri}, {"version", 1}, {"text", text}};
     session.provider_facts["documents"][uri] = Json{{"version", 1}, {"sourceText", text},
                                                    {"symbols", symbols}, {"calls", calls}};
@@ -62,6 +64,13 @@ int main() {
     assert(item.at("range") == range(0, 0, 18));
     assert(item.at("selectionRange") == range(0, 0, 3));
     assert(item.at("data").at("symbolId") == "a");
+    session.local_provider = true;
+    const auto locally_mapped = prepare(session, a, 0, 1);
+    assert(locally_mapped.size() == 1 && locally_mapped[0]["range"] == item["range"]);
+    auto detached = locally_mapped[0]["range"];
+    detached["start"]["character"] = 99;
+    assert(prepare(session, a, 0, 1)[0]["range"] == item["range"]);
+    session.local_provider = false;
     const auto outgoing = expand(session, "callHierarchy/outgoingCalls", item);
     assert(outgoing.size() == 2);
     bool saw_b = false, saw_self = false;

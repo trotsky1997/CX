@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "device_budget.hpp"
 #include <mutex>
+#include <new>
 #include <stdexcept>
 #include <utility>
 
@@ -75,6 +76,34 @@ std::optional<BudgetReservation> DeviceBudget::reserve(std::size_t bytes) const 
     if (bytes > state_->limit - state_->used) return std::nullopt;
     state_->used += bytes;
     return BudgetReservation(state_, bytes);
+}
+
+BudgetedCpuBuffer::BudgetedCpuBuffer(BudgetReservation reservation, ::cx::Buffer buffer) noexcept
+    : reservation_(std::move(reservation)), buffer_(std::move(buffer)) {}
+
+BudgetedCpuBuffer& BudgetedCpuBuffer::operator=(BudgetedCpuBuffer&& other) noexcept {
+    if(this != &other) {
+        buffer_=std::move(other.buffer_);
+        reservation_=std::move(other.reservation_);
+    }
+    return *this;
+}
+
+std::optional<BudgetedCpuBuffer> BudgetedCpuBuffer::allocate(
+    const DeviceBudget& budget,std::size_t bytes,std::size_t max_bytes) {
+    if(budget.resource()!=BudgetResource::cpu() || bytes>max_bytes) return std::nullopt;
+    auto charge=budget.reserve(bytes);
+    if(!charge)return std::nullopt;
+    try {
+        auto storage=::cx::Buffer::with_size(bytes);
+        return BudgetedCpuBuffer(std::move(*charge),std::move(storage));
+    } catch(const std::bad_alloc&) {return std::nullopt;}
+      catch(const std::length_error&) {return std::nullopt;}
+}
+
+void BudgetedCpuBuffer::release() noexcept {
+    buffer_=::cx::Buffer{};
+    reservation_.release();
 }
 
 } // namespace cx::tensor

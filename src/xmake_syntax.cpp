@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "xmake_lua.hpp"
 #include <cctype>
+#include <cstdint>
 
 namespace cx::migration::xmake {
 void Node::add(Node node) {
@@ -91,6 +92,33 @@ struct Lexer {
                     take();
                 continue;
             }
+            if (code == 'u') {
+                if (peek() != '{')
+                    origin.error("malformed Lua Unicode escape", "syntax");
+                take();
+                if (hex(peek()) < 0)
+                    origin.error("malformed Lua Unicode escape", "syntax");
+                std::uint32_t cp = 0;
+                while (hex(peek()) >= 0) {
+                    cp = 16 * cp + static_cast<unsigned>(hex(take()));
+                    if (cp > 0x10ffff)
+                        origin.error("Unicode escape is outside the CX UTF-8 text subset", "unsupported");
+                }
+                if (peek() != '}')
+                    origin.error("malformed Lua Unicode escape", "syntax");
+                take();
+                if (cp == 0 || (cp >= 0xd800 && cp <= 0xdfff))
+                    origin.error("Unicode escape is outside the CX UTF-8 text subset", "unsupported");
+                if (cp <= 0x7f) result += static_cast<char>(cp);
+                else {
+                    const int continuation = cp <= 0x7ff ? 1 : cp <= 0xffff ? 2 : 3;
+                    const unsigned prefix = continuation == 1 ? 0xc0 : continuation == 2 ? 0xe0 : 0xf0;
+                    result += static_cast<char>(prefix | (cp >> (6 * continuation)));
+                    for (int i = continuation - 1; i >= 0; --i)
+                        result += static_cast<char>(0x80 | ((cp >> (6 * i)) & 0x3f));
+                }
+                continue;
+            }
             if (code == 'x' || digit(code)) {
                 int v = 0;
                 if (code == 'x') {
@@ -158,8 +186,15 @@ struct Lexer {
             if (c == '0' && (peek(1) == 'x' || peek(1) == 'X')) {
                 take();
                 take();
+                if (hex(peek()) < 0)
+                    at.error("Lua hexadecimal literal requires a digit", "syntax");
                 while (hex(peek()) >= 0)
                     take();
+                // The static evaluator only supports integer hexadecimal
+                // literals. Do not split a valid Lua hexadecimal float into
+                // misleading unrelated tokens.
+                if ((peek() == '.' && peek(1) != '.') || peek() == 'p' || peek() == 'P')
+                    at.error("hexadecimal floating literals are unsupported in CX's xmake subset", "unsupported");
             } else {
                 while (digit(peek()))
                     take();
@@ -172,6 +207,8 @@ struct Lexer {
                     take();
                     if (peek() == '-' || peek() == '+')
                         take();
+                    if (!digit(peek()))
+                        at.error("Lua decimal exponent requires a digit", "syntax");
                     while (digit(peek()))
                         take();
                 }

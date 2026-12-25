@@ -198,6 +198,7 @@ Json catalog_usage_input(const Options& options) {
         CatalogCpsUsageOptions selected;
         selected.component = component; selected.configuration = configuration;
         selected.language = options.cps_language; selected.windows = platform.value("kernel", string{}) == "windows";
+        selected.target = platform;
         auto usage = take(catalog_cps_usage(*package, registry, metadata, selected));
         usage["id"] = record.at("id"); usage["provider"] = "cps"; usage["registryIdentity"] = options.catalog_registry;
         usage["snapshot"] = options.catalog_snapshot; usage["version"] = package->version;
