@@ -59,7 +59,7 @@ class LanguageEditionGateUnit(unittest.TestCase):
             for kind, line, text in (
                 ("frontend-edition", 2, "a deleted function reason requires C++26"),
                 ("frontend-deleted", 5, "use of a deleted function: choose signed input"),
-                ("frontend-alias-scope", 4, "undeclared name"),
+                ("frontend-alias-scope", 4, "undeclared function name"),
             ):
                 row = f"ERROR: {source}:{line}:12: {text}"
                 self.assertEqual(gate.frontend_feature_diagnostics(row, source, root, line, kind), [row])
@@ -68,6 +68,11 @@ class LanguageEditionGateUnit(unittest.TestCase):
                     row.replace(str(source), str(root / "other/a.cpp")), source, root, line, kind))
                 self.assertFalse(gate.frontend_feature_diagnostics(
                     row.replace(text, "unrelated frontend error"), source, root, line, kind))
+            alias_error = f"ERROR: {source}:4:12: undeclared function name"
+            for wrong in (alias_error.replace(":4:12:", ":4:11:"),
+                          alias_error.replace("undeclared function name", "undeclared name")):
+                self.assertFalse(gate.frontend_feature_diagnostics(
+                    wrong, source, root, 4, "frontend-alias-scope"))
             strict = f"ERROR: {source}:4:17 [CXN1003] uninitialized local"
             self.assertEqual(gate.exact_diagnostics(strict, source, root, "CXN1003", 4), [strict])
             self.assertFalse(gate.frontend_feature_diagnostics(strict, source, root, 4, "frontend-alias-scope"))

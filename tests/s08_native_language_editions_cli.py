@@ -28,7 +28,7 @@ NEGATIVE = (
     ("deleted-call", "frontend-deleted", 5),
 )
 FRONTEND_REJECTIONS = {
-    "frontend-alias-scope": re.compile(r"^undeclared name$", re.IGNORECASE),
+    "frontend-alias-scope": re.compile(r"^undeclared function name$", re.IGNORECASE),
     "frontend-deleted": re.compile(r"^use of a deleted function: choose signed input$", re.IGNORECASE),
     "frontend-edition": re.compile(r"^a deleted function reason requires C\+\+26$", re.IGNORECASE),
 }
@@ -50,7 +50,8 @@ def edition_steps(records, cxc, cwd, edition):
 def frontend_feature_diagnostics(output, source, cwd, line, kind):
     names = [str(source), str(source.relative_to(cwd))]
     position = re.compile(r'(?:^|[ \t])(?:' + '|'.join(re.escape(p) for p in names) +
-                          r'):' + str(line) + r':[0-9]+(?::|[ \t])')
+                          r'):' + str(line) + (r':12(?::|[ \t])' if kind == "frontend-alias-scope"
+                                              else r':[0-9]+(?::|[ \t])'))
     valid = []
     for row in output.splitlines():
         at = position.search(row)

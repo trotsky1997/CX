@@ -25,7 +25,8 @@ Same-path negative cases require actual source diagnostics:
 - an uninitialized scalar read through `auto(owner)` must be rejected by
   Native Strict at actual source line 4;
 - use of an alias outside the selection statement's lexical scope is an
-  ordinary frontend error, not a fabricated safety report;
+  ordinary frontend error at 4:12, `undeclared function name`, not a
+  fabricated safety report;
 - calling the deleted unsigned overload is an ordinary frontend semantic
   rejection, including the producer's real deletion reason.
 
@@ -43,7 +44,40 @@ Reproduce:
     python3 tests/s08_native_language_editions_unit.py
     python3 tests/s08_native_language_editions_cli.py --cx ACTUAL_STAGE_CX --cxc ACTUAL_STAGE_NATIVE_CXC --work ACTUAL_WORK --receipts ACTUAL_RECEIPTS
 
-Actual whole-stage run pending. Earlier S01–S07 source inputs and historical
+Actual final independent default Native Strict workflow passed (runner
+exit 0). Actual single `-std=c++23`, `-std=c++26`, and
+`-std=c++29` arguments matched each published per-TU numeric policy;
+all builds produced two independent Native ELF objects, linked internally,
+and the application ran with exit 42. The actual `editionFeatureChecks`
+counts in a.cpp/main.cpp were 3/3 in C++23, 4/3 in C++26, and 4/3 in
+experimental C++29; accepted source-function coverage and zero unsafe/errors
+were recorded in every report. This establishes the scoped features and
+edition routing, not complete language-edition conformance.
+
+Four genuine same-path rejections were observed:
+- C++26 deleted reason syntax in C++23 at a.cpp:2:34:
+  `a deleted function reason requires C++26`;
+- uninitialized decay-copy at a.cpp:4:17 CXN1003 in C++29;
+- escaped alias scope at a.cpp:4:12: `undeclared function name`;
+- selected deleted unsigned overload at a.cpp:5:12:
+  `use of a deleted function: choose signed input`.
+
+Each had no rejected object or accepted sidecar, no internal link, and
+no stale program execution; every restoration rebuilt, linked and
+actually returned 42. Ordinary edition/name/deleted-function semantic
+failures are not fabricated Strict reports. The first dogfood run reached
+the genuine alias-scope rejection but the harness initially expected a
+different diagnostic spelling. The exact source-column/message correction
+and wrong-message/column controls passed 4/4 targeted harness units; the
+same already-built production artifact then passed the complete workflow.
+
+Actual traced process counts: 24 Native compile invocations, eight internal
+link invocations and seven app invocations. Runner elapsedSeconds was
+5.830813380 seconds for the full traced multi-edition workflow, including
+negative compilation and recovery, not an independent performance baseline
+or a claimed speedup.
+
+Earlier S01–S07 source inputs and historical
 contracts are unchanged. Their current consumer expectations require the
 sole updated scope, numeric edition 26 from their manifest, actual edition
 feature and source-function coverage counters, and no old-profile fallback.
