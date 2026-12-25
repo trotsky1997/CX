@@ -32,22 +32,46 @@ inline bool native_cxc_sdk(const Compiler& cc) {
 inline bool native_strict_request(const Options& opt) {
     return opt.compiler == "native-strict";
 }
-inline bool native_constant_strict_capability(const Json& info) {
+inline bool native_language_edition_strict_capability(const Json& info) {
     try {
         return info.value("backend",string{})=="native" &&
             info.value("frontend",string{})=="CXCfronted" &&
             info.value("safetyFrontend",string{})=="cxc.native.safety.v1" &&
-            info.value("safetyScope",string{})=="native-constant-scope-v1" &&
+            info.value("safetyScope",string{})=="native-language-edition-scope-v1" &&
             info.contains("fullStrict") && info.at("fullStrict")==false;
     } catch(const Json::exception&) {return false;}
 }
-// The unique S07 compiler scope has two record kinds surrounding zero or
+// Match the *effective* canonical C++ edition passed to the actual native
+// compile. The project's selected edition is the generated -std argument;
+// conflicting or opaque alternative edition switches cannot silently
+// replace it with something that happens to produce a report.
+inline bool native_supported_edition(int edition) {
+    switch(edition){case 11:case 14:case 17:case 20:case 23:case 26:case 29:return true;default:return false;}
+}
+inline std::optional<int> native_edition_argument(const Strings& args) {
+    std::optional<int> edition;
+    for(const auto& arg:args){
+        if(arg=="-std" || arg=="--std" || arg.starts_with("--std="))return {};
+        if(!arg.starts_with("-std="))continue;
+        if(edition)return {};
+        std::string_view mode(arg);mode.remove_prefix(5);
+        if(mode.starts_with("c++"))mode.remove_prefix(3);
+        else if(mode.starts_with("gnu++"))mode.remove_prefix(5);
+        else return {};
+        if(mode.size()!=2 || mode[0]<'0' || mode[0]>'9' || mode[1]<'0' || mode[1]>'9')return {};
+        const int selected=(mode[0]-'0')*10+(mode[1]-'0');
+        if(!native_supported_edition(selected))return {};
+        edition=selected;
+    }
+    return edition;
+}
+// The unique S08 compiler scope has two record kinds surrounding zero or
 // more actual diagnostics. Verify the envelope before exposing either
 // accepted or rejected reports; never synthesize borrow/type facts from
 // compiler stderr, object bytes, or absent records.
-inline std::optional<Json> native_constant_strict_evidence(std::string_view bytes) {
+inline std::optional<Json> native_language_edition_strict_evidence(std::string_view bytes,int expected_edition) {
     constexpr std::size_t max_events=4098;
-    if(bytes.empty() || bytes.size()>1024*1024 || bytes.back()!='\n')return {};
+    if(!native_supported_edition(expected_edition) || bytes.empty() || bytes.size()>1024*1024 || bytes.back()!='\n')return {};
     std::istringstream stream{string(bytes)};
     string line; Json events=Json::array();
     while(std::getline(stream,line)) {
@@ -62,13 +86,14 @@ inline std::optional<Json> native_constant_strict_evidence(std::string_view byte
         if(p.at("kind")!="policy" || p.at("schema")!="cxc.native.safety.v1" ||
            p.at("mode")!=1 || !p.at("mode").is_number_integer() ||
            p.at("backend")!="native" || p.at("frontend")!="CXCfronted" ||
-           p.at("scope")!="native-constant-scope-v1" || p.at("fullStrict")!=false ||
+           p.at("scope")!="native-language-edition-scope-v1" || p.at("fullStrict")!=false ||
+           !p.at("cxxEdition").is_number_unsigned() || p.at("cxxEdition")!=expected_edition ||
            s.at("kind")!="summary" || !s.at("accepted").is_boolean())return {};
         for(auto name:{"errors","unsafe","functions","initializedFunctions","initializationPartitions",
                        "referenceBindings","closedAliasReads","typeIdentityChecks","lookupIdentityChecks",
                        "conversionChecks","selectedCallChecks","templateInstanceChecks","templateCallChecks","templateInstanceReuses",
                        "constraintSelectionChecks","specializationChecks","normalizedConstraintSelectionChecks",
-                       "constantValueChecks","constantCallChecks"})
+                       "constantValueChecks","constantCallChecks","editionFeatureChecks","sourceFunctionsChecked","constantOnlyFunctions"})
             if(!s.at(name).is_number_unsigned())return {};
         if(s.at("unsafe")!=0 || s.at("errors")!=events.size()-2)return {};
         Json diagnostics=Json::array();
@@ -85,17 +110,19 @@ inline std::optional<Json> native_constant_strict_evidence(std::string_view byte
         if(accepted) {
             if(!diagnostics.empty() || s.at("functions")==0 ||
                s.at("functions")!=s.at("initializedFunctions") ||
+               s.at("sourceFunctionsChecked").get<std::uint64_t>()<s.at("functions").get<std::uint64_t>() ||
+               s.at("sourceFunctionsChecked").get<std::uint64_t>()-s.at("functions").get<std::uint64_t>()!=s.at("constantOnlyFunctions") ||
                (s.at("closedAliasReads")!=0 && s.at("referenceBindings")==0))return {};
         } else if(diagnostics.empty())return {};
         return Json{{"policy",p},{"summary",s},{"diagnostics",std::move(diagnostics)}};
     }catch(const Json::exception&){return {};}
 }
-inline std::optional<Json> native_constant_strict_report(std::string_view bytes) {
-    auto evidence=native_constant_strict_evidence(bytes);
+inline std::optional<Json> native_language_edition_strict_report(std::string_view bytes,int expected_edition) {
+    auto evidence=native_language_edition_strict_evidence(bytes,expected_edition);
     if(!evidence || !evidence->at("summary").at("accepted").get<bool>())return {};
     return Json{{"policy",evidence->at("policy")},{"summary",evidence->at("summary")}};
 }
-inline Path native_constant_strict_sidecar(Path object) {
+inline Path native_language_edition_strict_sidecar(Path object) {
     object += ".native-safety.jsonl";
     return object;
 }

@@ -12,14 +12,14 @@ class ConstraintGateUnit(unittest.TestCase):
     def test_current_scope_and_actual_constraint_specialization_checks(self):
         policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
-                  "scope": "native-constant-scope-v1", "fullStrict": False}
+                  "scope": "native-language-edition-scope-v1", "cxxEdition": 26, "fullStrict": False}
         summary = {"kind": "summary", "functions": 3, "initializedFunctions": 3,
                    "referenceBindings": 0, "closedAliasReads": 0,
                    "typeIdentityChecks": 3, "lookupIdentityChecks": 2,
                    "conversionChecks": 0, "selectedCallChecks": 3,
                    "templateInstanceChecks": 1, "templateCallChecks": 3,
                    "templateInstanceReuses": 1,
-                   "constraintSelectionChecks": 2, "specializationChecks": 1, "normalizedConstraintSelectionChecks": 0, "constantValueChecks": 0, "constantCallChecks": 0,
+                   "constraintSelectionChecks": 2, "specializationChecks": 1, "normalizedConstraintSelectionChecks": 0, "constantValueChecks": 0, "constantCallChecks": 0, "editionFeatureChecks": 0, "sourceFunctionsChecked": 3, "constantOnlyFunctions": 0,
                    "accepted": True, "errors": 0, "unsafe": 0}
         self.assertTrue(gate.constraint_policy_ok(policy, summary))
         for old in ("native-types-scope-v1", "native-conversion-scope-v1", "native-template-scope-v1", "native-constraint-scope-v1"):

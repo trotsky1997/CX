@@ -12,9 +12,9 @@ class BorrowGateUnit(unittest.TestCase):
     def test_requires_current_scope_and_real_closed_alias_read(self):
         policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
-                  "scope": "native-constant-scope-v1", "fullStrict": False}
+                  "scope": "native-language-edition-scope-v1", "cxxEdition": 26, "fullStrict": False}
         summary = {"kind": "summary", "functions": 1, "initializedFunctions": 1,
-                   "referenceBindings": 1, "closedAliasReads": 1, "typeIdentityChecks": 0, "lookupIdentityChecks": 0, "conversionChecks": 0, "selectedCallChecks": 0, "templateInstanceChecks": 0, "templateCallChecks": 0, "templateInstanceReuses": 0, "constraintSelectionChecks": 0, "specializationChecks": 0, "normalizedConstraintSelectionChecks": 0, "constantValueChecks": 0, "constantCallChecks": 0,
+                   "referenceBindings": 1, "closedAliasReads": 1, "typeIdentityChecks": 0, "lookupIdentityChecks": 0, "conversionChecks": 0, "selectedCallChecks": 0, "templateInstanceChecks": 0, "templateCallChecks": 0, "templateInstanceReuses": 0, "constraintSelectionChecks": 0, "specializationChecks": 0, "normalizedConstraintSelectionChecks": 0, "constantValueChecks": 0, "constantCallChecks": 0, "editionFeatureChecks": 0, "sourceFunctionsChecked": 1, "constantOnlyFunctions": 0,
                    "accepted": True, "errors": 0, "unsafe": 0}
         self.assertTrue(gate.borrowed_policy_ok(policy, summary))
         for key, wrong in (("scope", "native-scalar-scope-v1"), ("scope", "native-borrow-scope-v1"), ("scope", "native-types-scope-v1"), ("scope", "native-conversion-scope-v1"), ("scope", "native-template-scope-v1"), ("scope", "native-constraint-scope-v1"), ("backend", "gcc"),
