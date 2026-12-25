@@ -61,15 +61,16 @@ int main(){return calc::answer();}
     # Native scope allows only what its typed rules prove, with no GCC frontend.
     res=call(pos,"build","--offline","--json","-j1",trace="build.exec")
     doc=json.loads(res.stdout);report=doc.get("data",doc)
-    assert report["nativeSafety"]=={"scope":"native-language-edition-scope-v1","fullStrict":False,"frontend":"CXCfronted"},report
+    assert report["nativeSafety"]=={"scope":"native-cfg-scope-v1","fullStrict":False,"frontend":"CXCfronted"},report
     assert report["compiled"]==1 and len(report["units"])==1,report
     evidence=report["units"][0]["nativeSafety"]
     assert evidence["policy"]["schema"]=="cxc.native.safety.v1",evidence
     assert evidence["policy"]["cxxEdition"]==26,evidence
     assert evidence["summary"]["sourceFunctionsChecked"]==evidence["summary"]["functions"]+evidence["summary"]["constantOnlyFunctions"],evidence
+    assert evidence["summary"]["validatedLowIR"] is True and evidence["summary"]["cfgNodes"]>=evidence["summary"]["functions"] and evidence["summary"]["cfgWorkSteps"]>=evidence["summary"]["cfgNodes"],evidence
     assert evidence["summary"]["accepted"] and evidence["summary"]["errors"]==0 and evidence["summary"]["unsafe"]==0,evidence
     assert evidence["summary"]["referenceBindings"]==0 and evidence["summary"]["closedAliasReads"]==0,evidence
-    for name in ("typeIdentityChecks","lookupIdentityChecks","conversionChecks","selectedCallChecks","templateInstanceChecks","templateCallChecks","templateInstanceReuses","constraintSelectionChecks","specializationChecks","normalizedConstraintSelectionChecks","constantValueChecks","constantCallChecks","editionFeatureChecks","sourceFunctionsChecked","constantOnlyFunctions"):
+    for name in ("typeIdentityChecks","lookupIdentityChecks","conversionChecks","selectedCallChecks","templateInstanceChecks","templateCallChecks","templateInstanceReuses","constraintSelectionChecks","specializationChecks","normalizedConstraintSelectionChecks","constantValueChecks","constantCallChecks","editionFeatureChecks","sourceFunctionsChecked","constantOnlyFunctions","loopProofChecks","controlTransferChecks","cfgNodes","cfgEdges","cfgWorkSteps","cfgEdgeWorkSteps","cfgRounds","cfgBlocks","cfgInstructions"):
         assert type(evidence["summary"][name]) is int and evidence["summary"][name]>=0,evidence
     assert evidence["summary"]["selectedCallChecks"]>0,evidence
     assert evidence["summary"]["templateInstanceChecks"]==0 and evidence["summary"]["templateCallChecks"]==0,evidence
@@ -85,9 +86,10 @@ int main(){return calc::answer();}
         assert result.returncode!=0,(result.stdout,result.stderr)
         failure=json.loads(result.stdout)
         evidence=failure["safety"]["nativeSafety"]
-        assert evidence["policy"]["scope"]=="native-language-edition-scope-v1" and evidence["policy"]["cxxEdition"]==26,evidence
+        assert evidence["policy"]["scope"]=="native-cfg-scope-v1" and evidence["policy"]["cxxEdition"]==26,evidence
         assert not evidence["summary"]["accepted"] and evidence["summary"]["errors"]==len(evidence["diagnostics"]),evidence
-        for name in ("typeIdentityChecks","lookupIdentityChecks","conversionChecks","selectedCallChecks","templateInstanceChecks","templateCallChecks","templateInstanceReuses","constraintSelectionChecks","specializationChecks","normalizedConstraintSelectionChecks","constantValueChecks","constantCallChecks","editionFeatureChecks","sourceFunctionsChecked","constantOnlyFunctions"):
+        assert type(evidence["summary"]["validatedLowIR"]) is bool,evidence
+        for name in ("typeIdentityChecks","lookupIdentityChecks","conversionChecks","selectedCallChecks","templateInstanceChecks","templateCallChecks","templateInstanceReuses","constraintSelectionChecks","specializationChecks","normalizedConstraintSelectionChecks","constantValueChecks","constantCallChecks","editionFeatureChecks","sourceFunctionsChecked","constantOnlyFunctions","loopProofChecks","controlTransferChecks","cfgNodes","cfgEdges","cfgWorkSteps","cfgEdgeWorkSteps","cfgRounds","cfgBlocks","cfgInstructions"):
             assert type(evidence["summary"][name]) is int and evidence["summary"][name]>=0,evidence
         expected=[row for row in evidence["diagnostics"] if row["code"]==code and
                   Path(row["file"]).name=="main.cpp" and row["line"]==line and row["column"]==column and
@@ -137,12 +139,12 @@ int main(){return calc::answer();}
     if a.previous_native_cxc:
         prior=a.previous_native_cxc.resolve()
         info=json.loads(subprocess.check_output([str(prior),"--backend=native","--version","--json"],text=True))
-        assert info["safetyScope"]=="native-constant-scope-v1",info
+        assert info["safetyScope"]=="native-language-edition-scope-v1",info
         command=[a.strace,"-f","-e","trace=execve","-s","8192","-o",str(pos/"previous.exec"),
                  str(cx),"build","--offline"]
         res=subprocess.run(command,cwd=pos,env={**env,"CX_CXC":str(prior)},
                            text=True,capture_output=True,timeout=180)
-        assert res.returncode!=0 and "native-language-edition-scope-v1" in res.stderr+res.stdout,res
+        assert res.returncode!=0 and "native-cfg-scope-v1" in res.stderr+res.stdout,res
         trace=(pos/"previous.exec").read_text()
         assert '"-c"' not in trace and "--linker=cxclinker" not in trace,trace
     # Retain the observed CX receipt durations; these are action durations,

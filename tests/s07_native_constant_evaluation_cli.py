@@ -18,7 +18,7 @@ from s01_native_first_dogfood_cli import (
 
 PACKAGE = "s07-native-constant-evaluation"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-language-edition-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-cfg-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 NEGATIVE = (
     ("runtime-immediate", "frontend-immediate", 4),
@@ -59,6 +59,16 @@ def constant_policy_ok(policy, summary):
             type(summary.get("constantValueChecks")) is int and summary["constantValueChecks"] > 0 and
             type(summary.get("constantCallChecks")) is int and summary["constantCallChecks"] > 0 and
             type(summary.get("editionFeatureChecks")) is int and summary["editionFeatureChecks"] >= 0 and
+            type(summary.get("loopProofChecks")) is int and summary["loopProofChecks"] >= 0 and
+            type(summary.get("controlTransferChecks")) is int and summary["controlTransferChecks"] >= 0 and
+            type(summary.get("cfgNodes")) is int and summary["cfgNodes"] >= summary["functions"] and
+            type(summary.get("cfgEdges")) is int and summary["cfgEdges"] >= 0 and
+            type(summary.get("cfgWorkSteps")) is int and summary["cfgWorkSteps"] >= summary["cfgNodes"] and
+            type(summary.get("cfgEdgeWorkSteps")) is int and summary["cfgEdgeWorkSteps"] >= 0 and
+            type(summary.get("cfgRounds")) is int and summary["cfgRounds"] >= 0 and
+            type(summary.get("cfgBlocks")) is int and summary["cfgBlocks"] >= 0 and
+            type(summary.get("cfgInstructions")) is int and summary["cfgInstructions"] >= 0 and
+            summary.get("validatedLowIR") is True and
             type(summary.get("constantOnlyFunctions")) is int and summary["constantOnlyFunctions"] >= 0 and
             type(summary.get("sourceFunctionsChecked")) is int and
             summary["sourceFunctionsChecked"] == summary["functions"] + summary["constantOnlyFunctions"] and

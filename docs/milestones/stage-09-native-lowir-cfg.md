@@ -1,0 +1,15 @@
+# S09 · Native typed AST to LowIR and CFG
+
+Base official milestone/0.1.0-m2-s08. S09 four scoped gates actually passed. Native-first, strict-safe-first, efficiency-first and actual build/compile timing. PA8 LowIR model/validated reader/writer/required exercises and PA10 basic procedural typed lowering/CFG. Supported scalar control flow and actual runtime body/CFG facts, including previously S08 typed named-target semantics in the supported CFG subset. S10 class layout and S11 machine emitter changes belong later, not S09. Prior proof/emit identity contracts intact.
+
+## Six unique current-stage deliverables
+- [x] CXCfronted typed AST→validated real LowIR/CFG, producer body/target/edges and relevant PA8/PA10 actual tests. Genuine supported scalar branch/loop/control transfer and native internal execution, exact invalid IR rejection; actual lowering/analysis work and timings.
+- [x] Checked-in independent pure CX Native Strict user dogfood using current verified branch/control-flow/loop/named transfer scope (where actually supported): real typed native objects, genuine internal link/run42, unsafe/invalid/unknown negative no usable artifact/link/stale app, real restore. Unit/trace/draft.
+- [x] CX canonical current Native report consumer for actual lowering/CFG and initialization proof counters plus precise source diagnosis, prior source/runtime emitted coverage and actual user compile/build/link timing. Old/Hosted/invalid scope refused, actual user current gate.
+- [x] Native Strict genuine CFG definite initialization, merges and supported loop control, selected target identity and checked numeric/resource boundaries. Unknown/unsafe paths refused, no arbitrary unverified loop acceptance. Actual negative/positive units and CLI, proof work counters/draft.
+- [x] Actual typed IR/CFG work and resource instrumentation: nodes/edges, lowering/verification worklist iterations, negative malformed CFG/target and no error artifact, actual step/elapsed. Fix actual current observed redundant work or bounded-analysis gap, preserving precise safety; no theoretical optimization or irrelevant baseline.
+- [x] Shared exact official CXC/CX build and repository scope dogfood with real process trace and phase/action/timing. After external task configuration cache loss, reconstruct legitimate same-config required graph/inputs in new isolated task storage, reuse only actual reliable unchanged verified input objects, otherwise run needed genuine compile; no stale artifacts or count targets. Record recovered real actions/elapsed, keep formal and current cache. Not full S26 product incrementality or S40 selfhost.
+
+Four requirements code matching Native, actual strict-safe and efficiency; unit and applicable real instrumentation test source; docs draft; actual repository dogfood compilation/testing passing. Source/test/draft before one shared build each, current only. No backward compatibility shim/external frontend fallback, manual hashes, cross-review, new unrelated baseline, speculative optimization or GitHub Actions. S10+ frozen until both source releases after all gates.
+
+[Joint actual receipt](stage-09-native-lowir-joint-receipt.md).

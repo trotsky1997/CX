@@ -1,0 +1,14 @@
+[package]
+name = "s09-native-cfg"
+version = "0.1.0"
+cpp = 29
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "s09-native-cfg"
+sources = ["a.cpp", "main.cpp"]
