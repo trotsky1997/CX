@@ -16,69 +16,72 @@ int main(int argc, char** argv) {
     invalid("/targetSelection/selected","windows");
     identity.erase("gnuDriver"); assert(!native_cxc_identity(identity,"linux-x64"));
 
-    auto profile=Json{{"backend","native"},{"frontend","CXCfronted"},{"safetyFrontend","cxc.native.safety.v1"},{"safetyScope","native-template-scope-v1"},{"fullStrict",false}};
-    assert(native_template_strict_capability(profile));
+    auto profile=Json{{"backend","native"},{"frontend","CXCfronted"},{"safetyFrontend","cxc.native.safety.v1"},{"safetyScope","native-constraint-scope-v1"},{"fullStrict",false}};
+    assert(native_constraint_strict_capability(profile));
     auto prior=profile;prior["safetyScope"]="native-scalar-scope-v1";
-    assert(!native_template_strict_capability(prior));
+    assert(!native_constraint_strict_capability(prior));
     prior["safetyScope"]="native-borrow-scope-v1";
-    assert(!native_template_strict_capability(prior));
+    assert(!native_constraint_strict_capability(prior));
     prior["safetyScope"]="native-types-scope-v1";
-    assert(!native_template_strict_capability(prior));
+    assert(!native_constraint_strict_capability(prior));
     prior["safetyScope"]="native-conversion-scope-v1";
-    assert(!native_template_strict_capability(prior));
-    profile["fullStrict"]=true;assert(!native_template_strict_capability(profile));
-    auto policy=Json::parse(R"({"kind":"policy","schema":"cxc.native.safety.v1","mode":1,"backend":"native","frontend":"CXCfronted","scope":"native-template-scope-v1","fullStrict":false})");
-    auto summary=Json::parse(R"({"kind":"summary","functions":2,"unsafe":0,"errors":0,"initializedFunctions":2,"initializationPartitions":2,"referenceBindings":1,"closedAliasReads":2,"typeIdentityChecks":3,"lookupIdentityChecks":2,"conversionChecks":2,"selectedCallChecks":1,"templateInstanceChecks":1,"templateCallChecks":1,"accepted":true})");
+    assert(!native_constraint_strict_capability(prior));
+    prior["safetyScope"]="native-template-scope-v1";
+    assert(!native_constraint_strict_capability(prior));
+    profile["fullStrict"]=true;assert(!native_constraint_strict_capability(profile));
+    auto policy=Json::parse(R"({"kind":"policy","schema":"cxc.native.safety.v1","mode":1,"backend":"native","frontend":"CXCfronted","scope":"native-constraint-scope-v1","fullStrict":false})");
+    auto summary=Json::parse(R"({"kind":"summary","functions":2,"unsafe":0,"errors":0,"initializedFunctions":2,"initializationPartitions":2,"referenceBindings":1,"closedAliasReads":2,"typeIdentityChecks":3,"lookupIdentityChecks":2,"conversionChecks":2,"selectedCallChecks":1,"templateInstanceChecks":1,"templateCallChecks":1,"templateInstanceReuses":0,"constraintSelectionChecks":1,"specializationChecks":1,"accepted":true})");
     auto rows=[](const Json& p,const Json& s){return p.dump()+"\n"+s.dump()+"\n";};
-    assert(native_template_strict_report(rows(policy,summary)));
-    assert(!native_template_strict_report(""));
-    assert(!native_template_strict_report(policy.dump()));
-    assert(!native_template_strict_report(rows(policy,summary)+"{}\n"));
-    assert(!native_template_strict_report(policy.dump()+"\n{broken"));
-    assert(!native_template_strict_report(string(1024*1024+1,'x')));
-    auto bad_policy=[&](const char* key,auto value){auto p=policy;p[key]=value;assert(!native_template_strict_report(rows(p,summary)));};
+    assert(native_constraint_strict_report(rows(policy,summary)));
+    assert(!native_constraint_strict_report(""));
+    assert(!native_constraint_strict_report(policy.dump()));
+    assert(!native_constraint_strict_report(rows(policy,summary)+"{}\n"));
+    assert(!native_constraint_strict_report(policy.dump()+"\n{broken"));
+    assert(!native_constraint_strict_report(string(1024*1024+1,'x')));
+    auto bad_policy=[&](const char* key,auto value){auto p=policy;p[key]=value;assert(!native_constraint_strict_report(rows(p,summary)));};
     bad_policy("schema","cxc.safety.v1");bad_policy("backend","gcc");bad_policy("frontend","other");
-    bad_policy("mode",0);bad_policy("scope","full");bad_policy("scope","native-scalar-scope-v1");bad_policy("scope","native-borrow-scope-v1");bad_policy("scope","native-types-scope-v1");bad_policy("scope","native-conversion-scope-v1");bad_policy("fullStrict",true);
-    auto bad_summary=[&](const char* key,auto value){auto t=summary;t[key]=value;assert(!native_template_strict_report(rows(policy,t)));};
+    bad_policy("mode",0);bad_policy("scope","full");bad_policy("scope","native-scalar-scope-v1");bad_policy("scope","native-borrow-scope-v1");bad_policy("scope","native-types-scope-v1");bad_policy("scope","native-conversion-scope-v1");bad_policy("scope","native-template-scope-v1");bad_policy("fullStrict",true);
+    auto bad_summary=[&](const char* key,auto value){auto t=summary;t[key]=value;assert(!native_constraint_strict_report(rows(policy,t)));};
     bad_summary("errors",1);bad_summary("unsafe",1);bad_summary("accepted",false);
     bad_summary("initializedFunctions",1);bad_summary("functions",0);bad_summary("functions","2");
     bad_summary("referenceBindings",0);bad_summary("closedAliasReads","2");
     bad_summary("typeIdentityChecks","3");bad_summary("lookupIdentityChecks",-1);
     bad_summary("conversionChecks","2");bad_summary("selectedCallChecks",-1);
     bad_summary("templateInstanceChecks","1");bad_summary("templateCallChecks",-1);
-    for(const auto* counter:{"typeIdentityChecks","lookupIdentityChecks","conversionChecks","selectedCallChecks","templateInstanceChecks","templateCallChecks"}) {
+    bad_summary("templateInstanceReuses",false);bad_summary("constraintSelectionChecks","1");bad_summary("specializationChecks",-1);
+    for(const auto* counter:{"typeIdentityChecks","lookupIdentityChecks","conversionChecks","selectedCallChecks","templateInstanceChecks","templateCallChecks","templateInstanceReuses","constraintSelectionChecks","specializationChecks"}) {
         auto omitted=summary;omitted.erase(counter);
-        assert(!native_template_strict_report(rows(policy,omitted)));
+        assert(!native_constraint_strict_report(rows(policy,omitted)));
     }
     auto incomplete=summary;incomplete.erase("closedAliasReads");
-    assert(!native_template_strict_report(rows(policy,incomplete)));
+    assert(!native_constraint_strict_report(rows(policy,incomplete)));
     auto scalar=summary;scalar["referenceBindings"]=0;scalar["closedAliasReads"]=0;
-    assert(native_template_strict_report(rows(policy,scalar)));
+    assert(native_constraint_strict_report(rows(policy,scalar)));
     // Actual-shaped negative diagnostics: admitted to the diagnostic channel,
     // never accepted as safety evidence or an object.
     auto rejected=summary;rejected["accepted"]=false;rejected["errors"]=1;
     auto finding=Json::parse(R"({"kind":"diagnostic","code":"CX2004","file":"main.cpp","line":4,"column":12,"message":"reference escapes automatic owner","unsupported":false})");
     auto failure=[&](const Json& d,const Json& summary){return policy.dump()+"\n"+d.dump()+"\n"+summary.dump()+"\n";};
-    auto evidence=native_template_strict_evidence(failure(finding,rejected));
+    auto evidence=native_constraint_strict_evidence(failure(finding,rejected));
     assert(evidence && evidence->at("diagnostics").at(0)==finding);
-    assert(!native_template_strict_report(failure(finding,rejected)));
-    assert(!native_template_strict_evidence(failure(finding,summary)));
+    assert(!native_constraint_strict_report(failure(finding,rejected)));
+    assert(!native_constraint_strict_evidence(failure(finding,summary)));
     auto contradiction=rejected;contradiction["errors"]=2;
-    assert(!native_template_strict_evidence(failure(finding,contradiction)));
-    auto bad=finding;bad.erase("column");assert(!native_template_strict_evidence(failure(bad,rejected)));
-    bad=finding;bad["line"]="4";assert(!native_template_strict_evidence(failure(bad,rejected)));
-    bad=finding;bad["unsupported"]="false";assert(!native_template_strict_evidence(failure(bad,rejected)));
-    assert(!native_template_strict_evidence(rows(policy,rejected)));
-    assert(!native_template_strict_evidence(failure(finding,rejected)+"{}\n"));
+    assert(!native_constraint_strict_evidence(failure(finding,contradiction)));
+    auto bad=finding;bad.erase("column");assert(!native_constraint_strict_evidence(failure(bad,rejected)));
+    bad=finding;bad["line"]="4";assert(!native_constraint_strict_evidence(failure(bad,rejected)));
+    bad=finding;bad["unsupported"]="false";assert(!native_constraint_strict_evidence(failure(bad,rejected)));
+    assert(!native_constraint_strict_evidence(rows(policy,rejected)));
+    assert(!native_constraint_strict_evidence(failure(finding,rejected)+"{}\n"));
 
     if(argc==3) {
         auto raw=[](const char* name) {
             std::ifstream input(name,std::ios::binary);
             return string(std::istreambuf_iterator<char>(input),{});
         };
-        assert(native_template_strict_report(raw(argv[1])));
-        auto negative=native_template_strict_evidence(raw(argv[2]));
+        assert(native_constraint_strict_report(raw(argv[1])));
+        auto negative=native_constraint_strict_evidence(raw(argv[2]));
         assert(negative && !negative->at("summary").at("accepted").get<bool>() && !negative->at("diagnostics").empty());
-        assert(!native_template_strict_report(raw(argv[2])));
+        assert(!native_constraint_strict_report(raw(argv[2])));
     } else assert(argc==1);
 }

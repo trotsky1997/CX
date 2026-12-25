@@ -1,0 +1,13 @@
+[package]
+name = "s06-native-constraints"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "s06-native-constraints"
+sources = ["a.cpp", "main.cpp"]
