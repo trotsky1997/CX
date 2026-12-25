@@ -53,9 +53,8 @@ Reproduce:
     python3 tests/s02_native_local_borrow_unit.py
     python3 tests/s02_native_local_borrow_cli.py --cx ACTUAL_STAGE_CX --cxc ACTUAL_STAGE_NATIVE_CXC --work ACTUAL_WORK --receipts ACTUAL_RECEIPTS
 
-The fixture, runner and draft are ready for the sole actual current-stage
-process. Do not check off this scope until the real complete run passes.
-No later Core/Result/container/stdlib module contracts are brought into S02.
+The sole real current-stage complete fixture run has passed. No later
+Core/Result/container/stdlib module contracts are brought into S02.
 
 The inherited S01 scalar dogfood source stays unchanged as a regression;
 its current-stage receipt gate expects the newly required borrow scope and
@@ -68,3 +67,28 @@ lvalue binding are distinct concepts. A local alias does not by itself make
 its owner outlive an escaping reference.
 - https://timsong-cpp.github.io/cppwp/basic.life
 - https://timsong-cpp.github.io/cppwp/dcl.init.ref
+
+## Final actual S02-r3 receipt
+
+The independent runner exited zero using the actual final Native-only stage
+CX/CXC executables. Default build and run created two Native ELF objects,
+performed the actual internal cxclinker link with both objects, and executed
+the application with exit 42. Both real published per-object reports recorded
+mode 1, referenceBindings=1, closedAliasReads=1, initializedFunctions=1, errors=0
+and unsafe=0. The two borrow witnesses were separate translation units; no
+external-TU function call was claimed.
+
+The three real failing replacements at the same a.cpp path rejected as
+follows:
+- direct escape: CX2004 at a.cpp:5:12;
+- alias escape: CX2004 at a.cpp:6:12;
+- mutable-owner alias outside the supported readonly proof: CXN0001 at
+  a.cpp:5:5.
+
+Each real Strict compilation was observed. Each rejected object and
+accepted sidecar was absent; no link was invoked and no stale executable
+was launched. After restoring the original file each time, actual rebuild,
+internal link, and runtime exit 42 succeeded, three times. The pure runner
+units were also 3/3, and the inherited current-scope S01 runner units 6/6.
+This completes only the S02 readonly local-borrow dogfood contract, not
+full Strict, mutable-borrow conflict proof, Core containers or later stages.
