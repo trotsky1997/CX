@@ -30,7 +30,7 @@ NEGATIVE = (
 # fabricated Strict reports.
 FRONTEND_REJECTIONS = {
     "frontend-immediate": re.compile(r"constant expression|immediate invocation|consteval.*(?:runtime|constant)", re.IGNORECASE),
-    "frontend-overflow": re.compile(r"constant expression|constant evaluation|overflow", re.IGNORECASE),
+    "frontend-overflow": re.compile(r"^an arithmetic operation with an undefined result$"),
 }
 
 
@@ -63,11 +63,12 @@ def constant_policy_ok(policy, summary):
 def frontend_constant_diagnostics(output, source, cwd, line, kind):
     names = [str(source), str(source.relative_to(cwd))]
     position = re.compile(r'(?:^|[ \t])(?:' + '|'.join(re.escape(p) for p in names) +
-                          r'):' + str(line) + r':[0-9]+(?::|[ \t])')
+                          r'):' + str(line) + (r':27(?::|[ \t])' if kind == "frontend-overflow"
+                                              else r':[0-9]+(?::|[ \t])'))
     valid = []
     for row in output.splitlines():
         at = position.search(row)
-        if at and FRONTEND_REJECTIONS[kind].search(row[at.end():]) and not re.search(r"\[CX[N0-9]", row):
+        if at and FRONTEND_REJECTIONS[kind].search(row[at.end():].strip()) and not re.search(r"\[CX[N0-9]", row):
             valid.append(row)
     return valid
 

@@ -30,7 +30,8 @@ The three same-path failing a.cpp replacements distinguish:
 - calling an immediate consteval function with a runtime parameter, a
   genuine ordinary Native frontend semantic failure at line 4;
 - signed overflow in a mandatory constexpr initializer, actual
-  constant-expression frontend failure at line 3;
+  constant-expression frontend failure at line 3:27, `an arithmetic
+  operation with an undefined result` (the observed native diagnostic);
 - a generic runtime-capable constexpr function adds one to an arbitrary
   signed parameter and is called with a known literal. The current
   scoped proof must decline the unproved runtime body at line 3 CXN0001;
@@ -55,7 +56,31 @@ Reproduce:
     python3 tests/s07_native_constant_evaluation_unit.py
     python3 tests/s07_native_constant_evaluation_cli.py --cx ACTUAL_STAGE_CX --cxc ACTUAL_STAGE_NATIVE_CXC --work ACTUAL_WORK --receipts ACTUAL_RECEIPTS
 
-Actual whole-stage run pending. Existing S01–S06 regression source fixtures
+Actual final default Native Strict workflow passed (runner exit 0).
+Both independently compiled TUs reported mode 1, accepted=true and zero
+unsafe/errors; each recorded constantValueChecks=3, constantCallChecks=2,
+typeIdentityChecks=190, lookupIdentityChecks=10, conversionChecks=19,
+selectedCallChecks=3, functions=2, sourceFunctionsChecked=2 and runtime
+coverage of both functions. Real Native internal linking and execution
+returned 42; no cross-TU call is claimed. After replacing a.cpp on the
+same project path, the actual compiler rejected runtime immediate invocation
+at 4:12; mandatory signed overflow at 3:27 with `an arithmetic operation
+with an undefined result`; and the unproved runtime-capable arithmetic at
+3:12 CXN0001. The first two are ordinary frontend semantic failures, not
+claimed Strict reports. Each rejection had no rejected object or accepted
+sidecar, no internal link and no stale app execution; restoring the source
+actually rebuilt, linked and returned 42 every time. The independent
+runner initially encountered an assertion mismatch for the genuine overflow
+diagnostic; the tightened exact source/column/text guard and wrong-column,
+wrong-message tests passed all four targeted pure harness units before the
+same production artifacts were used for the successful whole workflow.
+Observed process-tree totals: 16 Native compile invocations, five internal
+link invocations and four app invocations. Real runner elapsedSeconds was
+3.760378292 seconds including tracing, valid and rejected builds, successful
+restorations and receipt processing, not an isolated performance baseline.
+The current safety scope remains partial (`fullStrict=false`).
+
+Existing S01–S06 regression source fixtures
 retain their tested behavior; current consumers expect the sole new scope
 and mandatory counters. No earlier-scope fallback.
 

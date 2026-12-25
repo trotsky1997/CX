@@ -36,13 +36,17 @@ class ConstantGateUnit(unittest.TestCase):
             root = Path(tmp).resolve()
             source = root / "a.cpp"
             immediate = f"ERROR: {source}:4:12: call to consteval function is not a constant expression"
-            overflow = f"ERROR: {source}:3:27: overflow in constant expression"
+            overflow = f"ERROR: {source}:3:27: an arithmetic operation with an undefined result"
             self.assertEqual(gate.frontend_constant_diagnostics(
                 immediate, source, root, 4, "frontend-immediate"), [immediate])
             self.assertEqual(gate.frontend_constant_diagnostics(
                 overflow, source, root, 3, "frontend-overflow"), [overflow])
             self.assertFalse(gate.frontend_constant_diagnostics(
                 overflow, source, root, 4, "frontend-overflow"))
+            self.assertFalse(gate.frontend_constant_diagnostics(
+                overflow.replace(":3:27:", ":3:26:"), source, root, 3, "frontend-overflow"))
+            self.assertFalse(gate.frontend_constant_diagnostics(
+                overflow.replace("undefined result", "unrelated result"), source, root, 3, "frontend-overflow"))
             self.assertFalse(gate.frontend_constant_diagnostics(
                 overflow.replace(str(source), str(root / "other/a.cpp")),
                 source, root, 3, "frontend-overflow"))
