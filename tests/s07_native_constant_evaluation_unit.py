@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Pure S07 evidence gate checks, not execution evidence."""
+from pathlib import Path
+import tempfile
+import unittest
+
+import s07_native_constant_evaluation_cli as gate
+
+
+class ConstantGateUnit(unittest.TestCase):
+    def test_current_scope_and_measured_constant_checks(self):
+        policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
+                  "backend": "native", "frontend": "CXCfronted", "mode": 1,
+                  "scope": "native-constant-scope-v1", "fullStrict": False}
+        summary = {"kind": "summary", "functions": 3, "initializedFunctions": 3,
+                   "referenceBindings": 0, "closedAliasReads": 0,
+                   "typeIdentityChecks": 3, "lookupIdentityChecks": 2,
+                   "conversionChecks": 0, "selectedCallChecks": 3,
+                   "templateInstanceChecks": 0, "templateCallChecks": 0,
+                   "templateInstanceReuses": 0, "constraintSelectionChecks": 0,
+                   "specializationChecks": 0, "normalizedConstraintSelectionChecks": 0,
+                   "constantValueChecks": 2, "constantCallChecks": 2,
+                   "accepted": True, "errors": 0, "unsafe": 0}
+        self.assertTrue(gate.constant_policy_ok(policy, summary))
+        for old in ("native-template-scope-v1", "native-constraint-scope-v1", "hosted-subset"):
+            self.assertFalse(gate.constant_policy_ok({**policy, "scope": old}, summary))
+        for key, wrong in (("constantValueChecks", 0), ("constantCallChecks", 0),
+                           ("constantValueChecks", True), ("accepted", False),
+                           ("normalizedConstraintSelectionChecks", -1), ("errors", 1),
+                           ("unsafe", 1)):
+            self.assertFalse(gate.constant_policy_ok(policy, {**summary, key: wrong}))
+
+    def test_frontend_constant_rejection_must_be_source_bound(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "a.cpp"
+            immediate = f"ERROR: {source}:4:12: call to consteval function is not a constant expression"
+            overflow = f"ERROR: {source}:3:27: overflow in constant expression"
+            self.assertEqual(gate.frontend_constant_diagnostics(
+                immediate, source, root, 4, "frontend-immediate"), [immediate])
+            self.assertEqual(gate.frontend_constant_diagnostics(
+                overflow, source, root, 3, "frontend-overflow"), [overflow])
+            self.assertFalse(gate.frontend_constant_diagnostics(
+                overflow, source, root, 4, "frontend-overflow"))
+            self.assertFalse(gate.frontend_constant_diagnostics(
+                overflow.replace(str(source), str(root / "other/a.cpp")),
+                source, root, 3, "frontend-overflow"))
+
+    def test_runtime_constexpr_body_is_separate_strict_failure(self):
+        self.assertEqual(gate.NEGATIVE, (
+            ("runtime-immediate", "frontend-immediate", 4),
+            ("constant-overflow", "frontend-overflow", 3),
+            ("unproved-constexpr-runtime", "CXN0001", 3),
+        ))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "a.cpp"
+            row = f"ERROR: {source}:3:12 [CXN0001] native scalar arithmetic is not proved safe"
+            self.assertEqual(gate.exact_diagnostics(row, source, root, "CXN0001", 3), [row])
+            self.assertFalse(gate.frontend_constant_diagnostics(
+                row, source, root, 3, "frontend-overflow"))
+
+    def test_stale_output_execution_detected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            exe = root / "out" / gate.PACKAGE
+            rows = [{"exe": str(exe)}, {"exe": str(root / "old" / gate.PACKAGE)}, {"exe": "/sdk/cxc"}]
+            self.assertEqual(len(gate.program_executions(rows, exe, root)), 2)
+            self.assertEqual(gate.program_executions(rows[-1:], exe, root), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
