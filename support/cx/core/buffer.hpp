@@ -55,12 +55,43 @@ class Buffer {
     }
     std::pmr::memory_resource& resource() const && = delete;
 
-    // An independent owner of an exact range, including arbitrary byte values.
-    // A zero-length range at size() is valid; invalid ranges never allocate.
-    [[nodiscard]] Result<Buffer> copy_slice(std::size_t offset, std::size_t count) const {
-        if (offset > storage_.size() || count > storage_.size() - offset)
-            return std::unexpected(Error::out_of_range(CoreOperation::slice));
-        return copy(bytes().subspan(offset, count), resource());
+    // A checked element reference or slice borrows current storage. Any
+    // physical reallocation, clear, destruction or move invalidates the
+    // owner's borrow contract; shrinking invalidates erased elements.
+    template<class... Explicit, detail::index_value Index>
+        requires(sizeof...(Explicit)==0)
+    [[nodiscard]] Result<std::reference_wrapper<std::byte>> try_at(Index index) & noexcept {
+        return cx::try_at(storage_,index);
+    }
+    template<class... Explicit, detail::index_value Index>
+        requires(sizeof...(Explicit)==0)
+    [[nodiscard]] Result<std::reference_wrapper<const std::byte>> try_at(Index index) const & noexcept {
+        return cx::try_at(storage_,index);
+    }
+    template<detail::index_value Index> void try_at(Index) && = delete;
+    template<detail::index_value Index> void try_at(Index) const && = delete;
+
+    template<class... Explicit, detail::index_value Offset, detail::index_value Count>
+        requires(sizeof...(Explicit)==0)
+    [[nodiscard]] Result<MutableBytes> slice(Offset offset, Count count) & noexcept {
+        return cx::slice(storage_,offset,count);
+    }
+    template<class... Explicit, detail::index_value Offset, detail::index_value Count>
+        requires(sizeof...(Explicit)==0)
+    [[nodiscard]] Result<Bytes> slice(Offset offset, Count count) const & noexcept {
+        return cx::slice(storage_,offset,count);
+    }
+    template<detail::index_value Offset, detail::index_value Count> void slice(Offset, Count) && = delete;
+    template<detail::index_value Offset, detail::index_value Count> void slice(Offset, Count) const && = delete;
+
+    // An independent owner of an exact range. Validate signed/unsigned or
+    // bounded arguments before narrowing; invalid ranges never allocate.
+    template<class... Explicit, detail::index_value Offset, detail::index_value Count>
+        requires(sizeof...(Explicit)==0)
+    [[nodiscard]] Result<Buffer> copy_slice(Offset offset, Count count) const {
+        auto selected = slice(offset,count);
+        if (!selected) return std::unexpected(selected.error());
+        return copy(*selected,resource());
     }
 
     [[nodiscard]] MutableBytes bytes() & noexcept { return storage_; }

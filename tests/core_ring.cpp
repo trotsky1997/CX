@@ -68,6 +68,16 @@ static_assert(!can_try_at<cx::Ring<int, 4>&&>);
 static_assert(!can_try_at<const cx::Ring<int, 4>&&>);
 static_assert(std::same_as<decltype(std::declval<const cx::Ring<int, 4>&>().try_at(0)),
               cx::Result<std::reference_wrapper<const int>, cx::RingError>>);
+using CheckedIndex = cx::Bounded<std::int64_t,-2,9>;
+template<class C, class I> concept typed_index = requires(C&& c, I value) {
+    std::forward<C>(c).try_at(value);
+};
+static_assert(typed_index<cx::Ring<int,4>&,CheckedIndex>);
+static_assert(typed_index<const cx::Ring<int,4>&,CheckedIndex>);
+static_assert(!typed_index<cx::Ring<int,4>&&,CheckedIndex>);
+static_assert(!typed_index<const cx::Ring<int,4>&&,CheckedIndex>);
+static_assert(!typed_index<cx::Ring<int,4>&,double>);
+static_assert(!typed_index<cx::Ring<int,4>&,bool>);
 template <class R>
 concept can_try_pop = requires(R &r) { r.try_pop(); };
 
@@ -565,6 +575,14 @@ void test_emplace_discard(std::uint64_t &checks) {
 
 int main() {
     std::uint64_t checks = 0;
+    {
+        cx::Ring<int,2> values;
+        CHECK(values.try_push(7).has_value());
+        CHECK(values.try_at(*CheckedIndex::make(0))->get()==7);
+        CHECK(!values.try_at(*CheckedIndex::make(-1)));
+        CHECK(!values.try_at(*CheckedIndex::make(1)));
+        CHECK(!values.try_at(std::numeric_limits<std::uint64_t>::max()));
+    }
     test_fifo_wraparound_front_and_copy(checks);
     test_rejected_input_and_move_only(checks);
     test_pop_clear_and_destructor_counts_wrapped(checks);

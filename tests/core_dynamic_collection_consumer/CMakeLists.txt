@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+cmake_minimum_required(VERSION 3.25)
+project(cx_core_dynamic_collection LANGUAGES CXX)
+enable_testing()
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/CXCoreBase.cmake")
+foreach(test IN ITEMS core_buffer core_buffer_resource_trace core_buffer_collection core_container_pipeline_trace)
+    add_executable(${test} "../${test}.cpp")
+    target_link_libraries(${test} PRIVATE CX::Core)
+    add_test(NAME ${test} COMMAND ${test})
+endforeach()

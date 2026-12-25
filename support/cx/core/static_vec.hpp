@@ -1,6 +1,6 @@
 #pragma once
 // SPDX-License-Identifier: Apache-2.0
-#include "result.hpp"
+#include "bounded.hpp"
 
 #include <array>
 #include <concepts>
@@ -17,12 +17,15 @@ namespace cx {
 enum class StaticVecError : std::uint8_t {
     full,
     out_of_range,
+    empty,
 };
 
 [[nodiscard]] constexpr std::string_view error_code(StaticVecError err) noexcept {
     switch (err) {
     case StaticVecError::full:
         return "cx.core.full";
+    case StaticVecError::empty:
+        return "cx.core.empty";
     case StaticVecError::out_of_range:
         return "cx.core.out_of_range";
     }
@@ -141,6 +144,16 @@ class StaticVec {
         return try_emplace(std::forward<U>(value));
     }
 
+    // Destroys only the last active element, including non-movable T.
+    // Earlier slots and references are unchanged; the removed slot's lifetime ends.
+    [[nodiscard]] Result<void, StaticVecError> discard_back() noexcept {
+        if (size_ == 0)
+            return std::unexpected(StaticVecError::empty);
+        --size_;
+        slots_[size_].reset();
+        return {};
+    }
+
     // Removes and returns the last element. Constrained to nothrow
     // move-constructible T so popping and returning cannot lose an element to
     // an exception.
@@ -175,40 +188,45 @@ class StaticVec {
         }
     }
 
-    // Checked lvalue-only element access. Rvalue and const-rvalue borrows are
+    // Checked lvalue-only access accepts integers and Bounded indices, checks the
+    // live extent before narrowing. Rvalue and const-rvalue borrows are
     // deleted to prevent dangling references to temporary containers.
+    template <class... Explicit, detail::index_value Index>
+        requires(sizeof...(Explicit) == 0)
     [[nodiscard]] Result<std::reference_wrapper<T>, StaticVecError>
-    try_at(std::size_t index) & noexcept {
+    try_at(Index index) & noexcept {
         if constexpr (N == 0) {
             (void)index;
             return std::unexpected(StaticVecError::out_of_range);
         } else {
-            if (index >= size_)
+            if (!detail::index_in_range(index, size_))
                 return std::unexpected(StaticVecError::out_of_range);
-            auto &slot = slots_[index];
+            auto &slot = slots_[static_cast<std::size_t>(detail::unwrap_index(index))];
             if (!slot.has_value())
                 return std::unexpected(StaticVecError::out_of_range);
             return std::ref(*slot);
         }
     }
 
+    template <class... Explicit, detail::index_value Index>
+        requires(sizeof...(Explicit) == 0)
     [[nodiscard]] Result<std::reference_wrapper<const T>, StaticVecError>
-    try_at(std::size_t index) const & noexcept {
+    try_at(Index index) const & noexcept {
         if constexpr (N == 0) {
             (void)index;
             return std::unexpected(StaticVecError::out_of_range);
         } else {
-            if (index >= size_)
+            if (!detail::index_in_range(index, size_))
                 return std::unexpected(StaticVecError::out_of_range);
-            const auto &slot = slots_[index];
+            const auto &slot = slots_[static_cast<std::size_t>(detail::unwrap_index(index))];
             if (!slot.has_value())
                 return std::unexpected(StaticVecError::out_of_range);
             return std::cref(*slot);
         }
     }
 
-    void try_at(std::size_t) && = delete;
-    void try_at(std::size_t) const && = delete;
+    template <detail::index_value Index> void try_at(Index) && = delete;
+    template <detail::index_value Index> void try_at(Index) const && = delete;
 };
 
 } // namespace cx

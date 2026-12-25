@@ -61,6 +61,16 @@ template <class V>
 concept has_subscript = requires(V &v) { v[0]; };
 template <class V>
 concept can_try_at = requires(V &&v) { std::forward<V>(v).try_at(0); };
+using CheckedIndex = cx::Bounded<std::int64_t,-2,9>;
+template<class C, class I> concept typed_index = requires(C&& c, I value) {
+    std::forward<C>(c).try_at(value);
+};
+static_assert(typed_index<cx::StaticVec<int,4>&,CheckedIndex>);
+static_assert(typed_index<const cx::StaticVec<int,4>&,CheckedIndex>);
+static_assert(!typed_index<cx::StaticVec<int,4>&&,CheckedIndex>);
+static_assert(!typed_index<const cx::StaticVec<int,4>&&,CheckedIndex>);
+static_assert(!typed_index<cx::StaticVec<int,4>&,double>);
+static_assert(!typed_index<cx::StaticVec<int,4>&,bool>);
 template <class V>
 concept can_try_pop = requires(V &v) { v.try_pop(); };
 
@@ -121,12 +131,21 @@ void test_emplacement(std::uint64_t &checks) {
     CHECK(vec.try_at(0)->get().value == 5 && vec.try_at(1)->get().value == 9);
     const auto full = vec.try_emplace(constructed, 6, 7);
     CHECK(!full && full.error() == cx::StaticVecError::full && constructed == 2);
+    auto previous=vec.try_at(0);
+    CHECK(vec.discard_back().has_value());
+    CHECK(vec.size()==1 && previous->get().value==5 && !vec.try_at(1));
+    CHECK(vec.try_emplace(constructed, 1, 1).has_value() && constructed == 3);
+    CHECK(vec.discard_back().has_value());
+    CHECK(vec.discard_back().has_value());
+    auto empty=vec.discard_back();
+    CHECK(!empty && empty.error()==cx::StaticVecError::empty);
     vec.clear();
     CHECK(vec.empty());
-    CHECK(vec.try_emplace(constructed, 1, 1).has_value() && constructed == 3);
     cx::StaticVec<EmplaceOnly, 0> none;
     const auto rejected = none.try_emplace(constructed, 1, 1);
     CHECK(!rejected && rejected.error() == cx::StaticVecError::full && constructed == 3);
+    auto absent=none.discard_back();
+    CHECK(!absent && absent.error()==cx::StaticVecError::empty);
 }
 
 void test_order_capacity_and_const_borrow(std::uint64_t &checks) {
@@ -522,6 +541,14 @@ void test_throwing_copy_and_move_assignment(std::uint64_t &checks) {
 
 int main() {
     std::uint64_t checks = 0;
+    {
+        cx::StaticVec<int,2> values;
+        CHECK(values.try_push(7).has_value());
+        CHECK(values.try_at(*CheckedIndex::make(0))->get()==7);
+        CHECK(!values.try_at(*CheckedIndex::make(-1)));
+        CHECK(!values.try_at(*CheckedIndex::make(1)));
+        CHECK(!values.try_at(std::numeric_limits<std::uint64_t>::max()));
+    }
     test_order_capacity_and_const_borrow(checks);
     test_emplacement(checks);
     test_rejected_move_source_and_move_only(checks);

@@ -1,6 +1,6 @@
 #pragma once
 // SPDX-License-Identifier: Apache-2.0
-#include "result.hpp"
+#include "bounded.hpp"
 
 #include <array>
 #include <concepts>
@@ -44,6 +44,9 @@ enum class RingError : std::uint8_t {
 // succeeds. On exception, the old target is discarded and the target retains
 // only the valid constructed FIFO prefix with zero engaged slots outside size_.
 // Moved-from source slots remain active with T's normal moved-from state.
+// A borrow refers to its physical slot, not a moving FIFO index. Removing
+// other slots or appending does not relocate it; removal of that slot,
+// clear, assignment, move-from or destruction invalidates the borrow.
 template <class T, std::size_t N>
     requires(std::same_as<T, std::remove_cv_t<T>> && !std::is_reference_v<T> &&
              std::is_object_v<T> && std::is_nothrow_destructible_v<T>)
@@ -236,32 +239,36 @@ class Ring {
 
     // Borrow an active element by its FIFO-relative index (front = zero).
     // Reject temporary owners, out-of-range indices and zero-capacity rings.
+    template <class... Explicit, detail::index_value Index>
+        requires(sizeof...(Explicit) == 0)
     [[nodiscard]] Result<std::reference_wrapper<T>, RingError>
-    try_at(std::size_t index) & noexcept {
+    try_at(Index index) & noexcept {
         if constexpr (N == 0) {
             return std::unexpected(RingError::out_of_range);
         } else {
-            if (index >= size_) return std::unexpected(RingError::out_of_range);
-            auto &slot = slots_[slot_index(index)];
+            if (!detail::index_in_range(index, size_)) return std::unexpected(RingError::out_of_range);
+            auto &slot = slots_[slot_index(static_cast<std::size_t>(detail::unwrap_index(index)))];
             if (!slot) return std::unexpected(RingError::out_of_range);
             return std::ref(*slot);
         }
     }
 
+    template <class... Explicit, detail::index_value Index>
+        requires(sizeof...(Explicit) == 0)
     [[nodiscard]] Result<std::reference_wrapper<const T>, RingError>
-    try_at(std::size_t index) const & noexcept {
+    try_at(Index index) const & noexcept {
         if constexpr (N == 0) {
             return std::unexpected(RingError::out_of_range);
         } else {
-            if (index >= size_) return std::unexpected(RingError::out_of_range);
-            const auto &slot = slots_[slot_index(index)];
+            if (!detail::index_in_range(index, size_)) return std::unexpected(RingError::out_of_range);
+            const auto &slot = slots_[slot_index(static_cast<std::size_t>(detail::unwrap_index(index)))];
             if (!slot) return std::unexpected(RingError::out_of_range);
             return std::cref(*slot);
         }
     }
 
-    void try_at(std::size_t) && = delete;
-    void try_at(std::size_t) const && = delete;
+    template <detail::index_value Index> void try_at(Index) && = delete;
+    template <detail::index_value Index> void try_at(Index) const && = delete;
 };
 
 } // namespace cx

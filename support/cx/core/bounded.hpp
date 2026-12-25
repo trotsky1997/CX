@@ -81,6 +81,15 @@ template <integer T, T Lo, T Hi>
     return x.value();
 }
 
+// Test the complete source integer before converting it to a container offset.
+// This also handles a Bounded index whose proof interval is wider than the
+// current number of active elements.
+template <index_value Index>
+[[nodiscard]] constexpr bool index_in_range(Index index, std::size_t extent) noexcept {
+    const auto raw = unwrap_index(index);
+    return std::cmp_greater_equal(raw, 0) && std::cmp_less(raw, extent);
+}
+
 template <class Range>
 concept borrowable_range =
     std::ranges::borrowed_range<Range> || is_cx_span_v<std::remove_cvref_t<Range>>;
