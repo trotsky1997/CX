@@ -21,7 +21,7 @@ class PatternsCliTests(unittest.TestCase):
             input_path.write_text(json.dumps(payload), encoding="utf-8")
             command = [
                 self.cx,
-                "patterns",
+                "project", "patterns",
                 operation,
                 "--root",
                 str(root),
@@ -149,7 +149,7 @@ class PatternsCliTests(unittest.TestCase):
                 encoding="utf-8",
             )
             completed = subprocess.run(
-                [self.cx, "patterns", "explain", "--root", str(root), "--from", str(input_path)],
+                [self.cx, "project", "patterns", "explain", "--root", str(root), "--from", str(input_path)],
                 cwd=root,
                 text=True,
                 capture_output=True,

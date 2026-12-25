@@ -265,6 +265,7 @@
 - [ ] **01.26 CX-Index 网站与页面设计（npmjs.com / Cargo crates.io）**：独立公开只读包索引网站，与 CX 文档共享品牌与导航；详见 [CX-Index 网站、数据库和 API 产品设计](docs/cx-index-product-design.zh.md)。05B 页面、05A 文档，依赖 01B/32A/32B；未真实实现与本地验收，不提前发布。
     - [ ] P0 页面设计系统：借鉴 npm 持续搜索、列表和 README/安装信息右栏，crates.io 版本表、features/依赖及开发者工作流；CX 独立标识、语义 status、桌面 1440/手机320、键盘/焦点/对比度、双语、代码复制。实现首页、导航和真实可访问性/响应式/浏览器测试。
     - [ ] P0 首页、统一搜索：搜索词、provider/registry、target、capability、license、status 的 URL 状态、稳定分页/排序和空/partial/error；纵向结果列表保留同名不同源的独立身份和当前 snapshot，实际 API 结果及浏览器验收。
+        - [x] 固定搜索页 URL codec 与 HTTP 请求回放：实际 Node 9/9，含回环观测 first→next→first 的 pin/filter/cursor；不代替真实浏览器或生产 API 验收。
     - [ ] P0 包详情：README 主栏、右栏确切依赖命令/仅元数据原因，版本/修订/平台变体、features/条件、ABI/材料可消费性；标签页及可固定深链，不自动安装；真实元数据、安全 README 渲染及正反用户流程。
     - [ ] P1 依赖/被依赖与 provenance/Artifacts：分角色和条件、候选/未解析/截断、有界图及表格替代，真实来源 snapshot/checkpoint/原始公开材料/授权证据，不虚构构建、热度、owner、下载量或 ABI 兼容；实际依赖图/API 同源验收。
     - [ ] P0/P1 provider/current-history-target 覆盖、不可变 snapshot、diff、撤回/恢复、状态/错误说明、API/离线说明及 sitemap/canonical/hreflang；真实发布快照数据、部分覆盖、离线缺片、兼容旧入口与 no-JS/键盘测试。
@@ -295,6 +296,7 @@
 - [ ] **01.28 CX-Index 公开 HTTP API 与 CLI 同源契约**：32A/32B 主责 cx-api/typed Model/OpenAPI，01B 只读查询接口、01A resolver/锁契约。/api/v1 与 cx-catalog-http/1 设计，无公共任意 URL/命令执行入口，未授权不发布。
     - [ ] P0 OpenAPI 3.1/JSON Schema 2020-12 与实际 typed query/response 生成：snapshots/current/manifest、sources/coverage、packages/search/details/versions、releases/variant/artifact/provenance；真实本地 HTTP、CLI、DB、文档同源正负例。
     - [ ] P0 dependencies/dependents/exports/facets/suggestions、snapshot diff/shards 与真实 manifest 引用、snapshot pin、stable opaque cursor+filter/order、预算 limit/depth/nodes，明确 duplicate/stale/partial/unknown；实际分页跨发布、同名/多变体、深度及错误边界。
+        - [x] SQLite suggestions 读取器：实际发布双快照、导出 oracle + JSON Schema 通过，覆盖同名不同源、前缀字面量、顺序、限制与排除未观察记录。HTTP App 的真实入口是独立未验门槛。
     - [ ] P0 RFC 9457 结构化错误、400/404/409/410/422/429/503、partial coverage 与 unavailable 区分，ETag/conditional304、不可变 snapshot 与 active 短缓存、只读 DB/scope、输入与资源预算；实际 HTTP status/响应/分页/缓存及失败插桩。
     - [ ] P1 CLI 与 API/SQLite 同身份及 resolver；bounded resolve-preview 仅只读、需要明确 target/config/features/constraint；metadata-only 不下载/改锁/执行，新版规范 CLI 读取锁与离线查询；不转发旧 CLI。实际查询与可消费/禁止消费正反例和端到端 dogfood。
     - [ ] P2 私有维护端/原生发布、账号权限、显式授权材料与审核作业另行隔离，状态变更审计及回滚；匿名入口只读，外部部署/提交需用户另行授权；本地作用域与权限正反例实际执行。
@@ -1175,7 +1177,7 @@
 
     - [x] 功能源码：NamedRegex 具名分割与支持 $<name>、美元大括号命名捕获替换，复用普通 byte-range 替换、输出预算与零宽推进，补单元源码。
 
-    - [ ] 功能源码：有界 LinearRegex 连续匹配、分割和文字替换的功能源码与单测已纳入 CoreRegex，与原 Regex/RegexSet 路径共用错误接口约定。
+    - [x] 功能源码：有界 LinearRegex 连续匹配、分割和文字替换的功能源码与单测已纳入 CoreRegex，与原 Regex/RegexSet 路径共用错误接口约定。
 
     - [x] 功能源码：RegexSet 支持显式命名的 ECMAScript/linear 子句集合、any/all 与首个范围查询，纳入 CX::CoreRegex。
 
@@ -1184,7 +1186,7 @@
 
     - [x] 功能源码：统一 CompiledPattern 公共接口显式选择 ECMAScript/LinearRegex，匹配与 capture 能力、错误、取消及输入预算共用现有引擎（含单元源码）。
 
-    - [ ] 功能源码：正则替换模板支持编号与命名捕获、美元转义、参与状态及输出界限，接已有 NamedRegex 和 callback。
+    - [x] 功能源码：正则替换模板支持编号与命名捕获、美元转义、参与状态及输出界限，接已有 NamedRegex 和 callback。
 
     - [ ] 功能源码：Core Regex 新增 callback replacement（捕获与拥有输出、UTF-8 空匹配进展）、regex tokenizer、LF/CRLF 增量行匹配与绝对源偏移，公开模块和单测源码。
 
@@ -1194,7 +1196,7 @@
 
     - [ ] 功能源码：新增有界 linear 正则引擎及 max-steps，连接 Core 编译/搜索/匹配和配置模式的显式 engine 选择，保留 ECMAScript 既有入口。
 
-    - [ ] 功能源码：新增有界 Thompson NFA 字节正则子集，提供显式步数预算和 stop_token、无捕获的分组、常见量词与字符类；完整 ECMAScript 与配置接线继续推进。
+    - [x] 功能源码：新增有界 Thompson NFA 字节正则子集，提供显式步数预算和 stop_token、无捕获的分组、常见量词与字符类；完整 ECMAScript 与配置接线继续推进。
 - [ ] **18.12** 使 `cx.toml` 中承担选择、排除和过滤的字段支持显式正则表达式：在原有字符串/列表之外扩展带 `regex`、匹配模式和 flags 的结构化模式值，分别接入源文件、workspace 选择/排除、测试和诊断过滤、条件匹配。普通字符串与既有 glob 保持原义，正则不隐式成为模板、变量插值或命令。
 
     - [ ] 功能源码：CXLINT project source diagnostics 已消费现有 cx.toml selection.diagnostics 正则/模式策略，保留完整诊断及显示决策、实际退出状态和 fixes，补 CLI 单元源码。
@@ -2068,28 +2070,28 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
 
     - [x] 功能源码：CXFMT 的正常格式化入口支持 C/C++ 的 #embed 和 %: 预处理指令缩进。单元测试覆盖 BOM、CRLF、单 CR、范围编辑、分段资源参数和注释保留。
 
-    - [ ] 功能源码：CXFMT C/C++ 模板实参、嵌套尖括号、模板调用和直接列表初始化格式；保留关系/移位运算、递增与条件表达式以及顶层宏续行。
+    - [x] 功能源码：CXFMT C/C++ 模板实参、嵌套尖括号、模板调用和直接列表初始化格式；保留关系/移位运算、递增与条件表达式以及顶层宏续行。
 
-    - [ ] 功能源码：CXFMT 正式 C/C++ 格式化流程调用 requires 表达式分组及预处理条件/安全宏续行布局，合并原始 UTF-8 坐标编辑、保护格式化禁区与 range，新增实际入口和单元源码。
+    - [x] 功能源码：CXFMT 正式 C/C++ 格式化流程调用 requires 表达式分组及预处理条件/安全宏续行布局，合并原始 UTF-8 坐标编辑、保护格式化禁区与 range，新增实际入口和单元源码。
 
-    - [ ] 功能源码：Cap’n Proto 格式化主路径支持注解、嵌套列表及带符号指数的字面量，保留 token 与原始字节坐标。
+    - [x] 功能源码：Cap’n Proto 格式化主路径支持注解、嵌套列表及带符号指数的字面量，保留 token 与原始字节坐标。
 
-    - [ ] 功能源码：普通 CXFMT C/C++ 布局追加 initializer 列表与 module/import source-owned gaps，保留实际 token 和注释。
+    - [x] 功能源码：普通 CXFMT C/C++ 布局追加 initializer 列表与 module/import source-owned gaps，保留实际 token 和注释。
 
     - [ ] 功能源码：C/C++/模块词法与保守布局实现，保留注释、宏、普通/raw 字面量和原字节跨度；完整语义前端继续推进。
 - [ ] **24.3** 接入 CXC 内建 Cpp2 的实际语法与源文件格式化，分别声明支持范围。
 
-    - [ ] 功能源码：自有 Cpp2 格式化识别模块 import、参数传递方式、pre/post 契约及原生 Cpp2 源文件范围。
+    - [x] 功能源码：自有 Cpp2 格式化识别模块 import、参数传递方式、pre/post 契约及原生 Cpp2 源文件范围。
 
-    - [ ] 功能源码：正常 CXFMT CPP2 layout 增加受支持 pre/post contract 与 binder gap 格式化，保留 condition token、注释、宏及不支持的源形状。
+    - [x] 功能源码：正常 CXFMT CPP2 layout 增加受支持 pre/post contract 与 binder gap 格式化，保留 condition token、注释、宏及不支持的源形状。
 
-    - [ ] 功能源码：CXFMT 实际 CPP2 布局处理显式参数模式 in/inout/out/move/copy/forward 与混合普通参数、顶层 module/import 及分区，保留注释和受保护行，登记新增单测源码。
+    - [x] 功能源码：CXFMT 实际 CPP2 布局处理显式参数模式 in/inout/out/move/copy/forward 与混合普通参数、顶层 module/import 及分区，保留注释和受保护行，登记新增单测源码。
 
-    - [ ] 功能源码：CXFMT 普通 Cpp2 声明格式化新增内建 Cppfront 实际 pre/post 函数契约语法，支持简单具名 group/flags、嵌套条件与消息表达式保留、真实完整原始编辑及源单元；未覆盖复杂多行函数头。
+    - [x] 功能源码：CXFMT 普通 Cpp2 声明格式化新增内建 Cppfront 实际 pre/post 函数契约语法，支持简单具名 group/flags、嵌套条件与消息表达式保留、真实完整原始编辑及源单元；未覆盖复杂多行函数头。
 
-    - [ ] 功能源码：Cpp2 原生单独布局入口处理支持的声明/块，保留保护行、macro 和未支持语法，正式语言路径与源码测试。
+    - [x] 功能源码：Cpp2 原生单独布局入口处理支持的声明/块，保留保护行、macro 和未支持语法，正式语言路径与源码测试。
 
-    - [ ] 功能源码：CXFMT Cpp2-specific 字符间布局接实际声明、参数/函数语法的受限 token roles，并编写 Cpp2 专属格式化单元源码。
+    - [x] 功能源码：CXFMT Cpp2-specific 字符间布局接实际声明、参数/函数语法的受限 token roles，并编写 Cpp2 专属格式化单元源码。
 
     - [ ] 功能源码：Cpp2 词法与布局接口实体接入 CXFMT 默认项目文件选择，完整 Cpp2 parser 格式化继续推进。
 - [ ] **24.4** 纳入现有 TOML 格式化与后续 .capnp IDL 格式化，语言前端和公共格式策略分层。
@@ -2616,7 +2618,7 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
     - [x] 功能源码：Graph 输入/常量/算子节点、shape 推导、执行、取消、返回拥有张量及独立 eager 路径已实现。（SDK 2/2 实际通过，真实输出 clone 分配点触发 stop 不发布部分结果、重试及独立 owning/eager 运算；草稿完成。）
 - [ ] **26.4** 接入可选 ggml 实现/后端：提供 CX Tensor/Graph 与 ggml tensor/context/backend 的显式映射、设备资源生命周期和支持算子表，普通 CX 调用使用统一入口。按需提供自身 CPU kernel 与 ggml 实现之间的选择、能力差异和错误返回。
 
-    - [ ] 功能源码：GGML Q4_0/Q8_0 原生 packed row 直接交可选 ggml quantized matrix kernel，显式 CPU dequantize/matmul fallback 与普通 Tensor API/单测源码。
+    - [x] 功能源码：GGML Q4_0/Q8_0 原生 packed row 直接交可选 ggml quantized matrix kernel，显式 CPU dequantize/matmul fallback 与普通 Tensor API/单测源码。
 
     - [ ] 功能源码：可选 ggml 原生 graph bridge 执行 F32 scalar/vector/matrix、add/sub/mul/div/relu/sum/matmul 与拥有 backend/CPU fallback，正式 cx tensor graph 后端与单测源码。
 
@@ -2665,6 +2667,8 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
 
     - [ ] 功能源码：可选 CX::TensorCUDA 已接真实 F32 CUDA add/mul kernel 和拥有设备缓冲、显式 host/device 复制，错误通过张量 Result 返回。
 - [ ] **26.8** 实现首批机器学习和模型推理组合算子：embedding、attention、mask、位置编码、归一化、KV cache 及采样所需张量操作；定义计算图资源和批处理输入输出。
+
+    - [x] 26A eager CPU Pixel shuffle/unshuffle: eight storage dtypes, byte-exact CRD round-trip and strided borrowed-source ownership; native unit and owner trace passed. Installed module/package acceptance remains separate.
 
     - [x] 功能源码：训练序列移位/填充、batch/head 可广播注意力 mask 及拥有 GGUF 模型加载器（含单元测试源码）。（26A CPU：实际 SDK 五项单元/真正 loader 与输入/结果所有权及预算插桩 PASS，草稿完成；非 GPU。）
 

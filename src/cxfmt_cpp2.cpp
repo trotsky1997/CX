@@ -167,11 +167,21 @@ Declaration declaration(const std::vector<Token>& t, Index first, Index end) {
         if (is_punct(t[i], "{") && i + 1 == end) {
             d.body = true;
         } else {
-            // Preserve the spelling of a single literal, number or name.
-            if (i + 2 != end || !is_punct(t[i + 1], ";") ||
-                !(is_name(t[i]) || t[i].kind == Kind::number || t[i].kind == Kind::literal))
-                return {};
-            gap(i + 1, "");
+            // Only flat arithmetic over simple operands is supported here.
+            // Calls, compound types and nested expressions remain source-owned.
+            const auto atom = [](const Token& value) {
+                return is_name(value) || value.kind == Kind::number || value.kind == Kind::literal;
+            };
+            if (!atom(t[i++])) return {};
+            while (i < end && !is_punct(t[i], ";")) {
+                if (function || !(is_punct(t[i], "+") || is_punct(t[i], "-") ||
+                    is_punct(t[i], "*") || is_punct(t[i], "/") || is_punct(t[i], "%"))) return {};
+                gap(i++, " ");
+                if (i == end || !atom(t[i])) return {};
+                gap(i++, " ");
+            }
+            if (i + 1 != end || !is_punct(t[i], ";")) return {};
+            gap(i, "");
         }
     } else {
         return {};
@@ -251,6 +261,29 @@ Layout layout_cpp2(std::string_view source, const Style& style,
             if (end == t.size() && out.gaps.back().empty()) out.gaps.back() = std::move(body.gaps.back());
             first = end;
             continue;
+        }
+        // Split a physical line only if *all* its semicolon-terminated
+        // declarations are recognized, so a later opaque construct is untouched.
+        if (!protected_line && is_punct(t[end-1], ";")) {
+            std::vector<std::pair<Index, Declaration>> declarations;
+            for (Index j = first; j < end;) {
+                auto next = j;
+                while (next < end && !is_punct(t[next], ";")) ++next;
+                auto item = declaration(t, j, ++next);
+                if (!item.valid || item.body) { declarations.clear(); break; }
+                declarations.emplace_back(j, std::move(item));
+                j = next;
+            }
+            if (declarations.size() > 1) {
+                for (const auto& [start, item] : declarations) {
+                    if (start != first) out.gaps[start] = std::string(newline) + indentation(style, depth);
+                    for (Index j = 1; j < item.gaps.size(); ++j)
+                        if (item.gaps[j]) out.gaps[start+j] = *item.gaps[j];
+                }
+                if (end == t.size() && out.gaps.back().empty() && style.final_newline) out.gaps.back() = newline;
+                first = end;
+                continue;
+            }
         }
         Declaration d;
         Cpp2ParameterModesResult mode_plan;

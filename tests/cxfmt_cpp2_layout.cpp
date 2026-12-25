@@ -56,7 +56,7 @@ void parameters_and_closures() {
 void contracts_and_inspect() {
     const auto r = formatted("checked:(in x:int)->int pre(x>0) post(x>0)="
                              "{return inspect x {0=0;1=1;is int=2;};}\n");
-    contains(r.text, "checked: (in x: int) -> int pre (x > 0) post (x > 0) = {");
+    contains(r.text, "checked: (in x: int) -> int pre(x > 0) post(x > 0) = {");
     contains(r.text, "inspect x {");
     const auto nested = formatted("f:(in x:int)->int={return choose(flag:x>0?1:2);}\n");
     contains(nested.text, "choose(flag: x > 0 ? 1 : 2)");

@@ -14,7 +14,7 @@ class ShapeIndexGraph(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/"graph.json"
             path.write_text(json.dumps(req), encoding="utf-8")
-            p = subprocess.run([CX,"tensor","graph","--from",str(path),"--backend",backend,"--json"],
+            p = subprocess.run([CX,"tool", "tensor","graph","--from",str(path),"--backend",backend,"--json"],
                                cwd=tmp, capture_output=True, text=True, timeout=30)
             self.assertEqual(p.returncode, code, p.stderr)
             return json.loads(p.stdout)

@@ -22,7 +22,6 @@ Json mapping() {
             {"installedPath",string("lib/lib")+name+".a"},{"includePaths",{{"support","include"}}},
             {"usage",{{"compile_features",Json::array({"cxx_std_23"})}}}};
     }
-    result["packages"]["cx-model"]["includePaths"]["examples/core-next/compat"]="include/cx-model-compat";
     for(const auto* name:{"cx-tensor","cx-gpui"}) result["packages"][name]["dependencyMappings"]=
         {{"cx-core",{{"visibility","PUBLIC"},{"reference","cx-core:cx-core@@"}}}};
     result["packages"]["cx-gpui"]["nativeTarget"]="linux-x64";
@@ -60,7 +59,7 @@ void actual_self_closure(const Path& root,const Json& raw) {
     cps::ResolveOptions options; options.preferences={"Release"}; options.target=selected["platform"];
     const auto resolved=take(cps::resolve(loaded,{"cx-model:cx-model@Release","cx-tensor:cx-tensor@Release","cx-gpui:cx-gpui@Release"},options));
     const auto arguments=take(cps::native_arguments(resolved.usage,"cxc"));
-    require(contains(arguments["compile"],"-I"+u8(prefix/"include")) && contains(arguments["compile"],"-I"+u8(prefix/"include/cx-model-compat")) &&
+    require(contains(arguments["compile"],"-I"+u8(prefix/"include")) &&
         contains(arguments["compile"],"-DNOMINMAX") && contains(arguments["compile"],"-std=c++23"),
         "installed public include mappings, language-map definitions and features reach the actual backend adapter");
     require(contains(arguments["link"],u8(prefix/"lib/libcx-tensor.a")) && contains(arguments["link"],u8(prefix/"lib/libcx-core.a")) &&
@@ -112,8 +111,8 @@ void explicit_unsupported(const Path& root,const Json& raw) {
     require(!cps::export_workspace_installation(raw,selected),"a dependency cannot name an invented package outside this installed batch");
     selected=mapping(); selected["packages"]["cx-gpui"].erase("nativeTarget");
     require(!cps::export_workspace_installation(raw,selected),"GPUI selected platform link arguments cannot be silently dropped");
-    selected=mapping(); selected["packages"]["cx-model"]["includePaths"].erase("examples/core-next/compat");
-    require(!cps::export_workspace_installation(raw,selected),"Model's actual JSON compatibility include root needs its own explicit installed mapping");
+    selected=mapping(); selected["packages"]["cx-model"]["includePaths"].erase("support");
+    require(!cps::export_workspace_installation(raw,selected),"Model requires the real public support include root in the installed mapping");
     selected=mapping(); selected["packages"]["cx-core"]["installedPath"]="../elsewhere/libcx-core.a";
     require(!cps::export_workspace_installation(raw,selected),"installed binary paths cannot escape the relocatable prefix");
     selected=mapping(); selected["packages"]["cx-core"]["usage"]={{"cpp_module_metadata","pretend.bmi"}};

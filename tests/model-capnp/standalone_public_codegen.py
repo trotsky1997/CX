@@ -23,7 +23,7 @@ struct Record {
 }
 """, encoding="utf-8")
     def run(*command):
-        return subprocess.run([str(cx), "capnp", *map(str, command)], cwd=root,
+        return subprocess.run([str(cx), "interop", "capnp", *map(str, command)], cwd=root,
                               capture_output=True, text=True, check=False)
     def good(*command):
         result = run(*command)

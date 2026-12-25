@@ -22,28 +22,30 @@ bool equal_field(const Json& object, const char* field, const Json& value) {
 bool source_matches(const Json& object, const Json& source) {
     return equal_field(object, "file", source) || equal_field(object, "source", source);
 }
+// A CXC byte range belongs to its physical file. Presumed source/line
+// coordinates may refer to a different file after preprocessing.
+const Json* physical_range(const Json& row, const Json& source) {
+    const auto it = row.find("range");
+    if (it == row.end() || !it->is_object() || !equal_field(*it, "file", source) ||
+        !it->contains("beginByte") || !natural(it->at("beginByte")) ||
+        !it->contains("endByte") || !natural(it->at("endByte")) ||
+        it->at("endByte").get<std::uint64_t>() <= it->at("beginByte").get<std::uint64_t>())
+        return nullptr;
+    return &*it;
+}
 bool location_matches(const Json& row, const Json& request) {
     if (!row.is_object()) return false;
     const bool range = equal_field(row, "extent", "byte-range");
-    if (request.contains("byteOffset")) {
-        // Unlike legacy presumed points, this selector refers only to the
-        // producer's exact physical file and exclusive-ended byte extent.
-        if (!range || !row.contains("range") || !row.at("range").is_object()) return false;
-        const auto& r = row.at("range");
-        if (!equal_field(r, "file", request.at("source")) ||
-            !r.contains("beginByte") || !r.contains("endByte") ||
-            !natural(r.at("beginByte")) || !natural(r.at("endByte"))) return false;
-        const auto offset=request.at("byteOffset").get<std::uint64_t>();
-        const auto begin=r.at("beginByte").get<std::uint64_t>();
-        const auto end=r.at("endByte").get<std::uint64_t>();
-        return begin<=offset && offset<end;
-    }
-    if (request.contains("beginByte")) {
-        if (!range || !row.contains("range") || !row.at("range").is_object()) return false;
-        const auto& r = row.at("range");
-        return source_matches(r, request.at("source")) &&
-            equal_field(r, "beginByte", request.at("beginByte")) &&
-            equal_field(r, "endByte", request.at("endByte"));
+    if (request.contains("byteOffset") || request.contains("beginByte")) {
+        const auto* physical = range ? physical_range(row, request.at("source")) : nullptr;
+        if (!physical) return false;
+        if (request.contains("byteOffset")) {
+            const auto offset = request.at("byteOffset").get<std::uint64_t>();
+            return physical->at("beginByte").get<std::uint64_t>() <= offset &&
+                   offset < physical->at("endByte").get<std::uint64_t>();
+        }
+        return equal_field(*physical, "beginByte", request.at("beginByte")) &&
+               equal_field(*physical, "endByte", request.at("endByte"));
     }
     if (request.contains("line")) {
         if (range) return false;
@@ -52,7 +54,7 @@ bool location_matches(const Json& row, const Json& request) {
             equal_field(row, "column", request.at("column"));
     }
     if (request.contains("source")) {
-        if (range) return row.contains("range") && source_matches(row.at("range"), request.at("source"));
+        if (range) return physical_range(row, request.at("source")) != nullptr;
         return source_matches(row, request.at("source"));
     }
     return true;

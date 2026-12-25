@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <cx/tensor/pixel_shuffle.hpp>
 #include <array>
+#include <algorithm>
+#include <cstring>
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
@@ -125,15 +127,49 @@ void test_scale_and_errors() {
     auto invalid = static_cast<TensorView>(input.view());
     invalid.layout.offset = invalid.storage.size();
     check(!pixel_shuffle(invalid, 2), "reject out-of-bounds layout");
-    auto other = take(Tensor::allocate(DType::i32, {1, 4, 1, 1}));
-    auto dtype = pixel_shuffle(other.view(), 2);
-    check(!dtype && dtype.error().code == ErrorCode::dtype, "reject non-f32");
+    auto other = static_cast<TensorView>(input.view());
+    other.layout.dtype = static_cast<DType>(255);
+    auto dtype = pixel_shuffle(other, 2);
+    check(!dtype && dtype.error().code == ErrorCode::dtype, "reject unknown dtype");
 }
 
+void test_all_storage_types() {
+    for (auto dt : {DType::f32,DType::f64,DType::f16,DType::bf16,DType::i32,DType::i64,DType::i8,DType::u8}) {
+        auto input = take(Tensor::allocate(dt,{1,4,1,2}));
+        auto bytes = input.view().storage;
+        for (std::size_t i=0;i<bytes.size();++i) bytes[i]=std::byte((i*93+17)%256);
+        auto out=take(pixel_shuffle(input.view(),2)); auto width=element_size(dt);
+        check(out.dtype()==dt && out.shape()==Shape({1,1,2,4}),"dtype and CRD shape");
+        const std::array<std::size_t,8> order{0,2,1,3,4,6,5,7};
+        for (std::size_t i=0;i<8;++i)
+            check(!std::memcmp(bytes.data()+width*order[i],out.view().storage.data()+width*i,width),"raw element mapping");
+        auto inverse=take(pixel_unshuffle(out.view(),2));
+        check(inverse.shape()==input.shape() && !std::memcmp(inverse.view().storage.data(),bytes.data(),bytes.size()),"bit-exact inverse");
+        auto empty=take(Tensor::allocate(dt,{0,4,1,2},0));
+        auto empty_output=take(pixel_shuffle(empty.view(),2,0));
+        check(empty_output.view().storage.empty(),"empty budget");
+    }
+}
+void trace_borrowed_ids() {
+    const std::array<std::uint64_t,4> ids{0x20000000000001,0x20000000000002,0x20000000000003,0x20000000000004};
+    std::array<std::byte,33> backing{}; std::memcpy(backing.data()+1,ids.data(),32);
+    TensorView source{{DType::i64,{1,4,1,2},{0,8,0,0},1},backing};
+    check(!pixel_shuffle(source,2,63),"short output budget");
+    auto spatial=take(pixel_shuffle(source,2,64)); backing.fill(std::byte{});
+    auto restored=take(pixel_unshuffle(spatial.view(),2,64));
+    std::ranges::fill(spatial.view().storage,std::byte{});
+    for (std::size_t i=0;i<8;++i) {
+        std::uint64_t id=0; std::memcpy(&id,restored.view().storage.data()+8*i,8);
+        check(id==ids[i/2],"retained owning ID");
+    }
+    std::puts("pixel trace: offset=1 broadcast-stride=0 output-bytes=64 retained-ids=8");
+}
 } // namespace
 
 int main() {
     test_channel_to_spatial();
     test_strided_views();
     test_scale_and_errors();
+    test_all_storage_types();
+    trace_borrowed_ids();
 }

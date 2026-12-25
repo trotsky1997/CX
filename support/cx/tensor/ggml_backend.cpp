@@ -1,4 +1,5 @@
 #include "ggml_backend.hpp"
+#include "cpu_detail.hpp"
 
 #include <ggml.h>
 #include <ggml-cpu.h>
@@ -28,6 +29,8 @@ Result<Tensor> ggml_matmul(TensorView a, TensorView b, int threads, std::size_t 
         return error(ErrorCode::incompatible_shape, "ggml expects A[m,k] and B[k,n]");
     if (threads < 1 || threads > 256)
         return error(ErrorCode::invalid_data, "invalid ggml thread count");
+    if (auto s = detail::view_status(a); !s) return std::unexpected(s.error());
+    if (auto s = detail::view_status(b); !s) return std::unexpected(s.error());
     const auto m = a.shape()[0], k = a.shape()[1], n = b.shape()[1];
     auto a_count = elements(a.shape()), b_count = elements(b.shape());
     auto out_count = elements(Shape{m, n});

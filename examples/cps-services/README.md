@@ -36,7 +36,7 @@ sdk/
   include/cx/api/...                         # support/cx 下的实际公共头
   include/cx/logging/...
   include/cx/test/...
-  include/cx-model-compat/cx/json.hpp         # 真实 examples/core-next/compat
+  include/cx/json.hpp         # 源文件 support/cx/json.hpp
   lib/libcx-api.a                            # 真实目标构建的 archive
   lib/libcx-logging.a
   lib/libcx-test.a

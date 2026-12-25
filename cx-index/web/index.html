@@ -63,6 +63,8 @@
   <form id="api-package-form" role="search"><div class="search"><label class="sr-only" for="api-query">Search packages</label><input id="api-query" name="query" type="search" placeholder="Find a package" maxlength="512"><button type="submit">Search</button></div>
     <label for="api-provider">Provider</label> <input id="api-provider" name="provider" maxlength="64">
     <label for="api-registry">Registry</label> <input id="api-registry" name="registry" maxlength="64">
+    <label for="api-name">Exact package name</label> <input id="api-name" name="name" maxlength="256">
+    <label for="api-limit">Page size</label> <input id="api-limit" name="limit" type="number" value="25" min="1" max="100" required>
     <label for="api-sort">Sort</label> <select id="api-sort" name="sort"><option value="relevance">Relevance</option><option value="name">Name</option><option value="provider">Provider</option></select>
   </form>
   <p id="api-package-status" role="status" aria-live="polite"></p><div id="api-package-results" class="package-list"></div><button id="api-next" hidden type="button" class="primary">Next page</button>

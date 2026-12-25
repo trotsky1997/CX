@@ -23,7 +23,7 @@ class GraphUpdates(unittest.TestCase):
             source = Path(tmp) / "request.json"
             source.write_text(json.dumps(request), encoding="utf-8")
             result = subprocess.run(
-                [CX, "tensor", "graph", "--from", str(source), "--backend", "cpu", "--json"],
+                [CX, "tool", "tensor", "graph", "--from", str(source), "--backend", "cpu", "--json"],
                 cwd=tmp, capture_output=True, text=True, timeout=30,
             )
             self.assertEqual(result.returncode, status, result.stdout + result.stderr)

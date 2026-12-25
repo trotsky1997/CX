@@ -17,7 +17,7 @@ dependencies = ["schema/messages.schema"]
 "CxAanalyzer.uninitialized-local" = "error"
 ```
 
-`semantic` 复用每个实际编译单元的 argv，构造独立 `--backend=native --compile-device=<device> --emit-editor-facts` 调用。`compile-device` 支持 `cpu`、`gpu`、`auto`，默认 `cpu`。可将 `compiler` 指向 CPS 安装的本地 `cxc-cuda`。同一选项用于命令行和协议的显式刷新。产对象/汇编/预处理动作、对象和依赖输出参数、旧 emit 参数会移除；预处理、标准和目标参数保留。只支持明确的本地 CXC 和单个 C++ 输入，不执行 shell command，不展开 response files，不生成另一个对象文件。不支持的参数、前端语言功能或编译器会留下 unsupported 原因。
+`semantic` 复用每个实际编译单元的 argv，构造独立 `cxc emit editor-facts [上下文参数] --backend=native --compile-device=<device> SOURCE` 调用。`compile-device` 支持 `cpu`、`gpu`、`auto`，默认 `cpu`。可将 `compiler` 指向 CPS 安装的本地 `cxc-cuda`。同一选项用于命令行和协议的显式刷新。产对象/汇编/预处理动作、对象和依赖输出参数、旧 emit 参数会移除；预处理、标准和目标参数保留。只支持明确的本地 CXC 和单个 C++ 输入，不执行 shell command，不展开 response files，不生成另一个对象文件。不支持的参数、前端语言功能或编译器会留下 unsupported 原因。
 
 可选 `compiler` 是明确的本地 CXC 可执行文件路径，默认使用当前实际选择的 CXC。它不触发安装或工具链获取。`lowir=true` 或原 `--compile-facts` 继续使用既有 native LowIR 路径和其明确的配置边界；它可能拒绝需要 hosted frontend 的配置。`semantic` 默认不强行改变正常编译的 backend。
 

@@ -52,9 +52,9 @@ def exercise(args, root, results):
             assert not any(a.startswith("-fcx-safety-report=") for a in entry["arguments"])
 
     project = root / "example"
-    data = call("safety", "explain", "CX2003", work=root)
+    data = call("inspect", "safety", "explain", "CX2003", work=root)
     assert data["category"] == "lifetime" and data["suggestions"]
-    call("safety", "explain", "CX0000", status=1, code="arguments", work=root)
+    call("inspect", "safety", "explain", "CX0000", status=1, code="arguments", work=root)
     call("new", "example", "--strict", work=root)
     manifest = project / "cx.toml"
     main = project / "src/main.cpp"
@@ -91,7 +91,7 @@ def exercise(args, root, results):
 
     source("#include <vector>\nint main(){\nstd::vector<int> v{3};\n"
            "auto& b = v[0];\nv.push_back(9);\nreturn b;\n}\n")
-    report = call("safety", "report", status=1, code="CX2003")
+    report = call("inspect", "safety", "report", status=1, code="CX2003")
     bad = next(d for d in report["diagnostics"] if d.get("code") == "CX2003")
     assert [bad[k]["line"] for k in ("origin", "invalidation", "use")] == [4, 5, 6], bad
     assert not report["ok"] and not report["completeMemorySafetyProof"]
@@ -113,7 +113,7 @@ int sample(const std::vector<int>& v, unsigned i, int x, int y) {
 }
 int main(){return 0;}
 """)
-    proof = call("safety", "report", "--portable")["portableChecks"]
+    proof = call("inspect", "safety", "report", "--portable")["portableChecks"]
     assert proof["total"] == 4 and proof["translationUnits"] == 1 and proof["omitted"] == 0, proof
     assert {e["operation"] for e in proof["examples"]} == {"bounds", "division", "shift", "arithmetic"}
     assert all(e["use"]["line"] in (4, 5) and e["package"] for e in proof["examples"])
@@ -124,14 +124,14 @@ int main(){return 0;}
     for unit, path in enumerate(extras):
         path.write_text("".join(f"int ascending_{unit}_{i}(int x){{return x<10 ? x+1 : x;}}\n"
                                 for i in range(36)), encoding="utf-8")
-    combined = call("safety", "report", "--portable")["portableChecks"]
+    combined = call("inspect", "safety", "report", "--portable")["portableChecks"]
     assert combined["translationUnits"] == 3 and combined["arithmetic"] == 73, combined
     assert combined["total"] == 76 and combined["omitted"] == 12 and len(combined["examples"]) == 64
     for path in extras:
         path.unlink()
     source("#include <vector>\nint main(){std::vector<int> x{4};unsigned i=0;\n"
            "if(i>=x.size())return 0;x.clear();return x[i];}\n")
-    call("safety", "report", "--portable", status=1, code="CX3003")
+    call("inspect", "safety", "report", "--portable", status=1, code="CX3003")
     source("#include <array>\nint main(){std::array<int,4> a;a[0]=1;return a[2];}\n")
     call("check", status=1, code="CX2007")
     source("#include <ranges>\n#include <vector>\nauto f(){std::vector<int> a{1};return a|std::views::take(1);}\n"
@@ -155,7 +155,7 @@ int main(){int x=0;return load(&x);}
               'bounds="checked"\n[safety.audit]\nmax_unsafe_blocks=1\n'
               'require_safety_comment=true\ndeny_new_unsafe=true\ndeny_unreviewed_unsafe=true\n')
     manifest.write_text(policy)
-    report = call("safety", "report", status=1, code="CX1107")
+    report = call("inspect", "safety", "report", status=1, code="CX1107")
     assert report["complete"] and report["unsafeBlocks"] == 1 and report["unsafeFunctions"] == 0
     assert report["translationUnits"] == 1 and report["functions"] >= 2
     check_editor_db(project, 1)
@@ -172,12 +172,12 @@ int main(){int x=0;return load(&x);}
     digest = hashlib.sha256(original).hexdigest()
     audit_args = ["--baseline", str(reviewed), "--baseline-sha256", digest]
     build_args = ["--safety-baseline", str(reviewed), "--safety-baseline-sha256", digest]
-    valid = call("safety", "audit", *audit_args)
+    valid = call("inspect", "safety", "audit", *audit_args)
     assert valid["ok"] and valid["regions"][0]["approved"]
     assert valid["regions"][0]["baseline"]
     call("run", *build_args)
     reviewed.write_bytes(original + b"\n")
-    call("safety", "audit", *audit_args, status=1, code="safety")
+    call("inspect", "safety", "audit", *audit_args, status=1, code="safety")
     reviewed.write_bytes(original)
     source(approved.replace("return *p;", "return *p+1;"))
     call("check", *build_args, status=1, code="CX1107")
@@ -185,7 +185,7 @@ int main(){int x=0;return load(&x);}
     call("run", *build_args, status=1, code="CX1106")
     source(approved)
     manifest.write_text(policy.replace("max_unsafe_blocks=1", "max_unsafe_blocks=0"))
-    call("safety", "audit", *audit_args, status=1, code="CX1105")
+    call("inspect", "safety", "audit", *audit_args, status=1, code="CX1105")
     manifest.write_text(initial.replace("strict", "legacy"))
     call("build", *build_args, status=1, code="CX1109")
     manifest.write_text(initial)
@@ -206,7 +206,7 @@ int main(){int x=0;return load(&x);}
     manifest.write_text(initial + '\n[native]\nkind="app"\nsources=["src/main.cpp"]\n')
     call("build", status=1, code="CX1003")
     source(approved)
-    native = call("safety", "audit")
+    native = call("inspect", "safety", "audit")
     assert native["unsafeBlocks"] == 1 and native["translationUnits"] == 1
     call("run")
     # A shared prefix is its own frontend job. Neither consumer should
@@ -225,18 +225,18 @@ int main(){int x=0;return load(&x);}
         shared.write_text('inline int get(){int x=42; int* p=&x;\n'
                           '[[cx::unsafe("pointer_deref")]] {\n'
                           '// SAFETY: p points to the live local x.\nreturn *p;}}\n')
-        denied = call("safety", "report", work=directory, status=1, code="CX1105")
+        denied = call("inspect", "safety", "report", work=directory, status=1, code="CX1105")
         assert denied["complete"] and denied["translationUnits"] == 3, denied
         check_editor_db(directory, 2)
         assert denied["unsafeBlocks"] == 1 and denied["regions"][0]["start"]["file"] == "shared.hpp"
         assert denied["regions"][0]["comment"] == "p points to the live local x."
         call("build", "--release", work=directory, status=1, code="CX1105")
         (directory / "cx.toml").write_text(recipe.replace("blocks=0", "blocks=1"))
-        approved_shared = call("safety", "audit", work=directory)
+        approved_shared = call("inspect", "safety", "audit", work=directory)
         assert approved_shared["unsafeBlocks"] == 1 and approved_shared["complete"]
         call("run", "--release", work=directory)
         shared.write_text('inline int get(){int x=42; int* p=&x; return *p;}\n')
-        unsafe = call("safety", "report", work=directory, status=1, code="CX1003")
+        unsafe = call("inspect", "safety", "report", work=directory, status=1, code="CX1003")
         assert not unsafe["complete"]
     cdir = root / "csource"
     cdir.mkdir()
@@ -270,13 +270,13 @@ int main(){int x=0;return load(&x);}
     call("fmt", "--check", work=fresh)
     call("lint", work=fresh)
     call("fix", "--safe", "--preview", work=fresh)
-    call("inspect", work=fresh)
+    call("inspect", "ast", work=fresh)
     call("doc", "--test", work=fresh)
-    call("verify", work=fresh)
+    call("evidence", "verify", work=fresh)
     ci = call("ci", "--lint", work=fresh)
     assert ci["checked"]["semanticSafety"] and not ci["safety"]["completeMemorySafetyProof"]
     assert ci["safety"]["rules"]["fresh"]["mode"] == "strict"
-    audit = call("safety", "audit", work=fresh)
+    audit = call("inspect", "safety", "audit", work=fresh)
     assert audit["translationUnits"] >= 2 and audit["ok"]
     guard = root / "externally-protected.json"
     guard.write_bytes(json.dumps(audit).encode())
@@ -286,7 +286,7 @@ int main(){int x=0;return load(&x);}
     guarded = call("ci", "--out", str(bundle), "--lint", *guard_args, work=fresh)
     assert guarded["safety"]["reviewSha256"] == expected
     assert guarded["checked"]["pinnedSafetyReview"] and guard.name not in json.dumps(guarded)
-    call("verify", *guard_args, work=fresh)
+    call("evidence", "verify", *guard_args, work=fresh)
     weakened = call("ci", "--since", str(bundle), work=fresh, status=1)
     assert weakened["stages"]["weakened/safety"] and "build" not in weakened["stages"]
     guard.write_bytes(guard.read_bytes() + b" ")
@@ -297,14 +297,14 @@ int main(){int x=0;return load(&x);}
     assert verified["safety"]["modes"]["fresh"] == "verified"
     weakened = call("ci", "--since", str(bundle), work=fresh, status=1)
     assert weakened["stages"]["weakened/safety"] and "test" not in weakened["stages"]
-    assert call("safety", "explain", "CX3009", work=fresh)["category"] == "arithmetic"
+    assert call("inspect", "safety", "explain", "CX3009", work=fresh)["category"] == "arithmetic"
     test = fresh / "tests/answer.cpp"
     test.write_text("int main(){int x=0; int*p=&x; [[cx::unsafe]] {return *p;}}\n")
     lib.write_text(lib.read_text() + "\n[safety.audit]\nmax_unsafe_blocks=0\n")
-    call("safety", "audit", work=fresh, status=1, code="CX1105")
+    call("inspect", "safety", "audit", work=fresh, status=1, code="CX1105")
     call("test", work=fresh, status=1, code="CX1105")
     test.write_text("int main(){int x=0; int*p=&x; return *p;}\n")
-    call("safety", "report", work=fresh, status=1, code="CX1003")
+    call("inspect", "safety", "report", work=fresh, status=1, code="CX1003")
     call("test", work=fresh, status=1, code="CX1003")
     test.write_text("int main(){return 0;}\n")
     call("test", work=fresh)
@@ -316,12 +316,12 @@ int main(){int x=0;return load(&x);}
     (workspace / "apps/app/src/main.cpp").write_text("int main(){return 0;}\n")
     call("build", work=workspace)
     call("test", work=workspace, status=1, code="safety")
-    call("safety", "report", work=workspace, status=1, code="safety")
+    call("inspect", "safety", "report", work=workspace, status=1, code="safety")
     app.write_text(app.read_text().replace('mode="verified"', 'mode="strict"'))
     tests = workspace / "apps/app/tests"
     tests.mkdir(exist_ok=True)
     (tests / "dev.cpp").write_text("int main(){return 0;}\n")
-    review = call("safety", "audit", work=workspace)
+    review = call("inspect", "safety", "audit", work=workspace)
     assert review["buildPolicySha256"] != review["policySha256"]
     reviewed.write_bytes(json.dumps(review).encode())
     args_for_both = ["--safety-baseline", str(reviewed)]
@@ -335,7 +335,7 @@ int main(){int x=0;return load(&x);}
     (example / "src/main.cpp").write_text(
         'import std;\nint main(){std::vector<int> v{1,2,3};for(int n:v)std::println("{}",n);}\n')
     assert call("run", work=example)["stdout"].splitlines() == ["1", "2", "3"]
-    known = call("safety", "explain", "CX3010", work=example)
+    known = call("inspect", "safety", "explain", "CX3010", work=example)
     assert known["category"] == "control_flow"
     (example / "src/main.cpp").write_text("int f(bool b){if(b)return 1;} int main(){}\n")
     call("check", work=example, status=1, code="CX3010")

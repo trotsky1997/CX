@@ -106,7 +106,7 @@ def exercise(provider, coordinate, source, expected, native=False, git=None):
         if git:
             url, ref = git
             alias = "vendor"
-            registered = execute(root, "registry", "add", alias, url, "--ref", ref)
+            registered = execute(root, "registry", "manage", "add", alias, url, "--ref", ref)
             commit = registered["source"]["commit"]
             view = registered["indexes"][alias]
             check(view["mode"] == "archive" and view["documents"] > 0,
@@ -118,13 +118,13 @@ def exercise(provider, coordinate, source, expected, native=False, git=None):
         check(record["provider"] == provider, "provider mismatch")
         if git:
             check(record["provenance"]["commit"] == commit, "different registry revision during install")
-            summary = execute(root, "info", locator, "--offline")["package"]
+            summary = execute(root, "pkg", "info", locator, "--offline")["package"]
             check(summary["locator"] == record["locator"], "metadata/installation disagreement")
-        plan = execute(root, "plan", "--locked", "--offline")
+        plan = execute(root, "project", "plan", "--locked", "--offline")
         check(plan["status"] == "planned" and not plan["downloads"], "incomplete local dependency plan")
         answer = execute(root, "run", "--locked", "--offline", machine=False)
         check(answer == expected, "downstream result mismatch")
-        tree = execute(root, "tree", "--locked", "--offline")
+        tree = execute(root, "pkg", "tree", "--locked", "--offline")
         roots = [edge for edge in tree["edges"] if edge["from"] == "sample"]
         check(len(roots) == 1 and roots[0]["alias"] == "lib", "lost dependency alias")
         entry = tree["packages"][roots[0]["to"]]["registry"]["release"]

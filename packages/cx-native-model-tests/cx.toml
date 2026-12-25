@@ -20,7 +20,7 @@ modules = false
 sources = ["examples/cx-native-tests/model.cpp"]
 
 [native.common]
-includes = ["support", "examples/core-next/compat"]
+includes = ["support"]
 defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
 
 [native.test-runner]

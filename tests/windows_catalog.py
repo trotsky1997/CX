@@ -94,13 +94,13 @@ def register(app, repo, alias, fmt):
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "registry")
     commit = git(repo, "rev-parse", "HEAD")
-    r = run(app, "registry", "add", alias, repo, "--offline")
+    r = run(app, "registry", "manage", "add", alias, repo, "--offline")
     check(r["source"]["format"] == fmt and r["source"]["commit"] == commit, r)
     repo.rename(repo.with_name(repo.name + "-offline"))
 
 
 def graph(app, key, expected):
-    meta = run(app, "tree", "--offline", "--locked")["packages"][key]
+    meta = run(app, "pkg", "tree", "--offline", "--locked")["packages"][key]
     root = app / meta["sourceRoot"]
     check(meta["matchesLock"] and root.is_dir() and root.is_relative_to(app / ".cx/store"), meta)
     package = meta["registry"]["upstream"]
@@ -140,16 +140,16 @@ def winget(root):
     put(base / "1.0" / (APP + ".yaml"), json.dumps(manifest(
         "1.0", InstallerType="msi", Installers=[X64])))
     put(mirror / "archives" / HASH, DATA)
-    row = run(app, "info", "winget:Tools.Lumen", *flags)["package"]
+    row = run(app, "pkg", "info", "winget:Tools.Lumen", *flags)["package"]
     check(row["version"] == "1.10" and row["description"] == "Lümen", row)
     check(row["source"]["sha256"] == HASH and row["dependencies"][0]["version"] == ">=1.2", row)
     check(row["winget"]["selectedArchitecture"] == "x64", row)
-    unsupported = run(app, "info", "winget:Tools.Lumen", *flags, target="linux-x64")["package"]
+    unsupported = run(app, "pkg", "info", "winget:Tools.Lumen", *flags, target="linux-x64")["package"]
     check(unsupported["source"] is None and "recipeWarning" in unsupported, unsupported)
-    older = run(app, "show", "winget:Tools.Lumen@1.9", *flags)["package"]
+    older = run(app, "pkg", "info", "winget:Tools.Lumen@1.9", *flags)["package"]
     check(older["locator"].endswith("@1.9"), older)
     run(app, "add", "winget:Tools.Lumen@1.0", "--as", "setup", *flags, error="recipe")
-    run(app, "info", "winget:Tools.Lumen@8", *flags, error="version")
+    run(app, "pkg", "info", "winget:Tools.Lumen@8", *flags, error="version")
     bad = root / "wrong.exe"
     put(bad, b"wrong")
     run(app, "add", "winget:Tools.Lumen", "--as", "lamp", *flags, "--archive", bad,
@@ -184,12 +184,12 @@ def msix(root):
     put(mirror / "source.msix", packed({"Public/index.db": db.read_bytes()}))
     file = mirror / "manifests/t/entry"
     put(file, body)
-    row = run(app, "show", "winget:tools.lumen", *flags)["package"]
+    row = run(app, "pkg", "info", "winget:tools.lumen", *flags)["package"]
     check(row["winget"]["manifestSha256"] == sha256(body).hexdigest(), row)
     put(file, body + b" ")
-    run(app, "info", "winget:Tools.Lumen", *flags, error="integrity")
+    run(app, "pkg", "info", "winget:Tools.Lumen", *flags, error="integrity")
     put(mirror / "source.msix", packed({"Public/index.db": b"invalid"}))
-    run(app, "search", "Lumen", "-r", "winget", *flags, error="catalog")
+    run(app, "pkg", "search", "Lumen", "-r", "winget", *flags, error="catalog")
 
 
 def scoop(root):
@@ -208,9 +208,9 @@ def scoop(root):
     put(mirror / "archives" / sha256(header).hexdigest(), header)
     put(mirror / "bucket/headers.json", json.dumps({"version": "1.0", "extract_dir": "Lib",
         "url": "https://example.invalid/headers.zip", "hash": sha256(header).hexdigest()}))
-    hits = run(app, "search", "lamp", "-r", "scoop", *args)["packages"]
+    hits = run(app, "pkg", "search", "lamp", "-r", "scoop", *args)["packages"]
     check(hits[0]["name"] == "lamp", hits)
-    row = run(app, "info", "scoop:lamp", *args)["package"]
+    row = run(app, "pkg", "info", "scoop:lamp", *args)["package"]
     check(row["dependencies"][0]["name"] == "base" and row["license"] == "MIT", row)
     for name, error in (("setup", "recipe"), ("missing", "recipe"), ("digest", "integrity")):
         run(app, "add", "scoop:" + name, *args, error=error)
@@ -241,14 +241,14 @@ def chocolatey(root):
             files["tools/a.zip"] = files["tools/b.zip"] = packed({"x.exe": DATA})
         put(mirror / (name + ".nuspec"), doc)
         put(mirror / (name + ".3.2.1.nupkg"), packed(files))
-    record = run(app, "show", "chocolatey:lamp", *flags)["package"]
+    record = run(app, "pkg", "info", "chocolatey:lamp", *flags)["package"]
     check(record["description"] == "Light & ⚡ <lamp>" and
           record["dependencies"][0]["framework"] == "native", record)
     for name, error in (("setup", "recipe"), ("wrong", "integrity"), ("ambiguous", "recipe")):
         run(app, "add", "choco:" + name, *flags, error=error)
     invalid = mirror / "invalid.nuspec"
     put(invalid, "<!DOCTYPE package><package/>")
-    run(app, "show", "choco:lamp", *flags, error="catalog")
+    run(app, "pkg", "info", "choco:lamp", *flags, error="catalog")
     invalid.unlink()
     register(app, mirror, "portable", "choco")
     reply = run(app, "add", "portable:lamp", "--offline")
@@ -264,10 +264,10 @@ def online(root):
     packages = {}
     for name, alias, program in inputs:
         fmt, term = name.split(":")
-        live = run(app, "show", name)["package"]
-        frozen = run(app, "info", name, "--offline")["package"]
+        live = run(app, "pkg", "info", name)["package"]
+        frozen = run(app, "pkg", "info", name, "--offline")["package"]
         check(frozen == live and not live[fmt]["executesInstaller"], name)
-        hits = run(app, "search", term, "-r", fmt)["packages"]
+        hits = run(app, "pkg", "search", term, "-r", fmt)["packages"]
         check(any(e["name"].lower() == term.lower() for e in hits), (name, len(hits)))
         result = run(app, "add", live["locator"], "--as", alias)
         directory = graph(app, name, program)

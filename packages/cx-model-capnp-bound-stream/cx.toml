@@ -24,4 +24,4 @@ sources = ["support/cx/model.capnp.bound_stream.cppm"]
 "support/cx/model.capnp.bound_stream.cppm" = "PUBLIC"
 
 [native.common]
-includes = ["support", "examples/core-next/compat"]
+includes = ["support"]

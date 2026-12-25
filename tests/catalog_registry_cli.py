@@ -27,7 +27,7 @@ class RegistryBoundary(unittest.TestCase):
                               capture_output=True, text=True, timeout=30)
 
     def test_local_catalog_declared_and_metadata_only(self):
-        result = self.call("info", "demo:demo@0.4.0")
+        result = self.call("pkg", "info", "demo:demo@0.4.0")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         report = json.loads(result.stdout)
         self.assertEqual(report["identity"], {"name": "demo", "provider": "cx",
@@ -39,7 +39,7 @@ class RegistryBoundary(unittest.TestCase):
         self.assertFalse(report["catalogRecords"][0]["observed"]["resolverAuthorized"])
 
     def test_same_version_keeps_scoped_variants_and_dependency_condition(self):
-        result = self.call("info", "snapshot:widget@1.0.0")
+        result = self.call("pkg", "info", "snapshot:widget@1.0.0")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         report = json.loads(result.stdout)
         records = report["catalogRecords"]
@@ -53,7 +53,7 @@ class RegistryBoundary(unittest.TestCase):
 
     def test_unknown_local_registry_format_rejected(self):
         self.manifest.write_text(self.manifest.read_text().replace('format = "catalog"', 'format = "typo"'))
-        result = self.call("registry", "list")
+        result = self.call("registry", "manage", "list")
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(json.loads(result.stdout)["error"]["code"], "toml")
 
@@ -71,7 +71,7 @@ class RegistryBoundary(unittest.TestCase):
     def test_git_registry_declaration_remains_compatible(self):
         with self.manifest.open("a", encoding="utf-8") as f:
             f.write('\n[registries.gitfixture]\ngit = "../local-git-registry"\nref = "main"\nformat = "cx-index"\n')
-        result = self.call("registry", "list")
+        result = self.call("registry", "manage", "list")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("gitfixture", result.stdout)
 

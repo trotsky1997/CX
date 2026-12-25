@@ -14,8 +14,8 @@ FIXTURE = Path(__file__).parent / "cxc_aggregate_native_decomposition_fixture.cp
 
 def produce(compiler, source, text, arg, evidence):
     source.write_bytes(text.encode("utf-8"))
-    finished = subprocess.run([str(compiler), "--backend=native", "--compile-device=cpu",
-                               "-std=c++29", f"-DARG={arg}", "--emit-editor-facts", str(source)],
+    finished = subprocess.run([str(compiler), "emit", "editor-facts", "--backend=native", "--compile-device=cpu",
+                               "-std=c++29", f"-DARG={arg}", str(source)],
                               cwd=source.parent, capture_output=True, check=True, timeout=120)
     evidence.write_bytes(finished.stdout)
     evidence.with_suffix(".stderr.txt").write_bytes(finished.stderr)

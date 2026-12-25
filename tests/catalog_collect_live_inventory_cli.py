@@ -29,7 +29,7 @@ class LiveInventory(unittest.TestCase):
         request = self.write(source.parent / "request.json", {
             "source": str(source), "provider": provider,
             "registry": "explicit-local", "snapshot": case})
-        result = subprocess.run([str(CX), "catalog", "collect", "--request", str(request), "--json"],
+        result = subprocess.run([str(CX), "registry", "catalog", "collect", "--request", str(request), "--json"],
                                 cwd=self.root, capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         report = json.loads(result.stdout)
@@ -191,7 +191,7 @@ ManifestVersion: 1.6.0
         old = self.write(self.root / "first.json", before)
         new = self.write(self.root / "second.json", after)
         request = self.write(self.root / "delta.json", {"catalogs": [str(old), str(new)]})
-        result = subprocess.run([str(CX), "catalog", "collection-delta", "--request", str(request), "--json"],
+        result = subprocess.run([str(CX), "registry", "catalog", "collection-delta", "--request", str(request), "--json"],
                                 cwd=self.root, capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         delta = json.loads(result.stdout)
@@ -206,7 +206,7 @@ ManifestVersion: 1.6.0
                 "catalogs": [str(view)], "provider": "conda", "registry": "explicit-local",
                 "scope": before["coverage"]["scope"], "state": str(state),
                 "destination": str(destination)})
-            result = subprocess.run([str(CX), "catalog", "snapshot-delta", "--request", str(req), "--json"],
+            result = subprocess.run([str(CX), "registry", "catalog", "snapshot-delta", "--request", str(req), "--json"],
                                     cwd=self.root, capture_output=True, text=True, encoding="utf-8", timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         observation = json.loads(destination.read_text(encoding="utf8"))

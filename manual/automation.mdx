@@ -107,7 +107,7 @@ For `cx doctor --target x86_64-windows --json`, test both `cpp23` and `ran` when
 cx pkg fetch --from ../kit --install-sdk --sha256 "$BUNDLE_SHA" --json
 ```
 
-Get the bundle digest through a trusted channel. On success, stdout contains one `cx-restore/1` object. Check that `status` is `restored`, compare `bundleSha256` and `sources`, and inspect `tools` for the host, target and restored SDK. For the separate `cx toolchain show verify` command, `--sha256` pins `toolchain.json` and `--json` returns an array.
+Get the bundle digest through a trusted channel. On success, stdout contains one `cx-restore/1` object. Check that `status` is `restored`, compare `bundleSha256` and `sources`, and inspect `tools` for the host, target and restored SDK. For the separate `cx toolchain verify` command, `--sha256` pins `toolchain.json` and `--json` returns an array.
 
 ## Know the stream type
 

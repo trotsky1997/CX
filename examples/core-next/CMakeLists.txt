@@ -68,7 +68,7 @@ add_library(CX::Model ALIAS cx_model)
 target_compile_features(cx_model INTERFACE cxx_std_23)
 target_include_directories(cx_model INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/packages/cx-model/src"
-  "${CMAKE_CURRENT_SOURCE_DIR}/compat")
+  "${CMAKE_CURRENT_SOURCE_DIR}/../../support")
 add_library(cxcore_model INTERFACE)
 add_library(CX::CoreModel ALIAS cxcore_model)
 target_link_libraries(cxcore_model INTERFACE CX::Core CX::Model)

@@ -37,7 +37,8 @@ int main() {
             const auto direct=decode(bad);
             assert(!direct && direct.error().code==ErrorCode::invalid_data);
             assert(direct.error().message=="GGML row scale must be finite");
-            if(!ggml_graph_bridge_available()) {
+            for (auto policy : {GgmlFallback::cpu,GgmlFallback::disabled}) {
+                options.fallback=policy;
                 const auto fallback=ggml_quantized_rows_matmul(x->view(),bad,format,options);
                 assert(!fallback && fallback.error().code==ErrorCode::invalid_data);
                 assert(fallback.error().message=="GGML row scale must be finite");

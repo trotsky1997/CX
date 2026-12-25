@@ -122,11 +122,13 @@ cx::http::Response package_problem(ReadError error,const std::string& snapshot){
     }
 }
 cx::http::Response packages_route(const cx::api::RequestContext& context,
-                                 const std::filesystem::path& database,const std::string& channel){
+                                 const std::filesystem::path& database,const std::string& channel,bool suggestions=false){
     PackageQuery query;std::string requested;std::set<std::string> seen;
     for(const auto& entry:context.query().entries()){
         if(!entry.value||!seen.insert(entry.key).second)return package_problem(ReadError::invalid_query,requested);
         const auto& value=*entry.value;
+        if(suggestions && entry.key!="query" && entry.key!="snapshot" && entry.key!="provider" &&
+           entry.key!="registry" && entry.key!="limit")return package_problem(ReadError::invalid_query,requested);
         if(entry.key=="target"||entry.key=="capability")
             return package_problem(ReadError::unsupported_query,requested);
         if(entry.key=="query")query.query=value;
@@ -152,7 +154,7 @@ cx::http::Response packages_route(const cx::api::RequestContext& context,
     for(unsigned char c:requested)if(c<32||c==127)return package_problem(ReadError::invalid_query,requested);
     auto transaction=SqliteSnapshotReader::open(database,channel,requested);
     if(!transaction)return package_problem(transaction.error(),requested);
-    auto page=transaction->packages(query);
+    auto page=suggestions?transaction->suggestions(query):transaction->packages(query);
     if(!page)return package_problem(page.error(),requested);
     auto response=json_response(page->json);
     // Query-qualified validators are a separate service scope: avoid falsely
@@ -390,6 +392,12 @@ std::expected<void,cx::api::AppError> add_sqlite_catalog_current_route(
         return packages_route(context,database,channel);
     });
     if(!pages)return pages;
+    cx::api::RouteSpec suggest;suggest.path="/api/v1/suggestions";suggest.operation_id="getSuggestions";
+    suggest.summary="Bounded observed record name prefixes";suggest.include_in_schema=false;
+    auto suggestions=app.add(std::move(suggest),[database,channel](const cx::api::RequestContext& context){
+        return packages_route(context,database,channel,true);
+    });
+    if(!suggestions)return suggestions;
     cx::api::RouteSpec detail;detail.path="/api/v1/packages/{packageId}";detail.operation_id="getPackage";
     detail.summary="Exact pinned canonical SQLite package metadata";detail.include_in_schema=false;
     detail.parameters.push_back({"packageId",cx::api::ParameterLocation::path,true,cx::json::object{{"type","string"}},"Opaque source-qualified package ID"});

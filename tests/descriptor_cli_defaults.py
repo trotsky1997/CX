@@ -15,7 +15,7 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         def run(*args):
-            result = subprocess.run([str(cx), "capnp", *map(str, args)], cwd=root, text=True,
+            result = subprocess.run([str(cx), "interop", "capnp", *map(str, args)], cwd=root, text=True,
                                     capture_output=True, check=False)
             assert result.returncode == 0, result.stderr + result.stdout
             return json.loads(result.stdout)

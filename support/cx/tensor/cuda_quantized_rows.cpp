@@ -20,6 +20,9 @@ Result<CudaTensor> rows(TensorView input,Shape weight_shape,std::span<const std:
         return detail::fail(ErrorCode::overflow,"Quantized weight byte count overflows");
     if(bytes.size()!=n*(k/32)*block_bytes||bytes.size()>max_bytes)
         return detail::fail(ErrorCode::invalid_data,"Quantized weight payload length or budget differs");
+    for(std::size_t off=0;off<bytes.size();off+=block_bytes)
+        if ((bytes[off+1]&0x7c)==0x7c)
+            return detail::fail(ErrorCode::invalid_data,"GGML row scale must be finite");
     auto a=CudaTensor::from_view(input,device,max_bytes);
     auto w=CudaBuffer::allocate(bytes.size(),device,max_bytes);
     auto out=CudaTensor::allocate(DType::f32,{m,n},device,max_bytes);

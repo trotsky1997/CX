@@ -59,7 +59,7 @@ def run_test(cx, clang_cl, directory):
                 "clang-cl did not report the undeclared identifier")
 
         parsed = subprocess.run(
-            [cx, "msvc", "diagnostics", "--root", str(root), "--from", str(diagnostic_file)],
+            [cx, "backend", "msvc", "diagnostics", "--root", str(root), "--from", str(diagnostic_file)],
             cwd=root,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

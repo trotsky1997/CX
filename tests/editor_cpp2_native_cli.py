@@ -81,11 +81,11 @@ def main():
     generated_text = generated_file.read_bytes().decode("utf8")
 
     run = subprocess.run(
-        [str(options.compiler.resolve()), "--backend=native", f"--compile-device={options.compile_device}", "-std=c++29",
+        [str(options.compiler.resolve()), "emit", "editor-facts", "--backend=native", f"--compile-device={options.compile_device}", "-std=c++29",
          "-I", str(options.runtime_include.resolve()),
          "-include", "cx/cpp2_native_core.hpp",
          "-I", str(options.cppfront_include.resolve()),
-         "--emit-editor-facts", str(generated_file)],
+         str(generated_file)],
         cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
     )
     report = json.loads(run.stdout)

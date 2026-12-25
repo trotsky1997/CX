@@ -64,7 +64,7 @@ sources = [
 ]
 
 [native.common]
-includes = ["support", "examples/core-next/compat"]
+includes = ["support"]
 
 [native.module-interfaces]
 "support/cx/model.capnp.schema.cppm" = "PUBLIC"

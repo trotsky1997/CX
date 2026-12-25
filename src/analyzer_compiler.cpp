@@ -40,6 +40,7 @@ AnalyzerInvocation analyzer_semantic_invocation(const Path& executable, const St
     // such as a module mapper or a prebuilt BMI, still reach the native driver.
     const std::set<string> driver_only{"-fmodules", "-fdiagnostics-plain-output",
         "-fcolor-diagnostics", "-fno-color-diagnostics"};
+    invocation.arguments = {"emit", "editor-facts"};
     bool found_source = false;
     for (std::size_t index = 0; index < arguments.size(); ++index) {
         const auto& argument = arguments[index];
@@ -67,14 +68,14 @@ AnalyzerInvocation analyzer_semantic_invocation(const Path& executable, const St
             const auto file = absolute(path(argument), directory);
             if (file == invocation.source) {
                 if (found_source) return reject("duplicate-translation-unit-input");
-                found_source = true; invocation.arguments.push_back(u8(file)); continue;
+                found_source = true; continue;
             }
             return reject("additional-positional-input-is-not-a-single-translation-unit-context");
         }
         invocation.arguments.push_back(argument);
     }
     if (!found_source) return reject("compile-context-does-not-contain-the-requested-source");
-    invocation.arguments.insert(invocation.arguments.end(), {"--backend=native", "--compile-device=" + compile_device, "--emit-editor-facts"});
+    invocation.arguments.insert(invocation.arguments.end(), {"--backend=native", "--compile-device=" + compile_device, u8(invocation.source)});
     invocation.available = true; return invocation;
 }
 Json collect_analyzer_semantics(const AnalyzerInvocation& invocation) {

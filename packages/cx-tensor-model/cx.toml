@@ -15,4 +15,4 @@ output = "libcx-tensor-model.a"
 modules = false
 sources = ["support/cx/tensor/model_tensor_metadata.cpp"]
 [native.common]
-includes = ["support", "examples/core-next/compat"]
+includes = ["support"]

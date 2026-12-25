@@ -24,6 +24,7 @@ with tempfile.TemporaryDirectory() as tmp:
          "f: (x: int) -> int pre(x > 0) post<group, flag>(result > x) = {\n}\n"),
         ("imports.cpp2", "export   module app . core ;\nexport import : detail ;\n",
          "export module app.core;\n\nexport import :detail;\n"),
+        ("objects.cpp2", "first:int=1; second:int=first+2;", "first: int = 1;\nsecond: int = first + 2;\n"),
         ("mixed.cpp2", "x:int=0;\nsum:(in a:int,in b:int)->int={return a+b;}\n",
          "x: int = 0;\nsum: (in a: int, in b: int) -> int = {\n    return a + b;\n}\n"),
     ]
@@ -38,3 +39,8 @@ with tempfile.TemporaryDirectory() as tmp:
     for token in ('$note("a # b")', '$meta.note("x")', '[[1, 2], [3, 4]]', '-1e-3'):
         assert token in row["text"], row
     assert row["changed"]; trace(exe, root, file, row["text"].encode())
+    file = root / "range.cpp2"
+    before = b"a:int=1;\nb:int=2;\nc:int=3;\n"
+    expected = b"a:int=1;\nb: int = 2;\nc:int=3;\n"
+    file.write_bytes(before)
+    trace(exe, root, file, expected, "--start-byte", 10, "--end-byte", 15)

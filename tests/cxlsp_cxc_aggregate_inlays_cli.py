@@ -13,9 +13,9 @@ FIXTURE = Path(__file__).parent / "cxc_aggregate_inlays_fixture.cpp"
 
 def produce(compiler, source, text, first, shared, expected, destination):
     source.write_bytes(text.encode("utf-8"))
-    completed = subprocess.run([str(compiler), "--backend=native", "--compile-device=cpu",
+    completed = subprocess.run([str(compiler), "emit", "editor-facts", "--backend=native", "--compile-device=cpu",
                                 "-std=c++29", f"-DFIRST={first}", f"-DSHARED={shared}",
-                                "--emit-editor-facts", str(source)], cwd=source.parent,
+                                str(source)], cwd=source.parent,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
     destination.write_bytes(completed.stdout)
     report = json.loads(completed.stdout)

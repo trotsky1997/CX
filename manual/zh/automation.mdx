@@ -107,7 +107,7 @@ cx migrate verify ../ported --allow-build \
 cx pkg fetch --from ../kit --install-sdk --sha256 "$BUNDLE_SHA" --json
 ```
 
-从受信任的渠道获取恢复包摘要。成功时 stdout 输出一个 `cx-restore/1` 对象。检查 `status` 是否为 `restored`，比对 `bundleSha256` 和 `sources`，再从 `tools` 读取主机、目标和已恢复 SDK 的信息。单独执行 `cx toolchain show verify` 时，`--sha256` 对应 `toolchain.json`，`--json` 返回数组。
+从受信任的渠道获取恢复包摘要。成功时 stdout 输出一个 `cx-restore/1` 对象。检查 `status` 是否为 `restored`，比对 `bundleSha256` 和 `sources`，再从 `tools` 读取主机、目标和已恢复 SDK 的信息。单独执行 `cx toolchain verify` 时，`--sha256` 对应 `toolchain.json`，`--json` 返回数组。
 
 ## 区分一次性结果与事件流
 

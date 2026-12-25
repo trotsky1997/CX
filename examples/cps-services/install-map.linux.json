@@ -13,7 +13,7 @@
     "cx-model": {
       "manifest": "packages/cx-model/cx.toml",
       "installedPath": "lib/libcx-model.a",
-      "includePaths": {"support": "include", "examples/core-next/compat": "include/cx-model-compat"},
+      "includePaths": {"support": "include"},
       "usage": {"compile_features": ["cxx_std_23"]},
       "moduleInterfaces": {"support/cx/model.cppm": {"name": "cx.model", "installedPath": "share/cx/modules/cx.model.cppm"}}
     },

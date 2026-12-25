@@ -39,7 +39,7 @@ class GgufShards(unittest.TestCase):
 
     def invoke(self, *args, status=0):
         proc = subprocess.run(
-            [CX, "tensor", "gguf-shards-info", *map(str, args), "--json"],
+            [CX, "tool", "tensor", "gguf-shards-info", *map(str, args), "--json"],
             cwd=self.root, capture_output=True, text=True, timeout=30)
         self.assertEqual(proc.returncode, status, proc.stdout + proc.stderr)
         return json.loads(proc.stdout)

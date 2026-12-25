@@ -20,7 +20,7 @@ reproducible = true
 sources = ["examples/cx-tensor-cuda-native/main.cpp"]
 
 [native.common]
-includes = ["support", "examples/core-next/compat"]
+includes = ["support"]
 defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
 
 [cuda]

@@ -24,8 +24,8 @@ def main():
             "int foreign() { return other::optional<int>{}.value(); }\n"
         )
         src.write_text(text, encoding="utf-8")
-        native = subprocess.run([str(args.cxc.resolve()), "--backend=native", "--compile-device=cpu",
-                                 "-std=c++29", "--emit-editor-facts", str(src)], text=True, capture_output=True)
+        native = subprocess.run([str(args.cxc.resolve()), "emit", "editor-facts", "--backend=native", "--compile-device=cpu",
+                                 "-std=c++29", str(src)], text=True, capture_output=True)
         assert native.returncode == 0, native.stderr
         facts.write_text(native.stdout, encoding="utf-8")
         lint = subprocess.run([str(args.cxlint.resolve()), "--json", "--checks", "cx.optional.unchecked-value",

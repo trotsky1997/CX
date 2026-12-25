@@ -32,13 +32,14 @@ void split_lines_and_own_matches() {
 
     std::string third = "\ncat\nno";
     auto c = stream.push(bytes(third));
-    assert(c && c->size() == 1);
-    assert((*c)[0].line_number == 1);
+    assert(c && c->size() == 2);
+    assert((*c)[0].line_number == 0 && (*c)[1].line_number == 1);
+    assert((*c)[1].whole.begin == 5 && (*c)[1].whole.end == 8);
     assert((*c)[0].whole.text == "cat");
-    assert((*c)[0].whole.begin == 4 && (*c)[0].whole.end == 7);
+    assert((*c)[0].whole.begin == 0 && (*c)[0].whole.end == 3);
     assert((*c)[0].groups.size() == 1);
     assert((*c)[0].groups[0].text == "cat");
-    assert((*c)[0].groups[0].begin == 4 && (*c)[0].groups[0].end == 7);
+    assert((*c)[0].groups[0].begin == 0 && (*c)[0].groups[0].end == 3);
 
     // Match data owns its text and remains valid after the caller's chunks go away.
     first.clear();
@@ -77,6 +78,8 @@ void line_limit_and_finished_state_are_reported() {
     auto rejected = stream.push(bytes(too_long));
     assert(!rejected);
     assert(rejected.error().code == cx::RegexLineStreamErrorCode::line_error);
+
+    auto retry=stream.finish(); assert(!retry && retry.error().line_error==rejected.error().line_error);
 
     cx::RegexLineStream done(compile("x"), 8);
     auto end = done.finish();

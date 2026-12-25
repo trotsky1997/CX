@@ -34,8 +34,10 @@ RegexLineStream::match_lines(std::vector<Utf8Line> lines) {
     std::vector<RegexLineMatch> output;
     for (const auto& line : lines) {
         auto matches = regex_.find_all(*TextView::check(line.text));
-        if (!matches)
-            return std::unexpected(regex_failure(matches.error()));
+        if (!matches) {
+            error_ = regex_failure(matches.error());
+            return std::unexpected(*error_);
+        }
 
         for (const auto& match : *matches) {
             RegexLineMatch owned;
@@ -53,21 +55,27 @@ RegexLineStream::match_lines(std::vector<Utf8Line> lines) {
 
 Result<std::vector<RegexLineMatch>, RegexLineStreamError>
 RegexLineStream::push(Bytes chunk) {
+    if (error_) return std::unexpected(*error_);
     if (finished_)
         return std::unexpected(finished_failure(0));
     auto lines = lines_.push(chunk);
-    if (!lines)
-        return std::unexpected(line_failure(lines.error()));
+    if (!lines) {
+        error_ = line_failure(lines.error());
+        return std::unexpected(*error_);
+    }
     return match_lines(std::move(*lines));
 }
 
 Result<std::vector<RegexLineMatch>, RegexLineStreamError>
 RegexLineStream::finish() {
+    if (error_) return std::unexpected(*error_);
     if (finished_)
         return std::unexpected(finished_failure(0));
     auto lines = lines_.finish();
-    if (!lines)
-        return std::unexpected(line_failure(lines.error()));
+    if (!lines) {
+        error_ = line_failure(lines.error());
+        return std::unexpected(*error_);
+    }
     finished_ = true;
     return match_lines(std::move(*lines));
 }

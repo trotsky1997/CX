@@ -27,7 +27,7 @@ def main():
     for packed in (False,True):
         target=out/("legacy-packed.bin" if packed else "legacy-unpacked.bin")
         flags=["--packed"] if packed else []
-        result=subprocess.run([str(cx),"capnp","artifacts-encode","--from",str(source),
+        result=subprocess.run([str(cx),"interop", "capnp","artifacts-encode","--from",str(source),
                                "--out",str(target),*flags],cwd=out,capture_output=True,text=True,check=False)
         assert result.returncode==0,result.stderr+result.stdout
         counts.append(target.stat().st_size)

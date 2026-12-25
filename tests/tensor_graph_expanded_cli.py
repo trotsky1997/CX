@@ -21,7 +21,7 @@ class ExpandedGraph(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/"graph.json"
             path.write_text(json.dumps(document), encoding="utf-8")
-            result = subprocess.run([CX, "tensor", "graph", "--from", str(path),
+            result = subprocess.run([CX, "tool", "tensor", "graph", "--from", str(path),
                                      "--backend", "cpu", "--json"], cwd=tmp,
                                     capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, status, result.stdout+result.stderr)

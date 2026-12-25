@@ -146,7 +146,7 @@ def main():
     project_report = read_json(root / ".cx" / "analyzer.json")
     require_gpu_execution(project_report, source)
 
-    analysis = run_json([str(cx), "analyzer", "analyze", "--project", "--refresh", "--json"],
+    analysis = run_json([str(cx), "inspect", "analyzer", "analyze", "--project", "--refresh", "--json"],
                         root, options.timeout)
     assert analysis["compilerExecuted"], analysis
     require_gpu_execution(analysis, source)

@@ -262,9 +262,9 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     source = root / "call.cpp"
     source.write_text(SOURCE, encoding="utf-8")
-    produced = subprocess.run([str(args.compiler.resolve()), "--backend=native",
+    produced = subprocess.run([str(args.compiler.resolve()), "emit", "editor-facts", "--backend=native",
                                "--compile-device=cpu", "-std=c++29",
-                               "--emit-editor-facts", str(source)], cwd=root,
+                               str(source)], cwd=root,
                               capture_output=True, check=True, timeout=30)
     (root / "editor-facts.json").write_bytes(produced.stdout)
     report = json.loads(produced.stdout)

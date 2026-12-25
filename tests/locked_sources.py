@@ -128,26 +128,26 @@ def git_sources(s, root):
     team = root / "team"
     lib = library(root / "abc-repo", "abc", 40)
     second = library(root / "direct", "other", 2, "modules/other")
-    s.call(app, "registry", "init", team, "--name", "team")
-    s.call(app, "registry", "link", root / "abc-repo", "--ref", "v1.2.0",
+    s.call(app, "registry", "manage", "init", team, "--name", "team")
+    s.call(app, "registry", "manage", "link", root / "abc-repo", "--ref", "v1.2.0",
            "--index-dir", team, "--owner", "test", "--offline")
     index = commit(team)
-    s.call(app, "registry", "add", "team", "../team", "--ref", "main")
+    s.call(app, "registry", "manage", "add", "team", "../team", "--ref", "main")
     s.call(app, "add", "team:abc@1.2.0", "--offline")
     s.call(app, "add", "../direct", "--path", "modules/other", "--ref", "v1.2.0", "--offline")
     lock = (app / "cx.lock").read_bytes()
     before = contents(app)
-    result = s.call(app, "fetch", "--check", "--locked", "--offline")
+    result = s.call(app, "pkg", "fetch", "--check", "--locked", "--offline")
     check(result["counts"]["verified"] == 2 and contents(app) == before, result)
     rows = {item["id"]: item for item in result["sources"]}
     check(rows["team:abc"]["sourceCommit"] == lib and rows["team:abc"]["indexCommit"] == index
           and rows["git:other"]["sourceCommit"] == second, rows)
     check(str(root) not in json.dumps(result), "source check leaked local Git paths")
     legacy = root / "legacy"
-    s.call(app, "fetch", "--locked", "--offline", "--out", legacy)
-    s.call(app, "fetch", "--check", "--from", legacy, "--sha256", digest(legacy / "bundle.json"))
-    s.call(app, "fetch", "--check", "--out", root / "forbidden", error="arguments")
-    s.call(app, "fetch", "--all-locked", "--dev", error="arguments")
+    s.call(app, "pkg", "fetch", "--locked", "--offline", "--out", legacy)
+    s.call(app, "pkg", "fetch", "--check", "--from", legacy, "--sha256", digest(legacy / "bundle.json"))
+    s.call(app, "pkg", "fetch", "--check", "--out", root / "forbidden", error="arguments")
+    s.call(app, "pkg", "fetch", "--all-locked", "--dev", error="arguments")
     for directory in (team, root / "abc-repo", root / "direct"):
         directory.rename(directory.with_name("offline-" + directory.name))
     (app / ".cx/store").rename(root / "old-store")
@@ -157,28 +157,28 @@ def git_sources(s, root):
     original = raw.read_bytes()
     raw.write_bytes(original + b"bad")
     before = contents(app)
-    bad = s.call(app, "fetch", "--all-locked", "--offline", blocked=True)
+    bad = s.call(app, "pkg", "fetch", "--all-locked", "--offline", blocked=True)
     check(bad["counts"]["damaged"] == 1 and before == contents(app), bad)
     raw.write_bytes(original)
     before = contents(app)
-    missing = s.call(app, "fetch", "--all-locked", "--check", blocked=True)
+    missing = s.call(app, "pkg", "fetch", "--all-locked", "--check", blocked=True)
     check(missing["counts"]["missing"] == 2 and contents(app) == before and
           all(row["via"] == "git-archive" for row in missing["sources"]), missing)
-    restored = s.call(app, "fetch", "--all-locked", "--offline")
+    restored = s.call(app, "pkg", "fetch", "--all-locked", "--offline")
     check(restored["counts"]["restored"] == 2, restored)
     s.run(app)
     check((app / "cx.lock").read_bytes() == lock, "Git recovery modified cx.lock")
     kit = root / "git kit"
-    exported = s.call(app, "fetch", "--all-locked", "--out", kit)
+    exported = s.call(app, "pkg", "fetch", "--all-locked", "--out", kit)
     empty = fresh(app, root / "cold")
     before = contents(empty)
-    checked = s.call(empty, "fetch", "--all-locked", "--check", "--from", kit)
+    checked = s.call(empty, "pkg", "fetch", "--all-locked", "--check", "--from", kit)
     check(checked["bundleSha256"] == exported["bundleSha256"] and contents(empty) == before,
           "bundle check wrote to project")
-    s.call(empty, "fetch", "--all-locked", "--from", kit, "--sha256", "a" * 64, error="integrity")
+    s.call(empty, "pkg", "fetch", "--all-locked", "--from", kit, "--sha256", "a" * 64, error="integrity")
     check(before == contents(empty), "bad kit digest created files")
-    s.call(empty, "fetch", "--all-locked", "--from", kit, "--sha256", checked["bundleSha256"])
-    repeat = s.call(empty, "fetch", "--all-locked", "--from", kit)
+    s.call(empty, "pkg", "fetch", "--all-locked", "--from", kit, "--sha256", checked["bundleSha256"])
+    repeat = s.call(empty, "pkg", "fetch", "--all-locked", "--from", kit)
     check(not repeat["counts"]["restored"], repeat)
     s.run(empty)
 
@@ -229,20 +229,20 @@ def archive_sources(s, root):
     doc["requests"].update(foreign["requests"])
     path.write_text(json.dumps(doc, indent=2) + "\n")
     lock = path.read_bytes()
-    missing = s.call(app, "fetch", "--all-locked", "--check", blocked=True)
+    missing = s.call(app, "pkg", "fetch", "--all-locked", "--check", blocked=True)
     check(missing["counts"]["missing"] == 1 and missing["counts"]["distinct"] == 4, missing)
     check(len({r["sourceSha256"] for r in missing["sources"]
                if r["id"] == "homebrew:calc"}) == 2, "target-specific trees collapsed")
-    selection = s.call(app, "fetch", "--check", "--target", target, blocked=True)
+    selection = s.call(app, "pkg", "fetch", "--check", "--target", target, blocked=True)
     check(selection["counts"]["requests"] == 1 and
           selection["requests"][0]["target"] == target, selection)
-    s.call(app, "fetch", "--check", "--feature", "fast")
-    s.call(app, "fetch", "--check", "--feature", "dev")
-    dev = s.call(app, "fetch", "--check", "--dev")
+    s.call(app, "pkg", "fetch", "--check", "--feature", "fast")
+    s.call(app, "pkg", "fetch", "--check", "--feature", "dev")
+    dev = s.call(app, "pkg", "fetch", "--check", "--dev")
     check(dev["counts"]["distinct"] == 3 and dev["requests"][0]["request"].endswith("/dev"), dev)
     before = contents(app)
     kit = root / "transfer"
-    s.call(app, "fetch", "--all-locked", "--out", kit, blocked=True)
+    s.call(app, "pkg", "fetch", "--all-locked", "--out", kit, blocked=True)
     check(not kit.exists() and contents(app) == before, "failed export left data")
     catalog.unlink()
     # Recover from exact content after all revision metadata is gone.
@@ -251,13 +251,13 @@ def archive_sources(s, root):
     raw = mirror / "archives" / helper["urls"]["stable"]["checksum"]
     original = raw.read_bytes()
     raw.write_bytes(original + b"not permitted")
-    broken = s.call(app, "fetch", "--all-locked", *offline, blocked=True)
+    broken = s.call(app, "pkg", "fetch", "--all-locked", *offline, blocked=True)
     check(broken["counts"]["damaged"] == 1 and before == contents(app), broken)
     raw.write_bytes(original)
-    ok = s.call(app, "fetch", "--all-locked", *offline)
+    ok = s.call(app, "pkg", "fetch", "--all-locked", *offline)
     check(ok["counts"]["restored"] == 4, ok)
     s.run(app)
-    output = s.call(app, "fetch", "--all-locked", "--out", kit)
+    output = s.call(app, "pkg", "fetch", "--all-locked", "--out", kit)
     check((kit / "cx.lock").read_bytes() == lock and len(list((kit / "store").iterdir())) == 4
           and output["counts"]["packages"] > output["counts"]["distinct"], output)
     check(output["bundleSha256"] == digest(kit / "bundle.json"), "wrong manifest fingerprint")
@@ -266,7 +266,7 @@ def archive_sources(s, root):
     old = files[-1].read_bytes()
     files[-1].write_bytes(old + b"broken")
     before = contents(cold)
-    bad = s.call(cold, "fetch", "--all-locked", "--from", kit, blocked=True)
+    bad = s.call(cold, "pkg", "fetch", "--all-locked", "--from", kit, blocked=True)
     check(bad["counts"]["damaged"] == 1 and contents(cold) == before, bad)
     files[-1].write_bytes(old)
     links = True
@@ -283,25 +283,25 @@ def archive_sources(s, root):
         saved = root / "outside.hpp"
         files[0].rename(saved)
         files[0].symlink_to(saved)
-        s.call(cold, "fetch", "--all-locked", "--from", kit, blocked=True)
+        s.call(cold, "pkg", "fetch", "--all-locked", "--from", kit, blocked=True)
         check(contents(cold) == before, "symlink was followed")
         files[0].unlink()
         saved.rename(files[0])
         link = root / "kit-link"
         link.symlink_to(kit, target_is_directory=True)
-        s.call(cold, "fetch", "--all-locked", "--check", "--from", link, error="path")
+        s.call(cold, "pkg", "fetch", "--all-locked", "--check", "--from", link, error="path")
         link.unlink()
     carrier = kit / "bundle.json"
     meta = carrier.read_bytes()
     manifest = json.loads(meta)
     manifest["sources"]["extra"] = {}
     carrier.write_text(json.dumps(manifest))
-    s.call(cold, "fetch", "--all-locked", "--from", kit, error="bundle")
+    s.call(cold, "pkg", "fetch", "--all-locked", "--from", kit, error="bundle")
     carrier.write_bytes(meta)
     check(contents(cold) == before, "source table mismatch created files")
-    restored = s.call(cold, "fetch", "--all-locked", "--from", kit, "--sha256", digest(carrier))
+    restored = s.call(cold, "pkg", "fetch", "--all-locked", "--from", kit, "--sha256", digest(carrier))
     check(restored["counts"]["restored"] == 4, restored)
-    s.call(cold, "fetch", "--all-locked", "--check")
+    s.call(cold, "pkg", "fetch", "--all-locked", "--check")
     s.run(cold)
     # Never overwrite a damaged cache or partly install siblings.
     store = cold / ".cx/store"
@@ -309,29 +309,29 @@ def archive_sources(s, root):
     local[0].write_bytes(b"changed")
     local[-1].parents[2].rename(root / "missing-tree")
     before = contents(cold)
-    damaged = s.call(cold, "fetch", "--all-locked", "--check", blocked=True)
+    damaged = s.call(cold, "pkg", "fetch", "--all-locked", "--check", blocked=True)
     check(damaged["counts"]["missing"] == 1 and damaged["counts"]["damaged"] == 1, damaged)
-    s.call(cold, "fetch", "--all-locked", "--from", kit, blocked=True)
+    s.call(cold, "pkg", "fetch", "--all-locked", "--from", kit, blocked=True)
     check(before == contents(cold), "damaged local input allowed a partial restore")
     local[0].parents[2].rename(root / "damaged-tree")
     if links:
         cache_link = store / local[-1].parents[2].name
         cache_link.symlink_to(root / "missing-tree", target_is_directory=True)
-        s.call(cold, "fetch", "--all-locked", "--from", kit, blocked=True)
+        s.call(cold, "pkg", "fetch", "--all-locked", "--from", kit, blocked=True)
         check(cache_link.is_symlink(), "receiver followed a linked destination")
         cache_link.unlink()
-    repaired = s.call(cold, "fetch", "--all-locked", "--from", kit)
+    repaired = s.call(cold, "pkg", "fetch", "--all-locked", "--from", kit)
     check(repaired["counts"]["restored"] == 2 and (cold / "cx.lock").read_bytes() == lock, repaired)
     edited = cold / "cx.toml"
     edited.write_text(edited.read_text().replace("1.0.0", "1.0.1"))
-    stale = s.call(cold, "fetch", "--check", blocked=True)
+    stale = s.call(cold, "pkg", "fetch", "--check", blocked=True)
     check(any(d["field"] == "version" for d in stale["differences"]), stale)
     # A malformed digest must never be interpreted as a store path.
     request = next(iter(doc["requests"].values()))
     request["packages"]["homebrew:calc"]["registry"]["release"]["source"]["sha256"] = "../bad"
     path.write_text(json.dumps(doc))
     before = contents(app)
-    s.call(app, "fetch", "--all-locked", "--check", error="integrity")
+    s.call(app, "pkg", "fetch", "--all-locked", "--check", error="integrity")
     check(contents(app) == before, "read-only check rewrote a malformed lock")
 
 def git_mirror(s, root):
@@ -349,18 +349,18 @@ def git_mirror(s, root):
     revision = commit(mirror)
     app = project(root / "app", '#include <value.hpp>\n#include <cstdio>\n'
                   'int main(){std::printf("%d\\n",result());}\n')
-    s.call(app, "registry", "add", "tap", "../mirror", "--offline")
+    s.call(app, "registry", "manage", "add", "tap", "../mirror", "--offline")
     s.call(app, "add", "tap:value@1.2.3", "--offline")
     mirror.rename(root / "gone")
     (app / ".cx/store").rename(root / "old")
-    result = s.call(app, "fetch", "--all-locked", "--offline")
+    result = s.call(app, "pkg", "fetch", "--all-locked", "--offline")
     row = result["sources"][0]
     check(row["indexCommit"] == revision and row["via"] == "git-archive", result)
     s.run(app)
     check(not marker.exists(), "executed a formula")
     manifest = app / "cx.toml"
     manifest.write_text(manifest.read_text().replace("../mirror", "../changed"))
-    result = s.call(app, "fetch", "--check", "--all-locked", blocked=True)
+    result = s.call(app, "pkg", "fetch", "--check", "--all-locked", blocked=True)
     check(any(d["field"] == "registries.tap" for d in result["differences"]), result)
 
 
@@ -376,10 +376,10 @@ def native(s, root):
     (app / ".cx/store").rename(root / "old")
     before = contents(mirror)
     nested = mirror / "sources/fmt/src/recurse"
-    s.call(app, "fetch", "--all-locked", "--index-dir", mirror, "--out", nested, error="bundle")
+    s.call(app, "pkg", "fetch", "--all-locked", "--index-dir", mirror, "--out", nested, error="bundle")
     check(before == contents(mirror), "export modified its own source")
-    s.call(app, "fetch", "--all-locked", "--index-dir", mirror, "--offline")
-    s.call(app, "fetch", "--check", "--locked")
+    s.call(app, "pkg", "fetch", "--all-locked", "--index-dir", mirror, "--offline")
+    s.call(app, "pkg", "fetch", "--check", "--locked")
 
 
 def workspace(s, root):
@@ -397,14 +397,14 @@ def workspace(s, root):
     (parent / "cx.toml").write_text('[workspace]\ndefault="one"\n[workspace.members]\n'
                                     'one="one"\ntwo="two"\n')
     s.call(parent, "lock", "--workspace", "--offline", "--index-dir", mirror)
-    report = s.call(parent, "fetch", "--all-locked", "--check")
+    report = s.call(parent, "pkg", "fetch", "--all-locked", "--check")
     check(report["counts"]["distinct"] == 1 and report["counts"]["requests"] == 3 and
           report["counts"]["packages"] == 3, report)
-    selected = s.call(parent, "fetch", "--check", "--workspace")
+    selected = s.call(parent, "pkg", "fetch", "--check", "--workspace")
     check(selected["requests"][0]["roots"] == ["one", "two"], selected)
-    member = s.call(parent, "fetch", "--check", "-p", "two")
+    member = s.call(parent, "pkg", "fetch", "--check", "-p", "two")
     check(member["requests"][0]["roots"] == ["two"], member)
-    text = s.call(parent, "fetch", "--all-locked", "--check", text=True)
+    text = s.call(parent, "pkg", "fetch", "--all-locked", "--check", text=True)
     check("1 verified" in text and "homebrew:shared@1.2.3" in text, text)
 
     # Removing the cache or registry must not turn old requests into
@@ -427,7 +427,7 @@ def workspace(s, root):
     original = manifest.read_text()
     manifest.write_text(original.replace("[package]", '[package]\nversion="2.0.0"'))
     before = contents(parent)
-    report = s.call(parent, "fetch", "--check", "--all-locked", blocked=True)
+    report = s.call(parent, "pkg", "fetch", "--check", "--all-locked", blocked=True)
     stale = sorted(key for key, req in all_requests.items() if "one" in req["roots"])
     retained = [key for key in all_requests if key not in stale]
     check(len(stale) == 2 and len(retained) == 1, all_requests)
@@ -474,7 +474,7 @@ def workspace(s, root):
     check(not (cache / "store").exists(), "pruning installed dependencies")
     check(s.call(parent, "lock", "--prune-stale")["status"] == "unchanged", "not idempotent")
     (root / "kept-cache/store").rename(cache / "store")
-    valid = s.call(parent, "fetch", "--check", "--all-locked")
+    valid = s.call(parent, "pkg", "fetch", "--check", "--all-locked")
     check(valid["counts"]["requests"] == 1 and valid["counts"]["verified"] == 1, valid)
 
 

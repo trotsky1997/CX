@@ -26,7 +26,7 @@ glob、文本分割、工作执行器、参数解析、临时文件、二进制�
 后续新增的 `cxcore-config` / `cx.config` 依赖独立的文件和模型桥接包，
 为模型配置提供文件读取与原子保存；进程和环境用户不需要这些依赖。
 开发工作区同时携带原 `cx-model` 0.2 源码和对 Core 0.9 的本地桥接清单。
-普通 CMake 消费的 `compat/cx/json.hpp` 来自 CXC 的 SDK 运行时源码，
+普通 CMake 消费的公开头 `support/cx/json.hpp` 源自 CXC SDK 的 JSON 实现，
 保留 Apache-2.0 许可；CX 模块消费继续使用工具链的 `cx.json`。
 
 新增示例为 atomic-stream、process-capture、config、job-group，合计 20 个。

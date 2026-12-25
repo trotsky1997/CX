@@ -83,7 +83,7 @@ class CatalogFlowCliTests(unittest.TestCase):
             self.fail(f"expected JSON output for {args}: {exc}\n{result.stdout}")
 
     def test_search_and_show_route_catalog_options_and_preserve_identity(self):
-        search = self.json_command("catalog", "search", "--catalog", self.view,
+        search = self.json_command("registry", "catalog", "search", "--catalog", self.view,
                                    "--query", "alpha-tool", "--json")
         self.assertEqual(search["format"], "cx-native-catalog-query/1")
         self.assertEqual(search["operation"], "search")
@@ -98,7 +98,7 @@ class CatalogFlowCliTests(unittest.TestCase):
         self.assertEqual(search["sources"][0]["snapshotId"], "fixture-snapshot-001")
         self.assertEqual(search["sources"][0]["snapshots"][0]["id"], "source-fixture-a")
 
-        shown = self.json_command("catalog", "show", "--catalog", self.view,
+        shown = self.json_command("registry", "catalog", "show", "--catalog", self.view,
                                   "--name", "alpha-tool", "--include-package", "--json")
         self.assertEqual(shown["operation"], "show")
         self.assertEqual(shown["records"][0]["id"], "fixture-record-alpha")
@@ -109,7 +109,7 @@ class CatalogFlowCliTests(unittest.TestCase):
         index.write_text(json.dumps({"format": "cx-index/1", "registry": {"label": "fixture"},
                                      "packages": {"alpha": {"versions": [{"version": "1"}]},
                                                   "beta": {"versions": [{"version": "2"}]}}}), encoding="utf-8")
-        viewed = self.json_command("catalog", "native-index", "--from", index)
+        viewed = self.json_command("registry", "catalog", "native-index", "--from", index)
         self.assertEqual(viewed["format"], "cx-catalog-view/1")
         self.assertFalse(viewed["materialized"])
         self.assertFalse(viewed["consumptionAllowed"])
@@ -119,14 +119,14 @@ class CatalogFlowCliTests(unittest.TestCase):
     def test_index_and_query_index_use_local_view(self):
         database = self.root / "fixture-index.sqlite"
         self.run_cx("catalog", "index", "--catalog", self.view, "--out", database)
-        result = self.json_command("catalog", "query-index", "--database", database,
+        result = self.json_command("registry", "catalog", "query-index", "--database", database,
                                    "--query", "alpha-tool")
         self.assertTrue(result["records"])
         self.assertEqual(result["records"][0]["id"], "fixture-record-alpha")
         self.assertFalse(result["consumptionAllowed"])
 
     def test_candidates_operation_matches_fixture_identity(self):
-        result = self.json_command("catalog", "candidates", "--catalog", self.view,
+        result = self.json_command("registry", "catalog", "candidates", "--catalog", self.view,
                                    "--name", "alpha-tool")
         self.assertEqual(result["format"], "cx-catalog-candidates/1")
         self.assertEqual(result["count"], 1)

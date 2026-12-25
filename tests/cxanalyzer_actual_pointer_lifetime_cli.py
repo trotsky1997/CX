@@ -34,7 +34,7 @@ class PublicPointerLifetime(unittest.TestCase):
                 query.write_text(json.dumps({"kind": "ranges", "function": "nonadjacent_copy",
                                              **filters}))
                 result = subprocess.run(
-                    [CX, "analyzer", "query", "--facts", str(facts), "--source", str(source),
+                    [CX, "inspect", "analyzer", "query", "--facts", str(facts), "--source", str(source),
                      "--query", str(query), "--json"], cwd=root, capture_output=True,
                     text=True, timeout=60)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -76,7 +76,7 @@ class PublicPointerLifetime(unittest.TestCase):
                 query.write_text(json.dumps({"kind": "lifetimeTimeline", "function": name,
                                              **filters}))
                 result = subprocess.run(
-                    [CX, "analyzer", "query", "--facts", str(facts), "--source", str(source),
+                    [CX, "inspect", "analyzer", "query", "--facts", str(facts), "--source", str(source),
                      "--query", str(query), "--json"], cwd=root, capture_output=True,
                     text=True, timeout=60)
                 self.assertEqual(result.returncode, 0, result.stderr)

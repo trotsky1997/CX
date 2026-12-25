@@ -60,7 +60,7 @@ class NativeApiRunCommands(unittest.TestCase):
         if self.cxc:
             environment["CX_CXC"] = self.cxc
         execution = subprocess.run(
-            [self.cx, "dev", "run", "-p", "cx-api-example", "--once", "--", "--openapi"],
+            [self.cx, "dev", "watch", "run", "-p", "cx-api-example", "--once", "--", "--openapi"],
             cwd=self.workspace, text=True, encoding="utf-8", capture_output=True,
             check=False, shell=False, timeout=180, env=environment,
         )

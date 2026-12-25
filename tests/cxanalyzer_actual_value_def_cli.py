@@ -28,7 +28,7 @@ class PublicValueFacts(unittest.TestCase):
                 query.write_text(json.dumps({"kind": "memoryRegions", "function": name,
                                              **filters}))
                 p = subprocess.run(
-                    [CX, "analyzer", "query", "--facts", str(facts), "--source", str(source),
+                    [CX, "inspect", "analyzer", "query", "--facts", str(facts), "--source", str(source),
                      "--query", str(query), "--json"], cwd=root, capture_output=True,
                     text=True, timeout=60)
                 self.assertEqual(p.returncode, 0, p.stderr)

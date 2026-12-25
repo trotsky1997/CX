@@ -19,5 +19,5 @@ sources = ["support/cx/model.cppm"]
 [native.module-interfaces]
 "support/cx/model.cppm" = "PUBLIC"
 [native.common]
-includes = ["support", "examples/core-next/compat"]
+includes = ["support"]
 defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

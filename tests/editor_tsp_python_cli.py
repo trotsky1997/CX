@@ -53,7 +53,7 @@ class PythonRecords(unittest.TestCase):
         return file
 
     def invoke(self, operation, *arguments):
-        return subprocess.run([str(CX), "protocol", operation, "--kind", "tsp", "--root", str(self.root),
+        return subprocess.run([str(CX), "ide", "protocol", operation, "--kind", "tsp", "--root", str(self.root),
                                *map(str, arguments)], cwd=self.root, capture_output=True, text=True, encoding="utf-8", timeout=30)
 
     def query(self, method, params):
@@ -104,7 +104,7 @@ class PythonRecords(unittest.TestCase):
                 "snapshot": 17, "arg": {"uri": self.source.as_uri(), "range": self.range}}},
             {"jsonrpc": "2.0", "id": 3, "method": "shutdown", "params": None},
             {"jsonrpc": "2.0", "method": "exit"}]
-        result = subprocess.run([str(CX), "protocol", "serve", "--kind", "tsp", "--root", str(self.root),
+        result = subprocess.run([str(CX), "ide", "protocol", "serve", "--kind", "tsp", "--root", str(self.root),
                                  "--facts", str(self.facts)], cwd=self.root, input=b"".join(map(frame, messages)), capture_output=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", errors="replace"))
         replies = {row["id"]: row for row in frames(result.stdout) if "id" in row}

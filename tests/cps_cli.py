@@ -69,7 +69,7 @@ class CpsCliTests(unittest.TestCase):
 
     def run_cx(self, *args):
         completed = subprocess.run(
-            [self.cx, "cps", *map(str, args)],
+            [self.cx, "interop", "cps", *map(str, args)],
             cwd=self.root,
             text=True,
             stdout=subprocess.PIPE,

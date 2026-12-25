@@ -47,7 +47,7 @@ struct Entry {
         cwd = output / mode
         cwd.mkdir(exist_ok=True)
         module = cwd / "entry.cppm"
-        generated = run([str(cx), "capnp", "generate-module", "--from", str(schema),
+        generated = run([str(cx), "interop", "capnp", "generate-module", "--from", str(schema),
                          "--namespace", "cx::test::model", "--module-mode", mode,
                          "--out", str(module), "--json"], cwd, cwd / "public-generate.log")
         compiled = linked = executed = None

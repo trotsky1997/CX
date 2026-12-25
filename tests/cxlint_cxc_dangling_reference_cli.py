@@ -24,8 +24,8 @@ def main():
     source = root / "reference-return.cpp"
     source.write_text(SOURCE, encoding="utf-8")
     facts = root / "editor-facts.json"
-    native = subprocess.run([str(args.cxc.resolve()), "--backend=native",
-        "--compile-device=cpu", "-std=c++29", "--emit-editor-facts", str(source)],
+    native = subprocess.run([str(args.cxc.resolve()), "emit", "editor-facts", "--backend=native",
+        "--compile-device=cpu", "-std=c++29", str(source)],
         capture_output=True, timeout=30)
     assert native.returncode == 0, native.stderr.decode()
     facts.write_bytes(native.stdout)

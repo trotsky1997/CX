@@ -126,6 +126,47 @@ void test_extra_operations() {
     require(!ggml_graph_execute(graph,bindings,std::array<NodeId,1>{unsupported}),"strict leading-axis softmax");
 }
 
+void test_last_axis_contract() {
+    Graph graph;
+    auto x=take(graph.input(DType::f32,{2,3}));
+    auto data=make_matrix({2,3},std::array<float,6>{-2,0,3,4,-1,2});
+    std::array<InputBinding,1> bindings{{{x,data.view()}}};
+    GraphParameters last;last.axis=1;last.epsilon=0.01f;
+    std::vector<NodeId> outputs;
+    for(auto op:{GraphOp::sigmoid,GraphOp::silu,GraphOp::tanh})
+        outputs.push_back(take(graph.operation(op,std::array{x})));
+    for(auto op:{GraphOp::softmax,GraphOp::layer_norm,GraphOp::rms_norm,GraphOp::mean})
+        outputs.push_back(take(graph.operation(op,std::array{x},last)));
+    GraphParameters trans;trans.permutation={1,0};
+    outputs.push_back(take(graph.operation(GraphOp::transpose,std::array{x},trans)));
+    GraphParameters flat;flat.reshape_shape={6};
+    outputs.push_back(take(graph.operation(GraphOp::reshape,std::array{outputs.back()},flat)));
+    outputs.push_back(take(graph.operation(GraphOp::mean,std::array{x})));
+    auto expected=take(graph.execute(bindings,outputs));
+    GgmlGraphOptions options;
+    if(!ggml_graph_bridge_available())options.fallback=GgmlFallback::cpu;
+    auto actual=take(ggml_graph_execute(graph,bindings,outputs,options));
+    for(std::size_t i=0;i<expected.size();++i) {
+        require(expected[i].shape()==actual[i].shape(),"wrong graph result shape");
+        for(std::size_t j=0;j<take(elements(expected[i].shape()));++j) {
+            auto at=index_from_linear(expected[i].shape(),j);
+            auto a=take(read_f32(actual[i].view(),at)),b=take(read_f32(expected[i].view(),at));
+            require(std::fabs(a-b)<0.002f,"strict ggml/eager parity");
+        }
+    }
+    GraphParameters leading;leading.axis=0;
+    auto op=take(graph.operation(GraphOp::softmax,std::array{x},leading));
+    options.fallback=GgmlFallback::disabled;
+    auto strict=ggml_graph_execute(graph,bindings,std::array{op},options);
+    require(!strict && strict.error().code==ErrorCode::device,"unsupported axis must not silently run");
+    options.fallback=GgmlFallback::cpu;
+    auto fallback=take(ggml_graph_execute(graph,bindings,std::array{op},options));
+    auto ref=take(graph.execute(bindings,std::array{op}));
+    for(std::size_t i=0;i<6;++i) {
+        auto at=index_from_linear(Shape{2,3},i);
+        require(take(read_f32(ref.front().view(),at))==take(read_f32(fallback.front().view(),at)),"CPU fallback result");
+    }
+}
 void test_fallback_and_errors() {
     Graph graph;
     const auto input = take(graph.input(DType::f32, {1, 2}));
@@ -160,4 +201,5 @@ int main() {
     test_graph_execution();
     test_fallback_and_errors();
     test_extra_operations();
+    test_last_axis_contract();
 }

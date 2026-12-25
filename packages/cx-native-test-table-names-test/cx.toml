@@ -13,7 +13,7 @@ output = "cx-test-table-names"
 modules = false
 sources = ["tests/cx_test_table_names.cpp", "support/cx/test/unit.cpp", "support/cx/test/capture_streams.cpp", "support/cx/test/event_listener.cpp", "support/cx/test/jsonl_report.cpp"]
 [native.common]
-includes = ["support", "examples/core-next/compat", "third_party/include"]
+includes = ["support", "third_party/include"]
 [native.target.linux-x64]
 link = ["-pthread"]
 [native.target.linux-arm64]

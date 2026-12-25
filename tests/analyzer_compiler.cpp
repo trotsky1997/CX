@@ -13,7 +13,9 @@ int main() {
     assert(actual.available && actual.source == source);
     for (const auto& removed : {"main.o", "main.d", "-c", "-MMD", "--backend=hosted", "--compile-device=auto", "--emit-compile-facts=old.json"})
         assert(std::find(actual.arguments.begin(), actual.arguments.end(), removed) == actual.arguments.end());
-    for (const auto& retained : {"-std=c++23", "-DVALUE=3", "-I", "include", "--backend=native", "--compile-device=cpu", "--emit-editor-facts"})
+    assert(actual.arguments.size() >= 3 && actual.arguments[0] == "emit" && actual.arguments[1] == "editor-facts");
+    assert(actual.arguments.back() == u8(source));
+    for (const auto& retained : {"-std=c++23", "-DVALUE=3", "-I", "include", "--backend=native", "--compile-device=cpu"})
         assert(std::find(actual.arguments.begin(), actual.arguments.end(), retained) != actual.arguments.end());
     assert(actual.data().at("compilerExecuted") == false);
     assert(actual.data().at("compileDevice") == "cpu");

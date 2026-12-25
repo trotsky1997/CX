@@ -23,7 +23,7 @@ sources = ["support/cx/gpui.cppm", "support/cx/gpui/image_decode.cpp", "support/
 "support/cx/gpui.cppm" = "PUBLIC"
 
 [native.common]
-includes = ["support", "examples/core-next/compat"]
+includes = ["support"]
 defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
 
 [target.windows.native]

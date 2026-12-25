@@ -69,24 +69,50 @@
     "command": {
       "type": "object",
       "required": [
-        "name",
+        "path",
+        "category",
+        "aliases",
         "description",
-        "json",
-        "jsonLines",
+        "output",
         "options"
       ],
       "properties": {
-        "name": {
+        "path": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "category": {
           "type": "string"
+        },
+        "aliases": {
+          "type": "array",
+          "maxItems": 0
         },
         "description": {
           "type": "string"
         },
-        "json": {
-          "type": "boolean"
-        },
-        "jsonLines": {
-          "type": "boolean"
+        "output": {
+          "type": "object",
+          "required": [
+            "json",
+            "jsonLines",
+            "dedicatedStream"
+          ],
+          "properties": {
+            "json": {
+              "type": "boolean"
+            },
+            "jsonLines": {
+              "type": "boolean"
+            },
+            "dedicatedStream": {
+              "type": "boolean"
+            }
+          }
         },
         "options": {
           "type": "array",
@@ -102,22 +128,29 @@
         "format",
         "version",
         "schema",
-        "commands"
+        "commands",
+        "globalOptions"
       ],
       "properties": {
         "format": {
-          "const": "cx-cli/1"
+          "const": "cx-cli/2"
         },
         "version": {
           "type": "string"
         },
         "schema": {
-          "const": 1
+          "const": 2
         },
         "commands": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/command"
+          }
+        },
+        "globalOptions": {
+          "type": "array",
+          "items": {
+            "type": "object"
           }
         }
       }
@@ -6268,11 +6301,23 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["path", "outcome"],
+            "required": [
+              "path",
+              "outcome"
+            ],
             "additionalProperties": false,
             "properties": {
-              "path": {"type": "string", "minLength": 1},
-              "outcome": {"enum": ["present", "created-generated", "created-source"]}
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "outcome": {
+                "enum": [
+                  "present",
+                  "created-generated",
+                  "created-source"
+                ]
+              }
             }
           }
         },

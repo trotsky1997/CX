@@ -12,7 +12,7 @@ namespace cx::tensor {
 Result<Shape> pixel_shuffle_shape(const Shape& input, std::size_t scale);
 Result<Shape> pixel_unshuffle_shape(const Shape& input, std::size_t scale);
 
-// CPU f32 views may have arbitrary byte strides and offsets, including zero
+// Views of every supported CPU storage dtype may have arbitrary byte strides and offsets, including zero
 // strides. The complete input layout must fit in the borrowed storage.
 // Results own contiguous storage. max_bytes limits the output allocation.
 Result<Tensor> pixel_shuffle(TensorView input, std::size_t scale,

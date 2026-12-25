@@ -13,8 +13,8 @@ FIXTURE = Path(__file__).parent / "fixtures" / "cxc_point_inlay.cpp"
 
 def producer(compiler, source, text, expected_type, evidence):
     source.write_bytes(text.encode("utf-8"))
-    completed = subprocess.run([str(compiler), "--backend=native", "--compile-device=cpu",
-                                "-std=c++29", "--emit-editor-facts", str(source)],
+    completed = subprocess.run([str(compiler), "emit", "editor-facts", "--backend=native", "--compile-device=cpu",
+                                "-std=c++29", str(source)],
                                cwd=source.parent, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                check=True)
     evidence.write_bytes(completed.stdout)

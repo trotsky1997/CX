@@ -58,7 +58,7 @@ class Adapters(unittest.TestCase):
         return file
 
     def call(self, *arguments):
-        return subprocess.run([str(CX), "catalog", *map(str, arguments), "--json"], cwd=self.root,
+        return subprocess.run([str(CX), "registry", "catalog", *map(str, arguments), "--json"], cwd=self.root,
                               capture_output=True, text=True, encoding="utf-8", timeout=30)
 
     def test_each_adapter_uses_real_collect_and_readable_observation_publication(self):

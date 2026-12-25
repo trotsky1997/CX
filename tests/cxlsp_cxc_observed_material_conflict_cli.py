@@ -5,6 +5,7 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
+import traceback
 
 from cxlsp_cxc_semantic_partial_cli import point
 from editor_call_context_occurrences_cli import InstrumentedClient
@@ -21,8 +22,8 @@ def produce(compiler, source, header, sibling, source_text, header_text,
     header.write_bytes(header_text.encode("utf-8"))
     sibling.write_bytes(sibling_text.encode("utf-8"))
     completed = subprocess.run(
-        [str(compiler), "--backend=native", "--compile-device=cpu", "-std=c++29",
-         "--emit-editor-facts", str(source)], cwd=source.parent,
+        [str(compiler), "emit", "editor-facts", "--backend=native", "--compile-device=cpu", "-std=c++29",
+         str(source)], cwd=source.parent,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
     evidence.write_bytes(completed.stdout)
     report = json.loads(completed.stdout)
@@ -190,8 +191,15 @@ def main():
     parser.add_argument("--directory", type=Path, required=True)
     args = parser.parse_args()
     root = args.directory.resolve()
-    exercise(args.compiler.resolve(), args.cxlsp.resolve(), root / "cxlsp", False)
-    exercise(args.compiler.resolve(), args.cxtsp.resolve(), root / "cxtsp", True)
+    failures = []
+    for label, executable in (("cxlsp", args.cxlsp), ("cxtsp", args.cxtsp)):
+        try:
+            exercise(args.compiler.resolve(), executable.resolve(), root / label, label == "cxtsp")
+        except Exception:
+            traceback.print_exc()
+            failures.append(label + ": " + str(root / label))
+    if failures:
+        raise AssertionError("observed material conflict failed: " + ", ".join(failures))
     print("Actual CXC observed input conflicts and standalone traces PASS")
 
 

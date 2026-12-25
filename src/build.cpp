@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include "tu_invalidation.hpp"
 #include "resolutions.hpp"
 #include "diagnostic.hpp"
 #include "cps_consumer.hpp"
@@ -145,14 +146,16 @@ bool current(const Path &stamp, const string &key, const Paths &files) {
     }
     return true;
 }
-void record(const Path &stamp, const string &key, const Paths &files) {
+void record(const Path &stamp, const string &key, const Paths &files, const Json &tu_inputs = nullptr) {
     Json digests = Json::array();
     for (const auto &f : files) {
         if (!fs::is_regular_file(f) || fs::is_symlink(f))
             fail("product", "missing expected product " + u8(f));
         digests.push_back(file_hash(f));
     }
-    write(stamp, Json{{"key", key}, {"digests", digests}}.dump() + "\n");
+    Json receipt={{"key",key},{"digests",std::move(digests)}};
+    if(!tu_inputs.is_null()) receipt["tuInputs"]=tu_inputs;
+    write(stamp,receipt.dump()+"\n");
 }
 
 struct Unit {
@@ -165,7 +168,9 @@ struct Unit {
     size_t level = 0;
     string reason, scan_key, messages, lookup_namespace;
     bool module_interface = false;
-    Json diagnostics, compile_facts;
+    Json diagnostics, compile_facts, tu_inputs, invalidation;
+    unsigned compiler_actions = 0;
+
     bool device() const { return file.extension() == ".cu"; }
     bool c_source() const { return file.extension() == ".c"; }
     Dispatch dispatch;
@@ -1055,6 +1060,7 @@ struct Group {
         u.state = Unit::visiting;
         stack.push_back(u.module.empty() ? u.label : u.module);
         Strings deps;
+        Json imported_inputs=Json::object();
         for (const auto &name : u.imports) {
             if (!providers.contains(name))
                 fail("import",
@@ -1087,9 +1093,11 @@ struct Group {
             u.visible.insert(name);
             u.visible.insert(other.visible.begin(), other.visible.end());
             deps.push_back(other.key);
+            imported_inputs[name]=other.key;
         }
         stack.pop_back();
         u.scan_key = u.key;
+        u.tu_inputs={{"local",u.scan_key},{"modules",std::move(imported_inputs)}};
         u.key = hash(u.key + Json(deps).dump());
         u.state = Unit::done;
     }
@@ -1153,6 +1161,7 @@ struct Group {
                 u.hit = true;
                 u.reason = "verified syntax and type check";
             } else {
+                ++u.compiler_actions;
                 std::osyncstream(cerr) << "   Check  " << u.label << "\n";
                 u.messages = compile_source(cc, plan.root, base, u.file, u.command,
                                             "checking " + u.label, u.diagnostics, opt, &diagnostic_policy, collect_facts ? &u.compile_facts : nullptr);
@@ -1161,6 +1170,7 @@ struct Group {
             }
         } else {
             auto previous = stored(stamp);
+            u.invalidation=tu_changes(previous.value("tuInputs",Json(nullptr)),u.tu_inputs);
             if (opt.force)
                 u.reason = "forced rebuild";
             else if (!previous.contains("key"))
@@ -1177,9 +1187,12 @@ struct Group {
                     if (u.shared.status == "restored") {
                         u.hit = true;
                         u.reason = "restored verified SDK module";
-                    } else
+                    } else {
+                        ++u.compiler_actions;
                         u.reason = "compiled SDK module in shared cache";
+                    }
                 } else {
+                    ++u.compiler_actions;
                     std::osyncstream(cerr)
                         << " Compile  " << u.label
                         << (u.module.empty() ? "" : "  [" + u.module + "]") << "\n";
@@ -1198,7 +1211,7 @@ struct Group {
                 }
                 store_action(plan.root, u.key, outputs);
             }
-            record(stamp, u.key, outputs);
+            record(stamp, u.key, outputs, u.tu_inputs);
         }
         u.micros = std::chrono::duration_cast<std::chrono::microseconds>(
                        std::chrono::steady_clock::now() - start)
@@ -1462,6 +1475,9 @@ struct Builder {
                                                 !g.root.is_host && !unit.device()},
                              {"cached", unit.hit},
                              {"scanCached", unit.scan_hit},
+                             {"compilerActions",unit.compiler_actions},
+                             {"invalidation",unit.invalidation},
+                             {"dependencyReport",unit.device() || unit.c_source() ? "depfile" : "p1689+depfile"},
                              {"reason", unit.reason},
                              {"microseconds", unit.micros},
                              {"level", unit.level},

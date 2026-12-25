@@ -45,7 +45,7 @@ def project(root, source, settings=""):
 def run(root, answer):
     before = (root / "cx.lock").read_bytes()
     call(root, "lock", "--locked", "--offline")
-    plan = call(root, "plan", "--locked", "--offline")
+    plan = call(root, "project", "plan", "--locked", "--offline")
     check(not plan["downloads"] and plan["status"] == "planned", "lock is incomplete")
     run_args = ["--sandbox"] if os.name != "nt" else []
     output = call(root, "run", "--locked", "--offline", "-j", "2", *run_args)
@@ -54,7 +54,7 @@ def run(root, answer):
     if run_args:
         check(output["sandbox"], "program was not isolated")
     check((root / "cx.lock").read_bytes() == before, "locked use changed cx.lock")
-    return call(root, "tree", "--locked", "--offline")
+    return call(root, "pkg", "tree", "--locked", "--offline")
 
 def archive(mirror, files):
     payload = io.BytesIO()
@@ -127,17 +127,17 @@ def local(root):
     catalog.write_text(json.dumps(data))
     app = project(root / "api client", PROGRAM)
     snapshot = ["--index-dir", mirror, "--offline"]
-    aliases = call(app, "registry", "list")["aliases"]
+    aliases = call(app, "registry", "manage", "list")["aliases"]
     check(aliases["linuxbrew"] == aliases["brew"] == "homebrew", "different catalog identities")
-    sync = call(app, "registry", "sync", "linuxbrew", *snapshot)
+    sync = call(app, "registry", "manage", "sync", "linuxbrew", *snapshot)
     check(sync["indexes"]["homebrew"]["packages"] == len(data), "missing formulae")
-    match = call(app, "search", "libabc", "-r", "brew", *snapshot)["packages"][0]
+    match = call(app, "pkg", "search", "libabc", "-r", "brew", *snapshot)["packages"][0]
     check(match["package"]["locator"] == "homebrew:libabc@1.2.3#2", "revision was lost")
-    arm = call(app, "show", "linuxbrew:libabc", "--target", "linux-arm64", *snapshot)["package"]
+    arm = call(app, "pkg", "info", "linuxbrew:libabc", "--target", "linux-arm64", *snapshot)["package"]
     check(arm["homebrew"]["variation"] == "arm64_linux" and
           {e["name"] for e in arm["dependencies"] if e["role"] == "target"} == {"armdep"},
           "wrong target variant")
-    check(call(app, "info", "homebrew:libcompat@2@stable", *snapshot)["package"]["name"]
+    check(call(app, "pkg", "info", "homebrew:libcompat@2@stable", *snapshot)["package"]["name"]
           == "libcompat@2", "versioned formula mismatch")
     before = (app / "cx.toml").read_bytes()
     for spec in ("retired", "unsigned", "libabc@1.2.3#1"):
@@ -156,18 +156,18 @@ def local(root):
     check(any(e["from"] == "homebrew:libabc" and e["to"] == "homebrew:numbers"
               for e in tree["edges"]), "missing indirect edge")
     lock = (app / "cx.lock").read_bytes()
-    check(not call(app, "registry", "audit", *snapshot)["alerts"], "false audit alert")
+    check(not call(app, "registry", "manage", "audit", *snapshot)["alerts"], "false audit alert")
     wrapper["disabled"] = True
     catalog.write_text(json.dumps(data))
-    check(call(app, "registry", "audit", "linuxbrew", *snapshot, code=1)["alerts"] == 1,
+    check(call(app, "registry", "manage", "audit", "linuxbrew", *snapshot, code=1)["alerts"] == 1,
           "did not report withdrawal")
     check((app / "cx.lock").read_bytes() == lock, "audit moved the lock")
     bundle = root / "bundle"
-    call(app, "fetch", "--locked", "--offline", "--out", bundle)
+    call(app, "pkg", "fetch", "--locked", "--offline", "--out", bundle)
     other = project(root / "isolated", PROGRAM)
     (other / "cx.toml").write_bytes((app / "cx.toml").read_bytes())
     (other / "cx.lock").write_bytes(lock)
-    call(other, "fetch", "--from", bundle, "--offline", "--locked")
+    call(other, "pkg", "fetch", "--from", bundle, "--offline", "--locked")
     run(other, "42")
     cached = other / ".cx/store" / tree["packages"]["homebrew:numbers"]["registry"]["release"]["source"]["sha256"]
     (cached / "src/include/numbers.hpp").write_text("deliberate damage")
@@ -178,7 +178,7 @@ def local(root):
     check(record["source"]["sha256"] == bottle and record["build"]["frontend"] == "payload",
           "bottle incorrectly imported as source")
     run(bottled, "42")
-    call(bottled, "registry", "audit", *snapshot)
+    call(bottled, "registry", "manage", "audit", *snapshot)
     results["offline"] = {"packages": len(data), "transitive": True, "bottle": True,
                           "tamperRejected": True, "bundle": True}
 
@@ -268,11 +268,11 @@ def tap(root):
     git(source, "commit", "-qm", "A literal formula")
     commit = git(source, "rev-parse", "HEAD")
     app = project(root / "tap client", PROGRAM)
-    entry = call(app, "registry", "add", "tap", source, "--offline")
+    entry = call(app, "registry", "manage", "add", "tap", source, "--offline")
     check(entry["source"]["format"] == "homebrew" and entry["source"]["commit"] == commit,
           "failed to detect the tap")
     check(entry["indexes"]["tap"]["mode"] == "archive", "unnecessary checkout")
-    info = call(app, "info", "tap:libabc", "--offline")["package"]
+    info = call(app, "pkg", "info", "tap:libabc", "--offline")["package"]
     check(not info["homebrew"]["recipeExecuted"], "Ruby must not run")
     failure = call(app, "add", "tap:literal", "--offline", code=1)
     check(failure["error"]["code"] == "recipe", "a dynamic URL was accepted")
@@ -280,11 +280,11 @@ def tap(root):
         failure = call(app, "add", "tap:" + name, "--offline", code=1)
         check(failure["error"]["code"] == "recipe", f"wrong control-flow failure for {name}: {failure}")
         check(not (app / "cx.lock").exists(), "rejected control flow modified the lock")
-    simple = call(app, "info", "tap:parenthesized", "--offline")["package"]
+    simple = call(app, "pkg", "info", "tap:parenthesized", "--offline")["package"]
     check(simple["source"]["sha256"] == sha and
           any(edge["name"] == "cmake" and edge["role"] == "build"
               for edge in simple["dependencies"]), "literal call parentheses changed the recipe")
-    ignored = call(app, "info", "tap:opaque", "--offline")["package"]
+    ignored = call(app, "pkg", "info", "tap:opaque", "--offline")["package"]
     check(ignored["description"] == "API # depends_on is text" and
           {edge["name"] for edge in ignored["dependencies"]} == {"cmake", "helper"},
           "an opaque block leaked declarations or literal comments were lost")
@@ -292,7 +292,7 @@ def tap(root):
           ignored["homebrew"]["bottle"]["selected"]["url"].startswith("https://example.invalid/root/"),
           "literal bottle/patch declarations changed")
     for name, flag in (("disabled_literal", "disabled"), ("deprecated_literal", "deprecated")):
-        status = call(app, "info", "tap:" + name, "--offline")["package"]
+        status = call(app, "pkg", "info", "tap:" + name, "--offline")["package"]
         check(status["homebrew"][flag], "literal status keyword arguments were rejected")
     source.rename(root / "unavailable tap")
     preview = call(app, "add", "tap:libabc@1.2.3", "--offline", "--dry-run")
@@ -311,19 +311,19 @@ def tap(root):
 
 def online(root):
     app = project(root / "brew api", LOG)
-    stats = call(app, "registry", "sync", "linuxbrew")
+    stats = call(app, "registry", "manage", "sync", "linuxbrew")
     count = stats["indexes"]["homebrew"]["packages"]
     check(count > 1000, "incomplete public catalog")
-    hits = call(app, "search", "spdlog", "--registry", "brew", "--offline")
+    hits = call(app, "pkg", "search", "spdlog", "--registry", "brew", "--offline")
     check(hits["packages"][0]["name"] == "spdlog", "missing public spdlog entry")
-    call(app, "show", "homebrew:spdlog", "--offline")
+    call(app, "pkg", "info", "homebrew:spdlog", "--offline")
     api = call(app, "add", "linuxbrew:spdlog@1.17.0", "--direct", "--as", "log")["upstream"]
     tree = run(app, "CX 42")
     check(any(edge["to"] == "homebrew:fmt" and edge["from"] == "homebrew:spdlog"
               for edge in tree["edges"]), "fmt dependency missing")
-    check(not call(app, "registry", "audit", "--offline")["alerts"], "offline audit failed")
+    check(not call(app, "registry", "manage", "audit", "--offline")["alerts"], "offline audit failed")
     via = project(root / "real tap", LOG)
-    call(via, "registry", "add", "tap", "https://github.com/Homebrew/homebrew-core.git",
+    call(via, "registry", "manage", "add", "tap", "https://github.com/Homebrew/homebrew-core.git",
          "--ref", PIN)
     git_records = call(via, "add", "tap:spdlog@1.17.0")["upstream"]
     run(via, "CX 42")
@@ -338,7 +338,7 @@ def online(root):
     check(data["source"]["sha256"] == data["homebrew"]["bottle"]["selected"]["sha256"],
           "bottle digest mismatch")
     run(bottled, "green")
-    call(bottled, "registry", "audit", "--offline")
+    call(bottled, "registry", "manage", "audit", "--offline")
     results["public"] = {"formulae": count, "tapCommit": PIN, "stdout": "CX 42",
                          "spdlog": api["homebrew:spdlog"]["version"],
                          "fmt": api["homebrew:fmt"]["version"],

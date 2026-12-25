@@ -47,7 +47,7 @@ class GgufInfo(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "local-model.gguf"
             source.write_bytes(raw)
-            proc = subprocess.run([CX, "tensor", "gguf-info", "--from", str(source), "--json"],
+            proc = subprocess.run([CX, "tool", "tensor", "gguf-info", "--from", str(source), "--json"],
                                   cwd=folder, capture_output=True, text=True, timeout=30)
             self.assertEqual(proc.returncode, status, proc.stdout + proc.stderr)
             return json.loads(proc.stdout), offset

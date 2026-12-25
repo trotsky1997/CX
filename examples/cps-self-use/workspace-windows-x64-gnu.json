@@ -25,8 +25,7 @@
     "cx-model": {
       "manifest": "packages/cx-model/cx.toml",
       "includePaths": {
-        "support": "include",
-        "examples/core-next/compat": "include"
+        "support": "include"
       },
       "dependencyMappings": {
         "cx-core": {
@@ -67,8 +66,7 @@
     "cx-gpui": {
       "manifest": "packages/cx-gpui/cx.toml",
       "includePaths": {
-        "support": "include",
-        "examples/core-next/compat": "include"
+        "support": "include"
       },
       "dependencyMappings": {
         "cx-core": {
@@ -197,8 +195,7 @@
     "cx-tensor-model": {
       "manifest": "packages/cx-tensor-model/cx.toml",
       "includePaths": {
-        "support": "include",
-        "examples/core-next/compat": "include"
+        "support": "include"
       },
       "dependencyMappings": {
         "cx-tensor": {
@@ -1618,7 +1615,7 @@
             "includeDirectory": "include"
           },
           {
-            "source": "examples/core-next/compat/cx/json.hpp",
+            "source": "support/cx/json.hpp",
             "destination": "include/cx/json.hpp",
             "component": "cx-model",
             "kind": "header",

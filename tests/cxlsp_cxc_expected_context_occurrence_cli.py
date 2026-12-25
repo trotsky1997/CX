@@ -20,8 +20,8 @@ MARKERS = {"initializer", "call-argument", "return-value"}
 
 def produce(compiler, source, text, artifact):
     source.write_bytes(text.encode("utf-8"))
-    result = subprocess.run([str(compiler), "--backend=native", "--compile-device=cpu",
-                             "-std=c++29", "--emit-editor-facts", str(source)],
+    result = subprocess.run([str(compiler), "emit", "editor-facts", "--backend=native", "--compile-device=cpu",
+                             "-std=c++29", str(source)],
                             cwd=source.parent, capture_output=True, check=True, timeout=120)
     artifact.write_bytes(result.stdout)
     artifact.with_suffix(".stderr.txt").write_bytes(result.stderr)

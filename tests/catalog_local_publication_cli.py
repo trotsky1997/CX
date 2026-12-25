@@ -18,7 +18,7 @@ class Publication(unittest.TestCase):
         self.destination = self.root / "portable"
 
     def call(self, *arguments):
-        result = subprocess.run([str(CX), "catalog", *map(str, arguments), "--json"], cwd=self.root,
+        result = subprocess.run([str(CX), "registry", "catalog", *map(str, arguments), "--json"], cwd=self.root,
                                 capture_output=True, text=True, encoding="utf-8", timeout=30)
         return result
 

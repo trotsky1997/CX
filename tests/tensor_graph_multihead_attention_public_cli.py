@@ -15,7 +15,7 @@ class MultiheadAttentionPublic(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "attention.json"
             source.write_text(json.dumps(request, allow_nan=False), encoding="utf-8")
-            result = subprocess.run([CX, "tensor", "graph", "--from", str(source),
+            result = subprocess.run([CX, "tool", "tensor", "graph", "--from", str(source),
                                      "--backend", "cpu"], capture_output=True, text=True, timeout=20)
         if not success:
             self.assertNotEqual(result.returncode, 0)

@@ -5,6 +5,8 @@
 int main() {
     using namespace cx;
     const std::string input="éabab-ab";
+    auto digits=LinearRegex::compile(R"(\d{2,3})"); assert(digits);
+    auto decimal=digits->search("v42!");assert(decimal && *decimal && (**decimal).begin==1 && (**decimal).end==3);
     auto pattern=LinearRegex::compile("(ab)+"); assert(pattern); auto matches=linear_regex_find_all(*pattern,input);
     assert(matches && matches->size()==2);
     assert((*matches)[0].begin==2 && (*matches)[0].end==6 && (*matches)[1].begin==7 && (*matches)[1].end==9);

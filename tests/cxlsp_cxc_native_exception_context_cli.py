@@ -16,8 +16,8 @@ NAMES = ("conditional", "fixed_true", "fixed_false", "ordinary", "independent")
 
 def produce(compiler, source, text, flag, evidence):
     source.write_bytes(text.encode("utf-8"))
-    compiled = subprocess.run([str(compiler), "--backend=native", "--compile-device=cpu", "-std=c++29",
-                              f"-DNATIVE_NOEXCEPT_FLAG={flag}", "--emit-editor-facts", str(source)],
+    compiled = subprocess.run([str(compiler), "emit", "editor-facts", "--backend=native", "--compile-device=cpu", "-std=c++29",
+                              f"-DNATIVE_NOEXCEPT_FLAG={flag}", str(source)],
                              cwd=source.parent, capture_output=True, check=True, timeout=120)
     evidence.write_bytes(compiled.stdout)
     evidence.with_suffix(".stderr.txt").write_bytes(compiled.stderr)

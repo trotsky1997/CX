@@ -13,7 +13,6 @@ set_target_properties(cx-model-native PROPERTIES EXPORT_NAME ModelNative)
 target_compile_features(cx-model-native INTERFACE cxx_std_23)
 target_include_directories(cx-model-native INTERFACE
     $<BUILD_INTERFACE:${CX_MODEL_CAPNP_ROOT}/support>
-    $<BUILD_INTERFACE:${CX_MODEL_CAPNP_ROOT}/examples/core-next/compat>
     $<INSTALL_INTERFACE:include>)
 add_library(cx-model-capnp STATIC "${CX_MODEL_CAPNP_ROOT}/support/cx/model/capnp.cpp" "${CX_MODEL_CAPNP_ROOT}/support/cx/model/capnp_pointer_copy.cpp" "${CX_MODEL_CAPNP_ROOT}/support/cx/model/capnp_message_sequence.cpp")
 add_library(CX::ModelCapnp ALIAS cx-model-capnp)
@@ -131,7 +130,14 @@ install(FILES
     "${CX_MODEL_CAPNP_ROOT}/support/cx/model/fields.hpp" "${CX_MODEL_CAPNP_ROOT}/support/cx/model/codec.hpp"
     "${CX_MODEL_CAPNP_ROOT}/support/cx/model/schema.hpp" "${CX_MODEL_CAPNP_ROOT}/support/cx/model/names.inc"
     DESTINATION include/cx/model COMPONENT CXModel)
-install(FILES "${CX_MODEL_CAPNP_ROOT}/examples/core-next/compat/cx/json.hpp" DESTINATION include/cx COMPONENT CXModel)
+# Standalone Model headers use the owning Core buffer and text primitives.
+install(FILES
+    "${CX_MODEL_CAPNP_ROOT}/support/cx/core/buffer.hpp" "${CX_MODEL_CAPNP_ROOT}/support/cx/core/text.hpp"
+    "${CX_MODEL_CAPNP_ROOT}/support/cx/core/result.hpp" "${CX_MODEL_CAPNP_ROOT}/support/cx/core/bounded.hpp"
+    DESTINATION include/cx/core COMPONENT CXModel)
+install(FILES "${CX_MODEL_CAPNP_ROOT}/third_party/licenses/cx-json-Apache-2.0.txt"
+    DESTINATION share/licenses/cx-model COMPONENT CXModel)
+install(FILES "${CX_MODEL_CAPNP_ROOT}/support/cx/json.hpp" DESTINATION include/cx COMPONENT CXModel)
 install(FILES "${CX_MODEL_CAPNP_ROOT}/support/cx/model.cppm" DESTINATION share/cx-model/modules COMPONENT CXModel)
 install(FILES "${CX_MODEL_CAPNP_ROOT}/support/cx/model/capnp.hpp" "${CX_MODEL_CAPNP_ROOT}/support/cx/model/capnp_pointer_copy.hpp" "${CX_MODEL_CAPNP_ROOT}/support/cx/model/capnp_message_sequence.hpp" DESTINATION include/cx/model COMPONENT CXModelCapnp)
 install(FILES "${CX_MODEL_CAPNP_ROOT}/support/cx/model/capnp/names.inc" DESTINATION include/cx/model/capnp COMPONENT CXModelCapnp)

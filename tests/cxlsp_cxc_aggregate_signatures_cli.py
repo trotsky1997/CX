@@ -15,8 +15,8 @@ FIXTURE = Path(__file__).parent / "cxc_aggregate_signatures_fixture.cpp"
 def produce(compiler, source, text, arg, evidence):
     source.write_bytes(text.encode("utf-8"))
     completed = subprocess.run(
-        [str(compiler), "--backend=native", "--compile-device=cpu", "-std=c++29",
-         f"-DARG={arg}", "--emit-editor-facts", str(source)],
+        [str(compiler), "emit", "editor-facts", "--backend=native", "--compile-device=cpu", "-std=c++29",
+         f"-DARG={arg}", str(source)],
         cwd=source.parent, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
     evidence.write_bytes(completed.stdout)
     report = json.loads(completed.stdout)

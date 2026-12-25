@@ -19,8 +19,8 @@ def point(text, offset):
 
 def produce(compiler, source, text, typename, evidence):
     source.write_bytes(text.encode("utf-8"))
-    result = subprocess.run([str(compiler), "--backend=native", "--compile-device=cpu",
-                             "-std=c++29", "--emit-editor-facts", str(source)],
+    result = subprocess.run([str(compiler), "emit", "editor-facts", "--backend=native", "--compile-device=cpu",
+                             "-std=c++29", str(source)],
                             cwd=source.parent, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
     evidence.write_bytes(result.stdout)
     report = json.loads(result.stdout)

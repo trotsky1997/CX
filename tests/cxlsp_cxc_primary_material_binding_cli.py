@@ -20,8 +20,8 @@ def produce(compiler, source, header, source_text, header_text, evidence, spelli
     source.write_bytes(source_text.encode("utf-8"))
     header.write_bytes(header_text.encode("utf-8"))
     completed = subprocess.run(
-        [str(compiler), "--backend=native", "--compile-device=cpu", "-std=c++29",
-         "--emit-editor-facts", str(source)],
+        [str(compiler), "emit", "editor-facts", "--backend=native", "--compile-device=cpu", "-std=c++29",
+         str(source)],
         cwd=source.parent, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
     evidence.write_bytes(completed.stdout)
     report = json.loads(completed.stdout)

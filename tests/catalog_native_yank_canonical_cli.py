@@ -23,7 +23,7 @@ def main():
             source=root/f"{snap}.json"
             source.write_text(json.dumps({"format":"cx-index/1","registry":{"label":"fixture"},
               "packages":{"fmt":{"versions":[{"version":"1","yanked":flag}]}}}))
-            cmd=[str(cx),"catalog","native-index","--from",str(source),"--json"]
+            cmd=[str(cx),"registry", "catalog","native-index","--from",str(source),"--json"]
             result=subprocess.run(cmd,cwd=root,capture_output=True,text=True,timeout=30)
             assert result.returncode==0,(cmd,result.stdout,result.stderr)
             report=json.loads(result.stdout)

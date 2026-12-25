@@ -25,7 +25,7 @@ class PublicCopyFacts(unittest.TestCase):
             for name in ("distinct_slots","exact_fields","dynamic_field"):
                 with self.subTest(function=name):
                     query.write_text(json.dumps({"kind":"memoryRegions","function":name}))
-                    p=subprocess.run([CX,"analyzer","query","--facts",str(facts),"--source",str(source),
+                    p=subprocess.run([CX,"inspect", "analyzer","query","--facts",str(facts),"--source",str(source),
                                       "--query",str(query),"--json"],cwd=root,capture_output=True,text=True,timeout=60)
                     self.assertEqual(p.returncode,0,p.stderr)
                     output=json.loads(p.stdout)
