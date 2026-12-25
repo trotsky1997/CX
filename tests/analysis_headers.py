@@ -137,7 +137,7 @@ class Suite:
             "    with open(settings['events'],'a') as log:log.write(json.dumps(event)+'\\n')\n"
             "os.execv(settings['compiler'],[settings['compiler'],*args])\n")
         self.wrapper.chmod(0o755)
-        first = self.run("inspect", "--compiler", "clang", "-j", "1")
+        first = self.run("inspect", "ast", "--compiler", "clang", "-j", "1")
         event_rows = [json.loads(line) for line in events.read_text().splitlines()] if events.exists() else []
         first_semantic = record(project, "latest/semantic")
         first_facts = records(project, "facts/%")
@@ -158,13 +158,13 @@ class Suite:
                    and event["beforeSize"] == event["afterSize"]
                    and event["beforeMtimeNs"] == event["afterMtimeNs"],
                    "header A becomes equal-sized B without changing metadata", event)
-        during_b = self.run("query", "calls", "target", "--cached", "--require-match", cached=True)
+        during_b = self.run("inspect", "query", "calls", "target", "--cached", "--require-match", cached=True)
         header.write_bytes(original)
         os.utime(header, ns=(metadata.st_atime_ns, metadata.st_mtime_ns))
-        cached_a = self.run("query", "calls", "target", "--cached", "--require-match", cached=True)
-        warm = self.run("inspect", "--compiler", "clang", "-j", "1")
+        cached_a = self.run("inspect", "query", "calls", "target", "--cached", "--require-match", cached=True)
+        warm = self.run("inspect", "ast", "--compiler", "clang", "-j", "1")
         warm_build, warm_semantic = record(project, "build"), record(project, "latest/semantic")
-        control = self.run("inspect", "--compiler", "clang", "--rebuild", "-j", "1")
+        control = self.run("inspect", "ast", "--compiler", "clang", "--rebuild", "-j", "1")
         warm_units = [unit for unit in warm_build["units"] if unit["source"] == str(source)]
         warm_same_action = len(warm_units) == 1 and warm_units[0]["key"] == units[0]["key"]
         cached_response = cached_a["response"]

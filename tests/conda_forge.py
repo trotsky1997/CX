@@ -54,13 +54,13 @@ def project(root, program, metadata=""):
 def run(root):
     before = (root / "cx.lock").read_bytes()
     call(root, "lock", "--locked", "--offline")
-    plan = call(root, "plan", "--locked", "--offline")
+    plan = call(root, "project", "plan", "--locked", "--offline")
     check(plan["status"] == "planned" and not plan["downloads"], "incomplete plan")
     result = call(root, "run", "--locked", "--offline", "--sandbox", "-j", "1")
     check(result["exitCode"] == 0 and result["stdout"].strip() == "42" and result["sandbox"],
           "bad sandboxed client result")
     check(before == (root / "cx.lock").read_bytes(), "offline run changed cx.lock")
-    return call(root, "tree", "--locked", "--offline")
+    return call(root, "pkg", "tree", "--locked", "--offline")
 
 def zstd(raw):
     # A single-segment frame with a raw block. No zstd executable or Python
@@ -184,13 +184,13 @@ def local(tmp):
 
     app = project(tmp / "consumer", PROGRAM)
     opts = ["--index-dir", channel, "--offline"]
-    sync = call(app, "registry", "sync", "conda-forge", *opts)
+    sync = call(app, "registry", "manage", "sync", "conda-forge", *opts)
     check(sync["indexes"]["conda-forge"]["packages"] >= 10, "channel sync omitted records")
-    match = call(app, "search", "libabc", "--registry", "conda", *opts)["packages"][0]
+    match = call(app, "pkg", "search", "libabc", "--registry", "conda", *opts)["packages"][0]
     check(match["package"]["locator"] == "conda-forge:libabc@2.3.4", "removed build selected")
     for target, platform in [("linux-x64", "linux-64"), ("linux-arm64", "linux-aarch64"),
                              ("windows-x64-gnu", "win-64")]:
-        info = call(app, "show", "conda:libabc@2.3.4#0", "--target", target, *opts)["package"]
+        info = call(app, "pkg", "info", "conda:libabc@2.3.4#0", "--target", target, *opts)["package"]
         check(info["revision"]["subdir"] == platform and info["revision"]["buildNumber"] == 0,
               "wrong platform or explicit build")
     before = (app / "cx.toml").read_bytes()
@@ -212,20 +212,20 @@ def local(tmp):
     tree = run(app)
     check(any(e["from"] == "conda-forge:libabc" and e["to"] == "conda-forge:numbers"
               for e in tree["edges"]), "lost noarch dependency")
-    call(app, "registry", "audit", *opts)
+    call(app, "registry", "manage", "audit", *opts)
     tools = project(tmp / "tool", "int main(){}")
     entry = call(tools, "add", "conda-forge:tool", *opts)["upstream"]["conda-forge:tool"]
     check(entry["build"]["kind"] == "binary", "executable became a library")
     pin = project(tmp / "pinned", PROGRAM, '[adapters.libabc]\nconda-build="custom_0"\n')
     entry = call(pin, "add", "conda-forge:libabc", *opts)["upstream"]["conda-forge:libabc"]
     check(entry["revision"]["build"] == "custom_0", "build string not pinned")
-    call(pin, "registry", "audit", *opts)
+    call(pin, "registry", "manage", "audit", *opts)
     git(channel, "init", "-q", "-b", "main")
     git(channel, "add", ".")
     git(channel, "commit", "-qm", "Publish a complete offline channel")
     checkout = git(channel, "rev-parse", "HEAD")
     mirror = project(tmp / "git consumer", PROGRAM)
-    source = call(mirror, "registry", "add", "inhouse", channel, "--offline")["source"]
+    source = call(mirror, "registry", "manage", "add", "inhouse", channel, "--offline")["source"]
     check(source["format"] == "conda-forge" and source["commit"] == checkout,
           "git channel was not detected or pinned")
     channel.rename(tmp / "unavailable")
@@ -241,9 +241,9 @@ def local(tmp):
 
 def online(tmp):
     client = project(tmp / "public", JSON)
-    hits = call(client, "search", "nlohmann_json", "--registry", "conda-forge")
+    hits = call(client, "pkg", "search", "nlohmann_json", "--registry", "conda-forge")
     check(any(p["name"] == "nlohmann_json" for p in hits["packages"]), "Anaconda API search failed")
-    sync = call(client, "registry", "sync", "conda-forge")
+    sync = call(client, "registry", "manage", "sync", "conda-forge")
     count = sync["indexes"]["conda-forge"]["packages"]
     check(count > 5000, "incomplete channel")
     binary = []
@@ -258,7 +258,7 @@ def online(tmp):
         coord = "conda-forge:" + name
         coordinate = coord + "@" + spec
         if root == client:
-            call(root, "info", coordinate, "--offline")
+            call(root, "pkg", "info", coordinate, "--offline")
         result = call(root, "add", coordinate, "--direct")
         pkg = result["upstream"][coord]
         check(pkg["build"]["kind"] == "headers" and not pkg["conda-forge"]["scriptsExecuted"],
@@ -271,7 +271,7 @@ def online(tmp):
                   "spdlog failed to restrict the transitive fmt dependency")
             check(any(edge["from"] == coord and edge["to"] == "conda-forge:fmt"
                       for edge in tree["edges"]), "missing spdlog → fmt edge")
-        audit = call(root, "registry", "audit", "--offline")
+        audit = call(root, "registry", "manage", "audit", "--offline")
         check(not audit["alerts"] and not audit["unavailable"], "false or incomplete offline audit")
         binary.append({"name": name, "version": pkg["version"], "sha256": pkg["source"]["sha256"],
                        "build": pkg["revision"], "format": expected,

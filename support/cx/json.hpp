@@ -67,10 +67,19 @@ struct value
 	}
 };
 
+enum class parse_error_kind { syntax, depth_limit, item_limit };
+struct parse_limits {
+    std::size_t max_depth = 128;
+    std::size_t max_items = std::numeric_limits<std::size_t>::max();
+};
+using path_part = std::variant<std::string, std::size_t>;
 struct error
 {
 	std::size_t offset;
 	std::string_view message;
+    parse_error_kind kind = parse_error_kind::syntax;
+    // Filled only while unwinding a budget failure; no paths allocated on successful reads.
+    std::vector<path_part> reversed_path{};
 };
 
 inline std::size_t utf8(std::string_view s)
@@ -120,6 +129,7 @@ struct parser
 {
 	std::string_view text;
 	std::size_t pos = 0;
+    parse_limits limits{};
 	[[noreturn]] void fail(std::string_view reason) const { throw error{pos, reason}; }
 	char peek() const { return pos < text.size() ? text[pos] : '\0'; }
 	bool take(char c)
@@ -244,11 +254,23 @@ struct parser
 			return number<std::int64_t>(start);
 		return number<std::uint64_t>(start);
 	}
+    template<class Key>
+    value child(unsigned depth, const Key& key) {
+        try { return read(depth); }
+        catch (error& failure) {
+            if (failure.kind != parse_error_kind::syntax) failure.reversed_path.emplace_back(key);
+            throw;
+        }
+    }
+    void check_next(std::size_t size) const {
+        if (size >= limits.max_items)
+            throw error{pos, "JSON collection size limit exceeded", parse_error_kind::item_limit};
+    }
 	value read(unsigned depth)
 	{
-		if (depth > 128)
-			fail("JSON nesting limit exceeded");
 		skip();
+        if (depth > limits.max_depth || depth > 128)
+            throw error{pos, "JSON nesting limit exceeded", parse_error_kind::depth_limit};
 		if (peek() == '"')
 			return read_string();
 		if (take('['))
@@ -258,7 +280,9 @@ struct parser
 			if (!take(']'))
 				for (;;)
 				{
-					out.push_back(read(depth + 1));
+					skip();
+                    check_next(out.size());
+                    out.push_back(child(depth + 1,out.size()));
 					skip();
 					if (take(']'))
 						break;
@@ -275,11 +299,13 @@ struct parser
 				for (;;)
 				{
 					skip();
-					auto name = read_string();
+					check_next(out.size());
+                    auto name = read_string();
 					skip();
 					if (!take(':'))
 						fail("expected ':'");
-					if (!out.emplace(std::move(name), read(depth + 1)).second)
+					auto decoded=child(depth + 1, name);
+                    if (!out.emplace(std::move(name), std::move(decoded)).second)
 						fail("duplicate JSON key");
 					skip();
 					if (take('}'))
@@ -299,20 +325,20 @@ struct parser
 	}
 };
 
-inline std::expected<value, error> parse(std::string_view text)
+inline std::expected<value, error> parse(std::string_view text, parse_limits limits = {})
 {
 	try
 	{
-		parser p{text};
+		parser p{text, 0, limits};
 		auto item = p.read(0);
 		p.skip();
 		if (p.pos != text.size())
 			p.fail("trailing data");
 		return item;
 	}
-	catch (const error& e)
+	catch (error& e)
 	{
-		return std::unexpected(e);
+		return std::unexpected(std::move(e));
 	}
 }
 
@@ -410,6 +436,8 @@ namespace cx::json
 	using impl::array;
 	using impl::object;
 	using impl::error;
+    using impl::parse_error_kind;
+    using impl::parse_limits;
 	using impl::parse;
 	using impl::stringify;
 }

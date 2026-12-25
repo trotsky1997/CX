@@ -13,7 +13,7 @@ class ResultBudget(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/"request.json"
             path.write_text(json.dumps(request,allow_nan=False),encoding="utf-8")
-            p=subprocess.run([CX,"tensor","graph","--from",str(path),"--backend","cpu","--json"],
+            p=subprocess.run([CX,"tool", "tensor","graph","--from",str(path),"--backend","cpu","--json"],
                              capture_output=True,text=True,timeout=20)
         self.assertEqual(p.returncode,expected,p.stderr+p.stdout)
         return json.loads(p.stdout)

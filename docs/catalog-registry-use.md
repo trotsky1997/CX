@@ -20,8 +20,8 @@ that spans different original sources reports the alternatives instead of
 combining their same-named packages.
 
 ```console
-cx search widget --registry observed --offline --json
-cx info observed:widget@1.0.0 --offline --json
+cx pkg search widget --registry observed --offline --json
+cx pkg info observed:widget@1.0.0 --offline --json
 ```
 
 Search retains individual versions and variants. Detail without a version

@@ -1297,7 +1297,7 @@ def check_cx_offline_workflows(
     env_main = restricted_env(work, cxc=cxc, cache_tag="cx-main")
 
     # 0. cx index check on this checkout's cx-index.
-    idx_check = call_cx(ROOT, env_main, "index", "check", "--index-dir", str(index_dir))
+    idx_check = call_cx(ROOT, env_main, "registry", "index", "check", "--index-dir", str(index_dir))
     assert idx_check.get("status") == "passed" and idx_check.get("packages", 0) >= 5, idx_check
 
     # 1. C++23 example (examples/core-bounded): strip [dependencies], run cx add, lock,
@@ -1334,7 +1334,7 @@ def check_cx_offline_workflows(
     lock23_dev_bytes = (ex23 / "cx.lock").read_bytes()
     test23 = call_cx(ex23, env_main, "test", "--locked", "--offline")
     assert test23.get("failed") == 0 and test23.get("passed") == 1, test23
-    safety23 = call_cx(ex23, env_main, "safety", "report", "--locked", "--offline")
+    safety23 = call_cx(ex23, env_main, "inspect", "safety", "report", "--locked", "--offline")
     if not (
         safety23.get("ok")
         and safety23.get("complete")
@@ -1391,7 +1391,7 @@ def check_cx_offline_workflows(
     call_cx(
         replay_origin,
         env_origin,
-        "fetch",
+        "pkg", "fetch",
         "--all-locked",
         "--offline",
         "--out",
@@ -1411,7 +1411,7 @@ def check_cx_offline_workflows(
     replay_lock_before = (replay_dest / "cx.lock").read_bytes()
 
     env_replay = restricted_env(work, cxc=cxc, cache_tag="rc")
-    call_cx(replay_dest, env_replay, "fetch", "--all-locked", "--offline", "--from", str(bundle_dir))
+    call_cx(replay_dest, env_replay, "pkg", "fetch", "--all-locked", "--offline", "--from", str(bundle_dir))
     call_cx(replay_dest, env_replay, "check", "--locked", "--offline")
     call_cx(replay_dest, env_replay, "build", "--locked", "--offline")
     replay_run = call_cx(replay_dest, env_replay, "run", "--locked", "--offline")
@@ -1457,7 +1457,7 @@ def check_cx_offline_workflows(
     ), run26
     test26 = call_cx(ex26, env_26, "test", "--locked", "--offline")
     assert test26.get("failed") == 0 and test26.get("passed") == 1, test26
-    safety26 = call_cx(ex26, env_26, "safety", "report", "--locked", "--offline")
+    safety26 = call_cx(ex26, env_26, "inspect", "safety", "report", "--locked", "--offline")
     assert (
         safety26.get("ok")
         and safety26.get("complete")
@@ -1526,7 +1526,7 @@ def check_cx_offline_workflows(
     ), run29
     test29 = call_cx(ex29, env_29, "test", "--locked", "--offline")
     assert test29.get("failed") == 0 and test29.get("passed") == 2, test29
-    safety29 = call_cx(ex29, env_29, "safety", "report", "--locked", "--offline")
+    safety29 = call_cx(ex29, env_29, "inspect", "safety", "report", "--locked", "--offline")
     assert (
         safety29.get("ok")
         and safety29.get("complete")

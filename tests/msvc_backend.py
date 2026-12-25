@@ -41,7 +41,7 @@ class MsvcBackend(unittest.TestCase):
         declaration = self.request if request is None else request
         source = self.root / "request.json"
         source.write_text(json.dumps(declaration), encoding="utf-8")
-        command = [str(CX), "msvc", operation, "--root", str(self.root), "--from", str(source), "--json", *map(str, extra)]
+        command = [str(CX), "backend", "msvc", operation, "--root", str(self.root), "--from", str(source), "--json", *map(str, extra)]
         if arguments:
             command += ["--", *arguments]
         result = subprocess.run(command, cwd=self.root, text=True, encoding="utf-8", capture_output=True, timeout=30)

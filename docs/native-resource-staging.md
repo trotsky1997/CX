@@ -40,7 +40,7 @@ removes obsolete files from its previous version. Keep other app data elsewhere.
 The operation is per application; separate applications are not committed as a
 single transaction.
 
-cx plan exposes resourceStaging requests in awaiting-linked-output state without
+cx project plan exposes resourceStaging requests in awaiting-linked-output state without
 copying. Syntax checks and analysis-only commands never stage resources; normal build, run and other
 linked app paths stage after linking. The build summary and cx-build-artifacts/1
 include the actual owning resourceStaging report, and the matching app artifact

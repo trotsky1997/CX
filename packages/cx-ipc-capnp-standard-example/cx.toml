@@ -17,4 +17,4 @@ modules = false
 sources = ["examples/ipc-capnp-standard/main.cpp"]
 
 [native.common]
-includes = ["support", "examples/core-next/compat"]
+includes = ["support"]

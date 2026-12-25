@@ -11,7 +11,7 @@ def main():
     parser.add_argument("--cxtsp")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="cx-cxtsp-") as root:
-        commands = [[args.cx, "tsp", "capabilities", "--root", root]]
+        commands = [[args.cx, "ide", "tsp", "capabilities", "--root", root]]
         if args.cxtsp:
             commands.append([args.cxtsp, "--capabilities", "--root", root])
         for command in commands:
@@ -20,7 +20,7 @@ def main():
             assert capability["provider"] == "cxtsp"
             assert capability["languages"] == ["cpp", "cpp2"]
             assert capability["typeRepresentation"] == "cx.native-type/1"
-        executable = [args.cxtsp] if args.cxtsp else [args.cx, "tsp"]
+        executable = [args.cxtsp] if args.cxtsp else [args.cx, "ide", "tsp"]
         messages = [
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
             {"jsonrpc": "2.0", "id": 2, "method": "typeServer/getSupportedProtocolVersion", "params": {}},

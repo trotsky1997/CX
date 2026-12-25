@@ -191,6 +191,29 @@ def native_linker_names(staged, tree):
     return planned
 
 
+def namespace_loader_link(staged, tree):
+    """Expose the core ELF interpreter on hosts where /lib64 points to /usr/lib64."""
+    tree = tree.resolve(strict=True)
+    name = "ld-linux-x86-64.so.2"
+    key = "sdk/usr/lib/" + name
+    loader = tree / key
+    if (key not in staged or not loader.is_file() or loader.resolve(strict=True) != loader or
+            not os.access(loader, os.X_OK)):
+        raise ValueError("missing staged x86-64 ELF interpreter")
+    alias = "sdk/usr/lib64/" + name
+    out = tree / alias
+    if out.parent.is_symlink() or out.parent.resolve() != out.parent:
+        raise ValueError("aliased SDK ELF interpreter directory")
+    target = "../lib/" + name
+    if alias in staged or out.is_symlink() or out.exists():
+        if staged.get(alias) == {"link": target} and out.is_symlink() and os.readlink(out) == target:
+            return {}
+        raise ValueError("conflicting SDK ELF interpreter " + alias)
+    out.parent.mkdir(exist_ok=True)
+    out.symlink_to(target)
+    return {alias: {"link": target}}
+
+
 def host_glibc_links(staged, tree):
     """Expose just the non-libc part of the verified Linux runtime by relative symlinks."""
     tree = tree.resolve(strict=True)
@@ -507,6 +530,7 @@ class Core:
         additions = self.package_sources(staged, tree)
         staged.update(additions)
         if not self.win:
+            staged.update(namespace_loader_link(staged, tree))
             staged.update(native_linker_names(staged, tree))
             staged.update(host_glibc_links(staged, tree))
         inner = tree / self.metadata

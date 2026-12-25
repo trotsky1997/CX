@@ -37,7 +37,7 @@ def main():
             ("project","--json","generate","--help"),
             ("ide","--json","protocol","--help"),
         ]:
-            assert json.loads(run(*flags,status=0))["format"]=="cx-cli/1"
+            assert json.loads(run(*flags,status=0))["format"]=="cx-cli/2"
         # A real missing option value remains an error, not a child arg.
         assert run("migrate","cmake","--out","--","--help","--json",status=114)==b""
         row=json.loads(run("migrate","cmake","--json","--out","--","-h",status=114))

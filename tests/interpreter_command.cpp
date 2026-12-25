@@ -96,7 +96,7 @@ void source_mode_and_overrides(const Path& cwd) {
     options.json = true;
     const auto command = interpreter_run_command(options, request, cwd / "bin/cxc");
     require(command.executable == cwd / "bin/cxc" && command.directory == request.directory, "actual compiler process planned");
-    require(command.arguments.front() == "--interpret", "native lowering uses explicit interpreter mode");
+    require(command.arguments.front() == "interpret", "native lowering uses explicit interpreter mode");
     require(std::find(command.arguments.begin(), command.arguments.end(), "--backend=native") != command.arguments.end(), "GNU backend cannot be selected implicitly");
     require(std::find(command.arguments.begin(), command.arguments.end(), "--json") != command.arguments.end(), "JSON result remains component JSON");
     require(command.arguments.back() == u8(cwd / "main.cpp"), "absolute selected source is a single argument");
@@ -143,7 +143,7 @@ void c_sources_and_typed_function_arguments(const Path& cwd) {
     require(request.c_source && request.c_standard==11 && request.gnu_c && request.entry_arguments==options.passthrough,
         "native C standard, GNU dialect and explicit function arguments are retained independently of package C++ mode");
     require(std::find(invocation.arguments.begin(),invocation.arguments.end(),"-std=gnu11")!=invocation.arguments.end() &&
-        std::count(invocation.arguments.begin(),invocation.arguments.end(),"--interpret-arg")==2 && invocation.arguments.back()==u8(cwd/"calculate.c"),
+        std::count(invocation.arguments.begin(),invocation.arguments.end(),"--arg")==2 && invocation.arguments.back()==u8(cwd/"calculate.c"),
         "actual CXC invocation passes each typed parameter separately before the sole source operand");
     config["native"]["cxxForC"]=true;
     request=interpreter_run_request(options,config,path("calculate.c"),cwd,cwd);
@@ -164,11 +164,11 @@ void owned_program_arguments(const Path& cwd) {
     require(request.argv_mode && request.program_name == "program.c" && request.entry_arguments.empty() &&
         request.program_arguments == options.passthrough, "argv mode keeps strings and scalar-looking text intact");
     auto invocation = interpreter_run_command(options, request, cwd / "bin/cxc");
-    require(std::find(invocation.arguments.begin(), invocation.arguments.end(), "--interpret-argv") != invocation.arguments.end() &&
-        std::find(invocation.arguments.begin(), invocation.arguments.end(), "--interpret-program-name=program.c") != invocation.arguments.end() &&
-        std::find(invocation.arguments.begin(), invocation.arguments.end(), "--interpret-program-arg=") != invocation.arguments.end() &&
-        std::find(invocation.arguments.begin(), invocation.arguments.end(), "--interpret-program-arg=-flag") != invocation.arguments.end() &&
-        std::find(invocation.arguments.begin(), invocation.arguments.end(), "--interpret-arg") == invocation.arguments.end(),
+    require(std::find(invocation.arguments.begin(), invocation.arguments.end(), "--argv") != invocation.arguments.end() &&
+        std::find(invocation.arguments.begin(), invocation.arguments.end(), "--program-name=program.c") != invocation.arguments.end() &&
+        std::find(invocation.arguments.begin(), invocation.arguments.end(), "--program-arg=") != invocation.arguments.end() &&
+        std::find(invocation.arguments.begin(), invocation.arguments.end(), "--program-arg=-flag") != invocation.arguments.end() &&
+        std::find(invocation.arguments.begin(), invocation.arguments.end(), "--arg") == invocation.arguments.end(),
         "actual argv invocation separates string mode from typed scalar flags and preserves empty/dash values");
     options.interpreter_argv0 = "named program";
     request = interpreter_run_request(options, Json::object(), path("program.cpp"), cwd, cwd);
@@ -201,7 +201,7 @@ void multisource_requests_and_input_budget(const Path& cwd) {
     require(std::count(invocation.arguments.begin(),invocation.arguments.end(),u8(cwd/"main.cpp"))==1 &&
             std::count(invocation.arguments.begin(),invocation.arguments.end(),u8(cwd/"helper.cpp"))==1,
             "source operands are not duplicated");
-    auto budget=std::find(invocation.arguments.begin(),invocation.arguments.end(),"--interpret-max-input");
+    auto budget=std::find(invocation.arguments.begin(),invocation.arguments.end(),"--max-input");
     require(budget!=invocation.arguments.end() && budget+1!=invocation.arguments.end() && *(budget+1)=="7",
         "manifest input budget reaches the real driver");
     request=interpreter_run_request(options,Json::object(),

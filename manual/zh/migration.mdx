@@ -96,10 +96,10 @@ sources = ["src/impl.cpp"]
 defines = ["MEANING=42"]
 ```
 
-Ninja 对应的规则用 `target = "-lmathlib"`。CX 检查显式数字版本下限和 `EXACT`，由规则维护者确认源代码与 ABI 兼容。导出时不会执行上游包的查找脚本或联网。`pendingFetch` 为真时，进入候选目录运行 `cx fetch --workspace`。在隔离环境也可以指定本地镜像和源归档。
+Ninja 对应的规则用 `target = "-lmathlib"`。CX 检查显式数字版本下限和 `EXACT`，由规则维护者确认源代码与 ABI 兼容。导出时不会执行上游包的查找脚本或联网。`pendingFetch` 为真时，进入候选目录运行 `cx pkg fetch --workspace`。在隔离环境也可以指定本地镜像和源归档。
 
 ```bash
-cx fetch --workspace --offline --index-dir /mirror/bcr \
+cx pkg fetch --workspace --offline --index-dir /mirror/bcr \
   --archive-for bcr:mathlib@1.0.0 --archive /mirror/mathlib.zip
 ```
 

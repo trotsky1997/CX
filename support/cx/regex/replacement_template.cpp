@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <cx/regex/replacement_template.hpp>
+#include <cx/regex/named.hpp>
 
 #include <limits>
 #include <utility>
@@ -19,39 +20,10 @@ bool append_bounded(std::string& output, std::string_view value, std::size_t lim
     return true;
 }
 
-ReplacementError legacy_error(const ReplacementTemplateError& failure,
-                              std::string_view source = {}) {
-    ReplacementErrorCode code = ReplacementErrorCode::invalid_reference;
-    switch (failure.code) {
-    case ReplacementTemplateErrorCode::capture_index_overflow:
-        code = ReplacementErrorCode::index_overflow; break;
-    case ReplacementTemplateErrorCode::unmatched_capture:
-        code = ReplacementErrorCode::unmatched_capture; break;
-    case ReplacementTemplateErrorCode::invalid_match:
-        code = ReplacementErrorCode::invalid_range; break;
-    case ReplacementTemplateErrorCode::input_limit:
-        code = ReplacementErrorCode::input_limit; break;
-    case ReplacementTemplateErrorCode::output_limit:
-        code = ReplacementErrorCode::output_limit; break;
-    case ReplacementTemplateErrorCode::invalid_capture_reference:
-        if (failure.offset < source.size() && source.size() - failure.offset > 3 &&
-            source[failure.offset + 1] == '{') {
-            const auto begin = failure.offset + 2;
-            const auto close = source.find('}', begin);
-            if (close != std::string_view::npos && close != begin &&
-                (source[begin] < '0' || source[begin] > '9'))
-                code = ReplacementErrorCode::unknown_name;
-        }
-        break;
-    default: break;
-    }
-    return {code, failure.offset, failure.capture_index, failure.has_capture_index};
-}
-
 } // namespace
 
 Result<ReplacementTemplate, ReplacementTemplateError> ReplacementTemplate::compile(
-    TextView source) {
+    TextView source, const NamedRegex* names) {
     const std::string_view text = source.utf8();
     ReplacementTemplate result;
     std::string literal;
@@ -89,6 +61,16 @@ Result<ReplacementTemplate, ReplacementTemplateError> ReplacementTemplate::compi
                 index = index * 10 + digit;
                 ++i;
             }
+        } else if (next == '<' || (next == '{' && i < text.size() &&
+                                      !(text[i] >= '0' && text[i] <= '9'))) {
+            const auto end = text.find(next == '<' ? '>' : '}', i);
+            if (!names || end == std::string_view::npos || end == i)
+                return std::unexpected(error(ReplacementTemplateErrorCode::invalid_capture_reference, dollar));
+            const auto slot = names->group_index(text.substr(i, end - i));
+            if (!slot)
+                return std::unexpected(error(ReplacementTemplateErrorCode::invalid_capture_reference, dollar));
+            index = *slot;
+            i = end + 1;
         } else if (next == '{') {
             if (i == text.size() || text[i] < '0' || text[i] > '9')
                 return std::unexpected(error(ReplacementTemplateErrorCode::invalid_capture_reference, dollar));
@@ -150,34 +132,6 @@ Result<std::string, ReplacementTemplateError> ReplacementTemplate::expand(
                                           part.source_offset, true, part.capture_index, true));
     }
     return output;
-}
-
-ReplacementTemplate::ParseResult ReplacementTemplate::parse(TextView source) {
-    auto result = compile(source);
-    if (!result) return legacy_error(result.error(), source.utf8());
-    return std::move(*result);
-}
-
-ReplacementTemplate::ParseResult ReplacementTemplate::parse(std::string_view source) {
-    const auto checked = TextView::check(source);
-    if (!checked)
-        return ReplacementError{ReplacementErrorCode::invalid_reference, checked.error().byte_offset()};
-    return parse(*checked);
-}
-
-ReplacementTemplate::ExpandResult ReplacementTemplate::expand(
-    TextView input, const RegexMatch& match, ReplacementOptions options) const {
-    auto result = expand(match, input.utf8(), options.max_output_bytes, options.unmatched);
-    if (!result) return legacy_error(result.error());
-    return std::move(*result);
-}
-
-ReplacementTemplate::ExpandResult ReplacementTemplate::expand(
-    std::string_view input, const RegexMatch& match, ReplacementOptions options) const {
-    const auto checked = TextView::check(input);
-    if (!checked)
-        return ReplacementError{ReplacementErrorCode::invalid_range, checked.error().byte_offset()};
-    return expand(*checked, match, options);
 }
 
 Result<std::string, ReplacementSearchError> replace_template(

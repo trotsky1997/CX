@@ -12,7 +12,7 @@ base=$(mktemp -d)
 cd "$base"
 cx new hello
 cd hello
-cx fetch --dev
+cx pkg fetch --dev
 cp -a . ../worker
 cat > "$base/transport" <<'SH'
 #!/bin/sh
@@ -31,7 +31,7 @@ cx remote build --via "$base/transport" --json
 
 ## 配置远程机器
 
-先部署相同版本的 CX、目标 SDK 和一份受控的工作区。由工作端管理员预取并核验相应选择的依赖，例如 `cx fetch --locked --offline --dev`。远程账户应限制在该工作区，使用独立的构建用户并限定 CPU、内存和磁盘配额。连接、身份验证、访问控制和传输保密性由外层传输负责。摘要用于绑定请求与结果，不能替代对工作端身份的验证。
+先部署相同版本的 CX、目标 SDK 和一份受控的工作区。由工作端管理员预取并核验相应选择的依赖，例如 `cx pkg fetch --locked --offline --dev`。远程账户应限制在该工作区，使用独立的构建用户并限定 CPU、内存和磁盘配额。连接、身份验证、访问控制和传输保密性由外层传输负责。摘要用于绑定请求与结果，不能替代对工作端身份的验证。
 
 工作端管理员可预置一个固定入口 `cx-worker`。以下示例面向一组已获准构建该项目的同事。
 

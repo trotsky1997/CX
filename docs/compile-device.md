@@ -12,7 +12,7 @@ compile-device = "auto"
 ```
 
 ```text
-cx plan --json --compile-device auto
+cx project plan --json --compile-device auto
 cx build --compile-device gpu
 cx check --compile-device cpu
 cx run --compile-device auto
@@ -47,7 +47,7 @@ target and host-tool compiler scopes. Host tools receive their own selected
 device without inheriting target runtime flags. Child build, check, run, lock and
 other forwarded compiler commands retain an explicit CLI request.
 
-The normal `cx plan --json` entry reports `compileDevice.requested`, `selected`,
+The normal `cx project plan --json` entry reports `compileDevice.requested`, `selected`,
 `backend` and `reason`. It does not execute a compiler or query GPU availability.
 Compiler action reports retain the same selection. Availability and any native
 `auto` CPU fallback are reported by the actual CXC driver when the action runs.

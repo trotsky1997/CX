@@ -40,6 +40,19 @@ int main() {
     const std::vector<TypedFact> nested_fact{IgnoredResultFact{{8,6},{0,16},true,true,true}};
     const auto nested_findings = typed_rule_findings(nested,nested_fact);
     assert(nested_findings.size()==1 && !nested_findings[0].edit);
+    for (const std::string gap : {" /* keep */ ", "\r\n", "\t/* ; x */"}) {
+        const std::string statement = gap + "f()" + gap + ";" + gap;
+        const std::vector<TypedFact> full{IgnoredResultFact{{gap.size(),3},{0,statement.size()},true,false,true}};
+        auto proof = typed_rule_findings(statement,full);
+        assert(proof.size()==1 && proof.front().edit &&
+               proof.front().edit->replacement == gap+"(void)(f())"+gap+";"+gap);
+    }
+    for (const std::string tail : {" + g();", " // keep", " /* open", " /* \\ */;"}) {
+        const std::string statement="f()"+tail;
+        const std::vector<TypedFact> full{IgnoredResultFact{{0,3},{0,statement.size()},true,false,true}};
+        const auto proof=typed_rule_findings(statement,full);
+        assert(proof.size()==1 && !proof.front().edit);
+    }
     constexpr std::string_view optional_source = "x.value();";
     std::vector<TypedFact> optional_facts{
         OptionalValueAccessFact{{0, 9}, true, true, false}};

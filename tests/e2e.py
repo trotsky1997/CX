@@ -129,7 +129,7 @@ int wmain(int argc, wchar_t** argv) {
     def test_01_cli_and_projects(self):
         self.assertIn("cx ", self.cmd("--version").stdout)
         self.assertTrue(self.data("doctor")["cpp23"])
-        self.assertEqual(self.cmd("eval", "21 * 2").stdout.strip(), "42")
+        self.assertEqual(self.cmd("tool", "eval", "21 * 2").stdout.strip(), "42")
         self.cmd("new", "my_app")
         self.cmd("new", "my_app", status=None)
         self.cwd /= "my_app"
@@ -139,13 +139,13 @@ int wmain(int argc, wchar_t** argv) {
                   '    // SAFETY: argc == 3 implies a valid NUL-terminated argument at index 1.\n'
                   '    return n==3 && v[1][0]==45 ? 13 : 9;\n  }\n}\n')
         self.cmd("run", "--", "--option", "spaced argument", status=13)
-        self.cmd("dev", "run", "--once", "--", "--option", "a b", status=13)
+        self.cmd("dev", "watch", "run", "--once", "--", "--option", "a b", status=13)
         before = (self.cwd / "cx.toml").read_bytes()
         self.cmd("init", "different", status=None)
         self.assertEqual((self.cwd / "cx.toml").read_bytes(), before)
         self.save("src/main.cpp", "this is invalid;\n")
         self.cmd("run", status=1)
-        self.assertIn("lifetime", self.cmd("explain", "-Wdangling").stdout.lower())
+        self.assertIn("lifetime", self.cmd("inspect", "explain", "-Wdangling").stdout.lower())
 
     def test_02_standalone_std(self):
         self.save("hi there.cpp", 'import std;\nint main(){std::println("{} world", "hello");}\n')
@@ -172,7 +172,7 @@ int wmain(int argc, wchar_t** argv) {
             self.cmd("build", *params)
             self.assertEqual(bad.read_bytes(), original)
             self.save("src/main.cpp", "import m;\nint main(){return value()==7?0:2;}\n")
-            delta = self.data("diff", *params, "--since", family)
+            delta = self.data("inspect", "diff", *params, "--since", family)
             self.assertEqual(len(delta["units"]), 1)
             self.assertIn("main.cpp", delta["units"][0]["id"])
             self.save("src/main.cpp", "import m;\nint main(){return value()==7?0:1;}\n")
@@ -231,8 +231,8 @@ common = {includes = ["first","late"]}
         (self.cwd / "apps/viewer/assets/ramp.txt").write_text(" a..oo##\n")
         self.assertIn("Generate", self.cmd("build", "--allow-tools").stderr)
         self.cmd("build", "--allow-tools", "--locked", "--offline")
-        self.assertTrue(self.data("query", "affected", "aurora.image", "--workspace", "--allow-tools"))
-        self.assertTrue(self.data("query", "importers", "aurora.model", "--workspace", "--allow-tools"))
+        self.assertTrue(self.data("inspect", "query", "affected", "aurora.image", "--workspace", "--allow-tools"))
+        self.assertTrue(self.data("inspect", "query", "importers", "aurora.model", "--workspace", "--allow-tools"))
         self.assertIn("0 compiled", self.cmd("build", "--allow-tools").stderr)
         self.cmd("build", "-p", "image")
         self.save(
@@ -248,9 +248,9 @@ common = {includes = ["first","late"]}
             "cx.features.toml", "[features]\npixel = false\n[feature.pixel.diagnostics]\nstrict = true\n"
         )
         self.assertTrue(
-            self.data("plan", "--feature", "pixel")["packages"]["colors"]["config"]["diagnostics"]["strict"]
+            self.data("project", "plan", "--feature", "pixel")["packages"]["colors"]["config"]["diagnostics"]["strict"]
         )
-        self.cmd("config", "--feature", "typo", status=1)
+        self.cmd("project", "config", "--feature", "typo", status=1)
         self.cmd("add", "--dev", "aurora-image")
         self.assertEqual(len(self.data("build")["units"]), 1)
         self.save("tests/use.cpp", "import aurora.image;\nint main(){return 0;}\n")
@@ -263,13 +263,13 @@ common = {includes = ["first","late"]}
         self.save("src/lib.cppm", "export module pkg_colors;\nexport import aurora.image;\n")
         self.assertIn("private", self.cmd("build", status=1).stderr)
         self.save("cx.typo.toml", 'unrecognized = "oops"\n')
-        self.assertIn("toml", self.cmd("plan", status=1).stderr)
+        self.assertIn("toml", self.cmd("project", "plan", status=1).stderr)
 
     def test_07_offline_lock_integrity(self):
         self.cmd("init", "music", "--lib")
         self.cmd("add", "aurora-image")
         bundle = self.arena / "offline bundle"
-        self.cmd("fetch", "--out", bundle, "--locked")
+        self.cmd("pkg", "fetch", "--out", bundle, "--locked")
         original = self.cwd
         self.cwd = self.arena / "second checkout"
         shutil.copytree(original, self.cwd, ignore=shutil.ignore_patterns(".cx"))
@@ -280,13 +280,13 @@ common = {includes = ["first","late"]}
         file = next((bundle / "store").glob("*/src/*.cppm"))
         code = file.read_bytes()
         file.write_bytes(code + b" // invalid\n")
-        self.cmd("fetch", "--from", bundle, status=1)
+        self.cmd("pkg", "fetch", "--from", bundle, status=1)
         file.write_bytes(code)
-        self.cmd("fetch", "--from", bundle)
+        self.cmd("pkg", "fetch", "--from", bundle)
         self.cmd("build", "--locked", "--offline")
         self.assertEqual(before, (self.cwd / "cx.lock").read_bytes())
         packed = self.data(
-            "pack", "--run-consumer", "--locked", "--offline", "--out", self.arena / "delivery"
+            "pkg", "pack", "--run-consumer", "--locked", "--offline", "--out", self.arena / "delivery"
         )
         self.assertEqual(packed["downstream"]["execution"], "passed")
         self.assertIn("sbom.json", packed["files"])
@@ -329,7 +329,7 @@ common = {includes = ["first","late"]}
                 "src/lib.cppm",
                 f"export module {name};\nexport int {name}_v(){{return {int(ver.split('.')[1])};}}\n",
             )
-            self.cmd("index", "add", "--owner", "demo", "--project", checkout, "--index-dir", registry)
+            self.cmd("registry", "index", "add", "--owner", "demo", "--project", checkout, "--index-dir", registry)
 
         release("aaa", "1.0.0", "old")
         release("aaa", "1.1.0", "new")
@@ -340,10 +340,10 @@ common = {includes = ["first","late"]}
             '[package]\nname = "client"\nversion = "1.0.0"\n[dependencies]\naaa = "^1.0.0"\nzzz = "1.0.0"\n',
         )
         self.save("src/main.cpp", "import aaa;\nint main(){return aaa_v();}\n")
-        self.assertEqual(self.data("plan")["packages"]["cx-index:aaa"]["config"]["version"], "1.0.0")
+        self.assertEqual(self.data("project", "plan")["packages"]["cx-index:aaa"]["config"]["version"], "1.0.0")
         self.cmd("run")
         self.cmd(
-            "index",
+            "registry", "index",
             "yank",
             "aaa@1.0.0",
             "--reason",
@@ -360,13 +360,13 @@ common = {includes = ["first","late"]}
             "cx.toml", '[package]\nname = "client"\nversion = "1.0.0"\n[dependencies]\naaa = "^1.0.0"\n'
         )
         self.cmd("update", "aaa")
-        self.assertEqual(self.data("plan")["packages"]["cx-index:aaa"]["config"]["version"], "1.1.0")
+        self.assertEqual(self.data("project", "plan")["packages"]["cx-index:aaa"]["config"]["version"], "1.1.0")
 
     def test_10_replay_and_budget(self):
         self.aurora()
         expr = "aurora::shrink2({255,0,0,255},{0,0,255,0})"
         evidence = self.data(
-            "scenario",
+            "evidence", "scenario",
             "pin",
             "red",
             expr,
@@ -378,14 +378,14 @@ common = {includes = ["first","late"]}
             "[255,0,0,128]",
         )
         self.assertTrue(evidence["constantMatchesRuntime"])
-        self.assertEqual(self.data("scenario", "replay", "red")["actual"], [255, 0, 0, 128])
-        self.assertFalse(self.data("scenario", "compare", "red")["actual"]["changed"])
-        self.cmd("scenario", "replay", "red", "--expect", "0", status=1)
+        self.assertEqual(self.data("evidence", "scenario", "replay", "red")["actual"], [255, 0, 0, 128])
+        self.assertFalse(self.data("evidence", "scenario", "compare", "red")["actual"]["changed"])
+        self.cmd("evidence", "scenario", "replay", "red", "--expect", "0", status=1)
         example = self.arena / "sample.json"
-        self.cmd("scenario", "export", "red", "--out", example)
+        self.cmd("evidence", "scenario", "export", "red", "--out", example)
         self.assertNotIn("actual", json.loads(example.read_text()))
         self.cmd(
-            "scenario",
+            "evidence", "scenario",
             "derive",
             "close",
             "--from",
@@ -397,9 +397,9 @@ common = {includes = ["first","late"]}
             "--expect",
             "[255,0,0,127]",
         )
-        self.cmd("scenario", "forget", "red")
-        self.cmd("scenario", "import", example)
-        self.cmd("scenario", "replay", "red")
+        self.cmd("evidence", "scenario", "forget", "red")
+        self.cmd("evidence", "scenario", "import", example)
+        self.cmd("evidence", "scenario", "replay", "red")
         results = self.data("test", "-p", "image", "--save", "baseline")
         self.assertEqual(results["passed"], 6)
         memory = results["cases"]["image/thumbnail/sample"]["observation"]
@@ -407,7 +407,7 @@ common = {includes = ["first","late"]}
         self.assertEqual(memory["allocationCount"], 1)
         self.assertEqual(memory["peakExtraBytes"], 4096)
         self.assertEqual(self.data("test", "-p", "image", "--affected")["skipped"], 6)
-        self.assertFalse(self.data("compare", "baseline", "-p", "image")["changes"])
+        self.assertFalse(self.data("evidence", "compare", "baseline", "-p", "image")["changes"])
         target = next(
             p for p in (self.cwd / "packages/image").glob("*.toml") if "peak-extra-bytes" in p.read_text()
         )
@@ -422,8 +422,8 @@ common = {includes = ["first","late"]}
 
     def test_11_frozen_candidates(self):
         self.cmd("init", "logic", "--lib")
-        self.cmd("change", "save", "main")
-        self.cmd("change", "save", "main", status=1)
+        self.cmd("evidence", "change", "save", "main")
+        self.cmd("evidence", "change", "save", "main", status=1)
         file = "src/lib.cppm"
         current = (self.cwd / file).read_text()
         other = self.arena / "candidate"
@@ -434,32 +434,32 @@ common = {includes = ["first","late"]}
         overlay.write_text(json.dumps({file: current + "// revised\n"}))
         report = self.arena / "compare.html"
         results = self.data(
-            "compare", "main", "--candidate", other, "--overlay", overlay, "--out", report, status=1
+            "evidence", "compare", "main", "--candidate", other, "--overlay", overlay, "--out", report, status=1
         )
         self.assertEqual([v["status"] for v in results["candidates"]], ["rejected", "eligible"])
         self.assertEqual(results["candidates"][0]["protected"], ["tests/answer.cpp"])
         self.assertTrue(report.read_text().startswith("<!doctype html>"))
         self.assertEqual((self.cwd / file).read_text(), current)
-        self.cmd("change", "apply", "main", "--candidate", other, status=1)
-        self.assertTrue(self.data("change", "apply", "main", "--overlay", overlay, "--semantic")["applied"])
+        self.cmd("evidence", "change", "apply", "main", "--candidate", other, status=1)
+        self.assertTrue(self.data("evidence", "change", "apply", "main", "--overlay", overlay, "--semantic")["applied"])
         self.assertIn("revised", (self.cwd / file).read_text())
-        self.cmd("change", "apply", "main", "--overlay", overlay, status=1)
+        self.cmd("evidence", "change", "apply", "main", "--overlay", overlay, status=1)
         overlay.write_text(json.dumps({"../outside.cpp": "escaped"}))
-        self.cmd("change", "compare", "main", "--overlay", overlay, status=1)
+        self.cmd("evidence", "change", "compare", "main", "--overlay", overlay, status=1)
         self.assertFalse((self.arena / "outside.cpp").exists())
 
     def test_12_semantic_index_and_services(self):
         self.cmd("init", "reader")
         main = self.save("src/main.cpp", "int choose(long n){return n;}\nint main(){return choose(0);}\n")
-        old = self.data("inspect", "--save", "api")
+        old = self.data("inspect", "ast", "--save", "api")
         self.assertTrue(any(c["qualified"] == "choose" for c in old["calls"]))
-        self.assertGreater(self.data("inspect")["index"]["reused"], 0)
-        self.assertEqual(len(self.data("query", "calls", "choose")), 1)
-        self.assertTrue(self.data("query", "symbol", "choose"))
+        self.assertGreater(self.data("inspect", "ast")["index"]["reused"], 0)
+        self.assertEqual(len(self.data("inspect", "query", "calls", "choose")), 1)
+        self.assertTrue(self.data("inspect", "query", "symbol", "choose"))
         main.write_text(
             "int choose(long n){return n;}\nint choose(int n){return n;}\nint main(){return choose(0);}\n"
         )
-        changes = self.data("diff", "--semantic", "--since", "api")
+        changes = self.data("inspect", "diff", "--semantic", "--since", "api")
         self.assertTrue(any(x["kind"] == "calls" and x["status"] == "changed" for x in changes))
         query = {"kind": "calls", "name": "choose"}
         main.write_text(main.read_text() + "// unsaved relative to cache\n")
@@ -488,7 +488,7 @@ common = {includes = ["first","late"]}
         self.assertIn("tools", m[1]["result"])
         self.assertEqual(m[2]["result"]["structuredContent"]["freshness"]["status"], "stale")
         self.assertIn("error", m[-1])
-        self.assertIn("choose", self.cmd("expand", "src/main.cpp", "--compiler", "clang").stdout)
+        self.assertIn("choose", self.cmd("inspect", "preprocess", "src/main.cpp", "--compiler", "clang").stdout)
 
     def test_13_ast_edits_are_transactional(self):
         self.cmd("init", "rules")
@@ -505,7 +505,7 @@ common = {includes = ["first","late"]}
         before = main.read_bytes()
         self.cmd(*pattern, "--apply", status=1)
         self.assertEqual(main.read_bytes(), before)
-        self.cmd("ast", "twice($A)", "../", status=1)
+        self.cmd("inspect", "search", "twice($A)", "../", status=1)
 
     def test_14_docs_lint_and_coverage(self):
         self.aurora()
@@ -519,15 +519,15 @@ common = {includes = ["first","late"]}
         self.cmd("fmt", "--workspace", "--check")
         self.cmd("lint", "-p", "image")
         self.cmd("fix", "-p", "image", "--preview")
-        self.assertTrue(self.data("coverage", "-p", "image")["lineCounts"])
-        self.cmd("fuzz", "-p", "image", "--seed", "3", "--runs", "12")
-        self.cmd("profile", "-p", "thumb")
+        self.assertTrue(self.data("dev", "coverage", "-p", "image")["lineCounts"])
+        self.cmd("dev", "fuzz", "-p", "image", "--seed", "3", "--runs", "12")
+        self.cmd("dev", "profile", "-p", "thumb")
         self.assertTrue((self.cwd / ".cx/profile/report.txt").is_file())
-        samples = self.data("bench", "-p", "image", "--warmup", "1", "--repeat", "5", "--save", "steady")
+        samples = self.data("dev", "bench", "-p", "image", "--warmup", "1", "--repeat", "5", "--save", "steady")
         self.assertTrue(
             all(len(s["samplesMs"]) == 5 and s["p95Ms"] >= s["medianMs"] for s in samples["cases"].values())
         )
-        other = self.data("bench", "-p", "image", "--warmup", "1", "--repeat", "5", "--since", "steady")
+        other = self.data("dev", "bench", "-p", "image", "--warmup", "1", "--repeat", "5", "--since", "steady")
         self.assertTrue(other["comparison"])
 
     def test_15_compiler_diagnostics(self):
@@ -535,11 +535,11 @@ common = {includes = ["first","late"]}
         self.cmd("fmt")
         self.cmd("fmt", "--check")
         self.cmd("test", "--asan", "--ubsan")
-        self.assertEqual(self.data("verify")["status"], 0)
+        self.assertEqual(self.data("evidence", "verify")["status"], 0)
         self.save(
             "src/lib.cppm", "export module pkg_strict;\nexport int answer(){int unused=1;return 42;}\n"
         )
-        report = self.data("diagnostics", "--strict", status=1)
+        report = self.data("inspect", "diagnostics", "--strict", status=1)
         self.assertTrue(report["steps"][0]["diagnostics"])
         self.assertIn("unused", report["steps"][0]["stderr"])
         self.cmd("check", "--strict", status=1)
@@ -560,7 +560,7 @@ common = {includes = ["first","late"]}
             "src/main.cpp",
             "#include <meta>\nimport ann;\nstatic_assert(std::meta::extract<int>(std::meta::annotations_of(^^Mark)[0])==7);\nint main(){}\n",
         )
-        probe = self.data("capabilities")
+        probe = self.data("toolchain", "capabilities")
         self.assertTrue(
             any(p["feature"] == "importedAnnotations" and p["required"] for p in probe["probes"])
         )
@@ -571,7 +571,7 @@ common = {includes = ["first","late"]}
         self.save("cx.policy.toml", '[requires]\nproposals = ["P4380R1"]\n')
         self.assertIn("P4380R1", self.cmd("build", status=1).stderr)
         self.save("cx.policy.toml", "[package]\ncpp = 23\n")
-        self.assertIn("toml", self.cmd("plan", status=1).stderr)
+        self.assertIn("toml", self.cmd("project", "plan", status=1).stderr)
 
     @unittest.skipUnless(shutil.which("cmake") and shutil.which("ninja"), "CMake and Ninja fixture")
     def test_17_cmake_lifecycle(self):
@@ -671,10 +671,10 @@ sources = ["src/a.cpp","src/b.cpp"]
             self.assertEqual(self.data("build", *compiler)["compiled"], 2)
             self.cmd("run", *compiler)
             raw = self.arena / (cc + ".trace")
-            info = self.data("trace", "src/a.cpp", *compiler, "--save", cc, "--out", raw)
+            info = self.data("inspect", "trace", "src/a.cpp", *compiler, "--save", cc, "--out", raw)
             self.assertGreater(info["peakRssBytes"], 0)
             self.assertEqual(info["rawSha256"], hashlib.sha256(raw.read_bytes()).hexdigest())
-            again = self.data("trace", "src/a.cpp", *compiler, "--since", cc)
+            again = self.data("inspect", "trace", "src/a.cpp", *compiler, "--since", cc)
             self.assertTrue(again["comparison"]["sameArguments"])
         manifest = self.cwd / "cx.toml"
         manifest.write_text(
@@ -692,7 +692,7 @@ sources = ["src/a.cpp","src/b.cpp"]
             "(std::is_constant_evaluated())"
         )
         evidence = self.data(
-            "scenario",
+            "evidence", "scenario",
             "pin",
             "step",
             expr,
@@ -705,19 +705,19 @@ sources = ["src/a.cpp","src/b.cpp"]
         )
         self.assertEqual(evidence["stepComparison"]["index"], 2)
         self.assertTrue(evidence["constantMatchesRuntime"])
-        step = self.data("scenario", "steps", "step", "--at", "2")["steps"]
+        step = self.data("evidence", "scenario", "steps", "step", "--at", "2")["steps"]
         self.assertTrue(step["constexpr"]["rows"][0]["value"])
         self.assertFalse(step["runtime"]["rows"][0]["value"])
-        self.cmd("scenario", "replay", "step")
+        self.cmd("evidence", "scenario", "replay", "step")
         self.assertEqual(
-            self.data("scenario", "compare", "step")["stepComparison"]["runtime"]["status"], "equal"
+            self.data("evidence", "scenario", "compare", "step")["stepComparison"]["runtime"]["status"], "equal"
         )
-        self.cmd("scenario", "steps", "step", "--at", "3", status=1)
+        self.cmd("evidence", "scenario", "steps", "step", "--at", "3", status=1)
 
     def test_21_native_toml_and_workspace_lock(self):
         import tomllib
 
-        self.assertIn("$defs", json.loads(self.cmd("schema").stdout))
+        self.assertIn("$defs", json.loads(self.cmd("project", "schema").stdout))
         self.aurora()
         self.cmd("lock", "--workspace", "--dev")
         frozen = (self.cwd / "cx.lock").read_bytes()
@@ -730,15 +730,15 @@ sources = ["src/a.cpp","src/b.cpp"]
             "[feature.show.diagnostics]\nstrict = true\n"
             f"[target.{HOST}.safety]\nconversions = 'warn'\n",
         )
-        v = json.loads(self.cmd("config", "-p", "thumb", "--feature", "show").stdout)
+        v = json.loads(self.cmd("project", "config", "-p", "thumb", "--feature", "show").stdout)
         self.assertTrue(v["diagnostics"]["strict"])
         self.assertEqual(v["safety"]["conversions"], "warn")
         self.cmd("build", "-p", "thumb", "--locked", status=1)
         self.assertEqual(frozen, (self.cwd / "cx.lock").read_bytes())
         self.save("apps/thumb/cx.bad.toml", "[package]\nname = 'other'\n")
-        self.assertIn("already declared", self.cmd("config", "-p", "thumb", status=1).stderr)
+        self.assertIn("already declared", self.cmd("project", "config", "-p", "thumb", status=1).stderr)
         self.save("apps/thumb/cx.bad.toml", "[package]\nbad =\n")
-        self.assertIn("cx.bad.toml:2:", self.cmd("config", "-p", "thumb", status=1).stderr)
+        self.assertIn("cx.bad.toml:2:", self.cmd("project", "config", "-p", "thumb", status=1).stderr)
         self.cwd = self.arena / "authoring"
         self.cwd.mkdir()
         self.cmd("init", "authoring", "--lib")
@@ -804,8 +804,8 @@ sources = ["src/a.cpp","src/b.cpp"]
         self.cmd(*run, status=1)
         config.write_text(before)
         self.assertIn("x = 48", self.cmd(*run).stdout)
-        self.assertIn("x = 16", self.cmd("dev", "--session", "new", "--once").stdout)
-        self.cmd("dev", "--session", "../escape", "--once", status=1)
+        self.assertIn("x = 16", self.cmd("dev", "watch", "--session", "new", "--once").stdout)
+        self.cmd("dev", "watch", "--session", "../escape", "--once", status=1)
 
     def test_24_ci_evidence(self):
         self.aurora()
@@ -854,21 +854,21 @@ sources = ["src/a.cpp","src/b.cpp"]
             self.assertIn(bucket["choice"], ["scalar", "unrolled"])
             self.assertEqual(bucket["results"]["invalid"]["status"], "excluded")
             self.assertEqual(bucket["results"]["scalar"]["samples"], 3)
-        self.cmd("tune", "sum", "--approve", "0" * 64, status=1)
-        self.cmd("tune", "sum", "--approve", result["digest"])
+        self.cmd("evidence", "tune", "sum", "--approve", "0" * 64, status=1)
+        self.cmd("evidence", "tune", "sum", "--approve", result["digest"])
         self.assertEqual(
-            self.data("tune", "sum", "--show")["cases"]["dispatch/sum"]["buckets"], result["buckets"]
+            self.data("evidence", "tune", "sum", "--show")["cases"]["dispatch/sum"]["buckets"], result["buckets"]
         )
         self.assertIn("8355840", self.cmd("run", "--release", "--", "large").stdout)
         self.assertIn("scalar 32640", self.cmd("run", "--", "small").stdout)
         self.cmd("run", "--release", "--", "unknown", status=None)
         config.write_text(original.replace("32_640", "16"))
         self.assertIn("stale", self.cmd("build", "--release", status=1).stderr)
-        self.cmd("tune", "sum", "--approve", result["digest"], status=1)
+        self.cmd("evidence", "tune", "sum", "--approve", result["digest"], status=1)
         failure = self.data(*command, status=1)["cases"]["dispatch/sum"]
         self.assertFalse(failure["eligible"])
         self.assertIsNone(failure["buckets"]["small"]["choice"])
-        self.cmd("tune", "sum", "--approve", failure["digest"], status=1)
+        self.cmd("evidence", "tune", "sum", "--approve", failure["digest"], status=1)
 
     def test_26_layout_and_resolution(self):
         self.cmd("init", "resolution")
@@ -881,26 +881,26 @@ template<class T> requires(sizeof(T)>2) int id(T x){return x;}
 int main(){return pick(0)+id(magic);}
 """,
         )
-        self.data("inspect", "--save", "v1")
-        call = self.data("query", "overloads", "pick")[0]
+        self.data("inspect", "ast", "--save", "v1")
+        call = self.data("inspect", "query", "overloads", "pick")[0]
         self.assertEqual(call["argumentConversions"][0]["casts"], ["IntegralCast"])
         self.assertFalse(call["candidateSetComplete"])
-        self.assertEqual(self.data("query", "callers", "pick")[0]["qualified"], "main")
-        self.assertEqual(len(self.data("query", "callees", "main")), 2)
-        self.assertEqual(self.data("query", "layout", "Header")[0]["layout"]["fields"][1]["offsetBits"], 32)
-        self.assertEqual(self.data("query", "constants", "magic")[0]["constant"], "42")
-        self.assertIn("nodiscard", self.data("query", "annotations", "pick")[0]["attributes"])
-        self.assertTrue(self.data("query", "constraints", "id"))
+        self.assertEqual(self.data("inspect", "query", "callers", "pick")[0]["qualified"], "main")
+        self.assertEqual(len(self.data("inspect", "query", "callees", "main")), 2)
+        self.assertEqual(self.data("inspect", "query", "layout", "Header")[0]["layout"]["fields"][1]["offsetBits"], 32)
+        self.assertEqual(self.data("inspect", "query", "constants", "magic")[0]["constant"], "42")
+        self.assertIn("nodiscard", self.data("inspect", "query", "annotations", "pick")[0]["attributes"])
+        self.assertTrue(self.data("inspect", "query", "constraints", "id"))
         source.write_text(
             source.read_text()
             .replace("unsigned size", "unsigned long size")
             .replace("int main()", "int pick(int n){return n;}\nint main()")
         )
-        changes = self.data("diff", "--semantic", "--since", "v1")
+        changes = self.data("inspect", "diff", "--semantic", "--since", "v1")
         call = next(row for row in changes if row["kind"] == "calls" and row["anchor"][2] == "pick(0)")
         self.assertEqual(call["after"][0]["conversions"][0]["casts"], [])
         self.assertTrue(any(row["anchor"][1] == "Header" for row in changes))
-        self.assertEqual(len(self.data("query", "overloads", "pick")[0]["indexedDeclarations"]), 2)
+        self.assertEqual(len(self.data("inspect", "query", "overloads", "pick")[0]["indexedDeclarations"]), 2)
 
     def test_27_documentation_release_gate(self):
         self.cmd("init", "--lib", "widgets")
@@ -913,7 +913,7 @@ export int answer(){return 42;}
         )
         output = self.arena / "first api"
         record = self.data("doc", "--save", "initial", "--out", output)
-        package = self.data("pack", "--api-since", "initial", "--dry-run")
+        package = self.data("pkg", "pack", "--api-since", "initial", "--dry-run")
         self.assertEqual(package["apiComparison"]["candidate"], record["surfaceSha256"])
         source.write_text(source.read_text() + "export int answer(int n){return n;}\n")
         changed = self.data("doc", "--since", "initial", "--deny-breaking")["comparison"]
@@ -922,7 +922,7 @@ export int answer(){return 42;}
         source.write_text(source.read_text().replace("unsigned count", "unsigned long count"))
         bad = self.data("doc", "--since", output / "api.json", "--deny-breaking", status=1)
         self.assertGreater(bad["comparison"]["breaking"], 0)
-        self.cmd("pack", "--api-since", "initial", "--dry-run", status=1)
+        self.cmd("pkg", "pack", "--api-since", "initial", "--dry-run", status=1)
         damaged = dict(record, surfaceSha256="0" * 64)
         self.save("bad.json", json.dumps(damaged))
         self.cmd("doc", "--since", "bad.json", status=1)
@@ -934,13 +934,13 @@ export int answer(){return 42;}
         self.save("app/cx.toml", '[package]\nname="app"\n')
         self.save("samples/a/cx.toml", '[package]\nname="independent"\n')
         self.save("other/cx.toml", '[package]\nname="other"\n')
-        doc = json.loads(self.cmd("config", cwd=self.cwd / "samples/a").stdout)
+        doc = json.loads(self.cmd("project", "config", cwd=self.cwd / "samples/a").stdout)
         self.assertEqual(doc["name"], "independent")
-        self.cmd("config", cwd=self.cwd / "other", status=1)
+        self.cmd("project", "config", cwd=self.cwd / "other", status=1)
         self.save(
             "cx.toml", '[workspace]\ndefault="app"\nexclude=["app"]\n[workspace.members]\napp="app"\n'
         )
-        self.cmd("config", status=1)
+        self.cmd("project", "config", status=1)
 
     def test_29_calendar_and_link_inputs(self):
         self.save("cx.toml", '[package]\nname="dates"\n[native]\nkind="app"\nsources=["main.cpp"]\n')
@@ -995,7 +995,7 @@ export int answer(){return 42;}
             + '\n[boundary.decode.cases.throw]\ninput=[17]\nexpected=[]\nstatus="exception"\n'
         )
         output = self.arena / "validated"
-        report = self.data("boundary", "decode", "--out", output, "--sandbox")
+        report = self.data("evidence", "boundary", "decode", "--out", output, "--sandbox")
         self.assertTrue(report["passed"])
         for mode, rows in report["cases"].items():
             self.assertEqual(rows["red/cancel"]["status"], "cancelled")
@@ -1042,23 +1042,23 @@ int main(void) {
         )
         self.cmd(tool=client.with_suffix(".exe") if WINDOWS else client,
                  env={"PATH":str(output / "lib") + os.pathsep + self.env["PATH"]})
-        self.cmd("boundary", "decode", "--mode", "builtin", "--since", output)
+        self.cmd("evidence", "boundary", "decode", "--mode", "builtin", "--since", output)
         source.write_text(source.read_text().replace("output[i] = input[i + 2]", "output[i] = input[i]"))
         invalid = self.arena / "bad candidate"
-        broken = self.data("boundary", "decode", "--out", invalid, "--since", output, status=1)
+        broken = self.data("evidence", "boundary", "decode", "--out", invalid, "--since", output, status=1)
         self.assertFalse(broken["cases"]["process"]["red"]["passed"])
         self.assertFalse(invalid.exists())
         config.write_text(config.read_text().replace('output-format = "rgba8"', 'output-format = "bgra8"'))
         self.assertIn(
-            "contract differs", self.cmd("boundary", "decode", "--since", output, status=1).stderr
+            "contract differs", self.cmd("evidence", "boundary", "decode", "--since", output, status=1).stderr
         )
         config.write_text(config.read_text().replace('ownership = "caller"', ""))
-        self.cmd("config", status=1)
+        self.cmd("project", "config", status=1)
 
     def test_31_frozen_ci(self):
         self.cmd("init", "--lib", "foo")
         self.cmd("lock", "--dev")
-        base = self.data("change", "save", "basis", "--sandbox", "--locked", "--offline")
+        base = self.data("evidence", "change", "save", "basis", "--sandbox", "--locked", "--offline")
         flags = ["ci", "--offline", "--sandbox", "--frozen", "basis", "--frozen-id"]
         wrong = self.data(*flags, "0" * 64, "--out", self.arena / "tampered", status=1)
         self.assertNotIn("test", wrong["stages"])
@@ -1086,7 +1086,7 @@ int main(void) {
         self.aurora()
         expr = "aurora::shrink2({255,0,0,255},{0,0,255,0})"
         self.cmd(
-            "scenario",
+            "evidence", "scenario",
             "pin",
             "red",
             expr,
@@ -1114,7 +1114,7 @@ int main(void) {
         self.assertEqual(result["scenarios"]["red"]["status"], "passed")
         self.assertTrue(result["scenarios"]["red"]["constantMatchesRuntime"])
         self.assertEqual((self.cwd / "cx.lock").read_bytes(), locked)
-        self.cmd("scenario", "replay", "red", "--cpp", "26", status=1)
+        self.cmd("evidence", "scenario", "replay", "red", "--cpp", "26", status=1)
         self.assertEqual((self.cwd / "cx.lock").read_bytes(), locked)
 
     def test_33_relative_memory(self):
@@ -1150,7 +1150,7 @@ int main(void) {
         self.assertEqual(row(data)["peakComparison"], "exceeded")
         self.assertGreater(row(data)["peakIncreaseBytes"], 0)
         self.assertEqual(
-            row(self.data("compare", "ref", "-p", "image", "--filter", "thumbnail", "--sandbox", status=1))[
+            row(self.data("evidence", "compare", "ref", "-p", "image", "--filter", "thumbnail", "--sandbox", status=1))[
                 "peakComparison"
             ],
             "exceeded",
@@ -1215,7 +1215,7 @@ int main(void) {
         import tomllib
 
         self.aurora()
-        self.cmd("pin", "clang")
+        self.cmd("toolchain", "pin", "clang")
         fragment = self.cwd / "cx.toolchain.toml"
         saved = fragment.read_text()
         values = tomllib.loads(saved)["policy"]["target"][HOST]["toolchain"]
@@ -1225,33 +1225,33 @@ int main(void) {
         self.cmd("lock", "--workspace", "--dev")
         self.cmd("build", "-p", "image", "--locked", "--offline")
         self.cmd("build", "-p", "image", "--compiler", "gcc", status=1)
-        self.cmd("pin", "clang", "--target", HOST)
+        self.cmd("toolchain", "pin", "clang", "--target", HOST)
         self.assertEqual(fragment.read_text(), saved)
         fragment.write_text(saved + "# a human edit\n")
-        self.cmd("pin", "gcc", status=1)
+        self.cmd("toolchain", "pin", "gcc", status=1)
         self.assertEqual(fragment.read_text(), saved + "# a human edit\n")
         fragment.write_text(saved)
-        self.cmd("pin", "gcc")
+        self.cmd("toolchain", "pin", "gcc")
         self.assertEqual(
             tomllib.loads(fragment.read_text())["policy"]["target"][HOST]["toolchain"]["compiler"],
             "gcc",
         )
         self.cmd("fmt", "--check", "--workspace")
         self.save("cx.fake.toml", '[policy.target.invalid.toolchain]\ncompiler = "gcc"\n')
-        self.cmd("plan", status=1)
+        self.cmd("project", "plan", status=1)
 
     def test_36_manifest_explanations(self):
         import tomllib
 
         self.aurora()
-        config = self.data("config", "--check", "--workspace")
+        config = self.data("project", "config", "--check", "--workspace")
         self.assertEqual(config["status"], "valid")
         self.assertEqual(len(config["packages"]), 5)
-        merged = self.cmd("config", "--workspace", "--toml").stdout
+        merged = self.cmd("project", "config", "--workspace", "--toml").stdout
         self.assertEqual(tomllib.loads(merged), tomllib.loads((self.cwd / "cx.toml").read_text()))
-        self.assertEqual(len(self.data("config", "--workspace")), 5)
+        self.assertEqual(len(self.data("project", "config", "--workspace")), 5)
         field = self.data(
-            "config", "-p", "image", "--explain", "scenarios.thumbnail.budget.peak-extra-bytes"
+            "project", "config", "-p", "image", "--explain", "scenarios.thumbnail.budget.peak-extra-bytes"
         )
         self.assertEqual(field["value"], 16777216)
         source = field["definitions"][0]
@@ -1259,21 +1259,21 @@ int main(void) {
         line = (self.cwd / source["file"]).read_text().splitlines()[source["line"] - 1]
         self.assertTrue(line[source["column"] - 1 :].startswith("16_777_216"))
         rhs = self.data(
-            "config", "-p", "image", "--experiment", "reflect", "--explain", "requires.reflection"
+            "project", "config", "-p", "image", "--experiment", "reflect", "--explain", "requires.reflection"
         )
         self.assertTrue(rhs["value"])
         self.assertEqual(rhs["definitions"][0]["kind"], "experiment")
         self.assertFalse((self.cwd / "cx.lock").exists())
         self.assertFalse((self.cwd / ".cx").exists())
-        self.cmd("config", "--check", "--workspace", "-p", "image", status=1)
-        self.cmd("config", "-p", "image", "--explain", "requires.unknown", status=1)
-        self.cmd("config", "--toml", "--target", "linux-x64", status=1)
-        self.cmd("pin", "gcc")
-        pinned = self.data("config", "-p", "image", "--explain", "toolchain.compiler")
+        self.cmd("project", "config", "--check", "--workspace", "-p", "image", status=1)
+        self.cmd("project", "config", "-p", "image", "--explain", "requires.unknown", status=1)
+        self.cmd("project", "config", "--toml", "--target", "linux-x64", status=1)
+        self.cmd("toolchain", "pin", "gcc")
+        pinned = self.data("project", "config", "-p", "image", "--explain", "toolchain.compiler")
         self.assertEqual(pinned["definitions"][0]["file"], "cx.toolchain.toml")
         self.assertEqual(pinned["value"], "gcc")
         self.save("packages/image/cx.bad.toml", "[unknown]\nflag = 1\n")
-        self.cmd("config", "--workspace", "--check", status=1)
+        self.cmd("project", "config", "--workspace", "--check", status=1)
 
     def test_37_linker_receipts(self):
         import stat
@@ -1368,7 +1368,7 @@ int main(void) {
         self.assertFalse(self.data("cache", "verify")["staleMaps"])
         self.assertEqual(self.data("cache", "prune", "--max-bytes", "0KiB")["remainingBytes"], 0)
         self.cmd("clean")
-        self.cmd("compare", "proof", "--offline", "--locked")
+        self.cmd("evidence", "compare", "proof", "--offline", "--locked")
         self.assertEqual(lock, (self.cwd / "cx.lock").read_bytes())
 
     def test_40_format_native_workspace(self):
@@ -1405,7 +1405,7 @@ int main(void) {
         self.assertEqual(good["passed"], 1)
         self.assertEqual(good["failed"], 0)
         self.assertEqual(good["notRun"], 0)
-        self.assertFalse(self.data("compare", "v1")["changes"])
+        self.assertFalse(self.data("evidence", "compare", "v1")["changes"])
         source.write_text("int main(){return 3;}\n")
         directory = self.arena / "failed"
         bad = self.data("doc", "--test", "--save", "bad", "--out", directory, status=1)
@@ -1420,13 +1420,13 @@ int main(void) {
 
         def rejected(text):
             frag.write_text(text)
-            info = self.data("config", "--check", status=1)
+            info = self.data("project", "config", "--check", status=1)
             self.assertEqual(info["format"], "cx-config-check/1")
             self.assertEqual(info["status"], "invalid")
             (item,) = info["diagnostics"]
             self.assertEqual(item["code"], "toml")
             self.assertEqual(Path(item["file"]), frag)
-            self.assertIn(f"{frag.as_posix()}:{item['line']}:{item['column']}", self.cmd("config", status=1).stderr)
+            self.assertIn(f"{frag.as_posix()}:{item['line']}:{item['column']}", self.cmd("project", "config", status=1).stderr)
             return item
 
         item = rejected("# 主项目\n[package]\ncpp = '23'\n")
@@ -1445,7 +1445,7 @@ int main(void) {
         self.assertEqual(rejected("[package]\ncpp = nan\n")["line"], 2)
         self.assertEqual(rejected("[package]\ncpp = 2026-12-20\n")["line"], 2)
         frag.write_text("[package]\ncpp = 23\n")
-        self.assertEqual(self.data("config", "--check")["status"], "valid")
+        self.assertEqual(self.data("project", "config", "--check")["status"], "valid")
         self.assertFalse((self.cwd / "cx.lock").exists())
         self.assertFalse((self.cwd / ".cx").exists())
 
@@ -1514,7 +1514,7 @@ int main(void) {
         self.assertEqual(deps.read_bytes(), authored)
         self.cmd("remove", "aurora-image")
         self.assertEqual(deps.read_bytes(), beginning + b"# [dependencies]\r\n")
-        self.assertEqual(self.data("config", "--check")["status"], "valid")
+        self.assertEqual(self.data("project", "config", "--check")["status"], "valid")
 
     def test_45_independent_header_groups(self):
         project = self.save(
@@ -1658,15 +1658,15 @@ int left(){return LEFT;}
         )
         sample = self.save("assets/test.bin", "A\0z")
         self.save("assets/private.txt", "not for distribution")
-        old = self.data("scenario", "pin", "issue", "sample()", "--input", "assets/test.bin",
+        old = self.data("evidence", "scenario", "pin", "issue", "sample()", "--input", "assets/test.bin",
                         "--expect", "65", "--sandbox", status=1)
         self.assertEqual(old["actual"], 66)
         self.assertEqual(old["status"], "failed")
         with_file, without_file = self.arena / "shared.json", self.arena / "redacted.json"
-        self.cmd("scenario", "export", "issue", "--evidence", "--out", without_file)
-        self.cmd("scenario", "export", "issue", "--evidence", "--out", with_file, "--attach",
+        self.cmd("evidence", "scenario", "export", "issue", "--evidence", "--out", without_file)
+        self.cmd("evidence", "scenario", "export", "issue", "--evidence", "--out", with_file, "--attach",
                  "assets/private.txt", status=1)
-        sharing = self.data("scenario", "export", "issue", "--evidence", "--at", "1",
+        sharing = self.data("evidence", "scenario", "export", "issue", "--evidence", "--at", "1",
                             "--out", with_file, "--attach", "assets/test.bin")
         self.assertNotIn(str(self.cwd), with_file.read_text())
         self.assertNotIn("private.txt", with_file.read_text())
@@ -1674,32 +1674,32 @@ int left(){return LEFT;}
         self.assertFalse(json.loads(without_file.read_text())["attachments"])
         self.assertEqual(sharing["sha256"], hashlib.sha256(with_file.read_bytes()).hexdigest())
         sample.write_bytes(b"B")
-        self.cmd("scenario", "replay", "issue", status=1)
-        self.assertEqual(len(self.data("scenario", "history", "issue")), 1)
+        self.cmd("evidence", "scenario", "replay", "issue", status=1)
+        self.assertEqual(len(self.data("evidence", "scenario", "history", "issue")), 1)
         client = self.arena / "new"
         (client / "src").mkdir(parents=True)
         shutil.copy(self.cwd / "cx.toml", client)
         shutil.copy(source, client / "src")
-        self.cmd("scenario", "import", without_file, cwd=client)
-        unavailable = self.data("scenario", "verify", "issue", status=1, cwd=client)
+        self.cmd("evidence", "scenario", "import", without_file, cwd=client)
+        unavailable = self.data("evidence", "scenario", "verify", "issue", status=1, cwd=client)
         self.assertEqual(unavailable["status"], "not-run")
         self.assertIsNone(unavailable["current"])
         self.assertEqual(unavailable["inputs"]["assets/test.bin"], "missing")
-        self.cmd("scenario", "forget", "issue", cwd=client)
+        self.cmd("evidence", "scenario", "forget", "issue", cwd=client)
         altered = self.arena / "broken.json"
         doc = json.loads(with_file.read_text())
         doc["observation"]["actual"] = 65
         altered.write_text(json.dumps(doc))
-        self.cmd("scenario", "import", altered, cwd=client, status=1)
-        self.cmd("scenario", "import", with_file, "--sha256", "0" * 64, cwd=client, status=1)
-        imported = self.data("scenario", "import", with_file, "--sha256", sharing["sha256"], cwd=client)
+        self.cmd("evidence", "scenario", "import", altered, cwd=client, status=1)
+        self.cmd("evidence", "scenario", "import", with_file, "--sha256", "0" * 64, cwd=client, status=1)
+        imported = self.data("evidence", "scenario", "import", with_file, "--sha256", sharing["sha256"], cwd=client)
         self.assertFalse(imported["executed"])
-        again = self.data("scenario", "verify", "issue", "--reproduce", cwd=client)
+        again = self.data("evidence", "scenario", "verify", "issue", "--reproduce", cwd=client)
         self.assertTrue(again["failureReproduced"])
         self.assertEqual(again["current"]["status"], "failed")
         patch = {"src/compute.cppm": source.read_text().replace("c+1", "c")}
         page = self.arena / "compare.html"
-        fixed = self.data("scenario", "verify", "issue", "--overlay", "-", "--full", "--out", page,
+        fixed = self.data("evidence", "scenario", "verify", "issue", "--overlay", "-", "--full", "--out", page,
                           cwd=client, stdin=json.dumps(patch))
         self.assertTrue(fixed["ok"])
         self.assertEqual(fixed["delta"]["actual"]["before"], 66)
@@ -1709,10 +1709,10 @@ int left(){return LEFT;}
         self.assertEqual((client / "src/compute.cppm").read_bytes(), source.read_bytes())
         self.assertFalse((client / "cx.lock").exists())
         self.assertFalse((client / "assets/test.bin").exists())
-        self.assertEqual(self.data("scenario", "history", "issue", cwd=client), [])
-        self.cmd("scenario", "verify", "issue", "--overlay", "-", cwd=client, status=1,
+        self.assertEqual(self.data("evidence", "scenario", "history", "issue", cwd=client), [])
+        self.cmd("evidence", "scenario", "verify", "issue", "--overlay", "-", cwd=client, status=1,
                  stdin=json.dumps({"../escape.cpp": "bad"}))
-        self.cmd("scenario", "verify", "issue", "--overlay", "-", cwd=client, status=1,
+        self.cmd("evidence", "scenario", "verify", "issue", "--overlay", "-", cwd=client, status=1,
                  stdin=json.dumps({"cx.toml": "bad"}))
 
     def test_48_live_scenario_scope_and_service(self):
@@ -1720,12 +1720,12 @@ int left(){return LEFT;}
         main = self.save("src/pixel.cppm", "export module pixel;\nexport int decode(long){return 7;}\n")
         # Even preprocessing the menu fails. It is not imported by the pinned call.
         self.save("src/menu.cppm", 'export module menu;\n#error menu is unfinished\n')
-        baseline = self.data("scenario", "pin", "one", "decode(1)", "--import", "pixel", "--compiler",
+        baseline = self.data("evidence", "scenario", "pin", "one", "decode(1)", "--import", "pixel", "--compiler",
                              "clang", "--expect", "7", "--sandbox")
         self.assertEqual(baseline["omitted"], ["src/menu.cppm"])
         self.assertTrue(baseline["calls"])
         fixed = {"src/pixel.cppm": main.read_text() + "export int decode(int){return 7;}\n"}
-        first = self.data("scenario", "preview", "one", "--full", "--overlay", "-",
+        first = self.data("evidence", "scenario", "preview", "one", "--full", "--overlay", "-",
                           status=1, stdin=json.dumps(fixed))
         self.assertEqual(first["status"], "passed")
         self.assertEqual(first["fullBuild"]["status"], "failed")
@@ -1737,12 +1737,12 @@ int left(){return LEFT;}
             return json.dumps({"jsonrpc": "2.0", "id": i, "method": method, "params": {
                 "name": "one", "version": version, "files": files}})
         start = req(1, 2, fixed)
-        denied = self.cmd("serve", stdin=start+"\n")
+        denied = self.cmd("ide", "serve", stdin=start+"\n")
         self.assertIn("error",json.loads(denied.stdout))
         stream = [start, req(2, 1, {}), req(3, 3, {"src/pixel.cppm": "export module pixel;\nbad type;\n"}),
                   req(4, 4, {}), json.dumps({"jsonrpc":"2.0", "id":5, "method":"cx/v1/metadata",
                                             "params":{"files":fixed}})]
-        rpc = self.cmd("serve", "--allow-preview", "one", stdin="\n".join(stream)+"\n")
+        rpc = self.cmd("ide", "serve", "--allow-preview", "one", stdin="\n".join(stream)+"\n")
         a,b,c,d,e = [json.loads(t) for t in rpc.stdout.splitlines()]
         self.assertEqual(a["result"]["version"], 2)
         self.assertEqual(a["result"]["current"]["actual"], 7)
@@ -1752,7 +1752,7 @@ int left(){return LEFT;}
         self.assertEqual(c["result"]["reference"]["actual"], 7)
         self.assertEqual(d["result"]["bindingVerdict"], "same")
         self.assertEqual(e["result"]["freshness"]["unsaved"], ["src/pixel.cppm"])
-        self.assertEqual(len(self.data("scenario","history","one")), 1)
+        self.assertEqual(len(self.data("evidence", "scenario","history","one")), 1)
         self.assertNotIn("decode(int)", main.read_text())
 
     def test_49_automation_surface_and_errors(self):
@@ -1771,7 +1771,7 @@ int left(){return LEFT;}
         self.assertEqual(self.data("no-such-command", status=None)["format"], "cx-error/1")
         self.assertEqual(self.data("check", status=1)["ok"], False)
         self.assertEqual(self.data("repl",status=1)["error"]["code"], "arguments")
-        self.assertEqual(self.data("eval", "6 * 7")["rendered"], "42")
+        self.assertEqual(self.data("tool", "eval", "6 * 7")["rendered"], "42")
         self.save("ok.cpp","int main(){}\n")
         checked = self.data("check", "ok.cpp")
         self.assertTrue(checked["ok"])
@@ -1807,25 +1807,25 @@ int left(){return LEFT;}
         self.assertFalse((self.cwd / ".cx").exists())
         self.assertFalse((self.cwd / "cx.lock").exists())
         self.assertEqual(preview["resolved"]["cx-index:fmt"],"12.2.1")
-        pinned=self.data("pin","gcc")
+        pinned=self.data("toolchain", "pin","gcc")
         self.assertIn("lockSha256",pinned)
         real=self.data("add","bcr:fmt")
         self.assertEqual(real["resolved"],preview["resolved"])
         self.assertTrue(real["applied"])
         self.assertIn("fmt",real["origin"])
-        self.assertGreater(self.data("index","check")["releases"],0)
+        self.assertGreater(self.data("registry", "index","check")["releases"],0)
         keys=self.data("lock","--workspace","--dev")
         self.assertIn("cx-index:fmt",keys["sources"])
-        graph=self.data("tree","--workspace","--locked","--offline")
+        graph=self.data("pkg", "tree","--workspace","--locked","--offline")
         self.assertTrue(graph["packages"]["cx-index:fmt"]["matchesLock"])
-        why=self.data("why","fmt")
+        why=self.data("pkg", "why","fmt")
         self.assertIn(["app","cx-index:fmt"],why["paths"])
         self.assertEqual(next(e for e in why["edges"] if e["to"]=="cx-index:fmt")["constraint"],"12.2.1")
-        self.assertEqual(self.data("why","other",status=1)["error"]["code"],"why")
+        self.assertEqual(self.data("pkg", "why","other",status=1)["error"]["code"],"why")
         self.assertTrue(self.data("update","fmt","--dry-run")["dryRun"])
-        bundle=self.data("fetch","--locked","--offline","--out",self.arena/"kit")
+        bundle=self.data("pkg", "fetch","--locked","--offline","--out",self.arena/"kit")
         self.assertEqual(bundle["bundle"]["sha256"],hashlib.sha256((self.arena/"kit/bundle.json").read_bytes()).hexdigest())
-        self.assertTrue(self.data("fetch","--from",self.arena/"kit")["locked"])
+        self.assertTrue(self.data("pkg", "fetch","--from",self.arena/"kit")["locked"])
         self.assertFalse(self.data("remove","fmt","--dry-run")["applied"])
         self.assertTrue(self.data("remove","fmt")["applied"])
         root=self.cwd/"cx.toml"
@@ -1839,7 +1839,7 @@ int left(){return LEFT;}
     def test_51_json_watch_and_dev(self):
         import queue, threading
         self.cmd("init","auto")
-        row=self.data("dev","--once")
+        row=self.data("dev", "watch","--once")
         self.assertTrue(row["ok"])
         self.assertEqual(row["steps"][0]["command"],"build")
         self.assertEqual(row["applicationOutput"],"stderr")
@@ -1898,7 +1898,7 @@ os.execvp('g++',['g++',*args])
         self.assertLess(stages["api"]["startUs"],stages["idle"]["endUs"])
         self.assertGreaterEqual(stages["api"]["startUs"],stages["impl"]["endUs"])
         self.assertGreaterEqual(stages[""]["startUs"],stages["api"]["endUs"])
-        slow=self.data("why","slow")
+        slow=self.data("pkg", "why","slow")
         self.assertEqual(slow["waits"]["measuredUnits"],4)
         self.assertFalse(slow["hasBaseline"])
         critical=slow["criticalPath"]
@@ -1907,7 +1907,7 @@ os.execvp('g++',['g++',*args])
         self.assertLessEqual(critical["microseconds"],cold["timings"]["buildUs"])
         impl.write_text("export module impl;\nexport int value(){return 8;}\n")
         self.data("build","-j","2","--compiler","gcc")
-        history=self.data("why","rebuild","main.cpp")
+        history=self.data("pkg", "why","rebuild","main.cpp")
         self.assertEqual(len(history["units"]),1)
         changed=history["units"][0]["id"]
         self.assertIn("imported-module",history["causes"][changed]["changed"])
@@ -1917,9 +1917,9 @@ os.execvp('g++',['g++',*args])
         self.assertTrue(mid.endswith("api.cppm"))
         impl.write_text("export module impl;\nexport int value(){return broken;}\n")
         self.cmd("build","-j","2","--compiler","gcc",status=1)
-        self.assertEqual(self.data("why","rebuild","main.cpp"),history)
-        self.data("why","slow","absent",status=1)
-        self.assertIn("critical path",self.cmd("why","slow").stdout)
+        self.assertEqual(self.data("pkg", "why","rebuild","main.cpp"),history)
+        self.data("pkg", "why","slow","absent",status=1)
+        self.assertIn("critical path",self.cmd("pkg", "why","slow").stdout)
 
     def test_53_audit_poison_repair_and_diagnostics(self):
         self.cmd("init","article")
@@ -1933,13 +1933,13 @@ os.execvp('g++',['g++',*args])
         self.assertEqual(warm["diagnostics"][0]["severity"],"warning")
         build=self.data("build")
         self.assertEqual(build["diagnostics"],cold["diagnostics"])
-        ordinary=self.data("audit","--out",self.arena/"report")
+        ordinary=self.data("evidence", "audit","--out",self.arena/"report")
         self.assertTrue(ordinary["ok"])
         self.assertEqual((ordinary["incremental"]["cached"],ordinary["clean"]["compiled"]),(1,1))
         self.assertEqual(json.loads((self.arena/"report"/"report.json").read_text()),ordinary)
         self.assertEqual((self.arena/"report"/"clean.json").read_bytes(),
                          (self.arena/"report"/"incremental.json").read_bytes())
-        self.data("audit","--out",self.arena/"report",status=1)
+        self.data("evidence", "audit","--out",self.arena/"report",status=1)
         obj=Path(build["units"][0]["object"])
         receipt=Path(str(obj)+".json")
         stamp=json.loads(receipt.read_text())
@@ -1947,18 +1947,18 @@ os.execvp('g++',['g++',*args])
         subprocess.run(["g++","-x","c++","-","-c","-o",str(obj)],input=b"int main(){return 42;}",check=True)
         stamp["digests"][0]=hashlib.sha256(obj.read_bytes()).hexdigest()
         receipt.write_text(json.dumps(stamp))
-        bad=self.data("audit",status=1)
+        bad=self.data("evidence", "audit",status=1)
         self.assertEqual(bad["status"],"diverged")
         self.assertEqual(bad["firstDifference"]["section"],"units")
         self.assertTrue(bad["firstDifference"]["path"].endswith("objectSha256"))
         self.assertTrue(Path(bad["evidence"],"incremental.json").is_file())
-        fixed=self.data("audit","--repair")
+        fixed=self.data("evidence", "audit","--repair")
         self.assertEqual(fixed["status"],"repaired")
         self.assertTrue(fixed["repair"]["equivalent"])
-        self.assertEqual(self.data("audit")["status"],"passed")
+        self.assertEqual(self.data("evidence", "audit")["status"],"passed")
         self.cmd("run")
         main.write_text("int main(){return broken;}\n")
-        failed=self.data("audit",status=1)
+        failed=self.data("evidence", "audit",status=1)
         self.assertEqual(failed["error"]["code"],"compiler")
         self.assertEqual(failed["diagnostics"][0]["line"],1)
 
@@ -1988,7 +1988,7 @@ os.execvp('g++',['g++',*args])
         self.assertEqual(red["status"],"failed")
         self.assertTrue(red["equivalent"])
         self.assertEqual(red["clean"]["failed"],1)
-        self.data("audit","--semantic","--compiler","gcc",status=1)
+        self.data("evidence", "audit","--semantic","--compiler","gcc",status=1)
 
     def test_55_host_target_resolution_and_frozen_replay(self):
         index=self.arena/"host-index"
@@ -1999,7 +1999,7 @@ os.execvp('g++',['g++',*args])
             self.cwd.mkdir(parents=True)
             self.save("cx.toml",f'[package]\nname="shared"\nversion="{version}.0.0"\nexports=["shared"]\n')
             self.save("src/lib.cppm",f'export module shared;\nexport int identify(){{return {version};}}\n')
-            self.cmd("index","add","--owner","demo","--project",f"v{version}","--index-dir",index)
+            self.cmd("registry", "index","add","--owner","demo","--project",f"v{version}","--index-dir",index)
         self.cwd=project
         self.save("cx.toml",'[workspace]\ndefault="app"\n[workspace.members]\napp="app"\nmakecode="tools/gen"\n')
         self.save("app/cx.toml",'''[package]
@@ -2028,18 +2028,18 @@ int main(int n,char**args){
     return std::fclose(f);
 }
 ''')
-        plan=self.data("plan")
+        plan=self.data("project", "plan")
         self.assertEqual(plan["packages"]["cx-index:shared"]["config"]["version"],"2.0.0")
         self.assertEqual(plan["packages"]["host:cx-index:shared"]["config"]["version"],"1.0.0")
         self.assertFalse((project/".cx").exists())
-        self.data("fetch")
+        self.data("pkg", "fetch")
         frozen=(project/"cx.lock").read_bytes()
         self.env["CX_INDEX"]=str(self.arena/"no-index")
         self.cmd("run","--locked","--offline","--allow-tools")
-        tree=self.data("tree","--locked","--offline")
+        tree=self.data("pkg", "tree","--locked","--offline")
         self.assertTrue(tree["packages"]["host:cx-index:shared"]["matchesLock"])
         self.assertEqual((project/"cx.lock").read_bytes(),frozen)
-        audit=self.data("audit","--locked","--offline","--allow-tools")
+        audit=self.data("evidence", "audit","--locked","--offline","--allow-tools")
         self.assertTrue(audit["equivalent"])
 
     def test_56_preview_inputs_and_unsupported_target(self):
@@ -2050,7 +2050,7 @@ int main(int n,char**args){
         if WINDOWS:
             trap.write_text("from pathlib import Path\nPath(__file__).with_name('started').touch()\nraise SystemExit(1)\n")
         trap=self.helper(trap)
-        preview=self.data("plan",env={"CX_CXX":str(trap)})
+        preview=self.data("project", "plan",env={"CX_CXX":str(trap)})
         self.assertEqual(preview["format"],"cx-plan/1")
         self.assertEqual(preview["status"],"permission-required")
         self.assertTrue(preview["readOnly"])
@@ -2066,14 +2066,14 @@ int main(int n,char**args){
             seen.add(task["id"])
         self.assertIn("generate/viewer/displayLUT",seen)
         (self.cwd/"apps/viewer/assets/ramp.txt").unlink()
-        unavailable=self.data("plan")
+        unavailable=self.data("project", "plan")
         self.assertEqual(unavailable["status"],"blocked")
         self.assertIn("ramp.txt",str(unavailable["blockers"]))
         self.save("apps/viewer/assets/ramp.txt","xx\n")
         self.data("lock")
-        self.data("plan","--locked")
+        self.data("project", "plan","--locked")
         self.save("apps/viewer/cx.flags.toml","[diagnostics]\nstrict=true\n")
-        self.assertEqual(self.data("plan","--locked",status=1)["error"]["code"],"locked")
+        self.assertEqual(self.data("project", "plan","--locked",status=1)["error"]["code"],"locked")
         self.save("cx.toml",'[workspace]\ndefault="viewer"\n[workspace.members]\nviewer="apps/viewer"\n[release]\nlinux-x64=["viewer"]\nwindows-x64-gnu=["viewer"]\n')
         self.save("apps/viewer/cx.toml",'[package]\nname="viewer"\nversion="1.0.0"\n[platform]\nos=["'+("windows" if WINDOWS else "linux")+'"]\n')
         self.save("apps/viewer/src/main.cpp","int main(){}\n")
@@ -2081,7 +2081,7 @@ int main(int n,char**args){
         self.assertEqual((matrix["passed"],matrix["failed"]),(1,1))
         self.assertIn("platform.os",str(matrix["targets"]))
         self.save("apps/viewer/cx.toml",'[package]\nname="viewer"\nversion="1.0.0"\n[dependencies]\nfmt="12.2.1"\n')
-        gap=self.data("plan",env={"CX_SOURCE_ROOT":str(self.arena/"no-checkout")})
+        gap=self.data("project", "plan",env={"CX_SOURCE_ROOT":str(self.arena/"no-checkout")})
         self.assertEqual(gap["status"],"blocked")
         self.assertEqual(gap["downloads"][0]["id"],"cx-index:fmt")
         self.assertEqual(len(gap["downloads"][0]["sha256"]),64)
@@ -2124,7 +2124,7 @@ int main(int n,char **v) {
         self.assertEqual(failed["error"]["code"],"smoke")
         self.assertEqual(archive.read_bytes(),original)
         source.write_text('#include <cstdio>\nint main(){return std::fopen("'+(self.cwd/'cx.toml').as_posix()+'","r")?0:7;}\n')
-        denied=self.data("pack","--smoke","--out",out,status=1)
+        denied=self.data("pkg", "pack","--smoke","--out",out,status=1)
         self.assertIn("exit 7",denied["error"]["message"])
         self.assertEqual(archive.read_bytes(),original)
 
@@ -2215,7 +2215,7 @@ export constexpr Color pixel(){return {1,2,3,4};}
                 ("label()","abc","general"),
             ]:
                 with self.subTest(family=family,expr=expression):
-                    data=self.data("call",expression,"--evaluation","both","--compiler",family,
+                    data=self.data("evidence", "call",expression,"--evaluation","both","--compiler",family,
                                    "--expect",json.dumps(expected),"--sandbox")
                     self.assertEqual(data["serializer"],serializer)
                     self.assertEqual(data["actual"],expected)
@@ -2223,10 +2223,10 @@ export constexpr Color pixel(){return {1,2,3,4};}
                     self.assertEqual(data["constantMatchesRuntime"],True)
                     if family=="clang":
                         self.assertIn(expression,[c["expression"] for c in data["calls"]])
-            again=self.data("call","label()","--evaluation","both","--compiler",family)
+            again=self.data("evidence", "call","label()","--evaluation","both","--compiler",family)
             self.assertEqual(again["serializer"],"general")
             self.assertEqual(again["actual"],"abc")
-        bad=self.data("call","not_a_function()","--compiler","gcc",status=1)
+        bad=self.data("evidence", "call","not_a_function()","--compiler","gcc",status=1)
         self.assertEqual(bad["error"]["code"],"compiler")
 
     def test_60_affected_does_not_skip_unknown_dependencies(self):
@@ -2282,9 +2282,9 @@ int main() {
         data = self.data("add", "libabc", "--git", "../libabc", "--ref", "main", "--as", "math")
         self.assertEqual(data["resolved"]["git:libabc"], "1.2.0")
         self.assertIn('math = {', manifest.read_text())
-        self.assertEqual(self.data("why", "math", "--locked", "--offline")["edges"][0]["alias"], "math")
+        self.assertEqual(self.data("pkg", "why", "math", "--locked", "--offline")["edges"][0]["alias"], "math")
         bundle = self.arena / "bundle"
-        self.cmd("fetch", "--locked", "--offline", "--out", bundle)
+        self.cmd("pkg", "fetch", "--locked", "--offline", "--out", bundle)
         lock = self.cwd / "cx.lock"
         before = lock.read_bytes()
         (lib / "src/a.cppm").write_text("export module abc;\nexport int abc_value(){return 456;}\n")
@@ -2302,10 +2302,10 @@ int main() {
             shutil.copytree(original,self.cwd,ignore=shutil.ignore_patterns(".cx"))
             (self.cwd/"cx.lock").write_bytes(before)
             if n=="online":
-                self.cmd("fetch","--locked")
+                self.cmd("pkg", "fetch","--locked")
             else:
                 lib.rename(self.arena/"gone")
-                self.cmd("fetch","--from",bundle)
+                self.cmd("pkg", "fetch","--from",bundle)
             self.assertEqual(self.cmd("run","--locked","--offline").stdout,"123\n")
             self.assertEqual((self.cwd/"cx.lock").read_bytes(),before)
         self.cmd("remove", "math", "--offline")
@@ -2314,30 +2314,30 @@ int main() {
     def test_62_git_registry_link_and_single_project(self):
         lib, commit = self.git_library()
         team = self.arena / "team"
-        self.data("registry", "init", team, "--name", "team")
-        self.assertEqual(self.data("registry","check",team)["packages"], 0)
+        self.data("registry", "manage", "init", team, "--name", "team")
+        self.assertEqual(self.data("registry", "manage","check",team)["packages"], 0)
         args=("registry","link",lib,"--index-dir",team,"--owner","alice","--ref","v1.2.0")
         test=self.data(*args,"--dry-run")
         self.assertEqual(test["source"]["commit"],commit)
-        self.assertEqual(self.data("registry","check",team)["packages"],0)
+        self.assertEqual(self.data("registry", "manage","check",team)["packages"],0)
         released=self.data(*args)
         self.assertFalse(self.data(*args)["changed"])
         self.assertFalse((team/"sources").exists())
-        self.assertEqual(self.data("registry","check",team,"--offline")["releases"],1)
+        self.assertEqual(self.data("registry", "manage","check",team,"--offline")["releases"],1)
         index_rev=self.git_commit(team,"index")
         using_local={"CX_INDEX":str(team)}
         self.cmd("add","libabc@1.2.0","--offline",env=using_local)
         self.assertEqual(self.cmd("run","--offline","--locked",env=using_local).stdout,"123\n")
         self.cmd("remove","libabc",env=using_local)
-        self.data("registry","add","team","../team","--ref","main")
-        self.data("registry","add","single","../libabc","--ref","v1.2.0")
-        self.assertEqual(set(self.data("registry","list")["registries"]),{"team","single"})
-        self.assertEqual(self.data("registry","sync","team","--offline")["registries"]["team"]["commit"],index_rev)
+        self.data("registry", "manage","add","team","../team","--ref","main")
+        self.data("registry", "manage","add","single","../libabc","--ref","v1.2.0")
+        self.assertEqual(set(self.data("registry", "manage","list")["registries"]),{"team","single"})
+        self.assertEqual(self.data("registry", "manage","sync","team","--offline")["registries"]["team"]["commit"],index_rev)
         for reg in ["team","single"]:
             pkg=reg+":libabc"
-            found=self.data("search","lib","--registry",reg,"--offline")
+            found=self.data("pkg", "search","lib","--registry",reg,"--offline")
             self.assertEqual(found["packages"][0]["package"]["locator"],pkg+"@1.2.0")
-            details=self.data("info",pkg,"--offline")["package"]
+            details=self.data("pkg", "info",pkg,"--offline")["package"]
             self.assertEqual(details["source"]["sha256"],released["source"]["sha256"])
             item=self.data("add",pkg+"@1.2.0","--offline")["upstream"][pkg]
             self.assertEqual(item["source"]["sha256"],released["source"]["sha256"])
@@ -2346,17 +2346,17 @@ int main() {
                 self.assertEqual(item["sourceProvenance"]["commit"],commit)
             self.assertEqual(self.cmd("run","--locked","--offline").stdout,"123\n")
             self.cmd("remove","libabc")
-        self.data("registry","remove","single")
-        self.assertEqual(set(self.data("registry","list")["registries"]),{"team"})
-        self.cmd("registry","add","bcr",lib,status=1)
-        self.cmd("registry","add","bad","https://user:password@invalid.example/repo.git",status=1)
+        self.data("registry", "manage","remove","single")
+        self.assertEqual(set(self.data("registry", "manage","list")["registries"]),{"team"})
+        self.cmd("registry", "manage","add","bcr",lib,status=1)
+        self.cmd("registry", "manage","add","bad","https://user:password@invalid.example/repo.git",status=1)
         self.cmd("add",lib,"--ref","--upload-pack=should-fail",status=None)
         self.cmd("add",lib,"--path","../team",status=1)
         self.assertNotIn("password",(self.cwd/"cx.toml").read_text())
         (lib/"src/a.cppm").write_text("export module abc;\nexport int abc_value(){return 789;}\n")
         self.git_commit(lib,"illegally changed version")
-        self.cmd("registry","link",lib,"--owner","alice","--index-dir",team,status=1)
-        self.assertEqual(self.data("registry","check",team)["releases"],1)
+        self.cmd("registry", "manage","link",lib,"--owner","alice","--index-dir",team,status=1)
+        self.assertEqual(self.data("registry", "manage","check",team)["releases"],1)
 
     def archive_sample(self, path, entries):
         import zipfile
@@ -2407,26 +2407,26 @@ int main() {
                     '[adapters.lib]\nsources=["src/api.cpp"]\ndefines=["CX_ENABLED=1"]\n')
                 self.save("src/main.cpp",'#include <cstdio>\n#include <fancy/value.hpp>\nint twice();\n'
                     'int main(){static_assert(CX_ENABLED == 1); std::printf("%d %d\\n",answer(),twice());}\n')
-                self.data("registry","add","vendor",reg,"--path",scheme,"--offline")
-                found=self.data("search","fancy","--registry","vendor","--offline")["packages"][0]
+                self.data("registry", "manage","add","vendor",reg,"--path",scheme,"--offline")
+                found=self.data("pkg", "search","fancy","--registry","vendor","--offline")["packages"][0]
                 self.assertEqual(found["package"]["provider"],scheme)
                 locator="vendor:"+package
-                details=self.data("info",locator,"--offline")["package"]
+                details=self.data("pkg", "info",locator,"--offline")["package"]
                 self.assertEqual(details["format"],"cx-package/1")
                 self.assertEqual(details["version"],version)
                 self.assertEqual(details["dependencies"][0]["role"],"host" if number==0 else "build")
                 opts=["--as","lib","--archive",reg/"api.zip","--offline"]
                 if number==2:
-                    self.assertTrue(self.data("info",locator+"@1.0.1","--offline")["package"]["yanked"])
+                    self.assertTrue(self.data("pkg", "info",locator+"@1.0.1","--offline")["package"]["yanked"])
                     original=(self.cwd/"cx.toml").read_bytes()
                     self.cmd("add",locator+"@1.0.1",*opts,status=1)
                     self.assertEqual(original,(self.cwd/"cx.toml").read_bytes())
                 added=self.data("add",locator,*opts)
                 self.assertEqual(added["upstream"][locator]["source"]["sha256"],sha(payload))
                 self.assertEqual(added["resolved"][locator],version)
-                self.assertEqual(self.data("plan","--locked","--offline")["status"],"planned")
+                self.assertEqual(self.data("project", "plan","--locked","--offline")["status"],"planned")
                 self.assertEqual(self.cmd("run","--locked","--offline").stdout,"42 84\n" if number==2 else "41 82\n")
-                self.assertEqual(self.data("why","lib","--locked","--offline")["edges"][0]["alias"],"lib")
+                self.assertEqual(self.data("pkg", "why","lib","--locked","--offline")["edges"][0]["alias"],"lib")
                 self.assertEqual(len(list((self.cwd/".cx/store").glob("*/src/include/fancy/value.hpp"))),1)
                 tamper=next((self.cwd/".cx/store").glob("*/src/include/fancy/value.hpp"))
                 tamper.write_text("#error changed inside cache\n")
@@ -2473,7 +2473,7 @@ int main() {
         self.assertEqual(manifest,(project/"cx.toml").read_bytes())
         self.assertFalse((project/".cx/store").exists())
         self.data(*fail)
-        self.assertEqual(self.data("tree","--locked","--offline")["edges"][0]["to"],"bcr:safe")
+        self.assertEqual(self.data("pkg", "tree","--locked","--offline")["edges"][0]["to"],"bcr:safe")
 
     def test_65_vcpkg_platform_features_and_git_tables(self):
         project=self.cwd
@@ -2494,8 +2494,8 @@ int main() {
         text='[package]\nname="consumer"\n[registries.vendor]\ngit="../upstream"\nref="main"\n'
         self.save("cx.toml",text+'[adapters.math]\nfeatures=["traits"]\n')
         self.save("src/main.cpp","#include <port.hpp>\nint main(){return FEATURE-1;}\n")
-        self.data("registry","add","extra",reg,"--offline")
-        self.data("registry","remove","extra")
+        self.data("registry", "manage","add","extra",reg,"--offline")
+        self.data("registry", "manage","remove","extra")
         self.assertIn("[registries.vendor]",(project/"cx.toml").read_text())
         info=self.data("add","vendor:port","--as","math","--offline")
         item=info["upstream"]["vendor:port"]
@@ -2508,24 +2508,24 @@ int main() {
         failure=self.data("add","vendor:port","--as","math","--offline",status=1)
         self.assertEqual(failure["error"]["code"],"platform")
         self.assertNotIn("[dependencies]",(project/"cx.toml").read_text())
-        self.data("registry","remove","vendor")
+        self.data("registry", "manage","remove","vendor")
         self.assertNotIn("registries.vendor",(project/"cx.toml").read_text())
 
     def test_66_withdrawal_audit_preserves_lock(self):
         lib,_=self.git_library()
         team=self.arena/"team"
-        self.cmd("registry","init",team)
-        self.cmd("registry","link",lib,"--owner","acme","--index-dir",team,"--ref","v1.2.0")
+        self.cmd("registry", "manage","init",team)
+        self.cmd("registry", "manage","link",lib,"--owner","acme","--index-dir",team,"--ref","v1.2.0")
         self.git_commit(team,"initial")
-        self.cmd("registry","add","team",team,"--ref","main")
+        self.cmd("registry", "manage","add","team",team,"--ref","main")
         self.cmd("add","team:libabc@1.2.0","--as","math")
         original=(self.cwd/"cx.lock").read_bytes()
-        self.assertIn("team:libabc",self.cmd("why","math","--locked","--offline").stdout)
-        checks=self.data("registry","audit","--offline")
+        self.assertIn("team:libabc",self.cmd("pkg", "why","math","--locked","--offline").stdout)
+        checks=self.data("registry", "manage","audit","--offline")
         self.assertEqual(checks["checks"][0]["status"],"active")
-        self.cmd("index","yank","libabc@1.2.0","--index-dir",team,"--owner","acme","--reason","incomplete package")
+        self.cmd("registry", "index","yank","libabc@1.2.0","--index-dir",team,"--owner","acme","--reason","incomplete package")
         self.git_commit(team,"withdraw")
-        changed=self.data("registry","audit","math",status=1)
+        changed=self.data("registry", "manage","audit","math",status=1)
         self.assertGreater(changed["alerts"],0)
         self.assertEqual(changed["checks"][0]["status"],"withdrawn")
         self.assertEqual(changed["checks"][0]["reason"],"incomplete package")
@@ -2556,29 +2556,29 @@ int main() {
         self.assertEqual(data["upstream"]["bcr:math"]["source"]["excludedGitFiles"],[".gitattributes",".gitignore"])
         code=self.save("consumer.cpp","int main(){return result()==83 ? 0:1;}\n")
         team=self.arena/"registry"
-        self.cmd("registry","init",team)
-        report=self.data("publish","--consumer",code,"--run-consumer","--index-dir",team,"--owner","acme","--project","lib")
+        self.cmd("registry", "manage","init",team)
+        report=self.data("pkg", "publish","--consumer",code,"--run-consumer","--index-dir",team,"--owner","acme","--project","lib")
         self.assertEqual(report["packages"]["wrapper"]["downstream"]["execution"],"passed")
-        self.assertEqual(self.data("registry","check",team,"--offline")["snapshots"],1)
+        self.assertEqual(self.data("registry", "manage","check",team,"--offline")["snapshots"],1)
         rev=self.git_commit(team,"publish")
         mirror.rename(self.arena/"unavailable")
         self.cwd=self.arena/"new client"
         self.save("cx.toml",'[package]\nname="app"\n')
         self.save("src/main.cpp","import wrapper;\n"+code.read_text())
-        self.cmd("registry","add","team",team,"--ref",rev,"--offline")
+        self.cmd("registry", "manage","add","team",team,"--ref",rev,"--offline")
         self.cmd("add","team:wrapper@1.5.0","--offline")
-        tree=self.data("tree","--locked","--offline")
+        tree=self.data("pkg", "tree","--locked","--offline")
         self.assertIn("vendor:math",tree["packages"])
         self.cmd("run","--offline","--locked")
         next(team.glob("sources/cx-vendor/sha256/*/src/include/value.hpp")).write_text("#error damaged\n")
-        self.assertEqual(self.data("registry","check",team,"--offline",status=1)["error"]["code"],"integrity")
+        self.assertEqual(self.data("registry", "manage","check",team,"--offline",status=1)["error"]["code"],"integrity")
         self.cmd("run","--offline","--locked")
 
 
     def test_75_probe_catalog_without_compiler(self):
         # A client needs to discover probe names before installing a compiler.
         missing = {"CX_CXC": str(self.cwd/"missing-compiler")}
-        catalog = self.data("capabilities", "--list", env=missing)
+        catalog = self.data("toolchain", "capabilities", "--list", env=missing)
         self.assertTrue(catalog["listed"])
         names = [item["feature"] for item in catalog["probes"]]
         self.assertEqual(len(set(names)), len(names))
@@ -2589,7 +2589,7 @@ int main() {
         self.assertNotIn("compiler", catalog)
         self.assertFalse((self.cwd/".cx").exists())
         for args in [("--list", "--probe", "std.expected"), ("--list","--cached"),("-j","0")]:
-            self.assertIn("error", self.data("capabilities", *args, status=None, env=missing))
+            self.assertIn("error", self.data("toolchain", "capabilities", *args, status=None, env=missing))
 
     def test_76_exact_probes_and_requirements(self):
         self.save("cx.toml",'[package]\nname = "probes"\ncpp = 26\n[requires]\nproposals = ["P2841R7"]\n')
@@ -2607,7 +2607,7 @@ int main() {
         repeated = self.data(*opts,"--cached")
         self.assertEqual(repeated["summary"]["cached"],2)
         self.assertEqual(self.data(*opts)["summary"]["cached"],0)
-        unknown = self.data("capabilities","--probe","P2841R99", status=1)
+        unknown = self.data("toolchain", "capabilities","--probe","P2841R99", status=1)
         self.assertFalse(unknown["requiredSatisfied"])
         self.assertEqual(unknown["summary"]["required"],2)
         self.assertEqual(unknown["summary"]["unavailable"],1)
@@ -2619,7 +2619,7 @@ int main() {
         # Compiler input names use the native path syntax, including spaces.
         env = {"CPLUS_INCLUDE_PATH":str(shadow.parent)}
         def check(status=0):
-            return self.data("capabilities","--probe","std.expected","--cached",env=env,status=status)
+            return self.data("toolchain", "capabilities","--probe","std.expected","--cached",env=env,status=status)
         self.assertEqual(check()["summary"]["cached"],0)
         self.assertEqual(check()["summary"]["cached"],1)
         self.save("headers/expected","#error invalid-overlay\n")
@@ -2653,7 +2653,7 @@ int main() {
                   "int main(){return inspect<std::integral>(read(open()));}\n")
         self.cmd("check")
         self.cmd("run")
-        probe = self.data("capabilities", "--probe", "P2841R7","--cached")
+        probe = self.data("toolchain", "capabilities", "--probe", "P2841R7","--cached")
         self.assertEqual(probe["summary"]["required"],3)
         self.assertEqual(probe["summary"]["cached"],3)
         self.assertEqual(probe["compiler"]["family"],"cxc")
@@ -2723,15 +2723,15 @@ int main() {
     def test_79_conan_git_registry(self):
         folder, files = self.conan_fixture()
         oid = self.git_commit(folder, "Conan index", init=True)
-        meta = self.data("registry","add","vendor",folder,"--offline")
+        meta = self.data("registry", "manage","add","vendor",folder,"--offline")
         self.assertEqual(meta["source"]["commit"], oid)
         self.assertEqual(meta["indexes"]["vendor"]["mode"], "archive")
         self.assertGreaterEqual(meta["indexes"]["vendor"]["documents"], 4)
-        synced = self.data("registry","sync","vendor","--offline")
+        synced = self.data("registry", "manage","sync","vendor","--offline")
         self.assertEqual(synced["indexes"], meta["indexes"])
-        rows = self.data("search","libabc","--registry","vendor","--offline")["packages"]
+        rows = self.data("pkg", "search","libabc","--registry","vendor","--offline")["packages"]
         self.assertEqual(rows[0]["package"]["provider"],"conan")
-        record = self.data("info","vendor:libabc","--offline")["package"]
+        record = self.data("pkg", "info","vendor:libabc","--offline")["package"]
         self.assertEqual(record["version"],"1.10")
         self.assertEqual(record["license"],"MIT")
         self.assertEqual(record["description"],"a usable #library")
@@ -2751,9 +2751,9 @@ int main() {
     def test_80_conan_v2_revision(self):
         folder, files = self.conan_fixture(True)
         mirror = ["--index-dir",folder,"--offline"]
-        rows = self.data("search","lib","--registry","conan",*mirror)["packages"]
+        rows = self.data("pkg", "search","lib","--registry","conan",*mirror)["packages"]
         self.assertEqual([p["name"] for p in rows],["libabc"])
-        rec = self.data("info","conan:libabc/1.10",*mirror)["package"]
+        rec = self.data("pkg", "info","conan:libabc/1.10",*mirror)["package"]
         rev = "a"*32
         self.assertEqual(rec["revision"],rev)
         self.assertEqual(rec["conan"]["reference"],"libabc/1.10#"+rev)
@@ -2762,7 +2762,7 @@ int main() {
         latest=files.parents[2]/"latest.json"
         initial=latest.read_bytes()
         latest.unlink()
-        self.data("info","conan:libabc@1.10#abc",*mirror,status=1)
+        self.data("pkg", "info","conan:libabc@1.10#abc",*mirror,status=1)
         added = self.data("add","conan:libabc@1.10#"+rev,*mirror,"--archive",folder/"abc.zip")
         upstream = added["upstream"]["conan:libabc"]
         self.assertEqual(upstream["conan"]["revision"],rev)
@@ -2770,11 +2770,11 @@ int main() {
         self.assertEqual(len(upstream["source"]["patches"][0]["sha256"]),64)
         self.assertEqual(upstream["source"]["recipeSha256"],rec["source"]["recipeSha256"])
         latest.write_bytes(initial)
-        self.assertEqual(self.data("registry","audit",*mirror)["alerts"],0)
+        self.assertEqual(self.data("registry", "manage","audit",*mirror)["alerts"],0)
         rev2="b"*32
         shutil.copytree(files.parent,files.parents[1]/rev2)
         latest.write_text(json.dumps({"revision":rev2}))
-        alert=self.data("registry","audit",*mirror,status=1)
+        alert=self.data("registry", "manage","audit",*mirror,status=1)
         self.assertEqual(alert["checks"][0]["currentRevision"],rev2)
         self.assertEqual(alert["checks"][0]["lockedRevision"],rev)
         shutil.rmtree(folder)
@@ -2787,14 +2787,14 @@ int main() {
                'user="myorg"\nchannel="stable"\n')
         self.save("cx.toml",'[package]\nname="test"\n'+reg)
         opts=["--index-dir",folder,"--offline"]
-        rec=self.data("info","acme:libabc",*opts)["package"]
+        rec=self.data("pkg", "info","acme:libabc",*opts)["package"]
         self.assertEqual(rec["provenance"]["url"],"https://example.invalid/api/conan")
         self.assertEqual(rec["conan"]["reference"],"libabc/1.10@myorg/stable#"+"a"*32)
-        self.data("info","conan:libabc",*opts,status=1)
+        self.data("pkg", "info","conan:libabc",*opts,status=1)
         self.data("add","acme:libabc/1.10",*opts,"--archive",folder/"abc.zip")
         self.assertEqual(self.cmd("run","--offline","--locked").stdout,"42\n")
         self.assertFalse((self.arena/"executed").exists())
-        self.data("registry","add","bad","https://user:secret@example.invalid","--format","conan-v2",status=1)
+        self.data("registry", "manage","add","bad","https://user:secret@example.invalid","--format","conan-v2",status=1)
         self.assertNotIn("secret",(self.cwd/"cx.toml").read_text())
 
     def test_82_conan_untrusted_recipes(self):
@@ -2823,7 +2823,7 @@ int main() {
             self.save(files/"conanfile.py",recipe+"    def requirements(self):\n        "+edge+"\n")
             fail("adapter")
         self.save(files/"conanfile.py",recipe+'    def requirements(self):\n        self.requires("fmt/11.1.4")\n')
-        rec=self.data("info","conan:libabc@1.10",*opts)["package"]
+        rec=self.data("pkg", "info","conan:libabc@1.10",*opts)["package"]
         self.assertEqual(rec["dependencies"][-1]["role"],"target")
         self.assertEqual(rec["dependencies"][-1]["version"],"11.1.4")
         self.assertFalse((self.arena/"executed").exists())
@@ -2852,7 +2852,7 @@ int main() {
         self.save(fmt/"conandata.yml", 'sources:\n  11.1.4:\n    url: https://example.invalid/fmt.zip\n'
             '    sha256: "'+hashlib.sha256(payload).hexdigest()+'"\n')
         self.save("src/main.cpp", '#include <abc.hpp>\n#include <fmt/sample.h>\nint main(){return answer()!=EXPECTED;}\n')
-        record=self.data("info","conan:libabc",*args)["package"]
+        record=self.data("pkg", "info","conan:libabc",*args)["package"]
         self.assertEqual(record["selectedOptions"]["use_std_fmt"], False)
         fmt_dep,other_dep=record["dependencies"][-2:]
         self.assertEqual(fmt_dep["versionSources"],{"fmt_version":"fmt_version_mapping[1.10]"})
@@ -2884,10 +2884,10 @@ int main() {
                 (">=1 <2.2, include_prerelease","2.1.0-rc.1"),(">=1 <2.2","1.10"),
                 (">=1 <2, include_prerelease","1.10")]:
             with self.subTest(expr=expr):
-                rec=self.data("info","conan:libabc@["+expr+"]",*args)["package"]
+                rec=self.data("pkg", "info","conan:libabc@["+expr+"]",*args)["package"]
                 self.assertEqual(rec["version"],value)
         for expr in ("[3 <1]","[>>>1]","[>1 || ]","[~a]","[*, unknown]"):
-            self.data("info","conan:libabc@"+expr,*args,status=1)
+            self.data("pkg", "info","conan:libabc@"+expr,*args,status=1)
         added=self.data("add","conan:libabc@[>=1 <2]",*args,"--archive",reg/"abc.zip")
         self.assertEqual(added["resolved"]["conan:libabc"],"1.10")
         self.assertIn("conan:libabc@[>=1 <2]",(self.cwd/"cx.toml").read_text())
@@ -2902,7 +2902,7 @@ int main() {
             29: ["P4354R0", "P2414R12", "P2434R5", "P3347R6", "P3822R2", "P2953R5", "P3424R2", "P3248R5", "P4206R0", "P3154R3"],
         }
         rejected = {"P3658R1", "P1949R6", "P2071R2", "P2290R3", "P3899R3", "P4466R2", "P4101R1", "P2953R5", "P3424R2", "P4206R0", "P3154R3"}
-        catalog = {t.get("reference"):t for t in self.data("capabilities", "--list")["probes"]}
+        catalog = {t.get("reference"):t for t in self.data("toolchain", "capabilities", "--list")["probes"]}
         args = ["capabilities", "-j", "2"]
         for mode, proposals in editions.items():
             for paper in proposals:
@@ -2934,7 +2934,7 @@ int main() {
             # Only the negative example includes <ostream> directly.
             self.save("shadow/ostream", "#if __INCLUDE_LEVEL__ == 1\n" + replacement +
                       "\n#else\n#include_next <ostream>\n#endif\n")
-            return self.data("capabilities", "--probe", "P3154R3", "--cached",
+            return self.data("toolchain", "capabilities", "--probe", "P3154R3", "--cached",
                              env={"CPLUS_INCLUDE_PATH":str(path.parent)}, status=status)["probes"][0]
         self.assertTrue(exercise("#include_next <ostream>", 0)["checks"][-1]["matched"])
         self.assertTrue(exercise("#include_next <ostream>", 0)["cached"])
@@ -2958,10 +2958,10 @@ int main() {
         self.cmd("run")
         for key in ("contracts", "reflection"):
             self.save("cx.toml", base + key + " = false\n")
-            self.assertIn("requires."+key, self.cmd("plan", status=1).stderr)
+            self.assertIn("requires."+key, self.cmd("project", "plan", status=1).stderr)
         self.save("cx.toml", base.replace("[requires]", "cpp = 26\n[requires]")
                   .replace("P4466R2", "P3424R2"))
-        self.assertIn("C++29", self.cmd("plan", status=1).stderr)
+        self.assertIn("C++29", self.cmd("project", "plan", status=1).stderr)
 
     def cmake_registry(self, items):
         root = self.arena / "catalog"
@@ -3035,7 +3035,7 @@ target_compile_definitions(inner INTERFACE INNER_MACRO=1)
 static_assert(FACTOR == 2 && PUBLIC_ONLY == 4);
 int main(){return value() != 42;}
 """)
-            self.data("registry", "add", "vendor", catalog, "--offline")
+            self.data("registry", "manage", "add", "vendor", catalog, "--offline")
             add = self.data("add", "vendor:numbers", "--as", "math", "--offline")
             build = add["upstream"]["vendor:numbers"]["build"]
             self.assertEqual(build["format"], "cx-upstream-build/1")
@@ -3053,7 +3053,7 @@ int main(){return value() != 42;}
             self.cmd("run", "--offline", "--locked")
             self.cmd("run", "--offline", "--locked", "--release")
             shutil.move(self.cwd / ".cx/store", self.cwd / "old-store")
-            self.data("fetch", "--locked", "--offline")
+            self.data("pkg", "fetch", "--locked", "--offline")
             self.cmd("run", "--offline", "--locked")
             self.assertEqual((self.cwd / "cx.lock").read_bytes(), before)
 
@@ -3137,7 +3137,7 @@ target_include_directories(NAME PUBLIC include)
                   'package("fancy")\nadd_urls("https://example.invalid/obsolete")\n'
                   'set_urls("' + url + '", "https://example.invalid/fancy.git")\n'
                   'add_versions("1.2.3","' + "f"*64 + '")\n')
-        info = self.data("info", "xmake:fancy", "--index-dir", xrepo, "--offline")["package"]
+        info = self.data("pkg", "info", "xmake:fancy", "--index-dir", xrepo, "--offline")["package"]
         self.assertEqual(info["source"]["urls"], ["https://example.invalid/fancy-1.2.3.zip"])
         self.save(ports / "versions/baseline.json", json.dumps(
             {"default":{"fancy":{"baseline":"1.2.3","port-version":0}}}))
@@ -3151,7 +3151,7 @@ target_include_directories(NAME PUBLIC include)
                   " FILENAME fix.patch SHA512 " + "d"*128 + ")\n"
                   'VCPKG_FROM_GITHUB(REPO acme/fancy REF "v${VERSION}" SHA512 '
                   + "a"*128 + ' PATCHES "${PATCH}")\n')
-        info = self.data("info", "vcpkg:fancy", "--index-dir", ports, "--offline")["package"]
+        info = self.data("pkg", "info", "vcpkg:fancy", "--index-dir", ports, "--offline")["package"]
         self.assertEqual(info["source"]["patches"],
                          [{"url":patch_url, "integrity":"sha512:"+"d"*128, "strip":1}])
 
@@ -3215,7 +3215,7 @@ int main() { return answer() != 42; }
             self.save("cx.toml", '[package]\nname="example"\n' + (
                 '[native]\nkind="app"\nsources=["src/main.cpp"]\n' if mode=="native" else ''))
             self.save("src/main.cpp", client)
-            self.data("registry", "add", "up", catalog, "--offline")
+            self.data("registry", "manage", "add", "up", catalog, "--offline")
             info = self.data("add", "up:base", "--offline", "--as", "lib")
             model = info["upstream"]["up:base"]["build"]
             self.assertEqual(model["directory"], "base-1.0.0")
@@ -3248,7 +3248,7 @@ int main() { return answer() != 42; }
                 self.assertEqual(args[args.index("-x")+1], "c")
                 self.assertNotIn("-fmodules", args)
             shutil.move(self.cwd / ".cx/store", self.cwd / "before")
-            self.data("fetch", "--offline", "--locked")
+            self.data("pkg", "fetch", "--offline", "--locked")
             self.assertEqual(lock, (self.cwd / "cx.lock").read_bytes())
             actual, = (self.cwd/".cx/store").glob("*/src/base-*/cx-generated/options.h")
             self.assertEqual(actual.read_bytes(), expected)

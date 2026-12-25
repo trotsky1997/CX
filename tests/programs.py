@@ -95,7 +95,7 @@ helpers = "workspace"
     check(built["outputs"]["client"] == tool["executable"] and built["compiled"] == 0 and
           all("broken.cpp" not in x["label"] for x in built["units"]), built)
     call("test", *common)
-    check(call("dev", "run", *common, "--bin", "tool", "--once", machine=False) == "utility",
+    check(call("dev", "watch", "run", *common, "--bin", "tool", "--once", machine=False) == "utility",
           "the watch path launched the wrong binary")
     unknown = call("run", *common, "--example", "absent", status=1)
     check(unknown["selection"] == {"option": "--example", "choices": ["add"]}, unknown)
@@ -108,7 +108,7 @@ helpers = "workspace"
     check((root / "cx.lock").read_bytes() == lock, "a locked selection changed cx.lock")
     manifest.write_text(package.format(default='default-run = "absent"'))
     check(call("run", "--list", status=1)["error"]["code"] == "entry", "unknown default")
-    check(call("config", "--check", status=1)["diagnostics"][0]["code"] == "entry", "unchecked default")
+    check(call("project", "config", "--check", status=1)["diagnostics"][0]["code"] == "entry", "unchecked default")
     manifest.write_text(package.format(default="").replace("src/tools/utility.cpp", "../out.cpp"))
     check(call("run", "--list", status=1)["error"]["code"] == "path", "escaped entry")
     manifest.write_text(package.format(default="").replace("src/tools/utility.cpp", "src/main.cpp"))

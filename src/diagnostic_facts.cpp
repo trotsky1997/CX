@@ -118,6 +118,9 @@ void attach(Json &row, const Json &raw, const Path &cwd, const Path &input) {
     // Project only reviewed fields. Facts may contain deep, compiler-specific
     // trees and paths. Never use them to open arbitrary files.
     row["frontendOrdinal"] = raw.at("ordinal");
+    // The frontend reports a physical byte column; the existing row may
+    // instead contain a display column or SARIF region start. Keep both.
+    row["frontendLocation"] = location(member(raw, "location"), cwd);
     if (diagnostic_level(label(raw, "severity")) == "error") {
         for (auto &frame : member(raw, "instantiations")) {
             auto loc = location(member(frame, "location"), cwd);

@@ -2,7 +2,7 @@
 
 The normal CLI now provides:
 
-    cx cps install-package --installation layout.json --artifacts build-report.json --destination selected-prefix
+    cx interop cps install-package --installation layout.json --artifacts build-report.json --destination selected-prefix
 
 --force explicitly permits replacement of existing regular destination
 files. The command copies declared native products, writes ordinary split

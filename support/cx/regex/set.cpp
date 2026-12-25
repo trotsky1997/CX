@@ -76,7 +76,7 @@ Result<RegexSetMatch, RegexSetMatchError> RegexSet::match(
             error.clause_id = clause.id; error.engine = clause.engine;
             if (clause.engine == RegexSetEngine::linear)
                 error.linear_error = {LinearRegexErrorCode::cancelled, 0};
-            else error.regex_error = {RegexErrorCode::engine_error};
+            else error.regex_error = {RegexErrorCode::cancelled};
             return std::unexpected(std::move(error));
         }
         std::optional<LinearRegexMatch> range;
@@ -93,6 +93,8 @@ Result<RegexSetMatch, RegexSetMatchError> RegexSet::match(
             const auto& regex = std::get<Regex>(clause.compiled);
             auto found = operation == RegexSetOperation::search
                 ? regex.search(input) : regex.full_match(input);
+            if (stop.stop_requested())
+                return std::unexpected(RegexSetMatchError{clause.id, clause.engine, {RegexErrorCode::cancelled}});
             if (!found) {
                 RegexSetMatchError error; error.clause_id = clause.id; error.engine = clause.engine;
                 error.regex_error = found.error(); return std::unexpected(std::move(error));
@@ -102,7 +104,7 @@ Result<RegexSetMatch, RegexSetMatchError> RegexSet::match(
         const bool hit = range.has_value();
         if (hit) {
             result.clause_ids.push_back(clause.id);
-            if (!result.first_range) result.first_range = range;
+            if (!result.first_range || range->begin < result.first_range->begin) result.first_range = range;
         }
         if (mode == RegexSetMode::any && hit) { result.matched = true; return result; }
         if (mode == RegexSetMode::all && !hit) { result.matched = false; return result; }

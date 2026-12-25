@@ -655,7 +655,7 @@ link = ["-lsqlite3", "-larchive", "-lyaml", "-pthread"]
 link-release = ["-s", "-Wl,--gc-sections"]
 
 [native.common]
-includes = ["src", "support", "examples/core-next/compat"]
+includes = ["src", "support"]
 defines = ["CX_HAS_IPC=1", "CX_WITH_TENSOR=1", "CX_EMBED_SCHEMA", 'CX_VERSION="0.1.0-dev"', "NOMINMAX", "WIN32_LEAN_AND_MEAN"]
 flags = ["-Wall", "-Wextra", "-Wpedantic"]
 system-includes = ["third_party/include"]
@@ -670,7 +670,7 @@ link = ["-lshell32", "-luserenv", "-ladvapi32", "-lbcrypt"]
 
 [native.target.windows-x64-gnu.common]
 defines = ["_WIN32_WINNT=0x0A00", "WINVER=0x0A00"]
-includes = ["src", "support", "examples/core-next/compat"]
+includes = ["src", "support"]
 
 [native.release]
 flags = ["-Os", "-g0", "-ffunction-sections", "-fdata-sections", "-fvisibility-inlines-hidden"]

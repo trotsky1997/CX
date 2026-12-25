@@ -30,7 +30,7 @@ class CapnpCliTests(unittest.TestCase):
         self.temp.cleanup()
 
     def run_cx(self, *args):
-        return subprocess.run([str(self.cx), "capnp", *map(str, args)], cwd=self.root,
+        return subprocess.run([str(self.cx), "interop", "capnp", *map(str, args)], cwd=self.root,
                               capture_output=True, text=True, encoding="utf-8")
 
     def test_parse(self):

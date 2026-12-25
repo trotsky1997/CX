@@ -113,7 +113,7 @@ int main(int n,char**){
             def event():
                 return messages.get(timeout=50)
             def signal(operation):
-                result=self.data("dev","--control",proc.pid,operation)
+                result=self.data("dev", "watch","--control",proc.pid,operation)
                 self.assertEqual(result["format"],"cx-watch-control/1")
                 self.assertTrue(result["ok"])
             threading.Thread(target=pump,daemon=True).start()
@@ -130,7 +130,7 @@ int main(int n,char**){
                 if proc.poll() is None:
                     proc.terminate()
                     proc.wait(timeout=12)
-        self.data("dev","--control",proc.pid,"retry",status=1)
+        self.data("dev", "watch","--control",proc.pid,"retry",status=1)
 
     def test_72_windows_junctions(self):
         self.cmd("init","junction")
@@ -158,7 +158,7 @@ int main(int n,char**){
         self.save("fuzz/seed.cpp",
                   '#include <cstdint>\n#include <cstddef>\nextern "C" int LLVMFuzzerTestOneInput('
                   'const uint8_t* p, size_t n){return n&&p[0]==9?0:0;}\n')
-        result=self.data("fuzz","--runs","20","--seed","1234","--asan")
+        result=self.data("dev", "fuzz","--runs","20","--seed","1234","--asan")
         self.assertEqual(result["failed"],0)
         self.assertIn("Done 20 runs",json.dumps(result["cases"]))
 

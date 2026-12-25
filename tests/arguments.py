@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 
-def exercise(cx, where, reference):
+def exercise(cx, where):
     count = 0
 
     def run(*args, status=0, binary=cx):
@@ -21,11 +21,9 @@ def exercise(cx, where, reference):
         return r.stdout
 
     root = run("--help", "--json")
-    if reference and root != run("--help", "--json", binary=reference):
-        raise AssertionError("catalog differs from reference")
     doc = json.loads(root)
-    assert doc["format"] == "cx-cli/1"
-    commands = {entry["name"]: entry for entry in doc["commands"]}
+    assert doc["format"] == "cx-cli/2"
+    commands = {" ".join(entry["path"]): entry for entry in doc["commands"]}
     assert len(commands) == len(doc["commands"]) >= 70
     # Output selection precedes argument validation, help, SDK lookup and
     # dispatch. Every spelling must keep errors just as parseable as success.
@@ -85,50 +83,50 @@ def exercise(cx, where, reference):
     for name, entry in commands.items():
         signatures += len(entry["options"])
         flags = [n for f in entry["options"] for n in f["names"]]
-        assert len(flags) == len(set(flags)) and ("--json" in flags) == entry["json"], name
+        assert len(flags) == len(set(flags)) and ("--json" in flags) == entry["output"]["json"], name
         assert "--help" in flags and "-h" in flags
-        detail = json.loads(run("--json", name, "-h"))
+        detail = json.loads(run("--json", *entry["path"], "-h"))
         assert detail["commands"] == [entry], name
-    for command in ("build", "migrate", "check", "new", "wasm"):
-        human = run(command, "--help").decode()
+    for command in ("build", "migrate", "check", "new", "backend wasm"):
+        human = run(*command.split(), "--help").decode()
         assert "cx " + command + " " in human and "-h, --help" in human
     assert run("--json") == root and run("--json", "--help") == root
     assert json.loads(run("--json", "--version"))["format"] == "cx-version/1"
     # Distinguish invalid choices, arity, missing/excluded options and unknown keys.
     for status, args in (
-        (106, ["missing-command"]), (106, ["new"]), (106, ["wasm", "run"]),
+        (106, ["missing-command"]), (106, ["new"]), (106, ["backend", "wasm", "run"]),
         (109, ["add", "a", "b"]), (109, ["build", "--what"]),
         (109, ["build", "-z"]), (109, ["build", "-vj4", "--unknown"]),
         (105, ["build", "--compiler=msvc"]), (105, ["build", "-j0"]),
         (105, ["build", "-j", "99999999999999999999999"]),
         (105, ["build", "--jobs=1.2"]), (105, ["build", "--jobs", "0x10"]),
         (105, ["build", "--cpp=22"]), (105, ["new", "hello", "--safety=weak"]),
-        (105, ["wasm", "run", "a", "--wasm-fuel=-1"]),
-        (105, ["wasm", "run", "a", "--wasm-memory=18446744073709551616"]),
-        (105, ["wasm", "run", "a", "--wasm-fuel=0"]),
-        (105, ["call", "f()", "--tolerance=nan"]), (105, ["call", "f()", "--tolerance=-1"]),
-        (105, ["call", "f()", "--tolerance=inf"]),
+        (105, ["backend", "wasm", "run", "a", "--wasm-fuel=-1"]),
+        (105, ["backend", "wasm", "run", "a", "--wasm-memory=18446744073709551616"]),
+        (105, ["backend", "wasm", "run", "a", "--wasm-fuel=0"]),
+        (105, ["evidence", "call", "f()", "--tolerance=nan"]), (105, ["evidence", "call", "f()", "--tolerance=-1"]),
+        (105, ["evidence", "call", "f()", "--tolerance=inf"]),
         (105, ["migrate", "cmake", "--target", "one,,two"]),
-        (107, ["doc", "--deny-breaking"]), (107, ["fetch", "--install-sdk"]),
+        (107, ["doc", "--deny-breaking"]), (107, ["pkg", "fetch", "--install-sdk"]),
         (108, ["new", "demo", "--lib", "--workspace"]),
         (108, ["new", "demo", "--workspace", "--lib"]),
         (114, ["build", "--compiler"]), (114, ["build", "--jobs"]),
         (114, ["build", "--compiler", "--offline"]), (114, ["build", "--jobs=4", "-j2"]),
         (114, ["migrate", "cmake", "--out"]), (104, ["build", "--release=maybe"]),
-        (1, ["serve"]), (1, ["lsp"]), (1, ["dap"]), (1, ["debug"]), (1, ["repl"]), (1, ["mcp"]),
+        (1, ["ide", "serve"]), (1, ["ide", "lsp"]), (1, ["ide", "dap"]), (1, ["dev", "debug"]), (1, ["repl"]), (1, ["ide", "mcp"]),
     ):
         row = json.loads(run(*args, "--json", status=status))
-        assert row["error"]["code"] == "arguments" and row["command"] == args[0], row
+        assert row["error"]["code"] == "arguments" and row["command"] in args[:2], row
     # Separate single-value options, repeated lists, packed short flags and --
     # using a controlled invalid option before any side effect can happen.
     for args in (
         ["build", "-vj4", "--feature", "a", "--feature=b", "-pname"],
         ["build", "--feature", "one", "two", "--cpp=29"],
         ["migrate", "-DONE=1", "cmake", "-D", "TWO=2", ".", "--target", "one,two"],
-        ["wasm", "--wasi-env", "a=x", "run", "module", "--wasi-env=b=y",
+        ["backend", "wasm", "--wasi-env", "a=x", "run", "module", "--wasi-env=b=y",
          "--wasm-fuel=18446744073709551615"],
-        ["call", "f()", "--import", "one", "--import=two", "--tolerance=0.01"],
-        ["wasm", "run", "module", "--invoke=--export"],
+        ["evidence", "call", "f()", "--import", "one", "--import=two", "--tolerance=0.01"],
+        ["backend", "wasm", "run", "module", "--invoke=--export"],
     ):
         row = json.loads(run(*args, "--json", "--absent", status=109))
         assert row["error"]["message"].endswith("--absent"), row
@@ -140,12 +138,10 @@ def exercise(cx, where, reference):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--cx", type=Path, required=True)
-    ap.add_argument("--reference", type=Path)
     ap.add_argument("--work", type=Path, required=True)
     options = ap.parse_args()
     with tempfile.TemporaryDirectory(dir=options.work) as folder:
-        exercise(options.cx.resolve(strict=True), Path(folder),
-                 options.reference.resolve(strict=True) if options.reference else None)
+        exercise(options.cx.resolve(strict=True), Path(folder))
 
 
 if __name__ == "__main__":

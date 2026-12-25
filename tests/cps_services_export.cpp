@@ -51,7 +51,7 @@ void actual_public_packages_and_normal_usage(const Path& root, const Json& mappi
     const auto resolved = take(cps::resolve(packages(batch, prefix), roots, options));
     const auto arguments = take(cps::native_arguments(resolved.usage, "cxc"));
     expect(resolved.selected.size() == 20 && contains(arguments.at("compile"), "-I" + u8(prefix / "include")) &&
-        contains(arguments.at("compile"), "-I" + u8(prefix / "include/cx-model-compat")) && contains(arguments.at("link"), "-pthread"),
+        contains(arguments.at("link"), "-pthread"),
         "ordinary resolve/native argument generation consumes the public include, compatibility and thread dependency closure");
     for (const auto* name : {"cx-api", "cx-api-files", "cx-api-logging", "cx-http", "cx-net", "cx-logging", "cx-logging-filter", "cx-logging-async",
                             "cx-test", "cx-test-filter", "cx-test-parallel", "cx-test-fs", "cx-test-logging", "cx-test-process", "cx-app"})

@@ -102,4 +102,31 @@ template <bounded_number B, integer U>
     return detail::bounded_arithmetic_result(value, try_div(value.value(), rhs), below, policy);
 }
 
+// Remainder is defined only when the quotient is representable. A failed
+// quotient (division by zero or min / -1) is never masked by a range policy.
+template <bounded_number B, integer U>
+    requires std::same_as<U, typename B::value_type>
+[[nodiscard]] constexpr Result<B> bounded_mod(
+    B value, U rhs, BoundedNumberPolicy policy = BoundedNumberPolicy::report_errors) noexcept {
+    auto result = try_mod(value.value(), rhs);
+    if (!result)
+        return std::unexpected(result.error());
+    return detail::bounded_arithmetic_result(value, result, false, policy);
+}
+
+// A shift count may have any integer type. Invalid count or negative signed
+// operand is a contract error, not a range event. An overflowing left shift
+// is always above the upper bound; a valid right shift cannot overflow T.
+template <bounded_number B, integer U>
+[[nodiscard]] constexpr Result<B> bounded_shl(
+    B value, U shift, BoundedNumberPolicy policy = BoundedNumberPolicy::report_errors) noexcept {
+    return detail::bounded_arithmetic_result(value, try_shl(value.value(), shift), false, policy);
+}
+
+template <bounded_number B, integer U>
+[[nodiscard]] constexpr Result<B> bounded_shr(
+    B value, U shift, BoundedNumberPolicy policy = BoundedNumberPolicy::report_errors) noexcept {
+    return detail::bounded_arithmetic_result(value, try_shr(value.value(), shift), true, policy);
+}
+
 } // namespace cx

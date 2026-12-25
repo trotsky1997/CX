@@ -12,7 +12,7 @@ cx new hello --runtime freestanding
 cd hello
 cx run --offline
 cx build --release --offline
-cx toolchain --json
+cx toolchain show --json
 ```
 
 The starter imports `std` and prints `Hello, hello!`. Use `--workspace` with `cx new` to include a library package. To select the same runtime for an existing project, put this table in `cx.toml`.
@@ -46,7 +46,7 @@ The compiler supplies the entry point, calls constructors, passes arguments to `
 | `shared` | Load the C++ runtime dynamically. Deploy the required shared libraries alongside the application or on the host. |
 | `freestanding` | Small x86-64 programs using `cx.runtime` and a subset of `std`. Hosted I/O, exceptions, RTTI and the hosted standard library are unavailable. |
 
-Use `--runtime` on a command to override the manifest. The selected mode and installed runtime identity participate in build reuse. Inspect `runtimeModes` and `bundledModules` in `cx toolchain --json`. Recreate your lock when changing pinned inputs. Use `--locked --offline` to reproduce it.
+Use `--runtime` on a command to override the manifest. The selected mode and installed runtime identity participate in build reuse. Inspect `runtimeModes` and `bundledModules` in `cx toolchain show --json`. Recreate your lock when changing pinned inputs. Use `--locked --offline` to reproduce it.
 
 ## Import a freestanding standard module
 
@@ -65,7 +65,7 @@ int main() {
 ```
 
 ```bash
-cx toolchain --json
+cx toolchain show --json
 cx run hello.cpp --runtime freestanding --release
 ```
 
@@ -82,7 +82,7 @@ Check `freestandingStd` for `cxlibcpp/2`. CX builds the interface on demand and 
 
 ### Wait for a worker thread
 
-Run `cx toolchain --json` first. If `freestandingConditionVariable` is `true`, save this example as `signal.cpp` and run `cx run signal.cpp --runtime freestanding --release --offline`. It prints `42`.
+Run `cx toolchain show --json` first. If `freestandingConditionVariable` is `true`, save this example as `signal.cpp` and run `cx run signal.cpp --runtime freestanding --release --offline`. It prints `42`.
 
 ```cpp
 import std;
@@ -114,7 +114,7 @@ Each task holds a copy of the shared channel handle. The waiting thread checks t
 
 ### Share two stages of work
 
-When `cx toolchain --json` reports `freestandingLatchBarrier` as `true`, save this example as `batch.cpp` and run `cx run batch.cpp --runtime freestanding --strict --release --offline`. It prints `21 -> 42`.
+When `cx toolchain show --json` reports `freestandingLatchBarrier` as `true`, save this example as `batch.cpp` and run `cx run batch.cpp --runtime freestanding --strict --release --offline`. It prints `21 -> 42`.
 
 ```cpp
 import std;

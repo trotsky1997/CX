@@ -1113,7 +1113,7 @@ int main(){std::printf("%s/%s/%d\n", TAG, label(), value());}
               "profile-specific input receipt and compiler options")
         for profile, args_, key in [("dev", [], "sources"), ("release", ["--release"], "sources-release")]:
             preview = json.loads(subprocess.run(
-                [cx, "plan", "--json", *args_], cwd=matrix_out, env=env,
+                [cx, "project", "plan", "--json", *args_], cwd=matrix_out, env=env,
                 capture_output=True, timeout=60, check=True).stdout)
             check(preview["profile"] == profile and
                   [item["file"] for item in preview["inputs"] if item["kind"] == "source"] == cfg[key],
@@ -1670,7 +1670,7 @@ default all
                   record["pendingFetch"] and not (imported / "cx.lock").exists(),
                   language + " package mapping without network access")
             call(project, "verify", imported, "--allow-build", status=1)
-            fetch = [cx, "fetch", "--workspace", "--archive-for", "bcr:mathlib@1.0.0",
+            fetch = [cx, "pkg", "fetch", "--workspace", "--archive-for", "bcr:mathlib@1.0.0",
                      "--index-dir", mirror, "--offline", "--json", "--archive"]
             corrupt = write(root, "bad.zip", "invalid")
             denied = subprocess.run([*fetch, corrupt], cwd=imported, env=env, capture_output=True, timeout=90)

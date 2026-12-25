@@ -20,7 +20,7 @@ label = "unit"
 sources = ["tests/capnp_model_workflow.cpp", "tests/model-capnp/rpc_workflow_module_unit.cpp"]
 
 [native.common]
-includes = ["support", "examples/core-next/compat"]
+includes = ["support"]
 defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "CX_CAPNP_WORKFLOW_REGISTERED"]
 
 [native.test-runner]

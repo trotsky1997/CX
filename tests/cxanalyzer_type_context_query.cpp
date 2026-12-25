@@ -74,6 +74,13 @@ int main(int argc, char** argv) {
     assert(type_context_query(malformed,{{"source","a.cpp"},{"byteOffset",11}}).at("observations").empty());
     malformed["observations"][1]["range"]={{"file","a.cpp"},{"beginByte",10.0},{"endByte",13}};
     assert(type_context_query(malformed,{{"source","a.cpp"},{"byteOffset",11}}).at("observations").empty());
+    const Json exact = {{"source","a.cpp"},{"beginByte",10},{"endByte",13}};
+    assert(type_context_query(malformed,exact).at("observations").empty()); // float offset
+    malformed["observations"][1]["range"]={{"source","a.cpp"},{"beginByte",10},{"endByte",13}};
+    assert(type_context_query(malformed,exact).at("observations").empty());
+    malformed["observations"][1]["range"]["file"]="actual.cpp";
+    assert(type_context_query(malformed,exact).at("observations").empty());
+    assert(type_context_query(malformed,{{"source","actual.cpp"},{"beginByte",10},{"endByte",13}}).at("observations").size()==1);
     bool unsupported_offset=false;try{(void)type_context_query(unsupported,{{"source","a.cpp"},{"byteOffset",11}});}catch(const std::invalid_argument&){unsupported_offset=true;}assert(unsupported_offset);
     auto all = type_context_query(report, Json::object());
     assert(all.at("typeShapeQueries").size() == 1);

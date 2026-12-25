@@ -30,8 +30,8 @@ def decode(data):
 
 def producer(compiler, source, text, name, evidence):
     source.write_bytes(text.encode("utf-8"))
-    result = subprocess.run([str(compiler), "--backend=native", "--compile-device=cpu",
-                             "-std=c++29", "--emit-editor-facts", str(source)], cwd=source.parent,
+    result = subprocess.run([str(compiler), "emit", "editor-facts", "--backend=native", "--compile-device=cpu",
+                             "-std=c++29", str(source)], cwd=source.parent,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
     evidence.write_bytes(result.stdout)
     report = json.loads(result.stdout)

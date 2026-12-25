@@ -391,7 +391,7 @@ try {
         $null = Invoke-Cx (Join-Path $sdk 'bin\cx.exe') @('toolchain','verify',$sdk,'--sha256',$record['sdk_sha256'],'--json') $CxStage 'installed-verify'
         $null = Invoke-Cx (Join-Path $sdk 'bin\cx.exe') @('new','smoke') $CxStage 'new'
         $null = Invoke-Cx (Join-Path $sdk 'bin\cx.exe') @('run','--offline','-j1') (Join-Path $CxStage 'smoke') 'smoke'
-        $frontend = (Invoke-Cx (Join-Path $sdk 'bin\cx.exe') @('cppfront','--json') $CxStage 'cpp2') | ConvertFrom-Json
+        $frontend = (Invoke-Cx (Join-Path $sdk 'bin\cx.exe') @('tool','cppfront','--json') $CxStage 'cpp2') | ConvertFrom-Json
         if ($frontend.provider -cne 'cxc' -or $frontend.builtin -ne $true) { Fail-Cx capability 'Cpp2 frontend must be built into the selected CXC SDK' }
         $null = Invoke-Cx (Join-Path $sdk 'bin\cx.exe') @('new','smoke-cpp2','--cpp2','--cpp','29') $CxStage 'cpp2-new'
         $null = Invoke-Cx (Join-Path $sdk 'bin\cx.exe') @('run','--offline','-j1') (Join-Path $CxStage 'smoke-cpp2') 'cpp2-smoke'

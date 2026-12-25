@@ -41,7 +41,7 @@ sources = ["main.cpp"]
                                  process.stdout + process.stderr)
                 return json.loads(process.stdout)
 
-            clean = call("safety", "report")
+            clean = call("inspect", "safety", "report")
             self.assertTrue(clean["ok"], clean)
             self.assertTrue(clean["complete"], clean)
             self.assertEqual(clean["translationUnits"], 1, clean)
@@ -54,7 +54,7 @@ sources = ["main.cpp"]
             # Compile-only diagnostic fixture. Never execute the rejected source.
             source.write_text("int load(int* p){return *p;}\nint main(){return 0;}\n",
                               encoding="utf-8")
-            rejected = call("safety", "report", expected=1)
+            rejected = call("inspect", "safety", "report", expected=1)
             self.assertFalse(rejected["ok"], rejected)
             self.assertFalse(rejected["completeMemorySafetyProof"], rejected)
             diagnoses = [row for row in rejected["diagnostics"] if row.get("code") == "CX1003"]

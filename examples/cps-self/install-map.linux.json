@@ -14,7 +14,7 @@
     "cx-model": {
       "manifest": "packages/cx-model/cx.toml",
       "installedPath": "lib/libcx-model.a",
-      "includePaths": {"support": "include", "examples/core-next/compat": "include/cx-model-compat"},
+      "includePaths": {"support": "include"},
       "usage": {"compile_features": ["cxx_std_23"]},
       "scope": "Header-based explicit field descriptors; portable BMI export is not included"
     },

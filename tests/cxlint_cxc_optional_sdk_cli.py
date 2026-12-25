@@ -77,11 +77,11 @@ def main():
         source.write_text(text, encoding='ascii')
         # Explicit POSIX feature profile; not a claim about default Linux
         # SDK configuration. No optional access in this fixture executes.
-        native = run([args.cxc.resolve(), '--backend=native', '--compile-device=cpu',
+        native = run([args.cxc.resolve(), "emit", "editor-facts", '--backend=native', '--compile-device=cpu',
                       '--target=linux', '-std=c++29', '-D_POSIX_C_SOURCE=200809L',
                       '-I'+str(args.cxx_include.resolve()), '-I'+str(args.target_include.resolve()),
                       *('-I'+str(p.resolve()) for p in args.include),
-                      '--emit-editor-facts', source])
+                      source])
         facts.write_text(native, encoding='utf-8')  # unmodified actual report
         report = json.loads(native)
         assert report['format'] == 'cxc.editor-facts.v1'

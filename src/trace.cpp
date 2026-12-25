@@ -146,7 +146,7 @@ int trace_compile(const Plan &plan, const Compiler &cc, const Options &o, const 
             selected.push_back(&u);
     }
     if (selected.empty())
-        fail("trace", "select a source or module from cx graph");
+        fail("trace", "select a source or module from cx inspect graph");
     if (selected.size() != 1)
         fail("trace", "ambiguous source. Supply an exact path and select a single package.");
     auto &unit = *selected.front();

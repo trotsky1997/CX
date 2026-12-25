@@ -8,10 +8,10 @@ description: "在命令行求值，探索工程模块，把验证过的片段保
 在任意目录运行下列命令。默认使用 CXC，也可以通过 `--compiler gcc` 或 `--compiler clang` 选择本地已安装的前端。
 
 ```bash
-cx eval 'std::vector<int>{40, 2}' --json
-cx eval --type 'std::vector<int>{40, 2}.size()'
-cx eval --import std 'std::tuple{40, 2}'
-cx eval '6 * 7' --save answer.cpp
+cx tool eval 'std::vector<int>{40, 2}' --json
+cx tool eval --type 'std::vector<int>{40, 2}.size()'
+cx tool eval --import std 'std::tuple{40, 2}'
+cx tool eval '6 * 7' --save answer.cpp
 cx run answer.cpp
 ```
 
@@ -48,7 +48,7 @@ std::pair{values, x + 1}
 ```bash
 cx new sample --lib
 cd sample
-cx eval --project 'answer()' --json
+cx tool eval --project 'answer()' --json
 ```
 
 结果是 `42`。项目表达式和保留变量沿用包的安全模式。CX 不会为会话额外授予不安全操作权限。编译器拒绝表达式时，JSON 响应中会给出诊断。
@@ -57,7 +57,7 @@ cx eval --project 'answer()' --json
 
 ```bash
 cx lock
-cx eval --project --locked --offline 'answer(21)' --json
+cx tool eval --project --locked --offline 'answer(21)' --json
 cx repl --project --locked --offline
 ```
 
@@ -66,7 +66,7 @@ cx repl --project --locked --offline
 临时试用第三方库时，指定别名和注册表坐标即可。
 
 ```bash
-cx eval --dep colors=homebrew:magic_enum \
+cx tool eval --dep colors=homebrew:magic_enum \
   --with '<magic_enum/magic_enum.hpp>' '[] { enum class Color { red, green }; return magic_enum::enum_count<Color>(); }()'
 ```
 
@@ -74,4 +74,4 @@ cx eval --dep colors=homebrew:magic_enum \
 
 ## 自动化
 
-将会话各行保存到 `trial.session`，运行 `cx eval --script trial.session --json`。也可以用 `--script -` 读取管道输入。`cx-eval-session/1` 报告在 `steps` 中给出每一步的行号、输入、变量、输出和诊断。单步失败后继续执行，任何一步失败都会让整次调用以非零状态退出。`cx repl` 使用交互式终端协议。单个表达式的 `cx eval --json` 继续使用 `cx-process/1`。
+将会话各行保存到 `trial.session`，运行 `cx tool eval --script trial.session --json`。也可以用 `--script -` 读取管道输入。`cx-eval-session/1` 报告在 `steps` 中给出每一步的行号、输入、变量、输出和诊断。单步失败后继续执行，任何一步失败都会让整次调用以非零状态退出。`cx repl` 使用交互式终端协议。单个表达式的 `cx tool eval --json` 继续使用 `cx-process/1`。

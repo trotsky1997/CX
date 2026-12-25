@@ -1,6 +1,6 @@
 # 语义索引的输入证据与 Cpp2 位置
 
-`cx inspect --compiler clang --json` 和需要 Clang AST 的非缓存语义查询会先完成选定工程的构建，再根据本次构建的输入观察建立索引。`importers`、`affected` 使用依赖图，`resolutions` 使用 CXC 的重载报告。显式输入对象从该次构建传入，包含所记录的源码、头文件与查找范围。索引前后重新核对这些观察，输入变化返回 `stale`，保留此前的索引和命名基线。
+`cx inspect ast --compiler clang --json` 和需要 Clang AST 的非缓存语义查询会先完成选定工程的构建，再根据本次构建的输入观察建立索引。`importers`、`affected` 使用依赖图，`resolutions` 使用 CXC 的重载报告。显式输入对象从该次构建传入，包含所记录的源码、头文件与查找范围。索引前后重新核对这些观察，输入变化返回 `stale`，保留此前的索引和命名基线。
 
 ## 输入协议和升级
 
@@ -19,20 +19,20 @@
 
 native 路径携带实际 Clang 编译依赖，检查工程外头文件和头文件查找目录。模块路径核对本次工作区观察，并在 `scope` 中说明外部范围。创建索引时的核对结果与缓存读取时的时效检查分别报告。
 
-v2 使用独立缓存键。升级后，缺少当前 `inputSchema` 或输入版本标记的旧索引要求用 `cx inspect` 刷新，旧语义差异基线要求用 `cx inspect --save NAME` 重新捕获。已有 v1 facts 不会成为 v2 的温缓存命中。这覆盖旧版本把头文件 B 的事实存到 A 的动作键下的情况：即便后来恢复 A，也需要重新取证。`proof` 是输入证据 ID，不是形式化定理。
+v2 使用独立缓存键。升级后，缺少当前 `inputSchema` 或输入版本标记的旧索引要求用 `cx inspect ast` 刷新，旧语义差异基线要求用 `cx inspect ast --save NAME` 重新捕获。已有 v1 facts 不会成为 v2 的温缓存命中。这覆盖旧版本把头文件 B 的事实存到 A 的动作键下的情况：即便后来恢复 A，也需要重新取证。`proof` 是输入证据 ID，不是形式化定理。
 
 ```bash
-cx inspect --compiler clang --save api --json > api.json
-cx query calls decode --cached --require-match --json > calls.json
+cx inspect ast --compiler clang --save api --json > api.json
+cx inspect query calls decode --cached --require-match --json > calls.json
 # 修改源码或头文件后重新建立索引并比较。
-cx diff --semantic --since api --compiler clang --json > changes.json
+cx inspect diff --semantic --since api --compiler clang --json > changes.json
 ```
 
 ## Cpp2 的只读索引
 
 已经配置 CX cppfront 的 native 项目使用同一入口。CXC 先按选定的 Strict/Verified 构建接受生成的 C++，内部不可变对象将该次 action、实际输入与生成结果交给 Clang 索引。Clang 直接读取同一份生成物；缓存 JSON 保存可查询的证据元数据，不能单独授权复用。
 
-`sourceVerification.format` 为 `cx-cpp2-index-replay/1`，`compiler` 记录接受该构建的 CXC，`proof` 是输入证据 ID。顶层 `compiler` 记录实际读取 AST 的 Clang。Clang 的预定义宏、ABI 与语义事实应按该前端解释；需要 CXC 实际重载选择时使用 `cx query resolutions`。
+`sourceVerification.format` 为 `cx-cpp2-index-replay/1`，`compiler` 记录接受该构建的 CXC，`proof` 是输入证据 ID。顶层 `compiler` 记录实际读取 AST 的 Clang。Clang 的预定义宏、ABI 与语义事实应按该前端解释；需要 CXC 实际重载选择时使用 `cx inspect query resolutions`。
 
 回归覆盖 native static、Cpp2/h2 与普通 C++ 混合单元。module、PCH、native generator 和 LSP replay 返回明确的未支持结果。pure 模式另列为待验。现有 Strict 转译检查继续生效，允许的索引输入由本次成功 CXC 构建产生。
 

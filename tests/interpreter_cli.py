@@ -51,7 +51,7 @@ class InterpreterCommands(unittest.TestCase):
         return destination
 
     def test_eval_and_repl_use_real_interpreter_without_compilation(self) -> None:
-        self.result(self.invoke(["eval", "--mode", "interpret", "--json", "6 * 7"], FIXTURES), 42)
+        self.result(self.invoke(["tool", "eval", "--mode", "interpret", "--json", "6 * 7"], FIXTURES), 42)
         session = self.invoke(["repl", "--mode", "interpret", "--json"],
                               FIXTURES, "int kept = 41;\nkept + 1\n:quit\n")
         self.assertEqual(session.returncode, 0, session.stderr)
@@ -111,8 +111,8 @@ class InterpreterCommands(unittest.TestCase):
     def test_cpp2_translation_and_program_argv_limits(self) -> None:
         self.result(self.invoke(["run", "--mode", "interpret", "--json", "answer.cpp2"], FIXTURES), 42)
         self.rejected(self.invoke(["run", "--mode", "interpret", "--json", "main.cpp", "--", "argv"], FIXTURES), "KIND:VALUE")
-        self.rejected(self.invoke(["eval", "--mode", "interpret", "--project", "--json", "6 * 7"], FIXTURES), "project")
-        self.rejected(self.invoke(["eval", "--mode", "interpret", "--type", "--json", "6 * 7"], FIXTURES), "type-only")
+        self.rejected(self.invoke(["tool", "eval", "--mode", "interpret", "--project", "--json", "6 * 7"], FIXTURES), "project")
+        self.rejected(self.invoke(["tool", "eval", "--mode", "interpret", "--type", "--json", "6 * 7"], FIXTURES), "type-only")
 
     def test_plain_c_and_existing_native_c_standard_reach_real_c_lowering(self) -> None:
         self.result(self.invoke(["run", "--mode", "interpret", "--json", "plain.c"], FIXTURES), 42)

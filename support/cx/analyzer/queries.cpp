@@ -187,7 +187,12 @@ Json Context::compiler_material_query(const Json& request,const std::string& kin
             result=lifetime_timeline_query(*selected,filters);
         }
         else if(kind=="exceptionFlow")result=exception_flow_query(*selected,query,std::min<std::size_t>(limits_.records,256));
-        else if(kind=="constraintContext")result=constraint_query(*selected,query,limits_.records);
+        else if(kind=="constraintContext") {
+            // Bind every returned constraint/candidate/type to the selected
+            // snapshot material, not just the outer result envelope.
+            query["materialId"]=identity;
+            result=constraint_query(*selected,query,limits_.records);
+        }
         else if(kind=="returnOrigins")result=return_origin_query(*selected,query,{limits_.path_nodes,limits_.records});
         else if(kind=="atomicCandidates")result=atomic_candidates_query(*selected,query);
         else if(kind=="lockOrder")result=lock_order_query(*selected,query);

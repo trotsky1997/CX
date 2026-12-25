@@ -50,6 +50,7 @@ class RegexLineStream {
     Utf8Lines lines_;
     std::size_t line_number_{};
     bool finished_{};
+    std::optional<RegexLineStreamError> error_;
 
     [[nodiscard]] Result<std::vector<RegexLineMatch>, RegexLineStreamError>
     match_lines(std::vector<Utf8Line> lines);

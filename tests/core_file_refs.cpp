@@ -107,9 +107,7 @@ void test_file_ref_and_snapshot_ownership() {
     const auto path = checked_path(native);
     write_file(path, "captured text");
 
-    auto ref_result = cx::fs::file(path);
-    assert(ref_result);
-    auto ref = std::move(*ref_result);
+    auto ref = cx::fs::file(path);
     assert(ref.path() == path);
 
     auto captured = cx::fs::snapshot(ref);
@@ -137,7 +135,8 @@ void test_file_ref_and_snapshot_ownership() {
 
     auto live_text = ref.text();
     assert(live_text);
-    assert(live_text->view() == "new text");
+    auto view = live_text->view();
+    assert(view && view->utf8() == "new text");
     assert(captured->size() == 13);
     assert(std::equal(captured->bytes().begin(), captured->bytes().end(),
                       std::as_bytes(std::span("captured text", std::size_t{13})).begin(),
@@ -155,9 +154,7 @@ void test_bounded_reads_and_missing_file() {
     TestRoot root;
     const auto native = root.native_path("bounded.txt");
     write_file(checked_path(native), "abcdefghij");
-    auto ref_result = cx::fs::file(checked_path(native));
-    assert(ref_result);
-    auto ref = std::move(*ref_result);
+    auto ref = cx::fs::file(checked_path(native));
 
     cx::io::ReadOptions options{};
     options.max_bytes = 4;

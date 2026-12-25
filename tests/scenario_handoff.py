@@ -129,7 +129,7 @@ class Suite:
 
     def receiver(self, name, packet, sample=None):
         project, driver = self.project(name, sample)
-        imported = self.call(project, driver, 'scenario', 'import', packet, '--sha256', sha(packet))
+        imported = self.call(project, driver, "evidence", "scenario", 'import', packet, '--sha256', sha(packet))
         self.check(not imported['executed'] and not driver.calls(),
                    name + ': import does not execute the scenario or compiler')
         return project, driver
@@ -171,7 +171,7 @@ class Suite:
         sender, driver = self.project('sender', b'A')
         packets = {}
         for name, expected, exit_code in [('passing', '66', 0), ('failure', '70', 1)]:
-            value = self.call(sender, driver, 'scenario', 'pin', name, 'sample()', '--import', 'pixel',
+            value = self.call(sender, driver, "evidence", "scenario", 'pin', name, 'sample()', '--import', 'pixel',
                               '--input', SAMPLE, '--expect', expected, '--sandbox', expected=exit_code)
             self.check(value['actual'] == 66, name + ': sender observation')
             packets[name] = []
@@ -189,7 +189,7 @@ class Suite:
         sender.rename(self.arena / 'offline-sender')
         project, drv = self.receiver('missing-private-sample', packets['passing'][0])
         before = drv.calls()
-        missing = self.call(project, drv, 'scenario', 'verify', 'passing', expected=1)
+        missing = self.call(project, drv, "evidence", "scenario", 'verify', 'passing', expected=1)
         self.observations['missing'] = missing
         self.check(not missing['ok'] and missing['status'] == 'not-run' and missing['current'] is None
                    and missing['inputs'][SAMPLE] == 'missing' and drv.calls() == before,
@@ -207,18 +207,18 @@ class Suite:
             if reproduce:
                 self.check(result['failureReproduced'], 'unchanged imported failure is reproduced')
         project, drv = self.receiver('matching-workspace', packets['passing'][0], b'A')
-        result = self.call(project, drv, 'scenario', 'verify', 'passing')
+        result = self.call(project, drv, "evidence", "scenario", 'verify', 'passing')
         self.check(result['ok'] and not result['stale'] and result['inputs'][SAMPLE] == 'workspace',
                    'unchanged receiver sample remains usable')
         project, drv = self.receiver('wrong-workspace', packets['passing'][1], b'B')
         before = drv.calls()
-        result = self.call(project, drv, 'scenario', 'verify', 'passing', expected=1)
+        result = self.call(project, drv, "evidence", "scenario", 'verify', 'passing', expected=1)
         self.check(result['status'] == 'not-run' and result['inputs'][SAMPLE] == 'mismatch'
                    and drv.calls() == before, 'an attachment cannot hide a different local sample', result)
         project, drv = self.receiver('non-regular-workspace', packets['passing'][1])
         (project / SAMPLE).mkdir(parents=True)
         before = drv.calls()
-        result = self.call(project, drv, 'scenario', 'verify', 'passing', expected=1)
+        result = self.call(project, drv, "evidence", "scenario", 'verify', 'passing', expected=1)
         self.check(result['status'] == 'not-run' and result['current'] is None and
                    result['inputs'][SAMPLE] == 'mismatch' and drv.calls() == before,
                    'an attachment cannot hide an existing non-regular sample', result)

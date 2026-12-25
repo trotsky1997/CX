@@ -99,7 +99,7 @@ class Suite:
         env = {key: value for key, value in os.environ.items() if not key.startswith("CX_")}
         env.update(CX_CXX=str(wrapper), NO_COLOR="1", PYTHONDONTWRITEBYTECODE="1")
         child = subprocess.run(
-            [self.cx, "inspect", "--workspace", "--compiler", "clang", "-j", "1",
+            [self.cx, "inspect", "ast", "--workspace", "--compiler", "clang", "-j", "1",
              "--offline", "--json"], cwd=project, env=env,
             capture_output=True, text=True, timeout=300)
         event_rows = [json.loads(line) for line in events.read_text().splitlines()] if events.exists() else []

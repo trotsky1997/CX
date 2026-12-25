@@ -105,7 +105,7 @@ def exercise(args, folder):
         return data
 
     def query(*params, **kw):
-        return run("query", "resolutions", "decode", *params, **kw)
+        return run("inspect", "query", "resolutions", "decode", *params, **kw)
 
     def cached(*params, **kw):
         return query("--cached", "--require-match", *params, cached=True, **kw)
@@ -154,7 +154,7 @@ def exercise(args, folder):
         require("src/main.cpp" in edited["freshness"]["unsaved"], edited["freshness"])
         require(cached()["data"]["rows"] == first and caller.read_bytes() == contents,
                 "overlay changed saved evidence or files")
-        exact = run("query", "resolutions", picks[0]["signature"], "--cached",
+        exact = run("inspect", "query", "resolutions", picks[0]["signature"], "--cached",
                     "--require-match", cached=True)
         require(selected(exact["data"]["rows"]) == picks, exact)
         require("decode" in query(human=True), "missing human presentation")
@@ -201,7 +201,7 @@ def exercise(args, folder):
         require(run("build")["compiled"] == 0, "analysis poisoned the object cache")
         run("run", human=True)
         require(query("--since", "missing", status=1)["error"]["code"] == "resolutions", "baseline")
-        require(run("query", "resolutions", "unrelated")["rows"] == [], "false match")
+        require(run("inspect", "query", "resolutions", "unrelated")["rows"] == [], "false match")
         require(query("--cached", "--save", "bad", status=1, cached=True)["error"]["code"] == "arguments",
                 "cached mode wrote a baseline")
         summaries.append({"workflow":name, "beforeEvents":len(first), "afterEvents":len(rows),

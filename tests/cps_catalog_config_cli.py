@@ -40,7 +40,7 @@ class ConfiguredCatalog(unittest.TestCase):
             common = ("--from", str(descriptor), "--platform", str(platform),
                       "--registry", "local-only", "--snapshot", "config-fixture")
             def call(operation, *args, success=True):
-                completed = subprocess.run([str(self.cx), "cps", operation, *common, *args],
+                completed = subprocess.run([str(self.cx), "interop", "cps", operation, *common, *args],
                     cwd=root, capture_output=True, text=True, timeout=30)
                 if not success:
                     self.assertNotEqual(completed.returncode, 0, completed.stdout)
@@ -101,7 +101,7 @@ class ConfiguredCatalog(unittest.TestCase):
 
             def usage(config, language, target, success=True):
                 platform.write_text(json.dumps(target), encoding="utf-8")
-                command = [str(self.cx), "cps", "catalog-usage", "--from", str(descriptor),
+                command = [str(self.cx), "interop", "cps", "catalog-usage", "--from", str(descriptor),
                            "--platform", str(platform), "--registry", "local-only",
                            "--snapshot", "condition-fixture", "--component", "core",
                            "--configuration", config, "--language", language]

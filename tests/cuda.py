@@ -44,7 +44,7 @@ def main():
             return d
 
         gpu = ("--cuda-arch", args.arch, "--cublas", "--cudnn")
-        probed = run("cuda", "probe", *gpu, cwd=root)
+        probed = run("backend", "cuda", "probe", *gpu, cwd=root)
         require(probed["device"]["kernelResult"] == 42 and probed["schema"] == "cx.cuda/1" and
                 probed["action"] == "probe" and probed["ok"], probed)
         if os.name == "nt":
@@ -52,22 +52,22 @@ def main():
                     "math-bridge" in probed["components"] and "libdevice" in probed["components"] and
                     probed.get("linker") == "ld.lld" and "ld.lld" in probed["components"] and
                     probed.get("cxxHeaders") == probed["linkerDriver"]["engineVersion"], probed)
-            run("cuda", "info", code="cuda", cwd=root, CX_CUDA_CLANG=str(root / "absent.exe"))
-            run("cuda", "info", code="cuda", cwd=root, CCC_OVERRIDE_OPTIONS="-std=c++17")
-            run("cuda", "info", code="cuda", cwd=root, CX_CUDA_HOST=str(cx))
+            run("backend", "cuda", "info", code="cuda", cwd=root, CX_CUDA_CLANG=str(root / "absent.exe"))
+            run("backend", "cuda", "info", code="cuda", cwd=root, CCC_OVERRIDE_OPTIONS="-std=c++17")
+            run("backend", "cuda", "info", code="cuda", cwd=root, CX_CUDA_HOST=str(cx))
         else:
             require(probed["deviceCompiler"] == "nvcc", probed)
-        run("cuda", "info", code="cuda", cwd=root, NVCC_CCBIN="/usr/bin/g++")
-        run("cuda", "info", "--cuda-arch", "80,arch=anything", code="cuda", cwd=root)
-        run("cuda", "info", "--cuda-arch", "999", code="cuda", cwd=root)
-        run("cuda", "info", *gpu, code="cuda", cwd=root, CUDNN_ROOT=str(root))
-        run("cuda", "info", code="cuda", cwd=root, NVCC_APPEND_FLAGS="-g")
+        run("backend", "cuda", "info", code="cuda", cwd=root, NVCC_CCBIN="/usr/bin/g++")
+        run("backend", "cuda", "info", "--cuda-arch", "80,arch=anything", code="cuda", cwd=root)
+        run("backend", "cuda", "info", "--cuda-arch", "999", code="cuda", cwd=root)
+        run("backend", "cuda", "info", *gpu, code="cuda", cwd=root, CUDNN_ROOT=str(root))
+        run("backend", "cuda", "info", code="cuda", cwd=root, NVCC_APPEND_FLAGS="-g")
         run("new", "no", "--cuda", code="safety", cwd=root)
         require(not (root / "no").exists(), "failed new left output")
         run("new", "demo", "--safety", "legacy", *gpu, cwd=root)
         cfg = folder / "cx.toml"
         before = cfg.read_text()
-        pin = run("pin", "cxc")
+        pin = run("toolchain", "pin", "cxc")
         require(pin["compiler"]["cuda"]["sha256"] == probed["sha256"], pin)
         lock = run("lock", "--offline")
         require(lock["compiler"]["cuda"]["sha256"] == probed["sha256"], lock)

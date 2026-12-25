@@ -64,11 +64,13 @@ struct ResolveOptions {
     string language = "cpp";
     Json target = Json::object(); // CPS platform vocabulary.
     Limits limits;
+    bool observe_graph=false;
 };
 
 struct Resolution {
     Json selected = Json::array();
     Usage usage;
+    Json graph;
 };
 
 Result<Path> package_prefix(const Path& descriptor, const Json& package);

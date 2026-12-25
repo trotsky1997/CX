@@ -60,7 +60,10 @@ int main() {
         auto result = cuda_activation_backward(*dx, *dg, op, *stream);
         if (!result || result->shape() != Shape{3, 3} || result->dtype() != DType::f32)
             return 1;
-        if (!stream->synchronize()) return 1;
+        auto event = CudaEvent::create();
+        if (!event || !event->record(*stream) || !event->synchronize()) return 1;
+        const auto complete = event->query();
+        if (!complete || !*complete) return 1;
         auto host = result->download();
         if (!host) return 1;
         for (std::size_t i = 0; i < x.size(); ++i) {
@@ -89,5 +92,6 @@ int main() {
     if (!empty) return 1;
     auto empty_result = cuda_activation_backward(*empty, *empty, CudaActivationOp::gelu, *stream);
     if (!empty_result || empty_result->shape() != Shape{0, 3}) return 1;
+    std::cout << "CUDA activation: gradients=45 kernel-results=5 completed-events=5\n";
     return 0;
 }

@@ -263,7 +263,7 @@ void configure_wasm(Compiler &cc, const Plan &plan, const Options &o) {
         (o.command == "run" || (o.command == "pack" && o.smoke)))
         fail("wasm", "supply --invoke NAME for a bare module or reactor");
     if (o.command == "pack" && !o.smoke && guest_options(o))
-        fail("arguments", "runtime options on cx pack require --smoke");
+        fail("arguments", "runtime options on cx pkg pack require --smoke");
 }
 
 void wasm_compile(const Compiler &cc, Strings &args, bool cpp) {
@@ -367,9 +367,9 @@ int wasm_command(const Options &input) {
     if (!fs::is_regular_file(file))
         fail("wasm", "expected a Wasm file");
     if (o.action != "run" && (o.timeout || o.isolated || guest_options(o)))
-        fail("arguments", "guest options require cx wasm run");
+        fail("arguments", "guest options require cx backend wasm run");
     if (!o.compiler.empty())
-        fail("arguments", "cx wasm reads an existing binary without selecting a compiler");
+        fail("arguments", "cx backend wasm reads an existing binary without selecting a compiler");
     const bool assemble = o.action == "assemble";
     const bool translate = assemble || o.action == "disassemble";
     if (translate == o.out.empty())

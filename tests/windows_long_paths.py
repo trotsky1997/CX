@@ -148,7 +148,7 @@ def main():
         call("create-pinned-source-lock", origin, "add", "longlib", "--index-dir", snapshot, "--offline")
         lock_bytes = (origin / "cx.lock").read_bytes()
         bundle = arena / "bundle"
-        exported = call("export-offline-source-bundle", origin, "fetch", "--all-locked", "--offline", "--out", bundle)
+        exported = call("export-offline-source-bundle", origin, "pkg", "fetch", "--all-locked", "--offline", "--out", bundle)
         check(exported["bundleSha256"] == digest(bundle / "bundle.json"), "bundle record pin")
         bundle_before = contents(bundle)
         snapshot.rename(arena / "snapshot-disabled")
@@ -169,7 +169,7 @@ def main():
                     "cacheFileChars": len(str(cache_file)), "stagingFileChars": len(str(expected_staged))}
             report["cases"].append(item)
             old_failure = args.expect_old_failure and label != "ordinary"
-            result = call(label + "-restore", app, "fetch", "--all-locked", "--offline", "--from", bundle,
+            result = call(label + "-restore", app, "pkg", "fetch", "--all-locked", "--offline", "--from", bundle,
                           expected=1 if old_failure else 0)
             if old_failure:
                 check(result.get("error", {}).get("code") == "index", label + " reproduces baseline index rejection")
@@ -178,7 +178,7 @@ def main():
             else:
                 check(result["counts"]["restored"] == 1, label + " source actually restored")
                 check(contents(cache_file.parents[3]) == inventory, label + " exact source inventory restored")
-                call(label + "-check", app, "fetch", "--all-locked", "--offline", "--check")
+                call(label + "-check", app, "pkg", "fetch", "--all-locked", "--offline", "--check")
                 build_requested = not args.restore_only and (
                     args.max_build_root_chars is None or target_chars <= args.max_build_root_chars)
                 item["coldBuildRequested"] = build_requested
@@ -193,7 +193,7 @@ def main():
                     item["coldBuildBoundary"] = "not requested beyond explicit root-character bound; no claim of deeper linker support"
                 if label in {"cache-long", "deeper-cache"}:
                     replay_copy = arena / (label + "-reexport")
-                    copied = call(label + "-copy-restored-source", app, "fetch", "--all-locked", "--offline", "--out", replay_copy)
+                    copied = call(label + "-copy-restored-source", app, "pkg", "fetch", "--all-locked", "--offline", "--out", replay_copy)
                     check(copied["bundleSha256"] == report["bundleSha256"] and contents(replay_copy) == bundle_before,
                           label + " actual copy from long restored cache reproduces exact source bundle")
                 item["restored"] = True
@@ -212,17 +212,17 @@ def main():
             damaged = bad / "store" / source_sha / "src/cx/core/bounded.hpp"
             damaged.write_bytes(damaged.read_bytes() + b"// changed transfer\n")
             old_state = contents(cold)
-            blocked = call("damaged-transfer-atomic-rejection", cold, "fetch", "--all-locked", "--offline", "--from", bad, expected=1)
+            blocked = call("damaged-transfer-atomic-rejection", cold, "pkg", "fetch", "--all-locked", "--offline", "--from", bad, expected=1)
             check(blocked["status"] == "blocked" and blocked["counts"]["damaged"] == 1,
                   "damaged transfer is structured blocked")
             check(contents(cold) == old_state, "rejected transfer preserves old store and lock byte-for-byte")
-            good = call("valid-transfer-into-existing-store", cold, "fetch", "--all-locked", "--offline", "--from", bundle)
+            good = call("valid-transfer-into-existing-store", cold, "pkg", "fetch", "--all-locked", "--offline", "--from", bundle)
             check(good["counts"]["restored"] == 1 and keep.read_text() == "keep independent user bytes\n",
                   "valid long-path insertion preserves unrelated existing state")
             target = cold / ".cx/store" / source_sha / "src/cx/core/bounded.hpp"
             target.write_bytes(target.read_bytes() + b"// local modification\n")
             old_state = contents(cold)
-            blocked = call("damaged-existing-cache-atomic-rejection", cold, "fetch", "--all-locked", "--offline", "--from", bundle, expected=1)
+            blocked = call("damaged-existing-cache-atomic-rejection", cold, "pkg", "fetch", "--all-locked", "--offline", "--from", bundle, expected=1)
             check(blocked["status"] == "blocked" and contents(cold) == old_state,
                   "damaged existing cache is never silently replaced")
 

@@ -77,6 +77,9 @@ void resources_and_alternate_directives() {
     const auto resource = source.find("#embed");
     const auto ranged = plan_preprocessor_layout(source, Language::c, {}, ByteRange{resource, resource});
     assert(ranged.size() == 1 && ranged.front().replacement == "    ");
+    const std::string comments = "#/* opening */if A\n%: /* c */embed <res> prefix(1,)\n#/**/endif\n";
+    assert(formatted(comments) == "#/* opening */if A\n    %: /* c */embed <res> prefix(1,)\n#/**/endif\n");
+    assert(format("#/**/if A\n(\n#/**/else\n[\n#/**/endif\n", Language::cpp).ok);
     const std::string classic = "%:if A\r%:embed \"payload\"\r%:endif\r";
     assert(formatted(classic) == "%:if A\r    %:embed \"payload\"\r%:endif\r");
 }

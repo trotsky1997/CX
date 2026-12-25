@@ -129,11 +129,11 @@ print(f"Observed reused_actual_reports={len(reports) if args.reuse_build_output 
       f"required_existing_artifacts={len(required_artifacts)}", flush=True)
 report_path = out / "actual-build-reports.json"
 report_path.write_text(json.dumps({"format": "cx-build-artifact-reports/1", "reports": reports}, indent=2))
-exported = run("export", workspace, "cps", "export-workspace", "--from", workspace,
+exported = run("export", workspace, "interop", "cps", "export-workspace", "--from", workspace,
                "--installation", mapping_path, "--artifacts", report_path, "--destination", prefix)
 if "nativeLayout" not in exported:
     raise RuntimeError("Export did not deliver a nativeLayout")
-installed = run("install", workspace, "cps", "install-package", "--installation", out / "export.json",
+installed = run("install", workspace, "interop", "cps", "install-package", "--installation", out / "export.json",
                 "--artifacts", report_path, "--destination", prefix)
 if not installed.get("ok") or not installed.get("materialized"):
     raise RuntimeError("Actual installation did not materialize")

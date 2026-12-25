@@ -5,14 +5,14 @@
 以下为本轮源码构建后才可使用的命令示意，本轮未执行：
 
 ```text
-cx catalog search --catalog CATALOG_DIR --query fmt --json
-cx catalog versions fmt --catalog CATALOG_DIR --provider vcpkg --json
-cx catalog dependencies fmt --catalog CATALOG_DIR --json
-cx catalog dependents fmt --catalog CATALOG_DIR --provider vcpkg --json
-cx catalog exports --catalog CATALOG_DIR --query cx.core --json
-cx catalog diff --catalog OLD_DIR --catalog NEW_DIR --json
-cx catalog import --from CATALOG_DIR --store STORE_DIR
-cx catalog list --store STORE_DIR --json
+cx registry catalog search --catalog CATALOG_DIR --query fmt --json
+cx registry catalog versions fmt --catalog CATALOG_DIR --provider vcpkg --json
+cx registry catalog dependencies fmt --catalog CATALOG_DIR --json
+cx registry catalog dependents fmt --catalog CATALOG_DIR --provider vcpkg --json
+cx registry catalog exports --catalog CATALOG_DIR --query cx.core --json
+cx registry catalog diff --catalog OLD_DIR --catalog NEW_DIR --json
+cx registry catalog import --from CATALOG_DIR --store STORE_DIR
+cx registry catalog list --store STORE_DIR --json
 ```
 
 查询可重复指定 `--catalog`，或选择显式 `--store`。`--provider/--registry/--name/--version/--id/--role` 限定记录，`--limit` 限定返回量，`--include-package` 包含原始包元数据，导入使用 `--replace` 显式请求替换。相同名字不自动合并来源，依赖只是原始声明观察，不代表已经解析或可构建。

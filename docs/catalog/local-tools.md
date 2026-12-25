@@ -1,17 +1,17 @@
 # Local catalog shards and queries
 
-The regular `cx catalog` command includes five local operations. They use
+The regular `cx registry catalog` command includes five local operations. They use
 explicit `--catalog` paths (or the existing `--store`) and preserve native
 provider/registry/record identity. Query reports grant no package-consumption
 permission.
 
 ```sh
-cx catalog facets --catalog catalog-view.json --limit 100
-cx catalog page --catalog catalog-view.json --limit 50 --out first-page.json
-cx catalog page --catalog catalog-view.json --limit 50 --request continuation.json
-cx catalog transitive --catalog catalog-view.json --provider p --registry r --id native-id
-cx catalog timeline package-name --provider p --registry r --from history.json
-cx catalog shards --catalog catalog-view.json --request shards.json --out split-catalog
+cx registry catalog facets --catalog catalog-view.json --limit 100
+cx registry catalog page --catalog catalog-view.json --limit 50 --out first-page.json
+cx registry catalog page --catalog catalog-view.json --limit 50 --request continuation.json
+cx registry catalog transitive --catalog catalog-view.json --provider p --registry r --id native-id
+cx registry catalog timeline package-name --provider p --registry r --from history.json
+cx registry catalog shards --catalog catalog-view.json --request shards.json --out split-catalog
 ```
 
 Facets aggregate all matching observations before applying their group limit.
@@ -33,7 +33,7 @@ observations with candidates; they do not select an alternative provider or
 version. Node-budget exhaustion is reported as truncated.
 
 Timeline consumes the local `cx-catalog-history/1` output of the existing
-`cx catalog history` command. It requires exact provider, registry and package
+`cx registry catalog history` command. It requires exact provider, registry and package
 selectors. Events follow observation order. This persisted history stores latest
 record attributes, so the report explicitly labels them `latest-record`; it does
 not fabricate past version snapshots. A request can also supply inline `history`.
@@ -49,8 +49,8 @@ coverage and source metadata are copied; this export creates no recipe, native
 build material or consumption authorization. Existing catalog loading and
 material protections remain in their normal paths.
 
-The emitted directory is a normal input to `cx catalog search`, `show`,
-`versions` and `dependencies`, and to `cx search`/`cx info` with `--catalog`.
+The emitted directory is a normal input to `cx registry catalog search`, `show`,
+`versions` and `dependencies`, and to `cx pkg search`/`cx pkg info` with `--catalog`.
 These entries now visit `catalog.json` shards individually. An explicit provider
 filter can skip shards carrying a different declared provider before opening
 their files. Legacy shards without a provider label are read and filtered by

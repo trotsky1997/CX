@@ -44,7 +44,7 @@ mode = "strict"
 
 `mixed` permits ordinary C++ and Cpp2 in one source. `pure` also selects the
 front end's pure-language restrictions and standard header support. Use
-`cx cppfront info --json` to inspect the executable, support headers,
+`cx tool cppfront info --json` to inspect the executable, support headers,
 language, hash and `provider: "cxc"`. A complete base CX toolchain includes the
 host CXC component at `libexec/cxc/cppfront` (Windows `cppfront.exe`), with
 support files under `include/cxc/cpp2`. `share/cxc/cpp2.json` is bound by the

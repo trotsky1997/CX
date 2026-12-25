@@ -19,7 +19,7 @@ def run(cx, server, root):
     schema=Draft202012Validator(json.loads(SCHEMA.read_bytes()))
 
     def command(label,*args):
-        result=subprocess.run([str(cx),"catalog",*map(str,args),"--json"],
+        result=subprocess.run([str(cx),"registry", "catalog",*map(str,args),"--json"],
                               cwd=root,capture_output=True,timeout=120)
         (root/(label+".stdout")).write_bytes(result.stdout)
         (root/(label+".stderr")).write_bytes(result.stderr)

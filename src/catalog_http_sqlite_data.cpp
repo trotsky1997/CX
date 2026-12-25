@@ -283,6 +283,41 @@ bool valid_filter(const std::string& value,std::size_t max){
     return value.empty()||valid_id(value,max);
 }
 }
+std::expected<SqlitePackagePage,ReadError> SqliteSnapshotReader::suggestions(const PackageQuery& q) const{
+    try {
+        if(!impl_||!impl_->active)fail(ReadError::publication_unavailable);
+        if(!q.limit||q.limit>100||!valid_filter(q.query,512)||!valid_filter(q.provider,64)||
+           !valid_filter(q.registry,64)||q.cursor||!q.name.empty()||q.sort!="relevance")fail(ReadError::invalid_query);
+        auto* db=impl_->db.get();
+        auto stmt=prepare(db,R"SQL(
+          SELECT DISTINCT p.external_id,m.stable_id,r.provider_id,r.registry_key,p.canonical_name,
+                 CASE WHEN lower(p.canonical_name)=lower(?2) THEN 0 ELSE 1 END AS rank
+          FROM snapshot_record m
+          JOIN record_identity ri ON ri.stable_id=m.stable_id JOIN revision rv ON rv.id=ri.revision_id
+          JOIN version v ON v.id=rv.version_id JOIN package p ON p.id=v.package_id
+          JOIN registry r ON r.id=p.registry_id
+          WHERE m.snapshot_id=?1 AND m.availability='observed'
+            AND (?2='' OR instr(lower(p.canonical_name),lower(?2))=1)
+            AND (?3='' OR r.provider_id=?3 COLLATE BINARY) AND (?4='' OR r.registry_key=?4 COLLATE BINARY)
+          ORDER BY rank,p.canonical_name COLLATE BINARY,r.provider_id COLLATE BINARY,r.registry_key COLLATE BINARY,
+                   p.external_id COLLATE BINARY,m.stable_id COLLATE BINARY LIMIT ?5)SQL");
+        bind_text(stmt,1,impl_->id); bind_text(stmt,2,q.query); bind_text(stmt,3,q.provider); bind_text(stmt,4,q.registry);
+        require_ok(sqlite3_bind_int(stmt.get(),5,static_cast<int>(q.limit)));
+        Json items=Json::array();
+        while(step(stmt)==SQLITE_ROW) {
+            const auto id=text(stmt,0,512), native=text(stmt,1,512), provider=text(stmt,2,64),
+                       registry=text(stmt,3,64), name=text(stmt,4,256);
+            if(!valid_id(id,512)||!valid_id(native,512)||!valid_id(name,256)||
+               !valid_id(provider,64)||!valid_id(registry,64))fail(ReadError::invalid_database);
+            items.push_back({{"packageId",id},{"nativeId",native},{"label",name},
+                             {"coordinate",{{"provider",provider},{"registry",registry},{"name",name}}}});
+        }
+        Json out={{"format","cx-catalog-http/1"},{"kind","suggestion-result"},{"snapshotId",impl_->id},
+                  {"coverage",coverage(db,impl_->id)},{"warnings",Json::array()},{"items",std::move(items)},{"limit",q.limit}};
+        return SqlitePackagePage{impl_->id,out.dump()};
+    } catch(const Failure& e){return std::unexpected(e.error);}
+      catch(const std::exception&){return std::unexpected(ReadError::publication_unavailable);}
+}
 std::expected<SqlitePackagePage,ReadError> SqliteSnapshotReader::packages(const PackageQuery& q) const{
     try{
         if(!impl_||!impl_->active)fail(ReadError::publication_unavailable);

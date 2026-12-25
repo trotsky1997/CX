@@ -1055,7 +1055,7 @@ void enforce_features(const Plan &plan, const Compiler &cc, const Options &opt) 
                      name + " " + p.value("reference", "") + " required on " + backend.family +
                          " " + backend.version + " (" + p.value("mode", "unavailable") + " / " +
                          p.at("tested").get<string>() + "): " + p.value("reason", "failed") +
-                         "\nRun cx capabilities --compiler " + backend.family + " --json");
+                         "\nRun cx toolchain capabilities --compiler " + backend.family + " --json");
             }
         if (opt.command == "build" && verbose)
             cerr << "Verified  " << proofs.size() << " required feature probes\n";

@@ -33,13 +33,14 @@ AnalyzerInvocation analyzer_semantic_invocation(const Path& executable, const St
     if (!cpp_source(invocation.source)) return reject(u8(source.extension()) == ".cpp2" ? "Cpp2-requires-its-existing-generated-C++-compile-context" : "native-semantic-refresh-requires-a-C++-translation-unit");
     if (arguments.size() > 8192) return reject("compile-argument-budget-exceeded");
     for (const auto& argument : arguments) if (argument.find('\0') != string::npos) return reject("invalid-compile-argument");
-    const std::set<string> output_values{"-o", "--output", "-MF", "-MT", "-MQ", "-MJ", "-fdeps-file", "-fdeps-target"};
+    const std::set<string> output_values{"-o", "--output", "-MF", "-MT", "-MQ", "-MJ", "-fdeps-file", "-fdeps-target", "--compile-facts", "--link-facts"};
     const std::set<string> retained_values{"-I", "-isystem", "-iquote", "-idirafter", "-include", "-imacros", "-isysroot", "--sysroot", "-x", "--target", "-target", "-D", "-U"};
     const std::set<string> actions{"-c", "-S", "-E", "-fsyntax-only", "--syntax-only", "-MD", "-MMD", "-MP", "-M", "-MM", "-MG", "-emit-llvm"};
     // Native CXC handles module syntax directly. Driver-specific module inputs,
     // such as a module mapper or a prebuilt BMI, still reach the native driver.
     const std::set<string> driver_only{"-fmodules", "-fdiagnostics-plain-output",
         "-fcolor-diagnostics", "-fno-color-diagnostics"};
+    invocation.arguments = {"emit", "editor-facts"};
     bool found_source = false;
     for (std::size_t index = 0; index < arguments.size(); ++index) {
         const auto& argument = arguments[index];
@@ -54,7 +55,7 @@ AnalyzerInvocation analyzer_semantic_invocation(const Path& executable, const St
         }
         if (actions.contains(argument) || driver_only.contains(argument) || argument.starts_with("-fdiagnostics-color=") ||
             argument.starts_with("--backend=") || argument.starts_with("--compile-device=") ||
-            argument.starts_with("--output=") || argument.starts_with("--emit-") || argument.starts_with("-fdeps-") ||
+            argument.starts_with("--output=") || argument.starts_with("-fdeps-") ||
             argument.starts_with("-fcx-diagnostic-facts=") || argument.starts_with("-fcx-overload-report=") || argument.starts_with("-fcx-safety-report=") ||
             argument.starts_with("-MF") || argument.starts_with("-MT") || argument.starts_with("-MQ") || argument.starts_with("-MJ")) continue;
         if (retained_values.contains(argument)) {
@@ -67,14 +68,14 @@ AnalyzerInvocation analyzer_semantic_invocation(const Path& executable, const St
             const auto file = absolute(path(argument), directory);
             if (file == invocation.source) {
                 if (found_source) return reject("duplicate-translation-unit-input");
-                found_source = true; invocation.arguments.push_back(u8(file)); continue;
+                found_source = true; continue;
             }
             return reject("additional-positional-input-is-not-a-single-translation-unit-context");
         }
         invocation.arguments.push_back(argument);
     }
     if (!found_source) return reject("compile-context-does-not-contain-the-requested-source");
-    invocation.arguments.insert(invocation.arguments.end(), {"--backend=native", "--compile-device=" + compile_device, "--emit-editor-facts"});
+    invocation.arguments.insert(invocation.arguments.end(), {"--backend=native", "--compile-device=" + compile_device, u8(invocation.source)});
     invocation.available = true; return invocation;
 }
 Json collect_analyzer_semantics(const AnalyzerInvocation& invocation) {

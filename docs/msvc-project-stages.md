@@ -2,7 +2,7 @@
 
 The MSVC project adapter now lowers named modules, native generated files and
 precompiled-header groups into the actual build path. The existing
-`cx build/check/run --compiler msvc` and `cx msvc build/check/run` entries consume
+`cx build/check/run --compiler msvc` and `cx backend msvc build/check/run` entries consume
 these stages. `plan` and `--dry-run` remain views and never report a compile as
 completed.
 
@@ -108,7 +108,7 @@ limits and environment support are retained.
 
 ```console
 cx build --compiler msvc --target windows-x64-msvc --allow-tools
-cx msvc build --root . --allow-tools
+cx backend msvc build --root . --allow-tools
 ```
 
 Generation requires `--allow-tools` before any compiler action starts. The

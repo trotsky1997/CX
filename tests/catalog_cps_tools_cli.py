@@ -54,7 +54,7 @@ def main():
             source = self.view("catalog-view.json", records)
             settings = self.document("shards-request.json", {"maxRecordsPerShard": 1})
             destination = self.root / "split"
-            result = self.call("catalog", "shards", "--catalog", source, "--request", settings, "--out", destination)
+            result = self.call("registry", "catalog", "shards", "--catalog", source, "--request", settings, "--out", destination)
             self.assertTrue(result["written"])
             self.assertFalse(result["consumptionAllowed"])
             manifest = json.loads((destination / "catalog.json").read_text(encoding="utf-8"))
@@ -66,57 +66,57 @@ def main():
             for name in paths:
                 restored.extend(json.loads(line) for line in (destination / name).read_text(encoding="utf-8").splitlines())
             self.assertEqual({row["id"]: row for row in restored}, {row["id"]: row for row in records})
-            streamed = self.call("catalog", "search", "--catalog", destination, "--provider", "p", "--limit", 1, "--json")
+            streamed = self.call("registry", "catalog", "search", "--catalog", destination, "--provider", "p", "--limit", 1, "--json")
             self.assertEqual(streamed["readMode"], "shard-stream")
             self.assertEqual(streamed["total"], 2)
             self.assertEqual(streamed["shards"]["skippedProvider"], 3)
-            versions = self.call("catalog", "versions", "alpha", "--catalog", destination, "--provider", "p", "--json")
+            versions = self.call("registry", "catalog", "versions", "alpha", "--catalog", destination, "--provider", "p", "--json")
             self.assertEqual([row["identity"]["version"] for row in versions["records"]], ["1", "2"])
             self.assertEqual(versions["records"][0]["identity"]["revision"], "declared-r1")
-            dependencies = self.call("catalog", "dependencies", "alpha", "--catalog", destination, "--provider", "p", "--json")
+            dependencies = self.call("registry", "catalog", "dependencies", "alpha", "--catalog", destination, "--provider", "p", "--json")
             self.assertEqual(dependencies["returned"], 2)
             self.assertFalse(dependencies["consumptionAllowed"])
-            search = self.call("search", "alpha", "--catalog", destination, "--provider", "p", "--json")
+            search = self.call("pkg", "search", "alpha", "--catalog", destination, "--provider", "p", "--json")
             self.assertEqual(len(search["packages"]), 2)
             self.assertEqual(search["catalogRead"]["skippedProvider"], 3)
             for entry in manifest["shards"]:
                 if entry["provider"] == "P":
                     (destination / entry["path"]).unlink()
-            selected = self.call("catalog", "search", "--catalog", destination, "--provider", "p", "--json")
+            selected = self.call("registry", "catalog", "search", "--catalog", destination, "--provider", "p", "--json")
             self.assertTrue(selected["ok"])
             first_native = next(entry for entry in manifest["shards"] if entry["provider"] == "p")
             (destination / first_native["path"]).unlink()
-            failure = self.call("catalog", "search", "--catalog", destination, "--provider", "p", "--json", success=False)
+            failure = self.call("registry", "catalog", "search", "--catalog", destination, "--provider", "p", "--json", success=False)
             partial = json.loads(failure.stdout)
             self.assertFalse(partial["ok"])
             self.assertEqual(partial["shards"]["missing"], 1)
             self.assertEqual(partial["errors"][0]["code"], "catalog_shard_missing")
             self.assertEqual(partial["total"], 1)
-            facets = self.call("catalog", "facets", "--catalog", source, "--limit", 100)
+            facets = self.call("registry", "catalog", "facets", "--catalog", source, "--limit", 100)
             self.assertEqual(facets["matchedRecords"], 5)
             self.assertEqual(facets["total"], 4)
             self.assertFalse(facets["consumptionAllowed"])
-            self.call("catalog", "shards", "--catalog", source, "--out", destination, success=False)
+            self.call("registry", "catalog", "shards", "--catalog", source, "--out", destination, success=False)
 
         def test_page_continuation_and_transitive_both_directions(self):
             records = [self.record("a", name="alpha", dependencies=["beta"]),
                        self.record("b", name="beta", dependencies=["gamma"]),
                        self.record("c", name="gamma"), self.record("other", provider="q", name="beta")]
             source = self.view("catalog-view.json", records)
-            first = self.call("catalog", "page", "--catalog", source, "--limit", 2)
+            first = self.call("registry", "catalog", "page", "--catalog", source, "--limit", 2)
             self.assertIsNotNone(first["nextCursor"])
             previous = self.document("first-page.json", first)
             continuation = self.document("continue.json", {"cursorFile": str(previous)})
-            second = self.call("catalog", "page", "--catalog", source, "--limit", 2, "--request", continuation)
+            second = self.call("registry", "catalog", "page", "--catalog", source, "--limit", 2, "--request", continuation)
             first_ids = {row["id"] for row in first["records"]}
             second_ids = {row["id"] for row in second["records"]}
             self.assertFalse(first_ids & second_ids)
             self.assertEqual(first_ids | second_ids, {"a", "b", "c", "other"})
             self.assertIsNone(second["nextCursor"])
-            forward = self.call("catalog", "transitive", "--catalog", source, "--provider", "p", "--registry", "r", "--id", "a")
+            forward = self.call("registry", "catalog", "transitive", "--catalog", source, "--provider", "p", "--registry", "r", "--id", "a")
             self.assertEqual(forward["nodeBudget"]["visited"], 3)
             request = self.document("dependents.json", {"direction": "dependents"})
-            reverse = self.call("catalog", "transitive", "--catalog", source, "--provider", "p", "--registry", "r", "--id", "c", "--request", request)
+            reverse = self.call("registry", "catalog", "transitive", "--catalog", source, "--provider", "p", "--registry", "r", "--id", "c", "--request", request)
             self.assertEqual(reverse["nodeBudget"]["visited"], 3)
             self.assertEqual(len(reverse["edges"]), 2)
             self.assertFalse(reverse["consumptionAllowed"])
@@ -128,8 +128,8 @@ def main():
                 {"from": str(before), "scope": "p/r/current", "complete": True, "observedAt": "2026-01-01T00:00:00Z"},
                 {"from": str(after), "scope": "p/r/current", "complete": True, "observedAt": "2026-01-02T00:00:00Z"}]})
             history = self.root / "history.json"
-            self.call("catalog", "history", "--request", observations, "--out", history)
-            result = self.call("catalog", "timeline", "alpha", "--provider", "p", "--registry", "r", "--from", history)
+            self.call("registry", "catalog", "history", "--request", observations, "--out", history)
+            result = self.call("registry", "catalog", "timeline", "alpha", "--provider", "p", "--registry", "r", "--from", history)
             self.assertEqual(result["format"], "cx-catalog-timeline/1")
             self.assertEqual([entry["kind"] for entry in result["events"]], ["added", "withdrawn"])
             self.assertEqual(result["attributes"], "latest-record")
@@ -137,15 +137,15 @@ def main():
         def test_provider_summary_and_local_export_use_canonical_records(self):
             one = self.view("one.json", [self.record("p-one", provider="p,one")])
             two = self.view("two.json", [self.record("p-two", provider="p-two")], snapshot="two")
-            result = self.call("catalog", "provider-summary", "--catalog", one, "--catalog", two)
+            result = self.call("registry", "catalog", "provider-summary", "--catalog", one, "--catalog", two)
             self.assertTrue(result["ok"])
             self.assertEqual({row["provider"] for row in result["groups"]}, {"p,one", "p-two"})
             self.assertFalse(result["consumptionAllowed"])
             target = self.root / "selected.csv"
-            text = self.call("catalog", "local-export", "--catalog", one, "--catalog", two, "--out", target, structured=False)
+            text = self.call("registry", "catalog", "local-export", "--catalog", one, "--catalog", two, "--out", target, structured=False)
             self.assertEqual(target.read_text(), text)
             self.assertIn('"p,one"', text)
-            limited = self.call("catalog", "local-export", "--catalog", one, "--catalog", two,
+            limited = self.call("registry", "catalog", "local-export", "--catalog", one, "--catalog", two,
                                 "--format", "jsonl", "--limit", 1, "--json")
             self.assertEqual(limited["record_count"], 1)
             self.assertTrue(limited["query"]["truncated"])
@@ -155,7 +155,7 @@ def main():
                 "descriptor": "lib/cps/Explicit.cps", "artifacts": [
                     {"source": "staged/Explicit.cps", "destination": "lib/cps/Explicit.cps", "kind": "base"},
                     {"source": "staged/Explicit.so", "destination": "lib/Explicit.so", "kind": "runtime", "component": "main"}]})
-            report = self.call("cps", "install-manifest", "--from", source)
+            report = self.call("interop", "cps", "install-manifest", "--from", source)
             self.assertEqual(report["format"], "cx-cps-install-manifest/1")
             self.assertFalse(report["materialized"])
             self.assertEqual([row["kind"] for row in report["files"]], ["base", "runtime"])
@@ -163,10 +163,10 @@ def main():
 
         def test_cps_version_expression_and_catalog_usage_normal_entries(self):
             prefix, inputs = self.cps_inputs()
-            resolution = self.call("cps", "link-usage", *inputs, "--component", "headers", "--version", ">=1.0 && <2.0")
+            resolution = self.call("interop", "cps", "link-usage", *inputs, "--component", "headers", "--version", ">=1.0 && <2.0")
             self.assertEqual(resolution["format"], "cx-cps-link-usage/1")
             self.assertIn((prefix / "include").as_posix(), [pathlib.Path(value).as_posix() for value in resolution["public"]["usage"]["includes"]])
-            usage = self.call("cps", "catalog-usage", *inputs, "--component", "headers", "--registry", "local-only", "--snapshot", "one")
+            usage = self.call("interop", "cps", "catalog-usage", *inputs, "--component", "headers", "--registry", "local-only", "--snapshot", "one")
             self.assertFalse(usage["consumptionAllowed"])
             self.assertEqual(len(usage["records"]), 1)
             self.assertFalse(usage["records"][0]["material"]["available"])
@@ -189,19 +189,19 @@ def main():
         def test_cps_runtime_plan_graph_and_cmake_use_real_resolution(self):
             prefix, inputs = self.cps_inputs()
             stage = self.root / "stage"
-            runtime = self.call("cps", "runtime-plan", *inputs, "--component", "runtime", "--destination", stage)
+            runtime = self.call("interop", "cps", "runtime-plan", *inputs, "--component", "runtime", "--destination", stage)
             self.assertEqual(runtime["format"], "cx-cps-runtime-plan/1")
             self.assertFalse(runtime["copied"])
             self.assertFalse(runtime["executed"])
             self.assertEqual(len(runtime["files"]), 1)
             self.assertEqual(pathlib.Path(runtime["files"][0]["destination"]).name, "libDemo.so")
             self.assertFalse(stage.exists())
-            graph = self.call("cps", "graph", *inputs, "--component", "headers")
+            graph = self.call("interop", "cps", "graph", *inputs, "--component", "headers")
             self.assertEqual(graph["format"], "cx.cps.dependency-graph/1")
             self.assertEqual(len(graph["nodes"]), 2)
             self.assertEqual(len(graph["edges"]), 1)
             target_file = self.root / "DemoTargets.cmake"
-            cmake = self.call("cps", "cmake", *inputs, "--component", "headers", "--cmake-target", "Demo::Headers",
+            cmake = self.call("interop", "cps", "cmake", *inputs, "--component", "headers", "--cmake-target", "Demo::Headers",
                               "--install-prefix", prefix, "--prefix-from-include", prefix.name, "--out", target_file, "--json")
             self.assertEqual(cmake["format"], "cx-cps-cmake-consumer/1")
             self.assertEqual(target_file.read_text(encoding="utf-8"), cmake["cmake"])
@@ -209,9 +209,9 @@ def main():
             self.assertIn("INTERFACE_INCLUDE_DIRECTORIES", cmake["cmake"])
             self.assertIn("DEMO=1", cmake["cmake"])
             self.assertIn("${_cx_cps_prefix}/include", cmake["cmake"])
-            self.call("cps", "runtime-plan", *inputs, "--component", "runtime", "--component", "other_runtime",
+            self.call("interop", "cps", "runtime-plan", *inputs, "--component", "runtime", "--component", "other_runtime",
                       "--destination", stage, success=False)
-            self.call("cps", "cmake", *inputs, "--component", "runtime", "--cmake-target", "Demo::Runtime", success=False)
+            self.call("interop", "cps", "cmake", *inputs, "--component", "runtime", "--cmake-target", "Demo::Runtime", success=False)
 
         def test_explicit_local_runtime_stage_and_replacement(self):
             prefix, inputs = self.cps_inputs()
@@ -219,59 +219,59 @@ def main():
             source.parent.mkdir(parents=True, exist_ok=True)
             source.write_bytes(b"explicit runtime fixture\x00one")
             destination = self.root / "stage" / "runtime"
-            result = self.call("cps", "stage", *inputs, "--component", "runtime", "--destination", destination)
+            result = self.call("interop", "cps", "stage", *inputs, "--component", "runtime", "--destination", destination)
             self.assertEqual(result["format"], "cx-cps-runtime-stage/1")
             self.assertTrue(result["ok"])
             self.assertFalse(result["executed"])
             self.assertEqual(result["copiedFiles"], 1)
             self.assertEqual(result["files"][0]["status"], "copied")
             self.assertEqual((destination / "libDemo.so").read_bytes(), b"explicit runtime fixture\x00one")
-            self.call("cps", "stage", *inputs, "--component", "runtime", "--destination", destination, success=False)
+            self.call("interop", "cps", "stage", *inputs, "--component", "runtime", "--destination", destination, success=False)
             source.write_bytes(b"explicit replacement fixture\x00two")
-            result = self.call("cps", "runtime-stage", *inputs, "--component", "runtime", "--destination", destination, "--replace")
+            result = self.call("interop", "cps", "runtime-stage", *inputs, "--component", "runtime", "--destination", destination, "--replace")
             self.assertTrue(result["ok"])
             self.assertEqual((destination / "libDemo.so").read_bytes(), b"explicit replacement fixture\x00two")
-            self.call("cps", "stage", *inputs, "--component", "runtime", "--destination", source.parent, "--replace", success=False)
+            self.call("interop", "cps", "stage", *inputs, "--component", "runtime", "--destination", source.parent, "--replace", success=False)
             self.assertEqual(source.read_bytes(), b"explicit replacement fixture\x00two")
-            self.call("cps", "stage", *inputs, "--component", "runtime", success=False)
+            self.call("interop", "cps", "stage", *inputs, "--component", "runtime", success=False)
 
         def test_completion_retains_provider_version_and_variant_identity(self):
             records = [self.record("one"), self.record("two", version="2"), self.record("other", provider="q")]
             source = self.view("completion.json", records)
-            report = self.call("catalog", "complete", "AL", "--catalog", source, "--limit", 10)
+            report = self.call("registry", "catalog", "complete", "AL", "--catalog", source, "--limit", 10)
             self.assertEqual({row["id"] for row in report["items"]}, {"one", "two", "other"})
             self.assertFalse(report["consumptionAllowed"])
-            only = self.call("catalog", "complete", "al", "--catalog", source, "--provider", "p", "--version", "2")
+            only = self.call("registry", "catalog", "complete", "al", "--catalog", source, "--provider", "p", "--version", "2")
             self.assertEqual([row["id"] for row in only["items"]], ["two"])
 
         def test_offline_plan_drives_real_record_id_shard_selection(self):
             source = self.view("offline-source.json", [self.record("one"), self.record("two")])
             settings = self.document("offline-settings.json", {"maxRecordsPerShard": 1, "indexRecordIds": True})
             destination = self.root / "offline-shards"
-            self.call("catalog", "shards", "--catalog", source, "--request", settings, "--out", destination)
+            self.call("registry", "catalog", "shards", "--catalog", source, "--request", settings, "--out", destination)
             manifest = json.loads((destination / "catalog.json").read_text(encoding="utf-8"))
             for shard in manifest["shards"]:
                 if shard["recordIds"] == ["two"]:
                     (destination / shard["path"]).unlink()
-            planned = self.call("catalog", "offline-plan", "--catalog", destination, "--id", "one", "--provider", "p")
+            planned = self.call("registry", "catalog", "offline-plan", "--catalog", destination, "--id", "one", "--provider", "p")
             self.assertTrue(planned["complete"])
             self.assertTrue(planned["plans"][0]["inventoryOnly"])
             self.assertFalse(planned["plans"][0]["recordsRead"])
-            actual = self.call("catalog", "search", "--catalog", destination, "--id", "one", "--provider", "p", "--json")
+            actual = self.call("registry", "catalog", "search", "--catalog", destination, "--id", "one", "--provider", "p", "--json")
             self.assertEqual(actual["returned"], 1)
             self.assertEqual(actual["shards"]["skippedRecordId"], 1)
-            missing = self.call("catalog", "offline-plan", "--catalog", destination, "--id", "two", success=False)
+            missing = self.call("registry", "catalog", "offline-plan", "--catalog", destination, "--id", "two", success=False)
             self.assertEqual(len(json.loads(missing.stdout)["plans"][0]["missingShards"]), 1)
 
         def test_cmake_target_and_relocatable_usage_consume_real_cps(self):
             prefix, inputs = self.cps_inputs()
             output = self.root / "DemoTargets.cmake"
-            report = self.call("cps", "cmake-target", *inputs, "--component", "runtime", "--cmake-target", "Demo::Runtime", "--out", output, "--json")
+            report = self.call("interop", "cps", "cmake-target", *inputs, "--component", "runtime", "--cmake-target", "Demo::Runtime", "--out", output, "--json")
             self.assertIn("add_library(Demo::Runtime SHARED IMPORTED)", report["cmake"])
             self.assertIn("IMPORTED_LOCATION", report["cmake"])
             self.assertEqual(output.read_text(encoding="utf-8"), report["cmake"])
             self.assertFalse(report["executed"])
-            relocated = self.call("cps", "relocatable-usage", *inputs, "--component", "headers", "--install-prefix", prefix)
+            relocated = self.call("interop", "cps", "relocatable-usage", *inputs, "--component", "headers", "--install-prefix", prefix)
             self.assertIn("@prefix@/include", relocated["usage"]["includes"])
             self.assertFalse(relocated["materialized"])
 
@@ -279,15 +279,15 @@ def main():
             source = self.view("resumable.json", [self.record("one"), self.record("two"), self.record("other", provider="q")])
             state = self.root / "cursor.json"
             first_page, second_page = self.root / "page-one.json", self.root / "page-two.json"
-            first = self.call("catalog", "resume-page", "--catalog", source, "--provider", "p", "--state", state, "--out", first_page, "--limit", 1)
+            first = self.call("registry", "catalog", "resume-page", "--catalog", source, "--provider", "p", "--state", state, "--out", first_page, "--limit", 1)
             self.assertTrue(first["pageWritten"])
             self.assertEqual(json.loads(first_page.read_text(encoding="utf-8"))["format"], "cx-catalog-resume-page/1")
             self.assertEqual(json.loads(state.read_text(encoding="utf-8"))["cursor"]["providers"]["p"]["page"], 1)
-            second = self.call("catalog", "resume-page", "--catalog", source, "--provider", "p", "--state", state, "--out", second_page, "--limit", 1)
+            second = self.call("registry", "catalog", "resume-page", "--catalog", source, "--provider", "p", "--state", state, "--out", second_page, "--limit", 1)
             self.assertTrue(second["complete"])
             ids = [json.loads(file.read_text(encoding="utf-8"))["records"][0]["id"] for file in (first_page, second_page)]
             self.assertEqual(set(ids), {"one", "two"})
-            self.call("catalog", "resume-page", "--catalog", source, "--provider", "p", "--state", state, "--out", self.root / "wrong.json", "--limit", 2, success=False)
+            self.call("registry", "catalog", "resume-page", "--catalog", source, "--provider", "p", "--state", state, "--out", self.root / "wrong.json", "--limit", 2, success=False)
 
         def test_persistent_snapshot_delta_preserves_partial_absence(self):
             def observed(name, records, snapshot, complete):
@@ -299,14 +299,14 @@ def main():
             state = self.root / "snapshots.json"
             first = observed("first.json", [self.record("one"), self.record("two")], "one", True)
             common = ["--provider", "p", "--registry", "r", "--scope", "entire-registry", "--state", state]
-            result = self.call("catalog", "snapshot-delta", "--catalog", first, *common, "--out", self.root / "delta-one.json")
+            result = self.call("registry", "catalog", "snapshot-delta", "--catalog", first, *common, "--out", self.root / "delta-one.json")
             self.assertEqual(len(result["added"]), 2)
             partial = observed("partial.json", [self.record("one")], "partial", False)
-            result = self.call("catalog", "snapshot-delta", "--catalog", partial, *common, "--out", self.root / "delta-partial.json")
+            result = self.call("registry", "catalog", "snapshot-delta", "--catalog", partial, *common, "--out", self.root / "delta-partial.json")
             self.assertEqual(result["withdrawn"], [])
             self.assertEqual(result["retainedUnobservedIds"], ["two"])
             final = observed("final.json", [self.record("one")], "final", True)
-            result = self.call("catalog", "snapshot-delta", "--catalog", final, *common, "--out", self.root / "delta-final.json")
+            result = self.call("registry", "catalog", "snapshot-delta", "--catalog", final, *common, "--out", self.root / "delta-final.json")
             self.assertEqual(result["withdrawn"], ["two"])
             self.assertFalse(result["consumptionAllowed"])
 
@@ -314,16 +314,16 @@ def main():
             source = self.root / "Local.pc"
             source.write_text("Name: Local package\nVersion: 1.5\nCflags: -DLOCAL=1\nLibs: -llocal\nLibs.private: -lprivate\n", encoding="utf-8")
             descriptor = self.root / "Local.cps"
-            imported = self.call("cps", "pkg-config-import", "--from", source, "--out", descriptor, "--json")
+            imported = self.call("interop", "cps", "pkg-config-import", "--from", source, "--out", descriptor, "--json")
             self.assertEqual(imported["descriptor"], json.loads(descriptor.read_text(encoding="utf-8")))
             self.assertFalse(imported["metadata"]["materialized"])
             self.assertEqual(imported["metadata"]["staticComponent"], "main-static")
-            resolved = self.call("cps", "resolve", "--from", descriptor, "--component", "main-static", "--backend", "gnu")
+            resolved = self.call("interop", "cps", "resolve", "--from", descriptor, "--component", "main-static", "--backend", "gnu")
             self.assertIn("-llocal", resolved["usage"]["link_flags"])
             self.assertIn("-lprivate", resolved["usage"]["link_flags"])
             self.assertIn("LOCAL=1", resolved["usage"]["definitions"])
             source.write_text("Name: Local\nVersion: 1\nRequires.private: absent\n", encoding="utf-8")
-            self.call("cps", "pkg-config-import", "--from", source, success=False)
+            self.call("interop", "cps", "pkg-config-import", "--from", source, success=False)
 
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(CatalogCpsTools)
     return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1

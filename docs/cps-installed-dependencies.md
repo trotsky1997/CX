@@ -78,7 +78,7 @@ and ordinary native application. It needs no prebuilt binary fixture:
 
 ```text
 cd examples/cps
-cx plan --json --offline
+cx project plan --json --offline
 cx build --offline
 cx check --offline
 cx run --offline

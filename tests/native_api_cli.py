@@ -60,7 +60,7 @@ class NativeApiRunCommands(unittest.TestCase):
         if self.cxc:
             environment["CX_CXC"] = self.cxc
         execution = subprocess.run(
-            [self.cx, "dev", "run", "-p", "cx-api-example", "--once", "--", "--openapi"],
+            [self.cx, "dev", "watch", "run", "-p", "cx-api-example", "--once", "--", "--openapi"],
             cwd=self.workspace, text=True, encoding="utf-8", capture_output=True,
             check=False, shell=False, timeout=180, env=environment,
         )
@@ -76,7 +76,7 @@ class NativeApiRunCommands(unittest.TestCase):
 
     def test_explicit_api_openapi_command(self) -> None:
         report = self.invoke_command(
-            "api", "openapi", "-p", "cx-api-example", "--json",
+            "interop", "api", "openapi", "-p", "cx-api-example", "--json",
             "--port", "0", "--workers", "2", "--", "--workers", "3",
         )
         self.assertEqual(report["nativeApi"]["arguments"][-7:],

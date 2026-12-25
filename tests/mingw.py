@@ -81,12 +81,12 @@ def suite(options, root):
         print(len(records), args[0], p.returncode, records[-1]["seconds"], flush=True)
         return data
 
-    call("target", "add", ALIAS, "--from", pack, "--sha256", "0"*64, error="integrity")
-    added = call("target", "add", ALIAS, "--from", pack, "--sha256", digest)[0]
+    call("toolchain", "target", "add", ALIAS, "--from", pack, "--sha256", "0"*64, error="integrity")
+    added = call("toolchain", "target", "add", ALIAS, "--from", pack, "--sha256", digest)[0]
     require(added["id"] == digest and added["target"] == TARGET, added)
     require(len(list(store.glob("*.active"))) == 1, "duplicate installations")
-    call("target", "verify", TRIPLE, "--sha256", digest)
-    installed = {r["id"]: r for r in call("target", "list")}[TARGET]
+    call("toolchain", "target", "verify", TRIPLE, "--sha256", digest)
+    installed = {r["id"]: r for r in call("toolchain", "target", "list")}[TARGET]
     execution = installed["execution"]
     available = execution != "unavailable"
     require(installed["installed"] and ALIAS in installed["aliases"], installed)
@@ -97,7 +97,7 @@ def suite(options, root):
     require(doc["compiler"]["targetPack"] == digest and doc["ran"] == available, doc)
     doc = call("doctor", "--target", TARGET, offline_runner=True)
     require(doc["cpp23"] and not doc["ran"] and doc["execution"] == "unavailable", doc)
-    tools = call("toolchain", "--target", ALIAS)
+    tools = call("toolchain", "show", "--target", ALIAS)
     require(tools["family"] == "cxc" and tools["triple"] == TRIPLE and tools["std"]
             and "cx.runtime" in tools["bundledModules"] and tools["execution"] == execution, tools)
     write("cx.toml", '[package]\nname="console"\ncpp=29\nversion="1.0.0"\n'
@@ -129,12 +129,12 @@ int main() {
     fs::remove(temp);
 }
 """)
-    plan = call("plan", "--target", ALIAS)
+    plan = call("project", "plan", "--target", ALIAS)
     require(plan["requestedCompiler"] == "cxc" and plan["targetPack"]["runner"] == execution
             and not plan["blockers"] and not (app / ".cx").exists(), plan)
     call("build", *flags, "--compiler", "gcc", error="target")
     call("build", *flags, "--asan", error="target")
-    call("pin", "cxc", "--target", TRIPLE)
+    call("toolchain", "pin", "cxc", "--target", TRIPLE)
     build = call("build", *flags, "--locked", offline_runner=True)
     require(build["compiler"]["runtime"] == "shared", build["compiler"])
     repeated = call("build", "--target", TARGET, "--offline", "--locked", "--release")
@@ -144,16 +144,16 @@ int main() {
     call("run", *flags, "--sandbox", error="target")
     if execution == "wsl-interop":
         call("run", *flags, "--timeout", "1", error="target")
-    call("pack", *flags, "--smoke", error="pack")
+    call("pkg", "pack", *flags, "--smoke", error="pack")
     if available:
         run = call("run", *flags, "--locked")
         require(run["runner"] == execution and run["stdout"].strip() == "windows 42", run)
         pe(Path(run["executable"]))
         test = call("test", *flags)
         require(test["passed"] == 1 and test["measurement"]["execution"] == execution, test)
-        caps = call("capabilities", "--target", TARGET, "--probe", "pattern-matching", "--probe", "std.print")
+        caps = call("toolchain", "capabilities", "--target", TARGET, "--probe", "pattern-matching", "--probe", "std.print")
         require(all(p["execution"] == execution and p["status"] == "pass" for p in caps["probes"]), caps)
-    packed = call("pack", *flags, "--split-debug")
+    packed = call("pkg", "pack", *flags, "--split-debug")
     require(packed["executable"] == "bin/console.exe" and packed["debug"], packed.get("debug"))
     bundled = set(packed["bundledLibraries"])
     require({"bin/libgcc_s_seh-1.dll", "bin/libstdc++-6.dll"}.issubset(bundled)
@@ -173,26 +173,26 @@ int main() {
             require(not p.returncode and p.stdout.strip() == expected, (p.returncode, p.stdout, p.stderr))
     relocate(packed, "unpacked console", b"windows 42")
     write("cx.toml", '[package]\nname="collision"\n[target.windows-x64-gnu]\n[target.x86_64-windows]\n')
-    call("plan", "--target", TARGET, error="target")
+    call("project", "plan", "--target", TARGET, error="target")
     trial = root / "strict"
     write("cx.toml", '[package]\nname="trial"\ncpp=29\n', trial)
     write("src/main.cpp", 'int read(int* p){return *p;}\nint main(){return 0;}\n', trial)
     denial = call("check", "--target", ALIAS, "--strict", cwd=trial, error=True)
     require("CX100" in str(denial), denial)
     write("src/main.cpp", 'import cx.runtime;\nint main(){return cx::rt::println("bare") ? 0 : 1;}\n', trial)
-    bare = call("pack", *flags, "--runtime", "freestanding", cwd=trial)
+    bare = call("pkg", "pack", *flags, "--runtime", "freestanding", cwd=trial)
     require([s.lower() for s in bare["runtimeLibraries"]] == ["kernel32.dll"], bare["runtimeLibraries"])
     relocate(bare, "no CRT", b"bare")
     if options.modules:
         write("src/main.cpp", 'import std;\nint main(){std::vector<int> n{40,2};'
               'std::println("cxlib++ {}",n[0]+n[1]);return 0;}\n', trial)
-        minimal = call("pack", *flags, "--runtime", "freestanding", cwd=trial)
+        minimal = call("pkg", "pack", *flags, "--runtime", "freestanding", cwd=trial)
         require([s.lower() for s in minimal["runtimeLibraries"]] == ["kernel32.dll"],
                 minimal["runtimeLibraries"])
         relocate(minimal, "no CRT with std", b"cxlib++ 42")
         write("src/main.cpp", 'import std;\nimport cx.json;\nint main(){auto j=cx::json::parse("42");'
               'if(!j) return 1;std::println("{}",cx::json::stringify(*j));}\n', trial)
-        module = call("pack", *flags, cwd=trial)
+        module = call("pkg", "pack", *flags, cwd=trial)
         relocate(module, "module app", b"42")
     native = root / "native"
     write("cx.toml", '[workspace]\ndefault="app"\n[workspace.members]\n'
@@ -209,7 +209,7 @@ int main() {
     build = call("build", *flags, cwd=native)
     require("-Wl,--stack,8388608" in build["links"]["app"], build["links"]["app"])
     require(build["links"]["base"][0].endswith("/bin/ar"), build["links"]["base"])
-    dynamic = call("pack", *flags, cwd=native)
+    dynamic = call("pkg", "pack", *flags, cwd=native)
     require({"bin/libowner.dll", "bin/libleaf.dll"} <= set(dynamic["bundledLibraries"]),
             dynamic["bundledLibraries"])
     relocate(dynamic, "transitive DLLs", b"42")
@@ -224,7 +224,7 @@ int main() {
     dll = store / digest / TRIPLE / "bin/libstdc++-6.dll"
     with dll.open("r+b") as f:
         f.write(b"xx")
-    call("target", "verify", TARGET, error="integrity")
+    call("toolchain", "target", "verify", TARGET, error="integrity")
     return {"format": "cx-mingw-tests/1", "targetPack": digest, "execution": execution,
             "checks": records, "passed": len(records), "modules": options.modules,
             "generators": options.generators, "schemaValidated": options.validate}

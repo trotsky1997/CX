@@ -8,12 +8,14 @@ int main() {
     const auto root = fs::absolute(path("analyzer-argv-fixture"));
     const auto compiler = root / "bin/cxc";
     const auto source = root / "main.cpp";
-    const Strings command{u8(compiler), "--backend=hosted", "--compile-device=auto", "-std=c++23", "-DVALUE=3", "-I", "include", "-c", "main.cpp", "-o", "main.o", "-MMD", "-MF", "main.d", "--emit-compile-facts=old.json"};
+    const Strings command{u8(compiler), "--backend=gcc", "--compile-device=auto", "-std=c++23", "-DVALUE=3", "-I", "include", "-c", "main.cpp", "-o", "main.o", "-MMD", "-MF", "main.d", "--compile-facts", "compile-observed.json", "--link-facts", "link-observed.json"};
     const auto actual = analyzer_semantic_invocation(compiler, command, root, source);
     assert(actual.available && actual.source == source);
-    for (const auto& removed : {"main.o", "main.d", "-c", "-MMD", "--backend=hosted", "--compile-device=auto", "--emit-compile-facts=old.json"})
+    for (const auto& removed : {"main.o", "main.d", "-c", "-MMD", "--backend=gcc", "--compile-device=auto", "--compile-facts", "compile-observed.json", "--link-facts", "link-observed.json"})
         assert(std::find(actual.arguments.begin(), actual.arguments.end(), removed) == actual.arguments.end());
-    for (const auto& retained : {"-std=c++23", "-DVALUE=3", "-I", "include", "--backend=native", "--compile-device=cpu", "--emit-editor-facts"})
+    assert(actual.arguments.size() >= 3 && actual.arguments[0] == "emit" && actual.arguments[1] == "editor-facts");
+    assert(actual.arguments.back() == u8(source));
+    for (const auto& retained : {"-std=c++23", "-DVALUE=3", "-I", "include", "--backend=native", "--compile-device=cpu"})
         assert(std::find(actual.arguments.begin(), actual.arguments.end(), retained) != actual.arguments.end());
     assert(actual.data().at("compilerExecuted") == false);
     assert(actual.data().at("compileDevice") == "cpu");
@@ -34,12 +36,14 @@ int main() {
         assert(std::find(normal_check.arguments.begin(), normal_check.arguments.end(), removed) == normal_check.arguments.end());
     for (const auto& retained : {"-std=c++23", "-O0", "-g1", "-x", "c++"})
         assert(std::find(normal_check.arguments.begin(), normal_check.arguments.end(), retained) != normal_check.arguments.end());
-    const auto separated = analyzer_semantic_invocation(compiler, {"--compile-device", "cpu", "--backend", "hosted", "main.cpp"}, root, source, "gpu");
+    const auto separated = analyzer_semantic_invocation(compiler, {"--compile-device", "cpu", "--backend", "gcc", "main.cpp"}, root, source, "gpu");
     assert(separated.available);
     assert(std::find(separated.arguments.begin(), separated.arguments.end(), "--compile-device") == separated.arguments.end());
     assert(std::find(separated.arguments.begin(), separated.arguments.end(), "--compile-device=gpu") != separated.arguments.end());
     for (const auto& name : {"cxc-cuda", "cxc-cuda.exe", "cxc.exe"})
         assert(analyzer_semantic_invocation(root / "bin" / name, {"main.cpp"}, root, source, "gpu").available);
+    for (const auto* flag : {"--compile-facts", "--link-facts"})
+        assert(!analyzer_semantic_invocation(compiler, {"main.cpp", flag}, root, source).available);
     assert(!analyzer_semantic_invocation(compiler, command, root, source, "invalid").available);
     assert(!analyzer_semantic_invocation(compiler, command, root, source, "").available);
     assert(!analyzer_semantic_invocation(compiler, {"main.cpp", "other.cpp"}, root, source).available);

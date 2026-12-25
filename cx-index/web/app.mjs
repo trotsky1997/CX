@@ -1,3 +1,4 @@
+import {readSearchLink,searchLink} from "./search-link.mjs";
 import {getSnapshotSelection,getSnapshots,nextSnapshotQuery,snapshotLink} from "./snapshot-api.mjs";
 import {modeOf,getCurrent,getPackages,nextPackageQuery,packageDetailLink,readPackageDetail,getPackageDetail,getReleases,nextReleaseQuery,releaseDetailLink,readReleaseDetail,getReleaseDetail,getDependencies,nextDependencyQuery,getDependents,nextDependentQuery,getSources,nextSourceQuery,sourceDetailLink,readSourceDetail,getSourceDetail} from "./current-api.mjs";
 import {relationshipFixture} from "./relationship-fixture.mjs";
@@ -109,8 +110,17 @@ async function showPackages(input){
  for(const item of page.items){const row=create("article",undefined,"package"),heading=create("h3"),link=packageDetailLink({snapshot:page.snapshotId,packageId:item.packageId});if(link){const a=create("a",item.coordinate.name);a.href=link;heading.append(a);}else heading.textContent=item.coordinate.name;row.append(heading,create("p",item.coordinate.provider+" / "+item.coordinate.registry+" · "+item.packageId,"coord"),create("p",item.description??"Description unknown"),create("p",item.coverage+" coverage","meta"));$("api-package-results").append(row);}
  nextQuery=nextPackageQuery(input,page);$("api-next").hidden=nextQuery===null;
 }
-$("api-package-form").addEventListener("submit",event=>{event.preventDefault();if(pinnedSnapshot===null)return;const form=event.currentTarget;showPackages(Object.freeze({snapshot:pinnedSnapshot,query:form.elements.query.value,provider:form.elements.provider.value,registry:form.elements.registry.value,name:"",sort:form.elements.sort.value,limit:25,cursor:null}));});
-$("api-next").addEventListener("click",()=>{if(nextQuery)showPackages(nextQuery);});
+function navigateSearch(input){
+ const href=searchLink(input);if(!href){$("api-package-status").textContent="Invalid search query.";return;}
+ if(location.search!==href) history.pushState(null,"",href);
+ showPackages(input);
+}
+$("api-package-form").addEventListener("submit",event=>{
+ event.preventDefault();if(pinnedSnapshot===null)return;
+ const f=event.currentTarget.elements;
+ navigateSearch(Object.freeze({snapshot:pinnedSnapshot,query:f.query.value,provider:f.provider.value,registry:f.registry.value,name:f.namedItem("name").value,sort:f.sort.value,limit:Number(f.limit.value),cursor:null}));
+});
+$("api-next").addEventListener("click",()=>{if(nextQuery)navigateSearch(nextQuery);});
 let sourceRequest,sourceToken=0,nextSource=null;
 function resetSourceList(){
  sourceRequest?.abort();++sourceToken;nextSource=null;
@@ -155,6 +165,9 @@ async function renderCurrent(mode){
  $("api-status").textContent=mode==="invalid"?"Invalid data mode. Select API or fixture explicitly.":"Loading current published snapshot…";
  $("api-retry").disabled=mode==="invalid";
  if(mode==="invalid")return;
+ const isSearch=new URLSearchParams(location.search).get("view")==="search";
+ const bookmark=isSearch?readSearchLink(location.search):null;
+ if(isSearch&&!bookmark){$("api-status").textContent="Invalid pinned search. No fallback.";return;}
  currentRequest=new AbortController();
  const result=await getSnapshotSelection(fetch,location.search,{signal:currentRequest.signal});
  if(token!==currentToken)return;
@@ -162,6 +175,11 @@ async function renderCurrent(mode){
  const {snapshotId,coverage,warnings,item}=result.value;
  const historyInput=Object.freeze({snapshot:snapshotId,limit:25,cursor:null});$("api-snapshot-history").hidden=false;if(result.history)displaySnapshotPage(historyInput,result.history);else showSnapshotHistory(historyInput);
  pinnedSnapshot=snapshotId;$("api-search-area").hidden=false;$("api-source-list").hidden=false;showSources(Object.freeze({snapshot:snapshotId,limit:25,cursor:null}));
+ const form=$("api-package-form");form.reset();
+ if(bookmark){
+  for(const k of ["query","provider","registry","name","sort","limit"])form.elements.namedItem(k).value=bookmark[k];
+  showPackages(bookmark);
+ }
  $("api-status").textContent="Snapshot "+snapshotId+" · "+coverage.status+" coverage (declared sources only)";
  $("api-data").hidden=false;
  const h=create("h2","Declared source coverage");

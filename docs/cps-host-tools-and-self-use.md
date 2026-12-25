@@ -49,8 +49,8 @@ the tool or changes loader search paths.
 
 The same explicit mapping can be consumed by:
 
-    cx cps install-package --installation LAYOUT.json --artifacts REPORT_OR_BUNDLE.json --destination PREFIX
-    cx cps export-workspace --from WORKSPACE --installation WORKSPACE_MAPPING.json --artifacts REPORT_OR_BUNDLE.json --destination PREFIX
+    cx interop cps install-package --installation LAYOUT.json --artifacts REPORT_OR_BUNDLE.json --destination PREFIX
+    cx interop cps export-workspace --from WORKSPACE --installation WORKSPACE_MAPPING.json --artifacts REPORT_OR_BUNDLE.json --destination PREFIX
 
 The latter retains normalized source locations in its owning nativeLayout.
 Standalone layout-relative source roots refer to the mapping file; workspace

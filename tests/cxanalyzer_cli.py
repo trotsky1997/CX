@@ -24,7 +24,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="cx-analyzer-") as directory:
         material = Path(directory, "request.json")
         material.write_text(json.dumps(request), encoding="utf-8")
-        for executable in ([args.cx, "analyzer"], [args.cxanalyzer]):
+        for executable in ([args.cx, "inspect", "analyzer"], [args.cxanalyzer]):
             result = subprocess.run(executable + ["query", "--from", str(material), "--root", directory, "--json"], capture_output=True, text=True, check=True)
             value = json.loads(result.stdout)
             assert value["status"] == "available"

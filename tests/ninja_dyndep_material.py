@@ -58,7 +58,7 @@ class NinjaDyndepMaterial(unittest.TestCase):
     def test_generate_entry_preserves_native_action_semantics(self):
         commands = self.root / "commands.json"
         commands.write_text("{}\n", encoding="utf-8")
-        completed, report = self.call("generate", "ninja", "--root", self.root, "--from", commands)
+        completed, report = self.call("project", "generate", "ninja", "--root", self.root, "--from", commands)
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
         action = report["actions"][0]
         self.assertTrue(action["restat"])

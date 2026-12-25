@@ -308,6 +308,6 @@ string Catalog::usage() const {
     output += "\nSUBCOMMANDS\n";
     for (auto &c : commands)
         line(output, c.name, c.description);
-    return output + "\nTry: cx new aurora   |   cx run hello.cpp   |   cx plan --json\n";
+    return output + "\nTry: cx new aurora   |   cx run hello.cpp   |   cx project plan --json\n";
 }
 } // namespace cx::cli

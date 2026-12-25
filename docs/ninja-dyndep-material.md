@@ -1,6 +1,6 @@
 # Existing Ninja dyndep material
 
-The normal `cx migrate ninja` and `cx generate ninja` frontends consume explicitly
+The normal `cx migrate ninja` and `cx project generate ninja` frontends consume explicitly
 available local Ninja dyndep files before lowering the selected graph. The
 material must already exist inside the declared Ninja build tree and be named
 as an explicit, implicit or order-only input of each edge using its `dyndep`

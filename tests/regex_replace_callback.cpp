@@ -46,8 +46,9 @@ int main() {
         regex, *TextView::check("cat-12"),
         [](TextView, const std::vector<TextView>&)
             -> Result<std::string, std::string> {
-            return std::string("callback failed");
+            return std::unexpected(std::string("callback failed"));
         });
-    assert(callback_error);
+    assert(!callback_error && callback_error.error().kind==RegexReplaceCallbackError::Kind::callback_error);
+    assert(callback_error.error().callback_error=="callback failed");
     return 0;
 }

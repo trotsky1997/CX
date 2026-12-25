@@ -572,7 +572,7 @@ int edit_dependency(const Options &options, const Path &manifest_directory) {
         const auto idx = native_index(native_snapshot(opt, true));
         const auto &entries = idx.at("packages");
         if (!entries.contains(name))
-            fail("dependency", "no native entry for " + name + ". Try cx search " + name + ".");
+            fail("dependency", "no native entry for " + name + ". Try cx pkg search " + name + ".");
         string best;
         static const std::regex range(R"(^\^?[0-9]+\.[0-9]+\.[0-9]+$)");
         if (!req.empty() && !std::regex_match(req, range))

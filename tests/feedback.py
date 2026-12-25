@@ -109,13 +109,13 @@ class Check:
         first = self.project("original")
         remote = self.project("second clean checkout")
         packet = self.parent / "price.json"
-        pin = self.run(first, "scenario", "pin", "price", "add(7)", "--expect", "9", "--import",
+        pin = self.run(first, "evidence", "scenario", "pin", "price", "add(7)", "--expect", "9", "--import",
                        "cost", "--evaluation", "both", "--sandbox", "--input", "samples/price.dat",
                        "--offline", status=1)
         check(pin["actual"] == 8 and pin["constant"] == 8, pin)
-        self.run(first, "scenario", "export", "price", "--evidence", "--at", "1", "--out", packet)
+        self.run(first, "evidence", "scenario", "export", "price", "--evidence", "--at", "1", "--out", packet)
         ref = json.loads(packet.read_bytes())
-        self.run(remote, "scenario", "import", packet, "--sha256", sha(packet))
+        self.run(remote, "evidence", "scenario", "import", packet, "--sha256", sha(packet))
         failing, failed = self.verify(remote, "failing", status=1)
         check(failing["local"]["status"] == "failed" and failing["validation"]["status"] == "failed"
               and failing["handoff"]["failureReproduced"], failing)

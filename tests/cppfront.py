@@ -51,7 +51,7 @@ def suite(cx, sdk, tmp):
         assert response["stdout"].strip() == value, response
         return response
 
-    tools = run(tmp, "cppfront", "info")
+    tools = run(tmp, "tool", "cppfront", "info")
     assert tools["format"] == "cx-cppfront/1" and tools["executed"]
     assert tools["version"].startswith("cppfront compiler ")
     assert tools["language"] == "cx.cpp2/1" and tools["dialect"] == "cx"
@@ -61,11 +61,11 @@ def suite(cx, sdk, tmp):
     assert tools["headers"]["cpp2util.h"] == sha(sdk / "include/cxc/cpp2/cpp2util.h")
     pin = tools["sha256"]
     assert len(pin) == 64
-    assert run(tmp, "cppfront", "info", variables={"CX_CPPFRONT_SHA256": "0" * 64})["sha256"] == pin
-    assert run(tmp, "cppfront", "info", variables={"CX_CPPFRONT_ROOT": "./tools"})["sha256"] == pin
+    assert run(tmp, "tool", "cppfront", "info", variables={"CX_CPPFRONT_SHA256": "0" * 64})["sha256"] == pin
+    assert run(tmp, "tool", "cppfront", "info", variables={"CX_CPPFRONT_ROOT": "./tools"})["sha256"] == pin
     explicit = {"CX_CPPFRONT_ROOT": "", "CX_CPPFRONT": tools["path"],
                 "CX_CPPFRONT_INCLUDE": tools["include"]}
-    assert run(tmp, "cppfront", "info", variables=explicit)["sha256"] == pin
+    assert run(tmp, "tool", "cppfront", "info", variables=explicit)["sha256"] == pin
     # Retired standalone frontend settings cannot redirect either language.
     plain = write(tmp / "plain.cpp", "int main() {}\n")
     ordinary = run(tmp, "check", plain, variables={"CX_CPPFRONT_ROOT": "invalid"})
@@ -121,7 +121,7 @@ def suite(cx, sdk, tmp):
           "hello: () -> int = 13;\n")
     write(project / "tests/answer.cpp2", '#include "../src/answer.h2"\nimport greetings;\n'
                                         "main: () -> int = answer() + hello() - 42;\n")
-    preview = run(project, "plan")
+    preview = run(project, "project", "plan")
     assert preview["tools"]["cppfront"]["executed"] is False
     assert next(x for x in preview["tasks"] if x["kind"] == "cppfront")["sources"] == [
         "src/greetings.cpp2", "src/main.cpp2"]
@@ -263,10 +263,10 @@ def suite(cx, sdk, tmp):
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(sdk / relative, dest)
     selected = {"CX_CXC": str(copy / driver)}
-    assert run(tmp, "cppfront", "info", variables=selected)["sha256"] == pin
+    assert run(tmp, "tool", "cppfront", "info", variables=selected)["sha256"] == pin
     with (copy / "include/cxc/cpp2/cpp2util.h").open("ab") as stream:
         stream.write(b"// damaged\n")
-    run(tmp, "cppfront", "info", reject="integrity", variables=selected)
+    run(tmp, "tool", "cppfront", "info", reject="integrity", variables=selected)
     print(json.dumps({"format": "cx-cppfront-tests/1", "commands": count, "host": tools["host"],
                       "version": tools["version"], "sha256": pin, "status": "passed"}))
 

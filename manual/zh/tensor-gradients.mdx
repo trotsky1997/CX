@@ -24,7 +24,7 @@ description: "从 JSON 定义小型计算图，计算标量损失并查看梯度
 ## 运行
 
 ```sh
-cx tensor graph --from graph.json --backend cpu
+cx tool tensor graph --from graph.json --backend cpu
 ```
 
 `cx-tensor-result/1` JSON 报告标明 CPU 后端。在 `outputs` 中，`square` 的形状为 `[3]`，平铺值为 `[1, 4, 9]`；`loss` 为标量（形状 `[]`，值 `[14]`）。在 `gradients.values` 中，关于 `x` 的梯度形状为 `[3]`，值为 `[2, -4, 6]`。两次引用 `x` 都对梯度有所贡献。

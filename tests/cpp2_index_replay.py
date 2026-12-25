@@ -162,7 +162,7 @@ class Suite:
             "    with open(settings['events'],'a') as out:out.write(json.dumps(event)+'\\n')\n" +
             "os.execv(settings['compiler'],[settings['compiler'],*args])\n")
         self.wrapper.chmod(0o755)
-        request = [self.cx, "cppfront", "info", "--json"]
+        request = [self.cx, "tool", "cppfront", "info", "--json"]
         info = subprocess.run(request, cwd=self.control, env=self.env, capture_output=True,
                               text=True, timeout=args.timeout)
         data = json.loads(info.stdout)
@@ -253,7 +253,7 @@ class Suite:
         put(self.control / "external.hpp", '#pragma once\ninline int external_value(){return 42;}\n')
         put(p / "ordinary.cpp", '#include ' + json.dumps(str(self.control / "external.hpp")) +
             '\nint ordinary(){return external_value();}\n')
-        baseline = self.run("inspect", "--save", "baseline")
+        baseline = self.run("inspect", "ast", "--save", "baseline")
         proof = baseline.get("sourceVerification", {})
         self.check(proof.get("format") == "cx-cpp2-index-replay/1" and
                    proof.get("compiler", {}).get("family") == "cxc" and
@@ -286,7 +286,7 @@ class Suite:
                         row["line"] == row["generatedLocation"]["line"])
                        for row in cpp2_rows),
                    "line maps do not invent Cpp2 byte offsets or map synthetic generated lines", cpp2_rows)
-        warm = self.run("inspect")
+        warm = self.run("inspect", "ast")
         self.check(warm["index"] == {"analyzed": 0, "reused": 2} and
                    warm["sourceVerification"]["proof"] == proof["proof"],
                    "warm indexing reuses facts with the same sealed proof", warm)
@@ -295,14 +295,14 @@ class Suite:
                        for line in self.commands[-1]["stderr"].splitlines()) == 1 and
                    "Cppfront  " not in self.commands[-1]["stderr"],
                    "warm replay does not run the translator a second time")
-        cached = self.run("query", "calls", "target", "--cached", "--require-match", cached=True)
+        cached = self.run("inspect", "query", "calls", "target", "--cached", "--require-match", cached=True)
         self.check(cached["data"]["sourceVerification"] == warm["sourceVerification"],
                    "cached CLI preserves sealed provenance", cached)
         before = semantic_state(p)
         start = len(self.event_rows())
         self.arm("latest-only")
         try:
-            independent = self.run("inspect")
+            independent = self.run("inspect", "ast")
             self.check(independent["sourceVerification"]["proof"] == proof["proof"],
                        "mutable latest build is not needed to authorize replay", independent)
         finally:
@@ -318,7 +318,7 @@ class Suite:
             failure = None
             try:
                 flags = ["--rebuild"] if case == "generated-shadow" else []
-                failure = self.run("inspect", *flags, status=1)
+                failure = self.run("inspect", "ast", *flags, status=1)
                 self.check(failure.get("error", {}).get("code") == "stale",
                            "changed sealed input is rejected: " + case, failure)
                 self.check(semantic_state(p) == before,
@@ -328,7 +328,7 @@ class Suite:
             self.check(len(changed) == 1 and "target" in changed[0] and
                        changed[0]["beforeSha256"] != changed[0]["afterSha256"],
                        "mutation occurred after a completed CXC build: " + case, changed)
-            recovered = self.run("inspect")
+            recovered = self.run("inspect", "ast")
             self.check(recovered["calls"] == warm["calls"] and
                        recovered["sourceVerification"]["compiler"] == proof["compiler"],
                        "restoring the sealed input cannot reuse changed facts: " + case, recovered)
@@ -339,7 +339,7 @@ class Suite:
         start = len(self.event_rows())
         put(p / "ordinary.cpp", "int ordinary(){return missing_symbol();}\n")
         try:
-            rejected = self.run("inspect", status=1)
+            rejected = self.run("inspect", "ast", status=1)
             self.check(rejected.get("error", {}).get("code") in ("compiler", "safety"),
                        "failed production compilation remains a CXC failure", rejected)
             self.check(len(self.event_rows()) == start and semantic_state(p) == before,

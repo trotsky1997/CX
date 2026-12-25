@@ -68,7 +68,7 @@ int main(){std::printf("%d\n",selected_value());}
             call("lock")
             lock=project/"cx.lock"
             saved=lock.read_bytes()
-            graph=call("tree","--locked")
+            graph=call("pkg", "tree","--locked")
             materials=[node["config"]["installedCps"] for node in graph["packages"].values()
                        if "installedCps" in node["config"]]
             self.assertEqual(len(materials),1,graph)
@@ -83,14 +83,14 @@ int main(){std::printf("%d\n",selected_value());}
                                      ({"isa":"arm64","kernel":"linux","vendor":"unreported"},"vendor")]:
                 descriptor("unsuitable",provided,9)
                 self.assertTrue(unsuitable.is_file())
-                invalid=call("tree",status=1)
+                invalid=call("pkg", "tree",status=1)
                 self.assertEqual(invalid["error"]["code"],"cps",invalid)
                 self.assertIn(message,invalid["error"]["message"])
                 self.assertEqual(lock.read_bytes(),saved)
                 print("invalid candidate rejected:",invalid["error"]["message"],flush=True)
 
             descriptor("unsuitable",{"isa":"arm64","kernel":"linux"},9)
-            recovered=call("tree","--locked")
+            recovered=call("pkg", "tree","--locked")
             selected=[node["config"]["installedCps"] for node in recovered["packages"].values()
                       if "installedCps" in node["config"]]
             self.assertEqual(Path(selected[0]["descriptor"]).resolve(),compatible.resolve())

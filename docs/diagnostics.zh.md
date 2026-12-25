@@ -151,7 +151,7 @@ error[CX1003] raw pointer access requires unsafe(pointer_deref)
 
 ~~~sh
 cx check jobs.cpp --json
-cx explain CX4007 --json
+cx inspect explain CX4007 --json
 cx check jobs.cpp -v
 ~~~
 

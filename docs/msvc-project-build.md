@@ -48,9 +48,9 @@ manifest = { source = "assets/example.manifest", resource-id = 1 }
 cx build --target windows-x64-msvc
 cx check --target windows-x64-msvc
 cx run --target windows-x64-msvc -- "argument with spaces"
-cx msvc plan --root .
-cx msvc compdb --root . --out compile_commands.json
-cx msvc run-plan --root .
+cx backend msvc plan --root .
+cx backend msvc compdb --root . --out compile_commands.json
+cx backend msvc run-plan --root .
 ```
 
 `windows-x86-msvc` and `windows-arm64-msvc` select x86 and ARM64 compile/link
@@ -100,7 +100,7 @@ from a filename or reuse GNU/Clang build artifacts.
 
 ## Explicit requests and test source
 
-`cx msvc plan --from request.json --root <directory>` accepts a supplied
+`cx backend msvc plan --from request.json --root <directory>` accepts a supplied
 `cx-msvc-toolchain/1` descriptor plus `units` and a `target`, or a
 `cx-msvc-native-project/1` package `graph`. The plan retains its graph and run
 target. `mode: "syntax-only"` selects check planning. `compdb` exports a

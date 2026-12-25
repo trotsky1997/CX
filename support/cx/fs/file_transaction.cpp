@@ -6,11 +6,7 @@
 #include <cstddef>
 #include <expected>
 #include <filesystem>
-#include <fstream>
-#include <limits>
-#include <system_error>
 #include <utility>
-#include <version>
 
 namespace cx::fs {
 
@@ -34,65 +30,37 @@ namespace {
     created_file = false;
     out_errno = 0;
 
-    std::ios_base::openmode mode = std::ios::binary | std::ios::out;
-#ifdef __cpp_lib_ios_noreplace
-    mode |= std::ios::noreplace;
-#else
-    std::error_code ec;
-    if (std::filesystem::exists(staging_path.native(), ec)) {
-        failed_op = TransactionOperation::temp_open;
-        out_errno = EEXIST;
-        return false;
-    }
-    if (ec) {
-        failed_op = TransactionOperation::temp_open;
-        out_errno = ec.value();
-        return false;
-    }
-    mode |= std::ios::trunc;
-#endif
-
+    // File::create_new performs one exclusive native open, never an
+    // existence check followed by truncation. Only our successful open
+    // transfers cleanup ownership to the transaction.
     errno = 0;
-    std::ofstream stream(staging_path.native(), mode);
-    if (!stream.is_open()) {
+    auto file = open_write(staging_path, WriteMode::create_new);
+    if (!file) {
         failed_op = TransactionOperation::temp_open;
         out_errno = errno;
         return false;
     }
     created_file = true;
-
-    std::size_t offset = 0;
-    const auto max_chunk =
-        static_cast<std::size_t>(std::numeric_limits<std::streamsize>::max());
-    while (offset < payload.size()) {
-        const std::size_t remaining = payload.size() - offset;
-        const std::size_t chunk = remaining < max_chunk ? remaining : max_chunk;
+    while (!payload.empty()) {
         errno = 0;
-        stream.write(reinterpret_cast<const char *>(payload.data() + offset),
-                     static_cast<std::streamsize>(chunk));
-        if (!stream) {
+        auto count = file->write_some(payload);
+        if (!count || *count == 0 || *count > payload.size()) {
             failed_op = TransactionOperation::temp_write;
-            out_errno = errno;
-            stream.close();
+            out_errno = errno ? errno : EIO;
             return false;
         }
-        offset += chunk;
+        payload = payload.subspan(*count);
     }
-
     errno = 0;
-    stream.flush();
-    if (!stream) {
+    if (!file->flush()) {
         failed_op = TransactionOperation::temp_flush;
-        out_errno = errno;
-        stream.close();
+        out_errno = errno ? errno : EIO;
         return false;
     }
-
     errno = 0;
-    stream.close();
-    if (!stream) {
+    if (!file->close()) {
         failed_op = TransactionOperation::temp_close;
-        out_errno = errno;
+        out_errno = errno ? errno : EIO;
         return false;
     }
 

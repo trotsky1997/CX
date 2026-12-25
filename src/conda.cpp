@@ -135,7 +135,7 @@ void metadata(const Registry &reg, const Machine &target, const string &name, Vi
         scan("", index_bytes(reg, ""));
     if (!available)
         fail(reg.offline && reg.directory.empty() ? "offline" : "missing",
-             "no channel index for " + platform + " or noarch. Run cx registry sync " + reg.name +
+             "no channel index for " + platform + " or noarch. Run cx registry manage sync " + reg.name +
                  " or provide repodata.json.");
 }
 

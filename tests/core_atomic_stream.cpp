@@ -18,7 +18,7 @@ using cx::Bytes;
 using cx::MutableBytes;
 using cx::Result;
 using cx::fs::AtomicStreamFailure;
-using cx::fs::Path;
+using cx::Path;
 
 // A test-owned root whose lifetime encloses all paths and streams used below.
 class TestRoot {
@@ -123,7 +123,7 @@ void writes_chunks_and_commits() {
     assert(result->committed);
     assert(result->consumed == payload.size());
     assert(result->accepted == payload.size());
-    assert(result->completion == cx::io::TransferCompletion::complete);
+    assert(result->completion == cx::io::TransferCompletion::eof);
     assert(read_file(target) == payload);
 }
 

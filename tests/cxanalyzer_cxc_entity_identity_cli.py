@@ -24,8 +24,8 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     source = root / "identities.cpp"
     source.write_text(SOURCE, encoding="utf-8")
-    raw = run([args.cxc.resolve(), "--backend=native", "--compile-device=cpu",
-               "-std=c++29", "--emit-editor-facts", source])
+    raw = run([args.cxc.resolve(), "emit", "editor-facts", "--backend=native", "--compile-device=cpu",
+               "-std=c++29", source])
     (root / "editor-facts.json").write_bytes(raw)
     report = json.loads(raw)
     assert report["format"] == "cxc.editor-facts.v1"

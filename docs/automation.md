@@ -1,6 +1,6 @@
 # CX 自动化接口
 
-`cx --help --json` 返回 `cx-cli/1` 命令目录。调用方可以先读取 `commands[].json`，再用 `cx <命令> --help --json` 取得选项、取值和说明。`cx --version --json` 报告工具版本。当前命令表收录 72 个顶层命令，其中 66 个提供 JSON。实际调用前请查询所用版本的命令表。`serve`、`mcp`、`lsp`、`dap` 已有各自的消息协议，`repl` 和 `debug` 使用交互终端。
+`cx --help --json` 返回唯一的 `cx-cli/2` 命令目录。读取每条 `commands[].path` 参数数组和 `output.json`、`output.jsonLines`、`output.dedicatedStream`，再用 `cx <路径> --help --json` 查字段。请不要把路径数组拼成一个参数或使用旧根命令。比如 `cx pkg info --help --json`；协议入口如 `cx ide lsp`、`cx ide dap` 不包装交互数据。版本用 `cx --version --json`。
 
 ## 分开计量局部反馈和完整验证
 
@@ -42,7 +42,7 @@ Schema 的 `cacheEmpty`、`cacheClean`、`cacheStats` 三个分支互斥，仍�
 
 ## 添加局部原生注册表版本
 
-`cx index add --json` 成功返回 `format = "cx-index-edit/1"`、`schema = 1`、`path`、`added`、`changed`、`dryRun`、`indexId`。`added` 是本次新增的 `NAME@VERSION` 集合；重复相同材料时为空，且 `changed = false`。新版本的 dry-run 可以同时有 `dryRun = true` 和 `changed = true`：它报告拟议变更，`indexId` 也是拟议逻辑索引的摘要，不能据此推断索引已写入。
+`cx registry index add --json` 成功返回 `format = "cx-index-edit/1"`、`schema = 1`、`path`、`added`、`changed`、`dryRun`、`indexId`。`added` 是本次新增的 `NAME@VERSION` 集合；重复相同材料时为空，且 `changed = false`。新版本的 dry-run 可以同时有 `dryRun = true` 和 `changed = true`：它报告拟议变更，`indexId` 也是拟议逻辑索引的摘要，不能据此推断索引已写入。
 
 `--project` 指定源 checkout 标识，独立于包名；同一个包的新版本可以使用另一个有效 checkout 标识。workspace 的 `-p` 选择成员，写入该成员相对于 checkout 根的 `source.path`。已登记版本的材料、owner 或源路由不匹配时，命令返回参数或不可变性错误，不能原地覆盖旧版本。索引中的 `metadataTarget` 保留元数据生成时采用的目标；默认本机目标不同，逻辑索引摘要也可以因此不同。
 
@@ -113,9 +113,9 @@ cx check --watch --json | jq --unbuffered -c \
 先确认 `cxc --version --json` 中的 `overloadReport` 为 `cxc.overload.v1`。假设项目调用了 `decode`，下面的命令能记录改动前后的查找结果和决议。
 
 ```sh
-cx query resolutions decode --save before --json > before.json
+cx inspect query resolutions decode --save before --json > before.json
 # 在此处修改依赖或头文件，再执行下一条查询。
-cx query resolutions decode --since before --json > after.json
+cx inspect query resolutions decode --since before --json > after.json
 jq '.changes[] | select(.site.kind == "resolution") |
     {site, selection}' after.json
 ```
@@ -152,10 +152,10 @@ cx migrate install-check ../ported --config Release \
 ## 检查增量构建
 
 ```bash
-cx audit --locked --offline --semantic --tests --out ../audit-snapshot --json
+cx evidence audit --locked --offline --semantic --tests --out ../audit-snapshot --json
 ```
 
-先为相同选择和编译器准备锁。`--semantic` 默认使用 Clang，要求匹配的语义工作进程，可以先执行 `cx fetch --compiler clang --dev`。在仅有应用的项目中可以去掉 `--tests`。需要生成器时，审阅 `plan` 后显式加 `--allow-tools`。
+先为相同选择和编译器准备锁。`--semantic` 默认使用 Clang，要求匹配的语义工作进程，可以先执行 `cx pkg fetch --compiler clang --dev`。在仅有应用的项目中可以去掉 `--tests`。需要生成器时，审阅 `plan` 后显式加 `--allow-tools`。
 
 两次构建使用相同的绝对路径、锁、编译参数和只读源码视图。第二次在独立的空缓存上强制编译。准备依赖后隔离网络。对比范围是单元对象和最终产物字节、导入和编译参数、已有单元诊断，可选比较 Clang 主文件声明、调用、引用、布局和测试输出。编译时间、随机值、时间宏或不可复现的输出都可能导致差异。
 
@@ -163,30 +163,30 @@ cx audit --locked --offline --semantic --tests --out ../audit-snapshot --json
 
 ## 交接一次调用
 
-`cx call` 和 `scenario` 对简单表达式的标量、RGBA 返回值使用轻量序列化。`serializer` 为 `compact` 或 `general`。涉及跟踪、JSON 或其他复杂类型时会使用通用转换。编译期检查发现需要通用转换时，只替换合成的调用入口，不重复执行用户函数。可用 `tests/call_latency.py --baseline /path/to/old/cx --out /path/to/report.json` 交替比较两版在 Aurora 上的端到端延迟。
+`cx evidence call` 和 `scenario` 对简单表达式的标量、RGBA 返回值使用轻量序列化。`serializer` 为 `compact` 或 `general`。涉及跟踪、JSON 或其他复杂类型时会使用通用转换。编译期检查发现需要通用转换时，只替换合成的调用入口，不重复执行用户函数。可用 `tests/call_latency.py --baseline /path/to/old/cx --out /path/to/report.json` 交替比较两版在 Aurora 上的端到端延迟。
 
 ```bash
-cx scenario pin edge 'aurora::shrink2({255,0,0,255},{0,0,255,0})' \
+cx evidence scenario pin edge 'aurora::shrink2({255,0,0,255},{0,0,255,0})' \
   -p image --compiler clang --evaluation both --sandbox --expect '[255,0,0,128]' --json
-cx scenario export edge --evidence --at 1 --out ../edge.json --json
+cx evidence scenario export edge --evidence --at 1 --out ../edge.json --json
 ```
 
 `pin` 的判据不满足时返回非零并记下失败。可用 `--input assets/样本文件` 固定额外的输入摘要，导出时必须再次用 `--attach` 点名才包含该文件。接收方在单独的检出目录执行以下命令，`EXPECTED_SHA` 由可信渠道提供。
 
 ```bash
-cx scenario import ../edge.json --sha256 "$EXPECTED_SHA" --json
-cx scenario show edge --json
-cx scenario verify edge --reproduce --json
-cx scenario verify edge --overlay ../edits.json --allow-tools --full --out ../edge.html --json
+cx evidence scenario import ../edge.json --sha256 "$EXPECTED_SHA" --json
+cx evidence scenario show edge --json
+cx evidence scenario verify edge --reproduce --json
+cx evidence scenario verify edge --overlay ../edits.json --allow-tools --full --out ../edge.html --json
 ```
 
 导入不会执行表达式。先审阅表达式、样本和生成器，再选择执行。`--reproduce` 用于检查旧问题是否重现。普通 `verify` 要求当前行为满足单独保存的期望值。`edits.json` 是从工作区相对路径到完整 UTF-8 源码的对象，`null` 表示在预览副本中移除该文件。可改用 `--overlay -` 从标准输入读取。试验在副本中完成，`--full` 另做完整构建。不要把一次局部求值等同于所有目标和测试都通过。
 
 ## 编译上下文与场景移交
 
-`cx inspect --workspace --compiler clang --json` 为每个编译组保留独立事实。同一个源码文件可以由多个包以不同宏编译；`contextSchema: 1` 和 `contexts` 映射列出稳定身份、包、组、模块、源码及本次 `unitKey`。符号、调用和引用的 `context` 指向该映射。改变头文件或编译参数会改变动作证据，身份本身仍可用于同一选区的比较。语义差异的原 anchor 前三项保留，追加上下文和调用者 USR；重复的同名表达式仍可能是歧义组。
+`cx inspect ast --workspace --compiler clang --json` 为每个编译组保留独立事实。同一个源码文件可以由多个包以不同宏编译；`contextSchema: 1` 和 `contexts` 映射列出稳定身份、包、组、模块、源码及本次 `unitKey`。符号、调用和引用的 `context` 指向该映射。改变头文件或编译参数会改变动作证据，身份本身仍可用于同一选区的比较。语义差异的原 anchor 前三项保留，追加上下文和调用者 USR；重复的同名表达式仍可能是歧义组。
 
-`query callers` 按上下文分组。`query overloads` 的索引声明提示只取同一编译上下文；其 `candidateSetComplete` 仍为 `false`。只读 CLI 和项目服务保留相同的上下文映射。旧语义索引须用 `cx inspect` 刷新，旧差异基线须用 `cx inspect --save NAME` 重采，避免把缺失上下文解释为没有变化。复查入口为 [多上下文回归](../tests/analysis_context.py)。
+`query callers` 按上下文分组。`query overloads` 的索引声明提示只取同一编译上下文；其 `candidateSetComplete` 仍为 `false`。只读 CLI 和项目服务保留相同的上下文映射。旧语义索引须用 `cx inspect ast` 刷新，旧差异基线须用 `cx inspect ast --save NAME` 重采，避免把缺失上下文解释为没有变化。复查入口为 [多上下文回归](../tests/analysis_context.py)。
 
 场景的原始观察、预览、导入及导出摘要均有 [automation Schema](../schema/automation.schema.json) 定义。预览会独立核对所有显式固定的样本，包含 `.dat` 等通用源码快照不收集的格式。在副本执行期间原样本被改写、删除、改成目录或从缺失变为存在时，结果标记 `stale: true`、`ok: false`。`--reproduce` 同时失去本次重现确认。附件只补缺失文件，不能覆盖本地内容或类型冲突。独立项目移交及并发门控测试见 [scenario_handoff.py](../tests/scenario_handoff.py)；它使用同一台主机和固定 CXC 后端，不代表跨设备复验。
 
@@ -197,7 +197,7 @@ cx scenario verify edge --overlay ../edits.json --allow-tools --full --out ../ed
 ## 验证应用交付
 
 ```bash
-cx pack --smoke --expect-stdout expected.txt --split-debug --static-runtime \
+cx pkg pack --smoke --expect-stdout expected.txt --split-debug --static-runtime \
   --out ../delivery --json -- --version
 ```
 

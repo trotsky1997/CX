@@ -51,12 +51,12 @@ sources=["src/left.cpp","src/right.cpp"]
             left, = [row for row in changed['units'] if Path(row['source']).name=='left.cpp']
             right, = [row for row in changed['units'] if Path(row['source']).name=='right.cpp']
             self.assertTrue(left['prefix']);self.assertEqual(left['prefix'],right['prefix'])
-            result=call('why','rebuild',left['source'])
+            result=call("pkg", "why",'rebuild',left['source'])
             unit,=result['units'];self.assertEqual(unit['source'],left['source'])
             cause=unit['cause'];self.assertIn('precompiled-header',cause['changed'])
             self.assertEqual(cause['upstreamPrefix'],'prefix/'+left['prefix'])
-            again=call('why','rebuild',unit['id']);self.assertEqual(again['units'][0]['id'],unit['id'])
-            self.assertEqual(call('why','rebuild','not-a-unit',status=1)['error']['code'],'why')
+            again=call("pkg", "why",'rebuild',unit['id']);self.assertEqual(again['units'][0]['id'],unit['id'])
+            self.assertEqual(call("pkg", "why",'rebuild','not-a-unit',status=1)['error']['code'],'why')
 
 if __name__=='__main__':
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--cx',type=Path,required=True)

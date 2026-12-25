@@ -36,6 +36,8 @@ enum class WriteMode : std::uint8_t {
     // Atomically creates a new file via single exclusive open ("wbx" / L"wbx");
     // fails without modifying any existing file (never uses exists-then-open).
     create_new,
+    // Open an existing file without truncation; sequential writes honor seek.
+    update_existing,
 };
 
 enum class SeekOrigin : std::uint8_t {
@@ -341,6 +343,9 @@ class File {
         case WriteMode::append:
             mode_str = L"ab";
             break;
+        case WriteMode::update_existing:
+            mode_str = L"r+b";
+            break;
         case WriteMode::create_new:
             mode_str = L"wbx";
             break;
@@ -361,6 +366,9 @@ class File {
             break;
         case WriteMode::append:
             mode_str = "ab";
+            break;
+        case WriteMode::update_existing:
+            mode_str = "r+b";
             break;
         case WriteMode::create_new:
             mode_str = "wbx";
@@ -656,6 +664,7 @@ class File {
     switch (mode) {
     case WriteMode::truncate:
     case WriteMode::append:
+    case WriteMode::update_existing:
     case WriteMode::create_new:
         break;
     default:

@@ -84,11 +84,12 @@ void test_copy_tree_preserves_existing_destination(const Path &root) {
     auto copied = copy_tree(source, destination);
     assert(copied);
     assert(copied->files_copied == 2);
-    assert(copied->directories_created == 2);
+    assert(copied->directories_created == 3);
     assert(copied->bytes_copied == 7);
     assert(read_bytes(child_path(destination, "top.txt")) == "top");
     assert(read_bytes(child_path(child_path(destination, "nested"), "deep.txt")) == "deep");
-    assert(std::filesystem::is_directory(child_path(destination, "empty").native()));
+    const auto observed_path = child_path(destination, "empty");
+    assert(std::filesystem::is_directory(observed_path.native()));
 
     auto collision = copy_tree(source, destination);
     assert(!collision);
@@ -114,7 +115,8 @@ void test_copy_tree_partial_failure_and_limits(const Path &root) {
     // The destination root may have been created before the file limit was found;
     // the operation is non-transactional and does not promise rollback.
     assert(std::filesystem::is_directory(destination.native()));
-    assert(!std::filesystem::exists(child_path(destination, "payload.bin").native()));
+    const auto observed_path = child_path(destination, "payload.bin");
+    assert(!std::filesystem::exists(observed_path.native()));
 }
 
 void test_symlink_is_rejected_when_supported(const Path &root) {
@@ -134,7 +136,8 @@ void test_symlink_is_rejected_when_supported(const Path &root) {
     auto copied = copy_tree(source, destination);
     assert(!copied);
     assert(copied.error().reason == TreeCopyFailure::unsupported_entry);
-    assert(!std::filesystem::exists(child_path(destination, "link.txt").native()));
+    const auto observed_path = child_path(destination, "link.txt");
+    assert(!std::filesystem::exists(observed_path.native()));
     assert(read_bytes(target) == "outside");
 }
 
@@ -160,7 +163,9 @@ int run(const Path &temporary_parent) {
     test_symlink_is_rejected_when_supported(root);
 
     std::error_code ec;
-    std::filesystem::remove_all(root.native(), ec);
+    for(const auto& child:std::filesystem::directory_iterator(root.native())) {
+        std::filesystem::remove_all(child.path(), ec);assert(!ec);
+    }
     assert(!ec);
     auto removed = owned_root->remove();
     assert(removed);

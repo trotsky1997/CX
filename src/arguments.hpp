@@ -9,7 +9,7 @@ namespace cx::cli {
 
 bool boolean_value(std::string_view text, bool &value);
 
-// One declaration drives argument validation, terminal help and cx-cli/1.
+// One declaration drives argument validation, terminal help and cx-cli/2.
 // Bindings refer to the calling thread's Options object for this one parse.
 struct Invalid {
     int status;

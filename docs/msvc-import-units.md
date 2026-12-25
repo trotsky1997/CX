@@ -82,7 +82,7 @@ Numeric `moduleStandard` must match package `cpp`. `latest` requires package `cp
 
 ## Actual command paths
 
-Existing `cx build`, `cx check` and `cx run` MSVC branches consume the manifest graph. The explicit `cx msvc plan/build/check/compdb` paths use the same actions. A `check` compiles header and named-module IFC prerequisites, then applies `/Zs` to ordinary consumers; it does not report a prerequisite plan as a successful compile and does not perform a final link.
+Existing `cx build`, `cx check` and `cx run` MSVC branches consume the manifest graph. The explicit `cx backend msvc plan/build/check/compdb` paths use the same actions. A `check` compiles header and named-module IFC prerequisites, then applies `/Zs` to ordinary consumers; it does not report a prerequisite plan as a successful compile and does not perform a final link.
 
 Deferred native generators still run through the existing `--allow-tools` contract and `runner.ok` handling, followed by a fresh module-source scan. Planning a generated module graph leaves compiler actions deferred. No generator permission or sandbox boundary is relaxed by these declarations.
 

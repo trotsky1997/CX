@@ -89,7 +89,7 @@ Pinned offline archive commands and JSON lifecycle details are in the
 [installer reference](https://github.com/trotsky1997/CX/blob/main/install/README.md).
 
 Run a file with `cx run hello.cpp`. Inspect the selected compiler with `cx doctor --json`.
-Use `cx pin cxc --sdk` in a project to record the toolchain identity. Cross targets,
+Use `cx toolchain pin cxc --sdk` in a project to record the toolchain identity. Cross targets,
 CUDA, formatters and Clang analysis tools are separate. [Bootstrap](/bootstrap)
 covers the build environment for maintainers.
 
@@ -101,17 +101,17 @@ Use a Linux CX SDK and the optional `cx-linux-x64-to-windows-x64-target.tar.zst`
 tar --zstd -xf cx-linux-x64-to-windows-x64-target.tar.zst
 sha256sum -c cx-linux-x64-to-windows-x64-target.toolchain.sha256
 id=$(cut -d ' ' -f1 cx-linux-x64-to-windows-x64-target.toolchain.sha256)
-cx target add x86_64-windows --from "$PWD/windows-x64-gnu" --sha256 "$id" --json
-cx target verify windows-x64-gnu --json
+cx toolchain target add x86_64-windows --from "$PWD/windows-x64-gnu" --sha256 "$id" --json
+cx toolchain target verify windows-x64-gnu --json
 cx doctor --target x86_64-windows --json
 ```
 
 `x86_64-windows` and `x86_64-w64-mingw32` resolve to `windows-x64-gnu`. They share a single installed pack, lock request and cache. Use one spelling per TOML target table. In your project run these commands.
 
 ```bash
-cx pin cxc --target x86_64-windows
+cx toolchain pin cxc --target x86_64-windows
 cx build --target x86_64-windows --release --locked --offline --json
-cx pack --target windows-x64-gnu --release --offline --json
+cx pkg pack --target windows-x64-gnu --release --offline --json
 ```
 
 Linux generators run on the host. The Windows CXC pack produces x64 PE executables with MinGW-w64 and the UCRT ABI. With `--runtime shared`, CX follows the import tables recursively, staging the required runtime DLLs alongside the executable. Deploy plugins loaded at runtime with `LoadLibrary` separately.

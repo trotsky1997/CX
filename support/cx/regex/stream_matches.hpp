@@ -21,7 +21,7 @@ struct StreamMatchOptions {
 
 enum class StreamMatchErrorCode {
     source_limit, record_limit, match_limit, invalid_utf8,
-    unterminated_record, pattern_error, invalid_match, closed
+    unterminated_record, pattern_error, invalid_match, closed, cancelled
 };
 
 struct StreamMatchError {
@@ -55,7 +55,7 @@ class StreamMatches {
 
     std::unexpected<StreamMatchError> fail(StreamMatchErrorCode code,
         std::size_t offset, std::optional<PatternError> detail = {});
-    Result<StreamMatchedRecord, StreamMatchError> emit(bool terminated);
+    Result<StreamMatchedRecord, StreamMatchError> emit(bool terminated, std::stop_token stop);
 
 public:
     explicit StreamMatches(CompiledPattern pattern, StreamMatchOptions options = {});
@@ -66,10 +66,10 @@ public:
 
     // Chunks may split UTF-8 sequences. Only complete records are validated.
     // An error is terminal; records from that failing call are not returned.
-    Result<std::vector<StreamMatchedRecord>, StreamMatchError> feed(std::string_view bytes);
+    Result<std::vector<StreamMatchedRecord>, StreamMatchError> feed(std::string_view bytes, std::stop_token stop = {});
     // Idempotent after success. A nonempty pending record is handled according
     // to allow_final_unterminated. An empty stream has no records.
-    Result<std::vector<StreamMatchedRecord>, StreamMatchError> finish();
+    Result<std::vector<StreamMatchedRecord>, StreamMatchError> finish(std::stop_token stop = {});
 };
 
 } // namespace cx

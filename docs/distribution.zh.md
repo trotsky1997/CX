@@ -11,7 +11,7 @@ cx new hello
 cd hello
 cx run --offline
 cx build --release --offline --json
-cx toolchain --json
+cx toolchain show --json
 ```
 
 可以先在自己的程序里使用宿主标准库。没有系统编译器的机器也可以运行这组命令。与包管理器联网、构建外部依赖、使用图形系统和 GPU 有各自的准备条件。通过内置索引添加 `cx-model` 或 `aurora-image` 的例子见[用户应用测试](../tests/core_sdk.py)。
@@ -33,7 +33,7 @@ cx toolchain --json
 ```bash
 cx new signal --runtime freestanding
 cd signal
-cx toolchain --json
+cx toolchain show --json
 cx run --release --offline
 ```
 

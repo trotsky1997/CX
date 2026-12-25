@@ -17,7 +17,7 @@ dependencies = ["schema/messages.schema"]
 "CxAanalyzer.uninitialized-local" = "error"
 ```
 
-`semantic` 复用每个实际编译单元的 argv，构造独立 `--backend=native --compile-device=<device> --emit-editor-facts` 调用。`compile-device` 支持 `cpu`、`gpu`、`auto`，默认 `cpu`。可将 `compiler` 指向 CPS 安装的本地 `cxc-cuda`。同一选项用于命令行和协议的显式刷新。产对象/汇编/预处理动作、对象和依赖输出参数、旧 emit 参数会移除；预处理、标准和目标参数保留。只支持明确的本地 CXC 和单个 C++ 输入，不执行 shell command，不展开 response files，不生成另一个对象文件。不支持的参数、前端语言功能或编译器会留下 unsupported 原因。
+`semantic` 复用每个实际编译单元的 argv，构造独立 `cxc emit editor-facts [上下文参数] --backend=native --compile-device=<device> SOURCE` 调用。`compile-device` 支持 `cpu`、`gpu`、`auto`，默认 `cpu`。可将 `compiler` 指向 CPS 安装的本地 `cxc-cuda`。同一选项用于命令行和协议的显式刷新。产对象/汇编/预处理动作、对象和依赖输出参数、旧 emit 参数会移除；预处理、标准和目标参数保留。只支持明确的本地 CXC 和单个 C++ 输入，不执行 shell command，不展开 response files，不生成另一个对象文件。不支持的参数、前端语言功能或编译器会留下 unsupported 原因。
 
 可选 `compiler` 是明确的本地 CXC 可执行文件路径，默认使用当前实际选择的 CXC。它不触发安装或工具链获取。`lowir=true` 或原 `--compile-facts` 继续使用既有 native LowIR 路径和其明确的配置边界；它可能拒绝需要 hosted frontend 的配置。`semantic` 默认不强行改变正常编译的 backend。
 
@@ -28,13 +28,13 @@ dependencies = ["schema/messages.schema"]
 ## 读取与显式刷新
 
 ```sh
-cx analyzer analyze --project --root /workspace --json
-cx analyzer query --project -p app --target linux-x64 --query query.json --json
-cx analyzer analyze --project --root /workspace --refresh --json
-cx analyzer capabilities --project --json
+cx inspect analyzer analyze --project --root /workspace --json
+cx inspect analyzer query --project -p app --target linux-x64 --query query.json --json
+cx inspect analyzer analyze --project --root /workspace --refresh --json
+cx inspect analyzer capabilities --project --json
 ```
 
-默认只读取已有本地材料。`--refresh` 才使用记录中的真实 argv 重新采集语义；不会调用依赖解析、生成器或安装流程。缺少记录、target/profile/package 不匹配、配置或声明依赖已改变时，先返回明确原因，不能把旧命令冒充为当前工程上下文。此工程编排入口属于 `cx analyzer`；独立 `cxanalyzer` 继续支持 owning facts/request 的独立分析入口。
+默认只读取已有本地材料。`--refresh` 才使用记录中的真实 argv 重新采集语义；不会调用依赖解析、生成器或安装流程。缺少记录、target/profile/package 不匹配、配置或声明依赖已改变时，先返回明确原因，不能把旧命令冒充为当前工程上下文。此工程编排入口属于 `cx inspect analyzer`；独立 `cxanalyzer` 继续支持 owning facts/request 的独立分析入口。
 
 输入绑定覆盖 manifest、声明依赖和实际 CXC 观察中出现的项目内文件；它不是完整编译器输入库存。SDK/项目外文件不自动打开，未知覆盖单列。输入正文用于当前材料失效，不计算或核验任何摘要。
 

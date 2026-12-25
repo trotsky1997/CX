@@ -1,4 +1,4 @@
-#include "support/cx/regex/linear.hpp"
+#include <cx/regex/linear.hpp>
 
 #include <cstdlib>
 #include <iostream>
@@ -44,7 +44,8 @@ int main() {
     auto empty_branch = LinearRegex::compile("a|");
     if (!empty || !is_match(empty->search("abc"), 0, 0) ||
         !is_match(empty->full_match(""), 0, 0) ||
-        !empty_branch || !is_match(empty_branch->search("abc"), 0, 0))
+        !empty_branch || !is_match(empty_branch->search("abc"), 0, 1) ||
+        !is_match(empty_branch->search("z"), 0, 0))
         return fail(3, "empty pattern or branch");
 
     auto longest = LinearRegex::compile("a|aa");
@@ -70,6 +71,9 @@ int main() {
         !is_no_match(folded->full_match("A_")))
         return fail(7, "ASCII ignore-case matching");
 
+    auto complement=LinearRegex::compile("[^a]",insensitive);
+    if(!complement || !is_no_match(complement->full_match("A")) || !is_no_match(complement->full_match("a")) ||
+       !is_match(complement->full_match("b"),0,1)) return fail(7,"fold before negating class");
     LinearRegexOptions multiline;
     multiline.multiline = true;
     auto line = LinearRegex::compile("^cat$", multiline);
@@ -98,11 +102,13 @@ int main() {
     auto lookahead = LinearRegex::compile("(?=a)a");
     auto lookbehind = LinearRegex::compile("(?<=a)b");
     auto counted_repeat = LinearRegex::compile("a{2}");
+    if (!counted_repeat) return fail(11,"exact counted repetition compile");
+    auto twice=counted_repeat->full_match("aa");
+    if (!twice || !*twice || (**twice).end!=2) return fail(11,"exact counted repetition");
     if (!is_error(backref, LinearRegexErrorCode::unsupported) ||
         !is_error(lookahead, LinearRegexErrorCode::unsupported) ||
-        !is_error(lookbehind, LinearRegexErrorCode::unsupported) ||
-        !is_error(counted_repeat, LinearRegexErrorCode::unsupported))
-        return fail(11, "unsupported backreference, lookaround, or counted repetition");
+        !is_error(lookbehind, LinearRegexErrorCode::unsupported))
+        return fail(11, "unsupported backreference or lookaround");
 
     LinearRegexOptions pattern_limited;
     pattern_limited.max_pattern_bytes = 2;

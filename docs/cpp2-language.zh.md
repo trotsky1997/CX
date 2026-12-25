@@ -35,7 +35,7 @@ mode = "strict"
 ```
 
 `mixed` 允许同一文件包含 C++ 和 Cpp2。`pure` 启用前端的纯 Cpp2 限制和标准头文件支持。
-运行 `cx cppfront info --json` 可以核对可执行文件、支持头文件、语言号和哈希。
+运行 `cx tool cppfront info --json` 可以核对可执行文件、支持头文件、语言号和哈希。
 其中 `provider` 为 `cxc`。完整的基础 CX 工具链默认包含宿主 CXC 的内建组件：
 程序在 `libexec/cxc/cppfront`（Windows 为 `cppfront.exe`），支持文件在 `include/cxc/cpp2`。
 组件清单 `share/cxc/cpp2.json` 由主 `share/cxc/sdk.json` 绑定，

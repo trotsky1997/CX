@@ -28,7 +28,7 @@ def main():
         (root / ".cx" / "compile_facts.json").write_text(json.dumps(collection), encoding="utf-8")
         query = root / "query.json"
         query.write_text(json.dumps({"source": str(source), "offset": 4, "version": 0, "snapshot": 0}), encoding="utf-8")
-        command = [args.cx, "analyzer", "query", "--project", "--root", str(root), "--target", "linux-x64", "--query", str(query), "--json"]
+        command = [args.cx, "inspect", "analyzer", "query", "--project", "--root", str(root), "--target", "linux-x64", "--query", str(query), "--json"]
         result = subprocess.run(command, capture_output=True, text=True, check=True)
         report = json.loads(result.stdout)
         assert report["compilerExecuted"] is False

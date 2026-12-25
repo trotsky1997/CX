@@ -48,25 +48,25 @@ def main(args):
                            CX_MODULE_CACHE=str(cwd/"shared-modules"))
         catalog=call("--help")
         for cmd in catalog["commands"]:
-            info=call(cmd["name"],"--help")
+            info=call(*cmd["path"],"--help")
             if info["commands"]!=[cmd]:
-                raise ValueError(cmd["name"])
+                raise ValueError(cmd["path"])
         call("--version")
         call("unknown-command",status=None)
         call("check","--unknown-option",status=None)
         doctor = call("doctor")
         if not doctor["ran"] or doctor["execution"] != "native":
             raise ValueError("host execution missing")
-        if call("toolchain")["execution"] != "native":
+        if call("toolchain", "show")["execution"] != "native":
             raise ValueError("host toolchain misreported")
-        targets = call("target", "list")
+        targets = call("toolchain", "target", "list")
         windows = next(t for t in targets if t["id"] == "windows-x64-gnu")
         if "x86_64-windows" not in windows["aliases"]:
             raise ValueError("missing Windows alias")
-        call("capabilities","--list")
-        call("capabilities","--list","--probe","std.expected",status=None)
-        call("capabilities","--probe","P2841R99",status=1)
-        call("index","check")
+        call("toolchain", "capabilities","--list")
+        call("toolchain", "capabilities","--list","--probe","std.expected",status=None)
+        call("toolchain", "capabilities","--probe","P2841R99",status=1)
+        call("registry", "index","check")
         fixture = ROOT / "examples/cmake-aurora"
         call("migrate", "cmake", fixture, "--target", "thumb", "--config", "Release")
         call("migrate", "ninja", fixture, "--target", "thumb")
@@ -77,22 +77,22 @@ def main(args):
         # This fixture explicitly repins to GCC halfway through.
         call("new","contract","--safety","legacy")
         cwd=cwd/"contract"
-        call("config","--check")
-        registries=call("registry","list")
+        call("project", "config","--check")
+        registries=call("registry", "manage","list")
         if not {"cx-index","bcr","vcpkg","xmake","conan"} <= set(registries["builtin"]):
             raise ValueError("builtin provider set")
-        call("info","conan:fmt@11.1.4","--offline",status=1)
-        call("registry","add","bad","http://example.invalid","--format","conan-v2",status=1)
-        call("capabilities","--probe","std.expected","--probe","P2841R7","-j","2")
-        call("capabilities","--probe","std.expected","--cached")
-        rejection=call("capabilities","--probe","P3424R2")["probes"][0]["checks"][-1]
+        call("pkg", "info","conan:fmt@11.1.4","--offline",status=1)
+        call("registry", "manage","add","bad","http://example.invalid","--format","conan-v2",status=1)
+        call("toolchain", "capabilities","--probe","std.expected","--probe","P2841R7","-j","2")
+        call("toolchain", "capabilities","--probe","std.expected","--cached")
+        rejection=call("toolchain", "capabilities","--probe","P3424R2")["probes"][0]["checks"][-1]
         if rejection.get("matched") is not True or rejection.get("exitCode") != 1:
             raise ValueError("C++29 negative probe is missing")
-        call("plan")
+        call("project", "plan")
         call("fmt","--check")
         call("check")
         built=call("build")
-        impact=call("query","affected","contract","--cached","--require-match")
+        impact=call("inspect", "query","affected","contract","--cached","--require-match")
         if not impact["data"]["rows"] or impact["freshness"]["status"]!="recorded-inputs-match":
             raise ValueError("cached package query failed to verify a clean build")
         ran=call("run")
@@ -106,38 +106,38 @@ def main(args):
         call("fix","--preview")
         call("cache","stats")
         call("cache","modules")
-        call("pack","--smoke")
-        call("pin","gcc")
-        call("search","fmt","--registry","cx-index","--offline")
-        call("info","cx-index:fmt","--offline")
+        call("pkg", "pack","--smoke")
+        call("toolchain", "pin","gcc")
+        call("pkg", "search","fmt","--registry","cx-index","--offline")
+        call("pkg", "info","cx-index:fmt","--offline")
         call("add","bcr:fmt","--dry-run")
         call("add","bcr:fmt")
         call("lock")
-        call("tree","--locked","--offline")
-        call("why","fmt")
+        call("pkg", "tree","--locked","--offline")
+        call("pkg", "why","fmt")
         call("update","fmt","--dry-run")
-        call("fetch","--offline","--locked","--out","../kit")
-        call("fetch","--check","--from","../kit")
+        call("pkg", "fetch","--offline","--locked","--out","../kit")
+        call("pkg", "fetch","--check","--from","../kit")
         preview=call("lock","--prune-stale","--dry-run")
         if preview["applied"] or preview["previousSha256"]!=preview["lockSha256"]:
             raise ValueError("a prune preview modified cx.lock")
         if preview["candidates"]:
-            call("fetch","--check","--all-locked",status=1)
+            call("pkg", "fetch","--check","--all-locked",status=1)
             pruned=call("lock","--prune-stale","--plan-sha256",preview["planSha256"])
             if not pruned["applied"] or pruned["retained"]!=preview["retained"]:
                 raise ValueError("unexpected lock pruning")
-        ready=call("fetch","--check","--all-locked")
+        ready=call("pkg", "fetch","--check","--all-locked")
         if ready["status"]!="ready" or not ready["counts"]["verified"]:
             raise ValueError("locked fmt source was not verified")
-        kit=call("fetch","--all-locked","--out","../all-kit")
-        call("fetch","--all-locked","--from","../all-kit","--sha256",kit["bundleSha256"])
+        kit=call("pkg", "fetch","--all-locked","--out","../all-kit")
+        call("pkg", "fetch","--all-locked","--from","../all-kit","--sha256",kit["bundleSha256"])
         call("remove","fmt")
         cwd=cwd.parent
         call("new","arith","--lib")
         cwd=cwd/"arith"
         call("test")
         call("doc","--test")
-        call("verify")
+        call("evidence", "verify")
         (cwd/"tests/answer.cpp").write_text("int main(){return 1;}\n",encoding="utf-8")
         call("test",status=1)
         (cwd/"tests/answer.cpp").write_text("int main(){syntax_error;}\n",encoding="utf-8")

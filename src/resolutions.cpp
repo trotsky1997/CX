@@ -556,7 +556,7 @@ int query_resolutions(const Plan &plan, const Compiler &cc, const Options &o, co
     if (!o.baseline.empty()) {
         auto before = load_snapshot(plan.root, "resolution-baseline/" + o.baseline);
         if (!before.is_object())
-            fail("resolutions", "No baseline named " + o.baseline + ". Use cx query resolutions " +
+            fail("resolutions", "No baseline named " + o.baseline + ". Use cx inspect query resolutions " +
                                     o.arg + " --save " + o.baseline + " first.");
         auto comparison = compare(before, report, o.arg);
         result["changes"] = std::move(comparison["changes"]);

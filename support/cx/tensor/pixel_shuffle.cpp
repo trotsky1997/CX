@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "pixel_shuffle.hpp"
 #include <array>
+#include <cstring>
 #include <limits>
 #include <utility>
 
@@ -49,8 +50,9 @@ Result<Shape> rearranged_shape(const Shape& input, std::size_t scale, bool shuff
 
 Result<Tensor> rearrange(TensorView input, std::size_t scale, bool shuffle,
                          std::size_t max_bytes, std::stop_token stop) {
-    if (input.dtype() != DType::f32)
-        return std::unexpected(Error{ErrorCode::dtype, "pixel rearrangement requires f32"});
+    const auto width = element_size(input.dtype());
+    if (!width)
+        return std::unexpected(Error{ErrorCode::dtype, "unknown pixel storage dtype"});
     auto shape = rearranged_shape(input.shape(), scale, shuffle);
     if (!shape) return std::unexpected(shape.error());
     auto bytes = required_bytes(input.layout);
@@ -60,13 +62,12 @@ Result<Tensor> rearrange(TensorView input, std::size_t scale, bool shuffle,
     if (stop.stop_requested())
         return std::unexpected(Error{ErrorCode::cancelled, "pixel rearrangement cancelled"});
 
-    auto output = Tensor::allocate(DType::f32, *shape, max_bytes);
+    auto output = Tensor::allocate(input.dtype(), *shape, max_bytes);
     if (!output) return std::unexpected(output.error());
     auto count = elements(*shape);
     if (!count) return std::unexpected(count.error());
     auto dst = output->view();
-    // Iterate over logical output indices. read_f32 and write_f32 respect
-    // byte strides, offsets and storage bounds, including unaligned views.
+    // Rearrangement preserves element bits, including NaNs and wide integer IDs.
     for (std::size_t linear = 0; linear < *count; ++linear) {
         if (stop.stop_requested())
             return std::unexpected(Error{ErrorCode::cancelled, "pixel rearrangement cancelled"});
@@ -83,10 +84,9 @@ Result<Tensor> rearrange(TensorView input, std::size_t scale, bool shuffle,
                    index[2] * scale + block / scale,
                    index[3] * scale + block % scale};
         }
-        auto value = read_f32(input, src);
-        if (!value) return std::unexpected(value.error());
-        auto written = write_f32(dst, index, *value);
-        if (!written) return std::unexpected(written.error());
+        auto from = locate(input.layout, src, input.storage.size());
+        if (!from) return std::unexpected(from.error());
+        std::memcpy(dst.storage.data() + linear * width, input.storage.data() + *from, width);
     }
     return std::move(*output);
 }

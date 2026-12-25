@@ -63,6 +63,7 @@ const char *regex_code(RegexErrorCode code) {
     case RegexErrorCode::output_limit: return "output_limit";
     case RegexErrorCode::invalid_range: return "invalid_range";
     case RegexErrorCode::invalid_regex: return "invalid_regex";
+    case RegexErrorCode::cancelled: return "cancelled";
     case RegexErrorCode::engine_error: return "engine_error";
     }
     return "engine_error";

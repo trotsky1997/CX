@@ -26,7 +26,7 @@ class ResourceOwnership(unittest.TestCase):
                                    artifact("public.hpp","include/public.hpp","header","ui")]}
             mapping.write_text(json.dumps(declared))
             def call(*args,status=0):
-                proc=subprocess.run([CX,"--json","cps",*args],cwd=root,capture_output=True,
+                proc=subprocess.run([CX,"--json","interop", "cps",*args],cwd=root,capture_output=True,
                                     text=True,timeout=30)
                 self.assertEqual(proc.returncode,status,proc.stdout+proc.stderr)
                 return json.loads(proc.stdout)

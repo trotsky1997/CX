@@ -10,7 +10,7 @@ int main(int argc, char** argv) {
     const Path input = cwd / "module.cpp";
     const Path stream = cwd / "facts.jsonl";
     auto row = Json{{"source", u8(input)}, {"line", 42}, {"severity", "error"},
-                    {"message", "original compiler error"}};
+                    {"column", 3}, {"columnUnit", "display"}, {"message", "original compiler error"}};
     auto valid = Json{{"schema", "cxc.diagnostic-facts.v1"}, {"kind", "diagnostic"},
                       {"ordinal", 1}, {"severity", "fatal"},
                       {"location", {{"file", "module.cpp"}, {"line", 42}, {"column", 7}, {"columnUnit", "byte"}}},
@@ -26,6 +26,10 @@ int main(int argc, char** argv) {
     const Json rows = Json::array({row});
     auto projected = run(Json::array({valid}), rows);
     assert(projected[0].at("frontendOrdinal") == 1);
+    assert(projected[0].at("column") == 3 && projected[0].at("columnUnit") == "display");
+    assert(projected[0].at("frontendLocation").at("source") == u8(input) &&
+           projected[0].at("frontendLocation").at("column") == 7 &&
+           projected[0].at("frontendLocation").at("columnUnit") == "byte");
     assert(projected[0].at("fact").at("actualType") == "int");
     assert(projected[0].at("message") == row.at("message"));
     auto decimal = valid;

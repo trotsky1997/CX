@@ -11,6 +11,8 @@ struct Diagnostic {
     std::string message;
 };
 struct Properties {
+    // Assigned keys include explicit unset; an empty optional alone means neither.
+    unsigned specified = 0;
     std::optional<bool> root;
     std::optional<bool> use_tabs;
     std::optional<unsigned> indent_size;
@@ -37,6 +39,7 @@ struct Applied {
     bool ok() const { return diagnostics.empty(); }
 };
 
+void overlay(Properties& to, const Properties& from);
 // Parses the supported EditorConfig subset. Unsupported keys are ignored.
 Document parse(std::string_view text);
 // Applies global and matching section properties in source order. The logical

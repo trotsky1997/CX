@@ -1,6 +1,6 @@
 # 项目上下文、原生语义摘要与拥有值快照
 
-`cx lsp` 和独立 `cxlsp` 的内置服务支持下述正常请求。类型查询扩展也可用于同一 Session 的 TSP 入口；它们采用 `cx/` 方法名，不扩写标准 Type Server Protocol 的类型种类。
+`cx ide lsp` 和独立 `cxlsp` 的内置服务支持下述正常请求。类型查询扩展也可用于同一 Session 的 TSP 入口；它们采用 `cx/` 方法名，不扩写标准 Type Server Protocol 的类型种类。
 
 ## 选择实际编译上下文
 

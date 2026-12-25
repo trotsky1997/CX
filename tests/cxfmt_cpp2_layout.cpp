@@ -32,7 +32,7 @@ Result formatted(std::string_view source, Language language = Language::cpp2,
     return result;
 }
 void contains(std::string_view text, std::string_view part) {
-    require(text.find(part) != std::string_view::npos, "expected layout fragment missing");
+    if (text.find(part) == std::string_view::npos) throw std::runtime_error("Missing: " + std::string(part) + "\nActual: " + std::string(text));
 }
 void declarations() {
     const auto r = formatted("point: type = {\n x: int = 0;\n y: int = 0;\n};\n"
@@ -56,7 +56,7 @@ void parameters_and_closures() {
 void contracts_and_inspect() {
     const auto r = formatted("checked:(in x:int)->int pre(x>0) post(x>0)="
                              "{return inspect x {0=0;1=1;is int=2;};}\n");
-    contains(r.text, "checked: (in x: int) -> int pre (x > 0) post (x > 0) = {");
+    contains(r.text, "checked: (in x: int) -> int pre(x > 0) post(x > 0) = {");
     contains(r.text, "inspect x {");
     const auto nested = formatted("f:(in x:int)->int={return choose(flag:x>0?1:2);}\n");
     contains(nested.text, "choose(flag: x > 0 ? 1 : 2)");

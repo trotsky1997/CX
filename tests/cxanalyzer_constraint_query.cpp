@@ -125,6 +125,16 @@ void test_preserves_parameters_status_and_no_satisfiability_inference() {
     assert(result.at("bounded") == true);
     assert(result.at("truncated") == false);
 
+    assert(result["counts"]["constraintsReturned"] == result["constraints"].size());
+    assert(result["counts"]["overloadsReturned"] == result["overloads"].size());
+    const auto selected = constraint_query(report, {{"materialId","owning-selected"}});
+    for (const auto& c : selected.at("constraints")) {
+        assert(c.at("materialId")=="owning-selected" && c.at("constraintContext").at("materialId")=="owning-selected");
+        assert(c.at("computed").at("materialId")=="owning-selected");
+    }
+    for (const auto& ov : selected.at("overloads"))
+        for (const auto& candidate : ov.at("candidates"))
+            assert(candidate.at("materialId")=="owning-selected");
     // Plain variable observation without constraintContext or overloads is excluded.
     assert(result.at("constraints").size() == 2);
     assert(result.at("overloads").size() == 1);

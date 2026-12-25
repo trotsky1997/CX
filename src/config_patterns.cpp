@@ -34,6 +34,7 @@ std::string_view regex_error_code_name(RegexErrorCode code) noexcept {
         return "invalid_range";
     case RegexErrorCode::invalid_regex:
         return "invalid_regex";
+    case RegexErrorCode::cancelled: return "cancelled";
     case RegexErrorCode::engine_error:
         return "engine_error";
     }

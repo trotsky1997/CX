@@ -314,6 +314,7 @@ Result<std::vector<Tensor>> ggml_graph_execute(
         if (!out) return std::unexpected(out.error());
         auto bytes = out->view().storage;
         ggml_backend_tensor_get(tensors[id], bytes.data(), 0, counts[id] * sizeof(float));
+        if (stop.stop_requested()) return bridge_error(ErrorCode::cancelled, "graph execution cancelled");
         result.push_back(std::move(*out));
     }
     return result;

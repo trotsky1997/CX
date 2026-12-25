@@ -45,7 +45,7 @@ class Classify(unittest.TestCase):
             source = Path(tmp) / "request.json"
             source.write_text(json.dumps(request, allow_nan=False), encoding="utf-8")
             proc = subprocess.run(
-                [CX, "tensor", "graph", "--from", str(source), "--backend", backend, "--json"],
+                [CX, "tool", "tensor", "graph", "--from", str(source), "--backend", backend, "--json"],
                 cwd=tmp, capture_output=True, text=True, timeout=30,
             )
             self.assertEqual(proc.returncode, status, proc.stdout + proc.stderr)

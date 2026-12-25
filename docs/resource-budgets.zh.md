@@ -61,8 +61,8 @@ int main(int argc, char** argv) {
 
 ```sh
 cx test --offline --json
-cx change save budget --offline
-cx change compare budget --overlay edit.json --offline --json
+cx evidence change save budget --offline
+cx evidence change compare budget --overlay edit.json --offline --json
 cx ci --offline --out evidence --json
 ```
 

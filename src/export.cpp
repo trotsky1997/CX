@@ -583,7 +583,7 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
             persist(stage, "cx-members/" + alias + "/cx.toml", emit_toml(manifest_document(spec)),
                     notes, "files");
         // Export is source translation. Validate the same workspace graph
-        // and input paths as cx plan, without a child process or a local
+        // and input paths as cx project plan, without a child process or a local
         // toolchain. The explicit verify phase will enforce the toolchain.
         Project project(stage);
         Options preview;
@@ -597,7 +597,7 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
             auto plan = plan_preview(resolved.at(0), preview, ToolDiscovery::deferred);
             for (auto &issue : plan.at("blockers").get<Strings>()) {
                 if (!notes.contains("imports") ||
-                    !issue.starts_with("run cx fetch to resolve or restore "))
+                    !issue.starts_with("run cx pkg fetch to resolve or restore "))
                     fail("migration", "the generated plan is blocked: " + issue);
                 auto &pending = notes["pendingFetch"];
                 if (std::find(pending.begin(), pending.end(), issue) == pending.end())
@@ -625,7 +625,7 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
         cout << "Candidate " << u8(dest) << "\n  " << targets.size() << " targets, "
              << inputs.size() << " source files\n  Plan  " << notes.at("plan").get<string>()
              << (notes.contains("pendingFetch") ? "\n  Fetch mapped dependencies inside the "
-                                                  "candidate first with cx fetch --workspace"
+                                                  "candidate first with cx pkg fetch --workspace"
                                                 : "")
              << "\n";
         if (!notes.value("generatorConstraints", Json::array()).empty())

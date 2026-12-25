@@ -1,13 +1,13 @@
 # CXLSP/TSP/CXDAP 的显式本地 IPC 入口
 
-`cx protocol serve` 支持 `--transport stdio|ipc`。默认值为 `stdio`，原有
+`cx ide protocol serve` 支持 `--transport stdio|ipc`。默认值为 `stdio`，原有
 Content-Length、UTF-8 JSON-RPC、LSP 文档同步与 TSP snapshot 路径继续使用同一
 实现。IPC 将这些字节直接放到本地连接，不在外面增加 CXIP 帧。
 
 Windows 使用显式的 pipe logical name，例如：
 
 ```powershell
-cx protocol serve --kind lsp --transport ipc --endpoint my-project-editor --root C:/project
+cx ide protocol serve --kind lsp --transport ipc --endpoint my-project-editor --root C:/project
 ```
 
 Windows 客户端连接的完整本地名称为
@@ -18,7 +18,7 @@ Windows 客户端连接的完整本地名称为
 Linux 使用显式的绝对 filesystem socket path，例如：
 
 ```sh
-cx protocol serve --kind lsp --transport ipc --endpoint /tmp/my-project-editor.sock --root /home/me/project
+cx ide protocol serve --kind lsp --transport ipc --endpoint /tmp/my-project-editor.sock --root /home/me/project
 ```
 
 父目录必须已经存在。操作系统的 socket 路径长度限制仍然适用。服务不会选择
@@ -47,7 +47,7 @@ IPC 和项目消息不写入进程 stdout；连接承载 initialize、文档同�
 交错的情况。部分读写和跨多次 read 的帧由 owning stream adapter 与原有 wire
 parser 共同处理。Windows IPC 不改变系统 stdin/stdout 的文本模式。
 
-CXDAP 也可以显式选择本地 IPC，使用 `cx protocol serve --kind dap --transport ipc --endpoint NAME` 或独立 `cxdap --transport ipc --endpoint NAME`。真实 DAP 事件轮询和 program output 沿用原有拥有会话，局部连接读写由 IPC timed I/O 提供。该路径限定同用户本机连接、显式拥有会话及本地工作区。外部 clangd / GDB / LLDB adapter 使用既有显式兼容入口。
+CXDAP 也可以显式选择本地 IPC，使用 `cx ide protocol serve --kind dap --transport ipc --endpoint NAME` 或独立 `cxdap --transport ipc --endpoint NAME`。真实 DAP 事件轮询和 program output 沿用原有拥有会话，局部连接读写由 IPC timed I/O 提供。该路径限定同用户本机连接、显式拥有会话及本地工作区。外部 clangd / GDB / LLDB adapter 使用既有显式兼容入口。
 IPC 组件未装入的 CX 构建保留 stdio，并在显式选择 IPC 时报告不可用。
 
 `--endpoint` 与默认 stdio 混用、IPC 没有端点、未知传输、或给非 `serve`
@@ -61,4 +61,4 @@ CX 的 CLI 测试源码，覆盖 LSP/TSP IPC、stdio 默认与错误选项。本
 
 `tests/cxdap_ipc.cpp` 编写一个实际本地连接与无目标启动的 mock DAP 会话，覆盖分片 initialize/disconnect 和响应边界。
 
-CXLSP 自身的两个正常入口也接受同一连接选项。使用 `cx lsp --transport ipc --endpoint NAME` 或独立 `cxlsp --transport ipc --endpoint NAME`。
+CXLSP 自身的两个正常入口也接受同一连接选项。使用 `cx ide lsp --transport ipc --endpoint NAME` 或独立 `cxlsp --transport ipc --endpoint NAME`。

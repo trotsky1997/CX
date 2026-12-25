@@ -105,3 +105,9 @@ python3 -I tools/package_windows.py --reuse --sdk ../win-sdk --host ../win-pair 
 ```
 
 `native.sdk-component = "cxc-host-config"` 和 `"cxc-driver"` 从所选 SDK 的 `lib/cxc-bootstrap/inputs.json` 读取宿主配置和有序链接输入。CX 检查宿主、编译器、前端和逐文件摘要。工作区无法通过这个字段指定外部链接路径。`native.reproducible = true` 为编译单元设置稳定随机种子和路径映射。`native.modules = true` 与旧式预编译头互斥。
+
+### Scoped local dogfood (M2 draft)
+
+Use `python3 tools/develop.py --action dogfood --cx /path/to/new/cx --sdk /path/to/sdk --package cx-native-language-policy-test --offline` in a disposable checkout of this branch. This runs that registered native test with CX; other members are not silently credited. Without `--package` the complete ordered dogfood list runs. `--plan` only prints argv, and an unregistered package fails before CX starts. Use the same complete SDK and normal runtime mode throughout. This is local CI, not a GitHub workflow.
+
+Current CLI self-hosting queries the built tool with `cx project schema`; the current SDK installer's Cpp2 probe is `cx tool cppfront --json`. When bootstrapping a historical SDK, use its pinned installer, not compatibility aliases in the new product.

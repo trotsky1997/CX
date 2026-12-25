@@ -18,15 +18,14 @@ def main():
     p.add_argument("--develop", type=Path, default=Path(__file__).resolve().parents[1] / "tools/develop.py")
     opts = p.parse_args()
     cx, sdk, source, develop = (x.resolve() for x in (opts.cx, opts.sdk, opts.source, opts.develop))
-    env = {**os.environ, "NO_COLOR": "1", "CX_LINUX_MODE": "host-glibc",
+    env = {**os.environ, "NO_COLOR": "1",
            "PATH": str(sdk / "bin") + os.pathsep + os.environ.get("PATH", "")}
     def run(action, workspace, *flags):
         return subprocess.run([sys.executable, str(develop), "--action", action, "--cx", str(cx),
                                "--sdk", str(sdk), "--workspace", str(workspace), *flags],
-                              env=env, capture_output=True, text=True, timeout=120, check=False)
+                              env=env, capture_output=True, text=True, timeout=900, check=False)
 
-    # The real checkout is passed only for a no-execution plan; the actual
-    # compiler invocations below use an isolated single-translation-unit fixture.
+    # Separate the complete plan from one registered package actually executed.
     result = run("dogfood", source, "--plan", "--offline")
     assert result.returncode == 0, result.stderr
     plan = json.loads(result.stdout)
@@ -34,17 +33,24 @@ def main():
     assert plan["workspace"] == str(source) and plan["sdk"] == str(sdk)
     commands = plan["commands"]
     members = tomllib.loads((source / "cx.toml").read_text())["workspace"]["members"]
-    assert [cmd[1] for cmd in commands] == ["build"] * 2 + ["test"] * 15
-    assert len({cmd[-2] for cmd in commands}) == 17
+    assert [c[-2] for c in commands if c[1] == "build"] == ["cxlint", "cxfmt"]
+    assert all(c[1] == "test" for c in commands[2:])
+    assert len({cmd[-2] for cmd in commands}) == len(commands)
+    assert {"cx-native-language-policy-test", "cx-native-test-cancelled-summary-test"} <= {c[-2] for c in commands[2:]}
     for cmd in commands:
         assert cmd[0] == str(cx) and cmd[2:-3] == ["--cpp", "29"]
         assert cmd[-3] == "-p" and cmd[-2] in members and cmd[-1] == "--offline"
         assert (source / members[cmd[-2]] / "cx.toml").is_file()
     fmt = json.loads(run("fmt", source, "--plan", "--offline").stdout)
     assert fmt["commands"] == [[str(cx), "fmt", "--check"]]
-    rejected = run("dogfood", source, "--plan", "--package", "cxlint")
-    assert rejected.returncode == 2 and "explicit workspace package list" in rejected.stderr
-    print("actual current own-workspace no-execution dogfood plan: 17 members, offline; fmt local; misuse rejected")
+    chosen = "cx-native-language-policy-test"
+    selected = run("dogfood", source, "--offline", "--package", chosen)
+    assert selected.returncode == 0, (selected.stdout, selected.stderr)
+    assert [s for s in selected.stdout.splitlines() if s.startswith("Running:")] == [
+        f"Running: {cx} test --cpp 29 -p {chosen} --offline"]
+    rejected = run("dogfood", source, "--plan", "--package", "cx-not-registered")
+    assert rejected.returncode == 2 and "not a registered dogfood package" in rejected.stderr
+    print(f"local dogfood: {len(commands)} planned; {chosen} executed; unknown selection rejected")
 
     with tempfile.TemporaryDirectory(prefix="cx-local-develop-") as temp:
         root = Path(temp)

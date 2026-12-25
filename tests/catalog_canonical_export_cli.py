@@ -29,7 +29,7 @@ def main():
         ingest_view.ingest_and_publish(writer,fixture["snapshots"]["S2"],snapshot="S2",expected="S1")
         writer.close()
         def call(*argv):
-            cmd=[str(cx),"catalog",*map(str,argv),"--json"]
+            cmd=[str(cx),"registry", "catalog",*map(str,argv),"--json"]
             proc=subprocess.run(cmd,cwd=root,text=True,capture_output=True,timeout=30)
             assert proc.returncode==0,(cmd,proc.stdout,proc.stderr)
             return json.loads(proc.stdout)

@@ -28,6 +28,7 @@ enum class CoreOperation : std::uint8_t {
     try_shl,
     try_at,
     slice,
+    try_shr,
 };
 
 // Fixed-size owning error value with stable string codes and operation IDs.
@@ -110,6 +111,8 @@ class Error {
             return "try_shl";
         case CoreOperation::try_at:
             return "try_at";
+        case CoreOperation::try_shr:
+            return "try_shr";
         case CoreOperation::slice:
             return "slice";
         }

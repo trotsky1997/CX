@@ -162,14 +162,17 @@ def main(args):
         source_commit = git(library, "rev-parse", "HEAD")
         mirror = root / "mirror"
         native = mirror / "cx-index"
-        call("registry", "init", native, "--name", "team", "--offline")
-        linked = call("registry", "link", library, "--ref", source_commit,
+        call("registry", "manage", "init", native, "--name", "team", "--offline")
+        usage=(native / "README.md").read_text()
+        for cmd in ("cx registry manage link", "cx registry manage check", "cx registry manage add", "cx registry index yank"):
+            assert cmd in usage, cmd
+        linked = call("registry", "manage", "link", library, "--ref", source_commit,
                       "--owner", "team", "--index-dir", native, "--offline")
         git(native, "add", ".")
         git(native, "commit", "-qm", "Index fixture")
         registry_commit = git(native, "rev-parse", "HEAD")
         fixtures(mirror)
-        available = call("registry", "list")
+        available = call("registry", "manage", "list")
         expected = {"cx-index", "vcpkg", "bcr", "xmake", "conan", "homebrew",
                     "conda-forge", "winget", "choco", "scoop"}
         require(set(available["builtin"]) == expected, available)
@@ -177,22 +180,22 @@ def main(args):
         for provider in sorted(expected):
             name = "Tools.Libabc" if provider == "winget" else "libabc"
             flags = ["--index-dir", mirror, "--offline", "--target", "windows-x64-gnu"]
-            record = validate(call("info", provider + ":" + name, *flags)["package"],
+            record = validate(call("pkg", "info", provider + ":" + name, *flags)["package"],
                               provider + ":info")
             require(record["provider"] == provider and record["provenance"]["transport"] == "snapshot",
                     record)
             details[provider] = record
-            rows = call("search", name, "--registry", provider, *flags)["packages"]
+            rows = call("pkg", "search", name, "--registry", provider, *flags)["packages"]
             require(rows, provider + " produced no search results")
             for row in rows:
                 validate(row["package"], provider + ":search")
         for alias, provider in available["aliases"].items():
-            alias_record = call("info", alias + ":libabc", "--index-dir", mirror,
+            alias_record = call("pkg", "info", alias + ":libabc", "--index-dir", mirror,
                                 "--target", "windows-x64-gnu", "--offline")["package"]
             require(alias_record == details[provider], "alias changed package identity: " + alias)
 
         # Queryability, a source recipe and a portable payload have different meanings.
-        metadata = validate(call("info", "winget:Tools.Libabc@1.0.0", "--index-dir", mirror,
+        metadata = validate(call("pkg", "info", "winget:Tools.Libabc@1.0.0", "--index-dir", mirror,
                                  "--target", "windows-x64-gnu", "--offline")["package"], "metadata-only")
         require(metadata["source"] is None and metadata["recipeWarning"], metadata)
         require(details["homebrew"]["source"]["urls"] and
@@ -212,10 +215,10 @@ def main(args):
 
         for alias, repo, commit in (("team", native, registry_commit),
                                     ("single", library, source_commit)):
-            registered = call("registry", "add", alias, repo, "--ref", "main", "--offline")
+            registered = call("registry", "manage", "add", alias, repo, "--ref", "main", "--offline")
             require(registered["source"]["commit"] == commit, registered)
-            info = validate(call("info", alias + ":libabc", "--offline")["package"], alias + ":info")
-            found = call("search", "libabc", "--registry", alias, "--offline")["packages"]
+            info = validate(call("pkg", "info", alias + ":libabc", "--offline")["package"], alias + ":info")
+            found = call("pkg", "search", "libabc", "--registry", alias, "--offline")["packages"]
             validate(found[0]["package"], alias + ":search")
             added = call("add", alias + ":libabc@1.2.3", "--offline")
             locked = validate(added["upstream"][alias + ":libabc"], alias + ":locked")
@@ -225,7 +228,7 @@ def main(args):
             if alias == "team":
                 require(locked["sourceProvenance"]["commit"] == source_commit, locked)
             before = (project / "cx.lock").read_bytes()
-            call("fetch", "--locked", "--offline")
+            call("pkg", "fetch", "--locked", "--offline")
             require((project / "cx.lock").read_bytes() == before, "locked fetch moved the lock")
             call("remove", "libabc", "--offline")
         direct = call("add", library, "--ref", source_commit, "--offline")

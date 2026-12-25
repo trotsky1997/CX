@@ -14,7 +14,7 @@ description: "用一份目标包构建独立 Wasm 模块和三个版本的 WASI 
 | `wasm32-wasip2` | WASI 0.2 组件 | `wasi:cli/run` 命令接口 |
 | `wasm32-wasip3` | WASI 0.3 组件 | `wasi:cli/run` 命令接口，CX 自动设置 Wasmtime 组件选项 |
 
-`cx target list --json` 的 `installed` 和 `execution` 区分已安装工具与可规划平台。四个目标共用同一份按宿主打包的 SDK，每个目标独立锁定、编译和缓存。
+`cx toolchain target list --json` 的 `installed` 和 `execution` 区分已安装工具与可规划平台。四个目标共用同一份按宿主打包的 SDK，每个目标独立锁定、编译和缓存。
 
 ## 安装目标包
 
@@ -24,8 +24,8 @@ description: "用一份目标包构建独立 Wasm 模块和三个版本的 WASI 
 tar --zstd -xf cx-linux-x64-wasm32-target.tar.zst
 sha256sum -c cx-linux-x64-wasm32-target.toolchain.sha256
 digest=$(cut -d ' ' -f1 cx-linux-x64-wasm32-target.toolchain.sha256)
-cx target add wasm32-wasi --from ./wasm32-wasi --sha256 "$digest"
-cx target verify wasm32-wasip3 --json
+cx toolchain target add wasm32-wasi --from ./wasm32-wasi --sha256 "$digest"
+cx toolchain target verify wasm32-wasip3 --json
 cx doctor --target wasm32-wasip2 --json
 ```
 
@@ -34,7 +34,7 @@ Windows x64 使用 PowerShell 和系统解压工具。上游 Clang 还需要 Mic
 ```powershell
 tar.exe -xf cx-windows-x64-wasm32-target.zip
 $digest = (Get-Content cx-windows-x64-wasm32-target.toolchain.sha256).Split(' ')[0]
-cx target add wasm32-wasi --from .\wasm32-wasi --sha256 $digest
+cx toolchain target add wasm32-wasi --from .\wasm32-wasi --sha256 $digest
 cx doctor --target wasm32-wasi --json
 ```
 
@@ -54,7 +54,7 @@ cx test --target wasm32-wasip3 --locked --sandbox --json
 cx run --target wasm32-unknown-unknown --release --locked --invoke blend -- 16 240 128
 ```
 
-在构建响应的 `targets[]` 中按 `target` 找到裸模块，把 `build.outputs.app` 的值传给 `node bare.mjs`。需要固定开发机的目标包版本时，运行 `cx pin --target wasm32-wasip2` 并提交生成的配置片段和 `cx.lock`。`cx pack --target wasm32-wasip2 --smoke` 会在临时目录解包，验证归档内的模块并用 Wasmtime 运行它。
+在构建响应的 `targets[]` 中按 `target` 找到裸模块，把 `build.outputs.app` 的值传给 `node bare.mjs`。需要固定开发机的目标包版本时，运行 `cx toolchain pin --target wasm32-wasip2` 并提交生成的配置片段和 `cx.lock`。`cx pkg pack --target wasm32-wasip2 --smoke` 会在临时目录解包，验证归档内的模块并用 Wasmtime 运行它。
 
 针对单个文件也可以运行 `cx run main.cpp --target wasm32-wasi`。为独立的 C 接口导出函数使用 `extern "C"`，例如 `cx run add.cpp --target wasm32-unknown-unknown --wasm-export add --invoke add -- 20 22`。
 
@@ -76,19 +76,19 @@ exports = ["blend"]
 
 WASI 默认启用 C++ 异常，使用随包的 libc++、libc++abi、libunwind 和信号模拟库。`import std;` 依赖异常支持。禁用异常的项目可以直接包含适用的头文件。裸模块禁用托管库和异常。需要独立编写宿主导入时请核对 ABI。
 
-这个目标包使用 [WASI SDK 35](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-35) 内的 Clang 23。`cpp = 29` 使用编译器的 `-std=c++2d` 预览模式。用 `cx capabilities --target wasm32-wasi --probe std.expected --json` 测试具体能力。CXC Strict、CUDA、宿主 Sanitizer 和原生动态库要求会阻止该目标的构建。新项目默认使用 Strict，选择此后端的项目需要明确评估安全策略。示例在独立应用中声明了 `mode = "legacy"`。
+这个目标包使用 [WASI SDK 35](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-35) 内的 Clang 23。`cpp = 29` 使用编译器的 `-std=c++2d` 预览模式。用 `cx toolchain capabilities --target wasm32-wasi --probe std.expected --json` 测试具体能力。CXC Strict、CUDA、宿主 Sanitizer 和原生动态库要求会阻止该目标的构建。新项目默认使用 Strict，选择此后端的项目需要明确评估安全策略。示例在独立应用中声明了 `mode = "legacy"`。
 
 ## 运行权限和制品检查
 
 程序默认没有继承的环境变量、预打开目录或网络访问。仅给可信程序传入需要的值和目录。`--wasi-dir` 允许写入，`--sandbox` 和打包冒烟测试会拒绝此类授权。命令行参数可能被本机其他工具看到，请避免用它传递密钥。
 
 ```bash
-cx wasm inspect program.wasm --json
-cx wasm validate program.wasm --target wasm32-wasip2 --json
-cx wasm run program.wasm --timeout 5 --wasm-fuel 50000000 --wasm-memory 16777216 --json
-cx wasm run program.wasm --wasi-dir ./input::/data --wasi-env MODE=demo -- --verbose
-cx wasm disassemble program.wasm --out program.wat
-cx wasm assemble program.wat --out rebuilt.wasm
+cx backend wasm inspect program.wasm --json
+cx backend wasm validate program.wasm --target wasm32-wasip2 --json
+cx backend wasm run program.wasm --timeout 5 --wasm-fuel 50000000 --wasm-memory 16777216 --json
+cx backend wasm run program.wasm --wasi-dir ./input::/data --wasi-env MODE=demo -- --verbose
+cx backend wasm disassemble program.wasm --out program.wat
+cx backend wasm assemble program.wat --out rebuilt.wasm
 ```
 
 `inspect` 输出核心模块的导出表或组件的 WIT 接口。`validate` 通过 wasm-tools 检查二进制结构，不能保证每一个外部宿主都实现了程序所需的特性。`run --json` 的 `runner`、`exitCode`、`stdout` 和 `stderr` 可直接用于自动化。

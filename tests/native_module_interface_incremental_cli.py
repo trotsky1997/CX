@@ -36,7 +36,7 @@ sources = ["main.cpp", "calc.cppm", "calc_impl.cpp", "independent.cpp"]
             write("independent.cpp", "int independent(){return 2;}\n")
             write("main.cpp", '#include <cstdio>\nimport sample.calc;\nint independent();\nint main(){std::printf("%d\\n",value()+offset+independent());}\n')
             env = {**os.environ, "NO_COLOR": "1"}
-            def check(value):
+            def check(value,trigger=None):
                 result = subprocess.run([CX, "build", "--json", "--offline", "-j2"], cwd=root,
                                         env=env, capture_output=True, text=True, timeout=120)
                 self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
@@ -52,17 +52,26 @@ sources = ["main.cpp", "calc.cppm", "calc_impl.cpp", "independent.cpp"]
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertEqual(run.stdout.strip(), str(value))
                 state = {name: u["cached"] for name, u in units.items()}
-                print(json.dumps(state, sort_keys=True))
+                self.assertTrue(all(u["dependencyReport"]=="p1689+depfile" for u in units.values()))
+                actual={name:u["compilerActions"] for name,u in units.items()}
+                self.assertEqual(actual,{name:int(not hit) for name,hit in state.items()})
+                if trigger:
+                    name,local,providers=trigger
+                    change=units[name]["invalidation"]
+                    self.assertTrue(change["known"]);self.assertEqual(change["localChanged"],local)
+                    self.assertEqual(change["changedImports"],providers)
+                print(json.dumps({"cache":state,"compilerActions":actual,"reasons":
+                    {name:u["invalidation"] for name,u in units.items()}},sort_keys=True))
                 return state
             cold = check(22)
             self.assertFalse(any(cold.values()))
             self.assertTrue(all(check(22).values()))
             write("calc_impl.cpp", implementation.replace("17", "23"))
-            changed = check(28)
+            changed = check(28,("calc_impl.cpp",True,[]))
             self.assertEqual(changed, {"main.cpp": True, "calc.cppm": True,
                                        "calc_impl.cpp": False, "independent.cpp": True})
             write("calc.cppm", interface.replace("offset=3", "offset=5"))
-            changed = check(30)
+            changed = check(30,("main.cpp",False,["sample.calc"]))
             self.assertFalse(changed["main.cpp"])
             self.assertFalse(changed["calc.cppm"])
             self.assertTrue(changed["independent.cpp"])

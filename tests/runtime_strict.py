@@ -122,7 +122,7 @@ def main():
                 require(Path(unit["object"]).is_file(), "actual library object missing")
             archives = [Path(build["outputs"][name]) for name in ("cxabi", "cxrt")]
             report["libraryOutputs"] = {str(p): sha(p) for p in archives}
-            audit = call("compiler-safety-audit", [cx, "safety", "audit", "--package", "cxabi",
+            audit = call("compiler-safety-audit", [cx, "inspect", "safety", "audit", "--package", "cxabi",
                          "--compiler", "cxc", "--release", "--offline", "--json", "-j2"],
                          json_output=True)
             require(audit["ok"] and audit["complete"] and audit["translationUnits"] == 2,
@@ -229,7 +229,7 @@ sources = ["main.cpp"]
                 (policy / "cx.toml").write_text(manifest_text.format(budget=budget))
                 (policy / "main.cpp").write_text('void f(int *p) {\n' + comment +
                     '[[cx::unsafe("pointer_deref")]] { *p = 1; }\n}\nint main(){return 0;}\n')
-                result = call(name, [cx, "safety", "audit", "--compiler", "cxc", "--offline", "--json"],
+                result = call(name, [cx, "inspect", "safety", "audit", "--compiler", "cxc", "--offline", "--json"],
                               cwd=policy, code=None, diagnostic=diagnostic, json_output=True)
                 require(not result["ok"], "audit policy was not enforced")
 

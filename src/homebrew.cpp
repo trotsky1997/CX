@@ -268,7 +268,7 @@ void list_snapshot(const Registry &reg, Json &result) {
     }
     if (result.empty())
         fail(reg.directory.empty() ? "offline" : "missing",
-             "no Homebrew snapshot. Run cx registry sync " + reg.name +
+             "no Homebrew snapshot. Run cx registry manage sync " + reg.name +
                  " or provide formula.json or a Formula directory.");
 }
 } // namespace

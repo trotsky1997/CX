@@ -71,7 +71,7 @@ sources=["main.cpp"]
             def resolve_and_run(expected_prefix,expected_version,expected_value):
                 call("lock")
                 saved=lock.read_bytes()
-                report=call("tree","--locked")
+                report=call("pkg", "tree","--locked")
                 installed=[row for row in report["packages"].values()
                            if row["config"].get("installedCps")]
                 self.assertEqual(len(installed),1,report)
@@ -99,7 +99,7 @@ sources=["main.cpp"]
             select(["older","newer"],"1.5.0",True)
             exact=resolve_and_run("newer","1.5.0",15)
             select(["older","newer"],"9.0.0",True)
-            missing=call("tree",status=1)
+            missing=call("pkg", "tree",status=1)
             self.assertIn("satisfies Versioned",missing["error"]["message"],missing)
             self.assertEqual(lock.read_bytes(),exact)
             print("prefix order preserved; exact version bypassed earlier candidate; stale lock and missing version refused",flush=True)

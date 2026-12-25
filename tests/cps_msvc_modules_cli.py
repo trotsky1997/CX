@@ -36,7 +36,7 @@ class InstalledIfcCommands(unittest.TestCase):
     def call(self, operation: str = "plan", *, success: bool = True) -> dict:
         request = self.project / "request.json"
         request.write_text(json.dumps({"descriptor": self.descriptor, "manifest": self.manifest}), encoding="utf-8")
-        arguments = [self.cx, "msvc", operation, "--root", str(self.project), "--from", str(request), "--json"]
+        arguments = [self.cx, "backend", "msvc", operation, "--root", str(self.project), "--from", str(request), "--json"]
         if operation == "check":
             arguments.append("--dry-run")
         result = subprocess.run(arguments, cwd=self.project, text=True, encoding="utf-8",

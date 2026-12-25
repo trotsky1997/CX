@@ -135,7 +135,7 @@ class Suite(common.Suite):
             source = 'const char* stamp=__TIME__;\nint main(){return 0;}\n'
         put(p / "cx.toml", config)
         put(p / ("main.cpp" if native else "src/main.cpp"), source)
-        first = self.run("inspect", "--save", "baseline")
+        first = self.run("inspect", "ast", "--save", "baseline")
         if self.kind == "volatile-native":
             self.check(first["exitCode"] == 1 and
                        first["response"].get("error", {}).get("code") == "evidence" and
@@ -147,8 +147,8 @@ class Suite(common.Suite):
                    first["response"].get("inputValidation", {}).get("factsProtocol") == 2,
                    "successful observations declare input protocol v2", first)
         if self.kind == "volatile-module":
-            warm = self.run("inspect")
-            cached = self.run("query", "calls", "main", "--cached", "--require-match", cached=True)
+            warm = self.run("inspect", "ast")
+            cached = self.run("inspect", "query", "calls", "main", "--cached", "--require-match", cached=True)
             self.check(first["response"]["inputValidation"]["workspaceComplete"] is False and
                        warm["exitCode"] == 0 and warm["response"]["index"]["reused"] == 0 and
                        not common.records(p, "facts/%"),
@@ -163,7 +163,7 @@ class Suite(common.Suite):
                    first["response"]["inputValidation"]["externalInputsChecked"] is True and
                    first["response"]["inputValidation"]["phase"] == "indexing",
                    "native header A is captured at index time", first)
-        warm = self.run("inspect")
+        warm = self.run("inspect", "ast")
         self.check(warm["exitCode"] == 0 and warm["response"]["index"] == {"analyzed": 0, "reused": 1},
                    "unchanged native header facts are reusable", warm)
         before = state(p)
@@ -171,7 +171,7 @@ class Suite(common.Suite):
                                    "replacement": HEADER_B.hex()}))
         changed = None
         try:
-            failed = self.run("inspect")
+            failed = self.run("inspect", "ast")
             changed = json.loads(self.events.read_text().splitlines()[-1]) if self.events.exists() else None
             self.observed.update(failure=failed, event=changed)
             self.check(failed["exitCode"] == 1 and failed["response"].get("error", {}).get("code") == "stale",
@@ -188,13 +188,13 @@ class Suite(common.Suite):
         self.check(changed is not None and changed["build"]["compiler"]["family"] == "clang" and
                    changed["beforeSha256"] != changed["afterSha256"],
                    "the transparent hook runs after the actual Clang build", changed)
-        restored = self.run("inspect")
+        restored = self.run("inspect", "ast")
         self.check(restored["exitCode"] == 0 and restored["response"]["calls"] == warm["response"]["calls"],
                    "restoring the input yields the original facts", restored)
         if self.kind == "external-header":
             header.write_bytes(HEADER_B)
             try:
-                cached = self.run("query", "calls", "target", "--cached", "--require-match", cached=True)
+                cached = self.run("inspect", "query", "calls", "target", "--cached", "--require-match", cached=True)
                 self.check(cached["exitCode"] == 0 and
                            cached["response"].get("freshness", {}).get("status") == "recorded-inputs-match" and
                            "external files" in cached["response"]["freshness"]["scope"] and

@@ -6,9 +6,48 @@
 
 **云环境恢复说明（04:34）**　此前本地工作树与编译产物在 Linux 云重置后不可见；从指定 milestone 分支及已持久保存的实际补丁恢复源码、测试、草稿和路线图。恢复说明见 [m1-cloud-recovery.md](docs/milestones/m1-cloud-recovery.md)，个别缺失原始上下文用记录重建、不声称原提交历史完整恢复。历史实际通过证据只对应其原有范围；本次重新构建及未通过的节点继续未完成。
 
-**执行方式**　编号用于跟踪，不表示阻塞关系。各路线并行推进，只遵守具体技术前置条件：发布资产需要相应构建验收，自举需要可用种子，安装器可先使用已验证的固定版本资产。Linux 未完成的设计边界不阻塞 Windows、CXC、自举、安装或其他功能。
+## M2 三十二阶段：严格唯一合同归属与依赖
 
-**四项完成与测试门槛（2026-12-25 03:55）**　功能实现、对应正反/回归测试源码、实际编译及跑测通过、对应文档草稿完成，四者同时满足才勾选功能小项；编译前先使实现、测试源码、文档草稿就绪，依赖未解锁先写三者，依赖具备后再编译跑测。仅实现、仅测试源码、仅草稿、仅编译、依赖/平台未具备或实际测试未通过均不勾选。记录实际测试入口、结果、适用平台及草稿文件；文档尚未实际验证的示例明确待验证，实际通过后记录。历史验收仅保留原有范围，缺对应草稿/测试证据不得冒充最新四项验收，随模块补齐或保留未完成。父任务需全部必需子项与联合验收通过。64 个独立活动各自主责 [对应模块草稿](docs/drafts/README.md)，05A 负责双语/参考统一组织，05B 本地站点与文档 CI 集成，不代替模块主责；不急于发布，不擅自部署或 push。使用 CX 自身 dogfooding/CI；不执行哈希核验、交叉审查、无关校验、无关基线或过早优化。
+当前只推进 **阶段 01**。各 A/B 活动或明确子合同仅归一个阶段；大模块按真实依赖拆分，不重叠。前置编译/SDK 引导只用于当前测试，不重复标为后期交付；早期已获证据保留，不能代替后期验收。
+
+| 阶段 | 唯一归属 | 解锁证据 |
+| --- | --- | --- |
+| 01 词法预处理与 Core 基础 | 03A 词法/预处理（PA1–4）及 dependency scanner；18A 18.2 Error/Result、18.3 共同拥有/allocator、18.4 纯数值策略；18.1 最小消费只作测试证据 | 真实词法宏、条件头与扫描、源输出及基础库独立正反/资源消费者测试通过。 |
+| 02 结构语法与 Core 公开通用材料 | 03A 结构语法/AST；18A 具体集合矩阵、纯文本字节/CSV/Regex、Core 完整公开模块 | 真实解析 AST 正反用例；消费者编译运行这些明确公开组件。 |
+| 03 C++ 类型语义 | 03A 类型、语义、模板、constexpr | 当前前端真实语言用例的接受、拒绝和可运行语义。 |
+| 04 IR、后端与系统库 | 03B、18B（含 18.5 FS 系统行为） | 真实 LowIR、目标对象/链接运行与系统库动作。 |
+| 05 Model、日志与测试基础 | 16A、30A、31A | 实际 SDK 基础消费者通过。 |
+| 06 Strict 与 ABI | 06A、07A | 真实安全语义、明确拒绝/未知和 ABI 互操作。 |
+| 07 Cpp2 | 12A、12B | 内建前端转换、源映射、实际编译与正负用例。 |
+| 08 类型事实与构建诊断 | 33A、15A | 真实 producer 的对应事实和编译诊断到源位置。 |
+| 09 Linux CLI/构建/CPS 解析 | 01A、28A、18.12/18.13 CLI/config 消费 | canonical-only CLI，真实包图/扫描/批编/TU 增量、解析和实际消费。 |
+| 10 SDK/CPS 安装 | 07B、28B、Regex CPS 安装门槛 | 干净前缀安装、实际迁移及离线编译链接执行。 |
+| 11 Model 与 IPC 应用基础 | 16B、29A | 实际序列化及 IPC 消费。 |
+| 12 测试与日志应用 | 30B、31B | 真实 runner、错误和应用日志行为。 |
+| 13 应用通信与 API 基础 | 29B、32A | 真实跨进程通信及 API 基础服务。 |
+| 14 自举 | 04A | 新源码两仓实际自举、用户项目构建运行。 |
+| 15 注册表和 API | 01B、32B | 真实导入、查询、分页、错误和 HTTP 端到端。 |
+| 16 项目迁移 | 09A、09B | 实际迁移工程使用 CX 构建运行。 |
+| 17 语义查询与参考 | 13A、13B | 真实符号/语义查询及材料。 |
+| 18 诊断与语义事实消费 | 15B、33B | 实际诊断传递，缺失事实不伪造。 |
+| 19 Lint | 21A、21B | 对真实源码的正负及修复行为。 |
+| 20 格式化 | 24A、24B | 真实解析格式化及未支持输入。 |
+| 21 LSP | 19A | 实际协议请求和响应。 |
+| 22 调试 | 22A、22B、19B | 实际产物调试、断点变量和 DAP 往返。 |
+| 23 REPL 和解释器 | 27A、27B | 真实语义执行、交互状态和错误行为。 |
+| 24 平台基础 | 02A、20A | 实际目标平台工具与用户工程运行。 |
+| 25 平台扩展 | 02B、20B | 声明的目标和平台组合实际测试。 |
+| 26 平台应用 | 10A、10B | 对应平台运行真实应用。 |
+| 27 GUI | 23A、23B | 实际 GUI 示例与交互。 |
+| 28 异构编译与 Wasm 基础 | 25A、25B、08A | 实际设备与运行时证据。 |
+| 29 张量与 Wasm 扩展 | 26A、26B、08B | 对应真实张量、设备及 Wasm 能力；CPU 不代替 GPU。 |
+| 30 形式证明 | 06B、14A、14B、18.3/18.4 Lean/Strict 证明联合 | 真实证明器和声明边界的正负测试。 |
+| 31 验证与评估 | 11A、11B | 真实对应验证动作及其作用域。 |
+| 32 最终发布与文档 | 04B、05A、05B | 真实自身 CI、文档、打包及安装升级，最终交付门槛。 |
+
+每阶段四项门槛通过后按用户授权在两仓独立发布相应 milestone/release；不使用 GitHub Actions 代替实际本地验收，不擅自部署。未解锁先备实现、单元/插桩测试及文档草稿，历史结果仅留原范围，不重排或预勾清单。
+
+**四项完成与测试门槛（2026-12-25 03:55）**　功能实现、对应正反/回归测试源码、实际编译及跑测通过、对应文档草稿完成，四者同时满足才勾选功能小项；编译前先使实现、测试源码、文档草稿就绪，依赖未解锁先写三者，依赖具备后再编译跑测。仅实现、仅测试源码、仅草稿、仅编译、依赖/平台未具备或实际测试未通过均不勾选。记录实际测试入口、结果、适用平台及草稿文件；文档尚未实际验证的示例明确待验证，实际通过后记录。历史验收仅保留原有范围，缺对应草稿/测试证据不得冒充最新四项验收，随模块补齐或保留未完成。父任务需全部必需子项与联合验收通过。64 个独立活动各自主责 [对应模块草稿](docs/drafts/README.md)，05A 负责双语/参考统一组织，05B 本地站点与文档 CI 集成，不代替模块主责；每阶段四项验收通过后按用户授权以 PR 管理进度并在两仓独立建立 milestone/release；不使用 GitHub Actions，不擅自部署。使用 CX 自身 dogfooding/CI；不执行哈希核验、交叉审查、无关校验、无关基线或过早优化。
 
 
 **自有工具与框架目标**　按最新要求，默认能力采用以下实现；新增路线以源码、接线和单元测试条目分别记录完成状态。
@@ -221,6 +260,11 @@
     - [x] 普通三 TU C++ 用户工程的真实增量失效测试：冷编译 3、无变化 0、单 TU 修改 1、共享头修改 2；运行结果正确，采集 CX 报告中的构建阶段时间。此用例为功能验收，不宣称整体速度已改善。
     - [x] 真实条件 include 与撤销复用：两个 TU 初次编译 2，非活动头变更 0，切换宏分支 1，再改非活动头 0，恢复原始源码和活动头 0；真实 CX 构建、程序运行通过。
     - [x] 真实新 CX 用户工程 __has_include 生成头由不存在→出现→移除，两个 TU 实际编译 2→1→0；可执行输出 17→31→17，旧动作正确复用。
+    - [ ] P0 模块合并编译：仅当后端实际支持多 TU 模块编译并保留每个 TU 独立语义、身份、诊断、对象与 BMI 输出时启用；只批相容参数/目标的就绪单元。不得拼接模块源码。无能力或单元间尚有依赖时走独立编译；真实进程与产物证明合并，不以同组调度冒充。
+        - [x] GNU backend 独立 action：真实原生多输入 `-c` 一次产生两套独立 .o/.gcm，保留两个 TU 各自同名内部符号，实际链接及运行通过；重复输出/部分失败回退单测通过（01A 草稿）。未代替新 CX 的 scheduler/dogfood 联合。
+    - [ ] P0 单元增量追踪编译：按 source、object、BMI 和后端真实 depfile/P1689 provides/requires 建立 TU 边；分别记录每次真实 action 的原因及结果，覆盖空变更、仅私有定义、公有接口、模块分区、撤销、失败后重试。缺可靠接口变化事实则保守传播。 
+        - [x] CX 生产 P1689 单元读取器已用新 native CXC 实际扫描的接口、分区和实现三 TU 输入通过；独立 depfile 记录活动头、错目标拒绝，默认 is-interface/revision 单测通过（01A）。不替代完整新 CX 失效回放。
+
     - [ ] P0 01A/28A 持久化工程/包/动作图、精确局部求值与变化传播；生成物不变不触发无关动作，文件事件遗漏有可靠回退。
     - [ ] P0 01A/03A/20B 接真实编译器 depfile、P1689、MSVC/CXC 依赖事实，动态提供/消费、条件 include、搜索目录、生成头和模块分区失效；补全精确增量与错误路径单测。
     - [x] 01A：why rebuild 精确记录 group/label 与 source path 筛选，保留 group/package/label substring，重复 generated label 区分；实际 SDK synthetic history 六正/未匹配拒绝通过（01A草稿），非真实新 linked CLI/生成编译。
@@ -238,33 +282,32 @@
     - [ ] P3 01A/03A Unity/批大小仅明确 opt-in、排除模块/特殊 flags；25A/25B GPU 仅合法适用批量阶段实际收益且保留 CPU fallback，不作为通用编译前置。
     - [ ] 04A/04B 用普通真实 C++ 工程（多 TU、重模板、模块、生成头、第三方依赖）及 CX 自身，验收冷、无变化、单 TU、共享头、模块私有/接口、配置切换和撤销；报告总耗时、阶段时间、CPU/RSS、实际任务数与关键路径；实际编译运行和失效测试通过才勾选。无无关基线、哈希核对、交叉审查、无关测试或提前优化；不牺牲语言语义、诊断、优化级别与功能。
 
-- [ ] **01.25 CX 统一 CLI 重设计**：用户第一入口借鉴 Cargo 项目工作流、uv 资源/状态分组、Bun 快捷运行。详见 [CLI 设计与实际验收计划](docs/cli-redesign.zh.md)。CXC 独立驱动规范归 CXC；不混合项目依赖与编译器 flags。
-    - [x] 已基于真实新 CX help 与 UV/Bun/Cargo/rustc 一手资料完成命令分层、兼容语义、迁移映射以及具体测试门槛的设计文档。
-    - [x] 用户批准：详细 [CX CLI 命令合同](docs/cli-command-contract.zh.md) 已交付，覆盖真实 84 个旧入口、规范路径、参数作用域、副作用、兼容、P0–P5 验收；以下为未完成的功能。
-    - [ ] P0 01A/15A：真实新 CLI 接通完整无歧义 path→legacy handler 归一，未知路径拒绝、保留原 action 与 `--` 字面边界；逐路径单测及实际 CLI 等价测试。
-        - [x] 真实重新链接的 CX：精简根/完整/分组与规范路径叶帮助、84 个遗留命令机器发现输出和 13 组新路径多位置 --json 兼容；未知路径、旧裸命令、`--` 边界及实际 schema/target handler 执行均通过 `tests/cli_paths_cli.py`。独立 `cli_paths.cpp` C++23 单测通过；其他业务 handler 联合验收仍保留。
-    - [x] P0 01A/15A：默认帮助只列日常入口与资源组；help --all、组/叶帮助、兼容路径发现、无需 manifest，实际人类与机器帮助回归。 实际上述 CLI 回归通过（无项目目录、不执行隐式脚本）。
-    - [ ] P1 01A：类型化参数 arity/位置/重复规则、全局 scope、值所有权；包括 `--json` 作为参数值与 `--` 后透传的实际测试。
-        - [x] Known-command help 交给真实 Command parser，不再 raw scan 绕过缺值：实际 `migrate cmake --out --help --json` 必须错误；三组新 host regressions `cli_help_ownership.py`（含分组、协议、attached option、-- 边界）、`cli_manifest_cli.py`、`cli_paths_cli.py` 均通过。-C/manifest-path 等尚未完成。
-    - [ ] P2 01A/04B：-p/--workspace/--exclude/--bin/--target/profile/-C/--manifest-path 统一且不默认猜测；双 workspace 多 bin 歧义、真实文件/项目运行回归。
-        - [x] `-C/--directory` 全局前缀：真实 cwd 后项目发现、路径含空格、JSON 交错、缺值/重复/无目录错误、子程序 `--` 后原样 -C/--json/--directory；源码、`cli_directory_cli.py` 和 [01A 草稿](docs/drafts/01A.md) 先就绪，再实际宿主+真实 CXC SDK 编译/运行通过，manifest/ownership/path 3 套回归也通过。保留旧 --json=false 与 --toml 冲突；叶后全局位置待实现。
-        - [x] 01A：真实 selfbuilt v12 explicit path machine-discovery live contract/config/metadata 与 lock/check/run 阶段已实际通过；本地 run 保留 caller argv/cwd。完整 native test 仍 pending。
-        - [x] 01A：实际 v12 native selected member test exit8；修复后真实 selfbuilt v13 完整 manifest run/test regression PASS（选中 member default cwd/显式目录/legacy root/replay/lock/standalone拒绝），01A草稿。
-        - [x] `--manifest-path` 初期仅 project config/metadata 及旧别名，明确 cx.toml 文件，不改变 cwd；-C 后解相对路径，无效目录/文件/符号链接/未支持 run 拒绝，真实新 host `cli_manifest_path_cli.py` 两项目与 workspace root/member 查询、错误/机器发现/旧 v1、新 v2 及目录子程序回归通过；[01A 草稿](docs/drafts/01A.md) 就绪在测试前。build/run/test 等仍待实际接入。
-    - [ ] P3 01A/01B/28A：明确 add/remove/lock/update/fetch/sync 生命周期；--locked、--offline 与原 ci --frozen 分离；过期锁、不改写、缺缓存、真实物化及回滚。
-    - [ ] P4 15A/13B：保留 cx-cli/1、cx-process/1 和旧退出码；新显式版本命令描述、JSON/JSONL/纯协议与实际 consumer 测试。
-        - [x] `cx help --format=json-v2` 实际 cx-cli/2 canonical path、alias、category、legacy handler 与真实 typed Fields、约束和 stream 描述；实际新 host `cli_manifest_cli.py` 对旧 cx-cli/1 discovery byte equality、逐真实路径与 fields、旧帮助/输出兼容回归通过。完整新事件/consumer 仍 open。
-    - [ ] P5 04B/05A：生成补全/文档，迁移 CX 自身 build/test/CI 与外部调用；旧路径不删，按真实功能验收。
-    - [ ] P0 01A/15A：扩展现有 Catalog/Field/Command 为 canonical command path、compatibility route、output/side-effect metadata，同一 parser/handler；实际帮助、路径、旧路由与退出码/JSON、-- 后参数边界回归。
-    - [ ] P0 01A/04B：高频 new/init/add/build/check/run/test/fmt/lint/ci 一致项目、工作区、包/目标选择，显式目录/清单，适用 options；真实用户项目及 CX 自身 CLI 测试。
-    - [ ] P1 01A/01B/07B/28A：pkg/toolchain/cache/project group 与 lock/fetch/sync 的精确副作用，--locked/--offline 独立，不重新定义已有 ci --frozen；实际过期锁、无网络/漏缓存、取消与不改写测试。
-    - [ ] P1 13A/B/15A/B/19/21/22/24/33：inspect/ide/dev/evidence group；保留旧行为和实际 stdio 协议，结构化输出 schema 及真实消费者回归。
-    - [ ] P1 08/09/10/20/25/26/28/29/32：backend/interop/tool/remote 等低频入口；平台、授权、设备和数据边界不放宽，实际适用功能测试。
-    - [ ] P2 04B/05A/13B：同一命令规格生成分组 help/help --all/completion、文档与显式机器 schema v2，保留 cx-cli/1；自身 CI 逐步迁移，旧命令兼容期明确。每项实际实现+对应测试源码+实际通过，才勾选。
+- [ ] **01.25 CX 统一 CLI 重设计：彻底淘汰旧版 CLI，不提供向后兼容。** 只发布新版规范入口；保留功能，不保留旧拼写、旧机器发现或默认回退。历史 seed 仅引导构建，不是发布物或本项测试对象。详见 [命令合同](docs/cli-command-contract.zh.md)。
+    - [ ] P0 01A/15A 路由：移除扁平旧入口、show 别名、重名裸组的默认操作及兼容转发；仅规范叶分派。全部组/叶唯一性、未知路径/退役命令非零拒绝、无文件副作用、参数值和双横线边界，必须有对应单元与实际新 CX 进程测试。
+    - [ ] P0 01A/05A 发现：普通及完整帮助、分组和叶帮助、机器发现仅列规范路径，使用 cx-cli/2；退役 cx-cli/1 和旧别名，不对比历史二进制。用真实新 CX 逐路径执行并验收独立消费者。
+    - [ ] P1 01A 全局参数、选项值与参数透传；项目选择（-C、--manifest-path、-p、--workspace、--exclude、--bin、--target、profile）、双 workspace/multi-bin 正反例及真实项目运行。
+    - [ ] P2 01A/01B/28A 实现 add/remove/lock/update/fetch/sync 的可观察生命周期，--locked 与 --offline 正交，ci --frozen 的证据语义保持独立；过期锁不改写、缓存缺失、物化与回滚。
+    - [ ] P3 13A/13B/15A/15B 等：dev/inspect/ide/evidence/backend/interop/tool/remote 的规范路径保留实际功能与明确授权；验证专用协议、JSON/NDJSON 的真实调用者及目标平台。
+    - [ ] P4 04B/05A/13B：迁移仓内 CLI 调用、CI、自举后的 CX 自身 build/test、补全和用户文档；旧命令仅在迁移对照与拒绝测试中出现，不交付旧 CLI。
+    - [ ] P5 真实新 CLI 联合验收：上述产品功能实现、对应单元及插桩测试源码、实际跑测通过、文档草稿完成，才勾选相应小项与父项。
+
+旧设计执行记录（历史事实，不作为新版契约通过证据）：
+
+- 已基于真实新 CX help 与 UV/Bun/Cargo/rustc 一手资料完成命令分层、兼容语义、迁移映射以及具体测试门槛的设计文档。
+- 用户批准：详细 [CX CLI 命令合同](docs/cli-command-contract.zh.md) 已交付，覆盖真实 84 个旧入口、规范路径、参数作用域、副作用、兼容、P0–P5 验收；以下为未完成的功能。
+- 真实重新链接的 CX：精简根/完整/分组与规范路径叶帮助、84 个遗留命令机器发现输出和 13 组新路径多位置 --json 兼容；未知路径、旧裸命令、`--` 边界及实际 schema/target handler 执行均通过 `tests/cli_paths_cli.py`。独立 `cli_paths.cpp` C++23 单测通过；其他业务 handler 联合验收仍保留。
+- P0 01A/15A：默认帮助只列日常入口与资源组；help --all、组/叶帮助、兼容路径发现、无需 manifest，实际人类与机器帮助回归。 实际上述 CLI 回归通过（无项目目录、不执行隐式脚本）。
+- Known-command help 交给真实 Command parser，不再 raw scan 绕过缺值：实际 `migrate cmake --out --help --json` 必须错误；三组新 host regressions `cli_help_ownership.py`（含分组、协议、attached option、-- 边界）、`cli_manifest_cli.py`、`cli_paths_cli.py` 均通过。-C/manifest-path 等尚未完成。
+- `-C/--directory` 全局前缀：真实 cwd 后项目发现、路径含空格、JSON 交错、缺值/重复/无目录错误、子程序 `--` 后原样 -C/--json/--directory；源码、`cli_directory_cli.py` 和 [01A 草稿](docs/drafts/01A.md) 先就绪，再实际宿主+真实 CXC SDK 编译/运行通过，manifest/ownership/path 3 套回归也通过。保留旧 --json=false 与 --toml 冲突；叶后全局位置待实现。
+- 01A：真实 selfbuilt v12 explicit path machine-discovery live contract/config/metadata 与 lock/check/run 阶段已实际通过；本地 run 保留 caller argv/cwd。完整 native test 仍 pending。
+- 01A：实际 v12 native selected member test exit8；修复后真实 selfbuilt v13 完整 manifest run/test regression PASS（选中 member default cwd/显式目录/legacy root/replay/lock/standalone拒绝），01A草稿。
+- `--manifest-path` 初期仅 project config/metadata 及旧别名，明确 cx.toml 文件，不改变 cwd；-C 后解相对路径，无效目录/文件/符号链接/未支持 run 拒绝，真实新 host `cli_manifest_path_cli.py` 两项目与 workspace root/member 查询、错误/机器发现/旧 v1、新 v2 及目录子程序回归通过；[01A 草稿](docs/drafts/01A.md) 就绪在测试前。build/run/test 等仍待实际接入。
+- `cx help --format=json-v2` 实际 cx-cli/2 canonical path、alias、category、legacy handler 与真实 typed Fields、约束和 stream 描述；实际新 host `cli_manifest_cli.py` 对旧 cx-cli/1 discovery byte equality、逐真实路径与 fields、旧帮助/输出兼容回归通过。完整新事件/consumer 仍 open。
 
 - [ ] **01.26 CX-Index 网站与页面设计（npmjs.com / Cargo crates.io）**：独立公开只读包索引网站，与 CX 文档共享品牌与导航；详见 [CX-Index 网站、数据库和 API 产品设计](docs/cx-index-product-design.zh.md)。05B 页面、05A 文档，依赖 01B/32A/32B；未真实实现与本地验收，不提前发布。
     - [ ] P0 页面设计系统：借鉴 npm 持续搜索、列表和 README/安装信息右栏，crates.io 版本表、features/依赖及开发者工作流；CX 独立标识、语义 status、桌面 1440/手机320、键盘/焦点/对比度、双语、代码复制。实现首页、导航和真实可访问性/响应式/浏览器测试。
     - [ ] P0 首页、统一搜索：搜索词、provider/registry、target、capability、license、status 的 URL 状态、稳定分页/排序和空/partial/error；纵向结果列表保留同名不同源的独立身份和当前 snapshot，实际 API 结果及浏览器验收。
+        - [x] 固定搜索页 URL codec 与 HTTP 请求回放：实际 Node 9/9，含回环观测 first→next→first 的 pin/filter/cursor；不代替真实浏览器或生产 API 验收。
     - [ ] P0 包详情：README 主栏、右栏确切依赖命令/仅元数据原因，版本/修订/平台变体、features/条件、ABI/材料可消费性；标签页及可固定深链，不自动安装；真实元数据、安全 README 渲染及正反用户流程。
     - [ ] P1 依赖/被依赖与 provenance/Artifacts：分角色和条件、候选/未解析/截断、有界图及表格替代，真实来源 snapshot/checkpoint/原始公开材料/授权证据，不虚构构建、热度、owner、下载量或 ABI 兼容；实际依赖图/API 同源验收。
     - [ ] P0/P1 provider/current-history-target 覆盖、不可变 snapshot、diff、撤回/恢复、状态/错误说明、API/离线说明及 sitemap/canonical/hreflang；真实发布快照数据、部分覆盖、离线缺片、兼容旧入口与 no-JS/键盘测试。
@@ -295,8 +338,9 @@
 - [ ] **01.28 CX-Index 公开 HTTP API 与 CLI 同源契约**：32A/32B 主责 cx-api/typed Model/OpenAPI，01B 只读查询接口、01A resolver/锁契约。/api/v1 与 cx-catalog-http/1 设计，无公共任意 URL/命令执行入口，未授权不发布。
     - [ ] P0 OpenAPI 3.1/JSON Schema 2020-12 与实际 typed query/response 生成：snapshots/current/manifest、sources/coverage、packages/search/details/versions、releases/variant/artifact/provenance；真实本地 HTTP、CLI、DB、文档同源正负例。
     - [ ] P0 dependencies/dependents/exports/facets/suggestions、snapshot diff/shards 与真实 manifest 引用、snapshot pin、stable opaque cursor+filter/order、预算 limit/depth/nodes，明确 duplicate/stale/partial/unknown；实际分页跨发布、同名/多变体、深度及错误边界。
+        - [x] SQLite suggestions 读取器：实际发布双快照、导出 oracle + JSON Schema 通过，覆盖同名不同源、前缀字面量、顺序、限制与排除未观察记录。真实 App/TestClient 路由也已链接，S1/S2 与相同独立 oracle 一致，5 种非法查询返回 HTTP 400；不宣称上线或网络 socket 联合。
     - [ ] P0 RFC 9457 结构化错误、400/404/409/410/422/429/503、partial coverage 与 unavailable 区分，ETag/conditional304、不可变 snapshot 与 active 短缓存、只读 DB/scope、输入与资源预算；实际 HTTP status/响应/分页/缓存及失败插桩。
-    - [ ] P1 CLI 与 API/SQLite 同身份及 resolver；bounded resolve-preview 仅只读、需要明确 target/config/features/constraint；metadata-only 不下载/改锁/执行，旧 CLI/锁/离线查询兼容。实际查询与可消费/禁止消费正反例和端到端 dogfood。
+    - [ ] P1 CLI 与 API/SQLite 同身份及 resolver；bounded resolve-preview 仅只读、需要明确 target/config/features/constraint；metadata-only 不下载/改锁/执行，新版规范 CLI 读取锁与离线查询；不转发旧 CLI。实际查询与可消费/禁止消费正反例和端到端 dogfood。
     - [ ] P2 私有维护端/原生发布、账号权限、显式授权材料与审核作业另行隔离，状态变更审计及回滚；匿名入口只读，外部部署/提交需用户另行授权；本地作用域与权限正反例实际执行。
     - [x] P1 SnapshotDiff contract/native reader scoped：真实 schema11/11，native two TU SDK SQLite link/run PASS，真实发布 parent pair change_event，保留历史未观察不伪删；S2 add AA/C-r2、S3同 stable update，原始 revision/variant/evidence、cursor和非父错误；32B 草稿。App/TestClient 单独见下一项；真实 HTTP 仍未验。
     - [x] P1 SnapshotDiff App/TestClient scoped：真实 v19 normal API archive group 与 frozen SDK 3TU compile/link/run，实际 canonical SQLite 发布/导出/SQL/schema oracle 全部通过；S2 两个 recorded add，S3 before/after exact update，不推断未观察为删除，nonparent422/pin404/from400/stale cursor409，32B 草稿；非真实 HTTP、多跳或全事件。
@@ -355,6 +399,13 @@
 核对入口　[Windows 指南](CX/docs/windows.md) · [原生测试](CX/tests/windows.py) · [包目录](CX/tests/windows_catalog.py)
 
 ## 03　CXC、cppgm 与 C++29
+
+- [x] 03A：新版 Hosted CXC 真实 4 个独立 ELF 和 2 个 CMI 模块批编，首次运行 42、仅实现 TU 重编后 43；其他目标/CMI 未重写、输出同名冲突拒绝。原生模块 BMI 和接口变动整链仍待验证。
+
+
+- [x] 03A 单 TU P1689 producer：真实 native CXC 与独立 GNU 的 6 对主接口、分区、实现和普通导入扫描，实际 .ddi/.d/.ii、源或头碰撞保护、规则单测和 03A 草稿通过。未宣称 native BMI。
+- [x] 03A PA31：真实 native 断言位置/窄 UTF-8 文本、原始 ELF 编译与链接执行、10 项纯文本/JSON 插桩及单测通过；不含通用 C++26 消息。
+
 - [x] 03A：P0848 inherited all-deleted copy/move native call ABI indirect/sret vs direct eligible，真实两 CXC TU 与 host scalar runner 实际通过，explicit copy 拒绝；GCC class ABI 不兼容不验收（03A草稿）。
 - [x] 03A：C++20 enclosing implicit copy/move eligible set 非空统一属性，actual native relink、继承 empty/ordinary controls 与 prior copy/dtor 两回归全部通过（03A草稿），pre20 不变。
 - [x] 03A：C++20 implicit enclosing deleted destructor from constrained subobject 排除 trivially copyable，实际 native relink、base/member/array 与普通控制及 prior copy existence 均 exit0（03A草稿），非完整 macro。
@@ -633,6 +684,8 @@
 核对入口　[Strict 测试](CX/tests/strict.py) · [Lean 模型](https://github.com/trotsky1997/CXC/tree/HEAD/formal) · [范围循环证明](https://github.com/trotsky1997/CXC/blob/HEAD/formal/Strict/Range.lean) · [Safe C++ 参考](https://safecpp.org/draft.html)
 
 ## 07　面向用户项目的自包含工具链
+- [x] 07B：Linux 安装初次 SDK 探测将真实 launcher 诊断送往 stderr，stdout 保持单份 JSON；固定 preview 真实负例及清理/未激活状态插桩通过（`tests/install_linux_probe.py`、07B 草稿）。不是安装成功或自举验收。
+- [x] 07B：core SDK 生成 /usr/lib64 的 x86-64 ELF interpreter 相对入口；4 个单元用例与真实 namespace 进程的 ELF loader/libc/executable 映射插桩通过（`tests/core_namespace_loader{,_trace}.py`、07B 草稿）。不代表完整新 SDK 已打包。
 - [x] 07B：SDK inventory row size nonnegative integral/executable boolean/link string 形状 typed error，实际 host 4正14负（07B草稿）；不执行 SDK hash/file/install/Windows 验证。
 - [x] 07B：native cross descriptor Windows GNU/arm64 GCC+qemu 坐标 typed target error，actual host 2正23负（07B草稿）；callsite source-ready，非实际 cross target。
 - [x] 07B：native SDK descriptor host/files/platform/native format/entry 形状错误返回 typed SDK error，实际 Linux host 4 正17负、合并 native/WASM/profile callsite 的 sdk.cpp 真实 SDK C++29 TU compile 通过（07B草稿）；非 Windows/CLI 安装。
@@ -866,6 +919,7 @@
 
 - [ ] **15.1** 对照 GCC、Clang、Rust、JavaScript 工具和 Python，用项目调用、原因、相关源位置和带前提的修复建议组织第一屏。
 - [ ] **15.2** 从 CXC 接收带类型的诊断事实，区分编译器证据、兼容文本和同名线索。终端和 JSON 使用同一份记录。
+    - [x] 15A 真实 Hosted GCC Strict 编译转换错误：CX 同一记录保留终端显示列和编译器字节列、原始文本、真实期望与实际类型；相同 stderr 加损坏 sidecar 仅按文本分类，真正 `#error` 同名线索不冒充类型。schema 单测及 `diagnostic_actual_facts_cli.py --strict` 定向实跑通过（[草稿](docs/drafts/15A.md)）；非双平台或整包 CLI 验收。
 - [ ] **15.3** 覆盖类型、约束、不可复制所有者、语法、Strict 与 Cpp2 等诊断样例。检查新增诊断不会改变所测目标文件。
 - [ ] **15.4** 为独立 `cxc --json` 编译提供机器协议，覆盖驱动、前端和链接失败、非 UTF-8 输出及兼容模式。保留进程状态和原始输出。
 - [ ] **15.5** 诊断实现与编译器 typed facts 已进入本轮双平台联合自举及最终 Core；每平台 34 次实际诊断调用通过，覆盖 JSON Schema、人类终端/verbose、Unicode 列、隐私、链接、copy/conversion/concept 语义归因和内建 Cpp2 源行，前后整包深校验一致。配置查询的独立 safety 已知问题及下一批修复仍明确登记，持续扩大回归范围。
@@ -883,9 +937,9 @@
 
 - [ ] **16.1** 提供可独立使用的 C++ 库。以普通结构体为模型，支持显式成员描述和 CXC 静态反射，避免重复声明模型或依赖 Python 运行时。
     - [x] Luna 16A 新增 nested UTF8 所有权限定验收：实际 CXC SDK C++29 链接真实 phase09 Model/Core，source destroy 后拥有值和多错误诊断保留，记录2/UTF8字节6/内嵌NUL3/errors2/invalid offset2/index1 label；native 1/1 与 Python marker2/2，草稿完成。不重计旧 u8string 行，非完整 reflection/Windows/CLI。
-- [ ] **16.2** 从 JSON 校验嵌套对象、数组、可空字段、必填项、默认值、别名、额外字段、数值范围和自定义跨字段规则。显式区分严格类型与允许的转换。
-- [ ] **16.3** 一次返回多个带稳定编号、字段名和数组下标的错误。限制输入大小、递归与错误数量，默认避免回显敏感数据。
-- [ ] **16.4** 由同一个模型序列化 JSON、生成 JSON Schema，验证往返、边界值和无法静态表达的约束。
+- [x] **16.2** 从 JSON 校验嵌套对象、数组、可空字段、必填项、默认值、别名、额外字段、数值范围和自定义跨字段规则。显式区分严格类型与允许的转换。
+- [x] **16.3** 一次返回多个带稳定编号、字段名和数组下标的错误。限制输入大小、递归与错误数量，默认避免回显敏感数据。
+- [x] **16.4** 由同一个模型序列化 JSON、生成 JSON Schema，验证往返、边界值和无法静态表达的约束。
 - [ ] **16.5** 接入 CX 内置索引和离线项目，提供 Linux 和原生 Windows 样例、文档、错误协议与兼容说明。
 
 
@@ -1086,7 +1140,7 @@
 - [ ] **18.1** 划分基础库、官方模块、应用包和开发依赖。验证旧接口、头文件、模块、独立消费、离线安装及最小链接闭包。
 
     - [ ] 功能源码：CX Regex 作为 Core 官方扩展加入两个平台的 CPS 自用导出布局，实际独立安装消费。
-- [ ] **18.2** 统一可恢复错误、正常缺失、部分副作用、错误上下文与诊断编号。验证异常、分配失败和脱敏。
+- [x] **18.2** 统一可恢复错误、正常缺失、部分副作用、错误上下文与诊断编号。验证异常、分配失败和脱敏。
     - [x] 18B：exact transfer 最后已确认写入后取消（pending 0 仍非成功）、正常完成及零字节无端点调用，实际独立 host C++23 测试通过（`tests/core_transfer_progress.cpp`，`docs/drafts/18B.md`），不代表真实网络。
 
     - [x] 功能源码：Core 错误因果链与流式记录、正则 token 源偏移、文本行选择及替换模板共 6 项模块测试全部通过。
@@ -1097,10 +1151,20 @@
 - [x] 18A：Ring try_emplace 非可移动类型、满/零拒绝构造；discard_front 无移动析构和环绕复用，真实 host/SDK C++29 119 checks 编译链接运行通过（18A草稿），非 Strict/module。
 - [x] 18A：StaticVec try_emplace 原地构造不可移动/复制 T，满/零不调用构造、clear/retry 和异常保证；实际 host 与 SDK C++29 97 checks 编译链接运行通过（18A草稿），非完整 Strict/module。
 - [x] 18A：OwnedTextSlice 非拥有 utf8/view 仅 lvalue，拒绝临时对象及 const rvalue 视图，拥有子 slice 保持；实际 GNU C++23 和 SDK C++29 编译链接运行通过（18A草稿），非完整 Strict。
+- [x] 18A：StaticVec immovable 末槽 discard、empty/zero、拥有槽析构顺序及前段 borrow 持续；真实 GNU23/Hosted29 unit 各103 checks，析构插桩含真实 cx.core import 3/3，共5/5；18A 草稿；非完整 Strict。
+
 - [ ] **18.3** 定义拥有、借用、分配器、集合与视图失效规则。用 Strict 和普通编译器检查移动与跨挂起误用。
 
     - [x] 功能源码：Core OwnedTextSlice 拥有原始字节和子视图寿命，源码测试。
+    - [x] 18A：Buffer 单一 PMR 资源选择/移动传递/显式 clone 与异常，真实 GNU C++23 18/18 Core 和直接 I/O 闭包、新 CXC Hosted C++29 插桩通过：两资源各2次分配、1次真实拒绝、销毁后0活字节（18A草稿；非完整 Strict）。
+    - [x] 18A：诊断拥有者 ErrorReport/ErrorCauseChain/ErrorAccumulator 拒绝临时对象的借用，源销毁/清空后拥有链与路径仍有效；真实 GNU C++23 8/8 与新 CXC Hosted C++29 插桩通过（18A草稿；非完整 Strict/跨挂起）。
 - [ ] **18.4** 提供有界整数、显式算术策略和保留范围的下标访问。对照标准编译器、CXC 与 Lean 模型验证边界。
+
+    - [x] 18A：BoundedMatrixView checked 非单位步长与多级借用，溢出/空端点/异常及转置、广播地址模型，标准 GNU++23/新 Hosted CXC C++29 header 与公共 named module 5/5；每次实际模型 8100 cases、1764 合法、4 真实物理写、1 alias，草稿完成。
+
+    - [x] 18A：Core checked right shift 与有界 remainder/shift 三种策略；独立标准 GNU C++23/新 Hosted CXC C++29 头文件单元和模型、真实 cx.core 模块模型 5/5 通过；每次模型 86784 remainder/17798 shift 与 64 位边界，18A 草稿完成，非 Lean/Strict 全量证明。
+
+    - [x] 18A：原有有界算术与下标访问完整窄域合同，真实 GNU23、Hosted29 header、最新 Core named module 三种 consumer 通过；每次655360 arithmetic、995328 policy、262144 conversions、182 ranges，草稿齐；18.4 Lean/Strict gate 仍未通过。
 
     - [x] 功能源码：Core BoundedNumberPolicy 转换、算术与 saturating 策略；真实新 CX Numeric registry 4 例通过，覆盖溢出、除零、非法 shift、范围策略及下标切片。
 - [ ] **18.5** 区分字节、文本、路径、文件身份和快照。验证流式复制、短写恢复、原子替换与系统快速路径回退。
@@ -1124,7 +1188,7 @@
 
     - [x] 功能源码：Core UTF-8 增量行解码、FS 本地只读文件映射与持有/借用接口已加入对应包、模块及单测源码。（实际 Linux 原生，未声称 Windows 运行。）
 
-    - [ ] 单元测试源码：文件身份/引用、随机 I/O、Region、原子流、树复制、glob、临时目录与异步文件操作用例已写入并登记本地入口；未运行。
+    - [x] 单元测试源码：文件身份/引用、随机 I/O、Region、原子流、树复制、glob、临时目录与异步文件操作已登记；Linux x64 C++23 独立 CX::CoreFS 消费者 14/14 通过（18B草稿；非 Windows 或模块安装结论）。
 - [ ] **18.6** 设计可选运行时、任务组、取消与背压。验证通道、进程、网络和 HTTP 的资源释放及失败语义。
 
     - [x] 功能源码：cx-app ProcessCommand 支持完整显式子进程环境并保持继承默认，同步 run 与捕获 run_capture 共用 Windows/POSIX 环境编码路径；Windows 自身进程实际采用指定环境、参数、退出码及捕获结果，单元测试通过。
@@ -1169,20 +1233,20 @@
 
 - [ ] **18.10** 将正则表达式纳入 CX Core 的文本能力，提供可复用的编译模式、整串匹配、搜索、连续匹配、捕获组、分割与替换；以 Text/TextView、Result 和结构化错误承接输入、匹配结果及模式错误位置，提供头文件、模块和按需链接入口。
 
-    - [ ] 功能源码：cx.regex StreamMatches 原生拥有编译模式和 chunk/record 文本；可跨 UTF-8 分片，按完整 LF record 产出绝对源位置、捕获与预算错误，源测试。
+    - [x] 功能源码：cx.regex StreamMatches 原生拥有编译模式和 chunk/record 文本；可跨 UTF-8 分片，按完整 LF record 产出绝对源位置、捕获与预算错误，源测试。
 
-    - [ ] 功能源码：NamedRegex 具名分割与支持 $<name>、美元大括号命名捕获替换，复用普通 byte-range 替换、输出预算与零宽推进，补单元源码。
+    - [x] 功能源码：NamedRegex 具名分割与支持 $<name>、美元大括号命名捕获替换，复用普通 byte-range 替换、输出预算与零宽推进，补单元源码。
 
-    - [ ] 功能源码：有界 LinearRegex 连续匹配、分割和文字替换的功能源码与单测已纳入 CoreRegex，与原 Regex/RegexSet 路径共用错误接口约定。
+    - [x] 功能源码：有界 LinearRegex 连续匹配、分割和文字替换的功能源码与单测已纳入 CoreRegex，与原 Regex/RegexSet 路径共用错误接口约定。
 
-    - [ ] 功能源码：RegexSet 支持显式命名的 ECMAScript/linear 子句集合、any/all 与首个范围查询，纳入 CX::CoreRegex。
+    - [x] 功能源码：RegexSet 支持显式命名的 ECMAScript/linear 子句集合、any/all 与首个范围查询，纳入 CX::CoreRegex。
 
     - [ ] 功能源代码：Core 正则编译、整串匹配/搜索、捕获、分割/替换、结构化错误及有界结果已提供头文件、模块和按需链接源码。
 - [ ] **18.11** 明确正则语法及支持范围，定义大小写、多行、点匹配换行、UTF-8 与字节偏移、捕获组和替换转义；定义空匹配推进、未参与捕获、借用生命周期、输入/模式/结果上限及取消行为。统一 Core 与配置中的语义，超出能力范围返回明确错误，先交付常用功能，不提前做引擎优化。
 
-    - [ ] 功能源码：统一 CompiledPattern 公共接口显式选择 ECMAScript/LinearRegex，匹配与 capture 能力、错误、取消及输入预算共用现有引擎（含单元源码）。
+    - [x] 功能源码：统一 CompiledPattern 公共接口显式选择 ECMAScript/LinearRegex，匹配与 capture 能力、错误、取消及输入预算共用现有引擎（含单元源码）。
 
-    - [ ] 功能源码：正则替换模板支持编号与命名捕获、美元转义、参与状态及输出界限，接已有 NamedRegex 和 callback。
+    - [x] 功能源码：正则替换模板支持编号与命名捕获、美元转义、参与状态及输出界限，接已有 NamedRegex 和 callback。
 
     - [ ] 功能源码：Core Regex 新增 callback replacement（捕获与拥有输出、UTF-8 空匹配进展）、regex tokenizer、LF/CRLF 增量行匹配与绝对源偏移，公开模块和单测源码。
 
@@ -1192,7 +1256,7 @@
 
     - [ ] 功能源码：新增有界 linear 正则引擎及 max-steps，连接 Core 编译/搜索/匹配和配置模式的显式 engine 选择，保留 ECMAScript 既有入口。
 
-    - [ ] 功能源码：新增有界 Thompson NFA 字节正则子集，提供显式步数预算和 stop_token、无捕获的分组、常见量词与字符类；完整 ECMAScript 与配置接线继续推进。
+    - [x] 功能源码：新增有界 Thompson NFA 字节正则子集，提供显式步数预算和 stop_token、无捕获的分组、常见量词与字符类；完整 ECMAScript 与配置接线继续推进。
 - [ ] **18.12** 使 `cx.toml` 中承担选择、排除和过滤的字段支持显式正则表达式：在原有字符串/列表之外扩展带 `regex`、匹配模式和 flags 的结构化模式值，分别接入源文件、workspace 选择/排除、测试和诊断过滤、条件匹配。普通字符串与既有 glob 保持原义，正则不隐式成为模板、变量插值或命令。
 
     - [ ] 功能源码：CXLINT project source diagnostics 已消费现有 cx.toml selection.diagnostics 正则/模式策略，保留完整诊断及显示决策、实际退出状态和 fixes，补 CLI 单元源码。
@@ -1701,7 +1765,7 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
 
     - [ ] 功能源码：自有工具统一命名 CXLINT，独立 cxlint/native 包/CMake 组件、CX::Lint 库、版本、能力、规则与 typed-facts 入口及 CLI 测试源码已落地。cx lint/fix 继续默认使用 cxlint，clang-tidy 为兼容后端。
 
-    - [ ] 功能源码与单元测试：ignored-result 规则为独立表达式语句生成完整单条替换，将调用显式转换为 void 并保留原表达式求值。单元测试应用该编辑后核对完整源码。
+    - [x] 功能源码与单元测试：ignored-result 规则为独立表达式语句生成完整单条替换，将调用显式转换为 void 并保留原表达式求值。单元测试应用该编辑后核对完整源码。
 
     - [x] 功能源码与单元测试：CXLINT ignored-result 修复进入 CXLSP quickfix，按文档版本返回完整 documentChanges，将调用改成显式 void 丢弃；editor_lint_fix_action 定向测试通过。
 
@@ -2032,6 +2096,7 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
 - [x] 24A/24B/04B：真实 v10 public cx fmt native TOML width0/20、idempotent check 与混合 CR/CRLF/LF byte range 2/2，未选邻行字节保留；24B草稿、workflow metadata本地通过，无 external formatter/远程 CI。
 - [x] 24B：map_offset checked distance/replacement arithmetic 不可表示才 overflow_error，正常 bias/边界保留；真实 GNU C++23 direct fixture 与 SDK C++29 TU通过，24B草稿，不分配巨型 source。
 - [x] 24B：preprocessor indent postprocess 不在半开 range end插入邻指令空白（EOF例外），selected define与full format/idempotence保留；actual host cxfmt library runtime及 SDK TU通过，24B草稿。
+- [x] 24A：EditorConfig 显式 unset 删除继承的属性，后代可重新设置；解析器、实际目录和独立 CLI 的原始字节编辑/写入/幂等实测通过（24A 草稿）。
 - [x] 24A：EditorConfig recursive directory globstar 零或多层完整目录，拒 partial file prefix，实际临时路径正反例及 SDK C++29 parser TU（24A草稿）。
 - [x] 24A：原生 TOML column-limit=0/camelCase alias 关闭列宽限制，保持 20–1000 正数范围并拒绝非法类型/重复 alias；对应 CMake unit、源码和 24A 草稿齐备，真实 GNU C++23 parse_config runtime 及 SDK C++29 TU 通过。
 - [x] 24A：EditorConfig max_line_length=off→0 公共格式化宽度关闭保留结构换行，nonzero wrap/非法端点和幂等实际 host + 2 SDK C++29 TU（24A草稿）；非 TOML/旧 CLI。
@@ -2063,30 +2128,30 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
     - [ ] 功能源码：独立 cxfmt 库/CLI 与 cx fmt 默认入口已接通，支持配置、check/diff/edits、明确写回及结构化错误，已有 clang-format 兼容入口。
 - [ ] **24.2** 基于自有词法/语法事实处理 C/C++、头文件和模块，覆盖当前 C++23/26/29 及 CXC 扩展的声明能力；保留注释、宏/预处理、字面量和源位置。
 
-    - [ ] 功能源码：CXFMT 的正常格式化入口支持 C/C++ 的 #embed 和 %: 预处理指令缩进。单元测试覆盖 BOM、CRLF、单 CR、范围编辑、分段资源参数和注释保留。
+    - [x] 功能源码：CXFMT 的正常格式化入口支持 C/C++ 的 #embed 和 %: 预处理指令缩进。单元测试覆盖 BOM、CRLF、单 CR、范围编辑、分段资源参数和注释保留。
 
-    - [ ] 功能源码：CXFMT C/C++ 模板实参、嵌套尖括号、模板调用和直接列表初始化格式；保留关系/移位运算、递增与条件表达式以及顶层宏续行。
+    - [x] 功能源码：CXFMT C/C++ 模板实参、嵌套尖括号、模板调用和直接列表初始化格式；保留关系/移位运算、递增与条件表达式以及顶层宏续行。
 
-    - [ ] 功能源码：CXFMT 正式 C/C++ 格式化流程调用 requires 表达式分组及预处理条件/安全宏续行布局，合并原始 UTF-8 坐标编辑、保护格式化禁区与 range，新增实际入口和单元源码。
+    - [x] 功能源码：CXFMT 正式 C/C++ 格式化流程调用 requires 表达式分组及预处理条件/安全宏续行布局，合并原始 UTF-8 坐标编辑、保护格式化禁区与 range，新增实际入口和单元源码。
 
-    - [ ] 功能源码：Cap’n Proto 格式化主路径支持注解、嵌套列表及带符号指数的字面量，保留 token 与原始字节坐标。
+    - [x] 功能源码：Cap’n Proto 格式化主路径支持注解、嵌套列表及带符号指数的字面量，保留 token 与原始字节坐标。
 
-    - [ ] 功能源码：普通 CXFMT C/C++ 布局追加 initializer 列表与 module/import source-owned gaps，保留实际 token 和注释。
+    - [x] 功能源码：普通 CXFMT C/C++ 布局追加 initializer 列表与 module/import source-owned gaps，保留实际 token 和注释。
 
     - [ ] 功能源码：C/C++/模块词法与保守布局实现，保留注释、宏、普通/raw 字面量和原字节跨度；完整语义前端继续推进。
 - [ ] **24.3** 接入 CXC 内建 Cpp2 的实际语法与源文件格式化，分别声明支持范围。
 
-    - [ ] 功能源码：自有 Cpp2 格式化识别模块 import、参数传递方式、pre/post 契约及原生 Cpp2 源文件范围。
+    - [x] 功能源码：自有 Cpp2 格式化识别模块 import、参数传递方式、pre/post 契约及原生 Cpp2 源文件范围。
 
-    - [ ] 功能源码：正常 CXFMT CPP2 layout 增加受支持 pre/post contract 与 binder gap 格式化，保留 condition token、注释、宏及不支持的源形状。
+    - [x] 功能源码：正常 CXFMT CPP2 layout 增加受支持 pre/post contract 与 binder gap 格式化，保留 condition token、注释、宏及不支持的源形状。
 
-    - [ ] 功能源码：CXFMT 实际 CPP2 布局处理显式参数模式 in/inout/out/move/copy/forward 与混合普通参数、顶层 module/import 及分区，保留注释和受保护行，登记新增单测源码。
+    - [x] 功能源码：CXFMT 实际 CPP2 布局处理显式参数模式 in/inout/out/move/copy/forward 与混合普通参数、顶层 module/import 及分区，保留注释和受保护行，登记新增单测源码。
 
-    - [ ] 功能源码：CXFMT 普通 Cpp2 声明格式化新增内建 Cppfront 实际 pre/post 函数契约语法，支持简单具名 group/flags、嵌套条件与消息表达式保留、真实完整原始编辑及源单元；未覆盖复杂多行函数头。
+    - [x] 功能源码：CXFMT 普通 Cpp2 声明格式化新增内建 Cppfront 实际 pre/post 函数契约语法，支持简单具名 group/flags、嵌套条件与消息表达式保留、真实完整原始编辑及源单元；未覆盖复杂多行函数头。
 
-    - [ ] 功能源码：Cpp2 原生单独布局入口处理支持的声明/块，保留保护行、macro 和未支持语法，正式语言路径与源码测试。
+    - [x] 功能源码：Cpp2 原生单独布局入口处理支持的声明/块，保留保护行、macro 和未支持语法，正式语言路径与源码测试。
 
-    - [ ] 功能源码：CXFMT Cpp2-specific 字符间布局接实际声明、参数/函数语法的受限 token roles，并编写 Cpp2 专属格式化单元源码。
+    - [x] 功能源码：CXFMT Cpp2-specific 字符间布局接实际声明、参数/函数语法的受限 token roles，并编写 Cpp2 专属格式化单元源码。
 
     - [ ] 功能源码：Cpp2 词法与布局接口实体接入 CXFMT 默认项目文件选择，完整 Cpp2 parser 格式化继续推进。
 - [ ] **24.4** 纳入现有 TOML 格式化与后续 .capnp IDL 格式化，语言前端和公共格式策略分层。
@@ -2104,9 +2169,9 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
 
     - [ ] 功能源码：CXFMT 新增可配置 preserve/attach/allman 块括号布局，真实 C/C++ 与 Cpp2 block 格式化、宏保护及配置单元源码。
 
-    - [ ] 功能源码：CXFMT normal format 与独立 CLI 消费逐目录 EditorConfig、include-order 显式排序和区间映射，配备文件级配置测试源码。
+    - [x] 功能源码：CXFMT normal format 与独立 CLI 消费逐目录 EditorConfig、include-order 显式排序和区间映射，配备文件级配置测试源码。
 
-    - [ ] 功能源码：自有 CXFMT 配置已允许显式 include-order=sort，使用普通局部选区的 include group 计划与原源码替换编辑；默认文本顺序保持原行为。
+    - [x] 功能源码：自有 CXFMT 配置已允许显式 include-order=sort，使用普通局部选区的 include group 计划与原源码替换编辑；默认文本顺序保持原行为。
 
     - [ ] 功能源码：UTF-8 字节 edit range、offset map、CRLF/配置/缩进与空白策略、generated 文件选择已进入库和 CLI。
 - [ ] **24.6** 接入 CXLSP formatting/range formatting、lint 修复后格式化、CLI/JSON 和 CI。
@@ -2423,7 +2488,7 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
     - [ ] 功能源码：独立 relocation CPU/CUDA 计算支持 abs64 与 PC-relative32 小端补丁、节位置和补丁应用；普通 CXC object writer 进一步接入仍待推进。
 - [ ] **25.9** 设计按需常驻编译服务与显存材料所有权，支持公共头、符号/类型和 IR 的生命周期、取消、依赖失效与内存预算。先保证真实可用的阶段调用与退出行为，再推进材料复用。
 
-    - [ ] 功能源码：RTX 4050 上的 CUDA 常驻会话可直接分类显存中的源字节。单项和批次 API 报告实际 GPU 分配和执行，输入阶段没有主机回传。GPU 单元测试覆盖字节类别、代次替换和材料释放。
+    - [x] 功能源码：RTX 4050 上的 CUDA 常驻会话可直接分类显存中的源字节。单项和批次 API 报告实际 GPU 分配和执行，输入阶段没有主机回传。GPU 单元测试覆盖字节类别、代次替换和材料释放。
 
     - [ ] 功能源码：CPS 安装的 CUDA stage 在 RTX 4050 上逐行处理同一驻留会话的上传、重复分类、代次替换、读取、逐项释放和关闭。交互测试在每次请求后等待即时响应。
 
@@ -2443,7 +2508,7 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
 
     - [ ] 功能源码：正常 stage CLI 新增 resident-session 本地材料脚本，执行会话 put/info/read/classify/drop/cancel/close，报告实际设备、材料占用及 host-copy；有具体 CLI 测试源码。
 
-    - [ ] 功能源码：ResidentSession 新增显式材料 ID、generation、预算、保留/读取/失效/取消和关闭接口，复用原生 CPU/CUDA buffer，带 host-copy 事实。
+    - [x] 功能源码：ResidentSession 新增显式材料 ID、generation、预算、保留/读取/失效/取消和关闭接口，复用原生 CPU/CUDA buffer，带 host-copy 事实。
 
     - [ ] 功能源码：独立 resident buffer 提供 CPU/CUDA 拥有分配、选择设备、范围内上传/下载与释放，已接实际阶段 CLI。
 - [ ] **25.10** 将阶段设备选择、编译报告、结构化错误和按目标配置接入 cxc/cx build/check、CXLSP 和 CXLINT，提供明确的 GPU 不可用与 CPU 回退结果。
@@ -2613,18 +2678,18 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
     - [x] 功能源码：Graph 输入/常量/算子节点、shape 推导、执行、取消、返回拥有张量及独立 eager 路径已实现。（SDK 2/2 实际通过，真实输出 clone 分配点触发 stop 不发布部分结果、重试及独立 owning/eager 运算；草稿完成。）
 - [ ] **26.4** 接入可选 ggml 实现/后端：提供 CX Tensor/Graph 与 ggml tensor/context/backend 的显式映射、设备资源生命周期和支持算子表，普通 CX 调用使用统一入口。按需提供自身 CPU kernel 与 ggml 实现之间的选择、能力差异和错误返回。
 
-    - [ ] 功能源码：GGML Q4_0/Q8_0 原生 packed row 直接交可选 ggml quantized matrix kernel，显式 CPU dequantize/matmul fallback 与普通 Tensor API/单测源码。
+    - [x] 功能源码：GGML Q4_0/Q8_0 原生 packed row 直接交可选 ggml quantized matrix kernel，显式 CPU dequantize/matmul fallback 与普通 Tensor API/单测源码。
 
     - [ ] 功能源码：可选 ggml 原生 graph bridge 执行 F32 scalar/vector/matrix、add/sub/mul/div/relu/sum/matmul 与拥有 backend/CPU fallback，正式 cx tensor graph 后端与单测源码。
 
     - [ ] 功能源码：以可选 ggml CPU 组件接入真实 ggml tensor/context/graph 矩阵乘法，包括 stride 读取和矩阵布局映射；cx tensor --backend ggml 已接可选构建入口。
 - [ ] **26.5** 提供 F32/F16/BF16、整数和首批 Q4/Q8 等明确格式的量化与反量化；定义 block 布局、scale/zero-point、量化 dtype、余量及矩阵运算范围。分阶段采用兼容 ggml 的量化格式，保留其准确的存储语义。
 
-    - [ ] 功能源码：CUDA device-owned RMSNorm last-axis 梯度实际 stream kernel 与主机 C++ API，源码 tests、CUDA 组件接入。
+    - [x] 功能源码：CUDA device-owned RMSNorm last-axis 梯度实际 stream kernel 与主机 C++ API，源码 tests、CUDA 组件接入。
 
-    - [ ] 功能源码：CUDA device-owned F32 activation backward kernel 使用已有 CudaTensor/CudaStream 和设备所有权，主机 C++ 接口与 CUDA C ABI launch 正常编入 TensorCUDA。
+    - [x] 功能源码：CUDA device-owned F32 activation backward kernel 使用已有 CudaTensor/CudaStream 和设备所有权，主机 C++ 接口与 CUDA C ABI launch 正常编入 TensorCUDA。
 
-    - [ ] 功能源码：ggml 正常图执行入口接入 sigmoid、SiLU、tanh、末轴 softmax/归一化、reshape/transpose 和 mean 归约，增加严格后端路径及回退测试源码。
+    - [x] 功能源码：ggml 正常图执行入口接入 sigmoid、SiLU、tanh、末轴 softmax/归一化、reshape/transpose 和 mean 归约，增加严格后端路径及回退测试源码。
 
     - [x] 功能源码：GGML Q4_0/Q8_0 真实 wire row blocks 双向编码、CX 量化权重直接 matmul 已实现并编写单元测试源码。（SDK 4/4，真实 GGUF/直接解码逐元素、坏 scale 拒绝、非零偏移跨步/预算/拥有实际 matmul；草稿完成，非可选 ggml backend。）
 
@@ -2640,15 +2705,15 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
     - [x] 功能源码：GGUF v3 输入、metadata/tensor 目录、alignment、拥有型 tensor 加载与普通 dtype 写出已实现；cx tensor gguf-info 支持读取本地 GGUF 元数据。（26B Linux：既有实际 native SDK 读写/拥有型加载及新链接 v17 公开 info 4/4，真实描述符/词表/错误路径，草稿完成；非 optional ggml 或 GPU。）
 - [ ] **26.7** 建立设备分配器、buffer、复制、stream/event 和运行上下文，实现 CPU 与可选 CUDA/GPU 后端的首批逐元素、归约、矩阵乘法及量化算子；按需扩展 ggml 提供的设备后端及其他平台。显式报告设备选择与 CPU 回退范围。
 
-    - [ ] 功能源码：RTX 4050 上实际运行自有 CUDA buffer、矩阵乘法、激活反向传播和 dropout，四项通过。
+    - [x] 功能源码：RTX 4050 上实际运行自有 CUDA buffer、矩阵乘法、激活反向传播和 dropout，四项通过。
 
-    - [ ] 功能源码：CUDA 注意力通过常规 TensorCUDA API 接收主机视图或设备张量，支持批次、加性掩码、因果偏移及拥有设备结果，并加入单元测试源码。
+    - [x] 功能源码：CUDA 注意力通过常规 TensorCUDA API 接收主机视图或设备张量，支持批次、加性掩码、因果偏移及拥有设备结果，并加入单元测试源码。
 
-    - [ ] 功能源码：实际 CUDA 原生 scatter-add 和 device AdamW 独立资源状态、成功提交、错误保留旧状态，CMake CUDA 子目标及单元源码。
+    - [x] 功能源码：实际 CUDA 原生 scatter-add 和 device AdamW 独立资源状态、成功提交、错误保留旧状态，CMake CUDA 子目标及单元源码。
 
-    - [ ] 功能源码：CUDA 原生 Q4_0/Q8_0 packed rows 矩阵乘和设备 index_select，复用 CudaBuffer/CudaTensor 的真实资源、stream 与拥有结果，配套 CUDA 单元测试源码。
+    - [x] 功能源码：CUDA 原生 Q4_0/Q8_0 packed rows 矩阵乘和设备 index_select，复用 CudaBuffer/CudaTensor 的真实资源、stream 与拥有结果，配套 CUDA 单元测试源码。
 
-    - [ ] 功能源码：CPU/CUDA 设备字节预算 reservation、拥有 CUDA buffer 与 charge 生命周期及单测源码。
+    - [x] 功能源码：CPU/CUDA 设备字节预算 reservation、拥有 CUDA buffer 与 charge 生命周期及单测源码。
 
     - [ ] 功能源码：Rank≥2 BatchNorm 的真实 CPU 与 CUDA 推理/训练（channel population statistics、affine）、正常 CUDA Graph、单测源码。
 
@@ -2662,6 +2727,8 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
 
     - [ ] 功能源码：可选 CX::TensorCUDA 已接真实 F32 CUDA add/mul kernel 和拥有设备缓冲、显式 host/device 复制，错误通过张量 Result 返回。
 - [ ] **26.8** 实现首批机器学习和模型推理组合算子：embedding、attention、mask、位置编码、归一化、KV cache 及采样所需张量操作；定义计算图资源和批处理输入输出。
+
+    - [x] 26A eager CPU Pixel shuffle/unshuffle: eight storage dtypes, byte-exact CRD round-trip and strided borrowed-source ownership; native unit and owner trace passed. Installed module/package acceptance remains separate.
 
     - [x] 功能源码：训练序列移位/填充、batch/head 可广播注意力 mask 及拥有 GGUF 模型加载器（含单元测试源码）。（26A CPU：实际 SDK 五项单元/真正 loader 与输入/结果所有权及预算插桩 PASS，草稿完成；非 GPU。）
 
@@ -2977,6 +3044,7 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
     - [ ] 功能源码：原生 CPS prefix/cps_path 推导、路径展开、显式目录搜索、附录与配置文件合并和组件配置选择已接 load_package。
 - [ ] **28.3** 实现 CPS 依赖和组件解析，覆盖包版本约束、兼容版本、配置选择、跨包组件、传递依赖、link-only 需求、链接顺序、依赖循环与明确的缺失原因。接入第 01 项统一解析及离线选择。
 
+    - [x] 解析器原位记录选中 descriptor/component/配置与实际传播边，不重新猜测首个同名版本。依赖图单测及独立文件插桩 `tests/cps_selected_graph_trace.py` 确认真正选用 Lib 2:right、link/runtime 作用域，见 [28A 草稿](docs/drafts/28A.md)。此项不等于整 CLI 已测。
     - [ ] 功能源码：正常 CPS graph 命令输出解析后的组件与跨包依赖图。
 
     - [ ] 功能源码：组件/包版本与平台选择、requires/compile_requires/link_requires/dyld_requires 传播、缺失/循环与依赖拓扑链接顺序已实现。
@@ -3396,7 +3464,7 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
     - [ ] 功能源码：新增 cx-test-process 可选包、cx.test.process 模块和 CX::TestProcess 链接入口。
 
     - [ ] 功能源码：cx-test 核心和可选 Filter/Parallel native 包、CMake Targets、cx.test 模块及独立运行器源码已登记。
-- [ ] **31.2** 实现测试套件、用例注册、稳定测试身份、标签、源位置、CHECK/REQUIRE、相等/比较/异常及结构化 assertion failure，明确 fatal 与 nonfatal 语义。
+- [x] **31.2** 实现测试套件、用例注册、稳定测试身份、标签、源位置、CHECK/REQUIRE、相等/比较/异常及结构化 assertion failure，明确 fatal 与 nonfatal 语义。
 
     - [x] 功能源码：真实注册 Registry、suite/name/id、SourceLocation、CHECK/REQUIRE、skip、异常与断言事件、统计和 exit code 已实现并写单元源码。（31A Linux：实际 v15 原生 unit/五次真实 standalone 选择/断言/注册错误/退出码插桩 PASS，草稿完成；非全部31.2。）
     - [x] 功能源码与定向测试：`cx::test::near_relative` 提供 finite arithmetic 上的绝对加相对容差匹配及拥有型失败说明；覆盖大尺度值、容差边界、负值、NaN 和 infinity。既有 matcher 负例改为直接检查结果，避免把预期失败二次登记为测试失败；matcher 定向单元通过。
@@ -3752,14 +3820,14 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
 
     - [ ] 功能源码：normal Analyzer constraintContext 查询保留 CXC真实 template/concept constraintContext 与报告内候选/重载记录的 material-local identity 和实际位置，未取得的约束满足状态保留 unknown。
 
-    - [ ] 功能源码：Analyzer normal Context 查询 typeContext 与 entities 消费真实 CXC report-local computed/declared/expected/call types、实体 ID/occurrence 和物理范围。
+    - [x] 功能源码：Analyzer normal Context 查询 typeContext 与 entities 消费真实 CXC report-local computed/declared/expected/call types、实体 ID/occurrence 和物理范围。
     - [x] typeContext 原生 helper 物理 byteOffset scoped：真实新 CXC 主文档/包含头 UTF8 前缀、半开范围 begin/inner/last 和 exclusive end/foreign file 真实 10 次查询，实际 packaged SDK 3 TU 单元+插桩2/2，legacy 精确/缺失/无效选择保持，33B 草稿；公开 CX CLI 和 entities 整体仍待验收。
 
     - [ ] 功能源码：Analyzer 直接优先使用 compiler observation 的实际 physical file 与独占结束的 identifier byte range，保留 UTF-8 字节边界和拥有文档约束；CPP2 presumed point 与生成 C++ 物理范围分属真实源，源码测试覆盖跨文件及未知物理文件。
 
-    - [ ] 功能源码：CxAanalyzer 正常 typeGraph 查询消费 owning CXC 原生 type table 与 report-local typeId，保留 element/parameters 及明确未知类型，真实材料选择与源测试。
+    - [x] 功能源码：CxAanalyzer 正常 typeGraph 查询消费 owning CXC 原生 type table 与 report-local typeId，保留 element/parameters 及明确未知类型，真实材料选择与源测试。
 
-    - [ ] 功能源码：CXC actual identifier physical range 及绑定名称位置进入 Analyzer 原生 type/source query；已知完整范围支持内部 byte point，无法确定时保留原 source point。
+    - [x] 功能源码：CXC actual identifier physical range 及绑定名称位置进入 Analyzer 原生 type/source query；已知完整范围支持内部 byte point，无法确定时保留原 source point。
 
     - [ ] 功能源码：真实 CXC semantic/compile/diagnostic/overload/LowIR/normalized facts 消费，computed/declared/expected/context、真实 conversion diagnostic 与重载 ambiguous/no-viable-candidate 产生类型诊断。
 - [ ] **33.3** 建立项目级语义数据库与查询依赖图，纳入 CX workspace、编译上下文、生成文件、头文件、模块/BMI、宏及 Cpp2 源映射。支持未保存文档、增量更新、查询快照、取消与明确失效；将编译器拥有的真实声明身份和类型事实供后续分析共享。

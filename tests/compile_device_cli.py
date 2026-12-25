@@ -24,7 +24,7 @@ class CompileDevicePlan(unittest.TestCase):
             root = Path(directory)
             (root / "cx.toml").write_text(manifest, encoding="utf-8")
             (root / "main.cpp").write_text("int main() { return 0; }\n", encoding="utf-8")
-            result = subprocess.run([self.cx, "plan", "--json", "--offline", "--target", self.target, *arguments],
+            result = subprocess.run([self.cx, "project", "plan", "--json", "--offline", "--target", self.target, *arguments],
                 cwd=root, text=True, encoding="utf-8", capture_output=True, check=False, timeout=15,
                 shell=False, env={**os.environ, "NO_COLOR": "1"})
             self.assertEqual(result.returncode, 0, result.stderr or result.stdout)

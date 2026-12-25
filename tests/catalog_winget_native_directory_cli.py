@@ -60,7 +60,7 @@ ManifestVersion: 1.6.0
         }), encoding="utf-8")
         view = root / "view.json"
         result = subprocess.run(
-            [str(cx), "catalog", "collect", "--request", str(request),
+            [str(cx), "registry", "catalog", "collect", "--request", str(request),
              "--out", str(view), "--json"],
             cwd=root, capture_output=True, text=True, encoding="utf-8", timeout=30,
         )

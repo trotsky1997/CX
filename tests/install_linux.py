@@ -118,9 +118,9 @@ def main():
         cache.parent.mkdir()
         cache.write_bytes(b"preserve user cache\n")
         cx = prefix / "bin/cx"
-        row = run("empty-path-toolchain", [cx, "toolchain", "--json"], kind="automation", empty_path=True)
+        row = run("empty-path-toolchain", [cx, "toolchain", "show", "--json"], kind="automation", empty_path=True)
         check(row["response"]["family"] == "cxc", "empty PATH selects the bundled CXC")
-        row = run("empty-path-builtin-frontend", [cx, "cppfront", "--json"], kind="automation", empty_path=True)
+        row = run("empty-path-builtin-frontend", [cx, "tool", "cppfront", "--json"], kind="automation", empty_path=True)
         check(row["response"]["builtin"] and row["response"]["provider"] == "cxc",
               "empty PATH selects the CXC-owned built-in Cpp2 frontend")
         projects = root / "projects"

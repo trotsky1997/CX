@@ -153,7 +153,7 @@ std::optional<ErrorReport> ErrorReport::from_accumulator(ErrorAccumulator &accum
     return report;
 }
 
-std::string_view ErrorReport::source_operation() const noexcept {
+std::string_view ErrorReport::source_operation() const & noexcept {
     if (!source_operation_.empty()) {
         return source_operation_;
     }
@@ -230,7 +230,7 @@ bool ErrorReport::set_field_value(std::string_view key, ErrorFieldValue value) {
     return true;
 }
 
-const ErrorFieldValue *ErrorReport::find_field(std::string_view key) const noexcept {
+const ErrorFieldValue *ErrorReport::find_field(std::string_view key) const & noexcept {
     for (const auto &field : fields_) {
         if (field.key == key) {
             return &field.value;
@@ -380,6 +380,32 @@ Error::FormatResult ErrorReport::format_into(std::span<char> buffer) const noexc
         w.append(message_);
     }
     return {w.written, w.required};
+}
+
+Error::FormatResult ErrorReport::format_public_into(std::span<char> buffer) const noexcept {
+    SpanWriter w{buffer};
+    // Use only enum-derived identifiers. The report's strings, field values
+    // and contextual numbers may contain caller-controlled data.
+    auto emit = [&](auto&& visit, const ErrorReport& node) noexcept -> void {
+        w.append(node.code());
+        const auto operation = node.error().operation();
+        if (!operation.empty()) { w.append(" [op=");w.append(operation);w.put(']'); }
+        if (node.has_truncation()) w.append(" [truncated]");
+        w.put('\n');
+        for (const auto& item : node.side_effects_) {
+            w.append("effect ");w.append(side_effect_status_name(item.status));w.put('\n');
+        }
+        for (const auto& cause : node.causes_) {
+            w.append("cause ");w.append(cause.error().code());
+            if (cause.truncated()) w.append(" [truncated]");
+            w.put('\n');
+        }
+        for (const auto& child : node.children_) {
+            w.append("child ");visit(visit,child);
+        }
+    };
+    emit(emit,*this);
+    return {w.written,w.required};
 }
 
 void ErrorReport::append_formatted_tree(std::string &out, std::size_t indent) const {

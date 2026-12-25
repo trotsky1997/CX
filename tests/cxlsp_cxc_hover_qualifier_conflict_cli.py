@@ -16,10 +16,10 @@ NAMES = ("variable", "conditional", "stable_const", "stable_noexcept")
 
 def produce(compiler, source, text, enabled, evidence):
     source.write_bytes(text.encode("utf-8"))
-    compiled = subprocess.run([str(compiler), "--backend=native", "--compile-device=cpu", "-std=c++29",
+    compiled = subprocess.run([str(compiler), "emit", "editor-facts", "--backend=native", "--compile-device=cpu", "-std=c++29",
                               "-DNATIVE_DECL=" + ("constexpr" if enabled else ""),
                               "-DNATIVE_NOEXCEPT_FLAG=" + ("true" if enabled else "false"),
-                              "--emit-editor-facts", str(source)],
+                              str(source)],
                              cwd=source.parent, capture_output=True, check=True, timeout=120)
     evidence.write_bytes(compiled.stdout)
     evidence.with_suffix(".stderr.txt").write_bytes(compiled.stderr)

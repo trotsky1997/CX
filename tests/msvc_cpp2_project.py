@@ -33,7 +33,7 @@ class MsvcCpp2Project(unittest.TestCase):
     def call(self, operation="plan", extra=()):
         source = self.root / "request.json"
         source.write_text(json.dumps({"descriptor": self.descriptor, "manifest": self.manifest}), encoding="utf-8")
-        completed = subprocess.run([str(CX), "msvc", operation, "--root", str(self.root), "--from", str(source), "--json", *extra],
+        completed = subprocess.run([str(CX), "backend", "msvc", operation, "--root", str(self.root), "--from", str(source), "--json", *extra],
                                    cwd=self.root, capture_output=True, encoding="utf-8", text=True, timeout=30)
         return completed, json.loads(completed.stdout)
 

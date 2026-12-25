@@ -71,16 +71,16 @@ cx build --release --offline --json
 
 `cx upgrade --json` 沿用已安装渠道，`cx upgrade --rollback --json` 恢复上一个已验证 SDK。`cx uninstall --json` 撤销激活并保留 SDK；增加 `--purge` 才清理已验证且归安装器所有的载荷，保留项目和无关数据。固定版本、离线归档、便携安装与 JSON 结果见[安装器参考](install/README.md)。
 
-单文件直接运行 `cx run hello.cpp`。`cx doctor --json` 可以检查实际选中的编译器，`cx pin cxc --sdk` 可以在项目中固定当前工具链。跨平台目标单独安装。调试器、Clang 语义分析、格式化、CUDA 和构建 CX 本身使用的工具按需配置。
+单文件直接运行 `cx run hello.cpp`。`cx doctor --json` 可以检查实际选中的编译器，`cx toolchain pin cxc --sdk` 可以在项目中固定当前工具链。跨平台目标单独安装。调试器、Clang 语义分析、格式化、CUDA 和构建 CX 本身使用的工具按需配置。
 
 ## 自动化与构建证据
 
-本补丁修复 Strict 工程中裸 `cx safety --json` 配置查询的类型错误，并纳入 cxrt/cxabi 的局部 Strict 实践。两平台新联合双代、完整包及真实旧版升级/回退已通过；原版固定归档和记录保留。来源、范围和验收见[补丁记录](docs/preview-20261222-1.md)。
+本补丁修复 Strict 工程中裸 `cx inspect safety --json` 配置查询的类型错误，并纳入 cxrt/cxabi 的局部 Strict 实践。两平台新联合双代、完整包及真实旧版升级/回退已通过；原版固定归档和记录保留。来源、范围和验收见[补丁记录](docs/preview-20261222-1.md)。
 
 - [自动化接口与脚本示例](docs/automation.md) 说明 `--json`、监听事件、诊断来源、测试判定和场景交接。用 `cx --help --json` 发现可用调用。
 - [独立工作端](docs/workers.md) 说明远程构建的授权、锁文件和产物校验。
-- `cx plan --json` 列出静态任务、工具与待授权步骤。`cx why slow --json` 查看耗时和已测依赖路径，`cx why rebuild 文件名 --json` 从消费者追到变化的提供者。
-- `cx audit --semantic --tests --json` 对比增量与空缓存构建，`cx pack --smoke --json` 在解包后验证应用。
+- `cx project plan --json` 列出静态任务、工具与待授权步骤。`cx pkg why slow --json` 查看耗时和已测依赖路径，`cx pkg why rebuild 文件名 --json` 从消费者追到变化的提供者。
+- `cx evidence audit --semantic --tests --json` 对比增量与空缓存构建，`cx pkg pack --smoke --json` 在解包后验证应用。
 
 ## 编译器选择
 
@@ -92,8 +92,8 @@ CX 默认使用 [CXC](https://github.com/trotsky1997/CXC)。用 `cx doctor --jso
 cx new atlas --cpp 29
 cd atlas
 cx doctor --json
-cx capabilities --list --json
-cx capabilities --probe P2841R7 --cached --json
+cx toolchain capabilities --list --json
+cx toolchain capabilities --probe P2841R7 --cached --json
 cx run --compiler cxc
 ```
 
@@ -107,13 +107,13 @@ cx run --compiler cxc
 
 CX 自主维护 [`cx.cpp2/1` 语言规则](docs/cpp2-language.zh.md)。派生 cppfront 已纳入 [CXC 源码树](https://github.com/trotsky1997/CXC) 的 `sdk/frontends/cpp2`，作为 CXC 内建前端同工程构建和封存。它将 Cpp2 转成标准 C++，再由 CXC 至少按 Strict 模式检查和编译。
 
-完整的基础 CX 工具链默认提供该宿主组件，无需额外安装前端或设置前端路径。用 `cx cppfront info --json` 核对 `provider: "cxc"`、语言号、CXC 版本、提交和清单摘要。可以直接 `cx run hello.cpp2`，也可以用 `cx new demo --cpp2` 创建工程。`cx check`、`cx build` 和 `cx test` 会处理关联的 `.h2`。升级、回退和离线移交按完整工具链进行。
+完整的基础 CX 工具链默认提供该宿主组件，无需额外安装前端或设置前端路径。用 `cx tool cppfront info --json` 核对 `provider: "cxc"`、语言号、CXC 版本、提交和清单摘要。可以直接 `cx run hello.cpp2`，也可以用 `cx new demo --cpp2` 创建工程。`cx check`、`cx build` 和 `cx test` 会处理关联的 `.h2`。升级、回退和离线移交按完整工具链进行。
 
 [中文手册](manual/zh/cppfront.mdx) 和 [English guide](manual/cppfront.mdx) 给出了使用、工程身份锁定及 CXC 内部构建复验方法。另见[模块示例](examples/cppfront/)和[可执行验证](formal/cppfront/README.md)。
 
 ## CUDA、cuBLAS 与 cuDNN
 
-Linux x64、WSL 和原生 Windows x64（实验性 Clang MinGW 后端）可以用 `cx cuda probe --cuda-arch 89 --cublas --cudnn --json` 编译并执行 GPU 探针。请按设备调整架构。目录版 SDK 通过 `CX_CUDA_SDK=1` 显式接入外部驱动、CUDA Toolkit 和对应的宿主编译器。详见[配置指南](manual/zh/cuda.mdx)与 [LFM2.5-350M 的 C++ DAPO 训练示例](examples/lfm2-dapo/)。模型权重与 NVIDIA 开发包需单独获取。
+Linux x64、WSL 和原生 Windows x64（实验性 Clang MinGW 后端）可以用 `cx backend cuda probe --cuda-arch 89 --cublas --cudnn --json` 编译并执行 GPU 探针。请按设备调整架构。目录版 SDK 通过 `CX_CUDA_SDK=1` 显式接入外部驱动、CUDA Toolkit 和对应的宿主编译器。详见[配置指南](manual/zh/cuda.mdx)与 [LFM2.5-350M 的 C++ DAPO 训练示例](examples/lfm2-dapo/)。模型权重与 NVIDIA 开发包需单独获取。
 
 详细步骤见[Windows 指南](docs/windows.md)和[依赖说明](manual/zh/dependencies.mdx)。[联合自举](docs/bootstrap.md)单列了维护者使用的构建环境。
 
@@ -141,19 +141,19 @@ name = "aurora"
 mkdir -p /var/tmp/cx-demo
 cp -R "$CX_SRC/examples/aurora" /var/tmp/cx-demo/aurora
 cd /var/tmp/cx-demo/aurora
-cx config --check --workspace
-cx config -p image --explain package.cpp
-cx config -p image --explain scenarios.thumbnail.budget.peak-extra-bytes
-cx plan --workspace
+cx project config --check --workspace
+cx project config -p image --explain package.cpp
+cx project config -p image --explain scenarios.thumbnail.budget.peak-extra-bytes
+cx project plan --workspace
 cx lock --workspace --dev
 cx build -p viewer --allow-tools --locked --offline --timings
 cx test --workspace --allow-tools --locked --offline --sandbox
 cx run -p viewer --allow-tools --locked --offline --sandbox
 ```
 
-- `cx.toml` 和同目录的 `cx.*.toml` 是项目配置。分片不能重复定义同一字段。`cx config --toml` 合并并打印原始声明，`cx config -p image` 显示解析后的有效值。`cx config --workspace --check` 只检查清单和所选约束，包解析用 `cx plan`。
-- `cx schema` 打印[内置 JSON Schema](schema/cx.schema.json)。它描述 TOML 的结构。`cx.lock` 是机器写入的版本化数据，适合随项目提交。`.cx/` 是本地工作目录，保存产物、包、索引、调用记录、命名快照和候选基线，里面可能含源代码或用户样本。
-- `--locked` 限制解析结果必须与锁对应，`--offline` 要求依赖在本地可用。`cx config --check --json` 校验失败时以非零状态退出，`diagnostics` 数组给出原因。TOML 语法和字段错误包含源文件、行、列，重复字段的 `related` 指向先前的声明。`--allow-tools` 明确允许执行项目提供的构建工具。运行未知工程前先读生成器及其输入。`--sandbox` 限制被运行程序的写入和网络权限，文件系统仍可读，不提供敏感文件隔离。
+- `cx.toml` 和同目录的 `cx.*.toml` 是项目配置。分片不能重复定义同一字段。`cx project config --toml` 合并并打印原始声明，`cx project config -p image` 显示解析后的有效值。`cx project config --workspace --check` 只检查清单和所选约束，包解析用 `cx project plan`。
+- `cx project schema` 打印[内置 JSON Schema](schema/cx.schema.json)。它描述 TOML 的结构。`cx.lock` 是机器写入的版本化数据，适合随项目提交。`.cx/` 是本地工作目录，保存产物、包、索引、调用记录、命名快照和候选基线，里面可能含源代码或用户样本。
+- `--locked` 限制解析结果必须与锁对应，`--offline` 要求依赖在本地可用。`cx project config --check --json` 校验失败时以非零状态退出，`diagnostics` 数组给出原因。TOML 语法和字段错误包含源文件、行、列，重复字段的 `related` 指向先前的声明。`--allow-tools` 明确允许执行项目提供的构建工具。运行未知工程前先读生成器及其输入。`--sandbox` 限制被运行程序的写入和网络权限，文件系统仍可读，不提供敏感文件隔离。
 
 <a id="packages"></a>
 ## 依赖、离线恢复和发布
@@ -163,12 +163,12 @@ CX 内置 `cx-index`、vcpkg、BCR、Xmake、Conan、Homebrew（Linuxbrew）、c
 ```bash
 cx add ../libabc --ref v1.2.0
 cx add bcr:magic_enum@0.9.7 --as enums --json
-cx info vcpkg:nlohmann-json@3.12.0 --json
-cx info conan:fmt@11.1.4 --json
+cx pkg info vcpkg:nlohmann-json@3.12.0 --json
+cx pkg info conan:fmt@11.1.4 --json
 cx add conan:spdlog@1.17.0 --as logging --direct --json
 cx add bcr:zlib@1.4 --as compression --direct --json
-cx registry add xrepo https://github.com/xmake-io/xmake-repo.git --ref master
-cx search magic_enum --registry xrepo --offline --json
+cx registry manage add xrepo https://github.com/xmake-io/xmake-repo.git --ref master
+cx pkg search magic_enum --registry xrepo --offline --json
 ```
 
 这些命令是独立示例。第一条需要已有的 Git 库仓库。`cx add --direct` 可以复用 CX 的 CMake 前端，从已校验的源码提取静态库及接口库的编译要求。上例中 spdlog 自动选择外部 fmt，zlib 用 C 前端编译并生成 `zconf.h`。可在 `upstream` 的 `build` 字段核对目标、实现文件、宏和生成文件摘要。详见[完整消费示例和适配限制](docs/registries.md#从上游源码生成构建配置)。
@@ -179,20 +179,20 @@ cx search magic_enum --registry xrepo --offline --json
 cx new renderer --lib
 cd renderer
 cx add vcpkg:fmt
-cx tree
+cx pkg tree
 cx lock --dev
 cx test --locked --offline --sandbox
-cx fetch --dev --locked --offline --out ../renderer-deps
+cx pkg fetch --dev --locked --offline --out ../renderer-deps
 ```
 
-`cx add` 在已有的唯一依赖表中添加声明。没有唯一归属时写入 `cx.toml`。`cx remove` 找到真正声明依赖的文件，并移除对应的来源记录。两条命令都支持 `--dry-run` 预览。如果更新锁失败，CX 会回滚本次写入，保留外部编辑。`cx update` 重新解析版本。`cx index check` 检查索引，`cx index add` 登记已有源码，`cx index bind` 关联已核对的外部目录记录，`cx index yank` 撤回旧版本。可用 `CX_INDEX` 选择独立的本地索引，`CX_SOURCE_ROOT` 可以指定独立源码目录。建议使用绝对路径。
+`cx add` 在已有的唯一依赖表中添加声明。没有唯一归属时写入 `cx.toml`。`cx remove` 找到真正声明依赖的文件，并移除对应的来源记录。两条命令都支持 `--dry-run` 预览。如果更新锁失败，CX 会回滚本次写入，保留外部编辑。`cx update` 重新解析版本。`cx registry index check` 检查索引，`cx registry index add` 登记已有源码，`cx registry index bind` 关联已核对的外部目录记录，`cx registry index yank` 撤回旧版本。可用 `CX_INDEX` 选择独立的本地索引，`CX_SOURCE_ROOT` 可以指定独立源码目录。建议使用绝对路径。
 
-**一并搬运编译环境**。在 SDK 中执行 `cx pin gcc --sdk`，再重新锁定。如果是交叉编译，再执行 `cx pin gcc --sdk --target linux-arm64`，并在 `lock`、`fetch` 和 `test` 上指定同一目标。
+**一并搬运编译环境**。在 SDK 中执行 `cx toolchain pin gcc --sdk`，再重新锁定。如果是交叉编译，再执行 `cx toolchain pin gcc --sdk --target linux-arm64`，并在 `lock`、`fetch` 和 `test` 上指定同一目标。
 
 ```bash
-cx pin gcc --sdk
+cx toolchain pin gcc --sdk
 cx lock --dev
-cx fetch --locked --dev --with-sdk --out ../kit
+cx pkg fetch --locked --dev --with-sdk --out ../kit
 sha256sum ../kit/bundle.json
 cat cx.toolchain.toml
 ```
@@ -200,7 +200,7 @@ cat cx.toolchain.toml
 接收方需要项目源码、`cx.toml`、配置分片和项目 `cx.lock`，另行提供上一步得到的可信摘要。传输包不包含使用方工程源码。`BUNDLE_SHA` 是 `bundle.json` 的摘要，`SDK_ID` 是分片中 `sdk` 的值。不要混用压缩包、工具链清单和传输包三种摘要。
 
 ```bash
-cx fetch --from ../kit --install-sdk --sha256 "$BUNDLE_SHA"
+cx pkg fetch --from ../kit --install-sdk --sha256 "$BUNDLE_SHA"
 cx +"$SDK_ID" test --locked --offline --sandbox
 ```
 
@@ -208,15 +208,15 @@ cx +"$SDK_ID" test --locked --offline --sandbox
 
 ```bash
 cx doc -p image --test --save image-v1
-cx pack -p image --api-since image-v1 --dry-run
-cx publish -p image --api-since image-v1 --dry-run --json
-cx publish -p image --owner demo --project aurora --index-dir ../registry
-CX_INDEX="$(realpath ../registry)" cx index check
+cx pkg pack -p image --api-since image-v1 --dry-run
+cx pkg publish -p image --api-since image-v1 --dry-run --json
+cx pkg publish -p image --owner demo --project aurora --index-dir ../registry
+CX_INDEX="$(realpath ../registry)" cx registry index check
 ```
 
 本地发布先核对包和下游结果，再将源码按内容摘要放入索引的 `sources/`，最后更新 `index.json`。同名同版本不能更改。正式登记需要显式版本，`--require-license` 拒绝缺少许可证字段的本地包。声明字段和文件清单供审阅，不能证明拥有再分发权。命令不会上传到公共服务。
 
-`cx pack -p viewer --release --allow-tools` 为应用生成 tar 包、运行库需求、资源、许可证文件和组件清单。库包交付模块源码和选定依赖。用户仍需满足应用的动态库需求。API 比较识别已收集的公开声明和类型布局变化，二进制 ABI、所有下游调用与任意行为等价没有全量保证。
+`cx pkg pack -p viewer --release --allow-tools` 为应用生成 tar 包、运行库需求、资源、许可证文件和组件清单。库包交付模块源码和选定依赖。用户仍需满足应用的动态库需求。API 比较识别已收集的公开声明和类型布局变化，二进制 ABI、所有下游调用与任意行为等价没有全量保证。
 
 <a id="quality"></a>
 ## 开发、测试和语义工具
@@ -228,35 +228,35 @@ CX_INDEX="$(realpath ../registry)" cx index check
 | 统一排版 | `cx fmt --workspace --check` | C++ 和 TOML 的排版差异。去掉 `--check` 才写入 |
 | 检查编译 | `cx check -p image --strict` | 使用真实编译参数。模块依赖会先生成所需的接口 |
 | 静态分析 | `cx lint -p image`、`cx fix -p image --preview` | CXLINT 原生诊断和修复建议，`--apply` 失败时回退 |
-| 诊断和组合检查 | `cx diagnostics -p image --json`、`cx verify -p image` | 编译诊断、排版、严格检查、静态分析与带检测器的测试 |
+| 诊断和组合检查 | `cx inspect diagnostics -p image --json`、`cx evidence verify -p image` | 编译诊断、排版、严格检查、静态分析与带检测器的测试 |
 | 内存与并发 | `cx test -p image --asan --ubsan`、`cx test -p image --tsan` | 分开检测运行时问题。TSan 需要内核允许相应的地址空间布局 |
 | 重放与筛选 | `cx test -p image --filter thumbnail --save before`、`cx test -p image --filter thumbnail --since before` | 输入、断言、退出状态、测量结果和变化 |
-| 覆盖率与模糊测试 | `cx coverage -p image`、`cx fuzz -p image --seed 3 --runs 200` | 行覆盖和可复现的模糊测试参数 |
-| 性能 | `cx bench -p image --warmup 2 --repeat 10 --save local`、`cx profile -p thumb` | 包含进程启动的采样分布和 gprof 分析 |
-| 编译过程 | `cx trace packages/image/src/lib.cppm -p image --save local`、`cx expand -p image packages/image/src/lib.cppm` | 前端耗时、模板相关事件与预处理输出 |
-| 语义查询 | `cx inspect -p image --save api`、`cx query symbol shrink2 -p image`、`cx diff --semantic -p image --since api` | Clang 解析的声明、调用、类型布局、转换和跨版本差异 |
-| [重载决议](docs/overload-decisions.zh.md) | `cx query resolutions decode --save before`、`cx query resolutions decode --since before --json` | 核对普通查找、ADL、候选拒绝原因和最终选中的函数。需要 CXC 声明 `cxc.overload.v1` 能力 |
-| 结构操作 | `cx ast 'aurora::shrink2($A, $B)' packages/image` | ast-grep 的结构匹配。加 `-r` 预览改写，`--symbol` 可限制语义目标 |
+| 覆盖率与模糊测试 | `cx dev coverage -p image`、`cx dev fuzz -p image --seed 3 --runs 200` | 行覆盖和可复现的模糊测试参数 |
+| 性能 | `cx dev bench -p image --warmup 2 --repeat 10 --save local`、`cx dev profile -p thumb` | 包含进程启动的采样分布和 gprof 分析 |
+| 编译过程 | `cx inspect trace packages/image/src/lib.cppm -p image --save local`、`cx inspect preprocess -p image packages/image/src/lib.cppm` | 前端耗时、模板相关事件与预处理输出 |
+| 语义查询 | `cx inspect ast -p image --save api`、`cx inspect query symbol shrink2 -p image`、`cx inspect diff --semantic -p image --since api` | Clang 解析的声明、调用、类型布局、转换和跨版本差异 |
+| [重载决议](docs/overload-decisions.zh.md) | `cx inspect query resolutions decode --save before`、`cx inspect query resolutions decode --since before --json` | 核对普通查找、ADL、候选拒绝原因和最终选中的函数。需要 CXC 声明 `cxc.overload.v1` 能力 |
+| 结构操作 | `cx inspect search 'aurora::shrink2($A, $B)' packages/image` | ast-grep 的结构匹配。加 `-r` 预览改写，`--symbol` 可限制语义目标 |
 | 文档 | `cx doc -p image --test --out ../image-docs` | 可离线浏览的 HTML、Markdown、API JSON 和示例测试结果 |
 
-`cx check`、CXLINT、ASan、UBSan、TSan 和项目安全规则各有覆盖范围。CX 不提供 Rust 借用检查器的静态保证。`cx capabilities --json` 使用实际编译器逐项探测语言和标准库能力。C++26 与 C++29 的实验特性通过 `cpp` 版本和 `[requires]` 中的声明选择。后端不支持时应查看探测证据。`cx query overloads` 展示已索引的同名声明，不能据此推断编译器内部所有被淘汰的候选。
+`cx check`、CXLINT、ASan、UBSan、TSan 和项目安全规则各有覆盖范围。CX 不提供 Rust 借用检查器的静态保证。`cx toolchain capabilities --json` 使用实际编译器逐项探测语言和标准库能力。C++26 与 C++29 的实验特性通过 `cpp` 版本和 `[requires]` 中的声明选择。后端不支持时应查看探测证据。`cx inspect query overloads` 展示已索引的同名声明，不能据此推断编译器内部所有被淘汰的候选。
 
 ### 保存一次调用
 
 ```bash
-cx scenario pin red 'aurora::shrink2({255,0,0,255},{0,0,255,0})' \
+cx evidence scenario pin red 'aurora::shrink2({255,0,0,255},{0,0,255,0})' \
   -p image --evaluation both --expect '[255,0,0,128]' --sandbox
-cx scenario replay red --sandbox
-cx scenario compare red
-cx scenario export red --out ../red.json
+cx evidence scenario replay red --sandbox
+cx evidence scenario compare red
+cx evidence scenario export red --out ../red.json
 ```
 
 该样本把不透明红色与透明蓝色合并。`both` 分别进行常量求值和运行期求值。`scenario derive` 要求说明改变判据的原因。`scenario steps` 可以查看主动用 `cx::trace` 记录的步骤。导出文件包含表达式和判据，导入后应当先审阅再执行。项目的调用记录只证明选定模块和输入的结果。
 
-- `cx dev --session camera` 在 [viewport](examples/viewport/) 里演示应用自己保存和恢复状态。`SIGUSR1` 暂停或继续，`SIGUSR2` 重试。新程序失败时保留上一个可运行版本。
-- `cx tune sum --warmup 2 --repeat 10 --sandbox` 在 [dispatch](examples/dispatch/) 中比较后端。审阅结果后用 `--approve` 加测量摘要来固定选择。`cx.dispatch.lock` 记录实际批准的决策。
-- `cx boundary decode --release --sandbox --out ../decoder` 在 [codec](examples/codec/) 中验证直接调用、动态库和进程通道。输出含 C 头、实现和协议描述。取消在调用前检查，进程通道每次请求启动一个工作进程。
-- `cx graph`、`cx explain`、`cx debug`、`cx lsp`、`cx dap` 对应构建图、诊断说明、GDB、clangd 和调试适配。`cx serve` 与 `cx mcp` 通过标准输入输出提供工程查询，读取已经生成的证据。
+- `cx dev watch --session camera` 在 [viewport](examples/viewport/) 里演示应用自己保存和恢复状态。`SIGUSR1` 暂停或继续，`SIGUSR2` 重试。新程序失败时保留上一个可运行版本。
+- `cx evidence tune sum --warmup 2 --repeat 10 --sandbox` 在 [dispatch](examples/dispatch/) 中比较后端。审阅结果后用 `--approve` 加测量摘要来固定选择。`cx.dispatch.lock` 记录实际批准的决策。
+- `cx evidence boundary decode --release --sandbox --out ../decoder` 在 [codec](examples/codec/) 中验证直接调用、动态库和进程通道。输出含 C 头、实现和协议描述。取消在调用前检查，进程通道每次请求启动一个工作进程。
+- `cx inspect graph`、`cx inspect explain`、`cx dev debug`、`cx ide lsp`、`cx ide dap` 对应构建图、诊断说明、GDB、clangd 和调试适配。`cx ide serve` 与 `cx ide mcp` 通过标准输入输出提供工程查询，读取已经生成的证据。
 
 <a id="ci"></a>
 ## CI 与多人评审
@@ -265,13 +265,13 @@ cx scenario export red --out ../red.json
 
 ```bash
 cx lock -p image --dev --offline
-cx change save base -p image --locked --offline --sandbox --json > ../base.json
+cx evidence change save base -p image --locked --offline --sandbox --json > ../base.json
 BASE=$(python3 -c 'import json; print(json.load(open("../base.json"))["id"])')
 cx ci -p image --sandbox --offline --frozen base --frozen-id "$BASE" --out ../ci-base
 REPORT=$(sha256sum ../ci-base/report.json | cut -d ' ' -f1)
 
 # 修改实现后
-cx change compare base --require-id "$BASE" --out ../review.html
+cx evidence change compare base --require-id "$BASE" --out ../review.html
 cx ci -p image --sandbox --offline --frozen base --frozen-id "$BASE" \
   --since ../ci-base --report-sha256 "$REPORT" --out ../ci-next
 ```
@@ -291,7 +291,7 @@ cx run --target wasm32-wasip3 --release --locked --offline
 cx run --target wasm32-unknown-unknown --release --locked --invoke blend -- 16 240 128
 ```
 
-第一条构建命令返回四个目标的结果。两个运行命令分别输出 `aurora 128` 和 `128`。脚本可用 `cx wasm inspect FILE --json` 读取导出表或 WIT 接口。默认不给来宾程序开放宿主目录、环境变量或网络。
+第一条构建命令返回四个目标的结果。两个运行命令分别输出 `aurora 128` 和 `128`。脚本可用 `cx backend wasm inspect FILE --json` 读取导出表或 WIT 接口。默认不给来宾程序开放宿主目录、环境变量或网络。
 
 ### 从 Linux x64 构建 Windows x64 应用
 
@@ -301,17 +301,17 @@ cx run --target wasm32-unknown-unknown --release --locked --invoke blend -- 16 2
 tar --zstd -xf cx-linux-x64-to-windows-x64-target.tar.zst
 sha256sum -c cx-linux-x64-to-windows-x64-target.toolchain.sha256
 id=$(cut -d ' ' -f1 cx-linux-x64-to-windows-x64-target.toolchain.sha256)
-cx target add x86_64-windows --from "$PWD/windows-x64-gnu" --sha256 "$id" --json
-cx target verify windows-x64-gnu --json
+cx toolchain target add x86_64-windows --from "$PWD/windows-x64-gnu" --sha256 "$id" --json
+cx toolchain target verify windows-x64-gnu --json
 cx doctor --target x86_64-windows --json
 ```
 
 `windows-x64-gnu`、`x86_64-windows` 和 `x86_64-w64-mingw32` 共用目标包、锁文件记录和缓存。TOML 中每个目标表只选一个拼法。原生 Linux 目标还可写成 `x86_64-linux`，Linux ARM64 可写成 `aarch64-linux`。在工程目录中运行下面的命令。
 
 ```bash
-cx pin cxc --target x86_64-windows
+cx toolchain pin cxc --target x86_64-windows
 cx build --target x86_64-windows --release --locked --offline --json
-cx pack --target windows-x64-gnu --release --offline --json
+cx pkg pack --target windows-x64-gnu --release --offline --json
 ```
 
 生成器在 Linux 上执行。CXC 使用 MinGW-w64 和 UCRT 生成 PE32+。项目选择 `--runtime shared` 时，CX 递归读取导入表，把目标包中需要的 DLL 与应用一起交付。由 `LoadLibrary` 在运行中加载的文件需要项目自行声明和部署。
@@ -326,22 +326,22 @@ cx pack --target windows-x64-gnu --release --offline --json
 tar --zstd -xf cx-linux-arm64-target.tar.zst
 sha256sum -c cx-linux-arm64-target.toolchain.sha256
 ARM_ID=$(cut -d ' ' -f1 cx-linux-arm64-target.toolchain.sha256)
-cx target add linux-arm64 --from "$PWD/linux-arm64" --sha256 "$ARM_ID"
-cx target verify linux-arm64
-cx target list
+cx toolchain target add linux-arm64 --from "$PWD/linux-arm64" --sha256 "$ARM_ID"
+cx toolchain target verify linux-arm64
+cx toolchain target list
 ```
 
 回到 Aurora 副本后，按平台锁定编译器并启动测试。
 
 ```bash
-cx pin clang
-cx pin gcc --target linux-arm64
+cx toolchain pin clang
+cx toolchain pin gcc --target linux-arm64
 cx lock --workspace --dev --target linux-arm64
 cx build --locked --offline --target linux-arm64 -p viewer --allow-tools
 cx test --locked --offline --target linux-arm64 -p image --sandbox
 ```
 
-宿主是 Linux x86-64，交叉工具包提供 GCC 16.2.0、ARM64 用户态库与 QEMU。`cx target list` 中用于生成计划的其他平台描述没有包含相应的执行环境。模拟器上的耗时与实际 ARM 硬件性能应分开解释。
+宿主是 Linux x86-64，交叉工具包提供 GCC 16.2.0、ARM64 用户态库与 QEMU。`cx toolchain target list` 中用于生成计划的其他平台描述没有包含相应的执行环境。模拟器上的耗时与实际 ARM 硬件性能应分开解释。
 
 <a id="migration"></a>
 ## 从 CMake、Ninja 和 Xmake 迁移

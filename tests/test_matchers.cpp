@@ -3,6 +3,7 @@
 
 #include <array>
 #include <limits>
+#include <stdexcept>
 #include <iterator>
 #include <memory>
 #include <string>
@@ -166,4 +167,22 @@ CX_TEST("matchers", "owned expected range retains first extra and mismatch diagn
     const auto difference = matcher(std::vector<int>{2, 9});
     CX_CHECK(!difference.matched);
     CX_CHECK(difference.detail == "ranges differ at index 1: expected 4, got 9");
+}
+
+
+CX_TEST("matchers", "strict order and typed exceptions retain their outcomes") {
+    using namespace cx::test;
+    int count=0;
+    CX_CHECK(less_than(5)(4).matched);
+    CX_CHECK(less_than(5)(5).detail=="expected less than 5, got 5");
+    CX_CHECK(throws_as<std::runtime_error>()([&]{++count;throw std::runtime_error("expected");}).matched);
+    CX_CHECK(throws_as<std::runtime_error>()([&]{++count;}).detail=="callable returned without throwing");
+    CX_CHECK(throws_as<std::runtime_error>()([&]{++count;throw 3;}).detail=="callable threw a different exception type");
+    CX_CHECK(count==3);
+    bool abort=false,skip=false;
+    try { (void)throws_as<std::runtime_error>()([]{throw detail::AbortTest{};}); }
+    catch(const detail::AbortTest&) {abort=true;}
+    try { (void)throws_as<std::runtime_error>()([]{throw detail::SkipTest{};}); }
+    catch(const detail::SkipTest&) {skip=true;}
+    CX_CHECK(abort && skip);
 }

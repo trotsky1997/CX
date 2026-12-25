@@ -505,7 +505,7 @@ Path target_bundle(const string &id, string &digest, bool deep) {
     if (id.empty() || id == host().id)
         return {};
     if (!target_installed(id))
-        fail("target", "missing " + id + " target pack. Use cx target add " + id +
+        fail("target", "missing " + id + " target pack. Use cx toolchain target add " + id +
                            " --from DIR --sha256 DIGEST");
     digest = trim(read(targets() / (wasm_pack(id) + ".active")));
     if (!valid_id(digest))

@@ -18,6 +18,9 @@ inline constexpr PathRoute paths[] = {
     {"registry","manage","registry"},
     {"registry","index","index"},
     {"toolchain","show","toolchain"},
+    {"toolchain","list","sdk-list"},
+    {"toolchain","verify","sdk-verify"},
+    {"toolchain","install","sdk-install"},
     {"toolchain","target","target"},
     {"toolchain","capabilities","capabilities"},
     {"toolchain","pin","pin"},
@@ -83,8 +86,20 @@ inline constexpr std::string_view groups[] = {
 inline bool is_group(std::string_view token) {
     return std::find(std::begin(groups), std::end(groups), token) != std::end(groups);
 }
-inline bool legacy_group(std::string_view token) {
-    return token == "registry" || token == "toolchain" || token == "inspect" || token == "dev";
+// Return a suggestion, never an executable alias. A group name is handled
+// separately so a bare group cannot run its historical default operation.
+inline std::string retired_root(std::string_view token) {
+    if (token == "show") return "pkg info";
+    for (const auto &route : paths)
+        if (route.legacy == token)
+            return std::string(route.group) + " " + std::string(route.leaf);
+    return {};
+}
+// Project tools dispatch internally by operation ID; a spawned CX process
+// always receives the canonical public tokens instead of that private ID.
+inline std::vector<std::string> canonical_path(std::string_view operation) {
+    for(const auto& r:paths)if(r.legacy==operation)return {std::string(r.group),std::string(r.leaf)};
+    return {std::string(operation)};
 }
 inline bool output_flag(std::string_view token) {
     return token == "--json" || token.starts_with("--json=");
@@ -109,9 +124,6 @@ inline std::string group_usage(std::string_view group) {
     for (const auto &path : paths)
         if (path.group == group)
             out += "  " + std::string(path.leaf) + "\n";
-    if (legacy_group(group))
-        out += "\nLegacy entry remains available. See cx " + std::string(group) +
-               " --help for legacy options.\n";
     return out;
 }
 inline std::string primary_usage() {

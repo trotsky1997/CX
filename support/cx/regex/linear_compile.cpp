@@ -118,6 +118,7 @@ class Compiler {
         if (c == '[') return klass(at);
         std::array<std::uint64_t,4> b{}; unsigned v=c;
         if (c=='\\') {
+            --pos; // escaped() consumes its own backslash before decoding.
             if (!escaped(b,false,v)) return {none,{}};
             if (v==256) { fold(b); return byte(b,at); }
         }
@@ -145,8 +146,9 @@ class Compiler {
         }
         if (!closed) fail(LinearRegexErrorCode::invalid_pattern, pos);
         if (!any) fail(LinearRegexErrorCode::invalid_pattern,at);
+        fold(b);
         if (neg) for (auto& x:b) x=~x;
-        fold(b); return byte(b,at);
+        return byte(b,at);
     }
     static bool digit(char c) { return c >= '0' && c <= '9'; }
     bool number(std::size_t& n) {

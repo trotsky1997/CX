@@ -6,9 +6,9 @@ description: "Follow the version selected by a real spdlog recipe and run it off
 CX can read ConanCenter through the v2 API or read a [ConanCenter Index](https://github.com/conan-io/conan-center-index) checkout. The `conan` name addresses the public remote. Store a Git index under a distinct alias.
 
 ```bash
-cx registry add cci https://github.com/conan-io/conan-center-index.git --ref 1eef390d2560b2bca4016b430415d213e0a6567c
-cx info cci:magic_enum@0.10.0 --json
-cx info 'conan:fmt@[>=11 <12]' --json
+cx registry manage add cci https://github.com/conan-io/conan-center-index.git --ref 1eef390d2560b2bca4016b430415d213e0a6567c
+cx pkg info cci:magic_enum@0.10.0 --json
+cx pkg info 'conan:fmt@[>=11 <12]' --json
 ```
 
 ## Create the consumer
@@ -35,7 +35,7 @@ int main() {
 
 ```bash
 cx add conan:spdlog@1.17.0 --as lib --direct --json
-cx tree --locked --offline --json
+cx pkg tree --locked --offline --json
 cx run --locked --offline
 ```
 

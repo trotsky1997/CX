@@ -3,8 +3,8 @@
 The ordinary workspace exporter can attach actual native/MSVC product
 observations while retaining its existing public usage and dependency model:
 
-    cx cps export-workspace --from workspace-root --installation workspace-map.json --artifacts build-report.json --destination selected-prefix > observed-workspace.json
-    cx cps install-package --installation observed-workspace.json --artifacts build-report.json --destination selected-prefix
+    cx interop cps export-workspace --from workspace-root --installation workspace-map.json --artifacts build-report.json --destination selected-prefix > observed-workspace.json
+    cx interop cps install-package --installation observed-workspace.json --artifacts build-report.json --destination selected-prefix
 
 These commands are usage examples. They were not executed for this source
 batch. --force explicitly permits replacement during installation.

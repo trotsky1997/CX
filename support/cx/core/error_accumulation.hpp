@@ -57,13 +57,15 @@ class ErrorAccumulator {
     [[nodiscard]] std::optional<std::size_t> limit() const noexcept { return limit_; }
 
     // Sort once on access. std::stable_sort preserves insertion order for equal paths.
-    [[nodiscard]] const std::vector<Entry>& errors() {
+    [[nodiscard]] const std::vector<Entry>& errors() & {
         std::stable_sort(entries_.begin(), entries_.end(),
                          [](const Entry& left, const Entry& right) {
                              return left.path < right.path;
                          });
         return entries_;
     }
+
+    const std::vector<Entry>& errors() && = delete;
 
     void clear() noexcept { entries_.clear(); }
 };

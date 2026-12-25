@@ -30,17 +30,17 @@ Continue inside `consumer`. Remove the direct edge to demonstrate the second ins
 
 ```bash
 cx remove libabc
-cx registry init ./registry --name team
-cx registry link ../libabc --ref v0.1.0 --owner acme --index-dir ./registry
-cx registry check ./registry --json
+cx registry manage init ./registry --name team
+cx registry manage link ../libabc --ref v0.1.0 --owner acme --index-dir ./registry
+cx registry manage check ./registry --json
 cd registry
 git add cx-registry.toml index.json .gitignore .gitattributes README.md
 git commit -m 'Index libabc'
 cd ..
-cx registry add team ./registry --ref main
+cx registry manage add team ./registry --ref main
 cx add team:libabc@0.1.0
 ```
 
 `link` records an immutable source commit without copying the library into the index. Local tests record local paths. For a remotely shared index use an HTTPS library URL accessible to all consumers. A remote registry cannot point to a local Git repository.
 
-For snapshot publication use `cx publish --index-dir DIR --owner acme --project libabc --dry-run --json` in the library. Inspect the result before publishing without `--dry-run`.
+For snapshot publication use `cx pkg publish --index-dir DIR --owner acme --project libabc --dry-run --json` in the library. Inspect the result before publishing without `--dry-run`.

@@ -101,11 +101,9 @@ std::vector<Edit> plan_preprocessor_layout(std::string_view source, Language lan
         if (directive == document.tokens.end() || directive->begin != p ||
             directive->kind != detail::Kind::directive) continue;
         const auto introducer = p;
-        p += source[p] == '#' ? 1 : 2;
-        while (p < line.end && horizontal(source[p])) ++p;
-        const auto name_begin = p;
-        while (p < line.end && identifier(source[p])) ++p;
-        const auto name = source.substr(name_begin, p - name_begin);
+        const auto name = detail::directive_name(source.substr(p, line.end-p));
+        if (name.empty()) continue;
+        p = static_cast<std::size_t>(name.data() - source.data()) + name.size();
         const bool opening = name == "if" || name == "ifdef" || name == "ifndef";
         const bool closing = name == "endif";
         const bool branch = name == "else" || name == "elif" || name == "elifdef" || name == "elifndef";

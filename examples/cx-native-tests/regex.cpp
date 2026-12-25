@@ -133,14 +133,13 @@ CX_TEST("regex", "replacement_template_expansion") {
     auto found=regex->search(text("x:abc42!"));
     CX_REQUIRE(found);
     CX_REQUIRE(found->has_value());
-    auto parsed=cx::ReplacementTemplate::parse("$$:$2/$1/$0");
-    auto* replacement=std::get_if<cx::ReplacementTemplate>(&parsed);
-    CX_REQUIRE(replacement!=nullptr);
-    auto expanded=replacement->expand("x:abc42!",found->value());
-    auto* output=std::get_if<std::string>(&expanded);
-    CX_REQUIRE(output!=nullptr);
-    CX_CHECK(*output=="$:42/abc/abc42");
-    std::cout << "expanded:" << *output << ";";
+    auto replacement=cx::ReplacementTemplate::compile(text("$$:$2/$1/$0"));
+    CX_REQUIRE(replacement);
+    auto expanded=replacement->expand(found->value(),"x:abc42!");
+    CX_REQUIRE(expanded);
+    const auto& output=*expanded;
+    CX_CHECK(output=="$:42/abc/abc42");
+    std::cout << "expanded:" << output << ";";
 }
 
 CX_TEST("regex", "unmatched_capture_policy") {
@@ -149,47 +148,40 @@ CX_TEST("regex", "unmatched_capture_policy") {
     auto found=regex->full_match(text("b"));
     CX_REQUIRE(found);
     CX_REQUIRE(found->has_value());
-    auto parsed=cx::ReplacementTemplate::parse("[$1]");
-    auto* replacement=std::get_if<cx::ReplacementTemplate>(&parsed);
-    CX_REQUIRE(replacement!=nullptr);
-    auto empty=replacement->expand("b",found->value());
-    auto* output=std::get_if<std::string>(&empty);
-    CX_REQUIRE(output!=nullptr);
-    CX_CHECK(*output=="[]");
-    cx::ReplacementOptions options;
-    options.unmatched=cx::UnmatchedCapturePolicy::error;
-    auto strict=replacement->expand("b",found->value(),options);
-    auto* error=std::get_if<cx::ReplacementError>(&strict);
-    CX_REQUIRE(error!=nullptr);
-    CX_CHECK(error->code==cx::ReplacementErrorCode::unmatched_capture);
-    std::cout << "unmatched:" << *output << ";strict:"
-              << (error->code == cx::ReplacementErrorCode::unmatched_capture) << ";";
+    auto replacement=cx::ReplacementTemplate::compile(text("[$1]"));
+    CX_REQUIRE(replacement);
+    auto empty=replacement->expand(found->value(),"b");
+    CX_REQUIRE(empty);
+    const auto& output=*empty;
+    CX_CHECK(output=="[]");
+    auto strict=replacement->expand(found->value(),"b",16,cx::MissingCapturePolicy::error);
+    CX_REQUIRE(!strict);
+    const auto& error=strict.error();
+    CX_CHECK(error.code==cx::ReplacementTemplateErrorCode::unmatched_capture);
+    std::cout << "unmatched:" << output << ";strict:"
+              << (error.code == cx::ReplacementTemplateErrorCode::unmatched_capture) << ";";
 }
 
 CX_TEST("regex", "template_errors_and_output_budget") {
-    auto invalid=cx::ReplacementTemplate::parse("abc$");
-    auto* parse_error=std::get_if<cx::ReplacementError>(&invalid);
-    CX_REQUIRE(parse_error!=nullptr);
-    CX_CHECK(parse_error->code==cx::ReplacementErrorCode::invalid_reference);
-    auto parsed=cx::ReplacementTemplate::parse("$0$0");
-    auto* replacement=std::get_if<cx::ReplacementTemplate>(&parsed);
-    CX_REQUIRE(replacement!=nullptr);
+    auto invalid=cx::ReplacementTemplate::compile(text("abc$"));
+    CX_REQUIRE(!invalid);
+    const auto& parse_error=invalid.error();
+    CX_CHECK(parse_error.code==cx::ReplacementTemplateErrorCode::invalid_template);
+    auto replacement=cx::ReplacementTemplate::compile(text("$0$0"));
+    CX_REQUIRE(replacement);
     cx::RegexMatch match;
     match.whole={0,3,true};
-    cx::ReplacementOptions options;
-    options.max_output_bytes=5;
-    auto expanded=replacement->expand("abc",match,options);
-    auto* error=std::get_if<cx::ReplacementError>(&expanded);
-    CX_REQUIRE(error!=nullptr);
-    CX_CHECK(error->code==cx::ReplacementErrorCode::output_limit);
-    options.max_output_bytes=6;
-    auto fits=replacement->expand("abc",match,options);
-    auto* output=std::get_if<std::string>(&fits);
-    CX_REQUIRE(output!=nullptr);
-    CX_CHECK(*output=="abcabc");
-    std::cout << "parse-error:" << (parse_error->code == cx::ReplacementErrorCode::invalid_reference)
-              << ";budget:" << (error->code == cx::ReplacementErrorCode::output_limit)
-              << ";fits:" << *output << ";";
+    auto expanded=replacement->expand(match,"abc",5);
+    CX_REQUIRE(!expanded);
+    const auto& error=expanded.error();
+    CX_CHECK(error.code==cx::ReplacementTemplateErrorCode::output_limit);
+    auto fits=replacement->expand(match,"abc",6);
+    CX_REQUIRE(fits);
+    const auto& output=*fits;
+    CX_CHECK(output=="abcabc");
+    std::cout << "parse-error:" << (parse_error.code == cx::ReplacementTemplateErrorCode::invalid_template)
+              << ";budget:" << (error.code == cx::ReplacementTemplateErrorCode::output_limit)
+              << ";fits:" << output << ";";
 }
 
 CX_TEST("regex", "invalid_patterns_and_limits") {

@@ -25,7 +25,7 @@ class MsvcTools(unittest.TestCase):
         return file
 
     def call(self, operation, source):
-        result = subprocess.run([str(CX), "msvc", operation, "--from", str(source), "--root", str(self.root)],
+        result = subprocess.run([str(CX), "backend", "msvc", operation, "--from", str(source), "--root", str(self.root)],
                                 cwd=self.root, capture_output=True, text=True, encoding="utf-8", timeout=30)
         return result
 

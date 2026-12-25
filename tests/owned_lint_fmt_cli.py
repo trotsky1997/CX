@@ -25,8 +25,8 @@ def main():
     assert "return 42;" in formatted["text"] and formatted["edits"]
     source = root / "narrow.cpp"
     source.write_text("int narrow(double value) { return value; }\n", encoding="utf8")
-    report = run(options.compiler.resolve(), ["--backend=native","--compile-device=cpu",
-                       "-std=c++29","--emit-editor-facts",str(source)], root)
+    report = run(options.compiler.resolve(), ["emit", "editor-facts", "--backend=native","--compile-device=cpu",
+                       "-std=c++29",str(source)], root)
     material = root / "narrow-facts.json"
     material.write_text(json.dumps(report), encoding="utf8")
     lint = run(options.cxlint.resolve(), ["--json","--typed-facts",str(material),"--typed-facts-format","cxc",

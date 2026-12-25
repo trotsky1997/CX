@@ -19,6 +19,7 @@ struct Layout {
     // N tokens have N+1 whitespace gaps. Token text remains source-owned.
     std::vector<std::string> gaps;
 };
+std::string_view directive_name(std::string_view line);
 Document lex_cpp(std::string_view source, const Style& style);
 Layout layout_cpp(std::string_view source, Language language, const Style& style,
                   std::string_view newline);

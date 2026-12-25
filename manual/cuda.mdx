@@ -13,8 +13,8 @@ The example selects compute capability 8.9. Change `89` for your device and set 
 export CX_CUDA_SDK=1
 export CUDA_HOME=/opt/cuda
 export CUDNN_ROOT=/opt/cudnn
-cx cuda info --cuda-arch 89 --cudnn --cublas --json
-cx cuda probe --cuda-arch 89 --cudnn --cublas --json
+cx backend cuda info --cuda-arch 89 --cudnn --cublas --json
+cx backend cuda probe --cuda-arch 89 --cudnn --cublas --json
 ```
 
 `info` reads the toolkit, device targets and component hashes. `probe` compiles a kernel, runs it, verifies that it produced 42 and opens and closes a handle for each requested library. To select exact executables, set `CX_NVCC` and `CX_CUDA_HOST` to absolute paths. Leave environment-based nvcc flag injection disabled.
@@ -27,8 +27,8 @@ Use the full CX SDK with the [NVIDIA driver and CUDA Toolkit](https://docs.nvidi
 $env:CX_CUDA_SDK = '1'
 $env:CUDA_PATH = 'C:\GPU\CUDA'
 $env:CUDNN_ROOT = 'C:\GPU\cuDNN'
-cx cuda info --cuda-arch 89 --cudnn --cublas --json
-cx cuda probe --cuda-arch 89 --cudnn --cublas --json
+cx backend cuda info --cuda-arch 89 --cudnn --cublas --json
+cx backend cuda probe --cuda-arch 89 --cudnn --cublas --json
 ```
 
 CX queries nvcc for the toolkit version and target list. Clang compiles both halves of each `.cu` file and invokes NVIDIA's assembler and bundler. The two compilers use the same CXC standard headers. CXC compiles ordinary C++ and uses the SDK's MinGW LLD linker to link against NVIDIA DLLs. Check `deviceCompiler` and `linker` in the probe JSON for `clang-mingw` and `ld.lld`. The lock records compiler and library digests. Set `CX_CUDA_CLANG` to select an x64 MinGW Clang with NVPTX support. `CUDA_HOME` takes priority over `CUDA_PATH`.

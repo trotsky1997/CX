@@ -34,7 +34,7 @@ def main():
             owned=root/name/logical
             owned.parent.mkdir(parents=True)
             shutil.copyfile(original,owned)
-            cmd=[str(cx),"catalog","collect","--provider","vcpkg","--registry","official-vcpkg",
+            cmd=[str(cx),"registry", "catalog","collect","--provider","vcpkg","--registry","official-vcpkg",
                  "--snapshot",REVISION,"--from",str(root/name),"--json"]
             result=subprocess.run(cmd,cwd=root,text=True,capture_output=True,timeout=30)
             assert result.returncode==0,(cmd,result.stdout,result.stderr)
@@ -69,11 +69,11 @@ def main():
         publication=root/"publication"
         for view,snapshot in ((first,"S1"),(second,"S2")):
             file=root/f"{snapshot}.json";file.write_text(json.dumps(view))
-            cmd=[str(cx),"catalog","publish-local","--catalog",str(file),"--snapshot",snapshot,"--out",str(publication),"--json"]
+            cmd=[str(cx),"registry", "catalog","publish-local","--catalog",str(file),"--snapshot",snapshot,"--out",str(publication),"--json"]
             proc=subprocess.run(cmd,cwd=root,text=True,capture_output=True,timeout=30)
             assert proc.returncode==0,(cmd,proc.stdout,proc.stderr)
             assert json.loads(proc.stdout)["written"]
-            cmd=[str(cx),"catalog","search","--catalog",str(publication),"--snapshot",snapshot,"--include-package","--json"]
+            cmd=[str(cx),"registry", "catalog","search","--catalog",str(publication),"--snapshot",snapshot,"--include-package","--json"]
             proc=subprocess.run(cmd,cwd=root,text=True,capture_output=True,timeout=30)
             assert proc.returncode==0,(cmd,proc.stdout,proc.stderr)
             out=json.loads(proc.stdout)

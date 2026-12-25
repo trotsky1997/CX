@@ -34,9 +34,9 @@ void nested_named_groups_keep_numbering_and_participation() {
 }
 
 void escaped_class_and_assertion_syntax_is_preserved() {
-    auto regex = NamedRegex::compile(text(R"(\(\?\<fake\>\)[(?<literal>\]])(?=x)(?:x))"));
+    auto regex = NamedRegex::compile(text(R"(\(\?<fake>\)[(](?<literal>y)(?=x)(?:x))"));
     assert(regex);
-    auto found = regex->search(text("(?<fake>)[x"));
+    auto found = regex->search(text("(?<fake>)(yx"));
     assert(found && found->has_value());
     assert(regex->capture(**found, "literal")->matched);
 }

@@ -149,7 +149,7 @@ class GeneratedFiles(unittest.TestCase):
             "directory": "new-directory", "inputs": [], "outputs": ["new-directory/output.txt"],
             "dependsOn": [], "environment": {},
         }]})
-        result, value = self.call(self.root, "generate", "run", "--root", self.root, "--from", request)
+        result, value = self.call(self.root, "project", "generate", "run", "--root", self.root, "--from", request)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(value["error"]["code"], "tools-not-allowed")
         self.assertFalse((self.root / "new-directory").exists())
@@ -171,7 +171,7 @@ class GeneratedFiles(unittest.TestCase):
              "dependsOn": ["failed"], "environment": {}},
         ]
         request = self.write_request({"actions": actions})
-        result, value = self.call(self.root, "generate", "run", "--allow-tools", "--root", self.root, "--from", request)
+        result, value = self.call(self.root, "project", "generate", "run", "--allow-tools", "--root", self.root, "--from", request)
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(value["ok"])
         self.assertEqual((self.root / "seed.txt").read_text().strip(), "42")
@@ -186,7 +186,7 @@ class GeneratedFiles(unittest.TestCase):
             actions.append({"id": name, "program": "unused", "arguments": [], "directory": ".",
                             "inputs": [], "outputs": [name + ".txt"], "dependsOn": [dependency], "environment": {}})
         request = self.write_request({"actions": actions})
-        result, value = self.call(self.root, "generate", "plan", "--root", self.root, "--from", request)
+        result, value = self.call(self.root, "project", "generate", "plan", "--root", self.root, "--from", request)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(value["error"]["code"], "generator-plan-cycle")
 

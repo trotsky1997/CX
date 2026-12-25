@@ -48,8 +48,8 @@ def extent(text, name):
 def produce(compiler, source, text, flags, names, artifact):
     source.write_bytes(text.encode("utf-8"))
     result = subprocess.run(
-        [str(compiler), "--backend=native", "--compile-device=cpu", "-std=c++29",
-         *flags, "--emit-editor-facts", str(source)],
+        [str(compiler), "emit", "editor-facts", "--backend=native", "--compile-device=cpu", "-std=c++29",
+         *flags, str(source)],
         cwd=source.parent, capture_output=True, check=True, timeout=120)
     artifact.write_bytes(result.stdout)
     artifact.with_suffix(".stderr.txt").write_bytes(result.stderr)

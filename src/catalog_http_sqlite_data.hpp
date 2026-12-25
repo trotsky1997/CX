@@ -60,6 +60,7 @@ public:
     std::expected<SqlitePackageDetail,ReadError> dependencies(const std::string& id,const DependencyQuery&) const;
     std::expected<SqlitePackageDetail,ReadError> release_detail(const std::string& id) const;
     std::expected<SqlitePackageDetail,ReadError> releases(const std::string& package,const ReleaseQuery&) const;
+    std::expected<SqlitePackagePage,ReadError> suggestions(const PackageQuery&) const;
     std::expected<SqlitePackagePage,ReadError> packages(const PackageQuery&) const;
 };
 }

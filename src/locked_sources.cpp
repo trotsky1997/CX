@@ -617,7 +617,7 @@ size_t restore_all(const Path &root, const string &bytes, const Sources &sources
         }
         if (kept)
             fail("stale",
-                 "concurrent source changes prevented full rollback. Run cx fetch --check.");
+                 "concurrent source changes prevented full rollback. Run cx pkg fetch --check.");
         throw;
     }
     return written;
@@ -808,10 +808,10 @@ int exchange(const Options &opt, const LockedSources &mode) {
         hints.push_back(
             "Inspect damaged sources and archives. Move damaged entries aside before restoring.");
     if (missing || damaged) {
-        hints.push_back("Use cx fetch --all-locked --offline to recover from cached Git commits. "
+        hints.push_back("Use cx pkg fetch --all-locked --offline to recover from cached Git commits. "
                         "For local archives add --index-dir MIRROR with archives/<archiveSha256>.");
-        hints.push_back("On a prepared checkout run cx fetch --all-locked --out KIT. "
-                        "Transfer KIT and run cx fetch --all-locked --from KIT --sha256 DIGEST.");
+        hints.push_back("On a prepared checkout run cx pkg fetch --all-locked --out KIT. "
+                        "Transfer KIT and run cx pkg fetch --all-locked --from KIT --sha256 DIGEST.");
     }
     report["hints"] = hints;
     if (opt.json)

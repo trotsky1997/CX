@@ -16,7 +16,7 @@ sdk/
   include/cx/model.hpp
   include/cx/tensor/...
   include/cx/gpui/...
-  include/cx-model-compat/cx/json.hpp    ← examples/core-next/compat/cx/json.hpp
+  include/cx/json.hpp    ← support/cx/json.hpp
   lib/libcx-core.a                     ← selected native installed artifacts
   lib/libcx-model.a
   lib/libcx-tensor.a

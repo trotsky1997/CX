@@ -24,8 +24,8 @@ def position(row, text):
 
 def produce(compiler, source, text, artifact):
     source.write_bytes(text.encode("utf-8"))
-    run = subprocess.run([str(compiler), "--backend=native", "--compile-device=cpu",
-                          "-std=c++29", "--emit-editor-facts", str(source)], cwd=source.parent,
+    run = subprocess.run([str(compiler), "emit", "editor-facts", "--backend=native", "--compile-device=cpu",
+                          "-std=c++29", str(source)], cwd=source.parent,
                          capture_output=True, check=True, timeout=120)
     artifact.write_bytes(run.stdout)
     artifact.with_suffix(".stderr.txt").write_bytes(run.stderr)

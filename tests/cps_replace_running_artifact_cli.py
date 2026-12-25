@@ -125,7 +125,7 @@ def test_replace_running_artifact(cx, cxx, parent):
         first = build_fixture(cxx, directory, "first", "original fixture")
         second = build_fixture(cxx, directory, "second", "replacement fixture")
         layout, report = write_install_inputs(directory, first)
-        command = [cx, "cps", "install-package", "--installation", layout,
+        command = [cx, "interop", "cps", "install-package", "--installation", layout,
                    "--artifacts", report, "--destination", prefix]
         run_command(command, directory)
         installed = prefix / "bin" / "Debug" / "demo"

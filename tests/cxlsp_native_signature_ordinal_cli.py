@@ -21,8 +21,8 @@ def exercise(compiler, executable, root):
     source = root / "signature.cpp"
     text = FIXTURE.read_bytes().decode("utf-8")
     source.write_bytes(text.encode("utf-8"))
-    completed = subprocess.run([str(compiler), "--backend=native", "--compile-device=cpu",
-                                "-std=c++29", "--emit-editor-facts", str(source)],
+    completed = subprocess.run([str(compiler), "emit", "editor-facts", "--backend=native", "--compile-device=cpu",
+                                "-std=c++29", str(source)],
                                cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
     (root / "native-report.json").write_bytes(completed.stdout)
     report = json.loads(completed.stdout)

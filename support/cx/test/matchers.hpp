@@ -84,6 +84,33 @@ auto equal_to(Expected&& expected) {
     };
 }
 
+// Compare once and own a useful expected/actual explanation on failure.
+template<class Expected>
+auto less_than(Expected&& upper_bound) {
+    return [upper=std::decay_t<Expected>(std::forward<Expected>(upper_bound))](const auto& actual) -> MatchResult {
+        if constexpr (requires { { actual < upper } -> std::convertible_to<bool>; }) {
+            if (actual < upper) return {true,{}};
+            return {false,"expected less than "+matcher_detail::describe(upper)+", got "+matcher_detail::describe(actual)};
+        } else {
+            return {false,"values cannot be ordered"};
+        }
+    };
+}
+
+// Evaluate exactly once. Skip and fatal assertion unwind the current fixture;
+// neither is an application exception, even when the expected type is broad.
+template<class Exception>
+auto throws_as() {
+    return [](auto&& callable) -> MatchResult {
+        try { std::invoke(std::forward<decltype(callable)>(callable)); }
+        catch (const detail::AbortTest&) { throw; }
+        catch (const detail::SkipTest&) { throw; }
+        catch (const Exception&) { return {true,{}}; }
+        catch (...) { return {false,"callable threw a different exception type"}; }
+        return {false,"callable returned without throwing"};
+    };
+}
+
 template<std::floating_point Number>
 auto near(Number expected, Number tolerance) {
     return [expected, tolerance](const auto& actual) -> MatchResult {

@@ -19,5 +19,5 @@ output = "libcx-gpui-model.a"
 sources = ["support/cx/gpui/capnp_data_binding.cpp", "support/cx/gpui/capnp_settings_model.cpp"]
 
 [native.common]
-includes = ["support", "examples/core-next/compat"]
+includes = ["support"]
 defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

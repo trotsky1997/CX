@@ -15,7 +15,7 @@ spec.loader.exec_module(ref)
 
 def unit():
     cli = {"format":"cx-cli/2","schema":2,"version":"example",
-           "commands":[{"path":["pkg","info"],"aliases":[["show"]],
+           "commands":[{"path":["pkg","info"],"aliases":[],
                         "options":[{"name":"--name","type":"TEXT","default":False,
                                     "validation":{"kind":"choices","choices":["a","b"]}}]}]}
     schema = {"$schema":"example","oneOf":[{"properties":{"a/b":{"const":"mode1","default":0}}},
@@ -23,7 +23,7 @@ def unit():
               "$defs":{"choice":{"type":"string"}}}
     ref.validate(cli,schema)
     md = ref.cli_markdown(cli)
-    assert "cx pkg info" in md and '"show"' in md and "Default: ` false `" in md
+    assert "cx pkg info" in md and '"show"' not in md and "Default: ` false `" in md
     assert "Deprecation status: Not declared by producer" in md
     md = ref.schema_markdown(schema)
     assert "#/oneOf/0/properties/a~1b" in md and "#/oneOf/1/properties/a~0b" in md
@@ -101,7 +101,7 @@ def main():
             assert "## cx "+" ".join(command["path"])+"\n" in md
         md=(out/"manifest.md").read_text()
         assert "#/oneOf/" in md and "#/$defs/" in md and "const:" in md
-        assert not any(command["path"]==["sync"] for command in cli["commands"])
+        assert any(command["path"]==["sync"] for command in cli["commands"])
         print(f"Reference source and rendered coverage: {count} real commands, {nodes} schema nodes")
 
 if __name__=="__main__":

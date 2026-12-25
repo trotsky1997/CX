@@ -23,7 +23,7 @@ class ExtendedOperators(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)/"request.json"
             path.write_text(json.dumps(request,allow_nan=False),encoding="utf-8")
-            p = subprocess.run([CX,"tensor","graph","--from",str(path),"--backend","cpu"],
+            p = subprocess.run([CX,"tool", "tensor","graph","--from",str(path),"--backend","cpu"],
                                capture_output=True,text=True,timeout=20)
         if not success:
             self.assertNotEqual(p.returncode,0)

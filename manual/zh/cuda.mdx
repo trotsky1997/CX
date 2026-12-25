@@ -13,8 +13,8 @@ description: "运行真实 GPU 探针，锁定 nvcc、cuBLAS、cuDNN，再用 CX
 export CX_CUDA_SDK=1
 export CUDA_HOME=/opt/cuda
 export CUDNN_ROOT=/opt/cudnn
-cx cuda info --cuda-arch 89 --cudnn --cublas --json
-cx cuda probe --cuda-arch 89 --cudnn --cublas --json
+cx backend cuda info --cuda-arch 89 --cudnn --cublas --json
+cx backend cuda probe --cuda-arch 89 --cudnn --cublas --json
 ```
 
 `info` 读取开发包、目标架构和组件摘要。`probe` 编译并运行 GPU 核函数，校验结果为 42，创建并销毁所选库的句柄。可用 `CX_NVCC` 和 `CX_CUDA_HOST` 分别指定 nvcc 和宿主 C++ 编译器的绝对路径。不要通过环境变量追加隐式 nvcc 参数。
@@ -27,8 +27,8 @@ cx cuda probe --cuda-arch 89 --cudnn --cublas --json
 $env:CX_CUDA_SDK = '1'
 $env:CUDA_PATH = 'C:\GPU\CUDA'
 $env:CUDNN_ROOT = 'C:\GPU\cuDNN'
-cx cuda info --cuda-arch 89 --cudnn --cublas --json
-cx cuda probe --cuda-arch 89 --cudnn --cublas --json
+cx backend cuda info --cuda-arch 89 --cudnn --cublas --json
+cx backend cuda probe --cuda-arch 89 --cudnn --cublas --json
 ```
 
 CX 用 nvcc 查询版本和架构。`clang++.exe` 为 CPU 与 GPU 编译 `.cu`，使用 NVIDIA 汇编和打包工具。两个编译器共用 CXC 的标准库头文件。CXC 编译普通 C++ 文件并调用 SDK 的 MinGW LLD 链接器连接 NVIDIA DLL。探针 JSON 的 `deviceCompiler` 和 `linker` 应分别显示 `clang-mingw` 和 `ld.lld`。抽取的运行库版本和编译器摘要随 `cx.lock` 保存。`CX_CUDA_CLANG` 可指定支持 NVPTX 的 x64 MinGW Clang。`CUDA_HOME` 已设置时优先于 `CUDA_PATH`。

@@ -109,7 +109,7 @@ sources = [
 "support/cx/model.capnp.standard.rpc.cppm" = "PUBLIC"
 "support/cx/model.capnp.stream.cppm" = "PUBLIC"
 [native.common]
-includes = ["support", "examples/core-next/compat"]
+includes = ["support"]
 defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
 
 [native.target.linux-x64]

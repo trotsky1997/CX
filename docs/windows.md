@@ -23,8 +23,8 @@ cx build --release --offline --json
 $env:CX_CUDA_SDK = '1'
 $env:CUDA_PATH = 'C:\GPU\CUDA'
 $env:CUDNN_ROOT = 'C:\GPU\cuDNN'
-cx cuda info --cuda-arch 89 --cudnn --cublas --json
-cx cuda probe --cuda-arch 89 --cudnn --cublas --json
+cx backend cuda info --cuda-arch 89 --cudnn --cublas --json
+cx backend cuda probe --cuda-arch 89 --cudnn --cublas --json
 ```
 
 CX 用 nvcc 查询版本和架构。`clang++.exe` 为 CPU 与 GPU 编译 `.cu`，使用 NVIDIA 汇编和打包工具。两个编译器共用 CXC 的标准库头文件。CXC 编译普通 C++ 文件并调用 SDK 的 MinGW LLD 链接器连接 NVIDIA DLL。探针 JSON 的 `deviceCompiler` 和 `linker` 应分别显示 `clang-mingw` 和 `ld.lld`。抽取的运行库版本和编译器摘要随 `cx.lock` 保存。`CX_CUDA_CLANG` 可指定支持 NVPTX 的 x64 MinGW Clang。`CUDA_HOME` 已设置时优先于 `CUDA_PATH`。
@@ -42,33 +42,33 @@ cx run --json -- --json
 cx --help --json
 ```
 
-一次性命令在标准输出写入一个 JSON 文档，构建进度在标准错误。`--` 后面的参数传给程序。原始输出保留 CRLF，二进制内容以 Base64 表示。`cx check --watch --json` 和 `cx dev --json` 逐行输出事件。用 `cx dev --control <PID> pause` 切换暂停，`retry` 立即重试，`stop` 结束监听。LSP、DAP、MCP、交互调试器等使用原生协议。`cx --help --json` 列出各命令的支持情况。
+一次性命令在标准输出写入一个 JSON 文档，构建进度在标准错误。`--` 后面的参数传给程序。原始输出保留 CRLF，二进制内容以 Base64 表示。`cx check --watch --json` 和 `cx dev watch --json` 逐行输出事件。用 `cx dev watch --control <PID> pause` 切换暂停，`retry` 立即重试，`stop` 结束监听。LSP、DAP、MCP、交互调试器等使用原生协议。`cx --help --json` 列出各命令的支持情况。
 
 ## 包与索引
 
 ```powershell
 cx add vcpkg:magic-enum@0.10.0 --direct --as enums
-cx info bcr:magic_enum@0.9.7 --json
-cx info xmake:magic_enum@v0.9.7 --json
-cx tree --locked --offline --json
+cx pkg info bcr:magic_enum@0.9.7 --json
+cx pkg info xmake:magic_enum@v0.9.7 --json
+cx pkg tree --locked --offline --json
 ```
 
 原生索引、vcpkg 端口、BCR 模块、Xmake 包、Conan v2 远端、Conan Git 索引和单独的 CX 仓库共享 `cx-package/1` 形状，保留原始版本和来源。`--direct` 选择上游适配器。CX 读取支持的配方子集，自动检查归档摘要和适用补丁。需要额外生成步骤、平台库或上游任意脚本的包须显式适配。可把一个只有 `cx.toml` 和源码的 Git 库作为直接依赖，也可以把它登记在共享索引里。
 
 ```powershell
 cx add libabc --git https://github.com/acme/libabc.git --ref v1.2.0
-cx registry add team https://github.com/acme/cx-index.git --ref main
+cx registry manage add team https://github.com/acme/cx-index.git --ref main
 cx add team:libabc@1.2.0
 ```
 
-上面两条依赖路径任选其一，替换仓库地址和版本。`cx registry init` 在本地创建独立索引项目。`cx registry link --help` 给出把外部库的提交登记到共享索引的参数。链接和发布只写本地索引，提交与推送由维护者控制。推荐随后执行 `cx registry check` 与 `cx registry audit --json`。
+上面两条依赖路径任选其一，替换仓库地址和版本。`cx registry manage init` 在本地创建独立索引项目。`cx registry manage link --help` 给出把外部库的提交登记到共享索引的参数。链接和发布只写本地索引，提交与推送由维护者控制。推荐随后执行 `cx registry manage check` 与 `cx registry manage audit --json`。
 
 ## 运行时检查与重复构建
 
 - `cx test --asan --ubsan` 自动选用 Clang 及匹配的 compiler-rt。已固定 GCC 的包需要先调整对应的编译器约束。Windows 目标没有可用的 TSan 运行库，`--tsan` 会返回明确错误。运行时检测只覆盖实际执行的路径。
-- `cx fuzz --asan --seed 1234 --runs 1000` 执行 `fuzz/` 中的 libFuzzer 入口。`cx coverage` 使用 GCC 的 gcov，`cx profile` 使用 gprof。`cx trace FILE --json` 报告编译阶段、实际耗时、采样得到的进程峰值工作集、整个作业峰值提交字节和总缺页次数。Windows 不拆分主次缺页，两个细分字段为 `null`。
-- `cx audit --tests --json` 在独立构建目录重编，再比较单元、产物和测试证据。`--semantic` 增加 Clang 语义比较。`cx audit --repair` 可在发现差异后重建本地状态。`cx why slow --json` 显示关键路径。链接通过 GNU ld 依赖文件或 LLD 实际读取记录跟踪外部库。
-- `cx run --timeout 10 --sandbox` 使用 Windows 作业对象与无网络能力的 AppContainer，超时退出码为 124。程序、运行库和显式允许的输入复制进隔离目录。`cx pack --smoke --split-debug --json` 测试打包后的程序和资源。可移植的场景输入通过 `--input` 声明。
+- `cx dev fuzz --asan --seed 1234 --runs 1000` 执行 `fuzz/` 中的 libFuzzer 入口。`cx dev coverage` 使用 GCC 的 gcov，`cx dev profile` 使用 gprof。`cx inspect trace FILE --json` 报告编译阶段、实际耗时、采样得到的进程峰值工作集、整个作业峰值提交字节和总缺页次数。Windows 不拆分主次缺页，两个细分字段为 `null`。
+- `cx evidence audit --tests --json` 在独立构建目录重编，再比较单元、产物和测试证据。`--semantic` 增加 Clang 语义比较。`cx evidence audit --repair` 可在发现差异后重建本地状态。`cx pkg why slow --json` 显示关键路径。链接通过 GNU ld 依赖文件或 LLD 实际读取记录跟踪外部库。
+- `cx run --timeout 10 --sandbox` 使用 Windows 作业对象与无网络能力的 AppContainer，超时退出码为 124。程序、运行库和显式允许的输入复制进隔离目录。`cx pkg pack --smoke --split-debug --json` 测试打包后的程序和资源。可移植的场景输入通过 `--input` 声明。
 - `cx remote` 只发送动作、选择条件和摘要。两端需预置相同源码与锁文件。工作进程以 `cx worker --allow-build --json` 接受单条请求，并按需单独授予 `--allow-tests`、`--allow-tools` 或 `--allow-artifacts`。首次运行会在工作区 `.cx\worker` 建立独立的编译器副本，需预留约 2 GB 和初始化时间。传输程序由 `--via` 指定绝对路径，必须可信。首次运行建议设置较宽的超时。每次最多回传 8 MiB 制品。不得把未经审查的下载文件自动执行。
 
 ## 2026-12-22 长路径源码增量
@@ -94,7 +94,7 @@ cx add team:libabc@1.2.0
 
 ## 校验
 
-执行 `cx toolchain verify --json` 核对解压目录。下面几段专供维护者使用，需要独立准备完整的构建目录和开发库。请先阅读[联合自举指南](bootstrap.md)。把 `$Sdk` 指向该构建目录。
+执行 `cx toolchain show verify --json` 核对解压目录。下面几段专供维护者使用，需要独立准备完整的构建目录和开发库。请先阅读[联合自举指南](bootstrap.md)。把 `$Sdk` 指向该构建目录。
 
 在源码根目录，可进一步运行以下分发包测试。删除 `--transfer` 可跳过包含完整工具链的离线传递。完整传递会在临时目录展开两个额外的 SDK 副本。`$TrustedManifest` 需替换为交付渠道提供的清单摘要。
 

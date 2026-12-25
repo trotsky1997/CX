@@ -23,7 +23,7 @@ sources = ["examples/cps-native-resource-component/main.cpp"]
 directory = "resources"
 
 [native.common]
-includes = ["support", "examples/core-next/compat"]
+includes = ["support"]
 defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
 
 [[native.resource-outputs]]

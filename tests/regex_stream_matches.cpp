@@ -107,4 +107,11 @@ int main() {
     incomplete_input();
     budgets();
     empty_matches_progress();
+    cx::StreamMatches stream(compile_pattern("a"));
+    assert(stream.feed("a"));
+    std::stop_source source; source.request_stop();
+    auto first=stream.finish(source.get_token()); auto retry=stream.feed("\n");
+    assert(!first && !retry && first.error().code == cx::StreamMatchErrorCode::cancelled);
+    assert(first.error().source_offset==1 && retry.error().source_offset==1);
+    assert(retry.error().code == cx::StreamMatchErrorCode::cancelled);
 }

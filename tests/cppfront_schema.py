@@ -31,7 +31,7 @@ def main():
     before = {str(file): sha(file) for file in inputs}
     env = {k: v for k, v in os.environ.items() if not k.startswith("CX_")}
     env["CX_CXC"] = str(driver)
-    command = [str(cx), "cppfront", "info", "--json"]
+    command = [str(cx), "tool", "cppfront", "info", "--json"]
     proc = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
     assert proc.returncode == 0, (proc.stdout, proc.stderr)
     data = json.loads(proc.stdout)

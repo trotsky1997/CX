@@ -88,7 +88,7 @@ sources=["{name}/{name}.cpp"]
                         "installInclude":f"include/{name}","headers":[f"{name}.hpp"]}]})
             layout=root/"layout.json"
             layout.write_text(json.dumps({"format":"cx-cps-native-package-layout/1","packages":packages}),encoding="utf-8")
-            result=call(root,"cps","install-package","--installation",str(layout),
+            result=call(root,"interop", "cps","install-package","--installation",str(layout),
                         "--artifacts",str(report_path),"--destination",str(prefix))
             self.assertTrue(result["ok"] and result["materialized"],result)
             for name in ("front","back"):
@@ -100,7 +100,7 @@ sources=["{name}/{name}.cpp"]
             front=moved/"lib/cps/front/front.cps"
             back=moved/"lib/cps/back/back.cps"
             selected=artifacts["front"]["component"]
-            usage=call(root,"cps","offline-usage","--from",str(front),"--name","front",
+            usage=call(root,"interop", "cps","offline-usage","--from",str(front),"--name","front",
                        "--component",selected,"--configuration","Debug","--package-file",str(back))
             self.assertFalse(usage["fetched"])
             self.assertFalse(usage["dependencySearchPerformed"])

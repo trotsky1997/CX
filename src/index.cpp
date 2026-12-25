@@ -233,7 +233,7 @@ Json native_index(const Path &directory) {
 Json origin_binding(const Json &index, const string &requested) {
     if (!index.contains("bindings"))
         fail("binding",
-             "no installed package adapters. Register a checked library with cx index bind");
+             "no installed package adapters. Register a checked library with cx registry index bind");
     const auto &records = index.at("bindings");
     Json result;
     for (auto &[id, record] : records.items()) {
@@ -255,7 +255,7 @@ Json origin_binding(const Json &index, const string &requested) {
     }
     if (result.is_null())
         fail("binding", "no active CX adapter for " + requested +
-                            ". Use cx info to inspect the package and cx index bind to associate "
+                            ". Use cx pkg info to inspect the package and cx registry index bind to associate "
                             "an audited interface");
     return result;
 }
@@ -385,7 +385,7 @@ int update_index(const Options &opt, Json *publication) {
         return 0;
     }
     if (opt.index_dir.empty() || opt.owner.empty() || opt.project_id.empty())
-        fail("index", "cx index add needs --index-dir DIR --owner NAME --project CHECKOUT");
+        fail("index", "cx registry index add needs --index-dir DIR --owner NAME --project CHECKOUT");
     identifier(opt.owner);
     identifier(opt.project_id);
     Project project(fs::current_path());

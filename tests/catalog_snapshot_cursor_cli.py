@@ -21,7 +21,7 @@ def main():
         request = root / "request.json"
 
         def call(*argv, status=0):
-            command = [str(cx), "catalog", *map(str, argv), "--json"]
+            command = [str(cx), "registry", "catalog", *map(str, argv), "--json"]
             result = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=30)
             assert result.returncode == status, (command, result.returncode, result.stdout, result.stderr)
             return json.loads(result.stdout)

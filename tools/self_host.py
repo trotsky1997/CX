@@ -117,7 +117,7 @@ def stage(cx, cxc, work, dest, options, locked):
         print(f"{dest.name} {alias} {summary[alias]['sha256']}", flush=True)
     binary = dest / "bin" / CX
     subprocess.run([binary, "--version"], cwd=work, env=env, check=True)
-    embedded = json.loads(subprocess.check_output([binary, "schema"], cwd=work, env=env))
+    embedded = json.loads(subprocess.check_output([binary, "project", "schema"], cwd=work, env=env))
     check(embedded == json.loads((work / "schema/cx.schema.json").read_bytes()), "schema mismatch")
     shutil.copyfile(work / "cx.lock", dest / "cx.lock")
     return summary

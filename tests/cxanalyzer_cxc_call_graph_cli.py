@@ -28,7 +28,7 @@ def main():
     source.write_text(SOURCE, encoding="utf-8")
     facts = root / "compile-facts.json"
     run([args.cxc.resolve(), "--backend=native", "--compile-device=cpu",
-         "-std=c++29", "-fsyntax-only", "--emit-compile-facts="+str(facts), source])
+         "-std=c++29", "-fsyntax-only", "--compile-facts", str(facts), source])
     report = json.loads(facts.read_bytes())
     assert report["factsSchema"] == "cxc.lowir-facts.v1"
     symbols = {row["name"]: row["symbol"] for row in report["functions"]}

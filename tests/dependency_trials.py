@@ -111,11 +111,11 @@ class Test:
         return data
 
     def refuse(self, cwd, *args, codes=("change",)):
-        result = self.run(cwd, "change", *args, status=1)
+        result = self.run(cwd, "evidence", "change", *args, status=1)
         check(result.get("error", {}).get("code") in codes, result)
 
     def pin(self, cwd, original=34):
-        response = self.run(cwd, "scenario", "pin", "red", "sample()", "--expect", "42",
+        response = self.run(cwd, "evidence", "scenario", "pin", "red", "sample()", "--expect", "42",
                             "--sandbox", status=1, record=False)
         check(response["actual"] == original and response["status"] == "failed", response)
 
@@ -138,23 +138,23 @@ def direct(test, root):
     test.pin(project)
     untouched = protected(project)
     good, bad = "codec=git@good", "codec=git@swapped"
-    saved = test.run(project, "change", "save", "release", "--locked", "--scenario", "red",
+    saved = test.run(project, "evidence", "change", "save", "release", "--locked", "--scenario", "red",
                      "--dependency", good, "--dependency", bad, git_allowed=True)
     check(saved["options"]["sandbox"] and untouched == protected(project), "save changed the viewer")
     chosen = saved["dependencyCandidates"][good]
     check(chosen["before"]["commit"] == before and chosen["after"]["commit"] == after and
           chosen["before"]["version"] == "1.0.0" and chosen["after"]["version"] == "2.0.0" and
           chosen["role"] == "dependencies" and chosen["behavior"] == "not-run", chosen)
-    check(test.run(project, "change", "show", "release") == saved, "show did not preserve choices")
+    check(test.run(project, "evidence", "change", "show", "release") == saved, "show did not preserve choices")
     check(len(chosen["sourceIds"]) == 1, chosen)
     auth = ["release", "--require-id", saved["id"]]
     library_dir.rename(root / "gone")
     for request in ("codec=colors@2.0.0", "codec=team:replacement"):
         test.refuse(project, "save", "implicit", "--locked", "--dependency", request)
         check(not (project / ".cx/changes/implicit").exists(), "a failed save leaked a proposal")
-    test.refuse(project, "compare", *auth, "--dependency", "codec=git@old")
-    test.refuse(project, "compare", *auth, "--dependency", good, "--allow-tools", codes=("arguments",))
-    test.refuse(project, "compare", *auth, "--dependency", good, "--overlay", "forbidden",
+    test.refuse(project, "evidence", "compare", *auth, "--dependency", "codec=git@old")
+    test.refuse(project, "evidence", "compare", *auth, "--dependency", good, "--allow-tools", codes=("arguments",))
+    test.refuse(project, "evidence", "compare", *auth, "--dependency", good, "--overlay", "forbidden",
                 codes=("arguments",))
     test.refuse(project, "apply", "release", "--dependency", good, codes=("arguments",))
     test.refuse(project, "apply", "release", "--dependency", good, "--require-id", "0" * 64,
@@ -178,7 +178,7 @@ def direct(test, root):
     print("Passed candidate integrity checks", flush=True)
 
     page = root / "summary.html"
-    result = test.run(project, "change", "compare", *auth, "--all-dependencies", "--out", page,
+    result = test.run(project, "evidence", "change", "compare", *auth, "--all-dependencies", "--out", page,
                       status=1)
     check(source_id in page.read_text(encoding="utf8"), "HTML omitted the reviewed digest")
     choices = {r["name"]: r for r in result["candidates"]}
@@ -202,7 +202,7 @@ def direct(test, root):
                 codes=("integrity",))
     check(protected(project) == invalid, "a damaged cache was partially overwritten")
     shutil.rmtree(damaged)
-    applied = test.run(project, "change", "apply", *auth, "--dependency", good)
+    applied = test.run(project, "evidence", "change", "apply", *auth, "--dependency", good)
     check(applied["applied"] and applied["appliedScenarios"]["red"]["after"]["actual"] == 42,
           applied.get("appliedScenarios"))
     check(applied["appliedCoverage"] == scope, "coverage changed during installation")
@@ -212,7 +212,7 @@ def direct(test, root):
     check((project / ".cx/store" / source_id).is_dir(), "missing verified source")
     check(not (project / ".cx/store" / saved["dependencyCandidates"][bad]["after"]
                ["sourceSha256"]).exists(), "installed an unselected candidate")
-    replay = test.run(project, "scenario", "replay", "red", "--sandbox", "--locked", record=False)
+    replay = test.run(project, "evidence", "scenario", "replay", "red", "--sandbox", "--locked", record=False)
     check(replay["actual"] == 42, replay)
     test.verified.append("damaged-store-guard-and-locked-offline-apply")
     print("Passed selected source promotion", flush=True)
@@ -228,28 +228,28 @@ def catalog(test, root):
                      "export int decode(){return color_value();}", "release", "shade")
     project = app(root / "consumer")
     team = root / "team"
-    test.run(project, "registry", "init", team, "--name", "team", git_allowed=True)
+    test.run(project, "registry", "manage", "init", team, "--name", "team", git_allowed=True)
     for path, ref in ((shade, "lib"), (replacement, "release")):
-        test.run(project, "registry", "link", path, "--index-dir", team, "--owner", "alice",
+        test.run(project, "registry", "manage", "link", path, "--index-dir", team, "--owner", "alice",
                  "--ref", ref, git_allowed=True)
     catalog_commit = commit(team, "registry")
-    test.run(project, "registry", "add", "team", "../team", "--ref", "main", git_allowed=True)
+    test.run(project, "registry", "manage", "add", "team", "../team", "--ref", "main", git_allowed=True)
     fragment = put(project / "cx.dependencies.toml", '[dependencies]\n'
                    'codec = { git = "../old", package = "colors", ref = "old" } # keep this\n')
-    test.run(project, "scenario", "pin", "red", "sample()", "--expect", "42", "--sandbox",
+    test.run(project, "evidence", "scenario", "pin", "red", "sample()", "--expect", "42", "--sandbox",
              status=1, git_allowed=True, record=False)
     # A query for a declared module does not require guessing a package name.
     criteria = ["--provides", "colors", "--for-dependency", "codec"]
-    response = test.run(project, "search", *criteria, "--registry", "team", git_allowed=True)
+    response = test.run(project, "pkg", "search", *criteria, "--registry", "team", git_allowed=True)
     check(response["matches"] == 1 and response["review"]["conflictingExports"] == 1, response)
     row = response["packages"][0]
     check(row["name"] == "replacement" and row["review"]["exportsStatus"] == "declared", row)
     candidate = row["review"]["alternative"]
     check(candidate == "codec=team:replacement@2.0.0" and row["review"]["behavior"] == "not-run", row)
-    info = test.run(project, "info", "team:replacement@2.0.0", *criteria, git_allowed=True)
+    info = test.run(project, "pkg", "info", "team:replacement@2.0.0", *criteria, git_allowed=True)
     check(info["review"]["alternative"] == candidate and
           info["review"]["targetVerification"] == "not-run", info)
-    mismatch = test.run(project, "show", "team:shade", *criteria, git_allowed=True)
+    mismatch = test.run(project, "pkg", "info", "team:shade", *criteria, git_allowed=True)
     check(mismatch["review"]["exportsStatus"] == "conflict" and
           mismatch["review"]["alternative"] is None, mismatch)
     # Incomplete catalogs remain visible, including providers with no module metadata.
@@ -257,19 +257,19 @@ def catalog(test, root):
     put(directory / "cx-index/index.json", (team / "index.json").read_bytes())
     put(directory / "xmake/index.json",
         '{"packages":[{"name":"replacement","latest_version":"2.0.0"}]}')
-    partial = test.run(project, "search", "replacement", "--index-dir", directory, *criteria)
+    partial = test.run(project, "pkg", "search", "replacement", "--index-dir", directory, *criteria)
     check(len(partial["errors"]) >= 1 and partial["review"]["incomplete"] and
           partial["review"]["unknownExports"] == 1 and partial["review"]["sourceErrors"] ==
           len(partial["errors"]) and partial["packages"][0]["registry"] == "cx-index", partial)
     check(partial["packages"][1]["review"]["exportsStatus"] == "unknown", partial)
-    only = test.run(project, "search", "replacement", "--index-dir", directory, *criteria,
+    only = test.run(project, "pkg", "search", "replacement", "--index-dir", directory, *criteria,
                     "--limit", "1")
     check(only["review"]["truncated"] and only["matches"] == 2, only)
     test.verified.append("metadata-requirements-partial-sources-and-unknowns")
     print("Passed catalog triage", flush=True)
 
     previous = protected(project)
-    saved = test.run(project, "change", "save", "upgrade", "--scenario", "red",
+    saved = test.run(project, "evidence", "change", "save", "upgrade", "--scenario", "red",
                      "--dependency", candidate, git_allowed=True)
     check(previous == protected(project), "registry trial edited the original packages")
     evidence = saved["dependencyCandidates"][candidate]
@@ -281,8 +281,8 @@ def catalog(test, root):
     for repository in (team, base, replacement, shade):
         repository.rename(repository.with_name(repository.name + "-moved"))
     auth = ["upgrade", "--require-id", saved["id"], "--dependency", candidate]
-    test.refuse(project, "compare", "upgrade", "--dependency", "codec=cx-index:replacement@2.0.0")
-    result = test.run(project, "change", "compare", *auth)
+    test.refuse(project, "evidence", "compare", "upgrade", "--dependency", "codec=cx-index:replacement@2.0.0")
+    result = test.run(project, "evidence", "change", "compare", *auth)
     check(result["candidates"][0]["status"] == "eligible", result)
     check(previous == protected(project), "comparison modified the source project")
     test.verified.append("reviewed-transitive-closure-without-registries")
@@ -293,13 +293,13 @@ def catalog(test, root):
     test.refuse(project, "apply", *auth)
     check(edited == protected(project), "concurrent edits or package store were overwritten")
     fragment.write_bytes(original)
-    result = test.run(project, "change", "apply", *auth)
+    result = test.run(project, "evidence", "change", "apply", *auth)
     check(result["applied"] and result["appliedScenarios"]["red"]["after"]["actual"] == 42,
           result.get("appliedScenarios"))
     check("# keep this" in fragment.read_text() and "team:replacement@2.0.0" in fragment.read_text(),
           fragment.read_text())
     check((project / "cx.toml").read_bytes() == previous[0]["cx.toml"], "wrong manifest edited")
-    final = test.run(project, "scenario", "replay", "red", "--locked", "--sandbox", record=False)
+    final = test.run(project, "evidence", "scenario", "replay", "red", "--locked", "--sandbox", record=False)
     check(final["actual"] == 42, final)
     test.verified.append("original-fragment-and-concurrent-edit-guard")
     print("Passed reviewed transitive promotion", flush=True)
@@ -327,12 +327,12 @@ def headers(test, root):
     before = protected(project)
     choice = "codec=homebrew:newcolors@1.2.3"
     for label in ("idle", "uses"):
-        saved = test.run(project, "change", "save", label, "--dependency", choice, "--filter", label,
+        saved = test.run(project, "evidence", "change", "save", label, "--dependency", choice, "--filter", label,
                          "--index-dir", mirror, "--locked")
         check(saved["dependencyCandidates"][choice]["after"]["provider"] == "homebrew", saved)
     mirror.rename(root / "removed")
-    skipped = test.run(project, "change", "show", "idle")
-    refused = test.run(project, "change", "apply", "idle", "--dependency", choice,
+    skipped = test.run(project, "evidence", "change", "show", "idle")
+    refused = test.run(project, "evidence", "change", "apply", "idle", "--dependency", choice,
                        "--require-id", skipped["id"], status=1)
     row = refused["candidates"][0]
     check(row["status"] == "not-run" and row["testStatus"] == "passed" and not refused["applied"]
@@ -340,7 +340,7 @@ def headers(test, root):
           row["dependency"]["coverage"]["shared"] == [], row)
     check(before == protected(project), "an unrelated passing test authorized a dependency swap")
     test.verified.append("unrelated-test-and-scanned-only-header-ineligible")
-    selected = test.run(project, "change", "compare", "uses", "--dependency", choice,
+    selected = test.run(project, "evidence", "change", "compare", "uses", "--dependency", choice,
                         "--require-id", saved["id"])
     clear = selected["candidates"][0]
     check(clear["dependency"]["coverage"]["shared"] == ["test/viewer/uses"] and

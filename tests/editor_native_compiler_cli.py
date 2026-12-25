@@ -112,8 +112,8 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     file = root / "types.cpp"
     file.write_bytes(SOURCE.encode("utf8"))
-    run = subprocess.run([str(options.compiler.resolve()), "--backend=native", f"--compile-device={options.compile_device}",
-                          "-std=c++29", "--emit-editor-facts", str(file)],
+    run = subprocess.run([str(options.compiler.resolve()), "emit", "editor-facts", "--backend=native", f"--compile-device={options.compile_device}",
+                          "-std=c++29", str(file)],
                          cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
     report = json.loads(run.stdout)
     if options.compile_device == "gpu":

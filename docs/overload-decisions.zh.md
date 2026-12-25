@@ -29,7 +29,7 @@ inline int decode(int, int) { return 0; }
 ```
 
 ```sh
-cx query resolutions decode --save before
+cx inspect query resolutions decode --save before
 ```
 
 保持调用者原样，向头文件追加一行。
@@ -39,9 +39,9 @@ inline int decode(int) { return 2; }
 ```
 
 ```sh
-cx query resolutions decode --since before
-cx query resolutions decode --since before --json
-cx query resolutions decode --cached --require-match --json
+cx inspect query resolutions decode --since before
+cx inspect query resolutions decode --since before --json
+cx inspect query resolutions decode --cached --require-match --json
 ```
 
 新版本的一元 `int` 函数胜出。调用 `long` 版本仍可行，实参要做标准转换。二元函数参数个数不符。此时再运行示例，程序会返回 1，说明新绑定可以改变行为。
@@ -49,7 +49,7 @@ cx query resolutions decode --cached --require-match --json
 ## 读取自动化数据
 
 ```sh
-cx query resolutions decode --json |
+cx inspect query resolutions decode --json |
   jq '.rows[] | select(.kind == "resolution") |
       {location, candidates: [.candidates[] | {signature, selected, viability, reason, conversions}]}'
 ```
@@ -80,6 +80,6 @@ cx query resolutions decode --json |
 cxc -std=c++29 -fsyntax-only example.cpp -fcx-overload-report=decisions.jsonl --json
 ```
 
-这里报告实际发生的具名函数和成员重载决议，省略系统头内部调用、试探性查找、尚未实例化的依赖表达式和部分专用运算符路径。选中某个声明也不能保证调用最终合法，例如该函数可能已被删除。项目级查询要求所选单元通过编译。需要搜索同名声明时仍可用 `cx query overloads decode --compiler clang`。跨版本比较时必须保持编译器、目标、根包和构建配置一致。
+这里报告实际发生的具名函数和成员重载决议，省略系统头内部调用、试探性查找、尚未实例化的依赖表达式和部分专用运算符路径。选中某个声明也不能保证调用最终合法，例如该函数可能已被删除。项目级查询要求所选单元通过编译。需要搜索同名声明时仍可用 `cx inspect query overloads decode --compiler clang`。跨版本比较时必须保持编译器、目标、根包和构建配置一致。
 
 可查看[端到端用例](../tests/resolutions.py)、[协议](../schema/automation.schema.json)和[实现](../src/resolutions.cpp)。

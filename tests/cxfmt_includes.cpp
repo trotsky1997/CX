@@ -74,4 +74,11 @@ int main() {
         assert(plan_include_sort(source, ByteRange{0, real}).edits.empty());
     }
 
+    {
+        const std::string source = "\xef\xbb\xbf%:include <z>\r#include <b>\r\n#include <a>";
+        const auto plan = plan_include_sort(source);
+        assert(plan.edits.size() == 1 && plan.edits.front().range.begin == 3);
+        assert(plan.edits.front().replacement == "#include <a>\r#include <b>\r\n%:include <z>");
+        assert(plan_include_sort(source, ByteRange{4, source.size()}).edits.empty());
+    }
 }

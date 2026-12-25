@@ -38,44 +38,18 @@ enum class MissingCapturePolicy {
     error,
 };
 
-// Preserve the original native consumer surface. Both frontends compile into
-// the same owned parts; the compatibility surface only adapts result/error
-// representation and argument ordering.
-using UnmatchedCapturePolicy = MissingCapturePolicy;
-enum class ReplacementErrorCode {
-    invalid_reference, unknown_name, index_overflow, unmatched_capture,
-    invalid_range, input_limit, output_limit,
-};
-struct ReplacementError {
-    ReplacementErrorCode code = ReplacementErrorCode::invalid_reference;
-    std::size_t offset = 0;
-    std::size_t capture_index = 0;
-    bool has_capture_index = false;
-};
-struct ReplacementOptions {
-    std::size_t max_output_bytes = 16u * 1024u * 1024u;
-    UnmatchedCapturePolicy unmatched = UnmatchedCapturePolicy::empty;
-};
+class NamedRegex;
 
 // A compiled replacement template for RegexMatch byte ranges. Capture index 0
 // refers to the whole match; subsequent indices refer to groups. Supported
-// forms are $$ (literal dollar), $& (whole match), $N, and ${N}. Named captures
-// are not supported by RegexMatch and are therefore not accepted here.
+// forms are $$ (literal dollar), $& (whole match), $N, and ${N}. With a
+// NamedRegex, ${name} and $<name> bind once to owned capture indices.
 class ReplacementTemplate {
 public:
     ReplacementTemplate() = default;
 
-    using ParseResult = std::variant<ReplacementTemplate, ReplacementError>;
-    using ExpandResult = std::variant<std::string, ReplacementError>;
-    [[nodiscard]] static ParseResult parse(TextView source);
-    [[nodiscard]] static ParseResult parse(std::string_view source);
-    [[nodiscard]] ExpandResult expand(TextView input, const RegexMatch& match,
-                                      ReplacementOptions options = {}) const;
-    [[nodiscard]] ExpandResult expand(std::string_view input, const RegexMatch& match,
-                                      ReplacementOptions options = {}) const;
-
     [[nodiscard]] static Result<ReplacementTemplate, ReplacementTemplateError> compile(
-        TextView source);
+        TextView source, const NamedRegex* names = nullptr);
 
     [[nodiscard]] Result<std::string, ReplacementTemplateError> expand(
         const RegexMatch& match,

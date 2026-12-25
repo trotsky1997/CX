@@ -6,9 +6,9 @@ description: "实际解析 spdlog 的依赖版本，再离线运行程序。"
 CX 能通过 v2 API 读取 ConanCenter，也能读取 [ConanCenter Index](https://github.com/conan-io/conan-center-index) 的 Git 快照。内置名称 `conan` 指向公共服务。Git 索引可以登记到独立别名。
 
 ```bash
-cx registry add cci https://github.com/conan-io/conan-center-index.git --ref 1eef390d2560b2bca4016b430415d213e0a6567c
-cx info cci:magic_enum@0.10.0 --json
-cx info 'conan:fmt@[>=11 <12]' --json
+cx registry manage add cci https://github.com/conan-io/conan-center-index.git --ref 1eef390d2560b2bca4016b430415d213e0a6567c
+cx pkg info cci:magic_enum@0.10.0 --json
+cx pkg info 'conan:fmt@[>=11 <12]' --json
 ```
 
 ## 创建消费项目
@@ -35,7 +35,7 @@ int main() {
 
 ```bash
 cx add conan:spdlog@1.17.0 --as lib --direct --json
-cx tree --locked --offline --json
+cx pkg tree --locked --offline --json
 cx run --locked --offline
 ```
 

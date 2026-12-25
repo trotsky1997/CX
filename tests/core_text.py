@@ -1418,7 +1418,7 @@ def check_010_compat_and_live_index_add(
         "compat010:live-index-add-020",
         reg / f"sources/{ACTIVE_PROJECT}",
         env_idx_add,
-        "index",
+        "registry", "index",
         "add",
         "--index-dir",
         str(reg),
@@ -1433,7 +1433,7 @@ def check_010_compat_and_live_index_add(
     assert idx_add_resp.get("changed") is True, idx_add_resp
 
     # Verify the upgraded dual-version registry passes `cx index check` and preserves 0.1.0 + adds 0.2.0.
-    reg_check, _ = call_cx("compat010:index-check-after", reg, env_idx_add, "index", "check", "--index-dir", str(reg))
+    reg_check, _ = call_cx("compat010:index-check-after", reg, env_idx_add, "registry", "index", "check", "--index-dir", str(reg))
     assert reg_check.get("status") == "passed", reg_check
     upgraded_doc = json.loads((reg / "index.json").read_bytes().decode("utf-8"))
     upgraded_vers = {v["version"]: v for v in upgraded_doc["packages"]["cxcore"]["versions"]}
@@ -1528,7 +1528,7 @@ def check_cx_offline_text_projects(
 
     env_main = restricted_env(work, cxc=cxc, cx_index=index_dir, cache_tag="cx")
 
-    idx_check = call_cx("cx:index-check", ROOT, env_main, "index", "check", "--index-dir", str(index_dir))
+    idx_check = call_cx("cx:index-check", ROOT, env_main, "registry", "index", "check", "--index-dir", str(index_dir))
     assert idx_check.get("status") == "passed" and idx_check.get("packages", 0) >= 5, idx_check
     assert idx_check.get("releases", 0) >= 6, idx_check
 
@@ -1617,7 +1617,7 @@ def check_cx_offline_text_projects(
             raise RuntimeError(f"[{tag}] unexpected stdout: {r_run.get('stdout')!r}")
         r_test = call_cx(f"cx:{tag}:test", pdir, penv, "test", "--locked", "--offline")
         assert r_test.get("failed") == 0 and r_test.get("passed") == 1, r_test
-        r_safety = call_cx(f"cx:{tag}:safety", pdir, penv, "safety", "report", "--locked", "--offline")
+        r_safety = call_cx(f"cx:{tag}:safety", pdir, penv, "inspect", "safety", "report", "--locked", "--offline")
         assert (
             r_safety.get("ok")
             and r_safety.get("complete")
@@ -1710,7 +1710,7 @@ def check_cx_offline_text_projects(
     bundle = work / "b"
     if bundle.exists():
         shutil.rmtree(bundle)
-    call_cx("cx:replay:fetch-out", ro, env_ro, "fetch", "--all-locked", "--offline", "--out", str(bundle))
+    call_cx("cx:replay:fetch-out", ro, env_ro, "pkg", "fetch", "--all-locked", "--offline", "--out", str(bundle))
     shutil.rmtree(snap)
 
     rd = work / "rd"
@@ -1722,7 +1722,7 @@ def check_cx_offline_text_projects(
     shutil.copyfile(ro / "cx.lock", rd / "cx.lock")
     lock_before = (rd / "cx.lock").read_bytes()
     env_rd = restricted_env(work, cxc=cxc, cache_tag="rd")
-    call_cx("cx:replay:fetch-from", rd, env_rd, "fetch", "--all-locked", "--offline", "--from", str(bundle))
+    call_cx("cx:replay:fetch-from", rd, env_rd, "pkg", "fetch", "--all-locked", "--offline", "--from", str(bundle))
     call_cx("cx:replay:check", rd, env_rd, "check", "--locked", "--offline")
     call_cx("cx:replay:build", rd, env_rd, "build", "--locked", "--offline")
     r_rep = call_cx("cx:replay:run", rd, env_rd, "run", "--locked", "--offline")

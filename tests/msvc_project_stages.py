@@ -36,7 +36,7 @@ class MsvcProjectStages(unittest.TestCase):
         payload = {"descriptor": self.descriptor, "manifest": self.manifest} if request is None else request
         source = self.root / "request.json"
         source.write_text(json.dumps(payload), encoding="utf-8")
-        result = subprocess.run([str(CX), "msvc", operation, "--root", str(self.root), "--from", str(source), "--json", *extra],
+        result = subprocess.run([str(CX), "backend", "msvc", operation, "--root", str(self.root), "--from", str(source), "--json", *extra],
                                 cwd=self.root, text=True, encoding="utf-8", capture_output=True, timeout=30)
         try:
             value = json.loads(result.stdout)
