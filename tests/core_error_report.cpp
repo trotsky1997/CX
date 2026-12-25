@@ -331,6 +331,19 @@ void test_formatting_and_truncation_markers() {
 } // namespace
 
 int main() {
+    {
+        cx::ErrorReport report(cx::Error::overflow(cx::CoreOperation::try_add),"sensitive message","private operation","/private/path");
+        CX_CHECK(report.record_side_effect("private action","private resource",cx::SideEffectStatus::partial,"private detail"));
+        CX_CHECK(report.add_cause(cx::Error::out_of_range(),"private cause"));
+        CX_CHECK(report.add_child("private child",cx::Error::division_by_zero()));
+        char redacted[256]{};
+        auto result=report.format_public_into(redacted);
+        std::string_view safe(redacted,result.written);
+        CX_CHECK(safe=="cx.core.overflow [op=try_add]\neffect partial\ncause cx.core.out_of_range\nchild cx.core.division_by_zero\n");
+        CX_CHECK(result.required==result.written);
+        auto short_result=report.format_public_into(std::span(redacted).first(9));
+        CX_CHECK(short_result.written==9 && short_result.required==result.required);
+    }
     test_owning_identity_and_context_normalization();
     test_preserved_context_truncation_and_real_owner_failure();
     test_cause_chain_wrap_and_bounds();
