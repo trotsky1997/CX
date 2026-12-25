@@ -54,8 +54,8 @@ Reproduce:
     python3 tests/s03_native_type_lookup_unit.py
     python3 tests/s03_native_type_lookup_cli.py --cx ACTUAL_STAGE_CX --cxc ACTUAL_STAGE_NATIVE_CXC --work ACTUAL_WORK --receipts ACTUAL_RECEIPTS
 
-Real whole-project execution is pending; do not check this stage leaf based
-on the source or unit harness alone.
+The complete real whole-project acceptance has passed on the final stage
+artifacts; see the measured receipt below.
 
 Primary working-draft references: namespace aliases nominate an existing
 namespace, qualified lookup searches its nominated context, and alias
@@ -63,3 +63,28 @@ declarations do not introduce a distinct underlying type.
 - https://timsong-cpp.github.io/cppwp/namespace.alias
 - https://timsong-cpp.github.io/cppwp/basic.lookup.qual
 - https://timsong-cpp.github.io/cppwp/dcl.typedef
+
+## Final actual S03 receipt
+
+The independent actual CX runner exited zero. Both real Native source TUs
+compiled to distinct ELF objects, were linked by the actual internal
+cxclinker, and the application executed with exit 42. The accepted
+published report for each TU recorded mode 1, typeIdentityChecks=41,
+lookupIdentityChecks=8, functions=2, initializedFunctions=2, errors=0 and
+unsafe=0. These are measured checks on the two actual TUs, not a speed
+baseline or general proof. The same-TU closed call was actually exercised;
+no cross-TU external-call proof is claimed.
+
+Three replacements of the same a.cpp source path each caused a genuinely
+observed Native Strict compiler invocation:
+- Missing value name: frontend diagnostic a.cpp:6:12, undeclared name.
+- Missing qualified type: frontend diagnostic a.cpp:5:5, undeclared name.
+- Uninitialized valid alias: actual Native Strict CXN1003, a.cpp:6:12.
+
+The first two are ordinary Native frontend name/type semantic failures
+before a successful safety proof, not fabricated Strict report rejections.
+For each of the three observed failures, the rejected object and accepted
+published sidecar were absent, no linker was invoked and no stale program
+was executed. Each subsequent restoration rebuilt, linked and actually ran
+with exit 42. This is the measured current scope; no claim is made about
+conversion or overload resolution, full Strict, or later Core modules.

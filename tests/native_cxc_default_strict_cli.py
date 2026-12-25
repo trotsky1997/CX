@@ -111,7 +111,7 @@ int main(){return calc::answer();}
     # Preserve the compiler's diagnostic, but never fabricate type facts.
     unresolved=project("unresolved","int main(){return unresolved_name;}\n")
     res=call(unresolved,"build","--offline","--json","-j1",trace="lookup.exec",check=False)
-    assert res.returncode!=0 and "unresolved_name" in res.stderr+res.stdout,res
+    assert res.returncode!=0 and "main.cpp:1:19: undeclared name" in res.stderr+res.stdout,res
     unresolved_doc=json.loads(res.stdout)
     assert "nativeSafety" not in unresolved_doc.get("safety",{}),unresolved_doc
     assert "main.cpp:1:19" in res.stderr+res.stdout,res
