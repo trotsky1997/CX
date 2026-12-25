@@ -77,7 +77,7 @@ class RecordStream {
     [[nodiscard]] Next fail(RecordStreamFailure reason,
                             std::optional<E> cause = {}, bool known = true) {
         failed_ = true;
-        return std::unexpected(Error{reason, std::move(cause), known});
+        return cx::Unexpected(Error{reason, std::move(cause), known});
     }
 
     [[nodiscard]] bool append(Bytes bytes) {
@@ -114,7 +114,7 @@ class RecordStream {
     // An empty optional denotes EOF and can be requested repeatedly.
     [[nodiscard]] Next next() & {
         if (failed_)
-            return std::unexpected(Error{RecordStreamFailure::terminated, {}, true});
+            return cx::Unexpected(Error{RecordStreamFailure::terminated, {}, true});
         if (delimiter_.empty())
             return fail(RecordStreamFailure::empty_delimiter);
         if (scratch_.empty())

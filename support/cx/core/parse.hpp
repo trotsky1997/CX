@@ -65,7 +65,7 @@ parse_integer(TextView input, ParseIntegerOptions options = {}) noexcept {
     if (options.base < 2 || options.base > 36 ||
         (options.whitespace != ParseWhitespace::reject &&
          options.whitespace != ParseWhitespace::trim_ascii))
-        return std::unexpected(ParseError(ParseErrorCode::invalid_options, 0));
+        return cx::Unexpected(ParseError(ParseErrorCode::invalid_options, 0));
 
     std::size_t first = 0, last = original.size();
     if (options.whitespace == ParseWhitespace::trim_ascii) {
@@ -74,21 +74,21 @@ parse_integer(TextView input, ParseIntegerOptions options = {}) noexcept {
     } else {
         for (std::size_t i = 0; i < original.size(); ++i)
             if (detail_parse_ascii_space(original[i]))
-                return std::unexpected(ParseError(ParseErrorCode::invalid_digit, i));
+                return cx::Unexpected(ParseError(ParseErrorCode::invalid_digit, i));
     }
     if (first == last)
-        return std::unexpected(ParseError(ParseErrorCode::empty_input, first));
+        return cx::Unexpected(ParseError(ParseErrorCode::empty_input, first));
 
     std::size_t digits = first;
     if (original[digits] == '+' || original[digits] == '-') {
         const char sign = original[digits];
         if (sign == '+' && !options.allow_leading_plus)
-            return std::unexpected(ParseError(ParseErrorCode::invalid_sign, digits));
+            return cx::Unexpected(ParseError(ParseErrorCode::invalid_sign, digits));
         if (sign == '-' && !std::is_signed_v<T>)
-            return std::unexpected(ParseError(ParseErrorCode::invalid_sign, digits));
+            return cx::Unexpected(ParseError(ParseErrorCode::invalid_sign, digits));
         ++digits;
         if (digits == last)
-            return std::unexpected(ParseError(ParseErrorCode::sign_only, digits));
+            return cx::Unexpected(ParseError(ParseErrorCode::sign_only, digits));
     }
 
     T value{};
@@ -96,12 +96,12 @@ parse_integer(TextView input, ParseIntegerOptions options = {}) noexcept {
     const char* end = original.data() + last;
     auto parsed = std::from_chars(begin, end, value, options.base);
     if (parsed.ec == std::errc::result_out_of_range)
-        return std::unexpected(ParseError(ParseErrorCode::overflow,
+        return cx::Unexpected(ParseError(ParseErrorCode::overflow,
                                           static_cast<std::size_t>(parsed.ptr - original.data())));
     if (parsed.ec == std::errc::invalid_argument)
-        return std::unexpected(ParseError(ParseErrorCode::invalid_digit, digits));
+        return cx::Unexpected(ParseError(ParseErrorCode::invalid_digit, digits));
     if (parsed.ptr != end)
-        return std::unexpected(ParseError(ParseErrorCode::invalid_digit,
+        return cx::Unexpected(ParseError(ParseErrorCode::invalid_digit,
                                           static_cast<std::size_t>(parsed.ptr - original.data())));
     return value;
 }

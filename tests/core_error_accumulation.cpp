@@ -13,7 +13,7 @@ import cx.core;
 int main() {
     cx::ErrorAccumulator errors;
     cx::Result<int> good = 7;
-    cx::Result<int> bad = std::unexpected(cx::Error::overflow(cx::CoreOperation::try_add));
+    cx::Result<int> bad = cx::Unexpected(cx::Error::overflow(cx::CoreOperation::try_add));
 
     assert(errors.add_result("profile.age", good));
     assert(errors.size() == 0);

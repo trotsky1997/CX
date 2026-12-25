@@ -76,7 +76,7 @@ class OwnedLineStream {
             LineError<E> error{LineFailure::invalid_utf8, confirmed_, line_number_,
                                std::nullopt, true, text.error().byte_offset()};
             terminal_ = true;
-            return std::unexpected(failure(OwnedLineStreamFailure::line_reader_error,
+            return cx::Unexpected(failure(OwnedLineStreamFailure::line_reader_error,
                                            std::move(error)));
         }
         OwnedLine line{line_offset_, line_number_,
@@ -101,42 +101,42 @@ class OwnedLineStream {
 
     [[nodiscard]] Result<std::optional<OwnedLine>, OwnedLineStreamError<E>> next() & {
         if (terminal_)
-            return std::unexpected(failure(OwnedLineStreamFailure::line_reader_error));
+            return cx::Unexpected(failure(OwnedLineStreamFailure::line_reader_error));
         for (;;) {
             if (stop_.stop_requested()) {
                 terminal_ = true;
-                return std::unexpected(failure(OwnedLineStreamFailure::cancelled));
+                return cx::Unexpected(failure(OwnedLineStreamFailure::cancelled));
             }
             if (pos_ == end_ && !eof_) {
                 if (options_.line.buffer_bytes == 0) {
                     terminal_ = true;
-                    return std::unexpected(failure(OwnedLineStreamFailure::line_reader_error,
+                    return cx::Unexpected(failure(OwnedLineStreamFailure::line_reader_error,
                         LineError<E>{LineFailure::empty_buffer, confirmed_, line_number_,
                                      std::nullopt, true, std::nullopt}));
                 }
                 if (confirmed_ >= options_.max_source_bytes) {
                     terminal_ = true;
-                    return std::unexpected(failure(OwnedLineStreamFailure::byte_budget_exceeded));
+                    return cx::Unexpected(failure(OwnedLineStreamFailure::byte_budget_exceeded));
                 }
                 const auto remaining = options_.max_source_bytes - confirmed_;
                 const auto request = scratch_.size() < remaining ? scratch_.size() : remaining;
                 auto step = reader_->read_some(scratch_.bytes().first(request));
                 if (!step) {
                     terminal_ = true;
-                    return std::unexpected(failure(OwnedLineStreamFailure::line_reader_error,
+                    return cx::Unexpected(failure(OwnedLineStreamFailure::line_reader_error,
                         LineError<E>{LineFailure::reader_error, confirmed_, line_number_,
                                      std::optional<E>(std::in_place, std::move(step.error())),
                                      true, std::nullopt}));
                 }
                 if (step->count > request) {
                     terminal_ = true;
-                    return std::unexpected(failure(OwnedLineStreamFailure::line_reader_error,
+                    return cx::Unexpected(failure(OwnedLineStreamFailure::line_reader_error,
                         LineError<E>{LineFailure::invalid_count, confirmed_, line_number_,
                                      std::nullopt, false, std::nullopt}));
                 }
                 if (step->count > static_cast<std::size_t>(-1) - confirmed_) {
                     terminal_ = true;
-                    return std::unexpected(failure(OwnedLineStreamFailure::line_reader_error,
+                    return cx::Unexpected(failure(OwnedLineStreamFailure::line_reader_error,
                         LineError<E>{LineFailure::counter_overflow, confirmed_, line_number_,
                                      std::nullopt, true, std::nullopt}));
                 }
@@ -149,11 +149,11 @@ class OwnedLineStream {
                 // Do not emit a newly buffered line after observing the stop.
                 if (stop_.stop_requested()) {
                     terminal_ = true;
-                    return std::unexpected(failure(OwnedLineStreamFailure::cancelled));
+                    return cx::Unexpected(failure(OwnedLineStreamFailure::cancelled));
                 }
                 if (step->count == 0 && !step->eof) {
                     terminal_ = true;
-                    return std::unexpected(failure(OwnedLineStreamFailure::line_reader_error,
+                    return cx::Unexpected(failure(OwnedLineStreamFailure::line_reader_error,
                         LineError<E>{LineFailure::no_progress, confirmed_, line_number_,
                                      std::nullopt, true, std::nullopt}));
                 }
@@ -170,7 +170,7 @@ class OwnedLineStream {
             if (byte == std::byte{0x0A}) {
                 if (pending_.size() >= options_.line.max_line_bytes) {
                     terminal_ = true;
-                    return std::unexpected(failure(OwnedLineStreamFailure::line_reader_error,
+                    return cx::Unexpected(failure(OwnedLineStreamFailure::line_reader_error,
                         LineError<E>{LineFailure::line_too_long, confirmed_, line_number_,
                                      std::nullopt, true, std::nullopt}));
                 }
@@ -181,7 +181,7 @@ class OwnedLineStream {
             }
             if (pending_.size() >= options_.line.max_line_bytes) {
                 terminal_ = true;
-                return std::unexpected(failure(OwnedLineStreamFailure::line_reader_error,
+                return cx::Unexpected(failure(OwnedLineStreamFailure::line_reader_error,
                     LineError<E>{LineFailure::line_too_long, confirmed_, line_number_,
                                  std::nullopt, true, std::nullopt}));
             }

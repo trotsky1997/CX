@@ -37,7 +37,7 @@ struct FaultReader {
     enum class Mode { error, invalid_count, no_progress } mode;
     Result<Read, MemoryStreamError> read_some(MutableBytes destination) {
         switch (mode) {
-        case Mode::error: return std::unexpected(MemoryStreamError::no_space);
+        case Mode::error: return cx::Unexpected(MemoryStreamError::no_space);
         case Mode::invalid_count: return Read{destination.size() + 1, false};
         case Mode::no_progress: return Read{0, false};
         }

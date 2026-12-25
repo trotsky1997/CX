@@ -52,20 +52,20 @@ template <class Reader>
         const std::size_t remaining = destination.size() - done;
         auto step = reader.read_some(destination.subspan(done));
         if (!step)
-            return std::unexpected(TransferError<E>{
+            return cx::Unexpected(TransferError<E>{
                 TransferFailure::operation_error, done,
                 std::optional<E>(std::in_place, std::move(step.error())), true});
         if (step->count > remaining)
-            return std::unexpected(TransferError<E>{
+            return cx::Unexpected(TransferError<E>{
                 TransferFailure::invalid_count, done, std::nullopt, false});
         done += step->count; // bounded by remaining, so cannot overflow size().
         if (done == destination.size())
             return done; // An exactly satisfying final block may also carry EOF.
         if (step->eof)
-            return std::unexpected(TransferError<E>{
+            return cx::Unexpected(TransferError<E>{
                 TransferFailure::end_of_stream, done, std::nullopt, true});
         if (step->count == 0)
-            return std::unexpected(TransferError<E>{
+            return cx::Unexpected(TransferError<E>{
                 TransferFailure::no_progress, done, std::nullopt, true});
     }
     return done; // Empty request: do not probe the endpoint or infer EOF.
@@ -82,15 +82,15 @@ template <class Writer>
         const std::size_t remaining = source.size() - done;
         auto step = writer.write_some(source.subspan(done));
         if (!step)
-            return std::unexpected(TransferError<E>{
+            return cx::Unexpected(TransferError<E>{
                 TransferFailure::operation_error, done,
                 std::optional<E>(std::in_place, std::move(step.error())), true});
         if (*step > remaining)
-            return std::unexpected(TransferError<E>{
+            return cx::Unexpected(TransferError<E>{
                 TransferFailure::invalid_count, done, std::nullopt, false});
         done += *step;
         if (*step == 0)
-            return std::unexpected(TransferError<E>{
+            return cx::Unexpected(TransferError<E>{
                 TransferFailure::no_progress, done, std::nullopt, true});
     }
     return done;

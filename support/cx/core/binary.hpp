@@ -7,7 +7,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <string_view>
 
 namespace cx {
@@ -41,7 +40,7 @@ class BinaryReader {
     template <std::size_t N, bool Little>
     [[nodiscard]] Result<std::uint64_t, BinaryError> read_integer() noexcept {
         if (N > input_.size() - position_)
-            return std::unexpected(BinaryError(BinaryErrorKind::insufficient_bytes, position_));
+            return cx::Unexpected(BinaryError(BinaryErrorKind::insufficient_bytes, position_));
         std::uint64_t value = 0;
         for (std::size_t i = 0; i < N; ++i) {
             const std::size_t shift_index = Little ? i : (N - 1 - i);
@@ -60,19 +59,19 @@ class BinaryReader {
     Bytes remainder() && = delete;
     Bytes consumed() && = delete;
     [[nodiscard]] Result<std::uint8_t, BinaryError> read_u8() noexcept {
-        auto v = read_integer<1, true>(); if (!v) return std::unexpected(v.error()); return static_cast<std::uint8_t>(*v);
+        auto v = read_integer<1, true>(); if (!v) return cx::Unexpected(v.error()); return static_cast<std::uint8_t>(*v);
     }
     [[nodiscard]] Result<std::uint16_t, BinaryError> read_u16_le() noexcept {
-        auto v = read_integer<2, true>(); if (!v) return std::unexpected(v.error()); return static_cast<std::uint16_t>(*v);
+        auto v = read_integer<2, true>(); if (!v) return cx::Unexpected(v.error()); return static_cast<std::uint16_t>(*v);
     }
     [[nodiscard]] Result<std::uint16_t, BinaryError> read_u16_be() noexcept {
-        auto v = read_integer<2, false>(); if (!v) return std::unexpected(v.error()); return static_cast<std::uint16_t>(*v);
+        auto v = read_integer<2, false>(); if (!v) return cx::Unexpected(v.error()); return static_cast<std::uint16_t>(*v);
     }
     [[nodiscard]] Result<std::uint32_t, BinaryError> read_u32_le() noexcept {
-        auto v = read_integer<4, true>(); if (!v) return std::unexpected(v.error()); return static_cast<std::uint32_t>(*v);
+        auto v = read_integer<4, true>(); if (!v) return cx::Unexpected(v.error()); return static_cast<std::uint32_t>(*v);
     }
     [[nodiscard]] Result<std::uint32_t, BinaryError> read_u32_be() noexcept {
-        auto v = read_integer<4, false>(); if (!v) return std::unexpected(v.error()); return static_cast<std::uint32_t>(*v);
+        auto v = read_integer<4, false>(); if (!v) return cx::Unexpected(v.error()); return static_cast<std::uint32_t>(*v);
     }
     [[nodiscard]] Result<std::uint64_t, BinaryError> read_u64_le() noexcept { return read_integer<8, true>(); }
     [[nodiscard]] Result<std::uint64_t, BinaryError> read_u64_be() noexcept { return read_integer<8, false>(); }
@@ -84,18 +83,18 @@ class BinaryReader {
             const unsigned char b = std::to_integer<unsigned char>(input_[start + i]);
             const unsigned char payload = static_cast<unsigned char>(b & 0x7f);
             if (i == 9 && payload > 1)
-                return std::unexpected(BinaryError(BinaryErrorKind::overflow, start));
+                return cx::Unexpected(BinaryError(BinaryErrorKind::overflow, start));
             value |= static_cast<std::uint64_t>(payload) << (i * 7);
             if ((b & 0x80) == 0) {
                 if (i != 0 && payload == 0)
-                    return std::unexpected(BinaryError(BinaryErrorKind::invalid_varint, start));
+                    return cx::Unexpected(BinaryError(BinaryErrorKind::invalid_varint, start));
                 position_ = start + i + 1;
                 return value;
             }
         }
         if (count == 10)
-            return std::unexpected(BinaryError(BinaryErrorKind::invalid_varint, start));
-        return std::unexpected(BinaryError(BinaryErrorKind::insufficient_bytes, start));
+            return cx::Unexpected(BinaryError(BinaryErrorKind::invalid_varint, start));
+        return cx::Unexpected(BinaryError(BinaryErrorKind::insufficient_bytes, start));
     }
 };
 
@@ -105,7 +104,7 @@ class BinaryWriter {
     template <std::size_t N, bool Little>
     [[nodiscard]] Result<void, BinaryError> write_integer(std::uint64_t value) noexcept {
         if (N > output_.size() - position_)
-            return std::unexpected(BinaryError(BinaryErrorKind::insufficient_bytes, position_));
+            return cx::Unexpected(BinaryError(BinaryErrorKind::insufficient_bytes, position_));
         for (std::size_t i = 0; i < N; ++i) {
             const std::size_t shift_index = Little ? i : (N - 1 - i);
             output_[position_ + i] = static_cast<std::byte>((value >> (shift_index * 8)) & 0xffu);
@@ -138,7 +137,7 @@ class BinaryWriter {
             encoded[count++] = static_cast<std::byte>(b);
         } while (value != 0);
         if (count > output_.size() - position_)
-            return std::unexpected(BinaryError(BinaryErrorKind::insufficient_bytes, position_));
+            return cx::Unexpected(BinaryError(BinaryErrorKind::insufficient_bytes, position_));
         for (std::size_t i = 0; i < count; ++i) output_[position_ + i] = encoded[i];
         position_ += count;
         return {};

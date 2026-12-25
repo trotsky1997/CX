@@ -54,12 +54,12 @@ class Utf8Lines {
         // A trailing CR can temporarily exceed the line budget if the next
         // byte is LF. If this is not LF, that CR was the first excess byte.
         if (pending_.size() > max_line_bytes_)
-            return std::unexpected(Utf8LineError(Utf8LineErrorCode::line_too_long, offset - 1));
+            return cx::Unexpected(Utf8LineError(Utf8LineErrorCode::line_too_long, offset - 1));
         pending_.push_back(static_cast<char>(byte));
         if (remaining_ == 0) {
             if (byte <= 0x7f) {
                 if (pending_.size() > max_line_bytes_ && byte != '\r')
-                    return std::unexpected(Utf8LineError(Utf8LineErrorCode::line_too_long, offset));
+                    return cx::Unexpected(Utf8LineError(Utf8LineErrorCode::line_too_long, offset));
                 return {};
             }
             sequence_offset_ = offset;
@@ -70,21 +70,21 @@ class Utf8Lines {
             } else if (byte >= 0xf0 && byte <= 0xf4) {
                 scalar_ = byte & 0x07; minimum_ = 0x10000; remaining_ = 3;
             } else {
-                return std::unexpected(Utf8LineError(Utf8LineErrorCode::invalid_utf8, offset));
+                return cx::Unexpected(Utf8LineError(Utf8LineErrorCode::invalid_utf8, offset));
             }
         } else {
             if (!detail::is_utf8_continuation(byte))
-                return std::unexpected(Utf8LineError(Utf8LineErrorCode::invalid_utf8,
+                return cx::Unexpected(Utf8LineError(Utf8LineErrorCode::invalid_utf8,
                                                      sequence_offset_));
             scalar_ = (scalar_ << 6) | (byte & 0x3f);
             --remaining_;
             if (remaining_ == 0 && (scalar_ < minimum_ || scalar_ > 0x10ffff ||
                                     (scalar_ >= 0xd800 && scalar_ <= 0xdfff)))
-                return std::unexpected(Utf8LineError(Utf8LineErrorCode::invalid_utf8,
+                return cx::Unexpected(Utf8LineError(Utf8LineErrorCode::invalid_utf8,
                                                      sequence_offset_));
         }
         if (pending_.size() > max_line_bytes_ && byte != '\r')
-            return std::unexpected(Utf8LineError(Utf8LineErrorCode::line_too_long, offset));
+            return cx::Unexpected(Utf8LineError(Utf8LineErrorCode::line_too_long, offset));
         return {};
     }
 
@@ -99,7 +99,7 @@ class Utf8Lines {
 
     [[nodiscard]] Result<std::vector<Utf8Line>, Utf8LineError> push(Bytes chunk) {
         if (finished_)
-            return std::unexpected(Utf8LineError(Utf8LineErrorCode::already_finished,
+            return cx::Unexpected(Utf8LineError(Utf8LineErrorCode::already_finished,
                                                  stream_offset_));
         ready_.clear();
         for (const std::byte raw : chunk) {
@@ -107,17 +107,17 @@ class Utf8Lines {
             const std::size_t at = stream_offset_++;
             if (byte == '\n') {
                 if (remaining_ != 0)
-                    return std::unexpected(Utf8LineError(Utf8LineErrorCode::invalid_utf8,
+                    return cx::Unexpected(Utf8LineError(Utf8LineErrorCode::invalid_utf8,
                                                          sequence_offset_));
                 const bool cr = !pending_.empty() && pending_.back() == '\r';
                 if (cr) pending_.pop_back();
                 if (pending_.size() > max_line_bytes_)
-                    return std::unexpected(Utf8LineError(Utf8LineErrorCode::line_too_long,
+                    return cx::Unexpected(Utf8LineError(Utf8LineErrorCode::line_too_long,
                                                          at - 1));
                 emit_line(at + 1);
             } else {
                 auto result = append_byte(byte, at);
-                if (!result) return std::unexpected(result.error());
+                if (!result) return cx::Unexpected(result.error());
             }
         }
         return std::move(ready_);
@@ -125,14 +125,14 @@ class Utf8Lines {
 
     [[nodiscard]] Result<std::vector<Utf8Line>, Utf8LineError> finish() {
         if (finished_)
-            return std::unexpected(Utf8LineError(Utf8LineErrorCode::already_finished,
+            return cx::Unexpected(Utf8LineError(Utf8LineErrorCode::already_finished,
                                                  stream_offset_));
         ready_.clear();
         if (remaining_ != 0)
-            return std::unexpected(Utf8LineError(Utf8LineErrorCode::invalid_utf8,
+            return cx::Unexpected(Utf8LineError(Utf8LineErrorCode::invalid_utf8,
                                                  sequence_offset_));
         if (pending_.size() > max_line_bytes_)
-            return std::unexpected(Utf8LineError(Utf8LineErrorCode::line_too_long,
+            return cx::Unexpected(Utf8LineError(Utf8LineErrorCode::line_too_long,
                                                  stream_offset_ - 1));
         if (!pending_.empty()) emit_line(stream_offset_);
         finished_ = true;

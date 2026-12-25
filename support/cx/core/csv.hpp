@@ -80,17 +80,17 @@ class CsvReader {
     explicit CsvReader(CsvLimits limits = {}) : limits_(limits) {}
 
     [[nodiscard]] Result<void, CsvError> feed(std::string_view chunk) {
-        if (failed_) return std::unexpected(*failed_);
+        if (failed_) return cx::Unexpected(*failed_);
         for (char c : chunk) {
             const std::size_t at = bytes_;
-            if (bytes_ >= limits_.max_bytes) return std::unexpected(error(CsvErrorCode::byte_limit, at));
+            if (bytes_ >= limits_.max_bytes) return cx::Unexpected(error(CsvErrorCode::byte_limit, at));
             ++bytes_;
             if (pending_cr_) {
                 pending_cr_ = false;
-                if (c != '\n') return std::unexpected(error(CsvErrorCode::bare_carriage_return, at - 1));
+                if (c != '\n') return cx::Unexpected(error(CsvErrorCode::bare_carriage_return, at - 1));
                 if (state_ == State::quote_closed || state_ == State::unquoted || state_ == State::field_start) {
                     (void)end_row(at + 1);
-                    if (failed_) return std::unexpected(*failed_);
+                    if (failed_) return cx::Unexpected(*failed_);
                     continue;
                 }
             }
@@ -104,37 +104,37 @@ class CsvReader {
                 if (c == '"') { field_.push_back('"'); state_ = State::quoted; }
                 else if (c == ',') {
                     (void)add_field(at);
-                    if (failed_) return std::unexpected(*failed_);
+                    if (failed_) return cx::Unexpected(*failed_);
                     if (row_.size() >= limits_.max_columns)
-                        return std::unexpected(error(CsvErrorCode::column_limit, at));
+                        return cx::Unexpected(error(CsvErrorCode::column_limit, at));
                     state_ = State::field_start;
                 }
-                else return std::unexpected(error(CsvErrorCode::data_after_quote, at));
+                else return cx::Unexpected(error(CsvErrorCode::data_after_quote, at));
                 continue;
             }
             if (c == ',') {
                 (void)add_field(at);
-                if (failed_) return std::unexpected(*failed_);
+                if (failed_) return cx::Unexpected(*failed_);
                 if (row_.size() >= limits_.max_columns)
-                    return std::unexpected(error(CsvErrorCode::column_limit, at));
+                    return cx::Unexpected(error(CsvErrorCode::column_limit, at));
                 state_ = State::field_start;
             }
             else if (c == '"') {
-                if (state_ != State::field_start) return std::unexpected(error(CsvErrorCode::unexpected_quote, at));
+                if (state_ != State::field_start) return cx::Unexpected(error(CsvErrorCode::unexpected_quote, at));
                 state_ = State::quoted;
-            } else if (c == '\n') return std::unexpected(error(CsvErrorCode::bare_carriage_return, at));
+            } else if (c == '\n') return cx::Unexpected(error(CsvErrorCode::bare_carriage_return, at));
             else { field_.push_back(c); state_ = State::unquoted; }
         }
         return {};
     }
 
     [[nodiscard]] Result<std::vector<CsvRow>, CsvError> finish() {
-        if (failed_) return std::unexpected(*failed_);
-        if (pending_cr_) return std::unexpected(error(CsvErrorCode::bare_carriage_return, bytes_ - 1));
-        if (state_ == State::quoted) return std::unexpected(error(CsvErrorCode::unterminated_quote, bytes_));
+        if (failed_) return cx::Unexpected(*failed_);
+        if (pending_cr_) return cx::Unexpected(error(CsvErrorCode::bare_carriage_return, bytes_ - 1));
+        if (state_ == State::quoted) return cx::Unexpected(error(CsvErrorCode::unterminated_quote, bytes_));
         if (bytes_ != row_start_) {
-            if (rows_.size() >= limits_.max_rows) return std::unexpected(error(CsvErrorCode::row_limit, bytes_));
-            if (row_.size() >= limits_.max_columns) return std::unexpected(error(CsvErrorCode::column_limit, bytes_));
+            if (rows_.size() >= limits_.max_rows) return cx::Unexpected(error(CsvErrorCode::row_limit, bytes_));
+            if (row_.size() >= limits_.max_columns) return cx::Unexpected(error(CsvErrorCode::column_limit, bytes_));
             row_.push_back(std::move(field_));
             rows_.push_back(std::move(row_));
         }

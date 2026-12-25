@@ -2,7 +2,6 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -82,7 +81,7 @@ template <class R>
 concept can_try_pop = requires(R &r) { r.try_pop(); };
 
 static_assert(sizeof(cx::Error) == 2);
-static_assert(std::same_as<cx::Result<void, cx::RingError>, std::expected<void, cx::RingError>>);
+static_assert(std::same_as<decltype(std::declval<cx::Result<void,cx::RingError>&>().error()),cx::RingError&>);
 static_assert(cx::error_code(cx::RingError::full) == "cx.core.full");
 static_assert(cx::error_code(cx::RingError::empty) == "cx.core.empty");
 

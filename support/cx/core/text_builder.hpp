@@ -67,17 +67,17 @@ class TextBuilder {
     [[nodiscard]] Result<void, TextBuilderError> append(TextView text) {
         const auto bytes = text.utf8();
         if (!fits(bytes.size()))
-            return std::unexpected(TextBuilderError::output_limit);
+            return cx::Unexpected(TextBuilderError::output_limit);
         utf8_.append(bytes);
         return {};
     }
 
     [[nodiscard]] Result<void, TextBuilderError> append(char32_t scalar) {
         if (!valid_scalar(scalar))
-            return std::unexpected(TextBuilderError::invalid_scalar);
+            return cx::Unexpected(TextBuilderError::invalid_scalar);
         const std::size_t count = encoded_size(scalar);
         if (!fits(count))
-            return std::unexpected(TextBuilderError::output_limit);
+            return cx::Unexpected(TextBuilderError::output_limit);
         char encoded[4];
         encode(scalar, encoded);
         utf8_.append(encoded, count);
@@ -87,10 +87,10 @@ class TextBuilder {
     [[nodiscard]] Result<void, TextBuilderError> append_repeat(char32_t scalar,
                                                                std::size_t count) {
         if (!valid_scalar(scalar))
-            return std::unexpected(TextBuilderError::invalid_scalar);
+            return cx::Unexpected(TextBuilderError::invalid_scalar);
         const std::size_t width = encoded_size(scalar);
         if (count > (max_bytes_ - utf8_.size()) / width)
-            return std::unexpected(TextBuilderError::output_limit);
+            return cx::Unexpected(TextBuilderError::output_limit);
         char encoded[4];
         encode(scalar, encoded);
         for (std::size_t i = 0; i < count; ++i)
@@ -106,7 +106,7 @@ class TextBuilder {
         const auto bytes = text.utf8();
         if (bytes.empty() || count == 0) return {};
         if (count > (max_bytes_ - utf8_.size()) / bytes.size())
-            return std::unexpected(TextBuilderError::output_limit);
+            return cx::Unexpected(TextBuilderError::output_limit);
         for (std::size_t i = 0; i < count; ++i)
             utf8_.append(bytes);
         return {};
@@ -119,18 +119,18 @@ class TextBuilder {
         std::size_t required = 0;
         for (const auto item : items) {
             if (item.byte_size() > max_bytes_ - utf8_.size() - required)
-                return std::unexpected(TextBuilderError::output_limit);
+                return cx::Unexpected(TextBuilderError::output_limit);
             required += item.byte_size();
         }
         if (items.size() > 1) {
             const std::size_t separators = items.size() - 1;
             if (separator.byte_size() != 0 &&
                 separators > (max_bytes_ - utf8_.size() - required) / separator.byte_size())
-                return std::unexpected(TextBuilderError::output_limit);
+                return cx::Unexpected(TextBuilderError::output_limit);
             required += separators * separator.byte_size();
         }
         if (!fits(required))
-            return std::unexpected(TextBuilderError::output_limit);
+            return cx::Unexpected(TextBuilderError::output_limit);
 
         for (std::size_t i = 0; i < items.size(); ++i) {
             if (i != 0) utf8_.append(separator.utf8());

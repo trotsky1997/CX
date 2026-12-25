@@ -16,7 +16,7 @@ struct Reader {
         ++calls;
         if (mode == Mode::zero) return cx::io::Read{0, false};
         if (calls == 2 && mode == Mode::error_after_prefix)
-            return std::unexpected(Failure::would_block);
+            return cx::Unexpected(Failure::would_block);
         if (calls == 2 && mode == Mode::invalid_after_prefix)
             return cx::io::Read{std::numeric_limits<std::size_t>::max(), false};
         auto n = length - cursor;
@@ -35,12 +35,12 @@ struct Writer {
         ++calls;
         if (mode == Mode::zero) return 0;
         if (calls == 2 && mode == Mode::error_after_prefix)
-            return std::unexpected(Failure::would_block);
+            return cx::Unexpected(Failure::would_block);
         if (calls == 2 && mode == Mode::invalid_after_prefix)
             return std::numeric_limits<std::size_t>::max();
         auto n = bytes.size();
         if (n > 2) n = 2;
-        if (n > output.size() - cursor) return std::unexpected(Failure::broken);
+        if (n > output.size() - cursor) return cx::Unexpected(Failure::broken);
         for (std::size_t i = 0; i < n; ++i) output[cursor + i] = bytes[i];
         cursor += n;
         return n;

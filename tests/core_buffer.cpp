@@ -22,13 +22,11 @@ int main() {
     auto backing=cx::Buffer::with_size(8,source_resource);
     backing.bytes()[0]=std::byte{9};
     auto local=backing.clone();
-    auto remote=backing.clone(target_resource);
-    assert(&local.resource()==&source_resource && &remote.resource()==&target_resource);
+    auto remote=backing.clone(cx::Buffer::allocator_type(&target_resource));
+    assert(local.uses_resource(source_resource) && remote.uses_resource(target_resource));
     assert(local.bytes()[0]==std::byte{9} && remote.bytes()[0]==std::byte{9});
-#ifndef CX_BUFFER_STRICT
     remote=std::move(local);
-    assert(&remote.resource()==&source_resource && local.empty());
-#endif
+    assert(remote.uses_resource(source_resource) && remote.bytes()[0]==std::byte{9});
     
     const std::array source{std::byte{0}, std::byte{0xff}, std::byte{0x41}};
     auto owned = cx::Buffer::copy(source);
@@ -37,20 +35,14 @@ int main() {
     independent.bytes()[0] = std::byte{7};
     if (owned.bytes()[0] != std::byte{0}) return 2;
     auto moved = std::move(owned);
-#ifdef CX_BUFFER_STRICT
-    owned = cx::Buffer{};
-#endif
-    if (!owned.empty() || moved.size() != 3) return 3;
-#ifndef CX_BUFFER_STRICT
+    if (moved.size() != 3 || moved.bytes()[1] != std::byte{0xff}) return 3;
+    owned = cx::Buffer::with_size(1);
+    if (owned.size()!=1) return 20;
     moved = std::move(moved);
-#endif
     if (moved.size() != 3) return 4;
     cx::Buffer destination;
     destination = std::move(moved);
-#ifdef CX_BUFFER_STRICT
-    moved = cx::Buffer{};
-#endif
-    if (!moved.empty() || destination.size() != 3) return 5;
+    if (destination.size() != 3 || destination.bytes()[1] != std::byte{0xff}) return 5;
     destination.reserve(32);
     if (destination.size() != 3 || destination.capacity() < 32) return 6;
     destination.resize(8);

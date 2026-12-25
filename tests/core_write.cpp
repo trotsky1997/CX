@@ -18,12 +18,12 @@ struct Writer {
         ++calls;
         if (mode == Mode::zero) return 0;
         if (calls == 2 && mode == Mode::blocked)
-            return std::unexpected(Failure::would_block);
+            return cx::Unexpected(Failure::would_block);
         if (calls == 2 && mode == Mode::invalid)
             return std::numeric_limits<std::size_t>::max();
         const auto count = bytes.size() < 2 ? bytes.size() : std::size_t{2};
         if (count > output.size() - accepted)
-            return std::unexpected(Failure::full);
+            return cx::Unexpected(Failure::full);
         for (std::size_t i = 0; i < count; ++i)
             output[accepted + i] = bytes[i];
         accepted += count;

@@ -2,6 +2,7 @@
 #include "cross.hpp"
 #include "cuda.hpp"
 #include "link.hpp"
+#include "native_cxc_profile.hpp"
 #include "wasm.hpp"
 #include "inputs.hpp"
 #include <algorithm>
@@ -410,6 +411,9 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
                         const Strings &strip) {
     auto started = std::chrono::steady_clock::now();
     const bool archive = kind == "static";
+    const bool independent_native = native_cxc_sdk(compiler);
+    if (independent_native && (archive || kind != "app" || !strip.empty() || driver != compiler.exe))
+        fail("link", "independent Native CXC requires an unstripped source-only application link");
     const bool executable = !archive && kind != "objects" && !compiler.wasm;
     const auto cwd = output.parent_path();
     auto name = u8(output.filename());
@@ -442,6 +446,7 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
                                    strip.empty() ? "" : tool_identity(compiler, strip_tool)})
                        .dump());
     auto search =
+        independent_native ? string{} :
         archive ? hash("archive-" + environment) : search_key(root, compiler, environment, cwd);
     auto report = [&](const string &state, const string &digest, const string &deps,
                       const string &key) {
@@ -456,7 +461,8 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
                            {"microseconds", elapsed},
                            {"inputs", objects.size()},
                            {"externalInputs", std::count(deps.begin(), deps.end(), '\n')},
-                           {"cacheable", !key.empty()}}};
+                           {"cacheable", !key.empty()},
+                           {"cacheReason", independent_native ? "native-link-input-receipt-unavailable" : ""}}};
     };
     if (!opt.force && !search.empty()) {
         auto prior = Receipt::shared(root, id, search);
@@ -502,7 +508,7 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
     } else
 #endif
     {
-        if (!archive && !compiler.wasm)
+        if (!independent_native && !archive && !compiler.wasm)
             args.insert(args.end(),
                         {"-Xlinker", dependency_file_argument(temp.dependency)});
 #ifdef _WIN32
@@ -521,8 +527,8 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
     if (compiler.wasm && !archive && kind != "objects")
         validate_wasm(compiler.target_root, temp.stage, compiler.wasm->target);
     auto digest = file_hash(temp.stage);
-    if (archive || compiler.wasm || traced ||
-        read_link_inputs(temp.dependency, cwd, command, deps)) {
+    if (!independent_native && (archive || compiler.wasm || traced ||
+        read_link_inputs(temp.dependency, cwd, command, deps))) {
         key = resolved_key(id, search, deps);
         if (!key.empty()) {
             store_action(root, key, {temp.stage});

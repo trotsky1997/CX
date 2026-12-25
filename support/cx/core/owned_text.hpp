@@ -119,7 +119,7 @@ class Text {
     [[nodiscard]] static Result<Text, TextError> from_utf8(Bytes input) {
         const std::size_t invalid_at = detail::find_first_invalid_utf8_bytes(input);
         if (invalid_at != input.size())
-            return std::unexpected(TextError::invalid_utf8(invalid_at));
+            return cx::Unexpected(TextError::invalid_utf8(invalid_at));
         std::string owned;
         owned.reserve(input.size());
         for (std::byte b : input)
@@ -132,7 +132,7 @@ class Text {
     [[nodiscard]] static Result<Text, TextError> from_utf8(std::string_view input) {
         const std::size_t invalid_at = detail::find_first_invalid_utf8(input);
         if (invalid_at != input.size())
-            return std::unexpected(TextError::invalid_utf8(invalid_at));
+            return cx::Unexpected(TextError::invalid_utf8(invalid_at));
         return Text(std::string(input));
     }
 

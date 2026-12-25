@@ -209,20 +209,20 @@ inline void append_utf8_scalar(std::string &out, std::uint32_t cp) {
     while (i < n) {
         const auto u0 = static_cast<std::uint32_t>(static_cast<std::uint16_t>(raw[i]));
         if (u0 == 0u) {
-            return std::unexpected(PathError::embedded_nul(i, PathOperation::path_to_text));
+            return cx::Unexpected(PathError::embedded_nul(i, PathOperation::path_to_text));
         }
         if (u0 >= 0xDC00u && u0 <= 0xDFFFu) {
-            return std::unexpected(PathError::invalid_encoding(i, PathOperation::path_to_text));
+            return cx::Unexpected(PathError::invalid_encoding(i, PathOperation::path_to_text));
         }
         if (u0 >= 0xD800u && u0 <= 0xDBFFu) {
             if (n - i < std::size_t{2}) {
-                return std::unexpected(
+                return cx::Unexpected(
                     PathError::invalid_encoding(i, PathOperation::path_to_text));
             }
             const auto u1 =
                 static_cast<std::uint32_t>(static_cast<std::uint16_t>(raw[i + std::size_t{1}]));
             if (u1 < 0xDC00u || u1 > 0xDFFFu) {
-                return std::unexpected(
+                return cx::Unexpected(
                     PathError::invalid_encoding(i, PathOperation::path_to_text));
             }
             const std::uint32_t cp =
@@ -252,7 +252,7 @@ utf8_to_native_path_for(std::type_identity<W>, std::string_view input) {
 [[nodiscard]] inline Result<Text, PathError> native_string_to_text(const std::string &raw) {
     auto txt = Text::from_utf8(std::string_view(raw));
     if (!txt) {
-        return std::unexpected(
+        return cx::Unexpected(
             PathError::invalid_utf8(txt.error().byte_offset(), PathOperation::path_to_text));
     }
     return std::move(*txt);
@@ -264,11 +264,11 @@ template <class W = wchar_t>
 native_string_to_text(const std::basic_string<W> &raw) {
     auto utf8 = utf16_to_utf8_strict(raw);
     if (!utf8) {
-        return std::unexpected(utf8.error());
+        return cx::Unexpected(utf8.error());
     }
     auto txt = Text::from_utf8(std::string_view(*utf8));
     if (!txt) {
-        return std::unexpected(
+        return cx::Unexpected(
             PathError::invalid_utf8(txt.error().byte_offset(), PathOperation::path_to_text));
     }
     return std::move(*txt);
@@ -313,7 +313,7 @@ class Path {
     [[nodiscard]] static Result<Path, PathError> native(std::filesystem::path input) {
         const std::size_t nul_at = detail::find_first_nul_in_native(input.native());
         if (nul_at != input.native().size()) {
-            return std::unexpected(PathError::embedded_nul(nul_at, PathOperation::path_native));
+            return cx::Unexpected(PathError::embedded_nul(nul_at, PathOperation::path_native));
         }
         return Path(std::move(input));
     }
@@ -323,11 +323,11 @@ class Path {
     [[nodiscard]] static Result<Path, PathError> from_utf8(std::string_view input) {
         const std::size_t nul_at = detail::find_first_nul_in_utf8(input);
         if (nul_at != input.size()) {
-            return std::unexpected(PathError::embedded_nul(nul_at, PathOperation::path_from_utf8));
+            return cx::Unexpected(PathError::embedded_nul(nul_at, PathOperation::path_from_utf8));
         }
         const std::size_t invalid_at = detail::find_first_invalid_utf8(input);
         if (invalid_at != input.size()) {
-            return std::unexpected(
+            return cx::Unexpected(
                 PathError::invalid_utf8(invalid_at, PathOperation::path_from_utf8));
         }
         return Path(detail::utf8_to_native_path_for(
@@ -368,7 +368,7 @@ class Path {
     [[nodiscard]] Result<Path, PathError> join(const Path &relative) const {
         if (relative.path_.has_root_name() || relative.path_.has_root_directory() ||
             relative.path_.is_absolute()) {
-            return std::unexpected(PathError::non_relative_join(PathOperation::path_join));
+            return cx::Unexpected(PathError::non_relative_join(PathOperation::path_join));
         }
         return Path(path_ / relative.path_);
     }

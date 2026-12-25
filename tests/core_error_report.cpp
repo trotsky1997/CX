@@ -252,7 +252,7 @@ void test_nested_tree_depth_and_accumulator() {
     CX_CHECK(root.children()[2].code() == "cx.core.overflow");
 
     cx::Result<int> ok_res = 42;
-    cx::Result<int> err_res = std::unexpected(cx::Error::division_by_zero(cx::CoreOperation::try_div));
+    cx::Result<int> err_res = cx::Unexpected(cx::Error::division_by_zero(cx::CoreOperation::try_div));
     CX_CHECK(root.add_result("ok.field", ok_res));
     CX_CHECK(root.children().size() == 3);
     CX_CHECK(root.add_result("rate", err_res, "bad rate"));

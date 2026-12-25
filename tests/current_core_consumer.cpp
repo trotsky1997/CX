@@ -16,8 +16,8 @@ int main() {
     std::array<std::byte, 256> arena{};
     std::pmr::monotonic_buffer_resource resource(arena.data(), arena.size());
     auto bytes = cx::Buffer::with_size(8, resource);
-    auto independent = bytes.clone(*std::pmr::new_delete_resource());
-    if (&bytes.resource() != &resource || &independent.resource() == &resource ||
+    auto independent = bytes.clone(cx::Buffer::allocator_type(std::pmr::new_delete_resource()));
+    if (!bytes.uses_resource(resource) || independent.uses_resource(resource) ||
         bytes.bytes().size() != 8 || independent.bytes().size() != 8) return 1;
     auto value = cx::try_shr(168u, 2);
     auto error = cx::try_div(1, 0);

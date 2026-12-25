@@ -2,7 +2,6 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -75,8 +74,7 @@ template <class V>
 concept can_try_pop = requires(V &v) { v.try_pop(); };
 
 static_assert(sizeof(cx::Error) == 2);
-static_assert(std::same_as<cx::Result<void, cx::StaticVecError>,
-                           std::expected<void, cx::StaticVecError>>);
+static_assert(std::same_as<decltype(std::declval<cx::Result<void,cx::StaticVecError>&>().error()),cx::StaticVecError&>);
 static_assert(cx::error_code(cx::StaticVecError::full) == "cx.core.full");
 static_assert(cx::error_code(cx::StaticVecError::out_of_range) == "cx.core.out_of_range");
 

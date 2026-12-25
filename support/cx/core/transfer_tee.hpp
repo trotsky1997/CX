@@ -110,7 +110,7 @@ class TransferTee {
             terminal_destination_ = destination;
         }
         const auto offsets = state_.committed();
-        return std::unexpected(Error{reason, state_.consumed(),
+        return cx::Unexpected(Error{reason, state_.consumed(),
                                      {offsets.begin(), offsets.end()}, destination,
                                      std::move(re), std::move(we), known});
     }

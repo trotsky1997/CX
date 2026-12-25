@@ -132,7 +132,7 @@ scalar_at(TextView text, std::size_t index) noexcept {
         --index;
     }
     if (i == text.byte_size())
-        return std::unexpected(UnicodeError::out_of_range(UnicodeOperation::scalar_at, i));
+        return cx::Unexpected(UnicodeError::out_of_range(UnicodeOperation::scalar_at, i));
     return unicode_detail::decode(text.utf8(), i);
 }
 
@@ -143,22 +143,22 @@ codepoint_to_byte_offset(TextView text, std::size_t index) noexcept {
         i += unicode_detail::decode(text.utf8(), i).byte_size;
         --index;
     }
-    if (index != 0) return std::unexpected(UnicodeError::out_of_range(UnicodeOperation::codepoint_to_byte, text.byte_size()));
+    if (index != 0) return cx::Unexpected(UnicodeError::out_of_range(UnicodeOperation::codepoint_to_byte, text.byte_size()));
     return i;
 }
 
 [[nodiscard]] constexpr Result<std::size_t, UnicodeError>
 byte_to_codepoint_index(TextView text, std::size_t offset) noexcept {
-    if (offset > text.byte_size()) return std::unexpected(UnicodeError::out_of_range(UnicodeOperation::byte_to_codepoint, text.byte_size()));
+    if (offset > text.byte_size()) return cx::Unexpected(UnicodeError::out_of_range(UnicodeOperation::byte_to_codepoint, text.byte_size()));
     std::size_t i = 0, count = 0;
     while (i < offset) {
         if (static_cast<unsigned char>(text.utf8()[i]) >= 0x80u &&
             static_cast<unsigned char>(text.utf8()[i]) <= 0xBFu)
-            return std::unexpected(UnicodeError::invalid_boundary(UnicodeOperation::byte_to_codepoint, i));
+            return cx::Unexpected(UnicodeError::invalid_boundary(UnicodeOperation::byte_to_codepoint, i));
         i += unicode_detail::decode(text.utf8(), i).byte_size;
         ++count;
     }
-    if (i != offset) return std::unexpected(UnicodeError::invalid_boundary(UnicodeOperation::byte_to_codepoint, offset));
+    if (i != offset) return cx::Unexpected(UnicodeError::invalid_boundary(UnicodeOperation::byte_to_codepoint, offset));
     return count;
 }
 
@@ -168,17 +168,17 @@ utf16_to_byte_offset(TextView text, std::size_t units) noexcept {
     while (i < text.byte_size() && used < units) {
         const auto s = unicode_detail::decode(text.utf8(), i);
         const std::size_t width = s.value > 0xFFFF ? 2u : 1u;
-        if (units - used < width) return std::unexpected(UnicodeError::invalid_boundary(UnicodeOperation::utf16_to_byte, units));
+        if (units - used < width) return cx::Unexpected(UnicodeError::invalid_boundary(UnicodeOperation::utf16_to_byte, units));
         used += width; i += s.byte_size;
     }
-    if (used != units) return std::unexpected(UnicodeError::out_of_range(UnicodeOperation::utf16_to_byte, units));
+    if (used != units) return cx::Unexpected(UnicodeError::out_of_range(UnicodeOperation::utf16_to_byte, units));
     return i;
 }
 
 [[nodiscard]] constexpr Result<std::size_t, UnicodeError>
 byte_to_utf16_offset(TextView text, std::size_t offset) noexcept {
     auto index = byte_to_codepoint_index(text, offset);
-    if (!index) return std::unexpected(UnicodeError(index.error().kind(), UnicodeOperation::byte_to_utf16, index.error().offset()));
+    if (!index) return cx::Unexpected(UnicodeError(index.error().kind(), UnicodeOperation::byte_to_utf16, index.error().offset()));
     std::size_t units = 0;
     for (std::size_t i = 0; i < offset;) {
         const auto s = unicode_detail::decode(text.utf8(), i);
@@ -190,19 +190,19 @@ byte_to_utf16_offset(TextView text, std::size_t offset) noexcept {
 [[nodiscard]] inline Result<Text, UnicodeError> text_from_utf16(std::u16string_view input) {
     std::string out;
     if (input.size() > out.max_size() / 3u)
-        return std::unexpected(UnicodeError::size_overflow(UnicodeOperation::text_from_utf16, input.size()));
+        return cx::Unexpected(UnicodeError::size_overflow(UnicodeOperation::text_from_utf16, input.size()));
     out.reserve(input.size() * 3u);
     for (std::size_t i = 0; i < input.size();) {
         const auto u = static_cast<std::uint32_t>(input[i]);
         std::uint32_t cp = u;
         if (u >= 0xD800u && u <= 0xDBFFu) {
             if (input.size() - i < 2 || input[i + 1] < 0xDC00u || input[i + 1] > 0xDFFFu)
-                return std::unexpected(UnicodeError::invalid_encoding(UnicodeOperation::text_from_utf16, i));
+                return cx::Unexpected(UnicodeError::invalid_encoding(UnicodeOperation::text_from_utf16, i));
             cp = 0x10000u + ((u - 0xD800u) << 10u) + (static_cast<std::uint32_t>(input[i + 1]) - 0xDC00u);
             i += 2;
         } else {
             if (u >= 0xDC00u && u <= 0xDFFFu)
-                return std::unexpected(UnicodeError::invalid_encoding(UnicodeOperation::text_from_utf16, i));
+                return cx::Unexpected(UnicodeError::invalid_encoding(UnicodeOperation::text_from_utf16, i));
             ++i;
         }
         const auto n = unicode_detail::utf8_width(cp);
@@ -218,12 +218,12 @@ byte_to_utf16_offset(TextView text, std::size_t offset) noexcept {
 [[nodiscard]] inline Result<Text, UnicodeError> text_from_utf32(std::u32string_view input) {
     std::string out;
     if (input.size() > out.max_size() / 4u)
-        return std::unexpected(UnicodeError::size_overflow(UnicodeOperation::text_from_utf32, input.size()));
+        return cx::Unexpected(UnicodeError::size_overflow(UnicodeOperation::text_from_utf32, input.size()));
     out.reserve(input.size() * 4u);
     for (std::size_t i = 0; i < input.size(); ++i) {
         const auto cp = static_cast<std::uint32_t>(input[i]);
         if (cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu))
-            return std::unexpected(UnicodeError::invalid_encoding(UnicodeOperation::text_from_utf32, i));
+            return cx::Unexpected(UnicodeError::invalid_encoding(UnicodeOperation::text_from_utf32, i));
         const auto n = unicode_detail::utf8_width(cp);
         if (n == 1) out.push_back(static_cast<char>(cp));
         else if (n == 2) { out.push_back(static_cast<char>(0xC0u | (cp >> 6u))); out.push_back(static_cast<char>(0x80u | (cp & 63u))); }
@@ -248,7 +248,7 @@ template <std::size_t N>
 
 [[nodiscard]] inline Result<std::u16string, UnicodeError> to_utf16(const TextView text) {
     std::u16string out;
-    if (text.byte_size() > out.max_size()) return std::unexpected(UnicodeError::size_overflow(UnicodeOperation::byte_to_utf16, text.byte_size()));
+    if (text.byte_size() > out.max_size()) return cx::Unexpected(UnicodeError::size_overflow(UnicodeOperation::byte_to_utf16, text.byte_size()));
     out.reserve(text.byte_size());
     for (auto s : scalars(text)) {
         const auto cp = static_cast<std::uint32_t>(s.value);
@@ -260,7 +260,7 @@ template <std::size_t N>
 
 [[nodiscard]] inline Result<std::u32string, UnicodeError> to_utf32(const TextView text) {
     std::u32string out;
-    if (text.code_points() > out.max_size()) return std::unexpected(UnicodeError::size_overflow(UnicodeOperation::byte_to_utf16, text.byte_size()));
+    if (text.code_points() > out.max_size()) return cx::Unexpected(UnicodeError::size_overflow(UnicodeOperation::byte_to_utf16, text.byte_size()));
     out.reserve(text.code_points());
     for (auto s : scalars(text)) out.push_back(s.value);
     return out;

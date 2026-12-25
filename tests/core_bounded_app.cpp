@@ -11,7 +11,7 @@ cx::Result<int> lookup(const std::array<int, 4> &table, int raw) {
     using Index = cx::Bounded<int, 0, 3>;
     auto i = Index::make(raw);
     if (!i)
-        return std::unexpected(i.error());
+        return cx::Unexpected(i.error());
     return cx::at(table, *i);
 }
 

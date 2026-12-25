@@ -43,7 +43,7 @@ class Bounded {
         requires(sizeof...(Explicit) == 0)
     [[nodiscard]] static constexpr Result<Bounded> make(U x) noexcept {
         if (std::cmp_less(x, Lo) || std::cmp_greater(x, Hi))
-            return std::unexpected(Error::out_of_range(CoreOperation::bounded_make));
+            return Unexpected(Error::out_of_range(CoreOperation::bounded_make));
         return Bounded(static_cast<T>(x));
     }
 
@@ -94,9 +94,9 @@ template <class Range>
 concept borrowable_range =
     std::ranges::borrowed_range<Range> || is_cx_span_v<std::remove_cvref_t<Range>>;
 
-inline constexpr std::unexpected<Error> try_at_out_of_range{
+inline constexpr Unexpected<Error> try_at_out_of_range{
     Error::out_of_range(CoreOperation::try_at)};
-inline constexpr std::unexpected<Error> slice_out_of_range{
+inline constexpr Unexpected<Error> slice_out_of_range{
     Error::out_of_range(CoreOperation::slice)};
 
 } // namespace detail
@@ -105,7 +105,7 @@ template <integer T, class... Explicit, integer U>
     requires(sizeof...(Explicit) == 0 && std::same_as<T, std::remove_cv_t<T>>)
 [[nodiscard]] constexpr Result<T> try_cast(U x) noexcept {
     if (!std::in_range<T>(x))
-        return std::unexpected(Error::out_of_range(CoreOperation::try_cast));
+        return Unexpected(Error::out_of_range(CoreOperation::try_cast));
     return static_cast<T>(x);
 }
 
@@ -116,10 +116,10 @@ template <class... Explicit, integer T, integer U>
     using Limits = std::numeric_limits<T>;
     if constexpr (std::is_signed_v<T>) {
         if ((b > 0 && a > Limits::max() - b) || (b < 0 && a < Limits::min() - b))
-            return std::unexpected(Error::overflow(CoreOperation::try_add));
+            return Unexpected(Error::overflow(CoreOperation::try_add));
     } else {
         if (a > Limits::max() - b)
-            return std::unexpected(Error::overflow(CoreOperation::try_add));
+            return Unexpected(Error::overflow(CoreOperation::try_add));
     }
     return static_cast<T>(a + b);
 }
@@ -131,10 +131,10 @@ template <class... Explicit, integer T, integer U>
     using Limits = std::numeric_limits<T>;
     if constexpr (std::is_signed_v<T>) {
         if ((b > 0 && a < Limits::min() + b) || (b < 0 && a > Limits::max() + b))
-            return std::unexpected(Error::overflow(CoreOperation::try_sub));
+            return Unexpected(Error::overflow(CoreOperation::try_sub));
     } else {
         if (a < b)
-            return std::unexpected(Error::overflow(CoreOperation::try_sub));
+            return Unexpected(Error::overflow(CoreOperation::try_sub));
     }
     return static_cast<T>(a - b);
 }
@@ -148,13 +148,13 @@ template <class... Explicit, integer T, integer U>
         return T{0};
     if constexpr (std::is_unsigned_v<T>) {
         if (a > Limits::max() / b)
-            return std::unexpected(Error::overflow(CoreOperation::try_mul));
+            return Unexpected(Error::overflow(CoreOperation::try_mul));
     } else if (a > 0) {
         if ((b > 0 && a > Limits::max() / b) || (b < 0 && b < Limits::min() / a))
-            return std::unexpected(Error::overflow(CoreOperation::try_mul));
+            return Unexpected(Error::overflow(CoreOperation::try_mul));
     } else {
         if ((b > 0 && a < Limits::min() / b) || (b < 0 && a < Limits::max() / b))
-            return std::unexpected(Error::overflow(CoreOperation::try_mul));
+            return Unexpected(Error::overflow(CoreOperation::try_mul));
     }
     return static_cast<T>(a * b);
 }
@@ -164,10 +164,10 @@ template <class... Explicit, integer T, integer U>
              std::same_as<T, std::remove_cv_t<T>>)
 [[nodiscard]] constexpr Result<T> try_div(T a, U b) noexcept {
     if (b == 0)
-        return std::unexpected(Error::division_by_zero(CoreOperation::try_div));
+        return Unexpected(Error::division_by_zero(CoreOperation::try_div));
     if constexpr (std::is_signed_v<T>) {
         if (a == std::numeric_limits<T>::min() && b == T{-1})
-            return std::unexpected(Error::overflow(CoreOperation::try_div));
+            return Unexpected(Error::overflow(CoreOperation::try_div));
     }
     return static_cast<T>(a / b);
 }
@@ -177,10 +177,10 @@ template <class... Explicit, integer T, integer U>
              std::same_as<T, std::remove_cv_t<T>>)
 [[nodiscard]] constexpr Result<T> try_mod(T a, U b) noexcept {
     if (b == 0)
-        return std::unexpected(Error::division_by_zero(CoreOperation::try_mod));
+        return Unexpected(Error::division_by_zero(CoreOperation::try_mod));
     if constexpr (std::is_signed_v<T>) {
         if (a == std::numeric_limits<T>::min() && b == T{-1})
-            return std::unexpected(Error::overflow(CoreOperation::try_mod));
+            return Unexpected(Error::overflow(CoreOperation::try_mod));
     }
     return static_cast<T>(a % b);
 }
@@ -191,15 +191,15 @@ template <class... Explicit, integer T, integer U>
     using Unsigned = std::make_unsigned_t<T>;
     constexpr int width = std::numeric_limits<Unsigned>::digits;
     if (std::cmp_less(shift, 0) || std::cmp_greater_equal(shift, width))
-        return std::unexpected(Error::invalid_shift(CoreOperation::try_shl));
+        return Unexpected(Error::invalid_shift(CoreOperation::try_shl));
     if constexpr (std::is_signed_v<T>) {
         if (x < 0)
-            return std::unexpected(Error::invalid_shift(CoreOperation::try_shl));
+            return Unexpected(Error::invalid_shift(CoreOperation::try_shl));
     }
     const auto count = static_cast<unsigned>(shift);
     constexpr T max_val = std::numeric_limits<T>::max();
     if (x > static_cast<T>(max_val >> count))
-        return std::unexpected(Error::overflow(CoreOperation::try_shl));
+        return Unexpected(Error::overflow(CoreOperation::try_shl));
     return static_cast<T>(static_cast<Unsigned>(x) << count);
 }
 
@@ -211,10 +211,10 @@ template <class... Explicit, integer T, integer U>
     using Unsigned = std::make_unsigned_t<T>;
     constexpr int width = std::numeric_limits<Unsigned>::digits;
     if (std::cmp_less(shift, 0) || std::cmp_greater_equal(shift, width))
-        return std::unexpected(Error::invalid_shift(CoreOperation::try_shr));
+        return Unexpected(Error::invalid_shift(CoreOperation::try_shr));
     if constexpr (std::is_signed_v<T>) {
         if (x < 0)
-            return std::unexpected(Error::invalid_shift(CoreOperation::try_shr));
+            return Unexpected(Error::invalid_shift(CoreOperation::try_shr));
     }
     return static_cast<T>(static_cast<Unsigned>(x) >> static_cast<unsigned>(shift));
 }

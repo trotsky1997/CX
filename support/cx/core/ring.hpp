@@ -130,10 +130,10 @@ class Ring {
     [[nodiscard]] Result<void, RingError>
     try_emplace(Args &&...args) noexcept(std::is_nothrow_constructible_v<T, Args &&...>) {
         if constexpr (N == 0) {
-            return std::unexpected(RingError::full);
+            return Unexpected(RingError::full);
         } else {
             if (size_ >= N)
-                return std::unexpected(RingError::full);
+                return Unexpected(RingError::full);
             slots_[slot_index(size_)].emplace(std::forward<Args>(args)...);
             ++size_;
             return {};
@@ -152,10 +152,10 @@ class Ring {
     // for nonmovable element types. Empty rejection leaves the ring unchanged.
     [[nodiscard]] Result<void, RingError> discard_front() noexcept {
         if constexpr (N == 0) {
-            return std::unexpected(RingError::empty);
+            return Unexpected(RingError::empty);
         } else {
             if (size_ == 0)
-                return std::unexpected(RingError::empty);
+                return Unexpected(RingError::empty);
             slots_[head_].reset();
             advance_head();
             --size_;
@@ -210,26 +210,26 @@ class Ring {
     // borrows are deleted to prevent dangling references to temporary rings.
     [[nodiscard]] Result<std::reference_wrapper<T>, RingError> try_front() & noexcept {
         if constexpr (N == 0) {
-            return std::unexpected(RingError::empty);
+            return Unexpected(RingError::empty);
         } else {
             if (size_ == 0)
-                return std::unexpected(RingError::empty);
+                return Unexpected(RingError::empty);
             auto &slot = slots_[head_];
             if (!slot.has_value())
-                return std::unexpected(RingError::empty);
+                return Unexpected(RingError::empty);
             return std::ref(*slot);
         }
     }
 
     [[nodiscard]] Result<std::reference_wrapper<const T>, RingError> try_front() const & noexcept {
         if constexpr (N == 0) {
-            return std::unexpected(RingError::empty);
+            return Unexpected(RingError::empty);
         } else {
             if (size_ == 0)
-                return std::unexpected(RingError::empty);
+                return Unexpected(RingError::empty);
             const auto &slot = slots_[head_];
             if (!slot.has_value())
-                return std::unexpected(RingError::empty);
+                return Unexpected(RingError::empty);
             return std::cref(*slot);
         }
     }
@@ -244,11 +244,11 @@ class Ring {
     [[nodiscard]] Result<std::reference_wrapper<T>, RingError>
     try_at(Index index) & noexcept {
         if constexpr (N == 0) {
-            return std::unexpected(RingError::out_of_range);
+            return Unexpected(RingError::out_of_range);
         } else {
-            if (!detail::index_in_range(index, size_)) return std::unexpected(RingError::out_of_range);
+            if (!detail::index_in_range(index, size_)) return Unexpected(RingError::out_of_range);
             auto &slot = slots_[slot_index(static_cast<std::size_t>(detail::unwrap_index(index)))];
-            if (!slot) return std::unexpected(RingError::out_of_range);
+            if (!slot) return Unexpected(RingError::out_of_range);
             return std::ref(*slot);
         }
     }
@@ -258,11 +258,11 @@ class Ring {
     [[nodiscard]] Result<std::reference_wrapper<const T>, RingError>
     try_at(Index index) const & noexcept {
         if constexpr (N == 0) {
-            return std::unexpected(RingError::out_of_range);
+            return Unexpected(RingError::out_of_range);
         } else {
-            if (!detail::index_in_range(index, size_)) return std::unexpected(RingError::out_of_range);
+            if (!detail::index_in_range(index, size_)) return Unexpected(RingError::out_of_range);
             const auto &slot = slots_[slot_index(static_cast<std::size_t>(detail::unwrap_index(index)))];
-            if (!slot) return std::unexpected(RingError::out_of_range);
+            if (!slot) return Unexpected(RingError::out_of_range);
             return std::cref(*slot);
         }
     }

@@ -14,13 +14,13 @@ class IncrementalUtf8Text {
     std::size_t offset_=0,sequence_start_=0,emitted_=0,limit_;
     bool closed_=false;
     std::optional<Utf8StreamError> error_;
-    std::unexpected<Utf8StreamError> fail(Utf8StreamErrorCode code,std::size_t offset){
-        error_=Utf8StreamError{code,offset};return std::unexpected(*error_);
+    cx::Unexpected<Utf8StreamError> fail(Utf8StreamErrorCode code,std::size_t offset){
+        error_=Utf8StreamError{code,offset};return cx::Unexpected(*error_);
     }
 public:
     explicit IncrementalUtf8Text(std::size_t output_limit=std::numeric_limits<std::size_t>::max()):limit_(output_limit){}
     Result<Text,Utf8StreamError> feed(Bytes bytes){
-        if(error_)return std::unexpected(*error_);
+        if(error_)return cx::Unexpected(*error_);
         if(closed_)return fail(Utf8StreamErrorCode::closed,offset_);
         std::string out;
         for(auto raw:bytes){
@@ -45,7 +45,7 @@ public:
         return std::move(*text);
     }
     Result<void,Utf8StreamError> finish(){
-        if(error_)return std::unexpected(*error_);
+        if(error_)return cx::Unexpected(*error_);
         if(closed_)return {};
         if(count_)return fail(Utf8StreamErrorCode::truncated,sequence_start_);
         closed_=true;return {};

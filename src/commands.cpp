@@ -1,4 +1,5 @@
 #include "project_selection.hpp"
+#include "native_cxc_profile.hpp"
 #include "build_state.hpp"
 #include "msvc_backend.hpp"
 #include "resolutions.hpp"
@@ -346,7 +347,7 @@ void language_flags(Strings &flags, const Compiler &cc, const Json &cfg) {
 }
 
 string choose_compiler(const Plan &plan, const Options &opt) {
-    string selected = opt.compiler;
+    string selected = opt.compiler == "native" ? "cxc" : opt.compiler;
     const auto device = requested_compile_device(plan, opt);
     if (windows_cross(plan.target.id)) {
         if (!selected.empty() && selected != "cxc")
@@ -523,6 +524,36 @@ void select_runtime(Compiler &cc, const Plan &plan, const Options &opt) {
 
 Compiler compiler_for(const Plan &plan, const Options &opt) {
     Compiler target(choose_compiler(plan, opt), plan.root, plan.target.id);
+    const bool independent_native = native_cxc_sdk(target);
+    if (opt.compiler == "native" && !independent_native)
+        fail("compiler", "--native requires an independent Native CXC SDK selected with CX_CXC");
+    if (independent_native) {
+        if (plan.target.id != host().id || plan.roots.size() != 1 || plan.nodes.size() != 1 ||
+            (opt.command != "build" && opt.command != "check" && opt.command != "run"))
+            fail("compiler", "native CXC currently supports a local non-module C++ application source set");
+        const auto &node = plan.nodes.at(plan.roots.front());
+        const auto model = node.cfg.value("native", Json::object());
+        const auto required = node.cfg.value("requires", Json::object());
+        const auto runtime = node.cfg.value("toolchain", Json::object()).value("runtime", string("auto"));
+        const auto selected_device = requested_compile_device(plan, opt);
+        if (node.is_host || !node.registry.is_null() || !node.deps.empty() ||
+            model.value("kind", string{}) != "app" || model.value("modules", false) ||
+            model.contains("precompile") || model.contains("sdkComponent") || model.contains("generators") ||
+            model.contains("generatorsDev") || model.contains("generatorsRelease") || model.contains("generateHeader") ||
+            model.contains("api") || model.contains("resources") || node.cfg.contains("cuda") ||
+            required.value("reflection", false) || required.value("contracts", false) ||
+            !required.value("proposals", Json::array()).empty() ||
+            (!selected_device.empty() && selected_device != "cpu") ||
+            runtime != "auto" || (!opt.runtime.empty() && opt.runtime != "auto") ||
+            opt.cuda || opt.asan || opt.ubsan || opt.tsan || opt.static_runtime)
+            fail("compiler", "requested configuration is outside the independent native CXC source-only scope");
+        for (const auto &file : native_sources(model, opt.release).get<Strings>()) {
+            const auto ext = path(file).extension();
+            if (ext != ".cpp" && ext != ".cc" && ext != ".cxx")
+                fail("compiler", "native CXC source-only scope requires ordinary C++ translation units");
+        }
+    }
+
     if (wants_resolutions(opt))
         require_resolutions(target);
     if (semantic_safety(plan, opt) && !target.has_safety)
@@ -547,7 +578,8 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
         if (need_host)
             target.generator = std::make_shared<Compiler>(family, plan.root);
     }
-    configure_compile_device(target, select_compile_device(compile_device_request(plan, opt, target.family)));
+    if (!independent_native)
+        configure_compile_device(target, select_compile_device(compile_device_request(plan, opt, target.family)));
     if (target.generator)
         configure_compile_device(*target.generator,
             select_compile_device(compile_device_request(plan, opt, target.generator->family, true)));
@@ -591,6 +623,7 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
                             n.cfg.at("toolchain").at("version").get<string>() + ", found " +
                             compiler.version);
     }
+    if (independent_native) return target;
     configure_wasm(target, plan, opt);
     select_runtime(target, plan, opt);
     select_cuda(target, plan, opt);
@@ -695,8 +728,25 @@ Compiler::Compiler(const string &selected, const Path &root, const string &targe
     } else if (family == "cxc") {
         auto info =
             Json::parse(invoke(exe, {"--version", "--json"}, fs::current_path(), "identify CXC"));
+        if (info.value("backend", "") == "native") {
+            auto identity = native_cxc_identity(info, host().id);
+            if (!identity || !target_root.empty() || (!target.empty() && target != host().id))
+                fail("compiler", "unsupported independent native CXC target/identity");
+            version = identity->version;
+            triple = identity->triple;
+            // The native frontend lives inside the same driver executable.
+            // No GNU version, pass executable or std-module path is implied.
+            frontend = exe;
+            driver_digest = file_hash(exe);
+            frontend_digest = driver_digest;
+            compile_device_backend = "native";
+            compile_device_requested = "cpu";
+            compile_device = "cpu";
+            compile_device_reason = "independent native CXC SDK";
+            return;
+        }
         if (info.value("schema", "") != "cxc.driver.v1" || info.value("backend", "") != "gcc")
-            fail("compiler", "CX requires a CXC SDK with the hosted GNU backend");
+            fail("compiler", "unsupported CXC compiler SDK identity");
         has_safety =
             info.contains("safetyFrontend") && info.at("safetyFrontend") == "cxc.safety.v1";
         has_diagnostic_facts = info.contains("diagnosticFacts") &&
@@ -754,7 +804,10 @@ Json Compiler::data() const {
     if (family == "cxc") {
         result["engine"] = compile_device_backend.empty() ? string("gcc") : compile_device_backend;
         result["engineVersion"] = compile_device_backend == "native" ? Json(nullptr) : Json(engine_version);
-        if (compile_device_backend == "native") {
+        if (native_cxc_sdk(*this)) {
+            result["frontendIdentityScope"] = "native-cxc-in-process";
+            result["frontend"] = "CXCfronted";
+        } else if (compile_device_backend == "native") {
             result["hostedEngineVersion"] = engine_version;
             result["frontendIdentityScope"] = "hosted-cxx";
         }
