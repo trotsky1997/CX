@@ -18,8 +18,8 @@ independent linker must receive both Native-emitted ELF object files. This
 establishes a real multi-source build/link/execute contract, not an
 external-TU function-call proof: arbitrary external call bodies remain
 outside the currently scoped Native scalar proof. The runner requires both
-reported unit sources and objects and actual matching CXC sidecars from the
-process trace, not inferred compilation counts.
+reported unit sources and objects and actual accepted CX sidecars published next to the traced object paths,
+not the temporary per-invocation CXC report, not inferred compilation counts.
 
 The independent process receipt uses strace -f -e trace=execve and sees the
 actual successful execve operations from CX through CXC, internal cxclinker,
@@ -40,7 +40,10 @@ actual source location with two distinct failing inputs:
   diagnostic CXN0001; unsupported is a failure, never a successful proof.
 
 Each cx run --offline must fail only after actual Native checked compilation
-with its real sidecar; no Native linking and no stale executable invocation is
+with an actual caller diagnostic propagated by CX; the rejected object and
+published accepted sidecar must both be absent. CX intentionally removes
+its temporary report directory after the compiler returns, so a rejected
+persistent JSONL is not part of the product contract. No Native linking and no stale executable invocation is
 allowed, including a changed path with the configured app name. The rejected
 object path must no longer exist. A prior successfully linked application is
 permitted to remain on disk, but is not allowed to execute. The runner then
@@ -56,9 +59,38 @@ Reproduce from the actual current phase tree:
     python3 tests/s01_native_first_dogfood_unit.py
     python3 tests/s01_native_first_dogfood_cli.py --cx ACTUAL_STAGE_CX --cxc ACTUAL_STAGE_NATIVE_CXC --work ACTUAL_TEST_DIRECTORY --receipts ACTUAL_RECEIPTS_DIRECTORY
 
-The actual stage build, execution receipt and negative diagnostic are pending;
-no roadmap leaf is checked until the full actual fixture passes.
+Actual stage acceptance: the complete independent dogfood runner passed (exit 0).
+The same final stage CX/CXC artifacts were used throughout; see the actual
+results below. The rejected sources were never executed.
 
 Primary language reference for uninitialized automatic object reads and the
 C++26 distinction between indeterminate/erroneous values:
 https://timsong-cpp.github.io/cppwp/basic.indet
+
+The first genuine default multi-TU build reached the acceptance runner but the
+runner tried to reopen the transient CXC report after the compile process
+ended. The actual product publishes accepted safety evidence at the stable
+<object>.native-safety.jsonl path and removes the rejected object's sidecar.
+The runner now binds the observed compilation's -o path to that stable
+published file, verifies its exact accepted policy/summary against the CX
+build report, and binds rejected diagnostics directly to the real output and
+source line of the observed Strict invocation. No product code or proof
+policy is altered.
+
+Final actual acceptance after correcting the sidecar reader: the independent
+runner exited zero using the already-built final stage CX and actual Native
+CXC, with no rebuild of the toolchain. Default CX build/run produced two
+Native objects, actually linked them independently, and ran the valid app
+with exit 42. The real published mode-1 scalar Native reports had errors=0,
+unsafe=0, initializedFunctions=1 for a.cpp and initializedFunctions=2 for
+main.cpp. This is an actual multi-source link, not an external-call claim.
+
+Replacing the same a.cpp with the uninitialized scalar read produced the
+actual CXN1003 caller diagnostic at line 5 column 12. Replacing it with
+the unsupported aggregate produced CXN0001 at line 3 column 1. Both actual
+Strict invocations were observed; both rejected object files and accepted
+sidecars were absent, no linking happened and no stale executable was
+invoked. The same project was restored after each failure and actually
+recompiled, relinked and exited 42 both times. The isolated runner units are
+6/6 after the correction. This completes the scoped Native-first dogfood
+acceptance only, not a full-language Strict guarantee.

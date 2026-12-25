@@ -72,10 +72,13 @@ def safety_report(path):
 def policy_ok(policy, summary):
     return (policy.get("kind") == "policy" and
             policy.get("schema") == "cxc.native.safety.v1" and
-            policy.get("backend") == "native" and policy.get("mode") == 1 and
+            policy.get("backend") == "native" and policy.get("frontend") == PROFILE["frontend"] and
+            policy.get("mode") == 1 and
             policy.get("scope") == PROFILE["scope"] and policy.get("fullStrict") is False and
             summary.get("kind") == "summary" and summary.get("accepted") is True and
-            summary.get("functions", 0) > 0 and summary.get("errors") == 0 and
+            summary.get("functions", 0) > 0 and
+            summary.get("initializedFunctions") == summary.get("functions") and
+            summary.get("errors") == 0 and
             summary.get("unsafe") == 0)
 
 
@@ -96,10 +99,14 @@ def compiler_steps(records, cxc, cwd):
             assert len(candidates) == 1, row
             file = candidates[0]
             assert file.parent == cwd and file.name not in compiles, row
+            obj = flag_path(argv, "-o", cwd)
             compiles[file.name] = {
                 "source": file,
-                "object": flag_path(argv, "-o", cwd),
-                "sidecar": flag_path(argv, "--safety-report", cwd),
+                "object": obj,
+                "requested_report": flag_path(argv, "--safety-report", cwd),
+                # CX publishes accepted evidence beside the generated object;
+                # CXC's per-invocation report lives in a temporary directory.
+                "sidecar": Path(str(obj) + ".native-safety.jsonl"),
             }
         elif "--linker=cxclinker" in argv:
             assert "--backend=native" in argv, row
@@ -142,21 +149,31 @@ def require_good(records, cxc, cwd, exe, execute, unit_reports=None):
     return reports
 
 
-def require_bad(records, cxc, cwd, exe, expected, line):
+def exact_diagnostics(output, source, cwd, expected, line):
+    paths = [str(source), str(source.relative_to(cwd))]
+    pattern = re.compile(r'(?:^|[ \t])(?:' + '|'.join(re.escape(p) for p in paths) +
+                         r'):' + str(line) + r':[0-9]+[ \t]+\[' +
+                         re.escape(expected) + r'\]')
+    return [row for row in output.splitlines() if pattern.search(row)]
+
+
+def require_bad(records, cxc, cwd, exe, result, expected, line):
     compiles, links = compiler_steps(records, cxc, cwd)
     assert "a.cpp" in compiles, compiles
     assert not links and not program_executions(records, exe, cwd), records
     bad = compiles["a.cpp"]
     assert not bad["object"].exists(), f"rejected source still has object: {bad['object']}"
-    policy, summary, diag = safety_report(bad["sidecar"])
-    assert (policy.get("backend") == "native" and policy.get("mode") == 1 and
-            policy.get("scope") == PROFILE["scope"] and policy.get("fullStrict") is False), policy
-    assert summary.get("accepted") is False and summary.get("errors", 0) > 0, summary
-    matches = [e for e in diag if e.get("code") == expected and e.get("line") == line
-               and e.get("file") and absolute(e["file"], cwd) == bad["source"]]
-    assert matches, (expected, line, diag)
-    return {"policy": policy, "summary": summary, "actualDiagnostic": matches,
-            "rejectedObjectAbsent": True, "linkInvoked": False, "staleExecuted": False}
+    assert not bad["sidecar"].exists(), f"rejected source still has accepted sidecar: {bad['sidecar']}"
+    # CX intentionally removes rejected reports/objects and the temporary
+    # compile directory is not a stable API. Preserve the genuine caller
+    # diagnostic forwarded by CX, tied to the observed Strict compiler step,
+    # rather than fabricating a rejected persistent JSONL.
+    matches = exact_diagnostics(result.stderr + "\n" + result.stdout,
+                                bad["source"], cwd, expected, line)
+    assert matches, (expected, line, result.stderr, result.stdout)
+    return {"actualDiagnostic": matches, "strictInvocationObserved": True,
+            "rejectedObjectAbsent": True, "acceptedSidecarAbsent": True,
+            "linkInvoked": False, "staleExecuted": False}
 
 
 def main():
@@ -235,7 +252,7 @@ def main():
             (root / "a.cpp").write_bytes((fixture / "changes" / variant).read_bytes())
             bad, records = call(label, "run", "--offline")
             assert bad.returncode not in (0, 42), bad
-            failures[label] = require_bad(records, cxc, root, exe, code, line)
+            failures[label] = require_bad(records, cxc, root, exe, bad, code, line)
             # Old successful output may remain, but has not run. Recover the
             # same path with real fresh compilation/linking before proceeding.
             (root / "a.cpp").write_bytes(original)

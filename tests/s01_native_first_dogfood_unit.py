@@ -26,10 +26,10 @@ class ReceiptUnit(unittest.TestCase):
 
     def test_policy_rejects_false_success(self):
         policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
-                  "backend": "native", "mode": 1, "scope": "native-scalar-scope-v1",
+                  "backend": "native", "frontend": "CXCfronted", "mode": 1, "scope": "native-scalar-scope-v1",
                   "fullStrict": False}
         summary = {"kind": "summary", "accepted": True, "functions": 2,
-                   "errors": 0, "unsafe": 0}
+                   "initializedFunctions": 2, "errors": 0, "unsafe": 0}
         self.assertTrue(gate.policy_ok(policy, summary))
         for key, wrong in (("backend", "gcc"), ("scope", "hosted-subset"),
                            ("mode", 0), ("fullStrict", True)):
@@ -47,7 +47,8 @@ class ReceiptUnit(unittest.TestCase):
             steps, links = gate.compiler_steps([record], cxc, root)
             self.assertEqual(set(steps), {"a.cpp"})
             self.assertEqual(steps["a.cpp"]["object"], root / "a.o")
-            self.assertEqual(steps["a.cpp"]["sidecar"], root / "a.jsonl")
+            self.assertEqual(steps["a.cpp"]["requested_report"], root / "a.jsonl")
+            self.assertEqual(steps["a.cpp"]["sidecar"], root / "a.o.native-safety.jsonl")
             self.assertEqual(links, [])
             for flag in ("--backend=native", "--strict", "-nostdinc++"):
                 with self.assertRaises(AssertionError):
@@ -65,6 +66,16 @@ class ReceiptUnit(unittest.TestCase):
                     {"exe": "/sdk/cxc", "argv": []}]
             self.assertEqual(len(gate.program_executions(rows, exe, root)), 2)
             self.assertEqual(gate.program_executions(rows[-1:], exe, root), [])
+
+    def test_diagnostic_must_match_actual_source_and_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "a.cpp"
+            good = f"ERROR: {source}:5:12 [CXN1003] uninitialized scalar"
+            wrong = f"ERROR: {root}/other/a.cpp:5:12 [CXN1003] uninitialized scalar"
+            self.assertEqual(gate.exact_diagnostics(good, source, root, "CXN1003", 5), [good])
+            self.assertFalse(gate.exact_diagnostics(wrong, source, root, "CXN1003", 5))
+            self.assertFalse(gate.exact_diagnostics(good, source, root, "CXN1003", 4))
 
     def test_link_requires_both_real_object_arguments(self):
         with tempfile.TemporaryDirectory() as tmp:
