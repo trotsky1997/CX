@@ -17,12 +17,15 @@ namespace cx {
 enum class StaticVecError : std::uint8_t {
     full,
     out_of_range,
+    empty,
 };
 
 [[nodiscard]] constexpr std::string_view error_code(StaticVecError err) noexcept {
     switch (err) {
     case StaticVecError::full:
         return "cx.core.full";
+    case StaticVecError::empty:
+        return "cx.core.empty";
     case StaticVecError::out_of_range:
         return "cx.core.out_of_range";
     }
@@ -139,6 +142,16 @@ class StaticVec {
     [[nodiscard]] Result<void, StaticVecError>
     try_push(U &&value) noexcept(std::is_nothrow_constructible_v<T, U &&>) {
         return try_emplace(std::forward<U>(value));
+    }
+
+    // Destroys only the last active element, including non-movable T.
+    // Earlier slots and references are unchanged; the removed slot's lifetime ends.
+    [[nodiscard]] Result<void, StaticVecError> discard_back() noexcept {
+        if (size_ == 0)
+            return std::unexpected(StaticVecError::empty);
+        --size_;
+        slots_[size_].reset();
+        return {};
     }
 
     // Removes and returns the last element. Constrained to nothrow

@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.25)
+project(cx_core_base_contracts LANGUAGES CXX)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/CXCoreBase.cmake")
+enable_testing()
+foreach(test IN ITEMS core_error_report core_error_public_trace core_error_borrow_trace core_error_cause_chain core_error_accumulation core_error_format core_owned_text core_owned_text_slice core_buffer core_buffer_resource_trace
+    core_byte_cursor core_encoding_stream core_memory_stream core_read core_write core_transfer core_transfer_progress core_utf16_stream)
+ add_executable(${test} "../${test}.cpp")
+ target_link_libraries(${test} PRIVATE CX::Core)
+ add_test(NAME ${test} COMMAND ${test})
+endforeach()

@@ -165,8 +165,10 @@ class ErrorReport {
                      std::string_view message = {}, std::string_view source_operation = {},
                      ReportLimits limits = {});
 
-    [[nodiscard]] const ErrorContext<Error> &context() const noexcept { return context_; }
-    [[nodiscard]] const Error &error() const noexcept { return context_.cause(); }
+    [[nodiscard]] const ErrorContext<Error> &context() const & noexcept { return context_; }
+    const ErrorContext<Error> &context() const && = delete;
+    [[nodiscard]] const Error &error() const & noexcept { return context_.cause(); }
+    const Error &error() const && = delete;
     [[nodiscard]] ErrorCode error_code() const noexcept { return context_.cause().kind(); }
     [[nodiscard]] CoreOperation core_operation() const noexcept {
         return context_.cause().operation_id();
@@ -174,10 +176,14 @@ class ErrorReport {
     [[nodiscard]] std::string_view code() const noexcept { return context_.code(); }
     [[nodiscard]] std::string_view domain() const noexcept { return context_.cause().domain(); }
 
-    [[nodiscard]] std::string_view source_operation() const noexcept;
-    [[nodiscard]] std::string_view message() const noexcept { return message_; }
-    [[nodiscard]] std::string_view path() const noexcept { return path_; }
-    [[nodiscard]] const ReportLimits &limits() const noexcept { return limits_; }
+    [[nodiscard]] std::string_view source_operation() const & noexcept;
+    std::string_view source_operation() const && = delete;
+    [[nodiscard]] std::string_view message() const & noexcept { return message_; }
+    std::string_view message() const && = delete;
+    [[nodiscard]] std::string_view path() const & noexcept { return path_; }
+    std::string_view path() const && = delete;
+    [[nodiscard]] const ReportLimits &limits() const & noexcept { return limits_; }
+    const ReportLimits &limits() const && = delete;
 
     [[nodiscard]] bool context_truncated() const noexcept {
         return context_.truncated() || source_context_truncated_;
@@ -212,7 +218,8 @@ class ErrorReport {
             ErrorCause(cause_ctx, std::string(message), std::string(source_operation)));
     }
 
-    [[nodiscard]] std::span<const ErrorCause> causes() const noexcept { return causes_; }
+    [[nodiscard]] std::span<const ErrorCause> causes() const & noexcept { return causes_; }
+    std::span<const ErrorCause> causes() const && = delete;
     [[nodiscard]] bool cause_chain_truncated() const noexcept { return cause_chain_truncated_; }
     [[nodiscard]] std::size_t dropped_causes() const noexcept { return dropped_causes_; }
 
@@ -263,8 +270,10 @@ class ErrorReport {
             key, ErrorFieldValue{std::in_place_type<double>, static_cast<double>(value)});
     }
 
-    [[nodiscard]] std::span<const ErrorField> fields() const noexcept { return fields_; }
-    [[nodiscard]] const ErrorFieldValue *find_field(std::string_view key) const noexcept;
+    [[nodiscard]] std::span<const ErrorField> fields() const & noexcept { return fields_; }
+    std::span<const ErrorField> fields() const && = delete;
+    [[nodiscard]] const ErrorFieldValue *find_field(std::string_view key) const & noexcept;
+    const ErrorFieldValue *find_field(std::string_view key) const && = delete;
     [[nodiscard]] bool fields_truncated() const noexcept { return fields_truncated_; }
     [[nodiscard]] std::size_t dropped_fields() const noexcept { return dropped_fields_; }
 
@@ -272,9 +281,10 @@ class ErrorReport {
     [[nodiscard]] bool record_side_effect(std::string_view action, std::string_view target,
                                           SideEffectStatus status,
                                           std::string_view detail = {});
-    [[nodiscard]] std::span<const SideEffectRecord> side_effects() const noexcept {
+    [[nodiscard]] std::span<const SideEffectRecord> side_effects() const & noexcept {
         return side_effects_;
     }
+    std::span<const SideEffectRecord> side_effects() const && = delete;
     [[nodiscard]] bool side_effects_truncated() const noexcept {
         return side_effects_truncated_;
     }
@@ -305,7 +315,8 @@ class ErrorReport {
     }
 
     [[nodiscard]] bool add_accumulated(ErrorAccumulator &accumulator);
-    [[nodiscard]] std::span<const ErrorReport> children() const noexcept { return children_; }
+    [[nodiscard]] std::span<const ErrorReport> children() const & noexcept { return children_; }
+    std::span<const ErrorReport> children() const && = delete;
     [[nodiscard]] bool children_truncated() const noexcept { return children_truncated_; }
     [[nodiscard]] std::size_t dropped_children() const noexcept { return dropped_children_; }
 
@@ -314,6 +325,10 @@ class ErrorReport {
     [[nodiscard]] bool has_truncation() const noexcept;
 
     [[nodiscard]] Error::FormatResult format_into(std::span<char> buffer) const noexcept;
+    // Public-facing diagnostic: only fixed identifiers and status metadata.
+    // No path, user message, operation override, context values or field/side
+    // effect text is exposed. Writes a bounded prefix without allocating.
+    [[nodiscard]] Error::FormatResult format_public_into(std::span<char> buffer) const noexcept;
     [[nodiscard]] std::string format_tree() const;
 };
 

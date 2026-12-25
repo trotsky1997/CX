@@ -91,6 +91,20 @@ constexpr bool unsigned_limits() {
            !mul && mul.error().kind() == cx::ErrorCode::overflow && keep && keep->value() == 0;
 }
 
+constexpr bool shift_and_remainder_policies() {
+    auto high=*Small::make(10), lower=*Small::make(-10);
+    auto left=cx::bounded_shl(high,1,Policy::saturate);
+    auto right=cx::bounded_shr(high,1);
+    auto mod=cx::bounded_mod(lower,3);
+    auto invalid=cx::bounded_shr(lower,0,Policy::preserve_range);
+    auto zero=cx::bounded_mod(high,0,Policy::saturate);
+    return left&&left->value()==10&&right&&right->value()==5
+      &&mod&&mod->value()==-1
+      &&!invalid&&invalid.error().operation_id()==cx::CoreOperation::try_shr
+      &&!zero&&zero.error().kind()==cx::ErrorCode::division_by_zero;
+}
+static_assert(shift_and_remainder_policies());
+
 template <class U>
 concept accepts_add = requires(Small value, U rhs) { cx::bounded_add(value, rhs); };
 
@@ -108,4 +122,5 @@ int main() {
     assert(arithmetic_boundaries());
     assert(signed_limits());
     assert(unsigned_limits());
+    assert(shift_and_remainder_policies());
 }

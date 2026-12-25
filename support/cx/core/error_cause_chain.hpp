@@ -24,12 +24,16 @@ class ErrorCauseChain {
     [[nodiscard]] bool empty() const noexcept { return causes_.empty(); }
     [[nodiscard]] std::size_t size() const noexcept { return causes_.size(); }
     [[nodiscard]] bool truncated() const noexcept { return truncated_; }
-    [[nodiscard]] const_iterator begin() const noexcept { return causes_.begin(); }
-    [[nodiscard]] const_iterator end() const noexcept { return causes_.end(); }
-    [[nodiscard]] const ErrorCause &operator[](std::size_t index) const noexcept {
+    [[nodiscard]] const_iterator begin() const & noexcept { return causes_.begin(); }
+    [[nodiscard]] const_iterator end() const & noexcept { return causes_.end(); }
+    [[nodiscard]] const ErrorCause &operator[](std::size_t index) const & noexcept {
         return causes_[index];
     }
-    [[nodiscard]] const ErrorCause &at(std::size_t index) const { return causes_.at(index); }
+    [[nodiscard]] const ErrorCause &at(std::size_t index) const & { return causes_.at(index); }
+    const_iterator begin() const && = delete;
+    const_iterator end() const && = delete;
+    const ErrorCause &operator[](std::size_t) const && = delete;
+    const ErrorCause &at(std::size_t) const && = delete;
 };
 
 } // namespace cx

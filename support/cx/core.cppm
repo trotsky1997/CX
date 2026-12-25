@@ -23,6 +23,7 @@ module;
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <memory_resource>
 #include <mutex>
 #include <new>
 #include <optional>
@@ -91,6 +92,7 @@ using ::cx::try_div;
 using ::cx::try_mod;
 using ::cx::try_mul;
 using ::cx::try_shl;
+using ::cx::try_shr;
 using ::cx::try_sub;
 } // namespace cx
 

@@ -2,6 +2,8 @@
 #include <cx/core/buffer.hpp>
 #include <array>
 #include <limits>
+#include <memory_resource>
+#include <cassert>
 #include <type_traits>
 #include <utility>
 
@@ -15,6 +17,19 @@ static_assert(!temporary_bytes<cx::Buffer>);
 static_assert(!temporary_bytes<const cx::Buffer>);
 
 int main() {
+    std::pmr::monotonic_buffer_resource source_resource;
+    std::pmr::monotonic_buffer_resource target_resource;
+    auto backing=cx::Buffer::with_size(8,source_resource);
+    backing.bytes()[0]=std::byte{9};
+    auto local=backing.clone();
+    auto remote=backing.clone(target_resource);
+    assert(&local.resource()==&source_resource && &remote.resource()==&target_resource);
+    assert(local.bytes()[0]==std::byte{9} && remote.bytes()[0]==std::byte{9});
+#ifndef CX_BUFFER_STRICT
+    remote=std::move(local);
+    assert(&remote.resource()==&source_resource && local.empty());
+#endif
+    
     const std::array source{std::byte{0}, std::byte{0xff}, std::byte{0x41}};
     auto owned = cx::Buffer::copy(source);
     if (owned.size() != 3 || owned.bytes()[1] != std::byte{0xff}) return 1;

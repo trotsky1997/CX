@@ -194,6 +194,22 @@ template <class... Explicit, integer T, integer U>
     return static_cast<T>(static_cast<Unsigned>(x) << count);
 }
 
+// Right shifts operate on a nonnegative value, with the same width policy as
+// try_shl. Unlike a built-in promoted shift this uses the declared T width.
+template <class... Explicit, integer T, integer U>
+    requires(sizeof...(Explicit) == 0 && std::same_as<T, std::remove_cv_t<T>>)
+[[nodiscard]] constexpr Result<T> try_shr(T x, U shift) noexcept {
+    using Unsigned = std::make_unsigned_t<T>;
+    constexpr int width = std::numeric_limits<Unsigned>::digits;
+    if (std::cmp_less(shift, 0) || std::cmp_greater_equal(shift, width))
+        return std::unexpected(Error::invalid_shift(CoreOperation::try_shr));
+    if constexpr (std::is_signed_v<T>) {
+        if (x < 0)
+            return std::unexpected(Error::invalid_shift(CoreOperation::try_shr));
+    }
+    return static_cast<T>(static_cast<Unsigned>(x) >> static_cast<unsigned>(shift));
+}
+
 // Static checked indexing: requires 0 <= Lo <= Hi < N at compile time.
 template <class Element, std::size_t N, integer T, T Lo, T Hi>
     requires(N > 0 && std::cmp_greater_equal(Lo, 0) && std::cmp_less(Hi, N))

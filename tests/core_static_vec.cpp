@@ -121,12 +121,21 @@ void test_emplacement(std::uint64_t &checks) {
     CHECK(vec.try_at(0)->get().value == 5 && vec.try_at(1)->get().value == 9);
     const auto full = vec.try_emplace(constructed, 6, 7);
     CHECK(!full && full.error() == cx::StaticVecError::full && constructed == 2);
+    auto previous=vec.try_at(0);
+    CHECK(vec.discard_back().has_value());
+    CHECK(vec.size()==1 && previous->get().value==5 && !vec.try_at(1));
+    CHECK(vec.try_emplace(constructed, 1, 1).has_value() && constructed == 3);
+    CHECK(vec.discard_back().has_value());
+    CHECK(vec.discard_back().has_value());
+    auto empty=vec.discard_back();
+    CHECK(!empty && empty.error()==cx::StaticVecError::empty);
     vec.clear();
     CHECK(vec.empty());
-    CHECK(vec.try_emplace(constructed, 1, 1).has_value() && constructed == 3);
     cx::StaticVec<EmplaceOnly, 0> none;
     const auto rejected = none.try_emplace(constructed, 1, 1);
     CHECK(!rejected && rejected.error() == cx::StaticVecError::full && constructed == 3);
+    auto absent=none.discard_back();
+    CHECK(!absent && absent.error()==cx::StaticVecError::empty);
 }
 
 void test_order_capacity_and_const_borrow(std::uint64_t &checks) {
