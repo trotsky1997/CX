@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Receipt/coverage gate unit tests. Synthetic rows are not actual proof."""
+from pathlib import Path
+import tempfile
+import unittest
+
+import s02_native_local_borrow_cli as gate
+
+
+class BorrowGateUnit(unittest.TestCase):
+    def test_requires_current_scope_and_real_closed_alias_read(self):
+        policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
+                  "backend": "native", "frontend": "CXCfronted", "mode": 1,
+                  "scope": "native-borrow-scope-v1", "fullStrict": False}
+        summary = {"kind": "summary", "functions": 1, "initializedFunctions": 1,
+                   "referenceBindings": 1, "closedAliasReads": 1,
+                   "accepted": True, "errors": 0, "unsafe": 0}
+        self.assertTrue(gate.borrowed_policy_ok(policy, summary))
+        for key, wrong in (("scope", "native-scalar-scope-v1"), ("backend", "gcc"),
+                           ("mode", 0), ("fullStrict", True)):
+            self.assertFalse(gate.borrowed_policy_ok({**policy, key: wrong}, summary))
+        for key, wrong in (("referenceBindings", 0), ("closedAliasReads", 0),
+                           ("accepted", False), ("errors", 1), ("unsafe", 1),
+                           ("initializedFunctions", 0)):
+            self.assertFalse(gate.borrowed_policy_ok(policy, {**summary, key: wrong}))
+
+    def test_same_output_and_alternate_old_program_detected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            executable = root / "out" / gate.PACKAGE
+            rows = [{"exe": str(executable)}, {"exe": str(root / "older" / gate.PACKAGE)},
+                    {"exe": "/sdk/cxc"}]
+            self.assertEqual(len(gate.program_executions(rows, executable, root)), 2)
+            self.assertEqual(gate.program_executions(rows[-1:], executable, root), [])
+
+    def test_negative_contracts_have_precise_separate_sites(self):
+        self.assertEqual(gate.NEGATIVE, (
+            ("local-escape", "CX2004", 5),
+            ("alias-escape", "CX2004", 6),
+            ("mutable-owner", "CXN0001", 5),
+        ))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "a.cpp"
+            line = f"ERROR: {source}:6:12 [CX2004] dangling reference"
+            self.assertEqual(gate.exact_diagnostics(line, source, root, "CX2004", 6), [line])
+            self.assertFalse(gate.exact_diagnostics(line, source, root, "CX2004", 5))
+            self.assertFalse(gate.exact_diagnostics(line, source, root, "CXN0001", 6))
+
+
+if __name__ == "__main__":
+    unittest.main()

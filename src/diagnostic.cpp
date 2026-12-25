@@ -525,15 +525,15 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
     Path native_object,native_report,native_sidecar;
     std::unique_ptr<Temp> native_evidence;
     if(native_strict_request(opt)) {
-        if(!native_cxc_sdk(cc))fail("safety","Native scalar safety requires CXCfronted");
+        if(!native_cxc_sdk(cc))fail("safety","Native borrow safety requires CXCfronted");
         const auto out=std::find(output.command.begin(),output.command.end(),"-o");
         if(out==output.command.end() || out+1==output.command.end() ||
            std::count(output.command.begin(),output.command.end(),"-o")!=1 ||
            std::ranges::find(output.command,"--strict")==output.command.end())
-            fail("safety","missing Native scalar compile output or Strict selection");
+            fail("safety","missing Native borrow compile output or Strict selection");
         native_object=(cwd/path(*(out+1))).lexically_normal();
-        if(native_object.extension()!=".o")fail("safety","Native scalar compile requires a generated object output");
-        native_sidecar=native_scalar_strict_sidecar(native_object);
+        if(native_object.extension()!=".o")fail("safety","Native borrow compile requires a generated object output");
+        native_sidecar=native_borrow_strict_sidecar(native_object);
         fs::remove(native_object);fs::remove(native_sidecar);
         native_evidence=std::make_unique<Temp>();
         native_report=native_evidence->dir/"native-safety.jsonl";
@@ -544,13 +544,27 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
         string bytes;
         if(fs::is_regular_file(native_report) && !fs::is_symlink(native_report) &&
            fs::file_size(native_report)<=1024*1024) bytes=read(native_report);
-        auto accepted=native_scalar_strict_report(bytes);
+        auto evidence=native_borrow_strict_evidence(bytes);
+        const bool accepted=evidence && evidence->at("summary").at("accepted").get<bool>();
         if(result.status || !accepted) {
             fs::remove(native_object);
             fs::remove(native_sidecar);
-            fail("safety", "Native scalar Strict rejected "+u8(source)+": "+
-                (result.status ? trim(result.err+"\n"+result.out) :
-                 string("missing, malformed, unsafe or unsupported CXCfronted report")));
+            auto detail=result.status ? trim(result.err+"\n"+result.out) :
+                string("missing, malformed, unsafe or unsupported CXCfronted report");
+            internal::Failure error("safety","Native borrow Strict rejected "+u8(source)+": "+detail);
+            // Only a well-formed rejected report from a failing invocation can
+            // supply structured diagnostics. Missing or contradictory reports
+            // remain a failed compile, with no made-up typed observations.
+            if(result.status && evidence && !accepted) {
+                error.evidence={{"nativeSafety",*evidence}};
+                error.diagnostics=Json::array();
+                for(const auto& d:evidence->at("diagnostics"))
+                    error.diagnostics.push_back({{"severity","error"},{"code",d.at("code")},
+                        {"source",d.at("file")},{"line",d.at("line")},{"column",d.at("column")},
+                        {"message",d.at("message")},{"unsupported",d.at("unsupported")},
+                        {"origin","CXCfronted"}});
+            }
+            throw error;
         }
         try {write(native_sidecar,bytes);}
         catch (...) {fs::remove(native_object);fs::remove(native_sidecar);throw;}

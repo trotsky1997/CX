@@ -1,6 +1,6 @@
 # CX 与 CXC 开发路线图
 
-> **M2 最新执行规则：** [48 阶段 Native-first / strict-safe-first](docs/milestones/0.1.0-m2-native-strict-roadmap.md)。当前仅 S01-r2；下方原任务和旧勾选是历史细分及证据，不代表新版阶段完成；与最新规则冲突的排期、兼容和 Hosted 条款均不再适用。
+> **M2 最新执行规则：** [48 阶段 Native-first / strict-safe-first / efficiency-first](docs/milestones/0.1.0-m2-native-strict-roadmap.md)。当前仅 S02-r3；下方原任务和旧勾选是历史细分及证据，不代表新版阶段完成；与最新规则冲突的排期、兼容和 Hosted 条款均不再适用。
 
 **用 CX 开发自己的 C++ 项目。** 用户取一个对应平台的精简发行包，就能创建、构建、测试和运行自己的程序。重建 CX、CXC 及其内建前端所需的维护工具另行提供。
 
@@ -8,7 +8,7 @@
 
 ## M2 最新阶段（唯一权威排期）
 
-[48 阶段 Native-first / strict-safe-first](docs/milestones/0.1.0-m2-native-strict-roadmap.md)：S01-r2 重新开放，旧阶段发布与测试保留在旧分支。
+[48 阶段 Native-first / strict-safe-first / efficiency-first](docs/milestones/0.1.0-m2-native-strict-roadmap.md)：S01-r2 重新开放，旧阶段发布与测试保留在旧分支。
 
 **云环境恢复说明（04:34）**　此前本地工作树与编译产物在 Linux 云重置后不可见；从指定 milestone 分支及已持久保存的实际补丁恢复源码、测试、草稿和路线图。恢复说明见 [m1-cloud-recovery.md](docs/milestones/m1-cloud-recovery.md)，个别缺失原始上下文用记录重建、不声称原提交历史完整恢复。历史实际通过证据只对应其原有范围；本次重新构建及未通过的节点继续未完成。
 
