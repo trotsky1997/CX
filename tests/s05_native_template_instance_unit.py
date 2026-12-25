@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Pure S05 receipt gate checks; synthetic rows are never actual proof."""
+from pathlib import Path
+import tempfile
+import unittest
+
+import s05_native_template_instance_cli as gate
+
+
+class TemplateGateUnit(unittest.TestCase):
+    def test_unique_instantiated_body_and_repeated_real_call_check_requirement(self):
+        policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
+                  "backend": "native", "frontend": "CXCfronted", "mode": 1,
+                  "scope": "native-template-scope-v1", "fullStrict": False}
+        summary = {"kind": "summary", "functions": 2, "initializedFunctions": 2,
+                   "referenceBindings": 0, "closedAliasReads": 0,
+                   "typeIdentityChecks": 3, "lookupIdentityChecks": 2,
+                   "conversionChecks": 0, "selectedCallChecks": 3,
+                   "templateInstanceChecks": 1, "templateCallChecks": 3,
+                   "accepted": True, "errors": 0, "unsafe": 0}
+        self.assertTrue(gate.template_policy_ok(policy, summary))
+        for old in ("native-scalar-scope-v1", "native-borrow-scope-v1",
+                    "native-types-scope-v1", "native-conversion-scope-v1"):
+            self.assertFalse(gate.template_policy_ok({**policy, "scope": old}, summary))
+        for key, wrong in (("templateInstanceChecks", 0), ("templateInstanceChecks", 2),
+                           ("templateCallChecks", 0), ("templateCallChecks", 2),
+                           ("templateInstanceChecks", True), ("accepted", False),
+                           ("errors", 1), ("unsafe", 1)):
+            self.assertFalse(gate.template_policy_ok(policy, {**summary, key: wrong}))
+
+    def test_frontend_template_argument_requires_real_source_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "a.cpp"
+            actual = f"ERROR: {source}:5:21: undeclared name"
+            self.assertEqual(gate.frontend_template_diagnostics(actual, source, root, 5), [actual])
+            for wrong in (actual.replace(":5:", ":4:"),
+                          actual.replace("undeclared name", "unexpected token"),
+                          actual.replace(str(source), str(root / "other/a.cpp")),
+                          actual.replace("undeclared name", "[CXN0001] undeclared name")):
+                self.assertFalse(gate.frontend_template_diagnostics(wrong, source, root, 5))
+
+    def test_instantiated_body_failure_remains_real_safety_diagnostic(self):
+        self.assertEqual(gate.NEGATIVE, (
+            ("bad-type", "frontend", 5),
+            ("uninitialized", "CXN1003", 5),
+            ("unproved-runtime", "CXN0001", 4),
+        ))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "a.cpp"
+            row = f"ERROR: {source}:5:12 [CXN1003] uninitialized scalar"
+            self.assertEqual(gate.exact_diagnostics(row, source, root, "CXN1003", 5), [row])
+            self.assertFalse(gate.frontend_template_diagnostics(row, source, root, 5))
+
+    def test_stale_output_exec_detected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            exe = root / "out" / gate.PACKAGE
+            rows = [{"exe": str(exe)}, {"exe": str(root / "old" / gate.PACKAGE)}, {"exe": "/sdk/cxc"}]
+            self.assertEqual(len(gate.program_executions(rows, exe, root)), 2)
+            self.assertEqual(gate.program_executions(rows[-1:], exe, root), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

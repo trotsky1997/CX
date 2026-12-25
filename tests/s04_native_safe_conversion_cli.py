@@ -17,7 +17,7 @@ from s01_native_first_dogfood_cli import (
 
 PACKAGE = "s04-native-safe-conversion"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-conversion-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-template-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 NEGATIVE = (
     ("out-of-range", "CXN0001", 4),
@@ -44,6 +44,8 @@ def conversion_policy_ok(policy, summary):
             type(summary.get("lookupIdentityChecks")) is int and summary["lookupIdentityChecks"] >= 0 and
             type(summary.get("conversionChecks")) is int and summary["conversionChecks"] > 0 and
             type(summary.get("selectedCallChecks")) is int and summary["selectedCallChecks"] > 0 and
+            type(summary.get("templateInstanceChecks")) is int and summary["templateInstanceChecks"] >= 0 and
+            type(summary.get("templateCallChecks")) is int and summary["templateCallChecks"] >= 0 and
             summary.get("errors") == 0 and summary.get("unsafe") == 0)
 
 
