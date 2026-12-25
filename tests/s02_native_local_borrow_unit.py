@@ -12,12 +12,12 @@ class BorrowGateUnit(unittest.TestCase):
     def test_requires_current_scope_and_real_closed_alias_read(self):
         policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
-                  "scope": "native-borrow-scope-v1", "fullStrict": False}
+                  "scope": "native-types-scope-v1", "fullStrict": False}
         summary = {"kind": "summary", "functions": 1, "initializedFunctions": 1,
-                   "referenceBindings": 1, "closedAliasReads": 1,
+                   "referenceBindings": 1, "closedAliasReads": 1, "typeIdentityChecks": 0, "lookupIdentityChecks": 0,
                    "accepted": True, "errors": 0, "unsafe": 0}
         self.assertTrue(gate.borrowed_policy_ok(policy, summary))
-        for key, wrong in (("scope", "native-scalar-scope-v1"), ("backend", "gcc"),
+        for key, wrong in (("scope", "native-scalar-scope-v1"), ("scope", "native-borrow-scope-v1"), ("backend", "gcc"),
                            ("mode", 0), ("fullStrict", True)):
             self.assertFalse(gate.borrowed_policy_ok({**policy, key: wrong}, summary))
         for key, wrong in (("referenceBindings", 0), ("closedAliasReads", 0),

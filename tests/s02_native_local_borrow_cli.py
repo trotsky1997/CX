@@ -18,7 +18,7 @@ from s01_native_first_dogfood_cli import (
 
 PACKAGE = "s02-native-local-borrow"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-borrow-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-types-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 NEGATIVE = (
     ("local-escape", "CX2004", 5),
@@ -40,6 +40,8 @@ def borrowed_policy_ok(policy, summary):
             summary["referenceBindings"] > 0 and
             type(summary.get("closedAliasReads")) is int and
             summary["closedAliasReads"] > 0 and
+            type(summary.get("typeIdentityChecks")) is int and summary["typeIdentityChecks"] >= 0 and
+            type(summary.get("lookupIdentityChecks")) is int and summary["lookupIdentityChecks"] >= 0 and
             summary.get("errors") == 0 and summary.get("unsafe") == 0)
 
 

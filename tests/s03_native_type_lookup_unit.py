@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Pure receipt gate tests; synthetic rows do not count as execution evidence."""
+from pathlib import Path
+import tempfile
+import unittest
+
+import s03_native_type_lookup_cli as gate
+
+
+class TypeLookupGateUnit(unittest.TestCase):
+    def test_requires_new_scope_and_measured_type_lookup_identity(self):
+        policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
+                  "backend": "native", "frontend": "CXCfronted", "mode": 1,
+                  "scope": "native-types-scope-v1", "fullStrict": False}
+        summary = {"kind": "summary", "functions": 2, "initializedFunctions": 2,
+                   "referenceBindings": 0, "closedAliasReads": 0,
+                   "typeIdentityChecks": 3, "lookupIdentityChecks": 2,
+                   "accepted": True, "errors": 0, "unsafe": 0}
+        self.assertTrue(gate.typed_policy_ok(policy, summary))
+        for wrong in ("native-scalar-scope-v1", "native-borrow-scope-v1", "hosted-subset"):
+            self.assertFalse(gate.typed_policy_ok({**policy, "scope": wrong}, summary))
+        for key, wrong in (("typeIdentityChecks", 0), ("lookupIdentityChecks", 0),
+                           ("typeIdentityChecks", True), ("referenceBindings", -1),
+                           ("accepted", False), ("errors", 1), ("unsafe", 1)):
+            self.assertFalse(gate.typed_policy_ok(policy, {**summary, key: wrong}))
+
+    def test_frontend_lookup_requires_actual_source_line_and_semantic_message(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "a.cpp"
+            actual = f"ERROR: {source}:5:17: undeclared name"
+            self.assertEqual(gate.frontend_lookup_diagnostics(actual, source, root, 5), [actual])
+            for wrong in (actual.replace(":5:", ":6:"),
+                          actual.replace("undeclared name", "unexpected token"),
+                          actual.replace(str(source), str(root / "other/a.cpp")),
+                          actual.replace("undeclared name", "[CXN1003] undeclared name")):
+                self.assertFalse(gate.frontend_lookup_diagnostics(wrong, source, root, 5))
+
+    def test_native_strict_and_frontend_failures_are_distinct(self):
+        self.assertEqual(gate.NEGATIVE, (
+            ("missing-name", "frontend", 6),
+            ("missing-type", "frontend", 5),
+            ("uninitialized", "CXN1003", 6),
+        ))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "a.cpp"
+            msg = f"ERROR: {source}:6:12 [CXN1003] uninitialized scalar"
+            self.assertEqual(gate.exact_diagnostics(msg, source, root, "CXN1003", 6), [msg])
+            self.assertFalse(gate.frontend_lookup_diagnostics(msg, source, root, 6))
+
+    def test_old_or_alternate_application_execution_detected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            exe = root / "out" / gate.PACKAGE
+            rows = [{"exe": str(exe)}, {"exe": str(root / "old" / gate.PACKAGE)}, {"exe": "/sdk/cxc"}]
+            self.assertEqual(len(gate.program_executions(rows, exe, root)), 2)
+            self.assertEqual(gate.program_executions(rows[-1:], exe, root), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

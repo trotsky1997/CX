@@ -1,0 +1,13 @@
+[package]
+name = "s03-native-type-lookup"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "s03-native-type-lookup"
+sources = ["a.cpp", "main.cpp"]
