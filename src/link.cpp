@@ -4,6 +4,7 @@
 #include "link.hpp"
 #include "native_cxc_profile.hpp"
 #include "native_link_profile.hpp"
+#include "native_executable_link_gate.hpp"
 #include "native_sdk_discovery.hpp"
 #include "wasm.hpp"
 #include "inputs.hpp"
@@ -417,8 +418,8 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
     auto started = std::chrono::steady_clock::now();
     const bool archive = kind == "static";
     const bool independent_native = native_cxc_sdk(compiler);
-    if (independent_native && (archive || kind != "app" || !strip.empty() || driver != compiler.exe))
-        fail("link", "independent Native CXC requires an unstripped source-only application link");
+    if (independent_native && !native_executable_link_gate(kind,!strip.empty(),driver==compiler.exe))
+        fail("link", "independent Native CXC requires an unstripped source-only application or test executable link");
     const bool executable = !archive && kind != "objects" && !compiler.wasm;
     const auto cwd = output.parent_path();
     auto name = u8(output.filename());

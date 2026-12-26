@@ -24,3 +24,8 @@ The standalone model/parser unit ran against the changed production TOML parser:
 4/4 checks passed; compilation 7.710770402 s. The three independent canonical
 CLI routing/manifest/destination units also passed. These are actual individual
 checks, not a replacement for the shared installed-SDK integration run.
+
+
+### S22 final actual measured receipt
+
+Final actual model/TOML unit4/4 and optional rule5/5; actual whole64 members: identity/evals64,65 reads/67 files/15017B/969 nodes/133 entries, actual591.278ms. Nearest selected reads2/files4/reuse1/ancestor3 actual328.542ms; genuine optional-exclude fix original include-only pattern17/read18/files18/3658B/250nodes/20dirs/56entries/1 compile/19 attempts/190000 reserved (not actual executed) actual201.525ms. All six real joint gates passed, actual initial59 actions101.421s and correction3/3 14.335s; bounded negative including 129 fragment cap.

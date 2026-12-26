@@ -223,13 +223,13 @@ def main():
         doc = json_result(out)
         assert doc['status'] == 'valid' and {r['alias'] for r in doc['packages']} == {'manual', *[f'pattern{i:02}' for i in range(pattern_members)]}, doc
         pw = observed_work(doc, 'linear_pattern')
-        assert pw['workspaceAliases'] == pattern_members + 1 and pw['patternCompiles'] >= 1 and pw['patternMatches'] >= pattern_members
-        assert pw['patternStepBudgetReserved'] > 0, pw
+        assert pw['workspaceAliases'] == pattern_members + 1 and pw['patternCompiles'] == 1 and pw['patternMatches'] == 19, pw
+        assert pw['patternStepBudgetReserved'] == 190000, pw
         assert 0 < pw['patternDirectories'] <= 64 and 0 < pw['patternEntries'] <= 256, pw
 
         # Actual read-only model rejections. No compiler or user program on any
         # malformed/ambiguous/schema/budget request, even if an old project exists.
-        def invalid(label, cmd, *, contains=None):
+        def invalid(label, cmd, *, contains=None, model_started=True):
             out, _, _, _ = call(label, cmd, expected='reject')
             try:
                 doc = json_result(out)
@@ -239,13 +239,20 @@ def main():
             if doc is not None:
                 assert doc.get('status') == 'invalid' and doc.get('diagnostics'), doc
                 print(label + '_diagnostic=' + json.dumps(doc['diagnostics'], sort_keys=True), flush=True)
-                observed_work(doc, label)
+                if model_started:
+                    observed_work(doc, label)
+                else:
+                    assert 'work' not in doc, (label, doc)
+                    if label == 'ambiguous-workspace-member':
+                        assert doc['format'] == 'cx-error/1' and doc['ok'] is False and doc['exitCode'] == 1
+                        assert doc['error'] == {'code': 'arguments', 'message': 'choose -p or --workspace'}, doc
             merged = (out.stdout + out.stderr).decode(errors='replace')
             if contains:
                 assert contains in merged, (label, merged)
+            return doc
 
         invalid('unknown-member', ['-C', workspace, 'project', 'config', '-p', 'not-listed', '--check', '--json'], contains='not-listed')
-        invalid('ambiguous-workspace-member', ['-C', workspace, 'project', 'config', '--workspace', '-p', selected, '--check', '--json'], contains='select one member or the workspace')
+        invalid('ambiguous-workspace-member', ['-C', workspace, 'project', 'config', '--workspace', '-p', selected, '--check', '--json'], contains='choose -p or --workspace', model_started=False)
         make_member(workspace, 'unlisted', 'unlisted')
         invalid('unlisted-nearest-manifest', ['--manifest-path', workspace / 'unlisted/cx.toml', 'project', 'config', '--check', '--json'], contains='outside the member list')
         alias_fragment = write(workspace / 'cx.duplicate.toml', '[workspace.members]\nduplicate = "members/member00"\n')
@@ -259,7 +266,12 @@ def main():
         pf.write_text(pattern_manifest('('))
         invalid('invalid-linear-pattern', ['-C', pattern_root, 'project', 'config', '--workspace', '--check', '--json'], contains='linear regex compilation failed')
         pf.write_text(pattern_manifest('group/pattern[0-9][0-9]', 'ecmascript'))
-        invalid('legacy-regex-engine', ['-C', pattern_root, 'project', 'config', '--workspace', '--check', '--json'], contains='configuration patterns require engine=linear')
+        legacy = invalid('legacy-regex-engine', ['-C', pattern_root, 'project', 'config', '--workspace', '--check', '--json'])
+        legacy_diagnostic, = legacy['diagnostics']
+        assert legacy_diagnostic['code'] == 'toml' and legacy_diagnostic['field'] == 'workspace.member-patterns.include[0].engine', legacy_diagnostic
+        assert legacy_diagnostic['message'] == 'expected one of ["linear"]' and legacy_diagnostic['line'] == 8 and legacy_diagnostic['column'] == 73, legacy_diagnostic
+        assert Path(legacy_diagnostic['file']).resolve() == pf, legacy_diagnostic
+        assert legacy['work']['patternCompiles'] == legacy['work']['packageEvaluations'] == 0, legacy['work']
         pf.write_text(pattern_manifest('group/pattern[0-9][0-9]', limit=1))
         invalid('linear-pattern-work-budget', ['-C', pattern_root, 'project', 'config', '--workspace', '--check', '--json'], contains='linear regex step budget exceeded')
         cap = base / 'fragments-limit'
@@ -293,7 +305,7 @@ def main():
                                  compiler_allowed=True, expected_target=testing)
         assert any('-c' in argv and '--strict' in argv for argv in tools) and any('--linker=cxclinker' in argv for argv in tools), tools
         fragment.write_text('[native]\nkind = "broken"\n')
-        invalid('invalid-project-no-stale-run', ['--manifest-path', child, 'run', '--offline', '-j1'])
+        invalid('invalid-project-no-stale-run', ['--manifest-path', child, 'run', '--offline', '-j1'], model_started=False)
         assert app.read_bytes() == prior, 'rejected model modified previous executable'
         fragment.write_bytes(original_fragment)
         print(f'S22_NATIVE_WORKSPACE_TRACE_PASS invocations={count} explicit_members={count_members} pattern_members={pattern_members + 1} irrelevant_files=2048', flush=True)

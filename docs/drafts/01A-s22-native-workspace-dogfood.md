@@ -58,7 +58,15 @@ test execution again without rewriting the declaration lock.
 Pure local units exercise physical manifest byte and work observation,
 exact member/source/target trace selection and stale failure boundaries,
 without treating synthetic process or metadata shapes as actual
-compiler evidence. Actual whole-stage final run pending; no S23
+compiler evidence. The initial user workflow obtained a genuine
+accepted default-member Native report (one initialized function, no
+errors or unsafe operations, object 2,152 bytes) yet the inherited
+test observer incorrectly required positive integer work even with
+no integer rule candidate. The test-only policy now requires exact
+zero checks/proved/work/state when candidate functions are zero,
+and positive work for actual candidate functions. Synthetic pure
+unit shapes were migrated to that same rule. No producer or CX
+safety admission has been weakened. Actual whole-stage final run pending; no S23
 registry resolution or S24 scheduling claim.
 
 Reproduce:
@@ -66,3 +74,8 @@ Reproduce:
     python3 tests/s22_native_workspace_cli.py --cx ACTUAL_CX --cxc ACTUAL_INSTALLED_CXC --work ACTUAL_WORK --receipts ACTUAL_RECEIPTS
 
 Primary model reference: https://toml.io/en/v1.0.0
+
+
+### S22 final actual measured receipt
+
+Final actual isolated workspace rc0 root3 alias identities/evaluations/four reads/files765B/50 nodes; explicit child one eval/two reads/files336B/21 nodes/reuse1; true four lock contexts. Real default app17, explicit app42, test pass0 then changed fail7 then restore0. Actual rejects: unknown member, unsupported windows-x64-gnu executor, malformed lock JSON, stale/missing request context linux-x64/chosen-app/-/default/native-strict, alias duplicate, invalid package.cpp edition, retired flat config, actual CXN1003 chosen-app/main.cpp4:12; no stale/invalid run. Actual12 compiles (11 accept/1 reject)/11 internal links/10 target runs; inner8.970247627s outer9.083659459s, no benchmark claim. Observer zero-candidate fix matches actual prior Native rule receipt.

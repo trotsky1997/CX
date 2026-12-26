@@ -37,3 +37,8 @@ actual generated lock mutations confined to an owned temporary workspace.
 The direct count and process receipts await the single current production
 CX build. Reference for project selection semantics:
 https://doc.rust-lang.org/cargo/commands/cargo-run.html
+
+
+### S22 final actual measured receipt
+
+Final actual execution-context rc0 in 1.036993644 s; cli_paths Native compiled test0 actual rc0 in 4.563281548 s after exact kind=test correction. Actual source-only unstripped internal native checks remain; foreign/strip/archive refused. Isolated context unit compile/run0 in 3.965748389 s/2.971106 ms, actual native_link_profile compile/run0 in 4.335883944 s/30.797861 ms. Initial rejection preserved. Two product TUs plus link3/3 actual14.335215482s. No S23 resolver claim.

@@ -80,7 +80,10 @@ def language_rules_ok(policy, summary):
             all(type(summary.get(key)) is int and summary[key] >= 0 for key in RULE_COUNTERS) and
             summary["integerRuleChecks"] == summary["integerRuleProved"] and
             summary["integerRuleFunctions"] <= summary.get("functions", 0) and
-            (summary.get("functions", 0) == 0 or summary["integerRuleWorkSteps"] > 0) and
+            ((summary["integerRuleFunctions"] == 0 and
+              summary["integerRuleChecks"] == summary["integerRuleProved"] ==
+              summary["integerRuleWorkSteps"] == summary["integerRuleStateCells"] == 0) or
+             (summary["integerRuleFunctions"] > 0 and summary["integerRuleWorkSteps"] > 0)) and
             (summary["mutableAliasWrites"] == 0 or summary["exclusiveLoanChecks"] > 0))
 
 

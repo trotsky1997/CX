@@ -77,13 +77,12 @@ Json workspace_pattern_members(const Path& root, const Json& specification) {
     if (members_it == specification.end() || !members_it->is_object()) {
         workspace_pattern_error("members must be an object of aliases to relative directories");
     }
-    if (include_it == specification.end()) workspace_pattern_error("include must be an array");
-    if (exclude_it == specification.end()) workspace_pattern_error("exclude must be an array");
-
     std::vector<PatternRule> includes;
     std::vector<PatternRule> excludes;
-    parse_rules(*include_it, "include", includes);
-    parse_rules(*exclude_it, "exclude", excludes);
+    // Both rule lists are optional in the manifest schema; a present value
+    // must still be an array. Omission performs no matching for that rule list.
+    if (include_it != specification.end()) parse_rules(*include_it, "include", includes);
+    if (exclude_it != specification.end()) parse_rules(*exclude_it, "exclude", excludes);
 
     size_t max_depth = 32;
     size_t max_directories = 100000;

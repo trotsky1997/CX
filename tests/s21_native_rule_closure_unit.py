@@ -26,6 +26,14 @@ class RuleGate(unittest.TestCase):
             self.assertFalse(language_rules_ok(policy, {**work, key: bad}))
         self.assertFalse(language_rules_ok({"rulesScope": "legacy"}, work))
 
+    def test_no_integer_candidate_has_genuine_zero_work(self):
+        policy = {"rulesScope": "native-language-rules-v1"}
+        work = {**dict.fromkeys(RULE_COUNTERS, 0), "functions": 1}
+        self.assertTrue(language_rules_ok(policy, work))
+        for key in ("integerRuleChecks", "integerRuleProved", "integerRuleWorkSteps", "integerRuleStateCells"):
+            self.assertFalse(language_rules_ok(policy, {**work, key: 1}))
+        self.assertFalse(language_rules_ok(policy, {**work, "integerRuleFunctions": 1}))
+
     def test_exact_rejection_source_code_and_native_proof(self):
         src = Path("/workspace/user/main.cpp")
         row = {"code": "CX2008", "line": 5, "column": 5, "message": "mutation while a borrow is live"}
