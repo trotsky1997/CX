@@ -1,5 +1,7 @@
 # S40 · Joint actual Native Strict self-bootstrap
 
+执行依据：[S40 mini-roadmap](stage-40-mini-roadmap.md) 与 [mini-implementation-stage-plan](stage-40-mini-implementation-stage-plan.md)。保持本页正式 S40 联合验收门槛；内部 M01–M16 不另行发布，不解锁 S41。
+
 Current unique stage; deps S26–S39. S41+ frozen. Actual full own-source CX and CXC, not a toy kernel or maintenance seed. Native-first, strict-safe-first, efficiency-first.
 - [ ] CXC full required compiler source closure actually compiled/linked by genuine Native Strict CXC; resulting compiler performs genuine second-generation own-source product build/test. Host seed never credited.
 - [ ] Actual semantic, runtime, SDK and Core dependency gaps needed by current true full closure implemented with source/real tests and precise unsupported diagnostics; no external frontend or hosted fallback.
