@@ -336,7 +336,7 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
                   "Only this member and its library dependencies");
     for (std::string name : {"toolchain", "target", "capabilities"}) {
         auto s = sub(name, name == "target"      ? "List available platform presets"
-                           : name == "toolchain" ? "Show the active compiler, scanner and TOML"
+                           : name == "toolchain" ? "Discover the selected Native SDK target and components"
                                                  : "Probe language and library features");
         s->flag("--json", options.json);
         if (name == "capabilities") {
@@ -1362,6 +1362,8 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
             std::cerr << e.message << "\nRun with --help for more information.\n";
         return e.status;
     }
+    if (options.command=="toolchain" && options.action.empty() && !route)
+        cx::fail("arguments","use cx toolchain show for Native SDK discovery");
     if (options.command=="build" || options.command=="run") {
         if (options.strict || options.verified || options.portable || !options.safety_baseline.empty())
             cx::fail("safety","this CXCfronted safety profile is native-runtime-scope-v1, not full Strict");

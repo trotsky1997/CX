@@ -36,18 +36,19 @@ int environment(const Options &opt) {
             cout << list.dump(2) << "\n";
         return 0;
     }
-    auto name = opt.command == "pin" && !opt.arg.empty() ? opt.arg : opt.compiler;
+    auto name = opt.command == "toolchain" ? string("native-strict") :
+                opt.command == "pin" && !opt.arg.empty() ? opt.arg : opt.compiler;
     Compiler compiler(name, {},
                       opt.command == "pin" || opt.command == "toolchain" ? opt.target : "");
     if (opt.command == "toolchain") {
         auto info = compiler.data();
         info["driver"] = u8(compiler.exe);
         info["execution"] = target_runner(opt.target);
-        info["scanner"] = compiler.clang ? u8(compiler.scanner) : u8(compiler.exe);
-        info["std"] = u8(compiler.std_module);
+        info["scanner"] = nullptr;
+        info["std"] = nullptr;
         info["manifest"] = "TOML 1.0";
         info["parser"] = "toml++ 3.4.0";
-        if (opt.json && compiler.family == "cxc") {
+        if (opt.json && compiler.family == "cxc" && compiler.native_sdk_discovery.is_null()) {
             auto headers = compiler.exe.parent_path().parent_path() / "include/c++" /
                            compiler.engine_version / "cx";
             Strings modes{"auto", "static", "shared"}, modules;

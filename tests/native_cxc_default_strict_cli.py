@@ -49,7 +49,10 @@ with tempfile.TemporaryDirectory(prefix="native-strict-profile-",dir=a.work) as 
             executable=Path(re.search(r'execve\("([^"]+)"',row).group(1)).name
             assert not re.search(r"(?:^|-)(?:cc1plus|cc1|clang(?:\+\+)?|g\+\+)(?:$|[-0-9])",executable),row
             assert "-print-search-dirs" not in row and "--dependency-file=" not in row,row
-            if f'execve("{cxc}"' in row: assert '"--backend=native"' in row,row
+            if f'execve("{cxc}"' in row and '"sdk", "inspect"' not in row:
+                assert '"--backend=native"' in row,row
+        discovery=[row for row in records if f'execve("{cxc}"' in row and '"sdk", "inspect"' in row]
+        assert len(discovery)==1 and '"--root"' in discovery[0] and str(cxc.parent.parent) in discovery[0] and '"--target", "linux-x64"' in discovery[0],records
         actual=[row for row in records if f'execve("{cxc}"' in row and '"-c"' in row]
         assert len(actual)==1 and '"--strict"' in actual[0] and "--safety-report=" in actual[0],records
         assert '"--backend=native"' in actual[0] and '"-std=c++26"' in actual[0],actual
@@ -62,9 +65,33 @@ with tempfile.TemporaryDirectory(prefix="native-strict-profile-",dir=a.work) as 
     pos=project("positive", """namespace calc { int answer() { int n=41; n=42; return n; } }
 int main(){return calc::answer();}
 """)
+    # The same selected actual SDK must serve query and build. This is a
+    # discovery action, not a second compile or a later SDK installation.
+    query=call(pos,"toolchain","show","--json","--target","linux-x64",trace="sdk-query.exec")
+    query_info=json.loads(query.stdout)
+    discovered=query_info["nativeSdk"]
+    assert discovered["schema"]=="cxc.native-sdk-discovery.v1" and discovered["scope"]=="native-sdk-layout-v1",discovered
+    assert discovered["accepted"] is True and discovered["backend"]=="native" and discovered["profile"]=="native-minimal",discovered
+    assert discovered["target"]=="linux-x64" and discovered["triple"]=="x86_64-pc-linux-gnu",discovered
+    assert discovered["root"]==str(cxc.parent.parent) and discovered["driver"]==str(cxc) and discovered["driverIdentity"]=="same-file",discovered
+    assert discovered["sysroot"]==str(cxc.parent.parent/"sysroot") and Path(discovered["sysroot"]).is_dir(),discovered
+    assert query_info["scanner"] is None and query_info["std"] is None,query_info
+    for name in ("driver","frontend","linker","runtime"):
+        assert discovered["components"][name]["available"] is True and discovered["components"][name]["path"]==str(cxc),discovered
+    for name in ("headers","libraries"):
+        assert discovered["components"][name]=={"available":False,"kind":"deferred","path":None},discovered
+    for name in ("manifestBytes","pathProbes","driverBytes"):
+        assert type(discovered["work"][name]) is int and discovered["work"][name]>0,discovered
+    sdk_records=[row for row in (pos/"sdk-query.exec").read_text().splitlines() if "execve(" in row and re.search(r"= 0$",row)]
+    assert len([row for row in sdk_records if f'execve("{cxc}"' in row and '"sdk", "inspect"' in row])==1,sdk_records
+    assert not any('"-c"' in row or '"--linker=cxclinker"' in row or "-print-search-dirs" in row or "-print-prog-name" in row for row in sdk_records),sdk_records
+    legacy=call(pos,"toolchain","--json",trace="legacy-query.exec",check=False)
+    assert legacy.returncode!=0,legacy
+    assert f'execve("{cxc}"' not in (pos/"legacy-query.exec").read_text()
     # Native scope allows only what its typed rules prove, with no GCC frontend.
     res=call(pos,"build","--offline","--json","-j1",trace="build.exec")
     doc=json.loads(res.stdout);report=doc.get("data",doc)
+    assert report["compiler"]["nativeSdk"]==discovered,report["compiler"]
     assert report["nativeSafety"]=={"scope":"native-runtime-scope-v1","fullStrict":False,"frontend":"CXCfronted"},report
     assert report["compiled"]==1 and len(report["units"])==1,report
     evidence=report["units"][0]["nativeSafety"]
@@ -189,12 +216,12 @@ int main(){return calc::answer();}
     if a.previous_native_cxc:
         prior=a.previous_native_cxc.resolve()
         info=json.loads(subprocess.check_output([str(prior),"--backend=native","--version","--json"],text=True))
-        assert info["safetyScope"]=="native-abi-scope-v1" and info.get("linkProofScope")=="native-link-scope-v1",info
+        assert info["safetyScope"]=="native-runtime-scope-v1" and info.get("linkProofScope")=="native-link-scope-v1" and info.get("sdkDiscoverySchema")!="cxc.native-sdk-discovery.v1",info
         command=[a.strace,"-f","-e","trace=execve","-s","8192","-o",str(pos/"previous.exec"),
                  str(cx),"build","--offline"]
         res=subprocess.run(command,cwd=pos,env={**env,"CX_CXC":str(prior)},
                            text=True,capture_output=True,timeout=180)
-        assert res.returncode!=0 and "native-runtime-scope-v1" in res.stderr+res.stdout,res
+        assert res.returncode!=0 and "cxc.native-sdk-discovery.v1" in res.stderr+res.stdout,res
         trace=(pos/"previous.exec").read_text()
         assert '"-c"' not in trace and "--linker=cxclinker" not in trace,trace
     # Retain the observed CX receipt durations; these are action durations,
@@ -206,6 +233,6 @@ int main(){return calc::answer();}
     assert len(timing["unitActionUs"])==1 and len(timing["nativeLinkActionUs"])==1,timing
     assert all(type(v) is int and v>=0 for v in timing["unitActionUs"]+timing["nativeLinkActionUs"]),timing
     print(json.dumps({"profile":report["nativeSafety"],"summary":evidence["summary"],
-                     "observedActionTiming":timing,"nativeLink":link,"missingEntryRejectedWithoutOldExec":True,
+                     "observedActionTiming":timing,"nativeSdk":discovered,"nativeLink":link,"missingEntryRejectedWithoutOldExec":True,
                      "programExit":42,"uninitializedRejected":True,"unknownExternalCallRejected":True,
-                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"escapeRejected":True,"unresolvedLookupNoInventedEvidence":True,"actualRejectedEvidence":[uninitialized,unknown,escaped],"execReceipts":build_records+run_records+link_failure_records+bad_records+unknown_records+escape_records+unresolved_records}))
+                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"escapeRejected":True,"unresolvedLookupNoInventedEvidence":True,"actualRejectedEvidence":[uninitialized,unknown,escaped],"execReceipts":sdk_records+build_records+run_records+link_failure_records+bad_records+unknown_records+escape_records+unresolved_records}))

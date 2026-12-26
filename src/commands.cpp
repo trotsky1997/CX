@@ -1,6 +1,7 @@
 #include "project_selection.hpp"
 #include "native_cxc_profile.hpp"
 #include "native_link_profile.hpp"
+#include "native_sdk_discovery.hpp"
 #include "build_state.hpp"
 #include "msvc_backend.hpp"
 #include "resolutions.hpp"
@@ -661,7 +662,7 @@ Compiler::Compiler(const string &selection, const Path &root, const string &targ
         exe = tool(compiler_tool(selected));
     // A PATH shim may expose just the CXC driver. Locate gcov and the SDK
     // inventory relative to its real directory, without changing clang++'s argv[0].
-    if (exe.filename() == binary("cxc") && fs::is_symlink(exe))
+    if (!native_required && exe.filename() == binary("cxc") && fs::is_symlink(exe))
         exe = fs::canonical(exe);
 #ifdef _WIN32
     // The first probe and every reused probe must see the same executable search path.
@@ -686,7 +687,21 @@ Compiler::Compiler(const string &selection, const Path &root, const string &targ
             fail("safety","CXCfronted lacks native-runtime-scope-v1");
         if(!native_link_capability(info))
             fail("link","CXCfronted lacks native-link-scope-v1");
-        family="cxc";version=identity->version;triple=identity->triple;
+        if(!native_sdk_capability(info))
+            fail("sdk","CXCfronted lacks cxc.native-sdk-discovery.v1");
+        const auto prefix=native_sdk_prefix(exe);
+        if(!prefix)
+            fail("sdk","the Native SDK driver must be a canonical PREFIX/bin/cxc");
+        const auto discovery=run_process(exe,{"sdk","inspect","--root",u8(*prefix),
+                                             "--target",host().id,"--json"},fs::current_path());
+        if(discovery.status)
+            fail("sdk","Native SDK discovery failed (exit "+std::to_string(discovery.status)+")\n"+
+                 trim(discovery.err+"\n"+discovery.out));
+        auto inspected=native_sdk_report(discovery.out,*prefix,exe,identity->version);
+        if(!inspected)
+            fail("sdk","CXCfronted returned invalid or mismatched native SDK discovery");
+        native_sdk_discovery=std::move(*inspected);
+        family="cxc";version=identity->version;triple=native_sdk_discovery.at("triple").get<string>();
         frontend=exe;driver_digest=file_hash(exe);frontend_digest=driver_digest;
         compile_device_backend="native";compile_device_requested="cpu";compile_device="cpu";
         compile_device_reason="independent CXCfronted Native runtime safety";
@@ -832,6 +847,7 @@ Json Compiler::data() const {
         if (native_cxc_sdk(*this)) {
             result["frontendIdentityScope"] = "native-cxc-in-process";
             result["frontend"] = "CXCfronted";
+            if (!native_sdk_discovery.is_null()) result["nativeSdk"] = native_sdk_discovery;
         } else if (compile_device_backend == "native") {
             result["hostedEngineVersion"] = engine_version;
             result["frontendIdentityScope"] = "hosted-cxx";

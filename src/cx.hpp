@@ -262,6 +262,7 @@ struct WasmBackend;
 struct Compiler {
     std::shared_ptr<const CudaBackend> cuda;
     std::shared_ptr<const WasmBackend> wasm;
+    Json native_sdk_discovery;
     Path exe, std_module, freestanding_std, scanner, target_root, frontend;
     static constexpr const char *cxlib_headers[] = {
         "cx/std.cppm",  "cx/std.hpp",     "cx/memory.hpp", "cx/vector.hpp",  "cx/string.hpp",

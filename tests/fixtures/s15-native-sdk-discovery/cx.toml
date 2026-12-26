@@ -1,0 +1,14 @@
+[package]
+name = "s15-native-sdk-discovery"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "s15-native-sdk-discovery"
+sources = ["a.cpp", "main.cpp"]
