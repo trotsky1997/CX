@@ -44,8 +44,46 @@ object size guards), full/empty/invalid capacity
 refusal, wrap and independent owning copy/move/removal across
 mutation. Separate direct Strict fixtures use the exact production
 array type, selected in-range physical cells, and reject literal
-one-past, negative and unproved runtime index. Actual final
-shared compiler/link/target measurements pending.
+one-past, negative and unproved runtime index. ## Actual final Native acceptance
+
+First full shared artifact gate rc0, full wslc strace. Pure observer
+2/2 (0.092703753 s outer). The instrumented independent Native
+workflow took 1.2722506030004297 s inner and 1.352642706 s outer
+(not a comparative benchmark).
+
+Direct Strict actual production array alias: alias/layout/lifetime
+checks1/1/1, bounds4, reads3, writes1, exact physical regions16;
+functions1, unsafe0/errors0, CFG nodes55, validatedLowIR true,
+machine functions1/instructions27, ET_REL2536 B. Actual internal
+Native link objects2/relocations10, runtime request1/built1,
+EH0/RTTI0, ET_EXEC4096 B/entry4194720; actual execution42.
+Each restored positive produced the same real selected proof counts.
+
+The same-path one-past and negative constant indices each refused
+CX3001 at main.cpp:4:12, unsupported false, "constant array index
+is outside checked extent"; the runtime parameter index refused
+CX3003 at 4:12, unsupported true, "array index lacks a proved
+constant bound". All three rejected reports retained alias/layout/
+lifetime1/1/1 but bounds/read/write/physical0; no fresh object,
+no link or target execution, previous bytes unchanged, and
+each restored original actually compiled, internally linked and ran42.
+
+Ordinary Native wrapper unit used actual Course .obj, ET_REL
+14952 B and linked ET_EXEC12288 B/entry4198512, objects3/
+relocations230, runtime requests10/hits3/built7/EH2/RTTI1 (the
+checked Result accessor contributes exception machinery). Actual
+target exit42 after runtime counters validated 272 pushes/reads/
+pops each across capacities0..16 and 34 full/empty refusals each,
+actual inline size checks 16/18/19 ints for shared storage/StaticVec/
+Ring, distinct LIFO/FIFO/wrap, independent copy/move and retained
+owning popped result. No allocation-free exception transport or
+general nontrivial element lifecycle claim.
+
+Actual trace totals: 18 audited invocations, eight Native compiles
+(five accepted, three rejected), five internal links, five actual
+target executions all42; no fallback. These are independent
+measurements from the final shared compiler and SDK, not synthetic
+coverage or additional compiler-build work.
 
 Reproduce:
 

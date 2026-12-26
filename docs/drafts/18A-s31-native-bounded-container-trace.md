@@ -66,3 +66,61 @@ row-major multidimensional mapping
 product-specific subset does not claim general mdspan/container or
 Strict lifetime coverage.
 
+## Actual S31 acceptance receipt (dedicated Linux x86-64)
+
+The exact final shared installed Native CXC and this exact frozen runner
+passed all ten actual invocations on the first attempt, exit 0, measured
+outer elapsed 3.802405690 s. Raw evidence:
+`/evidence/S31/receipts/independent.log`, `independent.time`, and
+`independent/` (per-invocation actual stdout, stderr, PID traces and
+event records). No additional benchmark or repeated run.
+
+The admitted Strict program reported three actual array alias checks, six
+layout and six lifetime checks, 216 bounds checks, 144 reads, 72 explicit
+writes and 72 physical checked scalar regions. Object-level reads/writes
+were 144/144 (including initialization). The CFG had 2 initialization
+partitions, 433 blocks, 1,375 instructions, 2,752 nodes/2,750 edges;
+actual work was 5,006 node evaluations/5,004 edge reads, with 17,772
+scheduler-node/7,754 scheduler-edge steps and 2,024 rounds. The report
+had one checked function, zero errors/unsafe operations and true ABI,
+LowIR, machine and object validation. Machine code counted 724
+instructions/1,010 MIR instructions/4,081 code bytes, 288 branch and
+12 machine relocation checks. Actual object 8,552 bytes, internal link
+of two objects and ten relocations emitted an 8,192-byte executable,
+which returned 42. Observed compile/link/target durations
+408,928,406/393,450,541/15,169,640 ns.
+
+The four compile-only refusals all actually returned 1, produced no
+new usable object, and retained prior accepted object bytes. The exact
+fixtures produced:
+
+- strict_oob.cpp 5:12 CX3001 (unsupported=false), constant array index
+  is outside checked extent.
+- strict_dynamic.cpp 5:12 CX3003 (unsupported=true), array index lacks a
+  proved constant bound.
+- strict_partial.cpp 4:5 CXN0001 (unsupported=true), array initializer
+  lacks exact typed element coverage; secondary access refusal at 5:12.
+- strict_escape.cpp 5:12 CX2004 (unsupported=false), returning a reference
+  to a local or temporary object; related unsupported result/arity and
+  canonical result diagnostics at 3:1 and 7:21 were also retained.
+  No rejected program was executed.
+
+The separate ordinary Course object (34,624 bytes) linked three actual
+objects and 388 relocations into a 20,480-byte executable and returned
+42 only after all four real public container predicates passed. This
+covers 256 StaticVec insertions/pops, 192 Ring insertions/pops with true
+wrapped FIFO order, 384 returned Matrix transpose-cell moves and
+256 bounded Buffer appends/reads, including the exact resource-ledger
+acquire/release balance and failure rollback. These are checked runtime
+source predicates, not global allocation counters or a claim that these
+wrappers are Strict. Observed ordinary compile/link/target durations
+498,058,974/504,170,041/18,245,959 ns.
+
+Actual audit: six CXC compile processes (four failed), two internal
+links, two accepted target executions; no foreign compiler or
+AF_INET/AF_INET6 connection and no host-header fallback. Cumulative
+raw traces 612,060 bytes; 368 openat, 288 read, 742 newfstatat, 645
+readlink, 198 mmap, seven munmap and 60 brk calls; zero getdents64,
+statx or connect. The admitted Strict target made no mmap calls and
+ordinary target one mmap; this is not a malloc census.
+

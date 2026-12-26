@@ -48,3 +48,43 @@ motivate the concrete bounds and layout. This is not a claim of the
 full standard mdspan API. Actual work counts and elapsed times will be
 recorded after genuine execution.
 
+## Actual S31 matrix acceptance
+
+The actual first full matrix gate passed (exit 0, elapsed 1.563353429 s)
+on the same final Native CXC kit. Direct ordinary Native compile,
+internal link and execution returned 0/0/42 respectively, with observed
+action elapsed 243809368 / 155185715 / 23333262 ns (including tracing).
+The emitted object was 68480 bytes, the validated image 49152 bytes.
+The actual executable passed all sixteen fixed boundary checks and all
+sixteen nonempty 1..4 by 1..4 matrix shapes. The generated workload
+verified 16 resets, 16 shape/capacity observations, 100 initialized
+reads, 100 sets, 100 post-set reads, 16 invalid reads and 16 invalid
+writes, 32 real transpositions, 200 returned committed transpose
+writes, 100 transposed reads and 100 round-trip reads. These counts
+are checked operations of the actual runtime program, not guessed
+machine instruction or physical memory transaction totals.
+
+The same public fixed-storage Strict program compiled, internally
+linked and returned 42, actual action elapsed 249268943 / 190258154 /
+21770114 ns. Actual policy native-core-fixed-array-v1 and the scoped
+CXCfronted Native safety report passed with fullStrict false. It checked
+one actual function, one alias/layout/lifetime check each, five array
+bounds checks, three reads, two writes and sixteen physical regions.
+Actual object memory facts had sixteen regions, three field reads
+and eighteen field writes (including initialization), CFG 62 nodes /
+61 edges / 95 work steps. LowerIR, machine, object and ABI validation
+were true with zero errors and zero unsafe operations. The actual
+Strict object was 2264 bytes, internal linked image 4096 bytes. This
+is direct fixed constant-index storage evidence, not a claim that the
+ordinary dynamic matrix wrapper or general array borrow is Strict.
+
+Four real rejection actions produced no object: literal index
+out-of-bounds CX3001 at 2:83, unsupported false; unknown dynamic
+index CX3003 at 2:97, unsupported true; uninitialized storage
+CXN0001 at 2:12, 2:42 and 2:61, unsupported true; and the actual
+mixed-dimension deleted-overload refusal. Their observed elapsed
+times were 145176699 / 144198961 / 148998058 / 126132706 ns.
+All ten actual traced actions each contained one exec of the expected
+compiler or program; no external frontend or target execution on any
+negative. The genuine first pass is recorded directly; no additional
+build, rerun or synthetic baseline was performed.
