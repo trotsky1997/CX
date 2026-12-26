@@ -42,3 +42,13 @@ Actual one compiler action 768.936282 ms, outer 880.400783 ms,
 exit 1, no obj/link/target. Actual raw
 /evidence/S40/receipts/cxrt-selected-expected-frontier; canonical
 source action and manifest remain unchanged, no accepted self-host.
+
+## Actual selected span retry
+
+The current matching installed-g1-span-map-math-runtime actual
+original cxrt source crossed selected <span> and next refused
+<string_view> in original support/cx/core/result.hpp:9:2. One
+actual compile 896.696486 ms, 1.010552719 s outer, no object/
+link/target. Raw /evidence/S40/receipts/cxrt-selected-span-frontier.
+This distinct production action remains blocked, no accepted
+self-bootstrap.

@@ -221,3 +221,10 @@ crossed forward_list and reached nlohmann/json.hpp:175:2
 missing map. One actual compiler action 1.431831204 s,
 outer 1.570324469 s, exited 1 without object/link.
 No full product or vendor semantic admission.
+
+The real selected G1 span/map/math original entry-only retry
+crossed map and reached nlohmann/json.hpp:180:2 missing tuple.
+One actual compiler action 1.507028493 s, outer 1.653743035 s,
+exited 1 without object or link. Raw
+/evidence/S40/receipts/cx-entry-selected-g1-span-map-math.
+No complete vendor or original product acceptance.
