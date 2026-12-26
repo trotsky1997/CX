@@ -74,3 +74,109 @@ malformed/mismatched producer receipt, original path/extent,
 schema/scope, actual mapping conservation and exact original
 dependency closure. No manual checksum verification or external
 transpiler is added. Measured evidence follows actual execution.
+
+The initial actual integration admitted the genuine fresh Strict
+source and ran 42, and the old SDK, unsupported syntax-only,
+removed command and legacy manifest controls passed. The next
+malformed-source observer incorrectly supplied --diagnostic-facts
+to the run command; the actual CLI rejected that unsupported
+argument before compilation (exit 109). The fixture now invokes
+the existing canonical run command without that argument, retains
+the actual CXC original-source diagnostic assertion and no-link/
+no-target proof, compares prior executable bytes on refusal, and
+repeats only necessary fresh Strict setup plus as-yet-unobserved
+remaining cases. Earlier successful CLI/SDK controls and the first
+observer failure remain recorded separately. No production code
+change or fake source-diagnostic workaround was used.
+
+The subsequent remaining actual run passed fresh Strict rejection
+and recovery and the genuine ordinary cold, unchanged warm and
+same-mtime edited source cases. The ordinary malformed compile
+then rejected the actual unsupported token at the original
+absolute answer.cpp2 path, line 1, byte/display column 30, in
+the public cx.diagnostics.v1 structured diagnostic; it performed
+one actual compile, no link and no target execution. The
+observer expected a textual path/line/column string, not this
+actual JSON structure. It now checks the exact structured path,
+line, both columns, message, compile-stage/error severity and
+failed/skipped action schedule together with conservation of the
+prior executable bytes. Only the necessary fresh ordinary
+cold/edit setup and failed transaction/recovery are repeated,
+because the earlier temporary case directory is gone. The passed
+Strict and unchanged warm observations remain separately
+recorded. This is a test-observer correction only.
+
+## Actual built-in Cpp2 project receipts
+
+The actual shared CX product built successfully in 43.671403465 s
+with necessary CMake regeneration, 10 translation units and the
+link. Its focused Cpp2 proof verifier unit compiled in 4.623048420 s
+and passed in 0.006168230 s. No product correction was needed
+during the actual CLI integrations.
+
+The first real integration segment (1.431480085 s, observer rc1)
+performed 6 traced CX calls, 4 actual driver queries, one Cpp2
+compile, one internal link and one target run42. It established
+the initial genuine default Strict result; the previous actual
+SDK refused Cpp2 after its real version/discovery queries with no
+compile/link/target; unsupported syntax-only, removed tool cppfront
+and explicit legacy manifest refused before driver execution.
+The final invalid run argument then failed before compile, as
+described above. It is not counted as a malformed source test.
+
+The second actual segment (4.248410188 s, observer rc1) performed
+7 CX calls, 14 driver queries, 7 compile attempts, 4 internal
+links and 5 target runs. Necessary fresh Strict setup returned 42,
+the actual malformed original main.cpp2 was rejected at 2:51
+with unsupported Cpp2 source token, one actual compile attempt
+and no link/target; prior executable bytes remained identical.
+Restoring the changed accepted source returned 43 through one
+fresh Cpp2 compile and internal link. Both accepted Strict
+receipts reported 126 original bytes, 132 generated in-memory
+bytes, 47 tokens, two functions, one parameter, five statements,
+39 exact mapped tokens, one synthetic token, 80 map segments
+and byte conservation 85 copied + 5 anchored + 42 unmapped.
+The actual producer also reported 34 mapping point queries,
+19 point reuses, zero range queries and 111 lookup steps.
+Their real 2792-byte object and safety report admitted two
+initialized functions with validated LowIR/machine/object/ABI,
+zero unsafe/errors, and original-source dependency identity.
+No generated translation file or external tool was compiled.
+
+That same real segment's explicit ordinary cold run returned
+42 with two compiled units and one internal link. The genuine
+unchanged warm run42 used zero compiles and links, reused both
+units and the link, and the cache actually reported 3 match
+hits, zero receipt writes. Replacing the original Cpp2 provider
+with equal-size/equal-mtime content returning43 compiled only
+one unit, reused the actual C++ consumer, and relinked once.
+The actual malformed provider compiled once and refused at
+the original absolute answer.cpp2 path, byte/display 1:30,
+unsupported Cpp2 source token; no link/target occurred. The
+first observer incorrectly expected textual location formatting.
+Its raw structured diagnostic is preserved, not discarded.
+
+The final scoped ordinary recovery transaction passed rc0 in
+2.331421815 s with exactly 4 traced CX invocations, 8 actual
+driver queries, 4 compile attempts, 2 internal links and 3
+target runs. Cold42 (766288723 ns) involved 2 compiles/1 link;
+same-time edit43 (602523963 ns) involved 1 compile/1 link and
+the genuine reused C++ unit. Malformed source refusal
+(386445275 ns) involved 1 failed actual compile, zero links
+or executions, exact structured original path/line/byte column/
+message and failed product/skipped link schedule. Prior executable
+bytes remained unchanged. Restored43 (408863600 ns) ran the
+actual verified prior current artifact with zero compiles/links,
+2 reused units and actual reused link, 3 validation hits,
+zero receipt writes. The genuine Cpp2 provider receipt, both
+compiled and reused, covers one original 35-byte input with
+one physical identity, zero include probes, 32 generated bytes,
+12 tokens, one function, zero parameters, one statement,
+9 exact mapped tokens, zero synthetic tokens, 18 map segments
+and byte conservation 22 copied + 0 anchored + 10 unmapped.
+Its actual distinct 832-byte object links with the C++ consumer.
+This is ordinary Native execution; no transferable Strict proof
+is asserted. The final two fixture corrections changed only the
+observer and scoped rerun controls, and all three actual segments
+and their gate dispositions remain separately recorded. No
+benchmark comparison or extra build/run is claimed.

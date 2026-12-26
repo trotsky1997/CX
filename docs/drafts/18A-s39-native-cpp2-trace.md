@@ -39,3 +39,47 @@ budget diagnostic. Invoke against previous accepted object and facts
 paths, require both existing contents unchanged. No malformed object
 is linked or executed. This exercises physical parser admission work,
 not a user-created timing baseline.
+
+## Measured actual first run (dedicated Linux Native)
+
+Independent actual PASS4/4, outer elapsed 0.704322728 s. Original source
+6,832 bytes; producer generated representation 5,502 bytes, actual
+1,932 lexical tokens, 33 functions, 32 parameters and 257 frontend
+statements, 1,769 exact mapped tokens and 32 synthetic tokens.
+Actual source map comprises 3,602 segments, 3,508 copied bytes,
+160 anchored bytes and 1,834 unmapped bytes (sum exactly 5,502);
+1,798 point queries, 995 point reuses, 15,818 lookup steps and
+zero range queries. These are actual producer work/reuse counters,
+not a synthetic benchmark or a claim all generated punctuation
+originates in user source.
+
+Strict accepted 33 source/initialized/runtime/machine functions,
+64 selected calls, 64 runtime/ABI calls, 33 ABI symbol checks,
+32 mangled symbols and one C-linkage symbol, zero unsafe/errors;
+true ABI/LowIR/machine/object validation. Actual 321 CFG blocks,
+641 instructions, 674 nodes and 641 edges, 770 node evaluations,
+737 predecessor reads, 2,372 scheduler node/736 scheduler edge
+steps and 129 rounds. Machine had 644 instructions, 802 MIR
+instructions and 2,143 code bytes. Actual ELF symbol table:
+32 defined mangled scalar functions, 12 bytes each, and main,
+1,759 bytes. No pruning of these checked definitions.
+Actual object 17,360 bytes; internal cxclinker executable 4,096
+bytes, 2 link objects/74 relocations, validated inputs and image.
+Compile/link/application elapsed 0.185312585/0.181580048/
+0.013022304 s, actual target exit42 after both paths of every
+scalar function are exercised.
+
+Actual 257-definition source refused rc1 at original .cpp2
+line257:1, "Cpp2 function budget exceeded", elapsed 0.143911597 s.
+Prior accepted object and accepted facts both remained byte-for-byte
+unchanged; no invalid target run. This fixture exceeds the actual
+256-function bound while below source byte/token limits.
+
+Observed real process traces: 2 CXC compile invocations, 1 internal
+link invocation, 1 target, 218,879 trace bytes; 132 openat, 85 read,
+279 newfstatat, 242 readlink, 73 mmap, 1 munmap, 19 brk; zero
+connect/getdents64/statx. No external transpiler/collector/compiler
+process or host standard-library fallback. Raw per-invocation traces,
+stdout/stderr and exact producer JSON and physical observations
+retained. All elapsed measurements describe this one actual run,
+not comparative performance.

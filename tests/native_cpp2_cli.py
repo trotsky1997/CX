@@ -20,6 +20,11 @@ def main():
     p.add_argument("--work",required=True,type=Path)
     p.add_argument("--receipts",required=True,type=Path)
     p.add_argument("--strace",default="strace")
+    remaining=p.add_mutually_exclusive_group()
+    remaining.add_argument("--remaining-only",action="store_true",
+                   help="repeat necessary fresh Strict setup, skip already-observed CLI/SDK controls")
+    remaining.add_argument("--ordinary-recovery-only",action="store_true",
+                   help="repeat only ordinary cold/edit setup and failed transaction/recovery")
     a=p.parse_args()
     cx=a.cx.resolve(strict=True);cxc=a.cxc.resolve(strict=True);old=a.old_cxc.resolve(strict=True)
     a.work.mkdir(parents=True,exist_ok=True);a.receipts.mkdir(parents=True,exist_ok=True)
@@ -104,35 +109,41 @@ def main():
             for path in (facts_path,deps_path,safe_path):
                 (receipts/(label+"-"+path.name)).write_bytes(path.read_bytes())
             return {"cpp2":facts,"dependencies":deps,"safety":summary,"run":data}
-        strict=root/"strict";manifest(strict,"cpp2strict",["main.cpp2"])
-        original='pick: (x: int) -> int = { if (x == 7) { return 42; } return 17; }\nmain: () -> int = { result: int = pick(7); return result; }\n'
-        main2=strict/"main.cpp2";main2.write_text(original)
-        r,c,l,t,q=invoke("strict-initial",cxc,strict,["run","--offline"],42)
-        initial=strict_result("strict-initial",r,c,l,t,strict,main2)
-        assert initial["cpp2"]["functions"]==2 and initial["cpp2"]["parameters"]==1
-        r,c,l,t,q=invoke("previous-sdk-refused",old,strict,["run","--offline"],None)
-        assert not c and not l and not t and "native-cpp2-scalar-v1" in r.stdout+r.stderr
-        r,c,l,t,q=invoke("syntax-only-refused",cxc,strict,["check","--offline"],None)
-        assert not c and not l and not t and "syntax-only" in r.stdout+r.stderr
-        r,c,l,t,q=invoke("removed-cppfront-command",cxc,strict,["tool","cppfront","info"],None)
-        assert not c and not l and not t and not q
-        legacy=root/"legacy";manifest(legacy,"legacycpp2",["main.cpp2"])
-        (legacy/"main.cpp2").write_text(original)
-        with (legacy/"cx.toml").open("a") as f:f.write('\n[cppfront]\nmode="pure"\n')
-        r,c,l,t,q=invoke("legacy-manifest-refused",cxc,legacy,["run","--offline"],None)
-        assert not c and not l and not t and "cppfront" in r.stdout+r.stderr
-        malformed=original.replace("return result;","return @;")
-        main2.write_text(malformed)
-        r,c,l,t,q=invoke("strict-malformed",cxc,strict,["run","--offline","--diagnostic-facts"],None)
-        assert len(c)==1 and not l and not t
-        failed_obj=cpp2_action(c[0],strict,main2,True)
-        assert not failed_obj.exists() and not Path(str(failed_obj)+".native-cpp2.json").exists()
-        assert "main.cpp2" in r.stdout+r.stderr
-        changed=original.replace("return 42;","return 43;")
-        main2.write_text(changed)
-        r,c,l,t,q=invoke("strict-recovered",cxc,strict,["run","--offline"],43)
-        recovery=strict_result("strict-recovered",r,c,l,t,strict,main2)
-
+        initial=recovery=None
+        if not a.ordinary_recovery_only:
+            strict=root/"strict";manifest(strict,"cpp2strict",["main.cpp2"])
+            original='pick: (x: int) -> int = { if (x == 7) { return 42; } return 17; }\nmain: () -> int = { result: int = pick(7); return result; }\n'
+            main2=strict/"main.cpp2";main2.write_text(original)
+            r,c,l,t,q=invoke("strict-initial",cxc,strict,["run","--offline"],42)
+            initial=strict_result("strict-initial",r,c,l,t,strict,main2)
+            assert initial["cpp2"]["functions"]==2 and initial["cpp2"]["parameters"]==1
+            prior_strict_app=Path(initial["run"]["executable"])
+            prior_strict_bytes=prior_strict_app.read_bytes()
+            if not a.remaining_only:
+                r,c,l,t,q=invoke("previous-sdk-refused",old,strict,["run","--offline"],None)
+                assert not c and not l and not t and "native-cpp2-scalar-v1" in r.stdout+r.stderr
+                r,c,l,t,q=invoke("syntax-only-refused",cxc,strict,["check","--offline"],None)
+                assert not c and not l and not t and "syntax-only" in r.stdout+r.stderr
+                r,c,l,t,q=invoke("removed-cppfront-command",cxc,strict,["tool","cppfront","info"],None)
+                assert not c and not l and not t and not q
+                legacy=root/"legacy";manifest(legacy,"legacycpp2",["main.cpp2"])
+                (legacy/"main.cpp2").write_text(original)
+                with (legacy/"cx.toml").open("a") as f:f.write('\n[cppfront]\nmode="pure"\n')
+                r,c,l,t,q=invoke("legacy-manifest-refused",cxc,legacy,["run","--offline"],None)
+                assert not c and not l and not t and "cppfront" in r.stdout+r.stderr
+            malformed=original.replace("return result;","return @;")
+            main2.write_text(malformed)
+            r,c,l,t,q=invoke("strict-malformed",cxc,strict,["run","--offline"],None)
+            assert len(c)==1 and not l and not t
+            failed_obj=cpp2_action(c[0],strict,main2,True)
+            assert not failed_obj.exists() and not Path(str(failed_obj)+".native-cpp2.json").exists()
+            assert f"main.cpp2:2:{malformed.splitlines()[1].index('@')+1}" in r.stdout+r.stderr
+            assert prior_strict_app.read_bytes()==prior_strict_bytes
+            changed=original.replace("return 42;","return 43;")
+            main2.write_text(changed)
+            r,c,l,t,q=invoke("strict-recovered",cxc,strict,["run","--offline"],43)
+            recovery=strict_result("strict-recovered",r,c,l,t,strict,main2)
+    
         ordinary=root/"ordinary";manifest(ordinary,"cpp2ordinary",["answer.cpp2","main.cpp"])
         provider=ordinary/"answer.cpp2";consumer=ordinary/"main.cpp"
         before="answer: () -> int = { return 42; }\n"
@@ -157,7 +168,9 @@ def main():
                 else:assert s==consumer and not any(x.startswith("--cpp2-facts=") for x in row["argv"])
             return data,c
         cold,c=ordinary_run("ordinary-cold",42,2,0,1)
-        warm,c=ordinary_run("ordinary-warm",42,0,2,0)
+        warm=None
+        if not a.ordinary_recovery_only:
+            warm,c=ordinary_run("ordinary-warm",42,0,2,0)
         previous=provider.stat();provider.write_text(after)
         os.utime(provider,ns=(previous.st_atime_ns,previous.st_mtime_ns))
         assert provider.stat().st_size==previous.st_size and provider.stat().st_mtime_ns==previous.st_mtime_ns
@@ -166,10 +179,20 @@ def main():
         app=Path(edit["executable"]);assert app.is_file()
         previous_app=app.read_bytes()
         before_fail=provider.stat()
-        provider.write_text(after.replace("43","@"))
-        r,c,l,t,q=invoke("ordinary-malformed",cxc,ordinary,["run","--mode","ordinary-native","--offline","--diagnostic-facts"],None)
+        bad_provider=after.replace("43","@")
+        provider.write_text(bad_provider)
+        r,c,l,t,q=invoke("ordinary-malformed",cxc,ordinary,["run","--mode","ordinary-native","--offline"],None)
         assert len(c)==1 and action_source(c[0],ordinary)==provider and not l and not t
-        assert app.read_bytes()==previous_app and "answer.cpp2" in r.stdout+r.stderr
+        error=doc(r)
+        assert error["diagnosticSchema"]=="cx.diagnostics.v1" and error["exitCode"]==1
+        [finding]=error["diagnostics"]
+        assert finding["source"]==str(provider) and finding["line"]==1
+        assert finding["column"]==finding["byteColumn"]==bad_provider.index('@')+1
+        assert finding["severity"]=="error" and finding["stage"]=="compile"
+        assert finding["message"]=="unsupported Cpp2 source token"
+        schedule=error["safety"]["nativeSchedule"]
+        assert schedule["status"]=="failed" and schedule["failed"]==1 and schedule["skipped"]==1
+        assert app.read_bytes()==previous_app
         provider.write_text(after);os.utime(provider,ns=(before_fail.st_atime_ns,before_fail.st_mtime_ns))
         restored,c=ordinary_run("ordinary-restored",43,0,2,0)
         print(json.dumps({"strictInitial":initial,"strictRecovery":recovery,"ordinaryCold":cold,

@@ -76,6 +76,41 @@ claim full cppfront language or debug/source compatibility.
 
 ## Evidence
 
-Pending actual shared CXC candidate. Actual tooling/work and
-physical diagnostic receipts recorded after the real gates,
-not estimated from the source.
+Actual final-candidate source-map CLI passed 10/10 in 0.342741391 s,
+using the actual built-in Native CXC frontend. The CRLF primary
+original mapped.cpp2 is 148 bytes; in-memory generated text118
+bytes, tokens33, functions2, parameters1, statements3. Exact mapped
+tokens25/synthetic4, copied bytes74/anchored13/unmapped31, segments58.
+Actual map point queries46/reuses30/range queries0/lookup steps135
+for accepted object, identical again after restoring original source.
+Zero range queries in the accepted path is not a claimed range proof;
+the actual semantic negative below independently observes the exact
+written-token range. Actual typed walk30 nodes, 3 declarations, 5
+expressions, 4 conversions, one direct call, 2 lowered functions/
+2 blocks/7 instructions. Original identity declaration at 3:1 and
+call at 6:19 preserved. Dependency facts complete/cacheable, primary
+input exactly one actual identity and 148 bytes (no generated source
+file or include probe). Actual strict validated object2720 bytes.
+
+Initial compile8.337969 ms, internal link3.865273 ms, execution
+exit42 in 0.598616 ms. Actual validated link2 objects/11 relocations/
+4096-byte executable, SDK archive decoded2 selected0, runtime
+requests1/built1. Modified same-source tab-indented undefined
+identifier rejected rc1 in 7.255549 ms; actual original mapped.cpp2
+semantic diagnostic 7:9 undeclared name, system=false, code null,
+actual written-token range inclusive 7:9 through 7:21, byte columns
+not tab-expanded. Prior successful object/typed/Cpp2/dependency facts
+and executable remained unchanged; no failed or stale target executed.
+
+Fresh actual negatives rc1/no object or accepted typed/Cpp2 output:
+overflow.cpp2:3:12 CX3009 signed integer arithmetic overflows
+(6.358066 ms), directive.cpp2:1:1 unsupported Cpp2 source token
+(8.051841 ms), incomplete.cpp2:3:1 unterminated Cpp2 block
+(4.908066 ms). No generated .cpp or map sidecar appeared.
+Restored same-source compile7.996671 ms, internal link6.689476 ms,
+execution exit42 in 0.758014 ms; same actual map/typed source
+provenance and validated object2720 bytes/link2 objects/11
+relocations/4096-byte executable. All actual raw stage receipts
+retained. The direct production-map implementation unit also passed
+on the final shared compiler build, independently of these actual
+Native user executions. No duplicate build or extra rerun.
