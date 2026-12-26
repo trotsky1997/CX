@@ -130,3 +130,7 @@ Current S40 still open, zero complete native generations. Next observed actual d
 ## Modules-first 当前 S40 执行补充（2026-12-26）
 
 第四正式准则详见 [Modules-first 专项准则与阶段验收计划](0.1.0-m2-modules-first-plan.md)。当前 G1 只解锁真实源码、选定 SDK 和 Strict 声明证明；已有头若是当前必需依赖保留明确边界，先剥离未使用的大型传递声明，不机械全仓改名。M02–M07 完成真实 selected provider、模板/值/生命周期与适用 proof；新增可验证的自有公开接口默认命名模块，边界必须记录真实原因和退出条件。M08/M09 仅完整原生 typed/LowIR/ABI/Strict 模块证据，M10/M13 真实 provider/importer/partition/TU DAG；M11/M12 必须真实全部 N1/N2 而非已有 BMI 或玩具；M14/M15 真实 CX X1 自用命名模块、实际 implementation/interface/config 变化产生正确 BMI/TU/objects/relink；M16 不省略四条件。已发布历史不回填虚假验收，M01–M16/G0–G6 编号和 S40 唯一当前、不提前 S41 均不变。真实 429 受共同头影响构建动作作为当前优化动机，不作为无关基线；实际后续用已发生的工作记录计量，不重复旧编译。
+
+## S40A 历史 Modules-first 补修阶段（2026-12-26 新增）
+
+[S40A 独立补修计划](stage-40a-modules-first-remediation.md) 为 S40 完整实际发布后、S41 前的唯一新增正式阶段（原 64 编号 + S40A = 65 正式验收）。它独占 S01–S39 历史模块化遗留补修，不重开历史、不提前 S41、不扩大当前 S40 范围。**当前仍只执行 S40，本 mini-plan G0–G6 / M01–M16 不变；S40A 全部冻结，完成 S40 后才开启。** S40A 完成真源码、单元/插桩、草稿、实际 Native Strict module-first dogfood 四项及独立双仓 release/milestone 后才解锁 S41。
