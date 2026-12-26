@@ -49,3 +49,11 @@ S40 full parent remains unchecked, zero generations. Multi-source provider, ABI-
 
 S40 still open, zero complete Native generations. Next exact current source gates: selected iostream output/flush, finite copyable enum callback, production checked unsigned 64-to-32 narrowing. No S41.
 
+### Verified partial checkpoint 7
+- [x] Actual checked LP64 unsigned narrowing shared by the production optimizer and debug locations, with exact source and CFG guard proof. Producer8/8, LowIR direct10/10; independent actual 21 resource/boundary cases and 4/4 gate, precise lower-only rejection. Actual incremental maintenance build8 CXX+link 15.962458153s; no selfhost claim.
+- [x] Actual narrow multi-primary package admission and body graph, source/module identity and ownership exact. Actual CX affected3/3, direct11/11, CLI10/10, 6 real TUs, 3 providers in 2 packages with same-package support, actual cross-module calls and precise seven refusals.
+- [x] Actual finite const copyable enum callback, independent lifetime and copy/move/destroy counters, 7/7; shared genuine char traits and text hash code-unit fold, 4/4, 256 exhaustive bytes, two real SDK members, embedded NUL, high-bit and overlapping move. No complete owning string or std::function.
+- [ ] Native selected output production integration: initial direct actual provider passed, including real descriptor restoration, stdout/stderr separate and exact 96/14 bytes, 26 writes, full signed/unsigned values and NUL. Current corrected out-of-line header/producer not the old tested pair. Independent first actual link failed on changed header vs old provider; exact old source snapshot unavailable, so do not publish untested code or claim output complete. Await actual corrected selected provider, driver migration and independent gate.
+
+Current full actual compiler source still blocked, zero complete generations. Next concrete source gates are corrected selected output API with real driver migration, actual owning character storage and existing string-backed production path, and real required semantic/SDK prerequisites. No S41.
+

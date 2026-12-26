@@ -68,7 +68,9 @@ inline NativeStrictModuleApplication native_strict_module_application(const Plan
        output=="combined.o.native-safety.jsonl"||output=="module-program.tsv"||output.ends_with(".pending"))
         reject("Native Strict module program requires a distinct local application output");
     std::map<string,size_t> modules;
-    std::map<string,size_t> packages;
+    std::map<string,std::vector<size_t>> packages;
+    std::map<string,NativeModuleProviderPackage> profiles;
+    std::map<string,std::set<string>> observed_sources,observed_exports,observed_primaries;
     NativeStrictModuleApplication result{{{},output,app.id,edition},{},observed.proof};
     std::optional<StrictModuleUnit> importer;
     std::vector<StrictModuleUnit> providers,supports;
@@ -80,46 +82,80 @@ inline NativeStrictModuleApplication native_strict_module_application(const Plan
                 reject("Native Strict module program needs one ordinary importer source");
             importer=u;
         } else {
-            const auto& node=plan.nodes.at(u.package);check_node(node);
+            const auto& node=plan.nodes.at(u.package);
+            auto profile=profiles.find(u.package);
+            if(profile==profiles.end()) {
+                check_node(node);
+                profile=profiles.emplace(u.package,native_module_provider_package(node,opt,chain_capability,groups_capability,groups_capability)).first;
+                if(profile->second.edition!=edition)
+                    reject("Native Strict module program actual provider identity/edition differs from selected declaration");
+            }
+            if(!observed_sources[u.package].insert(u.relative).second||
+               std::find(profile->second.sources.begin(),profile->second.sources.end(),u.relative)==profile->second.sources.end())
+                reject("Native Strict module program source not in selected provider package "+u.package);
             if(u.scope.empty()&&u.module.empty()) {
                 const auto ext=u.source.extension();
                 if(!groups_capability)reject("selected CXCfronted cannot prove a multi-source Strict module provider");
-                if(!u.imports.empty()||(ext!=".cpp"&&ext!=".cc"&&ext!=".cxx"))
+                if(!u.imports.empty()||(ext!=".cpp"&&ext!=".cc"&&ext!=".cxx")||
+                   std::find(profile->second.primaries.begin(),profile->second.primaries.end(),u.relative)!=profile->second.primaries.end())
                     reject("Strict module provider support needs an ordinary non-importing source "+u.relative);
                 supports.push_back(u);continue;
             }
             if(u.scope!="PUBLIC")reject("Native Strict module program needs PUBLIC primary provider sources");
             const bool dependent=!node.deps.empty()||!u.imports.empty();
             if(dependent&&!chain_capability)reject("selected CXCfronted cannot prove a dependent Strict module provider");
-            auto provider=native_module_provider_node(node,opt,dependent,groups_capability);
-            if(provider.edition!=edition||provider.name!=u.module||provider.source!=u.relative||
-               !modules.emplace(u.module,providers.size()).second||!packages.emplace(u.package,providers.size()).second)
-                reject("Native Strict module program actual provider identity/edition differs from selected declaration");
+            if(std::find(profile->second.exports.begin(),profile->second.exports.end(),u.module)==profile->second.exports.end()||
+               std::find(profile->second.primaries.begin(),profile->second.primaries.end(),u.relative)==profile->second.primaries.end()||
+               !modules.emplace(u.module,providers.size()).second||!observed_exports[u.package].insert(u.module).second||
+               !observed_primaries[u.package].insert(u.relative).second)
+                reject("Native Strict module program actual provider identity differs from selected public declaration");
             result.dependent|=dependent;
+            packages[u.package].push_back(providers.size());
             providers.push_back(u);
         }
     }
-    if(!importer||providers.size()+1!=plan.nodes.size())
-        reject("Native Strict module program requires exactly one primary module per provider package and one importer");
+    if(!importer||packages.size()+1!=plan.nodes.size())
+        reject("Native Strict module program requires a primary module per provider package and one importer");
+    size_t multi_primary_packages=0;
+    for(const auto& [id,profile]:profiles) {
+        if(!packages.contains(id)||
+           observed_sources[id]!=std::set<string>(profile.sources.begin(),profile.sources.end())||
+           observed_exports[id]!=std::set<string>(profile.exports.begin(),profile.exports.end())||
+           observed_primaries[id]!=std::set<string>(profile.primaries.begin(),profile.primaries.end()))
+            reject("Native Strict module program package public source/export inventory differs from actual selected providers in "+id);
+        if(packages.at(id).size()>1)++multi_primary_packages;
+    }
     for(const auto& u:supports)if(!packages.contains(u.package))
         reject("Strict module support source has no selected primary provider package "+u.package);
     result.source_groups=!supports.empty();result.support_units=supports.size();
-    const auto check_imports=[&](const StrictModuleUnit& u) {
-        const auto& node=plan.nodes.at(u.package);
-        std::set<string> declared(node.deps.begin(),node.deps.end()),expected;
-        if(declared.size()!=node.deps.size()||declared.contains(u.package))
-            reject("invalid selected direct dependency set in "+u.package);
-        for(const auto& dep:declared) {
-            const auto found=packages.find(dep);
-            if(found==packages.end())reject("Native Strict module program dependency is not a selected provider "+dep);
-            expected.insert(providers[found->second].module);
+    if(multi_primary_packages&&!result.source_groups)
+        reject("Native Strict multi-primary provider packages require actual package-owned source-group support");
+    std::map<string,std::set<string>> observed_direct_packages;
+    const auto observe_imports=[&](const StrictModuleUnit& u) {
+        const auto& node=plan.nodes.at(u.package);std::set<string> actual;
+        for(const auto& name:u.imports) {
+            const auto found=modules.find(name);
+            if(found==modules.end()||!actual.insert(name).second)
+                reject("Native Strict module program has an unobserved or duplicate import "+name);
+            const auto& imported=providers[found->second];
+            if(imported.package==u.package)continue;
+            if(std::find(node.deps.begin(),node.deps.end(),imported.package)==node.deps.end())
+                reject("Native Strict module program import lacks direct selected provider package "+imported.package);
+            observed_direct_packages[u.package].insert(imported.package);
         }
-        if(std::set<string>(u.imports.begin(),u.imports.end())!=expected||u.imports.size()!=expected.size())
-            reject(u.package==app.id?"Native Strict module program importer must observe exactly its selected provider set":
-                "Native Strict module provider "+u.package+" must observe exactly its selected direct provider set");
     };
-    for(const auto& u:providers)check_imports(u);
-    check_imports(*importer);
+    for(const auto& u:providers)observe_imports(u);
+    observe_imports(*importer);
+    for(const auto& [id,node]:plan.nodes) {
+        std::set<string> declared(node.deps.begin(),node.deps.end());
+        if(declared.size()!=node.deps.size()||declared.contains(id))
+            reject("invalid selected direct dependency set in "+id);
+        for(const auto& dep:declared)if(!packages.contains(dep))
+            reject("Native Strict module program dependency is not a selected provider "+dep);
+        if(observed_direct_packages[id]!=declared)
+            reject(id==app.id?"Native Strict module program importer must observe exactly its selected provider set":
+                "Native Strict module provider "+id+" must observe exactly its selected direct provider set");
+    }
     // Require every selected provider in the actual import closure of the
     // single application, then bind the exact stable producer DAG order.
     std::set<size_t> reachable;
@@ -150,6 +186,14 @@ inline NativeStrictModuleApplication native_strict_module_application(const Plan
     result.graph["compileOrder"]=result.program.sources;
     result.graph["dependentProviders"]=result.dependent;
     result.graph["supportUnits"]=result.support_units;
+    result.graph["providerPackages"]=packages.size();
+    result.graph["multiPrimaryProviderPackages"]=multi_primary_packages;
+    Json package_providers=Json::object();
+    for(const auto& [id,indices]:packages) {
+        package_providers[id]=Json::array();
+        for(const auto i:indices)package_providers[id].push_back(providers[i].module);
+    }
+    result.graph["packageProviders"]=std::move(package_providers);
     return result;
 }
 inline string native_strict_module_request(const NativeStrictModuleApplication& app) {

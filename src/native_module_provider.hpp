@@ -23,7 +23,9 @@ struct NativeModuleProvider { string name, source; int edition; };
 
 // S17 is a deliberately narrow provider-only build. A public static
 // module declaration identifies the provider, but no archive is claimed.
-inline NativeModuleProvider native_module_provider_node(const Node& node,const Options& opt,bool allow_module_dependencies=false,bool allow_support_sources=false) {
+struct NativeModuleProviderPackage { Strings sources,exports,primaries; int edition; };
+inline NativeModuleProviderPackage native_module_provider_package(const Node& node,const Options& opt,
+    bool allow_module_dependencies=false,bool allow_support_sources=false,bool allow_multiple_primaries=false) {
     if(node.is_host || !node.registry.is_null() || (!allow_module_dependencies&&!node.deps.empty()) ||
        !node.tools.empty() || !node.dev_deps.empty() || !node.private_deps.empty())
         fail("module","Native module provider cannot have dependencies or host tools");
@@ -39,15 +41,21 @@ inline NativeModuleProvider native_module_provider_node(const Node& node,const O
         fail("module","Native module provider requires one PUBLIC static module interface");
     const auto sources=native_sources(n,opt.release).get<Strings>();
     const auto exports=node.cfg.value("exports",Strings{});
-    if(sources.empty()||(!allow_support_sources&&sources.size()!=1)||exports.size()!=1||exports.front().empty())
-        fail("module","Native module provider needs one .cppm source and one package.exports module");
+    if(sources.empty()||exports.empty()||(!allow_multiple_primaries&&exports.size()!=1)||
+       std::set<string>(exports.begin(),exports.end()).size()!=exports.size()||
+       std::find(exports.begin(),exports.end(),string{})!=exports.end()||
+       std::set<string>(sources.begin(),sources.end()).size()!=sources.size())
+        fail("module","Native module provider needs distinct selected sources and package.exports modules");
     const auto& interfaces=n.at("moduleInterfaces");
-    if(!interfaces.is_object()||interfaces.size()!=1||interfaces.begin().value()!="PUBLIC")
-        fail("module","Native module provider needs the declared PUBLIC primary interface");
-    const auto primary=interfaces.begin().key();
-    if(Path(primary).extension()!=".cppm"||std::find(sources.begin(),sources.end(),primary)==sources.end())
-        fail("module","Native module provider needs the actual selected primary .cppm source");
-    for(const auto& file:sources)if(file!=primary) {
+    if(!interfaces.is_object()||interfaces.size()!=exports.size())
+        fail("module","Native module provider needs the declared PUBLIC primary interfaces");
+    Strings primaries;
+    for(const auto& [primary,scope]:interfaces.items()) {
+        if(scope!="PUBLIC"||Path(primary).extension()!=".cppm"||std::find(sources.begin(),sources.end(),primary)==sources.end())
+            fail("module","Native module provider needs the actual selected PUBLIC primary .cppm source");
+        primaries.push_back(primary);
+    }
+    for(const auto& file:sources)if(!interfaces.contains(file)) {
         const auto ext=Path(file).extension();
         if(!allow_support_sources||(ext!=".cpp"&&ext!=".cc"&&ext!=".cxx"))
             fail("module","Native module provider support requires ordinary selected C++ sources");
@@ -60,7 +68,12 @@ inline NativeModuleProvider native_module_provider_node(const Node& node,const O
     const int edition=node.cfg.at("cpp").get<int>();
     if(edition!=20 && edition!=23 && edition!=26 && edition!=29)
         fail("module","Native module provider requires a supported C++20+ edition");
-    return {exports.front(),primary,edition};
+    return {sources,exports,primaries,edition};
+}
+inline NativeModuleProvider native_module_provider_node(const Node& node,const Options& opt,
+    bool allow_module_dependencies=false,bool allow_support_sources=false) {
+    const auto package=native_module_provider_package(node,opt,allow_module_dependencies,allow_support_sources,false);
+    return {package.exports.front(),package.primaries.front(),package.edition};
 }
 inline NativeModuleProvider native_module_provider(const Plan& plan,const Options& opt) {
     if(opt.command!="build" || plan.roots.size()!=1 || plan.nodes.size()!=1 ||

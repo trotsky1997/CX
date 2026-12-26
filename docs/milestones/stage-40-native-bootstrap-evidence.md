@@ -482,3 +482,95 @@ package-only metadata, never body safety. Total 45 Native
 scans, 8 combined-group attempts (3 accepted, 5 rejected),
 3 internal links and 2 target runs, no cache. Full own-source
 CX/CXC closure remains blocked.
+
+### Actual production multi-primary package dependency
+
+The canonical own-source CX plan observed 81 selected source
+TUs in cx-model, including eight distinct declared PUBLIC
+primary interfaces: cx.model and seven cx.model.capnp family
+interfaces. Prior v2 consumer admission of exactly one primary
+per provider package cannot represent this actual graph.
+The root app still has 621 selected ordinary source TUs and
+its current real header/semantic closure is not proved.
+
+This narrow extension reuses the genuine already tested
+CXC v2 package-owned source-group producer. No new producer
+capability or broad source/module support is assumed. A
+provider package can now select multiple actual PUBLIC
+primary .cppm sources with matching complete set of declared
+package exports and actual scanner-reported module/source
+identities, plus the already admitted ordinary support TUs.
+The v2 physical same-package source-group requirement remains
+for the multi-primary route. No source outside selected
+manifest inventory is compiled.
+
+Actual per-source named imports are checked by the existing
+Native scanner graph and explicit direct package ownership.
+Intra-package primary module edges can be real dependencies;
+cross-package observed owner sets are joined to each
+package's declared direct dependencies across its primary
+sources. The app's actually imported owner packages must
+match its direct package dependencies, but it is not forced
+to import every public primary in a package by name.
+All selected modules must actually be reachable in the app
+import closure and a bounded stable DAG order is validated.
+No declaration or package membership invents semantic
+visibility. Exact module names in each actual source remain
+the only imported bindings verified by the CXC producer.
+
+The prior actual v2 same-package support call/binding joins
+and complete ownership/physical object/ABI/CFG/link proof
+remain unchanged. The CX observed graph additionally reports
+the actual providerPackages, multiPrimaryProviderPackages
+and per-package actual packageProviders. No fake separate
+BMI or cache proof. Ordinary provider-only and independent
+single-primary policies still require their own exact one
+primary shape.
+
+Focused selection unit covers actual declared/observed
+shape, source paths, dependency ownership, unknown or unused
+primary module, missing provider package, cycle and capability.
+The real controlled workspace uses one selected package
+with two actual PUBLIC primary module sources and two
+ordinary support TUs, an external provider package used by
+only one primary, and one root consumer that imports only
+the top primary of the first package. Genuine source
+function calls cross these actual module and support bodies,
+with fresh combined Strict proof, internal link and real
+target42. Wrong public module identity, unused primary,
+undeclared package, missing observed declared package and
+intra-package cycle refuse before group compilation;
+unimported cross-module name and unsafe helper reject the
+actual group compiler. Each failure preserves previous
+accepted material without stale link/execution and real
+restoration. Current scope still excludes arbitrary
+headers, multi-source root, multiple-module-class ABI and
+the full production source closure. Measured actual
+downstream evidence pending the coordinated affected CX
+build only.
+
+Measured actual downstream gate (first pass): scoped commands/build/link
+3/3 actions in 29.812744171 s; direct configured selection unit 11/11
+(compile 5.714213791 s, link 10.661043277 s, run 0.011385603 s).
+Actual CLI 10/10 in 7.525568104 s, using the prior actual CXC v2 core SDK
+without a producer rebuild. Build returned 0; fresh and restored executions
+returned 42. Accepted observed graph: 6 selected/scanned/ordered TUs,
+3 provider modules in 2 packages (1 multi-primary), 2 support TUs,
+3 actual named dependency edges. Accepted CXC ownership: 7 functions,
+8 call edges, 7 cross-unit, 7 summary builds/8 reuses; actual module
+manifest 499 bytes, 3 retained interfaces/records/reads and 443 bytes,
+3 typed bindings/3 interface reuses, 5 imported calls (2 provider
+calls), 2 support bindings/2 support calls. Combined physical object
+5024 bytes; internal linker verified 2 objects, 1 SDK archive with
+2 decoded members and none selected, 18 relocations, and a 4096-byte
+validated ELF executable. Across all 10 observations: 60 actual scans,
+5 combined group attempts (3 accepted, 2 rejected), 3 internal links,
+2 target executions, no cache. Five graph controls refused before
+compilation: missing sample_extra provider, unused provider, app's
+undeclared beta dependency, missing observed declared provider set,
+and actual selected cycle. The unimported beta call in extra.cppm:4:103
+refused at the real semantic boundary; extra_helper.cpp:1:67 produced
+CXN1003 uninitialized read. Every refusal returned 1 without link,
+target execution, or replacement of prior acceptable material. Raw
+observations: /evidence/S40/receipts/multi-primary-cli.
+This is a verified prerequisite, not a full bootstrap generation.
