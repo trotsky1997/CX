@@ -258,3 +258,12 @@ compiler action 2.019097925 s / outer 2.186245961 s, no object
 or link. Raw /evidence/S40/receipts/cx-entry-selected-g1-cp20-exception-boundary.
 This is a new required header frontier, not vendor or original
 product admission.
+
+The CP21 original CX entry observed crossing cassert and
+reaching actual nlohmann/json.hpp:6460:2 missing numeric
+(accumulate). One actual original Strict compile 2.236684602 s,
+exit1 without object/link. Raw
+/evidence/S40/receipts/cx-entry-selected-g1-cp21-assert-stack-record.
+Prior mixed maintenance candidate evidence; exact producer/
+cache correction is separately pending, no complete original
+product or vendor acceptance.

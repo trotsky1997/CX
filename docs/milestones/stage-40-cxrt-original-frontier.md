@@ -87,3 +87,14 @@ dependency. Next real original cxrt.cpp5:2 missing <atomic>,
 compile1.488111221 s / outer1.595170362 s, no object/link/target.
 Raw /evidence/S40/receipts/cxrt-selected-checked-integer-frontier.
 No repeated unchanged original probe after maintenance.
+
+## CP20 actual checked-integer own-source retry
+
+Following actual selected checked integer core extraction, the
+original cxrt.cpp required action crossed the prior unrelated
+ranges closure and stopped on <atomic> at original
+src/runtime/cxrt.cpp:5:2. Actual one compiler action1.488111221 s/
+outer1.595170362 s, no object/link/target. Raw
+/evidence/S40/receipts/cxrt-selected-checked-integer-frontier.
+Distinct actual prerequisite, no generic concurrency or full
+self-bootstrap claim.

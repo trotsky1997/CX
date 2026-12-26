@@ -2,7 +2,7 @@
 #include "cxrt.hpp"
 #include "../../support/cx/core/checked_integer_ops.hpp"
 #include <algorithm>
-#include <atomic>
+#include "dispatch_counter.hpp"
 #include <bit>
 #include <cstdio>
 #include <stdexcept>
@@ -157,17 +157,15 @@ DispatchResult dispatch_result(uint64_t count, std::int32_t requested, Task acti
     if (count && !action)
         return std::unexpected(DispatchError{DispatchFailure::invalid_action, count});
     const auto budget = jobs(count, requested);
-    std::atomic<uint64_t> next{0}, failed{count};
+    detail::DispatchCounter next{0}, failed{count};
     // Only the two atomic counters are borrowed from this frame. Scalar
     // parameters are copied; all jthreads join before these counters expire.
     auto run = [count, action, context, &next, &failed] {
         Active guard;
-        while (failed.load(std::memory_order_acquire) == count) {
-            auto i = next.load(std::memory_order_relaxed);
-            do {
-                if (i == count)
-                    return;
-            } while (!next.compare_exchange_weak(i, i + 1, std::memory_order_relaxed));
+        while (failed.load_acquire() == count) {
+            uint64_t i = 0;
+            if (!detail::try_claim(next, count, i))
+                return;
             try {
                 int result = 0;
                 // A nonempty dispatch validated action; all workers join here.
@@ -178,18 +176,15 @@ DispatchResult dispatch_result(uint64_t count, std::int32_t requested, Task acti
             } catch (...) {
                 // A foreign C++ client must never unwind through a worker.
             }
-            auto first = failed.load(std::memory_order_relaxed);
-            while (i < first && !failed.compare_exchange_weak(first, i, std::memory_order_release,
-                                                              std::memory_order_relaxed)) {
-            }
+            detail::record_failure(failed, i);
             return;
         }
     };
     {
         std::vector<std::jthread> workers;
         for (uint64_t i = 1; i < budget; ++i) {
-            if (next.load(std::memory_order_relaxed) == count ||
-                failed.load(std::memory_order_acquire) != count)
+            if (next.load_relaxed() == count ||
+                failed.load_acquire() != count)
                 break;
             try {
                 workers.emplace_back(run);
@@ -201,7 +196,7 @@ DispatchResult dispatch_result(uint64_t count, std::int32_t requested, Task acti
         }
         run();
     }
-    const auto index = failed.load(std::memory_order_acquire);
+    const auto index = failed.load_acquire();
     if (index != count)
         return std::unexpected(DispatchError{DispatchFailure::callback_failed, index});
     return count;
