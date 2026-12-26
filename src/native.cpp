@@ -845,7 +845,10 @@ struct NativeBuild {
         if (opt.split_debug)
             flags.emplace_back("-g");
         if (n.contains("sdkComponent")) {
-            if (n.at("sdkComponent") == "cxc-host-config") {
+            if (n.at("sdkComponent") == "core-headers") {
+                if(!native_cxc_sdk(cc))fail("sdk","public Core headers require Native CXCfronted");
+                native_sdk_append_core_headers(flags,cc.native_sdk_discovery);
+            } else if (n.at("sdkComponent") == "cxc-host-config") {
                 auto sdk = cxc_inputs(cc);
                 flags.emplace_back("-I" + u8(sdk.directory));
             } else if (n.at("kind") != "app" || cc.family != "cxc")

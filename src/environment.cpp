@@ -14,11 +14,11 @@ namespace cx {
 // real producer query validates exactly the selected component closure; no
 // whole driver digest or external SDK search is needed here.
 int native_sdk_show(const Options& opt,const Strings& components) {
-    const bool modules=native_sdk_select_modules(components);
+    const auto selected=native_sdk_components(components);
     if(host().id!="linux-x64" || (!opt.target.empty() && opt.target!="linux-x64"))
         fail("compiler","the Native SDK assembly supports only the local Linux x64 target");
     const auto driver=tool("cxc");
-    const auto selection=discover_native_sdk(driver,opt.target,modules);
+    const auto selection=discover_native_sdk(driver,opt.target,selected);
     Json info={{"family","cxc"},{"version",selection.identity.version},{"triple",selection.report.at("triple")},
         {"engine","native"},{"engineVersion",nullptr},{"frontend","CXCfronted"},
         {"frontendIdentityScope","native-cxc-in-process"},{"nativeSdk",selection.report},

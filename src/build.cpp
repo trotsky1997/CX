@@ -1771,9 +1771,10 @@ int execute_native_sdk_module(const Plan& plan,const Compiler& cc,const Options&
     const auto started=std::chrono::steady_clock::now();
     const auto application=native_sdk_module_application(plan,opt);
     const auto& sdk=cc.native_sdk_discovery;
-    if(sdk.at("selectedComponents")!=Strings{"core","modules"})
+    const auto selected=native_sdk_components({application.component});
+    if(sdk.at("selectedComponents")!=selected)
         fail("sdk","Native SDK module component was not selected");
-    const auto& component=sdk.at("components").at("modules");
+    const auto& component=sdk.at("components").at(application.component);
     const auto bmi=path(component.at("bmi").get<string>()),sdk_object=path(component.at("obj").get<string>());
     const auto material=[&] {
         if(native_dag_regular_bytes(bmi)!=component.at("bmiBytes").get<std::uint64_t>() ||
@@ -1794,7 +1795,7 @@ int execute_native_sdk_module(const Plan& plan,const Compiler& cc,const Options&
     Strings args={"-std=c++23","-fdiagnostics-color=never"};
     cc.runtime_flags(args);
     args.insert(args.end(),{"-nostdinc","-nostdinc++",native_sdk_sysroot_argument(sdk),
-        opt.release?"-O2":"-O0","--module-import=cx.sdk="+u8(bmi),"--module-import-facts="+u8(facts),
+        opt.release?"-O2":"-O0","--module-import="+component.at("module").get<string>()+"="+u8(bmi),"--module-import-facts="+u8(facts),
         "--dependency-facts="+u8(dependency),"-c",u8(source),"-o",u8(object)});
     auto ordinary=opt;ordinary.compiler="native-ordinary";
     Json diagnostics,production;

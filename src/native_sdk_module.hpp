@@ -1,23 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "native_module_importer.hpp"
+#include "native_sdk_discovery.hpp"
 namespace cx {
-inline bool native_sdk_module_requested(const Plan& plan) {
-    for(const auto& [id,node]:plan.nodes)
-        if(node.cfg.value("native",Json::object()).value("sdkComponent",string{})=="modules")return true;
-    return false;
+inline string native_sdk_module_component(const Plan& plan) {
+    string selected;
+    for(const auto& [id,node]:plan.nodes){
+        const auto component=node.cfg.value("native",Json::object()).value("sdkComponent",string{});
+        if(component=="modules"||component=="core-module"){
+            if(!selected.empty()&&selected!=component)fail("sdk","multiple installed module profiles selected");
+            selected=component;
+        }
+    }
+    return selected;
 }
-struct NativeSdkModuleApplication {string app,source,output;};
+inline bool native_sdk_module_requested(const Plan& plan) {return !native_sdk_module_component(plan).empty();}
+inline void native_sdk_header_application(const Plan& plan,const Options& opt) {
+    if(!native_sdk_headers_requested(plan)||plan.target.id!="linux-x64"||!opt.offline||
+       plan.roots.size()!=1||plan.nodes.size()!=1||
+       (opt.command!="build"&&opt.command!="run"&&opt.command!="check"))
+        fail("sdk","public Core headers require one explicit offline local Linux x64 application");
+    const auto& app=plan.nodes.at(plan.roots.front());
+    const auto& n=app.cfg.at("native");
+    if(app.is_host||!app.registry.is_null()||!app.deps.empty()||!app.private_deps.empty()||
+       !app.dev_deps.empty()||!app.tools.empty()||n.value("kind",string{})!="app"||
+       n.value("sdkComponent",string{})!="core-headers"||n.value("modules",false)||
+       opt.execution_mode=="ordinary-module"||opt.execution_mode=="strict-program")
+        fail("sdk","unsupported selected public Core header application");
+}
+struct NativeSdkModuleApplication {string app,source,output,component;};
 inline NativeSdkModuleApplication native_sdk_module_application(const Plan& plan,const Options& opt) {
     if(!native_sdk_module_requested(plan) || plan.roots.size()!=1 || plan.nodes.size()!=1 ||
        plan.target.id!="linux-x64" || !opt.offline || opt.execution_mode!="ordinary-module" ||
        (opt.command!="build" && opt.command!="run"))
         fail("module","installed Native SDK modules require an explicit ordinary-module --offline local application");
+    const auto component=native_sdk_module_component(plan);
     const auto& app=plan.nodes.at(plan.roots.front());const auto& cfg=app.cfg;
     const auto& n=cfg.at("native");
     if(app.is_host || !app.registry.is_null() || !app.deps.empty() || !app.private_deps.empty() ||
        !app.dev_deps.empty() || !app.tools.empty() || n.value("kind",string{})!="app" ||
-       n.value("sdkComponent",string{})!="modules" || n.value("modules",false)!=true ||
+       n.value("sdkComponent",string{})!=component || n.value("modules",false)!=true ||
        cfg.at("cpp")!=23 || cfg.contains("exports") || !cfg.value("generate",Json::object()).empty() ||
        !cfg.value("safety",Json::object()).empty() || cfg.contains("cuda") ||
        cfg.value("toolchain",Json::object()).value("runtime",string("auto"))!="auto" ||
@@ -41,6 +63,6 @@ inline NativeSdkModuleApplication native_sdk_module_application(const Plan& plan
     const auto output=n.value(opt.release?"outputRelease":"outputDev",n.value("output",string("application")));
     if(output.empty() || Path(output).filename()!=Path(output) || output=="." || output=="..")
         fail("module","installed Native SDK module application needs a single local output name");
-    return {app.id,sources.front(),output};
+    return {app.id,sources.front(),output,component};
 }
 } // namespace cx
