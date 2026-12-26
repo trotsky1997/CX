@@ -4,6 +4,7 @@
 #include "native_sdk_discovery.hpp"
 #include "native_module_provider.hpp"
 #include "native_module_importer.hpp"
+#include "native_ownership_profile.hpp"
 #include "native_production_facts.hpp"
 #include "build_state.hpp"
 #include "msvc_backend.hpp"
@@ -548,6 +549,7 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
             fail("facts","Native production facts are distinct from LowIR or analyzer collection");
         if((opt.typed_facts || opt.diagnostic_facts) && provider && !importer)
             fail("facts","Primary module provider uses its separate Native provider proof");
+        if(opt.execution_mode=="strict-program") (void)native_strict_program(plan,opt);
         if(importer) (void)native_module_importer(plan,opt);
         else if(provider) (void)native_module_provider(plan,opt);
         if(opt.execution_mode=="ordinary-module" && !importer)
@@ -706,6 +708,8 @@ Compiler::Compiler(const string &selection, const Path &root, const string &targ
             fail("module","CXCfronted lacks native-module-importer-v1");
         if(!native_production_facts_capability(info))
             fail("facts","CXCfronted lacks native-typed-facts-v1 or native-production-diagnostics-v1");
+        if(!native_ownership_capability(info))
+            fail("ownership","CXCfronted lacks native-interprocedural-ownership-v1");
         if(!native_sdk_capability(info))
             fail("sdk","CXCfronted lacks cxc.native-sdk-discovery.v1");
         const auto prefix=native_sdk_prefix(exe);

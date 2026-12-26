@@ -78,6 +78,7 @@ int main(){return calc::answer();}
     assert discovered["target"]=="linux-x64" and discovered["triple"]=="x86_64-pc-linux-gnu",discovered
     assert discovered["capabilities"]["moduleProviderScope"]=="native-module-provider-v1" and discovered["capabilities"]["moduleImporterScope"]=="native-module-importer-v1",discovered
     assert discovered["capabilities"]["typedFactsScope"]=="native-typed-facts-v1" and discovered["capabilities"]["diagnosticFactsScope"]=="native-production-diagnostics-v1",discovered
+    assert discovered["capabilities"]["ownershipSummaryScope"]=="native-interprocedural-ownership-v1",discovered
     assert discovered["root"]==str(cxc.parent.parent) and discovered["driver"]==str(cxc) and discovered["driverIdentity"]=="same-file",discovered
     assert discovered["sysroot"]==str(cxc.parent.parent/"sysroot") and Path(discovered["sysroot"]).is_dir(),discovered
     assert query_info["scanner"] is None and query_info["std"] is None,query_info
@@ -344,6 +345,49 @@ sources = ["app/main.cpp"]
     strict_records=module_trace("module-strict.exec",False,False)
     assert set(module_obj.parent.parent.iterdir())==before_attempts and module_exe.is_file(),strict_records
     assert not any(f'execve("{module_exe}"' in row or '/consumer"' in row and "execve(" in row for row in strict_records),strict_records
+    grouped=project("strict-program","extern \"C\" int read_answer(const int& value) noexcept;\nint main(){const int value=42; return read_answer(value); }\n")
+    (grouped/"provider.cpp").write_text('extern "C" int read_answer(const int& value) noexcept { return value; }\n')
+    (grouped/"cx.toml").write_text(manifest.replace('sources = ["main.cpp"]','sources = ["provider.cpp", "main.cpp"]'))
+    def grouped_trace(filename,linked):
+        records=verify_trace(grouped,filename,linked)
+        actual=next(row for row in records if f'execve("{cxc}"' in row and '"-c"' in row)
+        assert actual.count("--ownership-facts=")==1 and '"--strict-program"' in actual,actual
+        assert actual.index(str(grouped/"provider.cpp"))<actual.index(str(grouped/"main.cpp")),actual
+        assert not any("--typed-facts=" in row or "--diagnostic-facts=" in row for row in records),records
+        return records
+    grouped_build=call(grouped,"build","--mode","strict-program","--offline","--json","-j1",trace="group-build.exec")
+    grouped_doc=json.loads(grouped_build.stdout);grouped_report=grouped_doc.get("data",grouped_doc)
+    ownership=grouped_report["nativeOwnership"];unit=grouped_report["units"][0]
+    group_obj=Path(unit["object"]);group_app=Path(grouped_report["outputs"]["app"])
+    assert grouped_report["compiled"]==1 and grouped_report["cached"]==0 and len(grouped_report["units"])==1,grouped_report
+    assert ownership["schema"]=="cxc.native-ownership-facts.v1" and ownership["scope"]=="native-interprocedural-ownership-v1",ownership
+    assert ownership["accepted"] is True and ownership["bodySafety"]=="proved-closed-source",ownership
+    assert ownership["sources"]==unit["sources"]==[str(grouped/"provider.cpp"),str(grouped/"main.cpp")],ownership
+    assert ownership["object"]==str(group_obj) and ownership["objectBytes"]==group_obj.stat().st_size==unit["nativeSafety"]["summary"]["objectBytes"],ownership
+    assert unit["nativeSafety"]["summary"]["accepted"] is True and ownership["work"]["translationUnits"]==2,unit
+    aw=ownership["work"]
+    assert aw["summaryBuilds"]==aw["functions"] and aw["summaryReuses"]==aw["edges"] and aw["crossUnitEdges"]>0,aw
+    assert aw["borrowParameterChecks"]>0 and aw["borrowArgumentChecks"]>0 and aw["borrowReadChecks"]>0,aw
+    assert group_app.is_file() and group_app.read_bytes()[:4]==b"\x7fELF"
+    assert next(iter(grouped_report["linkDetails"].values()))["nativeLink"]["proof"]["executableBytes"]==group_app.stat().st_size
+    group_records=grouped_trace("group-build.exec",True)
+    grouped_run=call(grouped,"run","--mode","strict-program","--offline","--json","-j1",trace="group-run.exec",check=False)
+    group_run_doc=json.loads(grouped_run.stdout)
+    assert grouped_run.returncode==42 and group_run_doc["nativeOwnership"]["accepted"] is True,grouped_run
+    run_app=Path(group_run_doc["outputs"]["app"])
+    assert run_app!=group_app and run_app.is_file(),group_run_doc
+    group_run_records=grouped_trace("group-run.exec",True)
+    assert any(f'execve("{run_app}"' in row for row in group_run_records),group_run_records
+    attempts=set(group_obj.parent.parent.iterdir())
+    (grouped/"provider.cpp").write_text('extern "C" int read_answer(const int& value) noexcept { int uninitialized; return uninitialized; }\n')
+    invalid=call(grouped,"run","--mode","strict-program","--offline","--json","-j1",trace="group-invalid.exec",check=False)
+    assert invalid.returncode!=0 and "CXN1003" in invalid.stdout+invalid.stderr,invalid
+    group_bad_records=grouped_trace("group-invalid.exec",False)
+    assert set(group_obj.parent.parent.iterdir())==attempts
+    assert not any(f'execve("{app}"' in row for row in group_bad_records for app in (group_app,run_app)),group_bad_records
+    assert "nativeOwnership" not in json.loads(invalid.stdout)
+    group_timing={"buildUs":grouped_report["timings"]["buildUs"],"unitActionUs":unit["microseconds"],
+                  "nativeLinkActionUs":next(iter(grouped_report["linkDetails"].values()))["microseconds"]}
     def reject_evidence(result,code,line,column,unsupported):
         assert result.returncode!=0,(result.stdout,result.stderr)
         failure=json.loads(result.stdout)
@@ -387,7 +431,7 @@ sources = ["app/main.cpp"]
     assert "main.cpp:1:19" in res.stderr+res.stdout,res
     unresolved_records=verify_trace(unresolved,"lookup.exec",False)
     assert not any(unresolved.rglob("*.o")),list(unresolved.rglob("*.o"))
-    for flags in [("--native",),("--native-strict",),("--strict",),("--compiler","gcc"),("--mode","ordinary-module")]:
+    for flags in [("--native",),("--native-strict",),("--strict",),("--compiler","gcc"),("--mode","ordinary-module"),("--mode","strict-program")]:
         res=call(pos,"build",*flags,"--offline",trace="conflict.exec",check=False)
         assert res.returncode!=0,res
     if a.hosted_cxc:
@@ -401,12 +445,12 @@ sources = ["app/main.cpp"]
     if a.previous_native_cxc:
         prior=a.previous_native_cxc.resolve()
         info=json.loads(subprocess.check_output([str(prior),"--backend=native","--version","--json"],text=True))
-        assert info["safetyScope"]=="native-runtime-scope-v1" and info.get("linkProofScope")=="native-link-scope-v1" and info.get("sdkDiscoverySchema")=="cxc.native-sdk-discovery.v1" and info.get("moduleProviderScope")=="native-module-provider-v1" and info.get("moduleImporterScope")=="native-module-importer-v1" and info.get("typedFactsScope")!="native-typed-facts-v1",info
+        assert info["safetyScope"]=="native-runtime-scope-v1" and info.get("linkProofScope")=="native-link-scope-v1" and info.get("sdkDiscoverySchema")=="cxc.native-sdk-discovery.v1" and info.get("moduleProviderScope")=="native-module-provider-v1" and info.get("moduleImporterScope")=="native-module-importer-v1" and info.get("typedFactsScope")=="native-typed-facts-v1" and info.get("ownershipSummaryScope")!="native-interprocedural-ownership-v1",info
         command=[a.strace,"-f","-e","trace=execve","-s","8192","-o",str(pos/"previous.exec"),
                  str(cx),"build","--offline"]
         res=subprocess.run(command,cwd=pos,env={**env,"CX_CXC":str(prior)},
                            text=True,capture_output=True,timeout=180)
-        assert res.returncode!=0 and "native-typed-facts-v1" in res.stderr+res.stdout,res
+        assert res.returncode!=0 and "native-interprocedural-ownership-v1" in res.stderr+res.stdout,res
         trace=(pos/"previous.exec").read_text()
         assert '"-c"' not in trace and "--linker=cxclinker" not in trace,trace
     # Retain the observed CX receipt durations; these are action durations,
@@ -418,6 +462,6 @@ sources = ["app/main.cpp"]
     assert len(timing["unitActionUs"])==1 and len(timing["nativeLinkActionUs"])==1,timing
     assert all(type(v) is int and v>=0 for v in timing["unitActionUs"]+timing["nativeLinkActionUs"]),timing
     print(json.dumps({"profile":report["nativeSafety"],"summary":evidence["summary"],
-                     "observedActionTiming":timing,"nativeSdk":discovered,"nativeLink":link,"nativeModuleProvider":provider_proof,"nativeModuleImport":module_proof,"moduleImportMode":"ordinary-native","typedFacts":typed,"diagnosticFacts":diag,"rejectedDiagnosticFacts":failed_diag,"importerTypedFacts":importer_typed,"providerOnly":True,"providerTiming":provider_report["timings"],"missingEntryRejectedWithoutOldExec":True,
+                     "observedActionTiming":timing,"nativeSdk":discovered,"nativeLink":link,"nativeModuleProvider":provider_proof,"nativeModuleImport":module_proof,"moduleImportMode":"ordinary-native","nativeOwnership":ownership,"groupTiming":group_timing,"changedGroupRejectedWithoutOldExec":True,"typedFacts":typed,"diagnosticFacts":diag,"rejectedDiagnosticFacts":failed_diag,"importerTypedFacts":importer_typed,"providerOnly":True,"providerTiming":provider_report["timings"],"missingEntryRejectedWithoutOldExec":True,
                      "programExit":42,"uninitializedRejected":True,"unknownExternalCallRejected":True,
-                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"escapeRejected":True,"unresolvedLookupNoInventedEvidence":True,"actualRejectedEvidence":[uninitialized,unknown,escaped],"execReceipts":fact_records+failed_fact_records+module_records+module_run_records+strict_records+provider_records+sdk_records+build_records+run_records+link_failure_records+bad_records+unknown_records+escape_records+unresolved_records}))
+                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"escapeRejected":True,"unresolvedLookupNoInventedEvidence":True,"actualRejectedEvidence":[uninitialized,unknown,escaped],"execReceipts":group_records+group_run_records+group_bad_records+fact_records+failed_fact_records+module_records+module_run_records+strict_records+provider_records+sdk_records+build_records+run_records+link_failure_records+bad_records+unknown_records+escape_records+unresolved_records}))

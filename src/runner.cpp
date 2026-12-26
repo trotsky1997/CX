@@ -152,6 +152,10 @@ int launch(const Path &app, const Options &opt, const Path &root, const Json &su
             result["moduleImportMode"]=summary.at("moduleImportMode");
             result["outputs"]=summary.at("outputs");
         }
+        if(summary.contains("nativeOwnership")) {
+            result["nativeOwnership"]=summary.at("nativeOwnership");
+            result["outputs"]=summary.at("outputs");
+        }
         if(opt.api_service){
             result["nativeApiService"]=native_api_service_report(*opt.api_service);
             if (!worker_report.is_null()) result["nativeApiService"]["workerGroup"]=std::move(worker_report);

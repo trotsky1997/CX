@@ -29,6 +29,7 @@
 #include "named_lookup_scope.hpp"
 #include "native_module_provider.hpp"
 #include "native_module_importer.hpp"
+#include "native_ownership_profile.hpp"
 #include "native_sdk_discovery.hpp"
 #include "native_cxc_profile.hpp"
 #include <syncstream>
@@ -1762,9 +1763,76 @@ int execute_native_importer(const Plan& plan,const Compiler& cc,const Options& o
     else cout << u8(app) << "\n";
     return 0;
 }
+int execute_native_strict_program(const Plan& plan,const Compiler& cc,const Options& opt) {
+    const auto started=std::chrono::steady_clock::now();
+    const auto program=native_strict_program(plan,opt);
+    const auto parent=artifact(plan.root,"native-strict-program","Native Strict grouped products");
+    fs::create_directories(parent);
+    const auto fresh=local(parent,nonce(),"Native Strict grouped transaction");
+    if(!fs::create_directory(fresh))fail("ownership","cannot create fresh Strict program transaction");
+    ProviderProducts transaction{fresh};
+    Strings sources;
+    std::set<Path> unique;
+    for(const auto& name:program.sources) {
+        const auto source=local(plan.root,name,"Strict program source");
+        if(!fs::is_regular_file(source) || source!=(plan.root/path(name)).lexically_normal() ||
+           !unique.insert(source).second)
+            fail("ownership","Strict program requires distinct regular local canonical source paths");
+        sources.push_back(u8(source));
+    }
+    const auto object=fresh/"combined.o", facts=fresh/"ownership.json";
+    Strings args={"-std=c++"+std::to_string(program.edition),"-fdiagnostics-color=never"};
+    cc.runtime_flags(args);
+    args.insert(args.end(),{"-nostdinc","-nostdinc++",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+                            "--strict","--strict-program",opt.release?"-O2":"-O0",
+                            "--ownership-facts="+u8(facts),"-c"});
+    args.insert(args.end(),sources.begin(),sources.end());
+    args.insert(args.end(),{"-o",u8(object)});
+    Json diagnostics;
+    const auto before=std::chrono::steady_clock::now();
+    compile_source(cc,plan.root,plan.root,path(sources.front()),args,"compiling Native Strict program",diagnostics,opt);
+    const auto unit_us=std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now()-before).count();
+    const auto safe=native_runtime_strict_sidecar(object);
+    for(const auto& file:{object,facts,safe})
+        if(fs::is_symlink(file) || !fs::is_regular_file(file))
+            fail("ownership","Strict program did not produce fresh regular object and paired proofs");
+    if(fs::file_size(facts)>1024*1024 || fs::file_size(safe)>1024*1024)
+        fail("ownership","Strict program exceeds bounded proof size");
+    const auto safety=native_runtime_strict_report(read(safe),program.edition);
+    if(!safety)fail("ownership","invalid Strict program safety proof");
+    const auto ownership=native_ownership_report(read(facts),sources,program.edition,object,fs::file_size(object),*safety);
+    if(!ownership)fail("ownership","invalid or mismatched Native Strict program ownership proof");
+
+    const auto app=local(fresh,program.output,"Strict program application");
+    if(fs::exists(app))fail("ownership","Strict program application conflicts with current artifacts");
+    Strings link_args={u8(object)};
+    cc.runtime_flags(link_args);
+    link_args.insert(link_args.end(),{"--linker=cxclinker",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+                                     "-o",u8(app)+".pending"});
+    const auto linked=link_product(plan.root,cc,opt,"",app,cc.exe,link_args,{u8(object)},"app",{});
+    Json data={{"schema",1},{"compiler",cc.data()},{"plan",plan.data()},{"status","linked"},
+               {"compiled",1},{"cached",0},{"nativeOwnership",*ownership},
+               {"nativeSafety",{{"scope","native-runtime-scope-v1"},{"fullStrict",false},{"frontend","CXCfronted"}}},
+               {"units",Json::array({{{"sources",sources},{"object",u8(object)},
+                                     {"nativeSafety",*safety},{"microseconds",unit_us}}})},
+               {"outputs",{{"app",u8(app)},{"object",u8(object)}}},
+               {"links",{{program.app,link_args}}},{"linkDetails",{{program.app,linked.details}}},
+               {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
+                   std::chrono::steady_clock::now()-started).count()}}}};
+    transaction.keep=true;
+    if(opt.command=="run")return launch(app,opt,plan.root,data);
+    if(opt.json)build_event(opt,data);
+    else cout << u8(app) << "\n";
+    return 0;
+}
 } // namespace
 
 int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
+    if(opt.execution_mode=="strict-program"){
+        if(!native_cxc_sdk(cc) || !native_strict_request(opt))fail("ownership","strict-program requires CXCfronted");
+        return execute_native_strict_program(plan,cc,opt);
+    }
     if(native_cxc_sdk(cc) && native_strict_request(opt) && native_module_provider_requested(plan)) {
         if(native_module_importer_requested(plan)) return execute_native_importer(plan,cc,opt);
         return execute_native_provider(plan,cc,opt);
