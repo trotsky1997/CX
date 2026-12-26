@@ -456,3 +456,21 @@ actual4.727068000 s rc1, first type_traits_core.hpp13:1 is_same
 class template, 64 complete/0 omitted, typeOnly14/13/7, forward4,
 empty-primary1, void1, source57 and 20 type_traits findings. No object,
 link/target/full generation. No repeat prior runtime transaction.
+
+## CP36 actual stable CLI owner and same-type frontier
+
+Actual direct Native stable ordered append fixture 5/5 after exact
+genuine installed sibling overlay correction; initial missing include
+retained. Target42, 33 stable owner links, 33 constructed=destroyed,
+one rejected,35 exact matched maps/releases and private-access/Strict
+refusals. Actual real current host CLI destinations, arguments and
+path conversion TUs compile/link/target0 with assertions and no PCH;
+no full producer link. Matching installed positive only passed,
+actual forward_list20526 B exactly same canonical header.
+One actual causal original main crosses deque to variant at
+arguments.hpp6:2,3.226648001 s rc1, no object/link/target.
+One causally changed actual original cxrt now crosses is_same to
+remove_cv type_traits_core.hpp16:1,3.340480794 s rc1,64 complete/
+0 omitted, same-type primary1/partial1, concrete0/value0,18 type_traits
+findings vs20, no object/link/target. Selected same-type Strict12/12
+proved only bounded fixture; no completed full Native generation.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "cx.hpp"
-#include <deque>
+#include "cli_stable_append.hpp"
 #include <string_view>
 #include <variant>
 
@@ -97,7 +97,7 @@ struct Field {
 
 struct Command {
     string name, description;
-    std::deque<Field> fields;
+    StableAppend<Field> fields;
     Field ignored;
     Command(string title, string text);
     Field *find(std::string_view key);
@@ -115,7 +115,7 @@ class Catalog {
     Command skipped{"", ""};
 
   public:
-    std::deque<Command> commands;
+    StableAppend<Command> commands;
     explicit Catalog(std::string_view name,std::string_view group={}) : selection(name),groupSelection(group) {}
     Command *command(const string &name, const string &help_text);
     Command &selected(const string &name);
