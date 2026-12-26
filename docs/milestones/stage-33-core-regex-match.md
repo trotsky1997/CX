@@ -52,5 +52,27 @@ dynamic NFA Strict proof. No later Regex/Unicode/stream features.
 
 ## Evidence
 
-Measured results pending the shared candidate; do not infer actual
-performance or compiler proof from this draft.
+Actual first-candidate ordinary Native matcher CLI passed 3/3 in
+0.129592129 s. Native Course object compile 25.443406 ms, internal
+link 5.618578 ms, and execution exit 42 in 0.560697 ms. Actual
+validated internal link accepted two objects and 191 relocations,
+published a 16384-byte executable, requested/built one runtime member
+and no EH member. The executable checks actual search span [1,3)
+for a|aa on baaa, prefix/full/empty/anchor behavior, an iterative
+epsilon-cycle match, NUL/LF/CR dot behavior and invalid-program
+refusal. Actual result counters obey the per-position state bound,
+input read bound, epsilon/consuming subsets and exact current budget.
+The actual budget test uses one fewer charged step than the observed
+successful match, requires budget_exceeded and exactly exhausted
+work count with begin/end=-1. This is genuine ordinary Native
+execution; it is not a full dynamic Regex Strict proof.
+
+Separate normal host reference unit compiled in 0.266934802 s and
+ran in 9.341016 ms. Actual 256 dot byte cases: 255 matched, one LF
+rejected; each consumes exactly one input read and one transition
+check. Observed successful reference baseline work=22, and the
+21-step budget refuses with no partial span (zero-budget refusal
+also checked). That numeric work receipt is reference-level evidence,
+not an inferred Native count. Actual Native process observations and
+link receipt remain in the stage matcher evidence directory. No
+rerun or additional compiler build.

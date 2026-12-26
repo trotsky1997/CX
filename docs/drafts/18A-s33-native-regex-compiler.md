@@ -53,7 +53,37 @@ at 64 literals with prior graph intact. Actual valid recovery
 at the same program output. The public scalar-status/out-report
 interface avoids an unnecessary large aggregate return.
 
-Actual shared final Native gate pending.
+## Actual final Native acceptance
+
+First full ordinary Native graph unit passed rc0 in the final shared
+installed CXC SDK, actual complete wslc strace. One actual Course
+.obj compile produced ET_REL24200 B; one actual internal link
+produced ET_EXEC16384 B/entry4204240, objects2/relocations192,
+runtime requests1/hits0/built1/EH0/RTTI0. One actual target
+invocation returned42. The traced compile/link/target durations
+were 98.1200719998/80.9436469999/21.6550619998 ms respectively;
+inner workflow0.20849333200021647 s, outer0.292893333 s. No
+external compiler or linker fallback and no duplicate invocation.
+
+The target can return42 only after checking the actual compiled
+a(b|c)*d? graph: eight states, start0, nine pattern reads/nine
+tokens, six finalized edges and five operator reductions, all
+eight exact instructions and their resolved targets (including
+split and accept). It checks retained prior complete graph after
+ten precise syntax/unsupported refusals at byte offsets and the
+actual 64-literal state-budget refusal at end64. The 63-literal
+accepted program has 64 actual states, 63 successful byte reads,
+63 finalized edges and 62 operator reductions. Empty/empty-branch
+epsilon, escaped plus, literal NUL/255, anchor, plus, dot and
+the valid post-failure same-output recovery are checked before
+the actual target result. These are executable predicates on
+the actual compiler results, not fabricated per-case process
+traces or a separate emitted runtime telemetry stream.
+
+Current ordinary Native algorithm proof is distinct from the
+direct fixed state storage Strict scope in the compiler lane;
+no claim of arbitrary dialect, dynamic Strict parser, or
+comparative benchmark.
 
 Reproduce:
     python3 tests/s33_native_regex_compiler_cli.py --cxc ACTUAL_INSTALLED_CXC --work ACTUAL_WORK --receipts ACTUAL_RECEIPTS

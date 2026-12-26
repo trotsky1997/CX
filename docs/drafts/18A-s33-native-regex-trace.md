@@ -62,3 +62,51 @@ events, no foreign compiler, host-header fallback or IP. Monotonic
 actual elapsed, proof and file events retained. No repeated unrelated
 baseline or speculative optimization, no S34 functionality.
 
+## Actual first-run S33 acceptance (dedicated Linux x86-64)
+
+The exact shared installed CXC and frozen independent source passed all
+seven actual invocations, exit 0, observed outer elapsed 1.372805286 s.
+Raw receipts `/evidence/S33/receipts/independent.log`,
+`independent.time`, and `independent/`; no duplicate benchmark or run.
+
+Actual Strict safety: one real alias, two layout, two lifetime checks,
+384 bounds, 256 reads, 128 explicit writes, 128 physical int regions,
+zero byte regions; object fields reads/writes 256/256 including
+initialization. Actual CFG 2 partitions, 769 blocks, 2,691 instructions,
+5,384 nodes/5,382 edges, 6,987 node evaluations/6,985 predecessor edge
+reads, 26,347 scheduler-node/12,367 scheduler-edge steps, 1,477 rounds.
+One checked function, zero unsafe/errors, all four ABI/LowIR/machine/object
+validators accepted. Machine 1,412 instructions/1,922 MIR, 8,068 code
+bytes, 512 branch and 12 relocation checks. Physical 14,984-byte object,
+internal link 2 objects/10 relocations, 12,288-byte executable exit42.
+Actual compile/link/target 185,791,800/166,103,976/10,035,207 ns.
+Strict OOB fixture at 5:12 actually returned1, CX3001 unsupported=false
+"constant array index is outside checked extent", no new object and prior
+accepted object byte-for-byte maintained, no rejected execution.
+
+Ordinary Native Course object 31,856 bytes, internal link 2 actual
+objects and 218 relocations, 20,480-byte executable, exit42 after all
+exact runtime assertions. Real Thompson compiler examined all eight
+pattern bytes, produced seven states. All 128 cases across sizes1..64
+accepted correct match or nonmatch result, actual unique-state/transition
+bounds and byte reads. For the maximal 64-byte input, the actual match
+and nonmatch result fields independently matched state visits 384/389,
+epsilon visits 128/130, transition checks 255/255, transition matches
+189/191, charged work 1156/1167 and 64 actual input byte reads each.
+The exact budget 1156 was sufficient for the 64-byte match; 1155 failed
+closed with no span. Malformed pattern at offset2, unsupported class
+offset0, unsupported backref offset2 and 64-literal pattern requiring an
+extra accept state (actual 64 candidate states, refusal offset64)
+all actually preserved the prior seven graph records and start;
+subsequent original match succeeded. Actual facade uncompiled rejection,
+retained prior valid pattern, and search/prefix/full/anchor/dot predicates
+also succeeded. These numbers are real checked fields of the actual
+executable, not estimated runtime complexity or an allocation census.
+Actual ordinary compile/link/target 194,526,014/290,613,497/10,262,104 ns.
+
+Actual process audit3 compiler invocations (1 refused), 2 internal links,
+2 accepted targets, no foreign compiler or host-header fallback,
+no IP connects. Both target processes issued zero mmap. Raw file/syscall
+counters and timestamps retained alongside the executable proofs.
+
+Actual aggregate trace 417,776 bytes: brk=43, connect=0, getdents64=0, mmap=128, munmap=10, newfstatat=432, openat=230, read=172, readlink=371, statx=0.
