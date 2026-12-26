@@ -18,7 +18,7 @@ from s01_native_first_dogfood_cli import (
 
 PACKAGE = "s08-native-language-editions"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-machine-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-abi-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 # The current Native admitted scalar feature subset is not a claim of
 # complete C++23, C++26 or experimental C++29 implementation.

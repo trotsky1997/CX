@@ -1,0 +1,14 @@
+[package]
+name = "s12-native-abi"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "s12-native-abi"
+sources = ["a.cpp", "main.cpp"]

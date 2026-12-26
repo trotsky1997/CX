@@ -20,7 +20,7 @@ from s11_native_machine_elf import inspect_object
 
 PACKAGE = "s11-native-machine"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-machine-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-abi-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 NEGATIVE = (
     ("unproved-arithmetic", "CXN0001", 3),

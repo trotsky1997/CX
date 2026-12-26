@@ -18,7 +18,7 @@ from s01_native_first_dogfood_cli import (
 
 PACKAGE = "s06-native-constraints"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-machine-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-abi-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 NEGATIVE = (
     ("unsatisfied", "frontend-unsatisfied", 5),
@@ -82,6 +82,19 @@ def constraint_policy_ok(policy, summary):
             type(summary.get("machineSymbolChecks")) is int and summary["machineSymbolChecks"] >= summary["machineFunctions"] and
             type(summary.get("machineMirInstructions")) is int and summary["machineMirInstructions"] > 0 and
             type(summary.get("machinePrunedFunctions")) is int and summary["machinePrunedFunctions"] >= 0 and
+            type(summary.get("abiFunctions")) is int and summary["abiFunctions"] == summary["machineFunctions"] + summary["machinePrunedFunctions"] and
+            type(summary.get("abiCalls")) is int and summary["abiCalls"] >= 0 and
+            type(summary.get("abiParameterChecks")) is int and summary["abiParameterChecks"] >= 0 and
+            type(summary.get("abiRegisterArguments")) is int and summary["abiRegisterArguments"] >= 0 and
+            type(summary.get("abiStackArguments")) is int and summary["abiStackArguments"] >= 0 and
+            summary["abiParameterChecks"] == summary["abiRegisterArguments"] + summary["abiStackArguments"] and
+            type(summary.get("abiStackArgumentBytes")) is int and summary["abiStackArgumentBytes"] == 8 * summary["abiStackArguments"] and
+            type(summary.get("abiReturnChecks")) is int and summary["abiReturnChecks"] >= summary["abiFunctions"] and
+            type(summary.get("abiSymbolChecks")) is int and summary["abiSymbolChecks"] == summary["machineFunctions"] and
+            type(summary.get("abiMangledSymbols")) is int and summary["abiMangledSymbols"] >= 0 and
+            type(summary.get("abiCLinkageSymbols")) is int and summary["abiCLinkageSymbols"] >= 0 and
+            summary["abiMangledSymbols"] + summary["abiCLinkageSymbols"] <= summary["abiSymbolChecks"] and
+            summary.get("validatedABI") is True and
             type(summary.get("objectBytes")) is int and summary["objectBytes"] >= summary["machineCodeBytes"] and
             summary.get("validatedMachine") is True and summary.get("validatedObject") is True and
             (summary["objectMemoryRegions"] == 0 or

@@ -34,8 +34,8 @@ def string_at(data, offset):
     return data[offset:end].decode("utf-8", errors="strict")
 
 
-def inspect_object(data, caller_names, callee_names):
-    """Return actual byte/section/symbol/relocation observations only."""
+def read_tables(data):
+    """Read bounded relocatable ELF metadata; no mutation or loading."""
     header = ELF_HEADER.unpack(span(data, 0, ELF_HEADER.size, "ELF header"))
     ident, kind, machine, version, _, _, shoff, _, ehsize, _, phnum, shentsize, shnum, shstrndx = header
     require(ident[:7] == b"\x7fELF\x02\x01\x01", "expected ELF64 little-endian version 1")
@@ -70,23 +70,28 @@ def inspect_object(data, caller_names, callee_names):
         rows = []
         for name, info, _, sec, offset, size in SYMBOL.iter_unpack(section["data"]):
             rows.append({"name": string_at(strings, name), "type": info & 15,
-                         "section": sec, "offset": offset, "size": size})
+                         "section": sec, "offset": offset, "size": size, "binding": info >> 4})
         symbols[index] = rows
     require(bool(symbols), "missing real symbol table")
 
-    def function(names):
-        matches = [sym for rows in symbols.values() for sym in rows
-                   if sym["name"] in names and sym["type"] == 2 and
-                   0 < sym["section"] < len(sections)]
-        require(len(matches) == 1, "expected one defined function symbol")
-        sym = matches[0]
-        section = sections[sym["section"]]
-        require(bool(section["flags"] & 4) and sym["size"] > 0 and
-                sym["offset"] + sym["size"] <= section["size"],
-                "function is not an in-bounds executable section extent")
-        return sym
+    return sections, symbols
 
-    caller, callee = function(caller_names), function(callee_names)
+
+def defined_function(sections, symbols, names):
+    matches = [sym for rows in symbols.values() for sym in rows
+               if sym["name"] in names and sym["type"] == 2 and
+               0 < sym["section"] < len(sections)]
+    require(len(matches) == 1, "expected one defined function symbol")
+    sym = matches[0]
+    section = sections[sym["section"]]
+    require(bool(section["flags"] & 4) and sym["size"] > 0 and
+            sym["offset"] + sym["size"] <= section["size"],
+            "function is not an in-bounds executable section extent")
+    return sym
+
+
+def call_relocations(sections, symbols, caller, callee_name, external=False):
+    """Observe actual E8 call relocations within a real caller extent."""
     total_relocations = 0
     calls = []
     for section in sections:
@@ -106,7 +111,8 @@ def inspect_object(data, caller_names, callee_names):
             require(offset < target["size"], "relocation offset is outside target section")
             total_relocations += 1
             if (section["info"] == caller["section"] and
-                    rows[symbol]["name"] == callee["name"] and relocation in (2, 4) and
+                    rows[symbol]["name"] == callee_name and relocation in (2, 4) and
+                    (not external or (rows[symbol]["section"] == 0 and rows[symbol]["binding"] == 1)) and
                     caller["offset"] < offset and
                     offset + 4 <= caller["offset"] + caller["size"]):
                 # A PC-relative relocation to the selected callee must occupy
@@ -123,6 +129,18 @@ def inspect_object(data, caller_names, callee_names):
                               "addend": addend, "opcode": "e8"})
     require(len({(c["section"], c["offset"]) for c in calls}) >= 2,
             "missing two distinct emitted calls to the real callee")
+    return total_relocations, calls
+
+
+def inspect_object(data, caller_names, callee_names):
+    """Return actual byte/section/symbol/relocation observations only."""
+    sections, symbols = read_tables(data)
+    caller = defined_function(sections, symbols, caller_names)
+    callee = defined_function(sections, symbols, callee_names)
+    total_relocations, calls = call_relocations(sections, symbols, caller, callee["name"])
+    # Keep the pre-existing independent S11 observation shape.
+    caller = {key: value for key, value in caller.items() if key != "binding"}
+    callee = {key: value for key, value in callee.items() if key != "binding"}
     return {"objectBytes": len(data), "elfType": "ET_REL", "machine": "EM_X86_64",
             "sectionCount": len(sections), "executableBytes": sum(
                 sec["size"] for sec in sections if sec["flags"] & 4),
