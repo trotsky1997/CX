@@ -60,7 +60,48 @@ producer proof work, process counts and monotonic elapsed time;
 there is no separate compiler baseline, speedup claim or
 execution of refused source.
 
-Actual shared final compiler/CX run pending.
+## Actual final isolated run
+
+The independent real user workflow passed its first actual run and the
+final shared artifacts, with exit 0. No fixture relaxation was required.
+The final CX consumer included the genuine separate zero-work policy
+handling correction. The accepted program had two checked integer rule
+functions, two integer checks and both proved, 474 work steps and 151
+state cells. The actual lexical proof recorded two shared loans, one
+exclusive loan, three lexical ends, one mutable alias write and three
+closed-alias reads. The real Native object was 2,912 bytes. Actual
+internal linking and execution verified the local borrow mutation,
+post-scope owner access, guarded division and checked shift; the
+program returned 42.
+
+All ten changed-source cases produced their actual expected Native
+rule diagnostics at main.cpp:
+- CX2001 conflicting loans, 5:19;
+- CX2008 direct mutation while a loan is live, 5:5;
+- CX1003 raw pointer dereference, 3:12;
+- CXN0001 unknown checked callee, 4:12;
+- CX3004 definite zero divisor, 4:12;
+- CX3005 unproved runtime divisor, 3:12;
+- CX3006 definite invalid shift, 4:12;
+- CX3007 unproved runtime shift, 3:12;
+- CX3009 definite signed overflow, 4:12;
+- CX3008 unproved signed arithmetic, 3:12.
+
+The genuine producer distinguished definite and unproved/unknown
+findings; the original rejected safety evidence agreed with the CX
+structured source-point diagnostics. Each refusal published no new
+object or accepted safety sidecar, did not link or execute stale code,
+and left the previous valid application bytes unchanged. Each exact
+same-path restore freshly compiled, internally linked and actually
+executed the original admitted application to exit 42.
+
+The final observed workflow used 22 actual compiler invocations, 12
+internal Native links, and 11 target executions. The actual internal
+workflow time was 12.033099674 seconds; outer traced wall time was
+12.115407681 seconds. Both are full functional workflow observations,
+not a compiler baseline or speedup claim.
+
+
 Reproduce:
     python3 tests/s21_native_rule_closure_unit.py
     python3 tests/s21_native_rule_closure_cli.py --cx ACTUAL_CX --cxc ACTUAL_INSTALLED_CXC --work ACTUAL_WORK --receipts ACTUAL_RECEIPTS
