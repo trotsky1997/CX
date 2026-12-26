@@ -1,6 +1,6 @@
 # CX 自动化接口
 
-`cx --help --json` 返回 `cx-cli/1` 命令目录。调用方可以先读取 `commands[].json`，再用 `cx <命令> --help --json` 取得选项、取值和说明。`cx --version --json` 报告工具版本。当前命令表收录 72 个顶层命令，其中 66 个提供 JSON。实际调用前请查询所用版本的命令表。`serve`、`mcp`、`lsp`、`dap` 已有各自的消息协议，`repl` 和 `debug` 使用交互终端。
+自 S22 起，`cx --help --json` 返回唯一的 `cx-cli/2` 规范命令目录。调用方读取 `commands[].path`（1–2 个 argv token）与 `commands[].output.json`，再按路径请求 `--help --json`。不接受旧 flat 命令或 `cx-cli/1`；标准错误与退出码仍独立。每份目录报告实际 `work.registeredCommands`、`declaredFields` 和 `returnedCommands`。`cx --version --json` 返回工具版本。协议入口（例如 `cx ide lsp`）不因 JSON 帮助而转换自己的执行流。
 
 ## 分开计量局部反馈和完整验证
 
@@ -10,10 +10,10 @@
 
 [响应 Schema](../schema/automation.schema.json) 使用 JSON Schema 2020-12，覆盖命令发现、项目、解析与注册表、构建、检查、程序执行、测试、文档和分发等常用输出。部分命令以字段组合区分。未知的扩展字段可留给上层应用使用。监听模式逐行解析，LSP、DAP、MCP 和服务请求另有协议。
 
-[接口测试](../tests/json_contract.py) 在独立临时工程里核对命令目录、每条帮助和正反例。正常测试只需要 Python 标准库。`--validate` 需要额外安装 `jsonschema`。`--samples DIR` 保存本机实际响应，可能含有绝对路径与项目信息，适合本地排障。
+[现行命令发现](../tests/cli_manifest_cli.py) 与 [实际规范路径及 Native 项目](../tests/cli_paths_cli.py) 在独立临时工程里核对命令目录、每条帮助和正反例。正常测试只需要 Python 标准库。`--validate` 需要额外安装 `jsonschema`。`--samples DIR` 保存本机实际响应，可能含有绝对路径与项目信息，适合本地排障。
 
 ```bash
-python3 tests/json_contract.py --cx "$(command -v cx)" --tmp /tmp --out contract.json --validate
+python3 tests/cli_manifest_cli.py --cx "$(command -v cx)" --work /tmp
 ```
 
 在 PowerShell 下建议先把原始字符流转成对象，并立即保存进程退出码。下面的写法也能读取退出状态为 1 的测试报告。
@@ -42,7 +42,7 @@ Schema 的 `cacheEmpty`、`cacheClean`、`cacheStats` 三个分支互斥，仍�
 
 ## 添加局部原生注册表版本
 
-`cx index add --json` 成功返回 `format = "cx-index-edit/1"`、`schema = 1`、`path`、`added`、`changed`、`dryRun`、`indexId`。`added` 是本次新增的 `NAME@VERSION` 集合；重复相同材料时为空，且 `changed = false`。新版本的 dry-run 可以同时有 `dryRun = true` 和 `changed = true`：它报告拟议变更，`indexId` 也是拟议逻辑索引的摘要，不能据此推断索引已写入。
+`cx registry index add --json` 成功返回 `format = "cx-index-edit/1"`、`schema = 1`、`path`、`added`、`changed`、`dryRun`、`indexId`。`added` 是本次新增的 `NAME@VERSION` 集合；重复相同材料时为空，且 `changed = false`。新版本的 dry-run 可以同时有 `dryRun = true` 和 `changed = true`：它报告拟议变更，`indexId` 也是拟议逻辑索引的摘要，不能据此推断索引已写入。
 
 `--project` 指定源 checkout 标识，独立于包名；同一个包的新版本可以使用另一个有效 checkout 标识。workspace 的 `-p` 选择成员，写入该成员相对于 checkout 根的 `source.path`。已登记版本的材料、owner 或源路由不匹配时，命令返回参数或不可变性错误，不能原地覆盖旧版本。索引中的 `metadataTarget` 保留元数据生成时采用的目标；默认本机目标不同，逻辑索引摘要也可以因此不同。
 
@@ -55,7 +55,7 @@ Schema 的 `cacheEmpty`、`cacheClean`、`cacheStats` 三个分支互斥，仍�
 `--json` 等同于 `--json=true`；也接受 `1`、`on`、`yes`。`--json=false`、`0`、`off`、`no` 选择终端输出。重复指定时最后一个有效值生效，成功、帮助、版本和失败路径使用同一规则。无效值（如 `--json=maybe`）返回退出码 `104` 和 `cx-error/1` 参数错误，便于调用方直接解析；`--` 后面的同名参数不会改变 CX 的输出模式。
 
 ```bash
-cx --help --json | jq -r '.commands[] | select(.json) | .name'
+cx --help --json | jq -r '.commands[] | select(.output.json) | .path | join(" ")'
 cx --json check --locked --offline > check.json 2> check.log
 cx test --json --locked --offline > test.json
 cx run --json -- --json 'argument with spaces'

@@ -1,8 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "../src/native_link_profile.hpp"
+#include "../src/native_executable_link_gate.hpp"
 #include <cassert>
 int main(){
     using namespace cx;
+    assert(native_executable_link_gate("app",false,true));
+    assert(native_executable_link_gate("test",false,true));
+    assert(!native_executable_link_gate("static",false,true));
+    assert(!native_executable_link_gate("shared",false,true));
+    assert(!native_executable_link_gate("objects",false,true));
+    assert(!native_executable_link_gate("bench",false,true));
+    assert(!native_executable_link_gate("test",true,true));
+    assert(!native_executable_link_gate("test",false,false));
+    assert(!native_executable_link_gate("app",true,true));
+    assert(!native_executable_link_gate("app",false,false));
     auto capability=Json::parse(R"({"backend":"native","linkProofScope":"native-link-scope-v1"})");
     assert(native_link_capability(capability));
     capability.erase("linkProofScope");assert(!native_link_capability(capability));

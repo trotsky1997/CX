@@ -1,3 +1,4 @@
+#include "project_model_work.hpp"
 #include "project_selection.hpp"
 #include "native_cxc_profile.hpp"
 #include "native_link_profile.hpp"
@@ -40,141 +41,72 @@
 namespace cx {
 namespace {
 void create(const Options &opt) {
-    Path dir = fs::current_path();
-    string name = opt.arg.empty() ? u8(dir.filename()) : opt.arg;
+    Path dir=fs::current_path();
+    const string name=opt.arg.empty()?u8(dir.filename()):opt.arg;
     static const std::regex valid("^[a-z][a-zA-Z0-9_-]{0,54}$");
-    if (!std::regex_match(name, valid))
-        fail("name", "use 1-55 letters, digits, '_' or '-' and begin with a lowercase letter");
-    if (opt.command == "new") {
-        dir /= name;
-        if (fs::exists(dir) || fs::is_symlink(dir))
-            fail("exists", u8(dir) + " already exists. Try 'cx init' inside it.");
+    if(!std::regex_match(name,valid))
+        fail("name","use 1-55 letters, digits, '_' or '-' and begin with a lowercase letter");
+    if(opt.cpp2 || cuda_requested(opt) || (!opt.runtime.empty() && opt.runtime!="auto") ||
+       opt.strict || !opt.safety_mode.empty() || (opt.lib && opt.workspace))
+        fail("arguments","choose the current Native application, provider-only library, or workspace scaffold");
+    const int cpp=opt.cpp?opt.cpp:26;
+    if(cpp!=23 && cpp!=26 && cpp!=29)fail("arguments","Native scaffold requires C++23, 26 or 29");
+    if(opt.command=="new"){
+        dir/=name;
+        if(fs::exists(dir) || fs::is_symlink(dir))fail("exists",u8(dir)+" already exists. Try cx init.");
     }
-    std::map<Path, string> files;
-    auto manifest = [&](const string &n) {
-        auto body = "[package]\nname = \"" + n + "\"\nversion = \"0.1.0\"\n";
-        if (opt.cpp)
-            body += "cpp = " + std::to_string(opt.cpp) + "\n";
-        return body;
+    std::map<Path,string> files;
+    const auto package=[&](const string& n){
+        return "[package]\nname = \""+n+"\"\nversion = \"0.1.0\"\ncpp = "+std::to_string(cpp)+"\n";
     };
-    string mod = "pkg_" + name;
-    std::replace(mod.begin(), mod.end(), '-', '_');
-    auto library = [&](const Path &d, const string &pkg) {
-        files[d / "cx.toml"] = manifest(pkg) + "exports = [\"" + mod + "\"]\n";
-        if (!fs::exists(dir / d / "src")) {
-            files[d / "src/lib.cppm"] =
-                "export module " + mod + ";\n\nexport int answer() { return 42; }\n";
-            files[d / "tests/answer.cpp"] =
-                "import " + mod + ";\n\nint main() { return answer() == 42 ? 0 : 1; }\n";
+    const string toolchain="\n[toolchain]\ncompiler = \"cxc\"\n";
+    const auto app=[&](const Path& relative,const string& package_name,const string& kind){
+        files[relative/"cx.toml"]=package(package_name)+toolchain+
+            "\n[native]\nkind = \""+kind+"\"\nmodules = false\noutput = \""+package_name+
+            "\"\nsources = [\""+u8(relative/"src/main.cpp")+"\"]\n";
+        const auto source=relative/"src/main.cpp";
+        if(opt.command=="init" && relative.empty() && fs::exists(dir/source)){
+            if(fs::is_symlink(dir/source) || !fs::is_regular_file(dir/source) || !inside(dir,dir/source))
+                fail("exists","refusing unsafe existing application source: "+u8(dir/source));
+            return;
         }
+        files[source]="int answer() noexcept { return 42; }\nint main() { return answer()==42 ? 0 : 1; }\n";
     };
-    if (opt.workspace) {
-        files["cx.toml"] = "[workspace]\ndefault = \"app\"\n\n[workspace.members]\napp = "
-                           "\"apps/app\"\ncore = \"packages/core\"\n";
-        files["apps/app/cx.toml"] = manifest(name) + "\n[dependencies]\ncore = \"workspace\"\n";
-        files["apps/app/src/main.cpp"] = "#include <print>\nimport " + mod +
-                                         ";\n\nint main() { std::println(\"" + name +
-                                         " says {}\", answer()); }\n";
-        library("packages/core", name + "-core");
-    } else if (opt.lib)
-        library({}, name);
-    else {
-        files["cx.toml"] = manifest(name);
-        if (!fs::exists(dir / "src"))
-            files["src/main.cpp"] =
-                "#include <print>\n\nint main() { std::println(\"Hello, " + name + "!\"); }\n";
+    if(opt.workspace){
+        files["cx.toml"]="[workspace]\ndefault = \"app\"\n\n[workspace.members]\napp = \"apps/app\"\nchecks = \"tests/checks\"\n";
+        app("apps/app",name,"app");
+        app("tests/checks",name=="checks"?"unit-checks":"checks","test");
+    }else if(opt.lib){
+        string module="pkg_"+name;
+        std::replace(module.begin(),module.end(),'-','_');
+        files["cx.toml"]=package(name)+"exports = [\""+module+"\"]\n"+toolchain+
+            "\n[native]\nkind = \"static\"\nmodules = true\noutput = \""+name+
+            "\"\nsources = [\"src/provider.cppm\"]\n\n[native.module-interfaces]\n\"src/provider.cppm\" = \"PUBLIC\"\n";
+        files["src/provider.cppm"]="export module "+module+";\nexport extern \"C\" int answer() noexcept { return 42; }\n";
+    }else app({},name,"app");
+    if(!fs::exists(dir/".gitignore"))files[".gitignore"]=".cx/\n";
+    for(const auto& [file,content]:files){
+        (void)content;
+        const auto candidate=dir/file;
+        if(fs::exists(candidate) || fs::is_symlink(candidate) || !inside(dir,candidate))
+            fail("exists","refusing to replace or write outside this project: "+u8(candidate));
     }
-    if (opt.cpp2) {
-        if (cuda_requested(opt) || opt.runtime == "freestanding")
-            fail("arguments", "--cpp2 requires a hosted C++ project without a CUDA template");
-        if (opt.safety_mode == "legacy")
-            fail("safety", "CX Cpp2 requires strict or verified mode");
-        for (auto &[file, body] : files)
-            if (file.filename() == "cx.toml" && body.starts_with("[package]"))
-                body += "\n[cppfront]\ndialect = \"cx\"\nlanguage = \"" + string(cpp2_language) +
-                        "\"\n";
-        Path app = opt.workspace ? "apps/app/src/main.cpp" : "src/main.cpp";
-        Path lib = opt.workspace ? "packages/core" : "";
-        if (files.erase(app)) {
-            auto code = string("#include <print>\n");
-            if (opt.workspace)
-                code += "import " + mod + ";\n";
-            code += "\nmain: () = {\n    std::println(\"Hello, " + name + "!\");\n";
-            if (opt.workspace)
-                code += "    std::println(\"{}\", answer());\n";
-            code += "}\n";
-            files[app.replace_extension(".cpp2")] = std::move(code);
-        }
-        if (files.erase(lib / "src/lib.cppm")) {
-            files[lib / "src/lib.cpp2"] =
-                "module;\nexport module " + mod +
-                ";\nexport auto answer() -> int;\n\nanswer: () -> int = 42;\n";
-            files.erase(lib / "tests/answer.cpp");
-            files[lib / "tests/answer.cpp2"] =
-                "import " + mod + ";\n\nmain: () -> int = answer() - 42;\n";
-        }
-    }
-    if (!opt.runtime.empty() && opt.runtime != "auto") {
-        for (auto &[file, body] : files)
-            if (file.filename() == "cx.toml" && body.starts_with("[package]"))
-                body += "\n[toolchain]\ncompiler = \"cxc\"\nruntime = \"" + opt.runtime + "\"\n";
-        if (opt.runtime == "freestanding") {
-            Path entry = opt.workspace ? "apps/app/src/main.cpp" : "src/main.cpp";
-            if (files.contains(entry)) {
-                auto imports = opt.workspace ? "import " + mod + ";\n" : "";
-                auto guard = opt.workspace ? "    if (answer() != 42) return 1;\n" : "";
-                files[entry] = "import std;\n" + imports + "\nint main() {\n" + guard +
-                               "    std::println(\"Hello, " + name + "!\");\n}\n";
-            }
-        }
-    }
-    if (opt.strict && opt.safety_mode == "legacy")
-        fail("safety", "--strict conflicts with --safety legacy");
-    // A fresh CX project carries its policy in source control. The choice
-    // never depends on which compilers happen to be on the creator's PATH.
-    string mode = opt.safety_mode;
-    if (mode.empty() && (opt.cpp2 || opt.strict || opt.command == "new"))
-        mode = "strict";
-    if (cuda_requested(opt))
-        cuda_project(files, opt, mode);
-    if (!mode.empty())
-        for (auto &[file, body] : files)
-            if (file.filename() == "cx.toml" && body.starts_with("[package]"))
-                body += "\n[safety]\nmode = \"" + mode + "\"\n";
-    if (!fs::exists(dir / ".gitignore"))
-        files[".gitignore"] = ".cx/\n";
-    for (const auto &[file, _] : files) {
-        auto p = dir / file;
-        if (fs::exists(p) || fs::is_symlink(p) || !inside(dir, p))
-            fail("exists", "refusing to replace or write outside this project: " + u8(p));
-    }
-    if (opt.command == "new" && !fs::create_directory(dir))
-        fail("exists", u8(dir) + " already exists");
-    for (const auto &[file, content] : files)
-        write(dir / file, content);
-    if (opt.json) {
+    if(opt.command=="new" && !fs::create_directory(dir))fail("exists",u8(dir)+" already exists");
+    for(const auto& [file,content]:files)write(dir/file,content);
+    const Strings next={"cx",opt.lib?"build":"run","--offline"};
+    if(opt.json){
         Strings created;
-        for (auto &[key, _] : files)
-            created.push_back(u8(key));
-        cout << json_text({{"format", "cx-project/1"},
-                           {"schema", 1},
-                           {"command", opt.command},
-                           {"status", "created"},
-                           {"name", name},
-                           {"root", u8(dir)},
-                           {"kind", opt.lib         ? "library"
-                                    : opt.workspace ? "workspace"
-                                                    : "application"},
-                           {"manifest", "cx.toml"},
-                           {"files", created},
-                           {"next", Strings{"cx", opt.lib ? "test" : "run"}}});
-        return;
+        for(const auto& [file,content]:files){(void)content;created.push_back(u8(file));}
+        cout << json_text({{"format","cx-project/1"},{"schema",1},{"command",opt.command},{"status","created"},
+                           {"name",name},{"root",u8(dir)},{"kind",opt.lib?"module-provider":opt.workspace?"workspace":"application"},
+                           {"manifest","cx.toml"},{"files",created},{"next",next}});
+    }else{
+        cout << "Created  " << u8(dir) << "\n";
+        if(opt.command=="new")cout << "  cd " << name << "\n";
+        cout << "  cx " << next[1] << " --offline\n";
     }
-    cout << "Created " << name << " in " << u8(dir) << "\n";
-    if (opt.command == "new")
-        cout << "  cd " << name << "\n";
-    cout << "  cx " << (opt.lib ? "test" : "run") << "\n";
 }
+
 Plan standalone(const Options &opt) {
     if (!opt.selector.empty() || !opt.experiment.empty() || opt.locked || opt.allow_tools)
         fail("arguments", "a standalone file has no package, experiment, build tools or lockfile");
@@ -536,15 +468,16 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
         fail("compiler","the Native-safe product requires an independent CXCfronted SDK");
     if (independent_native) {
         const bool importer=native_module_importer_requested(plan);
-        if (plan.target.id != host().id || plan.roots.size() != 1 || (!importer && plan.nodes.size() != 1) ||
-            (opt.command != "build" && opt.command != "check" && opt.command != "run"))
-            fail("compiler", "native CXC currently supports a local non-module C++ application source set");
-        const auto &node = plan.nodes.at(plan.roots.front());
-        const auto model = node.cfg.value("native", Json::object());
-        const auto required = node.cfg.value("requires", Json::object());
-        const auto runtime = node.cfg.value("toolchain", Json::object()).value("runtime", string("auto"));
-        const auto selected_device = requested_compile_device(plan, opt);
         const bool provider=native_module_provider_requested(plan);
+        const bool single=provider || importer || opt.command=="run" ||
+                          opt.execution_mode=="strict-program";
+        const bool supported_action=opt.command=="build" || opt.command=="check" ||
+            opt.command=="run" || opt.command=="test" || opt.command=="lock" || opt.command=="sync";
+        if (plan.target.id != host().id || plan.roots.empty() ||
+            (single && plan.roots.size()!=1) ||
+            (!importer && plan.nodes.size()!=plan.roots.size()) || !supported_action)
+            fail("compiler", "native CXC currently supports selected local source-only project targets");
+        const auto selected_device = requested_compile_device(plan, opt);
         if((opt.typed_facts || opt.diagnostic_facts) && (opt.compile_facts || opt.analyzer_collect_semantic))
             fail("facts","Native production facts are distinct from LowIR or analyzer collection");
         if((opt.typed_facts || opt.diagnostic_facts) && provider && !importer)
@@ -554,22 +487,35 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
         else if(provider) (void)native_module_provider(plan,opt);
         if(opt.execution_mode=="ordinary-module" && !importer)
             fail("module","ordinary-module mode requires the explicit local module importer application");
-        if (node.is_host || !node.registry.is_null() || (!importer && !node.deps.empty()) ||
-            (!provider && (model.value("kind", string{}) != "app" || model.value("modules", false))) ||
-            model.contains("precompile") || model.contains("sdkComponent") || model.contains("generators") ||
-            model.contains("generatorsDev") || model.contains("generatorsRelease") || model.contains("generateHeader") ||
-            model.contains("api") || model.contains("resources") || node.cfg.contains("cuda") ||
-            required.value("reflection", false) || required.value("contracts", false) ||
-            !required.value("proposals", Json::array()).empty() ||
-            (!selected_device.empty() && selected_device != "cpu") ||
-            runtime != "auto" || (!opt.runtime.empty() && opt.runtime != "auto") ||
-            opt.cuda || opt.asan || opt.ubsan || opt.tsan || opt.static_runtime)
-            fail("compiler", "requested configuration is outside the independent native CXC source-only scope");
-        for (const auto &file : native_sources(model, opt.release).get<Strings>()) {
-            const auto ext = path(file).extension();
-            if (!provider && ext != ".cpp" && ext != ".cc" && ext != ".cxx")
-                fail("compiler", "native CXC source-only scope requires ordinary C++ translation units");
+        bool selected_test=false;
+        for (const auto& id : plan.roots) {
+            const auto &node = plan.nodes.at(id);
+            const auto model = node.cfg.value("native", Json::object());
+            const auto required = node.cfg.value("requires", Json::object());
+            const auto runtime = node.cfg.value("toolchain", Json::object()).value("runtime", string("auto"));
+            const auto kind=model.value("kind",string{});
+            selected_test |= kind=="test";
+            if (node.is_host || !node.registry.is_null() || (!importer && (!node.deps.empty() || !node.dev_deps.empty() ||
+                              !node.private_deps.empty() || !node.tools.empty())) ||
+                (!provider && ((kind!="app" && kind!="test") ||
+                               (opt.command=="run" && kind!="app") || model.value("modules", false))) ||
+                model.contains("precompile") || model.contains("sdkComponent") || model.contains("generators") ||
+                model.contains("generatorsDev") || model.contains("generatorsRelease") || model.contains("generateHeader") ||
+                model.contains("api") || model.contains("resources") || node.cfg.contains("cuda") ||
+                required.value("reflection", false) || required.value("contracts", false) ||
+                !required.value("proposals", Json::array()).empty() ||
+                (!selected_device.empty() && selected_device != "cpu") ||
+                runtime != "auto" || (!opt.runtime.empty() && opt.runtime != "auto") ||
+                opt.cuda || opt.asan || opt.ubsan || opt.tsan || opt.static_runtime)
+                fail("compiler", "requested configuration is outside the independent native CXC source-only scope");
+            for (const auto &file : native_sources(model, opt.release).get<Strings>()) {
+                const auto ext = path(file).extension();
+                if (!provider && ext != ".cpp" && ext != ".cc" && ext != ".cxx")
+                    fail("compiler", "native CXC source-only scope requires ordinary C++ translation units");
+            }
         }
+        if(opt.command=="test" && !selected_test)
+            fail("test","select a local native test target");
     }
 
     if (wants_resolutions(opt))
@@ -909,6 +855,9 @@ Json Compiler::data() const {
 
 int dispatch(const Options &requested) { return dispatch(requested, {}); }
 int dispatch(const Options &requested, const Path &manifest_directory) {
+    const auto& command=requested.command;
+    ProjectModelScope model(command=="config"||command=="metadata"||command=="build"||
+                        command=="check"||command=="run"||command=="test");
     if (!manifest_directory.empty() && requested.command != "config" && requested.command != "metadata" &&
         requested.command != "build" && requested.command != "run" &&
         requested.command != "check" && requested.command != "test" && requested.command != "lock" &&
@@ -1077,6 +1026,7 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
         const auto hint = opt.compiler.empty() ? declared.value("toolchain", Json::object()).value("compiler", string{}) : opt.compiler;
         const auto target=opt.target.empty() ? (hint == "msvc" ? machine("windows-x64-msvc") : host()) : machine(opt.target);
         auto configuration=project.package(alias,target,opt.cpp,opt.experiment,opt.features);
+        model.finish_snapshot();
         opt = analyzer_check_options(opt, configuration, project.dirs.at(alias), alias, target.id);
         logging_options.project_analyzer = opt.project_analyzer;
         logging_options.analyzer_project_context = opt.analyzer_project_context;

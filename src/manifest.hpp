@@ -15,6 +15,8 @@ string format_toml(const string &text, const string &origin);
 Json check_manifest(const Json &raw, const Path &source, bool workspace);
 Json manifest_document(const Json &config, bool workspace = false);
 Json read_manifest(const Path &folder);
+// Actual bounded regular file read used also on diagnostic paths.
+string read_manifest_text(const Path &file);
 std::vector<Path> manifest_files(const Path &folder);
 Json toml_locations(const Path &file, const Path &root);
 int config_command(const Options &);

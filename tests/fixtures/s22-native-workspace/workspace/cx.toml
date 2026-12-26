@@ -1,0 +1,7 @@
+[workspace]
+default = "default-app"
+
+[workspace.members]
+default-app = "default-app"
+chosen-app = "chosen-app"
+unit-test = "unit-test"

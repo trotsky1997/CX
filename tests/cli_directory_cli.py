@@ -35,7 +35,7 @@ def main():
         # Existing Command validation treats conflicts by option presence:
         # --json=false keeps human output, but the explicitly supplied option
         # still conflicts with --toml. Preserve this legacy behavior.
-        assert run("--json=false","config","--toml",cwd=directory/"sample",status=108)==b""
+        assert run("--json=false","config","--toml",cwd=directory/"sample",status=106)==b""
         assert run("--json=false","--directory=working area/sample","project","config","--toml",status=108)==b""
         assert run("--json=false","--directory=working area","--help")==run("--help",cwd=directory)
         row=json.loads(run("--json","-C","absent","project","config",status=1))

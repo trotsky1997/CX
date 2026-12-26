@@ -1,5 +1,7 @@
 #include "project_selection.hpp"
 #include "manifest.hpp"
+#include "project_model_work.hpp"
+#include "config_patterns.hpp"
 #include "programs.hpp"
 #include <algorithm>
 
@@ -151,7 +153,8 @@ int show_config(Project &project, const Options &opt) {
             cout << Json{{"format", "cx-config-check/1"},
                          {"target", target.id},
                          {"packages", items},
-                         {"status", "valid"}}
+                         {"status", "valid"},
+                         {"work",project_model_work->report()}}
                         .dump(2)
                  << "\n";
         else
@@ -184,6 +187,7 @@ int show_config(Project &project, const Options &opt) {
 
 int config_command(const Options &opt) { return config_command(opt, {}); }
 int config_command(const Options &opt, const Path &manifest_directory) {
+    ProjectModelScope model(true);
     try {
         Project project(manifest_directory.empty() ? fs::current_path() : manifest_directory);
         return show_config(project, opt);
@@ -193,9 +197,11 @@ int config_command(const Options &opt, const Path &manifest_directory) {
         Json item = {{"code", error.code}, {"message", error.what()}};
         if (auto located = dynamic_cast<const ManifestProblem *>(&error))
             item = located->diagnostic;
+        Json diagnostics=Json::array({item});
+        if(auto pattern=dynamic_cast<const ConfigPatternError*>(&error)) diagnostics=pattern->diagnostics;
         cout << Json{{"format", "cx-config-check/1"},
                      {"status", "invalid"},
-                     {"diagnostics", Json::array({item})}}
+                     {"diagnostics", diagnostics},{"work",model.work().report()}}
                     .dump(2)
              << "\n";
         return 1;

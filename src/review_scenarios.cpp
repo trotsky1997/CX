@@ -165,7 +165,7 @@ Json FrozenScenarios::run(const Tree &source, const Json &record, const Path &st
         result = {{"contractId", contract}, {"status", "not-run"}};
         auto folder = scenario_directory(trial.dir, name);
         write(folder / "scenario.json", spec.dump() + "\n");
-        Strings args = {"scenario",
+        Strings args = {"evidence","scenario",
                         "replay",
                         name,
                         "--json",

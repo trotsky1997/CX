@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "pattern_consumers.hpp"
+#include "project_model_work.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -68,6 +69,7 @@ struct PendingDirectory {
 } // namespace
 
 Json workspace_pattern_members(const Path& root, const Json& specification) {
+    ProjectModelScope scope;
     if (!specification.is_object()) workspace_pattern_error("specification must be an object");
     const auto members_it = specification.find("members");
     const auto include_it = specification.find("include");
@@ -75,13 +77,12 @@ Json workspace_pattern_members(const Path& root, const Json& specification) {
     if (members_it == specification.end() || !members_it->is_object()) {
         workspace_pattern_error("members must be an object of aliases to relative directories");
     }
-    if (include_it == specification.end()) workspace_pattern_error("include must be an array");
-    if (exclude_it == specification.end()) workspace_pattern_error("exclude must be an array");
-
     std::vector<PatternRule> includes;
     std::vector<PatternRule> excludes;
-    parse_rules(*include_it, "include", includes);
-    parse_rules(*exclude_it, "exclude", excludes);
+    // Both rule lists are optional in the manifest schema; a present value
+    // must still be an array. Omission performs no matching for that rule list.
+    if (include_it != specification.end()) parse_rules(*include_it, "include", includes);
+    if (exclude_it != specification.end()) parse_rules(*exclude_it, "exclude", excludes);
 
     size_t max_depth = 32;
     size_t max_directories = 100000;
@@ -109,6 +110,7 @@ Json workspace_pattern_members(const Path& root, const Json& specification) {
     Json discovered = Json::array();
     std::set<string> aliases;
 
+    if(members_it->size()>project_alias_limit)workspace_pattern_error("workspace alias budget exceeded (4096)");
     for (auto it = members_it->begin(); it != members_it->end(); ++it) {
         const string alias = it.key();
         if (!valid_workspace_alias(alias)) workspace_pattern_error("invalid explicit member alias: " + alias);
@@ -140,11 +142,14 @@ Json workspace_pattern_members(const Path& root, const Json& specification) {
         pending.push_back(PendingDirectory{canonical_root, "", 0});
         size_t visited = 0;
         while (!pending.empty()) {
+            project_model_count(&ProjectModelWork::patternDirectories,1,project_directory_entries,"pattern directory budget exceeded");
             PendingDirectory current = std::move(pending.front());
             pending.pop_front();
             std::vector<Path> children;
             for (cx::fs::directory_iterator it(current.absolute, ec), end; it != end; it.increment(ec)) {
                 if (ec) workspace_pattern_error("cannot enumerate workspace directory: " + ec.message());
+                project_model_count(&ProjectModelWork::patternEntries,1,project_directory_entries,
+                    "pattern directory entry budget exceeded (65536)");
                 children.push_back(it->path());
             }
             if (ec) workspace_pattern_error("cannot enumerate workspace directory: " + ec.message());
@@ -172,6 +177,7 @@ Json workspace_pattern_members(const Path& root, const Json& specification) {
                         const string alias = leaf;
                         if (!valid_workspace_alias(alias)) workspace_pattern_error("discovered member directory has invalid alias: " + relative);
                         if (aliases.contains(alias)) workspace_pattern_error("discovered member alias collides with an existing alias: " + alias);
+                        if(aliases.size()>=project_alias_limit)workspace_pattern_error("workspace alias budget exceeded (4096)");
                         aliases.insert(alias);
                         members[alias] = relative;
                         discovered.push_back(relative);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "config_patterns.hpp"
+#include "project_model_work.hpp"
 #include "native_sources.hpp"
 
 #include <algorithm>
@@ -62,6 +63,7 @@ Strings enumerate_project_files(const Path& project_root) {
 
     Strings candidates;
     while (!stack.empty()) {
+        project_model_count(&ProjectModelWork::patternDirectories,1,project_directory_entries,"pattern directory budget exceeded");
         DirFrame frame = std::move(stack.back());
         stack.pop_back();
 
@@ -73,6 +75,7 @@ Strings enumerate_project_files(const Path& project_root) {
 
         const fs::directory_iterator end;
         while (it != end) {
+            project_model_count(&ProjectModelWork::patternEntries,1,project_directory_entries,"pattern directory entry budget exceeded (65536)");
             const Path entry_path = it->path();
             const fs::file_status st = it->symlink_status(ec);
             if (ec) {
@@ -186,6 +189,7 @@ Json to_json_array(const Strings& values) {
 } // namespace
 
 void expand_native_patterns(Json& native, const Path& project_root) {
+    ProjectModelScope scope;
     if (!native.is_object()) {
         fail("config.invalid", "native configuration must be an object");
     }

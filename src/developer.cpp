@@ -1,4 +1,5 @@
 #include "native_api.hpp"
+#include "cli_paths.hpp"
 #include "manifest.hpp"
 #include "runner.hpp"
 #include "evidence_scope.hpp"
@@ -30,7 +31,7 @@
 
 namespace cx {
 Strings forward(const Options &o, const string &cmd) {
-    Strings args{cmd};
+    Strings args=cli::canonical_path(cmd);
     auto param = [&](const string &key, const string &value) {
         if (!value.empty())
             args.insert(args.end(), {key, value});
@@ -42,7 +43,7 @@ Strings forward(const Options &o, const string &cmd) {
         return args;
     if (cmd == "build" || cmd == "check" || cmd == "run")
         param(o.examples ? "--example" : "--bin", o.entry);
-    param("--compiler", o.compiler);
+    param("--compiler",o.compiler=="native-strict"?"cxc":o.compiler);
     param("--compile-device", o.compile_device);
     if (o.compile_facts && (cmd == "check" || cmd == "build" || cmd == "lint"))
         args.emplace_back("--compile-facts");

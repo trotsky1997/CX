@@ -1,0 +1,14 @@
+[package]
+name = "default-app"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "default-app"
+sources = ["default-app/main.cpp"]

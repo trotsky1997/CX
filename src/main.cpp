@@ -68,104 +68,81 @@ bool protocol(const std::string &name) {
     return manual.contains(name);
 }
 
-cx::Json describe_cli(const cx::cli::Catalog &app, const std::string &selection) {
-    auto commands = cx::Json::array();
-    for (const auto &command : app.commands) {
-        if (!selection.empty() && command.name != selection)
-            continue;
-        auto fields = cx::Json::array();
-        bool watch = command.name == "dev";
-        for (const auto &field : command.fields) {
-            cx::Strings names;
-            if (!field.alias.empty())
-                names.push_back(field.alias);
-            names.push_back(field.name);
-            if (field.name == "--watch")
-                watch = true;
-            fields.push_back({{"names", names},
-                              {"positional", field.positional()},
-                              {"type", field.type()},
-                              {"required", field.mandatory},
-                              {"description", field.description}});
-        }
-        commands.push_back({{"name", command.name},
-                            {"description", command.description},
-                            {"json", !protocol(command.name)},
-                            {"jsonLines", watch},
-                            {"options", std::move(fields)}});
-    }
-    if (commands.empty())
-        cx::fail("arguments", "unknown command: " + selection);
-    return {{"format", "cx-cli/1"},
-            {"schema", 1},
-            {"version", CX_VERSION},
-            {"commands", std::move(commands)}};
-}
-int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {}) {
+int cli(cx::Strings args, bool machine, std::string& public_command,
+        const cx::Path &manifest_directory = {}) {
     cx::Options options;
     if (!manifest_directory.empty() && args.size() > 1 && args[1].starts_with("+"))
         cx::fail("manifest-path","--manifest-path with an SDK selector is not yet supported");
-    if (args.size() > 1 && args[1].starts_with("+") && args[1] != "+preview") {
+    if (args.size() > 1 && args[1].starts_with("+") && args[1] != "+preview")
         cx::exec_sdk(args[1].substr(1), cx::Strings(args.begin() + 2, args.end()));
-    }
     if (args.size() > 1 && args[1] == "+preview") {
         options.channel_preview = true;
         args.erase(args.begin() + 1);
     }
     command_before_json(args);
-    const bool manifest_v2 = !machine && args.size() == 3 &&
-                             args[1] == "help" && args[2] == "--format=json-v2";
-    if (manifest_v2) args = {args[0], "--help"};
-    bool full_help = !machine && args.size() == 3 &&
-                     args[1] == "help" && args[2] == "--all";
-    if (full_help) args = {args[0], "--help"};
-    if (!machine && args.size() >= 2 && args[1] == "help") {
-        if (args.size() == 2) {
-            std::cout << cx::cli::primary_usage();
-            return 0;
+    bool full_help=false, explicit_catalog=false;
+    if(args.size()>1 && args[1]=="help"){
+        cx::Strings path,output;
+        for(auto it=args.begin()+2;it!=args.end();++it){
+            if(json_argument(*it))output.push_back(*it);
+            else path.push_back(*it);
         }
-        if (args.size() == 3 && cx::cli::is_group(args[2])) {
-            std::cout << cx::cli::group_usage(args[2]);
-            return 0;
-        }
-        if (args.size() == 3 || args.size() == 4) {
-            args.erase(args.begin() + 1);
-            args.push_back("--help");
-        }
+        if(path==cx::Strings{"--format=json-v2"}){explicit_catalog=true;path.clear();}
+        else if(path==cx::Strings{"--all"}){full_help=true;path.clear();}
+        else if(path.size()>2 || std::any_of(path.begin(),path.end(),[](const auto& token){return token.starts_with('-');}))
+            throw cx::cli::Invalid{106,"use cx help [COMMAND [SUBCOMMAND]]"};
+        args={args.front()};
+        args.insert(args.end(),path.begin(),path.end());
+        args.insert(args.end(),output.begin(),output.end());
+        args.push_back("--help");
+        command_before_json(args);
     }
-    const auto *route = cx::cli::resolve_path(args);
-    if (!manifest_directory.empty() &&
-        (args.size() < 2 || !cx::cli::manifest_path_supported(args[1])))
-        cx::fail("manifest-path", "--manifest-path currently supports project config, project metadata, build, run, check, test, lock, sync, add, remove, pkg tree, update and pkg why only");
-    if (!machine && !route && args.size() >= 2 &&
-        cx::cli::is_group(args[1]) && !cx::cli::legacy_group(args[1]) &&
-        (args.size() == 2 ||
-         (args.size() == 3 && (args[2] == "--help" || args[2] == "-h")))) {
-        std::cout << cx::cli::group_usage(args[1]);
+    const bool version_request=std::find(args.begin()+1,args.end(),"--version")!=args.end() &&
+        std::all_of(args.begin()+1,args.end(),[](const auto& arg){return arg=="--version" || json_argument(arg);});
+    const bool output_only=std::all_of(args.begin()+1,args.end(),json_argument);
+    const auto is_help=[](const auto& token){return token=="--help" || token=="-h";};
+    const bool root_discovery=output_only || (args.size()>1 && is_help(args[1]) &&
+        std::all_of(args.begin()+1,args.end(),[&](const auto& arg){return is_help(arg)||json_argument(arg);}));
+    const auto *route=cx::cli::resolve_path(args);
+    std::string group;
+    if(route)public_command=std::string(route->group)+" "+std::string(route->leaf);
+    else if(!root_discovery && !version_request){
+        if(args.size()<2)throw cx::cli::Invalid{106,"missing command"};
+        public_command=args[1];
+        if(cx::cli::is_group(args[1])){
+            if(!std::any_of(args.begin()+2,args.end(),is_help) ||
+               !std::all_of(args.begin()+2,args.end(),[&](const auto& arg){return is_help(arg)||json_argument(arg);}))
+                throw cx::cli::Invalid{106,"unknown subcommand; "+std::string("use cx help ")+args[1]};
+            group=args[1];
+        }else if(!cx::cli::is_primary(args[1]))
+            throw cx::cli::Invalid{106,"unknown command: "+args[1]+"; use cx --help"};
+    }
+    if(!manifest_directory.empty() && (args.size()<2 || !group.empty() ||
+       !cx::cli::manifest_path_supported(args[1])))
+        cx::fail("manifest-path","--manifest-path currently supports project config, project metadata, build, run, check, test, lock, sync, add, remove, pkg tree, update and pkg why only");
+    if(version_request){
+        if(machine)std::cout << cx::json_text({{"format","cx-version/1"},{"schema",1},{"name","cx"},
+                                  {"version",CX_VERSION},{"host",cx::host().id},{"manifest","TOML 1.0"}});
+        else std::cout << "cx " << CX_VERSION << '\n';
         return 0;
     }
-    bool version_request = std::find(args.begin() + 1, args.end(), "--version") != args.end() &&
-                           std::all_of(args.begin() + 1, args.end(), [](const auto &arg) {
-                               return arg == "--version" || json_argument(arg);
-                           });
-    bool output_only = std::all_of(args.begin() + 1, args.end(), json_argument);
-    if (!machine && version_request) {
-        std::cout << "cx " << CX_VERSION << '\n';
+    if(!machine && !explicit_catalog && !group.empty()){
+        std::cout << cx::cli::group_usage(group);
         return 0;
     }
     // Discard inactive commands as they are declared. Full catalog construction
     // is reserved for top-level help and command discovery.
-    cx::cli::Catalog app{args.size() > 1 && !args[1].starts_with('-') ? std::string_view(args[1])
-                                                                      : std::string_view{}};
+    cx::cli::Catalog app{!root_discovery && !version_request && group.empty()?std::string_view(args[1]):std::string_view{},group};
     auto sub = [&](const std::string &name, const std::string &description) {
         auto s = app.command(name, description);
         s->flag("-v,--verbose", cx::verbose, "Show subprocess invocations");
-        if (name != "search" && name != "info" && name != "show" && name != "index" &&
+        if (name != "search" && name != "info" && name != "index" &&
             name != "new" && name != "init" && name != "worker" && name != "registry" &&
             name != "cppfront")
-            s->option("--compiler", options.compiler,
-                      "C++ frontend (CXC by default, GCC or Clang when selected)")
-                ->choices({"cxc", "gcc", "clang"});
+            s->option("--compiler",options.compiler,
+                      "Explicit frontend (current Native build/check/run/test require CXC)")
+                ->choices(name=="build" || name=="check" || name=="run" || name=="test" || name=="lock" || name=="sync" || name=="toolchain"?
+                          cx::Strings{"cxc"}:cx::Strings{"cxc","gcc","clang"});
         return s;
     };
     auto gpu_options = [&](cx::cli::Command *s) {
@@ -239,26 +216,18 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
     for (auto name : {"new", "init"}) {
         auto s = sub(name, std::string(name) == "new" ? "Create a new project"
                                                       : "Initialize the current directory");
-        gpu_options(s);
         auto a = s->option("name", options.arg, "Package name");
         s->option("--cpp", options.cpp, "Set the project's C++ mode")->choices({"23", "26", "29"});
         if (std::string(name) == "new")
             a->required();
-        s->option("--safety", options.safety_mode,
-                  "Project safety profile (new defaults to strict, init preserves legacy projects)")
-            ->choices({"legacy", "strict", "verified"});
-        s->flag("--strict", options.strict, "Create a project that requires CXC Strict");
-        s->option("--runtime", options.runtime, "Select a CXC runtime for the new package")
-            ->choices({"auto", "static", "shared", "freestanding"});
-        s->flag("--cpp2", options.cpp2, "Start a CX Cpp2 project with Strict checks");
-        auto lib = s->flag("--lib", options.lib, "Start with a C++ module and a test");
-        s->flag("--workspace", options.workspace, "Start with an app and a library")->excludes(lib);
+        auto lib=s->flag("--lib",options.lib,"Start a Native provider-only module");
+        s->flag("--workspace",options.workspace,"Start independent Native app and test members")->excludes(lib);
     }
     sub("schema", "Print the embedded JSON Schema for cx.toml");
     auto doctor = sub("doctor", "Check the manifest parser and run a C++23 toolchain probe");
     doctor->flag("--json", options.json);
     doctor->option("--target", options.target, "Check an installed cross compiler and runner");
-    for (std::string name : {"search", "info", "show"}) {
+    for (std::string name : {"search", "info"}) {
         auto s = sub(name, name == "search" ? "Search the public package catalog"
                                             : "Inspect a package without running its recipe");
         auto query = s->option(name == "search" ? "query" : "package", options.arg);
@@ -365,12 +334,20 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
                 s->option("preset", options.target);
                 s->option("--from", options.source, "Unpacked target pack directory");
             } else {
-                s->option("action", options.action)->choices({"list", "install", "verify"});
-                s->option("bundle", options.source, "Unpacked SDK path or installed id");
-                s->option("--target", options.target, "Inspect an installed target toolchain");
+                s->option("--target", options.target, "Inspect the selected Native SDK target");
             }
-            s->option("--sha256", options.expected, "Trusted SHA-256 of toolchain.json");
+            if(name=="target")s->option("--sha256",options.expected,"Trusted target pack identity");
         }
+    }
+    // Management actions have their own canonical leaves. They are never
+    // alternate positionals of the read-only Native SDK show operation.
+    for(const std::string action:{"list","install","verify"}){
+        auto s=app.command("sdk-"+action,"Manage an explicitly selected SDK: "+action);
+        if(action!="list"){
+            s->option("bundle",options.source,"Explicit SDK path or installed identity")->required();
+            s->option("--sha256",options.expected,"SDK manifest identity");
+        }
+        s->flag("--json",options.json);
     }
     auto pin = sub("pin", "Pin the compiler version in a managed TOML fragment");
     pin->flag("--sdk", options.lib, "Also pin the currently active SDK manifest id");
@@ -515,12 +492,14 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
                     "Use a read-only filesystem view and unshare the network");
             bool semantic = name == "check" || name == "build" || name == "run" || name == "test" ||
                             name == "safety" || name == "ci" || name == "verify";
-            s->flag("--strict", options.strict,
+            const bool native_product=name=="build" || name=="check" || name=="run" || name=="test";
+            if(!native_product)s->flag("--strict", options.strict,
                     semantic ? "Require the CXC strict subset and treat warnings as errors"
                              : "Treat compiler warnings as errors");
             if (semantic || name == "lint" || name == "fix" || name == "diagnostics") {
                 s->flag("--deny-warnings", options.deny_warnings,
                         "Treat warnings as errors under the current safety policy");
+                if(!native_product){
                 const bool report = name == "safety";
                 auto base = s->option(report ? "--baseline" : "--safety-baseline",
                                       options.safety_baseline, "Reviewed safety evidence");
@@ -529,6 +508,7 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
                     ->needs(base);
                 s->flag("--verified", options.verified, "Check the project with no unsafe grants");
                 s->flag("--portable", options.portable, "Require portable checked operations");
+                }
             }
             s->flag("--asan", options.asan, "Address sanitizer");
             s->flag("--ubsan", options.ubsan, "Check undefined behavior");
@@ -1291,43 +1271,18 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
     generate->option("--out", options.out, "Write the resulting plan or execution report");
     generate->flag("--allow-tools", options.allow_tools, "Permit execution of the explicitly declared generator actions");
     for (auto &command : app.commands) {
-        if (!protocol(command.name) && !command.find("--json"))
-            command.flag("--json", options.json, "Machine-readable output");
+        if (!command.find("--json"))
+            command.flag("--json", options.json, protocol(command.name)?
+                         "Machine-readable help only": "Machine-readable output");
     }
-    if (manifest_v2) {
-        std::cout << cx::json_text(cx::cli::describe_cli_v2(app, CX_VERSION, protocol));
-        return 0;
-    }
-    if (machine) {
-        auto end = std::find(args.begin(), args.end(), "--");
-        bool version = std::find(args.begin(), end, "--version") != end;
-        // Command-level help is a parser result, not a raw token search.
-        // Preserve discovery for root or unknown commands, but let the
-        // command own preceding values and reject missing values first.
-        const bool registered = args.size() > 1 &&
-            std::any_of(app.commands.begin(), app.commands.end(),
-                        [&](const auto &cmd) { return cmd.name == args[1]; });
-        const auto help = cx::cli::help_ownership(args, registered, output_only, version_request);
-        if (help.discovery) {
-            std::string selection;
-            for (auto it = args.begin() + 1; it != end; ++it)
-                if (!it->starts_with('-')) {
-                    selection = *it;
-                    break;
-                }
-            if (version && selection.empty())
-                std::cout << cx::json_text({{"format", "cx-version/1"},
-                                            {"schema", 1},
-                                            {"name", "cx"},
-                                            {"version", CX_VERSION},
-                                            {"host", cx::host().id},
-                                            {"manifest", "TOML 1.0"}});
-            else
-                std::cout << cx::json_text(describe_cli(app, selection));
+    if(machine || explicit_catalog) {
+        if(root_discovery || !group.empty() || explicit_catalog){
+            std::cout << cx::json_text(cx::cli::describe_cli_v2(app,CX_VERSION,protocol));
             return 0;
         }
-        if (!help.requested && protocol(args.at(1)))
-            cx::fail("arguments", args.at(1) + " uses an interactive or dedicated stream protocol");
+        const auto help=cx::cli::help_ownership(args,true,false,false);
+        if(!help.requested && protocol(args.at(1)))
+            cx::fail("arguments",public_command+" uses an interactive or dedicated stream protocol");
     }
     if (args.size() >= 3 && args[1] == "explain") {
         if (args[2] == "--")
@@ -1342,46 +1297,51 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
         options.passthrough = {sep + 1, args.end()};
         args.erase(sep, args.end());
     }
-    if (args.size() == 1 || output_only || args[1] == "-h" || args[1] == "--help") {
-        if (full_help) {
-            std::cout << cx::cli::primary_usage();
-            for (auto group : cx::cli::groups)
-                std::cout << '\n' << cx::cli::group_usage(group);
-            std::cout << "\nLEGACY COMMAND REFERENCE\n" << app.usage();
-        } else
-            std::cout << cx::cli::primary_usage();
+    if(root_discovery) {
+        std::cout << cx::cli::primary_usage();
+        if(full_help){
+            for(auto category:cx::cli::groups)std::cout << '\n' << cx::cli::group_usage(category);
+            std::cout << "\nCOMMAND REFERENCE\n";
+            for(const auto& command:app.commands)
+                std::cout << "  cx " << cx::cli::canonical_command(command.name) << "  " << command.description << '\n';
+        }
         return 0;
     }
     try {
         auto &selected = app.selected(args[1]);
-        options.command = selected.name == "show" ? "info" : selected.name;
+        options.command = selected.name;
         if (!selected.parse(args)) {
             if (machine)
-                std::cout << cx::json_text(describe_cli(app, selected.name));
+                std::cout << cx::json_text(cx::cli::describe_cli_v2(app,CX_VERSION,protocol));
             else
                 std::cout << cx::cli::path_usage(selected.usage(), route);
             return 0;
         }
+        if(selected.name=="sdk-list" || selected.name=="sdk-install" || selected.name=="sdk-verify"){
+            options.command="toolchain";
+            options.action=selected.name.substr(4);
+        }
     } catch (const cx::cli::Invalid &e) {
         if (machine)
-            std::cout << cx::json_text(cx::failure(args[1], "arguments", e.message, e.status));
+            std::cout << cx::json_text(cx::failure(public_command, "arguments", e.message, e.status));
         else
             std::cerr << e.message << "\nRun with --help for more information.\n";
         return e.status;
     }
-    if (options.command=="toolchain" && options.action.empty() && !route)
-        cx::fail("arguments","use cx toolchain show for Native SDK discovery");
-    if (options.command=="build" || options.command=="run") {
+    if (options.command=="build" || options.command=="run" || options.command=="check" || options.command=="test" ||
+        options.command=="lock" || options.command=="sync") {
+        if(!manifest_directory.empty() && !options.arg.empty())
+            cx::fail("manifest-path","explicit manifest requires project execution, not standalone source");
         if (options.strict || options.verified || options.portable || !options.safety_baseline.empty())
             cx::fail("safety","this CXCfronted safety profile is native-runtime-scope-v1, not full Strict");
         if ((!options.compiler.empty() && options.compiler!="cxc") ||
             !options.arg.empty() ||
             (!options.execution_mode.empty() && options.execution_mode!="compile" && options.execution_mode!="strict-program" && options.execution_mode!="ordinary-module"))
-            cx::fail("arguments","the current Native-safe build/run requires a local CXCfronted application");
+            cx::fail("arguments","the current Native-safe project action requires a supported local CXCfronted project");
         // The default product path is independent Native and must obtain a
         // real bounded safety report on every TU. No Hosted or bare fallback.
         options.compiler="native-strict";
-        options.force=true;
+        if(options.command!="lock" && options.command!="sync")options.force=true;
     }
     if (machine && !options.json)
         cx::fail("arguments", "--json was not parsed as an output flag");
@@ -1468,13 +1428,6 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
         if (options.protocol_transport != "stdio" || !options.protocol_endpoint.empty())
             cx::fail("lsp", "IPC is available for the local CXLSP provider");
     }
-    if ((options.command == "fuzz" || options.command == "doc" || options.command == "inspect" ||
-         options.command == "lsp" ||
-         ((options.command == "diff" || options.command == "audit") && options.semantic) ||
-         (options.command == "query" && options.query != "importers" &&
-          options.query != "affected" && options.query != "resolutions")) &&
-        options.compiler.empty())
-        options.compiler = "clang";
     if (options.command == "boundary") {
         if (options.workspace)
             cx::fail("boundary", "select one package with -p");
@@ -1641,6 +1594,7 @@ int main(int argc, char **argv) {
 #endif
         auto output = json_output(args);
         machine = output.enabled;
+        if(!cx::cli::argument_budget(args))throw cx::cli::Invalid{109,"CLI prefix exceeds 4096 tokens or 1 MiB"};
         // Global directory ownership must be resolved before command name
         // discovery, so a path is never mistaken for an error's command.
         std::optional<cx::string> manifest;
@@ -1657,7 +1611,7 @@ int main(int argc, char **argv) {
             cx::cli::change_directory(*directory);
         auto selected_manifest = manifest ? cx::cli::manifest_directory(*manifest) : cx::Path{};
         command_before_json(args);
-        return cli(std::move(args), machine, selected_manifest);
+        return cli(std::move(args), machine, command, selected_manifest);
     } catch (const cx::cli::Invalid &e) {
         if (machine)
             std::cout << cx::json_text(cx::failure(command, "arguments", e.message, e.status));

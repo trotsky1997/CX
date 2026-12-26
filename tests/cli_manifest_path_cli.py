@@ -26,11 +26,11 @@ def main():
         alpha, beta = root/"alpha", root/"beta"
         expected=run("project","config","--toml",cwd=alpha)
         assert run("--manifest-path",str(alpha/"cx.toml"),"project","config","--toml",cwd=beta)==expected
-        assert run("config","--toml",cwd=beta)!=expected
+        assert run("project","config","--toml",cwd=beta)!=expected
         # Relative explicit manifest uses post--directory cwd regardless of ordering.
         for tokens in [
             ("--manifest-path=../alpha/cx.toml","-C","beta","--json","project","metadata"),
-            ("-C","beta","--json","--manifest-path","../alpha/cx.toml","metadata"),
+            ("-C","beta","--json","--manifest-path","../alpha/cx.toml","project","metadata"),
         ]:
             row=json.loads(run(*tokens))
             assert row["root"]==str(alpha.resolve()) and row["current"]=="alpha",row

@@ -1,0 +1,14 @@
+[package]
+name = "chosen-app"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "chosen-app"
+sources = ["chosen-app/main.cpp"]

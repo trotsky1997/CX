@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "config_patterns.hpp"
 #include "manifest.hpp"
+#include "project_model_work.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -14,31 +15,7 @@
 namespace cx {
 namespace {
 
-std::string_view regex_error_code_name(RegexErrorCode code) noexcept {
-    switch (code) {
-    case RegexErrorCode::invalid_pattern:
-        return "invalid_pattern";
-    case RegexErrorCode::unsupported_flag:
-        return "unsupported_flag";
-    case RegexErrorCode::pattern_limit:
-        return "pattern_limit";
-    case RegexErrorCode::input_limit:
-        return "input_limit";
-    case RegexErrorCode::capture_limit:
-        return "capture_limit";
-    case RegexErrorCode::match_limit:
-        return "match_limit";
-    case RegexErrorCode::output_limit:
-        return "output_limit";
-    case RegexErrorCode::invalid_range:
-        return "invalid_range";
-    case RegexErrorCode::invalid_regex:
-        return "invalid_regex";
-    case RegexErrorCode::engine_error:
-        return "engine_error";
-    }
-    return "engine_error";
-}
+
 
 string child_field(const string& base, std::string_view suffix) {
     if (base.empty()) {
@@ -196,94 +173,54 @@ ConfigPattern parse_config_pattern(const Json& value, const string& field) {
         invalid_pattern(regex_field, "invalid UTF-8");
     }
 
-    string engine = "ecmascript";
-    if (value.contains("engine")) {
-        if (!value.at("engine").is_string()) {
-            invalid_pattern(child_field(field, "engine"), "expected string");
-        }
-        engine = value.at("engine").get<string>();
-        if (engine != "ecmascript" && engine != "linear") {
-            invalid_pattern(child_field(field, "engine"), "expected ecmascript or linear");
-        }
+    if(value.contains("engine")&&(!value.at("engine").is_string()||value.at("engine")!="linear"))
+        invalid_pattern(child_field(field,"engine"),"configuration patterns require engine=linear");
+    LinearRegexOptions linear;
+    linear.ignore_case=options.ignore_case;
+    linear.multiline=options.multiline;
+    linear.dot_matches_newline=options.dot_matches_newline;
+    linear.max_pattern_bytes=std::min(linear.max_pattern_bytes,options.max_pattern_bytes);
+    linear.max_input_bytes=options.max_input_bytes;
+    if(value.contains("max-steps")) {
+        const auto& count=value.at("max-steps");
+        if(!count.is_number_integer()||count<=0||count>100000000)
+            invalid_pattern(child_field(field,"max-steps"),"expected integer in 1..100000000");
+        linear.max_steps=count.get<std::size_t>();
     }
-    if (engine == "linear") {
-        LinearRegexOptions linear;
-        linear.ignore_case = options.ignore_case;
-        linear.multiline = options.multiline;
-        linear.dot_matches_newline = options.dot_matches_newline;
-        linear.max_pattern_bytes = std::min(linear.max_pattern_bytes, options.max_pattern_bytes);
-        linear.max_input_bytes = options.max_input_bytes;
-        if (value.contains("max-steps")) {
-            const auto& count = value.at("max-steps");
-            if (!count.is_number_integer() || count <= 0 || count > 100000000) {
-                invalid_pattern(child_field(field, "max-steps"), "expected integer in 1..100000000");
-            }
-            linear.max_steps = count.get<std::size_t>();
-        }
-        auto compiled = LinearRegex::compile(raw_pattern, linear);
-        if (!compiled) {
-            invalid_pattern(regex_field, "linear regex compilation failed",
-                            RegexError{RegexErrorCode::invalid_pattern, compiled.error().offset, true});
-        }
-        ConfigPattern pattern;
-        pattern.kind = ConfigPatternKind::regex;
-        pattern.value = raw_pattern;
-        pattern.search = search;
-        pattern.linear_compiled = std::make_shared<LinearRegex>(std::move(*compiled));
-        pattern.field = field;
-        return pattern;
-    }
-    if (value.contains("max-steps")) {
-        invalid_pattern(child_field(field, "max-steps"), "requires engine=linear");
-    }
-    auto compiled = Regex::compile(*pattern_tv, options);
-    if (!compiled.has_value()) {
-        const string reason = "regex compile failed (" +
-                              string(regex_error_code_name(compiled.error().code)) + ")";
-        invalid_pattern(regex_field, reason, compiled.error());
-    }
-
+    project_model_count(&ProjectModelWork::patternCompiles,1,4096,"configuration regex compile budget exceeded (4096)");
+    auto compiled=LinearRegex::compile(raw_pattern,linear);
+    if(!compiled)invalid_pattern(regex_field,"linear regex compilation failed",
+        RegexError{RegexErrorCode::invalid_pattern,compiled.error().offset,true});
     ConfigPattern pattern;
-    pattern.kind = ConfigPatternKind::regex;
-    pattern.value = raw_pattern;
-    pattern.search = search;
-    pattern.compiled = std::make_shared<Regex>(std::move(*compiled));
-    pattern.field = field;
+    pattern.kind=ConfigPatternKind::regex;
+    pattern.value=raw_pattern;pattern.search=search;pattern.max_steps=linear.max_steps;
+    pattern.linear_compiled=std::make_shared<LinearRegex>(std::move(*compiled));pattern.field=field;
     return pattern;
 }
 
 bool config_pattern_matches(const ConfigPattern& pattern, const string& value) {
-    if (pattern.kind == ConfigPatternKind::literal) {
-        return value == pattern.value;
-    }
-    if (pattern.kind != ConfigPatternKind::regex) {
-        invalid_pattern(pattern.field, "unsupported pattern kind", {}, "match");
-    }
-    if (!pattern.compiled && !pattern.linear_compiled) {
-        invalid_pattern(pattern.field, "missing compiled regex", {}, "match");
-    }
-
-    const auto input_tv = TextView::check(std::string_view(value));
-    if (!input_tv.has_value()) {
-        invalid_pattern(pattern.field, "input is not valid UTF-8", {}, "match");
-    }
-
-    if (pattern.linear_compiled) {
-        auto match = pattern.search ? pattern.linear_compiled->search(value)
-                                    : pattern.linear_compiled->full_match(value);
-        if (!match) {
-            const bool steps = match.error().code == LinearRegexErrorCode::step_limit;
-            invalid_pattern(pattern.field, steps ? "linear regex step budget exceeded" : "linear regex match failed",
-                            RegexError{RegexErrorCode::engine_error, match.error().offset, true}, "match");
-        }
-        return match->has_value();
-    }
-    auto match = pattern.search ? pattern.compiled->search(*input_tv)
-                                : pattern.compiled->full_match(*input_tv);
-    if (!match.has_value()) {
-        const string reason = "regex match failed (" +
-                              string(regex_error_code_name(match.error().code)) + ")";
-        invalid_pattern(pattern.field, reason, match.error(), "match");
+    project_model_count(&ProjectModelWork::patternMatches,1,project_directory_entries,
+        "configuration pattern match budget exceeded (65536)");
+    if(pattern.kind==ConfigPatternKind::literal)return value==pattern.value;
+    if(pattern.kind!=ConfigPatternKind::regex||!pattern.linear_compiled||!pattern.max_steps)
+        invalid_pattern(pattern.field,"missing bounded linear regex",{},"match");
+    if(!TextView::check(std::string_view(value)).has_value())
+        invalid_pattern(pattern.field,"input is not valid UTF-8",{},"match");
+    // Reserve an upper bound on the actual existing NFA tick loop, not an
+    // invented executed-step metric. Each attempt has a hard core step cap.
+    // For n+1 positions, at most four visits per state per position plus
+    // origin tick; search can try all origins. The actual engine state cap
+    // is 4096. Saturate to its explicit max_steps before multiplying.
+    const uint64_t n=std::min<uint64_t>(value.size()+1,4*1024*1024+1);
+    const uint64_t bound=n*(pattern.search?n:1)*(4*4096+1);
+    const uint64_t reserved=std::min<uint64_t>(pattern.max_steps,bound);
+    project_model_count(&ProjectModelWork::patternStepBudgetReserved,reserved,project_pattern_steps,
+        "aggregate configuration regex step reservation exceeded");
+    auto match=pattern.search?pattern.linear_compiled->search(value):pattern.linear_compiled->full_match(value);
+    if(!match) {
+        const bool steps=match.error().code==LinearRegexErrorCode::step_limit;
+        invalid_pattern(pattern.field,steps?"linear regex step budget exceeded":"linear regex match failed",
+            RegexError{RegexErrorCode::engine_error,match.error().offset,true},"match");
     }
     return match->has_value();
 }

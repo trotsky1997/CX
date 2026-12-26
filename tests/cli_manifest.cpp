@@ -15,7 +15,6 @@ int main() {
     auto count = build->option("-j,--jobs", jobs)->between(1,32)->needs(arg);
     auto list = build->option("--features",values)->split(',')->list();
     build->flag("--offline",offline)->excludes(count);
-    app.command("show","Show");
     app.command("info","Info");
     app.command("lsp","Protocol");
     auto result = describe_cli_v2(app,"test",[](const string &name){return name=="lsp";});
@@ -24,7 +23,7 @@ int main() {
     assert(commands.size()==3);
     auto b=commands[0];
     assert(b["path"]==Json::array({"build"}));
-    assert(b["aliases"].empty());
+    assert(!b.contains("aliases") && !b.contains("legacyHandler"));
     bool ar=false, co=false, li=false, off=false;
     for(auto field:b["options"]) {
         if(field["name"]=="--item") {
@@ -46,7 +45,13 @@ int main() {
     assert(ar&&co&&li&&off);
     auto info=commands[1];
     assert(info["path"]==Json::array({"pkg","info"}));
-    assert(info["aliases"]==Json::array({Json::array({"info"}),Json::array({"show"})}));
+    assert(!info.contains("aliases") && !info.contains("legacyHandler"));
+    assert(result["work"]["registeredCommands"]==3 && result["work"]["returnedCommands"]==3);
+    std::size_t fields=0;for(const auto& c:commands)fields+=c["options"].size();
+    assert(result["work"]["declaredFields"]==fields);
+    Catalog group("","pkg");group.command("info","Info");group.command("build","Build");
+    auto filtered=describe_cli_v2(group,"test",[](const string&){return false;});
+    assert(filtered["work"]["registeredCommands"]==1 && filtered["commands"][0]["path"]==Json::array({"pkg","info"}));
     assert(commands[2]["output"]["dedicatedStream"]==true && commands[2]["output"]["json"]==false);
     (void)list;
 }

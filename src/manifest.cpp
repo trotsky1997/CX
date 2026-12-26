@@ -1,4 +1,15 @@
 #include "manifest.hpp"
+#include "project_model_work.hpp"
+#include <array>
+#include <fstream>
+#include <cerrno>
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#else
+#include <windows.h>
+#endif
 #ifdef CX_EMBED_SCHEMA
 namespace cx {
 inline constexpr unsigned char schema[] = {
@@ -232,32 +243,91 @@ void merge_file(Json &base, const Json &extra, const string &location) {
 }
 } // namespace
 std::vector<Path> manifest_files(const Path &folder) {
+    ProjectModelScope scope;
     auto primary = folder / "cx.toml";
     if (!fs::is_regular_file(primary))
         fail("manifest", "missing " + u8(primary));
     std::vector<Path> fragments{primary};
     for (const auto &f : fs::directory_iterator(folder)) {
+        project_model_count(&ProjectModelWork::manifestDirectoryEntries,1,project_directory_entries,
+            "manifest directory entry budget exceeded (65536)");
         auto name = u8(f.path().filename());
-        if (name != "cx.toml" && name.starts_with("cx.") && name.ends_with(".toml"))
+        if (name != "cx.toml" && name.starts_with("cx.") && name.ends_with(".toml")) {
+            if(fragments.size()>=project_manifest_files)
+                fail("project-budget","manifest file budget exceeded (128)");
             fragments.push_back(f.path());
+        }
     }
     std::sort(fragments.begin() + 1, fragments.end());
     return fragments;
 }
+string read_manifest_text(const Path &file) {
+    ProjectModelScope scope;
+    if(fs::is_symlink(file)||!fs::is_regular_file(file))
+        fail("toml","expected an ordinary manifest file "+u8(file));
+    project_model_count(&ProjectModelWork::manifestFiles,1,project_manifest_files,
+        "manifest file budget exceeded (128)");
+    string data;
+    std::array<char,65536> block{};
+#ifndef _WIN32
+    const int descriptor=::open(file.c_str(),O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
+    if(descriptor<0)fail("toml","cannot open ordinary manifest file "+u8(file));
+    struct Close {int descriptor;~Close(){::close(descriptor);}} close{descriptor};
+    struct stat st{};
+    if(::fstat(descriptor,&st)!=0||!S_ISREG(st.st_mode))
+        fail("toml","expected an ordinary manifest file "+u8(file));
+    if(st.st_size<0||uint64_t(st.st_size)>project_manifest_bytes-scope.work().manifestBytes)
+        fail("project-budget","aggregate manifest bytes exceed 32 MiB");
+    for(;;) {
+        const auto room=project_manifest_bytes-scope.work().manifestBytes;
+        const auto n=::read(descriptor,block.data(),static_cast<size_t>(std::min<uint64_t>(block.size(),room+1)));
+        if(n<0){if(errno==EINTR)continue;fail("toml","cannot read manifest "+u8(file));}
+        if(!n)break;
+        if(uint64_t(n)>room){scope.work().manifestBytes+=uint64_t(n);fail("project-budget","aggregate manifest bytes exceed 32 MiB");}
+        project_model_count(&ProjectModelWork::manifestBytes,uint64_t(n),project_manifest_bytes,"aggregate manifest bytes exceed 32 MiB");
+        data.append(block.data(),static_cast<size_t>(n));
+    }
+#else
+    HANDLE handle=CreateFileW(file.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+        nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+    if(handle==INVALID_HANDLE_VALUE)fail("toml","cannot open ordinary manifest file "+u8(file));
+    struct Close {HANDLE value;~Close(){CloseHandle(value);}} close{handle};
+    BY_HANDLE_FILE_INFORMATION info{};
+    if(!GetFileInformationByHandle(handle,&info)||(info.dwFileAttributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY)))
+        fail("toml","expected an ordinary manifest file "+u8(file));
+    const uint64_t size=(uint64_t(info.nFileSizeHigh)<<32)|info.nFileSizeLow;
+    if(size>project_manifest_bytes-scope.work().manifestBytes)fail("project-budget","aggregate manifest bytes exceed 32 MiB");
+    for(;;) {
+        DWORD n=0;const auto room=project_manifest_bytes-scope.work().manifestBytes;
+        if(!ReadFile(handle,block.data(),static_cast<DWORD>(std::min<uint64_t>(block.size(),room+1)),&n,nullptr))
+            fail("toml","cannot read manifest "+u8(file));
+        if(!n)break;
+        if(uint64_t(n)>room){scope.work().manifestBytes+=n;fail("project-budget","aggregate manifest bytes exceed 32 MiB");}
+        project_model_count(&ProjectModelWork::manifestBytes,n,project_manifest_bytes,"aggregate manifest bytes exceed 32 MiB");
+        data.append(block.data(),n);
+    }
+#endif
+    return data;
+}
 Json read_manifest(const Path &folder) {
+    ProjectModelScope scope;
+    auto& work=scope.work();
+    const auto canonical=fs::weakly_canonical(folder);
+    if(work.reuse)if(auto it=work.snapshots.find(canonical);it!=work.snapshots.end()) {
+        ++work.manifestReuses;return it->second;
+    }
+    project_model_count(&ProjectModelWork::manifestReads,1,project_manifest_files,"manifest read budget exceeded (128)");
     Json result = Json::object();
     for (auto &file : manifest_files(folder)) {
-        if (fs::is_symlink(file) || !fs::is_regular_file(file) ||
-            fs::file_size(file) > 32 * 1024 * 1024)
-            fail("toml", "expected an ordinary manifest file " + u8(file));
         try {
-            auto part = parse_toml(read(file), u8(file));
+            auto part = parse_toml(read_manifest_text(file), u8(file));
             canonical_manifest_targets(part);
             merge_file(result, part, "");
         } catch (const FieldError &issue) {
             locate(issue, folder / "cx.toml", file);
         }
     }
+    if(work.reuse)work.snapshots.emplace(canonical,result);
     return result;
 }
 Json check_manifest(const Json &raw, const Path &source, bool workspace) {

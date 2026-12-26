@@ -66,11 +66,10 @@ std::fclose(f);std::printf(R"(CX_RESULT {"cwd":"%s"})" "\n",b);return EXIT;}
             result=invoke(caller,"--manifest-path",str(workspace/"cx.toml"),"run",
                           "-p","app","--offline","--locked","--","--manifest-path","child")
             self.assertEqual(result.stdout.strip(),"caller")
-            # Legacy no-prefix default remains workspace-relative even
-            # when invoked from a member directory.
-            legacy=invoke(workspace/"unit","--json","test","-p","unit",
+            # Implicit and explicit selection use the same member cwd.
+            implicit=invoke(workspace/"unit","--json","test","-p","unit",
                           "--offline","--locked","-j2")
-            self.assertEqual(json.loads(legacy.stdout)["cases"]["unit/unit"]["observation"]["cwd"],"workspace")
+            self.assertEqual(json.loads(implicit.stdout)["cases"]["unit/unit"]["observation"]["cwd"],"member")
             result=invoke(root,"--manifest-path=../workspace/cx.toml","-C","caller","--json",
                           "test","-p","unit","--offline","--locked","-j2")
             report=json.loads(result.stdout)

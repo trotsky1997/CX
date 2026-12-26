@@ -294,7 +294,7 @@ int ci_run(const Options &o) {
             if (!options.workspace && options.selector.empty())
                 options.selector = project.current;
             auto args = forward(options, "change");
-            args.insert(args.begin() + 1, {"compare", o.arg});
+            args.insert(args.begin() + 2, {"compare", o.arg});
             args.push_back("--json");
             if (!o.tag.empty())
                 args.insert(args.end(), {"--require-id", o.tag});

@@ -1,4 +1,5 @@
 #include "manifest_toml_detail.hpp"
+#include "project_model_work.hpp"
 #include "cxfmt.hpp"
 #include <toml++/toml.hpp>
 #include <algorithm>
@@ -62,18 +63,20 @@ void emit_table(string &text, const Json &data, const string &prefix) {
 }
 } // namespace
 Json manifest_location(const Path &file, const string &field, bool key_position) {
+    ProjectModelScope scope;
     // Walk the parsed syntax tree so dots inside quoted keys and [index]
     // suffixes cannot be confused with literal characters in a key.
     if (fs::is_symlink(file) || !fs::is_regular_file(file) ||
         fs::file_size(file) > 32 * 1024 * 1024)
         return nullptr;
-    auto table = toml::parse(read(file), u8(file));
+    auto table = toml::parse(read_manifest_text(file), u8(file));
     Json best;
     auto consider = [&](const toml::source_position &pos, const string &path) {
         best = {{"file", u8(file)}, {"line", pos.line}, {"column", pos.column}, {"field", path}};
     };
     auto visit = [&](auto &&self, const toml::node &node, const string &path,
                      unsigned depth) -> void {
+        project_model_count(&ProjectModelWork::manifestNodes,1,project_manifest_nodes,"manifest TOML node budget exceeded (262144)");
         if (depth > 96 || path == field)
             return;
         if (auto entries = node.as_table()) {
@@ -105,6 +108,7 @@ Json manifest_location(const Path &file, const string &field, bool key_position)
     return best;
 }
 Json toml_locations(const Path &file, const Path &root) {
+    ProjectModelScope scope;
     Json fields = Json::object();
     if (fs::is_symlink(file) || !fs::is_regular_file(file) ||
         fs::file_size(file) > 32 * 1024 * 1024)
@@ -112,6 +116,7 @@ Json toml_locations(const Path &file, const Path &root) {
     auto relative = u8(file.lexically_relative(root));
     auto visit = [&](auto &&self, const toml::node &node, const string &key,
                      unsigned depth) -> void {
+        project_model_count(&ProjectModelWork::manifestNodes,1,project_manifest_nodes,"manifest TOML node budget exceeded (262144)");
         if (depth > 96)
             fail("toml", "nesting limit exceeded in " + relative);
         if (auto table = node.as_table(); table && !table->empty()) {
@@ -129,7 +134,7 @@ Json toml_locations(const Path &file, const Path &root) {
                        {"value", toml_detail::to_json(node, relative, depth)}};
     };
     try {
-        auto doc = toml::parse(read(file), relative);
+        auto doc = toml::parse(read_manifest_text(file), relative);
         visit(visit, doc, "", 0);
     } catch (const toml::parse_error &e) {
         fail("toml", string(e.description()));
