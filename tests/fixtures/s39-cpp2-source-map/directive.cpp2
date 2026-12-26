@@ -1,0 +1,2 @@
+#line 900 "foreign.cpp"
+main: () -> int = 42;

@@ -1,5 +1,6 @@
 #include "build_state.hpp"
 #include "native_cxc_profile.hpp"
+#include "native_cpp2_profile.hpp"
 #include "native_sdk_discovery.hpp"
 #include "resolutions.hpp"
 #include "diagnostic.hpp"
@@ -218,7 +219,8 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
              const string &compiler) {
     auto start = Clock::now();
     const bool collect_facts = (opt.compile_facts || opt.analyzer_collect_semantic || opt.typed_facts || opt.diagnostic_facts) && !unit.host;
-    auto rel = u8(unit.file.lexically_relative(unit.cwd));
+    // Cpp2 facts and dependency identity bind the actual original path.
+    auto rel = native_cpp2_source(unit.file)?u8(unit.file):u8(unit.file.lexically_relative(unit.cwd));
     if (rel.starts_with('-') || rel.starts_with('@'))
         rel = "./" + rel;
     auto stamp = unit.obj;
@@ -269,7 +271,7 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
                 auto calendar = calendar_before();
                 unit.messages = compile_source(cc, p.root, unit.cwd, unit.file, args,
                                                "checking " + unit.label, unit.diagnostics, opt,
-                                               unit.diagnostic_policy.get(), collect_facts ? &unit.compile_facts : nullptr);
+                                               unit.diagnostic_policy.get(), (collect_facts||native_cpp2_source(unit.file)) ? &unit.compile_facts : nullptr);
                 auto deps =
                     dated_inputs(native_dependencies(unit, depfile), unit.messages, unit.cwd, calendar);
                 unit.key = in.key(check_id, deps);
@@ -361,7 +363,7 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
         auto calendar = calendar_before();
         unit.messages = compile_source(cc, p.root, unit.cwd, unit.file, args,
                                        "compiling " + unit.label, unit.diagnostics, opt,
-                                       unit.diagnostic_policy.get(), collect_facts ? &unit.compile_facts : nullptr);
+                                       unit.diagnostic_policy.get(), (collect_facts||native_cpp2_source(unit.file)) ? &unit.compile_facts : nullptr);
         auto deps = dated_inputs(native_dependencies(unit, depfile), unit.messages, unit.cwd, calendar);
         unit.content = file_hash(unit.obj);
         unit.key = in.key(id, deps);
@@ -675,7 +677,6 @@ struct NativeBuild {
     std::map<string, Strings> link_commands;
     std::map<string, string> product_hashes;
     std::unordered_map<string, Path> source_paths;
-    Cppfront frontend;
     string link_environment;
     std::map<string, Prefix> prefixes;
     Json pch = Json::array();
@@ -711,7 +712,7 @@ struct NativeBuild {
     string compiler;
     Path base;
     explicit NativeBuild(const Plan &p, const Compiler &c, const Options &o, const Plan &source)
-        : plan(p), original(source), cc(c), opt(o), frontend(&c) {
+        : plan(p), original(source), cc(c), opt(o) {
         compiler = hash(Json::array({cc.data(), u8(cc.exe), file_hash(cc.exe)}).dump());
         if (native_strict_request(opt)) compiler=hash(compiler+"native-runtime-scope-v1");
         base = artifact(p.root, "native/" + compiler.substr(0, 12), "native build");
@@ -953,7 +954,9 @@ struct NativeBuild {
                 language_flags(inp.args, cc, node.cfg);
                 if (n.value("modules", false) && !cc.clang)
                     inp.args.emplace_back("-fmodules");
-                inp.args.insert(inp.args.end(), {"-x", "c++"});
+                // The built-in Cpp2 frontend is selected by the original
+                // source suffix; forcing -x c++ would select the wrong grammar.
+                if(!native_cpp2_source(file))inp.args.insert(inp.args.end(), {"-x", "c++"});
             }
             if (n.contains("perFile") && n.at("perFile").contains(source))
                 append_options(inp.args, n.at("perFile").at(source), plan.root, cwd);
@@ -962,26 +965,14 @@ struct NativeBuild {
                 append_options(inp.args, n.at(override_key).at(source), plan.root, cwd);
             wasm_compile(cc, inp.args, !c_source);
             const bool capture = enforce_safety(inp.args, opt, cc, node);
-            if (file.extension() == ".h2")
-                fail("cppfront",
-                     "include an .h2 header from .cpp2 instead of listing it in native.sources");
-            if (file.extension() == ".cpp2") {
-                if (cc.freestanding())
-                    fail("cppfront", "cppfront support headers require a hosted C++ runtime");
-                inp.translation_arguments = inp.args;
-                if (opt.cpp2_index_replay) {
-                    if (!cc.clang || opt.verifier)
-                        fail("evidence", "Cpp2 replay is limited to a read-only Clang index");
-                    inp.cpp2 = opt.cpp2_index_replay->translation(plan, node.id, inp.label,
-                                                                 file, cwd, inp.args);
-                } else
-                    inp.cpp2 = frontend.translate(plan.root, base, node, file, cwd, inp.args,
-                                                   opt.force);
-                inp.file = inp.cpp2->generated;
-                inp.args.insert(inp.args.end(), {"-iquote", u8(file.parent_path()), "-isystem",
-                                                 u8(inp.cpp2->include)});
-                if (!opt.cpp2_index_replay)
-                    register_cpp2(opt, *inp.cpp2, cwd);
+            if(file.extension()==".h2")
+                fail("cpp2","the current built-in Cpp2 scope accepts individual .cpp2 sources, not .h2 headers");
+            if(native_cpp2_source(file)) {
+                if(!native_cxc_sdk(cc)||!native_cpp2_capability(cc.native_sdk_discovery)||
+                   opt.cpp2_index_replay||!native_cpp2_source_extent(file))
+                    fail("cpp2","built-in Native Cpp2 requires a bounded original local source and current CXCfronted SDK");
+                if(prefixes_by_file.contains(source))
+                    fail("cpp2","the current built-in Cpp2 scope does not admit precompiled headers");
             }
             // A shared prefix can grant permissions only within its owner.
             // Attach evidence paths after deriving stable artifact names.
@@ -1605,9 +1596,18 @@ struct NativeBuild {
             if(opt.typed_facts || opt.diagnostic_facts){
                 for(const auto* field:{"typedFacts","diagnosticFacts"})
                     if(u.compile_facts.contains(field))graph.back()[field]=u.compile_facts.at(field);
-            }else if (!u.compile_facts.is_null()) graph.back()["compileFacts"] = u.compile_facts;
+            }else if (!u.compile_facts.is_null() && (opt.compile_facts||opt.analyzer_collect_semantic))
+                graph.back()["compileFacts"] = u.compile_facts;
+            if(native_cpp2_source(u.file)) {
+                if(!u.compile_facts.contains("nativeCpp2"))
+                    fail("cpp2","missing actual built-in Cpp2 unit facts for "+u.label);
+                graph.back()["nativeCpp2"]=u.compile_facts.at("nativeCpp2");
+                if(u.compile_facts.contains("nativeCpp2Dependencies"))
+                    graph.back()["nativeCpp2Dependencies"]=u.compile_facts.at("nativeCpp2Dependencies");
+                graph.back()["language"]="cpp2";
+            }
             if (wants_resolutions(opt)) {
-                graph.back()["language"] = u.c_source ? "c" : "c++";
+                graph.back()["language"] = native_cpp2_source(u.file)?"cpp2":u.c_source ? "c" : "c++";
                 graph.back()["executionRole"] = u.host ? "host" : "target";
             }
             if (u.cpp2)

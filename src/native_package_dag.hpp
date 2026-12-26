@@ -3,6 +3,7 @@
 #include "cx.hpp"
 #include "native_sources.hpp"
 #include "native_cxc_profile.hpp"
+#include "native_cpp2_profile.hpp"
 #include "native_sdk_discovery.hpp"
 #include "cps_consumer.hpp"
 namespace cx {
@@ -24,7 +25,8 @@ inline bool native_dag_compile_option_allowed(std::string_view key) {
 inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
     if(!opt.offline || plan.target.id!="linux-x64" || plan.target.id!=host().id ||
        plan.roots.size()!=1 || plan.nodes.empty() ||
-       (plan.nodes.size()==1 && !native_sdk_headers_requested(plan) && !native_sdk_system_requested(plan) && !native_sdk_network_requested(plan)) || plan.nodes.size()>4096 ||
+       (plan.nodes.size()==1 && !native_sdk_headers_requested(plan) && !native_sdk_system_requested(plan) &&
+        !native_sdk_network_requested(plan) && !native_cpp2_requested(plan,opt)) || plan.nodes.size()>4096 ||
        (opt.command!="build" && opt.command!="run" && opt.command!="test"))
         fail("dag","ordinary-native requires an offline local Linux x64 package DAG with one app/test root");
     if(opt.strict || opt.verified || opt.portable || opt.cuda || opt.asan || opt.ubsan || opt.tsan ||
@@ -94,7 +96,7 @@ inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
         for(const auto& relative:sources) {
             const auto p=local(plan.root,relative,"native package source");
             const auto ext=p.extension();
-            if((ext!=".cpp" && ext!=".cc" && ext!=".cxx") ||
+            if((ext!=".cpp" && ext!=".cc" && ext!=".cxx" && ext!=".cpp2") ||
                !fs::is_regular_file(p) || p!=(plan.root/path(relative)).lexically_normal() ||
                !seen.insert(p).second)
                 fail("dag","ordinary-native requires distinct regular local C++ sources: "+relative);

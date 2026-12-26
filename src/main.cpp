@@ -140,8 +140,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         auto s = app.command(name, description);
         s->flag("-v,--verbose", cx::verbose, "Show subprocess invocations");
         if (name != "search" && name != "info" && name != "index" &&
-            name != "new" && name != "init" && name != "worker" && name != "registry" &&
-            name != "cppfront")
+            name != "new" && name != "init" && name != "worker" && name != "registry")
             s->option("--compiler",options.compiler,
                       "Explicit frontend (current Native build/check/run/test require CXC)")
                 ->choices(name=="build" || name=="check" || name=="run" || name=="test" || name=="lock" || name=="sync" || name=="update" || name=="plan" ||
@@ -178,10 +177,6 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         ->between(1, 86400);
     wasm->flag("--sandbox", options.isolated, "Disallow preopened directories");
     wasm_runtime(wasm);
-    auto cppfront = sub("cppfront", "Inspect the CX Cpp2 frontend and its support headers");
-    cppfront->option("action", options.action, "Show frontend version and SHA-256")
-        ->choices({"info"});
-    cppfront->flag("--json", options.json);
     auto cuda = sub("cuda", "Inspect or exercise the CUDA device toolchain");
     cuda->option("action", options.action, "info or probe")->choices({"info", "probe"});
     cuda->flag("--json", options.json);

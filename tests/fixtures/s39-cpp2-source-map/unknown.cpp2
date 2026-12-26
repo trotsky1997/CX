@@ -1,0 +1,8 @@
+// Source mapping fixture
+
+identity: (value: int) -> int = value;
+
+main: () -> int = {
+    answer: int = identity(42);
+	return missing_value;
+}

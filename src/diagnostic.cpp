@@ -1,4 +1,6 @@
 #include "native_cxc_profile.hpp"
+#include "native_cpp2_profile.hpp"
+#include "native_incremental_cache.hpp"
 #include "native_production_facts.hpp"
 #include "build_state.hpp"
 #include "diagnostic.hpp"
@@ -557,6 +559,39 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
             output.command.push_back("--diagnostic-facts="+u8(diagnostic_file));
         }
     }
+    // The built-in Cpp2 frontend sees the original physical source and
+    // emits its own accepted facts in the same actual compiler transaction.
+    std::unique_ptr<Temp> cpp2_material;
+    Path cpp2_file,cpp2_object,cpp2_sidecar,cpp2_depfile,cpp2_dep_sidecar;
+    std::optional<int> cpp2_edition;
+    std::optional<std::uintmax_t> cpp2_extent;
+    std::optional<Json> cpp2_report,cpp2_dependencies;
+    string cpp2_bytes,cpp2_dep_bytes;
+    if(native_cpp2_source(production_source)) {
+        if(!compile_facts || !native_cxc_sdk(cc) || !native_cpp2_capability(cc.native_sdk_discovery) ||
+           std::ranges::find(output.command,"-x")!=output.command.end() ||
+           std::ranges::find(output.command,"-fsyntax-only")!=output.command.end())
+            fail("cpp2","built-in Cpp2 requires the original source and actual Native object compile");
+        const auto out=std::find(output.command.begin(),output.command.end(),"-o");
+        cpp2_edition=native_edition_argument(output.command);
+        cpp2_extent=native_cpp2_source_extent(production_source);
+        if(!cpp2_edition||!cpp2_extent||out==output.command.end()||out+1==output.command.end()||
+           std::count(output.command.begin(),output.command.end(),"-o")!=1)
+            fail("cpp2","missing built-in Cpp2 source extent, edition or object");
+        cpp2_object=(cwd/path(*(out+1))).lexically_normal();
+        if(cpp2_object.extension()!=".o")fail("cpp2","built-in Cpp2 requires an object product");
+        cpp2_material=std::make_unique<Temp>();
+        cpp2_file=cpp2_material->dir/"cpp2.json";
+        output.command.push_back("--cpp2-facts="+u8(cpp2_file));
+        fs::remove(cpp2_object);
+        if(native_strict_request(opt)) {
+            cpp2_sidecar=native_cpp2_sidecar(cpp2_object);
+            cpp2_dep_sidecar=native_cpp2_dependency_sidecar(cpp2_object);
+            fs::remove(cpp2_sidecar);fs::remove(cpp2_dep_sidecar);
+            cpp2_depfile=cpp2_material->dir/"cpp2-dependencies.json";
+            output.command.push_back("--dependency-facts="+u8(cpp2_depfile));
+        }
+    }
     Path native_object,native_report,native_sidecar;
     std::unique_ptr<Temp> native_evidence;
     std::optional<int> native_compilation_edition;
@@ -578,6 +613,47 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
         output.command.push_back("--safety-report="+u8(native_report));
     }
     auto result = run_process(cc.exe, output.command, cwd);
+    if(cpp2_material) {
+        const auto cleanup=[&] {
+            fs::remove(cpp2_object);
+            if(!native_sidecar.empty())fs::remove(native_sidecar);
+            if(!cpp2_sidecar.empty())fs::remove(cpp2_sidecar);
+            if(!cpp2_dep_sidecar.empty())fs::remove(cpp2_dep_sidecar);
+        };
+        if(result.status) {
+            cleanup();
+            if(fs::exists(cpp2_file)||(!cpp2_depfile.empty()&&fs::exists(cpp2_depfile)))
+                fail("cpp2","rejected CXCfronted Cpp2 compile unexpectedly published accepted facts");
+        } else {
+            const auto extent=native_cpp2_source_extent(production_source);
+            std::error_code ec;
+            const bool object_ok=fs::is_regular_file(cpp2_object,ec)&&!ec&&!fs::is_symlink(cpp2_object,ec)&&!ec;
+            const auto object_bytes=object_ok?fs::file_size(cpp2_object,ec):0;
+            if(extent&&extent==cpp2_extent&&object_ok&&!ec&&fs::is_regular_file(cpp2_file)&&
+               !fs::is_symlink(cpp2_file)&&fs::file_size(cpp2_file)<=native_cpp2_report_limit) {
+                cpp2_bytes=read(cpp2_file);
+                cpp2_report=native_cpp2_report(cpp2_bytes,cwd,production_source,cpp2_object,
+                    *cpp2_edition,native_strict_request(opt),*extent,object_bytes);
+            }
+            if(cpp2_report&&!cpp2_depfile.empty()&&fs::is_regular_file(cpp2_depfile)&&
+               !fs::is_symlink(cpp2_depfile)&&fs::file_size(cpp2_depfile)<=4*1024*1024) {
+                cpp2_dep_bytes=read(cpp2_depfile);
+                auto deps=native_tu_dependency_report(cpp2_dep_bytes,production_source,*cpp2_edition);
+                if(deps&&native_cpp2_dependency_matches(deps->report,production_source,*extent)&&
+                   native_tu_dependency_object_matches(deps->report,cpp2_object,object_bytes,"strict")) {
+                    // Same current input identity as the real producer's raw
+                    // original-source dependency. No generated file substitute.
+                    auto current=native_incremental_content(production_source);
+                    if(current&&deps->observed_inputs.size()==1&&*current==deps->observed_inputs.front())
+                        cpp2_dependencies=std::move(deps->report);
+                }
+            }
+            if(!cpp2_report||(!cpp2_depfile.empty()&&!cpp2_dependencies)) {
+                cleanup();
+                fail("cpp2","missing, malformed or contradictory original-source Native Cpp2 facts");
+            }
+        }
+    }
     if(production_material) {
         const auto read_report=[](const Path& file){
             if(!fs::is_symlink(file) && fs::is_regular_file(file) &&
@@ -653,6 +729,19 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
     if(production_material && !result.status) {
         if(typed_report)(*compile_facts)["typedFacts"]=*typed_report;
         if(diagnostic_report)(*compile_facts)["diagnosticFacts"]=*diagnostic_report;
+    }
+    if(cpp2_report && !result.status) {
+        (*compile_facts)["nativeCpp2"]=*cpp2_report;
+        if(cpp2_dependencies)(*compile_facts)["nativeCpp2Dependencies"]=*cpp2_dependencies;
+        if(!cpp2_sidecar.empty()) {
+            try {
+                write(cpp2_sidecar,cpp2_bytes);
+                write(cpp2_dep_sidecar,cpp2_dep_bytes);
+            } catch(...) {
+                fs::remove(cpp2_object);fs::remove(native_sidecar);
+                fs::remove(cpp2_sidecar);fs::remove(cpp2_dep_sidecar);throw;
+            }
+        }
     }
     if (!result.status && material) {
         constexpr std::uintmax_t max_report_bytes = 32 * 1024 * 1024;
