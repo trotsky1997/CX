@@ -30,10 +30,11 @@ int main() {
 
     for (const auto spelling : {"", ":core", "bad.name", "fmt:", "fmt:core@",
                                 "fmt:core@@debug", "fmt:core@debug@extra",
-                                "fmt/name:core", "fmt:core/name", "fmt:core@debug/name"}) {
+                                "fmt/name:core", "fmt:core/name", "fmt:core@debug/name",
+                                "fmt:bad name", "fmt:bad.name", "fmt:core@bad name", "fmt:core@bad.name"}) {
         assert(!parse_component(spelling, "", "release"));
     }
-    assert(parse_component("fmt:core@@"));
+    assert(!parse_component("fmt:core@@"));
     assert(parse_component(":core").error().code == "cps.missing-current-package");
     assert(parse_component("fmt:core@@").error().code == "cps.missing-current-configuration");
 }

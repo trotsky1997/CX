@@ -21,7 +21,7 @@ string path_name(const Path& path) {
 bool valid_name(const string& value) {
     if (value.empty()) return false;
     return std::all_of(value.begin(), value.end(), [](unsigned char c) {
-        return std::isalnum(c) || c == '_' || c == '-' || c == '+' || c == '.';
+        return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-';
     });
 }
 
@@ -96,9 +96,18 @@ Result<void> merge_components(Json& into, const Json& from, const Path& source) 
 Result<void> merge_ordinary(Json& target, const Json& addition, const Path& source) {
     if (!addition.is_object())
         return std::unexpected(merge_error(source, "invalid-appendix", "appendix root must be an object"));
-    for (const auto* key : {"components", "requires", "requirements"}) {
+    if(!addition.contains("name")||!addition["name"].is_string()||addition["name"]!=target["name"])
+        return std::unexpected(merge_error(source,"identity-mismatch","appendix package name does not match base"));
+    for(const auto& [key,value]:addition.items()) {
+        if(key=="name"||key=="components"||key=="requires"||key.starts_with("x_"))continue;
+        // A supplemental package may repeat base metadata unchanged; it
+        // cannot override identity, prefix, version, or target.
+        if(!target.contains(key)||target.at(key)!=value)
+            return std::unexpected(merge_error(source,"merge-conflict","appendix conflicts with base attribute: "+key));
+    }
+    for (const auto* key : {"components", "requires"}) {
         if (!addition.contains(key)) continue;
-        if (!target.contains(key)) target[key] = Json::object();
+        if (!target.contains(key)||target[key].is_null()) target[key] = Json::object();
         if (string(key) == "components") {
             auto result = merge_components(target[key], addition[key], source);
             if (!result) return result;
@@ -119,18 +128,15 @@ Result<void> merge_configuration(Json& target, const Json& addition,
             return std::unexpected(merge_error(source, "invalid-appendix",
                 "configuration appendix may contain only name, configuration, and components"));
     }
-    if (addition.contains("name") &&
-        (!addition["name"].is_string() || addition["name"].get<string>() != target["name"].get<string>()))
+    if (!addition.contains("name") || !addition["name"].is_string() || addition["name"]!=target["name"])
         return std::unexpected(merge_error(source, "identity-mismatch", "appendix package name does not match base"));
 
-    string selected=configuration;
-    if (addition.contains("configuration")) {
-        const auto& declared=addition.at("configuration");
-        if(!declared.is_string() || declared.get_ref<const string&>().empty() ||
-           declared.get_ref<const string&>().find('\0')!=string::npos)
-            return std::unexpected(merge_error(source,"invalid-appendix","configuration must name a configuration"));
-        selected=declared.get<string>();
-    }
+    if(!addition.contains("configuration")||!addition.at("configuration").is_string()||
+       !valid_name(addition.at("configuration").get<string>()))
+        return std::unexpected(merge_error(source,"invalid-appendix","configuration appendix requires configuration identity"));
+    const auto selected=addition.at("configuration").get<string>();
+    if(selected!=configuration)
+        return std::unexpected(merge_error(source,"identity-mismatch","configuration appendix identity disagrees with filename"));
     if (!addition.contains("components")) return {};
     if (!addition["components"].is_object())
         return std::unexpected(merge_error(source, "invalid-appendix", "components must be an object"));
@@ -138,7 +144,7 @@ Result<void> merge_configuration(Json& target, const Json& addition,
         if (!it.value().is_object())
             return std::unexpected(merge_error(source, "invalid-appendix", "configuration component must be an object"));
         for (auto attr = it.value().begin(); attr != it.value().end(); ++attr) {
-            if (attr.key() == "type")
+            if (attr.key() == "type" || attr.key()=="configurations" || attr.key()=="file_sets")
                 return std::unexpected(merge_error(source, "invalid-appendix", "type is forbidden in configuration components"));
         }
         if (!target["components"].contains(it.key()))
@@ -168,10 +174,9 @@ Result<Json> merge_documents(const Json& base,
     if (!base.contains("name") || !base["name"].is_string())
         return std::unexpected(merge_error({}, "invalid-base", "base document must have a string name"));
     Json result = base;
-    if (!result.contains("components")) result["components"] = Json::object();
-    if (!result.contains("requirements")) result["requirements"] = Json::object();
-    if (!result["components"].is_object() || !result["requirements"].is_object())
-        return std::unexpected(merge_error({}, "invalid-base", "components and requirements must be objects"));
+    if (!result.contains("components")||!result["components"].is_object()||
+        (result.contains("requires")&&!result["requires"].is_null()&&!result["requires"].is_object()))
+        return std::unexpected(merge_error({}, "invalid-base", "components and requires must be objects"));
 
     if (supplements.size() > limits.max_packages)
         return std::unexpected(merge_error({}, "limit-exceeded", "too many appendix documents"));
@@ -179,9 +184,10 @@ Result<Json> merge_documents(const Json& base,
     struct Item { const Path* path; const Json* document; Appendix appendix; };
     std::vector<Item> ordinary, configurations;
     for (const auto& [path, document] : supplements) {
-        bytes += document.dump().size();
-        if (bytes > limits.max_bytes)
+        const auto added=document.dump().size();
+        if(bytes>limits.max_bytes||added>limits.max_bytes-bytes)
             return std::unexpected(merge_error(path, "limit-exceeded", "merged documents exceed byte limit"));
+        bytes += added;
         auto parsed = appendix_name(path,result["name"].get<string>());
         if (!parsed || parsed->package != result["name"].get<string>())
             return std::unexpected(merge_error(path, "invalid-appendix-name", "appendix filename must name the base package"));

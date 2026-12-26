@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cps.hpp"
+#include "cps_model_cli.hpp"
+#include "cps_search_work.hpp"
 #include "output.hpp"
 #include "cps_catalog.hpp"
 #include "cps_appendix_export.hpp"
@@ -30,6 +32,7 @@
 #include "manifest.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <set>
 
 namespace cx {
@@ -208,7 +211,202 @@ Json catalog_usage_input(const Options& options) {
     return {{"format", "cx-cps-catalog-usage/1"}, {"records", rows}, {"consumptionAllowed", false}};
 }
 
+// The current scoped model is declarative and entirely local. It never
+// consults ambient search roots, fetches a package, probes an artifact or
+// runs a compiler. Legacy material operations are separate later work.
+Path model_local_path(const string& value,const char* role) {
+    if(value.empty() || value.find("://")!=string::npos || value.starts_with("//") ||
+       value.starts_with("\\\\") || value.find('\0')!=string::npos)
+        fail("cps-input",string(role)+" requires an explicit local path");
+    const auto p=path(value);
+    if(p.has_root_name() && !p.is_absolute())fail("cps-input","drive-relative CPS paths are unsupported");
+    return fs::absolute(p).lexically_normal();
+}
+Json model_target_platform(const Options& options) {
+    if(!options.cps_platform.empty())return take(cps::load_document(model_local_path(options.cps_platform,"platform")));
+    const auto target=options.target.empty()?host():machine(options.target);
+    auto arch=target.arch;
+    if(arch=="x64" || arch=="amd64")arch="x86_64";
+    if(arch=="arm64")arch="aarch64";
+    // Identity metadata is not evidence for a particular C or C++ runtime.
+    return {{"isa",arch},{"kernel",target.os}};
+}
+std::vector<cps::Package> load_model_packages(const Options& options,const Json& platform,cps::SearchWork& search_work) {
+    cps::SearchOptions search;
+    search.windows=platform.value("kernel",string{})=="windows";
+    for(const auto& root:options.cps_paths)search.environment_paths.push_back(model_local_path(root,"search directory"));
+    for(const auto& root:options.cps_prefixes)search.prefixes.push_back(model_local_path(root,"search prefix"));
+    const cps::Limits limits;
+    std::vector<cps::Package> packages;
+    std::set<Path> loaded;
+    std::size_t bytes=0,files=0,nodes=0,entries=0;
+    auto add=[&](const Path& input) {
+        const auto descriptor=fs::absolute(input).lexically_normal();
+        if(!loaded.insert(descriptor).second)return;
+        if(packages.size()>=limits.max_packages)fail("cps-limit","explicit CPS candidate count exceeds budget");
+        if(bytes>=limits.max_bytes || files>=limits.max_packages || nodes>=limits.max_nodes || entries>=limits.max_directory_entries)
+            fail("cps-limit","aggregate explicit CPS model input exceeds budget");
+        auto remaining=limits;
+        remaining.max_bytes-=bytes;remaining.max_packages-=files;remaining.max_nodes-=nodes;
+        remaining.max_directory_entries-=entries;
+        auto package=take(cps::load_package(descriptor,remaining));
+        const auto& work=package.work;
+        if(work.descriptor_bytes>limits.max_bytes-bytes ||
+           work.descriptor_files>limits.max_packages-files ||
+           work.json_nodes>limits.max_nodes-nodes || work.directory_entries>limits.max_directory_entries-entries)
+            fail("cps-limit","aggregate explicit CPS model input exceeds budget");
+        bytes+=work.descriptor_bytes;files+=work.descriptor_files;nodes+=work.json_nodes;entries+=work.directory_entries;
+        packages.push_back(std::move(package));
+    };
+    if(!options.cps_input.empty())add(model_local_path(options.cps_input,"descriptor"));
+    // A named search is explicitly ordered and only locates the named root.
+    // Dependencies must be supplied as local package-file candidates; an
+    // unused requirement never causes a filesystem search.
+    if(!options.cps_paths.empty() || !options.cps_prefixes.empty())
+        for(const auto& file:take(cps::find_candidates(options.cps_name,search,limits,search_work)))add(file);
+    for(const auto& file:options.cps_files)add(model_local_path(file,"candidate descriptor"));
+    if(packages.empty())fail("cps-package","no explicitly supplied CPS package was located");
+    if(!options.cps_input.empty() && !options.cps_name.empty() && packages.front().name!=options.cps_name)
+        fail("cps-input","--name differs from the explicit root descriptor");
+    if(!options.cps_name.empty() && std::none_of(packages.begin(),packages.end(),[&](const auto& p){return p.name==options.cps_name;}))
+        fail("cps-missing-package","named CPS root was not supplied: "+options.cps_name);
+    return packages;
+}
+Json model_only(Json result) {
+    result["modelScope"]="native-cps-model-v1";
+    result["metadataOnly"]=true;
+    result["materialized"]=false;
+    result["consumptionAllowed"]=false;
+    return result;
+}
+Json execute_cps_model(const Options& options) {
+    validate_cps_model_options(options);
+    const auto& operation=options.cps_operation;
+    if(operation=="capabilities")
+        return model_only({{"format","cx-cps-capabilities/1"},{"schema","0.15"},
+            {"operations",{"inspect","resolve","import","export","export-split","capabilities"}},
+            {"componentTypes",{"interface","symbolic","archive","dylib","module","executable","jar"}},
+            {"search",{{"explicitDescriptors",true},{"explicitNamedPaths",true},{"ambientSearch",false},
+                       {"dependencies","explicit-package-file"}}},
+            {"artifactProbing",false},{"installation",false},{"execution",false}});
+    if(operation=="export" || operation=="export-split") {
+        auto description=take(cps::load_document(model_local_path(options.cps_input,"export description")));
+        if(operation=="export")return take(cps::export_package(description));
+        auto documents=take(cps::export_split_documents(description));
+        Json files=Json::object();
+        for(auto& [name,content]:documents)files[name]=std::move(content);
+        return model_only({{"format","cx-cps-documents/1"},{"files",files}});
+    }
+    if(operation=="inspect" || operation=="import") {
+        auto package=take(cps::load_package(model_local_path(options.cps_input,"descriptor")));
+        if(operation=="inspect")return model_only(cps::package_json(package));
+        string name,configuration=options.cps_configuration;
+        if(!options.cps_components.empty()) {
+            auto requested=cps_model_requested_components(options,package.name);
+            const auto ref=take(cps::parse_component(requested.front()));
+            if(ref.package!=package.name || ref.component.empty() || ref.same_configuration)
+                fail("cps-input","import component must identify one component of the actual local descriptor");
+            name=ref.component;configuration=ref.configuration;
+        }
+        auto result=take(cps::registry_package(package,name,configuration));
+        auto work=package.work;if(!name.empty())++work.component_selections;
+        result["work"]=cps::model_work_json(work);
+        return model_only(std::move(result));
+    }
+    const auto platform=model_target_platform(options);
+    (void)take(cps::platform_matches(Json::object(),platform));
+    cps::SearchWork search_work;
+    auto packages=load_model_packages(options,platform,search_work);
+    const auto name=options.cps_name.empty()?packages.front().name:options.cps_name;
+    Json inputs=Json::array();
+    cps::ModelWork input_work;
+    for(const auto& p:packages){
+        inputs.push_back({{"name",p.name},{"version",p.version},{"descriptor",u8(p.descriptor)},
+                          {"work",cps::model_work_json(p.work)}});
+        const auto& w=p.work;
+        input_work.descriptor_files+=w.descriptor_files;input_work.descriptor_bytes+=w.descriptor_bytes;
+        input_work.json_nodes+=w.json_nodes;input_work.max_json_depth=std::max(input_work.max_json_depth,w.max_json_depth);
+        input_work.directory_entries+=w.directory_entries;input_work.components+=w.components;
+        input_work.configurations+=w.configurations;input_work.requirements+=w.requirements;
+        input_work.ignored_components+=w.ignored_components;
+    }
+    if(!options.cps_version.empty()) {
+        for(auto it=packages.begin();it!=packages.end();) {
+            if(it->name==name && !take(cps::version_requirement_matches(*it,options.cps_version,options.cps_exact)))
+                it=packages.erase(it);
+            else ++it;
+        }
+        if(std::none_of(packages.begin(),packages.end(),[&](const auto& p){return p.name==name;}))
+            fail("cps-missing-package","no explicitly supplied CPS package satisfies requested version: "+name);
+    }
+    const auto requested=cps_model_requested_components(options,name);
+    cps::ResolveOptions context;
+    context.language=options.cps_language;context.target=platform;
+    if(!options.cps_configuration.empty())context.preferences.push_back(options.cps_configuration);
+    const auto selected=take(cps::resolve(packages,requested,context));
+    return model_only({{"format","cx-cps-resolution/1"},{"target",platform},{"requested",requested},
+        {"selected",selected.selected},{"usage",cps::usage_json(selected.usage)},
+        {"modelInputs",inputs},{"modelInputWork",cps::model_work_json(input_work)},
+        {"searchWork",cps::search_work_json(search_work)},{"work",cps::model_work_json(selected.work)}});
+}
+void write_cps_model_output(const Options& options,const Json& value) {
+    if(options.out.empty())return;
+    const auto output=model_local_path(options.out,"output");
+    const auto parent=output.parent_path();
+    std::error_code ec;
+    if(!fs::is_directory(fs::symlink_status(parent,ec)) || ec ||
+       fs::weakly_canonical(parent,ec)!=parent || ec)
+        fail("cps-output","CPS output requires an existing ordinary parent directory");
+    const auto status=fs::symlink_status(output,ec);
+    if(ec && ec!=std::errc::no_such_file_or_directory)
+        fail("cps-output","cannot inspect CPS output");
+    if(options.cps_operation=="export-split") {
+        if(fs::exists(status) || fs::is_symlink(status))
+            fail("cps-output","split CPS output requires a new local directory");
+        const auto& files=value.at("files");
+        const Json* base=nullptr;
+        for(const auto& [name,doc]:files.items()) {
+            if(Path(name).filename()!=Path(name) || Path(name).extension()!=".cps" ||
+               name.find_first_of("/\\\\:\r\n")!=string::npos)
+                fail("cps-output","invalid split CPS filename");
+            if(!doc.contains("configuration")) {
+                if(base)fail("cps-output","split CPS model requires one base descriptor");
+                base=&doc;
+                (void)take(cps::package_prefix(output/path(name),doc));
+            }
+        }
+        if(!base)fail("cps-output","split CPS model has no base descriptor");
+        const auto staged=parent/("."+output.filename().string()+".pending-"+nonce());
+        if(!fs::create_directory(staged))fail("cps-output","cannot reserve split CPS output directory");
+        try {
+            for(const auto& [name,doc]:files.items())write(staged/path(name),doc.dump(2)+"\n");
+            if(fs::exists(output) || fs::is_symlink(output))fail("cps-output","split CPS output already exists");
+            fs::rename(staged,output);
+        }catch(...) {
+            std::error_code ignored;fs::remove_all(staged,ignored);throw;
+        }
+        return;
+    }
+    if(fs::exists(status) && !fs::is_regular_file(status))
+        fail("cps-output","expected a regular local CPS output");
+    if(!options.cps_input.empty() && output==model_local_path(options.cps_input,"input"))
+        fail("cps-output","CPS output cannot replace its input");
+    for(const auto& input:options.cps_files)
+        if(output==model_local_path(input,"candidate"))fail("cps-output","CPS output cannot replace an input candidate");
+    if(!options.cps_platform.empty() && output==model_local_path(options.cps_platform,"platform"))
+        fail("cps-output","CPS output cannot replace its platform input");
+    if(options.cps_operation=="export") {
+        if(output.extension()!=".cps")fail("cps-output","CPS export output must be a .cps descriptor");
+        const auto name=value.at("name").get<string>();
+        auto lower=name;std::transform(lower.begin(),lower.end(),lower.begin(),[](unsigned char c){return char(std::tolower(c));});
+        if(output.stem()!=Path(name) && output.stem()!=Path(lower))
+            fail("cps-output","CPS export filename must match the actual package name");
+        (void)take(cps::package_prefix(output,value));
+    }else if(output.extension()!=".json")fail("cps-output","CPS model report output must be a .json file");
+    write(output,value.dump(2)+"\n");
+}
 Json execute_cps(const Options& options) {
+    if(cps_model_operation(options.cps_operation))return execute_cps_model(options);
     if(options.cps_operation=="install-package") {
         if(options.cps_installation.empty() || options.cps_runtime_destination.empty())
             fail("cps-input","install-package requires --installation and --destination; binary/module bindings also require --artifacts");
@@ -301,16 +499,6 @@ Json execute_cps(const Options& options) {
         auto imported = take(cps::pkgconfig_import(read(file), fs::absolute(file).lexically_normal(), selected));
         return {{"format", "cx-cps-pkg-config-import/1"}, {"descriptor", std::move(imported.descriptor)}, {"metadata", std::move(imported.metadata)}};
     }
-    if (options.cps_operation == "capabilities")
-        return {{"format", "cx-cps-capabilities/1"}, {"schema", "0.15"},
-                {"operations", {"inspect", "resolve", "import", "export", "export-split", "export-project", "export-workspace", "install-package", "installed-component", "installed-resource", "tool-runtime-closure", "component-selection", "offline-usage", "catalog", "catalog-usage", "install-manifest", "link-usage", "runtime-plan", "stage", "runtime-stage", "graph", "cmake", "cmake-target", "relocatable-usage", "component-tree", "pkg-config", "pkg-config-import"}},
-                {"backends", {"cxc", "gnu", "clang", "msvc"}}, {"nativePackageInstallation",true},
-                {"nativePackageOperation","install-package"},{"conditionalUsage","x_cx_conditional_usage"},
-                {"nativePublicFiles",true},{"nativeReportBundle","cx-build-artifact-reports/1"},
-                {"nativeModuleDelivery","msvc-named-partition-ifc"},{"externalInstalledRuntime",true},
-                {"installedComponentQuery",true},{"offlineUsage",true},
-                {"nativeHostTools",true},{"hostToolAttachment","compile_requires"},
-                {"selfPublicLayout","cx-cps-native-self-public-layout/1"}};
     if (options.cps_operation == "export-workspace") {
         if (options.cps_input.empty() || options.cps_installation.empty())
             fail("cps-input", "export-workspace requires --from workspace and --installation mapping.json");
@@ -340,12 +528,6 @@ Json execute_cps(const Options& options) {
         }
         return take(cps::public_components(manifest, installation));
     }
-    if (options.cps_operation == "export-split") {
-        auto documents = take(cps::export_split_documents(local_json(options.cps_input)));
-        Json files = Json::object();
-        for (auto& [name, content] : documents) files[name] = std::move(content);
-        return {{"format", "cx-cps-documents/1"}, {"files", std::move(files)}};
-    }
     if (options.cps_operation == "install-manifest") return install_manifest_input(options);
     if (options.cps_operation == "catalog-usage") return catalog_usage_input(options);
     if (options.cps_operation == "catalog") {
@@ -354,19 +536,7 @@ Json execute_cps(const Options& options) {
         auto packages = load_packages(options, target_platform(options));
         return take(cps::collect_catalog(packages, options.catalog_registry, options.catalog_snapshot));
     }
-    if (options.cps_operation == "export") {
-        auto description = local_json(options.cps_input);
-        if (!options.cps_artifacts.empty())
-            return take(cps::artifact_export(local_json(options.cps_artifacts), description));
-        return take(cps::export_package(description));
-    }
-    if (options.cps_operation == "inspect" || options.cps_operation == "import") {
-        if (options.cps_input.empty()) fail("cps-input", "--from requires a local .cps descriptor");
-        auto package = take(cps::load_package(path(options.cps_input)));
-        if (options.cps_operation == "inspect") return cps::package_json(package);
-        return take(cps::registry_package(package, options.cps_components.empty() ? string{} : options.cps_components.front()));
-    }
-    if (options.cps_operation != "resolve" && options.cps_operation != "runtime-plan" &&
+    if (options.cps_operation != "runtime-plan" &&
         options.cps_operation != "stage" && options.cps_operation != "runtime-stage" &&
         options.cps_operation != "graph" && options.cps_operation != "cmake" &&
         options.cps_operation != "component-tree" && options.cps_operation != "pkg-config" && options.cps_operation != "link-usage" &&
@@ -510,14 +680,17 @@ Json execute_cps(const Options& options) {
         return {{"format", "cx-cps-cmake-consumer/1"}, {"target", selection.target},
                 {"selected", resolved.selected}, {"cmake", take(cps::cmake_consumer(resolved.usage, selection))}};
     }
-    return {{"format", "cx-cps-resolution/1"}, {"selected", resolved.selected},
-            {"usage", cps::usage_json(resolved.usage)},
-            {"native", take(cps::native_arguments(resolved.usage, options.cps_backend))}};
+    fail("cps-operation","unknown CPS material operation");
 }
 } // namespace
 
 int cps_command(const Options& options) {
     auto result = execute_cps(options);
+    if(cps_model_operation(options.cps_operation)) {
+        write_cps_model_output(options,result);
+        std::cout<<json_text(result);
+        return 0;
+    }
     if (options.cps_operation == "pkg-config-import") {
         const auto text = result.at("descriptor").dump(2) + "\n";
         if (!options.out.empty()) write(path(options.out), text);

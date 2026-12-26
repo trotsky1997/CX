@@ -4,6 +4,7 @@
 #include "cps_conditional_usage.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <functional>
 #include <set>
 #include <tuple>
@@ -57,7 +58,7 @@ struct Vertex {
     const Package* package;
     SelectedComponent component;
     unsigned modes = 0;
-    std::vector<std::size_t> edges;
+    std::set<std::size_t> edges;
 };
 } // namespace
 
@@ -68,6 +69,45 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
     std::map<string, std::vector<const Package*>> candidates;
     for (const auto& package : packages) candidates[package.name].push_back(&package);
     std::map<string, const Package*> selected_packages;
+    ModelWork work;
+    const auto budget = std::min(options.limits.max_edges, std::size_t{65536});
+    const auto depth_budget = std::min(options.limits.max_depth, std::size_t{64});
+    if (requested.empty() || requested.size() > budget || options.preferences.size() > budget)
+        return std::unexpected(error("cps-limit", "component request or preference count exceeds resolve budget"));
+    if (options.language != "c" && options.language != "cpp" && options.language != "fortran")
+        return std::unexpected(error("cps-language", "unsupported CPS consumer language: " + options.language));
+    // One metadata observation per supplied package per invocation, not a
+    // platform probe or inferred host/runtime capability.
+    std::map<std::size_t, Result<bool>> platforms;
+    using SelectionKey = std::tuple<std::size_t,string,string>;
+    std::map<SelectionKey, Result<SelectedComponent>> selections;
+    auto select = [&](const Package& package, const string& name, const string& config)
+            -> Result<const SelectedComponent*> {
+        if (work.component_selections + work.component_selection_reuses >= budget)
+            return std::unexpected(error("cps-limit", "component selection work exceeds resolve budget", package.descriptor));
+        SelectionKey key{static_cast<std::size_t>(&package-packages.data()), name, config};
+        auto found=selections.find(key);
+        if (found == selections.end()) {
+            ++work.component_selections;
+            found=selections.emplace(std::move(key), select_component(package,name,options.preferences,config)).first;
+        } else ++work.component_selection_reuses;
+        if (!found->second) return std::unexpected(found->second.error());
+        return &*found->second;
+    };
+    auto platform = [&](const Package& package) -> Result<bool> {
+        auto key=static_cast<std::size_t>(&package-packages.data());
+        auto found=platforms.find(key);
+        if (found==platforms.end()) {
+            ++work.platform_checks;
+            found=platforms.emplace(key,platform_matches(package.platform,options.target)).first;
+        } else ++work.platform_reuses;
+        if (!found->second) {
+            auto diagnostic=found->second.error();
+            diagnostic.source=package.descriptor;
+            return std::unexpected(std::move(diagnostic));
+        }
+        return *found->second;
+    };
 
     auto choose = [&](const ComponentRef& reference, const Package* requester) -> Result<const Package*> {
         const auto& name = reference.package;
@@ -93,11 +133,9 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
         // Empty mismatch means compatible; evaluation errors remain distinct
         // from an ordinary unsatisfied constraint.
         auto mismatch = [&](const Package& package) -> Result<string> {
-            if (!options.target.empty()) {
-                auto match = platform_matches(package.platform, options.target);
-                if (!match) return std::unexpected(match.error());
-                if (!*match) return string("target platform does not match");
-            }
+            auto match = platform(package);
+            if (!match) return std::unexpected(match.error());
+            if (!*match) return string("target platform does not match");
             auto version_ok = version_requirement_matches(package, version);
             if (!version_ok) return std::unexpected(version_ok.error());
             if (!*version_ok) return "version requirement '" + version + "' is not satisfied";
@@ -136,8 +174,7 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
                 }
                 bool available = true;
                 for (const auto& requested_component : requested_components) {
-                    auto component = select_component(*candidate, requested_component,
-                                                      options.preferences, reference.configuration);
+                    auto component = select(*candidate, requested_component, reference.configuration);
                     if (!component) {
                         const auto& diagnostic = component.error();
                         // A declared default component that does not exist is
@@ -161,13 +198,15 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
     std::vector<Vertex> nodes;
     std::map<std::tuple<string, string, string>, std::size_t> index;
     std::vector<std::size_t> active;
-    std::vector<std::size_t> roots;
     using Ids = std::vector<std::size_t>;
     std::function<Result<Ids>(const ComponentRef&, const Package*, unsigned, std::size_t)> visit;
     visit = [&](const ComponentRef& reference, const Package* requester,
                 unsigned modes, std::size_t depth) -> Result<Ids> {
-        if (depth > options.limits.max_depth)
+        if (depth > depth_budget)
             return std::unexpected(error("cps-limit", "component dependency depth exceeded"));
+        if (work.reference_visits >= budget)
+            return std::unexpected(error("cps-limit", "component reference visits exceed resolve budget"));
+        ++work.reference_visits;
         auto package_result = choose(reference, requester);
         if (!package_result) return std::unexpected(package_result.error());
         const Package* package = *package_result;
@@ -175,17 +214,17 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
         if (names.empty()) return std::unexpected(error("cps-component", "package has no default components", package->descriptor));
         Ids result;
         for (const auto& name : names) {
-            auto selected = select_component(*package, name, options.preferences, reference.configuration);
+            auto selected = select(*package, name, reference.configuration);
             if (!selected) return std::unexpected(selected.error());
-            selected=conditional_usage(*package,*selected,options);
-            if(!selected) return std::unexpected(selected.error());
-            const auto key = std::make_tuple(package->name, name, selected->configuration);
+            const auto key = std::make_tuple(package->name, name, (*selected)->configuration);
             auto [position, new_node] = index.emplace(key, nodes.size());
             const auto id = position->second;
             if (new_node) {
                 if (nodes.size() >= options.limits.max_components)
                     return std::unexpected(error("cps-limit", "component count exceeds resolve budget"));
-                nodes.push_back({package, std::move(*selected), 0, {}});
+                auto attributes=conditional_usage(*package,**selected,options);
+                if(!attributes) return std::unexpected(attributes.error());
+                nodes.push_back({package, std::move(*attributes), 0, {}});
             }
             if (const auto cycle = std::find(active.begin(), active.end(), id); cycle != active.end()) {
                 const auto coordinate = [&](std::size_t node_id) {
@@ -222,8 +261,11 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
                     if (!ids) return std::unexpected(ids.error());
                     for (auto child : *ids) {
                         auto& outgoing = nodes[id].edges;
-                        if (std::find(outgoing.begin(), outgoing.end(), child) == outgoing.end())
-                            outgoing.push_back(child);
+                        if (outgoing.insert(child).second) {
+                            if (work.dependency_edges >= budget)
+                                return std::unexpected(error("cps-limit", "component dependency edges exceed resolve budget"));
+                            ++work.dependency_edges;
+                        }
                     }
                 }
             }
@@ -237,7 +279,6 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
         if (!reference) return std::unexpected(reference.error());
         auto ids = visit(*reference, nullptr, all, 0);
         if (!ids) return std::unexpected(ids.error());
-        roots.insert(roots.end(), ids->begin(), ids->end());
     }
 
     // Requesters precede their dependencies in native static link order.
@@ -246,7 +287,11 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
     std::set<std::size_t> ready;
     for (std::size_t id = 0; id < nodes.size(); ++id) if (!incoming[id]) ready.insert(id);
     Resolution result;
-    const bool windows = options.target.value("kernel", string{}) == "windows";
+    string kernel;
+    const auto kernel_it = options.target.find("kernel");
+    if (kernel_it != options.target.end() && kernel_it->is_string()) kernel = kernel_it->get<string>();
+    std::transform(kernel.begin(),kernel.end(),kernel.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
+    const bool windows = kernel == "windows";
     while (!ready.empty()) {
         const auto id = *ready.begin();
         ready.erase(ready.begin());
@@ -265,6 +310,7 @@ Result<Resolution> resolve(const std::vector<Package>& packages, const Strings& 
     }
     if (result.selected.size() != nodes.size())
         return std::unexpected(error("cps-cycle", "component dependency cycle"));
+    result.work=work;
     return result;
 }
 
