@@ -57,7 +57,78 @@ Retain actual install/discovery reports, observed work counts and
 monotonic times for all real actions; no baseline comparison.
 No CPS or S28 scope.
 
-Actual final shared CX run pending.
+Actual final independent gate passed exit 0 with the same final
+production binaries after the exact argument-observer correction.
+Core installation was 38,245,600 bytes and modular installation
+38,248,515 bytes, each with eight headers (8952 bytes), two runtime
+objects (2984 bytes), two-member archive (3374 bytes) and two actual
+Native runtime compiles. Modular alone additionally compiled the
+real Strict provider once (75,468,475 ns actual compile), yielding
+364-byte BMI/2408-byte ELF object and two typed records. Core's
+optional compile elapsed and optional bytes/records were zero.
+Both installer invocations used zero external archives/compilers.
+
+Core manifest 714 bytes, modular 857. Direct and CX core selection
+on both roots actually performed 31 path probes, 64 driver header
+bytes, archive 3374 bytes/two members and no optional module opens
+or optional bytes/records. Explicit modules selection on modular
+actually performed 37 path probes and opened both optional files,
+reporting 364 BMI bytes/2408 object bytes/two records. Core selection
+even with the optional BMI temporarily absent was unchanged: 31 probes,
+zero optional opens/work. All four actual default core app runs
+(minimal, modular, modular absent-optional, minimal reuse of root)
+returned42 after fresh Strict compilation: four observed installed
+header paths (cstdint/climits/stdint.h/limits.h), 30 installed SDK
+file opens per source, two runtime archive opens per link, two
+initialized functions/zero unsafe/errors, 2744-byte object and
+4096-byte executable entry 4194656.
+
+Separate actual ordinary runtime opened six required installed header
+paths (cstring/string.h/cstddef/stddef.h/cstdint/stdint.h), 30 SDK
+file opens and two archive opens. Actual internal link selected two
+of two runtime members, reported four linked objects/17 relocations,
+1783 text bytes, ET_EXEC8192 bytes/entry4196208, and actual run42
+after observing both memmove directions and strcmp results.
+
+The installed C++23 BMI's public typed records min/max originated
+at lines 5:23 and 9:23, each i32(i32,i32), C-linkage global-module
+and noexcept. Two physical global definitions at offsets 0 and 16,
+each size16. Actual ordinary SDK importer object 1200 bytes,
+one import request/one physical BMI read (364 bytes/two read and
+bound records), two imported functions and typed bindings, four
+calls, six signature checks/two visible bindings/two lowered symbols,
+zero batch reuse. Exactly four physical E8 relocation fields
+(type4/addend -4), min offsets 12/72, max 42/102. Actual internal
+linked ET_EXEC4096 bytes/entry4194720; initial and restored app
+executed42 without recompiling the installed provider and without
+claiming importer-body Strict proof.
+
+Observed direct and CX refusals of selecting modules from minimal
+reported 'native SDK module components are not installed in the
+selected profile'; direct unknown component reported unsupported
+Native SDK component: unknown. Canonical CX unknown component
+actually rejected before driver query with exit105, cx-error/1
+status invalid/arguments, '--component: unknown not in {core,modules}'.
+The first harness expected a later generic component diagnostic;
+the corrected harness checked the exact early rejection, keeping
+all no-work/no-stale checks. Direct windows-x64-gnu rejected unsupported
+target; CX reported Native SDK assembly only supports local Linux x64.
+Default SDK-module Strict rejected requiring explicit ordinary-module
+--offline. Direct selected discovery, CX selected discovery and CX
+module run all refused the absent BMI as missing, linked or not a
+bounded complete regular file. Earlier app products remained intact,
+no fresh generation/compile/link/stale target. Restoring the actual
+BMI yielded the same genuine optional module app42; other core
+root content and driver identity remained unchanged and it ran42.
+Genuine unsupported installer component produced no installed root.
+
+The actual audited independent workflow counted 12 Native compiler
+invocations (five assembly and seven consumption), seven internal
+links and seven target executions, 33 selected-driver queries,
+zero external compiler/archive or Internet connection attempts.
+Inner elapsed 6.323400737019256 seconds, outer gate 6.417520068
+seconds. Pure observer units2/2 and SDK discovery units3/3.
+No CPS or S28 work.
 
 Reproduce:
     python3 tests/s27_native_sdk_assembly_unit.py

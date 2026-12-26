@@ -213,6 +213,13 @@ def main():
             old_dirs=set(parent.iterdir())
             result,records,activity,work=invoke(label,argv,cwd,driver,None)
             assert reason in result.stdout+result.stderr,(label,result)
+            if label=="unknown-component-cx":
+                diagnostic=json.loads(result.stdout)
+                assert result.returncode==105 and diagnostic["exitCode"]==105
+                assert diagnostic["format"]=="cx-error/1" and diagnostic["status"]=="invalid"
+                assert diagnostic["command"]=="toolchain show" and diagnostic["ok"] is False
+                assert diagnostic["error"]=={"code":"arguments","message":reason}
+                assert work["selectedDriverQueries"]==0
             assert work["compilerInvocations"]==work["internalLinks"]==work["targetRuns"]==0
             assert all(file.read_bytes()==value for file,value in previous.items())
             assert set(parent.iterdir())==old_dirs
@@ -226,7 +233,7 @@ def main():
         rejected("minimal-modules-direct",direct_show(core,"--component","modules"),core,project,"native SDK module components are not installed in the selected profile")
         rejected("minimal-modules-cx",cx_show("--component","modules"),core,project,"native SDK module components are not installed in the selected profile")
         rejected("unknown-component-direct",direct_show(modular,"--component","unknown"),modular,project,"unsupported Native SDK component: unknown")
-        rejected("unknown-component-cx",cx_show("--component","unknown"),modular,project,"select each Native SDK component once: core or modules")
+        rejected("unknown-component-cx",cx_show("--component","unknown"),modular,project,"--component: unknown not in {core,modules}")
         rejected("wrong-target-direct",[modular/"bin/cxc","sdk","inspect","--root",modular,"--target","windows-x64-gnu","--json"],modular,project,"unsupported Native SDK target")
         rejected("wrong-target-cx",[cx,"--json","toolchain","show","--target","windows-x64-gnu"],modular,project,"the Native SDK assembly supports only the local Linux x64 target")
         rejected("module-default-strict",[cx,"--json","run","--offline"],modular,module_project,"installed Native SDK modules require an explicit ordinary-module --offline local application")

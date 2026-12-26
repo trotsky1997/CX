@@ -321,8 +321,13 @@ def main():
             actual_selector=check_discovery(report['nativeSdk'],root,root==modular,requested)
             assert report['engine']=='native' and report['frontend']=='CXCfronted'
             print(label+'_actual_selector='+json.dumps(actual_selector,sort_keys=True),flush=True)
-            query,=[e for e in events if e['kind']=='query']
-            assert Path(query['exe'])==root/'bin/cxc'
+            version_query,inspect_query=[e for e in events if e['kind']=='query']
+            assert all(Path(e['exe'])==root/'bin/cxc' and e['exit']==0 for e in (version_query,inspect_query))
+            assert version_query['argv'][1:]==['--backend=native','--version','--json']
+            expected_inspect=['sdk','inspect','--root',str(root),'--target','linux-x64','--json']
+            if requested:
+                expected_inspect+=['--component','modules']
+            assert inspect_query['argv'][1:]==expected_inspect,(inspect_query,expected_inspect)
             assert not any(e['kind'] in ('compile','link','target') for e in events)
             assert bool(component_access(label))==requested
 
