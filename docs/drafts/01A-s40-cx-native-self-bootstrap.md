@@ -508,3 +508,17 @@ Actual selected CP38 unary Strict12/12, one causal original cxrt
 64 complete/0 omitted, unary3/3 concrete0/value0,8 type_traits
 findings vs14, source57, no object/link/target. No prior host
 runtime or full producer rerun, no completed Native generation.
+
+## CP39 actual editor CLI boundary and reference OR
+
+Actual source boundary scans1018 files,72 protocol/9 CXTSP complete
+direct owners,5 retained exact source paths. Main108190→108157 B,
+protocol3317→3287 B, declaration317 B; no compiler/link/target.
+One original main with matching CP38 producer crosses deque to
+logging/event.hpp4:2 chrono,4.517704320 s rc1 no object/link/target.
+Matching corrected CP39 selected reference OR actual Strict13/13;
+one causal original cxrt advances to type_traits_core20:1
+is_pointer_impl primary,21 partial and23 wrapper, actual
+3.253715093 s rc1,64 complete/0 omitted,traits findings8→7,
+no object/link/target. No repeated old checks or full producer,
+no full Native generation.
