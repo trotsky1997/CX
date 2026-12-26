@@ -63,3 +63,7 @@ G1 内 M02–M07 有真实 DAG，允许六路在**同一当前依赖波**准备�
 **执行动态 13:31 UTC：** 同一实际新 limits/array 候选在本机真实 selected runtime 安装通过；limits 安装后6项必要正例、array10/10、真实 production device_counter 24边界独立 gate4/4 全部首次实际通过。仅实际原始入口下一诊断仍待验证，不将已安装头当整个生产闭包已通过。
 
 **13:32 UTC 真实原始入口更新：** CX 越过 array，实际 nlohmann/json.hpp:173:2 缺 forward_list；CXC 越过 limits，进入语义分析而不再停于首个缺头，实际 selected cx/native_vector.hpp:311:5..17 finite supported<T> static_assert 拒绝，须定位真实生产类型并实现适用的真实 ownership/container，不放宽 predicate 或冒充 generic vector。此证据说明 G1/M04/M06 必须按真实源码推进；CXC required709仍 attempted1/accepted0/708，CX 原始入口无 object。
+
+## Modules-first 当前 S40 执行补充（2026-12-26）
+
+第四正式准则详见 [Modules-first 专项准则与阶段验收计划](0.1.0-m2-modules-first-plan.md)。当前 G1 只解锁真实源码、选定 SDK 和 Strict 声明证明；已有头若是当前必需依赖保留明确边界，先剥离未使用的大型传递声明，不机械全仓改名。M02–M07 完成真实 selected provider、模板/值/生命周期与适用 proof；新增可验证的自有公开接口默认命名模块，边界必须记录真实原因和退出条件。M08/M09 仅完整原生 typed/LowIR/ABI/Strict 模块证据，M10/M13 真实 provider/importer/partition/TU DAG；M11/M12 必须真实全部 N1/N2 而非已有 BMI 或玩具；M14/M15 真实 CX X1 自用命名模块、实际 implementation/interface/config 变化产生正确 BMI/TU/objects/relink；M16 不省略四条件。已发布历史不回填虚假验收，M01–M16/G0–G6 编号和 S40 唯一当前、不提前 S41 均不变。真实 429 受共同头影响构建动作作为当前优化动机，不作为无关基线；实际后续用已发生的工作记录计量，不重复旧编译。
