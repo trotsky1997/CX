@@ -228,3 +228,10 @@ One actual compiler action 1.507028493 s, outer 1.653743035 s,
 exited 1 without object or link. Raw
 /evidence/S40/receipts/cx-entry-selected-g1-span-map-math.
 No complete vendor or original product acceptance.
+
+The actual selected G1 enum/traits/tuple/view/arena original
+entry-only retry crossed tuple and reached nlohmann/json.hpp:182:2
+missing unordered_map. One actual original Strict compiler action,
+compile 1.639001833 s, outer 1.749188292 s, exited 1, no object or link. Raw
+/evidence/S40/receipts/cx-entry-selected-g1-enum-traits-tuple-view-arena.
+No vendor semantic admission or full product acceptance.

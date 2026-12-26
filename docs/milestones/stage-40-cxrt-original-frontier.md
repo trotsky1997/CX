@@ -52,3 +52,12 @@ actual compile 896.696486 ms, 1.010552719 s outer, no object/
 link/target. Raw /evidence/S40/receipts/cxrt-selected-span-frontier.
 This distinct production action remains blocked, no accepted
 self-bootstrap.
+
+## Actual selected string-view retry
+
+Current corrected canonical matching SDK crossed actual
+<string_view> and next refused <concepts> at original
+support/cx/safety.hpp:3:2. Actual single compile1.144725602 s,
+1.242910603 s outer, rc1, no object/link/target. Raw
+/evidence/S40/receipts/cxrt-selected-string-view-frontier.
+No accepted product self-bootstrap.
