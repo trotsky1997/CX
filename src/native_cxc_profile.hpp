@@ -32,12 +32,12 @@ inline bool native_cxc_sdk(const Compiler& cc) {
 inline bool native_strict_request(const Options& opt) {
     return opt.compiler == "native-strict";
 }
-inline bool native_abi_strict_capability(const Json& info) {
+inline bool native_runtime_strict_capability(const Json& info) {
     try {
         return info.value("backend",string{})=="native" &&
             info.value("frontend",string{})=="CXCfronted" &&
             info.value("safetyFrontend",string{})=="cxc.native.safety.v1" &&
-            info.value("safetyScope",string{})=="native-abi-scope-v1" &&
+            info.value("safetyScope",string{})=="native-runtime-scope-v1" &&
             info.contains("fullStrict") && info.at("fullStrict")==false;
     } catch(const Json::exception&) {return false;}
 }
@@ -65,11 +65,11 @@ inline std::optional<int> native_edition_argument(const Strings& args) {
     }
     return edition;
 }
-// The unique S12 compiler scope has two record kinds surrounding zero or
+// The unique S14 compiler scope has two record kinds surrounding zero or
 // more actual diagnostics. Verify the envelope before exposing either
 // accepted or rejected reports; never synthesize borrow/type facts from
 // compiler stderr, object bytes, or absent records.
-inline std::optional<Json> native_abi_strict_evidence(std::string_view bytes,int expected_edition) {
+inline std::optional<Json> native_runtime_strict_evidence(std::string_view bytes,int expected_edition) {
     constexpr std::size_t max_events=4098;
     if(!native_supported_edition(expected_edition) || bytes.empty() || bytes.size()>1024*1024 || bytes.back()!='\n')return {};
     std::istringstream stream{string(bytes)};
@@ -86,7 +86,7 @@ inline std::optional<Json> native_abi_strict_evidence(std::string_view bytes,int
         if(p.at("kind")!="policy" || p.at("schema")!="cxc.native.safety.v1" ||
            p.at("mode")!=1 || !p.at("mode").is_number_integer() ||
            p.at("backend")!="native" || p.at("frontend")!="CXCfronted" ||
-           p.at("scope")!="native-abi-scope-v1" || p.at("fullStrict")!=false ||
+           p.at("scope")!="native-runtime-scope-v1" || p.at("fullStrict")!=false ||
            !p.at("cxxEdition").is_number_unsigned() || p.at("cxxEdition")!=expected_edition ||
            s.at("kind")!="summary" || !s.at("accepted").is_boolean())return {};
         for(auto name:{"errors","unsafe","functions","initializedFunctions","initializationPartitions",
@@ -102,7 +102,8 @@ inline std::optional<Json> native_abi_strict_evidence(std::string_view bytes,int
                        "machineRelocationChecks","machineSectionChecks","machineSymbolChecks","machineMirInstructions",
                        "machinePrunedFunctions","objectBytes",
                        "abiFunctions","abiCalls","abiParameterChecks","abiReturnChecks","abiRegisterArguments",
-                       "abiStackArguments","abiStackArgumentBytes","abiSymbolChecks","abiMangledSymbols","abiCLinkageSymbols"})
+                       "abiStackArguments","abiStackArgumentBytes","abiSymbolChecks","abiMangledSymbols","abiCLinkageSymbols",
+                       "runtimeFunctionChecks","runtimeCallChecks","noexceptFunctionChecks","noexceptExpressionChecks"})
             if(!s.at(name).is_number_unsigned())return {};
         if(!s.at("validatedLowIR").is_boolean() || !s.at("validatedMachine").is_boolean() ||
            !s.at("validatedObject").is_boolean() || !s.at("validatedABI").is_boolean() || s.at("unsafe")!=0 || s.at("errors")!=events.size()-2)return {};
@@ -147,12 +148,12 @@ inline std::optional<Json> native_abi_strict_evidence(std::string_view bytes,int
         return Json{{"policy",p},{"summary",s},{"diagnostics",std::move(diagnostics)}};
     }catch(const Json::exception&){return {};}
 }
-inline std::optional<Json> native_abi_strict_report(std::string_view bytes,int expected_edition) {
-    auto evidence=native_abi_strict_evidence(bytes,expected_edition);
+inline std::optional<Json> native_runtime_strict_report(std::string_view bytes,int expected_edition) {
+    auto evidence=native_runtime_strict_evidence(bytes,expected_edition);
     if(!evidence || !evidence->at("summary").at("accepted").get<bool>())return {};
     return Json{{"policy",evidence->at("policy")},{"summary",evidence->at("summary")}};
 }
-inline Path native_abi_strict_sidecar(Path object) {
+inline Path native_runtime_strict_sidecar(Path object) {
     object += ".native-safety.jsonl";
     return object;
 }

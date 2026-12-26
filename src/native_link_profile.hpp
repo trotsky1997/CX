@@ -11,7 +11,7 @@ inline bool native_link_capability(const Json& info) {
     }catch(const Json::exception&){return false;}
 }
 
-// The ABI compiler proof remains separate. This is the actual CPU
+// The runtime compiler proof remains separate. This is the actual CPU
 // internal linker's accepted structural proof, bound to the fresh
 // staged executable size, not a claim of cross-TU Strict verification.
 inline std::optional<Json> native_link_report(std::string_view bytes,std::uintmax_t executableBytes) {
@@ -37,17 +37,32 @@ inline std::optional<Json> native_link_report(std::string_view bytes,std::uintma
         if(report.at("schema")!="cxc.native-link-facts.v1" || report.at("requested")!="cpu")return {};
         const auto& proof=report.at("proof");
         if(proof.at("scope")!="native-link-scope-v1" || proof.at("target")!="linux-x86_64" ||
-           proof.at("linker")!="cxclinker" || proof.at("accepted")!=true ||
+           proof.at("linker")!="cxclinker" || proof.at("runtimeScope")!="native-runtime-scope-v1" ||
+           proof.at("accepted")!=true ||
            proof.at("validatedInputs")!=true || proof.at("validatedImage")!=true)return {};
         for(const auto* key:{"objects","archiveInputs","archiveMembersDecoded","archiveMembersSelected",
                              "inputSectionsChecked","inputSymbolsChecked","inputRelocationsChecked",
                              "sections","symbols","relocations","entryAddress","textBytes","rodataBytes",
-                             "dataBytes","bssBytes","executableBytes"})
+                             "dataBytes","bssBytes","executableBytes","runtimeMemberRequests","runtimeMemberHits",
+                             "runtimeMembersBuilt","runtimeCoreObjects","runtimeSupportObjects","runtimeEhMembers",
+                             "runtimeRttiMembers","runtimeTlsFileBytes","runtimeTlsMemoryBytes",
+                             "runtimeTlsBlockBytes","runtimeTlsRelocations"})
             if(!proof.at(key).is_number_unsigned())return {};
         if(proof.at("objects")==0 || proof.at("sections")==0 || proof.at("symbols")==0 ||
            proof.at("textBytes")==0 || proof.at("entryAddress")==0 ||
            proof.at("executableBytes")!=executableBytes ||
            proof.at("archiveMembersSelected")>proof.at("archiveMembersDecoded"))return {};
+        const auto count=[&](const char* name){return proof.at(name).get<std::uint64_t>();};
+        const auto requested=count("runtimeMemberRequests"), hits=count("runtimeMemberHits");
+        const auto objects=count("objects"), core=count("runtimeCoreObjects");
+        const auto fileBytes=count("runtimeTlsFileBytes"), memoryBytes=count("runtimeTlsMemoryBytes");
+        const auto blockBytes=count("runtimeTlsBlockBytes"), relocations=count("runtimeTlsRelocations");
+        if(requested<hits || requested-hits!=count("runtimeMembersBuilt") ||
+           objects<core || objects-core<count("runtimeSupportObjects") ||
+           fileBytes>memoryBytes || !proof.at("runtimeTlsStartup").is_boolean())return {};
+        if(proof.at("runtimeTlsStartup").get<bool>()) {
+            if(memoryBytes==0 || blockBytes<memoryBytes)return {};
+        }else if(fileBytes || memoryBytes || blockBytes || relocations)return {};
         for(const auto* group:{"symbols","archives","relocations"}) {
             const auto& device=report.at(group);
             if(!device.at("cpu").is_number_unsigned() || !device.at("gpu").is_number_unsigned() ||

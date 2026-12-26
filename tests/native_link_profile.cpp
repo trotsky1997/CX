@@ -8,7 +8,7 @@ int main(){
     capability.erase("linkProofScope");assert(!native_link_capability(capability));
     capability["linkProofScope"]="native-link-scope-v1";capability["backend"]="gcc";
     assert(!native_link_capability(capability));
-    auto report=Json::parse(R"({"schema":"cxc.native-link-facts.v1","requested":"cpu","symbols":{"cpu":0,"gpu":0},"archives":{"cpu":0,"gpu":0,"selectedMembers":0},"relocations":{"cpu":0,"gpu":0,"pc64Cpu":0,"pc64Gpu":0,"fallbackSections":0},"sectionBatches":[],"proof":{"scope":"native-link-scope-v1","target":"linux-x86_64","linker":"cxclinker","accepted":true,"validatedInputs":true,"validatedImage":true,"objects":2,"archiveInputs":0,"archiveMembersDecoded":0,"archiveMembersSelected":0,"inputSectionsChecked":5,"inputSymbolsChecked":4,"inputRelocationsChecked":2,"sections":3,"symbols":5,"relocations":2,"entryAddress":4194304,"textBytes":42,"rodataBytes":0,"dataBytes":0,"bssBytes":0,"executableBytes":4096}})");
+    auto report=Json::parse(R"({"schema":"cxc.native-link-facts.v1","requested":"cpu","symbols":{"cpu":0,"gpu":0},"archives":{"cpu":0,"gpu":0,"selectedMembers":0},"relocations":{"cpu":0,"gpu":0,"pc64Cpu":0,"pc64Gpu":0,"fallbackSections":0},"sectionBatches":[],"proof":{"scope":"native-link-scope-v1","target":"linux-x86_64","linker":"cxclinker","accepted":true,"validatedInputs":true,"validatedImage":true,"objects":2,"archiveInputs":0,"archiveMembersDecoded":0,"archiveMembersSelected":0,"inputSectionsChecked":5,"inputSymbolsChecked":4,"inputRelocationsChecked":2,"sections":3,"symbols":5,"relocations":2,"entryAddress":4194304,"textBytes":42,"rodataBytes":0,"dataBytes":0,"bssBytes":0,"executableBytes":4096,"runtimeScope":"native-runtime-scope-v1","runtimeMemberRequests":3,"runtimeMemberHits":1,"runtimeMembersBuilt":2,"runtimeCoreObjects":1,"runtimeSupportObjects":1,"runtimeEhMembers":0,"runtimeRttiMembers":0,"runtimeTlsFileBytes":0,"runtimeTlsMemoryBytes":0,"runtimeTlsBlockBytes":0,"runtimeTlsRelocations":0,"runtimeTlsStartup":false}})");
     auto admit=[](const Json& value){return native_link_report(value.dump(),4096);};
     assert(admit(report));
     assert(!native_link_report("",4096));assert(!native_link_report("{",4096));
@@ -26,6 +26,14 @@ int main(){
     path_bad("/proof/objects",0);path_bad("/proof/sections",0);
     path_bad("/proof/symbols",0);path_bad("/proof/textBytes",0);path_bad("/proof/entryAddress",0);
     path_bad("/proof/archiveMembersSelected",1);path_bad("/proof/executableBytes",4095);
+    path_bad("/proof/runtimeScope","native-link-scope-v1");
+    path_bad("/proof/runtimeMemberRequests",0);path_bad("/proof/runtimeMemberHits",4);
+    path_bad("/proof/runtimeMembersBuilt",1);path_bad("/proof/runtimeCoreObjects",2);
+    path_bad("/proof/runtimeSupportObjects",3);
+    path_bad("/proof/runtimeEhMembers",-1);path_bad("/proof/runtimeRttiMembers","0");
+    path_bad("/proof/runtimeTlsStartup",1);path_bad("/proof/runtimeTlsStartup",true);
+    path_bad("/proof/runtimeTlsFileBytes",1);path_bad("/proof/runtimeTlsMemoryBytes",1);
+    path_bad("/proof/runtimeTlsBlockBytes",1);path_bad("/proof/runtimeTlsRelocations",1);
     path_bad("/proof/relocations",-1);path_bad("/proof/inputSectionsChecked","5");
     path_bad("/symbols/gpu",1);path_bad("/archives/gpu",1);
     path_bad("/relocations/gpu",1);path_bad("/relocations/pc64Gpu",1);
@@ -37,4 +45,10 @@ int main(){
     auto archive=report;
     archive["proof"]["archiveInputs"]=1;archive["proof"]["archiveMembersDecoded"]=2;
     archive["proof"]["archiveMembersSelected"]=1;assert(admit(archive));
+    auto tls=report;auto& proof=tls["proof"];
+    proof["runtimeTlsStartup"]=true;proof["runtimeTlsFileBytes"]=8;
+    proof["runtimeTlsMemoryBytes"]=16;proof["runtimeTlsBlockBytes"]=32;
+    proof["runtimeTlsRelocations"]=1;assert(admit(tls));
+    proof["runtimeTlsBlockBytes"]=8;assert(!admit(tls));
+    proof["runtimeTlsBlockBytes"]=32;proof["runtimeTlsFileBytes"]=17;assert(!admit(tls));
 }

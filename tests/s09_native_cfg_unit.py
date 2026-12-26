@@ -12,7 +12,7 @@ class CFGGateUnit(unittest.TestCase):
     def test_current_policy_requires_actual_cfg_and_target_proofs(self):
         policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
-                  "scope": "native-abi-scope-v1", "fullStrict": False,
+                  "scope": "native-runtime-scope-v1", "fullStrict": False,
                   "cxxEdition": 29}
         summary = {"kind": "summary", "functions": 1, "initializedFunctions": 1,
                    "referenceBindings": 0, "closedAliasReads": 0,
@@ -25,7 +25,7 @@ class CFGGateUnit(unittest.TestCase):
                    "editionFeatureChecks": 0, "sourceFunctionsChecked": 1,
                    "constantOnlyFunctions": 0, "loopProofChecks": 2,
                    "controlTransferChecks": 2, "cfgNodes": 12, "cfgEdges": 15,
-                   "cfgWorkSteps": 20, "cfgEdgeWorkSteps": 1, "cfgScheduleNodeSteps": 1, "cfgScheduleEdgeSteps": 0, "objectLayoutChecks": 0, "objectLifetimeChecks": 0, "memberAccessChecks": 0, "objectCallChecks": 0, "objectMemoryRegions": 0, "objectFieldReads": 0, "objectFieldWrites": 0, "machineFunctions": 1, "machineInstructions": 1, "machineCodeBytes": 1, "machineBranchChecks": 0, "machineRelocationChecks": 0, "machineSectionChecks": 1, "machineSymbolChecks": 1, "machineMirInstructions": 1, "machinePrunedFunctions": 0, "abiFunctions": 1, "abiCalls": 0, "abiParameterChecks": 0, "abiRegisterArguments": 0, "abiStackArguments": 0, "abiStackArgumentBytes": 0, "abiReturnChecks": 1, "abiSymbolChecks": 1, "abiMangledSymbols": 0, "abiCLinkageSymbols": 0, "validatedABI": True, "objectBytes": 1, "validatedMachine": True, "validatedObject": True, "cfgRounds": 1, "cfgBlocks": 1, "cfgInstructions": 1, "validatedLowIR": True, "accepted": True, "errors": 0, "unsafe": 0}
+                   "cfgWorkSteps": 20, "cfgEdgeWorkSteps": 1, "cfgScheduleNodeSteps": 1, "cfgScheduleEdgeSteps": 0, "objectLayoutChecks": 0, "objectLifetimeChecks": 0, "memberAccessChecks": 0, "objectCallChecks": 0, "objectMemoryRegions": 0, "objectFieldReads": 0, "objectFieldWrites": 0, "machineFunctions": 1, "machineInstructions": 1, "machineCodeBytes": 1, "machineBranchChecks": 0, "machineRelocationChecks": 0, "machineSectionChecks": 1, "machineSymbolChecks": 1, "machineMirInstructions": 1, "machinePrunedFunctions": 0, "abiFunctions": 1, "abiCalls": 0, "abiParameterChecks": 0, "abiRegisterArguments": 0, "abiStackArguments": 0, "abiStackArgumentBytes": 0, "abiReturnChecks": 1, "abiSymbolChecks": 1, "abiMangledSymbols": 0, "abiCLinkageSymbols": 0, "runtimeFunctionChecks": 0, "runtimeCallChecks": 0, "noexceptFunctionChecks": 0, "noexceptExpressionChecks": 0, "validatedABI": True, "objectBytes": 1, "validatedMachine": True, "validatedObject": True, "cfgRounds": 1, "cfgBlocks": 1, "cfgInstructions": 1, "validatedLowIR": True, "accepted": True, "errors": 0, "unsafe": 0}
         self.assertTrue(gate.cfg_policy_ok(policy, summary))
         self.assertFalse(gate.cfg_policy_ok({**policy, "cxxEdition": 26}, summary))
         self.assertFalse(gate.cfg_policy_ok({**policy, "scope": "native-language-edition-scope-v1"}, summary))

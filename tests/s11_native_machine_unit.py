@@ -13,7 +13,7 @@ class MachineGateUnit(unittest.TestCase):
     def test_current_scope_requires_machine_and_serialized_object_evidence(self):
         policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
-                  "scope": "native-abi-scope-v1", "fullStrict": False,
+                  "scope": "native-runtime-scope-v1", "fullStrict": False,
                   "cxxEdition": 26}
         summary = {"kind": "summary", "functions": 2, "initializedFunctions": 2,
                    "referenceBindings": 0, "closedAliasReads": 0,
@@ -36,7 +36,7 @@ class MachineGateUnit(unittest.TestCase):
                    "machineCodeBytes": 24, "machineBranchChecks": 2,
                    "machineRelocationChecks": 2, "machineSectionChecks": 4,
                    "machineSymbolChecks": 2, "machineMirInstructions": 10,
-                   "machinePrunedFunctions": 0, "abiFunctions": 2, "abiCalls": 0, "abiParameterChecks": 0, "abiRegisterArguments": 0, "abiStackArguments": 0, "abiStackArgumentBytes": 0, "abiReturnChecks": 2, "abiSymbolChecks": 2, "abiMangledSymbols": 0, "abiCLinkageSymbols": 0, "validatedABI": True, "objectBytes": 128,
+                   "machinePrunedFunctions": 0, "abiFunctions": 2, "abiCalls": 0, "abiParameterChecks": 0, "abiRegisterArguments": 0, "abiStackArguments": 0, "abiStackArgumentBytes": 0, "abiReturnChecks": 2, "abiSymbolChecks": 2, "abiMangledSymbols": 0, "abiCLinkageSymbols": 0, "runtimeFunctionChecks": 0, "runtimeCallChecks": 0, "noexceptFunctionChecks": 0, "noexceptExpressionChecks": 0, "validatedABI": True, "objectBytes": 128,
                    "validatedMachine": True, "validatedObject": True,
                    "accepted": True, "errors": 0, "unsafe": 0}
         self.assertTrue(gate.machine_policy_ok(policy, summary))

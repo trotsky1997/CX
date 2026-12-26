@@ -20,7 +20,7 @@ from s08_native_language_editions_cli import edition_steps
 
 PACKAGE = "s09-native-cfg"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-abi-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-runtime-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 NEGATIVE = (
     ("uninitialized-merge", "CXN1003", 5),

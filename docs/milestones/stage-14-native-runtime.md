@@ -1,0 +1,15 @@
+# S14 · Native runtime, exceptions, RTTI and TLS
+
+Base official milestone/0.1.0-m2-s13. S14 four scoped gates actually passed. Native-first, strict-safe-first, efficiency-first. 07A PA26/27/28 runtime and library-boundary portion: genuine Native runtime helper bodies, actual exception/cleanup/unwind and runtime RTTI and TLS semantics, bounded supported x86-64 Linux scope, real execution and resource behavior. No fake symbols, fake success or alternative frontend/runtime fallback. Previous typed CFG/object, ABI, machine and internal link evidence remains. S15 SDK discovery, S16 library headers/runtime assembly, S20 general interprocedural Strict and OS/platform extensions remain frozen.
+
+## Six unique current-stage deliverables
+- [x] CXC real Native runtime helper production/integration, actual exception control/cleanup/destruction, runtime type identity/RTTI and TLS behavior for genuinely implemented scope. Actual native internally linked valid runtime and precise reject where unsupported; selected PA cases, real work/resources, sole shared CXC build.
+- [x] CX independent checked-in user runtime fixture: actual implemented meaningful helper/cleanup/exception/type/TLS behavior, real link/run42, strict-admitted cases and explicit separate ordinary Native scenarios where necessary; actual rejected unproved inputs no output/stale and restore. Unit/instrumentation source and draft.
+- [x] CX canonical consumer of actual scoped runtime proof and any real link extensions with existing ABI/machine/link/typed facts; old/Hosted/invalid/unsupported fail closed. Actual targeted unit and default project, no inferred capabilities or fake counters.
+- [x] CXC genuine applicable Strict runtime safety: lifetimes and cleanup, supported exception control or reject unproved escape, truthful type/runtime helpers and TLS identity/path evidence; actual safe accepted case and precise controlled negative source/metadata without unsafe execution or fresh usable output. Distinct policy and tests.
+- [x] Independent actual runtime/EH/RTTI/TLS/helper workloads and resource instrumentation, valid native execution and controlled rejected inputs, actual allocations/releases/unwind/TLS work or applicable counts/time; no host runtime stand-in, fix concrete measured hotspot only.
+- [x] Shared official CXC/CX real build and real default plus independent runtime dogfood and unique real process audit. Preserve and legitimately reuse actual S13 configured PCH/objects via normal dependencies, actual actions/timing/persistent current cache. Precisely distinguish ordinary Native runtime from proven Strict subset.
+
+Speed: coordinate actual interfaces and disjoint sources, finish implementation/test sources/real instrumentation/draft before unique shared compile, then actual execution on exact final artifacts. Only complete four actual gates; no incomplete helper claims. No backwards compatibility, manual hash verification, cross-review, unrelated baseline, speculative optimization, GitHub Actions. S15+ frozen until paired real S14 source release.
+
+[Joint actual receipt](stage-14-native-runtime-joint-receipt.md).
