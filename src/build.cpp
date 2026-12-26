@@ -32,6 +32,7 @@
 #include "native_module_importer.hpp"
 #include "native_module_batch.hpp"
 #include "native_strict_module_execution.hpp"
+#include "native_runtime_obligation.hpp"
 #include "native_sdk_module.hpp"
 #include "native_ownership_profile.hpp"
 #include "native_sdk_discovery.hpp"
@@ -2165,7 +2166,76 @@ int execute_native_strict_module_program(const Plan& plan,const Compiler& cc,con
     else std::cout<<u8(app)<<"\n";
     return 0;
 }
+int execute_native_runtime_obligation_program(const Plan& plan,const Compiler& cc,const Options& opt) {
+    const auto started=std::chrono::steady_clock::now();
+    const auto program=native_strict_program(plan,opt);
+    if(!native_runtime_obligation_requested(plan)||!native_runtime_obligation_capability(cc.native_sdk_discovery))
+        fail("ownership","runtime-obligation transaction capability does not match");
+    const auto parent=artifact(plan.root,"native-strict-program","Native Strict grouped products");
+    fs::create_directories(parent);
+    if(fs::is_symlink(parent))fail("ownership","runtime-obligation transaction requires physical artifact parent");
+    const auto fresh=local(parent,nonce(),"Native runtime-obligation transaction");
+    if(!fs::create_directory(fresh))fail("ownership","cannot create fresh runtime-obligation transaction");
+    ProviderProducts transaction{fresh};
+    const auto source=local(plan.root,program.sources.front(),"Native runtime-obligation source");
+    if(!fs::is_regular_file(source)||fs::is_symlink(source)||
+        source!=(plan.root/path(program.sources.front())).lexically_normal())
+        fail("ownership","runtime-obligation source must be canonical and local");
+    const auto object=fresh/"source.obj",facts=fresh/"provisional.json",
+        typed=fresh/"typed.json",deps=fresh/"dependencies.json",final=fresh/"runtime-closure.json";
+    Strings args={"--target=linux","-std=c++"+std::to_string(program.edition),"-O0","-ffreestanding","-fdiagnostics-color=never"};
+    cc.runtime_flags(args);
+    args.insert(args.end(),{"-nostdinc","-nostdinc++",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+        "--sdk-component=freestanding-runtime","--ownership-facts="+u8(facts),"--typed-facts="+u8(typed),
+        "--dependency-facts="+u8(deps),"-c",u8(source),"-o",u8(object)});
+    Json diagnostics;
+    const auto before=std::chrono::steady_clock::now();
+    // This compile is intentionally not an accepted Strict object. No
+    // ordinary fallback, no reuse: the explicit requested obligation is
+    // independently discharged below or this transaction is discarded.
+    auto provisional_opt=opt;
+    // This only selects the local diagnostic observer. The same pinned
+    // compiler and exact explicit obligation flags are used in the one
+    // compile; no alternate compiler or retry is permitted.
+    provisional_opt.compiler="cxc";provisional_opt.execution_mode="ordinary-native";
+    compile_source(cc,plan.root,plan.root,source,args,"compiling scoped Native runtime obligation",diagnostics,provisional_opt);
+    const auto unit_us=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-before).count();
+    if(fs::is_symlink(object)||!fs::is_regular_file(object))fail("ownership","missing provisional physical object");
+    const auto bytes=require_native_dag_object(object);
+    const auto r=read_runtime_obligation_json(facts),t=read_runtime_obligation_json(typed),d=read_runtime_obligation_json(deps);
+    if(!r||!t||!d||!native_provisional_compile(*r,*t,*d,source,object,program.edition,bytes,cc.native_sdk_discovery))
+        fail("ownership","invalid nonfinal runtime-obligation compile receipt");
+    const auto app=local(fresh,program.output,"Native runtime-obligation application");
+    if(fs::exists(app))fail("ownership","runtime-obligation output collides with current artifacts");
+    Strings link_args={u8(object),"--target=linux","-std=c++"+std::to_string(program.edition),"-O0","-ffreestanding","-nostdinc","-nostdinc++"};
+    cc.runtime_flags(link_args);
+    link_args.insert(link_args.end(),{"--linker=cxclinker",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+        "--sdk-component=freestanding-runtime","-o",u8(app)+".pending"});
+    const auto linked=link_product(plan.root,cc,opt,"",app,cc.exe,link_args,{u8(object)},"app",{});
+    if(!linked.details.contains("nativeLink")||
+       !native_runtime_obligation_link(*r,linked.details.at("nativeLink"),object,app,cc.native_sdk_discovery))
+        fail("ownership","selected runtime obligation was not discharged by actual linked image");
+    const Json proof={{"schema","cx.native-runtime-obligations.v1"},{"scope",native_runtime_obligation_scope},
+        {"accepted",true},{"fullStrict",false},{"compileReceipt",*r},
+        {"linkClosure",linked.details.at("nativeLink").at("runtimeObligationClosure")},
+        {"image",u8(app)},{"imageBytes",fs::file_size(app)}};
+    write(final,proof.dump());
+    Json data={{"schema",1},{"compiler",cc.data()},{"plan",plan.data()},{"status","linked"},
+        {"compiled",1},{"cached",0},{"nativeRuntimeObligations",proof},
+        {"nativeSafety",{{"scope",native_runtime_obligation_scope},{"fullStrict",false},{"frontend","CXCfronted"}}},
+        {"units",Json::array({{{"source",u8(source)},{"object",u8(object)},{"microseconds",unit_us}}})},
+        {"outputs",{{"app",u8(app)},{"object",u8(object)},{"provisional",u8(facts)},{"runtimeClosure",u8(final)}}},
+        {"links",{{program.app,link_args}}},{"linkDetails",{{program.app,linked.details}}},
+        {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now()-started).count()}}}};
+    transaction.keep=true;
+    if(opt.command=="run")return launch(app,opt,plan.root,data);
+    if(opt.json)build_event(opt,data);
+    else std::cout<<u8(app)<<"\n";
+    return 0;
+}
 int execute_native_strict_program(const Plan& plan,const Compiler& cc,const Options& opt) {
+    if(native_runtime_obligation_requested(plan))return execute_native_runtime_obligation_program(plan,cc,opt);
     const auto started=std::chrono::steady_clock::now();
     const auto program=native_strict_program(plan,opt);
     const auto parent=artifact(plan.root,"native-strict-program","Native Strict grouped products");

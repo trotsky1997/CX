@@ -1560,9 +1560,18 @@
             "core-headers",
             "core-module",
             "system",
-            "network"
+            "network",
+            "freestanding-runtime"
           ],
           "x-cx-field": "sdkComponent"
+        },
+        "runtime-obligations": {
+          "description": "Explicit scoped runtime-obligation proof for a local Strict program transaction. Requires the selected freestanding-runtime component and matching producer capability.",
+          "type": "string",
+          "enum": [
+            "native-selected-runtime-obligations-v1"
+          ],
+          "x-cx-field": "runtimeObligations"
         },
         "reproducible": {
           "type": "boolean"

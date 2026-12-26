@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "cx.hpp"
-#include <sstream>
+#include "native_jsonl_lines.hpp"
 
 namespace cx {
 // Native-only CXC is an actual independently built SDK, not a GNU driver
@@ -71,12 +71,14 @@ inline std::optional<int> native_edition_argument(const Strings& args) {
 // accepted or rejected reports; never synthesize borrow/type facts from
 // compiler stderr, object bytes, or absent records.
 inline std::optional<Json> native_runtime_strict_evidence(std::string_view bytes,int expected_edition) {
-    constexpr std::size_t max_events=4098;
-    if(!native_supported_edition(expected_edition) || bytes.empty() || bytes.size()>1024*1024 || bytes.back()!='\n')return {};
-    std::istringstream stream{string(bytes)};
-    string line; Json events=Json::array();
-    while(std::getline(stream,line)) {
-        if(events.size()>=max_events || line.empty())return {};
+    if(!native_supported_edition(expected_edition))return {};
+    detail::NativeJsonlLines lines(bytes);
+    if(!lines.valid())return {};
+    std::string_view line; Json events=Json::array();
+    for(;;) {
+        const auto step=lines.next(line);
+        if(step==detail::NativeJsonlLines::Step::done)break;
+        if(step!=detail::NativeJsonlLines::Step::row)return {};
         auto entry=Json::parse(line,nullptr,false);
         if(!entry.is_object())return {};
         events.push_back(std::move(entry));

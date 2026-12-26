@@ -146,7 +146,7 @@ string port_version(const Json &port) {
     fail("catalog", "missing vcpkg version field");
 }
 
-Json detail(const Source &s, const string &name, const string &at, bool installing = false) {
+Json catalog_source_detail(const Source &s, const string &name, const string &at, bool installing = false) {
     if (s.format == "conan")
         return conan_package(s, name, at, installing);
     Json row = {{"registry", s.name}, {"name", name}, {"dependenciesResolved", false}};
@@ -225,14 +225,14 @@ Json detail(const Source &s, const string &name, const string &at, bool installi
         row["coordinate_status"]=matches.status==OfflineCoordinateStatus::found?"found":matches.status==OfflineCoordinateStatus::ambiguous?"ambiguous":"missing";
     }
     if (s.format == "vcpkg" && at.ends_with("#0"))
-        return detail(s, name, at.substr(0, at.size() - 2));
+        return catalog_source_detail(s, name, at.substr(0, at.size() - 2));
     if (!at.empty() && std::ranges::find(versions, at) == versions.end()) {
         if (s.format == "xmake" && std::ranges::find(versions, "v" + at) != versions.end())
-            return detail(s, name, "v" + at);
+            return catalog_source_detail(s, name, "v" + at);
         if (s.format == "vcpkg" && !at.contains('#'))
             for (auto &ver : versions)
                 if (ver.starts_with(at + "#"))
-                    return detail(s, name, ver);
+                    return catalog_source_detail(s, name, ver);
     }
     if (!at.empty()) {
         if (std::find(versions.begin(), versions.end(), at) == versions.end())
@@ -456,7 +456,7 @@ Json upstream_package(const Registry &reg, const string &name, const string &at,
         fail("version", "bracket ranges require a Conan registry");
     auto row = package_registry(reg.format)
                    ? catalog_detail(reg, name, at, target, installing, settings)
-                   : detail(Source(reg), name, at, installing);
+                   : catalog_source_detail(Source(reg), name, at, installing);
     auto v = row.value("requested_version", row.value("latest_version", ""));
     if (reg.format == "xmake" && row.contains("versions") &&
         std::ranges::find(row.at("versions"), Json("v" + v)) != row.at("versions").end())
@@ -557,7 +557,7 @@ Json registry_record(const string &registry, const string &name, const string &v
     auto facts = registry == "conan" && folder.empty()
                      ? conan_package(conan_registry("conan", Json::object(), Options{}), name,
                                      version, false)
-                     : detail(Source{registry, folder}, name, version);
+                     : catalog_source_detail(Source{registry, folder}, name, version);
     if (facts.value("yanked", false))
         fail("catalog", "this release has been withdrawn");
     Json record = {{"registry", registry}, {"name", name}, {"version", version}};

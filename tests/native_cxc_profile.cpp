@@ -207,10 +207,29 @@ int main(int argc, char** argv) {
             std::ifstream input(name,std::ios::binary);
             return string(std::istreambuf_iterator<char>(input),{});
         };
-        assert(native_runtime_strict_report(raw(argv[1]),std::stoi(argv[2])));
-        auto negative=native_runtime_strict_evidence(raw(argv[3]),std::stoi(argv[4]));
+        const auto positive=raw(argv[1]);const int edition=std::stoi(argv[2]);
+        const auto rejected_raw=raw(argv[3]);const int negative_edition=std::stoi(argv[4]);
+        const auto accepted=native_runtime_strict_report(positive,edition);
+        assert(accepted);
+        auto negative=native_runtime_strict_evidence(rejected_raw,negative_edition);
         assert(negative && !negative->at("summary").at("accepted").get<bool>() && !negative->at("diagnostics").empty());
-        assert(!native_runtime_strict_report(raw(argv[3]),std::stoi(argv[4])));
+        assert(!native_runtime_strict_report(rejected_raw,negative_edition));
+        string crlf;
+        for(char c:positive){if(c=='\n')crlf+='\r';crlf+=c;}
+        assert(native_runtime_strict_report(crlf,edition)==accepted);
+        auto unterminated=positive;unterminated.pop_back();
+        assert(!native_runtime_strict_evidence(unterminated,edition));
+        assert(!native_runtime_strict_evidence(positive+"\n",edition));
+        auto raw_nul=positive;raw_nul.insert(raw_nul.find('\n'),1,'\0');
+        assert(!native_runtime_strict_evidence(raw_nul,edition));
+        auto escaped=rejected_raw;const auto message=escaped.find("\"message\":\"");
+        assert(message!=string::npos);
+        escaped.insert(message+11,"\\u0000");
+        const auto escaped_result=native_runtime_strict_evidence(escaped,negative_edition);
+        assert(escaped_result && !escaped_result->at("summary").at("accepted").get<bool>());
+        const auto& decoded=escaped_result->at("diagnostics").at(0).at("message").get_ref<const string&>();
+        assert(!decoded.empty() && decoded.front()=='\0');
+        assert(!native_runtime_strict_report(escaped,negative_edition));
     } else if(argc==3) {
         std::ifstream input(argv[1],std::ios::binary);
         const string raw(std::istreambuf_iterator<char>(input),{});

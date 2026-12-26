@@ -416,3 +416,28 @@ lifetime claim. Actual original cxrt crosses DispatchError first
 class to selected type_traits_core.hpp12:10, 3.457406399 s, 64
 complete/0 omitted, wide layouts2/lifetime1/fields1+5/one write but
 zero physical regions; no object/link/target, no accepted generation.
+
+## CP34 actual selected runtime obligation transaction
+
+Actual current configured CX closure compared3521 product inputs,
+101 differing source bytes copied. First compile failed actual
+catalog private detail ambiguity after63 CXX progress/PCH1/2 links/
+regen1, 88.403778742 s. Exact private helper rename only then
+retained resume458 CXX+3 links455.228741450 s/PCH0/reconfig0.
+Actual new CX56820504 B. Initial fresh selected transaction refused
+unknown manifest field .165819978 s, exact canonical schema update
+actual1 CXX+link23.233648922 s/PCH0/regen1, no CXC repeat.
+Final actual fresh CX transaction and manifest/source controls PASS:
+one actual strict provisional compile/link/target42, 2856 B object/
+4096 B image, 72 B map/release, four actual linked call sites, six
+actual refusal controls with prior six files preserved. Fresh run
+1.868851861 s, 7 child actions4.194331236 s. No full Native product.
+Counted JSONL actual Native3 actions target42, 26584 B object/
+37024 B image, exact max1 MiB, 4098 rows, three matched maps/releases,
+and actual Host profile checks against retained actual safety rows.
+Original main crossed sstream to fstream at new native_runtime_
+obligation.hpp5:2 in2.751550160 s, no object/link/target.
+Actual canonical local catalog 3 provider controls (vcpkg revision,
+BCR, Xmake v-prefix) passed source-detail and zero connects; earlier
+legacy command refusal retained, no compatibility path. No completed
+Native Strict self-bootstrap generation.

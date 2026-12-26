@@ -503,6 +503,8 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
            !opt.modules.empty())
             fail("cpp2","the current built-in Cpp2 scope admits individual source-only TUs, not modules, grouped proof or legacy translation");
     }
+    const bool runtime_obligations=native_runtime_obligation_requested(plan);
+    if(runtime_obligations)(void)native_strict_program(plan,opt);
     const bool sdk_headers=native_sdk_headers_requested(plan);
     if(sdk_headers)native_sdk_header_application(plan,opt);
     const bool sdk_system=native_sdk_system_requested(plan);
@@ -518,9 +520,11 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
     if(module_batch&&!strict_module_group)(void)native_module_batch_application(plan,opt);
     const auto selected=choose_compiler(plan,opt);
     Compiler target(sdk_module?(sdk_module_component=="core-module"?"native-sdk-core-module":"native-sdk-modules"):
-                    sdk_headers?"native-sdk-core-headers":sdk_system?"native-sdk-system":sdk_network?"native-sdk-network":native_strict_request(opt)?"native-strict":selected,
+                    runtime_obligations?"native-sdk-freestanding-runtime":sdk_headers?"native-sdk-core-headers":sdk_system?"native-sdk-system":sdk_network?"native-sdk-network":native_strict_request(opt)?"native-strict":selected,
                     plan.root,plan.target.id);
     const bool independent_native=native_cxc_sdk(target);
+    if(runtime_obligations&&(!independent_native||!native_runtime_obligation_capability(target.native_sdk_discovery)))
+        fail("ownership","selected CXCfronted lacks matching scoped runtime obligations");
     if(cpp2 && (!independent_native || !native_cpp2_capability(target.native_sdk_discovery)))
         fail("cpp2","selected CXCfronted SDK lacks native-cpp2-scalar-v1");
     if (native_strict_request(opt) && !independent_native)
@@ -563,7 +567,7 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
                 (!provider && ((kind!="app" && kind!="test") ||
                                (opt.command=="run" && kind!="app") || model.value("modules", false))) ||
                 model.contains("precompile") ||
-                (model.contains("sdkComponent") && model.value("sdkComponent",string{})!="core-headers") || model.contains("generators") ||
+                (model.contains("sdkComponent") && model.value("sdkComponent",string{})!="core-headers" && !runtime_obligations) || model.contains("generators") ||
                 model.contains("generatorsDev") || model.contains("generatorsRelease") || model.contains("generateHeader") ||
                 model.contains("api") || model.contains("resources") || node.cfg.contains("cuda") ||
                 required.value("reflection", false) || required.value("contracts", false) ||
@@ -696,11 +700,14 @@ NativeSdkSelection discover_native_sdk(const Path& driver,const string& target,c
     if(native_sdk_selected(selected,"network") &&
        info.value("networkFoundationScope",string{})!="native-loopback-foundation-v1")
         fail("sdk","CXCfronted lacks native-loopback-foundation-v1");
+    if(selected==native_selected_runtime_components() &&
+       info.value("nativeRuntimeObligationScope",string{})!=native_runtime_obligation_scope)
+        fail("sdk","CXCfronted lacks selected runtime-obligation capability");
     const auto prefix=native_sdk_prefix(driver);
     if(!prefix)
         fail("sdk","the Native SDK driver must be a canonical PREFIX/bin/cxc");
     Strings inspect={"sdk","inspect","--root",u8(*prefix),"--target",host().id,"--json"};
-    const auto component=selected.back();
+    const auto component=selected==native_selected_runtime_components()?string("freestanding-runtime"):selected.back();
     if(component!="core")inspect.insert(inspect.end(),{"--component",component});
     const auto discovery=run_process(driver,inspect,fs::current_path());
     if(discovery.status)
@@ -711,6 +718,9 @@ NativeSdkSelection discover_native_sdk(const Path& driver,const string& target,c
         fail("sdk","CXCfronted returned invalid or mismatched native SDK discovery");
     const auto cpp2_version=info.find("cpp2FrontendScope");
     const auto& capabilities=inspected->at("capabilities");
+    if(selected==native_selected_runtime_components() &&
+       capabilities.at("nativeRuntimeObligationScope")!=info.at("nativeRuntimeObligationScope"))
+        fail("sdk","CXCfronted runtime-obligation capability mismatch");
     const auto cpp2_discovery=capabilities.find("cpp2FrontendScope");
     if((cpp2_version==info.end())!=(cpp2_discovery==capabilities.end()) ||
        (cpp2_version!=info.end() && (!cpp2_version->is_string()||*cpp2_version!=*cpp2_discovery)))
@@ -735,7 +745,7 @@ NativeSdkSelection discover_native_sdk(const Path& driver,const string& target,c
 
 Compiler::Compiler(const string &selection, const Path &root, const string &target) {
     const bool native_required=selection=="native-strict" || selection=="native-sdk-modules" ||
-                               selection=="native-sdk-core-headers" || selection=="native-sdk-core-module" || selection=="native-sdk-system" || selection=="native-sdk-network";
+                               selection=="native-sdk-core-headers" || selection=="native-sdk-core-module" || selection=="native-sdk-system" || selection=="native-sdk-network" || selection=="native-sdk-freestanding-runtime";
     const auto selected=native_required ? string("cxc") : selection;
     if(native_required && !target.empty() && target!=host().id)
         fail("compiler","the Native-safe stage requires the local Linux x64 target");
@@ -779,6 +789,7 @@ Compiler::Compiler(const string &selection, const Path &root, const string &targ
         else if(selection=="native-sdk-core-module")components={"core-module"};
         else if(selection=="native-sdk-system")components={"system"};
         else if(selection=="native-sdk-network")components={"network"};
+        else if(selection=="native-sdk-freestanding-runtime")components={"freestanding-runtime"};
         auto discovered=discover_native_sdk(exe,target,components);
         native_sdk_discovery=std::move(discovered.report);
         family="cxc";version=discovered.identity.version;triple=native_sdk_discovery.at("triple").get<string>();
