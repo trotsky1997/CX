@@ -292,3 +292,12 @@ CX maintenance producer56745656 B retained (no full product maintenance rerun),
 matching CP25 CXC actual new original main attempted2.363262167 s and crossed
 <clocale> to nlohmann/json.hpp14467:2 <cctype> isdigit. No object/link/target or
 Native Strict self-bootstrap generation.
+
+CP26 actual scoped JSON ASCII byte classification passed Native3/3,
+every256 byte (10 digits/246 nondigits), and current targeted maintenance
+vendor profile exercised 128 actual ASCII pointers, two Unicode cases
+and132 roundtrips, target42. No full CX maintenance rebuild or PCH repeat.
+Actual matching original CX main crossed <cctype> to nlohmann/json.hpp17570:2
+<iomanip> setfill/setw in2.534006302 s (outer2.705526467 s), no accepted
+object/link/target or Native Strict generation. Raw
+/evidence/S40/receipts/cx-entry-selected-g1-cp26-guard-lease-output-rss.

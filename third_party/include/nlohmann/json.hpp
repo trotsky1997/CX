@@ -14464,7 +14464,7 @@ NLOHMANN_JSON_NAMESPACE_END
 
 
 #include <algorithm> // all_of
-#include <cctype> // isdigit
+#include <cx/json_ascii.hpp> // CX JSON Pointer ASCII digit
 #include <cerrno> // errno, ERANGE
 #include <cstdlib> // strtoull
 #ifndef JSON_NO_IO
@@ -14823,7 +14823,7 @@ class json_pointer
                     std::all_of(reference_token.begin(), reference_token.end(),
                                 [](const unsigned char x)
                 {
-                    return std::isdigit(x);
+                    return ::cx::detail::json_ascii_digit(x);
                 });
 
                 // change value to array for numbers or "-" or to object otherwise
