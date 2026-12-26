@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxrt.hpp"
-#include "../../support/cx/core/bounded.hpp"
+#include "../../support/cx/core/checked_integer_ops.hpp"
 #include <algorithm>
 #include <atomic>
 #include <bit>

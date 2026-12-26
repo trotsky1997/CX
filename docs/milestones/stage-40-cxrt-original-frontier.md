@@ -79,3 +79,11 @@ Single actual compiler action2.595437695 s,
 /evidence/S40/receipts/cxrt-selected-compare-frontier.
 Distinct actual prerequisite, no speculative generic range
 claim and full product remains blocked.
+
+
+CP20 actual changed cxrt source on the existing matching CP19
+producer crossed <ranges> using its precise integer operation
+dependency. Next real original cxrt.cpp5:2 missing <atomic>,
+compile1.488111221 s / outer1.595170362 s, no object/link/target.
+Raw /evidence/S40/receipts/cxrt-selected-checked-integer-frontier.
+No repeated unchanged original probe after maintenance.

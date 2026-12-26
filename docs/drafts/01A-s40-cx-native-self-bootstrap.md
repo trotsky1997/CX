@@ -250,3 +250,11 @@ original Strict compile1.868638088 s / outer2.040120419 s, exit1,
 zero object or link. Raw
 /evidence/S40/receipts/cx-entry-selected-g1-cp19-alias-compare-transaction.
 No original product acceptance or vendor semantic admission.
+
+The matching CP20 original CX entry crossed exception and
+reached the actual vendor nlohmann/json.hpp:2570:6 missing
+cassert (default JSON_ASSERT). One actual original Strict
+compiler action 2.019097925 s / outer 2.186245961 s, no object
+or link. Raw /evidence/S40/receipts/cx-entry-selected-g1-cp20-exception-boundary.
+This is a new required header frontier, not vendor or original
+product admission.
