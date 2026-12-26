@@ -138,7 +138,13 @@ inline std::optional<Json> native_runtime_strict_evidence(std::string_view bytes
                count("abiReturnChecks")<functions)return {};
             if(count("integerRuleChecks")!=count("integerRuleProved") ||
                count("integerRuleFunctions")>count("functions") ||
-               (count("functions")>0 && count("integerRuleWorkSteps")==0) ||
+               // The actual solver skips functions without integer rule
+               // candidates. An entirely zero receipt is valid; any
+               // partial nonzero receipt needs real eligible functions.
+               (count("integerRuleFunctions")==0 &&
+                (count("integerRuleChecks")!=0 || count("integerRuleProved")!=0 ||
+                 count("integerRuleWorkSteps")!=0 || count("integerRuleStateCells")!=0)) ||
+               (count("integerRuleFunctions")>0 && count("integerRuleWorkSteps")==0) ||
                (count("mutableAliasWrites")>0 && count("exclusiveLoanChecks")==0))return {};
             if(!diagnostics.empty() || s.at("functions")==0 ||
                s.at("functions")!=s.at("initializedFunctions") ||

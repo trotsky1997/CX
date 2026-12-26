@@ -126,8 +126,15 @@ int main(int argc, char** argv) {
     assert(!admit(rows(policy,incomplete)));
     auto scalar=summary;scalar["referenceBindings"]=0;scalar["closedAliasReads"]=0;
     for(const auto* counter:{"objectLayoutChecks","objectLifetimeChecks","memberAccessChecks","objectCallChecks","objectMemoryRegions","objectFieldReads","objectFieldWrites"})scalar[counter]=0;
-    for(const auto* counter:{"integerRuleChecks","integerRuleProved","sharedLoanChecks","exclusiveLoanChecks","lexicalLoanEnds","mutableAliasWrites"})scalar[counter]=0;
+    for(const auto* counter:{"integerRuleFunctions","integerRuleChecks","integerRuleProved","integerRuleWorkSteps","integerRuleStateCells","sharedLoanChecks","exclusiveLoanChecks","lexicalLoanEnds","mutableAliasWrites"})scalar[counter]=0;
     assert(admit(rows(policy,scalar)));
+    // Actual no-candidate scalar report has zero integer solver work.
+    // A partially populated zero-function receipt contradicts that scope.
+    for(const auto* counter:{"integerRuleFunctions","integerRuleWorkSteps","integerRuleStateCells"}){
+        auto contradictory=scalar;contradictory[counter]=1;assert(!admit(rows(policy,contradictory)));
+    }
+    auto contradictory=scalar;contradictory["integerRuleChecks"]=1;contradictory["integerRuleProved"]=1;
+    assert(!admit(rows(policy,contradictory)));
     // Actual-shaped negative diagnostics: admitted to the diagnostic channel,
     // never accepted as safety evidence or an object.
     auto rejected=summary;rejected["accepted"]=false;rejected["errors"]=1;
