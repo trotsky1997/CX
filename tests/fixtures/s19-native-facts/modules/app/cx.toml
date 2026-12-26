@@ -1,0 +1,17 @@
+[package]
+name = "app"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[dependencies]
+provider = "workspace"
+
+[native]
+kind = "app"
+modules = true
+sources = ["app/main.cpp"]
+output = "consumer"

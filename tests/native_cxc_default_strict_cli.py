@@ -77,6 +77,7 @@ int main(){return calc::answer();}
     assert discovered["accepted"] is True and discovered["backend"]=="native" and discovered["profile"]=="native-minimal",discovered
     assert discovered["target"]=="linux-x64" and discovered["triple"]=="x86_64-pc-linux-gnu",discovered
     assert discovered["capabilities"]["moduleProviderScope"]=="native-module-provider-v1" and discovered["capabilities"]["moduleImporterScope"]=="native-module-importer-v1",discovered
+    assert discovered["capabilities"]["typedFactsScope"]=="native-typed-facts-v1" and discovered["capabilities"]["diagnosticFactsScope"]=="native-production-diagnostics-v1",discovered
     assert discovered["root"]==str(cxc.parent.parent) and discovered["driver"]==str(cxc) and discovered["driverIdentity"]=="same-file",discovered
     assert discovered["sysroot"]==str(cxc.parent.parent/"sysroot") and Path(discovered["sysroot"]).is_dir(),discovered
     assert query_info["scanner"] is None and query_info["std"] is None,query_info
@@ -158,6 +159,8 @@ int main(){return calc::answer();}
     assert all(link[name]["gpu"]==0 for name in ("symbols","archives","relocations")),link
     assert link["relocations"]["pc64Gpu"]==0 and link["relocations"]["fallbackSections"]==0,link
     build_records=verify_trace(pos,"build.exec",True)
+    assert not any("--typed-facts=" in row or "--diagnostic-facts=" in row for row in build_records),build_records
+    assert "typedFacts" not in report["units"][0] and "diagnosticFacts" not in report["units"][0],report["units"][0]
     run=call(pos,"run","--offline",trace="run.exec",check=False)
     assert run.returncode==42,run
     run_records=verify_trace(pos,"run.exec",True)
@@ -172,6 +175,34 @@ int main(){return calc::answer();}
     assert not any(f'execve("{exe}"' in row for row in link_failure_records),link_failure_records
     assert exe.is_file() and exe.stat().st_size==old_size
     assert not any(pos.rglob("*.pending")) and not any(pos.rglob("*.native-link-facts.json"))
+    (pos/"main.cpp").write_text("#include <cstdint>\nnamespace calc { int answer() { std::int32_t n=41; n=42; return n; } }\nint main(){return calc::answer();}\n")
+    # Actual independent opt-in reports from the same real Strict compile.
+    fact_build=call(pos,"build","--offline","--json","--typed-facts","--diagnostic-facts","-j1",trace="typed-build.exec")
+    fact_doc=json.loads(fact_build.stdout);fact_report=fact_doc.get("data",fact_doc)
+    fact_unit=fact_report["units"][0]
+    typed=fact_unit["typedFacts"];diag=fact_unit["diagnosticFacts"]
+    assert typed["schema"]=="cxc.native-typed-facts.v1" and typed["scope"]=="native-typed-facts-v1" and typed["safety"]=="strict",typed
+    assert typed["accepted"] is True and typed["columnUnit"]=="byte" and typed["cxxEdition"]==26,typed
+    assert typed["work"]["typeRows"]==len(typed["types"]) and typed["work"]["entityRows"]==len(typed["entities"]) and typed["work"]["directCalls"]>0,typed["work"]
+    assert typed["work"]["declarations"]==len(typed["declarations"]) and typed["work"]["expressions"]==len(typed["expressions"]),typed["work"]
+    assert typed["imports"]==[] and str(header_root/"cstdint") in typed["dependencies"] and str(header_root/"stdint.h") in typed["dependencies"],typed
+    assert diag["schema"]=="cxc.native-diagnostic-facts.v1" and diag["accepted"] is True and diag["complete"] is True,diag
+    fact_records=verify_trace(pos,"typed-build.exec",True)
+    actual_fact_row=next(row for row in fact_records if f'execve("{cxc}"' in row and '"-c"' in row)
+    assert actual_fact_row.count("--typed-facts=")==1 and actual_fact_row.count("--diagnostic-facts=")==1,actual_fact_row
+    assert not (pos/".cx/compile_facts.json").exists() and "compileFactsFile" not in fact_report
+    current_obj=Path(fact_unit["object"])
+    (pos/"main.cpp").write_text("int main(){return unresolved_name;}\n")
+    fact_failure=call(pos,"build","--offline","--json","--typed-facts","--diagnostic-facts","-j1",trace="typed-failed.exec",check=False)
+    assert fact_failure.returncode!=0,fact_failure
+    failed_doc=json.loads(fact_failure.stdout);failed_diag=failed_doc["diagnosticFacts"]
+    assert failed_diag["accepted"] is False and failed_diag["diagnosticCount"]>0 and "typedFacts" not in failed_doc,failed_doc
+    actual_error=next(row for row in failed_diag["diagnostics"] if "undeclared name" in row["message"])
+    assert actual_error["severity"]=="error" and actual_error["stage"]=="semantic",actual_error
+    assert actual_error["location"]["line"]==1 and actual_error["location"]["column"]==19,actual_error
+    assert actual_error["location"]["columnUnit"]=="byte",actual_error
+    failed_fact_records=verify_trace(pos,"typed-failed.exec",False)
+    assert not current_obj.exists() and not (pos/".cx/compile_facts.json").exists()
     (pos/"main.cpp").write_text("#include <cstdint>\nnamespace calc { int answer() { std::int32_t n=41; n=42; return n; } }\nint main(){return calc::answer();}\n")
     # One genuine provider-only CXC action, not GCC/BMI reconstruction or a link.
     provider=project("provider", "")
@@ -276,7 +307,7 @@ sources = ["app/main.cpp"]
         assert ('"--safety-report=' not in compile_rows[1]) is ordinary,records
         assert any('"--linker=cxclinker"' in row for row in records) is linked,records
         return records
-    module_built=call(module_app,"build","--mode","ordinary-module","--offline","--json","-j1",trace="module-build.exec")
+    module_built=call(module_app,"build","--mode","ordinary-module","--offline","--json","--typed-facts","--diagnostic-facts","-j1",trace="module-build.exec")
     module_doc=json.loads(module_built.stdout);module_report=module_doc.get("data",module_doc)
     assert module_report["providerOnly"] is False and module_report["status"]=="linked" and module_report["moduleImportMode"]=="ordinary-native" and module_report["compiled"]==2,module_report
     module_proof=module_report["nativeModuleImport"];module_provider=module_report["nativeModuleProvider"]
@@ -290,7 +321,15 @@ sources = ["app/main.cpp"]
     assert module_report["units"][0]["nativeSafety"]["summary"]["accepted"] is True and "nativeSafety" not in module_report["units"][1] and "nativeSafety" not in module_report,module_report
     assert module_obj.stat().st_size==module_proof["objectBytes"] and module_exe.read_bytes()[:4]==b"\x7fELF",module_proof
     assert next(iter(module_report["linkDetails"].values()))["nativeLink"]["proof"]["validatedImage"] is True,module_report
+    importer_typed=module_report["units"][1]["typedFacts"];importer_diag=module_report["units"][1]["diagnosticFacts"]
+    assert "typedFacts" not in module_report["units"][0] and "diagnosticFacts" not in module_report["units"][0],module_report
+    assert importer_typed["safety"]=="ordinary-native" and importer_typed["imports"]==[{"name":"default_imported","bmi":module_provider["bmi"]}],importer_typed
+    assert any(row["name"]=="imported_answer" and row["imported"] is True and row["module"]=="default_imported" for row in importer_typed["entities"]),importer_typed
+    assert importer_diag["accepted"] is True and importer_typed["work"]["directCalls"]>0,importer_typed
     module_records=module_trace("module-build.exec",True,True)
+    module_compile_rows=[row for row in module_records if f'execve("{cxc}"' in row and '"-c"' in row]
+    assert "--typed-facts=" not in module_compile_rows[0] and "--diagnostic-facts=" not in module_compile_rows[0],module_compile_rows
+    assert module_compile_rows[1].count("--typed-facts=")==1 and module_compile_rows[1].count("--diagnostic-facts=")==1,module_compile_rows
     imported_run=call(module_app,"run","--mode","ordinary-module","--offline","--json",trace="module-run.exec",check=False)
     assert imported_run.returncode==42,imported_run
     run_doc=json.loads(imported_run.stdout)
@@ -362,12 +401,12 @@ sources = ["app/main.cpp"]
     if a.previous_native_cxc:
         prior=a.previous_native_cxc.resolve()
         info=json.loads(subprocess.check_output([str(prior),"--backend=native","--version","--json"],text=True))
-        assert info["safetyScope"]=="native-runtime-scope-v1" and info.get("linkProofScope")=="native-link-scope-v1" and info.get("sdkDiscoverySchema")=="cxc.native-sdk-discovery.v1" and info.get("moduleProviderScope")=="native-module-provider-v1" and info.get("moduleImporterScope")!="native-module-importer-v1",info
+        assert info["safetyScope"]=="native-runtime-scope-v1" and info.get("linkProofScope")=="native-link-scope-v1" and info.get("sdkDiscoverySchema")=="cxc.native-sdk-discovery.v1" and info.get("moduleProviderScope")=="native-module-provider-v1" and info.get("moduleImporterScope")=="native-module-importer-v1" and info.get("typedFactsScope")!="native-typed-facts-v1",info
         command=[a.strace,"-f","-e","trace=execve","-s","8192","-o",str(pos/"previous.exec"),
                  str(cx),"build","--offline"]
         res=subprocess.run(command,cwd=pos,env={**env,"CX_CXC":str(prior)},
                            text=True,capture_output=True,timeout=180)
-        assert res.returncode!=0 and "native-module-importer-v1" in res.stderr+res.stdout,res
+        assert res.returncode!=0 and "native-typed-facts-v1" in res.stderr+res.stdout,res
         trace=(pos/"previous.exec").read_text()
         assert '"-c"' not in trace and "--linker=cxclinker" not in trace,trace
     # Retain the observed CX receipt durations; these are action durations,
@@ -379,6 +418,6 @@ sources = ["app/main.cpp"]
     assert len(timing["unitActionUs"])==1 and len(timing["nativeLinkActionUs"])==1,timing
     assert all(type(v) is int and v>=0 for v in timing["unitActionUs"]+timing["nativeLinkActionUs"]),timing
     print(json.dumps({"profile":report["nativeSafety"],"summary":evidence["summary"],
-                     "observedActionTiming":timing,"nativeSdk":discovered,"nativeLink":link,"nativeModuleProvider":provider_proof,"nativeModuleImport":module_proof,"moduleImportMode":"ordinary-native","providerOnly":True,"providerTiming":provider_report["timings"],"missingEntryRejectedWithoutOldExec":True,
+                     "observedActionTiming":timing,"nativeSdk":discovered,"nativeLink":link,"nativeModuleProvider":provider_proof,"nativeModuleImport":module_proof,"moduleImportMode":"ordinary-native","typedFacts":typed,"diagnosticFacts":diag,"rejectedDiagnosticFacts":failed_diag,"importerTypedFacts":importer_typed,"providerOnly":True,"providerTiming":provider_report["timings"],"missingEntryRejectedWithoutOldExec":True,
                      "programExit":42,"uninitializedRejected":True,"unknownExternalCallRejected":True,
-                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"escapeRejected":True,"unresolvedLookupNoInventedEvidence":True,"actualRejectedEvidence":[uninitialized,unknown,escaped],"execReceipts":module_records+module_run_records+strict_records+provider_records+sdk_records+build_records+run_records+link_failure_records+bad_records+unknown_records+escape_records+unresolved_records}))
+                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"escapeRejected":True,"unresolvedLookupNoInventedEvidence":True,"actualRejectedEvidence":[uninitialized,unknown,escaped],"execReceipts":fact_records+failed_fact_records+module_records+module_run_records+strict_records+provider_records+sdk_records+build_records+run_records+link_failure_records+bad_records+unknown_records+escape_records+unresolved_records}))

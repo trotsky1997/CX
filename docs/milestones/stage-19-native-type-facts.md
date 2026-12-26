@@ -1,0 +1,15 @@
+# S19 · Native typed facts and production diagnostics
+
+Base official milestone/0.1.0-m2-s18. S19 four scoped gates actually passed. Native-first, strict-safe-first, efficiency-first. 33A/15A: production typed facts, genuinely structured diagnostics, actual source locations, and real dependency/report facts from the existing supported Native semantic path. Never reconstruct absent facts, mislabel ordinary imported body effects Strict, or make unsupported C++ claims. Stable bounded opt-in output; reuse existing typed information rather than reparsing. Measure actual production/lookup/serialization work. S20 cross-procedure Strict and all later stages remain frozen.
+
+## Six unique current-stage deliverables
+- [x] CXCfronted actual typed facts production from real parser/semantic/type/lookup/selection/import/available dependencies, explicit opt-in report and real counts, stable bounded schema. Existing facts reused; unknown or unmodeled fact absent, not guessed. Direct units, real source/trace tests, draft; one shared official CXC increment.
+- [x] CX independent actual user project using Native facts and production diagnostics: verify real known types, selected names/dependencies, source locations and ordinary/Strict distinction, genuine negative/restoration and actual report request/no-request work. Independent unit and instrumentation source/draft.
+- [x] CX actual production bridge for explicit Native fact/diagnostic request, real bounded report consumption and actual source/dependency bindings; truthful absence or malformed/failed report refusal. Actual default project and units/draft. No premature project cache or module-merge policy.
+- [x] CXC production structured actual diagnostics with real source coordinates/severity/rule if available, bounded deterministic records, no fake positions/rules, proper failure output boundaries, correct real negative and positive source tests. Unique diagnostic implementation ownership with lane1 contract.
+- [x] Independent actual Native typed-facts and structured diagnosis workload, real producer/reader/lookup counts/bytes/timing, actual opted-in versus opted-out work on same existing feature, bounded negatives and physical process audit. No synthetic counters or speedup claims, no irrelevant baseline. Test and draft.
+- [x] Shared genuine production incremental CXC/CX builds, actual installed Native SDK, CX dogfood and independent production report/diagnostic source and process trace on final exact scope, actual action/timing/cache evidence. All genuine gates execute once on shared final products.
+
+Speed: lock API/schema and disjoint code first; implement feature plus unit and actual instrumentation source plus draft before shared build. Reuse S18 real configured PCH/dependencies, execute current tests, fix only actual scoped defects; increment affected source only. Four gates before checking boxes and paired release/close. No backward compatibility, manual hashes, cross-review, unrelated baselines, external fallback or GitHub Actions. S20+ frozen.
+
+Actual scoped acceptance: [joint actual receipt](stage-19-native-type-facts-joint-receipt.md).

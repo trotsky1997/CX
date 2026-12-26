@@ -57,6 +57,8 @@ def sdk_report_ok(report, root, manifest_bytes, driver_bytes, archive_bytes):
     if any(capabilities.get(k) != v for k, v in {"strictScope": "native-runtime-scope-v1",
            "linkProofScope": "native-link-scope-v1", "moduleProviderScope": "native-module-provider-v1",
            "moduleImporterScope": "native-module-importer-v1",
+           "typedFactsScope": "native-typed-facts-v1",
+           "diagnosticFactsScope": "native-production-diagnostics-v1",
            "runtimeModel": "course-initial-thread"}.items()):
         return False
     work = report.get("work")

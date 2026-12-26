@@ -217,7 +217,7 @@ string native_dependencies(const Input &unit, const Path &depfile) {
 void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc, Inputs &in,
              const string &compiler) {
     auto start = Clock::now();
-    const bool collect_facts = (opt.compile_facts || opt.analyzer_collect_semantic) && !unit.host;
+    const bool collect_facts = (opt.compile_facts || opt.analyzer_collect_semantic || opt.typed_facts || opt.diagnostic_facts) && !unit.host;
     auto rel = u8(unit.file.lexically_relative(unit.cwd));
     if (rel.starts_with('-') || rel.starts_with('@'))
         rel = "./" + rel;
@@ -1599,7 +1599,10 @@ struct NativeBuild {
                              {"cached", u.hit},
                              {"microseconds", u.micros},
                              {"level", 0}});
-            if (!u.compile_facts.is_null()) graph.back()["compileFacts"] = u.compile_facts;
+            if(opt.typed_facts || opt.diagnostic_facts){
+                for(const auto* field:{"typedFacts","diagnosticFacts"})
+                    if(u.compile_facts.contains(field))graph.back()[field]=u.compile_facts.at(field);
+            }else if (!u.compile_facts.is_null()) graph.back()["compileFacts"] = u.compile_facts;
             if (wants_resolutions(opt)) {
                 graph.back()["language"] = u.c_source ? "c" : "c++";
                 graph.back()["executionRole"] = u.host ? "host" : "target";

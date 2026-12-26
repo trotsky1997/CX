@@ -1,4 +1,5 @@
 #include "native_cxc_profile.hpp"
+#include "native_production_facts.hpp"
 #include "build_state.hpp"
 #include "diagnostic.hpp"
 #include "cpp2_compile_material.hpp"
@@ -510,7 +511,7 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
     std::unique_ptr<Temp> material;
     Path report;
     std::optional<string> source_text;
-    if (compile_facts) {
+    if (compile_facts && (opt.compile_facts || opt.analyzer_collect_semantic)) {
         *compile_facts = {{"status", "unsupported"}, {"directory", u8(cwd)}, {"compilerSource", u8((cwd / source).lexically_normal())}};
         const auto local_source = (cwd / source).lexically_normal();
         if (fs::is_regular_file(local_source) && fs::file_size(local_source) <= 16u * 1024u * 1024u) {
@@ -520,6 +521,40 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
             material = std::make_unique<Temp>();
             report = material->dir / "compile-facts.json";
             output.command.push_back("--emit-compile-facts=" + u8(report));
+        }
+    }
+    std::unique_ptr<Temp> production_material;
+    Path typed_file,diagnostic_file,production_object;
+    std::optional<int> production_edition;
+    std::optional<Json> typed_report,diagnostic_report;
+    const auto production_source=(cwd/source).lexically_normal();
+    std::map<string,string> production_imports;
+    if(opt.typed_facts || opt.diagnostic_facts) {
+        if(!compile_facts || !native_cxc_sdk(cc) || opt.compile_facts || opt.analyzer_collect_semantic)
+            fail("facts","Native production facts require a distinct actual Native compile action");
+        const auto out=std::find(output.command.begin(),output.command.end(),"-o");
+        production_edition=native_edition_argument(output.command);
+        if(!production_edition || out==output.command.end() || out+1==output.command.end() ||
+           std::count(output.command.begin(),output.command.end(),"-o")!=1)
+            fail("facts","missing selected Native production facts edition or object");
+        production_object=(cwd/path(*(out+1))).lexically_normal();
+        if(production_object.extension()!=".o")fail("facts","Native production facts require an object compile");
+        for(const auto& argument:output.command)if(argument.starts_with("--module-import=")){
+            const auto mapping=argument.substr(string("--module-import=").size());
+            const auto separator=mapping.find('=');
+            if(separator==string::npos || separator==0 || separator+1==mapping.size() ||
+               !production_imports.emplace(mapping.substr(0,separator),mapping.substr(separator+1)).second)
+                fail("facts","invalid explicit Native module mapping");
+        }
+        *compile_facts=Json::object();
+        production_material=std::make_unique<Temp>();
+        if(opt.typed_facts){
+            typed_file=production_material->dir/"typed.json";
+            output.command.push_back("--typed-facts="+u8(typed_file));
+        }
+        if(opt.diagnostic_facts){
+            diagnostic_file=production_material->dir/"diagnostics.json";
+            output.command.push_back("--diagnostic-facts="+u8(diagnostic_file));
         }
     }
     Path native_object,native_report,native_sidecar;
@@ -543,6 +578,31 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
         output.command.push_back("--safety-report="+u8(native_report));
     }
     auto result = run_process(cc.exe, output.command, cwd);
+    if(production_material) {
+        const auto read_report=[](const Path& file){
+            if(!fs::is_symlink(file) && fs::is_regular_file(file) &&
+               fs::file_size(file)<=native_production_facts_limit)return read(file);
+            return string{};
+        };
+        const auto invalid=[&](const string& kind,const string& message){
+            fs::remove(production_object);
+            if(!native_sidecar.empty())fs::remove(native_sidecar);
+            fail(kind,message+(result.status?": "+trim(result.err+"\n"+result.out):""));
+        };
+        if(opt.diagnostic_facts){
+            diagnostic_report=native_diagnostic_facts(read_report(diagnostic_file),cwd,
+                                                      production_source,result.status==0);
+            if(!diagnostic_report)
+                invalid("diagnostic-facts","missing, malformed or contradictory CXCfronted diagnostic facts");
+        }
+        if(opt.typed_facts && !result.status){
+            typed_report=native_typed_facts(read_report(typed_file),cwd,production_source,
+                                            *production_edition,native_strict_request(opt),production_imports);
+            if(!typed_report)
+                invalid("typed-facts","missing, malformed or contradictory CXCfronted typed facts");
+        }else if(opt.typed_facts && fs::exists(typed_file))
+            invalid("typed-facts","rejected CXCfronted compile unexpectedly published accepted typed facts");
+    }
     if(native_evidence) {
         string bytes;
         if(fs::is_regular_file(native_report) && !fs::is_symlink(native_report) &&
@@ -580,10 +640,19 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
                         {"message",d.at("message")},{"unsupported",d.at("unsupported")},
                         {"origin","CXCfronted"}});
             }
+            if(diagnostic_report && result.status) {
+                if(!error.evidence.is_object())error.evidence=Json::object();
+                error.evidence["nativeDiagnosticFacts"]=*diagnostic_report;
+                error.diagnostics=native_production_diagnostics(*diagnostic_report);
+            }
             throw error;
         }
         try {write(native_sidecar,bytes);}
         catch (...) {fs::remove(native_object);fs::remove(native_sidecar);throw;}
+    }
+    if(production_material && !result.status) {
+        if(typed_report)(*compile_facts)["typedFacts"]=*typed_report;
+        if(diagnostic_report)(*compile_facts)["diagnosticFacts"]=*diagnostic_report;
     }
     if (!result.status && material) {
         constexpr std::uintmax_t max_report_bytes = 32 * 1024 * 1024;
@@ -618,6 +687,20 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
         }
         (*compile_facts)["semantic"] = std::move(semantic);
         if (compile_facts->at("semantic").value("status", string{}) == "collected") (*compile_facts)["inputMaterials"] = analyzer_observed_inputs(project, compile_facts->at("semantic").at("report"), cwd);
+    }
+    if(diagnostic_report) {
+        records=native_production_diagnostics(*diagnostic_report);
+        if(policy)apply_diagnostic_pattern_policy(records,*policy);
+        if(result.status){
+            internal::Failure failure("compiler",action+" failed (exit "+std::to_string(result.status)+")\n"+
+                                      trim(result.err+"\n"+result.out));
+            failure.evidence={{"nativeDiagnosticFacts",*diagnostic_report}};
+            failure.diagnostics=std::move(records);
+            throw failure;
+        }
+        if(verbose || records.empty())std::osyncstream(cerr)<<result.err;
+        else if(!opt.json)print_diagnostics(records);
+        return result.err;
     }
     if (!result.status && result.err.empty())
         return {};

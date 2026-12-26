@@ -4,6 +4,7 @@
 #include "native_sdk_discovery.hpp"
 #include "native_module_provider.hpp"
 #include "native_module_importer.hpp"
+#include "native_production_facts.hpp"
 #include "build_state.hpp"
 #include "msvc_backend.hpp"
 #include "resolutions.hpp"
@@ -543,6 +544,10 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
         const auto runtime = node.cfg.value("toolchain", Json::object()).value("runtime", string("auto"));
         const auto selected_device = requested_compile_device(plan, opt);
         const bool provider=native_module_provider_requested(plan);
+        if((opt.typed_facts || opt.diagnostic_facts) && (opt.compile_facts || opt.analyzer_collect_semantic))
+            fail("facts","Native production facts are distinct from LowIR or analyzer collection");
+        if((opt.typed_facts || opt.diagnostic_facts) && provider && !importer)
+            fail("facts","Primary module provider uses its separate Native provider proof");
         if(importer) (void)native_module_importer(plan,opt);
         else if(provider) (void)native_module_provider(plan,opt);
         if(opt.execution_mode=="ordinary-module" && !importer)
@@ -699,6 +704,8 @@ Compiler::Compiler(const string &selection, const Path &root, const string &targ
             fail("module","CXCfronted lacks native-module-provider-v1");
         if(!native_module_importer_capability(info))
             fail("module","CXCfronted lacks native-module-importer-v1");
+        if(!native_production_facts_capability(info))
+            fail("facts","CXCfronted lacks native-typed-facts-v1 or native-production-diagnostics-v1");
         if(!native_sdk_capability(info))
             fail("sdk","CXCfronted lacks cxc.native-sdk-discovery.v1");
         const auto prefix=native_sdk_prefix(exe);
