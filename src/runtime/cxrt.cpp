@@ -3,13 +3,13 @@
 #include "../../support/cx/core/checked_integer_ops.hpp"
 #include <algorithm>
 #include "dispatch_counter.hpp"
-#include <bit>
 #include <cstdio>
 #include <stdexcept>
 #include <thread>
 #include <vector>
 
 #ifdef _WIN32
+#include <bit>
 #include <windows.h>
 #else
 #include <sched.h>

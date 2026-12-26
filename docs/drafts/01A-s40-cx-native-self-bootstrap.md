@@ -267,3 +267,9 @@ exit1 without object/link. Raw
 Prior mixed maintenance candidate evidence; exact producer/
 cache correction is separately pending, no complete original
 product or vendor acceptance.
+
+Coherent CP22 original CX entry crossed numeric and reached
+actual nlohmann/json.hpp:6467:6 missing istream. One original
+Strict compile 2.322051096 s, exit1 without object/link.
+Raw /evidence/S40/receipts/cx-entry-selected-g1-cp22-target-output-numeric.
+No complete vendor or original product admission.
