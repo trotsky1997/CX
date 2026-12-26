@@ -43,7 +43,11 @@ inline bool native_fact_point(const Json& p) {
         native_fact_coordinate(p.at("column"));
 }
 inline bool native_diagnostic_point(const Json& p) {
-    return native_fact_point(p) && p.at("columnUnit")=="byte" && p.at("system").is_boolean();
+    // Mapped Strict diagnostics have an observed source point, but no
+    // source-manager system-header classification. Preserve that actual
+    // null, rather than rejecting the point or inventing a Boolean.
+    return native_fact_point(p) && p.at("columnUnit")=="byte" &&
+           (p.at("system").is_boolean() || p.at("system").is_null());
 }
 inline std::optional<Json> native_typed_facts(std::string_view bytes,const Path& cwd,const Path& source,
     int edition,bool strict,const std::map<string,string>& expectedImports) {

@@ -35,6 +35,24 @@ int main(){
     assert(diag(diagnostic)==diagnostic);
     const auto normalized=native_production_diagnostics(diagnostic);
     assert(normalized.size()==1 && !normalized[0].contains("code") && normalized[0]["column"]==19);
+    auto strict=diagnostic;
+    auto& mapped=strict["diagnostics"][0];
+    mapped["stage"]="strict";mapped["code"]="CXN1003";
+    mapped["message"]="possibly uninitialized scalar read: value";
+    mapped["location"]["line"]=5;mapped["location"]["column"]=12;
+    mapped["location"]["system"]=nullptr;mapped["range"]=nullptr;
+    strict["rangeQueries"]=0;strict["locationQueries"]=0;
+    assert(diag(strict)==strict);
+    auto strict_rows=native_production_diagnostics(strict);
+    assert(strict_rows[0]["code"]=="CXN1003" && strict_rows[0]["line"]==5 &&
+           strict_rows[0]["column"]==12 && !strict_rows[0].contains("range") &&
+           !strict_rows[0].contains("system"));
+    mapped["location"]["system"]="unknown";assert(!diag(strict));
+    mapped["location"].erase("system");assert(!diag(strict));
+    auto system=diagnostic;
+    auto& sys=system["diagnostics"][0];
+    sys["location"]["system"]=true;sys["range"]["start"]["system"]=true;sys["range"]["end"]["system"]=true;
+    assert(diag(system)==system);
     auto missing=diagnostic;missing["diagnostics"][0]["location"]=nullptr;missing["diagnostics"][0]["range"]=nullptr;
     assert(diag(missing));assert(!native_production_diagnostics(missing)[0].contains("source"));
     auto diag_bad=[&](const char* path,auto value){auto copy=diagnostic;copy[Json::json_pointer(path)]=value;assert(!diag(copy));};
