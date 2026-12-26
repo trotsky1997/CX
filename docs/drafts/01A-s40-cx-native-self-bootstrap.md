@@ -554,3 +554,17 @@ CP41 actual matching remove_pointer Strict13/13; causal original
 cxrt reaches is_trivially_copyable typed intrinsic selected
 type_traits_core24:1,3.411622098 s rc1,64 complete/0 omitted,
 traits findings4→2,no object/link/target. No full Native generation.
+
+## CP42 trivial copy and convertible trait
+
+Actual genuine selected implicit convertibility source5/5,
+installed positive3/3,42 assertions,one actual runtime conversion
+and zero trait side effects,1692 B matching installed wrapper.
+Actual original main with matching CP42 crosses prior json.hpp327
+to json.hpp3433:45 std::is_object<T>::value undeclared nested name,
+3.897036523 s rc1,no object/link/target.
+Actual selected trivial-copy class Strict12/12; causal original
+cxrt reaches remaining is_trivially_copyable_v variable template
+selected type_traits_core22:1,3.512832988 s rc1,64 complete0 omitted,
+type_traits findings2→1,no object/link/target. No vendor edit or
+unproved variable-template admission. No full Native generation.
