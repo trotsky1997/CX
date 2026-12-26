@@ -1,0 +1,14 @@
+[package]
+name = "s19-native-facts"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "s19-native-facts"
+sources = ["main.cpp"]
