@@ -1,0 +1,16 @@
+[package]
+name = "left"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "static"
+modules = false
+sources = ["left/main.cpp"]
+
+[dependencies]
+core = "workspace"

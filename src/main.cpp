@@ -453,8 +453,11 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
     auto job = [&](const std::string &name, const std::string &description) {
         auto s = add(name, description);
         if(name=="build")
-            s->option("--mode",options.execution_mode,"Select default Strict, grouped Strict program, or explicit ordinary Native module importer")
-                ->choices({"compile","strict-program","ordinary-module"});
+            s->option("--mode",options.execution_mode,"Select default Strict, grouped Strict program, explicit ordinary Native modules or source-package DAG")
+                ->choices({"compile","strict-program","ordinary-module","ordinary-native"});
+        if(name=="test")
+            s->option("--mode",options.execution_mode,"Select default Strict or explicit ordinary Native source-package DAG")
+                ->choices({"compile","ordinary-native"});
         gpu_options(s);
         s->option("--compile-device", options.compile_device, "Compiler execution device (CXC native stage)")->choices({"cpu","gpu","auto"});
         if(name=="build"){
@@ -794,7 +797,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
     change->flag("--json", options.json);
     auto run = job("run", "Build and run an app or a standalone file [-- arguments...]");
     run->option("file", options.arg, "Standalone C, C++ or .cpp2 source");
-    run->option("--mode", options.execution_mode, "Choose compile, grouped Strict program, or explicit ordinary Native module importer")->choices({"compile", "strict-program", "ordinary-module", "interpret"});
+    run->option("--mode", options.execution_mode, "Choose compile, grouped Strict program, explicit ordinary Native modules or source-package DAG")->choices({"compile", "strict-program", "ordinary-module", "ordinary-native", "interpret"});
     run->option("--entry", options.interpreter_entry, "Exact interpreted entry symbol; -- accepts explicit KIND:VALUE scalars");
     run->flag("--argv", options.interpreter_argv, "Interpret main with owned string arguments after --");
     run->option("--argv0", options.interpreter_argv0, "Override interpreted argv[0]");
@@ -1348,10 +1351,12 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
             cx::fail("safety","this CXCfronted safety profile is native-runtime-scope-v1, not full Strict");
         if ((!options.compiler.empty() && options.compiler!="cxc") ||
             !options.arg.empty() ||
-            (!options.execution_mode.empty() && options.execution_mode!="compile" && options.execution_mode!="strict-program" && options.execution_mode!="ordinary-module"))
+            (!options.execution_mode.empty() && options.execution_mode!="compile" && options.execution_mode!="strict-program" && options.execution_mode!="ordinary-module" && options.execution_mode!="ordinary-native"))
             cx::fail("arguments","the current Native-safe project action requires a supported local CXCfronted project");
         // The default product path is independent Native and must obtain a
         // real bounded safety report on every TU. No Hosted or bare fallback.
+        if(options.execution_mode=="ordinary-native" && !options.offline)
+            cx::fail("dag","ordinary-native requires explicit --offline");
         options.compiler="native-strict";
         if(options.command!="lock" && options.command!="sync")options.force=true;
     }

@@ -1,3 +1,4 @@
+#include "native_package_dag.hpp"
 #include "project_model_work.hpp"
 #include "project_selection.hpp"
 #include "native_cxc_profile.hpp"
@@ -230,8 +231,10 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
     }
     enforce_features(plan, compiler, effective);
     bool preview = opt.dry && (opt.command == "pack" || opt.api_check);
-    if (!single && (!preview || opt.locked))
-        update_lock(plan, compiler, opt);
+    if (!single && (!preview || opt.locked)) {
+        if(ordinary_native_dag(opt))update_package_lock(plan,opt);
+        else update_lock(plan, compiler, opt);
+    }
     if (opt.command == "fetch" || opt.command == "update" || opt.command == "sync") {
         cache_sources(plan);
         if (opt.command == "fetch")
@@ -484,12 +487,15 @@ void select_runtime(Compiler &cc, const Plan &plan, const Options &opt) {
 } // namespace
 
 Compiler compiler_for(const Plan &plan, const Options &opt) {
+    if(ordinary_native_dag(opt))validate_native_package_dag(plan,opt);
     const auto selected=choose_compiler(plan,opt);
     Compiler target(native_strict_request(opt) ? "native-strict" : selected, plan.root, plan.target.id);
     const bool independent_native=native_cxc_sdk(target);
     if (native_strict_request(opt) && !independent_native)
         fail("compiler","the Native-safe product requires an independent CXCfronted SDK");
-    if (independent_native) {
+    if(ordinary_native_dag(opt) && !independent_native)
+        fail("compiler","ordinary-native requires the independent CXCfronted SDK");
+    if (independent_native && !ordinary_native_dag(opt)) {
         const bool importer=native_module_importer_requested(plan);
         const bool provider=native_module_provider_requested(plan);
         const bool single=provider || importer || opt.command=="run" ||

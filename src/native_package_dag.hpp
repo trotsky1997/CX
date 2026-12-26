@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+#include "cx.hpp"
+#include "native_sources.hpp"
+#include "native_cxc_profile.hpp"
+#include "native_sdk_discovery.hpp"
+namespace cx {
+inline bool ordinary_native_dag(const Options& opt) {
+    return opt.execution_mode=="ordinary-native";
+}
+inline bool native_dag_kind_allowed(std::string_view kind,std::string_view command,bool root) {
+    if(!root)return kind=="static";
+    if(command=="test")return kind=="test";
+    if(command=="run")return kind=="app";
+    return command=="build" && (kind=="app" || kind=="test");
+}
+inline bool native_dag_compile_option_allowed(std::string_view key) {
+    return key=="includes" || key=="systemIncludes" || key=="defines";
+}
+// This is an explicit ordinary source-only native product, not a new
+// transferable Strict proof. Validate the whole selected model before
+// the first compiler action. Every path is workspace-local.
+inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
+    if(!opt.offline || plan.target.id!="linux-x64" || plan.target.id!=host().id ||
+       plan.roots.size()!=1 || plan.nodes.size()<2 || plan.nodes.size()>4096 ||
+       (opt.command!="build" && opt.command!="run" && opt.command!="test"))
+        fail("dag","ordinary-native requires an offline local Linux x64 package DAG with one app/test root");
+    if(opt.strict || opt.verified || opt.portable || opt.cuda || opt.asan || opt.ubsan || opt.tsan ||
+       opt.static_runtime || opt.allow_tools || opt.compile_facts || opt.analyzer_collect_semantic ||
+       opt.deny_warnings || !opt.modules.empty() || !opt.entry.empty() || opt.action=="list" ||
+       (!opt.runtime.empty() && opt.runtime!="auto") ||
+       (!opt.compile_device.empty() && opt.compile_device!="cpu" && opt.compile_device!="auto"))
+        fail("dag","ordinary-native does not admit extra execution or unproved safety/backend options");
+    const auto& selected=plan.roots.front();
+    std::set<Path> seen;
+    for(const auto& id:plan.order) {
+        const auto& node=plan.nodes.at(id);
+        if(node.is_host || !node.registry.is_null() || !inside(plan.root,node.dir) ||
+           !node.cfg.contains("native") || !node.tools.empty() ||
+           !node.cfg.at("generate").empty() || node.cfg.contains("cuda") ||
+           !node.cfg.value("safety",Json::object()).empty())
+            fail("dag","ordinary-native requires authored local native source packages without tools or safety-policy overrides: "+id);
+        const auto& cfg=node.cfg;
+        const auto& n=cfg.at("native");
+        const auto kind=n.at("kind").get<string>();
+        if(!native_dag_kind_allowed(kind,opt.command,id==selected))
+            fail("dag","ordinary-native requires one executable root and static source-package dependencies: "+id);
+        const auto& required=cfg.at("requires");
+        if(n.value("modules",false) ||
+           cfg.value("toolchain",Json::object()).value("runtime",string("auto"))!="auto" ||
+           !native_supported_edition(cfg.at("cpp").get<int>()))
+            fail("dag","ordinary-native package is outside the current CPU source-only language scope: "+id);
+        for(const auto& [key,value]:required.items())
+            if((value.is_boolean() && value.get<bool>()) || (key=="proposals" && !value.empty()))
+                fail("dag","ordinary-native does not admit unproved feature requirements: "+key);
+        const auto directory=n.value("directory",string("."));
+        const auto cwd=directory=="."?plan.root:local(plan.root,directory,"native package directory");
+        if(!fs::is_directory(cwd))fail("dag","missing native package directory: "+directory);
+        const std::set<string> allowed={"kind","sources","sourcesRelease","modules","directory",
+            "common","dev","release","gnu","output","outputDev","outputRelease","label",
+            "arguments","tags","inputs","timeout"};
+        for(const auto& [key,value]:n.items()) {
+            if(!allowed.contains(key) && !value.empty())
+                fail("dag","ordinary-native cannot execute native."+key+" in "+id);
+            if(id!=selected && (key=="output" || key=="outputDev" || key=="outputRelease"))
+                fail("dag","ordinary-native static dependencies produce object sets, not named archives: "+id);
+        }
+        for(const char* profile:{"common",opt.release?"release":"dev"}) {
+            const auto options=n.value(profile,Json::object());
+            for(const auto& [key,value]:options.items())
+                if(!native_dag_compile_option_allowed(key) && !value.empty())
+                    fail("dag","ordinary-native cannot execute native."+string(profile)+"."+key);
+            for(const char* key:{"includes","systemIncludes"})
+                for(const auto& dir:options.value(key,Strings{})) {
+                    const auto p=dir=="."?plan.root:local(plan.root,dir,"native package include");
+                    if(!fs::is_directory(p))fail("dag","missing local native package include: "+dir);
+                }
+            for(const auto& def:options.value("defines",Strings{}))
+                if(def.empty() || def.find_first_of("\r\n")!=string::npos || def.find('\0')!=string::npos)
+                    fail("dag","invalid native package macro");
+        }
+        const auto sources=native_sources(n,opt.release).get<Strings>();
+        if(sources.empty() || sources.size()>4096 || seen.size()+sources.size()>16383)
+            fail("dag","ordinary-native source set is empty or exceeds its source budget");
+        for(const auto& relative:sources) {
+            const auto p=local(plan.root,relative,"native package source");
+            const auto ext=p.extension();
+            if((ext!=".cpp" && ext!=".cc" && ext!=".cxx") ||
+               !fs::is_regular_file(p) || p!=(plan.root/path(relative)).lexically_normal() ||
+               !seen.insert(p).second)
+                fail("dag","ordinary-native requires distinct regular local C++ sources: "+relative);
+        }
+    }
+}
+inline Strings native_dag_compile_arguments(const Plan& plan,const Node& node,const Options& opt,
+                                          const Compiler& cc,const Path& source,const Path& object) {
+    const auto& n=node.cfg.at("native");
+    Strings args={"-std="+string(n.value("gnu",false)?"gnu++":"c++")+node.cfg.at("cpp").dump(),
+        "-fdiagnostics-color=never"};
+    cc.runtime_flags(args);
+    args.insert(args.end(),{"-nostdinc","-nostdinc++",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+                             opt.release?"-O2":"-O0"});
+    for(const char* profile:{"common",opt.release?"release":"dev"}) {
+        const auto options=n.value(profile,Json::object());
+        for(const auto& def:options.value("defines",Strings{}))args.push_back("-D"+def);
+        for(const char* key:{"includes","systemIncludes"})
+            for(const auto& dir:options.value(key,Strings{}))
+                args.insert(args.end(),{string(key)=="includes"?"-I":"-isystem",
+                    u8(dir=="."?plan.root:local(plan.root,dir,"native package include"))});
+    }
+    args.insert(args.end(),{"-c",u8(source),"-o",u8(object)});
+    return args;
+}
+} // namespace cx

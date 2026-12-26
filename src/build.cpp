@@ -32,6 +32,10 @@
 #include "native_ownership_profile.hpp"
 #include "native_sdk_discovery.hpp"
 #include "native_cxc_profile.hpp"
+#include "native_package_dag.hpp"
+#include "native_dag_transaction.hpp"
+#include "package_action_graph.hpp"
+#include "package_schedule.hpp"
 #include <syncstream>
 #include <chrono>
 #include <algorithm>
@@ -1822,9 +1826,114 @@ int execute_native_strict_program(const Plan& plan,const Compiler& cc,const Opti
     else cout << u8(app) << "\n";
     return 0;
 }
+int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options& opt) {
+    const auto started=std::chrono::steady_clock::now();
+    const auto root_id=plan.roots.front();
+    const auto graph=package_action_graph(plan,plan.lock_request);
+    const auto schedule=make_package_schedule(graph,"link/"+root_id,"product/"+root_id);
+    NativeDagTransaction transaction(plan.root);
+    const auto& root_node=plan.nodes.at(root_id);
+    const auto& config=root_node.cfg.at("native");
+    const auto kind=config.at("kind").get<string>();
+    const auto name=config.value(opt.release?"outputRelease":"outputDev",config.value("output",root_node.alias));
+    const auto app=transaction.product(name);
+    if(app.extension()==".o" || app.extension()==".pending" || app.extension()==".json")
+        fail("dag","ordinary-native application output conflicts with its product artifacts");
+    struct Product { std::vector<Path> objects; Json units=Json::array(); };
+    std::vector<Product> products(plan.order.size());
+    Strings link_args;
+    Json link_details;
+    auto ordinary=opt;ordinary.compiler="native-ordinary";
+    DispatchReport dispatch;
+    auto run_action=[&](std::size_t index) {
+        if(index==products.size()) {
+            Strings objects;
+            for(const auto& package:products)
+                for(const auto& object:package.objects)objects.push_back(u8(object));
+            if(objects.empty())fail("dag","selected ordinary-native graph produced no objects");
+            link_args=objects;cc.runtime_flags(link_args);
+            link_args.insert(link_args.end(),{"--linker=cxclinker",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+                                             "-o",u8(app)+".pending"});
+            auto linked=link_product(plan.root,cc,opt,"",app,cc.exe,link_args,objects,kind,{});
+            if(linked.status!="linked")fail("dag","ordinary-native requires a fresh native link");
+            link_details=std::move(linked.details);
+            return;
+        }
+        const auto& package=plan.nodes.at(plan.order[index]);
+        const auto& n=package.cfg.at("native");
+        auto& product=products[index];
+        const auto sources=native_sources(n,opt.release).get<Strings>();
+        const auto directory=n.value("directory",string("."));
+        const auto cwd=directory=="."?plan.root:local(plan.root,directory,"Native DAG compile directory");
+        std::size_t serial=0;
+        for(const auto& relative:sources) {
+            const auto source=local(plan.root,relative,"Native DAG source");
+            const auto object=transaction.product("package-"+std::to_string(index)+"-"+std::to_string(serial++)+".o");
+            auto args=native_dag_compile_arguments(plan,package,opt,cc,source,object);
+            Json diagnostics,facts;
+            const auto before=std::chrono::steady_clock::now();
+            compile_source(cc,plan.root,cwd,source,args,"compiling Native package "+package.id,
+                           diagnostics,ordinary,nullptr,(opt.typed_facts||opt.diagnostic_facts)?&facts:nullptr);
+            const auto bytes=require_native_dag_object(object);
+            const auto micros=std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now()-before).count();
+            Json unit={{"package",package.id},{"source",u8(source)},{"stagedObject",u8(object)},
+                       {"objectBytes",bytes},{"mode","ordinary-native"},{"microseconds",micros}};
+            for(const auto* field:{"typedFacts","diagnosticFacts"})
+                if(facts.contains(field))unit[field]=facts.at(field);
+            if(diagnostics.is_array()&&!diagnostics.empty())unit["diagnostics"]=std::move(diagnostics);
+            product.objects.push_back(object);product.units.push_back(std::move(unit));
+        }
+    };
+    try {
+        schedule.run(opt.jobs,run_action,dispatch);
+    } catch(internal::Failure& error) {
+        if(!error.evidence.is_object())error.evidence=Json::object();
+        if(!dispatch.actions.empty())error.evidence["nativeSchedule"]=schedule.data(dispatch);
+        throw;
+    } catch(const std::exception& error) {
+        internal::Failure failure("dag",error.what());
+        if(!dispatch.actions.empty())failure.evidence={{"nativeSchedule",schedule.data(dispatch)}};
+        throw failure;
+    }
+    auto receipt=schedule.data(dispatch);
+    if(receipt.at("status")!="succeeded" || link_details.empty())
+        fail("dag","ordinary-native package schedule did not complete its native link");
+    transaction.commit();
+    const auto executable=transaction.published(app);
+    Json units=Json::array(),package_objects=Json::object();
+    std::size_t compiled=0;
+    for(std::size_t i=0;i<products.size();++i) {
+        auto& product=products[i];
+        auto& objects=package_objects[plan.order[i]]=Json::array();
+        for(std::size_t j=0;j<product.objects.size();++j) {
+            const auto object=transaction.published(product.objects[j]);
+            objects.push_back(u8(object));
+            product.units[j]["object"]=u8(object);
+            units.push_back(std::move(product.units[j]));++compiled;
+        }
+    }
+    Json data={{"schema",1},{"compiler",cc.data()},{"plan",plan.data()},{"status","linked"},
+               {"compiled",compiled},{"cached",0},{"nativePackageMode","ordinary-native"},
+               {"nativeSchedule",std::move(receipt)},{"packageActionGraph",graph},
+               {"packageObjects",package_objects},{"units",units},{"outputs",{{root_id,u8(executable)}}},
+               {"links",{{root_id,link_args}}},{"linkDetails",{{root_id,link_details}}},
+               {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
+                       std::chrono::steady_clock::now()-started).count()}}}};
+    if(opt.command=="run")return launch(executable,native_app_run_options(config,opt),plan.root,data);
+    if(opt.command=="test") {
+        Suite suite{plan,opt,cc};
+        suite.run_native(root_node,executable,u8(executable));
+        return suite.finish("",&data);
+    }
+    if(opt.json)build_event(opt,data);
+    else cout<<u8(executable)<<"\n";
+    return 0;
+}
 } // namespace
 
 int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
+    if(ordinary_native_dag(opt))return execute_native_package_dag(plan,cc,opt);
     if(opt.execution_mode=="strict-program"){
         if(!native_cxc_sdk(cc) || !native_strict_request(opt))fail("ownership","strict-program requires CXCfronted");
         return execute_native_strict_program(plan,cc,opt);
