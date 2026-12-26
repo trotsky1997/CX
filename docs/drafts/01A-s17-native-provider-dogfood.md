@@ -80,8 +80,43 @@ Reproduce:
     python3 tests/s17_native_provider_unit.py
     python3 tests/s17_native_provider_cli.py --cx ACTUAL_CX --cxc ACTUAL_INSTALLED_CXC --work ACTUAL_WORK --receipts ACTUAL_RECEIPTS
 
-Actual whole-stage run pending. No importer, module DAG, dependency
-graph or later standard-library module scope is claimed (S18+ frozen).
+## Actual isolated run
+
+The final same-artifact real CX/CXC runner completed with exit 0. The
+initial independent read-only decoder failed on the real BMI until the
+test was corrected to read the explicit little-endian target word
+(linux-x64 SysV = 1) immediately after version; the producer was unchanged.
+The four pure harness units then passed.
+
+The real first provider object was 2,840 bytes and the Native BMI was
+212 bytes. Its actual binary target, edition 26 and public inspection
+matched two typed declarations, one private, one exported, and one
+export record read and written. The record for public_choose is C-linkage
+with global-module attachment, i32 result and i32 parameter, noexcept,
+at provider.cppm:7:23. Actual defined ELF global public symbol and local
+retained private helper status were observed; the ordinary generated
+witness had the two actual direct-call relocations to the public symbol.
+
+The three actual refusals at the same provider source path were:
+- provider.cppm:3:19: Native module export cannot have internal linkage
+- provider.cppm:2:1: native module provider name or primary interface does not match
+- provider.cppm:3:1: native module provider does not support imports (S18)
+
+Each refusal published no new object, BMI, facts or provider directory,
+left the preceding valid pair byte-for-byte unchanged, and did not link
+or execute a stale artifact. Every restoration compiled a new distinct
+provider object and BMI, matched actual binary readback, and the separate
+ordinary C ABI witness ran to exit 42 after checking both 42 and 17.
+The provider-only route performed seven Native compiles (four accepted,
+three refused), four BMI inspections and no links or app executions.
+The distinct ordinary witness performed one Native compile, four
+internal links, and four app executions (all exit 42). The observed
+workflow took 2.733919201 seconds internally, 2.809950600 seconds outer
+wall time including the trace harness; this is not an isolated
+compilation benchmark.
+
+No importer, module DAG, dependency graph or later standard-library
+module scope is claimed (S18+ frozen).
 Current prior Strict remains partial, not general module/cross-TU safety.
 
 Primary language references:

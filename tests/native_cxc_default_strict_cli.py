@@ -206,7 +206,7 @@ sources = ["provider.cppm"]
     assert provider_proof["exportedFunctions"]==1 and provider_proof["privateFunctions"]==1 and provider_proof["typedDeclarations"]==2,provider_proof
     assert provider_proof["source"]==str(provider/"provider.cppm"),provider_proof
     export=provider_proof["exportRecords"][0]
-    assert export["name"]=="public_answer" and export["symbol"]=="public_answer" and export["linkage"]=="C" and export["noexcept"] is True,export
+    assert export["name"]=="public_answer" and export["symbol"]=="public_answer" and export["linkage"]=="C" and export["attachment"]=="global-module" and export["noexcept"] is True,export
     provider_object=Path(provider_report["outputs"]["object"]);provider_bmi=Path(provider_report["outputs"]["bmi"])
     assert provider_proof["object"]==str(provider_object) and provider_proof["bmi"]==str(provider_bmi),provider_proof
     assert provider_object.read_bytes()[:4]==b"\x7fELF" and provider_bmi.read_bytes()[:8]==b"CXCBMI17"

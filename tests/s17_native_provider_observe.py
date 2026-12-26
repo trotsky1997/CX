@@ -18,7 +18,7 @@ TYPE = ("void", "i32", "u32", "bool")
 
 def read_bmi(data):
     """Independently observe the emitted provider metadata representation."""
-    require(32 <= len(data) <= MAX_BYTES, "BMI has invalid byte extent")
+    require(36 <= len(data) <= MAX_BYTES, "BMI has invalid byte extent")
     at = 0
 
     def take(count):
@@ -38,6 +38,7 @@ def read_bmi(data):
 
     require(take(8) == MAGIC, "not a Native provider BMI")
     require(word() == 1, "unsupported provider BMI version")
+    require(word() == 1, "unsupported provider BMI target")
     edition, typed, private, public = word(), word(), word(), word()
     module = string()
     require(edition in (20, 23, 26, 29) and 0 < public <= MAX_RECORDS and

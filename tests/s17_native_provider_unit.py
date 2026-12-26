@@ -39,9 +39,15 @@ class ProviderGateUnit(unittest.TestCase):
 
     def test_bounded_inert_malformed_bmi_reader_data(self):
         for data in (b"", MAGIC, b"text instead of BMI" + bytes(30),
-                     MAGIC + bytes(24), MAGIC + (2).to_bytes(4, "little") + bytes(24)):
+                     MAGIC + bytes(28), MAGIC + (2).to_bytes(4, "little") + bytes(24)):
             with self.assertRaises(ValueError):
                 read_bmi(data)
+
+    def test_target_header_rejects_before_record_read(self):
+        # Inert invalid target tag, not a fabricated accepted BMI.
+        header = MAGIC + (1).to_bytes(4, "little") + (2).to_bytes(4, "little") + bytes(20)
+        with self.assertRaisesRegex(ValueError, "unsupported provider BMI target"):
+            read_bmi(header)
 
     def test_precise_provider_source_diagnostics(self):
         with tempfile.TemporaryDirectory() as tmp:
