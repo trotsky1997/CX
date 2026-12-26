@@ -202,7 +202,7 @@ void tool_process_finished(const Path& program,const internal::ProcessResult& re
     } catch(...) {}
 }
 int logged_operation(const Json& configuration,const Path& directory,const string& command,
-                     const string& target,const std::function<int()>& action) {
+                     const string& target,const ToolActionRef& action) {
     auto settings=parse(configuration);
     if(minimum_level(settings)==logging::Level::off) return action();
     auto logger=make_logger(settings,directory,std::cerr);
@@ -226,7 +226,7 @@ int logged_operation(const Json& configuration,const Path& directory,const strin
     }
 }
 int logged_tool(const Path& directory,const string& command,const string& target,
-                const std::function<int()>& action) {
+                const ToolActionRef& action) {
     const auto manifest=directory/"cx.toml";
     if (!fs::is_regular_file(manifest)) return action();
     auto raw=read_manifest(directory);

@@ -21,7 +21,7 @@
 #include "native_api.hpp"
 #include "editor_cli.hpp"
 #include "cxanalyzer_command.hpp"
-#include "logging_config.hpp"
+#include "logging_action.hpp"
 #include "pattern_consumers.hpp"
 #include "interactive.hpp"
 #include "programs.hpp"

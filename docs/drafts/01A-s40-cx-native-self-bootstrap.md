@@ -522,3 +522,21 @@ is_pointer_impl primary,21 partial and23 wrapper, actual
 3.253715093 s rc1,64 complete/0 omitted,traits findings8→7,
 no object/link/target. No repeated old checks or full producer,
 no full Native generation.
+
+## CP40 logging action and pointer predicate
+
+Actual Native borrowed action9/9, compile1.071948196 s/4888 B
+20 IDs,link .275138983 s/3 objects155reloc12400 B, two targets42
+(no-throw zero maps, throw one matched release), four ordinary
+negative and one Strict refusal. Targeted actual hosted5/5 with
+76 dependency rows audited,8 unchanged real providers and7 unchanged
+configured libraries, fresh fixture3.893821256 s/1555312 B,
+logging_config3.723889730 s/1132912 B,system2.975123689 s/477992 B,
+no PCH, link5.908576144 s/3595640 B,target0 .029603369 s.
+Actual original main matching CP40 passes prior chrono include,
+first bounded.hpp18:2 ranges via text/regex/config_patterns/
+pattern_consumers/main25 (distinct from CP37 path),4.020986499 s
+rc1/no object. Selected pointer Strict14/14; causal actual original
+cxrt advances to remove_pointer type_traits_core22:1,
+3.502288573 s rc1/64 complete0 omitted,traits7→4, no object.
+No link/target on original refusals, no full Native generation.
