@@ -65,3 +65,10 @@ Current full actual compiler source still blocked, zero complete generations. Ne
 
 S40 parent remains open, zero full generations, actual CX original vendor header still missing <functional>. Next current dependency: true owning string/container adoption at real production source, precise bounded owner/view Strict proofs, actual UTF-8 source extraction, then real source entry. No S41.
 
+### Verified partial checkpoint 9
+- [x] Actual selected native char string specialization with genuine bounded dynamic owner, six installed physical headers and no new archive. Two genuinely distinct post-install gates8/8 each, actual path/copy/alias/concat/find/substr/compare/binary output and 22 matched allocations/releases; precise generic/wide/constexpr/Strict refusals. Actual affected prior owner gate5/5 after selected utility identity changed (unchanged report not repeated). Actual original CXC source advanced beyond string to missing <vector> at dev/cxc_platform.h:17:2, required709/attempted1/accepted0.
+- [x] Actual UTF-8 prefix helper used in real driver, exact initialized four-byte readonly owner physical proof and no escape. Native Strict8/8, LowIR unit8/8; independent 32 actual RFC3629 cases, 14 valid/18 refused plus 128 owner-byte checks, 4/4 gate; actual maintenance incremental9 CXX+link15.732830340s, no generation.
+- [x] Actual explicit potentially-throwing finite enum callback, real ordinary Course exception control returns42 and old no-throw rejects, new gate8/8 verifies typed exceptions propagate, ownership copy/move/dtor cleanup, result preserved. Precise unproved Strict refusal; not generic std::function or complete JSON parser.
+
+S40 still no complete generations, current actual CXC first missing vector and current actual CX vendor missing functional. Current selected functional next genuine scope (comparators/hash/finite parser callable with real empty-call exception) and actual vector string ownership/container path, checked allocator extent proof. No S41.
+
