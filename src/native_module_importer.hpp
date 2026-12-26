@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "native_module_provider.hpp"
+#include <cstdint>
+#include <limits>
 
 namespace cx {
 inline bool native_module_importer_capability(const Json& info) {
@@ -48,7 +50,8 @@ inline NativeModuleImporter native_module_importer(const Plan& plan,const Option
     return {provider,sources.front(),output,app.id};
 }
 inline std::optional<Json> native_module_importer_report(std::string_view bytes,
-    const Json& provider,int edition,const Path& source,const Path& object,std::uintmax_t objectBytes) {
+    const std::vector<Json>& providers,int edition,const Path& source,const Path& object,std::uintmax_t objectBytes,
+    bool batched=false) {
     if(bytes.empty() || bytes.size()>1024*1024 || objectBytes==0)return {};
     bool duplicate=false;
     std::vector<std::set<string>> members;
@@ -72,34 +75,60 @@ inline std::optional<Json> native_module_importer_report(std::string_view bytes,
            report.at("object")!=object.generic_string() || report.at("validatedBmis")!=true ||
            report.at("validatedObject")!=true || report.at("bodySafety")!="unproved" ||
            report.at("safety")!="ordinary-native" || !report.at("cxxEdition").is_number_unsigned() ||
-           report.at("cxxEdition")!=edition || provider.at("cxxEdition")!=edition)return {};
+           report.at("cxxEdition")!=edition || providers.empty() || providers.size()>32)return {};
         for(const auto* key:{"objectBytes","importRequests","modulesLoaded","moduleReuses","bmiBytes",
                              "bmiRecordsRead","importedFunctions","typedBindings","importedCalls"})
             if(!report.at(key).is_number_unsigned())return {};
+        std::map<string,const Json*> expected;
+        std::set<string> offered,selected;
+        std::uint64_t bytes_total=0,records_total=0;
+        for(const auto& provider:providers) {
+            const auto name=provider.at("module").get<string>();
+            const auto bytes=provider.at("bmiBytes").get<std::uint64_t>();
+            const auto records=provider.at("exportedFunctions").get<std::uint64_t>();
+            if(provider.at("cxxEdition")!=edition || name.empty() ||
+               !expected.emplace(name,&provider).second || bytes>std::numeric_limits<std::uint64_t>::max()-bytes_total ||
+               records>std::numeric_limits<std::uint64_t>::max()-records_total)return {};
+            bytes_total+=bytes;records_total+=records;
+            for(const auto& row:provider.at("exportRecords"))
+                if(!offered.insert(row.at("symbol").get<string>()).second)return {};
+        }
         const auto requests=report.at("importRequests").get<std::uint64_t>();
-        if(report.at("objectBytes")!=objectBytes || report.at("modulesLoaded")!=1 ||
-           requests<1 || requests-1!=report.at("moduleReuses") ||
-           report.at("bmiBytes")!=provider.at("bmiBytes") ||
-           report.at("bmiRecordsRead")!=provider.at("exportedFunctions") ||
-           report.at("importedFunctions")!=report.at("bmiRecordsRead") ||
-           report.at("typedBindings")!=report.at("bmiRecordsRead"))return {};
+        const auto loaded=providers.size();
+        if(report.at("objectBytes")!=objectBytes || report.at("modulesLoaded")!=loaded ||
+           requests<loaded || requests-loaded!=report.at("moduleReuses") ||
+           report.at("bmiBytes")!=bytes_total ||
+           report.at("importedFunctions")!=records_total || report.at("typedBindings")!=records_total)return {};
+        if(batched) {
+            for(const char* key:{"bmiRecordsBound","bmiReads","bmiBytesRead","batchBmiReuses"})
+                if(!report.at(key).is_number_unsigned())return {};
+            if(report.at("bmiRecordsRead")!=0 || report.at("bmiReads")!=0 || report.at("bmiBytesRead")!=0 ||
+               report.at("bmiRecordsBound")!=records_total || report.at("batchBmiReuses")!=loaded)return {};
+        }else if(report.at("bmiRecordsRead")!=records_total)return {};
         const auto& modules=report.at("modules");
-        if(!modules.is_array() || modules.size()!=1)return {};
-        const auto& m=modules.front();
-        if(m.at("name")!=provider.at("module") || m.at("bmi")!=provider.at("bmi") ||
-           !m.at("cxxEdition").is_number_unsigned() || !m.at("exportedFunctions").is_number_unsigned() ||
-           !m.at("bmiBytes").is_number_unsigned() || m.at("cxxEdition")!=edition ||
-           m.at("exportedFunctions")!=provider.at("exportedFunctions") ||
-           m.at("bmiBytes")!=provider.at("bmiBytes"))return {};
+        if(!modules.is_array() || modules.size()!=loaded)return {};
+        std::set<string> observed;
+        for(const auto& m:modules) {
+            const auto name=m.at("name").get<string>();
+            if(!expected.contains(name) || !observed.insert(name).second)return {};
+            const auto& provider=*expected.at(name);
+            if(m.at("bmi")!=provider.at("bmi") ||
+               !m.at("cxxEdition").is_number_unsigned() || !m.at("exportedFunctions").is_number_unsigned() ||
+               !m.at("bmiBytes").is_number_unsigned() || m.at("cxxEdition")!=edition ||
+               m.at("exportedFunctions")!=provider.at("exportedFunctions") ||
+               m.at("bmiBytes")!=provider.at("bmiBytes"))return {};
+        }
         const auto& symbols=report.at("importedSymbols");
         if(!symbols.is_array() || symbols.size()>report.at("importedCalls") ||
            (symbols.empty() && report.at("importedCalls")!=0))return {};
-        std::set<string> offered,selected;
-        for(const auto& r:provider.at("exportRecords"))offered.insert(r.at("symbol").get<string>());
         for(const auto& symbol:symbols)
             if(!symbol.is_string() || !offered.contains(symbol.get_ref<const string&>()) ||
                !selected.insert(symbol.get<string>()).second)return {};
         return report;
     }catch(const Json::exception&){return {};}
+}
+inline std::optional<Json> native_module_importer_report(std::string_view bytes,
+    const Json& provider,int edition,const Path& source,const Path& object,std::uintmax_t objectBytes) {
+    return native_module_importer_report(bytes,std::vector<Json>{provider},edition,source,object,objectBytes);
 }
 }

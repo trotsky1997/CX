@@ -1,0 +1,8 @@
+[workspace]
+default = "app"
+
+[workspace.members]
+app = "app"
+alpha = "alpha"
+beta = "beta"
+unrelated = "unrelated"

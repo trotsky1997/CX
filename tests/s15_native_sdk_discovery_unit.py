@@ -38,6 +38,7 @@ class SDKDiscoveryGateUnit(unittest.TestCase):
                                        "linkProofScope": "native-link-scope-v1",
                                        "moduleProviderScope": "native-module-provider-v1",
                                        "moduleImporterScope": "native-module-importer-v1",
+                                       "moduleBatchScope": "native-module-batch-v1",
                                        "typedFactsScope": "native-typed-facts-v1",
                                        "diagnosticFactsScope": "native-production-diagnostics-v1",
                                        "ownershipSummaryScope": "native-interprocedural-ownership-v1",
@@ -66,6 +67,9 @@ class SDKDiscoveryGateUnit(unittest.TestCase):
             self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
             changed = copy.deepcopy(report)
             changed["capabilities"]["moduleImporterScope"] = "legacy"
+            self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
+            changed = copy.deepcopy(report)
+            changed["capabilities"]["moduleBatchScope"] = "legacy"
             self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
             changed = copy.deepcopy(report)
             changed["capabilities"]["staticTls"] = False

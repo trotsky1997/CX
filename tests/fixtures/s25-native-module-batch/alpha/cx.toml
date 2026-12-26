@@ -1,0 +1,18 @@
+[package]
+name = "alpha"
+version = "0.1.0"
+cpp = 26
+exports = ["sample_alpha"]
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "static"
+modules = true
+sources = ["alpha/provider.cppm"]
+output = "alpha"
+
+[native.module-interfaces]
+"alpha/provider.cppm" = "PUBLIC"

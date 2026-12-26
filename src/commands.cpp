@@ -1,3 +1,4 @@
+#include "native_module_batch.hpp"
 #include "native_package_dag.hpp"
 #include "project_model_work.hpp"
 #include "project_selection.hpp"
@@ -232,7 +233,7 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
     enforce_features(plan, compiler, effective);
     bool preview = opt.dry && (opt.command == "pack" || opt.api_check);
     if (!single && (!preview || opt.locked)) {
-        if(ordinary_native_dag(opt))update_package_lock(plan,opt);
+        if(ordinary_native_dag(opt) || native_module_batch_requested(plan))update_package_lock(plan,opt);
         else update_lock(plan, compiler, opt);
     }
     if (opt.command == "fetch" || opt.command == "update" || opt.command == "sync") {
@@ -488,6 +489,8 @@ void select_runtime(Compiler &cc, const Plan &plan, const Options &opt) {
 
 Compiler compiler_for(const Plan &plan, const Options &opt) {
     if(ordinary_native_dag(opt))validate_native_package_dag(plan,opt);
+    const bool module_batch=native_module_batch_requested(plan);
+    if(module_batch)(void)native_module_batch_application(plan,opt);
     const auto selected=choose_compiler(plan,opt);
     Compiler target(native_strict_request(opt) ? "native-strict" : selected, plan.root, plan.target.id);
     const bool independent_native=native_cxc_sdk(target);
@@ -495,7 +498,7 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
         fail("compiler","the Native-safe product requires an independent CXCfronted SDK");
     if(ordinary_native_dag(opt) && !independent_native)
         fail("compiler","ordinary-native requires the independent CXCfronted SDK");
-    if (independent_native && !ordinary_native_dag(opt)) {
+    if (independent_native && !ordinary_native_dag(opt) && !module_batch) {
         const bool importer=native_module_importer_requested(plan);
         const bool provider=native_module_provider_requested(plan);
         const bool single=provider || importer || opt.command=="run" ||
@@ -681,6 +684,8 @@ Compiler::Compiler(const string &selection, const Path &root, const string &targ
             fail("module","CXCfronted lacks native-module-provider-v1");
         if(!native_module_importer_capability(info))
             fail("module","CXCfronted lacks native-module-importer-v1");
+        if(!native_module_batch_capability(info))
+            fail("module","CXCfronted lacks native-module-batch-v1");
         if(!native_production_facts_capability(info))
             fail("facts","CXCfronted lacks native-typed-facts-v1 or native-production-diagnostics-v1");
         if(!native_ownership_capability(info))
