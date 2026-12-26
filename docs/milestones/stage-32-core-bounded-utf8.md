@@ -56,5 +56,21 @@ prefix followed by truncation and an invalid requested offset.
 A separate host reference unit exercises all 256 single-byte lead
 values (128 valid ASCII, 128 rejected or truncated), exact ten boundary
 scalar wire encodings and validated text/capacity transactions. This is
-not Native evidence. Measured actual direct and CLI process results
-pending the shared candidate; no estimated work or time is claimed.
+not Native evidence. Measured actual first-candidate ordinary Native CLI passed 3/3 in
+0.123447129 s. Actual compile 16.806029 ms, internal link 5.304633 ms,
+and final executable return 42 in 0.821110 ms. Internal link accepted
+and validated two objects, 126 relocations, an 8192-byte executable
+image, one runtime member request and one built member, no EH member.
+The executable's success requires ten boundary scalars / 26 bytes,
+the exact maximum-scalar wire bytes and per-scalar read widths, all
+ten malformed categories/cases with exact consumed/examined offsets,
+transactional encode and text append/replace refusal, and the valid
+prefix with exact first-missing truncation offset. This is genuine
+ordinary Native execution, not a general Strict UTF8 proof.
+
+Separate normal host reference unit compile 0.244772781 s, run
+6.87806 ms, exit zero: actual 256 one-byte leads examined, 128 valid
+ASCII leads, 128 rejected or truncated leads and 10 explicit boundary
+scalars / 26 exact encoded bytes. This is not Native evidence.
+Actual process observations and linker receipt are retained separately
+in the stage UTF8 evidence directory. No rerun or extra compiler build.

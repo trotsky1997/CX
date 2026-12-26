@@ -57,3 +57,36 @@ Strict proof. Actual CXC driver and internal linker, dependency and
 physical safety facts and process traces establish current acceptance.
 Measured timings and counters follow the real execution only.
 
+## Actual S32 CSV acceptance
+
+The first actual complete ordinary Native CSV gate passed exit zero
+in 0.526234673 s (CXCfronted compile 282.531196 ms, internal cxclinker
+140.828334 ms, actual executable exit 42 in 22.344143 ms, all including
+the real trace). Each of those three actual process steps had exactly
+one expected exec and no substituted external frontend. The actual
+object was 74464 bytes; the validated Native internal linked image
+was 53248 bytes, two objects, 790 relocations, 30 sections, 39 symbols,
+and the actual SDK archive decoded two members and selected zero.
+Input/image validation both succeeded. Actual dependency facts
+were complete and cacheable, ordinary-native, identifying seven
+physical inputs (53884 bytes) and eight include probes including
+the shared actual ByteBuffer/ByteStorage and CSV header.
+
+The executable passed 22 fixed boundary/rollback checks and the
+independent twelve valid Python csv-model records. For those model
+records the actual checked counters were 250 consumed input bytes,
+149 decoded payload bytes, 36 completed fields, 98 observed quote
+bytes, 14 quoted fields, 35 escaped pairs and seven CRLF terminators;
+encoding read 149 payload bytes and produced 250 staged bytes,
+matching the original actual accepted byte records. Ten malformed
+cases had their exact expected status and zero-based offset and
+retained the previous owning record. The fixed checks also verified
+uninitialized record refusal, invalid field access output retention,
+destination capacity refusal without partial output, eight-field
+capacity, full 64-byte payload, CRLF append refusal at the full
+buffer, NUL rejection and empty fields. These are observed
+algorithmic counter assertions and actual runtime results, not
+machine instruction estimates. The shared fixed-byte Strict witness
+is a separate proof scope; no dynamic CSV or cross-record Strict
+claim is made. No extra build, rerun or comparative baseline was
+performed.

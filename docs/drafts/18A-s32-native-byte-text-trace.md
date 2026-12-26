@@ -64,3 +64,63 @@ execs and file/syscall work, including no external compiler/host header
 fallback or IP connect. Monotonic observed elapsed and actual producer
 counts are retained. No artificial benchmark, host compiler substitution,
 generic safety or S33 Regex claim.
+## Actual acceptance (dedicated Linux x86-64)
+
+The exact final installed CXC and frozen source passed all ten invocations
+on the first actual run, exit 0 and observed outer elapsed 3.221774547 s.
+Raw receipts: `/evidence/S32/receipts/independent.log`,
+`independent.time` and `independent/` (actual stdout, stderr and per-PID
+trace/events). No repeat performance run or separate benchmark.
+
+Actual Strict proof: coreByteScope native-core-byte-array-v1, one alias,
+two layout and two lifetime checks, 384 bounds, 256 reads, 128 explicit
+writes, and 128 physical byte regions; inherited array read/write/region
+counts agree exactly. Object-level reads/writes 256/256 including
+initialization. Actual CFG two partitions, 769 blocks/2,691 instructions,
+5,384 nodes/5,382 edges; 6,987 node evaluations/6,985 edge reads,
+26,347 scheduler-node/12,367 scheduler-edge steps, 1,477 rounds. One
+checked function, no unsafe/errors, actual ABI/LowIR/machine/object
+validated. Actual machine 1,540 instructions/2,050 MIR/7,470 code bytes,
+512 branch and 12 relocation checks. Physical object 15,048 bytes,
+internal link two objects/ten relocations, executable 8,192 bytes,
+exit42. Actual compile/link/target 242,471,058/382,324,799/13,946,067 ns.
+
+Four compile-only negatives each returned 1 and gave exact actual
+diagnostics, no usable output and prior accepted object bytes preserved:
+
+- strict_oob.cpp 5:12 CX3001 unsupported=false, constant array index is
+  outside checked extent.
+- strict_dynamic.cpp 5:12 CX3003 unsupported=true, array index lacks a
+  proved constant bound.
+- strict_partial.cpp 4:5 CXN0001 unsupported=true, array initializer
+  lacks exact typed element coverage; secondary refusal at 5:12.
+- strict_escape.cpp 5:12 CX2004 unsupported=false, returning a reference
+  to a local or temporary object; related unsupported function result at
+  3:1 and operand at 7:21. No rejected source executed.
+
+Separate ordinary Course object 29,960 bytes, internal link two objects
+and 235 relocations, executable 16,384 bytes, exit42 after all actual
+ByteBuffer/ByteText, UTF-8 and CSV predicates. The 32 actual full-byte
+rounds checked 2,048 advancing cursor reads plus 2,048 ordinary indexed
+reads; both actual UTF-8 representations validated 800 scalars and
+2,048 examined bytes each, and individual scalar decoding also checked
+2,048 examined bytes each. Six malformed UTF-8 cases checked exact
+examined-byte and error offsets and rejected scalar/capacity changes.
+Each of 64 accepted CSV records reported actual decoder
+28 input reads/15 payload writes and encoder 15 reads/28 staged output
+writes (1,792/960 and 960/1,792 aggregate work respectively), exact five
+fields/three quoted fields/eight quotes/one escape/one terminator.
+Truncation, ninth-field rejection and output capacity rollback preserved
+the selected prior values. These totals follow directly from each
+successful runtime counter assertion, not a physical syscall or heap
+allocation estimate. Ordinary compile/link/target
+240,046,927/445,977,892/15,268,465 ns.
+
+Actual process audit six native compiler processes (four rejected), two
+internal links, two accepted targets; no foreign compiler/host-header
+fallback and no IP connection. Total trace bytes 588,671; openat 361,
+read 262, newfstatat 683, readlink 581, mmap 202, munmap 12, brk 60,
+connect/getdents64/statx all zero. Neither accepted target issued mmap.
+No claim of broader runtime allocation census, generic Strict text
+algorithm proof or S33 functionality.
+

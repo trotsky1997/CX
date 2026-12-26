@@ -46,8 +46,51 @@ separately with real dynamic checked operations. Actual unit observes
 all256 byte values, all65 capacities, executed2080 writes and reads,
 65 full refusals, stable out/cursor on reject, transactional bulk and
 self operations, physical inline object size and owned length across
-embedded NUL/non-UTF8 octets/source mutation. Final shared actual
-Native compile/link/run and work measurements pending.
+embedded NUL/non-UTF8 octets/source mutation. ## Actual final Native acceptance
+
+First full shared artifact gate rc0, genuine wslc strace, pure
+observer2/2 (outer0.075863178 s). Independent workflow inner
+1.5660331829994902 s, outer1.646062966 s (actual instrumented
+workflow, not a comparative benchmark).
+
+Actual direct Strict exact public byte alias: array alias/layout/
+lifetime1/1/1, bounds5/read4/write1, physical64, byte physical64/
+read4/write1. Functions1/unsafe0/errors0, validatedLowIR true,
+CFG nodes162, machine functions1/instructions82, actual ET_REL
+2744 B. Actual Native internal link objects2/relocations10,
+runtime request1/hits0/built1/EH0/RTTI0, ET_EXEC4096 B/entry4194944;
+actual executable exit42. Each same-path restored positive had
+the same selected array/byte work and ran42.
+
+Four real source refusals: one-past and negative index at
+main.cpp:4:12 CX3001 unsupported false ("constant array index is
+outside checked extent"); runtime index at 4:12 CX3003 unsupported
+true ("array index lacks a proved constant bound"); out-of-range
+byte conversion at 4:16 CXN0001 unsupported true ("native scalar
+conversion sequence is not proved safe"). The first three retained
+alias/layout/lifetime1/1/1 but bounds/read/write/physical0; the
+narrowing rejection retained alias/layout/lifetime1/1/1,
+bounds2/read1/write1 and byte read1/write1, both physical counters0.
+No new object, no link/target execution, previous product bytes
+unchanged for all four; restoring the actual source compiled,
+internally linked and ran42 each time.
+
+Ordinary actual ByteBuffer/ByteText checked-Result unit used genuine
+Course .obj16008 B, linked ET_EXEC12288 B/entry4198672, objects3/
+relocations234, runtime member requests10/hits3/built7/EH2/RTTI1.
+Actual exit42 validates executed counters for all256 distinct
+octets, all65 logical capacities, 2080 writes/reads each, 65 full
+refusals, physical sizes64/72/72 B, transactional self append and
+replacement, copied text bytes including NUL/255 after source
+mutation/clear, checked cursor/end and retained owned result.
+No claim of allocation-free EH, validated UTF-8 for raw ByteText,
+or Strict dynamic wrapper proof.
+
+Total actual audited work22 invocations: ten Native compiles
+(six accepted, four rejected), six actual Native internal links
+and six actual target executions all42. No external compiler/linker
+fallback, no stale target. These are observed final runtime and
+artifact results, not inferred benchmark speedup.
 
 Reproduce:
 
