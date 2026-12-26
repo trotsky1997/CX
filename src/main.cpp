@@ -39,7 +39,7 @@
 #endif
 
 namespace {
-bool json_argument(std::string_view arg) { return arg == "--json" || arg.starts_with("--json="); }
+bool json_argument(std::string_view arg) { return cx::cli::output_flag(arg); }
 struct JsonOutput {
     bool enabled = false;
     bool invalid = false;
@@ -1304,7 +1304,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
     if(root_discovery) {
         std::cout << cx::cli::primary_usage();
         if(full_help){
-            for(auto category:cx::cli::groups)std::cout << '\n' << cx::cli::group_usage(category);
+            for(auto category:cx::cli::groups)std::cout << '\n' << cx::cli::group_usage(category.text);
             std::cout << "\nCOMMAND REFERENCE\n";
             for(const auto& command:app.commands)
                 std::cout << "  cx " << cx::cli::canonical_command(command.name) << "  " << command.description << '\n';

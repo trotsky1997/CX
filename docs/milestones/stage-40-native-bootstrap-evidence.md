@@ -574,3 +574,59 @@ CXN1003 uninitialized read. Every refusal returned 1 without link,
 target execution, or replacement of prior acceptable material. Raw
 observations: /evidence/S40/receipts/multi-primary-cli.
 This is a verified prerequisite, not a full bootstrap generation.
+
+### Actual root CLI token dependency isolation
+
+The original src/main.cpp JSON-output scan and canonical route discovery
+call the real CLI boolean parser and path catalog; src/arguments.cpp also
+uses the same boolean grammar for typed arguments. The previous path
+catalog required owning strings, vectors and algorithm templates even to
+classify literal tokens. The actual catalog and bounded token classifiers
+are now moved to src/cli_token_routes.hpp with explicit caller-owned
+pointer/count lifetime: synchronous read-only calls, no retained input
+pointer, no allocation or null-terminated scan of input. Literal sizes
+are derived from the single immutable catalog. Returned route pointers
+refer only to static catalog entries. The owning CLI wrappers delegate
+to it for boolean parsing, output flag prefix, group/primary recognition,
+canonical handler lookup and actual group/leaf selection. The existing
+owning path mutation and usage generation remain in cli_paths.hpp; main
+and arguments use the real helper, not a parallel test implementation.
+
+The direct proposed Native ordinary test uses precisely that header,
+checks all catalog rows/group/primary names, exact eight boolean
+spellings and refusals, live arrays with explicit lengths and NUL,
+static-result lifetime after caller changes, group ownership and JSON
+selector boundaries. It uses actual dependency facts, internal link and
+target execution; a Strict attempt must refuse unproved dynamic view
+provenance without object publication. The real freshly built CX
+wrapper test exercises eight boolean spellings, invalid value, canonical
+interposed JSON route, and unknown route. Neither raw caller view nor
+ordinary compilation is a proof of arbitrary Strict lifetime safety.
+The full original argv/string/vector/variant/JSON/SDK source closure
+still remains unproved. Measured results pending scoped coordinated
+actual build and test.
+
+Measured first actual gate: affected arguments/output/developer/main
+CXX plus link 5/5 actions in 22.399768071 s; production token-core suite
+15/15 in 1.478041237 s. The current actual checked-narrowing Core CXC
+compiled the original production header consumer ordinary Native
+(146.105803 ms); dependency facts accepted and complete, 2 physical
+input identities / 10883 bytes / 2 probe attempts (source 2770 bytes,
+cli_token_routes.hpp 8113 bytes); physical object 23088 bytes. Actual
+internal link 107.829008 ms: 2 objects, 344 checked relocations,
+3079 text bytes, 8192-byte validated executable, 1 SDK archive
+(2 decoded, 0 selected), 1 built runtime member. Target returned 42
+in 10.983537 ms; direct checks traverse all active default catalog
+entries (62 literal routes, 23 primary names, 11 groups), eight boolean
+spellings and all controlled bounded view/refusal cases. Same-source
+Strict attempt returned 1 in 326.919692 ms, actual source policy
+checked 10 functions, emitted 64 CXN0001 errors and no object/ABI/LowIR/
+machine proof. Actual first source points include class/global objects
+(9:1, 20:1, 88:1, 90:1, 95:1), unproved pointer parameters (104:1),
+direct operand/conversion (106:10/19/26), and unproved dynamic loop
+(107:5). These are real unresolved view provenance, aggregate/catalog
+and induction requirements, not blanket proof from a passing ordinary
+test. Eight actual fresh CX JSON boolean versions returned 0, invalid
+JSON selector 104, canonical pkg info interposed-JSON help 0, unknown
+route 106; exactly one exec per observation, no stale or alternate
+compiler. Raw: /evidence/S40/receipts/cli-token-core.

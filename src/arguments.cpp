@@ -51,12 +51,9 @@ void line(string &output, string key, const string &text) {
 }
 } // namespace
 bool boolean_value(std::string_view text, bool &value) {
-    if (text == "true" || text == "1" || text == "on" || text == "yes")
-        value = true;
-    else if (text == "false" || text == "0" || text == "off" || text == "no")
-        value = false;
-    else
-        return false;
+    const int parsed=token_boolean(text.data(),text.size());
+    if (parsed<0) return false;
+    value=parsed!=0;
     return true;
 }
 Field::Field(string names, Destination target, string help_text)
