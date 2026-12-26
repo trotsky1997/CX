@@ -57,6 +57,19 @@ inline std::optional<Json> native_link_report(std::string_view bytes,std::uintma
                !proof.at("sdkSystemMembersSelected").is_number_unsigned()||
                proof.at("sdkSystemMembersDecoded")!=0||proof.at("sdkSystemMembersSelected")!=0)return {};
         }
+        const bool network=sdk.at("components").contains("network");
+        if(network) {
+            const auto& component=sdk.at("components").at("network");
+            if(proof.at("sdkNetworkArchive")!=component.at("archive")||
+               !proof.at("sdkNetworkMembersDecoded").is_number_unsigned()||
+               !proof.at("sdkNetworkMembersSelected").is_number_unsigned()||
+               proof.at("sdkNetworkMembersDecoded")!=component.at("archiveMembers")||
+               proof.at("sdkNetworkMembersSelected")>proof.at("sdkNetworkMembersDecoded"))return {};
+        }else if(proof.contains("sdkNetworkArchive")||proof.contains("sdkNetworkMembersDecoded")||proof.contains("sdkNetworkMembersSelected")) {
+            if(proof.at("sdkNetworkArchive")!=""||!proof.at("sdkNetworkMembersDecoded").is_number_unsigned()||
+               !proof.at("sdkNetworkMembersSelected").is_number_unsigned()||
+               proof.at("sdkNetworkMembersDecoded")!=0||proof.at("sdkNetworkMembersSelected")!=0)return {};
+        }
         if(proof.at("scope")!="native-link-scope-v1" || proof.at("target")!="linux-x86_64" ||
            proof.at("linker")!="cxclinker" || proof.at("runtimeScope")!="native-runtime-scope-v1" ||
            proof.at("accepted")!=true ||

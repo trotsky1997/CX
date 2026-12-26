@@ -1559,7 +1559,8 @@
             "modules",
             "core-headers",
             "core-module",
-            "system"
+            "system",
+            "network"
           ],
           "x-cx-field": "sdkComponent"
         },

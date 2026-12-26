@@ -1,21 +1,5 @@
 #pragma once
 // SPDX-License-Identifier: Apache-2.0
-// Optional cooperative cancellation, bounded channel and blocking-job executor.
-#include "async/cancel.hpp"
-#include "async/channel.hpp"
-#include "async/executor.hpp"
-#include "async/job_group.hpp"
-#include "async/task.hpp"
-#include "async/loop.hpp"
-#include "async/semaphore.hpp"
-#include "async/mutex.hpp"
-#include "async/async_channel.hpp"
-#include "async/event.hpp"
-#include "async/token_bucket.hpp"
-#include "async/when_all.hpp"
-#include "async/when_any.hpp"
-#include "async/with_timeout.hpp"
-#include "async/async_once.hpp"
-#include "async/select_channels.hpp"
-#include "async/periodic_task.hpp"
-#include "async/work_scope.hpp"
+// Optional current Native bounded single-thread event owner/loopback
+// readiness surface. No generic coroutine or hosted runtime umbrella.
+#include "system/event_loop.hpp"

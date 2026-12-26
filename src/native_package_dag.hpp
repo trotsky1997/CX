@@ -24,7 +24,7 @@ inline bool native_dag_compile_option_allowed(std::string_view key) {
 inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
     if(!opt.offline || plan.target.id!="linux-x64" || plan.target.id!=host().id ||
        plan.roots.size()!=1 || plan.nodes.empty() ||
-       (plan.nodes.size()==1 && !native_sdk_headers_requested(plan) && !native_sdk_system_requested(plan)) || plan.nodes.size()>4096 ||
+       (plan.nodes.size()==1 && !native_sdk_headers_requested(plan) && !native_sdk_system_requested(plan) && !native_sdk_network_requested(plan)) || plan.nodes.size()>4096 ||
        (opt.command!="build" && opt.command!="run" && opt.command!="test"))
         fail("dag","ordinary-native requires an offline local Linux x64 package DAG with one app/test root");
     if(opt.strict || opt.verified || opt.portable || opt.cuda || opt.asan || opt.ubsan || opt.tsan ||
@@ -69,7 +69,7 @@ inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
             "common","dev","release","gnu","output","outputDev","outputRelease","label",
             "arguments","tags","inputs","timeout"};
         for(const auto& [key,value]:n.items()) {
-            if(!allowed.contains(key) && !(id==selected&&key=="sdkComponent"&&(value=="core-headers"||value=="system")) && !value.empty())
+            if(!allowed.contains(key) && !(id==selected&&key=="sdkComponent"&&(value=="core-headers"||value=="system"||value=="network")) && !value.empty())
                 fail("dag","ordinary-native cannot execute native."+key+" in "+id);
             if(id!=selected && (key=="output" || key=="outputDev" || key=="outputRelease"))
                 fail("dag","ordinary-native static dependencies produce object sets, not named archives: "+id);
@@ -111,6 +111,7 @@ inline Strings native_dag_compile_arguments(const Plan& plan,const Node& node,co
                              opt.release?"-O2":"-O0"});
     if(n.value("sdkComponent",string{})=="core-headers")native_sdk_append_core_headers(args,cc.native_sdk_discovery);
     if(n.value("sdkComponent",string{})=="system")native_sdk_append_system(args,cc.native_sdk_discovery);
+    if(n.value("sdkComponent",string{})=="network")native_sdk_append_runtime(args,cc.native_sdk_discovery,"network");
     for(const char* profile:{"common",opt.release?"release":"dev"}) {
         const auto options=n.value(profile,Json::object());
         for(const auto& def:options.value("defines",Strings{}))args.push_back("-D"+def);
