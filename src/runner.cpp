@@ -167,6 +167,7 @@ int launch(const Path &app, const Options &opt, const Path &root, const Json &su
             for(const char* field:{"nativePackageMode","nativeSchedule","packageActionGraph","packageObjects","units","outputs"})
                 result[field]=summary.at(field);
         }
+        if(summary.contains("nativeCps"))result["nativeCps"]=summary.at("nativeCps");
         if(summary.contains("nativeOwnership")) {
             result["nativeOwnership"]=summary.at("nativeOwnership");
             result["outputs"]=summary.at("outputs");

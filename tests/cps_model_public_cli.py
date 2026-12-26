@@ -33,7 +33,8 @@ def main():
             observations.append({"args":list(map(str,args)),"exitCode":r.returncode,"elapsedNs":time.monotonic_ns()-before,
                 "exec":rows,"descriptorAccess":[l for l in raw if ".cps" in l and "execve(" not in l]})
             return report
-        caps=call("capabilities");assert caps["modelScope"]=="native-cps-model-v1" and not caps["installation"] and not caps["execution"]
+        caps=call("capabilities");assert caps["modelScope"]=="native-cps-model-v1" and caps["installation"] and not caps["execution"]
+        assert caps["nativeInstallation"]["scope"]=="native-cps-installed-v1"
         prefix=root/"prefix";out=prefix/"lib/cps/Widget/Widget.cps";out.parent.mkdir(parents=True)
         exported=call("export","--from",desc,"--out",out);first=out.read_bytes();assert json.loads(first)==exported
         repeated=call("export","--from",desc,"--out",out);assert repeated==exported and out.read_bytes()==first

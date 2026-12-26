@@ -38,5 +38,5 @@ int main(int argc,char** argv){
     bad=opt;bad.cps_operation="inspect";reject(bad);
     bad=Options{};bad.cps_operation="import";bad.cps_input="Foo.cps";bad.cps_configuration="Debug";reject(bad);
     bad=Options{};bad.cps_operation="resolve";bad.cps_name="Foo";reject(bad);
-    assert(cps_model_operation("export-split") && !cps_model_operation("install-package"));
+    assert(cps_model_operation("export-split") && !cps_model_operation("install"));
 }

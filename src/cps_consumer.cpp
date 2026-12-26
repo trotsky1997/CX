@@ -3,6 +3,8 @@
 #include "cps_version_expression.hpp"
 #include "cps_material.hpp"
 #include "cps_lock.hpp"
+#include "cps_native_install_profile.hpp"
+#include <cstdint>
 #include <algorithm>
 #include <functional>
 #include <set>
@@ -19,12 +21,50 @@ template<class T> T consume(cps::Result<T> value) {
     return std::move(*value);
 }
 Json platform(const Machine& target) {
-    Json result = {{"isa", target.arch}, {"kernel", target.os == "macos" ? "darwin" : target.os}};
-    if (target.os == "windows") {
-        result["c_runtime"] = target.abi == "msvc" ? "msvcrt" : "mingw";
-        result["cpp_runtime"] = target.abi == "msvc" ? "msvc" : "libstdc++";
-    }
-    return result;
+    return {{"isa",target.arch=="x64"?string("x86_64"):target.arch},
+            {"kernel",target.os=="macos"?"darwin":target.os}};
+}
+bool beneath(const Path& root,const Path& file) {
+    if(!file.is_absolute())return false;
+    const auto normal=file.lexically_normal();
+    auto a=root.begin(),b=normal.begin();
+    for(;a!=root.end();++a,++b)if(b==normal.end()||*a!=*b)return false;
+    return b!=normal.end();
+}
+bool ordinary_definition(const string& value) {
+    const auto eq=value.find('=');
+    const auto name=std::string_view(value).substr(0,eq);
+    if(name.empty()||value.size()>4096||value.find_first_of("\r\n")!=string::npos||
+       value.find('\0')!=string::npos)return false;
+    auto alpha=[](char c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='_';};
+    if(!alpha(name.front()))return false;
+    for(char c:name)if(!alpha(c)&&!(c>='0'&&c<='9'))return false;
+    return true;
+}
+bool ordinary_path(const Path& p) {
+    const auto text=u8(p);
+    return p.is_absolute()&&p==p.lexically_normal()&&text.size()<=4096&&
+        text.find('\0')==string::npos&&text.find_first_of("\r\n\\")==string::npos;
+}
+bool relative_material(const string& spelling) {
+    if(spelling.empty()||spelling.size()>4096||spelling.find('\0')!=string::npos||
+       spelling.find_first_of("\r\n\\:")!=string::npos)return false;
+    auto relative=path(spelling);
+    if(relative.is_absolute()||relative.has_root_path()||relative!=relative.lexically_normal())return false;
+    for(const auto& part:relative)if(part.empty()||part=="."||part=="..")return false;
+    return true;
+}
+std::uint64_t physical_size(const Path& root,const Path& relative,bool allow_empty=false) {
+    const auto file=root/relative;
+    std::error_code ec;
+    if(!ordinary_path(root)||!relative_material(u8(relative))||
+       fs::weakly_canonical(file,ec)!=file||ec||
+       fs::symlink_status(file,ec).type()!=fs::file_type::regular||ec)
+        cps_failure("installed-material","CPS selected installed file is missing, linked or not a regular file",file);
+    const auto bytes=fs::file_size(file,ec);
+    if(ec||(!allow_empty&&bytes==0)||bytes>native_cps_file_limit)
+        cps_failure("installed-material","CPS selected installed file extent is invalid",file);
+    return bytes;
 }
 cps::Usage usage(const Json& data) {
     cps::Usage result;
@@ -48,18 +88,6 @@ void append(Strings& target, const Json& values) {
 string backend_name(const string& backend) {
     if (backend == "gcc" || backend.empty()) return "gnu";
     return backend;
-}
-void materials(const cps::Usage& use) {
-    for (const auto& name : use.includes)
-        if (!fs::is_directory(path(name))) cps_failure("missing-include", "CPS include directory is absent", path(name));
-    for (const auto& name : use.link_libraries) {
-        const auto file = path(name);
-        if ((file.is_absolute() || name.contains('/') || name.contains('\\')) && !fs::is_regular_file(file))
-            cps_failure("missing-library", "CPS link material is absent", file);
-    }
-    for (const auto& name : use.runtime_files)
-        if (!fs::is_regular_file(path(name))) cps_failure("missing-runtime", "CPS runtime material is absent", path(name));
-    // Tool paths remain metadata; consuming an installed library never runs them.
 }
 void standard_features(cps::Usage& use, int standard) {
     Strings remaining;
@@ -89,72 +117,199 @@ template<class Visit> void selected_nodes(const Plan& plan, const Node& node, bo
 
 bool installed_cps(const Node& node) { return node.cfg.contains("installedCps"); }
 
-Node cps_dependency_node(const string& id, const Json& request, const Path& declaring_directory,
-                         const Machine& target, const Json& consumer, const Options& options, const Json& retained) {
-    auto dependency = consume(cps::project::parse_dependency(request, declaring_directory));
-    dependency.search.windows = target.os == "windows";
-    const auto target_platform = platform(target);
-    std::vector<cps::Package> packages;
-    std::map<string, std::size_t> loaded;
-    auto accept = [&](const string& name, const string& version, bool exact, std::optional<Path> explicit_file,
-                      cps::SearchOptions search) {
-        if (loaded.contains(name)) {
-            const auto& candidate = packages[loaded.at(name)];
-            if (!version.empty() && !consume(cps::version_requirement_matches(candidate, version, exact)))
-                cps_failure("version-conflict", "incompatible CPS requirement for " + name, candidate.descriptor);
-            return;
+Json native_cps_installed_material(const cps::Package& package,const cps::Resolution& resolution,
+                                  const Strings& requested) {
+    const auto plan=native_cps_material_plan(package,resolution,requested);
+    const auto& root=package.prefix;
+    const auto receipt_path=root/".cx-cps-install.json";
+    const auto receipt_bytes=physical_size(root,Path(".cx-cps-install.json"));
+    if(receipt_bytes>1024*1024)
+        cps_failure("installed-receipt","CPS installed receipt exceeds its bound",receipt_path);
+    auto receipt=consume(cps::load_document(receipt_path));
+    try {
+        if(!receipt.is_object()||receipt.size()!=11||
+           receipt.at("format")!="cx-native-cps-install/1"||
+           receipt.at("materialScope")!="native-cps-installed-v1"||receipt.at("target")!="linux-x64"||
+           receipt.at("materialized")!=true||receipt.at("consumptionAllowed")!=true||receipt.at("bodySafety")!="unproved"||
+           receipt.at("package")!=package.name||receipt.at("version")!=package.version||
+           receipt.at("descriptor")!=u8(plan.descriptor_path)||
+           root/plan.descriptor_path!=package.descriptor||
+           !receipt.at("selected").is_array()||receipt.at("selected").size()>4096||
+           !receipt.at("files").is_array()||receipt.at("files").size()>native_cps_files_limit+1)
+            cps_failure("installed-receipt","CPS installed receipt identity/target/shape does not match the actual descriptor",receipt_path);
+        std::set<std::pair<string,string>> coverage;
+        for(const auto& row:receipt.at("selected")) {
+            if(!row.is_object()||row.size()!=2||!row.at("component").is_string()||
+               !row.at("configuration").is_string()||
+               !coverage.emplace(row.at("component").get<string>(),row.at("configuration").get<string>()).second)
+                cps_failure("installed-receipt","CPS installed receipt has invalid repeated selected coordinates",receipt_path);
         }
-        if (packages.size() >= 256) cps_failure("package-limit", "CPS package closure exceeds 256 packages");
-        std::vector<Path> files;
-        if (explicit_file) files.push_back(*explicit_file);
-        else files = consume(cps::find_candidates(name, search));
-        std::optional<cps::Package> selected;
-        for (const auto& file : files) {
-            auto candidate = consume(cps::load_package(file));
-            if (candidate.name != name) {
-                if (explicit_file) cps_failure("package-name", "CPS descriptor declares " + candidate.name + " rather than " + name, file);
-                continue;
+        for(const auto& row:plan.selected)
+            if(!coverage.contains({row.at("component").get<string>(),row.at("configuration").get<string>()}))
+                cps_failure("installed-selection","CPS selected component or configuration is not installed",receipt_path);
+        std::map<string,Json> recorded;
+        for(const auto& row:receipt.at("files")) {
+            if(!row.is_object()||row.size()!=3||!row.at("path").is_string()||
+               !relative_material(row.at("path").get<string>())||
+               !row.at("kind").is_string()||!row.at("bytes").is_number_unsigned()||
+               (row.at("bytes").get<std::uint64_t>()==0&&row.at("kind")!="header")||
+               row.at("bytes").get<std::uint64_t>()>native_cps_file_limit||
+               (row.at("kind")!="descriptor"&&row.at("kind")!="header"&&row.at("kind")!="archive")||
+               !recorded.emplace(row.at("path").get<string>(),row).second)
+                cps_failure("installed-receipt","CPS installed receipt has invalid repeated material rows",receipt_path);
+        }
+        auto expected=plan.materials;
+        if(!expected.emplace(u8(plan.descriptor_path),"descriptor").second||expected.size()>native_cps_files_limit+1)
+            cps_failure("installed-receipt","CPS selected material collides with its descriptor",receipt_path);
+        Json files=Json::array();Strings headers;
+        std::uint64_t bytes=0, archive_bytes=0;
+        for(const auto& [name,kind]:expected) {
+            auto found=recorded.find(name);
+            if(found==recorded.end()||found->second.at("kind")!=kind)
+                cps_failure("installed-receipt","CPS selected material is absent or has the wrong receipt kind",root/path(name));
+            const auto extent=physical_size(root,path(name),kind=="header");
+            if(extent!=found->second.at("bytes").get<std::uint64_t>()||extent>128ull*1024*1024-bytes)
+                cps_failure("installed-material","CPS selected installed material extent changed or exceeds its budget",root/path(name));
+            // The archive shape is a bounded preflight, not body safety or
+            // a substitute for the real internal linker validation.
+            if(kind=="archive") {
+                const auto image=native_cps_read_regular(root,path(name),native_cps_file_limit);
+                if(image.size()!=extent||!native_cps_archive_valid(image))
+                    cps_failure("installed-archive","CPS selected archive is not a bounded Native x86-64 object archive",root/path(name));
+                archive_bytes+=extent;
             }
-            if (!version.empty() && !consume(cps::version_requirement_matches(candidate, version, exact))) continue;
-            if (!consume(cps::platform_matches(candidate.platform, target_platform))) continue;
-            if (candidate.raw.contains("abi"))
-                cps_failure("unsupported-abi-extension", "custom CPS ABI extensions require an explicit native ABI adapter", file);
-            if (candidate.raw.contains("generated_free") && candidate.raw.at("generated_free") != true)
-                cps_failure("requires-generation", "the CPS descriptor does not declare directly installed consumption", file);
-            selected = std::move(candidate);
-            break; // Preserve the explicit search order; do not rank separate prefixes by version.
+            if(kind=="header")headers.push_back(u8(root/path(name)));
+            bytes+=extent;
+            files.push_back({{"path",name},{"kind",kind},{"bytes",extent}});
         }
-        if (!selected) cps_failure("missing-package", "no explicit local CPS package satisfies " + name,
-                                  explicit_file.value_or(declaring_directory));
-        loaded[name] = packages.size();
-        packages.push_back(std::move(*selected));
-    };
-    accept(dependency.package, dependency.version, dependency.exact, dependency.descriptor, dependency.search);
-    for (std::size_t index = 0; index < packages.size(); ++index) {
-        const auto requirements = packages[index].requirements;
-        auto search = dependency.search;
-        search.prefixes.insert(search.prefixes.begin(), packages[index].prefix);
-        for (const auto& [name, requirement] : requirements.items()) {
-            string version;
-            if (requirement.is_string()) version = requirement.get<string>();
-            else if (requirement.is_object()) version = requirement.value("version", string{});
-            else cps_failure("requirement", "unsupported CPS package requirement for " + name, packages[index].descriptor);
-            accept(name, version, false, std::nullopt, search);
+        for(const auto& def:resolution.usage.definitions)
+            if(!ordinary_definition(def))
+                cps_failure("installed-definition","CPS selected macro definition is unsupported",package.descriptor);
+        return {{"scope","native-cps-installed-v1"},{"target","linux-x64"},{"package",package.name},
+                {"version",package.version},{"descriptor",u8(package.descriptor)},{"prefix",u8(root)},
+                {"selected",plan.selected},{"files",files},{"includeDirectories",resolution.usage.includes},
+                {"archives",resolution.usage.link_libraries},{"headers",headers},{"definitions",resolution.usage.definitions},
+                {"materialFiles",files.size()},{"materialBytes",bytes},{"archiveBytesRead",archive_bytes},
+                {"bodySafety","unproved"},{"materialized",true},{"consumptionAllowed",true}};
+    } catch(const Json::exception&) {
+        cps_failure("installed-receipt","CPS installed receipt is malformed",receipt_path);
+    }
+}
+void native_cps_require_current(const Node& node) {
+    if(!installed_cps(node))return;
+    const auto& material=node.cfg.at("installedCps").at("nativeMaterial");
+    const auto root=path(material.at("prefix").get<string>());
+    if(material.at("scope")!="native-cps-installed-v1"||material.at("target")!="linux-x64"||
+       material.at("bodySafety")!="unproved"||root!=node.dir)
+        cps_failure("installed-receipt","invalid selected Native installed material identity",root);
+    for(const auto& row:material.at("files")) {
+        const auto file=path(row.at("path").get<string>());
+        if(physical_size(root,file,row.at("kind")=="header")!=row.at("bytes").get<std::uint64_t>())
+            cps_failure("installed-material","CPS selected installed file changed during the build",root/file);
+    }
+}
+Strings native_cps_archive_inputs(const Plan& plan) {
+    Strings result;std::set<string> seen;
+    for(const auto& id:plan.order) {
+        const auto& node=plan.nodes.at(id);
+        if(!installed_cps(node))continue;
+        for(const auto& file:node.cfg.at("installedCps").at("nativeMaterial").at("archives"))
+            if(seen.insert(file.get<string>()).second)result.push_back(file.get<string>());
+    }
+    return result;
+}
+void native_cps_compile_arguments(Strings& args,const Plan& plan,const Node& node,bool tests) {
+    std::set<string> dirs,defs;
+    selected_nodes(plan,node,tests,true,[&](const Node& dependency) {
+        const auto& material=dependency.cfg.at("installedCps").at("nativeMaterial");
+        for(const auto& dir:material.at("includeDirectories")) {
+            const auto value=dir.get<string>();
+            if(dirs.insert(value).second)args.insert(args.end(),{"-I",value});
+        }
+        for(const auto& def:material.at("definitions")) {
+            const auto value=def.get<string>();
+            if(defs.insert(value).second)args.push_back("-D"+value);
+        }
+    });
+}
+void native_cps_validate_tu_inputs(const Plan& plan,const Node& node,const Json& facts,bool tests) {
+    std::set<Path> prefixes;std::set<string> allowed_headers;
+    for(const auto& [id,dependency]:plan.nodes)if(installed_cps(dependency))
+        prefixes.insert(dependency.dir);
+    if(prefixes.empty())return;
+    selected_nodes(plan,node,tests,true,[&](const Node& dependency) {
+        for(const auto& header:dependency.cfg.at("installedCps").at("nativeMaterial").at("headers"))
+            allowed_headers.insert(header.get<string>());
+    });
+    if(facts.at("complete")!=true||facts.at("cacheable")!=true)
+        cps_failure("installed-inputs","CPS consumption requires complete current Native include dependency evidence",node.dir);
+    for(const auto& row:facts.at("inputs")) {
+        const auto name=row.at("path").get<string>();
+        const auto input=path(name);
+        for(const auto& prefix:prefixes) {
+            // A normalized or lexical traversal starting under an installed
+            // prefix is not allowed to read an undeclared file.
+            auto a=prefix.begin(),b=input.begin();
+            for(;a!=prefix.end()&&b!=input.end()&&*a==*b;++a,++b){}
+            if((a==prefix.end()||beneath(prefix,input))&&!allowed_headers.contains(name))
+                cps_failure("installed-inputs","Native compiler consumed an undeclared CPS header",input);
         }
     }
+}
+Json native_cps_materials(const Plan& plan) {
+    Json result=Json::array();
+    for(const auto& id:plan.order) {
+        const auto& node=plan.nodes.at(id);
+        if(installed_cps(node))result.push_back(node.cfg.at("installedCps").at("nativeMaterial"));
+    }
+    return result;
+}
+
+Node cps_dependency_node(const string& id, const Json& request, const Path& declaring_directory,
+                         const Machine& target, const Json& consumer, const Options& options, const Json& retained) {
+    const auto execution=options.command=="build"||options.command=="check"||
+        options.command=="run"||options.command=="test";
+    if(execution && options.execution_mode!="ordinary-native")
+        cps_failure("unproved-bodies","installed CPS body safety is unproved; use explicit --mode ordinary-native");
+    if(!options.offline || target.id!="linux-x64" || id.starts_with("host:"))
+        cps_failure("installed-target","installed Native CPS requires an offline Linux x64 target");
+    auto dependency=consume(cps::project::parse_dependency(request,declaring_directory));
+    if(!dependency.descriptor || !dependency.search.environment_paths.empty() || !dependency.search.prefixes.empty())
+        cps_failure("installed-descriptor","installed Native CPS requires one explicit local managed descriptor; no ambient search");
+    const auto descriptor=*dependency.descriptor;
+    std::error_code ec;
+    if(!ordinary_path(descriptor)||fs::weakly_canonical(descriptor,ec)!=descriptor||ec)
+        cps_failure("installed-descriptor","installed CPS descriptor path must be normalized and nonlinked",descriptor);
+    // Managed install publishes one projected base descriptor; a sibling
+    // appendix cannot silently become part of this selected installation.
+    auto package=consume(cps::parse_package(consume(cps::load_document(descriptor)),descriptor));
+    if(package.name!=dependency.package)
+        cps_failure("package-name","CPS descriptor declares a different package",descriptor);
+    if(!dependency.version.empty()&&!consume(cps::version_requirement_matches(package,dependency.version,dependency.exact)))
+        cps_failure("missing-package","installed CPS version does not satisfy the explicit request",descriptor);
+    const auto target_platform=platform(target);
+    if(!consume(cps::platform_matches(package.platform,target_platform)))
+        cps_failure("installed-target","installed CPS target does not match the Native consumer",descriptor);
+    if(!package.requirements.empty()||package.raw.contains("abi")||
+       (package.raw.contains("generated_free")&&package.raw.at("generated_free")!=true))
+        cps_failure("installed-scope","CPS external package dependencies or custom ABI/generation requirements are unavailable",descriptor);
     cps::ResolveOptions resolution_options;
-    resolution_options.target = target_platform;
-    resolution_options.preferences = dependency.preferred_configuration.empty()
-        ? Strings{options.release ? "Release" : "Debug"} : Strings{dependency.preferred_configuration};
+    resolution_options.target=target_platform;
+    resolution_options.preferences=dependency.preferred_configuration.empty()
+        ? Strings{options.release?"Release":"Debug"}:Strings{dependency.preferred_configuration};
     Strings requested;
-    if (dependency.components.empty()) requested.push_back(dependency.package);
-    else for (const auto& component : dependency.components)
-        requested.push_back(component.starts_with(dependency.package + ":") ? component : dependency.package + ":" + component);
-    if (!dependency.preferred_configuration.empty())
-        for (auto& component : requested) component += "@" + dependency.preferred_configuration;
-    auto resolution = consume(cps::resolve(packages, requested, resolution_options));
-    materials(resolution.usage);
-    const auto material = consume(cps::material_record(resolution, packages, "gnu"));
+    if(dependency.components.empty())requested.push_back(dependency.package);
+    else for(const auto& component:dependency.components)
+        requested.push_back(component.starts_with(dependency.package+":")?component:dependency.package+":"+component);
+    if(!dependency.preferred_configuration.empty())
+        for(auto& component:requested) {
+            if(component.contains('@'))cps_failure("installed-configuration","CPS component and configuration must not conflict",descriptor);
+            component+="@"+dependency.preferred_configuration;
+        }
+    std::vector<cps::Package> packages{std::move(package)};
+    auto resolution=consume(cps::resolve(packages,requested,resolution_options));
+    const auto material=consume(cps::material_record(resolution,packages,"cxc"));
+    auto selected_material=native_cps_installed_material(packages.front(),resolution,requested);
     auto locks = cps::make_lock_records(packages, resolution);
     if (!locks) cps_failure("lock-record", locks.error().message);
     Json records = Json::array();
@@ -162,7 +317,7 @@ Node cps_dependency_node(const string& id, const Json& request, const Path& decl
     Json identity = {{"request", request}, {"descriptor", u8(packages.front().descriptor)},
         {"prefix", u8(packages.front().prefix)}, {"selected", resolution.selected},
         {"usage", cps::usage_json(resolution.usage)}, {"material", material}, {"locks", records},
-        {"target", target_platform}, {"installed", true}};
+        {"target", target_platform}, {"installed", true},{"nativeMaterial",std::move(selected_material)}};
     if (options.locked) {
         if (!retained.is_object() || retained.value("config", Json::object()).value("installedCps", Json{}) != identity)
             cps_failure("locked", "the explicit CPS selection differs from the retained package lock", packages.front().descriptor);

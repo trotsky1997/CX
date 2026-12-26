@@ -4,6 +4,7 @@
 #include "native_sources.hpp"
 #include "native_cxc_profile.hpp"
 #include "native_sdk_discovery.hpp"
+#include "cps_consumer.hpp"
 namespace cx {
 inline bool ordinary_native_dag(const Options& opt) {
     return opt.execution_mode=="ordinary-native";
@@ -17,9 +18,9 @@ inline bool native_dag_kind_allowed(std::string_view kind,std::string_view comma
 inline bool native_dag_compile_option_allowed(std::string_view key) {
     return key=="includes" || key=="systemIncludes" || key=="defines";
 }
-// This is an explicit ordinary source-only native product, not a new
-// transferable Strict proof. Validate the whole selected model before
-// the first compiler action. Every path is workspace-local.
+// Explicit ordinary Native only, never a transferable Strict proof.
+// Source packages are workspace-local; installed CPS leaves have the
+// separately validated explicit managed prefix boundary.
 inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
     if(!opt.offline || plan.target.id!="linux-x64" || plan.target.id!=host().id ||
        plan.roots.size()!=1 || plan.nodes.size()<2 || plan.nodes.size()>4096 ||
@@ -35,6 +36,13 @@ inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
     std::set<Path> seen;
     for(const auto& id:plan.order) {
         const auto& node=plan.nodes.at(id);
+        if(installed_cps(node)) {
+            if(id==selected||node.is_host||!node.registry.is_null()||!node.deps.empty()||
+               !node.dev_deps.empty()||!node.tools.empty()||!node.private_deps.empty()||
+               !node.cfg.contains("installedCps")||!node.cfg.at("installedCps").contains("nativeMaterial"))
+                fail("dag","ordinary-native installed CPS must be a validated selected target leaf");
+            continue;
+        }
         if(node.is_host || !node.registry.is_null() || !inside(plan.root,node.dir) ||
            !node.cfg.contains("native") || !node.tools.empty() ||
            !node.cfg.at("generate").empty() || node.cfg.contains("cuda") ||
@@ -93,7 +101,7 @@ inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
     }
 }
 inline Strings native_dag_compile_arguments(const Plan& plan,const Node& node,const Options& opt,
-                                          const Compiler& cc,const Path& source,const Path& object) {
+                                          const Compiler& cc,const Path& source,const Path& object,bool cps_selected=false) {
     const auto& n=node.cfg.at("native");
     Strings args={"-std="+string(n.value("gnu",false)?"gnu++":"c++")+node.cfg.at("cpp").dump(),
         "-fdiagnostics-color=never"};
@@ -108,6 +116,7 @@ inline Strings native_dag_compile_arguments(const Plan& plan,const Node& node,co
                 args.insert(args.end(),{string(key)=="includes"?"-I":"-isystem",
                     u8(dir=="."?plan.root:local(plan.root,dir,"native package include"))});
     }
+    if(cps_selected)native_cps_compile_arguments(args,plan,node,opt.command=="test");
     args.insert(args.end(),{"-c",u8(source),"-o",u8(object)});
     return args;
 }

@@ -5,6 +5,7 @@
 #include <chrono>
 #include "native_link_profile.hpp"
 #include "native_sdk_discovery.hpp"
+#include "cps_consumer.hpp"
 #include "link.hpp"
 namespace cx {
 inline bool native_incremental_tu_binding(const NativeIncrementalDeps& deps,const Path& object,
@@ -28,7 +29,14 @@ inline Json native_incremental_context(const Plan& plan,const Compiler& cc,const
         {"sdkRoot",cc.native_sdk_discovery.at("root")},{"capabilities",cc.native_sdk_discovery.at("capabilities")}};
 }
 inline std::vector<Path> native_incremental_input_roots(const Plan& plan,const Compiler& cc) {
-    return {plan.root,path(cc.native_sdk_discovery.at("sysroot").get<string>())};
+    std::vector<Path> roots{plan.root,path(cc.native_sdk_discovery.at("sysroot").get<string>())};
+    // Only real selected managed CPS input roots, never arbitrary paths
+    // from a retained cache record. Output trust stays project-local.
+    for(const auto& [id,node]:plan.nodes)if(installed_cps(node)) {
+        const auto& root=node.dir;
+        if(std::find(roots.begin(),roots.end(),root)==roots.end())roots.push_back(root);
+    }
+    return roots;
 }
 inline Json native_incremental_object_key(const Path& file) {
     auto identity=native_incremental_content(file);

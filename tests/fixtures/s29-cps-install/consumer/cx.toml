@@ -1,0 +1,16 @@
+[package]
+name = "s29-cps-consumer"
+version = "0.1.0"
+cpp = 23
+
+[toolchain]
+compiler = "cxc"
+
+[dependencies]
+choice = { cps = "Choice", descriptor = "../installed/lib/cps/Choice/Choice.cps", version = "1.0.0", components = ["api"], configuration = "Release" }
+
+[native]
+kind = "app"
+modules = false
+output = "cps-consumer"
+sources = ["main.cpp"]
