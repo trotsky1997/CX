@@ -1,0 +1,13 @@
+[package]
+name = "strict-check"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "strict-check"
+sources = ["strict-check/main.cpp"]

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "native_module_importer.hpp"
+#include <algorithm>
 namespace cx {
 inline bool native_module_batch_capability(const Json& info) {
     try{return info.value("backend",string{})=="native" &&
@@ -109,7 +110,7 @@ inline string native_module_batch_request(const std::vector<NativeBatchProviderP
 inline std::optional<Json> native_module_batch_report(std::string_view bytes,int edition,
     const std::vector<NativeBatchProviderPaths>& paths,const NativeBatchImporterPaths& importer,
     const std::vector<Json>& providers,const Json& imported) {
-    if(bytes.empty() || bytes.size()>1024*1024 || paths.empty() || paths.size()!=providers.size() || paths.size()>31)return {};
+    if(bytes.empty() || bytes.size()>4*1024*1024 || paths.empty() || paths.size()!=providers.size() || paths.size()>31)return {};
     bool duplicate=false;
     std::vector<std::set<string>> members;
     auto callback=[&](int,Json::parse_event_t event,Json& value) {
@@ -170,5 +171,25 @@ inline std::optional<Json> native_module_batch_report(std::string_view bytes,int
            batch.at("objectBytes")!=objBytes)return {};
         return batch;
     }catch(const Json::exception&){return {};}
+}
+// Typed exported records are the actual public interface. Source location,
+// private body, BMI material path and private declaration count do not
+// alter these admitted C-linkage scalar signatures.
+inline Json native_module_public_interface(const Json& provider) {
+    Json records=Json::array();
+    for(const auto& row:provider.at("exportRecords")) {
+        Json record=Json::object();
+        for(const char* field:{"name","symbol","returnType","parameterTypes","linkage","attachment","noexcept"})
+            record[field]=row.at(field);
+        records.push_back(std::move(record));
+    }
+    std::sort(records.begin(),records.end(),[](const auto& a,const auto& b){return a.at("symbol")<b.at("symbol");});
+    return {{"module",provider.at("module")},{"target",provider.at("target")},
+        {"cxxEdition",provider.at("cxxEdition")},{"exportRecords",records}};
+}
+inline Path native_batch_expected_raw(const Path& physical) {
+    const auto generation=physical.parent_path().filename().string();
+    if(generation.starts_with(".pending-"))return physical;
+    return physical.parent_path().parent_path()/(".pending-"+generation)/physical.filename();
 }
 } // namespace cx

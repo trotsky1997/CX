@@ -60,13 +60,13 @@ def main():
         prior=Path(run["executable"]);assert prior.is_file()
         source.write_text('import missing;\nint main(){return 1;}\n')
         rejected,rows=call(*mode,status=1)
-        assert rejected["error"]["code"]=="module" and sum("--module-batch=" in l for l in rows)==1
+        assert rejected["error"]["code"]=="module" and sum("--module-import-facts=" in l for l in rows)==1 and not any("--module-batch=" in l for l in rows)
         assert not any("--linker=cxclinker" in l or f'execve("{prior}"' in l for l in rows)
         assert prior.is_file() and not any(x.name.startswith(".pending-") for x in prior.parent.parent.iterdir())
         source.write_text(original)
         if a.previous_native_cxc:
             old,rows=call(*mode,status=1,driver=a.previous_native_cxc)
-            assert "native-module-batch-v1" in old["error"]["message"]
+            assert "native-tu-dependencies-v1" in old["error"]["message"]
             assert not any("--module-batch=" in l or "--linker=cxclinker" in l for l in rows)
         # Actual prior single provider and single-importer paths use the
         # new SDK without being routed into an artificial module batch.

@@ -78,6 +78,7 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
            capabilities.at("moduleProviderScope")!="native-module-provider-v1" ||
            capabilities.at("moduleImporterScope")!="native-module-importer-v1" ||
            capabilities.at("moduleBatchScope")!="native-module-batch-v1" ||
+           capabilities.at("tuDependencyScope")!="native-tu-dependencies-v1" ||
            capabilities.at("typedFactsScope")!="native-typed-facts-v1" ||
            capabilities.at("diagnosticFactsScope")!="native-production-diagnostics-v1" ||
            capabilities.at("ownershipSummaryScope")!="native-interprocedural-ownership-v1")return {};

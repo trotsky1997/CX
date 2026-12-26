@@ -1,0 +1,7 @@
+[workspace]
+default = "app"
+
+[workspace.members]
+app = "app"
+support = "support"
+strict-check = "strict-check"

@@ -1,0 +1,1 @@
+#define ISOLATED_VALUE 7

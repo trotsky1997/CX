@@ -1,0 +1,16 @@
+[package]
+name = "app"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+compiler = "cxc"
+
+[dependencies]
+support = "workspace"
+
+[native]
+kind = "app"
+modules = false
+output = "increment"
+sources = ["app/main.cpp", "app/aux.cpp"]

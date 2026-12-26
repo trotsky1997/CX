@@ -149,9 +149,11 @@ int launch(const Path &app, const Options &opt, const Path &root, const Json &su
             result["program"] = summary.at("programs").begin().value();
         result["compiler"] = summary.at("compiler");
         if (summary.contains("nativeApi")) result["nativeApi"] = summary.at("nativeApi");
-        if(summary.contains("nativeModuleBatch")) {
-            for(const char* key:{"nativeModuleBatch","nativeModuleProviders","nativeModuleImport","moduleImportMode","outputs","units","packageActionGraph"})
+        if(summary.contains("incremental"))result["incremental"]=summary.at("incremental");
+        if(summary.contains("nativeModuleProviders")) {
+            for(const char* key:{"nativeModuleProviders","nativeModuleImport","moduleImportMode","outputs","units","packageActionGraph"})
                 result[key]=summary.at(key);
+            if(summary.contains("nativeModuleBatch"))result["nativeModuleBatch"]=summary.at("nativeModuleBatch");
         } else if (summary.contains("nativeModuleImport")) {
             result["nativeModuleProvider"]=summary.at("nativeModuleProvider");
             result["nativeModuleImport"]=summary.at("nativeModuleImport");

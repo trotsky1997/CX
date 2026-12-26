@@ -686,6 +686,8 @@ Compiler::Compiler(const string &selection, const Path &root, const string &targ
             fail("module","CXCfronted lacks native-module-importer-v1");
         if(!native_module_batch_capability(info))
             fail("module","CXCfronted lacks native-module-batch-v1");
+        if(info.value("tuDependencyScope",string{})!="native-tu-dependencies-v1")
+            fail("compiler","CXCfronted lacks native-tu-dependencies-v1");
         if(!native_production_facts_capability(info))
             fail("facts","CXCfronted lacks native-typed-facts-v1 or native-production-diagnostics-v1");
         if(!native_ownership_capability(info))
