@@ -296,6 +296,9 @@ sources = ["app/main.cpp"]
     run_doc=json.loads(imported_run.stdout)
     assert run_doc["nativeModuleImport"]["bodySafety"]=="unproved" and run_doc["moduleImportMode"]=="ordinary-native",run_doc
     module_run_records=module_trace("module-run.exec",True,True)
+    mixed_mode=call(module_app,"run","--mode","ordinary-module","--max-steps","1","--offline",trace="module-mixed-mode.exec",check=False)
+    assert mixed_mode.returncode!=0 and "interpreter options require interpret mode" in mixed_mode.stderr+mixed_mode.stdout,mixed_mode
+    assert f'execve("{cxc}"' not in (module_app/"module-mixed-mode.exec").read_text()
     before_attempts=set(module_obj.parent.parent.iterdir())
     rejected_import=call(module_app,"run","--offline",trace="module-strict.exec",check=False)
     assert rejected_import.returncode!=0 and "native module importer cannot prove imported body safety in Strict mode" in rejected_import.stderr+rejected_import.stdout,rejected_import
