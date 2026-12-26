@@ -10,6 +10,7 @@
 #include <bit>
 #include <windows.h>
 #else
+#include "cgroup_limits.hpp"
 #if CXRT_NATIVE_WORKERS
 #include <cx/native_physical_memory.hpp>
 #else
@@ -25,46 +26,10 @@ constexpr uint64_t mib = 1024 * 1024;
 
 #ifndef _WIN32
 void cgroup_limits(Limits &limits) noexcept {
-    // Read the limits exposed by the current cgroup namespace. "max" and
-    // unavailable controllers leave the other measurements unchanged.
-    auto read_limit = [](const char *path, uint64_t &value) {
-        std::FILE *file = nullptr;
-        // The FILE handle stays in this scope and is closed after the read.
-        // SAFETY: path is a literal below; this scope owns the returned handle.
-        [[cx::unsafe("ffi")]] { file = std::fopen(path, "r"); }
-        if (!file)
-            return false;
-        unsigned long long n = 0;
-        bool ok = false;
-        // n is initialized unsigned long long storage local to this read.
-        // SAFETY: literal %llu matches n; its output pointer lives through the call.
-        [[cx::unsafe("variadic")]] { ok = std::fscanf(file, "%llu", &n) == 1; }
-        // SAFETY: this non-null handle is owned here and has not been closed.
-        [[cx::unsafe("ffi")]] { std::fclose(file); }
-        if (ok)
-            value = n;
-        return ok;
-    };
-    uint64_t cap = 0, used = 0;
-    if (read_limit("/sys/fs/cgroup/memory.max", cap)) {
-        read_limit("/sys/fs/cgroup/memory.current", used);
-        limits.memory = std::min(limits.memory, cap - std::min(cap, used));
-    }
-    std::FILE *file = nullptr;
-    // SAFETY: this fixed path is read-only; the handle is confined to this scope.
-    [[cx::unsafe("ffi")]] { file = std::fopen("/sys/fs/cgroup/cpu.max", "r"); }
-    if (file) {
-        unsigned long long quota = 0, period = 0;
-        bool ok = false;
-        // SAFETY: both output types match the literal format and are initialized.
-        [[cx::unsafe("variadic")]] { ok = std::fscanf(file, "%llu %llu", &quota, &period) == 2; }
-        if (ok) {
-            limits.quota = quota;
-            limits.period = period;
-        }
-        // SAFETY: this is the sole close of the successfully opened handle.
-        [[cx::unsafe("ffi")]] { std::fclose(file); }
-    }
+    detail::apply_cgroup_limits(limits,
+        "/sys/fs/cgroup/memory.max",
+        "/sys/fs/cgroup/memory.current",
+        "/sys/fs/cgroup/cpu.max");
 }
 #endif
 

@@ -343,3 +343,13 @@ No worker rerun, no full CX maintenance or accepted Native generation.
 Raw cxrt-selected-native-affinity-frontier, native-physical-memory-direct,
 native-physical-memory-installed, cxrt-selected-physical-memory-frontier
 and cx-entry-selected-g1-cp29-constant-exception-memory.
+
+CP30 actual counted cgroup parser source-only direct Native3/3 passed:
+25 parser cases, 8 real file cases and 2 preserve controls. Actual target42,
+22 read-only open attempts (18 success,4 missing refused),18 closes,
+33 reads311 B,15 EOF,18 matched mappings1278 B, zero writes. Actual
+original cxrt crossed std::fscanf to undeclared std::max at
+src/runtime/cxrt.cpp37:19..21, one complete semantic diagnostic,
+actual3.049680104 s outer3.279411499 s; no object/link/target.
+No worker/provider rerun and no full CX maintenance or Native generation.
+Raw native-cgroup-limits-direct and cxrt-selected-cgroup-limits-frontier.
