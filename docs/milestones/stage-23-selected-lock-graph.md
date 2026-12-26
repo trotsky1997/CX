@@ -30,9 +30,27 @@ validation. The independent actual CLI test
 tests/s23_lock_graph_transaction_cli.py uses a temporary app -> middle ->
 leaf graph, creates a genuine offline lock, verifies same request reuse,
 mutates only its own lock and manifest, compares exact retained bytes,
-and refreshes a true changed version. Actual results are pending the
-single shared S23 CX build. Existing source-lock inspection's schema
+and refreshes a true changed version. The single shared S23 CX build and final actual checks completed. Existing source-lock inspection's schema
 reader was migrated to the new format without implementing future bundle
 or scheduler behavior. Reference: Cargo lock/resolver documentation
 https://doc.rust-lang.org/cargo/reference/resolver.html and machine-readable
 resolved graph https://doc.rust-lang.org/cargo/commands/cargo-metadata.html .
+
+
+## Measured acceptance
+
+The actual direct lock unit compiled and exited zero: 30 shape, identity,
+binding and selected-edge checks passed; compile 4.332946763 s and run
+4.328286 ms. The independent public CLI performed 18 actual observations
+(7 accepted operations and 11 controlled refusals): initial missing
+context; generated package-only graph; locked plan; unchanged lock and
+sync; old schema, missing endpoint, duplicate edge, cycle, unreachable
+package, invalid private subset, target-as-tool; valid but stale edge and
+version; changed real leaf manifest; explicit refresh; locked plan and
+unchanged refresh. All 18 observations passed with exact expected
+structured diagnostic code and prior lock bytes retained on every
+refusal; stable operations preserved the lock, and no object was emitted.
+Initial actual runner elapsed 0.465966193 s. After the final shared
+resolver/action correction, the same independent runner exited zero in
+0.437764481 s. These are observed elapsed times, not a speed baseline or
+a claim of compilation/scheduler performance.

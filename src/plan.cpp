@@ -34,6 +34,11 @@ string request_key(const Machine &target, const Strings &roots, const Options &o
 }
 
 namespace {
+bool package_only_command(const Options& opt) {
+    return opt.command=="add"||opt.command=="remove"||opt.command=="why"||
+        opt.command=="tree"||opt.command=="plan"||opt.command=="lock"||
+        opt.command=="update"||opt.command=="sync";
+}
 struct Resolver {
     Project &project;
     const Options &opt;
@@ -104,6 +109,11 @@ struct Resolver {
         if (!inserted && graph && pos->second != requested)
             fail("mode", alias + ": incompatible native module graph environments");
     }
+    void check_execution_model(const Json& cfg) const {
+        if(!package_only_command(opt)&&cfg.contains("native")&&
+           !cfg.at("buildDependencies").empty())
+            fail("mode","a native source set cannot execute declared host build dependencies");
+    }
     Json config(const string &alias, bool native) {
         resolution::Work::spend(work.configRequests,1,resolution::check_limit,"configuration request");
         auto key = scope(alias, native);
@@ -119,6 +129,7 @@ struct Resolver {
                 model["privateDependencies"][dep] = deps.at(dep);
                 deps.erase(dep);
             }
+            check_execution_model(model);
             return model;
         }
         const auto before=project.evaluated.size();
@@ -127,6 +138,7 @@ struct Resolver {
                                !native && top.contains(alias) ? opt.features : Strings{},
                                consumers.contains(key) ? consumers.at(key) : Json(nullptr));
         if(project.evaluated.size()==before)++work.configReuses;
+        check_execution_model(result);
         return result;
     }
     Json dependencies(const Json &cfg, const string &alias, bool native) {
@@ -561,9 +573,7 @@ std::vector<Plan> plans(Project &project, const Options &opt) {
         }
         // An upstream package may be inspected and pinned by a different host
         // before the target compiler is installed. Executable plans still need it.
-        const bool packages_only=opt.command=="add"||opt.command=="remove"||
-            opt.command=="why"||opt.command=="tree"||opt.command=="plan"||
-            opt.command=="lock"||opt.command=="update"||opt.command=="sync";
+        const bool packages_only=package_only_command(opt);
         if (!packages_only && !target_installed(target.id))
             solver.plan.issues.push_back("no native executor for " + target.id + " on " +
                                          host().id);

@@ -433,7 +433,9 @@ int update_index(const Options &opt, Json *publication) {
     for (const auto &alias : members) {
         Options selection;
         selection.selector = alias;
-        selection.offline = publication || opt.command == "pack" || opt.offline;
+        // The authored local index route has no online materialization flag.
+        // Publication and packing were already local-only.
+        selection.offline = opt.command=="index" || publication || opt.command=="pack" || opt.offline;
         auto plan = plans(project, selection).at(0);
         if (!plan.issues.empty())
             fail("index", join(plan.issues, "\n"));

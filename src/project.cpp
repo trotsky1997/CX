@@ -448,8 +448,9 @@ Json Project::package(const string &alias, const Machine &platform, int cpp,
         fail("mode", "older language modes are limited to explicit native source sets");
     if (cfg.contains("native") && (cfg.contains("programs") || cfg.contains("default-run")))
         fail("mode", "a native source set uses [native] for its entry");
-    if (cfg.contains("native") && (!cfg.at("generate").empty() ||
-                                   !cfg.at("buildDependencies").empty()))
+    // Host dependency declarations are valid in the selected package graph.
+    // Actual module generators are still not a native source-set feature.
+    if (cfg.contains("native") && !cfg.at("generate").empty())
         fail("mode", "a native source set cannot also declare module generators");
     if (cfg.contains("native") && cfg.contains("exports") && !native_public_module_library(cfg))
         fail("mode", "native exports require a public module library");

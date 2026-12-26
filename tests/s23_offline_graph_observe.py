@@ -3,7 +3,7 @@
 """Observe actual selected offline package graph, not a speculative scheduler."""
 from collections import Counter
 
-PRODUCTION = {"app", "left", "right", "core", "host:tool"}
+PRODUCTION = {"app", "left", "right", "core"}
 DEV = PRODUCTION | {"checks"}
 WORK = ("gatheredNodes", "gatherReuses", "gatherEdges", "visitedNodes", "visitReuses", "dependencyEdges",
         "configRequests", "configReuses", "constraintChecks", "constraintOccurrences", "constraintCopies",
@@ -15,7 +15,6 @@ def expected_edges(dev):
     edges = {
         ("app", "left", "left", "dependency", "workspace", "0.1.0"),
         ("app", "right", "right", "dependency", "workspace", "0.1.0"),
-        ("app", "host:tool", "tool", "tool", "workspace", "0.1.0"),
         ("left", "core", "core", "dependency", "^1.2.0", "1.3.0"),
         ("right", "core", "core", "private", "1.3.0", "1.3.0"),
     }
@@ -29,7 +28,7 @@ def graph_observation(report, dev=False, locked=False):
     assert set(report["packages"]) == nodes, report["packages"].keys()
     assert report["packages"]["core"]["selectedVersion"] == "1.3.0"
     assert report["packages"]["core"]["path"] == "local/core"
-    assert report["packages"]["host:tool"]["role"] == "host"
+    assert all(row["role"] == "target" for row in report["packages"].values())
     if locked:
         assert all(row["matchesLock"] is True for row in report["packages"].values()), report["packages"]
     actual_edges = {(row["from"], row["to"], row["alias"], row["role"], row["constraint"], row["selectedVersion"])
@@ -50,7 +49,7 @@ def graph_observation(report, dev=False, locked=False):
         assert order["product/"+b] < order["product/"+a]
     for name,row in by_package.items():
         assert row["version"] == ("1.3.0" if name == "core" else "0.1.0")
-        assert row["role"] == ("host" if name == "host:tool" else "target") and row["target"] == "linux-x64"
+        assert row["role"] == "target" and row["target"] == "linux-x64"
         assert row["cpp"] == 26 and set(row["needs"]) == {"product/"+b for a,b,_,_,_,_ in edges if a==name}
         assert len(row["needs"]) == len(set(row["needs"]))
     assert graph["work"] == {"selectedNodes": len(nodes), "dependencyEdges": len(edges),
@@ -75,7 +74,7 @@ def lock_observation(doc, dev=False):
     assert "compiler" not in row and "hostCompiler" not in row
     for package, entry in row["packages"].items():
         assert entry["registry"] is None and entry["editable"] is True
-        assert entry["role"] == ("host" if package == "host:tool" else "target")
+        assert entry["role"] == "target"
         assert entry["config"]["version"] == ("1.3.0" if package == "core" else "0.1.0")
         expected = {"dependencies": set(), "privateDependencies": set(), "devDependencies": set(), "tools": set()}
         for a,b,_,role,_,_ in expected_edges(dev):

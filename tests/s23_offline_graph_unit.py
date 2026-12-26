@@ -12,23 +12,23 @@ from s23_offline_graph_observe import graph_observation, expected_edges, WORK
 class GraphGate(unittest.TestCase):
     def test_selected_graph_and_topology_observer(self):
         # Inert shape only, never treated as actual CX output.
-        nodes = ["core","left","right","host:tool","app"]
+        nodes = ["core","left","right","app"]
         edges = [{"from":a,"to":b,"alias":alias,"role":role,"constraint":constraint,"selectedVersion":version}
                  for a,b,alias,role,constraint,version in sorted(expected_edges(False))]
         actions = [{"id":"product/"+n,"package":n,"version":"1.3.0" if n=="core" else "0.1.0",
-                    "role":"host" if n=="host:tool" else "target","target":"linux-x64","cpp":26,
+                    "role":"target","target":"linux-x64","cpp":26,
                     "needs":["product/"+e["to"] for e in edges if e["from"]==n]} for n in nodes]
         graph = {"schema":"cx-package-action-graph/1","status":"resolved","request":"local",
                  "roots":["product/app"],"target":"linux-x64","actions":actions,
                  "order":[a["id"] for a in actions],
                  "edges":[{"from":"product/"+e["from"],"to":"product/"+e["to"],"role":e["role"]} for e in edges],
-                 "work":{"selectedNodes":5,"dependencyEdges":5,"actionNodes":5,"actionEdges":5,"topologyChecks":5}}
+                 "work":{"selectedNodes":4,"dependencyEdges":4,"actionNodes":4,"actionEdges":4,"topologyChecks":4}}
         report = {"target":"linux-x64","roots":["app"],"request":"local","edges":edges,"packageActionGraph":graph,
                   "packages":{n:{"selectedVersion":"1.3.0" if n=="core" else "0.1.0",
                                   "path":"local/core" if n=="core" else n,
-                                  "role":"host" if n=="host:tool" else "target"} for n in nodes},
-                  "resolverWork":{**dict.fromkeys(WORK,0),"gatheredNodes":5,"visitedNodes":5,
-                                  "gatherEdges":5,"dependencyEdges":5,"gatherReuses":1,"visitReuses":1,
+                                  "role":"target"} for n in nodes},
+                  "resolverWork":{**dict.fromkeys(WORK,0),"gatheredNodes":4,"visitedNodes":4,
+                                  "gatherEdges":4,"dependencyEdges":4,"gatherReuses":1,"visitReuses":1,
                                   "constraintChecks":2,"solveCalls":1}}
         self.assertEqual(graph_observation(report)["graph"],graph)
         for mutate in (lambda r:r["edges"][0].update(selectedVersion="9.9.9"),

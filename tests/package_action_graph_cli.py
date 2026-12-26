@@ -36,6 +36,19 @@ def main():
             assert len(rows)==1 and f'execve("{cx}"' in rows[0],rows
             return json.loads(p.stdout)
         flags=("-p","app","--offline","--dev","--feature","fast=false")
+        # Authoring a host build dependency is legitimate for selected
+        # package-only graph planning. It is not execution permission.
+        rejected_build=call("build","-p","app","--offline","--feature","fast=false",status=1)
+        assert rejected_build["error"]["code"]=="mode" and "a native source set cannot execute declared host build dependencies" in rejected_build["error"]["message"],rejected_build
+        assert not (root/"cx.lock").exists() and not (root/".cx").exists()
+        # Explicit module generator declarations on native source sets
+        # remain invalid even for package-only projection.
+        app_manifest=root/"app/cx.toml"
+        original_app=app_manifest.read_text()
+        app_manifest.write_text(original_app+'\n[generate.sample]\ntool="tool"\ninputs=["main.cpp"]\noutput="generated/sample.cppm"\nprovides="sample"\n')
+        invalid=call("project","plan",*flags,status=1)
+        assert invalid["error"]["code"]=="mode" and "a native source set cannot also declare module generators" in invalid["error"]["message"],invalid
+        app_manifest.write_text(original_app)
         planned=call("--manifest-path",str(root/"cx.toml"),"project","plan",*flags,cwd=caller)
         graph=planned["packageActionGraph"]
         assert planned["format"]=="cx-plan/1" and planned["status"]=="planned" and planned["readOnly"] is True

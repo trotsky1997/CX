@@ -115,9 +115,11 @@ def main():
         def publish(checkout, name, version, module, deps=()):
             src = registry / 'sources' / checkout
             library(src, name, version, module, deps)
+            # The local index writer has no --offline switch; all sources
+            # and index paths are task-owned, with audited no IP/foreign exec.
             data, _ = invoke('index-' + checkout, ['registry', 'index', 'add', '--index-dir', registry,
                                                    '--owner', 'trace-owner', '--project', checkout,
-                                                   '--offline', '--json'], cwd=src)
+                                                   '--json'], cwd=src)
             assert data['added'] == [f'{name}@{version}'], data
             assert data['changed'] is True, data
             # The product creates actual source metadata. No manual hash or

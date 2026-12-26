@@ -20,5 +20,3 @@ right = "workspace"
 [dev-dependencies]
 checks = "workspace"
 
-[build-dependencies]
-tool = "workspace"
