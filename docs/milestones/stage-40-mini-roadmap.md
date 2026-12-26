@@ -70,8 +70,12 @@ G1 内 M02–M07 有真实 DAG，允许六路在**同一当前依赖波**准备�
 
 ## S40A 历史 Modules-first 补修阶段（2026-12-26 新增）
 
-[S40A 独立补修计划](stage-40a-modules-first-remediation.md) 为 S40 完整实际发布后、S40B 前的独立 Modules-first 正式补修阶段（原 64 编号 + S40A + S40B = 66 正式验收）。它独占 S01–S39 历史模块化遗留补修，不重开历史、不提前 S41、不扩大当前 S40 范围。**当前仍只执行 S40，本 mini-plan G0–G6 / M01–M16 不变；S40A/S40B 全部冻结，完成 S40 后才开启 S40A。** S40A 完成真源码、单元/插桩、草稿、实际 Native Strict module-first dogfood 四项及独立双仓 release/milestone 后才解锁 S40B；S40B 完成才解锁 S41。
+[S40A 独立补修计划](stage-40a-modules-first-remediation.md) 为 S40 完整实际发布后、S40B 前的独立 Modules-first 正式补修阶段（原 64 编号 + S40A + S40B + S40C = 67 正式验收）。它独占 S01–S39 历史模块化遗留补修，不重开历史、不提前 S41、不扩大当前 S40 范围。**当前仍只执行 S40，本 mini-plan G0–G6 / M01–M16 不变；S40A/S40B/S40C 全部冻结，完成 S40 后才开启 S40A。** S40A 完成真源码、单元/插桩、草稿、实际 Native Strict module-first dogfood 四项及独立双仓 release/milestone 后才解锁 S40B；S40B 完成才解锁 S40C，S40C 完成才解锁 S41。
 
 ## S40B 历史 Strict-first 专项补修（2026-12-27 新增）
 
-[S40B 独立阶段](stage-40b-strict-first-remediation.md) 位于 S40A 实际发布后、S41 前，硬依赖 S40、S40A 的真实完成。原 S01–S64 编号保持，追加 S40A/S40B 共 66 正式阶段。S40B 只解决历史 S01–S39 实际 Strict 语义/证明与真实测试遗留；不重开历史、不重复 S40 自举或 S40A 模块改造，不降低已支持真实要求。**当前 S40 G0–G6/M01–M16 不变且唯一；S40A/S40B 和 S41+ 冻结。** S40B 真四条件及双仓独立 release/milestone 完成后才解锁 S41。
+[S40B 独立阶段](stage-40b-strict-first-remediation.md) 位于 S40A 实际发布后、S41 前，硬依赖 S40、S40A 的真实完成。原 S01–S64 编号保持，追加 S40A/S40B/S40C 共 67 正式阶段。S40B 只解决历史 S01–S39 实际 Strict 语义/证明与真实测试遗留；不重开历史、不重复 S40 自举或 S40A 模块改造，不降低已支持真实要求。**当前 S40 G0–G6/M01–M16 不变且唯一；S40A/S40B/S40C 和 S41+ 冻结。** S40B 真四条件及双仓独立 release/milestone 完成后才解锁 S40C。
+
+## 历史 Comptime-first 补修 S40C
+
+[S40C](stage-40c-comptime-first-remediation.md) 冻结于 S40B 完整真实发布之后，S41 之前；专补历史 S01–S39 既有编译期合同，不重开历史、不提前 S54 或扩大 S40。本阶段原有 scope、当前六活动和验收不变。67 正式阶段。

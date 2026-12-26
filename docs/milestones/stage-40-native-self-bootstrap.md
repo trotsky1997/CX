@@ -133,7 +133,7 @@ Current S40 still open, zero complete native generations. Next observed actual d
 
 ## S40A 历史 Modules-first 补修阶段（2026-12-26 新增）
 
-[S40A 独立补修计划](stage-40a-modules-first-remediation.md) 为 S40 完整实际发布后、S40B 前的独立 Modules-first 正式补修阶段（原 64 编号 + S40A + S40B = 66 正式验收）。它独占 S01–S39 历史模块化遗留补修，不重开历史、不提前 S41、不扩大当前 S40 范围。**当前仍只执行 S40，本 mini-plan G0–G6 / M01–M16 不变；S40A/S40B 全部冻结，完成 S40 后才开启 S40A。** S40A 完成真源码、单元/插桩、草稿、实际 Native Strict module-first dogfood 四项及独立双仓 release/milestone 后才解锁 S40B；S40B 完成才解锁 S41。
+[S40A 独立补修计划](stage-40a-modules-first-remediation.md) 为 S40 完整实际发布后、S40B 前的独立 Modules-first 正式补修阶段（原 64 编号 + S40A + S40B + S40C = 67 正式验收）。它独占 S01–S39 历史模块化遗留补修，不重开历史、不提前 S41、不扩大当前 S40 范围。**当前仍只执行 S40，本 mini-plan G0–G6 / M01–M16 不变；S40A/S40B/S40C 全部冻结，完成 S40 后才开启 S40A。** S40A 完成真源码、单元/插桩、草稿、实际 Native Strict module-first dogfood 四项及独立双仓 release/milestone 后才解锁 S40B；S40B 完成才解锁 S40C，S40C 完成才解锁 S41。
 
 ### Verified checkpoint 17 — G1 real typed enum and current selected SDK (2026-12-26)
 
@@ -152,7 +152,7 @@ Current S40 still open, zero complete native generations. Next observed actual d
 
 ## S40B 历史 Strict-first 专项补修（2026-12-27 新增）
 
-[S40B 独立阶段](stage-40b-strict-first-remediation.md) 位于 S40A 实际发布后、S41 前，硬依赖 S40、S40A 的真实完成。原 S01–S64 编号保持，追加 S40A/S40B 共 66 正式阶段。S40B 只解决历史 S01–S39 实际 Strict 语义/证明与真实测试遗留；不重开历史、不重复 S40 自举或 S40A 模块改造，不降低已支持真实要求。**当前 S40 G0–G6/M01–M16 不变且唯一；S40A/S40B 和 S41+ 冻结。** S40B 真四条件及双仓独立 release/milestone 完成后才解锁 S41。
+[S40B 独立阶段](stage-40b-strict-first-remediation.md) 位于 S40A 实际发布后、S41 前，硬依赖 S40、S40A 的真实完成。原 S01–S64 编号保持，追加 S40A/S40B/S40C 共 67 正式阶段。S40B 只解决历史 S01–S39 实际 Strict 语义/证明与真实测试遗留；不重开历史、不重复 S40 自举或 S40A 模块改造，不降低已支持真实要求。**当前 S40 G0–G6/M01–M16 不变且唯一；S40A/S40B/S40C 和 S41+ 冻结。** S40B 真四条件及双仓独立 release/milestone 完成后才解锁 S40C。
 
 ### G1 verified checkpoint 19 — genuine selected SDK and typed proof (partial)
 The exact same configured maintenance build affected 45 of 709 CXX translation units and one link, in 35.279264446 s; 664 units did not recompile. All three configuration-stamp inode, mtime and size tuples were unchanged. The candidate is 34,739,656 B. This is a development producer, not a Native self-bootstrap generation.
@@ -243,3 +243,7 @@ Independent isolated worker link-only experiment using coherent CP24 ABI (not th
 Actual matching original CXC outer advanced past real FILE alias to native_output.hpp:15 class and char_traits_core, actual10.629056352 s,709 required actions/14,109,161 B,64 complete refusals, zero accepted product object. Actual original CX main crossed clocale to vendor json.hpp:14467 cctype/isdigit, actual2.363262167 s/outer2.527865074 s, no output; actual original inner crossed ctime to cppgm.cpp:33 sys/resource under telemetry, actual9.543278734 s, no output. ELF/semantics prior unchanged first class proof not repeated. Full dual-repository Native Strict own-source generations remain zero. S40A/B and S41+ frozen.
 
 Next actual G1 scopes: real generated Linux static guard and process/lease lifecycle (separate precise ownership gates, no worker until true current prerequisites); actual owned Native output interface identity with real provider behavior and no fake pointer/call admission; actual query-only peak RSS telemetry preserving real values, failure and KiB units; exact ASCII JSON Pointer digit classification per actual sole cctype usage. Current verified CP25 archive excludes all isolated unproved guard/process/worker sources, no stage release.
+
+## 历史 Comptime-first 补修 S40C
+
+[S40C](stage-40c-comptime-first-remediation.md) 冻结于 S40B 完整真实发布之后，S41 之前；专补历史 S01–S39 既有编译期合同，不重开历史、不提前 S54 或扩大 S40。本阶段原有 scope、当前六活动和验收不变。67 正式阶段。

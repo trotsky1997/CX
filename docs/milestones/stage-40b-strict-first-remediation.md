@@ -1,6 +1,6 @@
 # S40B · 历史阶段 Strict-first / Strict-safe-first 清洁补修（独立正式阶段）
 
-**状态：未启动、冻结。硬前置：S40 自举真实完成并发布，S40A Modules-first 历史补修真实完成并独立发布。S40B 独立通过并正式发布后才解锁 S41。** 保留 S01–S64 原编号，增加 S40A 与 S40B，共 66 个正式验收关口。历史 S01–S39 发布与原范围证据保持，不重开旧阶段、不伪造补勾。当前唯一活动仍 S40；不提前启动 S40A/S40B 或 S41+。
+**状态：未启动、冻结。硬前置：S40 自举真实完成并发布，S40A Modules-first 历史补修真实完成并独立发布。S40B 独立通过并正式发布后才解锁 S40C。** 保留 S01–S64 原编号，增加 S40A、S40B 与 S40C，共 67 个正式验收关口。历史 S01–S39 发布与原范围证据保持，不重开旧阶段、不伪造补勾。当前唯一活动仍 S40；不提前启动 S40A/S40B/S40C 或 S41+。
 
 ## 独占目标与安全合同
 
@@ -39,7 +39,7 @@ S40B 只拥有在经过实际 S40 自举和 S40A 模块化补修后，**S01–S3
 | B3 | CXCOLA 独立分析核心、LowIR/CFG 跨过程 lifetime/ownership、ABI/MIR/机器码/物理证明 | B2 各相关可用前置 | 实际 IR/布局/调用/控制流与物理对象、链接/行为对应验证，精确错误输出保留上次有效产物，支持范围只按真实编译。 |
 | B4 | 历史 runtime、SDK/Core、CXCOLA 资源/EH/TLS/并发/系统效果合同 | B2/B3 相关可用前置 | 真 allocation/free、rollback、thread/TLS/EH resource、安全输入/错误/引用/边界；物理插桩与实际目标正反。 |
 | B5 | CXCOLA 摘要、Strict/优化器与 CX 构建实际消费；历史跨模块 Strict 合同 | B2–B4 相关前置，S40A | 原 CLI/SDK/Core/系统/Model/日志测试/Cpp2 必要真实 typed source 和 native user；跨模块摘要和 BMI 身份的实际合法消费、错误缓存/失效拒绝、正确增量，不能用绕过或预构建替换。 |
-| B6 | CXCOLA 独立模块真实验收、两仓 dogfooding、消项与独立出版 | B1–B5 全部所需门 | 真实必要全产品自用/受影响 Native Strict 测试，通过功能源码+单元/插桩源码+文档草稿+实际编链跑四项，历史遗留清单与明确边界完全可追踪， paired release/milestone，才解锁 S41。 |
+| B6 | CXCOLA 独立模块真实验收、两仓 dogfooding、消项与独立出版 | B1–B5 全部所需门 | 真实必要全产品自用/受影响 Native Strict 测试，通过功能源码+单元/插桩源码+文档草稿+实际编链跑四项，历史遗留清单与明确边界完全可追踪， paired release/milestone，才解锁 S40C。 |
 
 六个独立活动仅在 S40B 成为当前阶段时展开；当前仍全部集中 S40。届时按 gate 依赖分配：CXC typed/Strict 前端；Core/SDK/runtime；CX 构建/摘要身份与真实消费者；IR/ABI/对象/诊断；独立实际物理/运行插桩；统一构建与 release。明确源码及测试所有权，依赖未就绪先完成当前范围源码/测试/草稿，待依赖通过再编测，共享实际候选一次编链，保留精确证据。禁止简单重复全部历史版本的测试或同时推后续阶段。
 
@@ -52,10 +52,14 @@ S40B 只拥有在经过实际 S40 自举和 S40A 模块化补修后，**S01–S3
 
 ## 独立发布
 
-S40B 当前冻结；S40A 完整实际发布后才开两个 S40B milestones/PR，所有必需 B1–B6 通过时两仓各发布一次 source release `stage-0.1.0-m2-s40b` 并关闭 milestone。S41 必须等待 S40A 和 S40B 完整通过并正式发布。后续 S41–S64 任务及 SIMD 归属不变。
+S40B 当前冻结；S40A 完整实际发布后才开两个 S40B milestones/PR，所有必需 B1–B6 通过时两仓各发布一次 source release `stage-0.1.0-m2-s40b` 并关闭 milestone。S41 必须等待 S40A、S40B、S40C 完整通过并正式发布。后续 S41–S64 任务及 SIMD 归属不变。
 
-参考：[64+S40A+S40B 主路线](0.1.0-m2-native-strict-roadmap.md)、[S40A Modules-first 历史补修](stage-40a-modules-first-remediation.md)、[S40 当前自举计划](stage-40-native-self-bootstrap.md)。
+参考：[64+S40A+S40B+S40C 主路线](0.1.0-m2-native-strict-roadmap.md)、[S40A Modules-first 历史补修](stage-40a-modules-first-remediation.md)、[S40 当前自举计划](stage-40-native-self-bootstrap.md)。
 
 ## 前沿安全技术的唯一归属
 
 [Native 前沿技术专项计划](0.1.0-m2-experimental-native-technology-plan.md)：CXCOLA 核心吸收 Clang lifetime / C bounds safety / GNU 静态分析的适用思路，在 S40B 历史真实语义范围内统一所有权、边界、资源、作用域、跨函数/模块事实。只使用 CXC 自有证明；不等同 warning、符号执行启发式或已弃用 MPX。并发只证明实际有同步合同和测试的范围。S49/S50 仅消费，S54/S60 的新增 VM、元编程、显式并行、事务功能不归 S40B。仍冻结。
+
+## 历史 Comptime-first 补修 S40C
+
+[S40C](stage-40c-comptime-first-remediation.md) 冻结于 S40B 完整真实发布之后，S41 之前；专补历史 S01–S39 既有编译期合同，不重开历史、不提前 S54 或扩大 S40。本阶段原有 scope、当前六活动和验收不变。67 正式阶段。
