@@ -1,0 +1,14 @@
+[package]
+name = "checks"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "static"
+modules = false
+output = "checks"
+sources = ["checks/main.cpp"]

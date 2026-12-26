@@ -2,6 +2,7 @@
 #pragma once
 #include "cx.hpp"
 #include <expected>
+#include <array>
 #include <fstream>
 #include <optional>
 #include <set>
@@ -16,6 +17,11 @@ inline constexpr std::size_t project_lock_depth_limit=128;
 inline constexpr std::size_t project_lock_key_limit=1u<<20;
 inline constexpr std::size_t project_lock_context_limit=4096;
 inline constexpr std::size_t project_lock_package_limit=65536;
+inline constexpr std::size_t project_lock_edge_limit=1u<<20;
+inline constexpr int project_lock_schema=2;
+inline constexpr std::array<const char*,4> project_lock_edge_kinds={
+    "dependencies","devDependencies","tools","privateDependencies"
+};
 struct ProjectLockFault {string code,message;};
 template<class T> using ProjectLockResult=std::expected<T,ProjectLockFault>;
 inline std::unexpected<ProjectLockFault> project_lock_error(string detail,string code="lock") {
@@ -55,6 +61,98 @@ inline ProjectLockResult<Json> parse_project_lock(std::string_view bytes) {
 inline bool lock_string(const Json& value,const char* name) {
     return value.contains(name) && value.at(name).is_string() && !value.at(name).get_ref<const string&>().empty();
 }
+// Validate the actual selected graph rather than rebuilding it from
+// dependency request text. Private dependencies are a subset of ordinary
+// dependencies; graph reachability and cycle work each examine edges once.
+inline ProjectLockResult<bool> validate_project_lock_graph(const Json& packages,const Strings& roots) {
+    if(!packages.is_object() || packages.empty() || packages.size()>project_lock_package_limit || roots.empty())
+        return project_lock_error("invalid selected package graph extent");
+    struct Vertex {std::vector<std::size_t> edges;std::size_t incoming=0;bool host=false;};
+    std::map<string,std::size_t> ids;
+    std::vector<Vertex> graph;
+    graph.reserve(packages.size());
+    std::set<std::pair<bool,string>> names;
+    for(const auto& [id,row]:packages.items()) {
+        if(id.empty() || !row.is_object() || !lock_string(row,"source") ||
+           !row.contains("config") || !row.at("config").is_object() ||
+           !lock_string(row.at("config"),"name") || !lock_string(row.at("config"),"version") ||
+           !row.contains("registry") || !(row.at("registry").is_null() || row.at("registry").is_object()) ||
+           !row.contains("editable") || !row.at("editable").is_boolean() ||
+           !row.contains("role") || (row.at("role")!="target" && row.at("role")!="host") ||
+           (row.contains("provider") && row.at("provider")!="cps") ||
+           !row.contains("edges") || !row.at("edges").is_object() ||
+           row.at("edges").size()!=project_lock_edge_kinds.size() ||
+           row.size()!=(row.contains("provider")?7u:6u))
+            return project_lock_error("invalid package record shape: "+id);
+        const bool host=row.at("role")=="host";
+        const bool cps=row.contains("provider");
+        if(host!=id.starts_with("host:") || (cps && (!row.at("registry").is_null() || row.at("editable")!=false)) ||
+           (!cps && row.at("editable")!=row.at("registry").is_null()))
+            return project_lock_error("invalid package identity or role: "+id);
+        if(!names.emplace(host,row.at("config").at("name").get<string>()).second)
+            return project_lock_error("duplicate package identity: "+id);
+        if(row.at("registry").is_object()) {
+            const auto& registry=row.at("registry");
+            if(!registry.contains("release") || !registry.at("release").is_object() ||
+               !lock_string(registry.at("release"),"version") ||
+               registry.at("release").at("version")!=row.at("config").at("version"))
+                return project_lock_error("invalid selected registry version: "+id);
+        }
+        ids.emplace(id,graph.size());
+        graph.emplace_back().host=host;
+    }
+    std::size_t edge_count=0;
+    for(const auto& [id,row]:packages.items()) {
+        const auto index=ids.at(id);
+        const auto& edges=row.at("edges");
+        std::set<string> deps;
+        for(const char* kind:project_lock_edge_kinds) {
+            if(!edges.contains(kind) || !edges.at(kind).is_array())
+                return project_lock_error("invalid dependency edge category: "+id+"/"+kind);
+            std::set<string> unique;
+            for(const auto& target:edges.at(kind)) {
+                if(++edge_count>project_lock_edge_limit)
+                    return project_lock_error("cx.lock exceeds its edge budget");
+                if(!target.is_string())return project_lock_error("invalid dependency edge identity: "+id);
+                const auto& name=target.get_ref<const string&>();
+                const auto item=ids.find(name);
+                if(name.empty() || item==ids.end() || !unique.insert(name).second || name==id)
+                    return project_lock_error("missing, duplicate or self dependency edge: "+id+" -> "+name);
+                const auto child=item->second;
+                const std::string_view category=kind;
+                if((category=="tools" && !graph[child].host) ||
+                   (category!="tools" && graph[child].host!=graph[index].host))
+                    return project_lock_error("dependency edge role mismatch: "+id+" -> "+name);
+                if(category=="dependencies")deps.insert(name);
+                if(category=="privateDependencies") {
+                    if(!deps.contains(name))return project_lock_error("private edge is not a dependency: "+id+" -> "+name);
+                    continue; // It was already counted in the ordinary graph.
+                }
+                graph[index].edges.push_back(child);
+                ++graph[child].incoming;
+            }
+        }
+    }
+    std::vector<bool> reached(graph.size(),false);
+    std::vector<std::size_t> work;
+    for(const auto& root:roots) {
+        if(!ids.contains(root))return project_lock_error("missing selected root record: "+root);
+        const auto i=ids.at(root);
+        if(!reached[i]){reached[i]=true;work.push_back(i);}
+    }
+    for(std::size_t i=0;i<work.size();++i)
+        for(const auto child:graph[work[i]].edges)
+            if(!reached[child]){reached[child]=true;work.push_back(child);}
+    if(work.size()!=graph.size())return project_lock_error("unreachable package record in selected lock graph");
+    work.clear();
+    for(std::size_t i=0;i<graph.size();++i)
+        if(!graph[i].incoming)work.push_back(i);
+    for(std::size_t i=0;i<work.size();++i)
+        for(const auto child:graph[work[i]].edges)
+            if(--graph[child].incoming==0)work.push_back(child);
+    if(work.size()!=graph.size())return project_lock_error("dependency cycle in selected lock graph");
+    return true;
+}
 inline ProjectLockResult<const Json*> select_project_lock(
     const Json& lock,const string& key,const Strings& roots,
     const std::map<string,string>& root_sources,bool require) {
@@ -70,7 +168,7 @@ inline ProjectLockResult<const Json*> select_project_lock(
         return project_lock_error("invalid cx.lock entry "+key+": "+reason);
     };
     if(!entry.is_object() || !entry.contains("schema") || !entry.at("schema").is_number_integer() ||
-       entry.at("schema")!=1 || !entry.contains("resolver") || !entry.at("resolver").is_number_integer() ||
+       entry.at("schema")!=project_lock_schema || !entry.contains("resolver") || !entry.at("resolver").is_number_integer() ||
        entry.at("resolver")!=2 || !entry.contains("manifest") || entry.at("manifest")!="toml/1.0" ||
        !entry.contains("roots") || !entry.at("roots").is_array() ||
        !entry.contains("packages") || !entry.at("packages").is_object())
@@ -94,16 +192,8 @@ inline ProjectLockResult<const Json*> select_project_lock(
     if(entry.at("roots")!=Json(roots))
         return project_lock_error("lock entry "+key+" does not match the selected root members","locked");
     const auto& packages=entry.at("packages");
-    for(const auto& [id,row]:packages.items()) {
-        if(id.empty() || !row.is_object() || !lock_string(row,"source") ||
-           !row.contains("config") || !row.at("config").is_object() ||
-           !row.contains("registry") || !(row.at("registry").is_null() || row.at("registry").is_object()) ||
-           !row.contains("editable") || !row.at("editable").is_boolean() ||
-           !row.contains("role") || (row.at("role")!="target" && row.at("role")!="host") ||
-           (row.contains("provider") && row.at("provider")!="cps") ||
-           row.size()!=(row.contains("provider")?6u:5u))
-            return bad("invalid package record shape");
-    }
+    auto graph=validate_project_lock_graph(packages,roots);
+    if(!graph)return project_lock_error("invalid cx.lock entry "+key+": "+graph.error().message);
     for(const auto& root:roots) {
         if(!packages.contains(root))return bad("missing selected root record");
         const auto& row=packages.at(root);

@@ -33,6 +33,7 @@
 #include "inputs.hpp"
 #include "scenario.hpp"
 #include "output.hpp"
+#include "package_action_graph.hpp"
 #include "remote.hpp"
 #include <algorithm>
 #include <regex>
@@ -143,6 +144,28 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
                 fail("permission", id + " runs a project build tool. Review 'cx plan' and pass "
                                         "--allow-tools for trusted code.");
     }
+    if((opt.command=="lock" || opt.command=="sync" || opt.command=="update") &&
+       package_only_resolution(plan)){
+        if(!opt.offline || !plan.missing_sources.empty())
+            fail("offline","package-only resolution requires already available local source material");
+        const auto graph=package_action_graph(plan,plan.lock_request);
+        if(graph.at("status")!="resolved")fail("graph","cannot lock or sync an unclosed package action graph");
+        const auto file=plan.root/"cx.lock";
+        if(fs::is_symlink(file))fail("lock","refusing a symlinked lock");
+        const string before=opt.json && fs::is_regular_file(file)?read(file):string{};
+        if(!opt.dry){
+            const auto cache=plan.root/".cx";
+            if(fs::is_symlink(cache) || !inside(plan.root,cache))fail("path",".cx must be inside the project");
+            fs::create_directories(cache);
+            Lock guard(cache/"build.lock");
+            // Revalidate the selected context and commit/compare the
+            // package-only lock, with no compiler execution admission.
+            update_package_lock(plan,opt);
+        }
+        if(opt.json)cout << json_text(resolution_event(plan,opt,nullptr,before,&graph));
+        else cout << "Package-only " << opt.command << " for " << join(plan.roots,", ") << "\n";
+        return 0;
+    }
     auto compiler = compiler_for(plan, opt);
     if (opt.replay_spec.is_object()) {
         const auto &spec = opt.replay_spec;
@@ -229,7 +252,7 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
 int work(const Plan& plan,const Options& opt,bool single) {
     Json logging=opt.project_logging;
     Path directory=plan.root;
-    if(!plan.roots.empty()) {
+    if(!plan.roots.empty() && plan.nodes.contains(plan.roots.front())) {
         const auto& node=plan.nodes.at(plan.roots.front());
         if(node.cfg.contains("logging")) { logging=node.cfg["logging"]; directory=node.dir; }
     }
@@ -862,7 +885,7 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
         requested.command != "build" && requested.command != "run" &&
         requested.command != "check" && requested.command != "test" && requested.command != "lock" &&
         requested.command != "sync" && requested.command != "add" && requested.command != "remove" &&
-        requested.command != "tree" && requested.command != "update" && requested.command != "why")
+        requested.command != "tree" && requested.command != "plan" && requested.command != "update" && requested.command != "why")
         fail("manifest-path","manifest selection is not supported by this command");
     auto opt = requested;
     opt.explicit_project_manifest = !manifest_directory.empty();
@@ -1099,21 +1122,26 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
         show(resolved.at(0), opt);
         return 0;
     }
-    if (opt.command == "plan" || opt.command == "tree" || opt.command == "why") {
-        if (opt.json) {
-            if (opt.command == "tree" || opt.command == "why") {
-                auto &p = resolved.at(0);
-                cout << json_text(dependency_graph(p, opt));
-                return p.issues.empty() ? 0 : 1;
+    if(opt.command=="plan" || opt.command=="tree" || opt.command=="why"){
+        if(opt.json){
+            if(opt.command=="tree" || opt.command=="why"){
+                const auto graph=dependency_graph(resolved.at(0),opt);
+                cout << json_text(graph);
+                return graph.at("status")=="blocked"?1:0;
             }
-            Json result = Json::array();
-            for (const auto &plan : resolved)
-                result.push_back(plan_preview(plan, opt));
-            cout << (opt.all_targets ? result : result.at(0)).dump(2) << "\n";
-        } else
-            for (const auto &plan : resolved)
-                show(plan, opt);
-        return 0;
+            Json result=Json::array();
+            int failed=0;
+            for(const auto& plan:resolved){
+                auto graph=plan_preview(plan,opt,ToolDiscovery::deferred);
+                if(graph.at("status")=="blocked")failed=1;
+                result.push_back(std::move(graph));
+            }
+            cout << (opt.all_targets?result:result.at(0)).dump(2) << "\n";
+            return failed;
+        }
+        int failed=0;
+        for(const auto& plan:resolved)failed|=show(plan,opt);
+        return failed?1:0;
     }
     if (opt.all_targets) {
         int failed = 0;

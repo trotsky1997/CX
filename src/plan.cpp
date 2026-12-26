@@ -6,6 +6,7 @@
 #include "output.hpp"
 #include "cps_consumer.hpp"
 #include "project_lock_context.hpp"
+#include "dependency_resolution_work.hpp"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -13,30 +14,8 @@
 #include <sstream>
 
 namespace cx {
-using Version = std::array<uint32_t, 3>;
-Version parse_version(const string &v) {
-    Version number{};
-    std::istringstream fields(v);
-    for (auto &n : number) {
-        string field;
-        std::getline(fields, field, '.');
-        auto [end, ec] = std::from_chars(field.data(), field.data() + field.size(), n);
-        if (ec != std::errc{} || end != field.data() + field.size())
-            fail("version", "invalid version " + v);
-    }
-    return number;
-}
-bool satisfies(const string &actual, const string &constraint) {
-    if (!constraint.starts_with('^'))
-        return actual == constraint;
-    auto min = parse_version(constraint.substr(1)), got = parse_version(actual);
-    if (got < min || got[0] != min[0])
-        return false;
-    if (min[0])
-        return true;
-    if (got[1] != min[1])
-        return false;
-    return min[1] || got[2] == min[2];
+bool satisfies(const string &actual,const string &constraint) {
+    return resolution::satisfies_version(actual,constraint);
 }
 
 string request_key(const Machine &target, const Strings &roots, const Options &opt) {
@@ -55,10 +34,16 @@ string request_key(const Machine &target, const Strings &roots, const Options &o
 }
 
 namespace {
+bool package_only_command(const Options& opt) {
+    return opt.command=="add"||opt.command=="remove"||opt.command=="why"||
+        opt.command=="tree"||opt.command=="plan"||opt.command=="lock"||
+        opt.command=="update"||opt.command=="sync";
+}
 struct Resolver {
     Project &project;
     const Options &opt;
     Plan plan;
+    resolution::Work work;
     Strings active;
     std::map<string, string> owners;
     std::set<string> finished;
@@ -66,7 +51,7 @@ struct Resolver {
     mutable std::optional<Path> native_directory;
     const Path &snapshot() const {
         if (!native_directory)
-            native_directory = native_snapshot(opt);
+            native_directory = native_snapshot(opt, true);
         return *native_directory;
     }
     UpstreamResolver upstream{project, opt, plan, frozen};
@@ -124,10 +109,17 @@ struct Resolver {
         if (!inserted && graph && pos->second != requested)
             fail("mode", alias + ": incompatible native module graph environments");
     }
+    void check_execution_model(const Json& cfg) const {
+        if(!package_only_command(opt)&&cfg.contains("native")&&
+           !cfg.at("buildDependencies").empty())
+            fail("mode","a native source set cannot execute declared host build dependencies");
+    }
     Json config(const string &alias, bool native) {
+        resolution::Work::spend(work.configRequests,1,resolution::check_limit,"configuration request");
         auto key = scope(alias, native);
         if (mounted.contains(key) && mounted.at(key).contains("model")) {
             const auto &binding = mounted.at(key);
+            ++work.configReuses; // Existing mounted semantic model, not a fresh package evaluation.
             auto model = binding.at("model");
             for (const auto &dep :
                  binding.at("interface").value("privateDependencies", Strings{})) {
@@ -137,12 +129,17 @@ struct Resolver {
                 model["privateDependencies"][dep] = deps.at(dep);
                 deps.erase(dep);
             }
+            check_execution_model(model);
             return model;
         }
-        return project.package(mounted.contains(key) ? key : alias, native ? host() : plan.target,
+        const auto before=project.evaluated.size();
+        auto result=project.package(mounted.contains(key) ? key : alias, native ? host() : plan.target,
                                native ? 0 : opt.cpp, native ? "" : opt.experiment,
                                !native && top.contains(alias) ? opt.features : Strings{},
                                consumers.contains(key) ? consumers.at(key) : Json(nullptr));
+        if(project.evaluated.size()==before)++work.configReuses;
+        check_execution_model(result);
+        return result;
     }
     Json dependencies(const Json &cfg, const string &alias, bool native) {
         auto all = cfg.at("dependencies");
@@ -162,13 +159,18 @@ struct Resolver {
         return all;
     }
     void gather(const string &alias, bool native, const Json *parent = nullptr,
-                const string &parent_alias = {}) {
-        remember_mode(alias, native, parent, parent_alias);
-        if (!visited.insert((native ? "host:" : "") + alias).second)
+                const string &parent_alias = {},uint64_t depth=1) {
+        work.depth(depth);
+        remember_mode(alias,native,parent,parent_alias);
+        if (!visited.insert(scope(alias,native)).second) {
+            ++work.gatherReuses;
             return;
+        }
+        resolution::Work::spend(work.gatheredNodes,1,resolution::node_limit,"gathered node");
         auto cfg = config(alias, native);
         auto deps = dependencies(cfg, alias, native);
         for (auto &[name, range] : deps.items()) {
+            resolution::Work::spend(work.gatherEdges,1,resolution::edge_limit,"gather edge");
             auto id = scope(alias, native);
             Json request = range;
             if (mounted.contains(id) &&
@@ -205,22 +207,31 @@ struct Resolver {
                 pending.push_back({alias, native, name, request});
             } else if (range == "workspace") {
                 require_member(name, alias);
-                gather(name, native, &cfg, alias);
+                gather(name,native,&cfg,alias,depth+1);
             } else if (project.meta.at("sources").contains(name))
-                gather(name, native, &cfg, alias);
-            else
-                constraints[binding_id(name, native)].push_back(range);
+                gather(name,native,&cfg,alias,depth+1);
+            else {
+                resolution::Work::spend(work.constraintOccurrences,1,resolution::edge_limit,"constraint occurrence");
+                constraints[binding_id(name,native)].push_back(range);
+            }
         }
         for (auto &[name, _] : cfg.at("buildDependencies").items()) {
-            require_member(name, alias);
-            gather(name, true);
+            resolution::Work::spend(work.gatherEdges,1,resolution::edge_limit,"gather edge");
+            require_member(name,alias);
+            gather(name,true,nullptr,{},depth+1);
         }
     }
     // Try retained pins first. Backtrack over complete release metadata before
     // opening source trees. A later exact transitive edge can narrow an early ^ range.
     bool solve(const Constraints &needs) {
+        work.depth(selected_releases.size()+1);
+        resolution::Work::spend(work.solveCalls,1,resolution::solve_limit,"solve call");
         string next;
+        uint64_t copy_count=0;
+        if(needs.size()>resolution::node_limit)fail("resolution-budget","dependency resolver selected binding budget exceeded (4096)");
         for (auto &[name, ranges] : needs) {
+            resolution::Work::spend(work.solveBindingsExamined,1,resolution::check_limit,"solve binding");
+            copy_count+=ranges.size(); // Exact number of stored constraint occurrences copied by a branch.
             if (!selected_releases.contains(name)) {
                 if (next.empty() || ranges.size() > needs.at(next).size())
                     next = name;
@@ -228,7 +239,7 @@ struct Resolver {
             }
             auto version = selected_releases.at(name).at("release").at("version").get<string>();
             for (auto &range : ranges)
-                if (!satisfies(version, range)) {
+                if (!work.matches(version, range)) {
                     conflict = name + " must satisfy " + join(ranges, " and ") + " (selected " +
                                version + ")";
                     return false;
@@ -242,17 +253,20 @@ struct Resolver {
         auto accept = [&](const Json &binding) {
             auto &version = binding.at("release");
             for (auto &range : ranges)
-                if (!satisfies(version.at("version"), range))
+                if (!work.matches(version.at("version"), range))
                     return false;
-            auto branch = needs;
-            for (auto &[alias, edge] : version.at("dependencies").items())
-                if (!edge.contains("vendor"))
-                    branch[binding_id(edge.at("name").get<string>(), native)].push_back(
-                        edge.at("version"));
+            resolution::Work::spend(work.constraintCopies,copy_count,resolution::copy_limit,"constraint copy");
+            auto branch=needs;
+            for(auto &[alias,edge]:version.at("dependencies").items()) {
+                if(edge.contains("vendor"))continue;
+                resolution::Work::spend(work.constraintOccurrences,1,resolution::edge_limit,"constraint occurrence");
+                branch[binding_id(edge.at("name").get<string>(),native)].push_back(edge.at("version"));
+            }
             selected_releases[next] = binding;
             if (solve(branch))
                 return true;
             selected_releases.erase(next);
+            ++work.backtracks;
             return false;
         };
         string retained;
@@ -263,18 +277,22 @@ struct Resolver {
             auto binding = frozen.at(next).value("registry", Json(nullptr));
             if (binding.is_object()) {
                 retained = binding.at("release").at("version");
+                resolution::Work::spend(work.candidateChecks,1,resolution::solve_limit,"candidate");
                 if (accept(binding))
                     return true;
             }
         }
         if (!opt.locked) {
-            if (index.is_null())
-                index = native_index(snapshot());
+            if(index.is_null()) {
+                index=native_index(snapshot(),&work);
+                ++work.indexReads;
+            }
             const auto &entries = index.at("packages");
             if (entries.contains(package)) {
                 const auto &record = entries.at(package);
                 auto &releases = record.at("versions");
                 for (auto it = releases.rbegin(); it != releases.rend(); ++it) {
+                    resolution::Work::spend(work.candidateChecks,1,resolution::solve_limit,"candidate");
                     if (it->value("yanked", false) || it->at("version") == retained)
                         continue;
                     if (accept({{"index", "cx-index"},
@@ -301,6 +319,7 @@ struct Resolver {
             const auto cfg = config(edge.alias, edge.native);
             auto node = cps_dependency_node(id, edge.request, project.dirs.at(edge.alias),
                 edge.native ? host() : plan.target, cfg, opt, frozen.value(id, Json{}));
+            resolution::Work::spend(work.visitedNodes,1,resolution::node_limit,"visited node");
             plan.nodes[id] = std::move(node);
             finished.insert(id);
             plan.order.push_back(id);
@@ -330,20 +349,24 @@ struct Resolver {
 
     void read_lock(const Strings &selected) {
         const auto key=request_key(plan.target,selected,opt)+(dev?"/dev":"");
+        plan.lock_request=key;
         auto doc=read_project_lock_context(plan.root);
         if(!doc) {
             if(opt.locked)fail("locked","missing lock entry "+key+". Run 'cx lock' with the same selection.");
             return;
         }
-        // A full explicit update still intentionally discards frozen
-        // package choices. A malformed lock document never becomes empty.
-        if(opt.command=="update" && opt.arg.empty() && !opt.locked)return;
         std::map<string,string> root_sources;
         for(const auto& alias:selected)
             root_sources.emplace(alias,u8(project.dirs.at(alias).lexically_relative(plan.root)));
         auto entry=select_project_lock(*doc,key,selected,root_sources,opt.locked);
         if(!entry)fail(entry.error().code,entry.error().message);
-        if(*entry)frozen=(**entry).at("packages");
+        if(*entry) {
+            plan.selected_lock_packages=(**entry).at("packages");
+            // The snapshot still describes the preceding real lock even
+            // when an explicit full update does not freeze its choices.
+            if(!(opt.command=="update" && opt.arg.empty() && !opt.locked))
+                frozen=plan.selected_lock_packages;
+        }
     }
 
     string mount(const string &name, const string &range, bool native) {
@@ -351,7 +374,8 @@ struct Resolver {
         auto id = scope(alias, native);
         if (mounted.contains(id)) {
             string version = mounted.at(id).at("release").at("version");
-            if (!satisfies(version, range))
+            ++work.mountReuses;
+            if (!work.matches(version, range))
                 fail("version",
                      "conflicting requirements for " + name + ": " + version + " and " + range);
             return alias;
@@ -376,18 +400,23 @@ struct Resolver {
             fail("version", "incompatible locations for " + id + " in one plan");
         project.dirs[id] = dir;
         mounted.emplace(id, binding);
+        ++work.mounts;
         return alias;
     }
 
     string visit(const string &alias, bool native) {
         string id = (native ? "host:" : "") + alias;
-        if (finished.contains(id))
+        if (finished.contains(id)) {
+            ++work.visitReuses;
             return id;
+        }
         if (auto it = std::find(active.begin(), active.end(), id); it != active.end()) {
             Strings cycle(it, active.end());
             cycle.push_back(id);
             fail("cycle", "package dependency cycle: " + join(cycle, " -> "));
         }
+        work.depth(active.size()+1);
+        resolution::Work::spend(work.visitedNodes,1,resolution::node_limit,"visited node");
         active.push_back(id);
         auto cfg = config(alias, native);
         auto deps = dependencies(cfg, alias, native);
@@ -414,6 +443,7 @@ struct Resolver {
             fail("identity", name + " is declared by both " + id + " and " + owners.at(identity));
         owners[identity] = id;
         for (const auto &[key, dep] : deps.items()) {
+            resolution::Work::spend(work.visitEdgesExamined,1,resolution::edge_limit,"visit edge");
             string provider = key;
             bool external = upstream_edges.contains({id, key});
             if (n.registry.is_object() &&
@@ -452,8 +482,10 @@ struct Resolver {
                     !resolved.registry.at("bindings").contains(origin)) {
                     if (opt.locked)
                         fail("locked", "missing registry binding for " + origin);
-                    if (index.is_null())
-                        index = native_index(snapshot());
+                    if(index.is_null()) {
+                        index=native_index(snapshot(),&work);
+                        ++work.indexReads;
+                    }
                     resolved.registry["bindings"][origin] = origin_binding(index, origin);
                 }
                 auto &binding = resolved.registry.at("bindings").at(origin);
@@ -464,7 +496,7 @@ struct Resolver {
                     fail("integrity", "bound source or version does not match " + origin);
             }
             if (!cps::project::is_cps_dependency(dep) && !upstream_locator(dep) && dep != "workspace" &&
-                (other.at("name") != key || !satisfies(other.at("version"), dep.get<string>())))
+                (other.at("name") != key || !work.matches(other.at("version"),dep.get<string>())))
                 fail("version", id + " needs " + key + " " + dep.get<string>() + " but sources." +
                                     key + " supplies " + other.at("name").get<string>() + " " +
                                     other.at("version").get<string>());
@@ -476,7 +508,10 @@ struct Resolver {
                 fail("mode",
                      id + " and " + child +
                          " need the same C++ mode and language features for module imports");
-            if (cfg.contains("devDependencies") && cfg.at("devDependencies").contains(key)) {
+            const bool is_dev_edge=cfg.contains("devDependencies")&&cfg.at("devDependencies").contains(key);
+            const bool is_private=cfg.contains("privateDependencies")&&cfg.at("privateDependencies").contains(key);
+            record_edge(id,child,key,is_dev_edge?"dev":is_private?"private":"dependency",dep);
+            if (is_dev_edge) {
                 n.dev_deps.push_back(child);
             } else {
                 if (cfg.contains("privateDependencies") &&
@@ -485,9 +520,12 @@ struct Resolver {
                 n.deps.push_back(child);
             }
         }
-        for (const auto &[key, _] : cfg.at("buildDependencies").items()) {
-            require_member(key, id);
-            n.tools.push_back(visit(key, true));
+        for (const auto &[key, request] : cfg.at("buildDependencies").items()) {
+            resolution::Work::spend(work.visitEdgesExamined,1,resolution::edge_limit,"visit edge");
+            require_member(key,id);
+            auto child=visit(key,true);
+            record_edge(id,child,key,"tool",request);
+            n.tools.push_back(child);
         }
         std::set<string> outputs, modules;
         for (const auto &[label, g] : cfg.at("generate").items()) {
@@ -504,6 +542,11 @@ struct Resolver {
         plan.order.push_back(id);
         return id;
     }
+    void record_edge(const string& from,const string& to,const string& alias,const char* role,const Json& request) {
+        resolution::Work::spend(work.dependencyEdges,1,resolution::edge_limit,"selected dependency edge");
+        plan.dependency_edges.push_back({{"from",from},{"to",to},{"alias",alias},{"role",role},
+            {"constraint",request},{"selectedVersion",plan.nodes.at(to).cfg.at("version")}});
+    }
     void require_member(const string &key, const string &parent) const {
         if (!project.meta.at("workspace").at("members").contains(key))
             fail("member", parent + " refers to missing workspace member '" + key + "'");
@@ -517,22 +560,24 @@ std::vector<Plan> plans(Project &project, const Options &opt) {
         // A target can pick a different release of the same logical package.
         // Its mounted sources and evaluated manifests must stay local to that plan.
         Project context = project;
-        Resolver solver(context, opt, target);
+        Resolver solver(context,opt,target);
+        std::set<string> unique;
+        for(const auto& alias:selected) {
+            if(!unique.insert(alias).second)fail("member","duplicate selection: "+alias);
+        }
         if (!solver.resolve(selected)) {
-            solver.plan.roots = selected;
+            solver.plan.roots=selected;
+            solver.plan.resolver_work=solver.work.report();
             result.push_back(std::move(solver.plan));
             return;
         }
         // An upstream package may be inspected and pinned by a different host
         // before the target compiler is installed. Executable plans still need it.
-        bool packages_only = opt.command == "add" || opt.command == "remove" ||
-                             opt.command == "why" || opt.command == "tree";
+        const bool packages_only=package_only_command(opt);
         if (!packages_only && !target_installed(target.id))
             solver.plan.issues.push_back("no native executor for " + target.id + " on " +
                                          host().id);
         for (const auto &alias : selected) {
-            if (std::count(selected.begin(), selected.end(), alias) > 1)
-                fail("member", "duplicate selection: " + alias);
             solver.plan.roots.push_back(solver.visit(alias, false));
         }
         if (opt.command == "update" && !opt.arg.empty()) {
@@ -549,10 +594,10 @@ std::vector<Plan> plans(Project &project, const Options &opt) {
                 fail("update", "no resolved dependency " + id);
         }
         if (opt.locked && solver.plan.missing_sources.empty() &&
-            (opt.command == "plan" || opt.command == "tree" || opt.command == "why") &&
-            solver.frozen != lock_packages(solver.plan))
+            solver.plan.selected_lock_packages != lock_packages(solver.plan))
             fail("locked", "missing or stale package configuration for " + target.id +
                                ". Run cx lock for this selection.");
+        solver.plan.resolver_work=solver.work.report();
         result.push_back(std::move(solver.plan));
     };
     if (opt.all_targets) {
@@ -594,70 +639,63 @@ Json Plan::data() const {
             {"privateDependencies", n.private_deps}};
     }
     return {{"target", target.id}, {"host", host().id},    {"roots", roots},
-            {"order", order},      {"packages", packages}, {"blockers", issues}};
+            {"order", order},      {"packages", packages}, {"blockers", issues}, {"resolverWork",resolver_work}};
 }
-void show(const Plan &plan, const Options &opt) {
-    if (opt.command == "why" && (opt.arg == "rebuild" || opt.arg == "slow")) {
-        explain_build(plan.root, opt);
-        return;
+int show(const Plan &plan, const Options &opt) {
+    if(opt.command=="why" && (opt.arg=="rebuild" || opt.arg=="slow")){
+        explain_build(plan.root,opt);return 0;
     }
-    if (opt.command == "tree" || opt.command == "why") {
-        Strings path;
-        bool found = false;
-        std::function<void(const string &)> walk = [&](const string &id) {
-            path.push_back(id);
-            const auto &n = plan.nodes.at(id);
-            if (opt.command == "tree") {
-                cout << string((path.size() - 1) * 2, ' ') << id << "  "
-                     << n.cfg.at("name").get<string>() << "@" << n.cfg.at("version").get<string>()
-                     << "\n";
-            } else if (opt.arg == id || opt.arg == n.alias ||
-                       opt.arg == n.cfg.at("name").get<string>() ||
-                       (n.registry.contains("upstream") &&
-                        n.registry.at("upstream").value("alias", "") == opt.arg)) {
-                cout << join(path, " -> ") << "\n";
-                found = true;
-            }
-            for (const auto &dep : n.deps)
-                walk(dep);
-            for (const auto &dep : n.dev_deps)
-                walk(dep);
-            for (const auto &dep : n.tools)
-                walk(dep);
-            path.pop_back();
-        };
-        for (const auto &id : plan.roots)
-            if (plan.nodes.contains(id))
-                walk(id);
-        if (opt.command == "why" && !found)
-            fail("why", opt.arg + " is not in the selected local dependency graph");
-    } else {
-        cout << plan.target.id << "  " << join(plan.roots, ", ") << "\n";
-        for (const auto &id : plan.order) {
-            const auto &n = plan.nodes.at(id);
-            cout << "  " << (n.is_host ? "host    " : "target  ") << n.alias << "  "
-                 << n.cfg.at("name").get<string>() << "@" << n.cfg.at("version").get<string>()
-                 << "  C++" << n.cfg.at("cpp") << "\n";
-            for (const auto &[_, g] : n.cfg.at("generate").items())
-                cout << "            host:" << g.at("tool").get<string>() << " -> "
-                     << g.at("provides").get<string>() << "  (requires --allow-tools)\n";
+    if(opt.command=="tree" || opt.command=="why"){
+        const auto graph=dependency_graph(plan,opt);
+        if(graph.at("status")=="blocked"){
+            for(const auto& issue:plan.issues)cout << "  ! " << issue << "\n";
+            if(!plan.missing_sources.empty())cout << "  ! selected source material unavailable\n";
+            return 1;
         }
+        if(opt.command=="why"){
+            for(const auto& path:graph.at("paths"))cout << join(path.get<Strings>()," -> ") << "\n";
+            if(graph.at("truncated")==true)cout << "  ! dependency paths truncated\n";
+        }else{
+            for(const auto& id:plan.order){
+                const auto& n=plan.nodes.at(id);
+                cout << id << "  " << n.cfg.at("name").get<string>() << "@" << n.cfg.at("version").get<string>() << "\n";
+            }
+            for(const auto& edge:graph.at("edges"))
+                cout << "  " << edge.at("from").get<string>() << " -> " << edge.at("to").get<string>()
+                     << " (" << edge.at("role").get<string>() << ", " << edge.at("alias").get<string>() << ")\n";
+        }
+        return 0;
     }
-    if (opt.command == "plan") {
-        auto preview = plan_preview(plan, opt);
-        cout << "  " << preview.at("tasks").size() << " planned steps, "
-             << preview.at("inputs").size() << " declared inputs\n";
-        for (auto &item : preview.at("permissions"))
-            cout << "  permission  " << item.value("flag", "") << "  " << item.value("step", "")
-                 << "\n";
-        for (auto &item : preview.at("blockers"))
-            cout << "  ! " << item.get<string>() << "\n";
-    } else
-        for (const auto &issue : plan.issues)
-            cout << "  ! " << issue << "\n";
+    cout << plan.target.id << "  " << join(plan.roots,", ") << "\n";
+    for(const auto& id:plan.order){
+        const auto& n=plan.nodes.at(id);
+        cout << "  " << (n.is_host?"host    ":"target  ") << n.alias << "  "
+             << n.cfg.at("name").get<string>() << "@" << n.cfg.at("version").get<string>()
+             << "  C++" << n.cfg.at("cpp") << "\n";
+        for(const auto& [_,g]:n.cfg.at("generate").items())
+            cout << "            host:" << g.at("tool").get<string>() << " -> "
+                 << g.at("provides").get<string>() << "  (requires --allow-tools)\n";
+    }
+    if(opt.command=="plan"){
+        const auto preview=plan_preview(plan,opt,ToolDiscovery::deferred);
+        cout << "  " << preview.at("tasks").size() << " planned steps, " << preview.at("inputs").size()
+             << " declared inputs\n";
+        for(const auto& item:preview.at("permissions"))
+            cout << "  permission  " << item.value("flag","") << "  " << item.value("step","") << "\n";
+        for(const auto& item:preview.at("blockers"))cout << "  ! " << item.get<string>() << "\n";
+        return preview.at("status")=="blocked"?1:0;
+    }
+    for(const auto& issue:plan.issues)cout << "  ! " << issue << "\n";
+    return !plan.issues.empty() || !plan.missing_sources.empty();
 }
 
 Json lock_packages(const Plan &plan) {
+    auto edge_list=[](const Strings& values) {
+        Strings result;
+        std::set<string> unique;
+        for(const auto& id:values)if(unique.insert(id).second)result.push_back(id);
+        return result;
+    };
     Json packages = Json::object();
     for (const auto &[id, n] : plan.nodes) {
         auto cfg = n.cfg;
@@ -669,7 +707,11 @@ Json lock_packages(const Plan &plan) {
             {"registry", n.registry},
             {"editable", n.registry.is_null()},
             {"config", cfg},
-            {"role", n.is_host ? "host" : "target"}};
+            {"role", n.is_host ? "host" : "target"},
+            {"edges", {{"dependencies",edge_list(n.deps)},
+                       {"devDependencies",edge_list(n.dev_deps)},
+                       {"tools",edge_list(n.tools)},
+                       {"privateDependencies",edge_list(n.private_deps)}}}};
         if (installed_cps(n)) {
             packages[id]["provider"] = "cps";
             packages[id]["editable"] = false;
@@ -693,8 +735,13 @@ static void write_lock(const Plan &plan, const Compiler *compiler, const Options
         root_sources.emplace(root,u8(plan.nodes.at(root).dir.lexically_relative(plan.root)));
     auto selected=select_project_lock(lock,key,plan.roots,root_sources,opt.locked);
     if(!selected)fail(selected.error().code,selected.error().message);
+    if(plan.lock_request==key) {
+        const Json current_packages=*selected?(**selected).at("packages"):Json(nullptr);
+        if(current_packages!=plan.selected_lock_packages)
+            fail("locked","selected lock context changed while resolving "+key);
+    }
     Json current = {{"manifest", "toml/1.0"},
-                    {"schema", 1},
+                    {"schema", project_lock_schema},
                     {"resolver", 2},
                     {"packages", packages},
                     {"roots", plan.roots}};
@@ -723,6 +770,10 @@ static void write_lock(const Plan &plan, const Compiler *compiler, const Options
     auto remember = [&](const string &id, const Json &value) {
         if (entries.contains(id) && entries.at(id) == value)
             return;
+        auto checked=validate_project_lock_graph(value.at("packages"),value.at("roots").get<Strings>());
+        if(!checked)fail(checked.error().code,checked.error().message);
+        if(!entries.contains(id) && entries.size()>=project_lock_context_limit)
+            fail("lock","cx.lock exceeds its context budget");
         entries[id] = value;
         changed = true;
     };
@@ -738,8 +789,10 @@ static void write_lock(const Plan &plan, const Compiler *compiler, const Options
                         return;
                     const auto &node = plan.nodes.at(id);
                     scoped[id] = packages.at(id);
-                    if (id != root || !with_dev)
+                    if (id != root || !with_dev) {
                         scoped[id]["config"].erase("devDependencies");
+                        scoped[id]["edges"]["devDependencies"]=Json::array();
+                    }
                     for (auto &child : node.deps)
                         visit(child);
                     for (auto &child : node.tools)
@@ -774,7 +827,10 @@ static void write_lock(const Plan &plan, const Compiler *compiler, const Options
     }
     if (!changed)
         return;
-    write(file, lock.dump(2) + "\n");
+    auto bytes=lock.dump(2)+"\n";
+    if(bytes.size()>project_lock_byte_limit)
+        fail("lock","cx.lock exceeds its byte budget");
+    write(file,bytes);
     cerr << "  Locked  " << key << (compiler ? "" : " (packages only)") << "\n";
 }
 void update_package_lock(const Plan &plan, const Options &opt) { write_lock(plan, nullptr, opt); }

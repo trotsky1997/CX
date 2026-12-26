@@ -254,10 +254,13 @@ struct Plan {
     Strings issues;
     Json missing_sources = Json::object();
     std::shared_ptr<Temp> scratch = {};
+    Json resolver_work=Json::object(),dependency_edges=Json::array();
+    Json selected_lock_packages = nullptr;
+    string lock_request;
     Json data() const;
 };
 std::vector<Plan> plans(Project &, const Options &);
-void show(const Plan &, const Options &);
+int show(const Plan &, const Options &);
 struct CudaBackend;
 struct WasmBackend;
 struct Compiler {
@@ -304,7 +307,8 @@ Json load_snapshot(const Path &, const string &);
 int execute_native(const Plan &, const Compiler &, const Options &);
 int execute(const Plan &, const Compiler &, const Options &);
 string source_digest(const Path &directory);
-Json native_index(const Path &directory);
+namespace resolution {struct Work;}
+Json native_index(const Path &directory,resolution::Work* work=nullptr);
 string request_key(const Machine &, const Strings &, const Options &);
 bool satisfies(const string &actual, const string &constraint);
 int edit_dependency(const Options &);

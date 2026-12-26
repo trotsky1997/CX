@@ -1,4 +1,6 @@
 #include "output.hpp"
+#include "package_action_graph.hpp"
+#include "cli_paths.hpp"
 #include "diagnostic.hpp"
 #include "cross.hpp"
 #include "wasm.hpp"
@@ -152,88 +154,40 @@ void build_event(const Options &opt, const Json &data) {
 
 namespace {
 string selection_key(const Plan &p, const Options &o) {
+    if(!p.lock_request.empty())return p.lock_request;
     bool dev = std::any_of(p.nodes.begin(), p.nodes.end(),
                            [](auto &item) { return !item.second.dev_deps.empty(); });
     return request_key(p.target, p.roots, o) + (dev ? "/dev" : "");
 }
-Json previous_packages(const string &bytes, const string &key) {
-    if (bytes.empty())
-        return Json::object();
-    auto doc = Json::parse(bytes, nullptr, false);
-    if (!doc.is_object() || !doc.contains("requests") || !doc.at("requests").is_object())
-        fail("lock", "cannot read the previous lock for comparison");
-    const auto &requests = doc.at("requests");
-    return requests.contains(key) ? requests.at(key).at("packages") : Json::object();
-}
+
 } // namespace
 Json dependency_graph(const Plan &plan, const Options &o) {
     auto result = plan.data();
     result["format"] = "cx-dependencies/1";
     result["schema"] = 1;
-    result["command"] = o.command;
+    result["command"] = cli::canonical_command(o.command);
     result["request"] = selection_key(plan, o);
-    result["status"] = plan.issues.empty() ? "resolved" : "blocked";
-    auto file = plan.root / "cx.lock";
-    auto previous = previous_packages(
-        fs::is_regular_file(file) && !fs::is_symlink(file) ? read(file) : "", result.at("request"));
-    auto resolved = lock_packages(plan);
-    Json edges = Json::array(), paths = Json::array();
-    for (auto &[id, n] : plan.nodes) {
-        auto &output = result["packages"][id];
-        output["selectedVersion"] = n.cfg.at("version");
-        if (n.registry.contains("upstream") && n.registry.contains("model") && !n.dir.empty()) {
-            auto source = (n.dir / "src").lexically_relative(plan.root);
-            if (!source.empty() && *source.begin() != "..")
-                output["sourceRoot"] = u8(source);
+    result["packageActionGraph"]=package_action_graph(plan,result.at("request").get<string>());
+    result["status"]=result.at("packageActionGraph").at("status");
+    const auto& previous=plan.selected_lock_packages;
+    auto resolved=lock_packages(plan);
+    Json edges=plan.dependency_edges, paths=Json::array();
+    for (const auto& [id,n]:plan.nodes) {
+        auto& output=result["packages"][id];
+        output["selectedVersion"]=n.cfg.at("version");
+        if(n.registry.contains("upstream") && n.registry.contains("model") && !n.dir.empty()){
+            const auto source=(n.dir/"src").lexically_relative(plan.root);
+            if(!source.empty() && *source.begin()!="..")output["sourceRoot"]=u8(source);
         }
-        output["sourceKind"] = n.registry.is_null() ? "workspace" : "registry";
-        bool pinned = previous.contains(id) && previous.at(id) == resolved.at(id);
-        output["matchesLock"] = pinned;
-        output["reason"] = n.registry.is_null() ? "local project"
-                           : pinned             ? "satisfies constraints at locked release"
-                                                : "compatible release chosen by solver";
-        auto append = [&](const string &to, const string &table, const string &role) {
-            auto &child = plan.nodes.at(to);
-            auto name = child.registry.is_null() ? child.alias : child.cfg.at("name").get<string>();
-            if (!n.registry.is_null())
-                for (auto &[alias, binding] : n.registry.at("release").at("dependencies").items())
-                    if (binding.is_object() && binding.contains("name") &&
-                        binding.at("name") == child.cfg.at("name"))
-                        name = alias;
-            auto constraints = n.cfg.value(table, Json::object());
-            if (child.registry.contains("upstream")) {
-                auto &src = child.registry.at("upstream");
-                for (auto &[key, value] : constraints.items())
-                    if (value == src.at("request"))
-                        name = key;
-            }
-            Json requirement =
-                constraints.contains(name) ? constraints.at(name) : Json("workspace");
-            Json row = {{"from", id},
-                        {"to", to},
-                        {"alias", name},
-                        {"role", role},
-                        {"constraint", requirement},
-                        {"selected", child.cfg.at("version")}};
-            if (n.cfg.contains("origins") && n.cfg.at("origins").contains(name))
-                row["origin"] = n.cfg.at("origins").at(name);
-            if (!n.registry.is_null() &&
-                n.registry.at("release").at("dependencies").contains(name) &&
-                n.registry.at("release").at("dependencies").at(name).contains("version"))
-                row["publishedPin"] =
-                    n.registry.at("release").at("dependencies").at(name).at("version");
-            edges.push_back(std::move(row));
-        };
-        for (auto &child : n.deps) {
-            bool hidden = std::find(n.private_deps.begin(), n.private_deps.end(), child) !=
-                          n.private_deps.end();
-            append(child, hidden ? "privateDependencies" : "dependencies",
-                   hidden ? "private" : "public");
-        }
-        for (auto &child : n.dev_deps)
-            append(child, "devDependencies", "dev");
-        for (auto &child : n.tools)
-            append(child, "buildDependencies", "build");
+        output["sourceKind"]=n.registry.is_null()?"workspace":"registry";
+        const bool pinned=previous.is_object() && previous.contains(id) && previous.at(id)==resolved.at(id);
+        output["matchesLock"]=pinned;
+        output["reason"]=n.registry.is_null()?"local project":
+                         pinned?"satisfies constraints at locked release":"compatible release chosen by solver";
+    }
+    if(result.at("status")=="blocked"){
+        result["edges"]=std::move(edges);
+        return result;
     }
     if (o.command == "why") {
         result["subject"] = o.arg;
@@ -249,8 +203,9 @@ Json dependency_graph(const Plan &plan, const Options &o) {
             fail("why", o.arg + " is not in the selected dependency graph");
         reachable = matching;
         std::map<string, Strings> children;
-        for (auto &edge : edges)
+        for (const auto &edge : edges)
             children[edge.at("from")].push_back(edge.at("to"));
+        for(auto& [_,list]:children){std::sort(list.begin(),list.end());list.erase(std::unique(list.begin(),list.end()),list.end());}
         for (auto &id : plan.order)
             for (auto &child : children[id])
                 if (reachable.contains(child))
@@ -280,9 +235,9 @@ Json dependency_graph(const Plan &plan, const Options &o) {
     return result;
 }
 
-Json resolution_event(const Plan &p, const Options &o, const Compiler &cc, const string &before) {
+Json resolution_event(const Plan &p, const Options &o, const Compiler *cc, const string &before,const Json *graph) {
     auto key = selection_key(p, o);
-    auto old = previous_packages(before, key);
+    const Json old=p.selected_lock_packages.is_object()?p.selected_lock_packages:Json::object();
     Json packages = Json::object(), changes = Json::array(), sources = Json::object();
     for (auto &[id, n] : p.nodes) {
         auto version = n.cfg.at("version").get<string>();
@@ -311,12 +266,15 @@ Json resolution_event(const Plan &p, const Options &o, const Compiler &cc, const
                                {"action", "remove"}});
     Json result = {{"format", "cx-resolution/1"},
                    {"schema", 1},
-                   {"command", o.command},
+                   {"command", cli::canonical_command(o.command)},
                    {"status", o.dry ? "preview" : "resolved"},
                    {"request", key},
                    {"target", p.target.id},
                    {"roots", p.roots},
-                   {"compiler", cc.data()},
+                   {"compiler", cc?cc->data():Json(nullptr)},
+                   {"packageOnly", cc==nullptr},
+                   {"packageActionGraph",graph?*graph:package_action_graph(p,key)},
+                   {"edges",p.dependency_edges},{"resolverWork",p.resolver_work},
                    {"packages", packages},
                    {"sources", sources},
                    {"changes", changes},

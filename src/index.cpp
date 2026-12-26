@@ -1,4 +1,6 @@
 #include "vendor.hpp"
+#include "dependency_resolution_work.hpp"
+#include <fstream>
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -8,30 +10,25 @@
 namespace cx {
 namespace {
 using Triple = std::array<uint32_t, 3>;
-Triple version_number(const string &s) {
-    Triple version{};
-    static const std::regex syntax(R"(^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$)");
-    if (!std::regex_match(s, syntax))
-        fail("index", "expected x.y.z, got " + s);
-    const char *start = s.data();
-    for (size_t i = 0; i < 3; ++i) {
-        auto [end, ec] = std::from_chars(start, s.data() + s.size(), version[i]);
-        if (ec != std::errc{})
-            fail("index", "version out of range: " + s);
-        if (i < 2)
-            start = end + 1;
-    }
-    return version;
+Triple version_number(const string& value) {
+    try {return resolution::parse_version(value);}
+    catch(const internal::Failure&) {fail("index","expected bounded x.y.z, got "+value);}
 }
 void identifier(const string &s) {
     static const std::regex pattern("^[a-z][a-zA-Z0-9_-]{0,62}$");
-    if (!std::regex_match(s, pattern))
+    if (s.empty()||s.size()>63||!std::regex_match(s, pattern))
         fail("index", "invalid name: " + s);
 }
-void validate(const Json &index) {
+void validate(const Json &index,resolution::Work* work=nullptr) {
     if (!index.is_object() || index.at("format") != "cx-index/1" ||
         !index.at("packages").is_object())
         fail("index", "expected a cx-index/1 document");
+    constexpr uint64_t index_releases=65536,index_edges=262144,index_binding_checks=1048576;
+    uint64_t release_count=0,edge_count=0,binding_checks=0,walk_visits=0;
+    auto spend=[](uint64_t& n,uint64_t cap,const char* kind) {
+        if(n>=cap)fail("index",string("native index ")+kind+" budget exceeded ("+std::to_string(cap)+")");
+        ++n;
+    };
     std::map<string, Strings> edges;
     std::set<string> names;
     static const std::regex digest("^[0-9a-f]{64}$");
@@ -44,6 +41,7 @@ void validate(const Json &index) {
         Triple last{};
         bool first = true;
         for (const auto &release : pkg.at("versions")) {
+            spend(release_count,index_releases,"release");
             string version = release.at("version");
             auto number = version_number(version);
             if (!first && number <= last)
@@ -83,6 +81,7 @@ void validate(const Json &index) {
             if (!release.at("dependencies").is_object())
                 fail("index", "invalid dependencies for " + id);
             for (const auto &[alias, dep] : release.at("dependencies").items()) {
+                spend(edge_count,index_edges,"dependency");
                 if (dep.contains("vendor")) {
                     (void)coordinate("vendor:" + alias);
                     validate_vendor(dep);
@@ -98,7 +97,9 @@ void validate(const Json &index) {
         }
     }
     std::set<string> visiting, visited;
-    auto visit = [&](auto &&self, const string &id) -> void {
+    auto visit = [&](auto &&self,const string& id,uint64_t depth)->void {
+        ++walk_visits;
+        if(depth>resolution::depth_limit)fail("index","native index dependency depth budget exceeded (128)");
         if (visited.contains(id))
             return;
         if (!visiting.insert(id).second)
@@ -106,13 +107,13 @@ void validate(const Json &index) {
         for (const auto &dep : edges[id]) {
             if (!names.contains(dep))
                 fail("index", id + " needs missing entry " + dep);
-            self(self, dep);
+            self(self,dep,depth+1);
         }
         visiting.erase(id);
         visited.insert(id);
     };
     for (const auto &id : names)
-        visit(visit, id);
+        visit(visit,id,1);
     if (index.contains("bindings")) {
         if (!index.at("bindings").is_object())
             fail("binding", "expected a binding map");
@@ -124,10 +125,18 @@ void validate(const Json &index) {
             auto name = b.at("package").get<string>(), ver = b.at("version").get<string>();
             if (key != expected || !names.contains(name + "@" + ver))
                 fail("binding", "invalid registry mapping for " + key);
-            for (auto &v : index.at("packages").at(name).at("versions"))
-                if (v.at("version") == ver && v.at("source").at("sha256") != b.at("sourceSha256"))
-                    fail("binding", "source digest disagrees for " + key);
+            for(auto &v:index.at("packages").at(name).at("versions")) {
+                spend(binding_checks,index_binding_checks,"binding lookup");
+                if(v.at("version")==ver&&v.at("source").at("sha256")!=b.at("sourceSha256"))
+                    fail("binding","source digest disagrees for "+key);
+            }
         }
+    }
+    if(work) {
+        work->indexReleaseChecks+=release_count;
+        work->indexDependencyChecks+=edge_count;
+        work->indexBindingChecks+=binding_checks;
+        work->indexWalkVisits+=walk_visits;
     }
 }
 } // namespace
@@ -211,7 +220,7 @@ string source_digest(const Path &dir) {
     return hash(digests.dump());
 }
 
-Json native_index(const Path &directory) {
+Json native_index(const Path &directory,resolution::Work* work) {
     auto root = directory;
     if (root.empty())
         root = env("CX_INDEX").empty() ? this_exe().parent_path().parent_path() / "cx-index"
@@ -222,8 +231,22 @@ Json native_index(const Path &directory) {
     if (fs::file_size(file) > 32 * 1024 * 1024)
         fail("index", "index.json exceeds 32 MiB");
     try {
-        auto doc = Json::parse(read(file));
-        validate(doc);
+        // Keep the actual read bounded even if the file grows after size preflight.
+        std::ifstream stream(file,std::ios::binary);
+        if(!stream)fail("index","cannot open "+u8(file));
+        string bytes;
+        char chunk[8192];
+        constexpr size_t byte_limit=32u*1024u*1024u;
+        while(stream) {
+            stream.read(chunk,sizeof(chunk));
+            const auto n=static_cast<size_t>(stream.gcount());
+            if(n>byte_limit-bytes.size())fail("index","index.json exceeds 32 MiB");
+            bytes.append(chunk,n);
+        }
+        if(stream.bad()||!stream.eof())fail("index","cannot read "+u8(file));
+        if(work)work->indexBytes+=bytes.size();
+        auto doc=Json::parse(bytes);
+        validate(doc,work);
         return doc;
     } catch (const Json::exception &e) {
         fail("index", u8(file) + ": " + e.what());
@@ -410,7 +433,9 @@ int update_index(const Options &opt, Json *publication) {
     for (const auto &alias : members) {
         Options selection;
         selection.selector = alias;
-        selection.offline = publication || opt.command == "pack" || opt.offline;
+        // The authored local index route has no online materialization flag.
+        // Publication and packing were already local-only.
+        selection.offline = opt.command=="index" || publication || opt.command=="pack" || opt.offline;
         auto plan = plans(project, selection).at(0);
         if (!plan.issues.empty())
             fail("index", join(plan.issues, "\n"));

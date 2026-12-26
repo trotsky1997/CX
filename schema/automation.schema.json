@@ -68,40 +68,122 @@
     },
     "command": {
       "type": "object",
-      "required": ["path", "description", "category", "output", "options"],
-      "not": {"anyOf": [{"required": ["legacyHandler"]}, {"required": ["aliases"]}]},
+      "required": [
+        "path",
+        "description",
+        "category",
+        "output",
+        "options"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "legacyHandler"
+            ]
+          },
+          {
+            "required": [
+              "aliases"
+            ]
+          }
+        ]
+      },
       "properties": {
-        "path": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"type": "string", "minLength": 1}},
-        "description": {"type": "string"},
-        "category": {"type": "string"},
-        "output": {
-          "type": "object",
-          "required": ["json", "jsonLines", "dedicatedStream"],
-          "properties": {
-            "json": {"type": "boolean"},
-            "jsonLines": {"type": "boolean"},
-            "dedicatedStream": {"type": "boolean"}
+        "path": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "minLength": 1
           }
         },
-        "options": {"type": "array", "items": {"$ref": "#/$defs/option"}}
+        "description": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "output": {
+          "type": "object",
+          "required": [
+            "json",
+            "jsonLines",
+            "dedicatedStream"
+          ],
+          "properties": {
+            "json": {
+              "type": "boolean"
+            },
+            "jsonLines": {
+              "type": "boolean"
+            },
+            "dedicatedStream": {
+              "type": "boolean"
+            }
+          }
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/option"
+          }
+        }
       }
     },
     "cli": {
       "type": "object",
-      "required": ["format", "version", "schema", "globalOptions", "commands", "work"],
+      "required": [
+        "format",
+        "version",
+        "schema",
+        "globalOptions",
+        "commands",
+        "work"
+      ],
       "properties": {
-        "format": {"const": "cx-cli/2"},
-        "version": {"type": "string"},
-        "schema": {"const": 2},
-        "globalOptions": {"type": "array", "items": {"type": "object"}},
-        "commands": {"type": "array", "items": {"$ref": "#/$defs/command"}},
+        "format": {
+          "const": "cx-cli/2"
+        },
+        "version": {
+          "type": "string"
+        },
+        "schema": {
+          "const": 2
+        },
+        "globalOptions": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/command"
+          }
+        },
         "work": {
           "type": "object",
-          "required": ["registeredCommands", "declaredFields", "returnedCommands"],
+          "required": [
+            "registeredCommands",
+            "declaredFields",
+            "returnedCommands"
+          ],
           "properties": {
-            "registeredCommands": {"type": "integer", "minimum": 0},
-            "declaredFields": {"type": "integer", "minimum": 0},
-            "returnedCommands": {"type": "integer", "minimum": 0}
+            "registeredCommands": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "declaredFields": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "returnedCommands": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         }
       }
@@ -585,7 +667,11 @@
         "lock",
         "locked",
         "offline",
-        "dryRun"
+        "dryRun",
+        "packageActionGraph",
+        "resolverWork",
+        "edges",
+        "packageOnly"
       ],
       "properties": {
         "format": {
@@ -642,7 +728,10 @@
           }
         },
         "compiler": {
-          "type": "object"
+          "type": [
+            "object",
+            "null"
+          ]
         },
         "changes": {
           "type": "array",
@@ -661,8 +750,48 @@
         },
         "dryRun": {
           "type": "boolean"
+        },
+        "packageActionGraph": {
+          "$ref": "#/$defs/packageActionGraph"
+        },
+        "resolverWork": {
+          "type": "object"
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resolvedDependencyEdge"
+          }
+        },
+        "packageOnly": {
+          "type": "boolean"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "packageOnly": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "compiler": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "compiler": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ]
     },
     "lockDifferences": {
       "type": "array",
@@ -2388,7 +2517,9 @@
         "roots",
         "order",
         "packages",
-        "edges"
+        "edges",
+        "packageActionGraph",
+        "resolverWork"
       ],
       "properties": {
         "format": {
@@ -2421,39 +2552,14 @@
         "edges": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": [
-              "from",
-              "to",
-              "alias",
-              "role",
-              "constraint",
-              "selected"
-            ],
-            "properties": {
-              "from": {
-                "type": "string"
-              },
-              "to": {
-                "type": "string"
-              },
-              "alias": {
-                "type": "string"
-              },
-              "role": {
-                "type": "string"
-              },
-              "constraint": {
-                "type": [
-                  "string",
-                  "object"
-                ]
-              },
-              "selected": {
-                "type": "string"
-              }
-            }
+            "$ref": "#/$defs/resolvedDependencyEdge"
           }
+        },
+        "packageActionGraph": {
+          "$ref": "#/$defs/packageActionGraph"
+        },
+        "resolverWork": {
+          "type": "object"
         }
       }
     },
@@ -2469,7 +2575,9 @@
         "edges",
         "tasks",
         "downloads",
-        "blockers"
+        "blockers",
+        "packageActionGraph",
+        "resolverWork"
       ],
       "properties": {
         "format": {
@@ -2493,7 +2601,7 @@
         "edges": {
           "type": "array",
           "items": {
-            "type": "object"
+            "$ref": "#/$defs/resolvedDependencyEdge"
           }
         },
         "tasks": {
@@ -2513,6 +2621,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "packageActionGraph": {
+          "$ref": "#/$defs/packageActionGraph"
+        },
+        "resolverWork": {
+          "type": "object"
         }
       }
     },
@@ -6252,11 +6366,23 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["path", "outcome"],
+            "required": [
+              "path",
+              "outcome"
+            ],
             "additionalProperties": false,
             "properties": {
-              "path": {"type": "string", "minLength": 1},
-              "outcome": {"enum": ["present", "created-generated", "created-source"]}
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "outcome": {
+                "enum": [
+                  "present",
+                  "created-generated",
+                  "created-source"
+                ]
+              }
             }
           }
         },
@@ -9390,6 +9516,230 @@
           "x-cx-field": "orderOnly"
         }
       }
+    },
+    "resolvedDependencyEdge": {
+      "type": "object",
+      "required": [
+        "from",
+        "to",
+        "alias",
+        "role",
+        "constraint",
+        "selectedVersion"
+      ],
+      "properties": {
+        "from": {
+          "type": "string",
+          "minLength": 1
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1
+        },
+        "alias": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "enum": [
+            "dependency",
+            "private",
+            "dev",
+            "tool"
+          ]
+        },
+        "constraint": {
+          "type": [
+            "string",
+            "object"
+          ]
+        },
+        "selectedVersion": {
+          "type": "string"
+        }
+      }
+    },
+    "packageActionGraph": {
+      "type": "object",
+      "required": [
+        "schema",
+        "request",
+        "target",
+        "status",
+        "roots",
+        "actions",
+        "order",
+        "edges",
+        "work"
+      ],
+      "properties": {
+        "schema": {
+          "const": "cx-package-action-graph/1"
+        },
+        "request": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "resolved",
+            "blocked"
+          ]
+        },
+        "roots": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "order": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "package",
+              "version",
+              "role",
+              "target",
+              "cpp",
+              "features",
+              "needs"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^product/.+"
+              },
+              "package": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "host",
+                  "target"
+                ]
+              },
+              "target": {
+                "type": "string"
+              },
+              "cpp": {
+                "type": "integer"
+              },
+              "features": {
+                "type": "object"
+              },
+              "needs": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to",
+              "role"
+            ],
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "dependency",
+                  "private",
+                  "dev",
+                  "tool"
+                ]
+              }
+            }
+          }
+        },
+        "work": {
+          "type": "object",
+          "required": [
+            "selectedNodes",
+            "dependencyEdges",
+            "actionNodes",
+            "actionEdges",
+            "topologyChecks"
+          ],
+          "properties": {
+            "selectedNodes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "dependencyEdges": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "actionNodes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "actionEdges": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "topologyChecks": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "blocked"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "roots": {
+                "maxItems": 0
+              },
+              "actions": {
+                "maxItems": 0
+              },
+              "order": {
+                "maxItems": 0
+              },
+              "edges": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
     }
   },
   "oneOf": [

@@ -1,0 +1,14 @@
+[package]
+name = "tool"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "tool"
+sources = ["tool/main.cpp"]

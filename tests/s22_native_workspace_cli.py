@@ -44,7 +44,7 @@ def checked_lock(lock):
     assert all((name,) in actual for name in MEMBERS), actual
     assert any(set(root) == MEMBERS for root in actual), actual
     for row in selections:
-        assert row["schema"] == 1 and isinstance(row["packages"], dict), row
+        assert row["schema"] == 2 and isinstance(row["packages"], dict), row
         if len(row["roots"]) == 1:
             member = row["roots"][0]
             assert set(row["packages"]) == {member}, row

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "locked_sources.hpp"
+#include "project_lock_context.hpp"
 #include "output.hpp"
 #include "upstream.hpp"
 #include <algorithm>
@@ -58,12 +59,10 @@ string metadata(const Path &file, const string &label) {
     return read(file);
 }
 Json lock_document(const string &bytes) {
-    auto lock = Json::parse(bytes, nullptr, false);
-    if (!lock.is_object() || !lock.contains("format") || lock.at("format") != 1 ||
-        !lock.contains("requests") || !lock.at("requests").is_object() ||
-        lock.at("requests").empty())
-        fail("lock", "expected a nonempty cx.lock with format 1");
-    return lock;
+    auto parsed=parse_project_lock(bytes);
+    if(!parsed)fail(parsed.error().code,parsed.error().message);
+    if(parsed->at("requests").empty())fail("lock","expected a nonempty cx.lock");
+    return std::move(*parsed);
 }
 void verify_tree(const Path &dir, const string &digest) {
     no_link(dir);
@@ -229,9 +228,11 @@ Inventory inventory(Project &project, const Json &document, const string &select
         auto parts = separate(key, '/');
         auto roots = entry.at("roots").get<Strings>();
         if (parts.size() < 5 || roots.empty() || join(roots, ",") != parts[1] ||
-            entry.at("schema") != 1 || entry.at("resolver") != 2 ||
+            entry.at("schema") != project_lock_schema || entry.at("resolver") != 2 ||
             !entry.at("packages").is_object() || machine(parts[0]).id != parts[0])
             fail("lock", "invalid locked selection " + key);
+        auto checked=select_project_lock(document,key,roots,{},false);
+        if(!checked)fail(checked.error().code,checked.error().message);
         for (const auto &name : roots)
             if (!entry.at("packages").contains(name) ||
                 !entry.at("packages").at(name).at("registry").is_null())

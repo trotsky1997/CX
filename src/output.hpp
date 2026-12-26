@@ -14,5 +14,6 @@ Json lock_packages(const Plan &);
 enum class ToolDiscovery { installed, deferred };
 Json plan_preview(const Plan &, const Options &, ToolDiscovery = ToolDiscovery::installed);
 Json dependency_graph(const Plan &plan, const Options &o);
-Json resolution_event(const Plan &, const Options &, const Compiler &, const string &before);
+Json resolution_event(const Plan &, const Options &, const Compiler *, const string &before,const Json *graph=nullptr);
+inline Json resolution_event(const Plan& p,const Options& o,const Compiler& c,const string& before){return resolution_event(p,o,&c,before);}
 } // namespace cx
