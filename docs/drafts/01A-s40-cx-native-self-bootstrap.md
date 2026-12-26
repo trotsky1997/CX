@@ -540,3 +540,17 @@ rc1/no object. Selected pointer Strict14/14; causal actual original
 cxrt advances to remove_pointer type_traits_core22:1,
 3.502288573 s rc1/64 complete0 omitted,traits7→4, no object.
 No link/target on original refusals, no full Native generation.
+
+## CP41 pattern CLI boundary and remove_pointer
+
+Actual source boundary1021 files,17 complete owners remain,6
+exact retained sources and actual former chain6,main call and
+definition unchanged. Main108157→108151 B,complete814→804 B,
+new declaration202 B,zero compiler/link/target.
+Actual original main current on matching CP40 crosses ranges to
+nlohmann/json.hpp327:5 undeclared name via json_profile/cx.hpp/
+cps/cps_model_cli/main1,4.008228025 s rc1,no object/link/target.
+CP41 actual matching remove_pointer Strict13/13; causal original
+cxrt reaches is_trivially_copyable typed intrinsic selected
+type_traits_core24:1,3.411622098 s rc1,64 complete/0 omitted,
+traits findings4→2,no object/link/target. No full Native generation.

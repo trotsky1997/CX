@@ -22,7 +22,7 @@
 #include "editor_cli.hpp"
 #include "cxanalyzer_command.hpp"
 #include "logging_action.hpp"
-#include "pattern_consumers.hpp"
+#include "pattern_cli.hpp"
 #include "interactive.hpp"
 #include "programs.hpp"
 #include "locked_sources.hpp"
