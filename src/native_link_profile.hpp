@@ -14,7 +14,8 @@ inline bool native_link_capability(const Json& info) {
 // The runtime compiler proof remains separate. This is the actual CPU
 // internal linker's accepted structural proof, bound to the fresh
 // staged executable size, not a claim of cross-TU Strict verification.
-inline std::optional<Json> native_link_report(std::string_view bytes,std::uintmax_t executableBytes) {
+inline std::optional<Json> native_link_report(std::string_view bytes,std::uintmax_t executableBytes,
+                                              const Json& sdk) {
     if(bytes.empty() || bytes.size()>native_link_report_limit || executableBytes==0)return {};
     // Reject contradictory duplicate members rather than letting the last
     // occurrence silently replace a required assertion.
@@ -36,6 +37,13 @@ inline std::optional<Json> native_link_report(std::string_view bytes,std::uintma
     try {
         if(report.at("schema")!="cxc.native-link-facts.v1" || report.at("requested")!="cpu")return {};
         const auto& proof=report.at("proof");
+        if(proof.at("sdkScope")!="native-sdk-installed-v1" ||
+           proof.at("sdkRoot")!=sdk.at("root") || proof.at("sdkSysroot")!=sdk.at("sysroot") ||
+           proof.at("sdkRuntimeArchive")!=sdk.at("components").at("libraries").at("path") ||
+           !proof.at("sdkRuntimeMembersDecoded").is_number_unsigned() ||
+           !proof.at("sdkRuntimeMembersSelected").is_number_unsigned() ||
+           proof.at("sdkRuntimeMembersDecoded")!=sdk.at("work").at("archiveMembers") ||
+           proof.at("sdkRuntimeMembersSelected")>proof.at("sdkRuntimeMembersDecoded"))return {};
         if(proof.at("scope")!="native-link-scope-v1" || proof.at("target")!="linux-x86_64" ||
            proof.at("linker")!="cxclinker" || proof.at("runtimeScope")!="native-runtime-scope-v1" ||
            proof.at("accepted")!=true ||

@@ -8,16 +8,22 @@ int main(){
     capability.erase("linkProofScope");assert(!native_link_capability(capability));
     capability["linkProofScope"]="native-link-scope-v1";capability["backend"]="gcc";
     assert(!native_link_capability(capability));
-    auto report=Json::parse(R"({"schema":"cxc.native-link-facts.v1","requested":"cpu","symbols":{"cpu":0,"gpu":0},"archives":{"cpu":0,"gpu":0,"selectedMembers":0},"relocations":{"cpu":0,"gpu":0,"pc64Cpu":0,"pc64Gpu":0,"fallbackSections":0},"sectionBatches":[],"proof":{"scope":"native-link-scope-v1","target":"linux-x86_64","linker":"cxclinker","accepted":true,"validatedInputs":true,"validatedImage":true,"objects":2,"archiveInputs":0,"archiveMembersDecoded":0,"archiveMembersSelected":0,"inputSectionsChecked":5,"inputSymbolsChecked":4,"inputRelocationsChecked":2,"sections":3,"symbols":5,"relocations":2,"entryAddress":4194304,"textBytes":42,"rodataBytes":0,"dataBytes":0,"bssBytes":0,"executableBytes":4096,"runtimeScope":"native-runtime-scope-v1","runtimeMemberRequests":3,"runtimeMemberHits":1,"runtimeMembersBuilt":2,"runtimeCoreObjects":1,"runtimeSupportObjects":1,"runtimeEhMembers":0,"runtimeRttiMembers":0,"runtimeTlsFileBytes":0,"runtimeTlsMemoryBytes":0,"runtimeTlsBlockBytes":0,"runtimeTlsRelocations":0,"runtimeTlsStartup":false}})");
-    auto admit=[](const Json& value){return native_link_report(value.dump(),4096);};
+    auto report=Json::parse(R"({"schema":"cxc.native-link-facts.v1","requested":"cpu","symbols":{"cpu":0,"gpu":0},"archives":{"cpu":0,"gpu":0,"selectedMembers":0},"relocations":{"cpu":0,"gpu":0,"pc64Cpu":0,"pc64Gpu":0,"fallbackSections":0},"sectionBatches":[],"proof":{"scope":"native-link-scope-v1","target":"linux-x86_64","linker":"cxclinker","accepted":true,"validatedInputs":true,"validatedImage":true,"objects":2,"archiveInputs":0,"archiveMembersDecoded":0,"archiveMembersSelected":0,"inputSectionsChecked":5,"inputSymbolsChecked":4,"inputRelocationsChecked":2,"sections":3,"symbols":5,"relocations":2,"entryAddress":4194304,"textBytes":42,"rodataBytes":0,"dataBytes":0,"bssBytes":0,"executableBytes":4096,"runtimeScope":"native-runtime-scope-v1","runtimeMemberRequests":3,"runtimeMemberHits":1,"runtimeMembersBuilt":2,"runtimeCoreObjects":1,"runtimeSupportObjects":1,"runtimeEhMembers":0,"runtimeRttiMembers":0,"runtimeTlsFileBytes":0,"runtimeTlsMemoryBytes":0,"runtimeTlsBlockBytes":0,"runtimeTlsRelocations":0,"runtimeTlsStartup":false,"sdkScope":"native-sdk-installed-v1","sdkRoot":"/sdk","sdkSysroot":"/sdk/sysroot","sdkRuntimeArchive":"/sdk/sysroot/usr/lib/libcxrt-minimal.a","sdkRuntimeMembersDecoded":2,"sdkRuntimeMembersSelected":0}})");
+    auto sdk=Json::parse(R"({"root":"/sdk","sysroot":"/sdk/sysroot","components":{"libraries":{"path":"/sdk/sysroot/usr/lib/libcxrt-minimal.a"}},"work":{"archiveMembers":2}})");
+    auto admit=[&](const Json& value){return native_link_report(value.dump(),4096,sdk);};
     assert(admit(report));
-    assert(!native_link_report("",4096));assert(!native_link_report("{",4096));
-    assert(!native_link_report(string(native_link_report_limit+1,'x'),4096));
-    assert(!native_link_report(report.dump(),0));assert(!native_link_report(report.dump(),4095));
-    assert(!native_link_report("{\"schema\":false,"+report.dump().substr(1),4096));
+    assert(!native_link_report("",4096,sdk));assert(!native_link_report("{",4096,sdk));
+    assert(!native_link_report(string(native_link_report_limit+1,'x'),4096,sdk));
+    assert(!native_link_report(report.dump(),0,sdk));assert(!native_link_report(report.dump(),4095,sdk));
+    assert(!native_link_report("{\"schema\":false,"+report.dump().substr(1),4096,sdk));
     auto path_bad=[&](const char* path,auto value){
         auto copy=report;copy[Json::json_pointer(path)]=value;assert(!admit(copy));
     };
+    path_bad("/proof/sdkScope","native-sdk-layout-v1");
+    path_bad("/proof/sdkRoot","/wrong");path_bad("/proof/sdkSysroot","/usr");
+    path_bad("/proof/sdkRuntimeArchive","/usr/lib/libc.a");
+    path_bad("/proof/sdkRuntimeMembersDecoded",-1);path_bad("/proof/sdkRuntimeMembersDecoded",1);path_bad("/proof/sdkRuntimeMembersSelected",3);
+    path_bad("/proof/sdkRuntimeMembersSelected",false);
     path_bad("/schema","cxc.native-link-facts.v0");path_bad("/requested","auto");
     path_bad("/proof/scope","old");path_bad("/proof/target","arm64");
     path_bad("/proof/linker","ld");path_bad("/proof/accepted",false);

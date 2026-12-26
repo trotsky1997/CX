@@ -1,0 +1,14 @@
+[package]
+name = "s16-native-sdk-consumption"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "s16-native-sdk-consumption"
+sources = ["a.cpp", "main.cpp"]

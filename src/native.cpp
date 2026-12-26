@@ -1,5 +1,6 @@
 #include "build_state.hpp"
 #include "native_cxc_profile.hpp"
+#include "native_sdk_discovery.hpp"
 #include "resolutions.hpp"
 #include "diagnostic.hpp"
 #include "diagnostic_patterns.hpp"
@@ -827,7 +828,8 @@ struct NativeBuild {
                              node.cfg.at("cpp").dump(),
                          "-fdiagnostics-color=never"};
         cc.runtime_flags(flags);
-        if (native_cxc_sdk(cc)) flags.insert(flags.end(), {"-nostdinc", "-nostdinc++"});
+        if (native_cxc_sdk(cc)) flags.insert(flags.end(), {"-nostdinc", "-nostdinc++",
+                                                             native_sdk_sysroot_argument(cc.native_sdk_discovery)});
         if (native_strict_request(opt)) flags.push_back("--strict");
         upstream_flags(flags, original, original.nodes.at(node.id), n.at("kind") == "test", cc.family);
         append_options(flags, shared, plan.root, cwd);
@@ -1196,7 +1198,9 @@ struct NativeBuild {
                 }
             }
             cc.runtime_flags(args);
-            if (native_cxc_sdk(cc)) args.push_back("--linker=cxclinker");
+            if (native_cxc_sdk(cc))
+                args.insert(args.end(), {"--linker=cxclinker",
+                                         native_sdk_sysroot_argument(cc.native_sdk_discovery)});
             if (kind != "objects")
                 wasm_link(cc, args, kind == "app");
             else if (cc.wasm)

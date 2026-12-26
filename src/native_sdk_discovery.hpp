@@ -66,21 +66,27 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
         if(!available("driver","file",driver) || !available("frontend","in-process",driver) ||
            !available("linker","in-process",driver) || !available("runtime","in-process",driver) ||
            !available("sysroot","directory",prefix/"sysroot"))return {};
-        for(const auto* name:{"headers","libraries"}){
-            const auto& c=components.at(name);
-            if(c.at("available")!=false || c.at("kind")!="deferred" || !c.at("path").is_null())return {};
-        }
+        if(!available("headers","directory",prefix/"sysroot/usr/include") ||
+           !available("libraries","archive",prefix/"sysroot/usr/lib/libcxrt-minimal.a"))return {};
         const auto& capabilities=report.at("capabilities");
         if(capabilities.at("nativeCompile")!=true ||
            capabilities.at("strictScope")!="native-runtime-scope-v1" ||
            capabilities.at("linkProofScope")!="native-link-scope-v1" ||
            capabilities.at("runtimeModel")!="course-initial-thread" ||
            capabilities.at("staticTls")!=true)return {};
-        for(const auto* name:{"manifestBytes","pathProbes","driverBytes"}){
+        for(const auto* name:{"manifestBytes","pathProbes","driverBytes","headerFiles","archiveBytes","archiveMembers"}){
             const auto& count=report.at("work").at(name);
             if(!count.is_number_unsigned() || count==0)return {};
         }
+        if(report.at("work").at("headerFiles")!=8 || report.at("work").at("archiveMembers")!=2)return {};
         return report;
     }catch(const Json::exception&){return {};}
+}
+// The actual CXC invocation consumes only the acknowledged installed
+// sysroot/closure, never a guessed host path.
+inline string native_sdk_sysroot_argument(const Json& sdk) {
+    if(!sdk.is_object() || !sdk.contains("sysroot") || !sdk.at("sysroot").is_string())
+        fail("sdk", "missing accepted installed Native SDK sysroot");
+    return "--sysroot="+sdk.at("sysroot").get<string>();
 }
 }

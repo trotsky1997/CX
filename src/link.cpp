@@ -4,6 +4,7 @@
 #include "link.hpp"
 #include "native_cxc_profile.hpp"
 #include "native_link_profile.hpp"
+#include "native_sdk_discovery.hpp"
 #include "wasm.hpp"
 #include "inputs.hpp"
 #include <algorithm>
@@ -501,8 +502,9 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
     if (independent_native) {
         if (std::count(args.begin(),args.end(),"--backend=native")!=1 ||
             std::count(args.begin(),args.end(),"--compile-device=cpu")!=1 ||
-            std::count(args.begin(),args.end(),"--linker=cxclinker")!=1)
-            fail("link", "independent Native link requires explicit CPU cxclinker");
+            std::count(args.begin(),args.end(),"--linker=cxclinker")!=1 ||
+            std::count(args.begin(),args.end(),native_sdk_sysroot_argument(compiler.native_sdk_discovery))!=1)
+            fail("link", "independent Native link requires explicit CPU cxclinker and selected SDK sysroot");
         args.insert(args.end(), {"--link-facts", u8(temp.facts)});
     }
     string deps, key;
@@ -547,7 +549,7 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
         if (fs::is_symlink(temp.facts) || !fs::is_regular_file(temp.facts) ||
             fs::file_size(temp.facts)>native_link_report_limit)
             fail("link", "CXCfronted did not produce a valid native link proof");
-        native_link = native_link_report(read(temp.facts), fs::file_size(temp.stage));
+        native_link = native_link_report(read(temp.facts), fs::file_size(temp.stage), compiler.native_sdk_discovery);
         if (!native_link || (fs::status(temp.stage).permissions() & fs::perms::owner_exec)==fs::perms::none)
             fail("link", "CXCfronted native link proof or executable is invalid");
     }
