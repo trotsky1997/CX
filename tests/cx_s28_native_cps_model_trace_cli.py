@@ -174,7 +174,7 @@ def main():
 
         def resolve_args(file,configuration,extras=extra_files,component='Bundle:api'):
             argv=['resolve','--from',file,'--component',component,'--configuration',configuration,
-                  '--target','linux-x64','--backend','cxc','--language','cpp','--json']
+                  '--target','linux-x64','--language','cpp','--json']
             for extra in extras:
                 argv+=['--package-file',extra]
             return argv
@@ -185,6 +185,7 @@ def main():
             doc=json.loads(result.stdout)
             assert doc['format']=='cx-cps-resolution/1' and doc['modelScope']=='native-cps-model-v1'
             assert doc['metadataOnly'] is True and doc['materialized'] is False and doc['consumptionAllowed'] is False
+            assert all(value==0 for value in doc['searchWork'].values())
             inputs=doc['modelInputs']
             expected_files=[file,*extra_files]
             assert {row['descriptor'] for row in inputs}==set(map(str,expected_files)) and len(inputs)==len(expected_files)
@@ -272,6 +273,8 @@ def main():
         # The missing explicit Common descriptors must not trigger an
         # ambient CPS_PATH, host SDK, or package retrieval.
         reject('missing-explicit-package',resolve_args(root_file,'Debug',extras=[support_file]),'Common')
+        reject('explicit-backend-refusal',resolve_args(root_file,'Debug')+['--backend','cxc'],
+               'CPS model operations do not select a compiler backend')
 
         invalid=copy.deepcopy(root_metadata)
         invalid['components']['unselected']['type']='archive'

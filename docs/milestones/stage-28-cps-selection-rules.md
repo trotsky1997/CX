@@ -59,10 +59,30 @@ diamond, platform switching and missing/invalid metadata, wrong
 runtime constraints, no unrequested dependency discovery, graph cycle,
 link-only projection, and restoration; no described files are created
 or executed. Test source and documentation precede the single shared
-CX build and actual receipts are pending.
+CX build. Actual results follow.
 
 Primary references:
 * https://cps-org.github.io/cps/components.html
 * https://cps-org.github.io/cps/configurations.html
 * https://cps-org.github.io/cps/schema.html
 * https://cps-org.github.io/cps/searching.html
+
+
+## Actual final acceptance
+
+The one shared configured CX build completed 81/81 actions, rc0,
+wall 126.748904159 s (actual link 12.705 s, retained PCH). The direct
+current selection unit compiled and linked against the same actual
+configured production object files/libraries, replacing only main.
+Compile/link/run rc0/0/0, respectively 4.636336441 s, 12.863409577 s,
+and 9.770851 ms. All 28 checks passed. The actual diamond reported four
+component selections and four selection reuses, three platform checks
+and four platform reuses, six reference visits and four distinct edges.
+The independent local public selection CLI passed all 12 cases (rc0,
+wall 0.192709671 s), exercising actual explicit supplied candidate
+selection, target and runtime metadata refusal, cycle, link-only
+projection and exact restoration. Neither the unit nor the CLI requires
+any described artifact to exist or invokes a compiler to consume CPS.
+No installed or executable capability is asserted. Actual current
+receipts are in the stage-owned receipts/final and receipts/unit.
+These are measured observations, not a timing improvement claim.
