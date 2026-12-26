@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxrt.hpp"
 #include "../../support/cx/core/checked_integer_ops.hpp"
-#include <algorithm>
 #include "dispatch_execution.hpp"
 #include <cstdio>
 #include <stdexcept>
@@ -34,7 +33,7 @@ void cgroup_limits(Limits &limits) noexcept {
 #endif
 
 Limits measure() noexcept {
-    Limits limits{std::max(1u, detail::dispatch_hardware_concurrency()), 4096 * mib, 0, 0};
+    Limits limits{detail::dispatch_floor_one(detail::dispatch_hardware_concurrency()), 4096 * mib, 0, 0};
 #ifdef _WIN32
     MEMORYSTATUSEX state{};
     state.dwLength = sizeof(state);
@@ -53,7 +52,7 @@ Limits measure() noexcept {
     }
     if (affinity_ok && process)
         limits.processors =
-            std::min(limits.processors, static_cast<uint64_t>(std::popcount(process)));
+            detail::dispatch_min_u64(limits.processors, static_cast<uint64_t>(std::popcount(process)));
 #else
 #if CXRT_NATIVE_WORKERS
     // Actual selected Linux query returns total usable memory bytes, or
@@ -87,7 +86,7 @@ Limits measure() noexcept {
             processors = CPU_COUNT(&affinity);
     }
     if (affinity_result == 0 && processors >= 0)
-        limits.processors = std::min(limits.processors, static_cast<uint64_t>(processors));
+        limits.processors = detail::dispatch_min_u64(limits.processors, static_cast<uint64_t>(processors));
 #endif
     // The selected Native hardware provider already returns the actual
     // affinity-mask population (or zero on query refusal). Do not issue
@@ -101,12 +100,7 @@ Limits measure() noexcept {
 } // namespace
 
 uint64_t automatic_jobs(Limits limits) noexcept {
-    if (limits.period && limits.quota) {
-        auto cores = 1 + (limits.quota - 1) / limits.period;
-        limits.processors = std::min(limits.processors, cores);
-    }
-    return std::max<uint64_t>(
-        1, std::min<uint64_t>({limits.processors, limits.memory / (896 * mib), 32}));
+    return detail::dispatch_automatic_budget(limits);
 }
 
 uint64_t jobs(uint64_t count, std::int32_t requested) noexcept {
@@ -115,10 +109,10 @@ uint64_t jobs(uint64_t count, std::int32_t requested) noexcept {
         return serial;
     if (requested > 0) {
         if (const auto budget = cx::try_cast<uint64_t>(requested))
-            return std::min(count, *budget);
+            return detail::dispatch_min_u64(count, *budget);
         return 1;
     }
-    return std::min(count, automatic_jobs(measure()));
+    return detail::dispatch_min_u64(count, automatic_jobs(measure()));
 }
 
 DispatchResult dispatch_result(uint64_t count, std::int32_t requested, Task action, void *context) {

@@ -353,3 +353,27 @@ src/runtime/cxrt.cpp37:19..21, one complete semantic diagnostic,
 actual3.049680104 s outer3.279411499 s; no object/link/target.
 No worker/provider rerun and no full CX maintenance or Native generation.
 Raw native-cgroup-limits-direct and cxrt-selected-cgroup-limits-frontier.
+
+CP31 separate CX-only scalar dispatch budget actual Native3/3 passed
+in1.995128929 s, target42 .021831426 s, exact ten floor/max cases, two
+one-evaluation cases,21 automatic and10 serial/nested cases; zero
+runtime resource/worker syscall, only execve/exit_group. Actual original
+cxrt crossed prior std::max semantic refusal to complete64 Native Strict
+findings (zero omitted), first dispatch_error.hpp7:1 class outside
+fixed scalar-field scope, then array/type traits; actual4.076530398 s
+outer4.196918401 s, no object/link/target. Raw native-dispatch-budget-direct
+and cxrt-selected-dispatch-budget-frontier. No worker rerun or full
+Native generation. Separate CP31 evidence is not part of CP30.
+
+CP31 genuine finite selected Linux path owner direct and installed
+positives pass; actual selected fs-paths2/2, system-error1/1 and
+stdexcept1/1, target42 and120 matched mappings. Targeted actual
+Linux path_conversion CX TU + fixture maintenance compile-link
+5.217858554 s, target42 .007033486 s, no whole CX/PCH rebuild.
+Actual original CX main crossed <filesystem> to src/cx.hpp4:2
+<iostream>, 2.854530225 s outer3.021165658 s, no object/link/target.
+Raw filesystem-path-source-private-owner, filesystem-path-installed,
+linux-path-conversion-maintenance and cx-entry-selected-g1-cp31-void-pack-role-filesystem.
+Separate CP32 source changes are not staged into CP31; CP31 scalar
+budget original already measured independently. No accepted Native
+generation.

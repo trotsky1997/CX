@@ -2,6 +2,7 @@
 #pragma once
 #include "cxrt.hpp"
 #include "dispatch_counter.hpp"
+#include "dispatch_budget.hpp"
 #include "dispatch_worker_profile.hpp"
 
 namespace cxrt::detail {
@@ -23,11 +24,7 @@ struct DispatchActive {
 
 static inline bool resolve_serial_dispatch_budget(std::uint64_t count,
         std::int32_t requested,std::uint64_t& result) noexcept {
-    if (count < 2 || (dispatch_running && requested <= 0)) {
-        result = count ? 1 : 0;
-        return true;
-    }
-    return false;
+    return dispatch_serial_budget(count,requested,dispatch_running,result);
 }
 
 struct DispatchFrame {
