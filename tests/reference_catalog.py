@@ -15,7 +15,7 @@ spec.loader.exec_module(ref)
 
 def unit():
     cli = {"format":"cx-cli/2","schema":2,"version":"example",
-           "commands":[{"path":["pkg","info"],"aliases":[["show"]],
+           "commands":[{"path":["pkg","info"],
                         "options":[{"name":"--name","type":"TEXT","default":False,
                                     "validation":{"kind":"choices","choices":["a","b"]}}]}]}
     schema = {"$schema":"example","oneOf":[{"properties":{"a/b":{"const":"mode1","default":0}}},
@@ -23,13 +23,14 @@ def unit():
               "$defs":{"choice":{"type":"string"}}}
     ref.validate(cli,schema)
     md = ref.cli_markdown(cli)
-    assert "cx pkg info" in md and '"show"' in md and "Default: ` false `" in md
+    assert "cx pkg info" in md and "Legacy handler" not in md and "Default: ` false `" in md
     assert "Deprecation status: Not declared by producer" in md
     md = ref.schema_markdown(schema)
     assert "#/oneOf/0/properties/a~1b" in md and "#/oneOf/1/properties/a~0b" in md
     assert '"mode1"' in md and "#/$defs/choice" in md and "Default: ` 0 `" in md
     for a,b in [
         ({**cli,"format":"cx-cli/1"},schema),
+        ({**cli,"commands":[{**cli["commands"][0],"aliases":[["show"]]}]},schema),
         ({**cli,"commands":cli["commands"]*2},schema),
         ({**cli,"commands":[{"path":[],"options":[]}]},schema),
         (cli,{}),

@@ -21,11 +21,11 @@
 - Deliver: ci, clean
 - Tools: toolchain, cache, registry, project, inspect, ide, backend, interop, evidence, tool, migrate, doctor, repl, remote, worker, doc
 
-`cx help`、`cx --help` 展示例程；`cx help --all` 展开全部路径和兼容项；`cx help <path>`、`cx <path> --help` 等价。分组本身无副作用，只展示子命令；保留已有裸分组默认行为时明确显示该行为，不能静默改变语义。全部路径按照功能而非实现文件命名。
+`cx help`、`cx --help` 展示例程；`cx help --all` 展开全部规范路径；`cx help <path>`、`cx <path> --help` 等价。分组必须显式 --help；裸分组、未知 leaf 均拒绝，不执行旧默认行为。全部路径按照功能而非实现文件命名。
 
 ## 旧命令至规范路径（84 个根命令全量映射）
 
-此表对旧命令及其剩余参数建立单向映射。现有 positional action 仍保留；后续给 action 独立描述符，不擅自拆除选项、不改变动作默认值。标为同名的路径是规范入口（不是别名）。同名多义的 `inspect`、`toolchain`、`registry`、`dev` 特别处理：已有裸命令的逻辑仍可执行，帮助明确列出默认逻辑并建议显式子命令。
+此表对旧命令及其剩余参数建立单向映射。旧名称仅为迁移索引，不是现行可执行别名。已有实际动作按所属 canonical path 描述，不在裸分组执行；明确 toolchain show 与独立管理动作。
 
 | 旧命令 | 规范路径 | 职责 |
 |---|---|---|
@@ -132,16 +132,14 @@
 
 ## 输出、兼容与版本
 
-保留 `cx --help --json` 的 `cx-cli/1`、现有 JSON 各层 schema、错误码和历史 canonical command 字段；新路径以显式新 schema 描述（建议 `cx help --format=json-v2`），包含 path 数组、category、aliases/deprecated、scope、option type/arity/conflicts/requires、output protocol。JSON 模式 stdout 仅约定数据；不将子进程任意文本混入 JSON；用户可选择纯 human/raw 程序输出，机器流需要明确 framing（单结果 JSON vs NDJSON）。协议类 stdout 只承载原协议，不加 banner、进度或 JSON 外壳。human 进度 stderr、结果 stdout，quiet 不隐藏错误，color 自动检测。
-
-不修改兼容命令的数字退出码（现有 104/105/106/107/108/109/114 等）；业务失败与程序返回码也不能被兼容层悄悄改变。新 schema 中明确 domain/error kind/exitCode 及规范路径供 CI 消费。错误建议可包含正确路径；旧别名仅在交互 human 模式一行提示，不污染 JSON/协议/旧测试。移除旧入口需独立发布说明及明确期限，不在本次重构做删除。
+S22 现行唯一帮助目录为 `cx --help --json` / `cx help --format=json-v2` 的 `cx-cli/2`。只公布 canonical path 数组、category、options（scope、type、arity、conflicts、requires）及 output protocol，移除旧 flat aliases、legacyHandler、cx-cli/1。命令层 JSON 失败保留 canonical 路径和实际数字退出码；错误输入不执行 recipe 或外部工具。协议 stdout 只承载原协议，JSON 帮助不转换执行协议。旧分组无 leaf 必须显式 `--help`，`toolchain show` 仅选择的实际 Native SDK 检查。独立 `toolchain list/install/verify` 为已声明管理动作，不是 show 的位置参数；其正式安装验收仍由相应阶段负责。
 
 ## 依赖顺序、验收（未勾选）
 
 | 阶段 | 实现及对应测试，先写全再编译 |
 |---|---|
-| P0 | path descriptor 与旧名称映射；精简/完整帮助；测试全部路径唯一、无未知映射、group help、aliases 归一、无副作用 |
-| P1 | parser/global scopes；legacy 参数测试全通过；未知子命令不回退执行；重复值、option value、--、JSON 布尔、多字节参数 |
+| P0 | path descriptor 与旧名称映射；精简/完整帮助；测试全部路径唯一、无未知映射、group help、拒绝旧 aliases、无副作用 |
+| P1 | parser/global scopes；当前 canonical 参数测试通过并拒绝旧入口；未知子命令不回退执行；重复值、option value、--、JSON 布尔、多字节参数 |
 | P2 | 项目选择与配置；fixture 含 2 个 workspace 成员、多个 binary、example；歧义不得任意执行、配置来源输出 |
 | P3 | lock/sync/update 与 CI；已有锁复用、locked 不可改、offline 缺失失败、CI 不隐式更新 |
 | P4 | 协议与新 schema；v1 解析/退出行为不变；标准协议握手；子进程 stdout、NDJSON、错误 framing |

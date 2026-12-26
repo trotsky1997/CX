@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "arguments.hpp"
+#include "cli_paths.hpp"
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -126,6 +127,8 @@ void Field::assign(const string &v) {
             usage_error(105, name + ": Value " + v + " not in range " + interval(low, high));
         if (rule == Check::positive && (!ok || x <= 0))
             usage_error(105, name + " must be a positive integer");
+        if (rule == Check::nonnegative && (!ok || x<0))
+            usage_error(105,name+" must be a nonnegative integer");
         if (!ok)
             usage_error(104, name + " expects an integer");
         **p = x;
@@ -190,10 +193,14 @@ bool Command::parse(const Strings &argv) {
                 return &entry;
         return nullptr;
     };
+    const auto help=[&]{
+        if(!extras.empty())usage_error(109,canonical_command(name)+": The following argument was not expected: "+joined(extras,' '));
+        return false;
+    };
     for (size_t i = 2; i < argv.size(); ++i) {
         const auto &token = argv[i];
         if (token == "--help" || token == "-h")
-            return false;
+            return help();
         if (token.size() < 2 || !token.starts_with('-') || (token[1] >= '0' && token[1] <= '9')) {
             if (auto *slot = next_position()) {
                 slot->assign(token);
@@ -213,7 +220,7 @@ bool Command::parse(const Strings &argv) {
                 break;
             }
             if (opt->name == "--help")
-                return false;
+                return help();
             if (opt->flag()) {
                 opt->assign(equal == string::npos ? "true" : token.substr(equal + 1));
                 ++opt->supplied;
@@ -253,7 +260,7 @@ bool Command::parse(const Strings &argv) {
         entry.validate();
     if (!extras.empty())
         usage_error(109,
-                    name +
+                    canonical_command(name) +
                         (extras.size() == 1 ? ": The following argument was not expected: "
                                             : ": The following arguments were not expected: ") +
                         joined(extras, ' '));
@@ -289,7 +296,8 @@ string Command::usage() const {
     return output;
 }
 Command *Catalog::command(const string &name, const string &help_text) {
-    if (!selection.empty() && selection != name)
+    if ((!selection.empty() && selection != name) ||
+        (!groupSelection.empty() && !group_owns_handler(groupSelection,name)))
         return &skipped;
     return &commands.emplace_back(name, help_text);
 }
@@ -308,6 +316,6 @@ string Catalog::usage() const {
     output += "\nSUBCOMMANDS\n";
     for (auto &c : commands)
         line(output, c.name, c.description);
-    return output + "\nTry: cx new aurora   |   cx run hello.cpp   |   cx plan --json\n";
+    return output + "\nTry: cx new aurora   |   cx run --offline    |   cx project plan --json\n";
 }
 } // namespace cx::cli

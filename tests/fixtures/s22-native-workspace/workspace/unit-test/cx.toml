@@ -1,0 +1,15 @@
+[package]
+name = "unit-test"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "test"
+modules = false
+output = "unit-test"
+sources = ["unit-test/main.cpp"]
+label = "scalar-contract"

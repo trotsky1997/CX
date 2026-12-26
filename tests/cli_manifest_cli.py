@@ -1,57 +1,54 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Exercise the real CX executable: discovery only, no workspace mutations."""
-import argparse
-import json
-import subprocess
-import tempfile
+"""Actual canonical command graph, leaf and group discovery; no old binary."""
+import argparse, json, subprocess, tempfile, time
 from pathlib import Path
 
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--cx", type=Path, required=True)
-    p.add_argument("--reference", type=Path, required=True)
-    p.add_argument("--work", type=Path, required=True)
-    args = p.parse_args()
-    new, old = args.cx.resolve(strict=True), args.reference.resolve(strict=True)
+    p=argparse.ArgumentParser()
+    p.add_argument("--cx",type=Path,required=True)
+    p.add_argument("--work",type=Path,required=True)
+    args=p.parse_args()
+    cx=args.cx.resolve(strict=True)
+    invocations=[]
     with tempfile.TemporaryDirectory(dir=args.work) as cwd:
-        def run(exe, *argv):
-            r = subprocess.run([exe, *argv], cwd=cwd, capture_output=True, timeout=60)
-            assert r.returncode == 0, (argv,r.returncode,r.stderr)
-            assert not r.stderr, (argv,r.stderr)
-            return r.stdout
-        v1_raw = run(new,"--help","--json")
-        assert v1_raw == run(old,"--help","--json")
-        v1 = json.loads(v1_raw)
-        v2 = json.loads(run(new,"help","--format=json-v2"))
-        assert v2["format"] == "cx-cli/2" and v2["schema"] == 2
-        assert v2["version"] == v1["version"]
-        old_commands = {x["name"]:x for x in v1["commands"]}
-        paths = {tuple(x["path"]):x for x in v2["commands"]}
-        assert len(paths) == len(v2["commands"]) == len(old_commands)-1
-        covered = set()
-        for path, entry in paths.items():
-            assert path and entry["category"] == (path[0] if len(path)>1 else "root")
-            handler = entry["legacyHandler"]
-            covered.add(handler)
-            previous = old_commands[handler]
-            assert {tuple(o["names"]) for o in entry["options"]} == {tuple(o["names"]) for o in previous["options"]}
-            assert entry["output"]["json"] == previous["json"]
-            assert entry["output"]["jsonLines"] == previous["jsonLines"]
-            assert entry["output"]["dedicatedStream"] != previous["json"]
-            for alias in entry["aliases"]:
-                assert len(alias) == 1 and alias[0] in old_commands
-                covered.add(alias[0])
-            # Canonical path is actually accepted and resolves to the same v1 record.
-            leaf_help = json.loads(run(new,*path,"--json","--help"))
-            assert leaf_help["commands"] == [previous], path
-        assert covered == set(old_commands)
-        assert paths[("pkg","info")]["aliases"] == [["info"],["show"]]
-        assert not ("sync",) in paths
+        def call(*tokens,status=0):
+            before=time.monotonic_ns()
+            r=subprocess.run([cx,*tokens],cwd=cwd,capture_output=True,text=True,timeout=60)
+            invocations.append({"args":tokens,"exitCode":r.returncode,"elapsedNs":time.monotonic_ns()-before})
+            assert r.returncode==status,(tokens,r.returncode,r.stdout,r.stderr)
+            return r
+        catalog=json.loads(call("--help","--json").stdout)
+        assert catalog==json.loads(call("help","--format=json-v2").stdout)
+        assert catalog["format"]=="cx-cli/2" and catalog["schema"]==2
+        paths={tuple(row["path"]):row for row in catalog["commands"]}
+        assert len(paths)==len(catalog["commands"]) and len(paths)>=70
+        def measure(doc,expected):
+            counts=doc["work"]
+            assert counts=={"registeredCommands":len(expected),"returnedCommands":len(expected),
+                            "declaredFields":sum(len(c["options"]) for c in expected)},doc
+            assert doc["commands"]==expected
+        measure(catalog,catalog["commands"])
+        for path,row in paths.items():
+            assert path and row["category"]==(path[0] if len(path)==2 else "root")
+            assert "aliases" not in row and "legacyHandler" not in row,row
+            fields=[name for field in row["options"] for name in field["names"]]
+            assert len(fields)==len(set(fields)) and "--help" in fields, (path,fields)
+            leaf=json.loads(call(*path,"--json","--help").stdout)
+            measure(leaf,[row])
+            human=call("help",*path).stdout
+            assert "\ncx "+" ".join(path)+" [OPTIONS]" in human,(path,human)
+        groups={path[0] for path in paths if len(path)==2}
+        for group in groups:
+            group_doc=json.loads(call(group,"--help","--json").stdout)
+            measure(group_doc,[row for path,row in paths.items() if len(path)==2 and path[0]==group])
+            assert "Legacy" not in call("help",group).stdout
+        assert ("pkg","info") in paths and ("show",) not in paths and ("info",) not in paths
+        assert all(("toolchain",operation) in paths for operation in ("show","list","verify","install"))
+        assert not any(field["positional"] for field in paths[("toolchain","show")]["options"])
         assert paths[("ide","lsp")]["output"]["dedicatedStream"]
-        assert next(x for x in paths[("build",)]["options"] if x["name"]=="--jobs")["validation"]["kind"] == "range"
+        assert call("help","--all").stdout.find("LEGACY COMMAND REFERENCE")==-1
         assert not list(Path(cwd).iterdir())
-    print("cx-cli/2 discovery and cx-cli/1 compatibility passed")
-
-if __name__ == "__main__":
-    main()
+        print(json.dumps({"commands":len(paths),"groups":len(groups),"work":catalog["work"],
+                          "invocations":invocations,"allDiscoveryPassed":True}))
+if __name__=="__main__": main()

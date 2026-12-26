@@ -1,3 +1,4 @@
+#include "project_execution_context.hpp"
 // SPDX-License-Identifier: Apache-2.0
 #include "interpreter_run.hpp"
 #include "interpreter_cpp2.hpp"
@@ -287,6 +288,13 @@ InterpreterCommand interpreter_run_command(const Options& options, const Interpr
 
 std::optional<int> interpret_run(const Options& options, const Path& manifest_directory) {
     if (options.command != "run") return std::nullopt;
+    const bool other_overrides=std::ranges::any_of(options.interpreter_overrides,
+        [](const auto& key){return key!="cwd";});
+    auto compiled_context=[&] {
+        if (other_overrides) unsupported("execution.mode", "interpreter options require interpret mode");
+        (void)compiled_run_directory(options,fs::current_path());
+        return std::optional<int>{};
+    };
     // An explicit ordinary module importer is a compiled project action,
     // whose dependency and safety contract belongs to the Native module
     // builder. Never interpret it or take a compiled fallback for a
@@ -294,20 +302,16 @@ std::optional<int> interpret_run(const Options& options, const Path& manifest_di
     if (options.execution_mode == "ordinary-module" || options.execution_mode == "strict-program") {
         if (!options.execution_mode_explicit || !options.arg.empty())
             unsupported("execution.mode", "selected mode requires explicit local project execution");
-        if (!options.interpreter_overrides.empty())
-            unsupported("execution.mode", "interpreter options require interpret mode");
-        return std::nullopt;
+        return compiled_context();
     }
     if (options.execution_mode_explicit && options.execution_mode == "compile") {
-        if (!options.interpreter_overrides.empty()) unsupported("execution.mode", "interpreter options require interpret mode");
-        return std::nullopt;
+        return compiled_context();
     }
     if (!options.arg.empty()) {
         if (options.execution_mode == "compile") {
-            if (!options.interpreter_overrides.empty()) unsupported("execution.mode", "interpreter options require interpret mode");
-            return std::nullopt;
+            return compiled_context();
         }
-        if (run_execution_mode(options, Json::object()) != "interpret") return std::nullopt;
+        if (run_execution_mode(options, Json::object()) != "interpret") return compiled_context();
         if (!options.selector.empty() || !options.experiment.empty() || !options.features.empty() || !options.entry.empty())
             unsupported("arguments", "a standalone interpreted source cannot select a package or project features");
         const auto cwd = fs::current_path();
@@ -318,8 +322,7 @@ std::optional<int> interpret_run(const Options& options, const Path& manifest_di
     const auto cfg = project.package(alias, options.target.empty() ? host() : machine(options.target),
                                      options.cpp, options.experiment, options.features);
     if (run_execution_mode(options, cfg) == "compile") {
-        if (!options.interpreter_overrides.empty()) unsupported("execution.mode", "interpreter options require interpret mode");
-        return std::nullopt;
+        return compiled_context();
     }
     const auto directory = project.dirs.at(alias);
     const auto sources = project_sources(options, cfg, project, directory);

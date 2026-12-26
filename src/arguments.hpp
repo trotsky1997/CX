@@ -9,7 +9,7 @@ namespace cx::cli {
 
 bool boolean_value(std::string_view text, bool &value);
 
-// One declaration drives argument validation, terminal help and cx-cli/1.
+// One declaration drives argument validation, terminal help and cx-cli/2.
 // Bindings refer to the calling thread's Options object for this one parse.
 struct Invalid {
     int status;
@@ -111,12 +111,12 @@ struct Command {
 };
 
 class Catalog {
-    string selection;
+    string selection,groupSelection;
     Command skipped{"", ""};
 
   public:
     std::deque<Command> commands;
-    explicit Catalog(std::string_view name) : selection(name) {}
+    explicit Catalog(std::string_view name,std::string_view group={}) : selection(name),groupSelection(group) {}
     Command *command(const string &name, const string &help_text);
     Command &selected(const string &name);
     string usage() const;

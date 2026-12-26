@@ -68,56 +68,40 @@
     },
     "command": {
       "type": "object",
-      "required": [
-        "name",
-        "description",
-        "json",
-        "jsonLines",
-        "options"
-      ],
+      "required": ["path", "description", "category", "output", "options"],
+      "not": {"anyOf": [{"required": ["legacyHandler"]}, {"required": ["aliases"]}]},
       "properties": {
-        "name": {
-          "type": "string"
-        },
-        "description": {
-          "type": "string"
-        },
-        "json": {
-          "type": "boolean"
-        },
-        "jsonLines": {
-          "type": "boolean"
-        },
-        "options": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/option"
+        "path": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"type": "string", "minLength": 1}},
+        "description": {"type": "string"},
+        "category": {"type": "string"},
+        "output": {
+          "type": "object",
+          "required": ["json", "jsonLines", "dedicatedStream"],
+          "properties": {
+            "json": {"type": "boolean"},
+            "jsonLines": {"type": "boolean"},
+            "dedicatedStream": {"type": "boolean"}
           }
-        }
+        },
+        "options": {"type": "array", "items": {"$ref": "#/$defs/option"}}
       }
     },
     "cli": {
       "type": "object",
-      "required": [
-        "format",
-        "version",
-        "schema",
-        "commands"
-      ],
+      "required": ["format", "version", "schema", "globalOptions", "commands", "work"],
       "properties": {
-        "format": {
-          "const": "cx-cli/1"
-        },
-        "version": {
-          "type": "string"
-        },
-        "schema": {
-          "const": 1
-        },
-        "commands": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/command"
+        "format": {"const": "cx-cli/2"},
+        "version": {"type": "string"},
+        "schema": {"const": 2},
+        "globalOptions": {"type": "array", "items": {"type": "object"}},
+        "commands": {"type": "array", "items": {"$ref": "#/$defs/command"}},
+        "work": {
+          "type": "object",
+          "required": ["registeredCommands", "declaredFields", "returnedCommands"],
+          "properties": {
+            "registeredCommands": {"type": "integer", "minimum": 0},
+            "declaredFields": {"type": "integer", "minimum": 0},
+            "returnedCommands": {"type": "integer", "minimum": 0}
           }
         }
       }

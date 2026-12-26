@@ -1,0 +1,10 @@
+[package]
+name = "unrelated-caller"
+version = "0.1.0"
+cpp = 26
+[toolchain]
+compiler = "cxc"
+[native]
+kind = "app"
+modules = false
+sources = ["main.cpp"]

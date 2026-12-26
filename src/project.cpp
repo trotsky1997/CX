@@ -5,11 +5,46 @@
 #include "pattern_consumers.hpp"
 #include "diagnostic_patterns.hpp"
 #include "manifest.hpp"
+#include "project_model_work.hpp"
+#include <cerrno>
+#include <optional>
+#ifndef _WIN32
+#include <sys/stat.h>
+#else
+#include <windows.h>
+#endif
 #include <algorithm>
 #include <regex>
 
 namespace cx {
 namespace {
+// A real object identity, without timestamps or content hashes. Canonical
+// spelling catches missing-path duplicates; actual identity catches
+// same-object aliases even when their canonical spellings differ.
+std::optional<string> member_identity(const Path& location) {
+    project_model_count(&ProjectModelWork::aliasIdentityChecks,1,project_alias_limit,
+        "workspace alias identity budget exceeded (4096)");
+#ifndef _WIN32
+    struct stat st{};
+    if(::stat(location.c_str(),&st)!=0) {
+        if(errno==ENOENT||errno==ENOTDIR)return std::nullopt;
+        fail("workspace","cannot inspect member identity "+u8(location));
+    }
+    if(!S_ISDIR(st.st_mode))fail("workspace","member location is not a directory: "+u8(location));
+    return std::to_string(st.st_dev)+":"+std::to_string(st.st_ino);
+#else
+    HANDLE h=CreateFileW(location.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+         nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+    if(h==INVALID_HANDLE_VALUE){
+        const auto e=GetLastError();if(e==ERROR_FILE_NOT_FOUND||e==ERROR_PATH_NOT_FOUND)return std::nullopt;
+        fail("workspace","cannot inspect member identity "+u8(location));
+    }
+    BY_HANDLE_FILE_INFORMATION info{};const bool ok=GetFileInformationByHandle(h,&info)!=0;CloseHandle(h);
+    if(!ok||!(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY))
+        fail("workspace","member location is not an ordinary directory: "+u8(location));
+    return std::to_string(info.dwVolumeSerialNumber)+":"+std::to_string(info.nFileIndexHigh)+":"+std::to_string(info.nFileIndexLow);
+#endif
+}
 void check_alias(const string &value) {
     static const std::regex valid("^[a-z][a-zA-Z0-9_-]{0,62}$");
     if (!std::regex_match(value, valid))
@@ -123,10 +158,20 @@ void check_language(Json &cfg, const Json &rules, int cpp, const string &name,
 }
 } // namespace
 Project::Project(const Path &cwd, bool) {
+    ProjectModelScope model;
     Path nearest;
     Json first, workspace;
     for (Path p = fs::canonical(cwd);; p = p.parent_path()) {
-        if (fs::is_regular_file(p / "cx.toml")) {
+        project_model_count(&ProjectModelWork::ancestorProbes,1,256,"project ancestor probe budget exceeded (256)");
+        // A present malformed or linked manifest is a real failure, not
+        // permission to silently choose the next ancestor.
+        std::error_code ec;
+        const auto status=fs::symlink_status(p/"cx.toml",ec);
+        if(ec&&ec!=std::errc::no_such_file_or_directory)
+            fail("manifest","cannot inspect "+u8(p/"cx.toml"));
+        if(!ec&&fs::exists(status)&&!fs::is_regular_file(status))
+            fail("manifest","expected an ordinary manifest file "+u8(p/"cx.toml"));
+        if (!ec&&fs::is_regular_file(status)) {
             auto raw = read_manifest(p);
             if (nearest.empty()) {
                 nearest = p;
@@ -178,6 +223,7 @@ Project::Project(const Path &cwd, bool) {
                 {"experiments", Json::array()},
                 {"publish", Json::array()}};
         dirs[current] = root;
+        project_model_count(&ProjectModelWork::workspaceAliases,1,project_alias_limit,"workspace alias budget exceeded (4096)");
         documents[current] = std::move(cfg);
         return;
     }
@@ -204,20 +250,33 @@ Project::Project(const Path &cwd, bool) {
     auto &members = meta.at("workspace").at("members");
     if (!members.is_object() || members.empty())
         fail("workspace", "workspace.members cannot be empty");
+    if(members.size()>project_alias_limit||meta.at("sources").size()>project_alias_limit-members.size())
+        fail("project-budget","workspace alias budget exceeded (4096)");
+    std::map<Path,string> canonical_paths;
+    std::map<string,string> physical_paths;
+    std::vector<Path> excluded_locations;
+    for(const auto& excluded:meta.at("workspace").value("exclude",Strings{}))
+        excluded_locations.push_back(local(root,excluded,"workspace.exclude"));
     auto add = [&](const string &key, const Json &p, const string &field) {
         check_alias(key);
         if (dirs.contains(key))
             fail("alias", "duplicate alias " + key + " in workspace.members and sources");
         auto location = local(root, p.get<string>(), field + "." + key);
-        for (const auto &excluded : meta.at("workspace").value("exclude", Strings{})) {
-            auto skip = local(root, excluded, "workspace.exclude");
+        for (const auto &skip : excluded_locations) {
             if (skip == root || skip == location || inside(skip, location))
                 fail("workspace", "excluded location conflicts with " + field + "." + key);
         }
-        for (const auto &[other, dir] : dirs)
-            if (dir == location ||
-                (fs::exists(dir) && fs::exists(location) && fs::equivalent(dir, location)))
-                fail("alias", key + " and " + other + " refer to the same package");
+        const auto identity=member_identity(location);
+        if(field=="workspace.members"&&(!identity||fs::is_symlink(location/"cx.toml")||
+            !fs::is_regular_file(location/"cx.toml")))
+            fail("workspace","workspace member lacks an ordinary cx.toml: "+key);
+        const auto [canonical,unique]=canonical_paths.emplace(location,key);
+        if(!unique)fail("alias",key+" and "+canonical->second+" refer to the same package");
+        if(identity){
+            const auto [physical,distinct]=physical_paths.emplace(*identity,key);
+            if(!distinct)fail("alias",key+" and "+physical->second+" refer to the same package");
+        }
+        project_model_count(&ProjectModelWork::workspaceAliases,1,project_alias_limit,"workspace alias budget exceeded (4096)");
         dirs[key] = location;
         if (nearest == location)
             current = key;
@@ -230,6 +289,11 @@ Project::Project(const Path &cwd, bool) {
         fail("workspace", u8(nearest) + " is outside the member list in " + u8(root / "cx.toml"));
     if (current.empty())
         current = meta.at("workspace").at("default").get<string>();
+    // The nearest raw document was already physically read while finding
+    // the root. When it is the selected actual member, validate once and
+    // retain it for package evaluation rather than parsing it again.
+    if(nearest!=root&&dirs.contains(current)&&dirs.at(current)==nearest)
+        documents[current]=check_manifest(first,nearest/"cx.toml",false);
     auto member = [&](const string &key) {
         if (!members.contains(key))
             fail("member", "unknown workspace member '" + key + "'");
@@ -246,15 +310,19 @@ Project::Project(const Path &cwd, bool) {
 
 Json Project::package(const string &alias, const Machine &platform, int cpp,
                       const string &experiment, const Strings &features, const Json &consumer) {
+    ProjectModelScope model;
     if (!dirs.contains(alias))
         fail("member", "unknown package '" + alias + "' in " + u8(root));
     auto key = Json::array({alias, platform.id, cpp, experiment, features, consumer}).dump();
-    if (auto hit = evaluated.find(key); hit != evaluated.end())
-        return hit->second;
+    if (auto hit = evaluated.find(key); hit != evaluated.end()) {
+        ++model.work().packageCacheHits;return hit->second;
+    }
+    project_model_count(&ProjectModelWork::packageEvaluations,1,16384,"project package evaluation budget exceeded (16384)");
     auto file = dirs.at(alias) / "cx.toml";
     try {
     if (!documents.contains(alias))
         documents[alias] = check_manifest(read_manifest(dirs.at(alias)), file, false);
+    else ++model.work().manifestReuses;
     Json cfg = documents.at(alias);
     if (cfg.contains("platform"))
         for (auto &[field, choices] : cfg.at("platform").items()) {

@@ -12,12 +12,12 @@ int main(int argc,char **argv) {
     std::ofstream(fixture/"cx.toml") << "[package]\nname='selected'\n";
     std::ofstream(fixture/"other.toml") << "not a primary manifest\n";
     for (Strings tokens : std::initializer_list<Strings>{
-        {"cx","--manifest-path","project/cx.toml","-C","base","--json","metadata","--","--manifest-path","child"},
-        {"cx","-Cbase","--json","--manifest-path=project/cx.toml","metadata","--","--manifest-path","child"}}) {
+        {"cx","--manifest-path","project/cx.toml","-C","base","--json","project","metadata","--","--manifest-path","child"},
+        {"cx","-Cbase","--json","--manifest-path=project/cx.toml","project","metadata","--","--manifest-path","child"}}) {
         std::optional<string> selected;
         assert(take_directory(tokens,&selected)=="base");
         assert(selected=="project/cx.toml");
-        assert((tokens==Strings{"cx","--json","metadata","--","--manifest-path","child"}));
+        assert((tokens==Strings{"cx","--json","project","metadata","--","--manifest-path","child"}));
     }
     for (Strings tokens : std::initializer_list<Strings>{
         {"cx","run","--manifest-path","child"},

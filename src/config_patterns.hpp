@@ -17,8 +17,8 @@ struct ConfigPattern {
     ConfigPatternKind kind = ConfigPatternKind::literal;
     string value;
     bool search = false;
-    std::shared_ptr<Regex> compiled;
     std::shared_ptr<LinearRegex> linear_compiled;
+    std::size_t max_steps=0;
     string field;
 };
 ConfigPattern parse_config_pattern(const Json& value, const string& field);

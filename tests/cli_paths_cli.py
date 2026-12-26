@@ -1,87 +1,87 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Run against a newly linked CX and an old host for compatibility checks."""
-import argparse
-import json
-import subprocess
-import tempfile
+"""Real canonical CX parsing, Native scaffolds and actual process instrumentation."""
+import argparse, json, os, re, subprocess, tempfile, time
 from pathlib import Path
 
-
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--cx", type=Path, required=True)
-    ap.add_argument("--reference", type=Path, required=True)
-    ap.add_argument("--work", type=Path, required=True)
-    args = ap.parse_args()
-    cx, old = args.cx.resolve(strict=True), args.reference.resolve(strict=True)
-
-    with tempfile.TemporaryDirectory(dir=args.work) as work:
-        def run(binary, *tokens, status=0):
-            r = subprocess.run([str(binary), *tokens], cwd=work,
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
-            assert r.returncode == status, (tokens, r.returncode, r.stdout, r.stderr)
-            return r.stdout
-
-        # Version stays intentionally unchanged; compare all v1 entries including
-        # options ordering and existing protocol declarations.
-        legacy = run(old, "--help", "--json")
-        assert run(cx, "--help", "--json") == legacy
-        root = json.loads(legacy)
-        for command in root["commands"]:
-            name = command["name"]
-            assert run(cx, name, "--json", "--help") == run(old, name, "--json", "--help")
-
-        paths = [
-            ("pkg", "info", "info"), ("registry", "manage", "registry"),
-            ("toolchain", "show", "toolchain"), ("project", "schema", "schema"),
-            ("inspect", "ast", "inspect"), ("inspect", "search", "ast"),
-            ("dev", "watch", "dev"), ("dev", "bench", "bench"),
-            ("backend", "wasm", "wasm"), ("interop", "capnp", "capnp"),
-            ("tool", "eval", "eval"), ("ide", "mcp", "mcp"),
-            ("evidence", "verify", "verify"),
-        ]
-        for group, leaf, legacy_name in paths:
-            expected = run(old, legacy_name, "--json", "--help")
-            for flags in (
-                ("--json", group, leaf, "--help"),
-                (group, "--json", leaf, "--help"),
-                (group, leaf, "--json", "--help"),
-                (group, leaf, "--help", "--json"),
-            ):
-                assert run(cx, *flags) == expected, flags
-            help_text = run(cx, group, leaf, "--help")
-            assert ("\ncx " + group + " " + leaf + " [OPTIONS]").encode() in help_text
-            assert help_text == run(cx, "help", group, leaf)
-            assert ("  " + leaf + "\n").encode() in run(cx, "help", group)
-        # Execute two real read-only handlers, not just their help routes.
-        targets = json.loads(run(cx, "toolchain", "target", "--json"))
-        assert targets == json.loads(run(cx, "target", "--json"))
-        assert any(row["id"] == "linux-x64" for row in targets)
-        schema = json.loads(run(cx, "project", "schema", "--json"))
-        assert schema == json.loads(run(cx, "schema", "--json"))
-        assert "dependency" in schema["$defs"] and schema["oneOf"]
-        concise = run(cx, "--help")
-        assert concise == run(cx, "help")
-        assert b"  pkg\n" in concise and b"  capnp\n" not in concise
-        all_help = run(cx, "help", "--all")
-        assert b"LEGACY COMMAND REFERENCE" in all_help and b"cx interop <SUBCOMMAND>" in all_help
-        assert run(cx, "pkg", "--help") == run(cx, "help", "pkg")
-        for tokens in (("pkg", "unknown"), ("backend", "unknown")):
-            run(cx, *tokens, status=106)
-        for tokens in (("dev", "--help"), ("inspect", "--help"),
-                       ("registry", "--help"), ("toolchain", "--help")):
-            assert run(cx, *tokens) == run(old, *tokens)
-        # Invalid argument before passthrough prevents execution. JSON/help
-        # after -- must never select machine output or help.
-        assert run(cx, "dev", "watch", "--absent", "--", "--json", "--help", status=109) == b""
-        row = json.loads(run(cx, "dev", "watch", "--json", "--absent", "--", "pkg", "info",
-                             status=109))
-        assert row["exitCode"] == 109 and row["command"] == "dev"
-        assert run(cx, "run", "--absent", "--", "pkg", "info", "--json", status=109) == b""
-        assert not list(Path(work).iterdir())
-    print("CLI path and legacy discovery checks passed")
-
-
-if __name__ == "__main__":
-    main()
+    p=argparse.ArgumentParser()
+    p.add_argument("--cx",type=Path,required=True)
+    p.add_argument("--cxc",type=Path,required=True)
+    p.add_argument("--work",type=Path,required=True)
+    p.add_argument("--strace",default="strace")
+    a=p.parse_args()
+    cx=a.cx.resolve(strict=True);cxc=a.cxc.resolve(strict=True)
+    env={**os.environ,"CX_CXC":str(cxc),"NO_COLOR":"1"}
+    with tempfile.TemporaryDirectory(dir=a.work) as name:
+        root=Path(name);logs=root/"traces";logs.mkdir();observations=[]
+        def call(cwd,*tokens,status=0,machine=True):
+            log=logs/(str(len(observations))+".exec")
+            start=time.monotonic_ns()
+            r=subprocess.run([a.strace,"-f","-e","trace=execve","-s","8192","-o",str(log),str(cx),*tokens],
+                             cwd=cwd,env=env,capture_output=True,text=True,timeout=180)
+            rows=[row for row in log.read_text().splitlines() if "execve(" in row and re.search(r"= 0$",row)]
+            observations.append({"args":tokens,"exitCode":r.returncode,"elapsedNs":time.monotonic_ns()-start,"exec":rows})
+            assert r.returncode==status,(tokens,r.returncode,r.stdout,r.stderr)
+            assert not any(re.search(r'execve\("[^"]*/(?:cc1plus|cc1|g\+\+|clang(?:\+\+)?)["-]',row) for row in rows),rows
+            return json.loads(r.stdout) if machine else r.stdout,rows
+        # Real rejected legacy commands, not a comparison against any old binary.
+        for token in ("show","schema","config","plan","info","search","target","metadata","why","tree","pack","fetch","catalog","patterns","inspect","toolchain"):
+            err,rows=call(root,token,"--json",status=106)
+            assert err["format"]=="cx-error/1" and err["command"]==token and len(rows)==1,(err,rows)
+        root_help,_=call(root,"--json","--help")
+        for args in (("--json","pkg","info","--help"),("pkg","--json","info","--help"),("pkg","info","--help","--json")):
+            leaf,rows=call(root,*args)
+            assert leaf["commands"][0]["path"]==["pkg","info"] and leaf["work"]["registeredCommands"]==1 and len(rows)==1
+        no_help,rows=call(root,"project","schema","--absent","--help","--json",status=109)
+        assert no_help["command"]=="project schema" and len(rows)==1
+        bad,rows=call(root,"project","generate","plan","--from","--json","--help",status=114)
+        assert bad["command"]=="project generate" and len(rows)==1
+        for flags in (("toolchain","show","verify","some-sdk","--json"),("build","--strict","--json"),
+                      ("build","--compiler","gcc","--json"),("new","bad","--cpp2","--json")):
+            code=105 if "--compiler" in flags else 109
+            bad,rows=call(root,*flags,status=code)
+            assert bad["format"]=="cx-error/1" and len(rows)==1
+        assert not (root/"bad").exists()
+        machine,_=call(root,"--json=maybe","build",status=104)
+        assert machine["exitCode"]==104
+        human,_=call(root,"--json","--json=false","--help",machine=False)
+        assert "COMMANDS" in human
+        overflow,_=call(root,"--json","build",*(["--offline"]*4096),status=109)
+        assert "4096" in overflow["error"]["message"]
+        schema,_=call(root,"project","schema","--json")
+        assert "$defs" in schema
+        assert not list(root.glob("cx.toml")) and not (root/".cx").exists()
+        # Native-ready scaffolds are actual products, not diagrams or templates
+        # requiring unavailable Hosted standard library headers.
+        created,rows=call(root,"new","demo","--json")
+        demo=root/"demo";assert created["kind"]=="application" and len(rows)==1
+        assert "[native]" in (demo/"cx.toml").read_text() and "<print>" not in (demo/"src/main.cpp").read_text()
+        build,rows=call(demo,"build","--offline","--json","-j1")
+        data=build.get("data",build);unit=data["units"][0]
+        assert unit["nativeSafety"]["summary"]["accepted"] is True and Path(unit["object"]).is_file()
+        assert sum('"-c"' in row and str(cxc) in row for row in rows)==1
+        run,rows=call(root,"-C",str(demo),"run","--offline","--json","-j1")
+        assert run["exitCode"]==0 and any(f'execve("{run["executable"]}"' in row for row in rows)
+        existing=root/"retained";(existing/"src").mkdir(parents=True)
+        source=existing/"src/main.cpp";source.write_text("int main(){return 0;}\n")
+        call(existing,"init","--json")
+        assert source.read_text()=="int main(){return 0;}\n"
+        error,_=call(existing,"init","--json",status=1);assert error["error"]["code"]=="exists"
+        assert source.read_text()=="int main(){return 0;}\n"
+        provider,rows=call(root,"new","provider","--lib","--json")
+        assert provider["kind"]=="module-provider" and len(rows)==1
+        built,rows=call(root/"provider","build","--offline","--json","-j1")
+        data=built.get("data",built)
+        assert data["providerOnly"] and Path(data["outputs"]["bmi"]).is_file() and Path(data["outputs"]["object"]).is_file()
+        assert not any("--linker=cxclinker" in row for row in rows)
+        workspace,rows=call(root,"new","work","--workspace","--json")
+        assert workspace["kind"]=="workspace" and len(rows)==1
+        checked,rows=call(root/"work","run","-p","app","--offline","--json","-j1")
+        assert checked["exitCode"]==0
+        tested,rows=call(root/"work","test","-p","checks","--offline","--json","-j1")
+        assert tested["passed"]==1 and tested["failed"]==0 and tested["skipped"]==0,tested
+        assert any('"-c"' in row and str(cxc) in row for row in rows)
+        print(json.dumps({"canonicalDiscovery":root_help["work"],"actualScaffoldRun":run["exitCode"],
+                          "providerOnly":True,"workspacePassed":tested["passed"],"observations":observations}))
+if __name__=="__main__":main()

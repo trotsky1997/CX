@@ -5,6 +5,7 @@
 #include "service.hpp"
 #include "output.hpp"
 #include "cps_consumer.hpp"
+#include "project_lock_context.hpp"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -328,18 +329,21 @@ struct Resolver {
     }
 
     void read_lock(const Strings &selected) {
-        Path lock = plan.root / "cx.lock";
-        if (fs::is_symlink(lock))
-            fail("lock", "refusing to read a symlinked lock");
-        if (!fs::is_regular_file(lock) || (opt.command == "update" && opt.arg.empty()))
+        const auto key=request_key(plan.target,selected,opt)+(dev?"/dev":"");
+        auto doc=read_project_lock_context(plan.root);
+        if(!doc) {
+            if(opt.locked)fail("locked","missing lock entry "+key+". Run 'cx lock' with the same selection.");
             return;
-        auto doc = Json::parse(read(lock), nullptr, false);
-        auto key = request_key(plan.target, selected, opt) + (dev ? "/dev" : "");
-        if (doc.is_object() && doc.contains("requests") && doc.at("requests").contains(key)) {
-            auto &entry = doc.at("requests").at(key);
-            if (entry.contains("packages"))
-                frozen = entry.at("packages");
         }
+        // A full explicit update still intentionally discards frozen
+        // package choices. A malformed lock document never becomes empty.
+        if(opt.command=="update" && opt.arg.empty() && !opt.locked)return;
+        std::map<string,string> root_sources;
+        for(const auto& alias:selected)
+            root_sources.emplace(alias,u8(project.dirs.at(alias).lexically_relative(plan.root)));
+        auto entry=select_project_lock(*doc,key,selected,root_sources,opt.locked);
+        if(!entry)fail(entry.error().code,entry.error().message);
+        if(*entry)frozen=(**entry).at("packages");
     }
 
     string mount(const string &name, const string &range, bool native) {
@@ -678,21 +682,17 @@ static void write_lock(const Plan &plan, const Compiler *compiler, const Options
     Path file = plan.root / "cx.lock";
     if (fs::is_symlink(file) || !inside(plan.root, file))
         fail("lock", "cx.lock must be a local regular file");
-    Json lock = {{"format", 1}, {"requests", Json::object()}};
-    if (fs::exists(file)) {
-        try {
-            lock = Json::parse(read(file));
-        } catch (const Json::exception &) {
-            fail("lock", "invalid cx.lock JSON. Refusing to replace it.");
-        }
-        if (!lock.is_object() || !lock.contains("format") || lock.at("format") != 1 ||
-            !lock.contains("requests") || !lock.at("requests").is_object())
-            fail("lock", "unknown cx.lock format. Refusing to replace it.");
-    }
+    auto existing=read_project_lock_context(plan.root);
+    Json lock=existing?std::move(*existing):Json{{"format",1},{"requests",Json::object()}};
     Json packages = lock_packages(plan);
     bool dev = std::any_of(plan.nodes.begin(), plan.nodes.end(),
                            [](const auto &item) { return !item.second.dev_deps.empty(); });
     auto key = request_key(plan.target, plan.roots, opt) + (dev ? "/dev" : "");
+    std::map<string,string> root_sources;
+    for(const auto& root:plan.roots)
+        root_sources.emplace(root,u8(plan.nodes.at(root).dir.lexically_relative(plan.root)));
+    auto selected=select_project_lock(lock,key,plan.roots,root_sources,opt.locked);
+    if(!selected)fail(selected.error().code,selected.error().message);
     Json current = {{"manifest", "toml/1.0"},
                     {"schema", 1},
                     {"resolver", 2},

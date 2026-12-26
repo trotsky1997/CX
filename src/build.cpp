@@ -1529,9 +1529,7 @@ struct Builder {
         if (explicit_native_test) {
             if (pkg.cfg.at("native").at("kind") != "test") return {};
             if (list_tests(opt)) {
-                auto node = pkg;
-                node.dir = plan.root;
-                suite.run_native(node, {}, {});
+                suite.run_native(pkg, {}, {});
                 return {};
             }
         }
@@ -1568,9 +1566,7 @@ struct Builder {
             auto result = group.link_natives();
             outputs[pkg.id] = u8(result);
             if (explicit_native_test) {
-                auto node = pkg;
-                node.dir = plan.root;
-                suite.run_native(node, result, file_hash(result));
+                suite.run_native(pkg, result, file_hash(result));
                 return {};
             }
             if (opt.command == "build" && !opt.json)

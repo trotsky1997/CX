@@ -30,38 +30,25 @@ inline Json field_manifest(const Field &field) {
             {"separator",field.separator ? Json(string(1,field.separator)) : Json(nullptr)},
             {"validation",validation},{"conflicts",conflicts},{"requires",prerequisites}};
 }
-inline Strings canonical_path(std::string_view legacy) {
-    // show already dispatches to info; it is an alias, not a second operation.
-    if (legacy == "show") legacy = "info";
-    for (const auto &route : paths)
-        if (route.legacy == legacy)
-            return {string(route.group), string(route.leaf)};
-    return {string(legacy)};
-}
 template <class Protocol>
 Json describe_cli_v2(const Catalog &catalog, std::string_view version, Protocol protocol) {
     Json commands = Json::array();
+    std::size_t fields=0;
     for (const auto &command : catalog.commands) {
-        if (command.name == "show") continue;
         const auto path = canonical_path(command.name);
-        Json aliases = Json::array(), options = Json::array();
-        if (path != Strings{command.name}) aliases.push_back(Strings{command.name});
-        if (command.name == "info" &&
-            std::any_of(catalog.commands.begin(), catalog.commands.end(),
-                        [](const auto &cmd) { return cmd.name == "show"; }))
-            aliases.push_back(Strings{"show"});
+        Json options = Json::array();
         bool watch = command.name == "dev";
         for (const auto &field : command.fields) {
             options.push_back(field_manifest(field));
+            ++fields;
             if (field.name == "--watch") watch = true;
         }
         const auto category = path.size() > 1 ? path.front() : string("root");
-        commands.push_back({{"path",path},{"aliases",aliases},{"category",category},
-                            {"legacyHandler",command.name},{"description",command.description},
+        commands.push_back({{"path",path},{"category",category},{"description",command.description},
                             {"output",{{"dedicatedStream",protocol(command.name)},
                                        {"json",!protocol(command.name)},{"jsonLines",watch}}},
                             {"options",options}});
     }
-    return {{"format","cx-cli/2"},{"schema",2},{"version",string(version)},{"globalOptions",Json::array({directory_manifest(),manifest_path_manifest()})},{"commands",commands}};
+    return {{"format","cx-cli/2"},{"schema",2},{"version",string(version)},{"globalOptions",Json::array({directory_manifest(),manifest_path_manifest()})},{"commands",commands},{"work",{{"registeredCommands",catalog.commands.size()},{"declaredFields",fields},{"returnedCommands",commands.size()}}}};
 }
 } // namespace cx::cli

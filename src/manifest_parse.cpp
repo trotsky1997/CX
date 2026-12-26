@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "manifest_toml_detail.hpp"
+#include "project_model_work.hpp"
 #include <cmath>
 
 namespace cx {
@@ -40,6 +41,8 @@ namespace {
 }
 namespace toml_detail {
 Json to_json(const toml::node &n, const string &origin, unsigned depth) {
+    project_model_count(&ProjectModelWork::manifestNodes,1,project_manifest_nodes,
+        "manifest TOML node budget exceeded (262144)");
     if (depth > 96)
         parse_issue(origin, n.source().begin, "nested too deeply");
     if (auto table = n.as_table()) {
@@ -78,7 +81,8 @@ Json to_json(const toml::node &n, const string &origin, unsigned depth) {
 }
 
 Json parse_toml(const string &text, const string &origin) {
-    if (text.size() > 32 * 1024 * 1024)
+    ProjectModelScope scope;
+    if (text.size() > project_manifest_bytes)
         fail("toml", origin + ": manifest exceeds 32 MiB");
     try {
         return toml_detail::to_json(toml::parse(text, origin), origin);

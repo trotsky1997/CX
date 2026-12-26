@@ -1,4 +1,5 @@
 #include "runner.hpp"
+#include "project_execution_context.hpp"
 #include "child.hpp"
 #include "native_api_service.hpp"
 #include "cx_test_runner.hpp"
@@ -120,7 +121,7 @@ int launch(const Path &app, const Options &opt, const Path &root, const Json &su
         return run_process(tool(opt.debug_backend), args, fs::current_path(), false).status;
     }
     bool profile = opt.command == "profile";
-    Path cwd = fs::current_path();
+    Path cwd = compiled_run_directory(opt, fs::current_path());
     if (profile) {
         if (opt.isolated)
             fail("profile", "the profiling runtime needs a writable output directory");
@@ -141,6 +142,8 @@ int launch(const Path &app, const Options &opt, const Path &root, const Json &su
     if (opt.json) {
         result = process_event(opt, execution, ms);
         result["executable"] = u8(app);
+        result["projectRoot"] = u8(root);
+        result["workingDirectory"] = u8(cwd);
         result["programSha256"] = file_hash(app);
         if (summary.contains("programs") && summary.at("programs").size() == 1)
             result["program"] = summary.at("programs").begin().value();
@@ -295,10 +298,14 @@ void Suite::run_native(const Node &node, const Path &exe, const string &key) {
         for (const auto &test : native.at("tests")) {
             auto instance = node;
             instance.cfg["native"].update(test);
+            instance.dir = native_test_execution_directory(plan, instance);
             run(instance, test.at("label"), exe, key);
         }
-    } else
-        run(node, native.value("label", node.alias), exe, key);
+    } else {
+        auto instance=node;
+        instance.dir=native_test_execution_directory(plan, instance);
+        run(instance, native.value("label", node.alias), exe, key);
+    }
 }
 
 void Suite::run(const Node &node, const string &label, const Path &exe, const string &key,
@@ -336,7 +343,8 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
             results[id] = {{"tags", tags},
                            {"inputs", contract.value("inputs", Strings{})},
                            {"arguments", args},
-                           {"entry", contract.value("entry", "")}};
+                           {"entry", contract.value("entry", "")},
+                           {"workingDirectory", u8(node.dir)}};
             return;
         }
         if (exe.empty())
@@ -386,6 +394,7 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
         }
         Json row = {
             {"identity", identity}, {"contract", contract}, {"arguments", args}, {"status", 0}};
+        row["workingDirectory"] = u8(node.dir);
         row["programId"] = key;
         row["contractId"] = hash(contract.dump());
         row["inputs"] = sources;
@@ -617,8 +626,7 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                 auto argv = forward(exact, "test");
                 if (exact.channel_preview)
                     argv.insert(argv.begin(), "+preview");
-                if (exact.explicit_project_manifest)
-                    argv.insert(argv.begin(), {"--manifest-path", u8(plan.root / "cx.toml")});
+                argv.insert(argv.begin(), {"--manifest-path", u8(plan.root / "cx.toml")});
                 argv.insert(argv.begin(), "cx");
                 argv.emplace_back("--json");
                 row["replay"] = {{"cwd", u8(plan.root)}, {"argv", argv}};

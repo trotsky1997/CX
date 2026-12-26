@@ -23,6 +23,8 @@ def validate(cli, schema):
         if (not isinstance(path, list) or not path or
                 any(not isinstance(x, str) or not x for x in path)):
             raise ValueError("invalid CLI command path")
+        if "aliases" in row or "legacyHandler" in row:
+            raise ValueError("obsolete public command alias")
         if tuple(path) in seen:
             raise ValueError(f"duplicate CLI path: {path}")
         seen.add(tuple(path))
@@ -62,8 +64,6 @@ def cli_markdown(cli):
         lines += ["## cx " + " ".join(command["path"]), "",
                   "Description: " + str(command.get("description", "Not declared by producer")),
                   "", "Category: " + declared(command, "category"),
-                  "", "Legacy handler: " + declared(command, "legacyHandler"),
-                  "", "Compatibility aliases: " + declared(command, "aliases"),
                   "", "Deprecation status: " + declared(command, "deprecated"),
                   "", "Output: " + declared(command, "output"), ""]
         for opt in command["options"]:

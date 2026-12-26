@@ -168,7 +168,6 @@
                       "engine": {
                         "type": "string",
                         "enum": [
-                          "ecmascript",
                           "linear"
                         ]
                       },
@@ -223,7 +222,6 @@
                       "engine": {
                         "type": "string",
                         "enum": [
-                          "ecmascript",
                           "linear"
                         ]
                       },
@@ -1152,7 +1150,6 @@
                   "engine": {
                     "type": "string",
                     "enum": [
-                      "ecmascript",
                       "linear"
                     ]
                   },
@@ -1209,7 +1206,6 @@
                   "engine": {
                     "type": "string",
                     "enum": [
-                      "ecmascript",
                       "linear"
                     ]
                   },
@@ -1644,7 +1640,6 @@
                   "engine": {
                     "type": "string",
                     "enum": [
-                      "ecmascript",
                       "linear"
                     ]
                   },
@@ -2530,7 +2525,6 @@
                           "engine": {
                             "type": "string",
                             "enum": [
-                              "ecmascript",
                               "linear"
                             ]
                           },
@@ -2585,7 +2579,6 @@
                           "engine": {
                             "type": "string",
                             "enum": [
-                              "ecmascript",
                               "linear"
                             ]
                           },
@@ -2662,7 +2655,6 @@
                           "engine": {
                             "type": "string",
                             "enum": [
-                              "ecmascript",
                               "linear"
                             ]
                           },
@@ -2717,7 +2709,6 @@
                           "engine": {
                             "type": "string",
                             "enum": [
-                              "ecmascript",
                               "linear"
                             ]
                           },
@@ -2813,7 +2804,6 @@
                                 "engine": {
                                   "type": "string",
                                   "enum": [
-                                    "ecmascript",
                                     "linear"
                                   ]
                                 },
@@ -2882,7 +2872,6 @@
                                 "engine": {
                                   "type": "string",
                                   "enum": [
-                                    "ecmascript",
                                     "linear"
                                   ]
                                 },
@@ -2951,7 +2940,6 @@
                                 "engine": {
                                   "type": "string",
                                   "enum": [
-                                    "ecmascript",
                                     "linear"
                                   ]
                                 },
@@ -3044,7 +3032,6 @@
                                     "engine": {
                                       "type": "string",
                                       "enum": [
-                                        "ecmascript",
                                         "linear"
                                       ]
                                     },
@@ -3099,7 +3086,6 @@
                                     "engine": {
                                       "type": "string",
                                       "enum": [
-                                        "ecmascript",
                                         "linear"
                                       ]
                                     },
@@ -3176,7 +3162,6 @@
                                     "engine": {
                                       "type": "string",
                                       "enum": [
-                                        "ecmascript",
                                         "linear"
                                       ]
                                     },
@@ -3231,7 +3216,6 @@
                                     "engine": {
                                       "type": "string",
                                       "enum": [
-                                        "ecmascript",
                                         "linear"
                                       ]
                                     },
@@ -3508,7 +3492,6 @@
                           "engine": {
                             "type": "string",
                             "enum": [
-                              "ecmascript",
                               "linear"
                             ]
                           },
@@ -3563,7 +3546,6 @@
                           "engine": {
                             "type": "string",
                             "enum": [
-                              "ecmascript",
                               "linear"
                             ]
                           },
@@ -3640,7 +3622,6 @@
                           "engine": {
                             "type": "string",
                             "enum": [
-                              "ecmascript",
                               "linear"
                             ]
                           },
@@ -3695,7 +3676,6 @@
                           "engine": {
                             "type": "string",
                             "enum": [
-                              "ecmascript",
                               "linear"
                             ]
                           },
@@ -3975,7 +3955,6 @@
                           "engine": {
                             "type": "string",
                             "enum": [
-                              "ecmascript",
                               "linear"
                             ]
                           },
@@ -4030,7 +4009,6 @@
                           "engine": {
                             "type": "string",
                             "enum": [
-                              "ecmascript",
                               "linear"
                             ]
                           },
@@ -4107,7 +4085,6 @@
                           "engine": {
                             "type": "string",
                             "enum": [
-                              "ecmascript",
                               "linear"
                             ]
                           },
@@ -4162,7 +4139,6 @@
                           "engine": {
                             "type": "string",
                             "enum": [
-                              "ecmascript",
                               "linear"
                             ]
                           },
@@ -4258,7 +4234,6 @@
                                 "engine": {
                                   "type": "string",
                                   "enum": [
-                                    "ecmascript",
                                     "linear"
                                   ]
                                 },
@@ -4327,7 +4302,6 @@
                                 "engine": {
                                   "type": "string",
                                   "enum": [
-                                    "ecmascript",
                                     "linear"
                                   ]
                                 },
@@ -4396,7 +4370,6 @@
                                 "engine": {
                                   "type": "string",
                                   "enum": [
-                                    "ecmascript",
                                     "linear"
                                   ]
                                 },
@@ -4489,7 +4462,6 @@
                                     "engine": {
                                       "type": "string",
                                       "enum": [
-                                        "ecmascript",
                                         "linear"
                                       ]
                                     },
@@ -4544,7 +4516,6 @@
                                     "engine": {
                                       "type": "string",
                                       "enum": [
-                                        "ecmascript",
                                         "linear"
                                       ]
                                     },
@@ -4621,7 +4592,6 @@
                                     "engine": {
                                       "type": "string",
                                       "enum": [
-                                        "ecmascript",
                                         "linear"
                                       ]
                                     },
@@ -4676,7 +4646,6 @@
                                     "engine": {
                                       "type": "string",
                                       "enum": [
-                                        "ecmascript",
                                         "linear"
                                       ]
                                     },

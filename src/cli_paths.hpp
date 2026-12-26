@@ -6,8 +6,8 @@
 #include <vector>
 
 namespace cx::cli {
-struct PathRoute { std::string_view group, leaf, legacy; };
-// The current flat handlers still own all validation and execution.
+struct PathRoute { std::string_view group, leaf, handler; };
+// Public paths bind to implementation handlers; handler keys are never public commands.
 inline constexpr PathRoute paths[] = {
     {"backend","wasm","wasm"},
     {"tool","cppfront","cppfront"},
@@ -18,6 +18,9 @@ inline constexpr PathRoute paths[] = {
     {"registry","manage","registry"},
     {"registry","index","index"},
     {"toolchain","show","toolchain"},
+    {"toolchain","list","sdk-list"},
+    {"toolchain","install","sdk-install"},
+    {"toolchain","verify","sdk-verify"},
     {"toolchain","target","target"},
     {"toolchain","capabilities","capabilities"},
     {"toolchain","pin","pin"},
@@ -63,7 +66,9 @@ inline constexpr PathRoute paths[] = {
     {"inspect","analyzer","analyzer"},
     {"registry","catalog","catalog"},
     {"backend","msvc","msvc"},
+#if defined(CX_WITH_TENSOR)
     {"tool","tensor","tensor"},
+#endif
     {"interop","cps","cps"},
     {"interop","capnp","capnp"},
     {"interop","ipc","ipc"},
@@ -83,8 +88,31 @@ inline constexpr std::string_view groups[] = {
 inline bool is_group(std::string_view token) {
     return std::find(std::begin(groups), std::end(groups), token) != std::end(groups);
 }
-inline bool legacy_group(std::string_view token) {
-    return token == "registry" || token == "toolchain" || token == "inspect" || token == "dev";
+inline bool is_primary(std::string_view token) {
+    return std::find(std::begin(primary),std::end(primary),token)!=std::end(primary);
+}
+inline std::vector<std::string> canonical_path(std::string_view handler) {
+    for(const auto& route:paths)if(route.handler==handler)
+        return {std::string(route.group),std::string(route.leaf)};
+    return {std::string(handler)};
+}
+inline std::string canonical_command(std::string_view handler) {
+    const auto path=canonical_path(handler);
+    return path.size()==1?path.front():path.front()+" "+path.back();
+}
+inline bool group_owns_handler(std::string_view group,std::string_view handler) {
+    return std::any_of(std::begin(paths),std::end(paths),[&](const auto& p){
+        return p.group==group && p.handler==handler;
+    });
+}
+inline bool argument_budget(const std::vector<std::string>& args) {
+    constexpr std::size_t maxTokens=4096,maxBytes=1024*1024;
+    std::size_t count=0,bytes=0;
+    for(auto it=args.begin()+1;it!=args.end() && *it!="--";++it) {
+        if(++count>maxTokens || it->size()>maxBytes-bytes)return false;
+        bytes+=it->size();
+    }
+    return true;
 }
 inline bool output_flag(std::string_view token) {
     return token == "--json" || token.starts_with("--json=");
@@ -98,7 +126,7 @@ inline const PathRoute *resolve_path(std::vector<std::string> &args) {
     if (leaf == args.size()) return nullptr;
     for (const auto &route : paths) {
         if (args[1] != route.group || args[leaf] != route.leaf) continue;
-        args[1] = route.legacy;
+        args[1] = route.handler;
         args.erase(args.begin() + leaf);
         return &route;
     }
@@ -109,9 +137,6 @@ inline std::string group_usage(std::string_view group) {
     for (const auto &path : paths)
         if (path.group == group)
             out += "  " + std::string(path.leaf) + "\n";
-    if (legacy_group(group))
-        out += "\nLegacy entry remains available. See cx " + std::string(group) +
-               " --help for legacy options.\n";
     return out;
 }
 inline std::string primary_usage() {
@@ -123,12 +148,12 @@ inline std::string primary_usage() {
     }
     out += "\nGROUPS\n";
     for (const auto name : groups) out += "  " + std::string(name) + "\n";
-    return out + "\nUse cx help <group> or cx help --all for full discovery.\nMachine catalog: cx help --format=json-v2\n"
-                 "Try: cx new aurora | cx run hello.cpp | cx project plan --json\n";
+    return out + "\nUse cx help <group> or cx help --all for full discovery.\nMachine catalog: cx --help --json\n"
+                 "Try: cx new aurora | cx run --offline | cx project plan --json\n";
 }
 inline std::string path_usage(std::string usage, const PathRoute *route) {
     if (!route) return usage;
-    const std::string old = "\ncx " + std::string(route->legacy) + " [OPTIONS]";
+    const std::string old = "\ncx " + std::string(route->handler) + " [OPTIONS]";
     const auto at = usage.find(old);
     if (at != std::string::npos)
         usage.replace(at, old.size(), "\ncx " + std::string(route->group) +

@@ -1779,12 +1779,6 @@ struct NativeBuild {
             auto &n = node.cfg.at("native");
             if (n.at("kind") != "test")
                 continue;
-            // Native source/include paths and authored directory overrides
-            // remain workspace-relative. An explicit manifest test with no
-            // override uses the selected member's actual package directory;
-            // the legacy no-prefix default remains the workspace root.
-            if (!opt.explicit_project_manifest || opt.command != "test" || n.contains("directory"))
-                node.dir = relative_dir(plan.root, n.value("directory", "."));
             suite.run_native(node, products.at(id), file_hash(products.at(id)));
         }
         if (opt.command == "coverage")
