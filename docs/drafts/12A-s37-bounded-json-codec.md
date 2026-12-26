@@ -78,3 +78,41 @@ synthetic reference parser or guessed work. The exact source,
 compiler dependency observation, accepted internal link and actual
 runtime receipts are preserved. Measured results will be recorded
 only after the actual target passes.
+
+## Actual Native codec receipt
+
+The exact focused codec target passed on the first actual run
+(rc0, target exit42), 0.390034445 s runner elapsed and
+0.316552214 s inner observation. There was exactly one actual
+ordinary Native compile (194.676554 ms), one genuine internal
+link (78.953925 ms), and one actual target execution
+(23.607111 ms), each independently traced. The existing actual
+S36 terminal SDK was reused; the pure computation explicitly
+selected no optional network/system component. Actual dependency
+facts were accepted/complete/cacheable, with 59281 input bytes,
+9 physical input identities and 10 probes, including the actual
+public model/codec/storage and Core storage headers. The
+emitted object was 58592 bytes. The validated internal link
+reported 2 objects, 431 relocations, 93 sections, 105 symbols,
+23431 text bytes, 28672 actual executable bytes, two minimal
+runtime archive members decoded with none selected, and accepted
+validated inputs/image. No external compiler/linker or target
+fallback occurred.
+
+The target's distinct exact runtime assertions all passed:
+118 source bytes, 118 actual raw reads and 118 consumed bytes,
+10 inserted nodes, 7 completed strings (including 4 names),
+12 encountered escape sequences and 4 Unicode escape units,
+depth 3 from root zero, 40 actual owned model text bytes.
+Deterministic serialization emitted 95 bytes with 8 escape
+sequences, the same 10 nodes and 40 source text bytes, and
+the reparse examined all 95 emitted bytes once. The exact
+512-byte bounded wire test examined and consumed 512 bytes;
+one further append was rejected. All malformed, duplicate,
+invalid Unicode/escape/number, trailing, capacity and depth
+assertions preserved prior verified model/wire and passed.
+These are exact counters checked by the real target (distinct
+non-42 failure codes), not a fabricated target JSON output.
+Measured action/process receipts, actual dependency/link proof,
+and the fixture source are retained separately. No unrelated
+performance comparison or additional run is claimed.

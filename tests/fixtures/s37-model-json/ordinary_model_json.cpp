@@ -1,6 +1,4 @@
-#include <cx/model/model_arena.hpp>
-#include <cx/model/bounded_json.hpp>
-#include <cx/model/bounded_schema.hpp>
+#include <cx/model/native_model.hpp>
 
 static bool literal(cx::ByteBuffer& out,const char* text) {
     out.clear();

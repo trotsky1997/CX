@@ -73,5 +73,32 @@ are separate; no broad dynamic schema Strict claim.
 
 ## Evidence
 
-Pending shared compiler candidate. Actual test work and process
-receipts will be recorded after the real gates; no guessed timings.
+Actual first-candidate schema CLI passed 6/6 in 0.233562146 s.
+Both units are genuine ordinary Native, not host reference execution.
+Direct typed model unit compile43.225661 ms, internal link8.972133 ms,
+execution exit42 in 0.704039 ms. Actual accepted validated link
+2objects/274relocations/24576-byte image, regular SDK archive
+decoded2 selected0, runtime requests1/built1. The real direct unit
+requires 6 node checks, 3 integer checks, 1 string check, 2 container
+checks, 5 child edges, 3 key reads and maximum depth2; exact signed
+i32 lower boundary and exponent zero/integral/fractional/overflow,
+missing parent/key, array ordinal depth and zero-budget refusal all
+pass on actual model handles.
+
+Actual parsed model integration compile55.460604 ms, internal
+link5.887297 ms, execution exit42 in 1.344065 ms. Validated actual
+link 2objects/407relocations/28672-byte image, regular SDK archive
+decoded2 selected0, runtime requests1/built1. The executable's valid
+record result checks exact work: node12, integer3, string3,
+container4, child probes11/edges11, key reads9, field comparisons21,
+key-byte pair checks43, required checks9, total126, maximum depth3.
+Its budget125 rejects with exact work125; limit2 refuses the actual
+depth3 item field. Actual separate parsed fixtures reject missing
+required field (no invented node), unknown field (no invented rule),
+wrong typed value, integer overflow, nonintegral number, string byte
+length and array length; restored valid model again gives work126.
+These exact work values are checked by the executing Native program,
+not guessed elapsed observations or internal model getter costs.
+Native process and physical link receipts retained separately in the
+stage schema evidence directory. No host fallback, repeat or extra
+compiler build.

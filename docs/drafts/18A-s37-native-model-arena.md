@@ -51,9 +51,14 @@ direct fixed scalar storage proof uses the genuine index alias
 only, not dynamic model/tree parsing, arbitrary generic or
 concurrent safety. No Hosted/GNU/Clang fallback.
 
-Canonical current public `<cx/model.hpp>` now includes the actual
-selected arena, bounded JSON parser/serializer and schema headers;
-no historical service/module claims. The direct model unit includes
+The explicit current Native public `<cx/model/native_model.hpp>`
+includes the selected actual arena, bounded JSON parser/serializer
+and schema headers. The existing separate `<cx/model.hpp>`
+remains the required current CX host-production umbrella: the
+first actual CX build exposed its genuine `cx::json::value`
+dependency in cx-api. Restore that exact prior umbrella, not an
+adapter or fallback. The selected Native path does not include
+it or claim historical model/service/module compatibility. The direct model unit includes
 only arena to isolate its own scope. It checks actual seven-node
 17-byte/depth2 owned document, duplicate/invalid UTF8/type and
 access refusal with prior contents, exact decimal/integer cases
@@ -63,7 +68,51 @@ failed commit, exact seven-node/17-byte successful replacement,
 and independent destination after source reset. Real unit exits42
 only after all predicates pass.
 
-Actual final independent model source and evidence pending.
+## Actual final Native model acceptance
+
+The first actual scoped CX production build refused after
+3.055539 s: cx-api still uses the genuine existing
+`cx::json::value` via the separate previous production umbrella.
+The recorded correction restored that exact prior umbrella and
+introduced the actual independent Native entry
+`<cx/model/native_model.hpp>`. Corrected actual normal scoped CX
+build completed 46/46 actions in 72.330558005 s. This is product
+build evidence, not a claim that old umbrella is Native or that
+an adapter stands in for the selected new API.
+
+First actual independent model arena gate rc0, inner
+0.23848451400044723 s/outer0.313052006 s. Genuine ordinary Native
+Course object41664 B, internal Native link objects2/relocations316,
+runtime requests1/hits0/built1/EH0/RTTI0, ET_EXEC24576 B/
+entry4213648. One actual Native compile, one internal link,
+one actual target execution42, traced115.932/90.989/21.896 ms.
+No host source compiler/linker fallback or duplicate target.
+
+The actual model target returns42 only after its explicit
+predicates hold: seven typed nodes/17 owned text bytes/depth2,
+actual exact inserted/copy work7/17 and two number checks,
+positive actual duplicate key comparison/UTF8 work; duplicate
+member and invalid UTF8/type/index/capacity refusal preserves
+prior output; owning string including NUL and euro after source
+clear; exact child order/key lookup/type access. Actual
+transactional replacement copies seven used nodes/17 used bytes,
+leaves previously required model on refused replacement,
+invalidates prior destination handles after successful commit,
+rejects foreign/old-source handles, and retains the committed
+data after original owner reset.
+
+The executable also checks exact signed32 boundary values and
+ten decimal/integer range/integrality cases (including huge
+positive/negative exponent and zero), six malformed decimal
+lexemes and over-32-byte number refusal; actual 64-node limit
+and 512-byte owned text limit, capacity/depth gate, and explicit
+successful copy/read at the full text limit. These are predicates
+on the actual Native target, not a fabricated per-case telemetry
+stream. The selected explicit umbrella is independently consumed
+by the integrated parser/schema target; this isolated model unit
+remains direct arena source. Direct fixed-array Strict proof is
+separate from ordinary model semantics. No future broad model
+surface, generic Strict or comparative benchmark claim.
 
 Reproduce:
     python3 tests/s37_native_model_arena_cli.py --cxc ACTUAL_INSTALLED_CXC --work ACTUAL_WORK --receipts ACTUAL_RECEIPTS

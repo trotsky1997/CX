@@ -83,3 +83,77 @@ with actual key/no fabricated rule, wrong type. Exact scalar
 1e1 success verifies mathematical integral decimal/exponent support.
 No arbitrary-precision numeric conversion or general schema support.
 
+## Actual first-run acceptance (dedicated Linux x86-64)
+
+Exact current Native CXC, selected explicit public Native umbrella
+`<cx/model/native_model.hpp>`, and frozen independent source passed
+all seven actual invocations first attempt, exit0, measured outer
+1.824118949 s. Raw `/evidence/S37/receipts/independent.log`,
+`independent.time` and `independent/` (actual stdout/stderr,
+per-PID traces and events). Existing broader cx/model.hpp remains
+separate published functionality, not a fallback used by this fixture.
+
+Actual direct Strict counters: one alias, two layout and two lifetime
+checks, 384 bounds,256 reads,128 explicit writes and128 physical
+int regions, byte regions0. Object-level 256 reads/256 writes
+including initialization. CFG2 partitions,769 blocks/2,691
+instructions,5,384 nodes/5,382 edges,6,987 node evaluations/6,985
+edge reads,26,347 scheduler-node/12,367 scheduler-edge steps,
+1,477 rounds. One checked function, zero errors/unsafe, true native
+ABI/LowIR/machine/object validation. Machine1,412 instructions/
+1,922 MIR,8,068 code bytes,512 branches/12 machine relocation checks.
+Physical15,008-byte object, actual internal link2 objects/10
+relocations,12,288-byte exe exit42. Observed compile/link/target
+256,442,257/306,572,385/11,467,020 ns. Independent exact OOB rc1,
+strict_oob.cpp 5:12 CX3001 unsupported=false "constant array index
+is outside checked extent"; no rejected object/target and prior
+accepted physical object unchanged. OOB elapsed264,713,332 ns.
+
+Actual ordinary compile used the explicit new Native umbrella, not
+a duplicate fallback: accepted complete producer dependency facts
+input77,635 bytes,11 actual identities,15 include probes, including
+the exact actual selected public Native header and model_arena,
+bounded_json,bounded_schema canonical paths. Physical Course object
+83,184 bytes, actual internal link2 objects/634 relocations,40,960-byte
+exe exit42 after all actual runtime assertions. Observed ordinary
+compile/link/target 524,636,968/182,644,573/10,242,356 ns.
+
+The four authored distinct configuration inputs each contained
+363 source bytes; actual successful parser examined and consumed
+that exact wire extent, 36 nodes,27 keys,36 string tokens inkl keys,
+164 model text bytes,7 escape sequences/4 Unicode units,depth3.
+The selected model's direct node/text/depth and every record scalar,
+UTF-8 bytes and exact number lexeme were checked. Actual serializations
+checked 36 nodes/27 keys/36 strings/4 necessary escapes/164 consumed
+model text bytes and actual staged output bytes equal to output
+wire size. Four canonical re-parses verified the same actual
+36-node/164-text logical model plus exact preserved id lexemes, and
+each deterministic reserialization was compared wire-byte by
+wire-byte. Per accepted configuration and canonical counterpart
+actual validation fields checked36 nodes,9 integer,9 string,
+10 container,35 probes/35 edges,27 key reads,54 field comparisons,
+128 key-byte checks,27 required checks,depth3 and exactly370 charged
+steps. Actual 370-step budget success,369-step refusal, and explicit
+depth2 refusal occurred. Thus original and canonical accepted
+workloads together checked288 schema nodes and2,960 charged steps;
+extra precise budget/depth controls not mixed into those totals.
+
+All actual decoded duplicate/UTF8/surrogate/invalid-number/trailing/
+truncation/depth-cap/node-cap/string-cap/number-lexeme-cap refusals
+preserved the prior 36-node selected data. Actual capacity8
+serializer refusal returned staged byte count8 and preserved
+four-byte prior sentinel; recovered canonical output exactly
+equal. Typed schema failure checks for actual parsed 2147483648,
+1.25, overlength UTF8 string, missing/unknown field and wrong type
+verified exact status and owned key/node/rule absence distinctions;
+valid exact integral 1e1 accepted. The exit42 proves these concrete
+runtime predicates, not arbitrary model/parser/schema Strict proof
+or a global allocation count.
+
+Actual aggregate strace3 compiler processes (one refused),2 internal
+links,2 accepted targets;548,981 raw trace bytes, openat233,
+read179,newfstatat731,readlink712,mmap132,munmap12,brk48;
+connect/getdents64/statx all zero. Neither accepted target issued
+mmap. No foreign compiler, host-header fallback, IP connection,
+extra benchmark or repeat run.
+

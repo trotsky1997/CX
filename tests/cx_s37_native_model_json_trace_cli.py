@@ -112,6 +112,9 @@ def main():
             argv=[cxc,*flags]
             if strict:
                 argv+=['--strict',f'--safety-report={proof}']
+            else:
+                deps=root/(name+'.dependencies.json')
+                argv+=[f'--dependency-facts={deps}']
             argv+=['-c',source,'-o',obj]
             _,event=invoke(name+'-compile',argv,0)
             assert event['kind']=='compile' and obj.read_bytes().startswith(b'\x7fELF')
@@ -125,6 +128,12 @@ def main():
                 print(name+'_actual_safety='+json.dumps({'policy':policy,'summary':summary},sort_keys=True),flush=True)
             else:
                 assert not proof.exists()
+                dependencies=json.loads(deps.read_text())
+                assert dependencies['schema']=='cxc.native-tu-dependencies.v1' and dependencies['accepted'] is True and dependencies['complete'] is True
+                inputs={Path(row['path']) for row in dependencies['inputs']}
+                selected={support/'cx/model'/header for header in ('native_model.hpp','model_arena.hpp','bounded_json.hpp','bounded_schema.hpp')}
+                assert selected<=inputs,(selected,inputs)
+                print(name+'_actual_dependencies='+json.dumps({'inputBytes':dependencies['inputBytes'],'inputIdentities':dependencies['inputIdentities'],'probeAttempts':dependencies['probeAttempts'],'selectedNativeHeaders':sorted(map(str,selected))},sort_keys=True),flush=True)
                 summary=None
             app=root/name
             linkfacts=root/(name+'.link.json')
