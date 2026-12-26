@@ -491,6 +491,8 @@ void select_runtime(Compiler &cc, const Plan &plan, const Options &opt) {
 Compiler compiler_for(const Plan &plan, const Options &opt) {
     const bool sdk_headers=native_sdk_headers_requested(plan);
     if(sdk_headers)native_sdk_header_application(plan,opt);
+    const bool sdk_system=native_sdk_system_requested(plan);
+    if(sdk_system)native_sdk_system_application(plan,opt);
     if(ordinary_native_dag(opt))validate_native_package_dag(plan,opt);
     const auto sdk_module_component=native_sdk_module_component(plan);
     const bool sdk_module=!sdk_module_component.empty();
@@ -499,7 +501,7 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
     if(module_batch)(void)native_module_batch_application(plan,opt);
     const auto selected=choose_compiler(plan,opt);
     Compiler target(sdk_module?(sdk_module_component=="core-module"?"native-sdk-core-module":"native-sdk-modules"):
-                    sdk_headers?"native-sdk-core-headers":native_strict_request(opt)?"native-strict":selected,
+                    sdk_headers?"native-sdk-core-headers":sdk_system?"native-sdk-system":native_strict_request(opt)?"native-strict":selected,
                     plan.root,plan.target.id);
     const bool independent_native=native_cxc_sdk(target);
     if (native_strict_request(opt) && !independent_native)
@@ -666,6 +668,9 @@ NativeSdkSelection discover_native_sdk(const Path& driver,const string& target,c
         fail("ownership","CXCfronted lacks native-interprocedural-ownership-v1");
     if(!native_sdk_capability(info))
         fail("sdk","CXCfronted lacks native-sdk-components-v1 with native-core-package-v1");
+    if(native_sdk_selected(selected,"system") &&
+       info.value("systemFoundationScope",string{})!="native-system-foundation-v1")
+        fail("sdk","CXCfronted lacks native-system-foundation-v1");
     const auto prefix=native_sdk_prefix(driver);
     if(!prefix)
         fail("sdk","the Native SDK driver must be a canonical PREFIX/bin/cxc");
@@ -684,7 +689,7 @@ NativeSdkSelection discover_native_sdk(const Path& driver,const string& target,c
 
 Compiler::Compiler(const string &selection, const Path &root, const string &target) {
     const bool native_required=selection=="native-strict" || selection=="native-sdk-modules" ||
-                               selection=="native-sdk-core-headers" || selection=="native-sdk-core-module";
+                               selection=="native-sdk-core-headers" || selection=="native-sdk-core-module" || selection=="native-sdk-system";
     const auto selected=native_required ? string("cxc") : selection;
     if(native_required && !target.empty() && target!=host().id)
         fail("compiler","the Native-safe stage requires the local Linux x64 target");
@@ -726,6 +731,7 @@ Compiler::Compiler(const string &selection, const Path &root, const string &targ
         if(selection=="native-sdk-modules")components={"modules"};
         else if(selection=="native-sdk-core-headers")components={"core-headers"};
         else if(selection=="native-sdk-core-module")components={"core-module"};
+        else if(selection=="native-sdk-system")components={"system"};
         auto discovered=discover_native_sdk(exe,target,components);
         native_sdk_discovery=std::move(discovered.report);
         family="cxc";version=discovered.identity.version;triple=native_sdk_discovery.at("triple").get<string>();
