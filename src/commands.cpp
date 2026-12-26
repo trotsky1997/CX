@@ -1,4 +1,5 @@
 #include "native_sdk_module.hpp"
+#include <iostream>
 #include "native_module_batch.hpp"
 #include "native_strict_module_execution.hpp"
 #include "native_package_dag.hpp"
@@ -103,13 +104,13 @@ void create(const Options &opt) {
     if(opt.json){
         Strings created;
         for(const auto& [file,content]:files){(void)content;created.push_back(u8(file));}
-        cout << json_text({{"format","cx-project/1"},{"schema",1},{"command",opt.command},{"status","created"},
+        std::cout << json_text({{"format","cx-project/1"},{"schema",1},{"command",opt.command},{"status","created"},
                            {"name",name},{"root",u8(dir)},{"kind",opt.lib?"module-provider":opt.workspace?"workspace":"application"},
                            {"manifest","cx.toml"},{"files",created},{"next",next}});
     }else{
-        cout << "Created  " << u8(dir) << "\n";
-        if(opt.command=="new")cout << "  cd " << name << "\n";
-        cout << "  cx " << next[1] << " --offline\n";
+        std::cout << "Created  " << u8(dir) << "\n";
+        if(opt.command=="new")std::cout << "  cd " << name << "\n";
+        std::cout << "  cx " << next[1] << " --offline\n";
     }
 }
 
@@ -167,8 +168,8 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
             // package-only lock, with no compiler execution admission.
             update_package_lock(plan,opt);
         }
-        if(opt.json)cout << json_text(resolution_event(plan,opt,nullptr,before,&graph));
-        else cout << "Package-only " << opt.command << " for " << join(plan.roots,", ") << "\n";
+        if(opt.json)std::cout << json_text(resolution_event(plan,opt,nullptr,before,&graph));
+        else std::cout << "Package-only " << opt.command << " for " << join(plan.roots,", ") << "\n";
         return 0;
     }
     auto compiler = compiler_for(plan, opt);
@@ -190,7 +191,7 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
     };
     if (opt.command == "update" && opt.dry) {
         if (opt.json)
-            cout << json_text(resolution_event(plan, opt, compiler, lock_bytes()));
+            std::cout << json_text(resolution_event(plan, opt, compiler, lock_bytes()));
         else
             show(plan, opt);
         return 0;
@@ -244,14 +245,14 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
         if (opt.command == "fetch")
             export_bundle(plan, opt);
         if (opt.json)
-            cout << json_text(resolution_event(plan, opt, compiler, before));
+            std::cout << json_text(resolution_event(plan, opt, compiler, before));
         return 0;
     }
     if (opt.command == "lock") {
         if (opt.json)
-            cout << json_text(resolution_event(plan, opt, compiler, before));
+            std::cout << json_text(resolution_event(plan, opt, compiler, before));
         else
-            cout << "Lock verified for " << join(plan.roots, ", ") << "\n";
+            std::cout << "Lock verified for " << join(plan.roots, ", ") << "\n";
         return 0;
     }
     return run_checked(plan, compiler, effective);
@@ -1039,7 +1040,7 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
         return 0;
     }
     if (opt.command == "schema") {
-        cout << manifest_schema().dump(2) << "\n";
+        std::cout << manifest_schema().dump(2) << "\n";
         return 0;
     }
     if (opt.command == "doctor") {
@@ -1099,9 +1100,9 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
                 {"host", host().id},    {"manifest", "TOML 1.0"}, {"parser", "toml++ 3.4.0"},
                 {"compiler", c.data()}, {"cxx", u8(c.exe)},       {"stdModule", u8(c.std_module)},
                 {"cpp23", true}};
-            cout << summary.dump(2) << "\n";
+            std::cout << summary.dump(2) << "\n";
         } else {
-            cout << "CX " << CX_VERSION << "  " << host().id << "\n"
+            std::cout << "CX " << CX_VERSION << "  " << host().id << "\n"
                  << "  TOML 1.0      toml++ 3.4.0 (built in)\n"
                  << "  " << c.family << " " << c.version << "    " << u8(c.exe) << "  (" << c.triple
                  << ")\n"
@@ -1174,7 +1175,7 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
         }
         if (!opt.selector.empty() && !doc.contains("packages"))
             fail("member", "unknown package " + opt.selector);
-        cout << doc.dump(2) << "\n";
+        std::cout << doc.dump(2) << "\n";
         return 0;
     }
     if (opt.command == "fetch" && !opt.source.empty()) {
@@ -1184,7 +1185,7 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
         auto manifest = import_bundle(project.root, opt);
         if (opt.install_sdk) {
             if (opt.json) {
-                cout << json_text({{"format", "cx-restore/1"},
+                std::cout << json_text({{"format", "cx-restore/1"},
                                    {"schema", 1},
                                    {"status", "restored"},
                                    {"request", manifest.at("request")},
@@ -1211,7 +1212,7 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
         if(opt.json){
             if(opt.command=="tree" || opt.command=="why"){
                 const auto graph=dependency_graph(resolved.at(0),opt);
-                cout << json_text(graph);
+                std::cout << json_text(graph);
                 return graph.at("status")=="blocked"?1:0;
             }
             Json result=Json::array();
@@ -1221,7 +1222,7 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
                 if(graph.at("status")=="blocked")failed=1;
                 result.push_back(std::move(graph));
             }
-            cout << (opt.all_targets?result:result.at(0)).dump(2) << "\n";
+            std::cout << (opt.all_targets?result:result.at(0)).dump(2) << "\n";
             return failed;
         }
         int failed=0;
@@ -1245,13 +1246,13 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
                 auto *err = dynamic_cast<const internal::Failure *>(&e);
                 auto issue = failure("build", err ? err->code : "error", e.what());
                 item.update(issue);
-                cerr << "cx[" << plan.target.id << "] " << e.what() << "\n";
+                std::cerr << "cx[" << plan.target.id << "] " << e.what() << "\n";
                 ++failed;
             }
             results.push_back(std::move(item));
         }
         if (opt.json)
-            cout << json_text({{"format", "cx-build-matrix/1"},
+            std::cout << json_text({{"format", "cx-build-matrix/1"},
                                {"schema", 1},
                                {"ok", !failed},
                                {"failed", failed},

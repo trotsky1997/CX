@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "native_named_graph.hpp"
+#include <iostream>
 #include "native_artifacts.hpp"
 #include <cassert>
 using namespace cx;

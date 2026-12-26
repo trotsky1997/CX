@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include <iostream>
 #include "native_cxc_profile.hpp"
 #include "native_cpp2_profile.hpp"
 #include "native_sdk_discovery.hpp"
@@ -351,7 +352,7 @@ void compile(Input &unit, const Plan &p, const Options &opt, const Compiler &cc,
                       : previous.key == unit.key ? "missing or damaged object"
                                                  : "source or header content changed";
         if (verbose)
-            std::osyncstream(cerr) << " Compile  " << unit.label << "\n";
+            std::osyncstream(std::cerr) << " Compile  " << unit.label << "\n";
         // One frontend invocation generates the object and the complete dependency list.
         // -pipe lets the assembler consume output as the frontend emits it.
         Strings args = unit.command;
@@ -501,7 +502,7 @@ struct Prefix {
                     fail("precompile",
                          "preparing shared C++ headers failed\n" + result.err + result.out);
                 if (!result.err.empty())
-                    std::osyncstream(cerr) << result.err;
+                    std::osyncstream(std::cerr) << result.err;
                 auto deps = dependencies(dep, cwd);
                 if (modular) {
                     consume_generated(deps, cwd / path(relative_name(writing)),
@@ -689,7 +690,7 @@ struct NativeBuild {
             opt.command == "doc")
             prefix.demand(cc, opt, in);
         if (!prefix.hit || verbose)
-            std::osyncstream(cerr) << (prefix.hit ? " Reusing" : "     PCH") << "  "
+            std::osyncstream(std::cerr) << (prefix.hit ? " Reusing" : "     PCH") << "  "
                                    << prefix.consumers << " translation units\n";
         // Bind every key before any consumer can request a lazy integrity
         // check. Repairing a damaged PCH may replace its closure.
@@ -1481,7 +1482,7 @@ struct NativeBuild {
         auto prepared = Clock::now();
         for (auto &name : plan.order)
             add(plan.nodes.at(name), in);
-        cerr << "  Native  " << inputs.size() << " distinct translation units, " << units.size()
+        std::cerr << "  Native  " << inputs.size() << " distinct translation units, " << units.size()
              << " targets\n";
         auto planned = Clock::now();
         in.ready();
@@ -1728,8 +1729,8 @@ struct NativeBuild {
         write(artifact_root(plan.root) / "compile_commands.json", db.dump(2) + "\n");
         timings["reportMs"] = ms(built, Clock::now());
         if (opt.timings || !env("CX_TIMINGS").empty())
-            cerr << " Timings  " << timings.dump() << "\n";
-        cerr << "Finished  " << compiled << " compiled, " << cached << " cached\n";
+            std::cerr << " Timings  " << timings.dump() << "\n";
+        std::cerr << "Finished  " << compiled << " compiled, " << cached << " cached\n";
         if (analysis) {
             if (opt.doc_test)
                 fail("doc", "native targets need explicit tests. Use cx test --workspace.");
@@ -1751,7 +1752,7 @@ struct NativeBuild {
         }
         if (opt.command == "build") {
             for (auto &id : plan.roots)
-                cout << u8(products.at(id)) << "\n";
+                std::cout << u8(products.at(id)) << "\n";
             return 0;
         }
         if (opt.command == "run" || opt.command == "debug" || opt.command == "profile" ||

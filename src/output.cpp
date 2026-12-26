@@ -1,4 +1,5 @@
 #include "output.hpp"
+#include <iostream>
 #include "package_action_graph.hpp"
 #include "cli_paths.hpp"
 #include "diagnostic.hpp"
@@ -147,9 +148,9 @@ void build_event(const Options &opt, const Json &data) {
         checked["exitCode"] = 0;
         checked["scope"] =
             "compiler checks and required module interfaces; no final application link";
-        cout << json_text(checked);
+        std::cout << json_text(checked);
     } else
-        cout << json_text(data);
+        std::cout << json_text(data);
 }
 
 namespace {

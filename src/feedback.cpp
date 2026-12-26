@@ -1,4 +1,5 @@
 #include "feedback.hpp"
+#include <iostream>
 #include "feedback_policy.hpp"
 #include "scenario.hpp"
 
@@ -109,7 +110,7 @@ void Feedback::observe(const Project &project, const Json &event, int code, bool
     auto time = elapsed();
     value[state == "blocked" ? "reasonUs" : "readyUs"] = time;
     local_ = std::move(value);
-    cerr << "Feedback  " << id_ << "  " << state << "  " << time << " us  "
+    std::cerr << "Feedback  " << id_ << "  " << state << "  " << time << " us  "
          << revision_.substr(0, 12) << "\n"
          << std::flush;
 }
@@ -354,13 +355,13 @@ int summarize_feedback(const Options &options) try {
                     {"byKind", by_kind},
                     {"independence", "declared-runner-ids"}};
     if (options.json)
-        cout << summary.dump(2) << "\n";
+        std::cout << summary.dump(2) << "\n";
     else {
-        cout << "Independent reproductions  " << all.reproduced << "/" << all.handed << "\n";
+        std::cout << "Independent reproductions  " << all.reproduced << "/" << all.handed << "\n";
         for (const auto &[kind, score] : kinds)
             if (score.handed)
-                cout << "  " << kind << "  " << score.reproduced << "/" << score.handed << "\n";
-        cout << "Recovery actions  " << summary["total"]["manualRecoveryActions"].dump()
+                std::cout << "  " << kind << "  " << score.reproduced << "/" << score.handed << "\n";
+        std::cout << "Recovery actions  " << summary["total"]["manualRecoveryActions"].dump()
              << "\nWrong conclusions  " << summary["total"]["wrongConclusions"].dump()
              << "\nMissing observations  " << all.unobserved << "\n";
     }

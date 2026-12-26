@@ -1,4 +1,5 @@
 #include "manifest.hpp"
+#include <iostream>
 #include "migration_ir.hpp"
 #include "cx.hpp"
 #include "output.hpp"
@@ -620,19 +621,19 @@ int generate_candidate(const Path &source, const Json &findings, const Options &
         throw;
     }
     if (opt.json)
-        cout << notes.dump(2) << "\n";
+        std::cout << notes.dump(2) << "\n";
     else {
-        cout << "Candidate " << u8(dest) << "\n  " << targets.size() << " targets, "
+        std::cout << "Candidate " << u8(dest) << "\n  " << targets.size() << " targets, "
              << inputs.size() << " source files\n  Plan  " << notes.at("plan").get<string>()
              << (notes.contains("pendingFetch") ? "\n  Fetch mapped dependencies inside the "
                                                   "candidate first with cx fetch --workspace"
                                                 : "")
              << "\n";
         if (!notes.value("generatorConstraints", Json::array()).empty())
-            cout << "  Review only: manifest producer freshness is unverified. "
+            std::cout << "  Review only: manifest producer freshness is unverified. "
                     "migrate verify/apply cannot approve this partial graph.\n";
         else
-            cout << "  Verify with cx migrate verify " << u8(dest)
+            std::cout << "  Verify with cx migrate verify " << u8(dest)
                  << " --allow-build --allow-tests\n";
     }
     return 0;

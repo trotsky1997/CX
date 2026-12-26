@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include <iostream>
 #include "cross.hpp"
 #include "cuda.hpp"
 #include "link.hpp"
@@ -376,7 +377,7 @@ bool trace_coff(const Path &driver, const Strings &args, const Path &cwd, const 
         fail("compiler", "linking " + name + " failed (exit " + std::to_string(r.status) + ")\n" +
                              trim(message + "\n" + r.out));
     if (!message.empty())
-        cerr << message;
+        std::cerr << message;
     if (!complete || files.empty())
         return false;
     for (auto &item : files)
@@ -491,14 +492,14 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
                     set_executable(temp.stage);
                 fs::rename(temp.stage, output);
                 if (verbose)
-                    std::osyncstream(cerr) << " Restore  " << name << "\n";
+                    std::osyncstream(std::cerr) << " Restore  " << name << "\n";
                 return report("restored", prior.output, prior.deps, prior.key);
             }
             if (fs::exists(temp.stage))
                 fs::remove(temp.stage);
         }
     }
-    std::osyncstream(cerr) << (archive ? " Archive  " : "    Link  ") << name << "\n";
+    std::osyncstream(std::cerr) << (archive ? " Archive  " : "    Link  ") << name << "\n";
     Strings args = command;
     if (independent_native) {
         if (std::count(args.begin(),args.end(),"--backend=native")!=1 ||

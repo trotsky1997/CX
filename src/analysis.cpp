@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include <iostream>
 #include "resolutions.hpp"
 #include "diagnostic.hpp"
 #include "safety.hpp"
@@ -245,20 +246,20 @@ Json changes(const Json &old, const Json &now) {
 }
 void render(const Options &opts, const Json &result) {
     if (opts.json) {
-        cout << result.dump(2) << "\n";
+        std::cout << result.dump(2) << "\n";
         return;
     }
     for (const auto &r : result) {
         if (!r.contains("qualified")) {
-            cout << r.dump() << "\n";
+            std::cout << r.dump() << "\n";
             continue;
         }
-        cout << r.at("label").get<string>() << ":" << r.at("line").dump() << ":" << r.at("column").dump() << "  "
+        std::cout << r.at("label").get<string>() << ":" << r.at("line").dump() << ":" << r.at("column").dump() << "  "
              << r.value("kind", r.value("caller", "")) << "  " << r.at("qualified").get<string>()
              << "  " << r.value("type", r.value("signature", "")) << "\n";
     }
     if (result.empty())
-        cerr << "No results in this selection.\n";
+        std::cerr << "No results in this selection.\n";
 }
 } // namespace
 void record_build(const Path &root, const Options &opt, const Json &summary) {
@@ -311,12 +312,12 @@ int compare_build(const Plan &plan, const Options &opt, const Json &summary) {
                     {"plan", Json::diff(old.at("plan"), summary.at("plan"))},
                     {"scope", "selected build inputs and resolved options"}};
     if (opt.json)
-        cout << changes.dump(2) << "\n";
+        std::cout << changes.dump(2) << "\n";
     else {
         for (auto &entry : entries)
-            cout << entry.at("status").get<string>() << "  " << entry.at("id").get<string>()
+            std::cout << entry.at("status").get<string>() << "  " << entry.at("id").get<string>()
                  << "\n";
-        cout << entries.size() << " translation units changed, " << changes.at("compiler").size()
+        std::cout << entries.size() << " translation units changed, " << changes.at("compiler").size()
              << " compiler changes, " << changes.at("plan").size() << " plan changes\n";
     }
     return 0;
@@ -453,10 +454,10 @@ int analyze(const Plan &plan, const Compiler &cc, const Options &o, const Json &
         return compare_build(plan, o, summary);
     if (o.command == "graph") {
         if (o.json)
-            cout << summary.dump(2) << "\n";
+            std::cout << summary.dump(2) << "\n";
         else
             for (const auto &u : summary.at("units"))
-                cout << "  " << u.at("level").dump() << "   " << u.at("label").get<string>() << "  "
+                std::cout << "  " << u.at("level").dump() << "   " << u.at("label").get<string>() << "  "
                      << u.at("module").get<string>() << "  ←  "
                      << join(u.at("imports").get<Strings>(), ", ") << "\n";
         return 0;
@@ -481,9 +482,9 @@ int analyze(const Plan &plan, const Compiler &cc, const Options &o, const Json &
                 auto data =
                     invoke(cc.exe, args, path(unit.at("directory")), "preprocessing " + o.source);
                 if (o.json)
-                    cout << Json{{"source", u8(file)}, {"expanded", data}}.dump(2) << "\n";
+                    std::cout << Json{{"source", u8(file)}, {"expanded", data}}.dump(2) << "\n";
                 else
-                    cout << data;
+                    std::cout << data;
                 return 0;
             }
         fail("expand", "the file is outside the selected translation units");
@@ -517,7 +518,7 @@ int analyze(const Plan &plan, const Compiler &cc, const Options &o, const Json &
     if (!o.json && (o.query == "layout" || o.query == "overloads" || o.query == "constants" ||
                     o.query == "constraints" || o.query == "annotations" || o.query == "callers" ||
                     o.query == "callees"))
-        cout << result.dump(2) << "\n";
+        std::cout << result.dump(2) << "\n";
     else
         render(o, result);
     return 0;
@@ -547,9 +548,9 @@ int explain_diagnostic(const Options &o) {
     if (auto item = diagnostic_help(o.arg); item.is_object()) {
         item["format"] = "cx-diagnostic-explanation/1";
         if (o.json)
-            cout << item.dump(2) << "\n";
+            std::cout << item.dump(2) << "\n";
         else
-            cout << o.arg << "  " << item.at("title").get<string>() << "\n\n"
+            std::cout << o.arg << "  " << item.at("title").get<string>() << "\n\n"
                  << item.at("explanation").get<string>() << "\n"
                  << item.at("suggestions").front().get<string>() << "\n";
         return 0;
@@ -565,9 +566,9 @@ int explain_diagnostic(const Options &o) {
     if (it == known.end())
         fail("explain", "no local explanation for " + key + ". Inspect cx diagnostics --json.");
     if (o.json)
-        cout << Json{{"code", key}, {"explanation", it->second}}.dump(2) << "\n";
+        std::cout << Json{{"code", key}, {"explanation", it->second}}.dump(2) << "\n";
     else
-        cout << key << "  " << it->second << "\n";
+        std::cout << key << "  " << it->second << "\n";
     return 0;
 }
 } // namespace cx

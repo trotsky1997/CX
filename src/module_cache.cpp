@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "module_cache.hpp"
+#include <iostream>
 #include "inputs.hpp"
 #include <algorithm>
 #include <chrono>
@@ -220,7 +221,7 @@ void ModuleCache::plan(const Path &root, const Compiler &cc, Inputs &inputs, con
         status = "ready";
     } catch (const std::exception &e) {
         if (verbose)
-            std::osyncstream(cerr) << "  Module cache  " << e.what() << "\n";
+            std::osyncstream(std::cerr) << "  Module cache  " << e.what() << "\n";
         key.clear();
     }
 }
@@ -281,13 +282,13 @@ bool ModuleCache::build(const Compiler &cc, const Strings &command, const Paths 
         args.emplace_back("-fdebug-prefix-map=" + native + "=.");
 #endif
         args.insert(args.end(), {"-MD", "-Mno-modules", "-MF", "inputs.d"});
-        std::osyncstream(cerr) << " Compile  " << name << "  [" << name << "]\n";
+        std::osyncstream(std::cerr) << " Compile  " << name << "  [" << name << "]\n";
         auto result = run_process(cc.exe, args, stage.dir);
         // An unusual path or flags can make the isolated action unavailable.
         // Retry locally, where diagnostics refer to the user's build.
         if (result.status) {
             if (verbose)
-                std::osyncstream(cerr) << result.err;
+                std::osyncstream(std::cerr) << result.err;
             return false;
         }
         auto deps = dependencies(stage.dir / "inputs.d", stage.dir);
@@ -296,7 +297,7 @@ bool ModuleCache::build(const Compiler &cc, const Strings &command, const Paths 
             return false;
         if (!result.err.empty()) {
             diagnostics = result.err;
-            std::osyncstream(cerr) << diagnostics;
+            std::osyncstream(std::cerr) << diagnostics;
         }
         Paths fresh{stage.dir / outputs[0].filename(),
                     stage.dir / "gcm.cache" / outputs[1].filename()};
@@ -318,7 +319,7 @@ bool ModuleCache::build(const Compiler &cc, const Strings &command, const Paths 
         return true;
     } catch (const std::exception &e) {
         if (verbose)
-            std::osyncstream(cerr) << "  Module cache  " << e.what() << "\n";
+            std::osyncstream(std::cerr) << "  Module cache  " << e.what() << "\n";
         return false;
     }
 }

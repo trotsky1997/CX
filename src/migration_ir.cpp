@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "migration_ir.hpp"
+#include <iostream>
 #include "cmake_presets.hpp"
 #include "digest.hpp"
 #include <charconv>
@@ -1451,18 +1452,18 @@ int compile(const Path &source, const Options &opt) {
         return generate_candidate(ctx.root, findings, effective);
     }
     if (opt.json) {
-        cout << findings.dump(2) << "\n";
+        std::cout << findings.dump(2) << "\n";
         return 0;
     }
     for (auto &g : graphs) {
-        cout << ctx.language << "  " << ctx.entry << "   " << g.profile << "\n";
+        std::cout << ctx.language << "  " << ctx.entry << "   " << g.profile << "\n";
         for (auto &[key, t] : g.targets)
-            cout << "  " << key << "  " << t.kind << "  " << t.units.size() << " units  "
+            std::cout << "  " << key << "  " << t.kind << "  " << t.units.size() << " units  "
                  << t.origin.file << ":" << t.origin.line
                  << (t.order.empty() ? "" : "  -> " + join(t.order, ", ")) << "\n";
     }
     for (auto &note : ctx.notes)
-        cout << "  note  " << note << "\n";
+        std::cout << "  note  " << note << "\n";
     return 0;
 }
 } // namespace cx::migration

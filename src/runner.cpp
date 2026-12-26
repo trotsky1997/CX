@@ -1,4 +1,5 @@
 #include "runner.hpp"
+#include <iostream>
 #include "project_execution_context.hpp"
 #include "child.hpp"
 #include "native_api_service.hpp"
@@ -194,10 +195,10 @@ int launch(const Path &app, const Options &opt, const Path &root, const Json &su
             result["profile"] = {
                 {"tool", "gprof"}, {"text", report}, {"path", u8(cwd / "report.txt")}};
         else
-            cout << report;
+            std::cout << report;
     }
     if (opt.json)
-        cout << json_text(result);
+        std::cout << json_text(result);
     return execution.status;
 }
 
@@ -404,7 +405,7 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                 ++skipped;
                 decision = "unchanged executable and declared inputs previously passed";
                 results[id] = last;
-                cerr << "    SKIP  " << id << " (same executable and recorded inputs)\n";
+                std::cerr << "    SKIP  " << id << " (same executable and recorded inputs)\n";
                 return;
             }
         }
@@ -455,7 +456,7 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                     if (!data.is_object() || received) {
                         invalid_event = true;
                         row["status"] = 1;
-                        cerr << "invalid test event in " << id << "\n";
+                        std::cerr << "invalid test event in " << id << "\n";
                         continue;
                     }
                     // File sizes are facts about the selected executable. Never take
@@ -464,10 +465,10 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                     row["observation"] = std::move(data);
                     received = true;
                 } else if (!opt.json)
-                    cout << line << "\n";
+                    std::cout << line << "\n";
             }
             if (!r.err.empty() && (r.status || opt.command != "fuzz" || verbose))
-                cerr << r.err;
+                std::cerr << r.err;
             if (opt.command == "fuzz") {
                 row["fuzz"]["exitCode"] = r.status;
                 row["fuzz"]["stderr"] = r.err.substr(0, 16384);
@@ -523,7 +524,7 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
             row["relativeDeviation"] = mean > 0 ? std::sqrt(sum / timings.size()) / mean : 0.;
             row["timingScope"] = "process start to exit";
             if (!opt.json)
-                cout << id << "  median " << median << " ms  min " << timings.front() << " ms  max "
+                std::cout << id << "  median " << median << " ms  min " << timings.front() << " ms  max "
                      << timings.back() << " ms\n";
         }
         if (contract.contains("budget")) {
@@ -545,7 +546,7 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                     check["limit"] = budget.at(field);
                 if (!observation.contains(field) || !observation.at(field).is_number_unsigned()) {
                     check["status"] = "insufficient";
-                    cerr << "cx[budget] " << id << " lacks measured " << field << "\n";
+                    std::cerr << "cx[budget] " << id << " lacks measured " << field << "\n";
                     row["status"] = 1;
                     row["evidence"] = "insufficient";
                     continue;
@@ -559,7 +560,7 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                 const auto &limit = budget.at(field);
                 const bool exceeded = actual.get<uint64_t>() > limit.get<uint64_t>();
                 check["status"] = exceeded ? "exceeded" : "passed";
-                cerr << "  Budget  " << id << "  " << field << " " << actual.dump() << " / " << limit.dump()
+                std::cerr << "  Budget  " << id << "  " << field << " " << actual.dump() << " / " << limit.dump()
                      << (string(field) == "testBinaryBytes" ? " (test executable)" : " (reported)")
                      << (exceeded ? " exceeded\n" : "\n");
                 if (exceeded) {
@@ -590,7 +591,7 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                             row["peakBeforeBytes"] = before;
                             row["peakIncreaseBytes"] = increase;
                             verdict = increase <= limit ? "passed" : "exceeded";
-                            cerr << "  Memory  " << id << "  tracked peak " << before << " -> "
+                            std::cerr << "  Memory  " << id << "  tracked peak " << before << " -> "
                                  << current << " bytes, increase " << increase << " / " << limit
                                  << "\n";
                         }
@@ -604,10 +605,10 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                     row["violation"] = "peakIncreaseBytes";
                     if (verdict != "exceeded")
                         row["evidence"] = "insufficient";
-                    cerr << "cx[budget] " << id << " " << verdict;
+                    std::cerr << "cx[budget] " << id << " " << verdict;
                     if (verdict == "missing-baseline")
-                        cerr << ". Run cx test --save NAME, then cx test --since NAME";
-                    cerr << "\n";
+                        std::cerr << ". Run cx test --save NAME, then cx test --since NAME";
+                    std::cerr << "\n";
                 }
             }
         }
@@ -617,18 +618,18 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                 previous.at("arguments") != Json(args)) {
                 row["status"] = 1;
                 row["evidence"] = "incompatible";
-                cerr << "cx[baseline] " << id << " inputs or criteria changed\n";
+                std::cerr << "cx[baseline] " << id << " inputs or criteria changed\n";
             }
         }
         if (row.at("status") == 0) {
             ++passed;
             if (row.value("peakComparison", "") == "recorded")
-                cerr << "  Sample  " << id << " peak recorded, no relative comparison\n";
+                std::cerr << "  Sample  " << id << " peak recorded, no relative comparison\n";
             else
-                cerr << "    PASS  " << id << "\n";
+                std::cerr << "    PASS  " << id << "\n";
         } else {
             ++failed;
-            cerr << "    FAIL  " << id << " (exit " << row.at("status").dump() << ")\n";
+            std::cerr << "    FAIL  " << id << " (exit " << row.at("status").dump() << ")\n";
             if (opt.command == "test") {
                 auto exact = opt;
                 exact.workspace = exact.affected = false;
@@ -646,7 +647,7 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                 argv.insert(argv.begin(), "cx");
                 argv.emplace_back("--json");
                 row["replay"] = {{"cwd", u8(plan.root)}, {"argv", argv}};
-                cerr << "  Replay  cx test -p " << node.alias << " --case " << id << "\n";
+                std::cerr << "  Replay  cx test -p " << node.alias << " --case " << id << "\n";
             }
         }
         results[id] = row;
@@ -714,7 +715,7 @@ void Suite::run_cx_test(const Node& node, const string& label, const Path& exe,
         selection[id] = opt.affected ? "rerun: registered unit inputs are not scenario contracts" : "selected by cx-test runner";
         imports[id] = {{"source", scope.source}, {"direct", scope.direct}, {"reachable", scope.reachable},
             {"matched", Json::array()}, {"available", false}, {"reason", "native registry reports no per-unit module import graph"}};
-        if (!opt.json) cerr << "    " << results.at(id).at("outcome").get<string>() << "  " << id << '\n';
+        if (!opt.json) std::cerr << "    " << results.at(id).at("outcome").get<string>() << "  " << id << '\n';
     }
     passed += observed.passed; failed += observed.failed; skipped += observed.skipped;
     if (!observed.problem.empty()) {
@@ -723,9 +724,9 @@ void Suite::run_cx_test(const Node& node, const string& label, const Path& exe,
         results[prefix] = {{"runner", "cx-test"}, {"kind", "runner-error"},
             {"status", execution.status ? execution.status : 1}, {"problem", observed.problem},
             {"arguments", arguments}, {"contract", contract}, {"programId", key}, {"inputs", Json::object()}};
-        cerr << "cx[test-runner] " << prefix << ": " << observed.problem << '\n';
+        std::cerr << "cx[test-runner] " << prefix << ": " << observed.problem << '\n';
     }
-    if (!execution.err.empty()) cerr << execution.err;
+    if (!execution.err.empty()) std::cerr << execution.err;
 }
 
 void Suite::report_coverage(const Path &object, const Path &) {
@@ -827,13 +828,13 @@ void summarize_benchmarks(const Plan &plan, const Options &opt, Json &report) {
     }
     report["comparison"] = deltas;
     if (!opt.json)
-        cout << deltas.dump(2) << "\n";
+        std::cout << deltas.dump(2) << "\n";
 }
 } // namespace
 int Suite::finish(const string &source_input_id, const Json* build) {
     if (list_tests(opt)) {
         if (opt.json)
-            cout << json_text({{"format", "cx-test-list/1"},
+            std::cout << json_text({{"format", "cx-test-list/1"},
                                {"schema", 1},
                                {"target", plan.target.id},
                                {"available", selection.size()},
@@ -844,9 +845,9 @@ int Suite::finish(const string &source_input_id, const Json* build) {
                                {"moduleFilter", opt.modules}});
         else {
             for (const auto &[id, reason] : selection.items())
-                cout << (results.contains(id) ? "* " : "  ") << id << "  " << reason.get<string>()
+                std::cout << (results.contains(id) ? "* " : "  ") << id << "  " << reason.get<string>()
                      << '\n';
-            cout << results.size() << " of " << selection.size() << " cases selected\n";
+            std::cout << results.size() << " of " << selection.size() << " cases selected\n";
         }
         return 0;
     }
@@ -920,7 +921,7 @@ int Suite::finish(const string &source_input_id, const Json* build) {
                 changes[id] = "added";
         report["changes"] = changes;
         if (!opt.json)
-            cout << changes.dump(2) << "\n";
+            std::cout << changes.dump(2) << "\n";
     }
     if (opt.command == "coverage") {
         if (coverage.empty())
@@ -932,7 +933,7 @@ int Suite::finish(const string &source_input_id, const Json* build) {
                 if (v.get<int64_t>() > 0)
                     ++covered;
             if (!opt.json)
-                cout << name << "  " << covered << "/" << lines.size() << " lines\n";
+                std::cout << name << "  " << covered << "/" << lines.size() << " lines\n";
         }
         write(plan.root / ".cx/coverage.json", report.dump(2) + "\n");
     }
@@ -950,8 +951,8 @@ int Suite::finish(const string &source_input_id, const Json* build) {
         save_snapshot(plan.root, (opt.command == "bench" ? "bench/" : "tests/") + opt.save, report);
     }
     if (opt.json && opt.command != "doc")
-        cout << json_text(report);
-    cerr << "   Tests  " << passed << " passed, " << failed << " failed, " << skipped
+        std::cout << json_text(report);
+    std::cerr << "   Tests  " << passed << " passed, " << failed << " failed, " << skipped
          << " skipped\n";
     return failed ? 1 : 0;
 }

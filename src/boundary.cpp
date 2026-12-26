@@ -1,4 +1,5 @@
 #include "boundary.hpp"
+#include <iostream>
 #include "runner.hpp"
 #include "../support/cx/boundary.hpp"
 #include <chrono>
@@ -175,11 +176,11 @@ int examine_boundary(const Plan &plan, const Compiler &cc, const Options &opt,
                 record["status"] = r.status ? "process-failed" : "invalid-response";
                 record["passed"] = false;
                 if (!r.err.empty())
-                    cerr << r.err.substr(0, 1024) << "\n";
+                    std::cerr << r.err.substr(0, 1024) << "\n";
             }
             if (record.at("passed") != true)
                 report["passed"] = false;
-            cerr << (record.at("passed") == true ? "    PASS  " : "    FAIL  ") << mode << "/" << id
+            std::cerr << (record.at("passed") == true ? "    PASS  " : "    FAIL  ") << mode << "/" << id
                  << "  " << record.at("status").get<string>() << "  " << record.at("transferBytes").dump()
                  << " IPC bytes\n";
             report["cases"][mode][id] = std::move(record);
@@ -241,7 +242,7 @@ int examine_boundary(const Plan &plan, const Compiler &cc, const Options &opt,
     }
     save_snapshot(plan.root, "boundary/" + node.alias + "/" + opt.label, report);
     if (opt.json)
-        cout << report.dump(2) << "\n";
+        std::cout << report.dump(2) << "\n";
     return report.at("passed") == true ? 0 : 1;
 }
 } // namespace cx

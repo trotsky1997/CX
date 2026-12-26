@@ -1,4 +1,5 @@
 #include "scenario.hpp"
+#include <iostream>
 #include "snapshot.hpp"
 #include "codec.hpp"
 #include "digest.hpp"
@@ -144,7 +145,7 @@ int export_call(const Options &o, const Path &folder, const Json &record, const 
         fail("scenario", "exchange file exceeds limit");
     write(dest, data);
     if (o.json)
-        cout << Json{{"schema", 1},
+        std::cout << Json{{"schema", 1},
                      {"path", u8(dest)},
                      {"sha256", hash(data)},
                      {"evidence", o.evidence},
@@ -152,8 +153,8 @@ int export_call(const Options &o, const Path &folder, const Json &record, const 
                     .dump(2)
              << "\n";
     else {
-        cout << u8(dest) << "\n";
-        cerr << " SHA-256  " << hash(data) << "\n";
+        std::cout << u8(dest) << "\n";
+        std::cerr << " SHA-256  " << hash(data) << "\n";
     }
     return 0;
 }
@@ -197,7 +198,7 @@ int import_call(const Options &o, const Path &root) {
         throw;
     }
     if (o.json)
-        cout << Json{{"schema", 1},
+        std::cout << Json{{"schema", 1},
                      {"name", record.at("name")},
                      {"hasReference", packet},
                      {"sha256", hash(bytes)},
@@ -205,7 +206,7 @@ int import_call(const Options &o, const Path &root) {
                     .dump(2)
              << "\n";
     else
-        cerr << "Imported  " << record.at("name").dump()
+        std::cerr << "Imported  " << record.at("name").dump()
              << ". Review the expression, data, and project before executing it.\n";
     return 0;
 }
@@ -545,22 +546,22 @@ int preview_command(const Options &o, const Path &root) {
     if (!o.out.empty())
         render(result, fs::absolute(path(o.out)));
     if (o.json)
-        cout << result.dump(2, ' ', false, Json::error_handler_t::replace) << "\n";
+        std::cout << result.dump(2, ' ', false, Json::error_handler_t::replace) << "\n";
     else {
         auto value = [](const Json &r) {
             return r.is_object() && r.contains("actual") ? r.at("actual").dump()
                                                          : string("unavailable");
         };
-        cout << "Previous  " << value(result.at("reference")) << "\nCurrent   "
+        std::cout << "Previous  " << value(result.at("reference")) << "\nCurrent   "
              << value(result.at("current")) << "  (" << result.at("status").get<string>() << ")\n";
         if (result.contains("expected"))
-            cout << "Expected  " << result.at("expected").dump() << "\n";
-        cout << "Bindings  " << result.at("bindingVerdict").get<string>() << "\nFull      "
+            std::cout << "Expected  " << result.at("expected").dump() << "\n";
+        std::cout << "Bindings  " << result.at("bindingVerdict").get<string>() << "\nFull      "
              << result.at("fullBuild").at("status").get<string>() << "\n";
         if (result.contains("reason"))
-            cerr << result.at("reason").get<string>() << "\n";
+            std::cerr << result.at("reason").get<string>() << "\n";
         if (o.reproduce)
-            cout << "Reproduced  " << (result.value("failureReproduced", false) ? "yes" : "no")
+            std::cout << "Reproduced  " << (result.value("failureReproduced", false) ? "yes" : "no")
                  << "\n";
     }
     return result.at("ok").get<bool>() ? 0 : 1;

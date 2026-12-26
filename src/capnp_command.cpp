@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include <iostream>
 #include "output.hpp"
 #include "capnp_artifacts.hpp"
 #include "capnp_cli_schema_projection.hpp"
@@ -114,10 +115,10 @@ int capnp_command(const Options& options) {
         if (options.out.empty()) {
             if (options.json && options.capnp_operation == "artifacts-encode")
                 fail("capnp-model", "binary output with --json requires --out");
-            cout.write(output.data(), static_cast<std::streamsize>(output.size()));
+            std::cout.write(output.data(), static_cast<std::streamsize>(output.size()));
         } else {
             write(path(options.out), output);
-            if (options.json) cout << json_text({{"format", "cx-capnp-result/1"}, {"ok", true},
+            if (options.json) std::cout << json_text({{"format", "cx-capnp-result/1"}, {"ok", true},
                                                 {"out", options.out}, {"packed", codec.packed},
                                                 {"operation", options.capnp_operation}});
         }
@@ -136,7 +137,7 @@ int capnp_command(const Options& options) {
             const auto& error = report.error();
             schema_failure(error.side == schema::EvolutionSourceError::Side::before ? input : against, error.error);
         }
-        if (options.out.empty()) cout << *report;
+        if (options.out.empty()) std::cout << *report;
         else write(path(options.out), *report);
         return 0;
     }
@@ -169,7 +170,7 @@ int capnp_command(const Options& options) {
             rows.push_back(std::move(row));
         }
         const auto output = json_text({{"format", "cx-capnp-constants/1"}, {"constants", rows}});
-        if (options.out.empty()) cout << output;
+        if (options.out.empty()) std::cout << output;
         else write(path(options.out), output);
         return 0;
     }
@@ -187,7 +188,7 @@ int capnp_command(const Options& options) {
         }
         auto output = json_text({{"format", "cx-capnp-codegen-index/1"}, {"root", index->root_identity},
                                  {"files", rows}});
-        if (options.out.empty()) cout << output;
+        if (options.out.empty()) std::cout << output;
         else write(path(options.out), output);
         return 0;
     }
@@ -205,7 +206,7 @@ int capnp_command(const Options& options) {
         Json report{{"format", "cx-capnp-imports/1"}, {"root", graph.root_identity},
                     {"documents", std::move(documents)}};
         if (!options.out.empty()) write(path(options.out), json_text(report));
-        else cout << json_text(report);
+        else std::cout << json_text(report);
         return 0;
     }
     if (options.capnp_operation == "interface" || options.capnp_operation == "generate-interface") {
@@ -229,10 +230,10 @@ int capnp_command(const Options& options) {
             }
             if (!options.out.empty()) {
                 write(path(options.out), *rendered);
-                if (options.json) cout << json_text({{"format", "cx-capnp-result/1"}, {"operation", options.capnp_operation}, {"ok", true}, {"out", options.out}});
+                if (options.json) std::cout << json_text({{"format", "cx-capnp-result/1"}, {"operation", options.capnp_operation}, {"ok", true}, {"out", options.out}});
             } else if (options.json) {
-                cout << json_text({{"format", "cx-capnp-result/1"}, {"operation", options.capnp_operation}, {"ok", true}, {"content", *rendered}});
-            } else cout << *rendered;
+                std::cout << json_text({{"format", "cx-capnp-result/1"}, {"operation", options.capnp_operation}, {"ok", true}, {"content", *rendered}});
+            } else std::cout << *rendered;
             return 0;
         }
         std::function<Json(const iface::Type&)> type = [&](const iface::Type& value) {
@@ -261,7 +262,7 @@ int capnp_command(const Options& options) {
         Json report{{"format", "cx-capnp-interface/1"}, {"fileId", hex_id(parsed->file_id)}, {"imports",std::move(imports)},
                     {"name", declaration.name}, {"extends", declaration.extends}, {"location", {{"offset", declaration.location.offset}, {"line", declaration.location.line}, {"column", declaration.location.column}}}, {"methods", std::move(methods)}};
         if (!options.out.empty()) write(path(options.out), json_text(report));
-        else cout << json_text(report);
+        else std::cout << json_text(report);
         return 0;
     }
     auto result = schema::parse(source, limits);
@@ -321,10 +322,10 @@ int capnp_command(const Options& options) {
             if (!decoded) fail("capnp-schema", decoded.error().path + ": " + decoded.error().message);
             output = ::cx::json::stringify(*decoded) + "\n";
         }
-        if (options.out.empty()) cout.write(output.data(), static_cast<std::streamsize>(output.size()));
+        if (options.out.empty()) std::cout.write(output.data(), static_cast<std::streamsize>(output.size()));
         else {
             write(path(options.out), output);
-            if (options.json) cout << json_text({{"format", "cx-capnp-result/1"}, {"ok", true},
+            if (options.json) std::cout << json_text({{"format", "cx-capnp-result/1"}, {"ok", true},
                 {"operation", operation}, {"type", options.capnp_type}, {"out", options.out},
                 {"packed", options.capnp_packed}});
         }
@@ -357,11 +358,11 @@ int capnp_command(const Options& options) {
         if (!rendered) schema_failure(input, rendered.error());
         if (!options.out.empty()) {
             write(path(options.out), *rendered);
-            if (options.json) cout << json_text({{"format","cx-capnp-result/1"},{"operation",operation},{"ok",true},{"out",options.out}});
+            if (options.json) std::cout << json_text({{"format","cx-capnp-result/1"},{"operation",operation},{"ok",true},{"out",options.out}});
         } else if (options.json) {
-            cout << json_text({{"format","cx-capnp-result/1"},{"operation",operation},{"ok",true},{"content",*rendered}});
+            std::cout << json_text({{"format","cx-capnp-result/1"},{"operation",operation},{"ok",true},{"content",*rendered}});
         } else {
-            cout << *rendered;
+            std::cout << *rendered;
         }
         return 0;
     }
@@ -392,13 +393,13 @@ int capnp_command(const Options& options) {
         Json report{{"format", "cx-capnp-layout/1"}, {"fileId", hex_id(layout->file_id)}, {"structures", structures}};
         if (linked) report["linkedDeclarations"]=provenance;
         if (!options.out.empty()) write(path(options.out), json_text(report));
-        else cout << json_text(report);
+        else std::cout << json_text(report);
         return 0;
     }
     if (options.capnp_operation == "parse") {
         auto report = document_info(*result);
         if (!options.out.empty()) write(path(options.out), json_text(report));
-        else cout << json_text(report);
+        else std::cout << json_text(report);
         return 0;
     }
     std::expected<string, schema::Error> rendered;
@@ -421,13 +422,13 @@ int capnp_command(const Options& options) {
     if (!options.out.empty()) {
         write(path(options.out), *rendered);
         if (options.json)
-            cout << json_text({{"format", "cx-capnp-result/1"}, {"operation", options.capnp_operation},
+            std::cout << json_text({{"format", "cx-capnp-result/1"}, {"operation", options.capnp_operation},
                                {"out", options.out}, {"ok", true}});
     } else if (options.json) {
-        cout << json_text({{"format", "cx-capnp-result/1"}, {"operation", options.capnp_operation},
+        std::cout << json_text({{"format", "cx-capnp-result/1"}, {"operation", options.capnp_operation},
                           {"content", *rendered}, {"ok", true}});
     } else {
-        cout << *rendered;
+        std::cout << *rendered;
     }
     return 0;
 }

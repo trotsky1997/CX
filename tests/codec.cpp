@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "codec.hpp"
+#include <iostream>
 #include "digest.hpp"
 #include <algorithm>
 #include <array>
@@ -80,6 +81,6 @@ int main(int argc, char **argv) {
     }
     for (auto algorithm : {Digest::sha256, Digest::sha384, Digest::sha512}) {
         auto raw = file_digest(argv[1], algorithm);
-        cout << hex_bytes(raw) << ' ' << base64(raw) << '\n';
+        std::cout << hex_bytes(raw) << ' ' << base64(raw) << '\n';
     }
 }

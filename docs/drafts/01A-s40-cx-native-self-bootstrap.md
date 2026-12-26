@@ -377,3 +377,23 @@ linux-path-conversion-maintenance and cx-entry-selected-g1-cp31-void-pack-role-f
 Separate CP32 source changes are not staged into CP31; CP31 scalar
 budget original already measured independently. No accepted Native
 generation.
+
+## CP32 actual checkpoint
+
+Counted console Native fixture compile/link/target42, exact
+14 stdout/10 stderr/9 owned bytes, 4 matched maps/releases; Hosted
+same byte witness target42. Actual current main.cpp and
+diagnostic_view.cpp independently compile maintenance without PCH,
+9.074575804 s/2894944 B and 3.991084894 s/1145520 B. Neither
+is a full product link. Original Native main crossed iostream to
+set at cx.hpp6:2 in2.573499436 s, no object/link/target.
+CX expected/result dependency witness actual4/4 target42, ordinary
+type identities and budget boundaries; original cxrt still at
+DispatchError class. Actual CX fixed-record layout ordinary accepted,
+initial local Strict refusal retained; not retried after common
+focused record machine proof refused. No full Native generation.
+Raw console-bytes-native, console-bytes-maintenance,
+console-owners-maintenance, cx-entry-selected-g1-cp32-console,
+native-dispatch-result-deps-direct-final,
+cxrt-selected-dispatch-result-deps-frontier,
+native-dispatch-field-records-direct.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt.hpp"
+#include <iostream>
 #include "cxfmt_range_options.hpp"
 #include "output.hpp"
 #include "cxfmt_json.hpp"
@@ -50,10 +51,10 @@ int format_project(const Project& project, const Options& options) {
         if (fs::is_symlink(configuration_file) || !inside(project.root, configuration_file)) fail("path", "formatter configuration must be a regular workspace file");
         configuration = fmt::parse_config(read(configuration_file));
         if (!configuration.ok) {
-            if (options.json) cout << json_text({{"format", "cx-fmt/1"}, {"schema", 1}, {"backend", "cxfmt"}, {"ok", false},
+            if (options.json) std::cout << json_text({{"format", "cx-fmt/1"}, {"schema", 1}, {"backend", "cxfmt"}, {"ok", false},
                 {"status", "error"}, {"exitCode", 2}, {"configuration", u8(configuration_file)},
                 {"diagnostics", fmt::json_detail::diagnostics(configuration.diagnostics)}, {"written", 0}});
-            else for (const auto& error : configuration.diagnostics) cerr << u8(configuration_file) << ':' << error.position.line << ':' << error.position.column << ": " << error.code << ": " << error.message << '\n';
+            else for (const auto& error : configuration.diagnostics) std::cerr << u8(configuration_file) << ':' << error.position.line << ':' << error.position.column << ": " << error.code << ": " << error.message << '\n';
             return 2;
         }
     }
@@ -191,12 +192,12 @@ int format_project(const Project& project, const Options& options) {
         if (options.diff) row["diff"] = fmt::unified_diff(change.before, change.result.text, name);
         rows.push_back(std::move(row));
         if (!options.json && !options.preview) {
-            for (const auto& error : change.result.diagnostics) cerr << name << ':' << error.position.line << ':' << error.position.column << ": " << error.code << ": " << error.message << '\n';
-            if (options.diff) cout << fmt::unified_diff(change.before, change.result.text, name);
-            else if (!change.result.edits.empty()) cout << (preview ? "Would format  " : "Formatted  ") << name << '\n';
+            for (const auto& error : change.result.diagnostics) std::cerr << name << ':' << error.position.line << ':' << error.position.column << ": " << error.code << ": " << error.message << '\n';
+            if (options.diff) std::cout << fmt::unified_diff(change.before, change.result.text, name);
+            else if (!change.result.edits.empty()) std::cout << (preview ? "Would format  " : "Formatted  ") << name << '\n';
         }
     }
-    if (options.json || options.preview) cout << json_text({{"format", "cx-fmt/1"}, {"schema", 1},
+    if (options.json || options.preview) std::cout << json_text({{"format", "cx-fmt/1"}, {"schema", 1},
         {"backend", options.format_backend}, {"ok", status == 0}, {"status", failed ? "error" : options.format_check && changed ? "needs-format" : written ? "formatted" : "passed"},
         {"exitCode", status}, {"check", options.format_check}, {"preview", preview}, {"examined", files.size()},
         {"changed", changed}, {"written", written}, {"files", rows}, {"skipped", skipped},

@@ -1,7 +1,6 @@
 #pragma once
 #include <cx/json_profile.hpp>
 #include "filesystem.hpp"
-#include <iostream>
 #include <map>
 #include <memory>
 #include <set>
@@ -18,8 +17,6 @@ inline constexpr char path_separator = ':';
 using Path = fs::path;
 using Json = nlohmann::json;
 using Strings = std::vector<std::string>;
-using std::cerr;
-using std::cout;
 using std::string;
 
 namespace internal {

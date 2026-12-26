@@ -2,18 +2,13 @@
 #pragma once
 #include <cstdint>
 #include "dispatch_error.hpp"
-#include "../../support/cx/core/result.hpp"
+#include "dispatch_limits.hpp"
+#include <expected>
 
 namespace cxrt {
 using Task = int (*)(void *, std::uint64_t);
-struct Limits {
-    std::uint64_t processors;
-    std::uint64_t memory;
-    std::uint64_t quota;
-    std::uint64_t period;
-};
 
-using DispatchResult = cx::Result<std::uint64_t, DispatchError>;
+using DispatchResult = std::expected<std::uint64_t, DispatchError>;
 DispatchResult dispatch_result(std::uint64_t count, std::int32_t requested,
                                Task action, void *context);
 

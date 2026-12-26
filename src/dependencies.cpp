@@ -1,4 +1,5 @@
 #include "manifest.hpp"
+#include <iostream>
 #include "project_selection.hpp"
 #include "upstream.hpp"
 #include "package_registry.hpp"
@@ -125,7 +126,7 @@ void cache_sources(const Plan &plan) {
             fs::remove_all(stage, ignored);
             throw;
         }
-        cerr << "  Cached  " << id << "  sha256:" << digest.substr(0, 16) << "\n";
+        std::cerr << "  Cached  " << id << "  sha256:" << digest.substr(0, 16) << "\n";
     }
 }
 
@@ -176,7 +177,7 @@ void export_bundle(const Plan &plan, const Options &opt) {
         write(stage / "bundle.json", summary);
         fs::rename(stage, out);
         if (!opt.json)
-            cout << u8(out) << "  " << sources.size() << " verified dependencies\nbundle.json  "
+            std::cout << u8(out) << "  " << sources.size() << " verified dependencies\nbundle.json  "
                  << hash(summary) << "\n";
     } catch (...) {
         std::error_code ec;
@@ -260,7 +261,7 @@ Json import_bundle(const Path &root, const Options &opt) {
             throw;
         }
     }
-    cerr << "Restored  " << copies.size() << " sources from " << u8(dir) << "\n";
+    std::cerr << "Restored  " << copies.size() << " sources from " << u8(dir) << "\n";
     return manifest;
 }
 
@@ -442,7 +443,7 @@ int edit_dependency(const Options &options, const Path &manifest_directory) {
                 info["origin"] = declared.at("origins").at(name);
             if (!opt.dry)
                 info["lockSha256"] = file_hash(p.root / "cx.lock");
-            cout << json_text(info);
+            std::cout << json_text(info);
         };
         if (opt.dry && opt.json) {
             Temp tmp;
@@ -466,10 +467,10 @@ int edit_dependency(const Options &options, const Path &manifest_directory) {
                 if (part.edited == part.original)
                     continue;
                 if (files.size() > 1)
-                    cout << "# " << u8(file.filename()) << "\n";
-                cout << part.edited;
+                    std::cout << "# " << u8(file.filename()) << "\n";
+                std::cout << part.edited;
                 if (!part.edited.ends_with('\n'))
-                    cout << "\n";
+                    std::cout << "\n";
             }
             return;
         }
@@ -517,12 +518,12 @@ int edit_dependency(const Options &options, const Path &manifest_directory) {
                         continue;
                     const auto &build = up.at("build");
                     if (build.contains("skippedCMake"))
-                        cerr << "  Headers  " << id << "  CMake skipped ("
+                        std::cerr << "  Headers  " << id << "  CMake skipped ("
                              << build.at("skippedCMake").at("code").get<string>()
                              << "). Set [adapters." << up.at("alias").get<string>()
                              << ".cmake] to require target translation.\n";
                     else if (build.at("frontend") == "cmake")
-                        cerr << "  Imported  " << id << "  CMake "
+                        std::cerr << "  Imported  " << id << "  CMake "
                              << build.at("target").get<string>() << " ("
                              << build.at("interface").at("sources").size() << " sources)\n";
                 }
@@ -535,7 +536,7 @@ int edit_dependency(const Options &options, const Path &manifest_directory) {
                     if (matches(*it, part.edited))
                         write(*it, part.original);
                 } catch (const std::exception &err) {
-                    cerr << "cx[rollback] " << u8(*it) << ": " << err.what() << "\n";
+                    std::cerr << "cx[rollback] " << u8(*it) << ": " << err.what() << "\n";
                 }
             }
             throw;
@@ -555,7 +556,7 @@ int edit_dependency(const Options &options, const Path &manifest_directory) {
             edit("origins", nullptr, file);
         change(true);
         if (!opt.dry && !opt.json)
-            cout << "Removed " << name << "\n";
+            std::cout << "Removed " << name << "\n";
         return 0;
     }
     if (!matches.empty())
@@ -593,7 +594,7 @@ int edit_dependency(const Options &options, const Path &manifest_directory) {
         edit("origins", origin, file);
     change(false);
     if (!opt.dry && !opt.json)
-        cout << "Added " << name << " " << (direct.is_null() ? req : direct.dump()) << " to "
+        std::cout << "Added " << name << " " << (direct.is_null() ? req : direct.dump()) << " to "
              << alias << "\n";
     return 0;
 }

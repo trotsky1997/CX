@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include <iostream>
 #include "cross.hpp"
 #include "wasm.hpp"
 #include "parallel.hpp"
@@ -1058,7 +1059,7 @@ void enforce_features(const Plan &plan, const Compiler &cc, const Options &opt) 
                          "\nRun cx capabilities --compiler " + backend.family + " --json");
             }
         if (opt.command == "build" && verbose)
-            cerr << "Verified  " << proofs.size() << " required feature probes\n";
+            std::cerr << "Verified  " << proofs.size() << " required feature probes\n";
     };
     require_for(cc, false);
     if (cc.generator)
@@ -1076,11 +1077,11 @@ int capabilities(const Options &opt) {
                     row["reference"] = t.revision;
                 probes.push_back(std::move(row));
             } else
-                cout << t.name << "  " << t.standard
+                std::cout << t.name << "  " << t.standard
                      << (t.revision.empty() ? "" : "  " + t.revision) << "\n";
         }
         if (opt.json)
-            cout << Json{{"schema", 1},
+            std::cout << Json{{"schema", 1},
                          {"command", "capabilities"},
                          {"listed", true},
                          {"probes", probes}}
@@ -1141,14 +1142,14 @@ int capabilities(const Options &opt) {
             ok = false;
         if (opt.json)
             continue;
-        cout << item.at("status").get<string>() << "  " << item.at("feature").get<string>() << "  "
+        std::cout << item.at("status").get<string>() << "  " << item.at("feature").get<string>() << "  "
              << item.value("mode", "") << "  " << item.at("tested").get<string>()
              << (item.at("required").get<bool>() ? "  required" : "") << "\n";
         if (verbose && item.contains("reason"))
-            cerr << "    " << item.at("reason").get<string>() << "\n";
+            std::cerr << "    " << item.at("reason").get<string>() << "\n";
     }
     if (opt.json)
-        cout << Json{{"schema", 1},
+        std::cout << Json{{"schema", 1},
                      {"compiler", cc.data()},
                      {"target", opt.target.empty() ? host().id : opt.target},
                      {"probes", data},

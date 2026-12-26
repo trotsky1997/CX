@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "wasm.hpp"
+#include <iostream>
 #include "wasm_memory_plan.hpp"
 #include "wasm_export_names.hpp"
 #include "cuda.hpp"
@@ -439,7 +440,7 @@ int wasm_command(const Options &input) {
             doc["executable"] = u8(file);
             doc["programSha256"] = file_hash(file);
             doc["targetPack"] = digest;
-            cout << json_text(doc);
+            std::cout << json_text(doc);
         }
         return r.status;
     }
@@ -465,17 +466,17 @@ int wasm_command(const Options &input) {
             report["exports"] = core_exports(file);
     }
     if (o.json)
-        cout << json_text(report);
+        std::cout << json_text(report);
     else {
-        cout << "Valid WebAssembly " << (component ? "component" : "module") << "   "
+        std::cout << "Valid WebAssembly " << (component ? "component" : "module") << "   "
              << fs::file_size(file) << " bytes   " << u8(file) << "\n";
         if (o.action == "inspect") {
-            cout << report.at("metadata").dump(2) << "\n";
+            std::cout << report.at("metadata").dump(2) << "\n";
             if (component)
-                cout << wit << "\n";
+                std::cout << wit << "\n";
             else
                 for (auto &e : report.at("exports"))
-                    cout << "  " << e.at("kind").get<string>() << "  " << e.at("name").dump()
+                    std::cout << "  " << e.at("kind").get<string>() << "  " << e.at("name").dump()
                          << "\n";
         }
     }

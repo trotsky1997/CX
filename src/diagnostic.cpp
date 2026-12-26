@@ -1,4 +1,5 @@
 #include "native_cxc_profile.hpp"
+#include <iostream>
 #include "native_cpp2_profile.hpp"
 #include "native_incremental_cache.hpp"
 #include "native_production_facts.hpp"
@@ -787,7 +788,7 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
             failure.diagnostics=std::move(records);
             throw failure;
         }
-        if(verbose || records.empty())std::osyncstream(cerr)<<result.err;
+        if(verbose || records.empty())std::osyncstream(std::cerr)<<result.err;
         else if(!opt.json)print_diagnostics(records);
         return result.err;
     }
@@ -843,7 +844,7 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
         throw failure;
     }
     if (verbose || records.empty())
-        std::osyncstream(cerr) << result.err;
+        std::osyncstream(std::cerr) << result.err;
     else if (!opt.json)
         print_diagnostics(records);
     return result.err;
@@ -864,7 +865,7 @@ void publish_compile_facts(const Path& root, const Options& opt, Json& summary) 
     Json collection{{"format","cx-compile-facts/1"},{"context",analyzer_collection_context(root,opt,summary)},{"units",std::move(units)}};
     write(file,collection.dump(2)+"\n");
     summary["compileFactsFile"] = u8(file);
-    if (!opt.json) cerr << "Compile facts  " << u8(file) << "\n";
+    if (!opt.json) std::cerr << "Compile facts  " << u8(file) << "\n";
     publish_project_analyzer(root,opt,summary,collection);
 }
 } // namespace cx

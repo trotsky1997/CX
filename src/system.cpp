@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include <iostream>
 #include "child.hpp"
 #include "logging_config.hpp"
 #include <cstdlib>
@@ -242,7 +243,7 @@ static internal::ProcessResult spawn_child(const Path &program, const Strings &a
         for (size_t i = 1; i < shown.size(); ++i)
             if (shown[i - 1] == "--env" || shown[i - 1] == "--wasi-env")
                 shown[i] = "<redacted>";
-        cerr << "    > " << u8(program) << " " << join(shown, " ") << "\n";
+        std::cerr << "    > " << u8(program) << " " << join(shown, " ") << "\n";
     }
     const auto started=std::chrono::steady_clock::now();
     auto result=child::run(program, args, dir, capture, input, extra);
@@ -321,7 +322,7 @@ string invoke(const Path &program, const Strings &args, const Path &dir, const s
     if (diagnostics)
         *diagnostics = r.err;
     if (!r.err.empty())
-        cerr << r.err;
+        std::cerr << r.err;
     return r.out;
 }
 } // namespace cx

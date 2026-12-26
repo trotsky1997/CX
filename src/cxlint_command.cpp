@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include <iostream>
 #include "cxlint.hpp"
 #include "cxlint_facts.hpp"
 #include "cxlint_fact_import.hpp"
@@ -335,10 +336,10 @@ int native_lint(const Options& options) {
             entries.push_back({{"id", rule.id}, {"description", rule.description},
                                {"supportsFix", rule.supports_fix}});
             if (!options.json)
-                cout << rule.id << "  " << rule.description << "\n";
+                std::cout << rule.id << "  " << rule.description << "\n";
         }
         if (options.json)
-            cout << json_text({{"schema", 1}, {"engine", "cxlint"}, {"rules", entries}});
+            std::cout << json_text({{"schema", 1}, {"engine", "cxlint"}, {"rules", entries}});
         return 0;
     }
 
@@ -490,22 +491,22 @@ int native_lint(const Options& options) {
     const int status = compiler.status || has_error ||
         (options.strict && !findings.empty()) || (options.deny_warnings && has_warning) ? 1 : 0;
     if (options.json) {
-        cout << json_text({{"schema", 1}, {"engine", "cxlint"}, {"checked", chosen.files.size()},
+        std::cout << json_text({{"schema", 1}, {"engine", "cxlint"}, {"checked", chosen.files.size()},
                           {"status", status}, {"diagnostics", findings}, {"suppressedDiagnostics", suppressed}, {"analyzerEvidence",analyzer_evidence}, {"patch", patch_text},
                           {"applied", will_apply}, {"compileFacts", options.compile_facts}, {"sourceOnly", options.lint_source_only}, {"formatAfterFix",options.lint_format_after_fix},
                           {"compilerStatus", compiler.status}, {"compilerReports", compiler.reports}});
     } else {
-        if (options.command == "fix") cout << patch_text;
+        if (options.command == "fix") std::cout << patch_text;
         std::size_t hidden=0;
         for (const auto& row : findings) {
             if (row.contains("displaySelection") && row["displaySelection"].is_object() && !row["displaySelection"].value("visible", true)) { ++hidden; continue; }
-            cerr << row.value("path", row.value("source", string())) << ":" << row.value("line", 0) << ":"
+            std::cerr << row.value("path", row.value("source", string())) << ":" << row.value("line", 0) << ":"
                  << row.value("column", 0) << ": " << row.value("severity", "warning")
                  << " [" << row.value("rule", "") << "] " << row.value("message", "") << "\n";
         }
-        if (hidden) cerr << "    " << hidden << " diagnostic(s) hidden by display selection\n";
-        if (!suppressed.empty()) cerr << "    " << suppressed.size() << " CXLINT finding(s) suppressed by explicit source ranges\n";
-        cerr << "    CXLINT  " << findings.size() << " finding(s), " << chosen.files.size()
+        if (hidden) std::cerr << "    " << hidden << " diagnostic(s) hidden by display selection\n";
+        if (!suppressed.empty()) std::cerr << "    " << suppressed.size() << " CXLINT finding(s) suppressed by explicit source ranges\n";
+        std::cerr << "    CXLINT  " << findings.size() << " finding(s), " << chosen.files.size()
              << " files\n";
     }
     return status;

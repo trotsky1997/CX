@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "locked_sources.hpp"
+#include <iostream>
 #include "project_lock_context.hpp"
 #include "output.hpp"
 #include "upstream.hpp"
@@ -705,14 +706,14 @@ int prune(const Options &opt) {
                        {"retained", retained},
                        {"differences", differences},
                        {"hints", hints}};
-        cout << json_text(report);
+        std::cout << json_text(report);
     } else {
         for (const auto &diff : differences)
-            cout << "changed  " << diff.at("request").get<string>() << "  "
+            std::cout << "changed  " << diff.at("request").get<string>() << "  "
                  << diff.at("id").get<string>() << "." << diff.at("field").get<string>() << "\n";
-        cout << status << "  " << stale.size() << " stale, " << retained.size() << " current\n";
+        std::cout << status << "  " << stale.size() << " stale, " << retained.size() << " current\n";
         for (const auto &hint : hints)
-            cout << hint << "\n";
+            std::cout << hint << "\n";
     }
     return blocked ? 1 : 0;
 }
@@ -816,22 +817,22 @@ int exchange(const Options &opt, const LockedSources &mode) {
     }
     report["hints"] = hints;
     if (opt.json)
-        cout << json_text(report);
+        std::cout << json_text(report);
     else {
         for (auto &line : report.at("sources"))
-            cout << line.at("status").get<string>() << "  " << line.at("id").get<string>() << "@"
+            std::cout << line.at("status").get<string>() << "  " << line.at("id").get<string>() << "@"
                  << line.at("version").get<string>() << "  " << line.at("request").get<string>()
                  << "  sha256:" << line.at("sourceSha256").get<string>() << "\n";
         for (auto &change : items.differences)
-            cout << "changed  " << change.at("request").get<string>() << "  "
+            std::cout << "changed  " << change.at("request").get<string>() << "  "
                  << change.at("id").get<string>() << "." << change.at("field").get<string>()
                  << "\n";
-        cout << report.at("status").get<string>() << "  " << verified << " verified, " << missing
+        std::cout << report.at("status").get<string>() << "  " << verified << " verified, " << missing
              << " missing, " << damaged << " damaged, " << restored << " restored\n";
         if (!kit.fingerprint.empty())
-            cout << "bundle.json  " << kit.fingerprint << "\n";
+            std::cout << "bundle.json  " << kit.fingerprint << "\n";
         for (auto &hint : hints)
-            cout << hint << "\n";
+            std::cout << hint << "\n";
     }
     return blocked ? 1 : 0;
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxanalyzer_command.hpp"
+#include <iostream>
 #include "analyzer_project.hpp"
 #include <cx/analyzer/command.hpp>
 namespace cx {
@@ -8,7 +9,7 @@ int analyzer_command(const Options& options) {
         auto capabilities = analyzer::Context::capabilities();
         capabilities["project"] = {{"configuration", "analyzer"}, {"normalCheck", true}, {"existingMaterials", ".cx/compile_facts.json"},
             {"explicitRefresh", true}, {"compilerInvocation", "recorded-single-C++-translation-unit-native-CXC"}, {"automaticDependencyResolution", false}, {"crossTranslationUnitSemantics", false}};
-        cout << capabilities.dump(2) << '\n'; return 0;
+        std::cout << capabilities.dump(2) << '\n'; return 0;
     }
     if (options.analyzer_project && options.analyzer_operation != "capabilities") return analyzer_project_command(options);
     analyzer::Command command;

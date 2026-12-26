@@ -38,4 +38,13 @@ static inline bool dispatch_serial_budget(std::uint64_t count,std::int32_t reque
     }
     return false;
 }
+// The public request is int32. On the positive branch, every value is
+// exactly representable in uint64_t; never convert a nonpositive request.
+// No fallible generic conversion is needed for this one real caller.
+static inline bool dispatch_requested_budget(std::uint64_t count,std::int32_t requested,
+        std::uint64_t& result) noexcept {
+    if(requested<=0)return false;
+    result=dispatch_min_u64(count,static_cast<std::uint64_t>(requested));
+    return true;
+}
 } // namespace cxrt::detail

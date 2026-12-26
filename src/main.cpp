@@ -5,6 +5,7 @@
 #include "diagnostic.hpp"
 #include "sdk.hpp"
 #include "output.hpp"
+#include "console_bytes.hpp"
 #include "arguments.hpp"
 #include "cxfmt_range_options.hpp"
 #include "cli_paths.hpp"
@@ -124,14 +125,12 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
        !cx::cli::manifest_path_supported(args[1])))
         cx::fail("manifest-path","--manifest-path currently supports project config, project metadata, project plan, build, run, check, test, lock, sync, add, remove, pkg tree, update and pkg why only");
     if(version_request){
-        if(machine)std::cout << cx::json_text({{"format","cx-version/1"},{"schema",1},{"name","cx"},
-                                  {"version",CX_VERSION},{"host",cx::host().id},{"manifest","TOML 1.0"}});
-        else std::cout << "cx " << CX_VERSION << '\n';
-        return 0;
+        if(machine)return cx::console::out(cx::json_text({{"format","cx-version/1"},{"schema",1},{"name","cx"},
+                                  {"version",CX_VERSION},{"host",cx::host().id},{"manifest","TOML 1.0"}}))?0:1;
+        return cx::console::out("cx ",CX_VERSION,'\n')?0:1;
     }
     if(!machine && !explicit_catalog && !group.empty()){
-        std::cout << cx::cli::group_usage(group);
-        return 0;
+        return cx::console::out(cx::cli::group_usage(group))?0:1;
     }
     // Discard inactive commands as they are declared. Full catalog construction
     // is reserved for top-level help and command discovery.
@@ -1281,8 +1280,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
     }
     if(machine || explicit_catalog) {
         if(root_discovery || !group.empty() || explicit_catalog){
-            std::cout << cx::json_text(cx::cli::describe_cli_v2(app,CX_VERSION,protocol));
-            return 0;
+            return cx::console::out(cx::json_text(cx::cli::describe_cli_v2(app,CX_VERSION,protocol)))?0:1;
         }
         const auto help=cx::cli::help_ownership(args,true,false,false);
         if(!help.requested && protocol(args.at(1)))
@@ -1302,12 +1300,13 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         args.erase(sep, args.end());
     }
     if(root_discovery) {
-        std::cout << cx::cli::primary_usage();
+        if(!cx::console::out(cx::cli::primary_usage()))return 1;
         if(full_help){
-            for(auto category:cx::cli::groups)std::cout << '\n' << cx::cli::group_usage(category.text);
-            std::cout << "\nCOMMAND REFERENCE\n";
+            for(auto category:cx::cli::groups)
+                if(!cx::console::out('\n',cx::cli::group_usage(category.text)))return 1;
+            if(!cx::console::out("\nCOMMAND REFERENCE\n"))return 1;
             for(const auto& command:app.commands)
-                std::cout << "  cx " << cx::cli::canonical_command(command.name) << "  " << command.description << '\n';
+                if(!cx::console::out("  cx ",cx::cli::canonical_command(command.name),"  ",command.description,'\n'))return 1;
         }
         return 0;
     }
@@ -1315,11 +1314,9 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         auto &selected = app.selected(args[1]);
         options.command = selected.name;
         if (!selected.parse(args)) {
-            if (machine)
-                std::cout << cx::json_text(cx::cli::describe_cli_v2(app,CX_VERSION,protocol));
-            else
-                std::cout << cx::cli::path_usage(selected.usage(), route);
-            return 0;
+            if(machine)
+                return cx::console::out(cx::json_text(cx::cli::describe_cli_v2(app,CX_VERSION,protocol)))?0:1;
+            return cx::console::out(cx::cli::path_usage(selected.usage(), route))?0:1;
         }
         if(selected.name=="sdk-list" || selected.name=="sdk-install" || selected.name=="sdk-verify"){
             options.command="toolchain";
@@ -1327,9 +1324,9 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         }
     } catch (const cx::cli::Invalid &e) {
         if (machine)
-            std::cout << cx::json_text(cx::failure(public_command, "arguments", e.message, e.status));
+            (void)cx::console::out(cx::json_text(cx::failure(public_command, "arguments", e.message, e.status)));
         else
-            std::cerr << e.message << "\nRun with --help for more information.\n";
+            (void)cx::console::err(e.message,"\nRun with --help for more information.\n");
         return e.status;
     }
     if(options.command=="plan" || options.command=="tree" || options.command=="why" ||
@@ -1374,11 +1371,11 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         if (watch_control.size() != 2)
             cx::fail("arguments", "--control expects PID and pause, retry or stop");
         auto result = cx::windows_watch_signal(watch_control[0], watch_control[1]);
-        if (options.json)
-            std::cout << cx::json_text(cx::Json{{"format", "cx-watch-control/1"},
+        if(options.json&&!cx::console::out(cx::json_text(cx::Json{{"format", "cx-watch-control/1"},
                                                 {"pid", watch_control[0]},
                                                 {"operation", watch_control[1]},
-                                                {"ok", result == 0}});
+                                                {"ok", result == 0}})))
+            return result==0?1:result;
         return result;
     }
 #endif
@@ -1636,9 +1633,9 @@ int main(int argc, char **argv) {
         return cli(std::move(args), machine, command, selected_manifest);
     } catch (const cx::cli::Invalid &e) {
         if (machine)
-            std::cout << cx::json_text(cx::failure(command, "arguments", e.message, e.status));
+            (void)cx::console::out(cx::json_text(cx::failure(command, "arguments", e.message, e.status)));
         else
-            std::cerr << e.message << "\nRun with --help for more information.\n";
+            (void)cx::console::err(e.message,"\nRun with --help for more information.\n");
         return e.status;
     } catch (const cx::internal::Failure &e) {
         auto records = e.diagnostics;
@@ -1670,17 +1667,17 @@ int main(int argc, char **argv) {
                 if (!evidence.value("diagnostics", cx::Json::array()).empty())
                     event["diagnostics"] = evidence.at("diagnostics");
             }
-            std::cout << cx::json_text(event);
+            (void)cx::console::out(cx::json_text(event));
         }
         if (rich && !cx::verbose) {
             if (!machine)
                 cx::print_diagnostics(records);
         } else
-            std::cerr << "cx[" << e.code << "] " << e.what() << "\n";
+            (void)cx::console::err("cx[",e.code,"] ",e.what(),'\n');
     } catch (const std::exception &e) {
         if (machine)
-            std::cout << cx::json_text(cx::failure(command, "error", e.what()));
-        std::cerr << "cx[error] " << e.what() << "\n";
+            (void)cx::console::out(cx::json_text(cx::failure(command, "error", e.what())));
+        (void)cx::console::err("cx[error] ",e.what(),'\n');
     }
     return 1;
 }

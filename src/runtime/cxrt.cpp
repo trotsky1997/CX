@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxrt.hpp"
-#include "../../support/cx/core/checked_integer_ops.hpp"
 #include "dispatch_execution.hpp"
+#if !CXRT_NATIVE_WORKERS && !defined(_WIN32)
+// Only the explicit Hosted Linux maintenance sysconf path needs the
+// general checked page-count conversion and multiplication.
+#include "../../support/cx/core/checked_integer_ops.hpp"
+#endif
 #include <cstdio>
 #include <stdexcept>
 
@@ -107,11 +111,9 @@ uint64_t jobs(uint64_t count, std::int32_t requested) noexcept {
     uint64_t serial = 0;
     if (detail::resolve_serial_dispatch_budget(count, requested, serial))
         return serial;
-    if (requested > 0) {
-        if (const auto budget = cx::try_cast<uint64_t>(requested))
-            return detail::dispatch_min_u64(count, *budget);
-        return 1;
-    }
+    uint64_t explicit_budget = 0;
+    if (detail::dispatch_requested_budget(count, requested, explicit_budget))
+        return explicit_budget;
     return detail::dispatch_min_u64(count, automatic_jobs(measure()));
 }
 

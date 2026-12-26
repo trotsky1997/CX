@@ -1,4 +1,5 @@
 #include "safety.hpp"
+#include <iostream>
 #include "output.hpp"
 #include <algorithm>
 
@@ -161,22 +162,22 @@ int describe_safety(const Plan &plan, const Options &opt) {
     for (auto &issue : plan.issues)
         evidence["blockers"].push_back(issue);
     if (opt.json)
-        cout << json_text(evidence);
+        std::cout << json_text(evidence);
     else {
         for (const auto &[id, policy] : evidence.at("policies").items()) {
-            cout << id << "  semantic  " << policy.at("mode").get<string>() << "  guarantee="
+            std::cout << id << "  semantic  " << policy.at("mode").get<string>() << "  guarantee="
                  << policy.at("guarantee").get<string>()
                  << " unsafe=" << policy.at("unsafe").get<string>();
             if (policy.contains("max_unsafe_blocks"))
-                cout << " max_unsafe_blocks=" << policy.at("max_unsafe_blocks").get<size_t>();
-            cout << "\n";
+                std::cout << " max_unsafe_blocks=" << policy.at("max_unsafe_blocks").get<size_t>();
+            std::cout << "\n";
         }
         for (auto &row : evidence.at("rules"))
-            cout << row.at("package").get<string>() << "  " << row.at("rule").get<string>() << "  "
+            std::cout << row.at("package").get<string>() << "  " << row.at("rule").get<string>() << "  "
                  << row.at("request").get<string>() << "  " << row.at("evidence").get<string>()
                  << "\n";
         for (auto &why : evidence.at("blockers"))
-            cerr << "cx[safety] " << why.get<string>() << "\n";
+            std::cerr << "cx[safety] " << why.get<string>() << "\n";
     }
     return evidence.at("blockers").empty() ? 0 : 1;
 }

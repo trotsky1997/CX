@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include <iostream>
 #include "sandbox_paths.hpp"
 #include "snapshot.hpp"
 #include "output.hpp"
@@ -17,7 +18,7 @@ Json call(const Strings &args, const Path &exe, const Path &cwd, bool allow_fail
     auto result = run_process(exe, args, cwd);
     auto data = Json::parse(result.out, nullptr, false);
     if (!result.err.empty())
-        cerr << result.err;
+        std::cerr << result.err;
     if (!data.is_object())
         fail("audit", "could not read a build report (exit " + std::to_string(result.status) +
                           ")\n" + result.err);
@@ -316,16 +317,16 @@ int audit_build(const Project &project, const Options &opt) {
         write(to / "report.json", json_text(report));
     }
     if (opt.json)
-        cout << json_text(report);
+        std::cout << json_text(report);
     else {
-        cout << "Audit " << report.at("status").get<string>() << "  "
+        std::cout << "Audit " << report.at("status").get<string>() << "  "
              << incremental.stats.at("cached").dump() << " reused / " << clean.stats.at("compiled").dump()
              << " clean units\n";
         if (!diff.is_null())
-            cout << "First difference  " << diff.at("section").get<string>()
+            std::cout << "First difference  " << diff.at("section").get<string>()
                  << diff.at("path").get<string>() << "\n";
         if (report.contains("evidence"))
-            cout << report.at("evidence").get<string>() << "\n";
+            std::cout << report.at("evidence").get<string>() << "\n";
     }
     return ok ? 0 : 1;
 }

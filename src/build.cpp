@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include <iostream>
 #include "resolutions.hpp"
 #include "diagnostic.hpp"
 #include "cps_consumer.hpp"
@@ -428,13 +429,13 @@ struct Group {
                 (current(stamp, action, {dst}) || restore_action(plan.root, action, {dst}))) {
                 if (!current(stamp, action, {dst}))
                     record(stamp, action, {dst});
-                cerr << " Reusing  " << id << "/" << label << " (verified generated module)\n";
+                std::cerr << " Reusing  " << id << "/" << label << " (verified generated module)\n";
                 add(id, dst, false, {}, gen.at("provides"));
                 continue;
             }
             Temp tmp;
             auto output = tmp.dir / dst.filename();
-            cerr << "Generate  " << id << "/" << label << " via " << tool_id
+            std::cerr << "Generate  " << id << "/" << label << " via " << tool_id
                  << (cacheable ? "" : " (opaque task, not cached)") << "\n";
             if (sealed) {
 #ifdef _WIN32
@@ -753,7 +754,7 @@ struct Group {
                                 ")\n" + trim(scan.err + "\n" + scan.out),
                             u.file, base, &opt);
             if (!scan.err.empty())
-                std::osyncstream(cerr) << scan.err;
+                std::osyncstream(std::cerr) << scan.err;
             write(base / (name + ".ddi"), scan.out);
         }
         args.insert(args.end(),
@@ -768,7 +769,7 @@ struct Group {
             fail_source("compiler", "preprocessing " + u.label + "\n" + prep.err, u.file, base,
                         &opt);
         if (!prep.err.empty())
-            std::osyncstream(cerr) << prep.err;
+            std::osyncstream(std::cerr) << prep.err;
         if (!u.c_source())
             module_dependencies(u, name);
         // Retain the real scanner output with the exact include closure. An import
@@ -1157,7 +1158,7 @@ struct Group {
                 u.hit = true;
                 u.reason = "verified syntax and type check";
             } else {
-                std::osyncstream(cerr) << "   Check  " << u.label << "\n";
+                std::osyncstream(std::cerr) << "   Check  " << u.label << "\n";
                 u.messages = compile_source(cc, plan.root, base, u.file, u.command,
                                             "checking " + u.label, u.diagnostics, opt, &diagnostic_policy, collect_facts ? &u.compile_facts : nullptr);
                 record(receipt, u.key, {});
@@ -1184,7 +1185,7 @@ struct Group {
                     } else
                         u.reason = "compiled SDK module in shared cache";
                 } else {
-                    std::osyncstream(cerr)
+                    std::osyncstream(std::cerr)
                         << " Compile  " << u.label
                         << (u.module.empty() ? "" : "  [" + u.module + "]") << "\n";
                     if (u.device())
@@ -1569,7 +1570,7 @@ struct Builder {
                 return {};
             }
             if (opt.command == "build" && !opt.json)
-                cout << u8(result) << "\n";
+                std::cout << u8(result) << "\n";
             return result;
         }
         if (testing && opt.command == "boundary") {
@@ -1611,7 +1612,7 @@ struct Builder {
         if (!pkg.is_host)
             outputs[pkg.id] = u8(result);
         if (opt.command == "build" && !pkg.is_host && !opt.json)
-            cout << u8(result) << "\n";
+            std::cout << u8(result) << "\n";
         return result;
     }
 };
@@ -1690,7 +1691,7 @@ int execute_native_provider(const Plan& plan,const Compiler& cc,const Options& o
                {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
                    std::chrono::steady_clock::now()-started).count()}}}};
     if(opt.json) build_event(opt,data);
-    else cout << "Native module provider object: " << u8(product.object) << "\nNative module BMI: " << u8(product.bmi) << "\n";
+    else std::cout << "Native module provider object: " << u8(product.object) << "\nNative module BMI: " << u8(product.bmi) << "\n";
     transaction.keep=true;
     return 0;
 }
@@ -1755,7 +1756,7 @@ int execute_native_importer(const Plan& plan,const Compiler& cc,const Options& o
     transaction.keep=true;
     if(opt.command=="run") return launch(app,opt,plan.root,data);
     if(opt.json) build_event(opt,data);
-    else cout << u8(app) << "\n";
+    else std::cout << u8(app) << "\n";
     return 0;
 }
 int execute_native_sdk_module(const Plan& plan,const Compiler& cc,const Options& opt) {
@@ -1827,7 +1828,7 @@ int execute_native_sdk_module(const Plan& plan,const Compiler& cc,const Options&
     if(opt.command=="run")
         return launch(tx.published(app),native_app_run_options(plan.nodes.at(application.app).cfg.at("native"),opt),plan.root,data);
     if(opt.json)build_event(opt,data);
-    else cout<<published(app)<<"\n";
+    else std::cout<<published(app)<<"\n";
     return 0;
 }
 int execute_native_module_batch(const Plan& plan,const Compiler& cc,const Options& opt) {
@@ -2094,7 +2095,7 @@ int execute_native_module_batch(const Plan& plan,const Compiler& cc,const Option
     if(batch)data["nativeModuleBatch"]=*batch;
     if(opt.command=="run")return launch(executable,opt,plan.root,data);
     if(opt.json)build_event(opt,data);
-    else cout<<u8(executable)<<"\n";
+    else std::cout<<u8(executable)<<"\n";
     return 0;
 }
 int execute_native_strict_module_program(const Plan& plan,const Compiler& cc,const Options& opt) {
@@ -2161,7 +2162,7 @@ int execute_native_strict_module_program(const Plan& plan,const Compiler& cc,con
     transaction.keep=true;
     if(opt.command=="run")return launch(app,opt,plan.root,data);
     if(opt.json)build_event(opt,data);
-    else cout<<u8(app)<<"\n";
+    else std::cout<<u8(app)<<"\n";
     return 0;
 }
 int execute_native_strict_program(const Plan& plan,const Compiler& cc,const Options& opt) {
@@ -2224,7 +2225,7 @@ int execute_native_strict_program(const Plan& plan,const Compiler& cc,const Opti
     transaction.keep=true;
     if(opt.command=="run")return launch(app,opt,plan.root,data);
     if(opt.json)build_event(opt,data);
-    else cout << u8(app) << "\n";
+    else std::cout << u8(app) << "\n";
     return 0;
 }
 int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options& opt) {
@@ -2420,7 +2421,7 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
         Suite suite{plan,opt,cc};suite.run_native(root_node,executable,u8(executable));return suite.finish("",&data);
     }
     if(opt.json)build_event(opt,data);
-    else cout<<u8(executable)<<"\n";
+    else std::cout<<u8(executable)<<"\n";
     return 0;
 }
 } // namespace
@@ -2532,7 +2533,7 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
                           {"reusedInputRecords", inputs.reused_paths.load()},
                           {"prefetchHints", inputs.prefetched.load()}};
     if (opt.timings || !env("CX_TIMINGS").empty())
-        cerr << " Timings  " << summary.at("timings").dump() << "\n";
+        std::cerr << " Timings  " << summary.at("timings").dump() << "\n";
     if (opt.command == "call" && opt.interaction) {
         auto &step = *opt.interaction;
         step.compiler = cc.data();
@@ -2555,7 +2556,7 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
             plan.root, cc.data(), observed_workspace, Json::object(), inputs.project);
     write(artifact_root(plan.root) / "compile_commands.json", builder.database.dump(2) + "\n");
     build_event(opt, summary);
-    cerr << "Finished  " << builder.compiled << " compiled, " << builder.hits << " cached\n";
+    std::cerr << "Finished  " << builder.compiled << " compiled, " << builder.hits << " cached\n";
     if (opt.command == "boundary")
         return examine_boundary(plan, cc, opt, builder.boundary_products);
     if (opt.command == "call")

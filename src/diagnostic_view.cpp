@@ -1,4 +1,5 @@
 #include "diagnostic.hpp"
+#include <iostream>
 #include <algorithm>
 #include <charconv>
 #include <cctype>
@@ -394,6 +395,6 @@ string render_diagnostics(const Json &records, bool color) {
 void print_diagnostics(const Json &records) {
     auto body = render_diagnostics(records, color_terminal());
     if (!body.empty())
-        std::osyncstream(cerr) << body;
+        std::osyncstream(std::cerr) << body;
 }
 } // namespace cx
