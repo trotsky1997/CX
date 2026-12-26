@@ -55,3 +55,7 @@ S40B 只拥有在经过实际 S40 自举和 S40A 模块化补修后，**S01–S3
 S40B 当前冻结；S40A 完整实际发布后才开两个 S40B milestones/PR，所有必需 B1–B6 通过时两仓各发布一次 source release `stage-0.1.0-m2-s40b` 并关闭 milestone。S41 必须等待 S40A 和 S40B 完整通过并正式发布。后续 S41–S64 任务及 SIMD 归属不变。
 
 参考：[64+S40A+S40B 主路线](0.1.0-m2-native-strict-roadmap.md)、[S40A Modules-first 历史补修](stage-40a-modules-first-remediation.md)、[S40 当前自举计划](stage-40-native-self-bootstrap.md)。
+
+## 前沿安全技术的唯一归属
+
+[Native 前沿技术专项计划](0.1.0-m2-experimental-native-technology-plan.md)：CXCOLA 核心吸收 Clang lifetime / C bounds safety / GNU 静态分析的适用思路，在 S40B 历史真实语义范围内统一所有权、边界、资源、作用域、跨函数/模块事实。只使用 CXC 自有证明；不等同 warning、符号执行启发式或已弃用 MPX。并发只证明实际有同步合同和测试的范围。S49/S50 仅消费，S54/S60 的新增 VM、元编程、显式并行、事务功能不归 S40B。仍冻结。

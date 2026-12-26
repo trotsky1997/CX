@@ -3528,3 +3528,8 @@ MSVC 后端源码增量　新增工具链/SDK 发现、原生编译/链接/归�
     - [ ] 功能源码：cxanalyzer_context.cpp、cxanalyzer_lowir.cpp、cxanalyzer_command.cpp、editor_analyzer.cpp、cxanalyzer_cli.py CMake/native/协议测试源码及文档已登记。
 
 参考资料　[Clang Static Analyzer](https://clang.llvm.org/docs/ClangStaticAnalyzer.html) · [rust-analyzer Architecture](https://rust-analyzer.github.io/book/contributing/architecture.html) · [rust-analyzer Developer Guide](https://rust-analyzer.github.io/book/contributing/guide.html)。
+
+
+## Native 前沿技术专项（现有阶段内、未启动）
+
+[Clang/GNU 与 WG21 前沿技术的自有实现阶段计划](docs/milestones/0.1.0-m2-experimental-native-technology-plan.md)：S40B 安全证明与边界、S49/S50 诊断消费、S54 语义 VM/反射/Contracts/Metaclasses、S60 矩阵/SIMD/显式并行/有界事务实验、S62 核消费、S63 证明驱动优化、S64 发行。66 正式阶段不变，S40 当前，其余冻结。
