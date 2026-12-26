@@ -57,8 +57,8 @@ int main(int argc, char** argv) {
     auto missing_rules=profile;missing_rules.erase("strictRuleScope");assert(!native_runtime_strict_capability(missing_rules));
     missing_rules=profile;missing_rules["strictRuleScope"]="unknown";assert(!native_runtime_strict_capability(missing_rules));
     profile["fullStrict"]=true;assert(!native_runtime_strict_capability(profile));
-    auto policy=Json::parse(R"({"kind":"policy","schema":"cxc.native.safety.v1","mode":1,"backend":"native","frontend":"CXCfronted","scope":"native-runtime-scope-v1","rulesScope":"native-language-rules-v1","fullStrict":false,"cxxEdition":26})");
-    auto summary=Json::parse(R"({"kind":"summary","functions":2,"unsafe":0,"errors":0,"initializedFunctions":2,"initializationPartitions":2,"referenceBindings":1,"closedAliasReads":2,"typeIdentityChecks":3,"lookupIdentityChecks":2,"conversionChecks":2,"selectedCallChecks":1,"templateInstanceChecks":1,"templateCallChecks":1,"templateInstanceReuses":0,"constraintSelectionChecks":1,"specializationChecks":1,"normalizedConstraintSelectionChecks":1,"constantValueChecks":2,"constantCallChecks":1,"editionFeatureChecks":1,"sourceFunctionsChecked":3,"constantOnlyFunctions":1,"loopProofChecks":1,"controlTransferChecks":1,"cfgNodes":3,"cfgEdges":2,"cfgWorkSteps":3,"cfgEdgeWorkSteps":2,"cfgRounds":1,"cfgBlocks":2,"cfgInstructions":2,"cfgScheduleNodeSteps":5,"cfgScheduleEdgeSteps":2,"objectLayoutChecks":1,"objectLifetimeChecks":1,"memberAccessChecks":2,"objectCallChecks":0,"objectMemoryRegions":2,"objectFieldReads":1,"objectFieldWrites":1,"machineFunctions":2,"machineInstructions":5,"machineCodeBytes":12,"machineBranchChecks":1,"machineRelocationChecks":0,"machineSectionChecks":3,"machineSymbolChecks":2,"machineMirInstructions":6,"machinePrunedFunctions":0,"objectBytes":512,"validatedMachine":true,"validatedObject":true,"abiFunctions":2,"abiCalls":1,"abiParameterChecks":2,"abiReturnChecks":2,"abiRegisterArguments":2,"abiStackArguments":0,"abiStackArgumentBytes":0,"abiSymbolChecks":2,"abiMangledSymbols":1,"abiCLinkageSymbols":1,"validatedABI":true,"runtimeFunctionChecks":2,"runtimeCallChecks":1,"noexceptFunctionChecks":0,"noexceptExpressionChecks":0,"integerRuleFunctions":2,"integerRuleChecks":3,"integerRuleProved":3,"integerRuleWorkSteps":5,"integerRuleStateCells":2,"sharedLoanChecks":1,"exclusiveLoanChecks":1,"lexicalLoanEnds":2,"mutableAliasWrites":1,"validatedLowIR":true,"accepted":true})");
+    auto policy=Json::parse(R"({"kind":"policy","schema":"cxc.native.safety.v1","mode":1,"backend":"native","frontend":"CXCfronted","scope":"native-runtime-scope-v1","rulesScope":"native-language-rules-v1","coreUnionScope":"native-core-active-union-v1","coreArrayScope":"native-core-fixed-array-v1","coreByteScope":"native-core-byte-array-v1","fullStrict":false,"cxxEdition":26})");
+    auto summary=Json::parse(R"({"kind":"summary","functions":2,"unsafe":0,"errors":0,"initializedFunctions":2,"initializationPartitions":2,"referenceBindings":1,"closedAliasReads":2,"typeIdentityChecks":3,"lookupIdentityChecks":2,"conversionChecks":2,"selectedCallChecks":1,"templateInstanceChecks":1,"templateCallChecks":1,"templateInstanceReuses":0,"constraintSelectionChecks":1,"specializationChecks":1,"normalizedConstraintSelectionChecks":1,"constantValueChecks":2,"constantCallChecks":1,"editionFeatureChecks":1,"sourceFunctionsChecked":3,"constantOnlyFunctions":1,"loopProofChecks":1,"controlTransferChecks":1,"cfgNodes":3,"cfgEdges":2,"cfgWorkSteps":3,"cfgEdgeWorkSteps":2,"cfgRounds":1,"cfgBlocks":2,"cfgInstructions":2,"cfgScheduleNodeSteps":5,"cfgScheduleEdgeSteps":2,"objectLayoutChecks":1,"objectLifetimeChecks":1,"memberAccessChecks":2,"objectCallChecks":0,"objectMemoryRegions":2,"objectFieldReads":1,"objectFieldWrites":1,"unionLayoutChecks":0,"unionLifetimeChecks":0,"unionReadChecks":0,"unionWriteChecks":0,"unionMergeChecks":0,"unionPhysicalRegions":0,"arrayAliasChecks":0,"arrayLayoutChecks":0,"arrayLifetimeChecks":0,"arrayBoundsChecks":0,"arrayReadChecks":0,"arrayWriteChecks":0,"arrayPhysicalRegions":0,"byteReadChecks":0,"byteWriteChecks":0,"bytePhysicalRegions":0,"sdkInertTypeAliasChecks":0,"sdkHeaderInputs":0,"machineFunctions":2,"machineInstructions":5,"machineCodeBytes":12,"machineBranchChecks":1,"machineRelocationChecks":0,"machineSectionChecks":3,"machineSymbolChecks":2,"machineMirInstructions":6,"machinePrunedFunctions":0,"objectBytes":512,"validatedMachine":true,"validatedObject":true,"abiFunctions":2,"abiCalls":1,"abiParameterChecks":2,"abiReturnChecks":2,"abiRegisterArguments":2,"abiStackArguments":0,"abiStackArgumentBytes":0,"abiSymbolChecks":2,"abiMangledSymbols":1,"abiCLinkageSymbols":1,"validatedABI":true,"runtimeFunctionChecks":2,"runtimeCallChecks":1,"noexceptFunctionChecks":0,"noexceptExpressionChecks":0,"integerRuleFunctions":2,"integerRuleChecks":3,"integerRuleProved":3,"integerRuleWorkSteps":5,"integerRuleStateCells":2,"sharedLoanChecks":1,"exclusiveLoanChecks":1,"lexicalLoanEnds":2,"mutableAliasWrites":1,"validatedLowIR":true,"accepted":true})");
     auto rows=[](const Json& p,const Json& s){return p.dump()+"\n"+s.dump()+"\n";};
     assert(admit(rows(policy,summary)));
     assert(!admit(""));
@@ -70,6 +70,10 @@ int main(int argc, char** argv) {
     bad_policy("schema","cxc.safety.v1");bad_policy("backend","gcc");bad_policy("frontend","other");
     bad_policy("mode",0);bad_policy("scope","full");bad_policy("scope","native-scalar-scope-v1");bad_policy("scope","native-borrow-scope-v1");bad_policy("scope","native-types-scope-v1");bad_policy("scope","native-conversion-scope-v1");bad_policy("scope","native-template-scope-v1");bad_policy("scope","native-constraint-scope-v1");bad_policy("scope","native-constant-scope-v1");bad_policy("scope","native-language-edition-scope-v1");bad_policy("scope","native-cfg-scope-v1");bad_policy("scope","native-object-scope-v1");bad_policy("scope","native-machine-scope-v1");bad_policy("fullStrict",true);
     bad_policy("rulesScope","unknown");bad_policy("rulesScope",false);
+    for(const auto* scope:{"coreUnionScope","coreArrayScope","coreByteScope"}) {
+        bad_policy(scope,"unknown");
+        auto missing=policy;missing.erase(scope);assert(!admit(rows(missing,summary)));
+    }
     auto omitted_rules=policy;omitted_rules.erase("rulesScope");assert(!admit(rows(omitted_rules,summary)));
     bad_policy("cxxEdition",23);bad_policy("cxxEdition","26");bad_policy("cxxEdition",99);
     auto missing_edition=policy;missing_edition.erase("cxxEdition");
@@ -95,6 +99,46 @@ int main(int argc, char** argv) {
     bad_summary("memberAccessChecks",false);bad_summary("objectCallChecks",-1);
     bad_summary("objectMemoryRegions","2");bad_summary("objectFieldReads",-1);bad_summary("objectFieldWrites",false);
     bad_summary("objectLayoutChecks",0);bad_summary("objectLifetimeChecks",0);
+    // Exact S34 physical array regions are not class object lifetimes.
+    auto array=summary;
+    array["objectLayoutChecks"]=0;array["objectLifetimeChecks"]=0;
+    array["objectMemoryRegions"]=16;array["arrayPhysicalRegions"]=16;
+    array["arrayLayoutChecks"]=1;array["arrayLifetimeChecks"]=1;
+    array["arrayAliasChecks"]=5;array["arrayBoundsChecks"]=2;
+    array["arrayReadChecks"]=1;array["arrayWriteChecks"]=1;
+    assert(admit(rows(policy,array)));
+    auto bad_region=[&](const Json& good,const char* key,auto value){
+        auto bad=good;bad[key]=value;assert(!admit(rows(policy,bad)));
+    };
+    bad_region(array,"arrayLayoutChecks",0);
+    bad_region(array,"arrayLifetimeChecks",0);
+    bad_region(array,"arrayBoundsChecks",1);
+    bad_region(array,"arrayBoundsChecks",3);
+    bad_region(array,"arrayReadChecks",3);
+    bad_region(array,"arrayWriteChecks",std::uint64_t(-1));
+    bad_region(array,"arrayPhysicalRegions",17);
+    bad_region(array,"arrayPhysicalRegions",15); // unproved ordinary residual
+    bad_region(array,"unionPhysicalRegions",1); // overlapping total
+    bad_region(array,"bytePhysicalRegions",17);
+    bad_region(array,"byteReadChecks",2);
+    auto byte=array;byte["bytePhysicalRegions"]=16;byte["byteReadChecks"]=1;byte["byteWriteChecks"]=1;
+    assert(admit(rows(policy,byte)));
+    auto active=summary;active["objectLayoutChecks"]=0;active["objectLifetimeChecks"]=0;
+    active["objectMemoryRegions"]=1;active["unionPhysicalRegions"]=1;
+    active["unionLayoutChecks"]=1;active["unionLifetimeChecks"]=1;
+    active["unionReadChecks"]=1;active["unionWriteChecks"]=1;
+    assert(admit(rows(policy,active)));
+    bad_region(active,"unionLayoutChecks",0);
+    bad_region(active,"unionLifetimeChecks",0);
+    auto inconsistent_union=active;
+    inconsistent_union["objectMemoryRegions"]=2;
+    inconsistent_union["unionPhysicalRegions"]=2;
+    assert(!admit(rows(policy,inconsistent_union))); // two physical regions, one checked lifetime
+    auto mixed=array;mixed["objectMemoryRegions"]=18;
+    mixed["unionPhysicalRegions"]=1;mixed["unionLayoutChecks"]=1;mixed["unionLifetimeChecks"]=1;
+    mixed["objectLayoutChecks"]=1;mixed["objectLifetimeChecks"]=1;
+    assert(admit(rows(policy,mixed)));
+    bad_region(mixed,"objectLifetimeChecks",0);
     bad_summary("validatedMachine",false);bad_summary("validatedMachine","true");
     bad_summary("validatedObject",false);bad_summary("validatedObject",1);
     bad_summary("machineFunctions",0);bad_summary("machineFunctions",3);
@@ -118,7 +162,7 @@ int main(int argc, char** argv) {
     bad_summary("integerRuleWorkSteps",0);bad_summary("integerRuleStateCells",-1);
     bad_summary("sharedLoanChecks",false);bad_summary("exclusiveLoanChecks",0);bad_summary("lexicalLoanEnds","2");bad_summary("mutableAliasWrites",-1);
     bad_summary("validatedLowIR",false);bad_summary("validatedLowIR","true");
-    for(const auto* counter:{"typeIdentityChecks","lookupIdentityChecks","conversionChecks","selectedCallChecks","templateInstanceChecks","templateCallChecks","templateInstanceReuses","constraintSelectionChecks","specializationChecks","normalizedConstraintSelectionChecks","constantValueChecks","constantCallChecks","editionFeatureChecks","sourceFunctionsChecked","constantOnlyFunctions","loopProofChecks","controlTransferChecks","cfgNodes","cfgEdges","cfgWorkSteps","cfgEdgeWorkSteps","cfgRounds","cfgBlocks","cfgInstructions","cfgScheduleNodeSteps","cfgScheduleEdgeSteps","objectLayoutChecks","objectLifetimeChecks","memberAccessChecks","objectCallChecks","objectMemoryRegions","objectFieldReads","objectFieldWrites","machineFunctions","machineInstructions","machineCodeBytes","machineBranchChecks","machineRelocationChecks","machineSectionChecks","machineSymbolChecks","machineMirInstructions","machinePrunedFunctions","objectBytes","abiFunctions","abiCalls","abiParameterChecks","abiReturnChecks","abiRegisterArguments","abiStackArguments","abiStackArgumentBytes","abiSymbolChecks","abiMangledSymbols","abiCLinkageSymbols","runtimeFunctionChecks","runtimeCallChecks","noexceptFunctionChecks","noexceptExpressionChecks","integerRuleFunctions","integerRuleChecks","integerRuleProved","integerRuleWorkSteps","integerRuleStateCells","sharedLoanChecks","exclusiveLoanChecks","lexicalLoanEnds","mutableAliasWrites","validatedABI","validatedMachine","validatedObject","validatedLowIR"}) {
+    for(const auto* counter:{"typeIdentityChecks","lookupIdentityChecks","conversionChecks","selectedCallChecks","templateInstanceChecks","templateCallChecks","templateInstanceReuses","constraintSelectionChecks","specializationChecks","normalizedConstraintSelectionChecks","constantValueChecks","constantCallChecks","editionFeatureChecks","sourceFunctionsChecked","constantOnlyFunctions","loopProofChecks","controlTransferChecks","cfgNodes","cfgEdges","cfgWorkSteps","cfgEdgeWorkSteps","cfgRounds","cfgBlocks","cfgInstructions","cfgScheduleNodeSteps","cfgScheduleEdgeSteps","objectLayoutChecks","objectLifetimeChecks","memberAccessChecks","objectCallChecks","objectMemoryRegions","objectFieldReads","objectFieldWrites","unionLayoutChecks","unionLifetimeChecks","unionReadChecks","unionWriteChecks","unionMergeChecks","unionPhysicalRegions","arrayAliasChecks","arrayLayoutChecks","arrayLifetimeChecks","arrayBoundsChecks","arrayReadChecks","arrayWriteChecks","arrayPhysicalRegions","byteReadChecks","byteWriteChecks","bytePhysicalRegions","sdkInertTypeAliasChecks","sdkHeaderInputs","machineFunctions","machineInstructions","machineCodeBytes","machineBranchChecks","machineRelocationChecks","machineSectionChecks","machineSymbolChecks","machineMirInstructions","machinePrunedFunctions","objectBytes","abiFunctions","abiCalls","abiParameterChecks","abiReturnChecks","abiRegisterArguments","abiStackArguments","abiStackArgumentBytes","abiSymbolChecks","abiMangledSymbols","abiCLinkageSymbols","runtimeFunctionChecks","runtimeCallChecks","noexceptFunctionChecks","noexceptExpressionChecks","integerRuleFunctions","integerRuleChecks","integerRuleProved","integerRuleWorkSteps","integerRuleStateCells","sharedLoanChecks","exclusiveLoanChecks","lexicalLoanEnds","mutableAliasWrites","validatedABI","validatedMachine","validatedObject","validatedLowIR"}) {
         auto omitted=summary;omitted.erase(counter);
         assert(!admit(rows(policy,omitted)));
     }
@@ -167,5 +211,9 @@ int main(int argc, char** argv) {
         auto negative=native_runtime_strict_evidence(raw(argv[3]),std::stoi(argv[4]));
         assert(negative && !negative->at("summary").at("accepted").get<bool>() && !negative->at("diagnostics").empty());
         assert(!native_runtime_strict_report(raw(argv[3]),std::stoi(argv[4])));
+    } else if(argc==3) {
+        std::ifstream input(argv[1],std::ios::binary);
+        const string raw(std::istreambuf_iterator<char>(input),{});
+        assert(native_runtime_strict_report(raw,std::stoi(argv[2])));
     } else assert(argc==1);
 }

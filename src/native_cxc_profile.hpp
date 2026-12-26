@@ -88,6 +88,9 @@ inline std::optional<Json> native_runtime_strict_evidence(std::string_view bytes
            p.at("mode")!=1 || !p.at("mode").is_number_integer() ||
            p.at("backend")!="native" || p.at("frontend")!="CXCfronted" ||
            p.at("scope")!="native-runtime-scope-v1" || p.at("rulesScope")!="native-language-rules-v1" ||
+           p.at("coreUnionScope")!="native-core-active-union-v1" ||
+           p.at("coreArrayScope")!="native-core-fixed-array-v1" ||
+           p.at("coreByteScope")!="native-core-byte-array-v1" ||
            p.at("fullStrict")!=false ||
            !p.at("cxxEdition").is_number_unsigned() || p.at("cxxEdition")!=expected_edition ||
            s.at("kind")!="summary" || !s.at("accepted").is_boolean())return {};
@@ -100,6 +103,9 @@ inline std::optional<Json> native_runtime_strict_evidence(std::string_view bytes
                        "cfgEdgeWorkSteps","cfgRounds","cfgBlocks","cfgInstructions","cfgScheduleNodeSteps","cfgScheduleEdgeSteps",
                        "objectLayoutChecks","objectLifetimeChecks","memberAccessChecks","objectCallChecks",
                        "objectMemoryRegions","objectFieldReads","objectFieldWrites",
+                       "unionLayoutChecks","unionLifetimeChecks","unionReadChecks","unionWriteChecks","unionMergeChecks","unionPhysicalRegions",
+                       "arrayAliasChecks","arrayLayoutChecks","arrayLifetimeChecks","arrayBoundsChecks","arrayReadChecks","arrayWriteChecks","arrayPhysicalRegions",
+                       "byteReadChecks","byteWriteChecks","bytePhysicalRegions","sdkInertTypeAliasChecks","sdkHeaderInputs",
                        "machineFunctions","machineInstructions","machineCodeBytes","machineBranchChecks",
                        "machineRelocationChecks","machineSectionChecks","machineSymbolChecks","machineMirInstructions",
                        "machinePrunedFunctions","objectBytes",
@@ -146,6 +152,19 @@ inline std::optional<Json> native_runtime_strict_evidence(std::string_view bytes
                  count("integerRuleWorkSteps")!=0 || count("integerRuleStateCells")!=0)) ||
                (count("integerRuleFunctions")>0 && count("integerRuleWorkSteps")==0) ||
                (count("mutableAliasWrites")>0 && count("exclusiveLoanChecks")==0))return {};
+            // The actual LowIR object region total also includes the
+            // independently proved union and fixed-array regions. Byte
+            // regions are a subset of arrays, not a fourth additive group.
+            const auto regions=count("objectMemoryRegions"), unions=count("unionPhysicalRegions");
+            const auto arrays=count("arrayPhysicalRegions"), octets=count("bytePhysicalRegions");
+            const auto bounds=count("arrayBoundsChecks"), reads=count("arrayReadChecks"), writes=count("arrayWriteChecks");
+            if(unions>regions || arrays>regions-unions || octets>arrays ||
+               reads>bounds || writes!=bounds-reads || unions>count("unionLifetimeChecks") ||
+               (unions!=0 && count("unionLayoutChecks")==0) ||
+               (arrays!=0 && (count("arrayLayoutChecks")==0 || count("arrayLifetimeChecks")==0)) ||
+               (regions-unions-arrays!=0 && (count("objectLayoutChecks")==0 || count("objectLifetimeChecks")==0)) ||
+               count("byteReadChecks")>count("arrayReadChecks") ||
+               count("byteWriteChecks")>count("arrayWriteChecks"))return {};
             if(!diagnostics.empty() || s.at("functions")==0 ||
                s.at("functions")!=s.at("initializedFunctions") ||
                !s.at("validatedLowIR").get<bool>() || !s.at("validatedMachine").get<bool>() ||
@@ -156,8 +175,7 @@ inline std::optional<Json> native_runtime_strict_evidence(std::string_view bytes
                s.at("machineSymbolChecks")<s.at("machineFunctions") || s.at("cfgNodes")<s.at("functions") || s.at("cfgWorkSteps")<s.at("cfgNodes") || s.at("cfgScheduleNodeSteps")==0 ||
                s.at("sourceFunctionsChecked").get<std::uint64_t>()<s.at("functions").get<std::uint64_t>() ||
                s.at("sourceFunctionsChecked").get<std::uint64_t>()-s.at("functions").get<std::uint64_t>()!=s.at("constantOnlyFunctions") ||
-               (s.at("closedAliasReads")!=0 && s.at("referenceBindings")==0) ||
-               (s.at("objectMemoryRegions")!=0 && (s.at("objectLayoutChecks")==0 || s.at("objectLifetimeChecks")==0)))return {};
+               (s.at("closedAliasReads")!=0 && s.at("referenceBindings")==0))return {};
         } else if(diagnostics.empty())return {};
         return Json{{"policy",p},{"summary",s},{"diagnostics",std::move(diagnostics)}};
     }catch(const Json::exception&){return {};}

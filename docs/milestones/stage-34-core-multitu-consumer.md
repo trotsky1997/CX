@@ -60,5 +60,47 @@ or full C++ standard library. S35 and later are excluded.
 
 ## Evidence
 
-Actual positive, negative, physical and work receipts pending
-the shared compiler/package candidate.
+Final actual multi-TU gate passed 11/11 in 0.336771504 s on
+the same installed compiler/package candidate.
+
+The Strict header group actual compile/link/execute took
+19.632727/6.809427/0.665525 ms, returns 42. Actual proof:
+2 translation units, 3 functions/summary builds, 2 edges/2 cross-unit
+edges/2 summary reuses; borrow parameter/argument/read=1 each and
+forward=0. Actual safety summary accepted, errors=0, unsafe=0;
+array aliases=10, layout/lifetime/bounds/read=1 each, writes=0,
+physical element regions=4. Validated combined object 3312 bytes
+contains two actual direct call relocations (core_header_seed and
+core_header_read) from main. Actual internal link validated 2 objects,
+12 relocations, SDK archive decoded2 selected0, 4096-byte executable.
+Controlled provider OOB rejected CX3001 at header-unsafe.cpp:4:12;
+unknown earlier summary rejected CXN0001 at header-unknown.cpp:6:12.
+Both reject rc1 with no new object or ownership report, old complete
+products unchanged. No rejected source was executed.
+
+Mixed ordinary header/module: actual header compile39.234485 ms,
+importer compile6.741436 ms, internal link5.699675 ms, execute42 in
+0.696535 ms. Actual distinct module object2464/header object5968/
+importer object1264 bytes. Actual installed header dependency facts
+complete/cacheable: 24 input identities, 35 probes, 77294 input bytes,
+including the required actual selected umbrella and UTF8/byte headers.
+Actual installed BMI383 bytes, 2 typed declarations/exports, 1 read,
+2 records/bindings, 1 import request/module loaded, reuse0, 4 imported
+calls; physical importer has two direct relocations to each of the
+actual C-global noexcept bool exports and one call to the separate
+header body. Module records confirm u32 and i32 parameter types.
+Actual internal linker validated 4 objects, 41 relocations,
+SDK archive decoded2 selected0, 4096-byte image. Importer is
+ordinary-native / bodySafety unproved, not Strict.
+
+The initial observer expected a symbol spelling in the unknown-name
+diagnostic, then a missing path spelling in the missing-BMI diagnostic.
+Both actual compiler rejections already returned rc1 and published
+no object. The two original raw receipts are preserved. Only the
+assertions were corrected to actual exact points: module-unknown.cpp:3:12
+undeclared function name, module-main.cpp:1:1 native module BMI is not
+a regular file. Final same-candidate gate confirms both precise rc1
+rejections/no accepted new import facts and unchanged prior artifacts.
+No product modification or compiler rebuild was required; no rejected
+input was executed. Actual final observations and all prior receipts
+remain in the S34 multi-TU evidence directory.
