@@ -75,5 +75,72 @@ reference unit verifies one-byte fragmentation, canonical
 serialization, nine malformed/unsupported/incomplete/trailing
 framing cases and transactional output, not Native evidence.
 
-Actual shared candidate process measurements pending. No guessed
-throughput or full Strict claim.
+Actual first-candidate ordinary Native HTTP gate passed 3/3 in
+0.147157113 s. Actual Course object compile 36.509583 ms, internal
+link 5.618618 ms and execution return 42 in 2.514615 ms. Validated
+actual internal link accepted 3 objects, 2 archive inputs, 3 decoded
+and 1 selected archive member, 469 relocations, and a 24576-byte
+executable. Native runtime requests=3/hits=1/built=2, core=1/EH=1.
+Regular SDK runtime archive decoded2 selected0; explicitly selected
+loopback network archive decoded1 selected1. No external endpoint
+or Hosted compiler is involved.
+
+Execution success requires actual loopback request/response binary
+three-byte echo including NUL/255, actual transferred byte totals
+equal to the serialized frame sizes, request/response header fields
+3/2, body bytes 3 each, each frame examined once, and multiple actual
+socket I/O calls under the chosen chunk sizes. The second local pair
+returns incomplete after write shutdown and real EOF, actual
+decoder body bytes 2, exact examined bytes of the truncated frame,
+closed receiver, and preserved prior output. The executable also
+requires the controlled duplicate/oversize/unsupported input failures.
+This is actual ordinary Native local protocol behavior, not a full
+dynamic parser/socket Strict proof.
+
+Separate pure normal host reference unit compile 0.135295626 s,
+run 0.009491010 s exit zero. Its actual receipt reports
+malformedCases=9, requestBytes=87, responseBytes=65, with one-byte
+incremental framing and unchanged previous output on all rejects.
+These numeric request/response sizes are from that reference unit,
+not inferred for the actual dynamic-port Native peer. Retained actual
+Native process observations and linker receipt are in the stage HTTP
+evidence directory. No independent rerun or redundant compiler build.
+
+## Final corrected selected runtime
+
+A later necessary Native network runtime correction was completed by
+the runtime owner. The exact same HTTP gate was executed once on the
+fresh corrected installed network component, preserving the first
+actual pass and reference evidence above. Actual final 3/3 pass in
+0.140240239 s; compile 38.858168 ms, Native internal link 5.603123 ms,
+execution exit 42 in 1.796920 ms. The corrected installed network
+archive contains 9086 bytes (actual object 8808, header 818).
+Actual accepted validated physical link: 3 objects, 2 archive inputs,
+3 decoded/1 selected member overall, 486 relocations, 28672-byte
+executable; actual network archive decoded1/selected1, regular SDK
+archive decoded2/selected0. Runtime requests3/hits1/built2 and EH1.
+All unchanged execution checks still hold (actual own loopback
+request/response, incomplete EOF closes and preserves prior message,
+bounded framing/transfer/parse work). Raw final observations and
+link receipt retained separately from initial receipts. The separate
+host reference unit was not repeated; no additional execution or
+compiler build followed this final gate.
+
+
+## Terminal selected runtime receipt
+
+The runtime owner made one further necessary terminal correction;
+the final fresh selected archive is 9134 bytes (actual object8856,
+header818). The same affected actual HTTP gate passed 3/3 in
+0.152524026 s, compile40.414733 ms, Native internal link7.610274 ms,
+execute exit42 in 1.892664 ms. Actual terminal validated link
+3objects/2archive inputs/3decoded1selected/486relocations/28672-byte
+image; text20984 bytes, rodata656, BSS1592. SDK minimal archive
+decoded2 selected0, network archive decoded1 selected1; runtime
+requests3/hits1/built2/EH1. All original actual binary echo, incomplete
+EOF/preservation, and strict framing-work statements are still
+tested by the unchanged fixture on this exact terminal candidate.
+The previous actual candidate receipts remain preserved, as does
+the once-run host reference. Terminal raw observations and link
+receipt retained in the separate terminal evidence directory.
+No independent extra run or build was performed.
