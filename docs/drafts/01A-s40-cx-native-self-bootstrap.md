@@ -311,3 +311,21 @@ Actual original matching CX main crossed <iomanip> to nlohmann/json.hpp
 19975:10 <any> under JSON_HAS_STATIC_RTTI in2.470332409 s
 (outer2.641385648 s). No accepted object/link/target or Native Strict
 generation. Raw /evidence/S40/receipts/cx-entry-selected-g1-cp27-editor-static-traits.
+
+CP28 actual JSON <any> capability targeted maintenance fixture
+passed get4/implicit4, roundtrip1, any ownership2, RTTI2, negative traits3,
+wire46; no whole CX maintenance/PCH rebuild. Actual current Native
+original main crossed <any> to nlohmann/json.hpp21887:25 syntax error
+at unnamed std::out_of_range& catch declaration, actual2.372642402 s,
+outer2.481904186 s, no object/link/target. Actual selected production
+worker frame fresh fixture compiled/linked with the selected worker SDK
+and mixed Hosted profile refused. Separately authorized actual retained
+target42 ran four actual workers in two bounded batches,96 successful
+claims plus12 nested caller-only, three simultaneous failures including
+real throw/min0,17 matched mappings each total8406420 B, no residue.
+This is bounded production dispatch adapter evidence, not the original
+required cxrt acceptance: its single Native Strict actual original
+source compile crossed <thread> to src/runtime/cxrt.cpp13:2 <sched.h>,
+2.741640185 s (outer2.912532347 s), zero object/link/target.
+No successful Native generation. Raw cx-entry-selected-g1-cp28-worker-value-identity,
+dispatch-production-selected-link/run and cxrt-selected-production-worker-frontier.

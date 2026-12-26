@@ -6,4 +6,7 @@
 #error "Include cx/json_profile.hpp before any nlohmann JSON header"
 #endif
 #define JSON_NO_IO 1
+// std::any is not a CX JSON conversion capability. This is independent
+// of the actual language RTTI capability and does not disable it.
+#define JSON_HAS_STD_ANY 0
 #include <nlohmann/json.hpp>

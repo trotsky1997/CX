@@ -2,11 +2,9 @@
 #include "cxrt.hpp"
 #include "../../support/cx/core/checked_integer_ops.hpp"
 #include <algorithm>
-#include "dispatch_counter.hpp"
+#include "dispatch_execution.hpp"
 #include <cstdio>
 #include <stdexcept>
-#include <thread>
-#include <vector>
 
 #ifdef _WIN32
 #include <bit>
@@ -20,7 +18,6 @@ namespace cxrt {
 using std::uint64_t;
 namespace {
 constexpr uint64_t mib = 1024 * 1024;
-thread_local bool running = false;
 
 #ifndef _WIN32
 void cgroup_limits(Limits &limits) noexcept {
@@ -68,7 +65,7 @@ void cgroup_limits(Limits &limits) noexcept {
 #endif
 
 Limits measure() noexcept {
-    Limits limits{std::max(1u, std::thread::hardware_concurrency()), 4096 * mib, 0, 0};
+    Limits limits{std::max(1u, detail::dispatch_hardware_concurrency()), 4096 * mib, 0, 0};
 #ifdef _WIN32
     MEMORYSTATUSEX state{};
     state.dwLength = sizeof(state);
@@ -119,18 +116,6 @@ Limits measure() noexcept {
     return limits;
 }
 
-struct Active {
-    bool previous = running;
-    Active() {
-        // Save and restore nested dispatch state on this thread.
-        // SAFETY: running is thread_local and never shared with another worker.
-        [[cx::unsafe("global")]] { running = true; }
-    }
-    ~Active() {
-        // SAFETY: restore only this thread's saved flag, including on unwind.
-        [[cx::unsafe("global")]] { running = previous; }
-    }
-};
 } // namespace
 
 uint64_t automatic_jobs(Limits limits) noexcept {
@@ -143,8 +128,9 @@ uint64_t automatic_jobs(Limits limits) noexcept {
 }
 
 uint64_t jobs(uint64_t count, std::int32_t requested) noexcept {
-    if (count < 2 || (running && requested <= 0))
-        return count ? 1 : 0;
+    uint64_t serial = 0;
+    if (detail::resolve_serial_dispatch_budget(count, requested, serial))
+        return serial;
     if (requested > 0) {
         if (const auto budget = cx::try_cast<uint64_t>(requested))
             return std::min(count, *budget);
@@ -157,49 +143,7 @@ DispatchResult dispatch_result(uint64_t count, std::int32_t requested, Task acti
     if (count && !action)
         return std::unexpected(DispatchError{DispatchFailure::invalid_action, count});
     const auto budget = jobs(count, requested);
-    detail::DispatchCounter next{0}, failed{count};
-    // Only the two atomic counters are borrowed from this frame. Scalar
-    // parameters are copied; all jthreads join before these counters expire.
-    auto run = [count, action, context, &next, &failed] {
-        Active guard;
-        while (failed.load_acquire() == count) {
-            uint64_t i = 0;
-            if (!detail::try_claim(next, count, i))
-                return;
-            try {
-                int result = 0;
-                // A nonempty dispatch validated action; all workers join here.
-                // SAFETY: caller keeps context alive and permits concurrent callbacks.
-                [[cx::unsafe("indirect_call")]] { result = action(context, i); }
-                if (!result)
-                    continue;
-            } catch (...) {
-                // A foreign C++ client must never unwind through a worker.
-            }
-            detail::record_failure(failed, i);
-            return;
-        }
-    };
-    {
-        std::vector<std::jthread> workers;
-        for (uint64_t i = 1; i < budget; ++i) {
-            if (next.load_relaxed() == count ||
-                failed.load_acquire() != count)
-                break;
-            try {
-                workers.emplace_back(run);
-            } catch (...) {
-                // Existing workers and the caller can finish this batch under
-                // thread or memory pressure. No partially run batch is retried.
-                break;
-            }
-        }
-        run();
-    }
-    const auto index = failed.load_acquire();
-    if (index != count)
-        return std::unexpected(DispatchError{DispatchFailure::callback_failed, index});
-    return count;
+    return detail::run_dispatch_frame(count, budget, action, context);
 }
 
 uint64_t dispatch(uint64_t count, std::int32_t requested, Task action, void *context) {

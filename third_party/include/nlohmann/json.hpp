@@ -2512,6 +2512,11 @@ JSON_HEDLEY_DIAGNOSTIC_POP
     #endif
 #endif
 
+// CX profile: availability of std::any is separate from actual RTTI.
+#ifndef JSON_HAS_STD_ANY
+    #define JSON_HAS_STD_ANY JSON_HAS_STATIC_RTTI
+#endif
+
 #ifdef JSON_HAS_CPP_17
     #define JSON_INLINE_VARIABLE inline
 #else
@@ -19971,7 +19976,7 @@ NLOHMANN_JSON_NAMESPACE_END
 
 
 #if defined(JSON_HAS_CPP_17)
-    #if JSON_HAS_STATIC_RTTI
+    #if JSON_HAS_STD_ANY
         #include <any>
     #endif
     #include <string_view>
@@ -21823,7 +21828,7 @@ class basic_json // NOLINT(cppcoreguidelines-special-member-functions,hicpp-spec
 #if defined(JSON_HAS_CPP_17) && (defined(__GNUC__) || (defined(_MSC_VER) && _MSC_VER >= 1910 && _MSC_VER <= 1914))
                                                 detail::negation<std::is_same<ValueType, std::string_view>>,
 #endif
-#if defined(JSON_HAS_CPP_17) && JSON_HAS_STATIC_RTTI
+#if defined(JSON_HAS_CPP_17) && JSON_HAS_STD_ANY
                                                 detail::negation<std::is_same<ValueType, std::any>>,
 #endif
                                                 detail::is_detected_lazy<detail::get_template_function, const basic_json_t&, ValueType>
@@ -25252,6 +25257,7 @@ inline void swap(nlohmann::NLOHMANN_BASIC_JSON_TPL& j1, nlohmann::NLOHMANN_BASIC
     #undef JSON_HAS_THREE_WAY_COMPARISON
     #undef JSON_HAS_RANGES
     #undef JSON_HAS_STATIC_RTTI
+    #undef JSON_HAS_STD_ANY
     #undef JSON_USE_LEGACY_DISCARDED_VALUE_COMPARISON
 #endif
 
