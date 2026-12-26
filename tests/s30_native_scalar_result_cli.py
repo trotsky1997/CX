@@ -118,7 +118,7 @@ def main():
 
         # Actual ordinary Native wrapper, distinct from direct Strict storage.
         unit = tests / "s30_native_scalar_result_unit.cpp"
-        unit_obj = root / "wrapper.o"
+        unit_obj = root / "wrapper.obj"
         ordinary, _ = compile_source("wrapper", unit, unit_obj, False)
         invoke("wrapper-compile", ordinary, 0)
         unit_data = elf_kind(unit_obj, 1)

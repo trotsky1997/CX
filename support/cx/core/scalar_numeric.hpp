@@ -7,11 +7,11 @@ namespace cx {
 // failed operation leaves the caller-owned result scalar exactly unchanged.
 enum class ScalarNumericStatus { ok, overflow, out_of_range, division_by_zero, invalid_shift, invalid_policy };
 enum class ScalarNumberPolicy { report_errors, preserve_range, saturate };
-inline constexpr ScalarNumericStatus checked_add_i32(int a,int b,int& out) noexcept {
+inline ScalarNumericStatus checked_add_i32(int a,int b,int& out) noexcept {
     if(!scalar_i32_add_allowed(a,b))return ScalarNumericStatus::overflow;
     out=a+b;return ScalarNumericStatus::ok;
 }
-inline constexpr ScalarNumericStatus checked_sub_i32(int a,int b,int& out) noexcept {
+inline ScalarNumericStatus checked_sub_i32(int a,int b,int& out) noexcept {
     if(!scalar_i32_sub_allowed(a,b))return ScalarNumericStatus::overflow;
     out=a-b;return ScalarNumericStatus::ok;
 }
@@ -45,7 +45,7 @@ inline constexpr ScalarNumericStatus checked_shr_i32(int a,int count,int& out) n
     if(a<0||count<0||count>=32)return ScalarNumericStatus::invalid_shift;
     out=a>>count;return ScalarNumericStatus::ok;
 }
-inline constexpr ScalarNumericStatus checked_add_u32(unsigned int a,unsigned int b,unsigned int& out) noexcept {
+inline ScalarNumericStatus checked_add_u32(unsigned int a,unsigned int b,unsigned int& out) noexcept {
     if(!scalar_u32_add_allowed(a,b))return ScalarNumericStatus::overflow;
     out=a+b;return ScalarNumericStatus::ok;
 }
@@ -107,13 +107,13 @@ inline constexpr ScalarNumericStatus apply_u32(unsigned int original,unsigned in
     return status;
 }
 }
-inline constexpr ScalarNumericStatus bounded_add_i32(int value,int rhs,int lower,int upper,ScalarNumberPolicy mode,int& out) noexcept {
+inline ScalarNumericStatus bounded_add_i32(int value,int rhs,int lower,int upper,ScalarNumberPolicy mode,int& out) noexcept {
     if(!scalar_numeric_detail::valid_policy(mode))return ScalarNumericStatus::invalid_policy;
     if(!scalar_i32_in_range(value,lower,upper))return ScalarNumericStatus::out_of_range;
     int candidate=0;auto status=checked_add_i32(value,rhs,candidate);
     return scalar_numeric_detail::apply_i32(value,candidate,lower,upper,status,rhs<0,mode,out);
 }
-inline constexpr ScalarNumericStatus bounded_sub_i32(int value,int rhs,int lower,int upper,ScalarNumberPolicy mode,int& out) noexcept {
+inline ScalarNumericStatus bounded_sub_i32(int value,int rhs,int lower,int upper,ScalarNumberPolicy mode,int& out) noexcept {
     if(!scalar_numeric_detail::valid_policy(mode))return ScalarNumericStatus::invalid_policy;
     if(!scalar_i32_in_range(value,lower,upper))return ScalarNumericStatus::out_of_range;
     int candidate=0;auto status=checked_sub_i32(value,rhs,candidate);
@@ -125,7 +125,7 @@ inline constexpr ScalarNumericStatus bounded_mul_i32(int value,int rhs,int lower
     int candidate=0;auto status=checked_mul_i32(value,rhs,candidate);
     return scalar_numeric_detail::apply_i32(value,candidate,lower,upper,status,(value<0)!=(rhs<0),mode,out);
 }
-inline constexpr ScalarNumericStatus bounded_add_u32(unsigned int value,unsigned int rhs,unsigned int lower,unsigned int upper,ScalarNumberPolicy mode,unsigned int& out) noexcept {
+inline ScalarNumericStatus bounded_add_u32(unsigned int value,unsigned int rhs,unsigned int lower,unsigned int upper,ScalarNumberPolicy mode,unsigned int& out) noexcept {
     if(!scalar_numeric_detail::valid_policy(mode))return ScalarNumericStatus::invalid_policy;
     if(!scalar_u32_in_range(value,lower,upper))return ScalarNumericStatus::out_of_range;
     unsigned int candidate=0;auto status=checked_add_u32(value,rhs,candidate);

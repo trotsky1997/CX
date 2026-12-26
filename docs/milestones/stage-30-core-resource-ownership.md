@@ -72,3 +72,9 @@ Primary references:
 * https://eel.is/c++draft/expr.new
 * https://eel.is/c++draft/allocator.traits.members
 * https://eel.is/c++draft/mem.res
+
+## Actual final S30 resource acceptance
+
+Actual direct host reference unit (separate from Native evidence) compiled in 1.204012848 s and ran in 5.946893 ms, exit 0, with allocations4/releases4/rejected1/rollbacks1/live0. The exact final actual Native resource CLI passed 9/9 in 0.110541242 s on the same released S30 compiler in Cloud. Strict compile 12.342719 ms, internal link 3.762699 ms and target run42 0.465384 ms; actual union layout1/physical1/lifetime1/read2/write4, accepted with unsafe/errors0. Physical linked 2 objects, 1 archive decoded2 selected0, 10 relocations and 4096-byte valid executable. Released CXN1004 6:12, branch CXN0001 5:12 (actual active lifetime unknown), heap CXN0001 1:12 with additional raw pointer and scalar operand diagnostics; no negative object publication.
+
+The initial ordinary .o compiled but internal link actually refused Host EH symbols _Unwind_Resume/__gxx_personality_v0 (raw retained). The only fixture correction selected the real existing Native Course .obj route. Actual ordinary compile 16.168693 ms, internal link 6.349713 ms and target run42 0.340438 ms; accepted link proof 3 objects/256 relocations/12288-byte executable, runtime member requests20/built8/core1/support1/EH2, SDK archive1 decoded2 selected0. The actual counted resource witness returns42 only after expected ledger allocation/release/rollback/live checks. No claim of heap Strict or standard PMR. Cloud kernel ptrace refused; these are actual direct Native proofs, not process-audit claims. The separate exact independent wslc scope supplied actual process auditing; no external fallback or product rebuild.

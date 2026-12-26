@@ -107,7 +107,7 @@ def main():
 
         def compile_fixture(name,strict):
             source=fixture/(name+'.cpp')
-            obj=root/(name+'.o')
+            obj=root/(name+('.o' if strict else '.obj'))
             proof=root/(name+'.safety.jsonl')
             argv=[cxc,*flags]
             if strict:

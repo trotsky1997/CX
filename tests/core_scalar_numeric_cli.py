@@ -85,14 +85,19 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--cxc",type=Path,required=True);p.add_argument("--work",type=Path,required=True)
     p.add_argument("--receipts",type=Path,required=True);p.add_argument("--strace",default="strace")
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument("--strict-only",action="store_true",help="rerun changed Strict witness and scoped negatives; ordinary product was already verified")
+    mode.add_argument("--negative-only",action="store_true",help="rerun correlated and mixed operand negative boundaries only")
     args=p.parse_args();cxc=args.cxc.resolve(strict=True);sdk=cxc.parent.parent
     tests=Path(__file__).resolve().parent;support=tests.parent/"support"
     args.work.mkdir(parents=True,exist_ok=True);args.receipts.mkdir(parents=True,exist_ok=True)
     receipts=args.receipts.resolve()
     with tempfile.TemporaryDirectory(prefix="s30-scalar-numeric-",dir=args.work) as td:
         root=Path(td).resolve()
-        source=root/"numeric.cpp";generated,counts,errors=program();source.write_text(generated)
-        (receipts/"numeric.cpp").write_text(generated)
+        source=root/"numeric.cpp";counts=Counter();errors=Counter()
+        if not args.strict_only and not args.negative_only:
+            generated,counts,errors=program();source.write_text(generated)
+            (receipts/"numeric.cpp").write_text(generated)
         flags=["--backend=native","--target=linux","--compile-device=cpu","-std=c++23","-O0",
                "-nostdinc","-nostdinc++",f"--sysroot={sdk/'sysroot'}","-I",str(support),"-I",str(tests)]
         observations=[]
@@ -128,20 +133,40 @@ def main():
                 return {"policy":policy,"summary":summary}
             assert not safety.exists()
             return {"objectBytes":obj.stat().st_size,"imageBytes":exe.stat().st_size}
-        ordinary=compile_run(source,"ordinary")
-        strict_source=tests/"core_scalar_numeric_strict.cpp"
-        strict=compile_run(strict_source,"strict",True)
-        unsafe=root/"unsafe.cpp";unsafe.write_text("int unsafe(int x){return x+1;}\nint main(){return unsafe(2147483647);}\n")
-        bad_obj=root/"unsafe.obj";bad_report=receipts/"unsafe.safety.jsonl"
-        invoke("unsafe-reject",[cxc,*flags,"--strict",f"--safety-report={bad_report}","-c",unsafe,"-o",bad_obj],None)
-        assert not bad_obj.exists()
-        _,summary,diagnostics=safety_report(bad_report)
-        assert not summary["accepted"] and any(row["code"]=="CX3008" and row["line"]==1 for row in diagnostics),diagnostics
+        ordinary=None
+        strict=None
+        diagnostics=[]
+        if not args.negative_only:
+            ordinary=None if args.strict_only else compile_run(source,"ordinary")
+            strict_source=tests/"core_scalar_numeric_strict.cpp"
+            strict=compile_run(strict_source,"strict",True)
+            unsafe=root/"unsafe.cpp";unsafe.write_text("int unsafe(int x){return x+1;}\nint main(){return unsafe(2147483647);}\n")
+            bad_obj=root/"unsafe.obj";bad_report=receipts/"unsafe.safety.jsonl"
+            invoke("unsafe-reject",[cxc,*flags,"--strict",f"--safety-report={bad_report}","-c",unsafe,"-o",bad_obj],None)
+            assert not bad_obj.exists()
+            _,summary,diagnostics=safety_report(bad_report)
+            assert not summary["accepted"] and any(row["code"]=="CX3008" and row["line"]==1 for row in diagnostics),diagnostics
+        # Include and actually call the whole previously accepted guard
+        # witness, so the negative targets the correlated call-site bound,
+        # not a separate unconsumed inline function emission limitation.
+        correlated=root/"correlated.cpp"
+        witness=(tests/"core_scalar_numeric_strict.cpp").read_text().rstrip()
+        assert witness.count("int main(){")==1
+        witness=witness.replace("int main(){","int guard_witness(){")
+        guard_line=witness.count("\n")+2
+        correlated_text=witness+"\nint guarded(int x){if(cx::scalar_i32_add_allowed(x,1))return x+1;return 0;}\nint main(){if(guard_witness()!=42)return 99;return guarded(41);}\n"
+        correlated.write_text(correlated_text)
+        (receipts/"correlated.cpp").write_text(correlated_text)
+        correlated_obj=root/"correlated.obj";correlated_report=receipts/"correlated.safety.jsonl"
+        invoke("correlated-reject",[cxc,*flags,"--strict",f"--safety-report={correlated_report}","-c",correlated,"-o",correlated_obj],None)
+        assert not correlated_obj.exists()
+        _,correlated_summary,correlated_diagnostics=safety_report(correlated_report)
+        assert not correlated_summary["accepted"] and any(row["code"]=="CX3008" and row["line"]==guard_line and Path(row["file"]).name=="correlated.cpp" for row in correlated_diagnostics),correlated_diagnostics
         wrong=root/"wrong.cpp";wrong.write_text('#include <cx/core/scalar_numeric.hpp>\nint main(){int out=0;cx::checked_add_i32(1u,2,out);return out;}\n')
         wrong_obj=root/"wrong.obj"
         rejection=invoke("mixed-type-reject",[cxc,*flags,"-c",wrong,"-o",wrong_obj],None)
         assert not wrong_obj.exists() and "deleted" in rejection.stderr.lower(),rejection.stderr
-        print(json.dumps({"unitCases":17,"mathematicalCases":sum(counts.values()),"byOperation":counts,"statusCases":errors,
-                          "ordinary":ordinary,"strict":strict,"unsafeDiagnostics":diagnostics,"observations":observations}))
+        print(json.dumps({"unitCases":0 if args.strict_only or args.negative_only else 17,"mathematicalCases":sum(counts.values()),"byOperation":counts,"statusCases":errors,
+                          "ordinary":ordinary,"strict":strict,"unsafeDiagnostics":diagnostics,"correlatedDiagnostics":correlated_diagnostics,"observations":observations}))
 if __name__=="__main__":main()
 

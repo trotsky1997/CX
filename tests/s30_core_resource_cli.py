@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory(prefix="s30-core-resource-") as tmp:
         return q
     def compile_source(name,strict):
         src=root/(name+".cpp");src.write_bytes((fixture/src.name).read_bytes())
-        obj=root/(name+".o");report=root/(name+".safety.jsonl")
+        obj=root/(name+(".o" if strict else ".obj"));report=root/(name+".safety.jsonl")
         options=["--strict","--safety-report="+str(report)] if strict else []
         return src,obj,report,base+["-I",support,*options,"-c",src,"-o",obj]
     def link_run(name,obj):
