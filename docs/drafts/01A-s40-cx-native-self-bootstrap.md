@@ -199,3 +199,12 @@ nlohmann/json.hpp:29:2. The unchanged required source compiler
 action took 3.455596059 s (3.837759832 s outer), exited 1.
 One actual compile, zero objects or links. No claim that
 stream types or the vendor JSON body are fully supported.
+
+The next actual combined installed memory entry-only retry
+crossed memory and the existing subsequent selected
+headers. The original required main.cpp, C++29 Strict,
+reached nlohmann/json.hpp:172:2, actual missing array.
+One real compiler action 3.552539468 s, outer 3.911455925 s,
+exit 1, zero link/object. This is a physical include
+frontier, not acceptance of the vendor implementation or
+full Native Strict product.
