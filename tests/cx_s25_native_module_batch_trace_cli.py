@@ -318,7 +318,7 @@ def main():
         prior_provider = root / providers[0] / 'interface.cppm'
         provider_source = prior_provider.read_bytes()
         prior_provider.write_bytes(provider_source.replace(b'export module trace_provider00;', b'export module different_trace;', 1))
-        reject('provider-identity-refusal', 'ordinary-module', 'different_trace')
+        reject('provider-identity-refusal', 'ordinary-module', 'provider00/interface.cppm:1:1: native module provider name or primary interface does not match')
         prior_provider.write_bytes(provider_source)
         manifests = [root / name / 'cx.toml' for name in providers[:2]]
         old_manifests = [file.read_bytes() for file in manifests]
@@ -378,6 +378,9 @@ def main():
                          provider_facts[i], direct / f'{name}.safety.jsonl'])
         for path, obj, facts in ((relay, relay_object, relay_facts), (entry, entry_object, entry_facts)):
             rows.append(['importer', path, obj, facts, ','.join(names[name] for name in selected)])
+        # The real batch orders providers before dependent consumers even
+        # when a consumer appears before the providers in its input request.
+        rows = [rows[2], rows[0], rows[1], rows[3]]
         batch_path = write(direct / 'batch.tsv', 'cxc-native-module-batch/1\n' +
                            ''.join('\t'.join(map(str, row)) + '\n' for row in rows))
         facts_path = direct / 'batch.json'
@@ -407,22 +410,22 @@ def main():
                     entry_object, '-o', direct_app], 0)
         assert direct_app.read_bytes()[:4] == b'\x7fELF'
         direct_step('direct-real-execution', [direct_app], 42)
-        # A consumer placed before its provider must not compile or publish
-        # any outputs. Reuse only fresh path names, never prior product paths.
-        denied = direct / 'bad-order'
+        # An unknown provider mapping must not compile or publish any outputs.
+        # Reuse only fresh path names, never prior product paths.
+        denied = direct / 'unknown-provider'
         denied.mkdir()
         row1 = ['importer', entry, denied / 'main.o', denied / 'main.json',
-                ','.join(names[name] for name in selected)]
+                names[selected[0]] + ',trace_absent']
         row2 = ['provider', names[selected[0]], root / selected[0] / 'interface.cppm',
                 denied / 'provider.o', denied / 'provider.bmi', denied / 'provider.json', denied / 'safety.jsonl']
         row3 = ['provider', names[selected[1]], root / selected[1] / 'interface.cppm',
                 denied / 'provider1.o', denied / 'provider1.bmi', denied / 'provider1.json', denied / 'safety1.jsonl']
         bad_tsv = write(denied / 'bad.tsv', 'cxc-native-module-batch/1\n' +
                         ''.join('\t'.join(map(str, row)) + '\n' for row in (row1,row2,row3)))
-        bad_result = direct_step('direct-out-of-order-refusal', [cxc, *flags, '-c', f'--module-batch={bad_tsv}',
+        bad_result = direct_step('direct-unknown-provider-refusal', [cxc, *flags, '-c', f'--module-batch={bad_tsv}',
                     f'--module-batch-facts={denied / "batch.json"}'], 'reject')
         assert not any(p != bad_tsv for p in denied.iterdir())
-        assert bad_result.stderr and names[selected[0]].encode() in bad_result.stderr, bad_result.stderr
+        assert b'unknown native module batch provider trace_absent' in bad_result.stderr, bad_result.stderr
         print(f'S25_NATIVE_MODULE_BATCH_TRACE_PASS invocations={count} cx_providers={len(providers)} cx_exports={len(all_symbols)} direct_consumers=2 direct_provider_reads=2 direct_reuses=4', flush=True)
 
 
