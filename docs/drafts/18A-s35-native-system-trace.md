@@ -69,3 +69,76 @@ argv/envp execve (https://man7.org/linux/man-pages/man2/execve.2.html),
 and wait/reaping (https://man7.org/linux/man-pages/man2/wait.2.html).
 No unrelated performance baseline or additional production build.
 
+## Actual first-run acceptance (dedicated Linux x86-64)
+
+Exact final installed system SDK and frozen source passed all seven
+actual invocations on first run, exit0, outer observed elapsed
+2.448539411 s. Raw evidence `/evidence/S35/receipts/independent.log`,
+`independent.time` and `independent/` (individual stdout/stderr, PID
+trace and event JSON). No repeat benchmark/build.
+
+Actual selected core/system, profile native-system, systemFoundationScope
+native-system-foundation-v1. Discovery observed 35 path probes,
+874-byte manifest, 64 driver bytes, one real system header995-byte
+extent with zero payload bytes read in inspector, and actual 13,128-byte
+indexed system archive containing one verified member. Base SDK archive
+3,374 bytes/two members, eight header records. Optional Core and
+module payload work zero. Actual discovery elapsed122,687,437 ns.
+
+Ordinary Course physical child object6,824 bytes, executable16,384
+bytes, 3 actual linked objects and 156 checked relocations,
+compile/link170,132,485/305,823,309 ns. Parent object33,064 bytes,
+executable28,672 bytes, 3 linked objects/368 checked relocations,
+compile/link204,419,798/291,845,049 ns. Both actual link reports
+accepted/validatedInputs/validatedImage and actual selected system
+archive identity, 1 system member decoded/selected; base SDK archive
+2 decoded/0 selected. The parent runtime member telemetry reported
+3 requests/1 hit/2 built, 1 actual EH group, child1 request/1 built.
+No claim that the ordinary system body is Strict.
+
+Actual integrated runtime returned42, observed 290,521,554 ns.
+All sixteen real filesystem transactions succeeded and reported
+published and durable. Independent PID trace confirms 16 successful
+renameat, 32 successful fsync, 16 actual file writes totaling1,024
+bytes, 36 actual target-file reads totaling1,097 bytes (sixteen regular
+64-byte readbacks, one additional 64-byte preservation read, 9-byte
+capped overflow probe, with actual EOF checks). Final target exact
+bytes, preexisting temp sentinel untouched, no transaction.tmp or
+absent.bin publication. Runtime predicates checked actual errno17
+temp refusal, cap, missing and invalid leaf output preservation.
+
+Actual child PID identities 13667,13668,13669 respectively (all the
+same authored child file) were independently execveat'd from the
+pinned descriptor with AT_EMPTY_PATH and literal argv n/e/n. Their
+actual supplied env vectors were exactly TRACE_TOKEN=fixture=42 and
+TRACE_MODE=normal/error/normal, no parent marker or ambient keys. First
+two actual wait4 results decoded exit42 and7; output predicates matched
+5 and4 merged bytes. Third actual 5-byte capture exceeded output cap4,
+provider returned -75 and caller sentinel remained; trace shows own
+child kill(SIGKILL) returned0, but child had already exited42, and
+wait4 actually reaped exit42 rather than a signaled status. This is
+confirmed cleanup under the observed race, not a claim that a child
+was killed. Missing executable -2 and invalid relative slash leaf
+both rejected without additional successful exec. Runtime exact
+3 fork/3 execveat/3 wait4,6 pipe2,6 dup2,8 poll,11 clock_gettime,
+1 kill,66 close,45 openat,46 read,22 write,77 fstat,32 newfstatat,
+32 fsync,16 renameat. Runtime no mmap/brk/network socket/connect; actual
+target and only three authored child executions.
+
+Strict compile-only rc1, exact fixture strict_external.cpp 4:12
+CXN0001 unsupported=true "call target is not a concrete direct checked
+definition in this translation unit". Actual report sourceFunctionsChecked1,
+sdkHeaderInputs1, error1, accepted=false, objectBytes0, all LowerIR/
+ABI/machine/object validators false, no usable object emitted and prior
+accepted object maintained, no rejected target executed.
+
+Aggregate actual traces 1,216,905 bytes; 1 query, 3 compiler invocations
+(one refused), 2 internal links, 1 accepted parent target, 3 real
+author-owned children. Whole observed syscall counts openat356/read264/
+write49/close379/newfstatat488/fstat263/readlink500/mmap146/munmap8/
+brk40/fsync32/renameat16/rename5/unlink10/clock_gettime11/poll8/
+execve7/execveat3/fork3/wait4=3/pipe2=6/dup2=6/kill1; zero socket,
+connect, getdents64, statx, unlinkat or additional foreign exec.
+Only minimal task-specific environment recorded; no user ambient
+environment data.
+

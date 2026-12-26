@@ -62,7 +62,51 @@ and retained task-local outputs. The runner observes the actual
 syscalls and final physical local files. A separate actual Strict
 external OS call must be refused with no object or execution.
 
-Actual independent task-local unit and syscall trace pending.
+## Actual final Native filesystem acceptance
+
+First actual shared final SDK gate rc0, genuine dedicated wslc
+strace, inner0.4656104490004509 s/outer0.5632194679983513 s.
+Actual selected components [core, system], genuine installed
+system.h extent995 B and system archive13128 B/one member.
+SDK inspect manifest874 B/path probes35/driver header64 B,
+systemHeaderFiles1/systemHeaderBytes0: discovery measured the
+physical extent without reading contents. No selected Core header
+or optional module component. Actual source consumer dependency
+facts complete/cacheable true, eight physical inputs/identities,
+inputBytes27078/probeAttempts9; the selected installed system
+header and exact current task-owned CX source closure were
+actually consumed.
+
+Real Strict external OS body call refused at strict_external.cpp:3:12
+CXN0001, unsupported true, "call target is not a concrete direct
+checked definition in this translation unit"; no rejected object,
+prior ordinary object bytes unchanged, no link/target invocation
+for that refusal. Ordinary actual Course object25960 B, Native
+internal link ET_EXEC24576 B/entry4210768, objects3/relocations332,
+runtime requests3/hits1/built2/EH1/RTTI0. Ordinary target returned42.
+
+The full actual syscall audit on the task-local directory observed
+17 openat, nine reads, four writes, 13 closes, eight successful
+fsync, three successful atomic renameat and two successful owned
+temporary unlinkat, 73 actual bytes read and 73 written.
+The target validated moved descriptor ownership, exact path refusal,
+missing/symlink/nonregular reads, capacity+one-byte probe with prior
+output intact, successful create/update/empty publications, refused
+existing-temp and nonregular/symlink replacements and no cleanup
+error. Real post-execution files verified exact 64-byte target
+(including high byte255), empty target, unchanged preexisting
+temporary and symlink-target sentinel, unchanged symlink identity,
+empty child directory, and no transaction temp left behind.
+No arbitrary hostile-concurrency or whole-filesystem durability
+guarantee: actual file and directory fsync returned success here.
+
+Actual trace totals one SDK inspect, two Native compiles (ordinary
+accepted/Strict refused), one internal link, one target execution42;
+inspect/ordinary compile/Strict refusal/link/target traced
+53.986/146.119/82.191/101.291/62.700 ms. No stale target, shell or
+host source compiler/linker fallback, no claim of Strict OS body
+proof. These are measured workflow facts and actual file effects,
+not a comparative benchmark.
 
 Reproduce:
     python3 tests/s35_native_filesystem_cli.py --cxc ACTUAL_INSTALLED_SYSTEM_CXC --work ACTUAL_WORK --receipts ACTUAL_RECEIPTS

@@ -65,3 +65,47 @@ Relevant primary runtime interfaces: Linux
 and [clock_gettime(2)](https://man7.org/linux/man-pages/man2/clock_gettime.2.html).
 Measured observations are appended only from actual producer/test
 receipts.
+
+## Actual selected Native process receipt
+
+First actual execution passed (runner rc0, parent exit42, elapsed
+2.701915965 s including runner startup; recorded observation
+2.626427200 s). Exactly two genuine CXC ordinary Native compiles
+and two internal links were traced. Child compile/link took
+83.318603/111.481090 ms, parent compile/link took
+139.520755/100.979453 ms. The separate traced parent workload
+took 2.103012713 s, including the real fixed 2000 ms timeout.
+These are the observed events, not a controlled comparison.
+
+The independently compiled child object occupied 2584 bytes;
+actual source/header dependency observations were 2290 input bytes,
+two physical identities and three probes. The parent object occupied
+15976 bytes, with 21545 input bytes, eight identities and ten probes,
+including the concrete public process/environment headers and
+selected native SDK system header. Both accepted dependency facts
+were complete/cacheable and explicitly ordinary Native. The actual
+internal child and parent links reported 3 objects each, 2 archive
+inputs, 3 archive members decoded with the one actual selected
+system runtime member, zero selected minimal runtime archive members,
+validated inputs and image. Child image occupied 16384 bytes
+(136 relocations, 8 sections, 21 symbols); parent image occupied
+20480 bytes (216 relocations, 29 sections, 45 symbols). The actual
+selected system archive was physically bound in both link receipts,
+not supplied via an external linker or guessed runtime shim.
+
+The one actual parent traced six pinned execveat children with their
+actual argv: literal metacharacters twice (initial/recovery), overflow,
+timeout, nonzero and no explicit argument (argv contains only the leaf).
+All six had exactly the two explicit key=value environment entries
+and no ambient inheritance. All six distinct spawned PIDs were
+observed reaped through wait4. The overflow and timeout children
+were actually killed and reaped, and the output/exit/refusal
+assertions passed. Invalid path and oversized argument, missing
+directory and missing executable did not cause an extra child.
+The actual successful parent FD trace counted 37 opened and 37
+closed with zero remaining observed opened descriptors. No external
+execve or network call was observed in the parent/child workload.
+The merged binary stdout/stderr was validated within the public
+parent test; no bytes escaped to its own stdout/stderr. The raw
+per-process trace files, dependency/ELF/link receipts and exact
+observations remain separately available.

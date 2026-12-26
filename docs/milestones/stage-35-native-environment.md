@@ -60,5 +60,25 @@ and must fail before altering output; no malformed pointer is used.
 Actual internal link validation and exit 42 must hold. The separate
 host reference unit tests eight-entry capacity, update at capacity,
 missing/too-large/invalid and exact stable owned record copy. Host
-unit is not Native evidence. Actual shared candidate measurements
-pending; no guessed timings or proof coverage.
+unit is not Native evidence. Actual first-candidate ordinary Native environment CLI passed 3/3
+in 0.110488393 s. Actual Course object compile 17.488538 ms, internal
+link 5.567008 ms and execution exit 42 in 0.729209 ms. Actual validated
+link accepted three objects, two archive inputs, three decoded and
+one selected archive member, 218 relocations and a 20480-byte
+executable. The regular minimal SDK archive decoded two and selected
+zero; the explicit selected system archive decoded one and selected
+one actual member. Native startup provided the explicit child vector,
+and execution returned 42 only after owned transactional checks,
+nonempty/empty/missing requested sample keys, insufficient caller
+output preservation, duplicate and nine-entry vector refusal, and
+null explicit vector refusal. The task-only environment was provided
+without inspecting or copying the runner's inherited environment.
+No environment values were printed. This is actual ordinary Native
+execution, not generalized Strict OS-helper or pointer proof.
+
+Separate pure normal host reference unit compiled in 0.285559153 s
+and executed in 0.005236841 s, exit zero. Actual receipt:
+CORE_SYSTEM_ENVIRONMENT_UNIT_PASS entries=8 stableUpsert=1 boundedCopy=1.
+This is not Native evidence. Actual process observations and link
+receipt are retained in the stage environment evidence directory.
+No rerun or redundant compiler build.
