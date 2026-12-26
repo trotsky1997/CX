@@ -26,7 +26,8 @@ inline void native_incremental_require_current(NativeIncrementalCache& cache,con
 inline Json native_incremental_context(const Plan& plan,const Compiler& cc,const Options& opt,const string& scope) {
     return {{"scope",scope},{"request",plan.lock_request},{"target",plan.target.id},
         {"release",opt.release},{"driver",u8(cc.exe)},{"driverDigest",cc.driver_digest},
-        {"sdkRoot",cc.native_sdk_discovery.at("root")},{"capabilities",cc.native_sdk_discovery.at("capabilities")}};
+        {"sdkRoot",cc.native_sdk_discovery.at("root")},{"capabilities",cc.native_sdk_discovery.at("capabilities")},
+        {"sdkComponents",cc.native_sdk_discovery.at("selectedComponents")}};
 }
 inline std::vector<Path> native_incremental_input_roots(const Plan& plan,const Compiler& cc) {
     std::vector<Path> roots{plan.root,path(cc.native_sdk_discovery.at("sysroot").get<string>())};

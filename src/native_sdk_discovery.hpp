@@ -2,13 +2,16 @@
 #pragma once
 #include "cx.hpp"
 #include "native_cxc_profile.hpp"
+#include <algorithm>
+#include <cstdint>
 
 namespace cx {
 inline bool native_sdk_capability(const Json& info) {
     try {
         return info.value("backend",string{})=="native" &&
                info.value("sdkDiscoverySchema",string{})=="cxc.native-sdk-discovery.v1" &&
-               info.value("sdkAssemblyScope",string{})=="native-sdk-components-v1";
+               info.value("sdkAssemblyScope",string{})=="native-sdk-components-v1" &&
+               info.value("corePackagingScope",string{})=="native-core-package-v1";
     }catch(const Json::exception&){return false;}
 }
 
@@ -25,8 +28,44 @@ inline std::optional<Path> native_sdk_prefix(const Path& driver) {
     return driver.parent_path().parent_path();
 }
 
+// Canonical selected closure, not an ambient installed-component scan.
+// cx.sdk and the public Core profile are independently selected packages.
+inline Strings native_sdk_components(const Strings& requested) {
+    std::set<string> seen;
+    for(const auto& name:requested)
+        if((name!="core" && name!="modules" && name!="core-headers" && name!="core-module") ||
+           !seen.insert(name).second)
+            fail("sdk","select each supported Native SDK component once");
+    if(seen.contains("modules")&&(seen.contains("core-headers")||seen.contains("core-module")))
+        fail("sdk","cx.sdk modules and cx.core packaging are separate installed profiles");
+    Strings selected{"core"};
+    if(seen.contains("modules"))selected.push_back("modules");
+    if(seen.contains("core-headers")||seen.contains("core-module"))selected.push_back("core-headers");
+    if(seen.contains("core-module"))selected.push_back("core-module");
+    return selected;
+}
+inline bool native_sdk_selected(const Strings& selected,const string& name) {
+    return std::find(selected.begin(),selected.end(),name)!=selected.end();
+}
+inline Strings native_sdk_installed(const string& profile) {
+    if(profile=="native-minimal")return {"core"};
+    if(profile=="native-modular")return {"core","modules"};
+    if(profile=="native-core-headers")return {"core","core-headers"};
+    if(profile=="native-core-module")return {"core","core-headers","core-module"};
+    return {};
+}
+inline bool native_sdk_headers_requested(const Plan& plan) {
+    for(const auto& [id,node]:plan.nodes)
+        if(node.cfg.value("native",Json::object()).value("sdkComponent",string{})=="core-headers")return true;
+    return false;
+}
+inline void native_sdk_append_core_headers(Strings& args,const Json& sdk) {
+    if(native_sdk_selected(sdk.at("selectedComponents").get<Strings>(),"core-headers"))
+        args.push_back("--sdk-component=core-headers");
+    else fail("sdk","public Core headers were not selected from the actual Native SDK");
+}
 inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& prefix,
-                                              const Path& driver,std::string_view version,bool modules=false) {
+                                              const Path& driver,std::string_view version,const Strings& selected={"core"}) {
     if(bytes.empty() || bytes.size()>1024*1024 || !prefix.is_absolute() ||
        driver!=prefix/"bin/cxc")return {};
     bool duplicate=false;
@@ -59,13 +98,17 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
            report.at("manifest")!=(prefix/"share/cxc/sdk.json").generic_string() ||
            report.at("sysroot")!=(prefix/"sysroot").generic_string())return {};
         const auto profile=report.at("profile").get<string>();
-        if(profile!="native-minimal" && profile!="native-modular")return {};
-        const Strings installed=profile=="native-modular"?Strings{"core","modules"}:Strings{"core"};
-        const Strings selected=modules?Strings{"core","modules"}:Strings{"core"};
-        if((modules && profile!="native-modular") || report.at("installedComponents")!=installed ||
+        const auto installed=native_sdk_installed(profile);
+        if(installed.empty()||selected.empty()||report.at("installedComponents")!=installed ||
            report.at("selectedComponents")!=selected)return {};
+        for(const auto& name:selected)if(!native_sdk_selected(installed,name))return {};
+        const bool modules=native_sdk_selected(selected,"modules"),
+                   core_headers=native_sdk_selected(selected,"core-headers"),
+                   core_module=native_sdk_selected(selected,"core-module");
+        if(selected.front()!="core" || (core_module&&!core_headers) ||
+           (modules&&(core_headers||core_module)))return {};
         const auto& components=report.at("components");
-        if(!components.is_object() || components.size()!=(modules?8:7))return {};
+        if(!components.is_object() || components.size()!=7+(modules?1:0)+(core_headers?1:0)+(core_module?1:0))return {};
         const auto available=[&](const char* name,const char* kind,const Path& location){
             const auto& c=components.at(name);
             return c.at("available")==true && c.at("kind")==kind &&
@@ -100,9 +143,42 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
                    !record.at("column").is_number_unsigned() || record.at("column")==0)return {};
             }
         }
+        if(core_headers) {
+            const auto& h=components.at("core-headers");
+            const auto include=prefix/"sysroot/usr/lib/cxc/core-headers/include";
+            if(h.at("available")!=true||h.at("kind")!="directory"||h.at("path")!=include.generic_string()||
+               !h.at("headerFiles").is_number_unsigned()||h.at("headerFiles")!=25||
+               !h.at("headerExtentBytes").is_number_unsigned()||h.at("headerExtentBytes")==0||
+               h.at("headerExtentBytes").get<std::uint64_t>()>16ull*1024*1024)return {};
+        }
+        if(core_module) {
+            const auto& m=components.at("core-module");
+            const auto base=prefix/"sysroot/usr/lib/cxc/modules";
+            if(m.at("available")!=true||m.at("kind")!="native-bmi-object"||m.at("module")!="cx.core"||
+               m.at("bmi")!=(base/"cx.core.bmi").generic_string()||
+               m.at("obj")!=(base/"cx.core.obj").generic_string()||
+               !m.at("cxxEdition").is_number_unsigned()||m.at("cxxEdition")!=23||
+               !m.at("exportedFunctions").is_number_unsigned()||m.at("exportedFunctions")!=2||
+               !m.at("bmiBytes").is_number_unsigned()||m.at("bmiBytes")==0||
+               !m.at("objectBytes").is_number_unsigned()||m.at("objectBytes")==0)return {};
+            const auto& records=m.at("exportRecords");
+            if(!records.is_array()||records.size()!=2)return {};
+            std::set<string> names;
+            for(const auto& record:records) {
+                const auto name=record.at("name").get<string>();
+                if((name!="cx_core_byte_in_range"&&name!="cx_core_capacity_in_range")||!names.insert(name).second||
+                   record.at("symbol")!=name||record.at("returnType")!="bool"||
+                   record.at("parameterTypes")!=(name=="cx_core_byte_in_range"?Strings{"u32"}:Strings{"i32"})||
+                   record.at("linkage")!="C"||record.at("attachment")!="global-module"||record.at("noexcept")!=true||
+                   !record.at("file").is_string()||record.at("file").get_ref<const string&>().empty()||
+                   !record.at("line").is_number_unsigned()||record.at("line")==0||
+                   !record.at("column").is_number_unsigned()||record.at("column")==0)return {};
+            }
+        }
         const auto& capabilities=report.at("capabilities");
         if(capabilities.at("nativeCompile")!=true ||
            capabilities.at("sdkAssemblyScope")!="native-sdk-components-v1" ||
+           capabilities.at("corePackagingScope")!="native-core-package-v1" ||
            capabilities.at("strictScope")!="native-runtime-scope-v1" ||
            capabilities.at("strictRuleScope")!="native-language-rules-v1" ||
            capabilities.at("linkProofScope")!="native-link-scope-v1" ||
@@ -128,6 +204,15 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
             if(work.at("moduleBmiBytes")!=m.at("bmiBytes") || work.at("moduleObjectBytes")!=m.at("objectBytes") ||
                work.at("moduleRecords")!=m.at("exportedFunctions"))return {};
         }else if(work.at("moduleBmiBytes")!=0 || work.at("moduleObjectBytes")!=0 || work.at("moduleRecords")!=0)return {};
+        for(const char* key:{"coreHeaderFiles","coreHeaderBytes","coreModuleBmiBytes","coreModuleObjectBytes","coreModuleRecords"})
+            if(!work.at(key).is_number_unsigned())return {};
+        if(work.at("coreHeaderFiles")!=(core_headers?25:0)||work.at("coreHeaderBytes")!=0)return {};
+        if(core_module){
+            const auto& m=components.at("core-module");
+            if(work.at("coreModuleBmiBytes")!=m.at("bmiBytes")||
+               work.at("coreModuleObjectBytes")!=m.at("objectBytes")||
+               work.at("coreModuleRecords")!=m.at("exportedFunctions"))return {};
+        }else if(work.at("coreModuleBmiBytes")!=0||work.at("coreModuleObjectBytes")!=0||work.at("coreModuleRecords")!=0)return {};
         return report;
     }catch(const Json::exception&){return {};}
 }
@@ -139,13 +224,6 @@ inline string native_sdk_sysroot_argument(const Json& sdk) {
     return "--sysroot="+sdk.at("sysroot").get<string>();
 }
 struct NativeSdkSelection { NativeCxcIdentity identity; Json report; };
-inline bool native_sdk_select_modules(const Strings& components) {
-    std::set<string> selected;
-    for(const auto& name:components)
-        if((name!="core" && name!="modules") || !selected.insert(name).second)
-            fail("sdk","select each Native SDK component once: core or modules");
-    return selected.contains("modules");
-}
-NativeSdkSelection discover_native_sdk(const Path& driver,const string& target,bool modules);
+NativeSdkSelection discover_native_sdk(const Path& driver,const string& target,const Strings& components);
 int native_sdk_show(const Options& opt,const Strings& components);
 }
