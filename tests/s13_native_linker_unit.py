@@ -10,6 +10,7 @@ from s13_native_linker_observe import (
     PROGRAM_HEADER, accepted_link_facts, archive_members, executable_observation, link_proof,
 )
 from s13_native_linker_ordinary import NEGATIVE_DIAGNOSTICS, require_preserved
+from s13_native_linker_cli import PACKAGE, default_link_detail
 
 
 class LinkGateUnit(unittest.TestCase):
@@ -39,6 +40,15 @@ class LinkGateUnit(unittest.TestCase):
         with self.assertRaises(ValueError):
             accepted_link_facts(facts, b"", 1, 2)
 
+    def test_exact_target_keyed_native_link_detail(self):
+        receipt = {"schema": "cxc.native-link-facts.v1"}
+        detail = {"status": "linked", "inputs": 2, "externalInputs": 0, "nativeLink": receipt}
+        self.assertIs(default_link_detail({"linkDetails": {PACKAGE: detail}}), receipt)
+        for bad in ([detail], {"other": detail}, {PACKAGE: {**detail, "inputs": 1}},
+                    {PACKAGE: {**detail, "externalInputs": 1}}, {PACKAGE: {**detail, "status": "failed"}}):
+            with self.assertRaises(AssertionError):
+                default_link_detail({"linkDetails": bad})
+
     def test_inert_malformed_header_data_never_becomes_executable_or_archive(self):
         ident = b"\x7fELF\x02\x01\x01" + bytes(9)
         # Header bytes only in memory: no fabricated load bytes or output file.
@@ -54,7 +64,12 @@ class LinkGateUnit(unittest.TestCase):
                 archive_members(data)
 
     def test_exact_negative_diagnostic_meanings(self):
-        self.assertTrue(NEGATIVE_DIAGNOSTICS["unresolved"].search("ERROR: undefined symbol: archive_payload\n"))
+        unresolved = "ERROR: undefined symbol: archive_payload (referenced from /tmp/fixture/libwitness.a(bridge.o))\n"
+        self.assertTrue(NEGATIVE_DIAGNOSTICS["unresolved"].search(unresolved))
+        self.assertFalse(NEGATIVE_DIAGNOSTICS["unresolved"].search(
+            unresolved.replace("bridge.o", "unused.o")))
+        self.assertFalse(NEGATIVE_DIAGNOSTICS["unresolved"].search(
+            unresolved.replace("libwitness.a", "other.a")))
         self.assertFalse(NEGATIVE_DIAGNOSTICS["unresolved"].search("ERROR: undefined symbol: unexpected\n"))
         self.assertTrue(NEGATIVE_DIAGNOSTICS["duplicate"].search("ERROR: duplicate symbol: main (defined in both inputs)\n"))
         self.assertFalse(NEGATIVE_DIAGNOSTICS["duplicate"].search("ERROR: duplicate symbol: different\n"))

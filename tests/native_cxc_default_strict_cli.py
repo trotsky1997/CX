@@ -119,7 +119,7 @@ int main(){return calc::answer();}
     old_size=exe.stat().st_size
     (pos/"main.cpp").write_text("int helper(){return 0;}\n")
     failure=call(pos,"run","--offline",trace="missing-main.exec",check=False)
-    assert failure.returncode!=0 and ("undefined symbol" in failure.stderr+failure.stdout or "no process entry" in failure.stderr+failure.stdout),failure
+    assert failure.returncode==1 and "error[CX4010]" in failure.stderr+failure.stdout and "No linked definition for main" in failure.stderr+failure.stdout,failure
     link_failure_records=verify_trace(pos,"missing-main.exec",True)
     assert not any(f'execve("{exe}"' in row for row in link_failure_records),link_failure_records
     assert exe.is_file() and exe.stat().st_size==old_size

@@ -12,7 +12,7 @@ from s01_native_first_dogfood_cli import absolute, exec_receipts, flag_path, FOR
 from s13_native_linker_observe import accepted_link_facts, archive_observation
 
 NEGATIVE_DIAGNOSTICS = {
-    "unresolved": re.compile(r"(?m)^ERROR: undefined symbol: archive_payload\s*$"),
+    "unresolved": re.compile(r"(?m)^ERROR: undefined symbol: archive_payload \(referenced from [^\r\n]+/libwitness\.a\(bridge\.o\)\)$"),
     "duplicate": re.compile(r"(?m)^ERROR: duplicate symbol: main(?:\s|\(|$)"),
     "wrong-format": re.compile(r"(?m)^ERROR: .*not an ELF object.*$"),
 }

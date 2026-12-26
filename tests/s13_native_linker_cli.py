@@ -23,6 +23,14 @@ COMPILE_PROFILE = {"scope": "native-abi-scope-v1", "fullStrict": False,
                    "frontend": "CXCfronted"}
 
 
+def default_link_detail(report):
+    details = report["linkDetails"]
+    assert isinstance(details, dict) and set(details) == {PACKAGE}, details
+    detail = details[PACKAGE]
+    assert detail["status"] == "linked" and detail["inputs"] == 2 and detail["externalInputs"] == 0, detail
+    return detail["nativeLink"]
+
+
 def require_good(records, cxc, root, exe, execute, report=None):
     compiles, links = edition_steps(records, cxc, root, 26)
     assert set(compiles) == SOURCES and len(links) == 1, (compiles, links)
@@ -49,9 +57,7 @@ def require_good(records, cxc, root, exe, execute, report=None):
         unit = units[name]
         assert absolute(unit["source"], root) == step["source"] and absolute(unit["object"], root) == step["object"]
         assert not unit["cached"] and unit["nativeSafety"] == actual_units[name], unit
-    details = [row["nativeLink"] for row in report["linkDetails"] if "nativeLink" in row]
-    assert len(details) == 1, report["linkDetails"]
-    actual = details[0]
+    actual = default_link_detail(report)
     observed = accepted_link_facts(actual, exe.read_bytes(), 0, 0)
     assert actual["proof"]["objects"] >= 2 and actual["proof"]["inputRelocationsChecked"] > 0, actual
     return {"image": observed, "actualLinkProofRequested": True, "nativeLink": actual, "units": actual_units}

@@ -11,7 +11,9 @@ machine/object and safety proof checks are retained.
 CX must invoke CXC's real Native internal linker with the explicit new
 link-facts transport, using both actually compiled objects, no external
 compiler/assembler/linker. The initial actual build JSON must retain the
-real accepted native-link-facts receipt in linkDetails.nativeLink: the sole
+real accepted native-link-facts receipt in the target-keyed
+linkDetails[package].nativeLink, with linked status, two explicit inputs
+and no external inputs: the sole
 native-link-scope-v1, Linux x86-64, cxclinker, true accepted and validated
 inputs/image, and actual object/section/symbol/relocation/entry/image and
 archive work counters. No archive member is selected for this source-only
@@ -54,7 +56,7 @@ match its proof and actual internal-linked program runs to 42.
 Actual controlled link failures:
 - Missing data-provider member: a genuine regular archive containing the
   bridge and unused object has no data provider. Actual unresolved-symbol
-  failure.
+  failure identifying archive_payload referenced from libwitness.a(bridge.o).
 - Duplicate main: a separately compiled genuine ordinary Native object
   with the same strong main symbol is passed as another regular input.
   Actual duplicate-symbol failure.
@@ -83,7 +85,57 @@ Reproduce:
     python3 tests/s13_native_linker_unit.py
     python3 tests/s13_native_linker_cli.py --cx ACTUAL_STAGE_CX --cxc ACTUAL_STAGE_NATIVE_CXC --ar ar --work ACTUAL_WORK --receipts ACTUAL_RECEIPTS
 
-Actual whole-stage run pending. Strict compile scope stays partial
+Actual final whole-stage independent runner passed (exit 0), using the
+same shared production compiler/CX artifacts. Default Strict actual
+two-TU build/run returned 42; its accepted native-link-scope-v1 proof
+recorded objects=3, sections=6, symbols=13, relocations=14, textBytes=359,
+executableBytes=4096 and entryAddress=4194736, with no archive input or
+selected member. The actual image observer confirmed these size/entry
+facts and an executable file-backed load segment. The default path
+observed four Native compile invocations, two internal links and one
+actual app invocation. Initial test-only report decoding expected a list
+instead of the real target-keyed map; the corrected harness requires the
+actual package key, linked status and exact two inputs/zero external
+inputs.
+
+The separate ordinary Native archive path also passed its full actual
+workflow. The real indexed archive contained payload.o (576 bytes),
+bridge.o (992 bytes) and unused.o (1000 bytes), total archive bytes 2878.
+The actual consumer had two E8 direct-call relocations at offsets 7 and 23,
+type 4, to archive_bridge. The bridge's actual unresolved data reference
+relocation was at offset 8, type 42; the separately provided int value 42
+was observed from its genuine data section. Actual producer proof selected
+two of three members, did not require the unused member's unresolved
+dependency, and recorded objects=4 and relocations=13. The accepted
+actual ET_EXEC image was 4115 bytes with entry 4194640 and executed 42.
+
+Actual controlled link failures:
+- undefined symbol archive_payload, referenced from
+  libwitness.a(bridge.o), after replacing the archive with its genuine
+  missing-provider variant;
+- duplicate symbol main, defined in consumer.o and duplicate.o;
+- wrong-kind.o: not an ELF object, a fresh output/proof destination.
+
+The undefined and duplicate cases preserved the old valid image and proof
+bytes exactly; neither new acceptance nor a stale invocation occurred.
+The wrong-kind case published neither fresh image nor fresh proof. Each
+restored input set/destination was actually internally linked and
+returned 42, and no invalid artifact was executed. The public undefined
+diagnostic had actual archive-member provenance not matched by the
+original test; the precise symbol/member correction and actual report
+shape guard passed 5/5 pure harness units. Full same-artifact rerun then
+passed; no product code was changed to satisfy a test spelling.
+
+Actual ordinary traced action totals: five Native compiles, seven internal
+links (three real negative links), two archive pack invocations and four
+actual application invocations. The default Strict subworkflow took
+1.128788461 seconds and the ordinary archive subworkflow 0.750550807
+seconds; runner completeElapsedSeconds was 1.879439431, with the outer
+independent run recording 1.953352863 seconds. These are complete observed
+workflow times with traces, failures and restoration, not isolated
+performance baselines or a claimed speedup.
+
+Strict compile scope stays partial
 (fullStrict=false); link validation does not certify unproved cross-TU
 source semantics.
 
