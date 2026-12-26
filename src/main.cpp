@@ -9,6 +9,7 @@
 #include "arguments.hpp"
 #include "cxfmt_range_options.hpp"
 #include "cli_paths.hpp"
+#include "cli_protocol_names.hpp"
 #include "cli_directory.hpp"
 #include "cli_manifest_path.hpp"
 #include "cli_manifest.hpp"
@@ -67,8 +68,7 @@ void command_before_json(cx::Strings &args) {
         std::rotate(first, command, command + 1);
 }
 bool protocol(const std::string &name) {
-    static const std::set<std::string> manual = {"serve", "mcp", "dap", "lsp", "repl", "debug", "protocol"};
-    return manual.contains(name);
+    return cx::cli::manual_protocol_name(name.data(),name.size());
 }
 
 int cli(cx::Strings args, bool machine, std::string& public_command,

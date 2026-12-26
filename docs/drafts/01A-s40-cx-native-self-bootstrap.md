@@ -397,3 +397,22 @@ console-owners-maintenance, cx-entry-selected-g1-cp32-console,
 native-dispatch-result-deps-direct-final,
 cxrt-selected-dispatch-result-deps-frontier,
 native-dispatch-field-records-direct.
+
+## CP33 actual checkpoint
+
+Selected ordered set genuine installed positive compile209096 B, link
+17obj/3222 reloc/94592 B target42,164 operations/1458 comparisons,
+601 matched maps/releases. Initial direct/observer failures preserved,
+no full generic proof. Fixed seven protocol counted membership Native
+actual3 actions target42, object3704 B/3obj27reloc8192 B image.
+Actual original CX main crossed set to sstream
+(native_cxc_profile.hpp4:2) 2.804576414 s, no object/link/target.
+Unchanged actual real DispatchError/Limits local fixture resumed
+Strict PASS, prior ordinary layout retained not linked/recompiled,
+3080 B object, 12 physical regions/24 reads/24 writes, integer24/24,
+machine136/655 B, LowIR/machine/ABI/object validated, target42
+4096 B, actual escape CX2004 refused. No by-value record/expected
+lifetime claim. Actual original cxrt crosses DispatchError first
+class to selected type_traits_core.hpp12:10, 3.457406399 s, 64
+complete/0 omitted, wide layouts2/lifetime1/fields1+5/one write but
+zero physical regions; no object/link/target, no accepted generation.
