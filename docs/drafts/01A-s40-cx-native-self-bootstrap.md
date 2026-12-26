@@ -441,3 +441,18 @@ Actual canonical local catalog 3 provider controls (vcpkg revision,
 BCR, Xmake v-prefix) passed source-detail and zero connects; earlier
 legacy command refusal retained, no compatibility path. No completed
 Native Strict self-bootstrap generation.
+
+## CP35 actual private verifier source boundary and bool frontier
+
+Exact source-only verifier move scanned1015 source files, sole private
+owner build.cpp, 4417 B verifier implementation byte-identical,
+public header15757→11306 B, private4582 B, zero compiler/link/target
+invocations for source-boundary check. No actual verifier rerun.
+One true original CX main current source crossed fstream to deque
+(arguments.hpp4:2) actual2.920298377 s, no object/link/target.
+Matching CXC selected bool-selector actual Strict11/11 after precise
+count accounting correction. One causal original CX cxrt source
+actual4.727068000 s rc1, first type_traits_core.hpp13:1 is_same
+class template, 64 complete/0 omitted, typeOnly14/13/7, forward4,
+empty-primary1, void1, source57 and 20 type_traits findings. No object,
+link/target/full generation. No repeat prior runtime transaction.

@@ -32,7 +32,7 @@
 #include "native_module_importer.hpp"
 #include "native_module_batch.hpp"
 #include "native_strict_module_execution.hpp"
-#include "native_runtime_obligation.hpp"
+#include "native_runtime_obligation_image.hpp"
 #include "native_sdk_module.hpp"
 #include "native_ownership_profile.hpp"
 #include "native_sdk_discovery.hpp"
