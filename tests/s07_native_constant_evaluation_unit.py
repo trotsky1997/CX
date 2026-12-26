@@ -10,10 +10,12 @@ import s07_native_constant_evaluation_cli as gate
 
 class ConstantGateUnit(unittest.TestCase):
     def test_current_scope_and_measured_constant_checks(self):
-        policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
+        policy = {"kind": "policy", "schema": "cxc.native.safety.v1", "rulesScope": "native-language-rules-v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
                   "scope": "native-runtime-scope-v1", "cxxEdition": 26, "fullStrict": False}
-        summary = {"kind": "summary", "functions": 3, "initializedFunctions": 3,
+        summary = {"kind": "summary", "integerRuleFunctions": 0, "integerRuleChecks": 0, "integerRuleProved": 0,
+                   "integerRuleWorkSteps": 1, "integerRuleStateCells": 0, "sharedLoanChecks": 0,
+                   "exclusiveLoanChecks": 0, "lexicalLoanEnds": 0, "mutableAliasWrites": 0, "functions": 3, "initializedFunctions": 3,
                    "referenceBindings": 0, "closedAliasReads": 0,
                    "typeIdentityChecks": 3, "lookupIdentityChecks": 2,
                    "conversionChecks": 0, "selectedCallChecks": 3,
@@ -55,13 +57,13 @@ class ConstantGateUnit(unittest.TestCase):
         self.assertEqual(gate.NEGATIVE, (
             ("runtime-immediate", "frontend-immediate", 4),
             ("constant-overflow", "frontend-overflow", 3),
-            ("unproved-constexpr-runtime", "CXN0001", 3),
+            ("unproved-constexpr-runtime", "CX3008", 3),
         ))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             source = root / "a.cpp"
-            row = f"ERROR: {source}:3:12 [CXN0001] native scalar arithmetic is not proved safe"
-            self.assertEqual(gate.exact_diagnostics(row, source, root, "CXN0001", 3), [row])
+            row = f"ERROR: {source}:3:12 [CX3008] signed arithmetic range is not proved"
+            self.assertEqual(gate.exact_diagnostics(row, source, root, "CX3008", 3), [row])
             self.assertFalse(gate.frontend_constant_diagnostics(
                 row, source, root, 3, "frontend-overflow"))
 

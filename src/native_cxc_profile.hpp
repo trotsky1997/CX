@@ -38,6 +38,7 @@ inline bool native_runtime_strict_capability(const Json& info) {
             info.value("frontend",string{})=="CXCfronted" &&
             info.value("safetyFrontend",string{})=="cxc.native.safety.v1" &&
             info.value("safetyScope",string{})=="native-runtime-scope-v1" &&
+            info.value("strictRuleScope",string{})=="native-language-rules-v1" &&
             info.contains("fullStrict") && info.at("fullStrict")==false;
     } catch(const Json::exception&) {return false;}
 }
@@ -86,7 +87,8 @@ inline std::optional<Json> native_runtime_strict_evidence(std::string_view bytes
         if(p.at("kind")!="policy" || p.at("schema")!="cxc.native.safety.v1" ||
            p.at("mode")!=1 || !p.at("mode").is_number_integer() ||
            p.at("backend")!="native" || p.at("frontend")!="CXCfronted" ||
-           p.at("scope")!="native-runtime-scope-v1" || p.at("fullStrict")!=false ||
+           p.at("scope")!="native-runtime-scope-v1" || p.at("rulesScope")!="native-language-rules-v1" ||
+           p.at("fullStrict")!=false ||
            !p.at("cxxEdition").is_number_unsigned() || p.at("cxxEdition")!=expected_edition ||
            s.at("kind")!="summary" || !s.at("accepted").is_boolean())return {};
         for(auto name:{"errors","unsafe","functions","initializedFunctions","initializationPartitions",
@@ -103,7 +105,9 @@ inline std::optional<Json> native_runtime_strict_evidence(std::string_view bytes
                        "machinePrunedFunctions","objectBytes",
                        "abiFunctions","abiCalls","abiParameterChecks","abiReturnChecks","abiRegisterArguments",
                        "abiStackArguments","abiStackArgumentBytes","abiSymbolChecks","abiMangledSymbols","abiCLinkageSymbols",
-                       "runtimeFunctionChecks","runtimeCallChecks","noexceptFunctionChecks","noexceptExpressionChecks"})
+                       "runtimeFunctionChecks","runtimeCallChecks","noexceptFunctionChecks","noexceptExpressionChecks",
+                       "integerRuleFunctions","integerRuleChecks","integerRuleProved","integerRuleWorkSteps","integerRuleStateCells",
+                       "sharedLoanChecks","exclusiveLoanChecks","lexicalLoanEnds","mutableAliasWrites"})
             if(!s.at(name).is_number_unsigned())return {};
         if(!s.at("validatedLowIR").is_boolean() || !s.at("validatedMachine").is_boolean() ||
            !s.at("validatedObject").is_boolean() || !s.at("validatedABI").is_boolean() || s.at("unsafe")!=0 || s.at("errors")!=events.size()-2)return {};
@@ -132,6 +136,10 @@ inline std::optional<Json> native_runtime_strict_evidence(std::string_view bytes
                stackBytes%8!=0 || stackBytes/8!=stack ||
                mangled>symbols || count("abiCLinkageSymbols")>symbols-mangled ||
                count("abiReturnChecks")<functions)return {};
+            if(count("integerRuleChecks")!=count("integerRuleProved") ||
+               count("integerRuleFunctions")>count("functions") ||
+               (count("functions")>0 && count("integerRuleWorkSteps")==0) ||
+               (count("mutableAliasWrites")>0 && count("exclusiveLoanChecks")==0))return {};
             if(!diagnostics.empty() || s.at("functions")==0 ||
                s.at("functions")!=s.at("initializedFunctions") ||
                !s.at("validatedLowIR").get<bool>() || !s.at("validatedMachine").get<bool>() ||

@@ -10,10 +10,12 @@ import s04_native_safe_conversion_cli as gate
 
 class ConversionGateUnit(unittest.TestCase):
     def test_current_scope_and_positive_measured_conversion_call_work(self):
-        policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
+        policy = {"kind": "policy", "schema": "cxc.native.safety.v1", "rulesScope": "native-language-rules-v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
                   "scope": "native-runtime-scope-v1", "cxxEdition": 26, "fullStrict": False}
-        summary = {"kind": "summary", "functions": 3, "initializedFunctions": 3,
+        summary = {"kind": "summary", "integerRuleFunctions": 0, "integerRuleChecks": 0, "integerRuleProved": 0,
+                   "integerRuleWorkSteps": 1, "integerRuleStateCells": 0, "sharedLoanChecks": 0,
+                   "exclusiveLoanChecks": 0, "lexicalLoanEnds": 0, "mutableAliasWrites": 0, "functions": 3, "initializedFunctions": 3,
                    "referenceBindings": 0, "closedAliasReads": 0,
                    "typeIdentityChecks": 2, "lookupIdentityChecks": 2,
                    "conversionChecks": 4, "selectedCallChecks": 2, "templateInstanceChecks": 0, "templateCallChecks": 0, "templateInstanceReuses": 0, "constraintSelectionChecks": 0, "specializationChecks": 0, "normalizedConstraintSelectionChecks": 0, "constantValueChecks": 0, "constantCallChecks": 0, "editionFeatureChecks": 0, "loopProofChecks": 0, "controlTransferChecks": 0, "cfgNodes": 3, "cfgEdges": 0, "cfgWorkSteps": 3, "cfgEdgeWorkSteps": 1, "cfgScheduleNodeSteps": 1, "cfgScheduleEdgeSteps": 0, "objectLayoutChecks": 0, "objectLifetimeChecks": 0, "memberAccessChecks": 0, "objectCallChecks": 0, "objectMemoryRegions": 0, "objectFieldReads": 0, "objectFieldWrites": 0, "machineFunctions": 1, "machineInstructions": 1, "machineCodeBytes": 1, "machineBranchChecks": 0, "machineRelocationChecks": 0, "machineSectionChecks": 1, "machineSymbolChecks": 1, "machineMirInstructions": 1, "machinePrunedFunctions": 0, "abiFunctions": 1, "abiCalls": 0, "abiParameterChecks": 0, "abiRegisterArguments": 0, "abiStackArguments": 0, "abiStackArgumentBytes": 0, "abiReturnChecks": 1, "abiSymbolChecks": 1, "abiMangledSymbols": 0, "abiCLinkageSymbols": 0, "runtimeFunctionChecks": 0, "runtimeCallChecks": 0, "noexceptFunctionChecks": 0, "noexceptExpressionChecks": 0, "validatedABI": True, "objectBytes": 1, "validatedMachine": True, "validatedObject": True, "cfgRounds": 1, "cfgBlocks": 1, "cfgInstructions": 1, "validatedLowIR": True, "sourceFunctionsChecked": 3, "constantOnlyFunctions": 0,

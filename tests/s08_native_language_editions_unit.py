@@ -10,10 +10,12 @@ import s08_native_language_editions_cli as gate
 
 class LanguageEditionGateUnit(unittest.TestCase):
     def test_current_policy_requires_actual_edition_proof_and_coverage(self):
-        policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
+        policy = {"kind": "policy", "schema": "cxc.native.safety.v1", "rulesScope": "native-language-rules-v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
                   "scope": "native-runtime-scope-v1", "fullStrict": False}
-        summary = {"kind": "summary", "functions": 2, "initializedFunctions": 2,
+        summary = {"kind": "summary", "integerRuleFunctions": 0, "integerRuleChecks": 0, "integerRuleProved": 0,
+                   "integerRuleWorkSteps": 1, "integerRuleStateCells": 0, "sharedLoanChecks": 0,
+                   "exclusiveLoanChecks": 0, "lexicalLoanEnds": 0, "mutableAliasWrites": 0, "functions": 2, "initializedFunctions": 2,
                    "referenceBindings": 0, "closedAliasReads": 0,
                    "typeIdentityChecks": 3, "lookupIdentityChecks": 2,
                    "conversionChecks": 0, "selectedCallChecks": 0,

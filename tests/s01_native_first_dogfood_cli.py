@@ -69,8 +69,23 @@ def safety_report(path):
     return events[0], events[-1], events[1:-1]
 
 
+RULES_SCOPE = "native-language-rules-v1"
+RULE_COUNTERS = ("integerRuleFunctions", "integerRuleChecks", "integerRuleProved",
+                 "integerRuleWorkSteps", "integerRuleStateCells", "sharedLoanChecks",
+                 "exclusiveLoanChecks", "lexicalLoanEnds", "mutableAliasWrites")
+
+
+def language_rules_ok(policy, summary):
+    return (policy.get("rulesScope") == RULES_SCOPE and
+            all(type(summary.get(key)) is int and summary[key] >= 0 for key in RULE_COUNTERS) and
+            summary["integerRuleChecks"] == summary["integerRuleProved"] and
+            summary["integerRuleFunctions"] <= summary.get("functions", 0) and
+            (summary.get("functions", 0) == 0 or summary["integerRuleWorkSteps"] > 0) and
+            (summary["mutableAliasWrites"] == 0 or summary["exclusiveLoanChecks"] > 0))
+
+
 def policy_ok(policy, summary, edition=26):
-    return (policy.get("kind") == "policy" and
+    return (language_rules_ok(policy, summary) and policy.get("kind") == "policy" and
             policy.get("schema") == "cxc.native.safety.v1" and
             policy.get("backend") == "native" and policy.get("frontend") == PROFILE["frontend"] and
             policy.get("mode") == 1 and

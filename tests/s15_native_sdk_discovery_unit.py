@@ -41,6 +41,7 @@ class SDKDiscoveryGateUnit(unittest.TestCase):
                                        "typedFactsScope": "native-typed-facts-v1",
                                        "diagnosticFactsScope": "native-production-diagnostics-v1",
                                        "ownershipSummaryScope": "native-interprocedural-ownership-v1",
+                                       "strictRuleScope": "native-language-rules-v1",
                                        "runtimeModel": "course-initial-thread", "staticTls": True},
                       "work": {"manifestBytes": 128, "pathProbes": 8, "driverBytes": 64, "headerFiles": 8, "archiveBytes": 512, "archiveMembers": 2}}
             self.assertTrue(sdk_report_ok(report, root, 128, 64, 512))

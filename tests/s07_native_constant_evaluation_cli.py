@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import time
 
+from s01_native_first_dogfood_cli import language_rules_ok
 from s01_native_first_dogfood_cli import (
     absolute, compiler_steps, exec_receipts, exact_diagnostics,
     same_link_objects, safety_report,
@@ -23,7 +24,7 @@ PROFILE = {"scope": "native-runtime-scope-v1", "fullStrict": False,
 NEGATIVE = (
     ("runtime-immediate", "frontend-immediate", 4),
     ("constant-overflow", "frontend-overflow", 3),
-    ("unproved-constexpr-runtime", "CXN0001", 3),
+    ("unproved-constexpr-runtime", "CX3008", 3),
 )
 # Immediate invocation with a runtime argument and an overflow in a
 # mandatory constant initializer are frontend semantic failures, not
@@ -35,7 +36,7 @@ FRONTEND_REJECTIONS = {
 
 
 def constant_policy_ok(policy, summary):
-    return (policy.get("kind") == "policy" and
+    return (language_rules_ok(policy, summary) and policy.get("kind") == "policy" and
             policy.get("schema") == "cxc.native.safety.v1" and
             policy.get("backend") == "native" and policy.get("mode") == 1 and
             policy.get("frontend") == PROFILE["frontend"] and

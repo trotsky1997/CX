@@ -23,9 +23,9 @@ SOURCES = {"a.cpp", "main.cpp"}
 PROFILE = {"scope": "native-runtime-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 NEGATIVE = (
-    ("unproved-arithmetic", "CXN0001", 3),
+    ("unproved-arithmetic", "CX3008", 3),
     ("uninitialized-value", "CXN1003", 5),
-    ("unsupported-machine-form", "CXN0001", 3),
+    ("unsupported-machine-form", "CX3004", 3),
 )
 # Named source functions, not arbitrary symbol names from other sections.
 OBJECT_FUNCTIONS = {

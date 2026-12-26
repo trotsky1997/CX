@@ -71,6 +71,7 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
         const auto& capabilities=report.at("capabilities");
         if(capabilities.at("nativeCompile")!=true ||
            capabilities.at("strictScope")!="native-runtime-scope-v1" ||
+           capabilities.at("strictRuleScope")!="native-language-rules-v1" ||
            capabilities.at("linkProofScope")!="native-link-scope-v1" ||
            capabilities.at("runtimeModel")!="course-initial-thread" ||
            capabilities.at("staticTls")!=true ||

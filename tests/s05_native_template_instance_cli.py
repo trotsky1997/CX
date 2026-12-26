@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import time
 
+from s01_native_first_dogfood_cli import language_rules_ok
 from s01_native_first_dogfood_cli import (
     absolute, compiler_steps, exec_receipts, exact_diagnostics,
     same_link_objects, safety_report,
@@ -23,7 +24,7 @@ PROFILE = {"scope": "native-runtime-scope-v1", "fullStrict": False,
 NEGATIVE = (
     ("bad-type", "frontend", 5),
     ("uninitialized", "CXN1003", 5),
-    ("unproved-runtime", "CXN0001", 4),
+    ("unproved-runtime", "CX3008", 4),
 )
 # Missing an explicitly supplied template type is a frontend semantic
 # rejection, not an accepted/rejected Native Strict proof report.
@@ -36,7 +37,7 @@ FRONTEND_TEMPLATE = re.compile(
 
 
 def template_policy_ok(policy, summary):
-    return (policy.get("kind") == "policy" and
+    return (language_rules_ok(policy, summary) and policy.get("kind") == "policy" and
             policy.get("schema") == "cxc.native.safety.v1" and
             policy.get("backend") == "native" and policy.get("mode") == 1 and
             policy.get("frontend") == PROFILE["frontend"] and
