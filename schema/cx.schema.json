@@ -1555,7 +1555,8 @@
         "sdk-component": {
           "enum": [
             "cxc-host-config",
-            "cxc-driver"
+            "cxc-driver",
+            "modules"
           ],
           "x-cx-field": "sdkComponent"
         },

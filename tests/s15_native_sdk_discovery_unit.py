@@ -25,7 +25,8 @@ class SDKDiscoveryGateUnit(unittest.TestCase):
                       "target": TARGET, "triple": TRIPLE, "abi": "x86-64-sysv-itanium",
                       "objectFormat": "elf64", "pointerBytes": 8, "longBytes": 8,
                       "root": str(root), "manifest": str(root / MANIFEST), "driver": str(driver),
-                      "sysroot": str(sysroot), "driverIdentity": "same-file",
+                      "sysroot": str(sysroot), "driverIdentity": "same-file", "assemblyScope": "native-sdk-components-v1",
+                      "installedComponents": ["core"], "selectedComponents": ["core"],
                       "components": {
                           "driver": {"kind": "file", "available": True, "path": str(driver)},
                           "frontend": {"kind": "in-process", "available": True, "path": str(driver)},
@@ -40,12 +41,14 @@ class SDKDiscoveryGateUnit(unittest.TestCase):
                                        "moduleImporterScope": "native-module-importer-v1",
                                        "moduleBatchScope": "native-module-batch-v1",
                                        "tuDependencyScope": "native-tu-dependencies-v1",
+                                       "sdkAssemblyScope": "native-sdk-components-v1",
                                        "typedFactsScope": "native-typed-facts-v1",
                                        "diagnosticFactsScope": "native-production-diagnostics-v1",
                                        "ownershipSummaryScope": "native-interprocedural-ownership-v1",
                                        "strictRuleScope": "native-language-rules-v1",
                                        "runtimeModel": "course-initial-thread", "staticTls": True},
-                      "work": {"manifestBytes": 128, "pathProbes": 8, "driverBytes": 64, "headerFiles": 8, "archiveBytes": 512, "archiveMembers": 2}}
+                      "work": {"manifestBytes": 128, "pathProbes": 8, "driverBytes": 64, "headerFiles": 8, "archiveBytes": 512, "archiveMembers": 2,
+                               "moduleBmiBytes": 0, "moduleObjectBytes": 0, "moduleRecords": 0}}
             self.assertTrue(sdk_report_ok(report, root, 128, 64, 512))
             for key, bad in (("schema", "old"), ("scope", "old"), ("target", "windows-x64-gnu"),
                              ("triple", "aarch64-pc-linux-gnu"), ("accepted", False),
@@ -74,6 +77,12 @@ class SDKDiscoveryGateUnit(unittest.TestCase):
             self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
             changed = copy.deepcopy(report)
             changed["capabilities"]["tuDependencyScope"] = "legacy"
+            self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
+            changed = copy.deepcopy(report)
+            changed["capabilities"]["sdkAssemblyScope"] = "legacy"
+            self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
+            changed = copy.deepcopy(report)
+            changed["work"]["moduleBmiBytes"] = 1
             self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
             changed = copy.deepcopy(report)
             changed["capabilities"]["staticTls"] = False

@@ -1,3 +1,4 @@
+#include "native_sdk_discovery.hpp"
 #include "manifest.hpp"
 #include "cxlib_wait.hpp"
 #include "programs.hpp"
@@ -9,6 +10,25 @@
 #include <algorithm>
 
 namespace cx {
+// Show is a discovery-only action, not a build identity request. A single
+// real producer query validates exactly the selected component closure; no
+// whole driver digest or external SDK search is needed here.
+int native_sdk_show(const Options& opt,const Strings& components) {
+    const bool modules=native_sdk_select_modules(components);
+    if(host().id!="linux-x64" || (!opt.target.empty() && opt.target!="linux-x64"))
+        fail("compiler","the Native SDK assembly supports only the local Linux x64 target");
+    const auto driver=tool("cxc");
+    const auto selection=discover_native_sdk(driver,opt.target,modules);
+    Json info={{"family","cxc"},{"version",selection.identity.version},{"triple",selection.report.at("triple")},
+        {"engine","native"},{"engineVersion",nullptr},{"frontend","CXCfronted"},
+        {"frontendIdentityScope","native-cxc-in-process"},{"nativeSdk",selection.report},
+        {"driver",u8(driver)},{"execution",target_runner(opt.target)},{"scanner",nullptr},{"std",nullptr},
+        {"manifest","TOML 1.0"},{"parser","toml++ 3.4.0"}};
+    if(opt.json)cout<<info.dump(2)<<"\n";
+    else for(const auto& [key,value]:info.items())
+        cout<<key<<"  "<<(value.is_string()?value.get<string>():value.dump())<<"\n";
+    return 0;
+}
 int environment(const Options &opt) {
     if ((opt.command == "toolchain" && !opt.action.empty()) ||
         (opt.command == "target" && (opt.action == "add" || opt.action == "verify")))
@@ -36,50 +56,9 @@ int environment(const Options &opt) {
             cout << list.dump(2) << "\n";
         return 0;
     }
-    auto name = opt.command == "toolchain" ? string("native-strict") :
-                opt.command == "pin" && !opt.arg.empty() ? opt.arg : opt.compiler;
-    Compiler compiler(name, {},
-                      opt.command == "pin" || opt.command == "toolchain" ? opt.target : "");
-    if (opt.command == "toolchain") {
-        auto info = compiler.data();
-        info["driver"] = u8(compiler.exe);
-        info["execution"] = target_runner(opt.target);
-        info["scanner"] = nullptr;
-        info["std"] = nullptr;
-        info["manifest"] = "TOML 1.0";
-        info["parser"] = "toml++ 3.4.0";
-        if (opt.json && compiler.family == "cxc" && compiler.native_sdk_discovery.is_null()) {
-            auto headers = compiler.exe.parent_path().parent_path() / "include/c++" /
-                           compiler.engine_version / "cx";
-            Strings modes{"auto", "static", "shared"}, modules;
-            if (fs::is_regular_file(headers / "runtime.cppm")) {
-                modes.emplace_back("freestanding");
-                modules.emplace_back("cx.runtime");
-                auto available = [&](auto part) {
-                    auto file = headers.parent_path() / part;
-                    return fs::is_regular_file(file) && !fs::is_symlink(file);
-                };
-                if (std::ranges::all_of(Compiler::cxlib_headers, available)) {
-                    info["freestandingStd"] = Compiler::cxlib_profile;
-                    const bool waits = std::ranges::all_of(cxlib_wait_headers, available);
-                    info["freestandingConditionVariable"] = waits;
-                    info["freestandingLatchBarrier"] =
-                        waits && std::ranges::all_of(cxlib_coordination_headers, available);
-                }
-            }
-            for (const auto &name : bundled_modules())
-                if (fs::is_regular_file(headers / path(name.substr(3) + ".cppm")))
-                    modules.push_back(name);
-            info["runtimeModes"] = modes;
-            info["bundledModules"] = modules;
-        }
-        if (opt.json)
-            cout << info.dump(2) << "\n";
-        else
-            for (const auto &[k, v] : info.items())
-                cout << k << "  " << (v.is_string() ? v.get<string>() : v.dump()) << "\n";
-        return 0;
-    }
+    if(opt.command=="toolchain")return native_sdk_show(opt,{});
+    auto name = opt.command == "pin" && !opt.arg.empty() ? opt.arg : opt.compiler;
+    Compiler compiler(name, {}, opt.command == "pin" ? opt.target : "");
     if (opt.command == "pin") {
         Project p(fs::current_path());
         auto file = p.root / "cx.toolchain.toml";

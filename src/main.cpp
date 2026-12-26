@@ -1,3 +1,4 @@
+#include "native_sdk_discovery.hpp"
 #include "project_selection.hpp"
 #include "build_state.hpp"
 #include "diagnostic.hpp"
@@ -71,6 +72,7 @@ bool protocol(const std::string &name) {
 int cli(cx::Strings args, bool machine, std::string& public_command,
         const cx::Path &manifest_directory = {}) {
     cx::Options options;
+    cx::Strings sdk_show_components;
     if (!manifest_directory.empty() && args.size() > 1 && args[1].starts_with("+"))
         cx::fail("manifest-path","--manifest-path with an SDK selector is not yet supported");
     if (args.size() > 1 && args[1].starts_with("+") && args[1] != "+preview")
@@ -336,6 +338,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
                 s->option("--from", options.source, "Unpacked target pack directory");
             } else {
                 s->option("--target", options.target, "Inspect the selected Native SDK target");
+                s->option("--component",sdk_show_components,"Select core or modules; core is always required")->repeat()->choices({"core","modules"});
             }
             if(name=="target")s->option("--sha256",options.expected,"Trusted target pack identity");
         }
@@ -1568,6 +1571,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         options.api_arguments = std::move(flags);
         return cx::api_service_command(options);
     }
+    if(options.command=="toolchain" && options.action.empty())return cx::native_sdk_show(options,sdk_show_components);
     return cx::dispatch(options, manifest_directory);
 }
 } // namespace

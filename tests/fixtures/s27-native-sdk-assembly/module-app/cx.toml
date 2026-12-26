@@ -1,0 +1,14 @@
+[package]
+name = "s27-sdk-module"
+version = "0.1.0"
+cpp = 23
+
+[toolchain]
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = true
+sdk-component = "modules"
+output = "sdk-module-consumer"
+sources = ["main.cpp"]
