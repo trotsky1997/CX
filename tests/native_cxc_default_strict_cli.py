@@ -76,6 +76,7 @@ int main(){return calc::answer();}
     assert discovered["schema"]=="cxc.native-sdk-discovery.v1" and discovered["scope"]=="native-sdk-layout-v1",discovered
     assert discovered["accepted"] is True and discovered["backend"]=="native" and discovered["profile"]=="native-minimal",discovered
     assert discovered["target"]=="linux-x64" and discovered["triple"]=="x86_64-pc-linux-gnu",discovered
+    assert discovered["capabilities"]["moduleProviderScope"]=="native-module-provider-v1",discovered
     assert discovered["root"]==str(cxc.parent.parent) and discovered["driver"]==str(cxc) and discovered["driverIdentity"]=="same-file",discovered
     assert discovered["sysroot"]==str(cxc.parent.parent/"sysroot") and Path(discovered["sysroot"]).is_dir(),discovered
     assert query_info["scanner"] is None and query_info["std"] is None,query_info
@@ -172,6 +173,55 @@ int main(){return calc::answer();}
     assert exe.is_file() and exe.stat().st_size==old_size
     assert not any(pos.rglob("*.pending")) and not any(pos.rglob("*.native-link-facts.json"))
     (pos/"main.cpp").write_text("#include <cstdint>\nnamespace calc { int answer() { std::int32_t n=41; n=42; return n; } }\nint main(){return calc::answer();}\n")
+    # One genuine provider-only CXC action, not GCC/BMI reconstruction or a link.
+    provider=project("provider", "")
+    (provider/"main.cpp").unlink()
+    (provider/"provider.cppm").write_text("""export module default_provider;
+static int local_answer() noexcept { return 42; }
+export extern "C" int public_answer() noexcept { return local_answer(); }
+""")
+    (provider/"cx.toml").write_text("""[package]
+name = "default-provider"
+version = "0.1.0"
+cpp = 26
+exports = ["default_provider"]
+[toolchain]
+compiler = "cxc"
+[native]
+kind = "static"
+output = "libdefault-provider.a"
+modules = true
+sources = ["provider.cppm"]
+[native.module-interfaces]
+"provider.cppm" = "PUBLIC"
+""")
+    actual_provider=call(provider,"build","--offline","--json","-j1",trace="provider.exec")
+    provider_doc=json.loads(actual_provider.stdout);provider_report=provider_doc.get("data",provider_doc)
+    assert provider_report["providerOnly"] is True and provider_report["compiled"]==1,provider_report
+    assert provider_report["links"]=={} and provider_report["linkDetails"]=={},provider_report
+    provider_proof=provider_report["nativeModuleProvider"]
+    assert provider_proof["schema"]=="cxc.native-module-provider.v1" and provider_proof["scope"]=="native-module-provider-v1",provider_proof
+    assert provider_proof["module"]=="default_provider" and provider_proof["cxxEdition"]==26 and provider_proof["target"]=="linux-x64",provider_proof
+    assert all(provider_proof[k] is True for k in ("validatedBmi","validatedObject","accepted")),provider_proof
+    assert provider_proof["exportedFunctions"]==1 and provider_proof["privateFunctions"]==1 and provider_proof["typedDeclarations"]==2,provider_proof
+    assert provider_proof["source"]==str(provider/"provider.cppm"),provider_proof
+    export=provider_proof["exportRecords"][0]
+    assert export["name"]=="public_answer" and export["symbol"]=="public_answer" and export["linkage"]=="C" and export["noexcept"] is True,export
+    provider_object=Path(provider_report["outputs"]["object"]);provider_bmi=Path(provider_report["outputs"]["bmi"])
+    assert provider_proof["object"]==str(provider_object) and provider_proof["bmi"]==str(provider_bmi),provider_proof
+    assert provider_object.read_bytes()[:4]==b"\x7fELF" and provider_bmi.read_bytes()[:8]==b"CXCBMI17"
+    assert provider_object.stat().st_size==provider_proof["objectBytes"] and provider_bmi.stat().st_size==provider_proof["bmiBytes"],provider_proof
+    provider_safety=provider_report["units"][0]["nativeSafety"]
+    assert provider_safety["summary"]["accepted"] is True and provider_safety["summary"]["objectBytes"]==provider_proof["objectBytes"],provider_safety
+    provider_records=verify_trace(provider,"provider.exec",False)
+    assert any('"--module-provider=default_provider"' in row and "--module-bmi=" in row and "--module-facts=" in row for row in provider_records),provider_records
+    assert not any(provider.rglob("*.a")) and not any(provider.rglob("*.gcm"))
+    before_dirs=set(provider_object.parent.parent.iterdir())
+    refused=call(provider,"run","--offline",trace="provider-run.exec",check=False)
+    assert refused.returncode!=0 and "provider-only build" in refused.stderr+refused.stdout,refused
+    assert set(provider_object.parent.parent.iterdir())==before_dirs and provider_object.is_file() and provider_bmi.is_file()
+    provider_run_trace=(provider/"provider-run.exec").read_text()
+    assert '"-c"' not in provider_run_trace and "--linker=cxclinker" not in provider_run_trace and f'execve("{provider_object}"' not in provider_run_trace,provider_run_trace
     def reject_evidence(result,code,line,column,unsupported):
         assert result.returncode!=0,(result.stdout,result.stderr)
         failure=json.loads(result.stdout)
@@ -229,12 +279,12 @@ int main(){return calc::answer();}
     if a.previous_native_cxc:
         prior=a.previous_native_cxc.resolve()
         info=json.loads(subprocess.check_output([str(prior),"--backend=native","--version","--json"],text=True))
-        assert info["safetyScope"]=="native-runtime-scope-v1" and info.get("linkProofScope")=="native-link-scope-v1" and info.get("sdkDiscoverySchema")=="cxc.native-sdk-discovery.v1",info
+        assert info["safetyScope"]=="native-runtime-scope-v1" and info.get("linkProofScope")=="native-link-scope-v1" and info.get("sdkDiscoverySchema")=="cxc.native-sdk-discovery.v1" and info.get("moduleProviderScope")!="native-module-provider-v1",info
         command=[a.strace,"-f","-e","trace=execve","-s","8192","-o",str(pos/"previous.exec"),
                  str(cx),"build","--offline"]
         res=subprocess.run(command,cwd=pos,env={**env,"CX_CXC":str(prior)},
                            text=True,capture_output=True,timeout=180)
-        assert res.returncode!=0 and "invalid or mismatched native SDK discovery" in res.stderr+res.stdout,res
+        assert res.returncode!=0 and "native-module-provider-v1" in res.stderr+res.stdout,res
         trace=(pos/"previous.exec").read_text()
         assert '"-c"' not in trace and "--linker=cxclinker" not in trace,trace
     # Retain the observed CX receipt durations; these are action durations,
@@ -246,6 +296,6 @@ int main(){return calc::answer();}
     assert len(timing["unitActionUs"])==1 and len(timing["nativeLinkActionUs"])==1,timing
     assert all(type(v) is int and v>=0 for v in timing["unitActionUs"]+timing["nativeLinkActionUs"]),timing
     print(json.dumps({"profile":report["nativeSafety"],"summary":evidence["summary"],
-                     "observedActionTiming":timing,"nativeSdk":discovered,"nativeLink":link,"missingEntryRejectedWithoutOldExec":True,
+                     "observedActionTiming":timing,"nativeSdk":discovered,"nativeLink":link,"nativeModuleProvider":provider_proof,"providerOnly":True,"providerTiming":provider_report["timings"],"missingEntryRejectedWithoutOldExec":True,
                      "programExit":42,"uninitializedRejected":True,"unknownExternalCallRejected":True,
-                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"escapeRejected":True,"unresolvedLookupNoInventedEvidence":True,"actualRejectedEvidence":[uninitialized,unknown,escaped],"execReceipts":sdk_records+build_records+run_records+link_failure_records+bad_records+unknown_records+escape_records+unresolved_records}))
+                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"escapeRejected":True,"unresolvedLookupNoInventedEvidence":True,"actualRejectedEvidence":[uninitialized,unknown,escaped],"execReceipts":provider_records+sdk_records+build_records+run_records+link_failure_records+bad_records+unknown_records+escape_records+unresolved_records}))

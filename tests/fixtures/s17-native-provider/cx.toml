@@ -1,0 +1,18 @@
+[package]
+name = "s17-native-provider"
+version = "0.1.0"
+cpp = 26
+exports = ["sdk_provider"]
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "static"
+modules = true
+sources = ["provider.cppm"]
+output = "provider"
+
+[native.module-interfaces]
+"provider.cppm" = "PUBLIC"

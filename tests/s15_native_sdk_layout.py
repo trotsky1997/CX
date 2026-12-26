@@ -55,7 +55,8 @@ def sdk_report_ok(report, root, manifest_bytes, driver_bytes, archive_bytes):
     if not isinstance(capabilities, dict) or capabilities.get("nativeCompile") is not True or capabilities.get("staticTls") is not True:
         return False
     if any(capabilities.get(k) != v for k, v in {"strictScope": "native-runtime-scope-v1",
-           "linkProofScope": "native-link-scope-v1", "runtimeModel": "course-initial-thread"}.items()):
+           "linkProofScope": "native-link-scope-v1", "moduleProviderScope": "native-module-provider-v1",
+           "runtimeModel": "course-initial-thread"}.items()):
         return False
     work = report.get("work")
     return (isinstance(work, dict) and all(type(work.get(k)) is int and work[k] > 0
