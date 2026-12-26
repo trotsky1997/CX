@@ -493,3 +493,18 @@ matching candidate5.401524365 s rc1, is_const class template
 type_traits_core.hpp17:1,64 complete/0 omitted, actual cv pattern2/
 forward2/concrete0/result0, 14 type_traits findings vs18, source57,
 no object/link/target. No full product or completed Native generation.
+
+## CP38 actual API command declaration boundary and unary frontier
+
+Actual source-only boundary narrow header change, previous causal
+chain8, four complete-header owners retained, main call and actual
+definition unchanged, bounded ranges unchanged. Real source extents
+main108224→108190 B, complete header2727→2686 B, narrow1079→1219 B.
+Zero compiler/link/target in boundary observer. Actual original
+main on matching CP37 crosses ranges to editor_semantic_delta.hpp6:2
+deque through editor_protocol4/main22,4.320326729 s, no object.
+Actual selected CP38 unary Strict12/12, one causal original cxrt
+3.877789712 s rc1, first is_reference OR type_traits_core18:1,
+64 complete/0 omitted, unary3/3 concrete0/value0,8 type_traits
+findings vs14, source57, no object/link/target. No prior host
+runtime or full producer rerun, no completed Native generation.

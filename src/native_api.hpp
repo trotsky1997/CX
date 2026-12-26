@@ -17,4 +17,6 @@ Options native_app_run_options(const Json& native, const Options&);
 // Explicit API commands select an app with authored [native.api] and reuse its runner.
 void require_native_api_application(const Json& configuration);
 Strings native_api_cli_arguments(const string& operation,const Strings& flags,const Strings& tail);
+// CLI dispatch declaration; the owning service/worker implementation is private to its consumers.
+int api_service_command(const Options&);
 } // namespace cx

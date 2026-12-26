@@ -19,7 +19,6 @@
 #include "generate_command.hpp"
 #include "msvc_backend.hpp"
 #include "native_api.hpp"
-#include "native_api_service.hpp"
 #include "editor_protocol.hpp"
 #include "editor_cxtsp.hpp"
 #include "cxanalyzer_command.hpp"
