@@ -339,7 +339,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
                 s->option("--from", options.source, "Unpacked target pack directory");
             } else {
                 s->option("--target", options.target, "Inspect the selected Native SDK target");
-                s->option("--component",sdk_show_components,"Select core, modules, core-headers, core-module or system; core is always required")->repeat()->choices({"core","modules","core-headers","core-module","system"});
+                s->option("--component",sdk_show_components,"Select core, modules, core-headers, core-module, system or network; core is always required")->repeat()->choices({"core","modules","core-headers","core-module","system","network"});
             }
             if(name=="target")s->option("--sha256",options.expected,"Trusted target pack identity");
         }

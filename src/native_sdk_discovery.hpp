@@ -33,18 +33,21 @@ inline std::optional<Path> native_sdk_prefix(const Path& driver) {
 inline Strings native_sdk_components(const Strings& requested) {
     std::set<string> seen;
     for(const auto& name:requested)
-        if((name!="core" && name!="modules" && name!="core-headers" && name!="core-module" && name!="system") ||
+        if((name!="core" && name!="modules" && name!="core-headers" && name!="core-module" && name!="system" && name!="network") ||
            !seen.insert(name).second)
             fail("sdk","select each supported Native SDK component once");
     if(seen.contains("modules")&&(seen.contains("core-headers")||seen.contains("core-module")))
         fail("sdk","cx.sdk modules and cx.core packaging are separate installed profiles");
     if(seen.contains("system")&&(seen.contains("modules")||seen.contains("core-headers")||seen.contains("core-module")))
         fail("sdk","system is a separate installed Native SDK profile");
+    if(seen.contains("network")&&(seen.contains("system")||seen.contains("modules")||seen.contains("core-headers")||seen.contains("core-module")))
+        fail("sdk","network is a separate installed Native SDK profile");
     Strings selected{"core"};
     if(seen.contains("modules"))selected.push_back("modules");
     if(seen.contains("core-headers")||seen.contains("core-module"))selected.push_back("core-headers");
     if(seen.contains("core-module"))selected.push_back("core-module");
     if(seen.contains("system"))selected.push_back("system");
+    if(seen.contains("network"))selected.push_back("network");
     return selected;
 }
 inline bool native_sdk_selected(const Strings& selected,const string& name) {
@@ -56,6 +59,7 @@ inline Strings native_sdk_installed(const string& profile) {
     if(profile=="native-core-headers")return {"core","core-headers"};
     if(profile=="native-core-module")return {"core","core-headers","core-module"};
     if(profile=="native-system")return {"core","system"};
+    if(profile=="native-network")return {"core","network"};
     return {};
 }
 inline bool native_sdk_headers_requested(const Plan& plan) {
@@ -63,28 +67,33 @@ inline bool native_sdk_headers_requested(const Plan& plan) {
         if(node.cfg.value("native",Json::object()).value("sdkComponent",string{})=="core-headers")return true;
     return false;
 }
-inline bool native_sdk_system_requested(const Plan& plan) {
+inline bool native_sdk_runtime_requested(const Plan& plan,const string& component) {
     for(const auto& [id,node]:plan.nodes)
-        if(node.cfg.value("native",Json::object()).value("sdkComponent",string{})=="system")return true;
+        if(node.cfg.value("native",Json::object()).value("sdkComponent",string{})==component)return true;
     return false;
 }
-inline void native_sdk_system_application(const Plan& plan,const Options& opt) {
-    if(!native_sdk_system_requested(plan)||plan.target.id!="linux-x64"||!opt.offline||
+inline bool native_sdk_system_requested(const Plan& plan) { return native_sdk_runtime_requested(plan,"system"); }
+inline bool native_sdk_network_requested(const Plan& plan) { return native_sdk_runtime_requested(plan,"network"); }
+inline void native_sdk_runtime_application(const Plan& plan,const Options& opt,const string& component) {
+    if(!native_sdk_runtime_requested(plan,component)||plan.target.id!="linux-x64"||!opt.offline||
        opt.execution_mode!="ordinary-native"||plan.roots.size()!=1||plan.nodes.size()!=1||
        (opt.command!="build"&&opt.command!="run"))
-        fail("sdk","Native system foundation requires an explicit ordinary-native --offline local application");
+        fail("sdk","Native "+component+" foundation requires an explicit ordinary-native --offline local application");
     const auto& app=plan.nodes.at(plan.roots.front());
     const auto& n=app.cfg.at("native");
     if(app.is_host||!app.registry.is_null()||!app.deps.empty()||!app.private_deps.empty()||
        !app.dev_deps.empty()||!app.tools.empty()||n.value("kind",string{})!="app"||
-       n.value("sdkComponent",string{})!="system"||n.value("modules",false))
-        fail("sdk","unsupported selected Native system application");
+       n.value("sdkComponent",string{})!=component||n.value("modules",false))
+        fail("sdk","unsupported selected Native "+component+" application");
 }
-inline void native_sdk_append_system(Strings& args,const Json& sdk) {
-    if(native_sdk_selected(sdk.at("selectedComponents").get<Strings>(),"system"))
-        args.push_back("--sdk-component=system");
-    else fail("sdk","system foundation was not selected from the actual Native SDK");
+inline void native_sdk_system_application(const Plan& plan,const Options& opt) { native_sdk_runtime_application(plan,opt,"system"); }
+inline void native_sdk_network_application(const Plan& plan,const Options& opt) { native_sdk_runtime_application(plan,opt,"network"); }
+inline void native_sdk_append_runtime(Strings& args,const Json& sdk,const string& component) {
+    if(native_sdk_selected(sdk.at("selectedComponents").get<Strings>(),component))
+        args.push_back("--sdk-component="+component);
+    else fail("sdk",component+" foundation was not selected from the actual Native SDK");
 }
+inline void native_sdk_append_system(Strings& args,const Json& sdk) { native_sdk_append_runtime(args,sdk,"system"); }
 inline void native_sdk_append_core_headers(Strings& args,const Json& sdk) {
     if(native_sdk_selected(sdk.at("selectedComponents").get<Strings>(),"core-headers"))
         args.push_back("--sdk-component=core-headers");
@@ -131,11 +140,11 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
         const bool modules=native_sdk_selected(selected,"modules"),
                    core_headers=native_sdk_selected(selected,"core-headers"),
                    core_module=native_sdk_selected(selected,"core-module"),
-                   system=native_sdk_selected(selected,"system");
+                   system=native_sdk_selected(selected,"system"), network=native_sdk_selected(selected,"network");
         if(selected.front()!="core" || (core_module&&!core_headers) ||
-           (modules&&(core_headers||core_module)) || (system&&(modules||core_headers||core_module)))return {};
+           (modules&&(core_headers||core_module)) || (system&&(modules||core_headers||core_module)) || (network&&(system||modules||core_headers||core_module)))return {};
         const auto& components=report.at("components");
-        if(!components.is_object() || components.size()!=std::size_t(7+(modules?1:0)+(core_headers?1:0)+(core_module?1:0)+(system?1:0)))return {};
+        if(!components.is_object() || components.size()!=std::size_t(7+(modules?1:0)+(core_headers?1:0)+(core_module?1:0)+(system?1:0)+(network?1:0)))return {};
         const auto available=[&](const char* name,const char* kind,const Path& location){
             const auto& c=components.at(name);
             return c.at("available")==true && c.at("kind")==kind &&
@@ -215,9 +224,25 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
                m.at("archiveBytes").get<std::uint64_t>()>16ull*1024*1024||
                !m.at("archiveMembers").is_number_unsigned()||m.at("archiveMembers")!=1)return {};
         }
+        if(network) {
+            const auto& m=components.at("network");
+            const auto base=prefix/"sysroot/usr/lib/cxc/network";
+            if(m.at("available")!=true||m.at("kind")!="native-loopback-runtime"||
+               m.at("header")!=(base/"include/cxc/network.h").generic_string()||
+               m.at("includePath")!=(base/"include").generic_string()||
+               m.at("archive")!=(base/"libcxrt-loopback.a").generic_string()||
+               !m.at("headerExtentBytes").is_number_unsigned()||m.at("headerExtentBytes")==0||
+               m.at("headerExtentBytes").get<std::uint64_t>()>1024ull*1024||
+               !m.at("archiveBytes").is_number_unsigned()||m.at("archiveBytes")==0||
+               m.at("archiveBytes").get<std::uint64_t>()>16ull*1024*1024||
+               !m.at("archiveMembers").is_number_unsigned()||m.at("archiveMembers")!=1)return {};
+        }
         const auto& capabilities=report.at("capabilities");
         if(profile=="native-system"||system) {
             if(capabilities.at("systemFoundationScope")!="native-system-foundation-v1")return {};
+        }
+        if(profile=="native-network"||network) {
+            if(capabilities.at("networkFoundationScope")!="native-loopback-foundation-v1")return {};
         }
         if(capabilities.at("nativeCompile")!=true ||
            capabilities.at("sdkAssemblyScope")!="native-sdk-components-v1" ||
@@ -269,6 +294,18 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
                 if(work.at("systemArchiveBytes")!=m.at("archiveBytes")||
                    work.at("systemArchiveMembers")!=m.at("archiveMembers"))return {};
             }else if(work.at("systemArchiveBytes")!=0||work.at("systemArchiveMembers")!=0)return {};
+        }
+        if(profile=="native-network" || network || work.contains("networkHeaderFiles") ||
+           work.contains("networkHeaderBytes") || work.contains("networkArchiveBytes") ||
+           work.contains("networkArchiveMembers")) {
+            for(const char* key:{"networkHeaderFiles","networkHeaderBytes","networkArchiveBytes","networkArchiveMembers"})
+                if(!work.at(key).is_number_unsigned())return {};
+            if(work.at("networkHeaderBytes")!=0||work.at("networkHeaderFiles")!=(network?1:0))return {};
+            if(network) {
+                const auto& m=components.at("network");
+                if(work.at("networkArchiveBytes")!=m.at("archiveBytes")||
+                   work.at("networkArchiveMembers")!=m.at("archiveMembers"))return {};
+            }else if(work.at("networkArchiveBytes")!=0||work.at("networkArchiveMembers")!=0)return {};
         }
         return report;
     }catch(const Json::exception&){return {};}

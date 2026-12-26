@@ -72,6 +72,14 @@ inline NativeIncrementalLink native_incremental_link(NativeIncrementalCache& cac
         result.inputs.push_back(*identity);
         result.action["systemRuntime"]=*identity;
     }
+    const bool network=native_sdk_selected(cc.native_sdk_discovery.at("selectedComponents").get<Strings>(),"network");
+    if(network) {
+        const auto archive=path(cc.native_sdk_discovery.at("components").at("network").at("archive").get<string>());
+        auto identity=native_incremental_content(archive);
+        if(!identity)fail("incremental","missing selected Native network runtime content");
+        result.inputs.push_back(*identity);
+        result.action["networkRuntime"]=*identity;
+    }
     if(!force) {
         auto hit=cache.match("link",result.action);
         if(hit && hit->outputs.size()==1 && hit->outputs.contains("app")) {
@@ -93,6 +101,7 @@ inline NativeIncrementalLink native_incremental_link(NativeIncrementalCache& cac
     result.args.insert(result.args.end(),{"--linker=cxclinker",native_sdk_sysroot_argument(cc.native_sdk_discovery),
         "-o",u8(result.app)+".pending"});
     if(system)native_sdk_append_system(result.args,cc.native_sdk_discovery);
+    if(network)native_sdk_append_runtime(result.args,cc.native_sdk_discovery,"network");
     auto linked=link_product(plan.root,cc,opt,"",result.app,cc.exe,result.args,objects,kind,{});
     if(linked.status!="linked")fail("incremental","current Native link did not produce a verified executable");
     result.linked=true;result.details=std::move(linked.details);
