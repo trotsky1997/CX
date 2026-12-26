@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from s18_native_importer_cli import source_diagnostic
+from s18_native_importer_cli import source_diagnostic, strict_policy_diagnostic
 from s18_native_importer_trace import importer_trace, no_new_importer_artifacts
 
 
@@ -38,9 +38,26 @@ class ImporterGate(unittest.TestCase):
         reason = "no explicit native module BMI mapping for other_provider"
         row = f"ERROR: {src}:2:1: {reason}"
         self.assertEqual(source_diagnostic(row, src, 2, reason), [row])
+        pretty = f"error {reason}\n  --> app/main.cpp:2:1"
+        self.assertEqual(source_diagnostic(pretty, src, 2, reason), [pretty])
+        for invalid in (pretty.replace(":2:1", ":3:1"),
+                        pretty.replace("app/main.cpp", "other/main.cpp"),
+                        pretty.replace(reason, "unrelated"),
+                        pretty.replace("\n  -->", "\nerror unrelated\n  -->")):
+            self.assertFalse(source_diagnostic(invalid, src, 2, reason))
         for invalid in (row.replace(":2:1", ":3:1"), row.replace(reason, "unrelated"),
                         row.replace(str(src), "/other/not-main.cpp")):
             self.assertFalse(source_diagnostic(invalid, src, 2, reason))
+
+    def test_exact_strict_policy_refusal_without_invented_location(self):
+        src = Path("/actual/app/main.cpp")
+        reason = "native module importer cannot prove imported body safety in Strict mode"
+        row = f"cx[safety] Native ABI/symbol Strict rejected {src}: ERROR: {reason}"
+        self.assertEqual(strict_policy_diagnostic(row, src, reason), [row])
+        for invalid in (row.replace(str(src), "/elsewhere/app/main.cpp"),
+                        row.replace(reason, "unrelated"), row.replace("cx[safety]", "cx[other]"),
+                        row + " unrelated suffix"):
+            self.assertFalse(strict_policy_diagnostic(invalid, src, reason))
 
     def test_refused_import_has_no_new_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:

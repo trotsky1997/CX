@@ -28,10 +28,23 @@ NEGATIVE = (
 
 
 def source_diagnostic(output, source, line, reason):
-    prefix = re.compile(r"(?:^|[ \t])(?:" + "|".join(re.escape(p) for p in (str(source), source.name)) +
+    names = (str(source), source.parent.name + "/" + source.name, source.name)
+    names_pattern = "|".join(re.escape(name) for name in names)
+    prefix = re.compile(r"(?:^|[ \t])(?:" + names_pattern +
                         r"):" + str(line) + r":[0-9]+(?::|[ \t])")
-    return [row for row in output.splitlines() if (match := prefix.search(row))
-            and reason in row[match.end():].strip()]
+    # CXC direct uses source:line:column; CX formats the same primary
+    # diagnostic and exact source point on adjacent lines.
+    pretty = re.compile(r"(?m)^error[ \t]+([^\n]+)\n[ \t]*-->[ \t]+(?:" +
+                        names_pattern + r"):" + str(line) + r":[0-9]+[ \t]*$")
+    return ([row for row in output.splitlines() if (match := prefix.search(row))
+             and reason in row[match.end():].strip()] +
+            [match.group(0) for match in pretty.finditer(output)
+             if match.group(1).strip() == reason])
+
+
+def strict_policy_diagnostic(output, source, reason):
+    expected = f"cx[safety] Native ABI/symbol Strict rejected {source}: ERROR: {reason}"
+    return [row for row in output.splitlines() if row.strip() == expected]
 
 
 def main():
@@ -136,7 +149,9 @@ def main():
             if case != "default-strict":
                 source.write_bytes((fixture / "changes" / (case + ".cpp")).read_bytes())
             bad, failed = run(case, "run", None, ordinary=case != "default-strict")
-            refused = source_diagnostic(bad.stderr + "\n" + bad.stdout, source, line, reason)
+            diagnostic_output = bad.stderr + "\n" + bad.stdout
+            refused = (strict_policy_diagnostic(diagnostic_output, source, reason)
+                       if case == "default-strict" else source_diagnostic(diagnostic_output, source, line, reason))
             assert refused, (case, bad.stderr, bad.stdout)
             assert {v.name for v in parent.iterdir()} == dirs, failed
             assert all(v.read_bytes() == data for v, data in contents.items())
