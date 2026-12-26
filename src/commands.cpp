@@ -1,5 +1,6 @@
 #include "native_sdk_module.hpp"
 #include "native_module_batch.hpp"
+#include "native_strict_module_graph.hpp"
 #include "native_package_dag.hpp"
 #include "project_model_work.hpp"
 #include "project_selection.hpp"
@@ -512,7 +513,8 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
     const bool sdk_module=!sdk_module_component.empty();
     if(sdk_module)(void)native_sdk_module_application(plan,opt);
     const bool module_batch=native_module_batch_requested(plan);
-    if(module_batch)(void)native_module_batch_application(plan,opt);
+    const bool strict_module_group=module_batch && native_strict_request(opt) && (opt.command=="build"||opt.command=="run");
+    if(module_batch&&!strict_module_group)(void)native_module_batch_application(plan,opt);
     const auto selected=choose_compiler(plan,opt);
     Compiler target(sdk_module?(sdk_module_component=="core-module"?"native-sdk-core-module":"native-sdk-modules"):
                     sdk_headers?"native-sdk-core-headers":sdk_system?"native-sdk-system":sdk_network?"native-sdk-network":native_strict_request(opt)?"native-strict":selected,
@@ -522,6 +524,7 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
         fail("cpp2","selected CXCfronted SDK lacks native-cpp2-scalar-v1");
     if (native_strict_request(opt) && !independent_native)
         fail("compiler","the Native-safe product requires an independent CXCfronted SDK");
+    if(strict_module_group)strict_module_graph_preflight(plan,target,opt);
     if(ordinary_native_dag(opt) && !independent_native)
         fail("compiler","ordinary-native requires the independent CXCfronted SDK");
     if (independent_native && !ordinary_native_dag(opt) && !module_batch && !sdk_module) {

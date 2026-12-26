@@ -87,3 +87,81 @@ generations, no host maintenance seed counted, no claim of
 Hosted fallback. Actual identified implementation blockers
 remain current S40 work. These measurements are not final
 bootstrap acceptance.
+
+### Actual Native module dependency preflight implementation
+
+The old canonical Strict module batch admission rejected the
+root immediately because it required the specifically ordinary
+two-to-31 independent-provider batch. The new Strict build/run
+module-group path first binds the selected independent Native
+SDK and validates the actual local selected inventory. It
+invokes that CXC process for each selected source using the
+existing P1689 dependency scanner, the selected edition,
+physical source path, SDK sysroot and manifest options. Scans
+are metadata-only, not Strict typed safety checks. No outside
+compiler or hosted fallback is invoked. Per-source scan output
+is private temporary storage; a failed scan stops immediately,
+records the actual source and compiler exit/stderr, and publishes
+no compile/link products.
+
+The one-rule P1689 1.0 reader binds its exact primary-output
+to the invocation, rejects duplicate JSON members, unknown
+header-unit lookups and unsupported non-exported partitions.
+It does not trust a manifest export name as a compiler-observed
+provider. After all selected sources are scanned, the graph
+requires one-to-one selected provider/source identities, exact
+declared PUBLIC/PRIVATE placement, declared public names,
+selected dependency ownership, direct cross-package visibility,
+no public reliance on private implementations, no unresolved
+module inputs and no cycles. A bounded Kahn traversal verifies
+complete ordering, with at most 4096 selected TUs and 65536
+module dependency edges. The private rule extent is at most
+256 KiB, cumulative 16 MiB. Physical source scan results and
+actual counts are carried as structured error evidence under
+nativeModuleGraph. Source graph validation alone is deliberately
+insufficient: even a valid module graph is rejected because
+the current Native CXC typed importer cannot establish imported
+body safety. This does not widen S18/S25 ordinary support or
+count the graph as a successful Strict program.
+
+Focused direct graph checks cover rule shape, matching primary
+output, duplicate keys, invalid visibility, unresolved module,
+missing direct dependency, duplicate physical source identity
+and cycle. The real CLI fixture checks actual three-source
+Native scans, complete graph refusal, unknown import refusal
+and restored graph refusal, with process tracing showing no
+actual compile, link or target execution and no usable objects.
+The affected S25 trace observer explicitly separates this
+new dependency scan from compile, link and driver queries.
+Measurements pending the same lane6 product build and actual
+scans. S40 remains blocked absent actual accepted complete
+source and body closure.
+
+### Measured Strict module graph preflight
+
+The actual affected production build ran commands.cpp.o and
+the normal CX link only, 2/2 actions, rc 0, 26.488897852 s.
+The direct configured unit compiled in 5.547365458 s and ran
+in 6.430285 ms, rc 0, all 15 checks: 2 actual-model providers,
+2 edges, 3 ordered units. These are direct rule validation
+checks, separate from compiler-process observations.
+
+The actual CLI graph gate passed all three expected rejection
+cases in 1.464150477 s, with nine real CXC Native P1689 scan
+processes. Raw exact observations:
+ /evidence/S40/receipts/cx-graph-cli/observations.json
+Complete: rc 1, 426.743845 ms, 3 scanned of 3, 2 providers,
+2 edges, 3 topologically ordered, graphValidated=true,
+bodySafety=unproved, accepted=false. Unknown import: rc 1,
+432.215519 ms, 3 scanned, 2 providers, 2 examined edges,
+topologically ordered 0, graphValidated=false; actual
+sample_beta replaced by unknown_beta and rejected as an
+unobserved module. Restoration: rc 1, 433.154989 ms,
+3 scanned, 2 providers, 2 edges, 3 ordered, same verified
+dependency graph and same unproved imported-body refusal.
+Process traces verify no actual compile, internal link,
+application execution or external network; no usable object
+or BMI appeared. Actual graph sources are alpha/provider.cppm,
+beta/provider.cppm and app/main.cpp, with the previously
+installed Native CXC as the physical scanner. No Native
+Strict body acceptance or product bootstrap is inferred.
