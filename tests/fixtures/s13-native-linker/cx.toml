@@ -1,0 +1,14 @@
+[package]
+name = "s13-native-linker"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "s13-native-linker"
+sources = ["a.cpp", "main.cpp"]
