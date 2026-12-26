@@ -61,3 +61,11 @@ support/cx/safety.hpp:3:2. Actual single compile1.144725602 s,
 1.242910603 s outer, rc1, no object/link/target. Raw
 /evidence/S40/receipts/cxrt-selected-string-view-frontier.
 No accepted product self-bootstrap.
+
+## CP18 actual selected concepts retry
+
+Actual distinct cxrt source crossed <concepts> and refused
+<compare> at original support/cx/core/bounded.hpp:11:2. Actual
+compile1.781351564 s/outer1.893974919 s, rc1, no object/link/target.
+Raw /evidence/S40/receipts/cxrt-selected-concepts-frontier. Actual
+new separate prerequisite; full product remains blocked.

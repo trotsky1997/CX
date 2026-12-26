@@ -41,3 +41,13 @@ typed proof, Native link or target. Raw
 /evidence/S40/receipts/codec-selected-cp17-frontier.
 Actual prerequisite assigned to Core lane; no speculative
 codec product implementation and no full self-bootstrap.
+
+## CP18 actual selected optional retry
+
+Actual distinct codec source crossed <optional> in matching CP18
+selected runtime and reached semantic error for missing member
+text.ends_with, exact original src/codec.cpp:54:31..39. Actual
+compile1.727465660 s/outer1.819077455 s, rc1, no object, accepted
+proof, link or target. Raw /evidence/S40/receipts/codec-selected-optional-frontier.
+This reveals actual needed selected string-view operation (lane3);
+not a new guessed header or full self-bootstrap claim.
