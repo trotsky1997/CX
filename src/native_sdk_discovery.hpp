@@ -74,7 +74,8 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
            capabilities.at("linkProofScope")!="native-link-scope-v1" ||
            capabilities.at("runtimeModel")!="course-initial-thread" ||
            capabilities.at("staticTls")!=true ||
-           capabilities.at("moduleProviderScope")!="native-module-provider-v1")return {};
+           capabilities.at("moduleProviderScope")!="native-module-provider-v1" ||
+           capabilities.at("moduleImporterScope")!="native-module-importer-v1")return {};
         for(const auto* name:{"manifestBytes","pathProbes","driverBytes","headerFiles","archiveBytes","archiveMembers"}){
             const auto& count=report.at("work").at(name);
             if(!count.is_number_unsigned() || count==0)return {};

@@ -1,0 +1,6 @@
+[workspace]
+default = "app"
+
+[workspace.members]
+app = "app"
+provider = "provider"

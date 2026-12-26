@@ -22,13 +22,16 @@ struct NativeModuleProvider { string name, source; int edition; };
 
 // S17 is a deliberately narrow provider-only build. A public static
 // module declaration identifies the provider, but no archive is claimed.
-inline NativeModuleProvider native_module_provider(const Plan& plan,const Options& opt) {
-    if(opt.command!="build" || plan.roots.size()!=1 || plan.nodes.size()!=1)
-        fail("module","Native module provider requires a single local provider-only build; no run or importer");
-    const auto& node=plan.nodes.at(plan.roots.front());
+inline NativeModuleProvider native_module_provider_node(const Node& node,const Options& opt) {
     if(node.is_host || !node.registry.is_null() || !node.deps.empty() ||
        !node.tools.empty() || !node.dev_deps.empty() || !node.private_deps.empty())
         fail("module","Native module provider cannot have dependencies or host tools");
+    const auto required=node.cfg.value("requires",Json::object());
+    if(required.value("reflection",false) || required.value("contracts",false) ||
+       !required.value("proposals",Json::array()).empty() ||
+       node.cfg.value("toolchain",Json::object()).value("runtime",string("auto"))!="auto" ||
+       !node.cfg.contains("native"))
+        fail("module","unsupported Native module provider feature, runtime or configuration");
     const auto& n=node.cfg.at("native");
     if(n.value("kind",string{})!="static" || !n.value("modules",false) ||
        !n.contains("moduleInterfaces"))
@@ -51,6 +54,12 @@ inline NativeModuleProvider native_module_provider(const Plan& plan,const Option
     if(edition!=20 && edition!=23 && edition!=26 && edition!=29)
         fail("module","Native module provider requires a supported C++20+ edition");
     return {exports.front(),sources.front(),edition};
+}
+inline NativeModuleProvider native_module_provider(const Plan& plan,const Options& opt) {
+    if(opt.command!="build" || plan.roots.size()!=1 || plan.nodes.size()!=1 ||
+       opt.execution_mode=="ordinary-module")
+        fail("module","Native module provider requires a single local provider-only build; no run or importer");
+    return native_module_provider_node(plan.nodes.at(plan.roots.front()),opt);
 }
 
 inline std::optional<Json> native_module_provider_report(std::string_view bytes,
@@ -94,7 +103,7 @@ inline std::optional<Json> native_module_provider_report(std::string_view bytes,
             for(const auto* key:{"name","symbol","returnType","file"})
                 if(!record.at(key).is_string() || record.at(key).get_ref<const string&>().empty())return {};
             if(!symbols.insert(record.at("symbol").get<string>()).second ||
-               record.at("file")!=source.generic_string() || record.at("linkage")!="C" ||
+               record.at("file")!=source.generic_string() || record.at("linkage")!="C" || record.at("attachment")!="global-module" ||
                !record.at("noexcept").is_boolean() ||
                !record.at("line").is_number_unsigned() || record.at("line")==0 ||
                !record.at("column").is_number_unsigned() || record.at("column")==0 ||

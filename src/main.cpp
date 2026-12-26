@@ -473,6 +473,9 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
 
     auto job = [&](const std::string &name, const std::string &description) {
         auto s = add(name, description);
+        if(name=="build")
+            s->option("--mode",options.execution_mode,"Explicit ordinary Native module importer or default Strict compile")
+                ->choices({"compile","ordinary-module"});
         gpu_options(s);
         s->option("--compile-device", options.compile_device, "Compiler execution device (CXC native stage)")->choices({"cpu","gpu","auto"});
         if (name == "check" || name == "build" || name == "lint")
@@ -805,7 +808,7 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
     change->flag("--json", options.json);
     auto run = job("run", "Build and run an app or a standalone file [-- arguments...]");
     run->option("file", options.arg, "Standalone C, C++ or .cpp2 source");
-    run->option("--mode", options.execution_mode, "Choose compile or interpret execution")->choices({"compile", "interpret"});
+    run->option("--mode", options.execution_mode, "Choose compile or explicit ordinary Native module importer")->choices({"compile", "ordinary-module", "interpret"});
     run->option("--entry", options.interpreter_entry, "Exact interpreted entry symbol; -- accepts explicit KIND:VALUE scalars");
     run->flag("--argv", options.interpreter_argv, "Interpret main with owned string arguments after --");
     run->option("--argv0", options.interpreter_argv0, "Override interpreted argv[0]");
@@ -1369,7 +1372,7 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
             cx::fail("safety","this CXCfronted safety profile is native-runtime-scope-v1, not full Strict");
         if ((!options.compiler.empty() && options.compiler!="cxc") ||
             !options.arg.empty() ||
-            (!options.execution_mode.empty() && options.execution_mode!="compile"))
+            (!options.execution_mode.empty() && options.execution_mode!="compile" && options.execution_mode!="ordinary-module"))
             cx::fail("arguments","the current Native-safe build/run requires a local CXCfronted application");
         // The default product path is independent Native and must obtain a
         // real bounded safety report on every TU. No Hosted or bare fallback.

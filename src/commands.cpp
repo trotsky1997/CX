@@ -3,6 +3,7 @@
 #include "native_link_profile.hpp"
 #include "native_sdk_discovery.hpp"
 #include "native_module_provider.hpp"
+#include "native_module_importer.hpp"
 #include "build_state.hpp"
 #include "msvc_backend.hpp"
 #include "resolutions.hpp"
@@ -532,7 +533,8 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
     if (native_strict_request(opt) && !independent_native)
         fail("compiler","the Native-safe product requires an independent CXCfronted SDK");
     if (independent_native) {
-        if (plan.target.id != host().id || plan.roots.size() != 1 || plan.nodes.size() != 1 ||
+        const bool importer=native_module_importer_requested(plan);
+        if (plan.target.id != host().id || plan.roots.size() != 1 || (!importer && plan.nodes.size() != 1) ||
             (opt.command != "build" && opt.command != "check" && opt.command != "run"))
             fail("compiler", "native CXC currently supports a local non-module C++ application source set");
         const auto &node = plan.nodes.at(plan.roots.front());
@@ -541,8 +543,11 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
         const auto runtime = node.cfg.value("toolchain", Json::object()).value("runtime", string("auto"));
         const auto selected_device = requested_compile_device(plan, opt);
         const bool provider=native_module_provider_requested(plan);
-        if(provider) (void)native_module_provider(plan,opt);
-        if (node.is_host || !node.registry.is_null() || !node.deps.empty() ||
+        if(importer) (void)native_module_importer(plan,opt);
+        else if(provider) (void)native_module_provider(plan,opt);
+        if(opt.execution_mode=="ordinary-module" && !importer)
+            fail("module","ordinary-module mode requires the explicit local module importer application");
+        if (node.is_host || !node.registry.is_null() || (!importer && !node.deps.empty()) ||
             (!provider && (model.value("kind", string{}) != "app" || model.value("modules", false))) ||
             model.contains("precompile") || model.contains("sdkComponent") || model.contains("generators") ||
             model.contains("generatorsDev") || model.contains("generatorsRelease") || model.contains("generateHeader") ||
@@ -692,6 +697,8 @@ Compiler::Compiler(const string &selection, const Path &root, const string &targ
             fail("link","CXCfronted lacks native-link-scope-v1");
         if(!native_module_provider_capability(info))
             fail("module","CXCfronted lacks native-module-provider-v1");
+        if(!native_module_importer_capability(info))
+            fail("module","CXCfronted lacks native-module-importer-v1");
         if(!native_sdk_capability(info))
             fail("sdk","CXCfronted lacks cxc.native-sdk-discovery.v1");
         const auto prefix=native_sdk_prefix(exe);
