@@ -59,4 +59,39 @@ int main() {
     assert(recovered_tail==recovered);
     try { (void)first_command->parse({"cx","first","--tail"});assert(false); }
     catch(const cx::cli::Invalid& e) { assert(e.status==107); }
+
+    // Actual eight typed CLI destination bindings, including distinct Path.
+    bool bool_value=true;cx::string txt;cx::Strings texts;
+    int signed_value=0;unsigned int unsigned_value=0;std::uint64_t wide=0;
+    double real=0;cx::Path path_value;
+    cx::cli::Command typed("typed","Typed");
+    typed.flag("--bool",bool_value);typed.option("--text",txt);typed.option("--list",texts)->split(',');
+    auto* signed_field=typed.option("--int",signed_value);
+    auto* uint_field=typed.option("--uint",unsigned_value);
+    auto* wide_field=typed.option("--wide",wide);
+    auto* real_field=typed.option("--real",real);
+    auto* path_field=typed.option("--path",path_value);
+    assert(typed.find("--help")->flag() && typed.find("--help")->type()=="flag");
+    assert(signed_field->type()=="INT" && uint_field->type()=="UINT" &&
+           wide_field->type()=="UINT" && real_field->type()=="FLOAT" && path_field->type()=="TEXT");
+    assert(typed.parse({"cx","typed","--bool=false","--text=hello","--list=a,b",
+           "--int=-19","--uint=28","--wide=4294967297","--real=1.25","--path=some path"}));
+    assert(!bool_value && txt=="hello" && texts==cx::Strings({"a","b"}) && signed_value==-19 &&
+           unsigned_value==28 && wide==4294967297ull && real==1.25 && cx::u8(path_value)=="some path");
+    auto check_invalid=[&](auto& value,const cx::string& input,int expected) {
+        cx::cli::Command cmd("bad","Bad");cmd.option("--bad",value);
+        try {(void)cmd.parse({"cx","bad","--bad="+input});assert(false);}
+        catch(const cx::cli::Invalid& e){assert(e.status==expected);}
+    };
+    check_invalid(bool_value,"not-bool",104);
+    check_invalid(signed_value,"not-int",104);
+    check_invalid(unsigned_value,"-1",105);
+    check_invalid(wide,"18446744073709551616",105);
+    check_invalid(real,"nan",105);
+    assert(!bool_value && signed_value==-19 && unsigned_value==28 && wide==4294967297ull && real==1.25);
+    cx::cli::Command bad_list("bad-list","Bad list");cx::Strings empty_list;
+    bad_list.option("--bad",empty_list)->split(',');
+    try {(void)bad_list.parse({"cx","bad-list","--bad=,a"});assert(false);}
+    catch(const cx::cli::Invalid& e){assert(e.status==105);}
+    assert(empty_list.empty());
 }

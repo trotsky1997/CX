@@ -474,3 +474,22 @@ remove_cv type_traits_core.hpp16:1,3.340480794 s rc1,64 complete/
 0 omitted, same-type primary1/partial1, concrete0/value0,18 type_traits
 findings vs20, no object/link/target. Selected same-type Strict12/12
 proved only bounded fixture; no completed full Native generation.
+
+## CP37 actual CLI destination role and cv composition frontier
+
+Actual Native CLI destination 6/6, concrete16 B role, eight checked
+identity/mutation cases,64 nonmatching checks, explicit null,
+unsupported and Strict refusals; object55120 B/56 inputs, internal
+10obj1403reloc41072 B, target42 and four matched maps/releases.
+Actual targeted hosted two changed current TUs (fixture and arguments),
+retained unchanged prior path_conversion object378688 B/363 actual
+dependencies zero newer/missing, link339872 B and target0 with
+assertions enabled, no PCH or full producer. Original CX main actual
+crossed variant to ranges support/cx/core/bounded.hpp18:2,
+3.779497979 s rc1, no object/link/target.
+Actual selected cv composition ordinary4/4 and matching Strict11/11,
+affected report unit passed. One actual causal original cxrt on
+matching candidate5.401524365 s rc1, is_const class template
+type_traits_core.hpp17:1,64 complete/0 omitted, actual cv pattern2/
+forward2/concrete0/result0, 14 type_traits findings vs18, source57,
+no object/link/target. No full product or completed Native generation.

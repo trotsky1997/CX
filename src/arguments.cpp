@@ -56,7 +56,7 @@ bool boolean_value(std::string_view text, bool &value) {
     value=parsed!=0;
     return true;
 }
-Field::Field(string names, Destination target, string help_text)
+Field::Field(string names, CliDestination target, string help_text)
     : destination(target), description(std::move(help_text)) {
     auto pos = names.find(',');
     if (pos != string::npos) {
@@ -66,16 +66,16 @@ Field::Field(string names, Destination target, string help_text)
     name = std::move(names);
     if (name.empty() || (!alias.empty() && (alias.size() != 2 || alias.front() != '-')))
         throw std::logic_error("invalid CLI declaration");
-    if (std::holds_alternative<bool *>(target) || std::holds_alternative<std::monostate>(target))
+    if (target.kind()==CliDestination::Kind::boolean || target.kind()==CliDestination::Kind::none)
         arity = 0;
 }
 string Field::type() const {
     if (flag())
         return "flag";
-    string base = std::holds_alternative<int *>(destination)             ? "INT"
-                  : (std::holds_alternative<unsigned int *>(destination) ||
-                     std::holds_alternative<std::uint64_t *>(destination)) ? "UINT"
-                  : std::holds_alternative<double *>(destination)        ? "FLOAT"
+    string base = destination.kind()==CliDestination::Kind::signed_int             ? "INT"
+                  : (destination.kind()==CliDestination::Kind::unsigned_int ||
+                     destination.kind()==CliDestination::Kind::unsigned64) ? "UINT"
+                  : destination.kind()==CliDestination::Kind::real        ? "FLOAT"
                                                                          : "TEXT";
     switch (rule) {
     case Check::choices:
@@ -94,16 +94,16 @@ string Field::type() const {
 void Field::assign(const string &v) {
     if (rule == Check::choices && std::find(allowed.begin(), allowed.end(), v) == allowed.end())
         usage_error(105, name + ": " + v + " not in {" + joined(allowed, ',') + "}");
-    if (auto p = std::get_if<bool *>(&destination)) {
-        if (!boolean_value(v, **p))
+    if (auto p = destination.as_bool()) {
+        if (!boolean_value(v, *p))
             usage_error(104, name + " expects true or false");
-    } else if (auto p = std::get_if<string *>(&destination)) {
-        **p = v;
-    } else if (auto p = std::get_if<Path *>(&destination)) {
-        **p = cx::path(v);
-    } else if (auto p = std::get_if<Strings *>(&destination)) {
+    } else if (auto p = destination.as_text()) {
+        *p = v;
+    } else if (auto p = destination.as_path()) {
+        *p = cx::path(v);
+    } else if (auto p = destination.as_texts()) {
         if (!separator)
-            (*p)->push_back(v);
+            p->push_back(v);
         else {
             size_t first = 0;
             for (;;) {
@@ -111,13 +111,13 @@ void Field::assign(const string &v) {
                 auto item = v.substr(first, last - first);
                 if (item.empty())
                     usage_error(105, name + " contains an empty value");
-                (*p)->push_back(std::move(item));
+                p->push_back(std::move(item));
                 if (last == string::npos)
                     break;
                 first = last + 1;
             }
         }
-    } else if (auto p = std::get_if<int *>(&destination)) {
+    } else if (auto p = destination.as_int()) {
         int x = 0;
         bool ok = number(v, x);
         if (rule == Check::range && (!ok || x < low || x > high))
@@ -128,23 +128,23 @@ void Field::assign(const string &v) {
             usage_error(105,name+" must be a nonnegative integer");
         if (!ok)
             usage_error(104, name + " expects an integer");
-        **p = x;
-    } else if (auto p = std::get_if<unsigned int *>(&destination)) {
+        *p = x;
+    } else if (auto p = destination.as_uint()) {
         unsigned int x = 0;
         if (!number(v, x) || (x == 0 && rule == Check::positive) ||
             (rule == Check::range && (static_cast<std::int64_t>(x) < low || static_cast<std::int64_t>(x) > high)))
             usage_error(105, name + " expects " + type());
-        **p = x;
-    } else if (auto p = std::get_if<std::uint64_t *>(&destination)) {
+        *p = x;
+    } else if (auto p = destination.as_uint64()) {
         std::uint64_t x = 0;
         if (!number(v, x) || (x == 0 && rule == Check::positive))
             usage_error(105, name + " expects " + type());
-        **p = x;
-    } else if (auto p = std::get_if<double *>(&destination)) {
+        *p = x;
+    } else if (auto p = destination.as_real()) {
         double x = 0;
         if (!number(v, x) || (rule == Check::nonnegative && x < 0))
             usage_error(105, name + " expects " + type());
-        **p = x;
+        *p = x;
     }
 }
 void Field::validate() const {
@@ -163,7 +163,7 @@ void Field::validate() const {
 
 Command::Command(string title, string text) : name(std::move(title)), description(std::move(text)) {
     if (!name.empty())
-        fields.emplace_back("-h,--help", std::monostate{}, "Print this help message and exit");
+        fields.emplace_back("-h,--help", CliDestination{}, "Print this help message and exit");
 }
 Field *Command::find(std::string_view key) {
     for (auto &item : fields)
@@ -171,13 +171,13 @@ Field *Command::find(std::string_view key) {
             return &item;
     return nullptr;
 }
-Field *Command::value(const string &key, Field::Destination dst, const string &text) {
+Field *Command::value(const string &key, CliDestination dst, const string &text) {
     if (name.empty())
         return &ignored;
     return &fields.emplace_back(key, dst, text);
 }
 Field *Command::flag(const string &key, bool &out, const string &text) {
-    return value(key, &out, text);
+    return value(key, CliDestination(out), text);
 }
 
 // Distinguish "-j4", "-vj4" and "--jobs=4" from program arguments.
