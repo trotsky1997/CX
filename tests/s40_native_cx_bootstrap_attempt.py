@@ -105,8 +105,8 @@ def main():
     p.add_argument("--strace",default="strace")
     p.add_argument("--entry-only",action="store_true",
                    help="repeat only the affected original-source probe after project include adaptation")
-    p.add_argument("--entry-sdk-component", choices=["freestanding-headers"],
-                   help="explicit selected Native-owned freestanding header entry probe only")
+    p.add_argument("--entry-sdk-component", choices=["freestanding-headers","freestanding-runtime"],
+                   help="explicit selected Native-owned freestanding SDK entry diagnostic only")
     a=p.parse_args()
     if a.entry_sdk_component and not a.entry_only:
         p.error("--entry-sdk-component requires --entry-only")

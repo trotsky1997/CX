@@ -159,3 +159,26 @@ compile occurred, zero links; no object, unexpected executable or
 external connection. There is no inference of complete vendor
 parsing or Native Strict product proof. The previously blocked
 canonical graph/admission remains separate evidence.
+
+### Affected original entry with coherent selected runtime
+
+The now separately tested finite functional, string and vector
+components enter the actual combined freestanding-runtime
+selection. The original entry-only runner recognizes this
+exact additional installed component choice, preserving its
+existing explicit freestanding flag, Native CPU Linux target,
+C++29 Strict, manifest includes/defines and source. The option
+still requires entry-only, cannot alter canonical configuration,
+does not admit ordinary mode or stand in for the full graph.
+The required entry diagnostic alone determines the next actual
+unavailable source dependency. No full self-bootstrap claim.
+
+The actual affected entry-only retry with selected
+freestanding-runtime on the exact installed combined candidate
+exited 1 (1.023294174 s outer, 0.886602117 s compiler action).
+One true Native compile of the unchanged original source,
+zero links, no object or alternate tool. It crossed the previous
+actual missing functional include at vendor nlohmann/json.hpp
+23:2 and reached the next genuine missing initializer_list
+include at 24:2. This is a measured header dependency frontier,
+not acceptance of the vendor body or full product.
