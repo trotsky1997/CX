@@ -10,6 +10,7 @@ add_library(CX::FMT ALIAS cx-fmt-implementation)
 
 add_executable(cxfmt src/cxfmt_main.cpp)
 target_link_libraries(cxfmt PRIVATE CX::FMT)
+target_include_directories(cxfmt PRIVATE support)
 target_include_directories(cxfmt SYSTEM PRIVATE third_party/include)
 install(TARGETS cxfmt RUNTIME DESTINATION bin COMPONENT Runtime)
 

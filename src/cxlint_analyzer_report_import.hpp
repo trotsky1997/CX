@@ -3,7 +3,7 @@
 #include "cxlint.hpp"
 
 #include <cstdint>
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
 #include <string>
 #include <string_view>
 #include <vector>

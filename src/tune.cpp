@@ -312,7 +312,7 @@ Json measure_backends(const Plan &plan, const Node &node, const Compiler &cc, co
             if (!opt.json) {
                 cout << driver << "/" << id << "  " << backend << "  ";
                 if (m.eligible())
-                    cout << "p95 " << rows[backend].at("p95Ms") << " ms, peak " << m.peak << " B\n";
+                    cout << "p95 " << rows[backend].at("p95Ms").dump() << " ms, peak " << m.peak << " B\n";
                 else
                     cout << "excluded (" << m.error << ")\n";
             }

@@ -484,7 +484,7 @@ int registry_command(const Options &o) {
              << report.value("name", report.value("package", report.value("directory", "")))
              << (o.dry ? "  (preview)" : "") << "\n";
         if (report.contains("releases"))
-            cout << report.at("packages") << " packages, " << report.at("releases")
+            cout << report.at("packages").dump() << " packages, " << report.at("releases").dump()
                  << " verified releases\n";
         if (report.contains("source"))
             cout << "  "

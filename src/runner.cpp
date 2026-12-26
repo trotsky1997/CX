@@ -559,7 +559,7 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                 const auto &limit = budget.at(field);
                 const bool exceeded = actual.get<uint64_t>() > limit.get<uint64_t>();
                 check["status"] = exceeded ? "exceeded" : "passed";
-                cerr << "  Budget  " << id << "  " << field << " " << actual << " / " << limit
+                cerr << "  Budget  " << id << "  " << field << " " << actual.dump() << " / " << limit.dump()
                      << (string(field) == "testBinaryBytes" ? " (test executable)" : " (reported)")
                      << (exceeded ? " exceeded\n" : "\n");
                 if (exceeded) {
@@ -628,7 +628,7 @@ void Suite::run(const Node &node, const string &label, const Path &exe, const st
                 cerr << "    PASS  " << id << "\n";
         } else {
             ++failed;
-            cerr << "    FAIL  " << id << " (exit " << row.at("status") << ")\n";
+            cerr << "    FAIL  " << id << " (exit " << row.at("status").dump() << ")\n";
             if (opt.command == "test") {
                 auto exact = opt;
                 exact.workspace = exact.affected = false;

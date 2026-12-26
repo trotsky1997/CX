@@ -82,13 +82,13 @@ int symbols_command(const Options& options) {
         if (report.contains("query")) {
             for (const auto& line : report["query"]["matches"]) {
                 if (report["query"].value("kind",string{})=="dwarf-ranges")
-                    cout << "  " << line["begin"] << " .. " << line["end"] << '\n';
+                    cout << "  " << line["begin"].dump() << " .. " << line["end"].dump() << '\n';
                 else if(report["query"].value("kind",string{})=="dwarf-index" ||
                         report["query"].value("kind",string{})=="symbol-name" ||
                         report["query"].value("kind",string{})=="pdb-type" ||
                         report["query"].value("kind",string{})=="dwarf-die")cout<<"  "<<line.dump()<<'\n';
-                else cout << "  " << line["source"].get<string>() << ':' << line["line"] << " -> " << line["offset"]
-                          << " + " << line["length"] << " (" << material.address_kind << ")\n";
+                else cout << "  " << line["source"].get<string>() << ':' << line["line"].dump() << " -> " << line["offset"].dump()
+                          << " + " << line["length"].dump() << " (" << material.address_kind << ")\n";
             }
             if(report["query"].contains("symbolLookup"))
                 for(const auto& symbol:report["query"]["symbolLookup"]["matches"]) cout<<"  "<<symbol.dump()<<'\n';

@@ -450,16 +450,16 @@ int migration::install_check(const Options &opt, const InstallInputs &inputs) {
     } else {
         cout << "Staged files (" << selected << "): " << report.at("status").get<string>() << "\n";
         auto &counts = report.at("counts");
-        cout << counts.at("identical") << " identical, " << counts.at("changed") << " changed, "
-             << counts.at("missing") << " missing, " << counts.at("extra") << " extra, "
-             << counts.at("absent") << " absent on both sides, " << counts.at("uncovered")
-             << " uncovered, " << counts.at("manifestIssues") << " manifest issues\n";
+        cout << counts.at("identical").dump() << " identical, " << counts.at("changed").dump() << " changed, "
+             << counts.at("missing").dump() << " missing, " << counts.at("extra").dump() << " extra, "
+             << counts.at("absent").dump() << " absent on both sides, " << counts.at("uncovered").dump()
+             << " uncovered, " << counts.at("manifestIssues").dump() << " manifest issues\n";
         for (const auto &item : report.at("files"))
             if (item.at("status") != "identical" || !item.at("issues").empty())
                 cout << item.at("status").get<string>() << " " << item.at("path").get<string>()
                      << " " << join(item.at("issues").get<Strings>(), ", ") << "\n";
         if (report.at("omitted") != 0)
-            cout << report.at("omitted") << " additional entries omitted\n";
+            cout << report.at("omitted").dump() << " additional entries omitted\n";
         cout << "Compared pre-staged files only. ABI, installation and downstream use remain "
                 "unverified. Use --json for digests and product evidence.\n";
     }

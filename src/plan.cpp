@@ -671,7 +671,7 @@ int show(const Plan &plan, const Options &opt) {
         const auto& n=plan.nodes.at(id);
         cout << "  " << (n.is_host?"host    ":"target  ") << n.alias << "  "
              << n.cfg.at("name").get<string>() << "@" << n.cfg.at("version").get<string>()
-             << "  C++" << n.cfg.at("cpp") << "\n";
+             << "  C++" << n.cfg.at("cpp").dump() << "\n";
         for(const auto& [_,g]:n.cfg.at("generate").items())
             cout << "            host:" << g.at("tool").get<string>() << " -> "
                  << g.at("provides").get<string>() << "  (requires --allow-tools)\n";

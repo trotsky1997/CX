@@ -253,7 +253,7 @@ void render(const Options &opts, const Json &result) {
             cout << r.dump() << "\n";
             continue;
         }
-        cout << r.at("label").get<string>() << ":" << r.at("line") << ":" << r.at("column") << "  "
+        cout << r.at("label").get<string>() << ":" << r.at("line").dump() << ":" << r.at("column").dump() << "  "
              << r.value("kind", r.value("caller", "")) << "  " << r.at("qualified").get<string>()
              << "  " << r.value("type", r.value("signature", "")) << "\n";
     }
@@ -456,7 +456,7 @@ int analyze(const Plan &plan, const Compiler &cc, const Options &o, const Json &
             cout << summary.dump(2) << "\n";
         else
             for (const auto &u : summary.at("units"))
-                cout << "  " << u.at("level") << "   " << u.at("label").get<string>() << "  "
+                cout << "  " << u.at("level").dump() << "   " << u.at("label").get<string>() << "  "
                      << u.at("module").get<string>() << "  ←  "
                      << join(u.at("imports").get<Strings>(), ", ") << "\n";
         return 0;

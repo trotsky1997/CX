@@ -347,7 +347,7 @@ int documentation(const Plan &plan, const Options &opts, const Json &report) {
     if (!opts.baseline.empty()) {
         auto delta = api_changes(read_api(plan, opts.baseline), api);
         incompatible = delta.at("breaking") != 0;
-        cerr << "     API  " << delta.at("breaking") << " breaking, " << delta.at("review")
+        cerr << "     API  " << delta.at("breaking").dump() << " breaking, " << delta.at("review").dump()
              << " for review\n";
         if (opts.api_check) {
             *opts.api_check = {{"comparison", delta},

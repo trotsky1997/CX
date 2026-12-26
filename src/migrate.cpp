@@ -507,7 +507,7 @@ int migrate_cmake(const Options &settings) {
                         cout << "    " << d.at("value").get<string>();
                         if (!d.at("origin").is_null())
                             cout << "   " << d["origin"]["file"].get<string>() << ":"
-                                 << d["origin"]["line"];
+                                 << d["origin"]["line"].dump();
                         cout << "\n";
                     }
                 }

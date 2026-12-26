@@ -319,7 +319,7 @@ int audit_build(const Project &project, const Options &opt) {
         cout << json_text(report);
     else {
         cout << "Audit " << report.at("status").get<string>() << "  "
-             << incremental.stats.at("cached") << " reused / " << clean.stats.at("compiled")
+             << incremental.stats.at("cached").dump() << " reused / " << clean.stats.at("compiled").dump()
              << " clean units\n";
         if (!diff.is_null())
             cout << "First difference  " << diff.at("section").get<string>()

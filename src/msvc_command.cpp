@@ -795,12 +795,12 @@ int execute_tests(const Json& plan, const Options& options) {
     const auto report = cx_test_report(built, executions);
     if (options.json) cout << report.dump(2, ' ', false, Json::error_handler_t::replace) << '\n';
     else {
-        if (!built.at("success").get<bool>()) cerr << "cx[test-runner] MSVC build failed with status " << built.at("status") << "; no test executable was started\n";
+        if (!built.at("success").get<bool>()) cerr << "cx[test-runner] MSVC build failed with status " << built.at("status").dump() << "; no test executable was started\n";
         for (const auto& [id, runner] : report.at("unitRunners").items()) {
             if (!runner.at("problem").get_ref<const string&>().empty()) cerr << "cx[test-runner] " << id << ": " << runner.at("problem").get<string>() << '\n';
             if (!runner.at("stderr").get_ref<const string&>().empty()) cerr << runner.at("stderr").get<string>();
         }
-        cerr << "   Tests  " << report.at("passed") << " passed, " << report.at("failed") << " failed, " << report.at("skipped") << " skipped\n";
+        cerr << "   Tests  " << report.at("passed").dump() << " passed, " << report.at("failed").dump() << " failed, " << report.at("skipped").dump() << " skipped\n";
     }
     return report.at("status").get<int>();
 }

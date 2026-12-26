@@ -205,7 +205,7 @@ int import_call(const Options &o, const Path &root) {
                     .dump(2)
              << "\n";
     else
-        cerr << "Imported  " << record.at("name")
+        cerr << "Imported  " << record.at("name").dump()
              << ". Review the expression, data, and project before executing it.\n";
     return 0;
 }
@@ -554,7 +554,7 @@ int preview_command(const Options &o, const Path &root) {
         cout << "Previous  " << value(result.at("reference")) << "\nCurrent   "
              << value(result.at("current")) << "  (" << result.at("status").get<string>() << ")\n";
         if (result.contains("expected"))
-            cout << "Expected  " << result.at("expected") << "\n";
+            cout << "Expected  " << result.at("expected").dump() << "\n";
         cout << "Bindings  " << result.at("bindingVerdict").get<string>() << "\nFull      "
              << result.at("fullBuild").at("status").get<string>() << "\n";
         if (result.contains("reason"))

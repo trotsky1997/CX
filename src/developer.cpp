@@ -565,7 +565,7 @@ struct Session {
                            {"format", state.at("format")},
                            {"omitted", state.value("omitted", Json::array())}};
             cerr << " Session  " << opt.session << "  " << mode << "  version "
-                 << state.at("version") << "  omitted "
+                 << state.at("version").dump() << "  omitted "
                  << state.value("omitted", Json::array()).dump() << "\n";
             if (!previous.empty()) {
                 std::error_code ec;

@@ -180,7 +180,7 @@ int examine_boundary(const Plan &plan, const Compiler &cc, const Options &opt,
             if (record.at("passed") != true)
                 report["passed"] = false;
             cerr << (record.at("passed") == true ? "    PASS  " : "    FAIL  ") << mode << "/" << id
-                 << "  " << record.at("status").get<string>() << "  " << record.at("transferBytes")
+                 << "  " << record.at("status").get<string>() << "  " << record.at("transferBytes").dump()
                  << " IPC bytes\n";
             report["cases"][mode][id] = std::move(record);
         };

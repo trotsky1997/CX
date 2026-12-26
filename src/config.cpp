@@ -165,16 +165,16 @@ int show_config(Project &project, const Options &opt) {
             cout << info.dump(2) << "\n";
             return 0;
         }
-        cout << info.at("field").get<string>() << " = " << info.at("value") << "  (" << selected
+        cout << info.at("field").get<string>() << " = " << info.at("value").dump() << "  (" << selected
              << ", " << target.id << ")\n";
         for (auto &row : info.at("definitions")) {
             cout << "  " << row.at("kind").get<string>() << "  ";
             if (row.contains("file"))
-                cout << row.at("file").get<string>() << ":" << row.at("line") << ":"
-                     << row.at("column") << "  " << row.at("field").get<string>() << " = "
-                     << row.at("value");
+                cout << row.at("file").get<string>() << ":" << row.at("line").dump() << ":"
+                     << row.at("column").dump() << "  " << row.at("field").get<string>() << " = "
+                     << row.at("value").dump();
             else
-                cout << row.at("option").get<string>() << "  " << row.at("value");
+                cout << row.at("option").get<string>() << "  " << row.at("value").dump();
             cout << "\n";
         }
         for (auto &rule : info.at("rules"))

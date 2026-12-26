@@ -123,7 +123,7 @@ int main() {
 }
 string scenario_entry(const Node &node, const Options &o) {
     std::ostringstream text;
-    text << "#include <nlohmann/json.hpp>\n#include <cx/trace.hpp>\n#include <cmath>\n#include "
+    text << "#include <cx/json_profile.hpp>\n#include <cx/trace.hpp>\n#include <cmath>\n#include "
             "<iostream>\n#include <sstream>\n";
     import_modules(text, node, o);
     text << R"cpp(
@@ -629,11 +629,11 @@ int scenario_command(const Options &o) {
             else {
                 for (auto &[phase, recorded] : result.at("steps").items()) {
                     for (auto &step : recorded.at("rows"))
-                        cout << phase << " " << step.at("index") << "  "
-                             << step.at("name").get<string>() << " = " << step.at("value") << "  "
-                             << step.at("file").get<string>() << ":" << step.at("line") << "\n";
+                        cout << phase << " " << step.at("index").dump() << "  "
+                             << step.at("name").get<string>() << " = " << step.at("value").dump() << "  "
+                             << step.at("file").get<string>() << ":" << step.at("line").dump() << "\n";
                     if (recorded.value("dropped", 0) > 0)
-                        cerr << recorded.at("dropped") << " observations were dropped\n";
+                        cerr << recorded.at("dropped").dump() << " observations were dropped\n";
                 }
                 if (result.contains("comparison"))
                     cout << "Comparison  " << result.at("comparison").at("status").get<string>()

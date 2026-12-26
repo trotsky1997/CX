@@ -273,3 +273,14 @@ actual nlohmann/json.hpp:6467:6 missing istream. One original
 Strict compile 2.322051096 s, exit1 without object/link.
 Raw /evidence/S40/receipts/cx-entry-selected-g1-cp22-target-output-numeric.
 No complete vendor or original product admission.
+
+CP23 actual current coherent CX canonical JSON byte profile crossed the prior
+<istream> vendor requirement. Exact current CP23 profile native FILE gate3/3
+and coherent configured maintenance actual PCH1, initial367 CXX+13 link/static
+failed missed runner output; exact runner source corrected then remaining442
+CXX+7 link/static440.937496712 s, no repeated PCH, actual new cx56745656 B.
+Actual CPS/session production fixture compile/link/target42 passed (5 CPS,
+5 session, 2 no-stream checks) using current actual CPS object. New CX seed
+plan with matching CP23 CXC attempted the actual original main in2.499723218 s
+and remains blocked at nlohmann/json.hpp7030:2 <clocale> localeconv; no object,
+link, target or successful Native Strict self-bootstrap generation.

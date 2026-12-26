@@ -1,5 +1,5 @@
 #pragma once
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
 #include "filesystem.hpp"
 #include <iostream>
 #include <map>

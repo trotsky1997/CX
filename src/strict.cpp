@@ -786,19 +786,19 @@ void show_audit(const Json &report, const Options &opt) {
         cout << json_text(report);
         return;
     }
-    cout << report.at("translationUnits") << " translation units, " << report.at("functions")
-         << " checked functions, " << report.at("unsafeBlocks") << " unsafe blocks, "
-         << report.at("unsafeFunctions") << " unsafe function declarations\n";
+    cout << report.at("translationUnits").dump() << " translation units, " << report.at("functions").dump()
+         << " checked functions, " << report.at("unsafeBlocks").dump() << " unsafe blocks, "
+         << report.at("unsafeFunctions").dump() << " unsafe function declarations\n";
     if (report.contains("portableChecks")) {
         const auto &p = report.at("portableChecks");
-        cout << p.at("total") << " portable checks proven across " << p.at("translationUnits")
-             << " translation units, " << p.at("bounds") << " bounds, " << p.at("division")
-             << " division, " << p.at("shift") << " shift, " << p.at("arithmetic")
+        cout << p.at("total").dump() << " portable checks proven across " << p.at("translationUnits").dump()
+             << " translation units, " << p.at("bounds").dump() << " bounds, " << p.at("division").dump()
+             << " division, " << p.at("shift").dump() << " shift, " << p.at("arithmetic").dump()
              << " arithmetic\n";
     }
     for (const auto &r : report.at("regions")) {
         const auto &at = r.at("start");
-        cout << at.at("file").get<string>() << ":" << at.at("line") << ":" << at.at("column")
+        cout << at.at("file").get<string>() << ":" << at.at("line").dump() << ":" << at.at("column").dump()
              << "  " << r.at("category").get<string>() << "  "
              << r.at("sha256").get<string>().substr(0, 16) << "\n";
     }

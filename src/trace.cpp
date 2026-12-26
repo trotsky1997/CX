@@ -263,7 +263,7 @@ int trace_compile(const Plan &plan, const Compiler &cc, const Options &o, const 
     if (report.contains("comparison")) {
         const auto &c = report.at("comparison");
         cout << "Delta  " << c.at("deltaWallUs").get<Duration>() / 1000.0 << " ms  "
-             << c.at("deltaPeakRssBytes") << " bytes\n";
+             << c.at("deltaPeakRssBytes").dump() << " bytes\n";
         if (!c.at("sameArguments").get<bool>())
             cout << "Compiler arguments changed\n";
     }

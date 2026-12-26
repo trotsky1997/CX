@@ -355,7 +355,7 @@ Json compare(const Json &baseline, const Json &next, const string &name) {
 void print_decisions(const Json &result) {
     for (const auto &row : result.at("rows")) {
         const auto &loc = row.at("location");
-        cout << loc.at("file").get<string>() << ":" << loc.at("line") << ":" << loc.at("column")
+        cout << loc.at("file").get<string>() << ":" << loc.at("line").dump() << ":" << loc.at("column").dump()
              << "  ";
         if (row.at("kind") == "lookup") {
             cout << "lookup " << row.at("name").get<string>() << "  " << row.at("ordinary").size()
@@ -384,7 +384,7 @@ void print_decisions(const Json &result) {
                     cout << "  " << conv.at("rank").get<string>();
             if (fn.contains("declaration") && fn.at("declaration").is_object()) {
                 const auto &p = fn.at("declaration");
-                cout << "  (" << p.at("file").get<string>() << ":" << p.at("line") << ")";
+                cout << "  (" << p.at("file").get<string>() << ":" << p.at("line").dump() << ")";
             }
             cout << "\n";
         }
@@ -402,7 +402,7 @@ void print_decisions(const Json &result) {
             const auto &where = row.at("site").at("location");
             cout << "  " << row.at("change").get<string>() << " "
                  << row.at("site").at("kind").get<string>() << " " << where.at("file").get<string>()
-                 << ":" << where.at("line") << ":" << where.at("column") << "\n";
+                 << ":" << where.at("line").dump() << ":" << where.at("column").dump() << "\n";
             if (!row.contains("selection"))
                 continue;
             const auto &selection = row.at("selection");

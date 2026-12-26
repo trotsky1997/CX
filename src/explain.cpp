@@ -250,15 +250,15 @@ void explain_build(const Path &root, const Options &opt) {
     }
     if (opt.arg == "slow") {
         cout << "Build " << timings.value("buildUs", 0LL) << " us, measured critical path "
-             << critical.at("microseconds") << " us, " << misses.size() << " cache misses, "
+             << critical.at("microseconds").dump() << " us, " << misses.size() << " cache misses, "
              << queue << " us total ready-queue wait\n";
         for (auto &node : critical.at("nodes"))
-            cout << "  -> " << node.at("id").get<string>() << "  " << node.at("microseconds")
+            cout << "  -> " << node.at("id").get<string>() << "  " << node.at("microseconds").dump()
                  << " us\n";
     }
     for (auto &u : units) {
         auto &cause = u.at("cause");
-        cout << u.at("microseconds") << " us  " << u.at("label").get<string>() << "  "
+        cout << u.at("microseconds").dump() << " us  " << u.at("label").get<string>() << "  "
              << u.at("reason").get<string>();
         if (opt.arg == "rebuild") {
             cout << " (" << join(cause.at("changed").get<Strings>(), ", ") << ")";
@@ -268,7 +268,7 @@ void explain_build(const Path &root, const Options &opt) {
         cout << "\n";
     }
     for (auto &[id, link] : links.items())
-        cout << link.at("microseconds") << " us  link/" << id << "  "
+        cout << link.at("microseconds").dump() << " us  link/" << id << "  "
              << link.value("status", "unknown") << "\n";
 }
 } // namespace cx

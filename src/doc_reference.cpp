@@ -737,9 +737,9 @@ int lookup(const Request &request, const Options &opt) {
                     locations.insert(file + ":" + std::to_string(source.value("line", 0))).second) {
                     cout << "  " << normalized(file);
                     if (source.value("line", 0))
-                        cout << ":" << source.at("line");
+                        cout << ":" << source.at("line").dump();
                     if (source.value("column", 0))
-                        cout << ":" << source.at("column");
+                        cout << ":" << source.at("column").dump();
                     cout << '\n';
                 }
                 if (!text(source, "htmlUri").empty())
