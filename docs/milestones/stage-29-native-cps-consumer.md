@@ -74,3 +74,9 @@ Primary references:
 * https://cps-org.github.io/cps/schema.html
 * https://cps-org.github.io/cps/searching.html
 * https://cps-org.github.io/cps/components.html
+
+## Actual final S29 acceptance
+
+The sole genuine configured CX build completed 911 actions in 976.082878985 s in the newly provisioned isolated wslc container; configuration passed in 0.956766201 s. The same actual product was used by the direct consumer unit (16/16; compile 4.024160327 s, normal link against the actual configured production objects replacing main 10.959325231 s, execution 11.277074 ms, all exit 0), and by the real boundary CLI (12/12, 0.624713297 s, exit 0). The actual Bounded producer and installation provided one 33-byte header and a 736-byte Native archive (769 material bytes copied), 662-byte descriptor and 1347 metadata bytes, with body safety explicitly unproved. The real package-only lock selected the installed CPS leaf plus the consumer.
+
+Cold ordinary Native internal link and execution returned 42 with one real consumer compile and one real link; the warm execution returned 42 with zero compiles/links, two actual cache hits and the unchanged receipt. The default Strict run refused unproved bodies; missing and linked selected header refused installed-material; a wrong-target retained receipt refused installed-receipt and an invalid archive refused installed-archive. The actual compiler consumed an undeclared installed header in the controlled ordinary test and CX rejected its dependency facts as installed-inputs, with real producer schedule succeeded 1, failed 1, skipped downstream link 1, no stale execution. Restored current execution returned 42 with zero compiles/links. Existing actual S27 Native SDK reused unchanged; no external compiler/linker fallback, no claim of Strict safety for external bodies.

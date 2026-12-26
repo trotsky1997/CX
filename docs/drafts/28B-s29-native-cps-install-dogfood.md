@@ -66,10 +66,46 @@ execution or S30 work.
 
 Pure observer unit uses intentionally inert bytes solely to exercise
 receipt/file-preservation guards; they are never parsed or treated
-as an actual archive/accepted installation. Production evidence is
-pending the final shared CX and actual current installed Native SDK.
+as an actual archive/accepted installation. Production evidence below is from the final shared CX and actual
+installed Native SDK, executed in the dedicated WSL container.
 
-Actual final shared artifact gate pending.
+## Actual final shared artifact gate
+
+Exit 0, inner 8.891849463 s, outer 9.040741446 s (one instrumented
+workflow, not a comparative benchmark). The first attempt reached
+a successful real install but the observer incorrectly excluded
+the three persisted material/safety fields when comparing the
+published receipt. The corrected observer excludes only CLI
+prefix/status/work and compares materialized, consumptionAllowed,
+and bodySafety with the actual persisted values.
+
+* Actual CXC provider ELF objects: choose592 B and unused576 B;
+  archive1394 B, selected header83 B and descriptor880 B.
+  Initial install copied two material files/1477 B, two metadata
+  files/1642 B, one publication. Identical reinstall compared
+  2/1477 B, reused two material files, copied zero, published zero.
+  Update and restoration each compared 2/1477 B, copied only the
+  changed archive1394 B, reused the header, wrote two metadata
+  files/1642 B and published once.
+* Actual consumer object1080 B, two E8 call relocations for the
+  external choose_count at offsets29 and43 with addend -4.
+  Linked ET_EXEC4096 B, entry4194688, actual Native link proof
+  archiveInputs2/decoded4/selected1, objects3/relocations12,
+  selected SDK runtime members0. Actual selected header dependency
+  receipt inputBytes324/probes1/identities2.
+* Default Strict, stale selected lock, missing installed header
+  and archive, missing source header, unsafe source declaration,
+  and unowned prefix all rejected, preserving prior product bytes
+  without link or target execution. Restore of missing installed
+  material permits actual warm zero-compile/zero-link reuse.
+  Actual initial, changed and restored target exit values 42,
+  43 and 42 demonstrate the selected archive body changed.
+  External installed body safety remains unproved.
+* Trace totals: 20 CX invocations, four Native compiles, three
+  internal links, six actual target executions, twelve queries.
+  No Hosted/GNU/Clang fallback or external fetch; no stale target
+  executed by any rejected request.
+
 
 Reproduce:
     python3 tests/s29_native_cps_install_unit.py

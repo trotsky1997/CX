@@ -33,7 +33,7 @@ def installed_observation(report,source,prefix,version,status,copied,reused,publ
         assert file.is_file() and not file.is_symlink()
         assert type(row["bytes"]) is int and row["bytes"]==file.stat().st_size
     raw=json.loads((prefix/RECEIPT).read_text())
-    assert raw=={k:v for k,v in report.items() if k not in ("prefix","status","work","materialized","consumptionAllowed","bodySafety")}
+    assert raw=={k:v for k,v in report.items() if k not in ("prefix","status","work")}
     declared=json.loads((prefix/DESCRIPTOR).read_text())
     assert declared["name"]=="Choice" and declared["version"]==version and declared["cps_version"]=="0.15"
     assert declared["cps_path"]=="@prefix@/lib/cps/Choice"

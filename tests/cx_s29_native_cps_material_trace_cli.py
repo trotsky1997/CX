@@ -160,7 +160,7 @@ def main():
         core_obj=root/'producer/core.obj'
         helper_obj=root/'producer/helper.obj'
         archive=source_prefix/archive_rel
-        archive.parent.mkdir(parents=True)
+        archive.parent.mkdir(parents=True,exist_ok=True)
 
         def produce(label,src,obj,symbol):
             _,events=invoke(label,[cxc,*producer_flags,'-c',src,'-o',obj])
