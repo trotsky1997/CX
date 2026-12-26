@@ -284,3 +284,11 @@ Actual CPS/session production fixture compile/link/target42 passed (5 CPS,
 plan with matching CP23 CXC attempted the actual original main in2.499723218 s
 and remains blocked at nlohmann/json.hpp7030:2 <clocale> localeconv; no object,
 link, target or successful Native Strict self-bootstrap generation.
+
+CP25 actual project JSON decimal bridge direct3/3 and locale-independent current
+profile fixture C/C.utf8 both target42, matching installed bridge3/3 with actual
+selected cstdlib float member and three public aliases. Prior coherent actual
+CX maintenance producer56745656 B retained (no full product maintenance rerun),
+matching CP25 CXC actual new original main attempted2.363262167 s and crossed
+<clocale> to nlohmann/json.hpp14467:2 <cctype> isdigit. No object/link/target or
+Native Strict self-bootstrap generation.
