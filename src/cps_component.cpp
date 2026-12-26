@@ -9,11 +9,11 @@ Result<ComponentRef> invalid_reference() {
                                  "Malformed CPS component reference", {}});
 }
 
-bool valid_package(std::string_view name) {
-    if (name.empty()) return false;
+bool valid_name(std::string_view name, bool allow_colon = false) {
+    if (name.empty() || name.size() > 4096) return false;
     for (const unsigned char c : name) {
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-              (c >= '0' && c <= '9') || c == '-' || c == '_'))
+              (c >= '0' && c <= '9') || c == '-' || c == '_' || (allow_colon && c == ':')))
             return false;
     }
     return true;
@@ -24,7 +24,7 @@ bool valid_package(std::string_view name) {
 Result<ComponentRef> parse_component(std::string_view spelling,
                                      std::string_view current_package,
                                      std::string_view current_configuration) {
-    if (spelling.empty()) return invalid_reference();
+    if (spelling.empty() || spelling.size() > 12290) return invalid_reference();
 
     ComponentRef result;
     const auto at = spelling.find('@');
@@ -40,16 +40,18 @@ Result<ComponentRef> parse_component(std::string_view spelling,
             if (current_configuration.empty())
                 return std::unexpected(Error{"cps.missing-current-configuration",
                                              "@@ requires a current configuration", {}});
+            if (!valid_name(current_configuration, true)) return invalid_reference();
             result.configuration = current_configuration;
             result.same_configuration = true;
         } else {
+            if (!valid_name(suffix, true)) return invalid_reference();
             result.configuration = suffix;
         }
     }
 
     const auto colon = body.find(':');
     if (colon == std::string_view::npos) {
-        if (!valid_package(body)) return invalid_reference();
+        if (!valid_name(body)) return invalid_reference();
         result.package = body;
     } else {
         const auto package = body.substr(0, colon);
@@ -58,12 +60,13 @@ Result<ComponentRef> parse_component(std::string_view spelling,
             if (current_package.empty())
                 return std::unexpected(Error{"cps.missing-current-package",
                                              ":component requires a current package", {}});
+            if (!valid_name(current_package)) return invalid_reference();
             result.package = current_package;
         } else {
-            if (!valid_package(package)) return invalid_reference();
+            if (!valid_name(package)) return invalid_reference();
             result.package = package;
         }
-        if (component.empty() || component.find('/') != std::string_view::npos)
+        if (!valid_name(component, true))
             return invalid_reference();
         result.component = component;
     }

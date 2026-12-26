@@ -1,3 +1,4 @@
+#include "cps_model_cli.hpp"
 #include "native_sdk_discovery.hpp"
 #include "project_selection.hpp"
 #include "build_state.hpp"
@@ -1208,8 +1209,8 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
     tensor->option("--backend", options.tensor_backend)->choices({"cpu", "ggml", "cuda"});
     tensor->option("--out", options.out, "Write JSON result");
 #endif
-    auto cps = app.command("cps", "Read, resolve, export or explicitly stage local Common Package Specification materials");
-    cps->option("operation", options.cps_operation)->choices({"inspect", "resolve", "import", "export", "export-split", "export-project", "export-workspace", "catalog", "catalog-usage", "install-manifest", "install-package", "installed-component", "installed-resource", "tool-runtime-closure", "component-selection", "offline-usage", "link-usage", "runtime-plan", "stage", "runtime-stage", "graph", "cmake", "cmake-target", "relocatable-usage", "component-tree", "pkg-config", "pkg-config-import", "capabilities"});
+    auto cps = app.command("cps", "Read, select and export local Common Package Specification metadata");
+    cps->option("operation", options.cps_operation)->choices({"inspect", "resolve", "import", "export", "export-split", "export-project", "export-workspace", "catalog", "catalog-usage", "install-manifest", "install-package", "installed-component", "installed-resource", "tool-runtime-closure", "component-selection", "offline-usage", "link-usage", "runtime-plan", "stage", "runtime-stage", "graph", "cmake", "cmake-target", "relocatable-usage", "component-tree", "pkg-config", "pkg-config-import", "capabilities"})->required();
     cps->option("--from", options.cps_input, "Local .cps file, workspace directory or export description");
     cps->option("--name", options.cps_name, "Package name to search");
     cps->option("--version", options.cps_version, "Required package version");
@@ -1554,7 +1555,11 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         }
         return cx::capnp_command(options);
     }
-    if (options.command == "cps") return cx::cps_command(options);
+    if (options.command == "cps") {
+        if(cx::cps_model_operation(options.cps_operation) && cps->find("--backend")->given())
+            cx::fail("cps-input","CPS model operations do not select a compiler backend");
+        return cx::cps_command(options);
+    }
     if (options.command == "ipc") return cx::logging_config::logged_tool(cx::fs::current_path(),"cx.ipc",options.ipc_operation,[&] { return cx::ipc_command(options); });
 #if defined(CX_WITH_TENSOR)
     if (options.command == "tensor") return cx::tensor_command(options);

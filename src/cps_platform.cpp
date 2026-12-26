@@ -34,19 +34,27 @@ bool is_version_field(std::string_view key) {
 }
 
 bool is_supported_field(std::string_view key) {
-    return key == "isa" || key == "kernel" || key == "vendor" ||
-           key == "c_runtime" || key == "cpp_runtime" || is_version_field(key);
+    return key == "isa" || key == "kernel" ||
+           key == "c_runtime_vendor" || key == "cpp_runtime_vendor" || is_version_field(key);
 }
 
-Result<std::string> string_field(const Json& object, const char* key,
-                                 std::string_view side) {
-    const auto it = object.find(key);
-    if (it == object.end()) return std::string{};
-    if (!it->is_string()) {
-        return std::unexpected(platform_error(
-            "platform.type", string(side) + " platform field '" + key + "' must be a string"));
+Result<void> validate_fields(const Json& platform, std::string_view side) {
+    for (const auto& [key,value] : platform.items()) {
+        // Optional CPS attributes explicitly set to null are absent.
+        if (value.is_null()) continue;
+        if (!is_supported_field(key))
+            return std::unexpected(platform_error(
+                "platform.unsupported", "unsupported " + string(side) + " platform field '" + key + "'"));
+        if (!value.is_string() || value.get_ref<const string&>().empty() ||
+            value.get_ref<const string&>().size() > 4096)
+            return std::unexpected(platform_error(
+                "platform.type", string(side) + " platform field '" + key + "' must be a nonempty bounded string"));
+        if (is_version_field(key)) {
+            auto valid = compare_version(value.get_ref<const string&>(), value.get_ref<const string&>(), "simple");
+            if (!valid) return std::unexpected(valid.error());
+        }
     }
-    return it->get<std::string>();
+    return {};
 }
 
 } // namespace
@@ -57,13 +65,10 @@ Result<bool> platform_matches(const Json& provided, const Json& target) {
             "platform.type", "provided and target platforms must be JSON objects"));
     }
 
-    // Reject attributes whose semantics this implementation cannot safely infer.
-    for (auto it = provided.begin(); it != provided.end(); ++it) {
-        if (!is_supported_field(it.key())) {
-            return std::unexpected(platform_error(
-                "platform.unsupported", "unsupported provided platform field '" + it.key() + "'"));
-        }
-    }
+    auto pv = validate_fields(provided, "provided");
+    if (!pv) return std::unexpected(pv.error());
+    auto tv = validate_fields(target, "target");
+    if (!tv) return std::unexpected(tv.error());
 
     // A valid but incompatible platform is different from a malformed
     // descriptor or insufficient target metadata. Do not hide a later
@@ -71,12 +76,9 @@ Result<bool> platform_matches(const Json& provided, const Json& target) {
     bool matches = true;
     for (auto it = provided.begin(); it != provided.end(); ++it) {
         const auto& key = it.key();
-        if (!it.value().is_string()) {
-            return std::unexpected(platform_error(
-                "platform.type", "provided platform field '" + key + "' must be a string"));
-        }
+        if (it.value().is_null()) continue;
         const auto target_it = target.find(key);
-        if (target_it == target.end()) {
+        if (target_it == target.end() || target_it->is_null()) {
             return std::unexpected(platform_error(
                 "platform.target_missing", "target platform is missing required field '" + key + "'"));
         }

@@ -32,7 +32,9 @@ Result<SelectedComponent> select_component(const Package& package, const string&
                                                 "Component '" + name + "' must be an object"));
     }
 
-    Json attributes = component;
+    Json attributes = Json::object();
+    for (const auto& [key,value] : component.items())
+        if (key != "configurations") attributes[key] = value;
     const auto config_it = component.find("configurations");
     const bool has_config_map = config_it != component.end();
     if (has_config_map && !config_it->is_object()) {
@@ -42,34 +44,23 @@ Result<SelectedComponent> select_component(const Package& package, const string&
 
     const Json empty_configs = Json::object();
     const Json& config_map = has_config_map ? *config_it : empty_configs;
-    Strings declared = package.configurations;
-    for (const auto& [config_name, unused] : config_map.items()) {
-        (void)unused;
-        if (!contains(declared, config_name)) declared.push_back(config_name);
-    }
-
+    const auto available = [&](const string& configuration) {
+        return has_config_map ? config_map.contains(configuration)
+                              : contains(package.configurations, configuration);
+    };
     string selected;
     if (!explicit_configuration.empty()) {
-        if (!contains(declared, explicit_configuration) ||
-            (has_config_map && !config_map.contains(explicit_configuration))) {
+        if (!available(explicit_configuration))
             return std::unexpected(selection_error(package, "configuration-not-found",
                 "Configuration '" + explicit_configuration + "' is not available for component '" + name + "'"));
-        }
         selected = explicit_configuration;
     } else {
         for (const auto& preference : preferences) {
-            if (contains(declared, preference) &&
-                (!has_config_map || config_map.contains(preference))) {
-                selected = preference;
-                break;
-            }
+            if (available(preference)) { selected = preference; break; }
         }
         if (selected.empty()) {
             for (const auto& candidate : package.configurations) {
-                if (!has_config_map || config_map.contains(candidate)) {
-                    selected = candidate;
-                    break;
-                }
+                if (!has_config_map || config_map.contains(candidate)) { selected = candidate; break; }
             }
         }
         if (selected.empty() && has_config_map && config_map.size() == 1) {
@@ -80,7 +71,6 @@ Result<SelectedComponent> select_component(const Package& package, const string&
         }
     }
 
-    attributes.erase("configurations");
     if (!selected.empty() && has_config_map) {
         const Json& overrides = config_map.at(selected);
         if (!overrides.is_object() || overrides.contains("type")) {
@@ -102,7 +92,9 @@ Result<SelectedComponent> select_component(const Package& package, const string&
         return std::unexpected(selection_error(package, "missing-location",
             "Artifact component '" + name + "' of type '" + type + "' requires a location"));
     }
-    if (!type.empty() && type != "archive" && type != "dylib" && type != "module" &&
+    if (type.empty())
+        return std::unexpected(selection_error(package, "invalid-component", "Component '" + name + "' requires a string type"));
+    if (type != "archive" && type != "dylib" && type != "module" &&
         type != "executable" && type != "jar" && type != "interface" && type != "symbolic") {
         return std::unexpected(selection_error(package, "unsupported-component-type",
             "Component '" + name + "' has unsupported type '" + type + "'"));

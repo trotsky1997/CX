@@ -67,18 +67,23 @@ Result<Path> package_prefix(const Path& descriptor, const Json& package) {
 
     const auto base = lexical_absolute(descriptor, fs::current_path());
     const auto descriptor_dir = parent_components(base);
-    const Json* declared = nullptr;
-    if (package.contains("prefix")) declared = &package["prefix"];
-    else if (package.contains("cps_path")) declared = &package["cps_path"];
-
+    const bool absolute=package.contains("prefix")&&!package.at("prefix").is_null();
+    const bool portable=package.contains("cps_path")&&!package.at("cps_path").is_null();
+    if(absolute==portable)return std::unexpected(path_error(source,"invalid-prefix","exactly one of prefix and cps_path is required"));
+    const Json* declared=&package.at(absolute?"prefix":"cps_path");
     if (declared && valid_prefix(*declared)) {
         const std::string spelling = declared->get<std::string>();
-        if (spelling.rfind("@prefix@", 0) == 0) {
+        if(spelling.find('\0')!=std::string::npos||spelling.find("://")!=std::string::npos||
+            spelling.starts_with("//")||spelling.find('\\')!=std::string::npos||
+            (spelling.starts_with("@prefix@")!=portable))
+            return std::unexpected(path_error(source,"invalid-prefix","prefix coordinate has invalid local spelling"));
+        if (portable) {
             if (spelling.size() > 8 && spelling[8] != '/')
                 return std::unexpected(path_error(source, "invalid-prefix", "@prefix@ must be followed by '/' or end of path"));
             fs::path suffix = spelling.size() == 8 ? fs::path{} : fs::path(spelling.substr(9));
             if (suffix.is_absolute() || suffix.has_root_name())
                 return std::unexpected(path_error(source, "invalid-prefix", "prefix suffix must be relative"));
+            for(const auto& segment:suffix)if(segment==".."||segment==".")return std::unexpected(path_error(source,"invalid-prefix","prefix suffix must not contain dot segments"));
             suffix = suffix.lexically_normal();
             if (suffix == "." || suffix.empty()) suffix.clear();
             if (suffix != fs::path{} && *suffix.begin() == "..")
@@ -90,19 +95,13 @@ Result<Path> package_prefix(const Path& descriptor, const Json& package) {
             return Path(prefix.lexically_normal());
         }
         fs::path prefix(spelling);
+        for(const auto& segment:prefix.relative_path())if(segment==".."||segment==".")return std::unexpected(path_error(source,"invalid-prefix","prefix must not contain dot segments"));
         if (prefix.is_relative())
             return std::unexpected(path_error(source, "invalid-prefix", "non-relocatable package prefix must be absolute"));
         return Path(prefix.lexically_normal());
     }
 
-    std::error_code ec;
-    fs::path resolved = fs::absolute(fs::path(descriptor), ec).lexically_normal();
-    if (!ec && fs::exists(resolved, ec) && !ec) {
-        auto canonical = fs::canonical(resolved, ec);
-        if (!ec) resolved = canonical.lexically_normal();
-    }
-    (void)path_text;
-    return Path(resolved.parent_path().lexically_normal());
+    return std::unexpected(path_error(source,"invalid-prefix","prefix coordinate must be a nonempty string"));
 }
 
 Result<Path> expand_path(const Package& package, std::string_view spelling) {

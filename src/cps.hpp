@@ -20,7 +20,18 @@ struct Limits {
     std::size_t max_components = 4096;
     std::size_t max_packages = 256;
     std::size_t max_depth = 64;
+    std::size_t max_nodes = 262144;
+    std::size_t max_directory_entries = 65536;
+    std::size_t max_edges = 65536;
 };
+
+struct ModelWork {
+    std::size_t descriptor_files=0,descriptor_bytes=0,json_nodes=0,max_json_depth=0,directory_entries=0;
+    std::size_t components=0,configurations=0,requirements=0,ignored_components=0;
+    std::size_t component_selections=0,component_selection_reuses=0,platform_checks=0,platform_reuses=0;
+    std::size_t reference_visits=0,dependency_edges=0;
+};
+Json model_work_json(const ModelWork&);
 
 struct Package {
     Path descriptor;
@@ -32,6 +43,7 @@ struct Package {
     Json requirements = Json::object();
     Json components = Json::object();
     Json raw = Json::object();
+    ModelWork work;
 };
 
 struct ComponentRef {
@@ -69,12 +81,15 @@ struct ResolveOptions {
 struct Resolution {
     Json selected = Json::array();
     Usage usage;
+    ModelWork work;
 };
 
 Result<Path> package_prefix(const Path& descriptor, const Json& package);
 Result<Path> expand_path(const Package&, std::string_view spelling);
 Result<Package> parse_package(const Json&, const Path& descriptor, Limits = {});
 Result<Package> load_package(const Path&, Limits = {});
+Result<Json> load_document(const Path&, Limits = {});
+Result<void> validate_package_document(const Json&, Limits = {});
 Result<Json> merge_documents(const Json& base,
                              const std::vector<std::pair<Path, Json>>& supplements,
                              Limits = {});
