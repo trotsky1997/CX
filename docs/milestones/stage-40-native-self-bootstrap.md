@@ -79,3 +79,11 @@ S40 still no complete generations, current actual CXC first missing vector and c
 
 Current S40 parent remains open, zero complete Native generations. Next real source dependency: CXC explicit Native Linux platform path/executable/exclusive capture descriptor operations, signed checked descriptor result; CX actual initializer_list and required lifetime semantics. No S41. 
 
+### Verified partial checkpoint 11
+- [x] Real explicit bounded Native Linux platform path/executable/access/exclusive capture/cleanup provider, direct actual target42, selected actual installed gate8/8. Actual readlinkat/fstat/access/openat descriptor operations, low-fd duplicate and ownership cleanup, exact binary bytes and fail-closed negatives; actual limited production CXC migration advances original source past fcntl.h to dev/cxc_interpret_input_plan.h:6:2 missing ostream. No general POSIX façade or full native generation.
+- [x] Real checked signed descriptor ABI narrowing with both actual signed guards, direct Strict8/8 and corrected direct LowIR10/10 (first fixture mismatched literal representation, raw refusal preserved), independent4/4 with 28 actual boundary results, 21 in-int and 7 EOVERFLOW, zero target descriptor syscalls. Actual shared maintenance build9 CXX+link16.471394119s.
+- [x] Real owned selected initializer_list using actual compiler backing/ABI/lifetime: direct8/8 and actual installed8/8, two TUs, no element copies, exact reverse destruction and partial-construction typed unwind, semantic/Strict refusals. Real finite vector list constructor/assignment using actual const backing, installed5/5 with 41 matched allocations/releases. Actual CX original entry passes initializer_list, next nlohmann/json.hpp26:6 missing iosfwd; no object.
+- [x] Separate actual cross-TU argv data()+argc handoff 4/4, ordered contiguous pointer table/null and live string ownership, actual target42 with 12 matched allocations/releases; not the full production CXC body.
+
+S40 still open zero complete generations, original required CXC 709/one rejected/708 deferred, actual CX full graph unresolved. Next exact observed ostream/iosfwd requirements, genuine output API or real forward declarations, and actual related Strict proof. No S41.
+
