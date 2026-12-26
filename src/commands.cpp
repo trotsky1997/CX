@@ -724,6 +724,11 @@ NativeSdkSelection discover_native_sdk(const Path& driver,const string& target,c
     if((strict_chain_version!=info.end())!=(strict_chain_discovery!=capabilities.end()) ||
        (strict_chain_version!=info.end()&&(!strict_chain_version->is_string()||*strict_chain_version!=*strict_chain_discovery)))
         fail("sdk","CXCfronted returned inconsistent Strict module chain capability");
+    const auto strict_groups_version=info.find("strictModuleGroupsScope");
+    const auto strict_groups_discovery=capabilities.find("strictModuleGroupsScope");
+    if((strict_groups_version!=info.end())!=(strict_groups_discovery!=capabilities.end()) ||
+       (strict_groups_version!=info.end()&&(!strict_groups_version->is_string()||*strict_groups_version!=*strict_groups_discovery)))
+        fail("sdk","CXCfronted returned inconsistent Strict module source group capability");
     return {std::move(*identity),std::move(*inspected)};
 }
 

@@ -40,3 +40,12 @@ The four checked subitems are genuinely isolated accepted prerequisites, not the
 - [x] Actual finite functional_core and scalar hash prerequisite tests6/6 each, genuine typed/direct invocation, reference borrowing, bool/i64/u64/u8, all256 byte/272 evaluations. Not full <functional> or std::function/string/floating hash; current actual CX source missing <functional>.
 
 S40 full parent remains unchecked, zero generations. Multi-source provider, ABI-width Strict scalar, coherent selected cstdlib and bounded typed callable are current next source/test/draft; no S41.
+
+### Verified partial checkpoint 6
+- [x] Real production StackDistance shared helper: exact unsigned 64-bit ABI and Strict physical comparison/subtraction proof, 9/9 direct and 8/8 unit, target42; source actually used by seven CXC call sites.
+- [x] Same-package activity across multiple real Native source TUs, exact support body identity and bound calls, producer11/11, independently 10 real TUs and 42 actual physical calls (5/5), CX bridge actual build3/3 and CLI9/9 with default Core, direct verifier14/14. No arbitrary graph claim.
+- [x] Selected cstdlib bounded provider closure, actual install and all 8 audited actions passed, target42, actual original CXC source now advances past cstdlib and cstring to dev/cxc_platform.h:11:2 missing iostream. Selected SDK separate from default Core profile; no general runtime/Strict acceptance.
+- [x] Finite bounded typed owned callable and hash dependencies, owned callable7/7, inline slot7/7, erased callback8/8 and binary64 hash6/6. No full std::function or std::hash; actual original CX still missing functional.
+
+S40 still open, zero complete Native generations. Next exact current source gates: selected iostream output/flush, finite copyable enum callback, production checked unsigned 64-to-32 narrowing. No S41.
+

@@ -2,6 +2,7 @@
 #pragma once
 #include "cx.hpp"
 #include "native_sources.hpp"
+#include <algorithm>
 
 namespace cx {
 inline bool native_module_provider_capability(const Json& info) {
@@ -22,7 +23,7 @@ struct NativeModuleProvider { string name, source; int edition; };
 
 // S17 is a deliberately narrow provider-only build. A public static
 // module declaration identifies the provider, but no archive is claimed.
-inline NativeModuleProvider native_module_provider_node(const Node& node,const Options& opt,bool allow_module_dependencies=false) {
+inline NativeModuleProvider native_module_provider_node(const Node& node,const Options& opt,bool allow_module_dependencies=false,bool allow_support_sources=false) {
     if(node.is_host || !node.registry.is_null() || (!allow_module_dependencies&&!node.deps.empty()) ||
        !node.tools.empty() || !node.dev_deps.empty() || !node.private_deps.empty())
         fail("module","Native module provider cannot have dependencies or host tools");
@@ -38,13 +39,19 @@ inline NativeModuleProvider native_module_provider_node(const Node& node,const O
         fail("module","Native module provider requires one PUBLIC static module interface");
     const auto sources=native_sources(n,opt.release).get<Strings>();
     const auto exports=node.cfg.value("exports",Strings{});
-    if(sources.size()!=1 || exports.size()!=1 || exports.front().empty() ||
-       Path(sources.front()).extension()!=".cppm")
+    if(sources.empty()||(!allow_support_sources&&sources.size()!=1)||exports.size()!=1||exports.front().empty())
         fail("module","Native module provider needs one .cppm source and one package.exports module");
     const auto& interfaces=n.at("moduleInterfaces");
-    if(!interfaces.is_object() || interfaces.size()!=1 || !interfaces.contains(sources.front()) ||
-       interfaces.at(sources.front())!="PUBLIC")
+    if(!interfaces.is_object()||interfaces.size()!=1||interfaces.begin().value()!="PUBLIC")
         fail("module","Native module provider needs the declared PUBLIC primary interface");
+    const auto primary=interfaces.begin().key();
+    if(Path(primary).extension()!=".cppm"||std::find(sources.begin(),sources.end(),primary)==sources.end())
+        fail("module","Native module provider needs the actual selected primary .cppm source");
+    for(const auto& file:sources)if(file!=primary) {
+        const auto ext=Path(file).extension();
+        if(!allow_support_sources||(ext!=".cpp"&&ext!=".cc"&&ext!=".cxx"))
+            fail("module","Native module provider support requires ordinary selected C++ sources");
+    }
     static const std::set<string> allowed={"kind","output","outputDev","outputRelease","modules",
                                           "sources","sourcesRelease","moduleInterfaces"};
     for(const auto& [key,value]:n.items())
@@ -53,7 +60,7 @@ inline NativeModuleProvider native_module_provider_node(const Node& node,const O
     const int edition=node.cfg.at("cpp").get<int>();
     if(edition!=20 && edition!=23 && edition!=26 && edition!=29)
         fail("module","Native module provider requires a supported C++20+ edition");
-    return {exports.front(),sources.front(),edition};
+    return {exports.front(),primary,edition};
 }
 inline NativeModuleProvider native_module_provider(const Plan& plan,const Options& opt) {
     if(opt.command!="build" || plan.roots.size()!=1 || plan.nodes.size()!=1 ||

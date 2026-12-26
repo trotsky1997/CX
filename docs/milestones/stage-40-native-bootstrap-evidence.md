@@ -372,3 +372,113 @@ total 24 scans, 6 group compile attempts (3 accepted,
 3 rejected), 3 links, 2 target runs, zero cache. The
 source scope remains one primary provider source per
 package and one importer, not the full own-source graph.
+
+### Upstream package-owned source group prerequisite
+
+Actual upstream CXC source group v2 CLI passed 11/11 first
+130.422383 ms, direct parser unit8/8 compile/link
+1.772962824 s and run4.341321 ms. Actual combined ownership
+3 TUs, 3 checked functions, 3 edges all cross-unit,
+1 package-owned support source / 1 exact support binding /
+1 support call, 1 provider, 1 importer, 144-byte retained
+interface /1 record/read, 1 typed imported binding and reuse,
+2 selected imported calls, manifest249 bytes, verified
+2864-byte object and real target42. Controlled actual
+wrong package, unsupported/private helper, unsafe source,
+unused support, and restoration all pass. Canonical CXC
+actual raw/draft maintained by lane1; no duplicate execution.
+
+### CX multi-source provider package selected source proof
+
+One primary PUBLIC provider per selected package remains
+required, but its actual selected ordinary .cpp/.cc/.cxx
+sources can now participate as same-package support TUs.
+The real P1689 result must show no provide or import for
+these ordinary sources; declared source inventory and exact
+physical identity select them, never an unselected sibling
+file. The provider's actual named primary source, direct
+imports and same edition retain prior graph validation.
+Matching real CXC version and SDK inspect capability
+native-strict-module-source-groups-v1 is required for these
+units; old independent/chain scopes cannot authorize them.
+
+CX constructs the actual v2 manifest from the selected
+provider package and support source paths, retaining actual
+support inventory order before provider DAG order and
+one root importer. The producer supplies all body proof;
+CX requires actual moduleProgram groupScope, per-unit
+package identities, support roles/physical source/function
+counts, and exact module interface record/binding/call facts.
+The existing ownership receipt validator proves the
+combined object's actual source/edge identity. The new
+join additionally requires every cross-unit support call
+to reach an earlier actual support unit in the same calling
+provider package, never the root importer; counts distinct
+actual callee symbols against exact supportBindings,
+support call counts per source, actual support function
+counts, all used support units, and combined support plus
+module call count equal actual cross-unit edges. Producer
+physical safety/ELF proof and internal link remain
+mandatory. No separate BMI or cache reuse is claimed.
+
+Actual workspace fixture uses two selected provider
+packages with one genuine ordinary support .cpp each and
+an actual module dependency chain into one app (five
+physical TUs). Tests actual build and run42, wrong-package
+helper, unselected support, private helper, unsafe support,
+unsupported importing support and unused support. All
+failure paths preserve prior valid output generation and
+execute no stale target; genuine restored group reruns.
+Direct receipt validation covers malformed group/package/
+actual support identity/count and cross-unit edge mismatch.
+This narrow source-only scope does not yet permit arbitrary
+headers, multi-source root or full own-source bootstrap.
+Measured downstream evidence pending the selected shared
+actual CX build.
+
+### Measured downstream package-owned source group bridge
+
+Actual affected Ninja commands/build/link 3/3 rc0,
+31.584827409 s. Configured direct receipt validator 14/14:
+compile 5.687653869 s, link 11.426901534 s, run 12.105564 ms.
+First attempted selected combined-runtime SDK profile refused
+CX discovery before graph/compile, 251.239638 ms, preserved
+raw. The same actual v2 CXC default Core SDK was freshly
+installed (physical driver38848976 bytes, 117.605565 ms),
+the genuine scope used below; no production changes or
+unrelated new profile claim. Final actual CLI 9/9 outer
+6.614299696 s, raw /evidence/S40/receipts/module-groups-bridge-cli-core/observations.json.
+
+Actual five-source build rc0 786.760280 ms, run42
+796.629947 ms, recovery run42 788.675167 ms; each 5 real
+Native scans, 1 fresh group compile, 1 Native internal
+link; execution only on run. Actual 5 TUs /5 checked
+functions, 5 source edges all cross-unit, 5 summary
+builds/reuses, 2 support sources /2 exact support bindings /
+2 support calls, 2 providers/1 importer, 2 retained
+interfaces /2 records /298 bytes, 2 typed imported
+bindings/reuses, 3 imported calls (1 provider import edge
+and call), 406-byte manifest. Verified 4112-byte combined
+object; actual link2 objects, 1 SDK archive, 15 relocations,
+4096-byte verified executable.
+
+Wrong package beta/provider.cppm:3:1 no matching prior
+same-package definition rc1 707.108767 ms (5 scans/1 group
+attempt), unselected alpha support provider.cppm:2:1
+same exact refusal rc1 617.265818 ms (4 scans/1 group
+attempt), unimported helper app/main.cpp:2:15 undeclared
+function rc1 691.172037 ms (5 scans/1 group attempt),
+unsafe support alpha/helper.cpp:1:67 CXN1003 uninitialized
+scalar value rc1 704.449122 ms (5 scans/1 rejected group).
+Actual importing support beta/helper.cpp refused as
+nonordinary/non-importing requirement rc1 560.255261 ms
+(5 scans, no group compile); actual unused support source
+rc1 768.389109 ms (6 scans/1 rejected group), checked
+import/support calls or used support units disagree.
+All six genuine refusals have no internal link/target/new
+output generation, prior product artifacts unchanged.
+Package lock changes when selected sources change are actual
+package-only metadata, never body safety. Total 45 Native
+scans, 8 combined-group attempts (3 accepted, 5 rejected),
+3 internal links and 2 target runs, no cache. Full own-source
+CX/CXC closure remains blocked.
