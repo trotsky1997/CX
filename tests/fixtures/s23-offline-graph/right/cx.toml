@@ -1,0 +1,17 @@
+[package]
+name = "right"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "static"
+modules = false
+output = "right"
+sources = ["right/main.cpp"]
+
+[private-dependencies]
+core = "1.3.0"

@@ -1,0 +1,13 @@
+[workspace]
+default = "app"
+
+[workspace.members]
+app = "app"
+left = "left"
+right = "right"
+checks = "checks"
+tool = "tool"
+unrelated = "unrelated"
+
+[sources]
+core = "local/core"

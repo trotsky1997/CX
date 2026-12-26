@@ -54,7 +54,7 @@ def main():
         assert row["error"]["code"]=="manifest-path"
         row=json.loads(run("help","--format=json-v2"))
         field=next(f for f in row["globalOptions"] if f["name"]=="--manifest-path")
-        assert field["supportedPaths"]==[["project","config"],["project","metadata"],["build"],["run"],["check"],["test"],["lock"],["sync"],["add"],["remove"],["pkg","tree"],["update"],["pkg","why"]]
+        assert field["supportedPaths"]==[["project","config"],["project","metadata"],["project","plan"],["build"],["run"],["check"],["test"],["lock"],["sync"],["add"],["remove"],["pkg","tree"],["update"],["pkg","why"]]
         print("manifest path read-only config/metadata and workspace selection passed")
 if __name__=="__main__":
     main()

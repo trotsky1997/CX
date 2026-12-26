@@ -119,7 +119,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
     }
     if(!manifest_directory.empty() && (args.size()<2 || !group.empty() ||
        !cx::cli::manifest_path_supported(args[1])))
-        cx::fail("manifest-path","--manifest-path currently supports project config, project metadata, build, run, check, test, lock, sync, add, remove, pkg tree, update and pkg why only");
+        cx::fail("manifest-path","--manifest-path currently supports project config, project metadata, project plan, build, run, check, test, lock, sync, add, remove, pkg tree, update and pkg why only");
     if(version_request){
         if(machine)std::cout << cx::json_text({{"format","cx-version/1"},{"schema",1},{"name","cx"},
                                   {"version",CX_VERSION},{"host",cx::host().id},{"manifest","TOML 1.0"}});
@@ -141,7 +141,8 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
             name != "cppfront")
             s->option("--compiler",options.compiler,
                       "Explicit frontend (current Native build/check/run/test require CXC)")
-                ->choices(name=="build" || name=="check" || name=="run" || name=="test" || name=="lock" || name=="sync" || name=="toolchain"?
+                ->choices(name=="build" || name=="check" || name=="run" || name=="test" || name=="lock" || name=="sync" || name=="update" || name=="plan" ||
+                          name=="tree" || name=="why" || name=="toolchain"?
                           cx::Strings{"cxc"}:cx::Strings{"cxc","gcc","clang"});
         return s;
     };
@@ -445,6 +446,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         if (s != plan)
             s->flag("--dev", options.dev_dependencies, "Include development dependencies");
         s->flag("--offline", options.offline, "Use the local index and cached sources only");
+        s->option("--index-dir",options.index_dir,"Explicit local registry snapshot");
         s->flag("--locked", options.locked, "Use previously selected dependency versions only");
     }
 
@@ -1327,6 +1329,16 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         else
             std::cerr << e.message << "\nRun with --help for more information.\n";
         return e.status;
+    }
+    if(options.command=="plan" || options.command=="tree" || options.command=="why" ||
+       options.command=="lock" || options.command=="sync" || options.command=="update"){
+        if(!options.compiler.empty() && options.compiler!="cxc")
+            cx::fail("arguments","current package resolution selects only the Native CXC context");
+        // The current registered package resolver is local-only. Even
+        // omitting --offline cannot authorize an external source fetch.
+        options.offline=true;
+        if(options.command=="plan" || options.command=="tree" || options.command=="why" || options.command=="update")
+            options.compiler="native-strict";
     }
     if (options.command=="build" || options.command=="run" || options.command=="check" || options.command=="test" ||
         options.command=="lock" || options.command=="sync") {

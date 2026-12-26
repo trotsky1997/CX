@@ -1,4 +1,5 @@
 #include "output.hpp"
+#include "package_action_graph.hpp"
 #include "compile_device.hpp"
 #include "native_sources.hpp"
 #include "native_generator_preview.hpp"
@@ -21,8 +22,6 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
     data["profile"] = opt.release ? "release" : "dev";
     data["lockScope"] = "package configuration and selected source releases. Compiler identity is "
                         "verified at execution.";
-    data["resourceOutputs"] = native_resource_outputs(p);
-    data["resourceStaging"] = native_resource_stage_requests(p);
     auto &steps = data["tasks"] = Json::array();
     auto &permissions = data["permissions"] = Json::array();
     auto &inputs = data["inputs"] = Json::array();
@@ -30,6 +29,28 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
     auto &tools = data["tools"] = Json::object();
     auto &sources = data["sources"] = Json::array();
     auto &blockers = data["blockers"];
+    data["downloads"]=Json::array();
+    if(data.at("status")=="blocked"){
+        for(const auto& [id,release]:p.missing_sources.items()){
+            const auto& src=release.at("source");
+            Json needed={{"id",id},{"project",src.at("project")},{"sha256",src.at("sha256")},
+                         {"version",release.at("version")},{"available",false}};
+            sources.push_back(needed);
+            data["downloads"].push_back(needed);
+            blockers.push_back(id+" selected source unavailable");
+        }
+        data["scope"]="blocked package resolution; no accepted action plan";
+        return data;
+    }
+    if(package_only_resolution(p)){
+        data["packageOnly"]=true;
+        data["status"]="planned";
+        data["scope"]="resolved package action graph; no compiler or scheduler actions";
+        data["requestedCompiler"]=opt.compiler=="native-strict"?"cxc":opt.compiler;
+        return data;
+    }
+    data["resourceOutputs"]=native_resource_outputs(p);
+    data["resourceStaging"]=native_resource_stage_requests(p);
     std::set<string> requested;
     auto require_tool = [&](const string &name) {
         if (discovery == ToolDiscovery::deferred || tools.contains(name))
@@ -63,7 +84,7 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
             tools[name] = {
                 {"present", installed}, {"executed", false}, {"provider", "wasm32-wasi"}};
         if (!installed)
-            data["targetPack"]["install"] = Strings{"cx",     "target", "add",      "wasm32-wasi",
+            data["targetPack"]["install"] = Strings{"cx", "toolchain", "target", "add",      "wasm32-wasi",
                                                     "--from", "DIR",    "--sha256", "DIGEST"};
     } else if (windows_cross(p.target.id) ||
                (host().id == "linux-x64" && p.target.id == "linux-arm64")) {
@@ -82,7 +103,7 @@ Json plan_preview(const Plan &p, const Options &opt, ToolDiscovery discovery) {
             tools[name] = {{"present", installed}, {"executed", false}, {"provider", id}};
         if (!installed)
             data["targetPack"]["install"] =
-                Strings{"cx", "target", "add", id, "--from", "DIR", "--sha256", "DIGEST"};
+                Strings{"cx", "toolchain", "target", "add", id, "--from", "DIR", "--sha256", "DIGEST"};
     } else if (p.target.id == host().id && discovery == ToolDiscovery::installed) {
         const auto name = compiler_tool(family);
         require_tool(name);
