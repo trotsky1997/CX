@@ -3,6 +3,7 @@
 #include "cuda.hpp"
 #include "link.hpp"
 #include "native_cxc_profile.hpp"
+#include "native_link_profile.hpp"
 #include "wasm.hpp"
 #include "inputs.hpp"
 #include <algorithm>
@@ -16,6 +17,7 @@ namespace {
 struct TemporaryFiles {
     Path stage, dependency;
     Path pending_dir{};
+    Path facts{};
 #ifdef _WIN32
     Path response{};
 #endif
@@ -23,6 +25,8 @@ struct TemporaryFiles {
         std::error_code ec;
         fs::remove(stage, ec);
         fs::remove(dependency, ec);
+        if (!facts.empty())
+            fs::remove(facts, ec);
         if (!pending_dir.empty())
             fs::remove(pending_dir, ec);
 #ifdef _WIN32
@@ -418,6 +422,8 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
     const auto cwd = output.parent_path();
     auto name = u8(output.filename());
     TemporaryFiles temp{cwd / path(name + ".pending"), cwd / path(name + ".link-deps")};
+    if (independent_native)
+        temp.facts = cwd / path(name + ".native-link-facts.json");
     const bool pe = !compiler.wasm && (windows_cross(compiler) || host().os == "windows");
     // The PE export directory records the DLL basename. Never embed a staging
     // suffix in an import table consumed by a different linker.
@@ -428,7 +434,8 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
         temp.pending_dir = parent;
         temp.stage = parent / output.filename();
     }
-    for (const auto &file : {temp.stage, temp.dependency}) {
+    for (const auto &file : {temp.stage, temp.dependency, temp.facts}) {
+        if (file.empty()) continue;
         if (fs::is_symlink(file) || (fs::exists(file) && !fs::is_regular_file(file)))
             fail("link", "invalid staging file");
         if (fs::exists(file))
@@ -448,12 +455,13 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
     auto search =
         independent_native ? string{} :
         archive ? hash("archive-" + environment) : search_key(root, compiler, environment, cwd);
+    std::optional<Json> native_link;
     auto report = [&](const string &state, const string &digest, const string &deps,
                       const string &key) {
         auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
                            std::chrono::steady_clock::now() - started)
                            .count();
-        return LinkResult{state,
+        auto result = LinkResult{state,
                           digest,
                           {{"status", state},
                            {"key", key},
@@ -462,7 +470,9 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
                            {"inputs", objects.size()},
                            {"externalInputs", std::count(deps.begin(), deps.end(), '\n')},
                            {"cacheable", !key.empty()},
-                           {"cacheReason", independent_native ? "native-link-input-receipt-unavailable" : ""}}};
+                           {"cacheReason", independent_native ? "native-link-cache-receipt-unavailable" : ""}}};
+        if (native_link) result.details["nativeLink"] = *native_link;
+        return result;
     };
     if (!opt.force && !search.empty()) {
         auto prior = Receipt::shared(root, id, search);
@@ -488,6 +498,13 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
     }
     std::osyncstream(cerr) << (archive ? " Archive  " : "    Link  ") << name << "\n";
     Strings args = command;
+    if (independent_native) {
+        if (std::count(args.begin(),args.end(),"--backend=native")!=1 ||
+            std::count(args.begin(),args.end(),"--compile-device=cpu")!=1 ||
+            std::count(args.begin(),args.end(),"--linker=cxclinker")!=1)
+            fail("link", "independent Native link requires explicit CPU cxclinker");
+        args.insert(args.end(), {"--link-facts", u8(temp.facts)});
+    }
     string deps, key;
     bool traced = false;
     if (!temp.pending_dir.empty()) {
@@ -524,6 +541,16 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
     }
     if (!fs::is_regular_file(temp.stage) || fs::is_symlink(temp.stage))
         fail("link", "linker created no regular product");
+    if (independent_native) {
+        // Fresh sidecar and product must both be present before publication.
+        // No previous receipt or existing executable can substitute for either.
+        if (fs::is_symlink(temp.facts) || !fs::is_regular_file(temp.facts) ||
+            fs::file_size(temp.facts)>native_link_report_limit)
+            fail("link", "CXCfronted did not produce a valid native link proof");
+        native_link = native_link_report(read(temp.facts), fs::file_size(temp.stage));
+        if (!native_link || (fs::status(temp.stage).permissions() & fs::perms::owner_exec)==fs::perms::none)
+            fail("link", "CXCfronted native link proof or executable is invalid");
+    }
     if (compiler.wasm && !archive && kind != "objects")
         validate_wasm(compiler.target_root, temp.stage, compiler.wasm->target);
     auto digest = file_hash(temp.stage);

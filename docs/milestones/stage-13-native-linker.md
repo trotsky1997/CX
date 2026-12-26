@@ -1,0 +1,15 @@
+# S13 · Native internal linker
+
+Base official milestone/0.1.0-m2-s12. S13 four scoped gates actually passed. Native-first, strict-safe-first, efficiency-first. 07A PA25/27–28 multi-object resolution and linking portion: real internal object/archive selection, symbol resolution, checked relocations, section/image layout and atomic executable publication; actual successful legitimate executable, undefined/conflicting references rejected. Existing ABI/machine/source proof retained. No external linker fallback. S14 runtime/EH/TLS, later SDK/target or product cache contracts remain frozen. No claim of complete linking for all architectures or generic cross-TU Strict prior to S20.
+
+## Six unique current-stage deliverables
+- [x] CXC Native internal linker actual multi-object/archive resolution and symbol identity, verified relocations and section/image output, actual emitted executable and current selected original PA tests. Real accepted and rejected inputs; actual work, sizes, timing. Sole producer/shared build.
+- [x] CX independent actual Native user project with separately produced legitimate objects/archive members, meaningful resolution and relocation, native internal linked code run42, unused selection behavior where supported. Controlled unresolved/duplicate/unsupported negatives no usable new/stale output and exact restore. Unit/trace/draft; ordinary Native cross-TU distinguished from any Strict admission.
+- [x] CX unique actual internal-link proof consumer/transport matching producer report, previous Native typed/ABI compilation safety proof retained, require fresh actual linked output and precise real symbol/relocation/archive metrics/errors, reject missing/invalid/Hosted/fallback. Unit/default current gate and docs.
+- [x] CXC actual strict-safe link input policy and checked archive/object/symbol/relocation/entry/output bounds, unsupported/undefined/conflicting inputs safely reject without new executable publish, actual transaction behavior. Legitimate positive and controlled in-memory/reader negative tests; never execute malformed inputs.
+- [x] Independent valid real linker workload and read-only object/image evidence, actual selection/lookup/relocation counts/size/time and resource boundary, precise controlled negative reader and real valid execution. Fix only measured in-scope concrete redundant work; no unrelated benchmark or later ABI/runtime behavior.
+- [x] Shared actual official CXC/CX build with preserved legitimate S12 configured cache/PCH via normal Ninja graph, real default plus independent multi-object/archives link dogfood and unique real exec/reader audit. Failures cannot produce stale runnable output. Actual necessary actions/timings and current complete cache persist.
+
+Speed: exact producer/consumer interfaces and disjoint files, finish source/unit/trace/draft before shared compilation, then exact final binaries for all real tests. Every item must pass four gates before check and release. No backwards compatibility or old CLI, manual hashes, cross-review, unrelated baselines or premature optimization, GitHub Actions or S14+.
+
+[Joint actual receipt](stage-13-native-linker-joint-receipt.md).

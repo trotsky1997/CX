@@ -1,5 +1,6 @@
 #include "project_selection.hpp"
 #include "native_cxc_profile.hpp"
+#include "native_link_profile.hpp"
 #include "build_state.hpp"
 #include "msvc_backend.hpp"
 #include "resolutions.hpp"
@@ -683,6 +684,8 @@ Compiler::Compiler(const string &selection, const Path &root, const string &targ
             fail("compiler","the Native-safe product requires an independent CXCfronted SDK");
         if(!native_abi_strict_capability(info))
             fail("safety","CXCfronted lacks native-abi-scope-v1");
+        if(!native_link_capability(info))
+            fail("link","CXCfronted lacks native-link-scope-v1");
         family="cxc";version=identity->version;triple=identity->triple;
         frontend=exe;driver_digest=file_hash(exe);frontend_digest=driver_digest;
         compile_device_backend="native";compile_device_requested="cpu";compile_device="cpu";

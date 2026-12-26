@@ -53,7 +53,11 @@ with tempfile.TemporaryDirectory(prefix="native-strict-profile-",dir=a.work) as 
         actual=[row for row in records if f'execve("{cxc}"' in row and '"-c"' in row]
         assert len(actual)==1 and '"--strict"' in actual[0] and "--safety-report=" in actual[0],records
         assert '"--backend=native"' in actual[0] and '"-std=c++26"' in actual[0],actual
-        assert any('"--linker=cxclinker"' in row for row in records)==linked,records
+        link_rows=[row for row in records if '"--linker=cxclinker"' in row]
+        assert len(link_rows)==int(linked),records
+        if linked:
+            assert '"--compile-device=cpu"' in link_rows[0] and '"--link-facts"' in link_rows[0],link_rows
+            assert ".native-link-facts.json" in link_rows[0],link_rows
         return records
     pos=project("positive", """namespace calc { int answer() { int n=41; n=42; return n; } }
 int main(){return calc::answer();}
@@ -94,10 +98,33 @@ int main(){return calc::answer();}
     assert actual_object.is_file() and actual_object.stat().st_size==machine["objectBytes"]>=machine["machineCodeBytes"],machine
     exe=Path(next(iter(report["outputs"].values())))
     assert exe.read_bytes()[:4]==b"\x7fELF" and subprocess.run([str(exe)],cwd=pos).returncode==42
+    link=next(iter(report["linkDetails"].values()))["nativeLink"]
+    proof=link["proof"]
+    assert link["schema"]=="cxc.native-link-facts.v1" and link["requested"]=="cpu",link
+    assert proof["scope"]=="native-link-scope-v1" and proof["linker"]=="cxclinker" and proof["target"]=="linux-x86_64",proof
+    assert all(proof[k] is True for k in ("accepted","validatedInputs","validatedImage")),proof
+    for name in ("objects","archiveInputs","archiveMembersDecoded","archiveMembersSelected","inputSectionsChecked","inputSymbolsChecked","inputRelocationsChecked","sections","symbols","relocations","entryAddress","textBytes","rodataBytes","dataBytes","bssBytes","executableBytes"):
+        assert type(proof[name]) is int and proof[name]>=0,proof
+    assert all(proof[name]>0 for name in ("objects","sections","symbols","entryAddress","textBytes","executableBytes")),proof
+    assert proof["archiveMembersSelected"]<=proof["archiveMembersDecoded"] and proof["executableBytes"]==exe.stat().st_size,proof
+    assert all(link[name]["gpu"]==0 for name in ("symbols","archives","relocations")),link
+    assert link["relocations"]["pc64Gpu"]==0 and link["relocations"]["fallbackSections"]==0,link
     build_records=verify_trace(pos,"build.exec",True)
     run=call(pos,"run","--offline",trace="run.exec",check=False)
     assert run.returncode==42,run
     run_records=verify_trace(pos,"run.exec",True)
+    # Change the exact previous application to a separately provable TU
+    # without an entry point. The actual linker must reject; never execute
+    # a previous verified executable or promote a pending output.
+    old_size=exe.stat().st_size
+    (pos/"main.cpp").write_text("int helper(){return 0;}\n")
+    failure=call(pos,"run","--offline",trace="missing-main.exec",check=False)
+    assert failure.returncode==1 and "error[CX4010]" in failure.stderr+failure.stdout and "No linked definition for main" in failure.stderr+failure.stdout,failure
+    link_failure_records=verify_trace(pos,"missing-main.exec",True)
+    assert not any(f'execve("{exe}"' in row for row in link_failure_records),link_failure_records
+    assert exe.is_file() and exe.stat().st_size==old_size
+    assert not any(pos.rglob("*.pending")) and not any(pos.rglob("*.native-link-facts.json"))
+    (pos/"main.cpp").write_text("namespace calc { int answer() { int n=41; n=42; return n; } }\nint main(){return calc::answer();}\n")
     def reject_evidence(result,code,line,column,unsupported):
         assert result.returncode!=0,(result.stdout,result.stderr)
         failure=json.loads(result.stdout)
@@ -155,12 +182,12 @@ int main(){return calc::answer();}
     if a.previous_native_cxc:
         prior=a.previous_native_cxc.resolve()
         info=json.loads(subprocess.check_output([str(prior),"--backend=native","--version","--json"],text=True))
-        assert info["safetyScope"]=="native-machine-scope-v1",info
+        assert info["safetyScope"]=="native-abi-scope-v1" and info.get("linkProofScope")!="native-link-scope-v1",info
         command=[a.strace,"-f","-e","trace=execve","-s","8192","-o",str(pos/"previous.exec"),
                  str(cx),"build","--offline"]
         res=subprocess.run(command,cwd=pos,env={**env,"CX_CXC":str(prior)},
                            text=True,capture_output=True,timeout=180)
-        assert res.returncode!=0 and "native-abi-scope-v1" in res.stderr+res.stdout,res
+        assert res.returncode!=0 and "native-link-scope-v1" in res.stderr+res.stdout,res
         trace=(pos/"previous.exec").read_text()
         assert '"-c"' not in trace and "--linker=cxclinker" not in trace,trace
     # Retain the observed CX receipt durations; these are action durations,
@@ -172,6 +199,6 @@ int main(){return calc::answer();}
     assert len(timing["unitActionUs"])==1 and len(timing["nativeLinkActionUs"])==1,timing
     assert all(type(v) is int and v>=0 for v in timing["unitActionUs"]+timing["nativeLinkActionUs"]),timing
     print(json.dumps({"profile":report["nativeSafety"],"summary":evidence["summary"],
-                     "observedActionTiming":timing,
+                     "observedActionTiming":timing,"nativeLink":link,"missingEntryRejectedWithoutOldExec":True,
                      "programExit":42,"uninitializedRejected":True,"unknownExternalCallRejected":True,
-                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"escapeRejected":True,"unresolvedLookupNoInventedEvidence":True,"actualRejectedEvidence":[uninitialized,unknown,escaped],"execReceipts":build_records+run_records+bad_records+unknown_records+escape_records+unresolved_records}))
+                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"escapeRejected":True,"unresolvedLookupNoInventedEvidence":True,"actualRejectedEvidence":[uninitialized,unknown,escaped],"execReceipts":build_records+run_records+link_failure_records+bad_records+unknown_records+escape_records+unresolved_records}))
