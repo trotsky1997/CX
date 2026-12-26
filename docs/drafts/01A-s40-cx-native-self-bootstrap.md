@@ -301,3 +301,13 @@ Actual matching original CX main crossed <cctype> to nlohmann/json.hpp17570:2
 <iomanip> setfill/setw in2.534006302 s (outer2.705526467 s), no accepted
 object/link/target or Native Strict generation. Raw
 /evidence/S40/receipts/cx-entry-selected-g1-cp26-guard-lease-output-rss.
+
+CP27 actual fixed-width JSON hexadecimal helper passed Native3/3
+(256 byte and 65536 code-unit cases, 3 actual diagnostic encodings, 7
+stdout writes and zero mapping events); targeted current actual
+maintenance vendor profile reported diagnostics3, Unicode sequences9,
+256 blocks and18434 bytes, target42, no full CX/PCH rebuild.
+Actual original matching CX main crossed <iomanip> to nlohmann/json.hpp
+19975:10 <any> under JSON_HAS_STATIC_RTTI in2.470332409 s
+(outer2.641385648 s). No accepted object/link/target or Native Strict
+generation. Raw /evidence/S40/receipts/cx-entry-selected-g1-cp27-editor-static-traits.
