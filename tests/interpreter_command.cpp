@@ -125,6 +125,14 @@ void source_rejections_and_default(const Path& cwd) {
     options.execution_mode_explicit = true;
     options.interpreter_overrides = {"steps"};
     rejected([&] { interpret_run(options); });
+
+    options=Options{};options.command="run";options.execution_mode="ordinary-module";
+    options.execution_mode_explicit=true;
+    require(!interpret_run(options,cwd/"no-manifest-needed").has_value(),
+            "explicit ordinary module run belongs to compiled project dispatch without interpreter lookup");
+    options.interpreter_overrides={"steps"};rejected([&]{interpret_run(options);});
+    options.interpreter_overrides.clear();options.arg="standalone.cpp";rejected([&]{interpret_run(options);});
+    options.arg.clear();options.execution_mode_explicit=false;rejected([&]{interpret_run(options);});
 }
 void c_sources_and_typed_function_arguments(const Path& cwd) {
     auto options=session_options("run"); options.arg="main.c";

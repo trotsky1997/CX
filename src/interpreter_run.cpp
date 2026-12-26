@@ -287,6 +287,17 @@ InterpreterCommand interpreter_run_command(const Options& options, const Interpr
 
 std::optional<int> interpret_run(const Options& options, const Path& manifest_directory) {
     if (options.command != "run") return std::nullopt;
+    // An explicit ordinary module importer is a compiled project action,
+    // whose dependency and safety contract belongs to the Native module
+    // builder. Never interpret it or take a compiled fallback for a
+    // manifest-selected interpreter execution.
+    if (options.execution_mode == "ordinary-module") {
+        if (!options.execution_mode_explicit || !options.arg.empty())
+            unsupported("execution.mode", "ordinary-module requires explicit local module project execution");
+        if (!options.interpreter_overrides.empty())
+            unsupported("execution.mode", "interpreter options require interpret mode");
+        return std::nullopt;
+    }
     if (options.execution_mode_explicit && options.execution_mode == "compile") {
         if (!options.interpreter_overrides.empty()) unsupported("execution.mode", "interpreter options require interpret mode");
         return std::nullopt;

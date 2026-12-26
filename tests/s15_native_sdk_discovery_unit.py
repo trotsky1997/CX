@@ -37,6 +37,7 @@ class SDKDiscoveryGateUnit(unittest.TestCase):
                       "capabilities": {"nativeCompile": True, "strictScope": "native-runtime-scope-v1",
                                        "linkProofScope": "native-link-scope-v1",
                                        "moduleProviderScope": "native-module-provider-v1",
+                                       "moduleImporterScope": "native-module-importer-v1",
                                        "runtimeModel": "course-initial-thread", "staticTls": True},
                       "work": {"manifestBytes": 128, "pathProbes": 8, "driverBytes": 64, "headerFiles": 8, "archiveBytes": 512, "archiveMembers": 2}}
             self.assertTrue(sdk_report_ok(report, root, 128, 64, 512))
@@ -58,6 +59,9 @@ class SDKDiscoveryGateUnit(unittest.TestCase):
             self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
             changed = copy.deepcopy(report)
             del changed["components"]["runtime"]
+            self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
+            changed = copy.deepcopy(report)
+            changed["capabilities"]["moduleImporterScope"] = "legacy"
             self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
             changed = copy.deepcopy(report)
             changed["capabilities"]["staticTls"] = False

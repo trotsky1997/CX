@@ -28,6 +28,7 @@
 #include "native_artifacts.hpp"
 #include "named_lookup_scope.hpp"
 #include "native_module_provider.hpp"
+#include "native_module_importer.hpp"
 #include "native_sdk_discovery.hpp"
 #include "native_cxc_profile.hpp"
 #include <syncstream>
@@ -1631,17 +1632,23 @@ struct ProviderProducts {
         }
     }
 };
-int execute_native_provider(const Plan& plan,const Compiler& cc,const Options& opt) {
-    const auto started=std::chrono::steady_clock::now();
-    const auto provider=native_module_provider(plan,opt);
+Path fresh_module_products(const Plan& plan) {
+    const auto parent=artifact(plan.root,"native-provider","Native module products");
+    fs::create_directories(parent);
+    const auto fresh=local(parent,nonce(),"Native module transaction");
+    if(!fs::create_directory(fresh)) fail("module","cannot create fresh Native module transaction");
+    return fresh;
+}
+struct NativeProviderResult {
+    Path source,object,bmi;
+    Json report,safety;
+    long long micros;
+};
+NativeProviderResult compile_native_provider(const Plan& plan,const Compiler& cc,const Options& opt,
+                                             const NativeModuleProvider& provider,const Path& fresh) {
     const auto source=local(plan.root,provider.source,"Native module provider source");
     if(!fs::is_regular_file(source) || fs::is_symlink(source))
         fail("module","missing regular Native module provider source");
-    const auto parent=artifact(plan.root,"native-provider","Native provider products");
-    fs::create_directories(parent);
-    const auto fresh=local(parent,nonce(),"Native provider transaction");
-    if(!fs::create_directory(fresh)) fail("module","cannot create fresh Native provider transaction");
-    ProviderProducts transaction{fresh};
     const auto object=fresh/"provider.o", bmi=fresh/"provider.bmi", facts=fresh/"provider.json";
     Strings args={"-std=c++"+std::to_string(provider.edition),"-fdiagnostics-color=never"};
     cc.runtime_flags(args);
@@ -1665,25 +1672,97 @@ int execute_native_provider(const Plan& plan,const Compiler& cc,const Options& o
     auto safety=native_runtime_strict_report(read(safe),provider.edition);
     if(!report || !safety || safety->at("summary").at("objectBytes")!=report->at("objectBytes"))
         fail("module","invalid or mismatched Native module provider proof");
+    return {source,object,bmi,std::move(*report),std::move(*safety),unit_us};
+}
+Json provider_unit(const NativeProviderResult& product,const NativeModuleProvider& provider) {
+    return {{"source",u8(product.source)},{"object",u8(product.object)},{"bmi",u8(product.bmi)},
+            {"module",provider.name},{"nativeSafety",product.safety},{"microseconds",product.micros}};
+}
+int execute_native_provider(const Plan& plan,const Compiler& cc,const Options& opt) {
+    const auto started=std::chrono::steady_clock::now();
+    const auto provider=native_module_provider(plan,opt);
+    ProviderProducts transaction{fresh_module_products(plan)};
+    const auto product=compile_native_provider(plan,cc,opt,provider,transaction.directory);
     Json data={{"schema",1},{"compiler",cc.data()},{"plan",plan.data()},{"providerOnly",true},
-               {"status","produced"},{"compiled",1},{"cached",0},{"nativeModuleProvider",*report},
+               {"status","produced"},{"compiled",1},{"cached",0},{"nativeModuleProvider",product.report},
                {"nativeSafety",{{"scope","native-runtime-scope-v1"},{"fullStrict",false},{"frontend","CXCfronted"}}},
-               {"units",Json::array({{{"source",u8(source)},{"object",u8(object)},{"bmi",u8(bmi)},
-                                     {"module",provider.name},{"nativeSafety",*safety},{"microseconds",unit_us}}})},
-               {"outputs",{{"object",u8(object)},{"bmi",u8(bmi)}}},
+               {"units",Json::array({provider_unit(product,provider)})},
+               {"outputs",{{"object",u8(product.object)},{"bmi",u8(product.bmi)}}},
                {"links",Json::object()},{"linkDetails",Json::object()},
                {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
                    std::chrono::steady_clock::now()-started).count()}}}};
     if(opt.json) build_event(opt,data);
-    else cout << "Native module provider object: " << u8(object) << "\nNative module BMI: " << u8(bmi) << "\n";
+    else cout << "Native module provider object: " << u8(product.object) << "\nNative module BMI: " << u8(product.bmi) << "\n";
     transaction.keep=true;
+    return 0;
+}
+
+int execute_native_importer(const Plan& plan,const Compiler& cc,const Options& opt) {
+    const auto started=std::chrono::steady_clock::now();
+    const auto importer=native_module_importer(plan,opt);
+    const bool ordinary=opt.execution_mode=="ordinary-module";
+    ProviderProducts transaction{fresh_module_products(plan)};
+    const auto provider=compile_native_provider(plan,cc,opt,importer.provider,transaction.directory);
+    const auto source=local(plan.root,importer.source,"Native module importer source");
+    if(!fs::is_regular_file(source) || fs::is_symlink(source))
+        fail("module","missing regular Native module importer source");
+    const auto object=transaction.directory/"importer.o", facts=transaction.directory/"importer.json";
+    Strings args={"-std=c++"+std::to_string(importer.provider.edition),"-fdiagnostics-color=never"};
+    cc.runtime_flags(args);
+    args.insert(args.end(),{"-nostdinc","-nostdinc++",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+                            opt.release ? "-O2" : "-O0",
+                            "--module-import="+importer.provider.name+"="+u8(provider.bmi),
+                            "--module-import-facts="+u8(facts),"-c",u8(source),"-o",u8(object)});
+    if(!ordinary) args.push_back("--strict");
+    auto compiler_options=opt;
+    if(ordinary) compiler_options.compiler="native-ordinary-module";
+    Json diagnostics;
+    const auto before=std::chrono::steady_clock::now();
+    compile_source(cc,plan.root,plan.root,source,args,"compiling Native module importer",diagnostics,compiler_options);
+    const auto unit_us=std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now()-before).count();
+    // Current BMI exports signatures, not a transferable body safety
+    // proof. Strict admission cannot be inferred from ordinary evidence.
+    if(!ordinary) fail("safety","Native module importer body safety is unproved");
+    if(fs::is_symlink(object) || !fs::is_regular_file(object) ||
+       fs::is_symlink(facts) || !fs::is_regular_file(facts) || fs::file_size(facts)>1024*1024)
+        fail("module","Native importer did not produce its fresh regular object and proof");
+    auto imported=native_module_importer_report(read(facts),provider.report,importer.provider.edition,
+                                               source,object,fs::file_size(object));
+    if(!imported) fail("module","invalid or mismatched Native module importer proof");
+    const auto app=local(transaction.directory,importer.output,"Native imported application");
+    if(app==provider.object || app==provider.bmi || app==object || fs::exists(app))
+        fail("module","Native importer output conflicts with its current artifacts");
+    Strings link_args={u8(provider.object),u8(object)};
+    cc.runtime_flags(link_args);
+    link_args.insert(link_args.end(),{"--linker=cxclinker",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+                                     "-o",u8(app)+".pending"});
+    const auto linked=link_product(plan.root,cc,opt,"",app,cc.exe,link_args,
+                                  {u8(provider.object),u8(object)},"app",{});
+    Json data={{"schema",1},{"compiler",cc.data()},{"plan",plan.data()},{"providerOnly",false},
+               {"moduleImportMode","ordinary-native"},{"status","linked"},{"compiled",2},{"cached",0},
+               {"nativeModuleProvider",provider.report},{"nativeModuleImport",*imported},
+               {"units",Json::array({provider_unit(provider,importer.provider),
+                    {{"source",u8(source)},{"object",u8(object)},{"mode","ordinary-native"},
+                     {"nativeModuleImport",*imported},{"microseconds",unit_us}}})},
+               {"outputs",{{"app",u8(app)},{"providerObject",u8(provider.object)},
+                           {"providerBmi",u8(provider.bmi)},{"importerObject",u8(object)}}},
+               {"links",{{importer.app,link_args}}},{"linkDetails",{{importer.app,linked.details}}},
+               {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now()-started).count()}}}};
+    transaction.keep=true;
+    if(opt.command=="run") return launch(app,opt,plan.root,data);
+    if(opt.json) build_event(opt,data);
+    else cout << u8(app) << "\n";
     return 0;
 }
 } // namespace
 
 int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
-    if(native_cxc_sdk(cc) && native_strict_request(opt) && native_module_provider_requested(plan))
+    if(native_cxc_sdk(cc) && native_strict_request(opt) && native_module_provider_requested(plan)) {
+        if(native_module_importer_requested(plan)) return execute_native_importer(plan,cc,opt);
         return execute_native_provider(plan,cc,opt);
+    }
     const bool native_modules = std::any_of(plan.nodes.begin(), plan.nodes.end(),
                                             [](const auto &entry) { return named_native(entry.second); });
     auto special = std::count_if(plan.roots.begin(), plan.roots.end(), [&](const auto &id) {

@@ -1,0 +1,18 @@
+# S18 joint actual Native module importer receipt
+
+Acceptance: feature source, unit and actual physical/instrumentation test sources, draft documentation, and executed CX/CXC dogfood gates all passed. Scope is the genuine S17 Native structured BMI and explicit C-linkage scalar exports, not a general named-module C++ ABI or cross-procedure Strict proof. Unknown imported body effects still fail closed in Strict.
+
+## Implemented and verified
+- Real CXCfronted import prefix, explicit module name/path map, bounded structured artifact read, edition/target/identity check, typed binding and actual lowered selected FunctionDeclaration. No provider text reconstruction or external BMI fallback.
+- CX explicit ordinary-module project path: provider → native BMI and ELF → import-bearing consumer ELF → internal SDK link → real application execution (42). Default Strict remains fail-closed; mixed interpreter mode rejected. Provider-only route retained.
+- Reader limits: 32 modules, 4096 exports, 8 MiB total; repeated import uses actual typed bindings. Private names, unknown identities, invalid maps/edition/target and unproved Strict body are rejected without new usable output; preservation and restoration exercised.
+- Host ordinary ELF imported symbols are actual global default undefined NOTYPE with zero value/size (Course FUNC), typed fixed scalar declarations and actual text call/jump relocations PC32/PLT32 with addend -4 and preceding opcode E8/E9 ensure physical correspondence.
+
+## Actual tests and dogfood
+- CXC importer 13 actual observations, 16/16 typed direct unit tests, 18/18 final public Native CLI cases, including 11 controlled negatives, prior provider 17/17 and 171/171 Strict regression. Actual four typed imports and independent lexical shadow linked through CXC and ran 42.
+- Independent CXC process audit 16/16 on Thinkbook (15 Native processes + 1 actual linked program): 512 import requests, 2 actual BMI opens, 4 reads, 10 stats, zero scans, 510 reuses, 28,509 bytes, 512 typed bindings and lowered/physical calls, 1,024 signature checks. Actual ELF 45,040 bytes, 512 undefined import symbols, 512 import relocs/513 total; internal linked image 24,576 bytes, 524 relocs; program returned 42. Nine real negative cases preserved no stale or new output. Actual audit elapsed 0.992073848 s.
+- CX normal actual initial build 7/7 actions (6 CXX actions + link) 30.807093276 s; actual explicit ordinary-module run dispatch defect discovered. One affected TU plus actual relink 2/2, 12.777633708 s; unchanged PCH retained. Final default real joint gate rc0, 6.577149622 s; independent real project gate rc0, 6.079357627 s. Actual two-TU provider BMI 221 bytes and ELF 2,856 bytes; importer ELF 1,056 bytes with two actual direct E8 relocs to public_choose offsets 7/23, type 4, addend -4. Native build/run42, four CX rejects plus two direct bad-map cases; restoration passed.
+- CXC actual correction and normal continuation: first 9 compile attempts 5.915153264 s rc2 (missing header); resumed 116 CXX actions plus link 64.584290612 s rc0; necessary 2 CXX actions plus link 11.329490708 s rc0 for precise physical Host gate. Final actual fresh SDK 37,159,672 installed bytes, 8 real headers 8,952 bytes, 2 real runtime archive members 3,374 bytes; Thinkbook native runtime compile 15.913742 ms. No foreign compiler in actual user artifact process audit.
+- Final measured import workload producer-run 33.070019 ms, front 16.2172 ms, lower 11.5747 ms, select 5.03321 ms, encode 2.06845 ms. These measured timings are actual work observations, not controlled speedup claims. Final CX configured cache 303,264,828 bytes persisted.
+
+Only S18's bounded scope is checked. S19 and later receive their own four-gate acceptance.

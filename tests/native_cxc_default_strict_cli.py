@@ -76,7 +76,7 @@ int main(){return calc::answer();}
     assert discovered["schema"]=="cxc.native-sdk-discovery.v1" and discovered["scope"]=="native-sdk-layout-v1",discovered
     assert discovered["accepted"] is True and discovered["backend"]=="native" and discovered["profile"]=="native-minimal",discovered
     assert discovered["target"]=="linux-x64" and discovered["triple"]=="x86_64-pc-linux-gnu",discovered
-    assert discovered["capabilities"]["moduleProviderScope"]=="native-module-provider-v1",discovered
+    assert discovered["capabilities"]["moduleProviderScope"]=="native-module-provider-v1" and discovered["capabilities"]["moduleImporterScope"]=="native-module-importer-v1",discovered
     assert discovered["root"]==str(cxc.parent.parent) and discovered["driver"]==str(cxc) and discovered["driverIdentity"]=="same-file",discovered
     assert discovered["sysroot"]==str(cxc.parent.parent/"sysroot") and Path(discovered["sysroot"]).is_dir(),discovered
     assert query_info["scanner"] is None and query_info["std"] is None,query_info
@@ -222,6 +222,89 @@ sources = ["provider.cppm"]
     assert set(provider_object.parent.parent.iterdir())==before_dirs and provider_object.is_file() and provider_bmi.is_file()
     provider_run_trace=(provider/"provider-run.exec").read_text()
     assert '"-c"' not in provider_run_trace and "--linker=cxclinker" not in provider_run_trace and f'execve("{provider_object}"' not in provider_run_trace,provider_run_trace
+    # Explicit ordinary module importer: one workspace edge, independent
+    # physical provider/BMI and importer object, then real internal link.
+    module_app=root/"module-project";module_app.mkdir()
+    (module_app/"provider").mkdir();(module_app/"app").mkdir()
+    (module_app/"cx.toml").write_text("""[workspace]
+default = "app"
+[workspace.members]
+provider = "provider"
+app = "app"
+""")
+    (module_app/"provider/cx.toml").write_text("""[package]
+name = "provider"
+version = "0.1.0"
+cpp = 26
+exports = ["default_imported"]
+[toolchain]
+compiler = "cxc"
+[native]
+kind = "static"
+modules = true
+output = "libprovider.a"
+sources = ["provider/provider.cppm"]
+[native.module-interfaces]
+"provider/provider.cppm" = "PUBLIC"
+""")
+    (module_app/"provider/provider.cppm").write_text("""export module default_imported;
+static int local_answer() noexcept { return 42; }
+export extern "C" int imported_answer() noexcept { return local_answer(); }
+""")
+    (module_app/"app/cx.toml").write_text("""[package]
+name = "app"
+version = "0.1.0"
+cpp = 26
+[dependencies]
+provider = "workspace"
+[toolchain]
+compiler = "cxc"
+[native]
+kind = "app"
+modules = true
+output = "consumer"
+sources = ["app/main.cpp"]
+""")
+    (module_app/"app/main.cpp").write_text("import default_imported;\nint main(){return imported_answer();}\n")
+    def module_trace(name,ordinary,linked):
+        records=[row for row in (module_app/name).read_text().splitlines() if "execve(" in row and re.search(r"= 0$",row)]
+        assert not any(re.search(r'(?:cc1plus|clang(?:\+\+)?|g\+\+)["/]',row) or "-print-search-dirs" in row or ".gcm" in row for row in records),records
+        compile_rows=[row for row in records if f'execve("{cxc}"' in row and '"-c"' in row]
+        assert len(compile_rows)==2 and "--module-provider=default_imported" in compile_rows[0] and '"--strict"' in compile_rows[0],records
+        assert "--module-import=default_imported=" in compile_rows[1] and "--module-import-facts=" in compile_rows[1],records
+        assert ('"--strict"' not in compile_rows[1]) is ordinary,records
+        assert ('"--safety-report=' not in compile_rows[1]) is ordinary,records
+        assert any('"--linker=cxclinker"' in row for row in records) is linked,records
+        return records
+    module_built=call(module_app,"build","--mode","ordinary-module","--offline","--json","-j1",trace="module-build.exec")
+    module_doc=json.loads(module_built.stdout);module_report=module_doc.get("data",module_doc)
+    assert module_report["providerOnly"] is False and module_report["status"]=="linked" and module_report["moduleImportMode"]=="ordinary-native" and module_report["compiled"]==2,module_report
+    module_proof=module_report["nativeModuleImport"];module_provider=module_report["nativeModuleProvider"]
+    assert module_proof["schema"]=="cxc.native-module-importer.v1" and module_proof["scope"]=="native-module-importer-v1" and module_proof["safety"]=="ordinary-native" and module_proof["bodySafety"]=="unproved",module_proof
+    assert all(module_proof[k] is True for k in ("accepted","validatedBmis","validatedObject")),module_proof
+    assert module_proof["modulesLoaded"]==1 and module_proof["importedFunctions"]==1 and module_proof["typedBindings"]==1 and module_proof["importedCalls"]>0,module_proof
+    assert module_proof["bmiBytes"]==module_provider["bmiBytes"] and module_proof["importedSymbols"]==["imported_answer"],module_proof
+    assert module_proof["modules"][0]["bmi"]==module_provider["bmi"],module_proof
+    module_outputs=module_report["outputs"]
+    module_exe=Path(module_outputs["app"]);module_obj=Path(module_outputs["importerObject"])
+    assert module_report["units"][0]["nativeSafety"]["summary"]["accepted"] is True and "nativeSafety" not in module_report["units"][1] and "nativeSafety" not in module_report,module_report
+    assert module_obj.stat().st_size==module_proof["objectBytes"] and module_exe.read_bytes()[:4]==b"\x7fELF",module_proof
+    assert next(iter(module_report["linkDetails"].values()))["nativeLink"]["proof"]["validatedImage"] is True,module_report
+    module_records=module_trace("module-build.exec",True,True)
+    imported_run=call(module_app,"run","--mode","ordinary-module","--offline","--json",trace="module-run.exec",check=False)
+    assert imported_run.returncode==42,imported_run
+    run_doc=json.loads(imported_run.stdout)
+    assert run_doc["nativeModuleImport"]["bodySafety"]=="unproved" and run_doc["moduleImportMode"]=="ordinary-native",run_doc
+    module_run_records=module_trace("module-run.exec",True,True)
+    mixed_mode=call(module_app,"run","--mode","ordinary-module","--max-steps","1","--offline",trace="module-mixed-mode.exec",check=False)
+    assert mixed_mode.returncode!=0 and "interpreter options require interpret mode" in mixed_mode.stderr+mixed_mode.stdout,mixed_mode
+    assert f'execve("{cxc}"' not in (module_app/"module-mixed-mode.exec").read_text()
+    before_attempts=set(module_obj.parent.parent.iterdir())
+    rejected_import=call(module_app,"run","--offline",trace="module-strict.exec",check=False)
+    assert rejected_import.returncode!=0 and "native module importer cannot prove imported body safety in Strict mode" in rejected_import.stderr+rejected_import.stdout,rejected_import
+    strict_records=module_trace("module-strict.exec",False,False)
+    assert set(module_obj.parent.parent.iterdir())==before_attempts and module_exe.is_file(),strict_records
+    assert not any(f'execve("{module_exe}"' in row or '/consumer"' in row and "execve(" in row for row in strict_records),strict_records
     def reject_evidence(result,code,line,column,unsupported):
         assert result.returncode!=0,(result.stdout,result.stderr)
         failure=json.loads(result.stdout)
@@ -265,7 +348,7 @@ sources = ["provider.cppm"]
     assert "main.cpp:1:19" in res.stderr+res.stdout,res
     unresolved_records=verify_trace(unresolved,"lookup.exec",False)
     assert not any(unresolved.rglob("*.o")),list(unresolved.rglob("*.o"))
-    for flags in [("--native",),("--native-strict",),("--strict",),("--compiler","gcc")]:
+    for flags in [("--native",),("--native-strict",),("--strict",),("--compiler","gcc"),("--mode","ordinary-module")]:
         res=call(pos,"build",*flags,"--offline",trace="conflict.exec",check=False)
         assert res.returncode!=0,res
     if a.hosted_cxc:
@@ -279,12 +362,12 @@ sources = ["provider.cppm"]
     if a.previous_native_cxc:
         prior=a.previous_native_cxc.resolve()
         info=json.loads(subprocess.check_output([str(prior),"--backend=native","--version","--json"],text=True))
-        assert info["safetyScope"]=="native-runtime-scope-v1" and info.get("linkProofScope")=="native-link-scope-v1" and info.get("sdkDiscoverySchema")=="cxc.native-sdk-discovery.v1" and info.get("moduleProviderScope")!="native-module-provider-v1",info
+        assert info["safetyScope"]=="native-runtime-scope-v1" and info.get("linkProofScope")=="native-link-scope-v1" and info.get("sdkDiscoverySchema")=="cxc.native-sdk-discovery.v1" and info.get("moduleProviderScope")=="native-module-provider-v1" and info.get("moduleImporterScope")!="native-module-importer-v1",info
         command=[a.strace,"-f","-e","trace=execve","-s","8192","-o",str(pos/"previous.exec"),
                  str(cx),"build","--offline"]
         res=subprocess.run(command,cwd=pos,env={**env,"CX_CXC":str(prior)},
                            text=True,capture_output=True,timeout=180)
-        assert res.returncode!=0 and "native-module-provider-v1" in res.stderr+res.stdout,res
+        assert res.returncode!=0 and "native-module-importer-v1" in res.stderr+res.stdout,res
         trace=(pos/"previous.exec").read_text()
         assert '"-c"' not in trace and "--linker=cxclinker" not in trace,trace
     # Retain the observed CX receipt durations; these are action durations,
@@ -296,6 +379,6 @@ sources = ["provider.cppm"]
     assert len(timing["unitActionUs"])==1 and len(timing["nativeLinkActionUs"])==1,timing
     assert all(type(v) is int and v>=0 for v in timing["unitActionUs"]+timing["nativeLinkActionUs"]),timing
     print(json.dumps({"profile":report["nativeSafety"],"summary":evidence["summary"],
-                     "observedActionTiming":timing,"nativeSdk":discovered,"nativeLink":link,"nativeModuleProvider":provider_proof,"providerOnly":True,"providerTiming":provider_report["timings"],"missingEntryRejectedWithoutOldExec":True,
+                     "observedActionTiming":timing,"nativeSdk":discovered,"nativeLink":link,"nativeModuleProvider":provider_proof,"nativeModuleImport":module_proof,"moduleImportMode":"ordinary-native","providerOnly":True,"providerTiming":provider_report["timings"],"missingEntryRejectedWithoutOldExec":True,
                      "programExit":42,"uninitializedRejected":True,"unknownExternalCallRejected":True,
-                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"escapeRejected":True,"unresolvedLookupNoInventedEvidence":True,"actualRejectedEvidence":[uninitialized,unknown,escaped],"execReceipts":provider_records+sdk_records+build_records+run_records+link_failure_records+bad_records+unknown_records+escape_records+unresolved_records}))
+                     "noFullStrictDowngrade":True,"nativeSafeDefault":True,"escapeRejected":True,"unresolvedLookupNoInventedEvidence":True,"actualRejectedEvidence":[uninitialized,unknown,escaped],"execReceipts":module_records+module_run_records+strict_records+provider_records+sdk_records+build_records+run_records+link_failure_records+bad_records+unknown_records+escape_records+unresolved_records}))
