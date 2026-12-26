@@ -10,11 +10,13 @@ import s09_native_cfg_cli as gate
 
 class CFGGateUnit(unittest.TestCase):
     def test_current_policy_requires_actual_cfg_and_target_proofs(self):
-        policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
+        policy = {"kind": "policy", "schema": "cxc.native.safety.v1", "rulesScope": "native-language-rules-v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
                   "scope": "native-runtime-scope-v1", "fullStrict": False,
                   "cxxEdition": 29}
-        summary = {"kind": "summary", "functions": 1, "initializedFunctions": 1,
+        summary = {"kind": "summary", "integerRuleFunctions": 0, "integerRuleChecks": 0, "integerRuleProved": 0,
+                   "integerRuleWorkSteps": 1, "integerRuleStateCells": 0, "sharedLoanChecks": 0,
+                   "exclusiveLoanChecks": 0, "lexicalLoanEnds": 0, "mutableAliasWrites": 0, "functions": 1, "initializedFunctions": 1,
                    "referenceBindings": 0, "closedAliasReads": 0,
                    "typeIdentityChecks": 3, "lookupIdentityChecks": 2,
                    "conversionChecks": 0, "selectedCallChecks": 0,

@@ -10,10 +10,12 @@ import s05_native_template_instance_cli as gate
 
 class TemplateGateUnit(unittest.TestCase):
     def test_unique_instantiated_body_and_repeated_real_call_check_requirement(self):
-        policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
+        policy = {"kind": "policy", "schema": "cxc.native.safety.v1", "rulesScope": "native-language-rules-v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
                   "scope": "native-runtime-scope-v1", "cxxEdition": 26, "fullStrict": False}
-        summary = {"kind": "summary", "functions": 2, "initializedFunctions": 2,
+        summary = {"kind": "summary", "integerRuleFunctions": 0, "integerRuleChecks": 0, "integerRuleProved": 0,
+                   "integerRuleWorkSteps": 1, "integerRuleStateCells": 0, "sharedLoanChecks": 0,
+                   "exclusiveLoanChecks": 0, "lexicalLoanEnds": 0, "mutableAliasWrites": 0, "functions": 2, "initializedFunctions": 2,
                    "referenceBindings": 0, "closedAliasReads": 0,
                    "typeIdentityChecks": 3, "lookupIdentityChecks": 2,
                    "conversionChecks": 0, "selectedCallChecks": 3,
@@ -45,7 +47,7 @@ class TemplateGateUnit(unittest.TestCase):
         self.assertEqual(gate.NEGATIVE, (
             ("bad-type", "frontend", 5),
             ("uninitialized", "CXN1003", 5),
-            ("unproved-runtime", "CXN0001", 4),
+            ("unproved-runtime", "CX3008", 4),
         ))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

@@ -1,0 +1,15 @@
+# S21 · Strict current-language remaining rule closure
+
+Base official milestone/0.1.0-m2-s20. S21 four scoped gates actually passed. Native-first, strict-safe-first, efficiency-first. 06A remaining general rules actually expressible by current Native language support, excluding already proved earlier stages and future module-specific safety requirements. Inventory actual current typed facts/CFG/Native evidence and real rule gaps first. Every added rule or newly confirmed scoped rule has real positive/negative source or deliberate current unsupported rejection, precise diagnostic and actual work/resource evidence. Unknown stays rejected; no invented facts or complete language/safety claim. S22+ frozen.
+
+## Six unique current-stage deliverables
+- [x] CXCfronted current general Strict rule gap inventory, actual typed CFG/LowIR/Native proof completion and necessary precise guards; each newly implemented or confirmed scoped rule has real positive/negative source and actual typed/physical evidence. No unsupported rule accepted, no earlier/future scope expansion. Unit and actual instrumentation/source tests and draft; one shared real CXC build.
+- [x] CX independent actual Native user project matrix for current remaining rule IDs and valid proofs, genuine unsafe or unknown refusal and no new/stale outputs, restored source actual linked execution. Actual unit/trace source and draft; evidence of true current rule work.
+- [x] CX actual default Strict gate and genuine producer observation for remaining rules; no guessed facts or silent fallback. Only change product if actual need, otherwise prove current bridge satisfies current rule and source tests. Targeted units and real default dogfood/draft.
+- [x] CXC distinct typed AST/semantic/diagnostic remaining-rule proof; true source types/lifetimes and available facts, necessary precision and fail-closed unknown. Current expressible only; establish exact rule IDs and supported/rejected bounds. Direct unit + actual Native source tests and draft.
+- [x] Independent actual current-rule workload and bounded proof/read/work, real safe program internal link/run, precise real negative/control and actual process audit. No artificial baselines or fake counters; only measured concrete related work. Test source and draft.
+- [x] Shared normal true CXC/CX incremental build with S20 actual configuration/PCH/cache, genuine installed Native SDK, exact current default/independent joint dogfood and independent actual process/diagnostic audit. Preserve genuine source, actions, time, refusals/restorations and proof work receipt.
+
+Speed: agree actual rule IDs/expressible subset and distinct ownership up front. Source, unit+actual instrumentation source, documentation draft first; then one shared actual product build with dependencies ready. Only necessary scoped changes and real affected build/test; four gates before marking and paired release. No compatibility, cross-review, manual hash verification, unrelated baseline, external fallback or GitHub Actions. S22+ frozen.
+
+Actual scoped acceptance: [joint actual receipt](stage-21-native-strict-closure-joint-receipt.md).

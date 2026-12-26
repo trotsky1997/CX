@@ -60,6 +60,7 @@ def sdk_report_ok(report, root, manifest_bytes, driver_bytes, archive_bytes):
            "typedFactsScope": "native-typed-facts-v1",
            "diagnosticFactsScope": "native-production-diagnostics-v1",
            "ownershipSummaryScope": "native-interprocedural-ownership-v1",
+           "strictRuleScope": "native-language-rules-v1",
            "runtimeModel": "course-initial-thread"}.items()):
         return False
     work = report.get("work")

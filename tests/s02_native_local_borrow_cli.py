@@ -11,6 +11,7 @@ from pathlib import Path
 
 # Reuse the S01 process/sidecar receipt mechanisms without altering that
 # released fixture's scalar policy or treating its prior evidence as S02.
+from s01_native_first_dogfood_cli import language_rules_ok
 from s01_native_first_dogfood_cli import (
     absolute, compiler_steps, exec_receipts, exact_diagnostics,
     same_link_objects, safety_report,
@@ -23,12 +24,12 @@ PROFILE = {"scope": "native-runtime-scope-v1", "fullStrict": False,
 NEGATIVE = (
     ("local-escape", "CX2004", 5),
     ("alias-escape", "CX2004", 6),
-    ("mutable-owner", "CXN0001", 5),
+    ("mutable-owner", "CX2008", 6),
 )
 
 
 def borrowed_policy_ok(policy, summary):
-    return (policy.get("kind") == "policy" and
+    return (language_rules_ok(policy, summary) and policy.get("kind") == "policy" and
             policy.get("schema") == "cxc.native.safety.v1" and
             policy.get("backend") == "native" and policy.get("mode") == 1 and
             policy.get("frontend") == PROFILE["frontend"] and

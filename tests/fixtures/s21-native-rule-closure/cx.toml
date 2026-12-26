@@ -1,0 +1,14 @@
+[package]
+name = "s21-native-rule-closure"
+version = "0.1.0"
+cpp = 26
+
+[toolchain]
+channel = "stable"
+compiler = "cxc"
+
+[native]
+kind = "app"
+modules = false
+output = "s21-native-rule-closure"
+sources = ["main.cpp"]

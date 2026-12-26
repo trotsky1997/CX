@@ -699,7 +699,7 @@ Compiler::Compiler(const string &selection, const Path &root, const string &targ
         if(!identity || !target_root.empty())
             fail("compiler","the Native-safe product requires an independent CXCfronted SDK");
         if(!native_runtime_strict_capability(info))
-            fail("safety","CXCfronted lacks native-runtime-scope-v1");
+            fail("safety","CXCfronted lacks native-runtime-scope-v1 with native-language-rules-v1");
         if(!native_link_capability(info))
             fail("link","CXCfronted lacks native-link-scope-v1");
         if(!native_module_provider_capability(info))

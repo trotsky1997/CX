@@ -11,11 +11,13 @@ from s11_native_machine_elf import ELF_HEADER, SECTION, inspect_object, span, st
 
 class MachineGateUnit(unittest.TestCase):
     def test_current_scope_requires_machine_and_serialized_object_evidence(self):
-        policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
+        policy = {"kind": "policy", "schema": "cxc.native.safety.v1", "rulesScope": "native-language-rules-v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
                   "scope": "native-runtime-scope-v1", "fullStrict": False,
                   "cxxEdition": 26}
-        summary = {"kind": "summary", "functions": 2, "initializedFunctions": 2,
+        summary = {"kind": "summary", "integerRuleFunctions": 0, "integerRuleChecks": 0, "integerRuleProved": 0,
+                   "integerRuleWorkSteps": 1, "integerRuleStateCells": 0, "sharedLoanChecks": 0,
+                   "exclusiveLoanChecks": 0, "lexicalLoanEnds": 0, "mutableAliasWrites": 0, "functions": 2, "initializedFunctions": 2,
                    "referenceBindings": 0, "closedAliasReads": 0,
                    "typeIdentityChecks": 3, "lookupIdentityChecks": 2,
                    "conversionChecks": 0, "selectedCallChecks": 2,
@@ -73,9 +75,9 @@ class MachineGateUnit(unittest.TestCase):
 
     def test_actual_source_bound_refusals_and_old_program_guards(self):
         self.assertEqual(gate.NEGATIVE, (
-            ("unproved-arithmetic", "CXN0001", 3),
+            ("unproved-arithmetic", "CX3008", 3),
             ("uninitialized-value", "CXN1003", 5),
-            ("unsupported-machine-form", "CXN0001", 3),
+            ("unsupported-machine-form", "CX3004", 3),
         ))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
