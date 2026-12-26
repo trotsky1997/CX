@@ -568,3 +568,18 @@ cxrt reaches remaining is_trivially_copyable_v variable template
 selected type_traits_core22:1,3.512832988 s rc1,64 complete0 omitted,
 type_traits findings2→1,no object/link/target. No vendor edit or
 unproved variable-template admission. No full Native generation.
+
+## CP43 object trait and type-traits frontier
+
+Actual genuine is_object source5/5,50 compile assertions,object
+pointer and two nonobject fallbacks,matching installed positive3/3
+with exact1908 B wrapper. Original main matching initial CP43
+actual5.344615338 s rc1 advances from is_object to json.hpp3805:35
+std::is_default_constructible<T> undeclared,no object/link/target.
+Actual corrected variable-template ordinary storage10/10,
+matching selected Strict12/12. One original cxrt crosses last
+type_traits_core declaration to selected utility_core.hpp8:1
+move(T&&),3.526170751 s rc1,64 complete0 omitted,traits1→0,
+no object/link/target. Distinct real final advisory maintenance
+integration is not a rerun of these causal probes. No full
+Native generation.
