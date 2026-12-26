@@ -17,7 +17,7 @@ from s01_native_first_dogfood_cli import (
 
 PACKAGE = "s04-native-safe-conversion"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-abi-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-runtime-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 NEGATIVE = (
     ("out-of-range", "CXN0001", 4),
@@ -89,6 +89,10 @@ def conversion_policy_ok(policy, summary):
             type(summary.get("abiSymbolChecks")) is int and summary["abiSymbolChecks"] == summary["machineFunctions"] and
             type(summary.get("abiMangledSymbols")) is int and summary["abiMangledSymbols"] >= 0 and
             type(summary.get("abiCLinkageSymbols")) is int and summary["abiCLinkageSymbols"] >= 0 and
+            type(summary.get("runtimeFunctionChecks")) is int and summary["runtimeFunctionChecks"] >= 0 and
+            type(summary.get("runtimeCallChecks")) is int and summary["runtimeCallChecks"] >= 0 and
+            type(summary.get("noexceptFunctionChecks")) is int and summary["noexceptFunctionChecks"] >= 0 and
+            type(summary.get("noexceptExpressionChecks")) is int and summary["noexceptExpressionChecks"] >= 0 and
             summary["abiMangledSymbols"] + summary["abiCLinkageSymbols"] <= summary["abiSymbolChecks"] and
             summary.get("validatedABI") is True and
             type(summary.get("objectBytes")) is int and summary["objectBytes"] >= summary["machineCodeBytes"] and

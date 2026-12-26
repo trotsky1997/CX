@@ -14,7 +14,7 @@ class ABIGateUnit(unittest.TestCase):
     def test_current_abi_scope_and_actual_counter_consistency(self):
         policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
-                  "scope": "native-abi-scope-v1", "fullStrict": False,
+                  "scope": "native-runtime-scope-v1", "fullStrict": False,
                   "cxxEdition": 26}
         summary = {"kind": "summary", "functions": 3, "initializedFunctions": 3,
                    "referenceBindings": 0, "closedAliasReads": 0,
@@ -43,7 +43,7 @@ class ABIGateUnit(unittest.TestCase):
                    "abiRegisterArguments": 24, "abiStackArguments": 6,
                    "abiStackArgumentBytes": 48, "abiReturnChecks": 7,
                    "abiSymbolChecks": 3, "abiMangledSymbols": 2,
-                   "abiCLinkageSymbols": 1, "validatedABI": True,
+                   "abiCLinkageSymbols": 1, "runtimeFunctionChecks": 0, "runtimeCallChecks": 0, "noexceptFunctionChecks": 0, "noexceptExpressionChecks": 0, "validatedABI": True,
                    "accepted": True, "errors": 0, "unsafe": 0}
         self.assertTrue(gate.abi_policy_ok(policy, summary))
         self.assertFalse(gate.abi_policy_ok({**policy, "scope": "native-machine-scope-v1"}, summary))

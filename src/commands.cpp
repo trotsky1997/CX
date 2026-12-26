@@ -682,14 +682,14 @@ Compiler::Compiler(const string &selection, const Path &root, const string &targ
         auto identity=native_cxc_identity(info,host().id);
         if(!identity || !target_root.empty())
             fail("compiler","the Native-safe product requires an independent CXCfronted SDK");
-        if(!native_abi_strict_capability(info))
-            fail("safety","CXCfronted lacks native-abi-scope-v1");
+        if(!native_runtime_strict_capability(info))
+            fail("safety","CXCfronted lacks native-runtime-scope-v1");
         if(!native_link_capability(info))
             fail("link","CXCfronted lacks native-link-scope-v1");
         family="cxc";version=identity->version;triple=identity->triple;
         frontend=exe;driver_digest=file_hash(exe);frontend_digest=driver_digest;
         compile_device_backend="native";compile_device_requested="cpu";compile_device="cpu";
-        compile_device_reason="independent CXCfronted ABI/symbol safety";
+        compile_device_reason="independent CXCfronted Native runtime safety";
         return;
     }
     Path record;

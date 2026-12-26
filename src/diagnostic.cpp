@@ -536,7 +536,7 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
         if(native_object.extension()!=".o")fail("safety","Native ABI/symbol compile requires a generated object output");
         native_compilation_edition=native_edition_argument(output.command);
         if(!native_compilation_edition)fail("safety","missing or conflicting canonical CXCfronted C++ edition");
-        native_sidecar=native_abi_strict_sidecar(native_object);
+        native_sidecar=native_runtime_strict_sidecar(native_object);
         fs::remove(native_object);fs::remove(native_sidecar);
         native_evidence=std::make_unique<Temp>();
         native_report=native_evidence->dir/"native-safety.jsonl";
@@ -547,7 +547,7 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
         string bytes;
         if(fs::is_regular_file(native_report) && !fs::is_symlink(native_report) &&
            fs::file_size(native_report)<=1024*1024) bytes=read(native_report);
-        auto evidence=native_abi_strict_evidence(bytes,*native_compilation_edition);
+        auto evidence=native_runtime_strict_evidence(bytes,*native_compilation_edition);
         const bool accepted=evidence && evidence->at("summary").at("accepted").get<bool>();
         // The producer validates the actual serialized native object. Tie
         // its byte count to the fresh regular file before admitting it.

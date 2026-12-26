@@ -21,7 +21,7 @@ from s12_native_abi_ordinary import ordinary_native_pair
 
 PACKAGE = "s12-native-abi"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-abi-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-runtime-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 NEGATIVE = (
     ("unproved-external", "CXN0001", 4),

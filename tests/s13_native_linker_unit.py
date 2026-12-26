@@ -23,14 +23,23 @@ class LinkGateUnit(unittest.TestCase):
                  "inputRelocationsChecked": 3, "sections": 4, "symbols": 8,
                  "relocations": 3, "entryAddress": 4198400, "textBytes": 64,
                  "rodataBytes": 0, "dataBytes": 4, "bssBytes": 0,
-                 "executableBytes": 4096}
+                 "executableBytes": 4096,
+                 "runtimeScope": "native-runtime-scope-v1",
+                 "runtimeMemberRequests": 2, "runtimeMemberHits": 1, "runtimeMembersBuilt": 1,
+                 "runtimeCoreObjects": 1, "runtimeSupportObjects": 1, "runtimeEhMembers": 0,
+                 "runtimeRttiMembers": 0, "runtimeTlsFileBytes": 0, "runtimeTlsMemoryBytes": 0,
+                 "runtimeTlsBlockBytes": 0, "runtimeTlsRelocations": 0, "runtimeTlsStartup": False}
         facts = {"schema": "cxc.native-link-facts.v1", "requested": "cpu", "proof": proof}
         self.assertEqual(link_proof(facts, 1, 2), proof)
         for key, bad in (("accepted", False), ("validatedImage", False), ("validatedInputs", False),
                          ("target", "other"), ("linker", "ld"), ("archiveMembersDecoded", 1),
                          ("archiveMembersSelected", 3), ("archiveInputs", True),
                          ("objects", 0), ("symbols", 0), ("entryAddress", 0),
-                         ("executableBytes", 0)):
+                         ("executableBytes", 0), ("runtimeScope", "old"),
+                         ("runtimeMemberHits", 3), ("runtimeMembersBuilt", 0),
+                         ("runtimeCoreObjects", 3), ("runtimeEhMembers", True),
+                         ("runtimeTlsFileBytes", 1), ("runtimeTlsRelocations", 1),
+                         ("runtimeTlsStartup", True)):
             with self.assertRaises(AssertionError):
                 link_proof({**facts, "proof": {**proof, key: bad}}, 1, 2)
         with self.assertRaises(AssertionError):

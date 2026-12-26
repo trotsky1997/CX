@@ -128,6 +128,22 @@ def link_proof(facts, expected_archive_inputs, expected_selected):
                                       "inputSectionsChecked", "inputSymbolsChecked", "executableBytes")), proof
     assert proof["archiveInputs"] == expected_archive_inputs and proof["archiveMembersSelected"] == expected_selected, proof
     assert proof["archiveMembersSelected"] <= proof["archiveMembersDecoded"], proof
+    runtime_counts = ("runtimeMemberRequests", "runtimeMemberHits", "runtimeMembersBuilt",
+                      "runtimeCoreObjects", "runtimeSupportObjects", "runtimeEhMembers",
+                      "runtimeRttiMembers", "runtimeTlsFileBytes", "runtimeTlsMemoryBytes",
+                      "runtimeTlsBlockBytes", "runtimeTlsRelocations")
+    assert proof.get("runtimeScope") == "native-runtime-scope-v1", proof
+    assert all(type(proof.get(k)) is int and proof[k] >= 0 for k in runtime_counts), proof
+    assert type(proof.get("runtimeTlsStartup")) is bool, proof
+    assert proof["runtimeMemberRequests"] >= proof["runtimeMemberHits"], proof
+    assert proof["runtimeMembersBuilt"] == proof["runtimeMemberRequests"] - proof["runtimeMemberHits"], proof
+    assert proof["runtimeCoreObjects"] + proof["runtimeSupportObjects"] <= proof["objects"], proof
+    assert proof["runtimeTlsFileBytes"] <= proof["runtimeTlsMemoryBytes"], proof
+    if proof["runtimeTlsStartup"]:
+        assert 0 < proof["runtimeTlsMemoryBytes"] <= proof["runtimeTlsBlockBytes"], proof
+    else:
+        assert all(proof[k] == 0 for k in ("runtimeTlsFileBytes", "runtimeTlsMemoryBytes",
+                                          "runtimeTlsBlockBytes", "runtimeTlsRelocations")), proof
     return proof
 
 

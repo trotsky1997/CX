@@ -19,7 +19,7 @@ from s13_native_linker_ordinary import ordinary_archive_link
 
 PACKAGE = "s13-native-linker"
 SOURCES = {"a.cpp", "main.cpp"}
-COMPILE_PROFILE = {"scope": "native-abi-scope-v1", "fullStrict": False,
+COMPILE_PROFILE = {"scope": "native-runtime-scope-v1", "fullStrict": False,
                    "frontend": "CXCfronted"}
 
 
