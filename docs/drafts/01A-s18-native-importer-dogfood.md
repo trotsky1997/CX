@@ -46,7 +46,47 @@ the genuine workspace and actually run it again. No invalid BMI is run.
 
 Pure units check exact mapping/source/compiler/mode trace behavior and
 refusal boundaries without treating synthetic input as an accepted
-compiler result. Actual whole-stage run pending.
+compiler result.
+
+## Actual final isolated run
+
+The final actual independent CX/CXC workflow returned exit 0. The
+explicit ordinary-module user build and run used the genuine Native
+provider and importer with installed SDK and the internal linker; the
+main program observed both 42 and 17 and exited 42. The actual first BMI
+was 221 bytes, provider object 2,856 bytes, and importer object 1,056 bytes.
+The real importer proof reported two import requests, one module loaded,
+one reuse, one record read, one typed binding, two actual selected calls,
+two signature checks, one visible symbol and one lowered symbol. The
+consumer ELF had two direct E8 call relocations at offsets 7 and 23
+(type 4, addend -4) to the genuine public provider C symbol. The provider
+remained Strict and the importer clearly reported ordinary-native with
+bodySafety unproved; no imported body Strict safety was asserted.
+
+The real source-bound refusals were:
+- app/main.cpp:4:12: undeclared function name (private name);
+- app/main.cpp:4:12: no viable function for the call (wrong arguments);
+- app/main.cpp:2:1: no explicit native module BMI mapping for other_provider.
+
+The default Strict refusal explicitly identified the complete selected
+app/main.cpp path and reported “native module importer cannot prove
+imported body safety in Strict mode”; this driver policy error has no
+source line, and no location was inferred. The two direct actual Native
+driver refusals at app/main.cpp:2:1 were “native module BMI is not a
+regular file” and “native module BMI identity does not match import
+other_provider”. The harness was corrected to consume real CX pretty
+primary diagnostics and this exact policy diagnostic while retaining
+all source and artifact assertions; two focused diagnostic unit
+methods passed. Each of all six failures left no fresh artifacts,
+preserved prior valid bytes and did not link or execute a stale app;
+each same-source recovery actually executed to 42.
+
+Actual observed work: twelve provider compiles and twelve importer
+compiles through CX, two additional direct importer compiles for
+controlled failures, eight internal links, seven app executions, and
+eight public BMI inspections. The workflow recorded 6.005708052 s
+internally and 6.079357627 s outer traced wall time. This is the complete
+real exercised workflow, not a compile speed baseline.
 
 Reproduce:
     python3 tests/s18_native_importer_unit.py
