@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+#include "cx.hpp"
+#include "native_sources.hpp"
+
+namespace cx {
+inline bool native_module_provider_capability(const Json& info) {
+    try {
+        return info.value("backend",string{})=="native" &&
+               info.value("moduleProviderScope",string{})=="native-module-provider-v1";
+    }catch(const Json::exception&){return false;}
+}
+inline bool native_module_provider_requested(const Plan& plan) {
+    for(const auto& [id,node]:plan.nodes)
+        if(node.cfg.contains("native")) {
+            const auto& n=node.cfg.at("native");
+            if(n.value("modules",false) || n.contains("moduleInterfaces"))return true;
+        }
+    return false;
+}
+struct NativeModuleProvider { string name, source; int edition; };
+
+// S17 is a deliberately narrow provider-only build. A public static
+// module declaration identifies the provider, but no archive is claimed.
+inline NativeModuleProvider native_module_provider(const Plan& plan,const Options& opt) {
+    if(opt.command!="build" || plan.roots.size()!=1 || plan.nodes.size()!=1)
+        fail("module","Native module provider requires a single local provider-only build; no run or importer");
+    const auto& node=plan.nodes.at(plan.roots.front());
+    if(node.is_host || !node.registry.is_null() || !node.deps.empty() ||
+       !node.tools.empty() || !node.dev_deps.empty() || !node.private_deps.empty())
+        fail("module","Native module provider cannot have dependencies or host tools");
+    const auto& n=node.cfg.at("native");
+    if(n.value("kind",string{})!="static" || !n.value("modules",false) ||
+       !n.contains("moduleInterfaces"))
+        fail("module","Native module provider requires one PUBLIC static module interface");
+    const auto sources=native_sources(n,opt.release).get<Strings>();
+    const auto exports=node.cfg.value("exports",Strings{});
+    if(sources.size()!=1 || exports.size()!=1 || exports.front().empty() ||
+       Path(sources.front()).extension()!=".cppm")
+        fail("module","Native module provider needs one .cppm source and one package.exports module");
+    const auto& interfaces=n.at("moduleInterfaces");
+    if(!interfaces.is_object() || interfaces.size()!=1 || !interfaces.contains(sources.front()) ||
+       interfaces.at(sources.front())!="PUBLIC")
+        fail("module","Native module provider needs the declared PUBLIC primary interface");
+    static const std::set<string> allowed={"kind","output","outputDev","outputRelease","modules",
+                                          "sources","sourcesRelease","moduleInterfaces"};
+    for(const auto& [key,value]:n.items())
+        if(!allowed.contains(key))
+            fail("module","unsupported Native provider-only native."+key);
+    const int edition=node.cfg.at("cpp").get<int>();
+    if(edition!=20 && edition!=23 && edition!=26 && edition!=29)
+        fail("module","Native module provider requires a supported C++20+ edition");
+    return {exports.front(),sources.front(),edition};
+}
+
+inline std::optional<Json> native_module_provider_report(std::string_view bytes,
+    std::string_view name,int edition,const Path& source,const Path& object,const Path& bmi,
+    std::uintmax_t objectBytes,std::uintmax_t bmiBytes) {
+    if(bytes.empty() || bytes.size()>1024*1024 || objectBytes==0 || bmiBytes==0)return {};
+    bool duplicate=false;
+    std::vector<std::set<string>> members;
+    auto callback=[&](int,Json::parse_event_t event,Json& value) {
+        switch(event) {
+        case Json::parse_event_t::object_start:members.emplace_back();break;
+        case Json::parse_event_t::key:
+            if(!members.back().insert(value.get<string>()).second)duplicate=true;
+            break;
+        case Json::parse_event_t::object_end:members.pop_back();break;
+        default:break;
+        }
+        return true;
+    };
+    auto report=Json::parse(bytes,callback,false);
+    if(duplicate || !report.is_object())return {};
+    try {
+        if(report.at("schema")!="cxc.native-module-provider.v1" ||
+           report.at("scope")!="native-module-provider-v1" || report.at("accepted")!=true ||
+           report.at("module")!=name || report.at("target")!="linux-x64" ||
+           report.at("source")!=source.generic_string() || report.at("object")!=object.generic_string() ||
+           report.at("bmi")!=bmi.generic_string() || report.at("validatedBmi")!=true ||
+           report.at("validatedObject")!=true || !report.at("cxxEdition").is_number_unsigned() ||
+           report.at("cxxEdition")!=edition)return {};
+        for(const auto* key:{"objectBytes","bmiBytes","exportedFunctions","privateFunctions","typedDeclarations"})
+            if(!report.at(key).is_number_unsigned())return {};
+        const auto exported=report.at("exportedFunctions").get<std::uint64_t>();
+        const auto declarations=report.at("typedDeclarations").get<std::uint64_t>();
+        if(report.at("objectBytes")!=objectBytes || report.at("bmiBytes")!=bmiBytes ||
+           exported==0 || declarations<exported ||
+           declarations-exported!=report.at("privateFunctions"))return {};
+        const auto& records=report.at("exportRecords");
+        if(!records.is_array() || records.size()!=report.at("exportedFunctions"))return {};
+        std::set<string> symbols;
+        for(const auto& record:records) {
+            for(const auto* key:{"name","symbol","returnType","file"})
+                if(!record.at(key).is_string() || record.at(key).get_ref<const string&>().empty())return {};
+            if(!symbols.insert(record.at("symbol").get<string>()).second ||
+               record.at("file")!=source.generic_string() || record.at("linkage")!="C" ||
+               !record.at("noexcept").is_boolean() ||
+               !record.at("line").is_number_unsigned() || record.at("line")==0 ||
+               !record.at("column").is_number_unsigned() || record.at("column")==0 ||
+               !record.at("parameterTypes").is_array())return {};
+            for(const auto& type:record.at("parameterTypes"))
+                if(!type.is_string() || type.get_ref<const string&>().empty())return {};
+        }
+        return report;
+    }catch(const Json::exception&){return {};}
+}
+}

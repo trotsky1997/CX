@@ -27,6 +27,9 @@
 #include "native_named_graph.hpp"
 #include "native_artifacts.hpp"
 #include "named_lookup_scope.hpp"
+#include "native_module_provider.hpp"
+#include "native_sdk_discovery.hpp"
+#include "native_cxc_profile.hpp"
 #include <syncstream>
 #include <chrono>
 #include <algorithm>
@@ -1617,7 +1620,70 @@ struct Builder {
 };
 } // namespace
 
+namespace {
+struct ProviderProducts {
+    Path directory;
+    bool keep=false;
+    ~ProviderProducts(){
+        if(!keep) {
+            std::error_code ec;
+            fs::remove_all(directory,ec);
+        }
+    }
+};
+int execute_native_provider(const Plan& plan,const Compiler& cc,const Options& opt) {
+    const auto started=std::chrono::steady_clock::now();
+    const auto provider=native_module_provider(plan,opt);
+    const auto source=local(plan.root,provider.source,"Native module provider source");
+    if(!fs::is_regular_file(source) || fs::is_symlink(source))
+        fail("module","missing regular Native module provider source");
+    const auto parent=artifact(plan.root,"native-provider","Native provider products");
+    fs::create_directories(parent);
+    const auto fresh=local(parent,nonce(),"Native provider transaction");
+    if(!fs::create_directory(fresh)) fail("module","cannot create fresh Native provider transaction");
+    ProviderProducts transaction{fresh};
+    const auto object=fresh/"provider.o", bmi=fresh/"provider.bmi", facts=fresh/"provider.json";
+    Strings args={"-std=c++"+std::to_string(provider.edition),"-fdiagnostics-color=never"};
+    cc.runtime_flags(args);
+    args.insert(args.end(),{"-nostdinc","-nostdinc++",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+                            "--strict",opt.release ? "-O2" : "-O0",
+                            "--module-provider="+provider.name,"--module-bmi="+u8(bmi),
+                            "--module-facts="+u8(facts),"-c",u8(source),"-o",u8(object)});
+    Json diagnostics;
+    const auto before=std::chrono::steady_clock::now();
+    compile_source(cc,plan.root,plan.root,source,args,"compiling Native module provider",diagnostics,opt);
+    const auto unit_us=std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now()-before).count();
+    const auto safe=native_runtime_strict_sidecar(object);
+    for(const auto& file:{object,bmi,facts,safe})
+        if(fs::is_symlink(file) || !fs::is_regular_file(file))
+            fail("module","Native provider did not produce its fresh regular object, BMI and proof");
+    if(fs::file_size(facts)>1024*1024 || fs::file_size(safe)>1024*1024)
+        fail("module","Native provider proof exceeds its bounded report size");
+    auto report=native_module_provider_report(read(facts),provider.name,provider.edition,
+        source,object,bmi,fs::file_size(object),fs::file_size(bmi));
+    auto safety=native_runtime_strict_report(read(safe),provider.edition);
+    if(!report || !safety || safety->at("summary").at("objectBytes")!=report->at("objectBytes"))
+        fail("module","invalid or mismatched Native module provider proof");
+    Json data={{"schema",1},{"compiler",cc.data()},{"plan",plan.data()},{"providerOnly",true},
+               {"status","produced"},{"compiled",1},{"cached",0},{"nativeModuleProvider",*report},
+               {"nativeSafety",{{"scope","native-runtime-scope-v1"},{"fullStrict",false},{"frontend","CXCfronted"}}},
+               {"units",Json::array({{{"source",u8(source)},{"object",u8(object)},{"bmi",u8(bmi)},
+                                     {"module",provider.name},{"nativeSafety",*safety},{"microseconds",unit_us}}})},
+               {"outputs",{{"object",u8(object)},{"bmi",u8(bmi)}}},
+               {"links",Json::object()},{"linkDetails",Json::object()},
+               {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
+                   std::chrono::steady_clock::now()-started).count()}}}};
+    if(opt.json) build_event(opt,data);
+    else cout << "Native module provider object: " << u8(object) << "\nNative module BMI: " << u8(bmi) << "\n";
+    transaction.keep=true;
+    return 0;
+}
+} // namespace
+
 int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
+    if(native_cxc_sdk(cc) && native_strict_request(opt) && native_module_provider_requested(plan))
+        return execute_native_provider(plan,cc,opt);
     const bool native_modules = std::any_of(plan.nodes.begin(), plan.nodes.end(),
                                             [](const auto &entry) { return named_native(entry.second); });
     auto special = std::count_if(plan.roots.begin(), plan.roots.end(), [&](const auto &id) {
