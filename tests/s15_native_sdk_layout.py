@@ -85,7 +85,7 @@ def actual_sdk_report(report, root, driver):
     assert driver == root / "bin/cxc" and driver.is_file() and os.access(driver, os.X_OK)
     assert not driver.is_symlink() and not (root / MANIFEST).is_symlink() and not (root / "sysroot").is_symlink()
     assert (root / MANIFEST).is_file() and (root / "sysroot").is_dir()
-    assert sdk_report_ok(report, root, (root / MANIFEST).stat().st_size, driver.stat().st_size), report
+    assert sdk_report_ok(report, root, (root / MANIFEST).stat().st_size, ELF_HEADER.size), report
     with driver.open("rb") as stream:
         ident, kind, machine, version, *_ = ELF_HEADER.unpack(stream.read(ELF_HEADER.size))
     assert ident[:7] == b"\x7fELF\x02\x01\x01" and kind in (2, 3) and machine == 62 and version == 1

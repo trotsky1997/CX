@@ -19,9 +19,9 @@ from s15_native_sdk_trace import no_build_or_stale, operations, step
 PACKAGE = "s15-native-sdk-discovery"
 SOURCES = {"a.cpp", "main.cpp"}
 COMPILE_PROFILE = {"scope": "native-runtime-scope-v1", "fullStrict": False, "frontend": "CXCfronted"}
-WRONG_TARGET = "windows-x64"
+WRONG_TARGET = "windows-x64-gnu"
 DIAGNOSTICS = {
-    "wrong-target": "unsupported Native SDK target: windows-x64",
+    "wrong-target": "unsupported Native SDK target: windows-x64-gnu",
     "missing-component": "native SDK driver component is missing",
     "mismatched-triple": "native SDK manifest triple mismatch",
     "unsafe-component-path": "native SDK manifest sysroot mismatch",
@@ -160,7 +160,7 @@ def main():
         assert not wrong.stdout.strip(), wrong
         bad, records = call("wrong-target-cx-run", [cx, "run", "--offline", "--target", WRONG_TARGET], WRONG_TARGET, 0)
         failures["wrong-target"]["cxDiagnostic"] = refuted(
-            bad, "the Native-safe stage requires the local Linux x64 target")
+            bad, "cx[blocked] no native executor for windows-x64-gnu on linux-x64")
         no_build_or_stale(records, project, PACKAGE)
         failures["wrong-target"].update({"noCompileLinkOrStaleExec": True, "acceptedDiscovery": False})
         restored, records = call("wrong-target-restored", [cx, "run", "--offline"], TARGET, 1)

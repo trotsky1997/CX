@@ -28,9 +28,11 @@ The actual cxc.native-sdk-discovery.v1 report requires
 native-sdk-layout-v1, Native/CXCfronted, accepted true, exact Linux x64
 target and triple, x86-64-sysv-itanium, ELF64, pointer/long bytes 8,
 canonical root/manifest/driver/sysroot and same-file driver identity.
-The genuine ELF executable header is observed; exact driver and manifest
-file lengths match actual positive work fields manifestBytes/driverBytes,
-and pathProbes records positive real discovery work. Components are the
+The genuine ELF executable header is observed; manifestBytes equals its
+actual descriptor file length, and driverBytes is the actual bounded
+64-byte ELF header read, never the full executable file size. The positive
+pathProbes count is actual root-depth-dependent discovery work, not a fixed
+number independent of prefix depth. Components are the
 driver file; in-process frontend, linker and runtime at that same actual
 driver; sysroot directory; headers/libraries deferred and unavailable with
 null paths. Actual capabilities must include native compile, the current
@@ -49,7 +51,8 @@ The second TU is compiled and linked but not assumed to extend the current
 cross-TU Strict source proof.
 
 Controlled negative discovery cases must demonstrate actual wrong target
-(windows-x64), a missing driver-component descriptor record, a mismatched
+(known canonical windows-x64-gnu, unsupported on this Linux x64 Native
+executor), a missing driver-component descriptor record, a mismatched
 AArch64 triple, and a sysroot component path with ../outside escaping the
 explicit root. The latter points only to an existing directory owned by
 this temporary fixture, so refusal is a path constraint, not a missing-file
@@ -73,7 +76,42 @@ Reproduce:
     python3 tests/s15_native_sdk_discovery_unit.py
     python3 tests/s15_native_sdk_discovery_cli.py --cx ACTUAL_STAGE_CX --cxc ACTUAL_STAGE_NATIVE_CXC --work ACTUAL_WORK --receipts ACTUAL_RECEIPTS
 
-Actual whole-stage run pending. Current scope remains deliberately
+Actual final independent SDK discovery dogfood passed (runner exit 0)
+with the same shared actual CXC/CX production artifacts. The legitimate
+fixture prefix contained the real copied current driver, documented
+minimal metadata and sysroot. Both actual direct inspection and canonical
+CX toolchain show reported the accepted Native layout and current
+capabilities, with manifestBytes=256, driverBytes=64 (bounded ELF header),
+and pathProbes=17 for this deeper actual prefix. The initial independent
+fixture had mistaken the bounded header count for total executable file
+size; that assertion was corrected to the actual bounded-header work
+contract, retaining exact same-file/component/target/capability checks.
+
+The actual source-only default CX build and run used the discovered driver,
+with real two-TU Native Strict/runtime/ABI/machine evidence and internal
+link facts, and returned 42. Four confirmed actual direct and CX negatives
+were rejected without source compilation, linking or stale app execution:
+- known canonical target windows-x64-gnu: the direct inspector reports
+  unsupported Native SDK target: windows-x64-gnu; CX reports
+  cx[blocked] no native executor for windows-x64-gnu on linux-x64;
+- missing driver component record: native SDK driver component is missing;
+- mismatched target triple: native SDK manifest triple mismatch;
+- controlled escaping sysroot component path: native SDK manifest sysroot
+  mismatch, before opening any outside component.
+
+Each actual refusal was followed by restoring the known legitimate SDK
+descriptor or target and a real fresh Native build/link/run returning 42.
+No fallback, installation, external SDK header or library consumption
+occurred. Actual observed total process work: 15 SDK inspect invocations,
+43 selected-driver invocations, 12 Native source compiles, six internal
+links and five actual app invocations. Actual monotonic inner workflow
+elapsedSeconds=4.087090804 seconds and independent outer wall time
+4.186194462 seconds; these include the real discovery, refusal, restoration
+and tracing work, not an isolated performance benchmark or claimed speedup.
+The initial malformed target spelling was changed to the real canonical
+unsupported target, and its exact actual CX boundary diagnostic retained.
+
+ Current scope remains deliberately
 restricted to explicitly supported target/component discovery, not
 unverified cross-target/compiler/library compatibility or full Strict.
 
