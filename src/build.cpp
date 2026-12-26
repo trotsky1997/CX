@@ -35,6 +35,8 @@
 #include "native_cxc_profile.hpp"
 #include "native_package_dag.hpp"
 #include "native_dag_transaction.hpp"
+#include "native_incremental_cache.hpp"
+#include "native_incremental_execution.hpp"
 #include "package_action_graph.hpp"
 #include "package_schedule.hpp"
 #include <syncstream>
@@ -1772,92 +1774,263 @@ int execute_native_module_batch(const Plan& plan,const Compiler& cc,const Option
     const auto parent=artifact_root(plan.root)/"native-module-batch";
     if(fs::is_symlink(parent))fail("module","Native module batch requires a physical artifact parent");
     NativeDagTransaction tx(artifact(plan.root,"native-module-batch","Native module batch products"),nonce());
-    const auto app=tx.product(application.output);
-    if(app.extension()==".o" || app.extension()==".bmi" || app.extension()==".json" ||
-       app.extension()==".jsonl" || app.extension()==".tsv")
+    NativeIncrementalCache cache(plan.root,tx.directory().parent_path(),
+        native_incremental_context(plan,cc,opt,"ordinary-module"),native_incremental_input_roots(plan,cc));
+    const auto& name=application.output;
+    if(!native_dag_leaf(name) || Path(name).extension()==".o" || Path(name).extension()==".bmi" ||
+       Path(name).extension()==".json" || Path(name).extension()==".jsonl" || Path(name).extension()==".tsv")
         fail("module","Native batch executable conflicts with current batch outputs");
-    const auto request=tx.product("batch.tsv"),batch_facts=tx.product("batch.json");
     auto source_path=[&](const string& relative) {
         const auto source=local(plan.root,relative,"Native batch source");
         if(!fs::is_regular_file(source) || source!=(plan.root/path(relative)).lexically_normal())
             fail("module","Native module batch needs a distinct regular canonical local source");
         return source;
     };
-    std::vector<NativeBatchProviderPaths> paths;
+    auto proof_bytes=[](const Path& p,std::uint64_t limit=1024*1024) {
+        if(native_dag_regular_bytes(p)>limit)fail("module","Native proof exceeds report budget");
+        return read(p);
+    };
+    struct Provider {
+        NativeBatchProviderPaths paths;
+        string id,prefix;
+        Path dependencies;
+        Json action,report,safety;
+        std::optional<NativeIncrementalHit> hit;
+        std::optional<NativeIncrementalDeps> deps;
+    };
+    std::vector<Provider> providers;
     Strings names;
     for(std::size_t i=0;i<application.providers.size();++i) {
         const auto& provider=application.providers[i];
-        const auto prefix="provider-"+std::to_string(i);
-        paths.push_back({provider.package,provider.unit.name,source_path(provider.unit.source),
-            tx.product(prefix+".o"),tx.product(prefix+".bmi"),tx.product(prefix+".json"),tx.product(prefix+".safety.jsonl")});
-        names.push_back(provider.unit.name);
+        Provider p;
+        p.id="provider/"+provider.package+"/"+provider.unit.name;
+        p.prefix="provider-"+std::to_string(i);
+        p.paths.package=provider.package;p.paths.module=provider.unit.name;
+        p.paths.source=source_path(provider.unit.source);
+        p.action={{"kind","provider"},{"module",p.paths.module},{"source",u8(p.paths.source)},
+                  {"edition",application.edition},{"release",opt.release}};
+        providers.push_back(std::move(p));names.push_back(provider.unit.name);
     }
-    const NativeBatchImporterPaths importer{source_path(application.source),tx.product("importer.o"),
-        tx.product("importer.json"),names};
-    write(request,native_module_batch_request(paths,importer));
-    Strings args={"-std=c++"+std::to_string(application.edition),"-fdiagnostics-color=never"};
-    cc.runtime_flags(args);
-    args.insert(args.end(),{"--target=linux",native_sdk_sysroot_argument(cc.native_sdk_discovery),
-                             opt.release?"-O2":"-O0","-c","--module-batch="+u8(request),
-                             "--module-batch-facts="+u8(batch_facts)});
-    const auto before=std::chrono::steady_clock::now();
-    const auto result=run_process(cc.exe,args,plan.root);
-    const auto batch_us=std::chrono::duration_cast<std::chrono::microseconds>(
-        std::chrono::steady_clock::now()-before).count();
-    if(result.status)fail("module","Native module batch failed (exit "+std::to_string(result.status)+")\n"+
-                       trim(result.err+"\n"+result.out));
-    auto proof_bytes=[](const Path& path) {
-        if(native_dag_regular_bytes(path)>1024*1024)fail("module","Native batch proof exceeds report budget");
-        return read(path);
-    };
-    std::vector<Json> providers,safety;
-    Strings objects;
-    for(const auto& p:paths) {
-        const auto object_bytes=require_native_dag_object(p.object),bmi_bytes=native_dag_regular_bytes(p.bmi);
-        auto report=native_module_provider_report(proof_bytes(p.facts),p.module,application.edition,
-            p.source,p.object,p.bmi,object_bytes,bmi_bytes);
-        auto safe=native_runtime_strict_report(proof_bytes(p.safety),application.edition);
+    NativeBatchImporterPaths importer{source_path(application.source),{},{},names};
+    Path importer_dependencies,request,batch_facts;
+    const string importer_id="importer/"+application.app;
+    Json imported,importer_action,importer_bindings;
+    std::optional<NativeIncrementalHit> importer_hit;
+    std::optional<NativeIncrementalDeps> importer_deps;
+    bool importer_batched=false;
+    std::optional<Json> batch;
+    std::size_t compiler_actions=0,batch_actions=0;
+    long long batch_us=0;
+    auto read_provider=[&](Provider& p) {
+        const auto object_bytes=require_native_dag_object(p.paths.object),bmi_bytes=native_dag_regular_bytes(p.paths.bmi);
+        const auto object=native_batch_expected_raw(p.paths.object),bmi=native_batch_expected_raw(p.paths.bmi);
+        auto report=native_module_provider_report(proof_bytes(p.paths.facts),p.paths.module,application.edition,
+            p.paths.source,object,bmi,object_bytes,bmi_bytes);
+        auto safe=native_runtime_strict_report(proof_bytes(p.paths.safety),application.edition);
         if(!report || !safe || safe->at("summary").at("objectBytes")!=object_bytes)
-            fail("module","invalid Native batch provider proof for "+p.module);
-        providers.push_back(std::move(*report));safety.push_back(std::move(*safe));
-        objects.push_back(u8(p.object));
+            fail("module","invalid Native provider proof for "+p.paths.module);
+        p.report=std::move(*report);p.safety=std::move(*safe);
+    };
+    auto reserve_provider=[&](Provider& p,bool standalone) {
+        p.paths.object=tx.product(p.prefix+".o");p.paths.bmi=tx.product(p.prefix+".bmi");
+        p.paths.facts=tx.product(p.prefix+".json");p.paths.safety=tx.product(p.prefix+".safety.jsonl");
+        if(standalone)p.dependencies=tx.product(p.prefix+".dependencies.json");
+    };
+    auto read_importer=[&](const std::vector<Json>& bindings,bool batched) {
+        const auto bytes=proof_bytes(importer.facts);
+        const auto object=native_batch_expected_raw(importer.object);
+        auto proof=native_module_importer_report(bytes,bindings,application.edition,
+            importer.source,object,require_native_dag_object(importer.object),batched);
+        if(!proof)fail("module","invalid Native importer proof");
+        imported=std::move(*proof);
+    };
+    auto deps_from=[&](const Json& report,const Path& source) {
+        auto deps=native_tu_dependency_report(report,source,application.edition);
+        if(!deps)fail("incremental","missing or contradictory Native module TU dependency evidence");
+        return deps;
+    };
+    auto common_args=[&](){
+        Strings args={"-std=c++"+std::to_string(application.edition),"-fdiagnostics-color=never"};
+        cc.runtime_flags(args);
+        args.insert(args.end(),{"--target=linux",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+            opt.release?"-O2":"-O0"});
+        return args;
+    };
+    auto process=[&](const Strings& args,const string& label){
+        ++compiler_actions;
+        const auto result=run_process(cc.exe,args,plan.root);
+        if(result.status)fail("module",label+" failed (exit "+std::to_string(result.status)+")\n"+
+                            trim(result.err+"\n"+result.out));
+    };
+    const bool force=opt.force;
+    std::size_t known=0;
+    for(auto& p:providers)if(!force) {
+        auto hit=cache.match(p.id,p.action);
+        if(!hit || !hit->outputs.contains("object") || !hit->outputs.contains("bmi") ||
+           !hit->outputs.contains("facts") || !hit->outputs.contains("safety") ||
+           !hit->outputs.contains("dependencies"))continue;
+        try {
+            p.paths.object=hit->outputs.at("object");p.paths.bmi=hit->outputs.at("bmi");
+            p.paths.facts=hit->outputs.at("facts");p.paths.safety=hit->outputs.at("safety");
+            p.dependencies=hit->outputs.at("dependencies");
+            read_provider(p);
+            auto deps=deps_from(hit->proof.at("dependencyFacts"),p.paths.source);
+            if(deps->cacheable && native_incremental_tu_binding(*deps,p.paths.object,require_native_dag_object(p.paths.object),"strict") &&
+               hit->proof.at("provider")==p.report && hit->proof.at("safety")==p.safety) {
+                p.deps=std::move(deps);p.hit=std::move(hit);++known;
+            }
+        }catch(const std::exception&){}
     }
-    const auto importer_bytes=require_native_dag_object(importer.object);
-    auto imported=native_module_importer_report(proof_bytes(importer.facts),providers,application.edition,
-        importer.source,importer.object,importer_bytes,true);
-    if(!imported)fail("module","invalid Native batch importer proof");
-    auto batch=native_module_batch_report(proof_bytes(batch_facts),application.edition,paths,importer,providers,*imported);
-    if(!batch)fail("module","invalid or contradictory Native module batch proof");
+    // A cold compatible group still executes the genuine S25 batch. Once any
+    // accepted provider is reusable, compile only the dirty provider(s).
+    if(force || (known==0 && !cache.has_prior(importer_id))) {
+        std::vector<NativeBatchProviderPaths> paths;
+        for(auto& p:providers){reserve_provider(p,false);paths.push_back(p.paths);}
+        importer.object=tx.product("importer.o");importer.facts=tx.product("importer.json");
+        request=tx.product("batch.tsv");batch_facts=tx.product("batch.json");
+        write(request,native_module_batch_request(paths,importer));
+        auto args=common_args();
+        args.insert(args.end(),{"-c","--module-batch="+u8(request),"--module-batch-facts="+u8(batch_facts)});
+        const auto before=std::chrono::steady_clock::now();
+        process(args,"Native module batch");batch_actions=1;
+        batch_us=std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now()-before).count();
+        std::vector<Json> reports;
+        for(auto& p:providers){read_provider(p);reports.push_back(p.report);}
+        read_importer(reports,true);importer_batched=true;importer_bindings=reports;
+        batch=native_module_batch_report(proof_bytes(batch_facts,4*1024*1024),application.edition,paths,importer,reports,imported);
+        if(!batch)fail("module","invalid or contradictory Native module batch proof");
+        for(std::size_t i=0;i<providers.size();++i) {
+            providers[i].dependencies=batch_facts;
+            providers[i].deps=deps_from(batch->at("units").at(i).at("dependencyFacts"),providers[i].paths.source);
+        }
+        importer_dependencies=batch_facts;
+        importer_deps=deps_from(batch->at("units").back().at("dependencyFacts"),importer.source);
+    }else {
+        for(auto& p:providers)if(!p.hit) {
+            reserve_provider(p,true);
+            auto args=common_args();
+            args.insert(args.end(),{"--strict","--module-provider="+p.paths.module,
+                "--module-bmi="+u8(p.paths.bmi),"--module-facts="+u8(p.paths.facts),
+                "--safety-report="+u8(p.paths.safety),"--dependency-facts="+u8(p.dependencies),
+                "-c",u8(p.paths.source),"-o",u8(p.paths.object)});
+            process(args,"Native incremental provider "+p.paths.module);
+            read_provider(p);
+            const auto dependency_bytes=proof_bytes(p.dependencies,4*1024*1024);
+            p.deps=native_tu_dependency_report(std::string_view(dependency_bytes),p.paths.source,application.edition);
+            if(!p.deps)fail("incremental","missing or contradictory Native provider dependencies");
+        }
+    }
+    Json public_interface=Json::array();
+    for(const auto& p:providers)public_interface.push_back(native_module_public_interface(p.report));
+    importer_action={{"kind","ordinary-importer"},{"source",u8(importer.source)},{"edition",application.edition},
+                     {"release",opt.release},{"publicInterfaces",public_interface}};
+    if(!batch) {
+        if(!force) {
+            auto hit=cache.match(importer_id,importer_action);
+            if(hit && hit->outputs.contains("object") && hit->outputs.contains("facts") &&
+               hit->outputs.contains("dependencies")) {
+                try {
+                    importer.object=hit->outputs.at("object");importer.facts=hit->outputs.at("facts");
+                    importer_dependencies=hit->outputs.at("dependencies");
+                    auto bindings=hit->proof.at("bindings").get<std::vector<Json>>();
+                    Json old_interface=Json::array();
+                    for(const auto& binding:bindings)old_interface.push_back(native_module_public_interface(binding));
+                    if(old_interface!=public_interface)fail("incremental","old importer public interface differs");
+                    importer_batched=hit->proof.at("batched").get<bool>();
+                    read_importer(bindings,importer_batched);
+                    importer_deps=deps_from(hit->proof.at("dependencyFacts"),importer.source);
+                    if(importer_deps->cacheable && native_incremental_tu_binding(*importer_deps,importer.object,require_native_dag_object(importer.object),"ordinary-native") &&
+                       hit->proof.at("importer")==imported) {
+                        importer_bindings=bindings;importer_hit=std::move(hit);
+                    }
+                }catch(const std::exception&){}
+            }
+        }
+        if(!importer_hit) {
+            importer.object=tx.product("importer.o");importer.facts=tx.product("importer.json");
+            importer_dependencies=tx.product("importer.dependencies.json");
+            auto args=common_args();
+            std::vector<Json> bindings;
+            for(const auto& p:providers) {
+                args.push_back("--module-import="+p.paths.module+"="+u8(p.paths.bmi));
+                auto binding=p.report;binding["bmi"]=u8(p.paths.bmi);bindings.push_back(std::move(binding));
+            }
+            args.insert(args.end(),{"--module-import-facts="+u8(importer.facts),
+                "--dependency-facts="+u8(importer_dependencies),"-c",u8(importer.source),"-o",u8(importer.object)});
+            process(args,"Native incremental importer");
+            read_importer(bindings,false);importer_batched=false;importer_bindings=bindings;
+            const auto dependency_bytes=proof_bytes(importer_dependencies,4*1024*1024);
+            importer_deps=native_tu_dependency_report(std::string_view(dependency_bytes),importer.source,application.edition);
+            if(!importer_deps)fail("incremental","missing or contradictory Native importer dependencies");
+        }
+    }
+    Strings objects;
+    for(const auto& p:providers) {
+        if(!p.deps || !native_incremental_tu_binding(*p.deps,p.paths.object,p.report.at("objectBytes").get<std::uint64_t>(),"strict"))
+            fail("incremental","Native provider dependency evidence does not match its object");
+        native_incremental_require_current(cache,*p.deps);
+        objects.push_back(u8(p.paths.object));
+    }
+    if(!importer_deps || !native_incremental_tu_binding(*importer_deps,importer.object,imported.at("objectBytes").get<std::uint64_t>(),"ordinary-native"))
+        fail("incremental","Native importer dependency evidence does not match its object");
+    native_incremental_require_current(cache,*importer_deps);
     objects.push_back(u8(importer.object));
-    Strings link_args=objects;cc.runtime_flags(link_args);
-    link_args.insert(link_args.end(),{"--linker=cxclinker",native_sdk_sysroot_argument(cc.native_sdk_discovery),"-o",u8(app)+".pending"});
-    auto linked=link_product(plan.root,cc,opt,"",app,cc.exe,link_args,objects,"app",{});
-    if(linked.status!="linked")fail("module","Native batch requires a fresh internal link");
-    tx.commit();
-    const auto published=[&](const Path& p){return u8(tx.published(p));};
-    Json units=Json::array(),provider_objects=Json::object(),provider_bmis=Json::object();
-    for(std::size_t i=0;i<paths.size();++i) {
-        const auto& p=paths[i];
-        provider_objects[p.module]=published(p.object);provider_bmis[p.module]=published(p.bmi);
-        units.push_back({{"kind","provider"},{"package",p.package},{"module",p.module},{"source",u8(p.source)},
-            {"object",published(p.object)},{"bmi",published(p.bmi)},{"facts",published(p.facts)},
-            {"safetyReport",published(p.safety)},{"nativeSafety",safety[i]}});
+    auto linked=native_incremental_link(cache,plan,cc,opt,objects,tx,name,"app",force);
+    const std::size_t reused=known+(importer_hit?1:0),compiled=providers.size()+1-reused;
+    for(const auto& p:providers)native_incremental_require_current(cache,*p.deps);
+    native_incremental_require_current(cache,*importer_deps);
+    native_incremental_require_current_link(cache,linked,objects);
+    if(compiled || linked.linked)tx.commit();
+    const auto publish=[&](const Path& p){return p.parent_path()==tx.directory()?tx.published(p):p;};
+    const auto executable=publish(linked.app);
+    Json units=Json::array(),provider_objects=Json::object(),provider_bmis=Json::object(),reports=Json::array();
+    bool saved=true;
+    for(auto& p:providers) {
+        auto& paths=p.paths;
+        const auto object=publish(paths.object),bmi=publish(paths.bmi),facts=publish(paths.facts),safety=publish(paths.safety),
+                   dependencies=publish(p.dependencies);
+        if(p.hit)cache.remember(p.id,*p.hit);
+        else if(p.deps->cacheable) {
+            saved=cache.record(p.id,p.action,p.deps->observed_inputs,p.deps->absent_paths,
+                {{"object",object},{"bmi",bmi},{"facts",facts},{"safety",safety},{"dependencies",dependencies}},
+                {{"provider",p.report},{"safety",p.safety},{"dependencyFacts",p.deps->report}})&&saved;
+        }
+        provider_objects[paths.module]=u8(object);provider_bmis[paths.module]=u8(bmi);
+        reports.push_back(p.report);
+        units.push_back({{"kind","provider"},{"package",paths.package},{"module",paths.module},{"source",u8(paths.source)},
+            {"object",u8(object)},{"bmi",u8(bmi)},{"facts",u8(facts)},{"safetyReport",u8(safety)},
+            {"nativeSafety",p.safety},{"state",p.hit?"reused":"compiled"},{"dependencyFacts",p.deps->report},
+            {"dependencyReport",u8(dependencies)},{"publicInterface",native_module_public_interface(p.report)}});
     }
+    const auto iobj=publish(importer.object),ifac=publish(importer.facts),idep=publish(importer_dependencies);
+    if(importer_hit)cache.remember(importer_id,*importer_hit);
+    else if(importer_deps->cacheable)
+        saved=cache.record(importer_id,importer_action,importer_deps->observed_inputs,importer_deps->absent_paths,
+            {{"object",iobj},{"facts",ifac},{"dependencies",idep}},
+            {{"importer",imported},{"bindings",importer_bindings},{"batched",importer_batched},
+             {"dependencyFacts",importer_deps->report}})&&saved;
+    saved=native_incremental_record_link(cache,linked,executable)&&saved;
+    saved=cache.commit()&&saved;
     units.push_back({{"kind","importer"},{"package",application.app},{"source",u8(importer.source)},
-        {"object",published(importer.object)},{"facts",published(importer.facts)},{"mode","ordinary-native"},
-        {"nativeModuleImport",*imported}});
+        {"object",u8(iobj)},{"facts",u8(ifac)},{"mode","ordinary-native"},{"state",importer_hit?"reused":"compiled"},
+        {"dependencyFacts",importer_deps->report},{"dependencyReport",u8(idep)},{"nativeModuleImport",imported}});
+    Json outputs={{"app",u8(executable)},{"providerObjects",provider_objects},{"providerBmis",provider_bmis},
+                  {"importerObject",u8(iobj)}};
+    if(batch){outputs["request"]=u8(publish(request));outputs["batchFacts"]=u8(publish(batch_facts));}
     Json data={{"schema",1},{"compiler",cc.data()},{"plan",plan.data()},{"packageActionGraph",graph},
-        {"providerOnly",false},{"moduleImportMode","ordinary-native"},{"status","linked"},
-        {"compiled",paths.size()+1},{"cached",0},{"nativeModuleBatch",*batch},
-        {"nativeModuleProviders",providers},{"nativeModuleImport",*imported},{"units",units},
-        {"outputs",{{"app",published(app)},{"providerObjects",provider_objects},{"providerBmis",provider_bmis},
-            {"importerObject",published(importer.object)},{"request",published(request)},{"batchFacts",published(batch_facts)}}},
-        {"links",{{application.app,link_args}}},{"linkDetails",{{application.app,linked.details}}},
+        {"providerOnly",false},{"moduleImportMode","ordinary-native"},{"status",linked.linked?"linked":"reused"},
+        {"compiled",compiled},{"cached",reused},{"nativeModuleProviders",reports},{"nativeModuleImport",imported},
+        {"units",units},{"outputs",outputs},{"links",linked.linked?Json{{application.app,linked.args}}:Json::object()},
+        {"linkDetails",{{application.app,linked.details}}},
+        {"incremental",native_incremental_work("ordinary-module",compiler_actions,compiled,reused,linked.linked,batch_actions,saved)},
         {"timings",{{"batchActionUs",batch_us},{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
-                          std::chrono::steady_clock::now()-started).count()}}}};
-    if(opt.command=="run")return launch(tx.published(app),opt,plan.root,data);
+                  std::chrono::steady_clock::now()-started).count()}}}};
+    data["incremental"]["cacheWork"]=cache.work();
+    if(batch)data["nativeModuleBatch"]=*batch;
+    if(opt.command=="run")return launch(executable,opt,plan.root,data);
     if(opt.json)build_event(opt,data);
-    else cout<<published(app)<<"\n";
+    else cout<<u8(executable)<<"\n";
     return 0;
 }
 int execute_native_strict_program(const Plan& plan,const Compiler& cc,const Options& opt) {
@@ -1933,27 +2106,32 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
     const auto& config=root_node.cfg.at("native");
     const auto kind=config.at("kind").get<string>();
     const auto name=config.value(opt.release?"outputRelease":"outputDev",config.value("output",root_node.alias));
-    const auto app=transaction.product(name);
-    if(app.extension()==".o" || app.extension()==".pending" || app.extension()==".json")
+    if(!native_dag_leaf(name) || Path(name).extension()==".o" || Path(name).extension()==".pending" ||
+       Path(name).extension()==".json")
         fail("dag","ordinary-native application output conflicts with its product artifacts");
-    struct Product { std::vector<Path> objects; Json units=Json::array(); };
+    NativeIncrementalCache cache(plan.root,transaction.directory().parent_path(),
+        native_incremental_context(plan,cc,opt,"ordinary-native"),native_incremental_input_roots(plan,cc));
+    struct Unit {
+        string id;Json action,proof;
+        Path object,depfile;
+        std::optional<NativeIncrementalHit> hit;
+        std::optional<NativeIncrementalDeps> deps;
+    };
+    struct Product { std::vector<Unit> units; };
     std::vector<Product> products(plan.order.size());
-    Strings link_args;
-    Json link_details;
+    NativeIncrementalLink linked;
     auto ordinary=opt;ordinary.compiler="native-ordinary";
+    // Requested production fact reports describe this actual invocation; no
+    // old typed/diagnostic collection is silently supplied in its place.
+    const bool force=opt.force || opt.typed_facts || opt.diagnostic_facts;
     DispatchReport dispatch;
     auto run_action=[&](std::size_t index) {
         if(index==products.size()) {
             Strings objects;
             for(const auto& package:products)
-                for(const auto& object:package.objects)objects.push_back(u8(object));
+                for(const auto& unit:package.units){native_incremental_require_current(cache,*unit.deps);objects.push_back(u8(unit.object));}
             if(objects.empty())fail("dag","selected ordinary-native graph produced no objects");
-            link_args=objects;cc.runtime_flags(link_args);
-            link_args.insert(link_args.end(),{"--linker=cxclinker",native_sdk_sysroot_argument(cc.native_sdk_discovery),
-                                             "-o",u8(app)+".pending"});
-            auto linked=link_product(plan.root,cc,opt,"",app,cc.exe,link_args,objects,kind,{});
-            if(linked.status!="linked")fail("dag","ordinary-native requires a fresh native link");
-            link_details=std::move(linked.details);
+            linked=native_incremental_link(cache,plan,cc,opt,objects,transaction,name,kind,force);
             return;
         }
         const auto& package=plan.nodes.at(plan.order[index]);
@@ -1965,63 +2143,112 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
         std::size_t serial=0;
         for(const auto& relative:sources) {
             const auto source=local(plan.root,relative,"Native DAG source");
-            const auto object=transaction.product("package-"+std::to_string(index)+"-"+std::to_string(serial++)+".o");
-            auto args=native_dag_compile_arguments(plan,package,opt,cc,source,object);
+            const auto prefix="package-"+std::to_string(index)+"-"+std::to_string(serial++);
+            Unit unit;unit.id="tu/"+package.id+"/"+relative;
+            auto args=native_dag_compile_arguments(plan,package,opt,cc,source,Path("object.o"));
+            args.resize(args.size()-2);
+            unit.action={{"mode","ordinary-native"},{"package",package.id},{"source",u8(source)},
+                         {"directory",u8(cwd)},{"edition",package.cfg.at("cpp")},{"arguments",args}};
+            if(!force) {
+                auto hit=cache.match(unit.id,unit.action);
+                if(hit && hit->outputs.contains("object") && hit->outputs.contains("dependencies")) {
+                    try {
+                        auto dep=native_tu_dependency_report(hit->proof.at("dependencyFacts"),source,package.cfg.at("cpp").get<int>());
+                        auto bytes=require_native_dag_object(hit->outputs.at("object"));
+                        if(dep && dep->cacheable && native_incremental_tu_binding(*dep,hit->outputs.at("object"),bytes,"ordinary-native") && hit->proof.at("objectBytes")==bytes &&
+                           hit->proof.at("source")==u8(source) && hit->proof.at("mode")=="ordinary-native"){
+                            unit.object=hit->outputs.at("object");unit.depfile=hit->outputs.at("dependencies");
+                            unit.proof=hit->proof;unit.deps=std::move(dep);unit.hit=std::move(hit);
+                            product.units.push_back(std::move(unit));continue;
+                        }
+                    }catch(const std::exception&){}
+                }
+            }
+            unit.object=transaction.product(prefix+".o");
+            unit.depfile=transaction.product(prefix+".dependencies.json");
+            args.insert(args.end(),{"-o",u8(unit.object),"--dependency-facts="+u8(unit.depfile)});
             Json diagnostics,facts;
             const auto before=std::chrono::steady_clock::now();
             compile_source(cc,plan.root,cwd,source,args,"compiling Native package "+package.id,
                            diagnostics,ordinary,nullptr,(opt.typed_facts||opt.diagnostic_facts)?&facts:nullptr);
-            const auto bytes=require_native_dag_object(object);
+            const auto bytes=require_native_dag_object(unit.object);
+            if(native_dag_regular_bytes(unit.depfile)>4*1024*1024)
+                fail("incremental","Native dependency proof exceeds its bounded extent");
+            const auto dependency_bytes=read(unit.depfile);
+            unit.deps=native_tu_dependency_report(std::string_view(dependency_bytes),source,package.cfg.at("cpp").get<int>());
+            if(!unit.deps || !native_incremental_tu_binding(*unit.deps,unit.object,bytes,"ordinary-native"))
+                fail("incremental","missing or contradictory Native TU dependency evidence");
             const auto micros=std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now()-before).count();
-            Json unit={{"package",package.id},{"source",u8(source)},{"stagedObject",u8(object)},
-                       {"objectBytes",bytes},{"mode","ordinary-native"},{"microseconds",micros}};
+            unit.proof={{"package",package.id},{"source",u8(source)},{"stagedObject",u8(unit.object)},
+                         {"objectBytes",bytes},{"mode","ordinary-native"},{"microseconds",micros},
+                         {"dependencyFacts",unit.deps->report}};
             for(const auto* field:{"typedFacts","diagnosticFacts"})
-                if(facts.contains(field))unit[field]=facts.at(field);
-            if(diagnostics.is_array()&&!diagnostics.empty())unit["diagnostics"]=std::move(diagnostics);
-            product.objects.push_back(object);product.units.push_back(std::move(unit));
+                if(facts.contains(field))unit.proof[field]=facts.at(field);
+            if(diagnostics.is_array()&&!diagnostics.empty())unit.proof["diagnostics"]=std::move(diagnostics);
+            product.units.push_back(std::move(unit));
         }
     };
-    try {
-        schedule.run(opt.jobs,run_action,dispatch);
-    } catch(internal::Failure& error) {
+    try {schedule.run(opt.jobs,run_action,dispatch);}
+    catch(internal::Failure& error) {
         if(!error.evidence.is_object())error.evidence=Json::object();
         if(!dispatch.actions.empty())error.evidence["nativeSchedule"]=schedule.data(dispatch);
         throw;
-    } catch(const std::exception& error) {
+    }catch(const std::exception& error) {
         internal::Failure failure("dag",error.what());
         if(!dispatch.actions.empty())failure.evidence={{"nativeSchedule",schedule.data(dispatch)}};
         throw failure;
     }
     auto receipt=schedule.data(dispatch);
-    if(receipt.at("status")!="succeeded" || link_details.empty())
+    if(receipt.at("status")!="succeeded" || linked.details.empty())
         fail("dag","ordinary-native package schedule did not complete its native link");
-    transaction.commit();
-    const auto executable=transaction.published(app);
+    std::size_t compiled=0,reused=0;
+    Strings objects_before_publish;
+    for(const auto& product:products)for(const auto& unit:product.units) {
+        unit.hit?++reused:++compiled;
+        native_incremental_require_current(cache,*unit.deps);
+        objects_before_publish.push_back(u8(unit.object));
+    }
+    native_incremental_require_current_link(cache,linked,objects_before_publish);
+    if(compiled || linked.linked)transaction.commit();
+    const auto executable=linked.linked?transaction.published(linked.app):linked.app;
     Json units=Json::array(),package_objects=Json::object();
-    std::size_t compiled=0;
+    bool saved=true;
     for(std::size_t i=0;i<products.size();++i) {
-        auto& product=products[i];
         auto& objects=package_objects[plan.order[i]]=Json::array();
-        for(std::size_t j=0;j<product.objects.size();++j) {
-            const auto object=transaction.published(product.objects[j]);
-            objects.push_back(u8(object));
-            product.units[j]["object"]=u8(object);
-            units.push_back(std::move(product.units[j]));++compiled;
+        for(auto& unit:products[i].units) {
+            if(unit.hit) {
+                cache.remember(unit.id,*unit.hit);
+                unit.proof["state"]="reused";unit.proof["microseconds"]=0;
+            }else {
+                unit.object=transaction.published(unit.object);unit.depfile=transaction.published(unit.depfile);
+                unit.proof["state"]="compiled";
+                if(unit.deps->cacheable && !opt.typed_facts && !opt.diagnostic_facts)
+                    saved=cache.record(unit.id,unit.action,unit.deps->observed_inputs,unit.deps->absent_paths,
+                        {{"object",unit.object},{"dependencies",unit.depfile}},unit.proof)&&saved;
+                else { /* actual noncacheable or requested current facts */ }
+            }
+            unit.proof["object"]=u8(unit.object);unit.proof["dependencyReport"]=u8(unit.depfile);
+            objects.push_back(u8(unit.object));units.push_back(std::move(unit.proof));
         }
     }
-    Json data={{"schema",1},{"compiler",cc.data()},{"plan",plan.data()},{"status","linked"},
-               {"compiled",compiled},{"cached",0},{"nativePackageMode","ordinary-native"},
+    saved=native_incremental_record_link(cache,linked,executable)&&saved;
+    // Only a completed, cacheable current graph becomes the new receipt.
+    saved=cache.commit()&&saved;
+    Json data={{"schema",1},{"compiler",cc.data()},{"plan",plan.data()},
+               {"status",linked.linked?"linked":"reused"},
+               {"compiled",compiled},{"cached",reused},{"nativePackageMode","ordinary-native"},
                {"nativeSchedule",std::move(receipt)},{"packageActionGraph",graph},
                {"packageObjects",package_objects},{"units",units},{"outputs",{{root_id,u8(executable)}}},
-               {"links",{{root_id,link_args}}},{"linkDetails",{{root_id,link_details}}},
+               {"links",linked.linked?Json{{root_id,linked.args}}:Json::object()},
+               {"linkDetails",{{root_id,linked.details}}},
+               {"incremental",native_incremental_work("ordinary-native",compiled,compiled,reused,linked.linked,0,saved)},
                {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
                        std::chrono::steady_clock::now()-started).count()}}}};
+    data["incremental"]["cacheWork"]=cache.work();
     if(opt.command=="run")return launch(executable,native_app_run_options(config,opt),plan.root,data);
     if(opt.command=="test") {
-        Suite suite{plan,opt,cc};
-        suite.run_native(root_node,executable,u8(executable));
-        return suite.finish("",&data);
+        Suite suite{plan,opt,cc};suite.run_native(root_node,executable,u8(executable));return suite.finish("",&data);
     }
     if(opt.json)build_event(opt,data);
     else cout<<u8(executable)<<"\n";

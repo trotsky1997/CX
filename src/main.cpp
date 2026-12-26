@@ -1358,7 +1358,8 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         if(options.execution_mode=="ordinary-native" && !options.offline)
             cx::fail("dag","ordinary-native requires explicit --offline");
         options.compiler="native-strict";
-        if(options.command!="lock" && options.command!="sync")options.force=true;
+        if(options.command!="lock" && options.command!="sync" && options.execution_mode!="ordinary-native" &&
+           options.execution_mode!="ordinary-module")options.force=true;
     }
     if (machine && !options.json)
         cx::fail("arguments", "--json was not parsed as an output flag");

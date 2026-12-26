@@ -58,6 +58,7 @@ def sdk_report_ok(report, root, manifest_bytes, driver_bytes, archive_bytes):
            "linkProofScope": "native-link-scope-v1", "moduleProviderScope": "native-module-provider-v1",
            "moduleImporterScope": "native-module-importer-v1",
            "moduleBatchScope": "native-module-batch-v1",
+           "tuDependencyScope": "native-tu-dependencies-v1",
            "typedFactsScope": "native-typed-facts-v1",
            "diagnosticFactsScope": "native-production-diagnostics-v1",
            "ownershipSummaryScope": "native-interprocedural-ownership-v1",
