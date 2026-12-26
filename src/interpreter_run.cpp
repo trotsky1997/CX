@@ -291,9 +291,9 @@ std::optional<int> interpret_run(const Options& options, const Path& manifest_di
     // whose dependency and safety contract belongs to the Native module
     // builder. Never interpret it or take a compiled fallback for a
     // manifest-selected interpreter execution.
-    if (options.execution_mode == "ordinary-module") {
+    if (options.execution_mode == "ordinary-module" || options.execution_mode == "strict-program") {
         if (!options.execution_mode_explicit || !options.arg.empty())
-            unsupported("execution.mode", "ordinary-module requires explicit local module project execution");
+            unsupported("execution.mode", "selected mode requires explicit local project execution");
         if (!options.interpreter_overrides.empty())
             unsupported("execution.mode", "interpreter options require interpret mode");
         return std::nullopt;
