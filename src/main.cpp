@@ -478,6 +478,10 @@ int cli(cx::Strings args, bool machine, const cx::Path &manifest_directory = {})
                 ->choices({"compile","ordinary-module"});
         gpu_options(s);
         s->option("--compile-device", options.compile_device, "Compiler execution device (CXC native stage)")->choices({"cpu","gpu","auto"});
+        if(name=="build"){
+            s->flag("--typed-facts",options.typed_facts,"Collect actual Native typed facts from this compilation");
+            s->flag("--diagnostic-facts",options.diagnostic_facts,"Collect actual Native structured diagnostic facts");
+        }
         if (name == "check" || name == "build" || name == "lint")
             s->flag("--compile-facts", options.compile_facts, "Collect native CXC LowIR facts for each translation unit");
         if (name == "check") s->flag("--analyzer", options.analyzer_project, "Enable project CxAanalyzer semantic material collection and analysis");
@@ -1679,11 +1683,16 @@ int main(int argc, char **argv) {
                 event["diagnostics"] = records;
             }
             if (e.evidence.is_object()) {
-                event[command == "migrate"                              ? "migration"
+                auto evidence=e.evidence;
+                if(evidence.contains("nativeDiagnosticFacts")){
+                    event["diagnosticFacts"]=evidence.at("nativeDiagnosticFacts");
+                    evidence.erase("nativeDiagnosticFacts");
+                }
+                if(!evidence.empty()) event[command == "migrate"                              ? "migration"
                       : e.code == "entry" || e.code == "test-selection" ? "selection"
-                                                                        : "safety"] = e.evidence;
-                if (!e.evidence.value("diagnostics", cx::Json::array()).empty())
-                    event["diagnostics"] = e.evidence.at("diagnostics");
+                                                                        : "safety"] = evidence;
+                if (!evidence.value("diagnostics", cx::Json::array()).empty())
+                    event["diagnostics"] = evidence.at("diagnostics");
             }
             std::cout << cx::json_text(event);
         }

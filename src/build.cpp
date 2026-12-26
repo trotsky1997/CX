@@ -1658,7 +1658,9 @@ NativeProviderResult compile_native_provider(const Plan& plan,const Compiler& cc
                             "--module-facts="+u8(facts),"-c",u8(source),"-o",u8(object)});
     Json diagnostics;
     const auto before=std::chrono::steady_clock::now();
-    compile_source(cc,plan.root,plan.root,source,args,"compiling Native module provider",diagnostics,opt);
+    auto provider_options=opt;
+    provider_options.typed_facts=false;provider_options.diagnostic_facts=false;
+    compile_source(cc,plan.root,plan.root,source,args,"compiling Native module provider",diagnostics,provider_options);
     const auto unit_us=std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now()-before).count();
     const auto safe=native_runtime_strict_sidecar(object);
@@ -1718,7 +1720,9 @@ int execute_native_importer(const Plan& plan,const Compiler& cc,const Options& o
     if(ordinary) compiler_options.compiler="native-ordinary-module";
     Json diagnostics;
     const auto before=std::chrono::steady_clock::now();
-    compile_source(cc,plan.root,plan.root,source,args,"compiling Native module importer",diagnostics,compiler_options);
+    Json production_facts;
+    compile_source(cc,plan.root,plan.root,source,args,"compiling Native module importer",diagnostics,compiler_options,
+                   nullptr,(opt.typed_facts || opt.diagnostic_facts)?&production_facts:nullptr);
     const auto unit_us=std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now()-before).count();
     // Current BMI exports signatures, not a transferable body safety
@@ -1750,6 +1754,8 @@ int execute_native_importer(const Plan& plan,const Compiler& cc,const Options& o
                {"links",{{importer.app,link_args}}},{"linkDetails",{{importer.app,linked.details}}},
                {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
                     std::chrono::steady_clock::now()-started).count()}}}};
+    for(const auto* field:{"typedFacts","diagnosticFacts"})
+        if(production_facts.contains(field))data["units"][1][field]=production_facts.at(field);
     transaction.keep=true;
     if(opt.command=="run") return launch(app,opt,plan.root,data);
     if(opt.json) build_event(opt,data);

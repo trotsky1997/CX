@@ -134,6 +134,7 @@ struct Options {
     Strings lint_files;
     bool lint_source_only = false, lint_list_checks = false, lint_format_after_fix = false;
     bool compile_facts = false;
+    bool typed_facts = false, diagnostic_facts = false;
     string format_backend = "cxfmt", format_config;
     Strings format_files;
     bool format_write = false, format_generated = false;
