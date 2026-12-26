@@ -13,8 +13,9 @@ import time
 from s01_native_first_dogfood_cli import absolute, flag_path, policy_ok, same_link_objects, safety_report
 from s08_native_language_editions_cli import edition_steps
 from s13_native_linker_observe import accepted_link_facts, executable_observation
-from s15_native_sdk_layout import MANIFEST, TARGET, actual_sdk_report, stage_minimal, write_descriptor
+from s15_native_sdk_layout import MANIFEST, TARGET, actual_sdk_report, sdk_link_proof, write_descriptor
 from s15_native_sdk_trace import no_build_or_stale, operations, step
+from s16_native_sdk_install import install_sdk
 
 PACKAGE = "s15-native-sdk-discovery"
 SOURCES = {"a.cpp", "main.cpp"}
@@ -22,7 +23,7 @@ COMPILE_PROFILE = {"scope": "native-runtime-scope-v1", "fullStrict": False, "fro
 WRONG_TARGET = "windows-x64-gnu"
 DIAGNOSTICS = {
     "wrong-target": "unsupported Native SDK target: windows-x64-gnu",
-    "missing-component": "native SDK driver component is missing",
+    "missing-component": "native SDK files are missing required components",
     "mismatched-triple": "native SDK manifest triple mismatch",
     "unsafe-component-path": "native SDK manifest sysroot mismatch",
 }
@@ -83,7 +84,8 @@ def require_good(records, driver, root, exe, execute, sdk_root, report=None):
         detail = details[PACKAGE]
         assert detail["status"] == "linked" and detail["inputs"] == 2 and detail["externalInputs"] == 0, detail
         output["nativeLink"] = detail["nativeLink"]
-        accepted_link_facts(output["nativeLink"], exe.read_bytes(), 0, 0)
+        accepted_link_facts(output["nativeLink"], exe.read_bytes(), 1, 0)
+        sdk_link_proof(output["nativeLink"], sdk_root, 0)
     return output
 
 
@@ -92,6 +94,7 @@ def main():
     parser.add_argument("--cx", required=True, type=Path)
     parser.add_argument("--cxc", required=True, type=Path,
                         help="actual current CXC executable; staged in an isolated fixture root")
+    parser.add_argument("--installer", required=True, type=Path, help="actual current SDK installer")
     parser.add_argument("--work", type=Path)
     parser.add_argument("--receipts", type=Path)
     parser.add_argument("--strace", default="strace")
@@ -108,7 +111,11 @@ def main():
         project = root / "project"
         shutil.copytree(fixture, project)
         sdk_root = root / "sdk-prefix"
-        driver, original = stage_minimal(sdk_root, cxc)
+        install_receipts = receipts / "install" if receipts else None
+        if install_receipts:
+            install_receipts.mkdir()
+        driver, original, install_report = install_sdk(
+            args.installer.resolve(), cxc, sdk_root, root, dict(os.environ), args.strace, install_receipts)
         original_manifest = (sdk_root / MANIFEST).read_bytes()
         # A harmless existing directory owned by this isolated fixture:
         # the producer must refuse the component path before opening it.
@@ -170,7 +177,7 @@ def main():
         for case in ("missing-component", "mismatched-triple", "unsafe-component-path"):
             variant = copy.deepcopy(original)
             if case == "missing-component":
-                variant["files"] = {}
+                del variant["files"]["sysroot/usr/include/cstdint"]
             elif case == "mismatched-triple":
                 variant["triple"] = "aarch64-pc-linux-gnu"
             else:
@@ -190,9 +197,9 @@ def main():
             assert restored.returncode == 42, restored
             require_good(records, driver, project, exe, True, sdk_root)
 
-        rec = {"directSdk": direct_sdk, "cxDiscoveredSdk": discovered, "acceptedBuild": accepted,
+        rec = {"actualSdkInstall": install_report, "directSdk": direct_sdk, "cxDiscoveredSdk": discovered, "acceptedBuild": accepted,
                "failedDiscoveryUpdates": failures, "programExit": 42, "recoveredExit": 42,
-               "noFallback": True, "sdkInstalled": False, "headersLibrariesConsumed": False,
+               "noFallback": True, "sdkInstalled": True, "headersExplicitlyConsumed": False,
                "elapsedSeconds": time.monotonic() - started,
                "observedWork": {"steps": work, **{key: sum(row[key] for row in work) for key in
                    ("sdkInspectInvocations", "selectedDriverInvocations", "nativeCompileInvocations",

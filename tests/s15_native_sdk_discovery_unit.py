@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from s15_native_sdk_discovery_cli import PACKAGE, DIAGNOSTICS, sdk_commands
-from s15_native_sdk_layout import sdk_report_ok, TARGET, TRIPLE, MANIFEST
+from s15_native_sdk_layout import sdk_report_ok, TARGET, TRIPLE, MANIFEST, INCLUDE, ARCHIVE, HEADERS
 from s15_native_sdk_trace import no_build_or_stale, operations
 
 
@@ -32,40 +32,43 @@ class SDKDiscoveryGateUnit(unittest.TestCase):
                           "linker": {"kind": "in-process", "available": True, "path": str(driver)},
                           "runtime": {"kind": "in-process", "available": True, "path": str(driver)},
                           "sysroot": {"kind": "directory", "available": True, "path": str(sysroot)},
-                          "headers": {"kind": "deferred", "available": False, "path": None},
-                          "libraries": {"kind": "deferred", "available": False, "path": None}},
+                          "headers": {"kind": "directory", "available": True, "path": str(root / INCLUDE)},
+                          "libraries": {"kind": "archive", "available": True, "path": str(root / ARCHIVE)}},
                       "capabilities": {"nativeCompile": True, "strictScope": "native-runtime-scope-v1",
                                        "linkProofScope": "native-link-scope-v1",
                                        "runtimeModel": "course-initial-thread", "staticTls": True},
-                      "work": {"manifestBytes": 128, "pathProbes": 8, "driverBytes": 64}}
-            self.assertTrue(sdk_report_ok(report, root, 128, 64))
+                      "work": {"manifestBytes": 128, "pathProbes": 8, "driverBytes": 64, "headerFiles": 8, "archiveBytes": 512, "archiveMembers": 2}}
+            self.assertTrue(sdk_report_ok(report, root, 128, 64, 512))
             for key, bad in (("schema", "old"), ("scope", "old"), ("target", "windows-x64-gnu"),
                              ("triple", "aarch64-pc-linux-gnu"), ("accepted", False),
                              ("driver", str(root / "other/cxc")), ("driverIdentity", "other-file"),
                              ("sysroot", str(root.parent / "outside")), ("pointerBytes", 4)):
-                self.assertFalse(sdk_report_ok({**report, key: bad}, root, 128, 64))
+                self.assertFalse(sdk_report_ok({**report, key: bad}, root, 128, 64, 512))
             for component, field, bad in (("driver", "available", False),
                                           ("linker", "kind", "external"),
                                           ("runtime", "path", str(root / "other/cxc")),
-                                          ("headers", "available", True),
+                                          ("headers", "available", False),
                                           ("libraries", "path", str(root / "include"))):
                 changed = copy.deepcopy(report)
                 changed["components"][component][field] = bad
-                self.assertFalse(sdk_report_ok(changed, root, 128, 64))
+                self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
+            changed = copy.deepcopy(report)
+            changed["components"]["headers"] = {"kind": "deferred", "available": False, "path": None}
+            self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
             changed = copy.deepcopy(report)
             del changed["components"]["runtime"]
-            self.assertFalse(sdk_report_ok(changed, root, 128, 64))
+            self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
             changed = copy.deepcopy(report)
             changed["capabilities"]["staticTls"] = False
-            self.assertFalse(sdk_report_ok(changed, root, 128, 64))
+            self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
             changed = copy.deepcopy(report)
             changed["work"]["pathProbes"] = True
-            self.assertFalse(sdk_report_ok(changed, root, 128, 64))
-            self.assertFalse(sdk_report_ok(report, root, 127, 64))
-            self.assertFalse(sdk_report_ok(report, root, 128, 63))
+            self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
+            self.assertFalse(sdk_report_ok(report, root, 127, 64, 512))
+            self.assertFalse(sdk_report_ok(report, root, 128, 63, 512))
             changed = copy.deepcopy(report)
             changed["work"]["driverBytes"] = 4096
-            self.assertFalse(sdk_report_ok(changed, root, 128, 64))
+            self.assertFalse(sdk_report_ok(changed, root, 128, 64, 512))
 
     def test_real_probe_trace_requires_the_exact_selected_driver_and_root(self):
         with tempfile.TemporaryDirectory() as tmp:

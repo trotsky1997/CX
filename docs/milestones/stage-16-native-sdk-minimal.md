@@ -1,0 +1,15 @@
+# S16 · Native minimal SDK headers and runtime closure
+
+Base official milestone/0.1.0-m2-s15. S16 four scoped gates actually passed. Native-first, strict-safe-first, efficiency-first. 07B minimal SDK standard header and public runtime closure, genuine minimal isolated install and independent Native consumption. Actual authored C/C++ minimal headers and real runtime artifacts for supported CXC target, selected real physical paths and independent user compile/link/run, safe missing and invalid component failures. No Host/Hosted fallback or fake headers/empty archive, no hashes. S17 module provider, S27 complete SDK, unrelated platform/stdlib coverage future.
+
+## Six unique current-stage deliverables
+- [x] CXC true minimal Native SDK installation/assembled closure and actual compiler/driver support for declared native headers and real runtime objects/archive paths. Actual available/missing capability, clean isolated install, meaningful actual Native header/runtime consumption, tests/draft and shared producer build.
+- [x] CX independent actual installed SDK user project using supported real authored standard headers and actual runtime components, genuine native build/link/run42, exact physical read/use and precise missing/invalid/mismatch/root negatives without stale output, restore42. Unit/instrumentation and draft.
+- [x] CX canonical SDK consumer reuses true prior Native metadata and actual selected include/runtime paths/physical availability and previous runtime/ABI/Strict/machine/link proof. Missing/unsupported or mismatched components fail closed when required, no host probing/fallback. Unit, actual default and docs.
+- [x] Actual supported minimal header/constant/type representation and safe declaration/target/component validation. Controlled missing, unsupported, unsuitable or unsafe roots/headers/runtime rejection. No assertion of full Standard library or unproved source safety. Distinct implement/test paths, actual unit and Native CLI cases/draft.
+- [x] Independent actual minimal SDK component closure, genuine runtime archive objects/helper selection and actual meaningful installed user execution; file size/read/probe/closure/elapsed metrics and controlled negatives. No fake runtime, no unnecessary components; concrete observed redundancy only.
+- [x] Shared actual official CXC/CX build from protected S15 real caches through normal dependencies, real isolated SDK install + default/independent user Native compilation/link/runtime and real process/file audit, no host compiler/linker or header fallback. Record actual install/size/action/compile/link elapsed and new preserved complete cache.
+
+Speed: define exact manifest/producer consumer contract and disjoint files first. Real feature/test/actual instrumentation/draft source before unique builds, then same final artifacts for actual tests. Four gates and two source releases before checking S16 or starting S17. No backward compatibility, unrelated baseline, manual hash verification, cross-review, premature optimization, GitHub Actions.
+
+[Joint actual receipt](stage-16-native-sdk-joint-receipt.md).

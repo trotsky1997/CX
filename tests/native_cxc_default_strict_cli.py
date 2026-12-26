@@ -56,13 +56,16 @@ with tempfile.TemporaryDirectory(prefix="native-strict-profile-",dir=a.work) as 
         actual=[row for row in records if f'execve("{cxc}"' in row and '"-c"' in row]
         assert len(actual)==1 and '"--strict"' in actual[0] and "--safety-report=" in actual[0],records
         assert '"--backend=native"' in actual[0] and '"-std=c++26"' in actual[0],actual
+        assert f'"--sysroot={cxc.parent.parent/"sysroot"}"' in actual[0] and '"-nostdinc"' in actual[0] and '"-nostdinc++"' in actual[0],actual
         link_rows=[row for row in records if '"--linker=cxclinker"' in row]
         assert len(link_rows)==int(linked),records
         if linked:
             assert '"--compile-device=cpu"' in link_rows[0] and '"--link-facts"' in link_rows[0],link_rows
             assert ".native-link-facts.json" in link_rows[0],link_rows
+            assert f'"--sysroot={cxc.parent.parent/"sysroot"}"' in link_rows[0],link_rows
         return records
-    pos=project("positive", """namespace calc { int answer() { int n=41; n=42; return n; } }
+    pos=project("positive", """#include <cstdint>
+namespace calc { int answer() { std::int32_t n=41; n=42; return n; } }
 int main(){return calc::answer();}
 """)
     # The same selected actual SDK must serve query and build. This is a
@@ -78,10 +81,14 @@ int main(){return calc::answer();}
     assert query_info["scanner"] is None and query_info["std"] is None,query_info
     for name in ("driver","frontend","linker","runtime"):
         assert discovered["components"][name]["available"] is True and discovered["components"][name]["path"]==str(cxc),discovered
-    for name in ("headers","libraries"):
-        assert discovered["components"][name]=={"available":False,"kind":"deferred","path":None},discovered
-    for name in ("manifestBytes","pathProbes","driverBytes"):
+    header_root=Path(discovered["sysroot"])/"usr/include"
+    runtime_archive=Path(discovered["sysroot"])/"usr/lib/libcxrt-minimal.a"
+    assert discovered["components"]["headers"]=={"available":True,"kind":"directory","path":str(header_root)},discovered
+    assert discovered["components"]["libraries"]=={"available":True,"kind":"archive","path":str(runtime_archive)},discovered
+    assert header_root.is_dir() and runtime_archive.is_file(),discovered
+    for name in ("manifestBytes","pathProbes","driverBytes","headerFiles","archiveBytes","archiveMembers"):
         assert type(discovered["work"][name]) is int and discovered["work"][name]>0,discovered
+    assert discovered["work"]["headerFiles"]==8 and discovered["work"]["archiveMembers"]==2 and discovered["work"]["archiveBytes"]==runtime_archive.stat().st_size,discovered
     sdk_records=[row for row in (pos/"sdk-query.exec").read_text().splitlines() if "execve(" in row and re.search(r"= 0$",row)]
     assert len([row for row in sdk_records if f'execve("{cxc}"' in row and '"sdk", "inspect"' in row])==1,sdk_records
     assert not any('"-c"' in row or '"--linker=cxclinker"' in row or "-print-search-dirs" in row or "-print-prog-name" in row for row in sdk_records),sdk_records
@@ -123,6 +130,9 @@ int main(){return calc::answer();}
     assert machine["machineInstructions"]>=machine["machineFunctions"] and machine["machineCodeBytes"]>=machine["machineInstructions"],machine
     assert machine["machineMirInstructions"]>0 and machine["machineSymbolChecks"]>=machine["machineFunctions"] and machine["machineSectionChecks"]>0,machine
     actual_object=Path(report["units"][0]["object"])
+    depfile=Path(str(actual_object)+".d").read_text()
+    for name in ("cstdint","stdint.h"):
+        assert str(header_root/name).replace(" ","\\ ") in depfile,depfile
     assert actual_object.is_file() and actual_object.stat().st_size==machine["objectBytes"]>=machine["machineCodeBytes"],machine
     exe=Path(next(iter(report["outputs"].values())))
     assert exe.read_bytes()[:4]==b"\x7fELF" and subprocess.run([str(exe)],cwd=pos).returncode==42
@@ -135,6 +145,9 @@ int main(){return calc::answer();}
         assert type(proof[name]) is int and proof[name]>=0,proof
     assert all(proof[name]>0 for name in ("objects","sections","symbols","entryAddress","textBytes","executableBytes")),proof
     assert proof["archiveMembersSelected"]<=proof["archiveMembersDecoded"] and proof["executableBytes"]==exe.stat().st_size,proof
+    assert proof["sdkScope"]=="native-sdk-installed-v1" and proof["sdkRoot"]==discovered["root"] and proof["sdkSysroot"]==discovered["sysroot"] and proof["sdkRuntimeArchive"]==str(runtime_archive),proof
+    assert type(proof["sdkRuntimeMembersDecoded"]) is int and proof["sdkRuntimeMembersDecoded"]==discovered["work"]["archiveMembers"],proof
+    assert type(proof["sdkRuntimeMembersSelected"]) is int and 0<=proof["sdkRuntimeMembersSelected"]<=proof["sdkRuntimeMembersDecoded"],proof
     assert proof["runtimeScope"]=="native-runtime-scope-v1",proof
     for name in ("runtimeMemberRequests","runtimeMemberHits","runtimeMembersBuilt","runtimeCoreObjects","runtimeSupportObjects","runtimeEhMembers","runtimeRttiMembers","runtimeTlsFileBytes","runtimeTlsMemoryBytes","runtimeTlsBlockBytes","runtimeTlsRelocations"):
         assert type(proof[name]) is int and proof[name]>=0,proof
@@ -158,7 +171,7 @@ int main(){return calc::answer();}
     assert not any(f'execve("{exe}"' in row for row in link_failure_records),link_failure_records
     assert exe.is_file() and exe.stat().st_size==old_size
     assert not any(pos.rglob("*.pending")) and not any(pos.rglob("*.native-link-facts.json"))
-    (pos/"main.cpp").write_text("namespace calc { int answer() { int n=41; n=42; return n; } }\nint main(){return calc::answer();}\n")
+    (pos/"main.cpp").write_text("#include <cstdint>\nnamespace calc { int answer() { std::int32_t n=41; n=42; return n; } }\nint main(){return calc::answer();}\n")
     def reject_evidence(result,code,line,column,unsupported):
         assert result.returncode!=0,(result.stdout,result.stderr)
         failure=json.loads(result.stdout)
@@ -216,12 +229,12 @@ int main(){return calc::answer();}
     if a.previous_native_cxc:
         prior=a.previous_native_cxc.resolve()
         info=json.loads(subprocess.check_output([str(prior),"--backend=native","--version","--json"],text=True))
-        assert info["safetyScope"]=="native-runtime-scope-v1" and info.get("linkProofScope")=="native-link-scope-v1" and info.get("sdkDiscoverySchema")!="cxc.native-sdk-discovery.v1",info
+        assert info["safetyScope"]=="native-runtime-scope-v1" and info.get("linkProofScope")=="native-link-scope-v1" and info.get("sdkDiscoverySchema")=="cxc.native-sdk-discovery.v1",info
         command=[a.strace,"-f","-e","trace=execve","-s","8192","-o",str(pos/"previous.exec"),
                  str(cx),"build","--offline"]
         res=subprocess.run(command,cwd=pos,env={**env,"CX_CXC":str(prior)},
                            text=True,capture_output=True,timeout=180)
-        assert res.returncode!=0 and "cxc.native-sdk-discovery.v1" in res.stderr+res.stdout,res
+        assert res.returncode!=0 and "invalid or mismatched native SDK discovery" in res.stderr+res.stdout,res
         trace=(pos/"previous.exec").read_text()
         assert '"-c"' not in trace and "--linker=cxclinker" not in trace,trace
     # Retain the observed CX receipt durations; these are action durations,
