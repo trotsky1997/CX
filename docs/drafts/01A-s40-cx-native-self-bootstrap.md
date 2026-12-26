@@ -235,3 +235,18 @@ missing unordered_map. One actual original Strict compiler action,
 compile 1.639001833 s, outer 1.749188292 s, exited 1, no object or link. Raw
 /evidence/S40/receipts/cx-entry-selected-g1-enum-traits-tuple-view-arena.
 No vendor semantic admission or full product acceptance.
+
+The matching CP18 unordered/optional/concepts selected original
+entry crossed unordered_map and reached nlohmann/json.hpp:184:2
+missing valarray. One actual original Strict compile
+1.784440739 s / outer 1.931427874 s, exit1, no object/link.
+Raw /evidence/S40/receipts/cx-entry-selected-g1-cp18-unordered-optional-concepts.
+No original product or vendor semantic acceptance.
+
+
+The actual matching CP19 original entry crossed valarray and reached
+vendor nlohmann/json.hpp198:2 missing <exception>. One actual
+original Strict compile1.868638088 s / outer2.040120419 s, exit1,
+zero object or link. Raw
+/evidence/S40/receipts/cx-entry-selected-g1-cp19-alias-compare-transaction.
+No original product acceptance or vendor semantic admission.

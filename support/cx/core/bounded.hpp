@@ -9,6 +9,7 @@
 
 #include <array>
 #include <compare>
+#include "bounded_order.hpp"
 #include <concepts>
 #include <cstddef>
 #include <functional>
@@ -51,11 +52,7 @@ class Bounded {
 
     constexpr bool operator==(const Bounded &) const noexcept = default;
     constexpr std::strong_ordering operator<=>(const Bounded &other) const noexcept {
-        if (value_ < other.value_)
-            return std::strong_ordering::less;
-        if (value_ > other.value_)
-            return std::strong_ordering::greater;
-        return std::strong_ordering::equal;
+        return detail::bounded_order(value_, other.value_);
     }
 };
 

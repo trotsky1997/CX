@@ -69,3 +69,13 @@ Actual distinct cxrt source crossed <concepts> and refused
 compile1.781351564 s/outer1.893974919 s, rc1, no object/link/target.
 Raw /evidence/S40/receipts/cxrt-selected-concepts-frontier. Actual
 new separate prerequisite; full product remains blocked.
+
+## CP19 actual selected compare retry
+
+Actual required cxrt.cpp crossed selected <compare> then
+refused <ranges> at original support/cx/core/bounded.hpp:17:2.
+Single actual compiler action2.595437695 s,
+2.737154661 s outer, rc1, no object/link/target. Raw
+/evidence/S40/receipts/cxrt-selected-compare-frontier.
+Distinct actual prerequisite, no speculative generic range
+claim and full product remains blocked.

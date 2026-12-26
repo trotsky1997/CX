@@ -51,3 +51,17 @@ compile1.727465660 s/outer1.819077455 s, rc1, no object, accepted
 proof, link or target. Raw /evidence/S40/receipts/codec-selected-optional-frontier.
 This reveals actual needed selected string-view operation (lane3);
 not a new guessed header or full self-bootstrap claim.
+
+## CP19 actual selected suffix retry
+
+Actual original codec.cpp crossed the selected string-view
+ends_with semantic blocker on CP19 matching selected runtime.
+The actual complete frontend reached Strict checking, returned1
+with 64 errors (first precise type_traits_core.hpp:9:19, template
+parameter outside native basic substitution proof). Actual
+compiler action2.800295918 s/outer2.908739380 s, no object,
+accepted safety proof, link or target. Raw
+/evidence/S40/receipts/codec-selected-suffix-frontier. This is now
+a genuine language/Strict proof frontier, not another missing
+partial SDK header. No downgrade to ordinary or completed
+self-bootstrap claim; narrow actual needed proof assigned.
