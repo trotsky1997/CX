@@ -1,0 +1,15 @@
+# S15 · Native SDK target and component discovery
+
+Base official milestone/0.1.0-m2-s14. S15 four scoped gates actually passed. Native-first, strict-safe-first, efficiency-first. 07B minimal SDK layout/target/capability discovery, actual target identity and explicit Native SDK/sysroot/runtime component paths; discover only genuine available components needed by selected target/request, report unsupported/missing accurately, no probing external C/C++ compiler as Native or host substitution. S16 minimal SDK headers/runtime closure install/use, S17 Native modules and later packaging/platform work remain frozen. Current stage must not claim full SDK or manufacture missing artifacts.
+
+## Six unique current-stage deliverables
+- [x] CXC actual Native SDK discovery interface, genuine target/layout/capabilities and actual Native driver/runtime helper/component paths, explicit missing/unknown diagnostic, measured real path/capability work; source and actual tests. Sole shared producer build.
+- [x] CX independent actual user discovery fixture, legitimate target/root/required capabilities, observed actual minimal component selection, concrete Native user run if discovery reveals an actual available scope; precise controlled mismatched target/missing component/unsafe path failures and restoration; unit, actual trace and draft. Not S16 header installation.
+- [x] CX canonical SDK discovery and consumer interface, exact actual CXC contract, target/root/component coherence and previous Native runtime/ABI/link proof, old/Hosted/fallback or missing/contradictory capability reject; actual targeted unit, default actual cargo-like discovery and doc draft.
+- [x] Actual safety validation of explicit SDK roots/path components/target identity/files and declared capabilities, safe normalization/containment/no accidental external path or compiler; precisely controlled missing/mismatch/unsupported input rejection, no stale artifact. Distinct policy source, unit/actual tests and draft.
+- [x] Independent actual SDK discovery workload and resource instrumentation: true staged legitimate components and requests, exact target/capability observations and controlled negative roots, actual selected path/probe/open work and timing; fix only measured actual redundancy. No fake component or later install.
+- [x] Shared official genuine CXC/CX build, actual default/independent discovery and current available Native runtime dogfood, actual exec/path audit, no external frontend probing; normal necessary dependency actions from preserved S14 actual cache, measured build/link times and new complete cached config persistence.
+
+Speed: exact interface and separate files first, implement/source test/real instrumentation/draft before sole shared build, same final artifacts and actual tests only. Four gates actual pass. No old CLI compatibility, manual hash verification, cross-review, unrelated baseline, premature optimization, GitHub Actions. S16+ frozen until both S15 releases pass.
+
+[Joint actual receipt](stage-15-native-sdk-joint-receipt.md).
