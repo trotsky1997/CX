@@ -23,7 +23,8 @@ from s16_native_sdk_trace import trace_observation, header_accesses, component_a
 PACKAGE = "s16-native-sdk-consumption"
 SOURCES = {"a.cpp", "main.cpp"}
 STRICT_HEADERS = (INCLUDE / "cstdint", INCLUDE / "climits", INCLUDE / "stdint.h", INCLUDE / "limits.h")
-ORDINARY_HEADERS = (INCLUDE / "cstring", INCLUDE / "cstddef", INCLUDE / "string.h", INCLUDE / "stddef.h")
+ORDINARY_HEADERS = (INCLUDE / "cstring", INCLUDE / "cstddef", INCLUDE / "string.h", INCLUDE / "stddef.h",
+                    *STRICT_HEADERS)
 DIAGNOSTICS = {
     "missing-header": "native SDK header is missing, linked or not a bounded regular file: cstdint",
     "unsafe-archive": "native SDK runtime archive is missing, linked or not a bounded regular file",

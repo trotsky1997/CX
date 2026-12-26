@@ -9,6 +9,7 @@ from s15_native_sdk_layout import ARCHIVE, INCLUDE, sdk_link_proof
 from s16_native_sdk_consumption_cli import DIAGNOSTICS, sysroot_argument
 from s16_native_sdk_trace import trace_observation, header_accesses, component_accesses
 from s15_native_sdk_trace import no_build_or_stale
+from s16_native_sdk_install import validate_install_trace, trusted_install_staging
 
 
 class InstalledSDKGateUnit(unittest.TestCase):
@@ -56,6 +57,30 @@ class InstalledSDKGateUnit(unittest.TestCase):
             host_read = text.replace("= -1 ENOENT (No such file or directory)", "= 8</usr/include/bad.h>")
             with self.assertRaises(AssertionError):
                 header_accesses(trace_observation(host_read, driver, root), root, [INCLUDE / "cstdint"])
+
+    def test_only_exact_private_installer_stage_driver_may_compile_runtime(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            target = root / "installed"
+            source = root / "producer/sdk"
+            installer = source / "install_native_minimal.py"
+            original = root / "producer/bin/cxc"
+            stage = root / ".cxc-native-sdk-actual"
+            driver = stage / "bin/cxc"
+            self.assertEqual(trusted_install_staging(driver, target), stage)
+            self.assertIsNone(trusted_install_staging(root / "other/.cxc-native-sdk-lookalike/bin/cxc", target))
+            self.assertIsNone(trusted_install_staging(root / ".cxc-native-sdk-/bin/cxc", target))
+            self.assertIsNone(trusted_install_staging(root / ".cxc-native-sdk-actual/bin/cxcfronted", target))
+            rows = [{"exe": str(driver), "argv": [str(driver), "--backend=native", "-nostdinc", "-nostdinc++",
+                     "-c", str(source / "runtime" / (name + ".cpp")), "-o", str(stage / "build" / (name + ".obj"))]}
+                    for name in ("memory", "string")]
+            self.assertEqual(validate_install_trace(rows, installer, original, target, root), (2, 0))
+            wrong = [{**rows[0], "exe": str(root / "other/.cxc-native-sdk-actual/bin/cxc")}, rows[1]]
+            with self.assertRaises(AssertionError):
+                validate_install_trace(wrong, installer, original, target, root)
+            wrong = [{**rows[0], "argv": rows[0]["argv"][:-1] + [str(root / "outside.obj")]}, rows[1]]
+            with self.assertRaises(AssertionError):
+                validate_install_trace(wrong, installer, original, target, root)
 
     def test_component_refusal_no_stale_guard(self):
         self.assertEqual(set(DIAGNOSTICS), {"missing-header", "unsafe-archive",
