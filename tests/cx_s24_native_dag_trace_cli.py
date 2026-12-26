@@ -64,7 +64,9 @@ def main():
             unit = f'{name}_unit.cpp'
             manifest = (f'[package]\nname = "{name}"\nversion = "0.1.0"\ncpp = 26\n\n'
                         '[toolchain]\nchannel = "stable"\ncompiler = "cxc"\n\n'
-                        f'[native]\nkind = "{kind}"\nmodules = false\noutput = "{name}"\nsources = ["{name}/{unit}"]\n')
+                        f'[native]\nkind = "{kind}"\nmodules = false\n'
+                        + (f'output = "{name}"\n' if kind == 'app' else '')
+                        + f'sources = ["{name}/{unit}"]\n')
             if deps:
                 manifest += '\n[dependencies]\n' + ''.join(f'{dep} = "workspace"\n' for dep in deps)
             write(root / name / 'cx.toml', manifest)

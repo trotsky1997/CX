@@ -45,7 +45,50 @@ cancellation, and actual receipt topology gates using inert metadata
 only. Real elapsed time is retained per workflow action, not a
 comparative performance benchmark.
 
-Actual final shared CX run pending.
+Actual final independent shared-artifact run exited 0. Both initial
+build and run reported five planned/succeeded actions, five dependency
+edges, two requested/effective workers, two worker loops, peak active
+two, five starts/ready pushes/ready pops, zero failed/skipped actions.
+The compiler process audit independently recorded peak two. The
+first build's left/right child intervals overlapped for 30.467 ms;
+the run's siblings overlapped for 33.526 ms. Both followed the
+completed core child and finished before app compilation; link
+followed all four unique actual input objects. Scheduler elapsed
+249186 us and 246089 us respectively, not baseline comparisons.
+
+Observed object sizes core 848, left 976, right 1024 and app 1176
+bytes. Actual .text direct E8 relocations (type 4, addend -4)
+left->core offset 2; right->core offsets 12,24;
+app->left offsets 7,32; app->right offsets 57,82. The original
+observer correctly required actual direct-call relocations but
+incorrectly inherited a two-call minimum for left's one authored
+call. The test-only final correction requires exact 1/2/2/2
+distinct calls, preserving the historical default minimum and
+all symbol/bounds checks. The same actual production binary then
+passed. Actual accepted Native link proof covered five objects
+(four selected sources plus runtime core), 17 relocations,
+375 text bytes, SDK archive two decoded and zero selected members.
+Read-only image observation found x86-64 ET_EXEC 4096 bytes,
+entry 4194752. Actual target exits 42.
+
+Default Strict failed before any compile with compiler diagnostic
+'native CXC currently supports selected local source-only project targets';
+there was no ordinary fallback. Core and left changed sources
+both failed with actual 'undeclared function name' at line 1,
+column 56. Core started one/failed one/skipped four; left
+started three/succeeded two/failed one/skipped two, with right
+finishing and neither app nor link starting. Stale lock failed
+with locked, missing or stale package configuration for linux-x64,
+before compile. All four refusals left earlier accepted generation
+bytes and lock unchanged; no fresh product survived, no link or
+stale target executed, and each same-path recovery returned 42.
+
+Actual workflow counted 28 Native compiler executions (26 accepted
+and two rejected), six internal links, five actual target executions,
+18 driver queries, no Internet connection attempt or external compiler
+fallback. The whole runner measured 4.42700749495998 seconds internally
+and 4.493131495 seconds externally. Pure observation units passed 3/3.
+No S25 incrementality or cross-package Strict claim is made.
 
 Reproduce:
     python3 tests/s24_native_dag_unit.py

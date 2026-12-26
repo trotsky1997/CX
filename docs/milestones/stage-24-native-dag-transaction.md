@@ -38,8 +38,33 @@ then semantic compile failure, then valid-source unresolved symbol link
 failure, and actual recovery. It asserts terminal scheduler observations,
 no downstream starts after cancellation, no new or pending generation,
 exact preservation of earlier committed bytes/lock, and fresh successful
-physical output. Actual results await the single shared S24 CX build.
+physical output. The single shared S24 CX build and actual acceptance completed.
 
 ELF header and section-layout reference (System V ABI):
 https://gabi.xinuos.com/elf/02-eheader.html
 https://gabi.xinuos.com/elf/03-sheader.html
+
+
+## Measured acceptance
+
+Sole production CX build: 12/12 actual actions, exit zero,
+41.722538104 s. The direct transaction/ELF extent unit compiled and ran
+with rc0/0 (2.797429773 s compile; 3.297650 ms execution). The final
+independent actual CLI runner passed all five observations in
+0.403205869 s: real package lock rc0 0.032192489 s; actual internal link
+and run42 0.089773168 s; actual compile rejection rc1 0.064611139 s;
+actual unresolved-symbol link refusal rc1 0.073287077 s; actual recovery
+run42 0.074848198 s.
+
+The compiler failure reported undeclared name: two actions actually
+started with peakActive=2, one finished successfully, one failed, and
+app compilation plus final link were skipped (both start ordinals null).
+The failure ordinal was 4, both started actions had terminal finish
+ordinals and neither dependent started. The separate valid-source
+missing-definition link refused with actual CX4010 for value: all three
+package compile actions succeeded, final link failed, peakActive=2,
+failure ordinal 8. In both cases no executable/output receipt, no new
+or lingering pending generation, unchanged earlier committed executable
+bytes, and unchanged lock were observed. Recovery ran the newly
+published generation, not the earlier executable. No malformed object
+was executed and no ordinary cross-package build was labeled Strict.

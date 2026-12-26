@@ -90,7 +90,7 @@ def defined_function(sections, symbols, names):
     return sym
 
 
-def call_relocations(sections, symbols, caller, callee_name, external=False):
+def call_relocations(sections, symbols, caller, callee_name, external=False, *, minimum_calls=2):
     """Observe actual E8 call relocations within a real caller extent."""
     total_relocations = 0
     calls = []
@@ -127,8 +127,9 @@ def call_relocations(sections, symbols, caller, callee_name, external=False):
                 calls.append({"section": target["name"], "offset": offset,
                               "type": relocation, "symbol": rows[symbol]["name"],
                               "addend": addend, "opcode": "e8"})
-    require(len({(c["section"], c["offset"]) for c in calls}) >= 2,
-            "missing two distinct emitted calls to the real callee")
+    require(type(minimum_calls) is int and minimum_calls > 0, "invalid expected minimum call count")
+    require(len({(c["section"], c["offset"]) for c in calls}) >= minimum_calls,
+            f"missing {minimum_calls} distinct emitted calls to the real callee")
     return total_relocations, calls
 
 

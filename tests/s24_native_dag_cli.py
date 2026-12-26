@@ -18,17 +18,18 @@ from s24_native_dag_observe import observed_children, actual_success, actual_fai
 
 
 def symbol_witness(objects):
-    pairs = (("left","core","left_value","core_value"),("right","core","right_value","core_value"),
-             ("app","left","main","left_value"),("app","right","main","right_value"))
+    pairs = (("left","core","left_value","core_value",1),("right","core","right_value","core_value",2),
+             ("app","left","main","left_value",2),("app","right","main","right_value",2))
     witnesses=[]
-    for caller,provider,source,target in pairs:
+    for caller,provider,source,target,expected_calls in pairs:
         sections,symbols=read_tables(objects[caller].read_bytes())
         provider_sections,provider_symbols=read_tables(objects[provider].read_bytes())
         src=defined_function(sections,symbols,{source})
         dst=exact_global(provider_symbols,target,True)
         incoming=exact_global(symbols,target,False)
-        _,calls=call_relocations(sections,symbols,src,target,external=True)
-        assert calls and dst["binding"]==incoming["binding"]==1
+        _,calls=call_relocations(sections,symbols,src,target,external=True,minimum_calls=expected_calls)
+        assert len(calls)==len({(c["section"],c["offset"]) for c in calls})==expected_calls
+        assert dst["binding"]==incoming["binding"]==1
         witnesses.append({"consumer":caller,"provider":provider,"symbol":target,"callRelocations":calls})
     return witnesses
 
