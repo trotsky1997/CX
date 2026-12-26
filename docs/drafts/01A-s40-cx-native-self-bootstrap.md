@@ -182,3 +182,20 @@ actual missing functional include at vendor nlohmann/json.hpp
 23:2 and reached the next genuine missing initializer_list
 include at 24:2. This is a measured header dependency frontier,
 not acceptance of the vendor body or full product.
+
+The next actual combined selected runtime entry-only retry
+crossed the prior initializer_list include at vendor line24.
+The unchanged required C++29 Strict original main source
+exited 1 on nlohmann/json.hpp:26:6, missing iosfwd.
+Actual compiler action 0.958310455 s, outer 1.143528764 s;
+one compile, no object, link or alternative tool. This is
+actual source-frontier advancement, not vendor or Strict
+product acceptance.
+
+The following actual entry-only retry with selected
+freestanding-runtime crossed iosfwd at vendor line26 and
+iterator at line28, reaching genuine missing memory at
+nlohmann/json.hpp:29:2. The unchanged required source compiler
+action took 3.455596059 s (3.837759832 s outer), exited 1.
+One actual compile, zero objects or links. No claim that
+stream types or the vendor JSON body are fully supported.

@@ -87,3 +87,10 @@ Current S40 parent remains open, zero complete Native generations. Next real sou
 
 S40 still open zero complete generations, original required CXC 709/one rejected/708 deferred, actual CX full graph unresolved. Next exact observed ostream/iosfwd requirements, genuine output API or real forward declarations, and actual related Strict proof. No S41.
 
+### Verified partial checkpoint 12
+- [x] Genuine declaration-only selected Native iosfwd header shares existing owned template declarations, no fake stream bodies/state. Direct7/7 and actual installed7/7, both include orders with actual selected owning string target42, precise incomplete object/member and unproved Strict pointer refusals. Actual CX original source crosses iosfwd and iterator, now nlohmann/json.hpp29:2 missing memory; no object/link.
+- [x] Actual interpretation/driver byte-sink migration and distinct original quote policies. Direct interpreter actual target42, 115 stdout/35 stderr bytes, 28 writes/13 matched allocations, sticky failure and raw high bytes; observer canonical relative paths corrected, retained actual inspection, only necessary artifact recreated. Actual driver quote retained object and four remaining actions passed including native target42, true production plan and diagnostic JSON report, exact raw UTF8/invalid replacement, 19 matched allocations/releases, actual 125 byte diagnostic. Genuine CXC original source crosses ostream via actual migration, next dev/cxc_interpret.h:8:2 missing sys/wait.h, 709/1/0/708.
+- [x] Real three immutable parameter checked input range end used by production planner. Actual Strict10/10, LowIR11/11, independent4/4 with30 boundary cases15 accepted/15 refused, exact physical add guard and no target allocation. Shared actual maintenance6 CXX+link14.698783317s, combined installed actual; no generation.
+
+Still S40 parent open zero full Native generations. Next observed actual native process wait/exit decoding and genuine memory allocator/owner dependencies. No S41, no stage release before actual full dual.
+
