@@ -165,3 +165,111 @@ or BMI appeared. Actual graph sources are alpha/provider.cppm,
 beta/provider.cppm and app/main.cpp, with the previously
 installed Native CXC as the physical scanner. No Native
 Strict body acceptance or product bootstrap is inferred.
+
+### Same-invocation imported-body proof prerequisite
+
+CXC actual coordinated next candidate contains the narrow
+native-strict-module-program-v1 scope: one combined Program
+with independently parsed typed scalar providers and actual
+importer bindings, in-memory interface encoding/readback,
+exact admitted imported FunctionEntity identities, cross-unit
+summary edges, and final physical CFG/MIR/ABI/ELF proof.
+The actual direct compiler CLI passed all 11 observations in
+99.733542 ms, including real internal link and target42.
+The direct manifest unit first had a test-link dependency
+omission (native_module_bmi.o), then passed with actual
+configured dependency in 1.742449871 s compile/link and
+5.811888 ms run. Accepted actual 2 sources, 3 functions,
+3 edges/2 cross-unit, 3 summary builds/reuses, 1 provider
+and 1 importer, 134 interface bytes / 1 record, 1 typed
+binding, 2 imported calls and 1 interface reuse, object
+2792 bytes. CXC candidate physical driver 38733488 bytes.
+Canonical CXC draft and raw maintained by the compiler
+owner; no duplicate compiler execution here.
+
+### Actual CX consumer integration (narrow selected graph)
+
+The current selected CXC --version JSON and SDK inspect
+capability must agree on native-strict-module-program-v1;
+otherwise the previous actual metadata preflight refuses
+unproved imported bodies. On the real new scope, CX performs
+one actual P1689 scan for each selected source in the
+execution path, before any group compiler or linker action.
+No duplicate scan or proof from the package lock. Only
+independent PUBLIC primary scalar provider packages, one
+ordinary importer source in one root app, distinct selected
+providers matching direct dependencies and observed imports,
+same edition, and the bounded source-only option profile
+are admitted. This is the actual proven CXC subset, not the
+full own-source module graph.
+
+The selected exact sources and imports form a fresh explicit
+combined compiler manifest. The producer's actual paired
+Strict safety and ownership evidence must match the physical
+ELF object, source order, edition, manifest extent, exact
+provider/importer unit identities and actual in-memory
+interface record/byte totals, binding/call/reuse counts. Every
+observed cross-unit summary edge must originate in the
+importer and reach an actually imported provider unit. Native
+internal linking consumes only the one fresh verified object
+and actual selected SDK runtime. Report graph/body acceptance
+is recorded only after genuine paired body and physical link
+proof. No separate BMI publication or cache reuse. Failure
+removes the private new attempt and preserves prior valid
+generation; no stale execution.
+
+A bounded direct receipt unit tests exact shape and
+contradictions, not source proof by itself. Actual CLI tests
+two-provider and single-provider default Strict execution,
+unknown/unselected import refusal before group compile,
+private and unsafe provider refusal during actual compile,
+prior valid artifacts unchanged, no stale link/target, and
+actual restoration. Obsolete default-Strict reject cases in
+earlier ordinary-only fixture runners are superseded by this
+actual selected same-process positive/negative route; direct
+standalone external BMI Strict rejection remains unchanged.
+The first S40 metadata-only real evidence above remains
+historical and genuine. Final downstream measurements pending
+the affected CX build; full self-host remains blocked.
+
+### Measured CX Strict module program bridge
+
+Actual affected Ninja build four actions (commands/build/runner
+and link), rc0, 35.571599176 s. The configured direct receipt
+validator passed all 14 checks, compile 4.801252340 s,
+link 11.995034276 s, run 9.803409 ms. Actual integrated CLI
+passed all eight observations, outer 5.270040042 s; raw
+/evidence/S40/receipts/module-bridge-cli/observations.json.
+
+Actual two-provider build rc0 639.649907 ms, run42
+996.875975 ms, restored run42 687.537118 ms. Each performed
+3 CXC dependency scans, 1 fresh combined group compile,
+1 Native internal link; only runs execute a target. Actual
+3 source TUs, 5 checked functions, 6 source edges / 4
+cross-unit, 5 summary builds and 6 reuses; 2 provider typed
+interface records / 314 bytes, 2 bindings and 2 interface
+reuses, 4 selected imported calls, 287-byte manifest,
+4152-byte verified ELF object. Physical link 2 objects
+including runtime, 1 SDK archive, 16 relocations, 4096-byte
+validated executable. The distinct single-provider run42
+567.790530 ms performed 2 scans, 1 compile, 1 link, 1
+target: 2 TUs, 3 checked functions, 3 edges / 2 cross-unit,
+1 record / 162 bytes, 1 binding/reuse, 2 selected calls,
+193-byte manifest, 3256-byte object; 2 linked objects,
+1 SDK archive, 13 relocations, 4096-byte executable.
+
+Actual unknown import rc1 459.696550 ms, missing selected
+provider rc1 449.167574 ms: 3 successful metadata scans,
+no group compile/link/target, exact unobserved module and
+selected-provider-set diagnostics. Actual private name rc1
+588.559180 ms: app/main.cpp:6:9 undeclared function name.
+Unsafe provider rc1 569.350555 ms: original provider.cppm:7:22
+CXN1003 possibly uninitialized scalar read: value. Each
+of these two had 3 scans, 1 rejected actual group compile,
+no internal link or target. All four refused cases preserve
+previous accepted artifacts and publish no new generation.
+Recovery uses fresh actual proof, not a stale executable.
+Total actual CLI 23 Native scans, 6 group compile attempts
+(4 accepted, 2 rejected), 4 internal links, 3 target
+executions, zero cache reuse. This genuine scope does not
+prove CX/CXC full own-source closure and S40 remains open.

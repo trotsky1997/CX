@@ -30,6 +30,7 @@
 #include "native_module_provider.hpp"
 #include "native_module_importer.hpp"
 #include "native_module_batch.hpp"
+#include "native_strict_module_execution.hpp"
 #include "native_sdk_module.hpp"
 #include "native_ownership_profile.hpp"
 #include "native_sdk_discovery.hpp"
@@ -2096,6 +2097,73 @@ int execute_native_module_batch(const Plan& plan,const Compiler& cc,const Option
     else cout<<u8(executable)<<"\n";
     return 0;
 }
+int execute_native_strict_module_program(const Plan& plan,const Compiler& cc,const Options& opt) {
+    const auto started=std::chrono::steady_clock::now();
+    if(!native_cxc_sdk(cc)||!native_strict_module_capability(cc.native_sdk_discovery))
+        fail("module","selected CXCfronted cannot prove a same-invocation Strict module program");
+    const auto selection=native_strict_module_application(plan,opt,strict_module_graph_preflight(plan,cc,opt));
+    const auto& program=selection.program;
+    const auto package_graph=package_action_graph(plan,plan.lock_request);
+    if(package_graph.at("status")!="resolved")fail("module","Strict module program requires a closed selected package graph");
+    const auto parent=artifact(plan.root,"native-strict-module-program","Native Strict module grouped products");
+    fs::create_directories(parent);
+    if(fs::is_symlink(parent))fail("module","Strict module program requires a physical artifact parent");
+    const auto fresh=local(parent,nonce(),"Native Strict module grouped transaction");
+    if(!fs::create_directory(fresh))fail("module","cannot create fresh Strict module program transaction");
+    ProviderProducts transaction{fresh};
+    const auto object=fresh/"combined.o",facts=fresh/"ownership.json",manifest=fresh/"module-program.tsv";
+    const auto request=native_strict_module_request(selection);
+    write(manifest,request);
+    Strings args={"--backend=native","--target=linux","--compile-device=cpu","-std=c++"+std::to_string(program.edition),
+                  "-fdiagnostics-color=never"};
+    cc.runtime_flags(args);
+    args.insert(args.end(),{"-nostdinc","-nostdinc++",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+        "-fmodules-ts","--strict","--strict-module-program="+u8(manifest),opt.release?"-O2":"-O0",
+        "--ownership-facts="+u8(facts),"-c","-o",u8(object)});
+    Json diagnostics;
+    const auto before=std::chrono::steady_clock::now();
+    compile_source(cc,plan.root,plan.root,selection.units.back().source,args,
+        "compiling Native Strict module program",diagnostics,opt);
+    const auto unit_us=std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now()-before).count();
+    const auto safe=native_runtime_strict_sidecar(object);
+    for(const auto& file:{object,facts,safe,manifest})
+        if(fs::is_symlink(file)||!fs::is_regular_file(file))
+            fail("module","Strict module program did not produce a fresh object and paired proofs");
+    if(fs::file_size(facts)>1024*1024||fs::file_size(safe)>1024*1024||
+       fs::file_size(manifest)!=request.size()||read(manifest)!=request)
+        fail("module","Strict module program proof bounds or selected manifest mismatch");
+    const auto object_bytes=require_native_dag_object(object);
+    const auto safety=native_runtime_strict_report(read(safe),program.edition);
+    if(!safety)fail("module","invalid Strict module program safety proof");
+    const auto ownership=native_ownership_report(read(facts),program.sources,program.edition,object,object_bytes,*safety);
+    if(!ownership||!native_strict_module_report(*ownership,selection,request.size()))
+        fail("module","invalid or mismatched same-invocation Strict module program ownership proof");
+    const auto app=local(fresh,program.output,"Strict module program application");
+    if(fs::exists(app))fail("module","Strict module program application conflicts with current artifacts");
+    Strings link_args={u8(object)};
+    cc.runtime_flags(link_args);
+    link_args.insert(link_args.end(),{"--linker=cxclinker",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+                                       "-o",u8(app)+".pending"});
+    const auto linked=link_product(plan.root,cc,opt,"",app,cc.exe,link_args,{u8(object)},"app",{});
+    auto graph=selection.graph;
+    graph["bodySafety"]="proved-closed-source";graph["accepted"]=true;
+    graph["proofSource"]="native-strict-module-program-v1";
+    Json data={{"schema",1},{"compiler",cc.data()},{"plan",plan.data()},{"status","linked"},
+        {"compiled",1},{"cached",0},{"nativeOwnership",*ownership},{"nativeStrictModuleProgram",ownership->at("moduleProgram")},
+        {"moduleImportMode","strict-closed-source"},{"nativeModuleGraph",graph},{"packageActionGraph",package_graph},
+        {"nativeSafety",{{"scope","native-runtime-scope-v1"},{"fullStrict",false},{"frontend","CXCfronted"}}},
+        {"units",Json::array({{{"sources",program.sources},{"object",u8(object)},{"nativeSafety",*safety},{"microseconds",unit_us}}})},
+        {"outputs",{{"app",u8(app)},{"object",u8(object)},{"manifest",u8(manifest)},{"ownership",u8(facts)}}},
+        {"links",{{program.app,link_args}}},{"linkDetails",{{program.app,linked.details}}},
+        {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now()-started).count()}}}};
+    transaction.keep=true;
+    if(opt.command=="run")return launch(app,opt,plan.root,data);
+    if(opt.json)build_event(opt,data);
+    else cout<<u8(app)<<"\n";
+    return 0;
+}
 int execute_native_strict_program(const Plan& plan,const Compiler& cc,const Options& opt) {
     const auto started=std::chrono::steady_clock::now();
     const auto program=native_strict_program(plan,opt);
@@ -2360,6 +2428,7 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
 int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
     if(ordinary_native_dag(opt))return execute_native_package_dag(plan,cc,opt);
     if(native_sdk_module_requested(plan))return execute_native_sdk_module(plan,cc,opt);
+    if(native_strict_module_requested(plan,opt))return execute_native_strict_module_program(plan,cc,opt);
     if(native_module_batch_requested(plan))return execute_native_module_batch(plan,cc,opt);
     if(opt.execution_mode=="strict-program"){
         if(!native_cxc_sdk(cc) || !native_strict_request(opt))fail("ownership","strict-program requires CXCfronted");

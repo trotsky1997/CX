@@ -171,6 +171,9 @@ int launch(const Path &app, const Options &opt, const Path &root, const Json &su
         if(summary.contains("nativeOwnership")) {
             result["nativeOwnership"]=summary.at("nativeOwnership");
             result["outputs"]=summary.at("outputs");
+            if(summary.contains("nativeStrictModuleProgram"))
+                for(const char* key:{"nativeStrictModuleProgram","nativeModuleGraph","moduleImportMode","packageActionGraph","units"})
+                    result[key]=summary.at(key);
         }
         if(opt.api_service){
             result["nativeApiService"]=native_api_service_report(*opt.api_service);

@@ -1,6 +1,6 @@
 #include "native_sdk_module.hpp"
 #include "native_module_batch.hpp"
-#include "native_strict_module_graph.hpp"
+#include "native_strict_module_execution.hpp"
 #include "native_package_dag.hpp"
 #include "project_model_work.hpp"
 #include "project_selection.hpp"
@@ -513,7 +513,7 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
     const bool sdk_module=!sdk_module_component.empty();
     if(sdk_module)(void)native_sdk_module_application(plan,opt);
     const bool module_batch=native_module_batch_requested(plan);
-    const bool strict_module_group=module_batch && native_strict_request(opt) && (opt.command=="build"||opt.command=="run");
+    const bool strict_module_group=native_strict_module_requested(plan,opt);
     if(module_batch&&!strict_module_group)(void)native_module_batch_application(plan,opt);
     const auto selected=choose_compiler(plan,opt);
     Compiler target(sdk_module?(sdk_module_component=="core-module"?"native-sdk-core-module":"native-sdk-modules"):
@@ -524,10 +524,11 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
         fail("cpp2","selected CXCfronted SDK lacks native-cpp2-scalar-v1");
     if (native_strict_request(opt) && !independent_native)
         fail("compiler","the Native-safe product requires an independent CXCfronted SDK");
-    if(strict_module_group)strict_module_graph_preflight(plan,target,opt);
+    if(strict_module_group&&!native_strict_module_capability(target.native_sdk_discovery))
+        reject_unproved_module_graph(strict_module_graph_preflight(plan,target,opt));
     if(ordinary_native_dag(opt) && !independent_native)
         fail("compiler","ordinary-native requires the independent CXCfronted SDK");
-    if (independent_native && !ordinary_native_dag(opt) && !module_batch && !sdk_module) {
+    if (independent_native && !ordinary_native_dag(opt) && !module_batch && !sdk_module && !strict_module_group) {
         const bool importer=native_module_importer_requested(plan);
         const bool provider=native_module_provider_requested(plan);
         const bool single=provider || importer || opt.command=="run" ||
@@ -713,6 +714,11 @@ NativeSdkSelection discover_native_sdk(const Path& driver,const string& target,c
     if((cpp2_version==info.end())!=(cpp2_discovery==capabilities.end()) ||
        (cpp2_version!=info.end() && (!cpp2_version->is_string()||*cpp2_version!=*cpp2_discovery)))
         fail("sdk","CXCfronted returned inconsistent built-in Cpp2 capability");
+    const auto strict_module_version=info.find("strictModuleProgramScope");
+    const auto strict_module_discovery=capabilities.find("strictModuleProgramScope");
+    if((strict_module_version!=info.end())!=(strict_module_discovery!=capabilities.end()) ||
+       (strict_module_version!=info.end()&&(!strict_module_version->is_string()||*strict_module_version!=*strict_module_discovery)))
+        fail("sdk","CXCfronted returned inconsistent Strict module program capability");
     return {std::move(*identity),std::move(*inspected)};
 }
 

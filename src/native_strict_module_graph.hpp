@@ -182,9 +182,13 @@ inline void strict_module_options(Strings& args,const Json& options,const Path& 
         }
 }
 // This is a real dependency preflight, not a safety receipt. It is invoked
-// before any Strict module compile/link. Current CXC does not yet prove
-// imported bodies, so even a complete observed dependency graph is refused.
-[[noreturn]] inline void strict_module_graph_preflight(const Plan& plan,const Compiler& cc,const Options& opt) {
+// before any Strict module compile/link. A complete graph alone
+// cannot authorize imported body safety; the selected producer must prove it.
+struct StrictModuleGraphObservation {
+    std::vector<StrictModuleUnit> units;
+    Json proof;
+};
+inline StrictModuleGraphObservation strict_module_graph_preflight(const Plan& plan,const Compiler& cc,const Options& opt) {
     auto units=strict_module_inventory(plan,opt);
     Json proof={{"schema","cx-native-strict-module-graph/1"},{"producer",u8(cc.exe)},
         {"target",plan.target.id},{"plannedUnits",units.size()},{"scannedUnits",0},
@@ -238,6 +242,10 @@ inline void strict_module_options(Strings& args,const Json& options,const Path& 
     proof["topologicallyOrderedUnits"]=graph.ordered;
     proof["graphValidated"]=graph.valid;
     if(!graph.valid)reject("Native Strict module graph rejected: "+graph.error);
-    reject("Native Strict module graph dependencies validated; imported body safety is not proved");
+    return {std::move(units),std::move(proof)};
+}
+[[noreturn]] inline void reject_unproved_module_graph(const StrictModuleGraphObservation& graph) {
+    internal::Failure error("module","Native Strict module graph dependencies validated; imported body safety is not proved");
+    error.evidence["nativeModuleGraph"]=graph.proof;throw error;
 }
 }

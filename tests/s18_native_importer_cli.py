@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Actual CX ordinary module importer dogfood; default Strict remains fail-closed."""
+"""Actual ordinary Native importer dogfood; S40 selected Strict group has a separate gate."""
 import argparse
 import json
 import os
@@ -142,16 +142,14 @@ def main():
         observed_run = observe("good-run", current)
         parent = current["provider"]["object"].parent.parent
         failures, restored = {}, {}
-        for case, line, reason in NEGATIVE + (("default-strict", 2, "native module importer cannot prove imported body safety in Strict mode"),):
+        for case, line, reason in NEGATIVE:
             dirs = {v.name for v in parent.iterdir()}
             previous = [current["provider"]["object"], current["provider"]["bmi"], current["importer"]["object"], current["app"]]
             contents = {v: v.read_bytes() for v in previous}
-            if case != "default-strict":
-                source.write_bytes((fixture / "changes" / (case + ".cpp")).read_bytes())
-            bad, failed = run(case, "run", None, ordinary=case != "default-strict")
+            source.write_bytes((fixture / "changes" / (case + ".cpp")).read_bytes())
+            bad, failed = run(case, "run", None)
             diagnostic_output = bad.stderr + "\n" + bad.stdout
-            refused = (strict_policy_diagnostic(diagnostic_output, source, reason)
-                       if case == "default-strict" else source_diagnostic(diagnostic_output, source, line, reason))
+            refused = source_diagnostic(diagnostic_output, source, line, reason)
             assert refused, (case, bad.stderr, bad.stdout)
             assert {v.name for v in parent.iterdir()} == dirs, failed
             assert all(v.read_bytes() == data for v, data in contents.items())

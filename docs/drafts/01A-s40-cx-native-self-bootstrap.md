@@ -125,3 +125,37 @@ links, no object, no foreign subprocess and no external
 connection. The earlier actual canonical build refusal remains
 separate evidence; neither attempt is a sufficient or
 successful full CX bootstrap.
+
+### Next genuine selected header entry prerequisite
+
+The CXC owned algorithm/utility/iterator/trait elementary kernels have
+genuine Native ordinary acceptance, but not general Strict body proof.
+Their new finite freestanding-headers SDK component explicitly owns
+only eight selected header files, including a real standard-named
+algorithm bridge to those same implementations. The actual independent
+installed consumer validates that scope separately; unsupported
+names are not fabricated, and no host next-header fallback is allowed.
+
+The affected original entry-only attempt adds the explicit actual
+selected header component and required freestanding flag to the
+otherwise unchanged original C++29 Strict source/context. The
+runner refuses using this diagnostic selection as a canonical
+build override. The prior actual canonical plan and module rejection
+remain separately retained, and the original vendor/required CX
+source, dependencies and compiler feature requirements are unchanged.
+The actual next source diagnostic determines the remaining SDK
+dependency, not a claim of complete std, vendor parsing or
+full CX Native Strict self-bootstrap.
+
+The actual entry-only selected header retry exited 1
+(0.552435187 s outer, 0.367518491 s compiler action). It selected the
+real installed native-freestanding-headers SDK with -ffreestanding and
+the explicit component selector, then used the unchanged required
+src/main.cpp, C++29 Strict, actual manifest-authored includes and
+defines. The genuine source chain reached third_party/include/
+nlohmann/json.hpp:23:2 missing <functional>, after crossing the
+previous real line 21:2 missing <algorithm>. One actual Native
+compile occurred, zero links; no object, unexpected executable or
+external connection. There is no inference of complete vendor
+parsing or Native Strict product proof. The previously blocked
+canonical graph/admission remains separate evidence.

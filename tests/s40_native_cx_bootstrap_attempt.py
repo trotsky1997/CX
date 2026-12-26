@@ -105,7 +105,11 @@ def main():
     p.add_argument("--strace",default="strace")
     p.add_argument("--entry-only",action="store_true",
                    help="repeat only the affected original-source probe after project include adaptation")
+    p.add_argument("--entry-sdk-component", choices=["freestanding-headers"],
+                   help="explicit selected Native-owned freestanding header entry probe only")
     a=p.parse_args()
+    if a.entry_sdk_component and not a.entry_only:
+        p.error("--entry-sdk-component requires --entry-only")
     cx=a.cx.resolve(strict=True);cxc=a.cxc.resolve(strict=True);source=a.source.resolve(strict=True)
     tracer=Path(shutil.which(a.strace) or a.strace).resolve(strict=True)
     assert cx.is_file() and cxc.is_file() and cxc.name=="cxc" and cxc.parent.name=="bin"
@@ -171,6 +175,8 @@ def main():
         args=[cxc,"--backend=native","--compile-device=cpu","--target=linux",
               f"-std=c++{requested['package']['cpp']}","--strict","-nostdinc","-nostdinc++",
               f"--sysroot={cxc.parent.parent/'sysroot'}","-O0","-fdiagnostics-color=never"]
+        if a.entry_sdk_component:
+            args.extend(["-ffreestanding","--sdk-component="+a.entry_sdk_component])
         args.extend(project_include_arguments(source,common))
         for define in common.get("defines",[]):args.append("-D"+define)
         # The actual required C++29 source and declared include/define
@@ -183,7 +189,8 @@ def main():
         probe.update({"id":entry_row["id"],"target":"cx","source":str(entry),"object":str(object_path),
                       "diagnostics":str(diagnostics),"safety":str(safety),"objectExists":object_path.is_file(),
                       "scope":"original-required-entry-diagnostic-only",
-                      "requiredManifestFeatures":requested.get("requires",{})})
+                      "requiredManifestFeatures":requested.get("requires",{}),
+                      "selectedDiagnosticSdkComponent":a.entry_sdk_component})
         observation["entryProbe"]=probe
     # Never count the already-existing seed, partial diagnostic object,
     # host CMake artifact or a success-looking exit alone as self-host.

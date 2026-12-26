@@ -49,7 +49,7 @@ def main():
                 for ext,value in (("exec",raw),("stdout",result.stdout),("stderr",result.stderr),("exit",str(result.returncode))):
                     (receipts/(label+"."+ext)).write_text(value)
             assert (result.returncode==expected if expected is not None else result.returncode!=0),(label,result)
-            observed=batch_trace(raw,cx,cxc,root,batch,linked,executed,3 if label=="default-strict" else 0)
+            observed=batch_trace(raw,cx,cxc,root,batch,linked,executed)
             actions.append({"step":label,"elapsedSeconds":time.monotonic()-begin,"batchInvocations":len(observed["batches"]),
                             "nativeLinks":len(observed["links"]),"targetRuns":len(observed["apps"]),"driverQueries":observed["queries"]})
             doc=json.loads(result.stdout)
@@ -161,7 +161,6 @@ def main():
         alpha_manifest=root/"alpha/cx.toml"
         beta_manifest=root/"beta/cx.toml"
         controls=(
-            ("default-strict",{},False,False,"imported body safety is not proved"),
             ("private-name",{app_src:app_src.read_bytes().replace(b"alpha_choose(7)",b"alpha_private(7)",1)},True,True,"undeclared function name"),
             ("wrong-provider",{alpha_src:alpha_src.read_bytes().replace(b"sample_alpha",b"wrong_alpha",1)},True,True,"provider name or primary interface does not match"),
             ("unknown-module",{app_src:app_src.read_bytes().replace(b"import sample_beta;",b"import unknown_beta;",1)},True,True,"no explicit native module BMI mapping for unknown_beta"),
