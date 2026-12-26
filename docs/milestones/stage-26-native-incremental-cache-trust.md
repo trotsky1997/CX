@@ -61,8 +61,53 @@ a small actual local Native app/library, exercises cold/no-change,
 same-size/time changes, include shadow addition/removal, corrupted
 object/sidecar/receipt, symlinked receipt, actual compile failure,
 and recovery with prior successful receipt/generation preserved.
-Actual results await the one shared CXC/CX builds.
+The one shared CXC/CX builds and actual independent CLI acceptance completed.
 
 References: C++ include processing
 https://eel.is/c++draft/cpp.include and GNU Make dependency concepts
 https://www.gnu.org/software/make/manual/html_node/Automatic-Prerequisites.html .
+
+
+## Measured acceptance
+
+The independent actual native cache-trust CLI passed all 17 observations
+in 1.198057998 s (real runner exit zero). Cold compilation: 2 actual
+translation units and 1 real link, run42, one receipt write. Unchanged
+warm and same-bytes mtime-only edit: 0 compiles, 2 reused units, 0 links,
+3 cache hits and no receipt rewrite. Same-size/time app source edit:
+1 compile, 1 reused unit, 1 link, run43; restoration returns42.
+Same-size/time relevant header change: 1 compile/link, the unrelated
+app object reused, run41. A newly present earlier include candidate
+caused 1 compile/link and run43; removing it correctly returned41.
+Restoring the header returned42. Candidate and input work counters
+were observed, not inferred: warm 11 input read attempts and 6 absent
+candidate probes; actual higher-priority shadow 13 and 5.
+
+Actual corrupted owned object and corrupted physical dependency
+sidecar each caused 1 real TU compilation, 1 unchanged TU reuse, and
+0 unnecessary links because the newly produced object content matched
+the already accepted executable's ordered input identity; both ran42.
+Malformed receipt caused 2 real recompiles and 1 link, no cache hits.
+A receipt symlink was not followed/replaced, caused 2 recompiles and
+1 link, no receipt write, and left the owned outside marker unchanged.
+Restoring the genuine receipt gave 0 compiles/links. Actual compiler
+failure returned1 without a new or pending generation and without
+changing prior executable or receipt bytes. Restoring the source ran42
+with 0 compiles/links and the same accepted prior generation.
+
+The first actual direct unit compiled/linked but refused its synthetic
+model at the initial shape check: its in-memory C++ probe count was a
+signed integer literal, while the genuine CXC JSON wire report parses
+this positive count as unsigned. The unit fixture was corrected to
+construct precisely the actual unsigned count. The physical proof and
+production validator remain unchanged. First failure is retained.
+
+
+The corrected direct-only unit then compiled and linked to the same
+actual configured production objects and ran with an actual copied
+path_conversion ELF object: 32/32 checks passed, compile rc0
+5.382274987 s, link rc0 10.101106287 s, run rc0 29.063333 ms.
+No production rebuild followed the test-fixture correction. The other
+three actual integrated current graphs also returned zero (increment
+11.409140652 s, independent32.253935023 s, incremental-cli
+4.364493275 s); these are observed runner wall times, not a baseline.

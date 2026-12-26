@@ -65,7 +65,62 @@ lines only; they are not actual product evidence. Migrate genuine
 SDK capability tuDependencyScope to the current version without an
 old compatibility alias.
 
-Actual final shared CX run pending.
+Actual final independent shared-artifact gate passed first attempt,
+exit 0. Source ordinary-native steps cold/unchanged/main same-size-time/
+shared header/unrelated/ordinary restore produced actual compile counts
+3/0/1/2/0/0, reused units 0/3/2/1/3/3, link counts 1/0/1/1/0/0,
+and target exit 42/42/17/42/42/42. Cold support, main and aux object
+sizes were 840/848/840 bytes. Each actual dependency receipt had one
+opened include probe and two input identities (source and selected
+header), input bytes 97/115/93 respectively. Both relevant equal-size
+nanosecond-mtime-preserving edits produced real expected fresh objects.
+The unchanged validation performed four match requests/hits, read
+three dependency proofs (3843 bytes), 20 input reads (7663 bytes)
+and seven output reads (10467 bytes), wrote no receipt, and recorded
+one unchanged receipt. Unrelated and exact failed-restore validations
+also wrote zero receipts. Cold/main/header actual receipt writes one
+each, matching the current changed products and required link.
+
+The failed ordinary changed main source reported actual undeclared
+function name at app/main.cpp:1:21. Scheduler marked support success,
+app failed, link skipped; one failed compiler process, no link or
+target. All previous products remained byte-identical. Restoring
+exact accepted input reused all three units and current link, run42.
+The separate default Strict good, unchanged, and restored actions
+each truly compiled/linked, and each read the accepted safety
+sidecar. Changed strict-check/main.cpp:1:32 was rejected by actual
+CXN1003 possibly uninitialized scalar read, unsupported false;
+no link or old executable invocation.
+
+Module cold actual one batch/three compiled units/one link/run42;
+unchanged zero batch/compile/link and run42. Private alpha body
+change actual one direct compile/two reused (beta and importer),
+unchanged public projection and physical BMI bytes, new provider
+object and one link, expected target exit1. Public noexcept signature
+change and restored private value actually compiled alpha and
+importer, beta reused, needed one link and run42. Restoring the
+original signature compiled alpha and importer again with no batch,
+but the actual equal linkable object bytes meant zero links and
+current target run42. The actual cold importer report contained two
+bound records, zero physical BMI reads, two prior validated producer
+readback reuses; public/restore fresh importers actually read two
+BMIs/two records/440 bytes, bound two records, zero batch BMI reuses.
+Four imported direct calls in both cases: alpha offsets 7/32,
+beta 57/82. Unchanged and private-body runs retained the original
+accepted importer object and physical proof. Each unchanged module
+validation had four match hits/requests, zero receipt writes and
+one unchanged receipt. Changed alpha provider unsafe source failed
+fresh Strict CXN1003 at alpha/provider.cppm:7:23, no new/link/stale;
+exact restored inputs reused three units and link and returned42.
+
+The complete actual workflow counted 17 direct compiler invocations
+(including three rejected), one real three-unit batch, nine internal
+links, 15 actual target executions and 36 driver queries. There
+was no external compiler fallback or Internet connection attempt.
+Inner elapsed 11.307755061017815 seconds; outer artifact gate
+11.409140652 seconds. Pure mutation/trace observer units 2/2 and
+SDK profile migration units 3/3. No current Strict cache-hit claim
+or S27 work.
 
 Reproduce:
     python3 tests/s26_native_increment_unit.py

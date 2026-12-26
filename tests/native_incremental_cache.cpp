@@ -35,7 +35,7 @@ int main(int argc,char** argv) {
         {"accepted",true},{"target","linux-x64"},{"cxxEdition",26},{"source",u8(source)},
         {"object",u8(parent/".pending-accepted/unit.o")},{"objectBytes",fs::file_size(object)},
         {"safety","ordinary-native"},{"complete",true},{"cacheable",true},{"volatileTime",false},
-        {"resourceEmbed",false},{"probeAttempts",2},
+        {"resourceEmbed",false},{"probeAttempts",uint64_t{2}},
         {"inputs",inputs},{"includeProbes",Json::array({{{"path",u8(absent)},{"opened",false}},
                                                 {{"path",u8(header)},{"opened",true}}})}};
     unsigned passed=0;
