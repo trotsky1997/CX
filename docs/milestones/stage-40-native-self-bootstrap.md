@@ -9,3 +9,13 @@ Current unique stage; deps S26–S39. S41+ frozen. Actual full own-source CX and
 - [ ] Shared candidate actual full gate, measured docs and raw evidence; paired PRs, prereleases/milestones only if all four gates actually pass.
 
 Existing maintenance seed used only to develop a candidate, not evidence of Native selfhost. No toy/probe substituted for full closure, no partial stage checkbox. If genuine required syntax/library/safety gap blocks existing compiler, preserve exact actual diagnostic, implement concrete current blockers with source/unit/real instrumentation and draft before necessary testing; continue current stage only. No unrelated baseline, manual hashes, cross review, GH Actions, auto merge or legacy compatibility. No S41.
+
+## Current verified blockers and ordered work (not completed)
+
+- A. Genuine SDK/freestanding runtime dependency closure: actual <cerrno>, <algorithm>, <array> and transitive headers, ownership/ABI, no host include_next. Actual selected component and runtime tests; prove each required boundary. 
+- B. Actual compiler semantic closure: templates/generic STL, heap/ownership/pointers/TLS, exceptions and real C++29 reflection/contracts/module features required by actual source, with genuine Strict proof and precise unsupported rejection (no fake SDK). A and B coordinated where dependent.
+- C. Actual full graph admission/topological provenance, module importer/provider Strict body/effect proof and actual canonical build of own declared production packages. Project-owned vendored include path repaired, only actual source closure counts.
+- D. Actual CXC generation1 from genuine full 709 required source actions and internal link/run; generation2 full actual source and product tests on derived compiler, then CX full project build with actual derived CXC. No host maintenance seed or subset counted.
+- E. Actual CX own tests and incremental precise affected units, independent physical provenance and measured receipts; only then paired stage release.
+
+Initial observed results: actual canonical CX/CXC Strict module admission refused before compiler; actual CX plan 18 packages/938 declared source actions; CXC actual Make 709 source inventory and first real dev/cxc.cpp failure dev/cxc_platform.h 3:2 missing cerrno, 708 unattempted, no generation. CX actual entry first external -isystem rejected; project-owned include change passed affected6/6, real main now reaches vendor nlohmann/json.hpp:21:2 missing algorithm. Actual cxrt result.hpp:3:2 missing array. Actual zero product/link/G2. Current PRs #44/#42 retain initial blocked evidence; no S40 checkbox marked, S41 frozen. This is a dependency sequence within S40, not a new release or a claim equal wall time.

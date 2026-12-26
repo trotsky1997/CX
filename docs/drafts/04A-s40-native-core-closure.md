@@ -58,7 +58,48 @@ the subsequent standard stream, string, vector and POSIX dependencies.
 CXC actual whole-source and driver observations belong to the
 separate producer gate.
 
-Actual final direct production-source closure evidence pending.
+Actual baseline direct production-source closure gates collected
+two real Native Strict compile attempts and zero links/target runs.
+The initial observer typo after reducing three planned probes to two
+did not launch a compile; corrected runner observed the first actual
+attempt, then diagnostic observer was corrected to use the genuine
+structured source point (the actual compiler did not print the
+missing-header spelling). Completion resumed that exact raw action
+receipt rather than recompiling its source, and compiled only cxrt.
+
+Actual first declared src/msvc_artifacts.cpp rc1 in 0.182265191 s:
+preprocessor error "include file not found" at vendored actual
+third_party/include/nlohmann/json.hpp:21:2 (written <algorithm>).
+Actual src/runtime/cxrt.cpp rc1 in 0.246097539 s:
+same error at support/cx/core/result.hpp:3:2 (written <array>).
+Both actual source points bound by structured diagnostic facts;
+no object, no accepted typed facts, no link, no target. Completion
+runner 0.501268178 s outer, 0.418782402 s inner including prior
+receipt validation but not repeating the first actual compile.
+Aggregate actual observed compile2/link0/target0 across the two
+separate physical actions. The source inventory inspected 12
+specified real files, 1119937 source bytes and 288 literal include
+occurrences, not actual preprocessor traversal. Exact manifest
+621 declared real paths and 9 dependencies; genuine base SDK
+headers 8 (climits,cstddef,cstdint,cstring,limits.h,stddef.h,
+stdint.h,string.h). Actual CXC first own production compiler
+entry also blocked, on dev/cxc_platform.h:3:2 written <cerrno>
+as separately measured by lane1. Nothing here accepts S40.
+
+The existing authored CXC cxlib source tree contains real
+algorithm, array, cerrno, expected, string, vector, filesystem,
+iostream and other components, distinct from the selected
+eight-header SDK. Next dependency work must validate actual
+freestanding header/runtime selection and semantic compilation,
+not copy broad headers blindly. For instance, actual
+sdk/libstdcxx/cxlib/cerrno maps to the real
+sdk/runtime/errno.cpp thread-local runtime and explicit error
+mapping, but selection and use require actual Native TLS/object
+and link validation. The actual descriptor dependency increment
+uses shared trusted Linux kernel operations and is separately
+tested; this does not close the subsequent full C++ library,
+runtime ABI, interprocedural and complete production graph.
+
 
 Reproduce:
     python3 tests/s40_native_core_closure_cli.py --cxc ACTUAL_INSTALLED_CXC --work ACTUAL_WORK --receipts ACTUAL_RECEIPTS

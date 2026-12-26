@@ -64,3 +64,64 @@ language/SDK migration, without deleting required product
 semantics to make a gate pass. The actual outcome will be
 recorded below and the S40 release remains blocked unless
 real complete Native Strict bootstrap succeeds.
+
+## Actual first gate and narrowly actionable dependency adaptation
+
+The actual canonical CX plan succeeded with 18 selected local
+packages, 938 declared source entries and 33 package dependency
+edges. The canonical Native Strict build rejected before any
+compile because the existing named module batch executor only
+admits an explicit ordinary-module graph of independent small
+providers. The real product is not that graph: it requests a
+large multi-TU root, dependent providers and C++29 reflection/
+contracts/proposals. The actual imported-body proof is ordinary
+and unproved; switching the product to that mode cannot satisfy
+S40. General Strict module proof/admission remains a concrete
+unresolved requirement, not a setting to silently downgrade.
+
+The actual first required main.cpp entry probe rejected the
+declared third_party/include passed as an external -isystem
+directory: the real installed Native SDK refuses external system
+include search. Inspection of the actual selected plan shows
+exactly two selected packages classify this same vendored local
+directory that way, cx and cx-analyzer. The minimal genuine
+manifest adaptation moves third_party/include to the explicit
+project-owned includes list in each of those two actual manifests.
+The same physical vendored JSON/TOML include content is still
+required, neither suppressed nor substituted. The source lists
+(621 CX root, 36 analyzer), editions, modules flag, reflection/
+contracts/proposals, package dependencies and actual link
+requirements remain unchanged. The actual probe passes the
+authored include kind rather than silently reclassifying a
+system path, requires existing canonical directory paths inside
+the project, and refuses absolute/traversing/symlinked paths.
+No host-system include admission is weakened.
+
+The affected retry uses the same original required main.cpp and
+actual selected Native Strict compiler, with only the changed
+manifest-authored project -I path. It repeats the entry gate
+only, not the previous actual canonical plan/build. Its inventory
+is expressly the literal current root declaration; earlier
+canonical plan/admission is separately retained. The focused unit
+checks both actual authored manifests preserve the required
+sources/edition/features and classify the physical vendored
+directory explicitly, and checks path confinement and that the
+runner does not turn a declared -isystem into -I. The SDK/source
+blocker after that actual correction is reported below, not
+predicted as successful compilation.
+
+### Actual affected entry retry
+
+The six focused inventory/classification/confinement checks
+passed (0.131855689 s). The entry-only attempt on the actual
+same installed Native Strict CXC exited 1 (0.398025478 s outer,
+0.285416487 s actual compiler action). The exact original
+src/main.cpp proceeded through cps_model_cli.hpp, cps.hpp and
+cx.hpp to third_party/include/nlohmann/json.hpp:21:2, where
+the real required <algorithm> include was missing. This
+advances beyond the earlier external-system-directory refusal.
+The observation recorded one actual Native compile, zero Native
+links, no object, no foreign subprocess and no external
+connection. The earlier actual canonical build refusal remains
+separate evidence; neither attempt is a sufficient or
+successful full CX bootstrap.
