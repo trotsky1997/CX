@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include <cstdint>
+#include "dispatch_error.hpp"
 #include "../../support/cx/core/result.hpp"
 
 namespace cxrt {
@@ -12,11 +13,6 @@ struct Limits {
     std::uint64_t period;
 };
 
-enum class DispatchFailure : std::uint8_t { invalid_action, callback_failed };
-struct DispatchError {
-    DispatchFailure kind;
-    std::uint64_t index;
-};
 using DispatchResult = cx::Result<std::uint64_t, DispatchError>;
 DispatchResult dispatch_result(std::uint64_t count, std::int32_t requested,
                                Task action, void *context);

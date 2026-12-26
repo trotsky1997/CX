@@ -215,3 +215,9 @@ reached nlohmann/json.hpp:173:2 missing forward_list.
 One real compiler action 1.293089790 s, outer 1.616574069 s,
 exit 1, no object or link. This remains a physical required
 source frontier, not complete vendor or product acceptance.
+
+The real selected G1 closure original entry-only retry
+crossed forward_list and reached nlohmann/json.hpp:175:2
+missing map. One actual compiler action 1.431831204 s,
+outer 1.570324469 s, exited 1 without object/link.
+No full product or vendor semantic admission.

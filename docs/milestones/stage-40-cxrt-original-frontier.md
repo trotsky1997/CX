@@ -32,3 +32,13 @@ No object was emitted, no accepted typed proof, no link and no target
 invoked. Original source and canonical selected manifest remained
 unchanged. This is a distinct actionable prerequisite from original
 root main's <forward_list> blocker, not full product self-bootstrap.
+
+## Actual selected expected retry
+
+The next actual distinct cxrt.cpp action on
+installed-g1-closure-runtime crossed the newly selected <expected>
+then refused <span> at original support/cx/core/result.hpp:7:2.
+Actual one compiler action 768.936282 ms, outer 880.400783 ms,
+exit 1, no obj/link/target. Actual raw
+/evidence/S40/receipts/cxrt-selected-expected-frontier; canonical
+source action and manifest remain unchanged, no accepted self-host.
