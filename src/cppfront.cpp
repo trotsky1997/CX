@@ -44,67 +44,11 @@ std::pair<Json, string> manifest(const Path &file) {
 } // namespace
 
 void select_cpp2(Node &node) {
-    auto &cfg = node.cfg;
-    auto cpp2 = [](const string &name) { return name.ends_with(".cpp2") || name.ends_with(".h2"); };
-    auto active = [&] {
-        if (cfg.contains("cppfront"))
-            return true;
-        if (cfg.contains("file"))
-            return cpp2(cfg.at("file").get_ref<const string &>());
-        if (cfg.contains("native")) {
-            const auto &model = cfg.at("native");
-            // Selecting another build profile cannot change a package's trust boundary.
-            for (auto key : {"sources", "sourcesRelease"})
-                if (model.contains(key))
-                    for (auto &source : model.at(key))
-                        if (cpp2(source.get_ref<const string &>()))
-                            return true;
-            return false;
-        }
-        if (imported_source(node)) {
-            const auto &model = node.registry.at("interface");
-            if (!model.contains("sources"))
-                return false;
-            for (const auto &source : model.at("sources"))
-                if (cpp2(source.get_ref<const string &>()))
-                    return true;
-            return false;
-        }
-        if (cfg.contains("programs"))
-            for (auto &entry : cfg.at("programs"))
-                if (cpp2(entry.get_ref<const string &>()))
-                    return true;
-        for (auto &name : {"apps", "examples"}) {
-            auto dir = node.dir / name;
-            if (fs::is_directory(dir) && !fs::is_symlink(dir))
-                for (const auto &entry : fs::directory_iterator(dir))
-                    if (entry.path().extension() == ".cpp2" && !entry.is_symlink() &&
-                        entry.is_regular_file())
-                        return true;
-        }
-        for (auto &name : {"src", "tests"}) {
-            auto dir = node.dir / name;
-            if (!fs::is_directory(dir) || fs::is_symlink(dir))
-                continue;
-            for (const auto &entry : fs::recursive_directory_iterator(dir))
-                if (entry.path().extension() == ".cpp2" && !entry.is_symlink() &&
-                    entry.is_regular_file())
-                    return true;
-        }
-        return false;
-    };
-    if (!active())
-        return;
-    if (!cfg.contains("cppfront"))
-        cfg["cppfront"] = Json::object();
-    auto &frontend = cfg.at("cppfront");
-    if (frontend.value("dialect", "cx") != "cx" ||
-        frontend.value("language", cpp2_language) != cpp2_language)
-        fail("cppfront", node.id + " requires a different Cpp2 language version");
-    frontend["dialect"] = "cx";
-    frontend["language"] = cpp2_language;
-    if (cfg.contains("safety") && cfg.at("safety").value("mode", "") == "legacy")
-        fail("safety", "CX Cpp2 requires strict or verified mode throughout " + node.id);
+    // Current Native Cpp2 is selected only by the explicit original .cpp2
+    // source unit at compiler admission. Do not inspect ambient directories,
+    // inject legacy translation settings or load an external inventory.
+    if(node.cfg.contains("cppfront"))
+        fail("cpp2",node.id+" declares removed external cppfront configuration; use explicit native.sources .cpp2");
 }
 
 void Cppfront::locate(const Path &) {

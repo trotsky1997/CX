@@ -10,6 +10,7 @@
 #include "native_module_importer.hpp"
 #include "native_ownership_profile.hpp"
 #include "native_production_facts.hpp"
+#include "native_cpp2_profile.hpp"
 #include "build_state.hpp"
 #include "msvc_backend.hpp"
 #include "resolutions.hpp"
@@ -489,6 +490,17 @@ void select_runtime(Compiler &cc, const Plan &plan, const Options &opt) {
 } // namespace
 
 Compiler compiler_for(const Plan &plan, const Options &opt) {
+    const bool cpp2=native_cpp2_requested(plan,opt);
+    if(cpp2) {
+        if(!native_strict_request(opt) && !ordinary_native_dag(opt))
+            fail("cpp2","explicit .cpp2 requires the built-in Native CXCfronted source-only route");
+        if(opt.command=="check")
+            fail("cpp2","the current built-in Cpp2 scope requires an actual object compile; syntax-only check is unsupported");
+        if(opt.execution_mode=="strict-program" || opt.execution_mode=="ordinary-module" ||
+           opt.cpp2_index_replay || opt.compile_facts || opt.analyzer_collect_semantic ||
+           !opt.modules.empty())
+            fail("cpp2","the current built-in Cpp2 scope admits individual source-only TUs, not modules, grouped proof or legacy translation");
+    }
     const bool sdk_headers=native_sdk_headers_requested(plan);
     if(sdk_headers)native_sdk_header_application(plan,opt);
     const bool sdk_system=native_sdk_system_requested(plan);
@@ -506,6 +518,8 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
                     sdk_headers?"native-sdk-core-headers":sdk_system?"native-sdk-system":sdk_network?"native-sdk-network":native_strict_request(opt)?"native-strict":selected,
                     plan.root,plan.target.id);
     const bool independent_native=native_cxc_sdk(target);
+    if(cpp2 && (!independent_native || !native_cpp2_capability(target.native_sdk_discovery)))
+        fail("cpp2","selected CXCfronted SDK lacks native-cpp2-scalar-v1");
     if (native_strict_request(opt) && !independent_native)
         fail("compiler","the Native-safe product requires an independent CXCfronted SDK");
     if(ordinary_native_dag(opt) && !independent_native)
@@ -555,8 +569,9 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
                 fail("compiler", "requested configuration is outside the independent native CXC source-only scope");
             for (const auto &file : native_sources(model, opt.release).get<Strings>()) {
                 const auto ext = path(file).extension();
-                if (!provider && ext != ".cpp" && ext != ".cc" && ext != ".cxx")
-                    fail("compiler", "native CXC source-only scope requires ordinary C++ translation units");
+                if (!provider && ext != ".cpp" && ext != ".cc" && ext != ".cxx" &&
+                    !(cpp2 && ext==".cpp2" && !importer))
+                    fail("compiler", "native CXC source-only scope requires C++ or supported built-in Cpp2 translation units");
             }
         }
         if(opt.command=="test" && !selected_test)
@@ -689,6 +704,12 @@ NativeSdkSelection discover_native_sdk(const Path& driver,const string& target,c
     auto inspected=native_sdk_report(discovery.out,*prefix,driver,identity->version,selected);
     if(!inspected)
         fail("sdk","CXCfronted returned invalid or mismatched native SDK discovery");
+    const auto cpp2_version=info.find("cpp2FrontendScope");
+    const auto& capabilities=inspected->at("capabilities");
+    const auto cpp2_discovery=capabilities.find("cpp2FrontendScope");
+    if((cpp2_version==info.end())!=(cpp2_discovery==capabilities.end()) ||
+       (cpp2_version!=info.end() && (!cpp2_version->is_string()||*cpp2_version!=*cpp2_discovery)))
+        fail("sdk","CXCfronted returned inconsistent built-in Cpp2 capability");
     return {std::move(*identity),std::move(*inspected)};
 }
 
@@ -949,8 +970,6 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
         fail("debug_symbols", "explicit offline material options require cx debug symbols");
     if (opt.command == "run")
         if (const auto status = interpret_run(opt, manifest_directory)) return *status;
-    if (opt.command == "cppfront")
-        return cppfront_command(opt);
     if (opt.command == "wasm")
         return wasm_command(opt);
     if (opt.command == "cuda")

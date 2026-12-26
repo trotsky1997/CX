@@ -34,6 +34,7 @@
 #include "native_ownership_profile.hpp"
 #include "native_sdk_discovery.hpp"
 #include "native_cxc_profile.hpp"
+#include "native_cpp2_profile.hpp"
 #include "native_package_dag.hpp"
 #include "native_dag_transaction.hpp"
 #include "native_incremental_cache.hpp"
@@ -916,22 +917,11 @@ struct Group {
                 }
             }
         }
-        // Translate before scanning so P1689 sees ordinary C++ module edges
-        // and native compiler depfiles track every generated header.
-        Cppfront frontend(&cc);
-        for (auto &unit : units) {
-            if (unit.file.extension() != ".cpp2" && unit.file.extension() != ".h2")
-                continue;
-            if (opt.cpp2_index_replay)
-                fail("cppfront",
-                     "verified Cpp2 index replay currently supports native targets only");
-            if (cc.freestanding() && !root.is_host)
-                fail("cppfront", "cppfront support headers require a hosted C++ runtime");
-            unit.cpp2 = frontend.translate(plan.root, base, plan.nodes.at(unit.owner), unit.file,
-                                           base, arguments(unit), opt.force);
-            register_cpp2(opt, *unit.cpp2, base);
-            unit.file = unit.cpp2->generated;
-        }
+        // The current built-in Cpp2 scope is source-only. Named module
+        // scanning must not launch the historical external translator.
+        for(const auto& unit:units)
+            if(native_cpp2_source(unit.file)||unit.file.extension()==".h2")
+                fail("cpp2","built-in Native Cpp2 is only admitted by the explicit source-only route, not a named module or translated header");
         NamedLookupScopes lookup_scopes;
         auto prepare_lookup_scopes = [&](size_t begin) {
             for (size_t i = begin; i < units.size(); ++i) {
@@ -2236,7 +2226,16 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
                     try {
                         auto dep=native_tu_dependency_report(hit->proof.at("dependencyFacts"),source,package.cfg.at("cpp").get<int>());
                         auto bytes=require_native_dag_object(hit->outputs.at("object"));
-                        if(dep && dep->cacheable && native_incremental_tu_binding(*dep,hit->outputs.at("object"),bytes,"ordinary-native") && hit->proof.at("objectBytes")==bytes &&
+                        bool cpp2_proof=true;
+                        if(native_cpp2_source(source)) {
+                            const auto extent=native_cpp2_source_extent(source);
+                            cpp2_proof=dep && extent && hit->proof.contains("nativeCpp2") &&
+                                native_cpp2_dependency_matches(dep->report,source,*extent) &&
+                                native_cpp2_fact_matches(hit->proof.at("nativeCpp2"),cwd,source,
+                                    path(dep->report.at("object").get<string>()),package.cfg.at("cpp").get<int>(),
+                                    false,*extent,bytes);
+                        }
+                        if(dep && dep->cacheable && cpp2_proof && native_incremental_tu_binding(*dep,hit->outputs.at("object"),bytes,"ordinary-native") && hit->proof.at("objectBytes")==bytes &&
                            hit->proof.at("source")==u8(source) && hit->proof.at("mode")=="ordinary-native"){
                             if(cps_selected)native_cps_validate_tu_inputs(plan,package,dep->report,opt.command=="test");
                             unit.object=hit->outputs.at("object");unit.depfile=hit->outputs.at("dependencies");
@@ -2252,7 +2251,7 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
             Json diagnostics,facts;
             const auto before=std::chrono::steady_clock::now();
             compile_source(cc,plan.root,cwd,source,args,"compiling Native package "+package.id,
-                           diagnostics,ordinary,nullptr,(opt.typed_facts||opt.diagnostic_facts)?&facts:nullptr);
+                           diagnostics,ordinary,nullptr,(opt.typed_facts||opt.diagnostic_facts||native_cpp2_source(source))?&facts:nullptr);
             const auto bytes=require_native_dag_object(unit.object);
             if(native_dag_regular_bytes(unit.depfile)>4*1024*1024)
                 fail("incremental","Native dependency proof exceeds its bounded extent");
@@ -2266,6 +2265,16 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
             unit.proof={{"package",package.id},{"source",u8(source)},{"stagedObject",u8(unit.object)},
                          {"objectBytes",bytes},{"mode","ordinary-native"},{"microseconds",micros},
                          {"dependencyFacts",unit.deps->report}};
+            if(native_cpp2_source(source)) {
+                const auto extent=native_cpp2_source_extent(source);
+                if(!extent || !facts.contains("nativeCpp2") ||
+                   !native_cpp2_fact_matches(facts.at("nativeCpp2"),cwd,source,unit.object,
+                       package.cfg.at("cpp").get<int>(),false,*extent,bytes) ||
+                   !native_cpp2_dependency_matches(unit.deps->report,source,*extent))
+                    fail("cpp2","missing or contradictory actual original-source Cpp2 dependency evidence");
+                unit.proof["nativeCpp2"]=facts.at("nativeCpp2");
+                unit.proof["language"]="cpp2";
+            }
             for(const auto* field:{"typedFacts","diagnosticFacts"})
                 if(facts.contains(field))unit.proof[field]=facts.at(field);
             if(diagnostics.is_array()&&!diagnostics.empty())unit.proof["diagnostics"]=std::move(diagnostics);

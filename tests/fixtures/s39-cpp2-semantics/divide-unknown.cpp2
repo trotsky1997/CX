@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
+divide: (divisor: int) -> int = {
+    return 84 / divisor;
+}
+main: () -> int = {
+    return divide(2);
+}

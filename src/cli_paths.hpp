@@ -10,7 +10,6 @@ struct PathRoute { std::string_view group, leaf, handler; };
 // Public paths bind to implementation handlers; handler keys are never public commands.
 inline constexpr PathRoute paths[] = {
     {"backend","wasm","wasm"},
-    {"tool","cppfront","cppfront"},
     {"backend","cuda","cuda"},
     {"project","schema","schema"},
     {"pkg","search","search"},

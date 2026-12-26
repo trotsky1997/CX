@@ -1,0 +1,4 @@
+main: () -> int = {
+    value: int = 2147483647;
+    return value + 1;
+}

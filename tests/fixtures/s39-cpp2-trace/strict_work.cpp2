@@ -1,0 +1,452 @@
+// Moderate real Cpp2 scalar closure: every definition and branch is used.
+f00: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f01: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f02: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f03: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f04: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f05: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f06: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f07: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f08: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f09: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f10: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f11: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f12: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f13: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f14: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f15: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f16: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f17: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f18: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f19: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f20: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f21: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f22: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f23: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f24: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f25: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f26: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f27: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f28: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f29: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f30: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+f31: (x: int) -> int = {
+    value: int = x;
+    if (value == 42) {
+        return value;
+    }
+    return 0;
+}
+
+main: () -> int = {
+    if (f00(42) != 42) {
+        return 1;
+    }
+    if (f00(41) != 0) {
+        return 2;
+    }
+    if (f01(42) != 42) {
+        return 1;
+    }
+    if (f01(41) != 0) {
+        return 2;
+    }
+    if (f02(42) != 42) {
+        return 1;
+    }
+    if (f02(41) != 0) {
+        return 2;
+    }
+    if (f03(42) != 42) {
+        return 1;
+    }
+    if (f03(41) != 0) {
+        return 2;
+    }
+    if (f04(42) != 42) {
+        return 1;
+    }
+    if (f04(41) != 0) {
+        return 2;
+    }
+    if (f05(42) != 42) {
+        return 1;
+    }
+    if (f05(41) != 0) {
+        return 2;
+    }
+    if (f06(42) != 42) {
+        return 1;
+    }
+    if (f06(41) != 0) {
+        return 2;
+    }
+    if (f07(42) != 42) {
+        return 1;
+    }
+    if (f07(41) != 0) {
+        return 2;
+    }
+    if (f08(42) != 42) {
+        return 1;
+    }
+    if (f08(41) != 0) {
+        return 2;
+    }
+    if (f09(42) != 42) {
+        return 1;
+    }
+    if (f09(41) != 0) {
+        return 2;
+    }
+    if (f10(42) != 42) {
+        return 1;
+    }
+    if (f10(41) != 0) {
+        return 2;
+    }
+    if (f11(42) != 42) {
+        return 1;
+    }
+    if (f11(41) != 0) {
+        return 2;
+    }
+    if (f12(42) != 42) {
+        return 1;
+    }
+    if (f12(41) != 0) {
+        return 2;
+    }
+    if (f13(42) != 42) {
+        return 1;
+    }
+    if (f13(41) != 0) {
+        return 2;
+    }
+    if (f14(42) != 42) {
+        return 1;
+    }
+    if (f14(41) != 0) {
+        return 2;
+    }
+    if (f15(42) != 42) {
+        return 1;
+    }
+    if (f15(41) != 0) {
+        return 2;
+    }
+    if (f16(42) != 42) {
+        return 1;
+    }
+    if (f16(41) != 0) {
+        return 2;
+    }
+    if (f17(42) != 42) {
+        return 1;
+    }
+    if (f17(41) != 0) {
+        return 2;
+    }
+    if (f18(42) != 42) {
+        return 1;
+    }
+    if (f18(41) != 0) {
+        return 2;
+    }
+    if (f19(42) != 42) {
+        return 1;
+    }
+    if (f19(41) != 0) {
+        return 2;
+    }
+    if (f20(42) != 42) {
+        return 1;
+    }
+    if (f20(41) != 0) {
+        return 2;
+    }
+    if (f21(42) != 42) {
+        return 1;
+    }
+    if (f21(41) != 0) {
+        return 2;
+    }
+    if (f22(42) != 42) {
+        return 1;
+    }
+    if (f22(41) != 0) {
+        return 2;
+    }
+    if (f23(42) != 42) {
+        return 1;
+    }
+    if (f23(41) != 0) {
+        return 2;
+    }
+    if (f24(42) != 42) {
+        return 1;
+    }
+    if (f24(41) != 0) {
+        return 2;
+    }
+    if (f25(42) != 42) {
+        return 1;
+    }
+    if (f25(41) != 0) {
+        return 2;
+    }
+    if (f26(42) != 42) {
+        return 1;
+    }
+    if (f26(41) != 0) {
+        return 2;
+    }
+    if (f27(42) != 42) {
+        return 1;
+    }
+    if (f27(41) != 0) {
+        return 2;
+    }
+    if (f28(42) != 42) {
+        return 1;
+    }
+    if (f28(41) != 0) {
+        return 2;
+    }
+    if (f29(42) != 42) {
+        return 1;
+    }
+    if (f29(41) != 0) {
+        return 2;
+    }
+    if (f30(42) != 42) {
+        return 1;
+    }
+    if (f30(41) != 0) {
+        return 2;
+    }
+    if (f31(42) != 42) {
+        return 1;
+    }
+    if (f31(41) != 0) {
+        return 2;
+    }
+    return 42;
+}

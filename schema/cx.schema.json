@@ -2481,9 +2481,6 @@
         "wasm": {
           "$ref": "#/$defs/wasm"
         },
-        "cppfront": {
-          "$ref": "#/$defs/cppfront"
-        },
         "cuda": {
           "$ref": "#/$defs/cuda"
         },
@@ -3911,9 +3908,6 @@
         "wasm": {
           "$ref": "#/$defs/wasm"
         },
-        "cppfront": {
-          "$ref": "#/$defs/cppfront"
-        },
         "cuda": {
           "$ref": "#/$defs/cuda"
         },
@@ -5181,38 +5175,6 @@
           "minimum": 1,
           "maximum": 4294967296,
           "x-cx-field": "stackSize"
-        }
-      },
-      "additionalProperties": false
-    },
-    "cppfront": {
-      "type": "object",
-      "properties": {
-        "dialect": {
-          "type": "string",
-          "enum": [
-            "cx"
-          ]
-        },
-        "language": {
-          "type": "string",
-          "enum": [
-            "cx.cpp2/1"
-          ]
-        },
-        "mode": {
-          "enum": [
-            "mixed",
-            "pure"
-          ]
-        },
-        "include-std": {
-          "type": "boolean",
-          "x-cx-field": "includeStd"
-        },
-        "sha256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
         }
       },
       "additionalProperties": false

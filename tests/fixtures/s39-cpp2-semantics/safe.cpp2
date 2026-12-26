@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+choose: (value: int) -> int = {
+    if (value == 7) { return 42; }
+    return 17;
+}
+main: () -> int = {
+    selected: int = choose(7);
+    if (choose(8) != 17) { return 1; }
+    return selected;
+}
