@@ -10,8 +10,12 @@
 #include <bit>
 #include <windows.h>
 #else
-#include <sched.h>
+#if CXRT_NATIVE_WORKERS
+#include <cx/native_physical_memory.hpp>
+#else
+#include <sched.h> // explicit Hosted maintenance affinity query only
 #include <unistd.h>
+#endif
 #endif
 
 namespace cxrt {
@@ -86,6 +90,12 @@ Limits measure() noexcept {
         limits.processors =
             std::min(limits.processors, static_cast<uint64_t>(std::popcount(process)));
 #else
+#if CXRT_NATIVE_WORKERS
+    // Actual selected Linux query returns total usable memory bytes, or
+    // zero on failure/overflow. Keep the original conservative default.
+    if (const auto bytes = cxcrt_physical_memory_bytes())
+        limits.memory = bytes;
+#else
     long pages = 0, size = 0;
     // SAFETY: these read-only POSIX queries take fixed keys and return scalars.
     [[cx::unsafe("ffi")]] {
@@ -100,6 +110,8 @@ Limits measure() noexcept {
                 limits.memory = *bytes;
         }
     }
+#endif
+#if !CXRT_NATIVE_WORKERS
     cpu_set_t affinity{};
     int affinity_result = -1, processors = 0;
     // The initialized set stays alive through both synchronous operations.
@@ -111,6 +123,11 @@ Limits measure() noexcept {
     }
     if (affinity_result == 0 && processors >= 0)
         limits.processors = std::min(limits.processors, static_cast<uint64_t>(processors));
+#endif
+    // The selected Native hardware provider already returns the actual
+    // affinity-mask population (or zero on query refusal). Do not issue
+    // a duplicate affinity syscall; the existing max(1, measured) above
+    // remains the conservative lower bound.
     cgroup_limits(limits);
 #endif
     return limits;

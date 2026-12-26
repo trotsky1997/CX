@@ -329,3 +329,17 @@ source compile crossed <thread> to src/runtime/cxrt.cpp13:2 <sched.h>,
 2.741640185 s (outer2.912532347 s), zero object/link/target.
 No successful Native generation. Raw cx-entry-selected-g1-cp28-worker-value-identity,
 dispatch-production-selected-link/run and cxrt-selected-production-worker-frontier.
+
+CP29 affinity source-only original cxrt crossed <sched.h> to <unistd.h>
+in3.057653679 s, outer3.160474784 s. After actual selected physical-memory
+provider direct5/5 and installed3/3, the genuine original cxrt crossed
+the remaining include to src/runtime/cxrt.cpp41:43 undeclared std::fscanf
+(the literal %llu read); actual18.193720578 s outer18.698157279 s in the
+concurrent original wave, one Native compile rc1, no object/link/target.
+Actual original CX main after the selected out_of_range and vector::at
+scope crossed unnamed catch to src/filesystem.hpp2:2 missing <filesystem>,
+14.740425904 s outer15.561813934 s, no object/link/target.
+No worker rerun, no full CX maintenance or accepted Native generation.
+Raw cxrt-selected-native-affinity-frontier, native-physical-memory-direct,
+native-physical-memory-installed, cxrt-selected-physical-memory-frontier
+and cx-entry-selected-g1-cp29-constant-exception-memory.
