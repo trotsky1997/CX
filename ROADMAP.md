@@ -1,10 +1,12 @@
 # CX 与 CXC 开发路线图
 
-> **M2 最新执行规则：** [64+S40A 阶段 Native-first / strict-safe-first / efficiency-first / Modules-first](docs/milestones/0.1.0-m2-native-strict-roadmap.md)。当前仅 S40；已发布 S01–S39，S40A 与 S41 及以后冻结；下方原任务和旧勾选是历史细分及证据，不代表新版阶段完成；与最新规则冲突的排期、兼容和 Hosted 条款均不再适用。
+> **M2 最新执行规则：** [64+S40A+S40B 阶段 Native-first / strict-safe-first / efficiency-first / Modules-first](docs/milestones/0.1.0-m2-native-strict-roadmap.md)。当前仅 S40；已发布 S01–S39，S40A、S40B 与 S41 及以后冻结；下方原任务和旧勾选是历史细分及证据，不代表新版阶段完成；与最新规则冲突的排期、兼容和 Hosted 条款均不再适用。
 
 > **Modules-first 专项准则：** [Modules-first：模块化优先、显式依赖与 BMI/TU 增量合同](docs/milestones/0.1.0-m2-modules-first-plan.md)。与 Native-first、Strict-safe-first、Efficiency-first 并列。当前 S40 不做全仓机械迁移或提前启动 S41；C ABI/系统 SDK/第三方头作为明确边界，必须真实证明模块与增量行为，不把头文件废除误认为支持模块。
 
-> **S40A 独立补修：** [历史 S01–S39 的 Modules-first 遗留补修](docs/milestones/stage-40a-modules-first-remediation.md) 在 S40 完整发布后、S41 前执行。保留原 64 编号并新增 S40A（合计 65 正式阶段）；不重开历史发布、不改变当前 S40、自身真实通过后才开启 S41。
+> **S40A 独立补修：** [历史 S01–S39 的 Modules-first 遗留补修](docs/milestones/stage-40a-modules-first-remediation.md) 在 S40 完整发布后、S40B 前执行。保留原 64 编号并新增 S40A、S40B（合计 66 正式阶段）；不重开历史发布、不改变当前 S40、自身真实通过后才开启 S40B。
+
+> **S40B 独立补修：** [历史 S01–S39 Strict-first 安全语义与证明补修](docs/milestones/stage-40b-strict-first-remediation.md)。S40 → S40A → S40B → S41；原 64 编号＋两个独立补修，66 个正式验收关口。保留旧发布/原证据，只有真实新增验证才计作 S40B，通过前不启动 S41。
 
 > **SIMD 专项计划：** [Native SIMD 支持与优化](docs/milestones/0.1.0-m2-native-simd-plan.md) 已纳入 64 阶段：S56/57/58 目标 ABI 与 Wasm、S60 专门 Native CPU SIMD 与分派、S62 真实向量核消费、S63 自动向量化与 Strict 优化、S64 发行整合。保持 S40 唯一当前执行阶段，未来 SIMD 工作不提前启动。 当前 S40 的 [mini-roadmap](docs/milestones/stage-40-mini-roadmap.md) 与 [mini-implementation-stage-plan](docs/milestones/stage-40-mini-implementation-stage-plan.md) 是内部依赖和执行计划。
 

@@ -1,10 +1,10 @@
 # S40A · 历史阶段 Modules-first 清洁补修（独立正式阶段）
 
-**状态：未启动、冻结。硬前置：S40 完整真实 Native Strict 自举与其两仓正式 release/milestone；S40A 实际通过并正式发布后才解锁 S41。** 原 S01–S64 编号保持，增加一个补修阶段 S40A，整体 65 个正式验收阶段（64 个原编号 + S40A），不重新打开历史发布或伪造历史勾选。S40 当前仍唯一执行阶段，六个活动不得提前切至 S40A。
+**状态：未启动、冻结。硬前置：S40 完整真实 Native Strict 自举与其两仓正式 release/milestone；S40A 实际通过并正式发布后才解锁 S40B。** 原 S01–S64 编号保持，增加 S40A、S40B，整体 66 个正式验收阶段（64 个原编号 + 两补修），不重新打开历史发布或伪造历史勾选。S40 当前仍唯一执行阶段，六个活动不得提前切至 S40A。
 
 ## 目标和独占边界
 
-将历史 S01–S39 所有自有 C++ 产物/消费者按 Modules-first 重新审视并实际补齐其遗留模块化差距；S40 出产的真正 CXC N2/CX X1 是必要真实工具和验证入口。不是重写历史全部功能、不复刻已有 provider/importer、批编/增量/SDK/CPS 实现、不是提前执行 S41+。只修复实际发现的历史模块接口、依赖、公开消费、类型/Strict 证明、安装和真实自用缺口。允许清洁破坏性更新，不建旧接口兼容层、无 Hosted 或外部前端 fallback。
+将历史 S01–S39 所有自有 C++ 产物/消费者按 Modules-first 重新审视并实际补齐其遗留模块化差距；S40 出产的真正 CXC N2/CX X1 是必要真实工具和验证入口。不是重写历史全部功能、不复刻已有 provider/importer、批编/增量/SDK/CPS 实现、不是提前执行 S40B+。只修复实际发现的历史模块接口、依赖、公开消费、类型/Strict 证明、安装和真实自用缺口。允许清洁破坏性更新，不建旧接口兼容层、无 Hosted 或外部前端 fallback。
 
 1. 对 S01–S39 实际源码/manifest/已发布 scope 建立可追踪模块化补修清单（所属原阶段、当前 source/action ID、实际可用 module/头边界、缺口、唯一 owner、必要验收）；只列真实缺口，不使用历史计数当新通过。
 2. 自有公共 C++ API/SDK 以命名模块为默认消费路径。整理稳定 interface、必要 partition 与 implementation；去除重复 facade、重复定义、无关传递 include 和宏污染；自有适合独立的内部组件按真实依赖/高扇出组织。C ABI、系统 SDK、第三方或确实需文本边界必须明确登记原因、归属和安全约束，禁止以边界名义隐藏自有公共 API 或假 module。CXC 真标准库模块能力严格按已实证 scope 命名，不能以局部 `std` 假冒完整标准库。
@@ -22,7 +22,7 @@
 | A3 | CX build/DAG/合并与增量失效遗留 | A1,A2 的相关可用契约 | 真实扫描图、分区和对象身份、BMI 复用、接口/实现及配置变更传播、失败保持产物；不重复 S25/S26 已实证合同。 |
 | A4 | SDK/CPS 安装、历史 Core 与系统公共模块消费补修 | A1,A2,A3 必需前置 | 实际选定 target 安装、独立离线 import/构建/链接/运行；真实 API/所有权与可追踪外部边界。 |
 | A5 | 剩余历史 Model/日志/测试/Cpp2 及自有高扇出模块消费 | A2–A4 相关依赖 | 真实原项目和 module-first 用户，不修改真实功能要求；实际受影响语义与安全、构建工作测量。 |
-| A6 | 双仓合入、实际自用模块、联合发布 | A1–A5 全部必需 | 四项通过及完整历史遗留清单消项；真实原生 dogfood/CI（本地、不使用 GH workflow），独立 source release/milestone，才解锁 S41。 |
+| A6 | 双仓合入、实际自用模块、联合发布 | A1–A5 全部必需 | 四项通过及完整历史遗留清单消项；真实原生 dogfood/CI（本地、不使用 GH workflow），独立 source release/milestone，才解锁 S40B。 |
 
 六路活动仍只执行当前已解锁阶段；进入 S40A 后再按当前 gate 唯一源码分工：CXC 语言/Strict、SDK/Core、CX CLI/DAG、历史公共 API 与工具消费、独立物理/语义验证、联合构建/发布。依赖未解锁只写当前范围的实现、测试、草稿，不提前跑后续 gate。源码与实际证据物理保存，释放真实依赖后集中必要编测；不增加无关验证、手工哈希、交叉审查或基线。
 
@@ -35,6 +35,6 @@
 
 ## 发布关口
 
-当前 S40 仍开，S40A 暂不创建活动或开始实现，不创建未来发布资产。S40 实际全自举完成后，两仓 S40A 各开独立 milestone/PR；S40A 所需功能真实通过后，各发布一次 `stage-0.1.0-m2-s40a` source release 并关闭 milestone。S41 不得在 S40A 正式通过前启动。其余 S41–S64 功能及 SIMD 专项所有权保持原样。
+当前 S40 仍开，S40A 暂不创建活动或开始实现，不创建未来发布资产。S40 实际全自举完成后，两仓 S40A 各开独立 milestone/PR；S40A 所需功能真实通过后，各发布一次 `stage-0.1.0-m2-s40a` source release 并关闭 milestone。S40B 不得在 S40A 正式通过前启动；S41 不得在 S40B 正式通过前启动。其余 S41–S64 功能及 SIMD 专项所有权保持原样。
 
 参考：[Modules-first 通用原则](0.1.0-m2-modules-first-plan.md)、[64+S40A 主路线](0.1.0-m2-native-strict-roadmap.md)、[S40 mini-roadmap](stage-40-mini-roadmap.md)。

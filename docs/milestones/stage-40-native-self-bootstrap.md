@@ -133,7 +133,7 @@ Current S40 still open, zero complete native generations. Next observed actual d
 
 ## S40A 历史 Modules-first 补修阶段（2026-12-26 新增）
 
-[S40A 独立补修计划](stage-40a-modules-first-remediation.md) 为 S40 完整实际发布后、S41 前的唯一新增正式阶段（原 64 编号 + S40A = 65 正式验收）。它独占 S01–S39 历史模块化遗留补修，不重开历史、不提前 S41、不扩大当前 S40 范围。**当前仍只执行 S40，本 mini-plan G0–G6 / M01–M16 不变；S40A 全部冻结，完成 S40 后才开启。** S40A 完成真源码、单元/插桩、草稿、实际 Native Strict module-first dogfood 四项及独立双仓 release/milestone 后才解锁 S41。
+[S40A 独立补修计划](stage-40a-modules-first-remediation.md) 为 S40 完整实际发布后、S40B 前的独立 Modules-first 正式补修阶段（原 64 编号 + S40A + S40B = 66 正式验收）。它独占 S01–S39 历史模块化遗留补修，不重开历史、不提前 S41、不扩大当前 S40 范围。**当前仍只执行 S40，本 mini-plan G0–G6 / M01–M16 不变；S40A/S40B 全部冻结，完成 S40 后才开启 S40A。** S40A 完成真源码、单元/插桩、草稿、实际 Native Strict module-first dogfood 四项及独立双仓 release/milestone 后才解锁 S40B；S40B 完成才解锁 S41。
 
 ### Verified checkpoint 17 — G1 real typed enum and current selected SDK (2026-12-26)
 
@@ -149,3 +149,7 @@ Current S40 still open, zero complete native generations. Next observed actual d
 - Current direct real gates: typed string forward split6/6, ordinary cross-TU EH target42 and no unrelated stream catalog; actual concepts6/6 (45 static,96 selections, zero alloc); optional6 real actions (typed rollback,5 owner releases plus EH); shared unordered map/set9/9 (154 hashes,685 equality,224 collision,108 owners plus EH); counted FlatMap corrected true target with2580 probeSteps/17 owner releases+EH, first actual swap refusal retained; CFG actual endpoint helper4/4 144 calls zero alloc; base64 preflight on stale SDK refused before compile, retained. Five matching installed gates all actual pass: string fwd4/4 1.225743202 s; canonical base643/3 2.319350401 s; optional2.472110152 s; unordered3/3 4.264630230 s; concepts3/3 6.649146395 s; no repetition of unaffected direct tests.
 - Original actual CXC entry after base64 reaches missing std::any_of, actual7.298551026 s (709 required, 1 attempted/0 accepted/708 not attempted, 14,054,815 B). CX main after unordered reaches vendor <valarray>; cxrt after concepts reaches <compare>; independent codec after optional reaches actual string_view::ends_with; no outputs. Original actual sema after string-forward split still 64 complete refused, **zero iosfwd** vs prior60, actual remaining43 type_traits_core/7 stdexcept ABI/4 exception base/4 utility core/3 string forwards/2 owned char storage/1 char traits, actual 3.989735770 s. First exception class actual, no blanket proof. ELF after counted slots reaches stable_sort; CFG after endpoint helper reaches make_pair; inner driver after unordered_set reaches filesystem; lex after unordered_set reaches vector element lifetime assertion. Actual distinct5 probe batch8.641536886 s, all no object/link. Preserve exact current diagnostics and route actual next source scopes separately; no CP19 source in this checkpoint.
 - All of the above are real bounded prerequisites, not product self-bootstrap. Full own-source Native Strict generations zero, S40 alone current, S40A and later frozen.
+
+## S40B 历史 Strict-first 专项补修（2026-12-27 新增）
+
+[S40B 独立阶段](stage-40b-strict-first-remediation.md) 位于 S40A 实际发布后、S41 前，硬依赖 S40、S40A 的真实完成。原 S01–S64 编号保持，追加 S40A/S40B 共 66 正式阶段。S40B 只解决历史 S01–S39 实际 Strict 语义/证明与真实测试遗留；不重开历史、不重复 S40 自举或 S40A 模块改造，不降低已支持真实要求。**当前 S40 G0–G6/M01–M16 不变且唯一；S40A/S40B 和 S41+ 冻结。** S40B 真四条件及双仓独立 release/milestone 完成后才解锁 S41。
