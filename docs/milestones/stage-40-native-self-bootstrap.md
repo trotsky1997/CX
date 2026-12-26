@@ -104,3 +104,10 @@ Still S40 parent open zero full Native generations. Next observed actual native 
 
 Current S40 still open, zero complete native generations. Next observed actual dependencies: real selected limits and array, actual vendor shared polymorphic ownership (not fake generic), then next actual original sources. User reaffirmed current-only sprint, no S41, one release/milestone only after full four conditions.
 
+
+### Verified checkpoint 14 — G1 selected SDK and actual source frontiers (2026-12-26)
+
+- Matching actual maintenance candidate 39,310,000 bytes; three C++ compile actions + link in 12.429646993 s. Selected installed limits/array/runtime closure; actual limits 6/6, selected array 10/10 and separate production device-counter parser 12/12 (24 actual mmap/munmap pairs); independent 4/4. These are bounded gates, not a self-host generation.
+- Private shared-count/ownership direct 6/6 and atomic count direct 4/4, with physical allocation/ELF and exact LOCK instructions; actual threads.cpp compile 0.306 s into 5,568 bytes, no thread link/execution or public shared_ptr claim.
+- Mini-roadmap G1 actual independent original CXC required-source wave: constant_floating.cpp blocked at <stdexcept>, elf_object_writer.cpp at <fstream>, cfg_cleanup.cpp at <queue>; three actual failed compiles in 2.270687752 s outer wall time, no object/link. Original input-plan header context reaches finite vector static_assert, not proof of a particular type. Original CX main.cpp reaches <forward_list> and distinct cxrt.cpp reaches <expected>. Six lanes work on these real current blockers; targeted evidence before packaging, no speculative S41 work.
+- Full actual CXC 709 actions and CX 938 actions remain unclosed; G1/G2 full generation count remains zero. No release, milestone closure, or full-roadmap checkbox follows from this checkpoint.

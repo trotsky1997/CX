@@ -208,3 +208,10 @@ One real compiler action 3.552539468 s, outer 3.911455925 s,
 exit 1, zero link/object. This is a physical include
 frontier, not acceptance of the vendor implementation or
 full Native Strict product.
+
+The real selected limits/array/counter runtime original
+entry-only retry crossed the actual array header and
+reached nlohmann/json.hpp:173:2 missing forward_list.
+One real compiler action 1.293089790 s, outer 1.616574069 s,
+exit 1, no object or link. This remains a physical required
+source frontier, not complete vendor or product acceptance.
