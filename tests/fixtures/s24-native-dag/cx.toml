@@ -1,0 +1,9 @@
+[workspace]
+default = "app"
+
+[workspace.members]
+app = "app"
+left = "left"
+right = "right"
+core = "core"
+unrelated = "unrelated"

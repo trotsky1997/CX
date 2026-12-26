@@ -25,7 +25,7 @@ struct Suite {
     void run_native(const Node &, const Path &, const string &);
     void run_cx_test(const Node&, const string&, const Path&, const string&, const TestImports&);
     void report_coverage(const Path &object, const Path &src);
-    int finish(const string &source_input_id = {});
+    int finish(const string &source_input_id = {}, const Json* build=nullptr);
 };
 void dispatch_header(const Plan &, const Node &, const Compiler &, const Options &, const Path &);
 Json measure_backends(const Plan &, const Node &, const Compiler &, const Options &, const Path &);

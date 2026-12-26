@@ -155,6 +155,10 @@ int launch(const Path &app, const Options &opt, const Path &root, const Json &su
             result["moduleImportMode"]=summary.at("moduleImportMode");
             result["outputs"]=summary.at("outputs");
         }
+        if(summary.contains("nativePackageMode")) {
+            for(const char* field:{"nativePackageMode","nativeSchedule","packageActionGraph","packageObjects","units","outputs"})
+                result[field]=summary.at(field);
+        }
         if(summary.contains("nativeOwnership")) {
             result["nativeOwnership"]=summary.at("nativeOwnership");
             result["outputs"]=summary.at("outputs");
@@ -814,7 +818,7 @@ void summarize_benchmarks(const Plan &plan, const Options &opt, Json &report) {
         cout << deltas.dump(2) << "\n";
 }
 } // namespace
-int Suite::finish(const string &source_input_id) {
+int Suite::finish(const string &source_input_id, const Json* build) {
     if (list_tests(opt)) {
         if (opt.json)
             cout << json_text({{"format", "cx-test-list/1"},
@@ -920,6 +924,7 @@ int Suite::finish(const string &source_input_id) {
         }
         write(plan.root / ".cx/coverage.json", report.dump(2) + "\n");
     }
+    if(build)report["build"]=*build;
     report["passed"] = passed;
     report["failed"] = failed;
     report["skipped"] = skipped;
