@@ -77,6 +77,7 @@ int main(){return calc::answer();}
     assert discovered["accepted"] is True and discovered["backend"]=="native" and discovered["profile"]=="native-minimal",discovered
     assert discovered["target"]=="linux-x64" and discovered["triple"]=="x86_64-pc-linux-gnu",discovered
     assert discovered["capabilities"]["moduleProviderScope"]=="native-module-provider-v1" and discovered["capabilities"]["moduleImporterScope"]=="native-module-importer-v1",discovered
+    assert discovered["capabilities"]["moduleBatchScope"]=="native-module-batch-v1",discovered
     assert discovered["capabilities"]["typedFactsScope"]=="native-typed-facts-v1" and discovered["capabilities"]["diagnosticFactsScope"]=="native-production-diagnostics-v1",discovered
     assert discovered["capabilities"]["strictRuleScope"]=="native-language-rules-v1",discovered
     assert discovered["capabilities"]["ownershipSummaryScope"]=="native-interprocedural-ownership-v1",discovered
@@ -486,12 +487,12 @@ sources = ["app/main.cpp"]
     if a.previous_native_cxc:
         prior=a.previous_native_cxc.resolve()
         info=json.loads(subprocess.check_output([str(prior),"--backend=native","--version","--json"],text=True))
-        assert info["safetyScope"]=="native-runtime-scope-v1" and info.get("linkProofScope")=="native-link-scope-v1" and info.get("sdkDiscoverySchema")=="cxc.native-sdk-discovery.v1" and info.get("moduleProviderScope")=="native-module-provider-v1" and info.get("moduleImporterScope")=="native-module-importer-v1" and info.get("typedFactsScope")=="native-typed-facts-v1" and info.get("ownershipSummaryScope")=="native-interprocedural-ownership-v1" and info.get("strictRuleScope")!="native-language-rules-v1",info
+        assert info["safetyScope"]=="native-runtime-scope-v1" and info.get("linkProofScope")=="native-link-scope-v1" and info.get("sdkDiscoverySchema")=="cxc.native-sdk-discovery.v1" and info.get("moduleProviderScope")=="native-module-provider-v1" and info.get("moduleImporterScope")=="native-module-importer-v1" and info.get("typedFactsScope")=="native-typed-facts-v1" and info.get("ownershipSummaryScope")=="native-interprocedural-ownership-v1" and info.get("strictRuleScope")=="native-language-rules-v1" and info.get("moduleBatchScope")!="native-module-batch-v1",info
         command=[a.strace,"-f","-e","trace=execve","-s","8192","-o",str(pos/"previous.exec"),
                  str(cx),"build","--offline"]
         res=subprocess.run(command,cwd=pos,env={**env,"CX_CXC":str(prior)},
                            text=True,capture_output=True,timeout=180)
-        assert res.returncode!=0 and "native-language-rules-v1" in res.stderr+res.stdout,res
+        assert res.returncode!=0 and "native-module-batch-v1" in res.stderr+res.stdout,res
         trace=(pos/"previous.exec").read_text()
         assert '"-c"' not in trace and "--linker=cxclinker" not in trace,trace
     # Retain the observed CX receipt durations; these are action durations,
