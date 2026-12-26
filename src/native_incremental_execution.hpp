@@ -64,6 +64,14 @@ inline NativeIncrementalLink native_incremental_link(NativeIncrementalCache& cac
     result.inputs=Json::array({*runtime});
     result.action={{"kind",kind},{"output",name},{"objects",ordered},
                    {"runtime",*runtime},{"linker","cxclinker"}};
+    const bool system=native_sdk_selected(cc.native_sdk_discovery.at("selectedComponents").get<Strings>(),"system");
+    if(system) {
+        const auto systemArchive=path(cc.native_sdk_discovery.at("components").at("system").at("archive").get<string>());
+        auto identity=native_incremental_content(systemArchive);
+        if(!identity)fail("incremental","missing selected Native system runtime content");
+        result.inputs.push_back(*identity);
+        result.action["systemRuntime"]=*identity;
+    }
     if(!force) {
         auto hit=cache.match("link",result.action);
         if(hit && hit->outputs.size()==1 && hit->outputs.contains("app")) {
@@ -84,6 +92,7 @@ inline NativeIncrementalLink native_incremental_link(NativeIncrementalCache& cac
     result.args=objects;cc.runtime_flags(result.args);
     result.args.insert(result.args.end(),{"--linker=cxclinker",native_sdk_sysroot_argument(cc.native_sdk_discovery),
         "-o",u8(result.app)+".pending"});
+    if(system)native_sdk_append_system(result.args,cc.native_sdk_discovery);
     auto linked=link_product(plan.root,cc,opt,"",result.app,cc.exe,result.args,objects,kind,{});
     if(linked.status!="linked")fail("incremental","current Native link did not produce a verified executable");
     result.linked=true;result.details=std::move(linked.details);

@@ -44,6 +44,19 @@ inline std::optional<Json> native_link_report(std::string_view bytes,std::uintma
            !proof.at("sdkRuntimeMembersSelected").is_number_unsigned() ||
            proof.at("sdkRuntimeMembersDecoded")!=sdk.at("work").at("archiveMembers") ||
            proof.at("sdkRuntimeMembersSelected")>proof.at("sdkRuntimeMembersDecoded"))return {};
+        const bool system=sdk.at("components").contains("system");
+        if(system) {
+            const auto& component=sdk.at("components").at("system");
+            if(proof.at("sdkSystemArchive")!=component.at("archive")||
+               !proof.at("sdkSystemMembersDecoded").is_number_unsigned()||
+               !proof.at("sdkSystemMembersSelected").is_number_unsigned()||
+               proof.at("sdkSystemMembersDecoded")!=component.at("archiveMembers")||
+               proof.at("sdkSystemMembersSelected")>proof.at("sdkSystemMembersDecoded"))return {};
+        }else if(proof.contains("sdkSystemArchive")||proof.contains("sdkSystemMembersDecoded")||proof.contains("sdkSystemMembersSelected")) {
+            if(proof.at("sdkSystemArchive")!=""||!proof.at("sdkSystemMembersDecoded").is_number_unsigned()||
+               !proof.at("sdkSystemMembersSelected").is_number_unsigned()||
+               proof.at("sdkSystemMembersDecoded")!=0||proof.at("sdkSystemMembersSelected")!=0)return {};
+        }
         if(proof.at("scope")!="native-link-scope-v1" || proof.at("target")!="linux-x86_64" ||
            proof.at("linker")!="cxclinker" || proof.at("runtimeScope")!="native-runtime-scope-v1" ||
            proof.at("accepted")!=true ||

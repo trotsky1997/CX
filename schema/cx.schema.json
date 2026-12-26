@@ -1558,7 +1558,8 @@
             "cxc-driver",
             "modules",
             "core-headers",
-            "core-module"
+            "core-module",
+            "system"
           ],
           "x-cx-field": "sdkComponent"
         },
