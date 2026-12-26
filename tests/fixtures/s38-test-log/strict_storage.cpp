@@ -1,0 +1,57 @@
+#include <cx/test/native_test_storage.hpp>
+
+int main() {
+    cx::test::NativeTestResultStorage counters0{0u, 1u, 2u, 3u};
+    if (counters0[0] != 0u) return 1;
+    counters0[0] = 42u;
+    if (counters0[0] != 42u) return 2;
+    if (counters0[1] != 1u) return 1;
+    counters0[1] = 42u;
+    if (counters0[1] != 42u) return 2;
+    if (counters0[2] != 2u) return 1;
+    counters0[2] = 42u;
+    if (counters0[2] != 42u) return 2;
+    if (counters0[3] != 3u) return 1;
+    counters0[3] = 42u;
+    if (counters0[3] != 42u) return 2;
+    cx::test::NativeTestResultStorage counters1{10u, 11u, 12u, 13u};
+    if (counters1[0] != 10u) return 1;
+    counters1[0] = 42u;
+    if (counters1[0] != 42u) return 2;
+    if (counters1[1] != 11u) return 1;
+    counters1[1] = 42u;
+    if (counters1[1] != 42u) return 2;
+    if (counters1[2] != 12u) return 1;
+    counters1[2] = 42u;
+    if (counters1[2] != 42u) return 2;
+    if (counters1[3] != 13u) return 1;
+    counters1[3] = 42u;
+    if (counters1[3] != 42u) return 2;
+    cx::test::NativeTestResultStorage counters2{20u, 21u, 22u, 23u};
+    if (counters2[0] != 20u) return 1;
+    counters2[0] = 42u;
+    if (counters2[0] != 42u) return 2;
+    if (counters2[1] != 21u) return 1;
+    counters2[1] = 42u;
+    if (counters2[1] != 42u) return 2;
+    if (counters2[2] != 22u) return 1;
+    counters2[2] = 42u;
+    if (counters2[2] != 42u) return 2;
+    if (counters2[3] != 23u) return 1;
+    counters2[3] = 42u;
+    if (counters2[3] != 42u) return 2;
+    cx::test::NativeTestResultStorage counters3{30u, 31u, 32u, 33u};
+    if (counters3[0] != 30u) return 1;
+    counters3[0] = 42u;
+    if (counters3[0] != 42u) return 2;
+    if (counters3[1] != 31u) return 1;
+    counters3[1] = 42u;
+    if (counters3[1] != 42u) return 2;
+    if (counters3[2] != 32u) return 1;
+    counters3[2] = 42u;
+    if (counters3[2] != 42u) return 2;
+    if (counters3[3] != 33u) return 1;
+    counters3[3] = 42u;
+    if (counters3[3] != 42u) return 2;
+    return 42;
+}
