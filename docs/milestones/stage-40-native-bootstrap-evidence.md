@@ -273,3 +273,102 @@ Total actual CLI 23 Native scans, 6 group compile attempts
 (4 accepted, 2 rejected), 4 internal links, 3 target
 executions, zero cache reuse. This genuine scope does not
 prove CX/CXC full own-source closure and S40 remains open.
+
+### Dependent-provider Strict body proof prerequisite
+
+Actual upstream CXC dependent-provider chain passed its first
+11 physical CLI observations in 105.232715 ms and direct
+manifest unit 8/8, compile/link 2.081151107 s and run
+4.926060 ms. Actual selected core SDK assembly 167.231084 ms.
+The source-produced combined proof is 3 TUs, 2 providers and
+1 importer: 219-byte manifest; 2 retained interface reads,
+2 records / 268 bytes; 2 typed bindings, 3 selected imported
+calls and 2 reuses, including 1 provider import edge and
+1 dependent-provider call; 4 checked functions, 4 source
+edges, 3 cross-unit; 4 summary builds/reuses. Actual
+3176-byte object, CFG30 nodes/33 edges, ABI4 functions,
+machine4 functions/38 instructions, real internal link and
+target42. Canonical CXC raw/draft maintained by lane1.
+
+### CX actual dependent-provider bridge (current narrow profile)
+
+The installed version and SDK discovery must additionally
+agree on native-strict-module-chain-v1 before admitting any
+dependent provider. The existing observed complete local
+P1689 graph remains mandatory. Only one source per selected
+provider package, one ordinary importer in one app, same
+edition, explicit PUBLIC primary interface, exact module
+identity, source-only profile and no external or private
+dependency are admitted. For every selected provider and the
+application, actual observed imports must equal exactly its
+declared direct provider package dependencies. Every selected
+provider is reachable from the app's actual import closure;
+no unrelated provider, cycle or private/transitive visibility
+is introduced. The stable bounded provider Kahn order is
+the same as the producer manifest; observed scan order and
+selected compile order are kept distinct in actual report.
+
+CX emits the dependent-provider manifest fourth field only
+for actual observed imports. Existing independent provider
+support and ordinary Native separate BMI path are unchanged.
+Before accepted publication, the actual combined ownership
+proof is joined to each selected source's own exported
+interface record extent and actual imported binding counts,
+unique interface reuses, selected cross-unit calls. Each
+actual ownership cross-unit edge must originate in the
+calling unit and reach an earlier directly observed provider;
+per-unit edge counts must agree with the producer, as must
+providerImportEdges, providerImportedCalls, total records,
+bytes, bindings, calls and reuses. This is a validation of
+fresh actual producer proof, never a source-independent
+certificate. Same physical Strict object and internal link
+gate remain; no cache, ordinary fallback, stale launch or
+separate inferred BMI proof.
+
+Direct receipt checks cover valid dependent group and exact
+manifest, incorrect chain capability, dependency binding,
+provider edge/call counts, and unimported/forward source
+edges. Actual controlled workspace fixture tests root app ->
+dependent provider -> leaf with genuine direct C ABI calls,
+actual build/link/run42, cycle and missing direct import
+refusal before combined compile, actual transitive visibility,
+re-export and unsafe provider refusal during actual group
+compile, preserves prior valid artifact generation and
+restores actual fresh output. Pending coordinated actual CX
+build; no full multi-source self-bootstrap claim.
+
+### Measured dependent-provider CX bridge
+
+Actual affected Ninja commands/build/link 3/3, rc0,
+30.631239616 s. Configured direct receipt validator 13/13:
+compile 5.373870721 s, link 10.557914305 s, run 8.985971 ms.
+Actual CLI 9/9 outer 4.839560064 s. Raw
+/evidence/S40/receipts/module-chain-bridge-cli/observations.json.
+
+Actual build rc0 698.341790 ms, run42 667.910724 ms,
+restoration run42 636.335768 ms; each 3 actual Native scans,
+1 fresh group compile and 1 Native link; only run executes
+target. Actual 3 TUs, 4 functions, 4 source edges/3 cross
+unit, 4 summary builds/reuses, 2 providers/1 importer,
+263-byte manifest, 2 interface records/reads/298 bytes,
+2 typed bindings/reuses, 3 selected imported calls, 1 provider
+edge and 1 dependent-provider call. Same genuine 3616-byte
+combined object each time, actual internal link 2 objects,
+1 archive, 14 relocations and 4096-byte verified executable.
+
+Package cycle beta -> alpha -> beta rc1 93.680329 ms before
+any scan/group compile. Missing public direct dependency
+rc1 426.465437 ms, and beta missing its declared direct
+provider import rc1 445.896865 ms: 3 scans each, no group
+compile/link/target. Actual transitive name app/main.cpp:2:15
+undeclared function rc1 543.642755 ms, re-export
+beta/provider.cppm:2:1 ordinary-prefix-only refusal rc1
+541.356530 ms, and unsafe leaf alpha/provider.cppm:7:22
+CXN1003 uninitialized scalar value rc1 538.824502 ms:
+3 scans and 1 rejected real Strict compile each, no link
+or target. All six failure observations retain prior
+accepted artifacts and publish no new generation. Actual
+total 24 scans, 6 group compile attempts (3 accepted,
+3 rejected), 3 links, 2 target runs, zero cache. The
+source scope remains one primary provider source per
+package and one importer, not the full own-source graph.

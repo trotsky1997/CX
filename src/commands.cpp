@@ -719,6 +719,11 @@ NativeSdkSelection discover_native_sdk(const Path& driver,const string& target,c
     if((strict_module_version!=info.end())!=(strict_module_discovery!=capabilities.end()) ||
        (strict_module_version!=info.end()&&(!strict_module_version->is_string()||*strict_module_version!=*strict_module_discovery)))
         fail("sdk","CXCfronted returned inconsistent Strict module program capability");
+    const auto strict_chain_version=info.find("strictModuleChainScope");
+    const auto strict_chain_discovery=capabilities.find("strictModuleChainScope");
+    if((strict_chain_version!=info.end())!=(strict_chain_discovery!=capabilities.end()) ||
+       (strict_chain_version!=info.end()&&(!strict_chain_version->is_string()||*strict_chain_version!=*strict_chain_discovery)))
+        fail("sdk","CXCfronted returned inconsistent Strict module chain capability");
     return {std::move(*identity),std::move(*inspected)};
 }
 

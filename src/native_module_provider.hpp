@@ -22,8 +22,8 @@ struct NativeModuleProvider { string name, source; int edition; };
 
 // S17 is a deliberately narrow provider-only build. A public static
 // module declaration identifies the provider, but no archive is claimed.
-inline NativeModuleProvider native_module_provider_node(const Node& node,const Options& opt) {
-    if(node.is_host || !node.registry.is_null() || !node.deps.empty() ||
+inline NativeModuleProvider native_module_provider_node(const Node& node,const Options& opt,bool allow_module_dependencies=false) {
+    if(node.is_host || !node.registry.is_null() || (!allow_module_dependencies&&!node.deps.empty()) ||
        !node.tools.empty() || !node.dev_deps.empty() || !node.private_deps.empty())
         fail("module","Native module provider cannot have dependencies or host tools");
     const auto required=node.cfg.value("requires",Json::object());

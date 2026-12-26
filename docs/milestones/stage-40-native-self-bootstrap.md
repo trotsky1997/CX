@@ -33,3 +33,10 @@ Initial observed results: actual canonical CX/CXC Strict module admission refuse
 - [x] Narrow independent named same-invocation Strict module actual producer11/11, CX bridge8/8, 14 verifier checks, actual imported bodies and combined physical object. Dependent provider chain upcoming separate actual verification; full graph remains unsupported.
 
 The four checked subitems are genuinely isolated accepted prerequisites, not the S40 parent gate. Zero complete Native self-bootstrap generations; <cstdlib>/<functional> and broader required language/stdlib, full package/multi-source module and complete project tests remain. S40 #40 open, no S41.
+
+### Verified partial checkpoint 5
+- [x] Actual dependent-provider scalar module DAG, producer11/11, CX bridge9/9 and independent six providers + app, 45 actual typed/physical calls, 13 actual ELF functions, cycle/missing/transitively-unavailable/late unsafe precise refusal. Read-only final observer replay used actual seven receipts, no repeated compiler.
+- [x] Actual ordinary cstdlib direct required provider closure, 5 actual compiles/internal link/run42, real two task-owned private0700 dirs and ENOENT. Not yet installed selected cstdlib; current required first CXC source remains <cstdlib>.
+- [x] Actual finite functional_core and scalar hash prerequisite tests6/6 each, genuine typed/direct invocation, reference borrowing, bool/i64/u64/u8, all256 byte/272 evaluations. Not full <functional> or std::function/string/floating hash; current actual CX source missing <functional>.
+
+S40 full parent remains unchecked, zero generations. Multi-source provider, ABI-width Strict scalar, coherent selected cstdlib and bounded typed callable are current next source/test/draft; no S41.

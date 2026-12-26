@@ -2101,7 +2101,7 @@ int execute_native_strict_module_program(const Plan& plan,const Compiler& cc,con
     const auto started=std::chrono::steady_clock::now();
     if(!native_cxc_sdk(cc)||!native_strict_module_capability(cc.native_sdk_discovery))
         fail("module","selected CXCfronted cannot prove a same-invocation Strict module program");
-    const auto selection=native_strict_module_application(plan,opt,strict_module_graph_preflight(plan,cc,opt));
+    const auto selection=native_strict_module_application(plan,opt,strict_module_graph_preflight(plan,cc,opt),native_strict_module_chain_capability(cc.native_sdk_discovery));
     const auto& program=selection.program;
     const auto package_graph=package_action_graph(plan,plan.lock_request);
     if(package_graph.at("status")!="resolved")fail("module","Strict module program requires a closed selected package graph");
