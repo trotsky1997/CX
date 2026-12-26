@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cps.hpp"
 #include "cps_model_cli.hpp"
+#include "cps_native_install.hpp"
 #include "cps_search_work.hpp"
 #include "output.hpp"
 #include "cps_catalog.hpp"
@@ -288,7 +289,10 @@ Json execute_cps_model(const Options& options) {
             {"componentTypes",{"interface","symbolic","archive","dylib","module","executable","jar"}},
             {"search",{{"explicitDescriptors",true},{"explicitNamedPaths",true},{"ambientSearch",false},
                        {"dependencies","explicit-package-file"}}},
-            {"artifactProbing",false},{"installation",false},{"execution",false}});
+            {"artifactProbing",false},{"installation",true},{"execution",false},
+            {"nativeInstallation",{{"scope","native-cps-installed-v1"},{"operation","install"},
+                {"target","linux-x64"},{"componentTypes",{"interface","archive"}},
+                {"consumptionMode","ordinary-native"},{"bodySafety","unproved"}}}});
     if(operation=="export" || operation=="export-split") {
         auto description=take(cps::load_document(model_local_path(options.cps_input,"export description")));
         if(operation=="export")return take(cps::export_package(description));
@@ -405,16 +409,29 @@ void write_cps_model_output(const Options& options,const Json& value) {
     }else if(output.extension()!=".json")fail("cps-output","CPS model report output must be a .json file");
     write(output,value.dump(2)+"\n");
 }
+Json execute_cps_install(const Options& opt) {
+    if(opt.cps_input.empty()||opt.cps_prefixes.size()!=1||opt.target!="linux-x64"||
+       !opt.cps_name.empty()||!opt.cps_version.empty()||opt.cps_exact||
+       !opt.cps_files.empty()||!opt.cps_paths.empty()||!opt.cps_platform.empty()||
+       !opt.cps_artifacts.empty()||!opt.cps_installation.empty()||!opt.cps_runtime_destination.empty()||
+       !opt.cps_cmake_target.empty()||!opt.cps_cmake_prefix.empty()||opt.cps_cmake_prefix_from_include!="."||
+       !opt.catalog_snapshot.empty()||(opt.catalog_registry!="all"&&!opt.catalog_registry.empty())||
+       opt.force||opt.cps_language!="cpp"||opt.cps_backend!="cxc"||!opt.out.empty())
+        fail("cps-input","install requires explicit --from local CPS, one --prefix managed destination, --target linux-x64 and optional component/configuration");
+    const auto descriptor=model_local_path(opt.cps_input,"source descriptor");
+    if(descriptor.extension()!=".cps")fail("cps-input","install source must be a CPS descriptor");
+    native_cps_regular_directory(descriptor.parent_path());
+    native_cps_validate_file_path(descriptor.parent_path(),descriptor.filename());
+    const auto package=take(cps::load_package(descriptor));
+    const auto requested=cps_model_requested_components(opt,package.name);
+    cps::ResolveOptions context;context.target={{"kernel","linux"},{"isa","x86_64"}};
+    if(!opt.cps_configuration.empty())context.preferences.push_back(opt.cps_configuration);
+    const auto resolved=take(cps::resolve({package},requested,context));
+    return native_cps_install(package,resolved,requested,model_local_path(opt.cps_prefixes.front(),"managed destination"));
+}
 Json execute_cps(const Options& options) {
     if(cps_model_operation(options.cps_operation))return execute_cps_model(options);
-    if(options.cps_operation=="install-package") {
-        if(options.cps_installation.empty() || options.cps_runtime_destination.empty())
-            fail("cps-input","install-package requires --installation and --destination; binary/module bindings also require --artifacts");
-        const auto layouts=take(cps::native_package_layout_input(local_json(options.cps_installation),
-            path(options.cps_runtime_destination),fs::absolute(path(options.cps_installation)).parent_path()));
-        return take(cps::install_observed_native_packages(layouts,
-            options.cps_artifacts.empty()?Json::object():local_json(options.cps_artifacts),options.force));
-    }
+    if(options.cps_operation=="install")return execute_cps_install(options);
     if(options.cps_operation=="tool-runtime-closure") {
         const auto input=local_json(options.cps_input);
         cps::Usage usage; usage.tools=input.at("tools").get<Strings>();

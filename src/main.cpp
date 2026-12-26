@@ -1209,8 +1209,8 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
     tensor->option("--backend", options.tensor_backend)->choices({"cpu", "ggml", "cuda"});
     tensor->option("--out", options.out, "Write JSON result");
 #endif
-    auto cps = app.command("cps", "Read, select and export local Common Package Specification metadata");
-    cps->option("operation", options.cps_operation)->choices({"inspect", "resolve", "import", "export", "export-split", "export-project", "export-workspace", "catalog", "catalog-usage", "install-manifest", "install-package", "installed-component", "installed-resource", "tool-runtime-closure", "component-selection", "offline-usage", "link-usage", "runtime-plan", "stage", "runtime-stage", "graph", "cmake", "cmake-target", "relocatable-usage", "component-tree", "pkg-config", "pkg-config-import", "capabilities"})->required();
+    auto cps = app.command("cps", "Read, select, export and install explicit local Common Package Specification packages");
+    cps->option("operation", options.cps_operation)->choices({"inspect", "resolve", "import", "export", "export-split", "export-project", "export-workspace", "catalog", "catalog-usage", "install-manifest", "install", "installed-component", "installed-resource", "tool-runtime-closure", "component-selection", "offline-usage", "link-usage", "runtime-plan", "stage", "runtime-stage", "graph", "cmake", "cmake-target", "relocatable-usage", "component-tree", "pkg-config", "pkg-config-import", "capabilities"})->required();
     cps->option("--from", options.cps_input, "Local .cps file, workspace directory or export description");
     cps->option("--name", options.cps_name, "Package name to search");
     cps->option("--version", options.cps_version, "Required package version");
@@ -1219,7 +1219,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
     cps->option("--configuration", options.cps_configuration, "Preferred CPS configuration");
     cps->option("--package-file", options.cps_files, "Additional local CPS descriptor")->repeat();
     cps->option("--path", options.cps_paths, "CPS search directory")->repeat();
-    cps->option("--prefix", options.cps_prefixes, "Installed package search prefix")->repeat();
+    cps->option("--prefix", options.cps_prefixes, "Explicit package search or managed install prefix")->repeat();
     cps->option("--backend", options.cps_backend)->choices({"cxc", "gnu", "clang", "msvc"});
     cps->option("--language", options.cps_language)->choices({"c", "cpp", "fortran"});
     cps->option("--target", options.target, "CX target machine");
@@ -1556,8 +1556,8 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         return cx::capnp_command(options);
     }
     if (options.command == "cps") {
-        if(cx::cps_model_operation(options.cps_operation) && cps->find("--backend")->given())
-            cx::fail("cps-input","CPS model operations do not select a compiler backend");
+        if((cx::cps_model_operation(options.cps_operation)||options.cps_operation=="install") && cps->find("--backend")->given())
+            cx::fail("cps-input","Local CPS model and installation operations do not select a compiler backend");
         return cx::cps_command(options);
     }
     if (options.command == "ipc") return cx::logging_config::logged_tool(cx::fs::current_path(),"cx.ipc",options.ipc_operation,[&] { return cx::ipc_command(options); });

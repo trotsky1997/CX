@@ -2192,6 +2192,9 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
     struct Product { std::vector<Unit> units; };
     std::vector<Product> products(plan.order.size());
     NativeIncrementalLink linked;
+    auto cps_material=native_cps_materials(plan);
+    const bool cps_selected=!cps_material.empty();
+    const auto installed_archives=cps_selected?native_cps_archive_inputs(plan):Strings{};
     auto ordinary=opt;ordinary.compiler="native-ordinary";
     // Requested production fact reports describe this actual invocation; no
     // old typed/diagnostic collection is silently supplied in its place.
@@ -2203,10 +2206,15 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
             for(const auto& package:products)
                 for(const auto& unit:package.units){native_incremental_require_current(cache,*unit.deps);objects.push_back(u8(unit.object));}
             if(objects.empty())fail("dag","selected ordinary-native graph produced no objects");
+            for(const auto& [id,dependency]:plan.nodes)if(installed_cps(dependency))native_cps_require_current(dependency);
+            objects.insert(objects.end(),installed_archives.begin(),installed_archives.end());
             linked=native_incremental_link(cache,plan,cc,opt,objects,transaction,name,kind,force);
             return;
         }
         const auto& package=plan.nodes.at(plan.order[index]);
+        // A selected installed leaf is a real material-readiness action,
+        // not a fictitious source or compiler invocation.
+        if(installed_cps(package)){native_cps_require_current(package);return;}
         const auto& n=package.cfg.at("native");
         auto& product=products[index];
         const auto sources=native_sources(n,opt.release).get<Strings>();
@@ -2217,7 +2225,7 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
             const auto source=local(plan.root,relative,"Native DAG source");
             const auto prefix="package-"+std::to_string(index)+"-"+std::to_string(serial++);
             Unit unit;unit.id="tu/"+package.id+"/"+relative;
-            auto args=native_dag_compile_arguments(plan,package,opt,cc,source,Path("object.o"));
+            auto args=native_dag_compile_arguments(plan,package,opt,cc,source,Path("object.o"),cps_selected);
             args.resize(args.size()-2);
             unit.action={{"mode","ordinary-native"},{"package",package.id},{"source",u8(source)},
                          {"directory",u8(cwd)},{"edition",package.cfg.at("cpp")},{"arguments",args}};
@@ -2229,6 +2237,7 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
                         auto bytes=require_native_dag_object(hit->outputs.at("object"));
                         if(dep && dep->cacheable && native_incremental_tu_binding(*dep,hit->outputs.at("object"),bytes,"ordinary-native") && hit->proof.at("objectBytes")==bytes &&
                            hit->proof.at("source")==u8(source) && hit->proof.at("mode")=="ordinary-native"){
+                            if(cps_selected)native_cps_validate_tu_inputs(plan,package,dep->report,opt.command=="test");
                             unit.object=hit->outputs.at("object");unit.depfile=hit->outputs.at("dependencies");
                             unit.proof=hit->proof;unit.deps=std::move(dep);unit.hit=std::move(hit);
                             product.units.push_back(std::move(unit));continue;
@@ -2250,6 +2259,7 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
             unit.deps=native_tu_dependency_report(std::string_view(dependency_bytes),source,package.cfg.at("cpp").get<int>());
             if(!unit.deps || !native_incremental_tu_binding(*unit.deps,unit.object,bytes,"ordinary-native"))
                 fail("incremental","missing or contradictory Native TU dependency evidence");
+            if(cps_selected)native_cps_validate_tu_inputs(plan,package,unit.deps->report,opt.command=="test");
             const auto micros=std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now()-before).count();
             unit.proof={{"package",package.id},{"source",u8(source)},{"stagedObject",u8(unit.object)},
@@ -2281,7 +2291,15 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
         native_incremental_require_current(cache,*unit.deps);
         objects_before_publish.push_back(u8(unit.object));
     }
+    for(const auto& [id,dependency]:plan.nodes)if(installed_cps(dependency))native_cps_require_current(dependency);
+    objects_before_publish.insert(objects_before_publish.end(),installed_archives.begin(),installed_archives.end());
     native_incremental_require_current_link(cache,linked,objects_before_publish);
+    if(!installed_archives.empty()) {
+        const auto& proof=linked.details.at("nativeLink").at("proof");
+        if(proof.at("archiveInputs").get<std::uint64_t>() < installed_archives.size()+1 ||
+           proof.at("archiveMembersDecoded").get<std::uint64_t>() <= proof.at("sdkRuntimeMembersDecoded").get<std::uint64_t>())
+            fail("cps","current Native link lacks actual decoded installed archive input evidence");
+    }
     if(compiled || linked.linked)transaction.commit();
     const auto executable=linked.linked?transaction.published(linked.app):linked.app;
     Json units=Json::array(),package_objects=Json::object();
@@ -2318,6 +2336,7 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
                {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
                        std::chrono::steady_clock::now()-started).count()}}}};
     data["incremental"]["cacheWork"]=cache.work();
+    if(cps_selected)data["nativeCps"]=std::move(cps_material);
     if(opt.command=="run")return launch(executable,native_app_run_options(config,opt),plan.root,data);
     if(opt.command=="test") {
         Suite suite{plan,opt,cc};suite.run_native(root_node,executable,u8(executable));return suite.finish("",&data);
