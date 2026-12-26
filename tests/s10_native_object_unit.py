@@ -12,7 +12,7 @@ class ObjectGateUnit(unittest.TestCase):
     def test_current_scope_object_identity_lifetime_and_member_proofs(self):
         policy = {"kind": "policy", "schema": "cxc.native.safety.v1",
                   "backend": "native", "frontend": "CXCfronted", "mode": 1,
-                  "scope": "native-object-scope-v1", "fullStrict": False,
+                  "scope": "native-machine-scope-v1", "fullStrict": False,
                   "cxxEdition": 26}
         summary = {"kind": "summary", "functions": 1, "initializedFunctions": 1,
                    "referenceBindings": 0, "closedAliasReads": 0,
@@ -29,7 +29,7 @@ class ObjectGateUnit(unittest.TestCase):
                    "cfgScheduleNodeSteps": 15, "cfgScheduleEdgeSteps": 15,
                    "cfgBlocks": 5, "cfgInstructions": 10, "validatedLowIR": True,
                    "objectLayoutChecks": 1, "objectLifetimeChecks": 2,
-                   "memberAccessChecks": 4, "objectCallChecks": 0, "objectMemoryRegions": 4, "objectFieldReads": 4, "objectFieldWrites": 4,
+                   "memberAccessChecks": 4, "objectCallChecks": 0, "objectMemoryRegions": 4, "objectFieldReads": 4, "objectFieldWrites": 4, "machineFunctions": 1, "machineInstructions": 1, "machineCodeBytes": 1, "machineBranchChecks": 0, "machineRelocationChecks": 0, "machineSectionChecks": 1, "machineSymbolChecks": 1, "machineMirInstructions": 1, "machinePrunedFunctions": 0, "objectBytes": 1, "validatedMachine": True, "validatedObject": True,
                    "accepted": True, "errors": 0, "unsafe": 0}
         self.assertTrue(gate.object_policy_ok(policy, summary))
         self.assertFalse(gate.object_policy_ok({**policy, "cxxEdition": 29}, summary))

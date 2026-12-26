@@ -13,7 +13,7 @@ import tempfile
 
 PACKAGE = "s01-native-first-dogfood"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-object-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-machine-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 STRING = r'"(?:[^"\\]|\\.)*"'
 EXEC = re.compile(r'execve\((' + STRING + r'), \[(.*?)\],.*\)\s+=\s+0$')
@@ -109,6 +109,17 @@ def policy_ok(policy, summary, edition=26):
             type(summary.get("objectMemoryRegions")) is int and summary["objectMemoryRegions"] >= 0 and
             type(summary.get("objectFieldReads")) is int and summary["objectFieldReads"] >= 0 and
             type(summary.get("objectFieldWrites")) is int and summary["objectFieldWrites"] >= 0 and
+            type(summary.get("machineFunctions")) is int and 0 < summary["machineFunctions"] <= summary["functions"] and
+            type(summary.get("machineInstructions")) is int and summary["machineInstructions"] >= summary["machineFunctions"] and
+            type(summary.get("machineCodeBytes")) is int and summary["machineCodeBytes"] >= summary["machineInstructions"] and
+            type(summary.get("machineBranchChecks")) is int and summary["machineBranchChecks"] >= 0 and
+            type(summary.get("machineRelocationChecks")) is int and summary["machineRelocationChecks"] >= 0 and
+            type(summary.get("machineSectionChecks")) is int and summary["machineSectionChecks"] > 0 and
+            type(summary.get("machineSymbolChecks")) is int and summary["machineSymbolChecks"] >= summary["machineFunctions"] and
+            type(summary.get("machineMirInstructions")) is int and summary["machineMirInstructions"] > 0 and
+            type(summary.get("machinePrunedFunctions")) is int and summary["machinePrunedFunctions"] >= 0 and
+            type(summary.get("objectBytes")) is int and summary["objectBytes"] >= summary["machineCodeBytes"] and
+            summary.get("validatedMachine") is True and summary.get("validatedObject") is True and
             (summary["objectMemoryRegions"] == 0 or
              (summary["objectLayoutChecks"] > 0 and summary["objectLifetimeChecks"] > 0)) and
             type(summary.get("cfgRounds")) is int and summary["cfgRounds"] >= 0 and

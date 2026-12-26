@@ -19,7 +19,7 @@ from s08_native_language_editions_cli import edition_steps
 
 PACKAGE = "s10-native-object"
 SOURCES = {"a.cpp", "main.cpp"}
-PROFILE = {"scope": "native-object-scope-v1", "fullStrict": False,
+PROFILE = {"scope": "native-machine-scope-v1", "fullStrict": False,
            "frontend": "CXCfronted"}
 NEGATIVE = (
     ("uninitialized-field", "CXN1003", 6),
