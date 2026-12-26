@@ -2,5 +2,6 @@
 
 int main() {
     cx::test::NativeTestResultStorage counters{0u,0u,0u,0u};
-    return counters[4];
+    counters[4] = 42u;
+    return 0;
 }

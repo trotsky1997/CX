@@ -59,7 +59,31 @@ recovery, precise field/name/text limits and cumulative sink work.
 No terminal display safety claim beyond structured JSONL C0 escaping;
 the sink has no ambient output or secret auto-discovery.
 
-Actual final independent Native logging evidence pending.
+Actual first-pass dedicated Native gate rc0 (outer 0.369715813 s,
+inner 0.289164814 s) on the real installed SDK. Process audit:
+one actual Native ordinary compile 0.158145 s, one internal
+cxclinker link 0.089658 s, and one target execution 0.031658 s
+returning 42. The object is 78544 bytes; accepted, validated final
+image 36864 bytes, entry 4225440, with 2 linked objects, 637
+relocations checked/applied, 1 SDK archive with 2 members decoded
+and 0 selected; runtime member requests/hits/built 1/0/1, no EH/RTTI
+members. Target ambient stdout/stderr bytes: 0.
+
+The actual target's checked predicates establish 7 emit attempts,
+4 accepted, 1 backpressure, 1 invalid record, 1 serialization
+refusal, 0 sequence refusals, 4 accepted redacted fields,
+4 drained, 2 drain refusals, peak pending 2, no counter saturation.
+Accepted stored/output byte totals equal and are positive, actual
+serialized bytes positive and escape count at least 14. These are
+executed application assertions, not individually exported runtime
+telemetry. Actual owned record predicates cover 5 fields/2 redacted,
+96 model-text bytes, exact public decoded INT_MIN/bool/control
+and UTF-8 content, original value ownership after mutation, fixed
+redaction markers, failed public invalid UTF-8, precise name/field/text
+limits, exact FIFO sequences 1,2,3,4, previous records/destination
+unchanged and valid recovery after refusal. The zero ambient-output
+observation is separate from the in-memory escaped JSONL predicates;
+it is not an external sink, all-secret discovery, or dynamic Strict proof.
 
 Reproduce:
     python3 tests/s38_native_log_cli.py --cxc ACTUAL_INSTALLED_CXC --work ACTUAL_WORK --receipts ACTUAL_RECEIPTS

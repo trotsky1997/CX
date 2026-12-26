@@ -64,3 +64,41 @@ The separate report layer consumes the completed real registry
 and summary, not an alternative mock case model. The separate
 direct fixed-array Strict storage witness uses the same
 actual backing alias without claiming indirect fixture proof.
+
+## Actual Native registry receipt
+
+The focused actual ordinary Native fixture passed first execution
+(rc0, target42) in 0.366777481 s runner elapsed, with
+0.294475078 s inner observation. Exactly one real CXC compile
+(161.232110 ms), one CXC internal link (90.204067 ms) and one
+actual local target (24.437734 ms) were traced; no extra callback
+process or shell occurred. The existing actual S36 terminal SDK
+was reused with the default core component. Actual dependency facts
+were accepted/complete/cacheable, with 28128 input bytes,
+8 input identities and 7 include probes, including the real
+native_test.hpp and actual native_test_storage.hpp backing alias.
+The actual object occupied 24016 bytes. The validated internal
+link reported 3 objects, 351 relocations, 39 sections, 112 symbols,
+11578 text bytes, 16384 executable bytes, two decoded minimal
+runtime archive members with none selected, and validated
+inputs/image.
+
+The real target asserted the actual seven-case summary:
+7 registered/executed, 3 passed, 4 failed, 74 admitted assertions,
+3 admitted failures, one limited case, one empty case, one invalid
+first diagnostic case. Actual checked result IDs in insertion
+order were 17,4,28,2,11,6,1. The callback-order witness was
+1,2,3,4,5,1,6 plus the separate independent passing suite's eighth
+callback 1. Its shared passing handler ran with fresh result
+state on each invocation. The actual mixed case retained the
+exact first three-byte diagnostic including embedded zero and
+quotation, the later invalid diagnostic did not replace it,
+the invalid first diagnostic case published no bytes, and the
+64-admitted assertion case refused further attempts without
+inflating the admitted counts. Actual registry protection,
+invalid access, empty/no-check behavior and independent passing
+suite assertions all passed. The target uses distinct non42
+failure codes; these verified counts are explicitly those checked
+by real execution, not a fabricated target JSON report. Raw
+dependency/link/trace evidence and exact fixture source remain
+separate. No timing baseline or additional run is claimed.

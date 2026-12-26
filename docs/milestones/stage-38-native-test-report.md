@@ -75,5 +75,37 @@ certification.
 
 ## Evidence
 
-Pending actual shared candidate. Record actual physical and report
-work observations after the real gates, not guessed timings.
+Actual first-candidate report CLI passed 6/6 in 0.265184944 s.
+Both executable units are genuine ordinary Native, not host
+reference cases. Direct report unit actual compile50.784385 ms,
+internal link13.151713 ms, execute42 in 0.759797 ms. Actual accepted
+validated link 3objects/499relocations/32768-byte image, regular SDK
+archive decoded2 selected0. Runtime requests12/hits5/built7,
+EH2/RTTI1. The one-real-case direct unit checks one case and one
+summary (20 serialized model nodes), JSON bytes plus two LF equal
+committed bytes, uncompleted registry, inconsistent counts,
+invalid display limit, too-small occupied sink preserving data and
+zero committed bytes on refusal. Completed empty suite emits only
+the real zero-count summary (11 nodes), not a passing suite.
+
+Integrated actual compile66.126003 ms, internal link8.887049 ms,
+execute42 in 0.961466 ms; validated link3objects/817relocations/
+45056-byte image, regular SDK archive decoded2 selected0,
+runtime requests12/hits5/built7, EH2/RTTI1. The actual five callbacks
+produce registered5/executed5/passed1/failed4/assertions69/
+failures3, limited1/empty1/invalidDiagnostic1. Actual result
+requires 5 case records + 2 diagnostic records + 1 summary,
+68 model nodes, 3 JSON escape sequences, 1 explicit truncated
+diagnostic and 1 invalid diagnostic record. The 6-byte requested
+preview preserves 4 exact bytes of the 10-byte first diagnostic
+because the cut would split a UTF-8 scalar. Real emitted lines are
+parsed into the owned S37 model and their exact case IDs, states,
+counts, message bytes and summary checked. Invalid first diagnostic
+has no invented message/length; empty and limit-only failures do
+not gain an invented false assertion. Full valid diagnostic mode
+requires 4 escape sequences including NUL and no truncation.
+Re-serialization at the same limit verifies identical complete
+owned report bytes. Counters are checked by actual execution,
+not inferred external stdout. Both genuine process and physical
+link receipts retained in the stage report evidence directory.
+No repeat, additional compiler build, or Hosted fallback.
