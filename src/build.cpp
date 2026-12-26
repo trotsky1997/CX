@@ -30,6 +30,7 @@
 #include "native_module_provider.hpp"
 #include "native_module_importer.hpp"
 #include "native_module_batch.hpp"
+#include "native_sdk_module.hpp"
 #include "native_ownership_profile.hpp"
 #include "native_sdk_discovery.hpp"
 #include "native_cxc_profile.hpp"
@@ -1766,6 +1767,77 @@ int execute_native_importer(const Plan& plan,const Compiler& cc,const Options& o
     else cout << u8(app) << "\n";
     return 0;
 }
+int execute_native_sdk_module(const Plan& plan,const Compiler& cc,const Options& opt) {
+    const auto started=std::chrono::steady_clock::now();
+    const auto application=native_sdk_module_application(plan,opt);
+    const auto& sdk=cc.native_sdk_discovery;
+    if(sdk.at("selectedComponents")!=Strings{"core","modules"})
+        fail("sdk","Native SDK module component was not selected");
+    const auto& component=sdk.at("components").at("modules");
+    const auto bmi=path(component.at("bmi").get<string>()),sdk_object=path(component.at("obj").get<string>());
+    const auto material=[&] {
+        if(native_dag_regular_bytes(bmi)!=component.at("bmiBytes").get<std::uint64_t>() ||
+           require_native_dag_object(sdk_object)!=component.at("objectBytes").get<std::uint64_t>())
+            fail("sdk","selected Native SDK module material no longer matches actual discovery");
+    };
+    material();
+    const auto parent=artifact_root(plan.root)/"native-sdk-modules";
+    if(fs::is_symlink(parent))fail("sdk","Native SDK module products require physical artifact parent");
+    NativeDagTransaction tx(artifact(plan.root,"native-sdk-modules","Native SDK module products"),nonce());
+    const auto source=local(plan.root,application.source,"Native SDK module source");
+    if(!fs::is_regular_file(source) || source!=(plan.root/path(application.source)).lexically_normal())
+        fail("module","installed SDK module application requires one regular canonical source");
+    const auto object=tx.product("importer.o"),facts=tx.product("importer.json"),dependency=tx.product("importer.dependencies.json");
+    const auto app=tx.product(application.output);
+    if(app==object || app==facts || app==dependency || app.extension()==".pending")
+        fail("module","Native SDK module application output conflicts with current products");
+    Strings args={"-std=c++23","-fdiagnostics-color=never"};
+    cc.runtime_flags(args);
+    args.insert(args.end(),{"-nostdinc","-nostdinc++",native_sdk_sysroot_argument(sdk),
+        opt.release?"-O2":"-O0","--module-import=cx.sdk="+u8(bmi),"--module-import-facts="+u8(facts),
+        "--dependency-facts="+u8(dependency),"-c",u8(source),"-o",u8(object)});
+    auto ordinary=opt;ordinary.compiler="native-ordinary";
+    Json diagnostics,production;
+    const auto before=std::chrono::steady_clock::now();
+    compile_source(cc,plan.root,plan.root,source,args,"compiling installed Native SDK module importer",
+        diagnostics,ordinary,nullptr,(opt.typed_facts||opt.diagnostic_facts)?&production:nullptr);
+    const auto bytes=require_native_dag_object(object);
+    if(native_dag_regular_bytes(facts)>1024*1024 || native_dag_regular_bytes(dependency)>4*1024*1024)
+        fail("module","installed Native SDK module import proof exceeds its bounded extent");
+    const auto imported=native_module_importer_report(read(facts),component,23,source,object,bytes);
+    const auto dep_bytes=read(dependency);
+    const auto deps=native_tu_dependency_report(std::string_view(dep_bytes),source,23);
+    if(!imported || !deps || !native_incremental_tu_binding(*deps,object,bytes,"ordinary-native"))
+        fail("module","invalid or contradictory installed Native SDK module import evidence");
+    const auto unit_us=std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now()-before).count();
+    material();
+    Strings objects={u8(sdk_object),u8(object)},link_args=objects;
+    cc.runtime_flags(link_args);
+    link_args.insert(link_args.end(),{"--linker=cxclinker",native_sdk_sysroot_argument(sdk),"-o",u8(app)+".pending"});
+    auto linked=link_product(plan.root,cc,opt,"",app,cc.exe,link_args,objects,"app",{});
+    if(linked.status!="linked")fail("module","installed SDK module application requires a fresh internal link");
+    tx.commit();
+    const auto published=[&](const Path& p){return u8(tx.published(p));};
+    Json unit={{"kind","importer"},{"source",u8(source)},{"object",published(object)},
+               {"facts",published(facts)},{"dependencyReport",published(dependency)},
+               {"objectBytes",bytes},{"mode","ordinary-native"},{"nativeModuleImport",*imported},
+               {"dependencyFacts",deps->report},{"microseconds",unit_us}};
+    for(const auto* field:{"typedFacts","diagnosticFacts"})
+        if(production.contains(field))unit[field]=production.at(field);
+    Json data={{"schema",1},{"compiler",cc.data()},{"plan",plan.data()},{"providerOnly",false},
+        {"moduleImportMode","ordinary-native"},{"status","linked"},{"compiled",1},{"cached",0},
+        {"nativeSdkModule",component},{"nativeModuleImport",*imported},{"units",Json::array({unit})},
+        {"outputs",{{"app",published(app)},{"importerObject",published(object)}}},
+        {"links",{{application.app,link_args}}},{"linkDetails",{{application.app,linked.details}}},
+        {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now()-started).count()}}}};
+    if(opt.command=="run")
+        return launch(tx.published(app),native_app_run_options(plan.nodes.at(application.app).cfg.at("native"),opt),plan.root,data);
+    if(opt.json)build_event(opt,data);
+    else cout<<published(app)<<"\n";
+    return 0;
+}
 int execute_native_module_batch(const Plan& plan,const Compiler& cc,const Options& opt) {
     const auto started=std::chrono::steady_clock::now();
     const auto application=native_module_batch_application(plan,opt);
@@ -2258,6 +2330,7 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
 
 int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
     if(ordinary_native_dag(opt))return execute_native_package_dag(plan,cc,opt);
+    if(native_sdk_module_requested(plan))return execute_native_sdk_module(plan,cc,opt);
     if(native_module_batch_requested(plan))return execute_native_module_batch(plan,cc,opt);
     if(opt.execution_mode=="strict-program"){
         if(!native_cxc_sdk(cc) || !native_strict_request(opt))fail("ownership","strict-program requires CXCfronted");
