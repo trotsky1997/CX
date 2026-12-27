@@ -4,6 +4,7 @@
 #include "cli_stable_append.hpp"
 #include <string_view>
 #include "cli_destination.hpp"
+#include "cli_catalog_selection.hpp"
 
 namespace cx::cli {
 
@@ -35,7 +36,8 @@ struct Field {
     bool flag() const { return arity == 0; }
     bool given() const { return supplied != 0; }
     bool matches(std::string_view key) const {
-        return name == key || (!alias.empty() && alias == key);
+        return std::string_view(name.data(),name.size()) == key ||
+               (!alias.empty() && std::string_view(alias.data(),alias.size()) == key);
     }
     Field *required() {
         mandatory = true;
@@ -113,7 +115,8 @@ class Catalog {
 
   public:
     StableAppend<Command> commands;
-    explicit Catalog(std::string_view name,std::string_view group={}) : selection(name),groupSelection(group) {}
+    explicit Catalog(std::string_view name,std::string_view group={})
+        : selection(catalog_selection_copy(name)),groupSelection(catalog_selection_copy(group)) {}
     Command *command(const string &name, const string &help_text);
     Command &selected(const string &name);
     string usage() const;
