@@ -690,3 +690,13 @@ source4:2 missing <cctype>, no object/link/target; original module
 imports not replayed. Actual maintenance candidate contains explicitly
 incomplete unexpected static constraint observer, no new Strict proof
 therefore no original cxrt replay. No full Native generation.
+
+### CP52 — verified diagnostic observation and selected enum
+Actual matching enum selected direct and installed positive,59 assertions;
+original CX main3.969475100s rc1 json.hpp5084:20 std::inserter undeclared.
+Actual cxfmt_cpp include-only cctype removal source boundary passes;
+original ordinary2.156183325s rc1 semantic267:12–17 no viable function,
+previous preprocessing crossed. Neither original object,link,target.
+Corrected unexpected observer actual3 intentional source refusals
+verified observations only, demand still retained, no runtime proof
+or causal cxrt. No full Native generation.
