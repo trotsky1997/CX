@@ -1250,3 +1250,19 @@ original main causal replay. Exact CX6 incomplete source scope remains
 unpromoted. Actual Program report candidate unsupported new option,
 incomplete physical producer preserved separately. Verified global
 documentation only; no whole Native generation.
+
+
+### CP85: selected enum swap and actual vendor causal refusal
+
+Actual selected same enum swap ordinary direct8/8 including four hard
+negatives and Strict refusal; matching installed3/3
+compile1.689513582s/link1.732763900s/target42 .032527855s,
+actual obj1832/image8192/2 objects12reloc/zero allocation. Real vendor
+descriptor fixture crossed actual scalar enum swap to union swap
+json.hpp21185:9,4.636939196s rc1, no object/link/target/Strict/main.
+Descriptor source6 remains incomplete, no repeated original main.
+Actual formatter JSON-layout original9626B compile2.384520954s rc1
+source24:43–50 no viable call, no object/link/target; pending observer
+and doc2, prior core ordinary object still not whole formatter.
+Actual ordered Program report pass, complete=false, no target replay or
+Strict/general ABI. No Native generation.
