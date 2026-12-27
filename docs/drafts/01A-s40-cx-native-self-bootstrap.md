@@ -1573,3 +1573,18 @@ module imports accepted53216B, Cpp2 original source261:31 refused,
 full formatter pending. Actual local own ABI diagnostic observes
 three functions but explicitly rejects final machine/ELF/runtime
 proof. No full Native generation or whole SDK discovery.
+
+
+### CP107: standalone report parser stack and actual SDK discovery frontier
+
+Actual vendor parser stack4/4 on immutable CP106, object719168B/
+111 deps1379853B, internal19obj8817reloc233872B, target42 .543106773s,
+13 actual inputs/15 scopes,351 exact mappings/releases28040B, typed
+requested0/work0, genuine Strict refusal. Fixture standalone,
+production SDK discovery pending. Actual original Strict entry crossed
+callback113 then source134:12 mixed report root path comparison rc1
+4.107777487s no object/safety/link/target. Actual Cpp2 utility boundary
+passed but original source293:9 assignment refusal, no full formatter.
+Independent provider diagnostic witnesses generic/exact machine ranges
+but final physical/ABI/lifetime proof remains pending. No whole
+Native generation.
