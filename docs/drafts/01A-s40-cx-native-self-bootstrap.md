@@ -812,3 +812,24 @@ controls retain refusal, no object or runtime admission.
 Independent Hosted flat-object correction compiled/linked but target-6
 layout is not stable, preserved cumulative incomplete role/inline/diagnostic
 scope, no original layout replay. Full Native generation remains false.
+
+
+### CP62: explicit JSON errno dependency and exact formatter evidence only
+
+One owned profile <cerrno> include (no SDK/provider change), and one
+genuine original main Native Strict diagnostic advanced from errno
+assignment to json.hpp9940:20 std::back_inserter undeclared, rc1
+4.197680923s, no object/link/target. Retained exact CP61 selected
+compiler36486528B/SDK37177877B; no duplicate build/install.
+
+Actual diagnostic-only fixture with same21 retained product objects
+identified contracts_and_inspect spacing unstable: first pre (x > 0)
+post (x > 0), second pre(x > 0) post(x > 0), remaining bytes identical.
+Actual four counted-gap source conversions verified, one actual original
+layout causal diagnostic advanced to old.starts_with line357:21,
+rc1 2.117383691s no object/link/target. Both evidence-only observer/docs
+reflect the full actual Hosted-incomplete formatter candidate and may
+require separately archived source/fixture for replay. The current
+product src/cxfmt_cpp.cpp and fixture remain in separate cumulative
+incomplete archive, not admitted as verified product. No formatter
+pass, no new Strict runtime proof or full generation.

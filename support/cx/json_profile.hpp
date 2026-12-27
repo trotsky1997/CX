@@ -9,4 +9,6 @@
 // std::any is not a CX JSON conversion capability. This is independent
 // of the actual language RTTI capability and does not disable it.
 #define JSON_HAS_STD_ANY 0
+// The real number lexer uses errno/ERANGE before its later pointer block.
+#include <cerrno>
 #include <nlohmann/json.hpp>
