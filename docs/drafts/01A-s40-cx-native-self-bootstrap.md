@@ -1181,3 +1181,17 @@ acceptance. Actual CP79 bounded ordinary expected projection physical
 link/target42 passed with six fixed-frame reads and two no-plan controls;
 whole LowIR incomplete and initialization/ABI/Strict pending. No
 successful whole Native generation.
+
+
+### CP80: stable Edit compaction and counted edition source boundaries
+
+Actual stable compaction boundary and direct3/3 compile2.314769947s
+60368B/54 inputs, internal link1.162612411s17 objects1993 relocations
+65920B, target42 .068865437s,5 phases15 predicates and zero mmap
+during compaction,15 matched maps/releases1461B. Actual original
+core advanced to source175:48–53 no viable call,2.813947086s rc1,
+no object/link/target. Actual counted edition parser direct5/5 on
+immutable CP79; sole original main4.307448845s rc1 crossed edition
+owner-view call to selected type_traits27:73–90 __is_constructible
+guard, no object/link/target. Narrow source boundary evidence only;
+no original core/entry or full Native generation acceptance.

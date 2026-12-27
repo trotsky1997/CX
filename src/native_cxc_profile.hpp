@@ -3,6 +3,7 @@
 #include "cx.hpp"
 #include "native_jsonl_lines.hpp"
 #include "native_cxc_identity.hpp"
+#include "native_cxc_edition.hpp"
 #include <optional>
 
 namespace cx {
@@ -42,30 +43,6 @@ inline bool native_runtime_strict_capability(const Json& info) {
             info.value("strictRuleScope",string{})=="native-language-rules-v1" &&
             info.contains("fullStrict") && info.at("fullStrict")==false;
     } catch(const Json::exception&) {return false;}
-}
-// Match the *effective* canonical C++ edition passed to the actual native
-// compile. The project's selected edition is the generated -std argument;
-// conflicting or opaque alternative edition switches cannot silently
-// replace it with something that happens to produce a report.
-inline bool native_supported_edition(int edition) {
-    switch(edition){case 11:case 14:case 17:case 20:case 23:case 26:case 29:return true;default:return false;}
-}
-inline std::optional<int> native_edition_argument(const Strings& args) {
-    std::optional<int> edition;
-    for(const auto& arg:args){
-        if(arg=="-std" || arg=="--std" || arg.starts_with("--std="))return {};
-        if(!arg.starts_with("-std="))continue;
-        if(edition)return {};
-        std::string_view mode(arg);mode.remove_prefix(5);
-        if(mode.starts_with("c++"))mode.remove_prefix(3);
-        else if(mode.starts_with("gnu++"))mode.remove_prefix(5);
-        else return {};
-        if(mode.size()!=2 || mode[0]<'0' || mode[0]>'9' || mode[1]<'0' || mode[1]>'9')return {};
-        const int selected=(mode[0]-'0')*10+(mode[1]-'0');
-        if(!native_supported_edition(selected))return {};
-        edition=selected;
-    }
-    return edition;
 }
 // The unique S14 compiler scope has two record kinds surrounding zero or
 // more actual diagnostics. Verify the envelope before exposing either

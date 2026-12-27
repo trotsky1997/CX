@@ -12,6 +12,7 @@
 #include "cxfmt_language_extension.hpp"
 #include "cxfmt_unified_diff.hpp"
 #include "cxfmt_owned_view.hpp"
+#include "cxfmt_retain_edits.hpp"
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -165,7 +166,7 @@ Result format(std::string_view source, Language language, const Style& style, st
         if (!markdown.ok) { markdown.text = detail::own_format_bytes(source); markdown.edits.clear(); return markdown; }
         if (result.effective_range) {
             const auto bounds = *result.effective_range;
-            std::erase_if(markdown.edits, [&](const auto& edit) { return edit.range.begin < bounds.begin || edit.range.end > bounds.end; });
+            detail::erase_matching_edits(markdown.edits, [&](const auto& edit) { return edit.range.begin < bounds.begin || edit.range.end > bounds.end; });
             markdown.text = apply_edits(source, markdown.edits);
         }
         return markdown;
@@ -228,7 +229,7 @@ Result format(std::string_view source, Language language, const Style& style, st
         if (formatted_range && formatted_range->end != result.text.size()) {
             // The expanded formatting range is half-open. An indentation
             // insertion at its end would modify the next unselected line.
-            std::erase_if(directives, [&](const Edit& edit) {
+            detail::erase_matching_edits(directives, [&](const Edit& edit) {
                 return edit.range.begin == formatted_range->end;
             });
         }
