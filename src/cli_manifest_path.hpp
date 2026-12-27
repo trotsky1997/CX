@@ -1,16 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "cli_directory.hpp"
+#include "cli_manifest_path_supported.hpp"
 
 namespace cx::cli {
-inline bool manifest_path_supported(std::string_view handler) {
-    // Opt in to handlers that construct Project from the explicit directory.
-    // Project run/check/test are explicit; standalone source run/check is rejected
-    // by dispatch instead of silently changing its meaning.
-    return handler == "config" || handler == "metadata" || handler == "plan" || handler == "build" ||
-           handler == "run" || handler == "check" || handler == "test" || handler == "lock" || handler == "sync" ||
-           handler == "add" || handler == "remove" || handler == "tree" || handler == "update" || handler == "why";
-}
 inline Json manifest_path_manifest() {
     return {{"name","--manifest-path"},{"names",{"--manifest-path"}},
             {"scope","global-prefix"},{"arity",1},{"type","PATH"},{"required",false},

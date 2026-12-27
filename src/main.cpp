@@ -16,6 +16,8 @@
 #include "cli_json_argument.hpp"
 #include "cli_help_special.hpp"
 #include "cli_owned_command_kind.hpp"
+#include "cli_group_usage_owner.hpp"
+#include "cli_catalog_request.hpp"
 #include "cli_protocol_names.hpp"
 #include "cli_directory.hpp"
 #include "cli_manifest_path.hpp"
@@ -114,7 +116,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         return cx::console::out("cx ",CX_VERSION,'\n')?0:1;
     }
     if(!machine && !explicit_catalog && !group.empty()){
-        return cx::console::out(cx::cli::group_usage(group))?0:1;
+        return cx::console::out(cx::cli::owned_group_usage(group))?0:1;
     }
     // The formal grammar is intentionally bounded and independent of the
     // general numeric/typed Catalog parser. Both executable entrypoints
@@ -123,7 +125,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         return cx::formal::entry(args);
     // Discard inactive commands as they are declared. Full catalog construction
     // is reserved for top-level help and command discovery.
-    cx::cli::Catalog app{!root_discovery && !version_request && group.empty()?std::string_view(args[1]):std::string_view{},group};
+    cx::cli::Catalog app{cx::cli::catalog_command_request(args,root_discovery,version_request,group),cx::cli::catalog_group_request(group)};
     auto sub = [&](const std::string &name, const std::string &description) {
         auto s = app.command(name, description);
         s->flag("-v,--verbose", cx::verbose, "Show subprocess invocations");

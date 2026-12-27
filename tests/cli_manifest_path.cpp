@@ -43,6 +43,6 @@ int main(int argc,char **argv) {
         catch (const internal::Failure &e) { assert(e.code=="manifest-path"); }
     }
     assert(manifest_path_supported("config") && manifest_path_supported("metadata"));
-    assert(!manifest_path_supported("run") && !manifest_path_supported("build"));
-    assert(manifest_path_manifest()["supportedPaths"].size()==2);
+    assert(manifest_path_supported("run") && manifest_path_supported("build"));
+    assert(manifest_path_manifest()["supportedPaths"].size()==14);
 }
