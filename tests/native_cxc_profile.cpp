@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
     assert(!native_edition_argument(Strings{"-std=c++26","-std","c++20"}));
     auto identity=Json::parse(R"({"schema":"cxc.driver.v1","available":true,"version":"0.1.0","backend":"native","backendSelection":{"selected":"native"},"inProcess":true,"gnuDriver":null,"targetSelection":{"selected":"linux","status":"known","pointerBytes":8,"longBytes":8}})");
     auto valid=native_cxc_identity(identity,"linux-x64");
-    assert(valid && valid->version=="0.1.0" && valid->triple=="x86_64-linux");
+    assert(valid && valid->version=="0.1.0" && std::string_view(NativeCxcIdentity::target_triple())=="x86_64-linux");
     assert(!native_cxc_identity(identity,"linux-arm64"));
     auto invalid=[&](auto path,auto value){auto copy=identity;copy[Json::json_pointer(path)]=value;assert(!native_cxc_identity(copy,"linux-x64"));};
     invalid("/backend","gcc"); invalid("/backendSelection/selected","gcc");

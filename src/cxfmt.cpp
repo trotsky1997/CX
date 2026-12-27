@@ -130,7 +130,7 @@ std::size_t map_offset(std::size_t offset, const std::vector<Edit>& edits, Bias 
 }
 Result format(std::string_view source, Language language, const Style& style, std::optional<ByteRange> range) {
     Result result;
-    result.text = source;
+    result.text = detail::own_format_bytes(source);
     auto error = [&](std::string code, std::string message, std::size_t begin, std::size_t end) {
         result.ok = false;
         result.diagnostics.push_back(detail::diagnostic(source, std::move(code), std::move(message), begin, std::max(begin, end)));
@@ -162,7 +162,7 @@ Result format(std::string_view source, Language language, const Style& style, st
     if (language == Language::markdown) {
         auto markdown = format_markdown(source, style);
         markdown.effective_range = result.effective_range;
-        if (!markdown.ok) { markdown.text = source; markdown.edits.clear(); return markdown; }
+        if (!markdown.ok) { markdown.text = detail::own_format_bytes(source); markdown.edits.clear(); return markdown; }
         if (result.effective_range) {
             const auto bounds = *result.effective_range;
             std::erase_if(markdown.edits, [&](const auto& edit) { return edit.range.begin < bounds.begin || edit.range.end > bounds.end; });

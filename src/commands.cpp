@@ -864,7 +864,7 @@ Compiler::Compiler(const string &selection, const Path &root, const string &targ
             if (!identity || !target_root.empty() || (!target.empty() && target != host().id))
                 fail("compiler", "unsupported independent native CXC target/identity");
             version = identity->version;
-            triple = identity->triple;
+            triple = NativeCxcIdentity::target_triple();
             // The native frontend lives inside the same driver executable.
             // No GNU version, pass executable or std-module path is implied.
             frontend = exe;

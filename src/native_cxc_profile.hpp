@@ -2,12 +2,13 @@
 #pragma once
 #include "cx.hpp"
 #include "native_jsonl_lines.hpp"
+#include "native_cxc_identity.hpp"
+#include <optional>
 
 namespace cx {
 // Native-only CXC is an actual independently built SDK, not a GNU driver
 // with a speculative backend switch. This stage supports only the known
 // native Linux x64 identity, without a GCC vendor/cc1plus claim.
-struct NativeCxcIdentity { string version, triple; };
 inline std::optional<NativeCxcIdentity> native_cxc_identity(const Json& info,
                                                             std::string_view host_id) {
     try {
@@ -21,7 +22,7 @@ inline std::optional<NativeCxcIdentity> native_cxc_identity(const Json& info,
            target.value("pointerBytes",0)!=8 || target.value("longBytes",0)!=8) return {};
         auto version=info.at("version").get<string>();
         if(version.empty())return {};
-        return NativeCxcIdentity{std::move(version),"x86_64-linux"};
+        return NativeCxcIdentity{std::move(version)};
     } catch(const Json::exception&) {return {};}
 }
 inline bool native_cxc_sdk(const Compiler& cc) {

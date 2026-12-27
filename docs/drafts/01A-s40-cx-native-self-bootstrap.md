@@ -1151,3 +1151,18 @@ Matching physical compiler36777088B/SDK37493511B (73 CXX+link
 Actual diagnostic consumer-only reports first OwnerLayout, attempt1,
 plan/read0, no physical/lifetime/ABI admission. Prior genuine verified
 selected and bounded APIs remain distinct. No full Native generation.
+
+
+### CP78: actual owned identity values and formatter result-owner boundary
+
+Exact explicit identity optional owner boundary direct6/6 on retained
+CP77 physical selected candidate, actual 40/48/80 layouts, obj46256B,
+image24688B/9 objects/754 relocations, four matched56B mappings and
+releases. One actual original main crossed optional guard and refused
+native_cxc_profile.hpp56:43–45 (C-string starts_with),4.404625826s rc1,
+no object/link/target. Exact formatter result-owner substitution boundary
+passed15142→15194B; actual original core2.718494165s rc1 source136:109–111
+std::max undeclared, no object/link/target. No whole formatter or entry
+acceptance. CP78 physical maintenance/compiler SDK contains separate
+incomplete projection candidate (layout request success1/1, plan1/read6,
+lifetime unsupported6/6, no physical/link/target). No Native generations.
