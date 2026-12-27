@@ -583,3 +583,18 @@ move(T&&),3.526170751 s rc1,64 complete0 omitted,traits1→0,
 no object/link/target. Distinct real final advisory maintenance
 integration is not a rerun of these causal probes. No full
 Native generation.
+
+## CP44 declval split and selected construction
+
+Actual genuine declval boundary source11/11,matching installed6/6,
+actual narrow expected header uses only declaration and not utility
+body. Causal original cxrt now first native_expected.hpp16:1,
+3.579135966 s rc1,64 complete0 omitted,4 utility findings later,
+no object/link/target. Actual finite ordinary constructor semantics
+established through separate array9/aggregate10/constructor4
+observations, prior actual array/aggregate/DeletedArg refusals
+retained. Genuine selected 68-assert construction source5/5 and
+installed3/3, actual original main progresses from json.hpp3805
+to3860:33 std::add_lvalue_reference<T>::type undeclared nested
+name,3.919013754 s rc1/no object/link/target. No old gate replay or
+full Native generation.
