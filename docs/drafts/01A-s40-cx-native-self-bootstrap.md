@@ -1479,3 +1479,18 @@ Matching independent compiler built but actual provider layout
 source observation0/0 vs required1/6, first control stopped;
 physical CP100 candidate incomplete, last verified CP99 unchanged.
 Global actual evidence only; no full formatter/Native generation.
+
+
+### CP101: bounded stable include order and source-file API
+
+Actual direct stable role4/4 with4097 exact stable records,
+normal6 paired maps591690B and genuine scratch ENOMEM transaction
+target42 preserved owner; actual original includes4954B crossed
+stable_sort then next append no viable source91 rc1 2.442685429s.
+Archive direct helper and actual boundary separately, no production
+formatter promotion. Actual retained SourceFiles six plus CP100
+consumer missing link/target2/2 PASS image151928B target42,
+280 matched maps32503B; production stdin/report/source-set integration
+pending. Actual diagnostic context reveals both vendor tuple operands
+const vector<unsigned char> lvalues, still refuses; no original main
+or whole Strict admission. Global evidence only, no full generation.
