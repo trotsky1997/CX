@@ -1299,3 +1299,19 @@ crossed gap owner assignment and compiled2.483150462s/ELF118120B/
 diagnostic/indentation. No link/target/whole formatter claim. Actual
 new tag accessor/owner call metadata only, no Strict or full Native
 generation.
+
+
+### CP88: selected owned-char next search and contract original refusal
+
+Actual selected char-string find_first_of direct cumulative5/5 and
+matching installed3/3 compile3.023655726s/link1.630631681s/
+target42 .033959781s, obj22824/image20592B, 7obj320reloc, exact
+owner mappings/releases608B no search allocation. Initial observer
+token expectation corrected, only missing Strict run, no positive
+replay. Actual vendor descriptor crossed find_first_of to
+std::add_pointer<ReferenceType>::type at json.hpp21473:56–66,
+4.806403616s rc1 no object/link/target/main. Existing descriptor6
+still incomplete. Actual original C++ contract layout11632B
+2.354742167s rc1 source96:49–61 no viable call, no link/target, exact2
+pending. Actual new guard-edge metadata observed without initialization
+transfer/Strict. No Native generation.
