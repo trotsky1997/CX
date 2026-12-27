@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_includes.hpp"
 #include "cxfmt_internal.hpp"
+#include "cxfmt_include_order.hpp"
+#include "cxfmt_owned_view.hpp"
 #include <algorithm>
 #include <string>
 #include <string_view>
@@ -9,11 +11,7 @@
 
 namespace cx::fmt {
 namespace {
-struct Line {
-    std::size_t begin, end, content_end;
-    bool include = false, system = false;
-    std::string_view key;
-};
+using detail::include_order::Line;
 
 Line classify(std::string_view source, std::size_t begin, std::size_t end) {
     auto content_end = end;
@@ -49,10 +47,6 @@ Line classify(std::string_view source, std::size_t begin, std::size_t end) {
     return line;
 }
 
-bool less_include(const Line& a, const Line& b) {
-    if (a.system != b.system) return a.system; // system headers precede local headers
-    return a.key < b.key;
-}
 } // namespace
 
 IncludeSortResult plan_include_sort(std::string_view source, std::optional<ByteRange> range) {
@@ -89,18 +83,18 @@ IncludeSortResult plan_include_sort(std::string_view source, std::optional<ByteR
         if (range && (begin < range->begin || end > range->end)) { i = last; continue; }
         std::vector<Line> ordered(lines.begin() + static_cast<std::ptrdiff_t>(i),
                                   lines.begin() + static_cast<std::ptrdiff_t>(last));
-        std::stable_sort(ordered.begin(), ordered.end(), less_include);
+        detail::include_order::stable_order(ordered);
         std::string replacement;
         replacement.reserve(end - begin);
         for (std::size_t offset = 0; offset < ordered.size(); ++offset) {
             const auto& line = ordered[offset];
             const auto& position = lines[i + offset];
-            replacement.append(source.substr(line.begin, line.content_end - line.begin));
+            detail::append_format_bytes(replacement, source.substr(line.begin, line.content_end - line.begin));
             // Keep line separators at their original positions, including an
             // absent final newline, rather than attaching them to moved headers.
-            replacement.append(source.substr(position.content_end, position.end - position.content_end));
+            detail::append_format_bytes(replacement, source.substr(position.content_end, position.end - position.content_end));
         }
-        if (replacement != source.substr(begin, end - begin))
+        if (detail::borrow_format_bytes(replacement) != source.substr(begin, end - begin))
             result.edits.push_back({{begin, end}, std::move(replacement)});
         i = last;
     }

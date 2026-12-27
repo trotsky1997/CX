@@ -10,15 +10,51 @@ def main():
     p.add_argument("--plan-observation",type=Path,required=True)
     p.add_argument("--directory",type=Path,required=True)
     p.add_argument("--strace",default="strace")
-    p.add_argument("--unit",choices=("module-imports","cpp-layout"),default="module-imports")
+    p.add_argument("--unit",choices=("module-imports","cpp-layout","cpp-lexer","fmt-core","json-layout","cpp-contract-layout","initializer-layout","preprocessor-layout","include-sort"),default="module-imports")
+    p.add_argument("--core-observation",type=Path)
+    p.add_argument("--lexer-observation",type=Path)
     a=p.parse_args()
     source=Path(__file__).resolve().parents[1];driver=a.compiler.resolve(strict=True)
     sdk=driver.parent.parent
     package="cx"
-    stem={"module-imports":"cxfmt_module_imports","cpp-layout":"cxfmt_cpp"}[a.unit]
+    stem={"module-imports":"cxfmt_module_imports","cpp-layout":"cxfmt_cpp","cpp-lexer":"cxfmt_lexer","fmt-core":"cxfmt","json-layout":"cxfmt_json_layout","cpp-contract-layout":"cxfmt_cpp_contract_layout","initializer-layout":"cxfmt_initializer_layout","preprocessor-layout":"cxfmt_preprocessor_layout","include-sort":"cxfmt_includes"}[a.unit]
     relative="src/"+stem+".cpp"
     src=source/relative;manifest_path=source/"packages"/package/"cx.toml"
     assert src.is_file()
+    if a.unit in ("json-layout","cpp-contract-layout","initializer-layout","preprocessor-layout","include-sort"):
+        # Real immutable CP84 accepted original core proof; no link or
+        # assumption of mixed-SDK ABI compatibility.
+        assert src.stat().st_size=={"json-layout":9730,"cpp-contract-layout":11780,"initializer-layout":8727,"preprocessor-layout":6416,"include-sort":5059}[a.unit] and a.core_observation
+        core_receipt=a.core_observation.resolve(strict=True)
+        core=json.loads(core_receipt.read_text())
+        assert core["scope"]=="original-cxfmt-core-ordinary-single-action-only" and core["exitCode"]==0
+        assert core["action"]["source"]==str(source/"src/cxfmt.cpp")
+        assert core["typedSafety"]=="ordinary-native" and core["nativeCompiles"]==1 and core["nativeLinks"]==0
+        assert (core_receipt.parent/"cxfmt.o").stat().st_size==core["objectBytes"]==190912
+        expected_provider={
+            "json-layout":"_ZN2cx3fmt6detail11layout_jsonESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleES5_",
+            "cpp-contract-layout":"_ZN2cx3fmt6detail20layout_cpp_contractsERNS1_6LayoutESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleES7_",
+            "initializer-layout":"_ZN2cx3fmt6detail19layout_initializersERNS1_6LayoutESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleES7_",
+            "preprocessor-layout":"_ZN2cx3fmt24plan_preprocessor_layoutESt17basic_string_viewIcSt11char_traitsIcEENS0_8LanguageERKNS0_5StyleESt8optionalINS0_9ByteRangeEE",
+            "include-sort":"_ZN2cx3fmt17plan_include_sortESt17basic_string_viewIcSt11char_traitsIcEESt8optionalINS0_9ByteRangeEE"}[a.unit]
+        assert expected_provider in core["physicalImports"]
+        expected_core={
+            "_ZN2cx3fmt6detail11indentationERKNS0_5StyleEjj",
+            "_ZN2cx3fmt6detail10diagnosticESt17basic_string_viewIcSt11char_traitsIcEESsSsmm"}
+        assert {row[-1] for row in core["physicalCoreDefinitions"].values()}==expected_core
+        expected_project=expected_core if a.unit=="json-layout" else {core["physicalCoreDefinitions"]["indentation"][-1]}
+        if a.unit in ("preprocessor-layout","include-sort"):
+            assert a.lexer_observation
+            lexer_receipt=a.lexer_observation.resolve(strict=True)
+            lexer=json.loads(lexer_receipt.read_text())
+            assert lexer["scope"]=="original-cxfmt-cpp-lexer-ordinary-single-action-only" and lexer["exitCode"]==0
+            assert lexer["action"]["source"]==str(source/"src/cxfmt_lexer.cpp")
+            assert lexer["typedSafety"]=="ordinary-native" and lexer["nativeCompiles"]==1 and lexer["nativeLinks"]==0
+            assert (lexer_receipt.parent/"cxfmt_lexer.o").stat().st_size==lexer["objectBytes"]==115136
+            named=lexer["physicalLexCppDefinition"]
+            assert named[3:5]==["FUNC","GLOBAL"] and named[6]!="UND"
+            assert named[-1]=="_ZN2cx3fmt6detail7lex_cppESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleE"
+            expected_project={named[-1]}
     manifest=tomllib.loads(manifest_path.read_text())
     assert manifest["package"]["name"]==package and manifest["package"]["cpp"]==29
     assert manifest["native"]["sources"].count(relative)==1
@@ -60,13 +96,15 @@ def main():
     elapsed=time.monotonic_ns()-t
     (out/"unit.stdout").write_bytes(proc.stdout);(out/"unit.stderr").write_bytes(proc.stderr)
     raw=trace.read_text();executed=re.findall(r'execve\("([^"]+)"',raw)
-    detail={"schema":"cx-native-required-tu-frontier/1","scope":{"module-imports":"original-cxfmt-module-imports-ordinary-single-action-only","cpp-layout":"original-cxfmt-cpp-layout-ordinary-single-action-only"}[a.unit],
+    detail={"schema":"cx-native-required-tu-frontier/1","scope":{"module-imports":"original-cxfmt-module-imports-ordinary-single-action-only","cpp-layout":"original-cxfmt-cpp-layout-ordinary-single-action-only","cpp-lexer":"original-cxfmt-cpp-lexer-ordinary-single-action-only","fmt-core":"original-cxfmt-core-ordinary-single-action-only","json-layout":"original-cxfmt-json-layout-ordinary-single-action-only","cpp-contract-layout":"original-cxfmt-cpp-contract-layout-ordinary-single-action-only","initializer-layout":"original-cxfmt-initializer-layout-ordinary-single-action-only","preprocessor-layout":"original-cxfmt-preprocessor-layout-ordinary-single-action-only","include-sort":"original-cxfmt-include-sort-ordinary-single-action-only"}[a.unit],
         "action":actions[0],"sourceBytes":src.stat().st_size,"manifest":str(manifest_path),"canonicalPlan":str(raw_plan),
         "manifestCommon":common,"originalPlanCommon":original_common,"planProfile":plan["profile"],
         "planObservation":str(a.plan_observation.resolve()),"requires":manifest.get("requires",{}),
         "argv":list(map(str,argv)),"exitCode":proc.returncode,"elapsedNs":elapsed,"executed":executed,
         "objectExists":obj.exists(),"nativeCompileRequests":1,"nativeCompiles":int(diag.is_file() or obj.exists()),
         "nativeLinks":0,"targetInvoked":False,"strict":False,"fullProductAccepted":False}
+    if a.unit in ("json-layout","cpp-contract-layout","initializer-layout","preprocessor-layout","include-sort"):detail["retainedCoreObservation"]=str(core_receipt)
+    if a.unit in ("preprocessor-layout","include-sort"):detail["retainedLexerObservation"]=str(lexer_receipt)
     if diag.is_file():detail["diagnostics"]=json.loads(diag.read_text())
     if typed.is_file():detail["typedAccepted"]=json.loads(typed.read_text()).get("accepted")
     if dep.is_file():detail["dependencyAccepted"]=json.loads(dep.read_text()).get("accepted")
@@ -88,15 +126,50 @@ def main():
         # substitute. Standard wrappers come from the actual selected SDK.
         own={src.resolve(),(source/"src/cxfmt_internal.hpp").resolve(),(source/"src/cxfmt.hpp").resolve()}
         if a.unit=="module-imports":own.add((source/"src/cxfmt_module_imports.hpp").resolve())
+        if a.unit=="json-layout":own.add((source/"src/cxfmt_json_layout.hpp").resolve())
+        if a.unit=="cpp-contract-layout":own.add((source/"src/cxfmt_cpp_contract_layout.hpp").resolve())
+        if a.unit=="initializer-layout":own.add((source/"src/cxfmt_initializer_layout.hpp").resolve())
+        if a.unit=="preprocessor-layout":own.add((source/"src/cxfmt_preprocessor_layout.hpp").resolve())
+        if a.unit=="include-sort":own.add((source/"src/cxfmt_includes.hpp").resolve())
         assert own<=inputs
         detail.update(objectBytes=obj.stat().st_size,dependencyInputs=len(d["inputs"]),typedSafety=t["safety"])
         save()
-        if a.unit=="cpp-layout":
+        if a.unit in ("cpp-layout","cpp-lexer","fmt-core","json-layout","cpp-contract-layout","initializer-layout","preprocessor-layout","include-sort"):
             # A read-only physical inventory after acceptance; not another compiler action.
             physical=subprocess.run(["readelf","-W","-s","-r",str(obj)],capture_output=True,timeout=30)
             (out/"unit.readelf").write_bytes(physical.stdout);(out/"unit.readelf.stderr").write_bytes(physical.stderr)
             assert physical.returncode==0
             imports=[line.split()[-1] for line in physical.stdout.decode().splitlines() if len(line.split())>=8 and line.split()[6]=="UND"]
             detail["physicalImports"]=sorted(set(imports));save()
+            if a.unit=="cpp-lexer":
+                # Exact real lex_cpp definition demanded by the retained
+                # CP66 original layout physical import, not a mock provider.
+                symbol="_ZN2cx3fmt6detail7lex_cppESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleE"
+                rows=[line.split() for line in physical.stdout.decode().splitlines()]
+                definitions=[row for row in rows if len(row)>=8 and row[-1]==symbol and row[3]=="FUNC" and row[4]=="GLOBAL" and row[6]!="UND"]
+                assert len(definitions)==1 and symbol not in detail["physicalImports"],definitions
+                detail["physicalLexCppDefinition"]=definitions[0];save()
+            if a.unit=="fmt-core":
+                # Exact actual imports from retained CP66 layout and CP71
+                # lexer. The genuine original owner must export both.
+                required={
+                    "indentation":"_ZN2cx3fmt6detail11indentationERKNS0_5StyleEjj",
+                    "diagnostic":"_ZN2cx3fmt6detail10diagnosticESt17basic_string_viewIcSt11char_traitsIcEESsSsmm"}
+                rows=[line.split() for line in physical.stdout.decode().splitlines()]
+                definitions={}
+                for name,symbol in required.items():
+                    matches=[row for row in rows if len(row)>=8 and row[-1]==symbol and row[3]=="FUNC" and row[4]=="GLOBAL" and row[6]!="UND"]
+                    assert len(matches)==1 and symbol not in detail["physicalImports"],(name,matches)
+                    definitions[name]=matches[0]
+                detail["physicalCoreDefinitions"]=definitions;save()
+            if a.unit in ("json-layout","cpp-contract-layout","initializer-layout","preprocessor-layout","include-sort"):
+                rows=[line.split() for line in physical.stdout.decode().splitlines()]
+                matches=[row for row in rows if len(row)>=8 and row[-1]==expected_provider and row[3]=="FUNC" and row[4]=="GLOBAL" and row[6]!="UND"]
+                actual_project={symbol for symbol in detail["physicalImports"] if symbol.startswith("_ZN2cx3fmt")}
+                key={"json-layout":"physicalJsonLayoutDefinitions","cpp-contract-layout":"physicalCppContractDefinitions","initializer-layout":"physicalInitializerDefinitions","preprocessor-layout":"physicalPreprocessorDefinitions","include-sort":"physicalIncludeSortDefinitions"}[a.unit]
+                detail[key]=matches
+                detail["physicalProjectImports"]=sorted(actual_project);save()
+                assert len(matches)==1 and expected_provider not in detail["physicalImports"],matches
+                assert actual_project==expected_project,(actual_project,expected_project)
     print(json.dumps(detail))
 if __name__=="__main__":main()

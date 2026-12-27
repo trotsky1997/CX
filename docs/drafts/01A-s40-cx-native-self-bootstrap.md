@@ -1494,3 +1494,21 @@ consumer missing link/target2/2 PASS image151928B target42,
 pending. Actual diagnostic context reveals both vendor tuple operands
 const vector<unsigned char> lvalues, still refuses; no original main
 or whole Strict admission. Global evidence only, no full generation.
+
+
+### CP102: genuine byte-vector and descriptor correlation plus bounded include-sort provider
+
+Actual selected byte equality direct cumulative7/7 after observer-only
+missing continuation and installed3/3 target42, ELF48744B, two exact
+maps638B, unsupported controls still reject. Actual standalone
+correlation ordinary4/4 on matching selected SDK: ELF505168B,
+111 deps1377056B/2905 probes, link17obj5712reloc143760B, target42
+1.342034038s,2/20 controls,544 exact maps/releases41949B, typed
+requested0/work0 and genuine Strict refusal. Does not consume production
+obligation header, so production obligation remains pending; no main.
+Actual prior stable role direct and current counted reconstruction,
+original include-sort5059B accepted ordinary ELF99040B2.987777988s,
+strong plan_include_sort3685B and retained lex_cpp, exact8 bounded
+source/test/doc now proved, no full formatter or link. Actual provider
+source controls remain fail-closed physical/ABI/lifetime pending.
+No complete Native generation.
