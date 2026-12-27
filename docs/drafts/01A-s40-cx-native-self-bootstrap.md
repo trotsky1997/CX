@@ -636,3 +636,14 @@ runtime union storage template,64 complete0 omitted,expected8→6,
 actual enum declarations3/enumerators4,union physical0. No
 object/link/target for originals,no runtime union admission.
 No full Native generation.
+
+### CP47 — verified ordinary maintenance scope
+Matching selected integral installed positive60 assertions, actual original
+CX main3.992663843s rc1 json.hpp4197:32 is_signed missing; integral
+frontier crossed. Actual selected substring installed4/4 incl true valid
+and throw targets; original formatter ordinary2.220918973s rc1 line42:12–14
+std::string(tail) no viable call,substr crossed. Ordinary mixed storage
+actual installed3/3 target42,24 public/storage controls, actual physical
+layout preserved; whole LowIR incomplete retained, no Strict admission
+or causal cxrt yet. Four obsolete private tag tests retired; previous
+CP46 raw historical evidence retained. No full Native self-bootstrap.

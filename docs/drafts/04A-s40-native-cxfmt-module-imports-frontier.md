@@ -56,3 +56,14 @@ refusal. Actual 2.217753611 s rc1, no object, link or target. Raw
 Same real source, canonical inventory action/current manifest and no
 fallback. Original user-facing formatter dependency remains blocked;
 not a successful Native/Strict source action or self-bootstrap generation.
+
+## CP47 actual matching causal retry
+
+The actual selected counted view substr/typed out_of_range provider passed
+direct including header-only boundary and matching installed combined positive.
+One actual ordinary original formatter retry advanced from line40 gap.substr
+to line42:12-14 std::string(tail), no viable function for call. Actual
+2.220918973 s rc1, one native compile, no object/link/target. Raw
+/evidence/S40/receipts/cxfmt-module-imports-original-selected-substr.
+Same original action and real current flags, no replacement/fallback. This
+is only the next source frontier, not an accepted original source action.
