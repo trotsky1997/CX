@@ -1774,3 +1774,44 @@ existing source headers byte-identical to index, production discovery
 absent. Actual original Strict entry crossed symbol180 to discovery191
 mixed include path comparison, rc1 4.704154681s no object/safety/link/
 target. No complete Native generation or whole product/Strict admission.
+
+### G1 checkpoint 114 — precise selected caller MIR ABI observation closes
+
+Actual exact4 corrective coherent producer from the CP113 incomplete
+physical source/cache, 4 CXX +1 link21.453373647s, compiler37283664B,
+3 stamps unchanged, independent toolchain423062B versus canonical
+combined423209B pending. Actual causal host2 roles+13 mutations,
+1.309963380s compile-link29264B, target0 .018759912s; retained failed
+reserved field mutation now rejected, plus result/second-parameter checks.
+Actual matching SDK38010786B installed .698881021s; last fully verified
+coherent candidate advances from CP111. Historical CP112 and CP113 failures
+remain separately preserved. Actual previously unrun corrected ordinary
+same-Program group rc0 .901423223s ELF4600B/report151182B, sealed/observed
+true caller4, eight direct MIR calls, provider4/tag4/register arguments12/
+stack0. ALL actual first params pointer8/object extent24/classes0/default
+shape true; provider pass1/alias2 and tag pass0/alias0 resolves original
+selected first-param mismatch. Provider calls1/15/29/50 signatures2/2/0/1
+MIR2/16/30/47 masks192 Void/reg255/parts0; tags3/17/31/52 signature4
+MIR4/18/32/49 masks128 U8/reg0/parts1. Prior handoff/effect observations
+unchanged; generic unknown/initialization/exception effects preserved.
+Actual unguarded and wrong guard .527512821/.545590776s ordinary rc0,
+sealed false prerequisite/no-sealed-caller and all counts0. No target,
+generic ABI/codegen/final lifetime/Strict admission.
+
+Actual original reaching-definitions provider2899B CP98 rc1
+2.805776801s, source42:41..46 before vector<set<uint32_t>> invalid
+comparison, no object/link; preserve first refusal. Actual two same
+CP103 naming providers 30496B/.900275086s and 6696B/.898104495s,
+whole2.031510345s; counted writer fixture/link and source integration
+remain pending. Actual three Cpp2 counted role source boundaries pass,
+three independently observed original refusals: imports164 no viable
+call2.260933619s, contracts selected algorithm24 owner/view comparison
+2.271486465s, params150 undeclared2.413226168s; no object/link/target.
+Actual standalone core-headers path33 cases direct4/4 matching CP114,
+compile4.905716280s 577176B/111 IDs1376610B, link17obj6332reloc156048B
+1.961753417s, target42 .704152600s,479 maps/releases38481B, actual
+Strict refused3.724831838s. Eight existing index headers exact; not
+production discovery. Actual original Strict entry crossed prior191
+to discovery200 core BMI comparison, rc1 4.413149634s no artifact/
+safety/link/target. No complete Native generation/whole product or
+general Strict/final ABI admission.
