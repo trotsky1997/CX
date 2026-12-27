@@ -43,3 +43,16 @@ Trace executed exactly one matching CXC, zero external connects or other
 processes. No object, accepted typed/dependency facts, link or target. This
 is a genuine distinct source frontier, not a claimed ordinary accepted leaf
 or Native Strict/self-bootstrap generation. No repeat or product edit.
+
+## CP46 actual matching causal retry
+
+The genuine selected char-only set searches passed their direct6/6 and
+matching installed positive3/3. One actual ordinary Native compile of the
+same original required cxfmt_module_imports.cpp using
+installed-g1-cp46-writer-view-assign-tags-runtime advanced from line23
+find_first_of to line40:27-32 gap.substr, complete no-member semantic
+refusal. Actual 2.217753611 s rc1, no object, link or target. Raw
+/evidence/S40/receipts/cxfmt-module-imports-original-selected-search.
+Same real source, canonical inventory action/current manifest and no
+fallback. Original user-facing formatter dependency remains blocked;
+not a successful Native/Strict source action or self-bootstrap generation.

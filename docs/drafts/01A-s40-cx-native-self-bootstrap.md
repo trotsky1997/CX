@@ -618,3 +618,21 @@ move assignable missing,no object/link/target. Distinct original
 formatter cxfmt_module_imports ordinary2.223288463 s,actual semantic
 find_first_of no member, no accepted object or linked target.
 No host fallback or full Native generation.
+
+## CP46 selected view, assignment and expected tags
+
+Actual selected view set search source6/6 and installed3/3,
+18 static assertions,1536 genuine byte-search results and3 same-
+owner views,zero maps. Actual selected assignment source5/5 and
+installed3/3,91 assertions/real runtime. Expected tag ordinary
+source5/5 and installed3/3,physical real tag/storage/expected sizes
+and payload,actual negatives preserving role boundaries.
+Original main with matching CP46 actual3.866059774 s rc1 json.hpp
+4045:24 is_integral missing,previous move assignable crossed.
+Original cxfmt_module_imports ordinary2.217753611 s rc1 source
+40:27–32 gap.substr no member,prior find_first_of crossed.
+Original cxrt4.109016353 s rc1 first native_expected.hpp18:1
+runtime union storage template,64 complete0 omitted,expected8→6,
+actual enum declarations3/enumerators4,union physical0. No
+object/link/target for originals,no runtime union admission.
+No full Native generation.
