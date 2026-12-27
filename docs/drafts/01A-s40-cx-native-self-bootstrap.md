@@ -1330,3 +1330,17 @@ std::string(newline); no object/link/target. Exact4 pending, no whole
 formatter. New scoped caller memory observation and retained pointer
 API do not constitute general initialized regions or Strict/ABI.
 No Native generation.
+
+
+### CP90: selected bounded range move and contract newline owner frontier
+
+Actual selected range move direct6/6 and installed3/3 compile
+2.746063816s/link1.532443558s/target42 .047870510s with actual move
+ownership/exception path. Sole genuine vendor descriptor crossed
+range move to json.hpp3109:15 no member5.314294960s rc1 no
+object/link/target/main; descriptor6 still incomplete. Actual contract
+newline counted owner boundary passed and original11776B
+2.214202313s rc1 selected algorithm_primitives.hpp24:13 invalid
+comparison, no object/link/target. Exact4 pending, no full formatter.
+Actual normal-region report association only, generic initialization
+and Strict unproved. No Native generation.
