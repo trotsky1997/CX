@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_internal.hpp"
+#include "cxfmt_joined_operator.hpp"
 #include <algorithm>
 #include <limits>
 
@@ -261,10 +262,6 @@ bool unary_context(const std::vector<Token>& t, Index i) {
     if (!i) return true;
     const auto s = t[i-1].text;
     return opening(s) || one_of(s, {",", ";", ":", "return", "co_return"}) || binary(s);
-}
-bool joined_operator(char a, char b) {
-    const std::string s = std::string(1, a) + b;
-    return one_of(s, {"++", "--", "->", "::", "&&", "||", "<<", ">>", "<=", ">=", "==", "!=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "/*", "//", "##", ".*"});
 }
 
 // Only whitespace gaps are written. Separate punctuation must not merge into a

@@ -700,3 +700,13 @@ previous preprocessing crossed. Neither original object,link,target.
 Corrected unexpected observer actual3 intentional source refusals
 verified observations only, demand still retained, no runtime proof
 or causal cxrt. No full Native generation.
+
+### CP53 — verified scoped constraint-value and positional insertion
+Actual selected positional inserter direct6/6 and installed positive,
+original CX main3.946506682s rc1 json.hpp5334:22 std::u8string_view
+missing, previous inserter crossed. Actual joined-operator shared
+Native+host5/5; original layout2.290204466s rc1 semantic297:34–36
+std::count undeclared, previous267 crossed. No original object/link/target.
+Actual unexpected constraint-value three intentional Strict refusals
+and ordinary physical/ODR controls all pass; no runtime unexpected
+Strict proof or causal cxrt. No full Native self-bootstrap generation.
