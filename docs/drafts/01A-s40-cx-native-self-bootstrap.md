@@ -974,3 +974,29 @@ ELF/ODR and target42 pass. Actual original cxrt still rc1
 remaining4 distinct new4/selected2/other2. No broad mutation/admission.
 Matching maintenance compiler36567272B/SDK37268776B,167 CXX+link
 170.562491891s. No full Native generation.
+
+
+### CP70: selected decay and bounded selected object ABI
+
+Actual decay direct6/6 installed3/3 target42,23 static type identities
+and array/function pointer behavior, one exact map/release56B; both
+contradictory negatives and Strict refuse. One original main crossed to
+json.hpp23749:23 std::is_scalar<ScalarType>::value undeclared,
+4.069926042s rc1 no object/link/target. Matching actual maintenance
+compiler36567296B/SDK37269125B,1 CXX+link19.220730692s.
+
+Actual selected Linux runtime .o/.obj/LTO object ABI and Course EH/TLS,
+3obj144reloc/12416B each target42, foreign target refuses, exact Strict
+.o controls remain refused. Actual initial missing header refusal and
+fixture-only correction on same matching producer preserved. Actual
+original cxrt crossed retained storage demand to native_unexpected.hpp11:1
+unsupported template, rc1 3.774583991s, expected consumed2 remaining0/
+unexpected consumed1 prior/final0, no object/link/target or whole runtime
+admission. Actual retained cleanup and decimal narrow API closures passed
+(no producer replay, decimal observer reconciled only missing summary
+with wall null, actual link/target). No full lexical/analyzer proof.
+
+Actual lexer raw delimiter ownership/borrow boundary passed and one
+original advanced to algorithm_primitives.hpp24:13 invalid operands ==,
+2.464607536s rc1 no object/link/target. Cumulative formatter lexer still
+incomplete; no product or full Native generation.
