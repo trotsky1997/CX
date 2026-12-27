@@ -58,5 +58,21 @@ int main() {
         {"cx","strict","rules",""}
     };
     for(const auto& args:invalid_views)if(cx::formal::parse_arguments(args,q,reason)!=ParseState::invalid||reason.empty())return 13;
+    if(cx::formal::parse_arguments({"cx","strict","inventory","cxc.json","cx.json","--json"},q,reason)!=ParseState::ready||
+       q.operation!="inventory"||q.manifests.size()!=2||q.manifests[0]!="cxc.json"||q.manifests[1]!="cx.json"||
+       !q.json||!q.receipts.empty()||!q.sources.empty())return 14;
+    const Args invalid_inventory[]={
+        {"cx","strict","inventory"}, {"cx","strict","inventory",""},
+        {"cx","strict","inventory","a","--cxc","/sdk/bin/cxc"},
+        {"cx","strict","inventory","a","--out","new"},
+        {"cx","strict","inventory","a","--edition","23"},
+        {"cx","strict","inventory","a","--include","p"},
+        {"cx","strict","inventory","a","--next"},
+        {"cx","strict","inventory","a","--receipt","r"}
+    };
+    for(const auto& args:invalid_inventory)if(cx::formal::parse_arguments(args,q,reason)!=ParseState::invalid||reason.empty())return 15;
+    Args manifest_many={"cx","strict","inventory"};
+    for(int i=0;i<9;++i)manifest_many.push_back("a.json");
+    if(cx::formal::parse_arguments(manifest_many,q,reason)!=ParseState::invalid)return 16;
     return 42;
 }

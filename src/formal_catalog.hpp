@@ -8,8 +8,8 @@ namespace cx::formal {
 // directly to formal::entry before generic Catalog parsing.
 inline void describe_command(cli::Catalog& app,CommandRequest& metadata,bool& json) {
     auto* c=app.command(command_name,command_description);
-    c->option("operation",metadata.operation,"check, observe, inspect, compare or rules")->choices({check_name,observe_name,inspect_name,compare_name,rules_name})->required();
-    c->option("inputs",metadata.sources,"One source for check, two sources for observe; one receipt for inspect/rules, two for compare")->list()->required();
+    c->option("operation",metadata.operation,"check, observe, inspect, compare, rules or inventory")->choices({check_name,observe_name,inspect_name,compare_name,rules_name,inventory_name})->required();
+    c->option("inputs",metadata.sources,"One source for check, two sources for observe; one receipt for inspect/rules, two for compare; one to eight manifests for inventory")->list()->required();
     c->option(cxc_option,metadata.compiler,"Required for check/observe only: explicit canonical PREFIX/bin/cxc");
     c->option(out_option,metadata.output,"Required for check/observe only: new exclusive evidence directory");
     c->option(edition_option,metadata.edition,edition_description)->choices({"23","26","29"});

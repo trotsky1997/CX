@@ -36,7 +36,10 @@ ParseState parse_arguments(const std::vector<std::string>& args,CommandRequest& 
         if(!option(token)) {
             if(q.operation.empty())q.operation=copy(token);
             else {
-                if(historical_operation(q.operation)){
+                if(q.operation==inventory_name){
+                    if(q.manifests.size()==inventory_manifest_limit)return invalid(reason,"too many inventory manifests");
+                    q.manifests.push_back(copy(token));
+                }else if(historical_operation(q.operation)){
                     if(q.receipts.size()==2)return invalid(reason,"strict view accepts at most two receipt paths");
                     q.receipts.push_back(copy(token));
                 }else {
@@ -77,9 +80,16 @@ ParseState parse_arguments(const std::vector<std::string>& args,CommandRequest& 
         else {if(edition)return invalid(reason,"duplicate --edition");edition=true;q.edition=copy(value);}
     }
     if(help){
-        if(!q.operation.empty()&&q.operation!=observe_name&&q.operation!=check_name&&!historical_operation(q.operation))
+        if(!q.operation.empty()&&q.operation!=observe_name&&q.operation!=check_name&&q.operation!=inventory_name&&!historical_operation(q.operation))
             return invalid(reason,"unknown strict operation");
         return ParseState::help;
+    }
+    if(q.operation==inventory_name){
+        if(cxc||out||edition||q.next||!q.includes.empty()||!q.sources.empty()||!q.receipts.empty())
+            return invalid(reason,"inventory accepts manifest paths and --json only");
+        if(q.manifests.empty())return invalid(reason,"inventory requires at least one manifest");
+        for(const auto& path:q.manifests)if(path.empty())return invalid(reason,"empty inventory manifest path");
+        return ParseState::ready;
     }
     if(historical_operation(q.operation)) {
         if(cxc||out||edition||!q.includes.empty()||!q.sources.empty())
@@ -92,7 +102,7 @@ ParseState parse_arguments(const std::vector<std::string>& args,CommandRequest& 
         return ParseState::ready;
     }
     const bool observe=q.operation==observe_name,is_check=q.operation==check_name;
-    if(!observe&&!is_check)return invalid(reason,"strict operation must be check, observe, inspect, compare or rules");
+    if(!observe&&!is_check)return invalid(reason,"strict operation must be check, observe, inspect, compare, rules or inventory");
     if(q.next)return invalid(reason,"--next is only for inspect");
     if(q.sources.size()!=(observe?2u:1u))return invalid(reason,"observe requires two ordered sources; check requires one");
     for(const auto& s:q.sources)if(s.empty())return invalid(reason,"empty strict source");
@@ -104,7 +114,7 @@ ParseState parse_arguments(const std::vector<std::string>& args,CommandRequest& 
 std::string help_text() {
     std::string text=command_description;
     text+="\n\ncx strict observe PROVIDER CONSUMER --cxc PREFIX/bin/cxc --out NEW_DIRECTORY\n";
-    text+="cx strict check SOURCE --cxc PREFIX/bin/cxc --out NEW_DIRECTORY\ncx strict inspect RECEIPT [--next|--json]\ncx strict compare OLD NEW [--json]\ncx strict rules RECEIPT [--json]\n\nCOMPILER OPTIONS (check and observe only)\n";
+    text+="cx strict check SOURCE --cxc PREFIX/bin/cxc --out NEW_DIRECTORY\ncx strict inspect RECEIPT [--next|--json]\ncx strict compare OLD NEW [--json]\ncx strict rules RECEIPT [--json]\ncx strict inventory MANIFEST [MANIFEST ...] [--json]\n\nCOMPILER OPTIONS (check and observe only)\n";
     text+="  ";text+=cxc_option;text+=" PATH  ";text+=cxc_description;
     text+="\n  ";text+=out_option;text+=" PATH  ";text+=out_description;
     text+="\n  ";text+=edition_option;text+=" 23|26|29  ";text+=edition_description;

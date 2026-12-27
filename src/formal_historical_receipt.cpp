@@ -376,10 +376,10 @@ bool stat_regular(const Text& path,bool follow,cx_fs_info& info){
 struct PathBuffer {char* value=nullptr;~PathBuffer(){if(value)cx_fs_free(value);}};
 struct Stream {std::FILE* value=nullptr;~Stream(){if(value)std::fclose(value);}
     bool close(){auto* p=value;value=nullptr;return p&&std::fclose(p)==0;}};
-bool read_local(const Text& input,Text& canonical,Text& bytes,Text& reason){
+bool read_local(const Text& input,Text& canonical,Text& bytes,Text& reason,std::size_t maximum=Document::max_bytes){
     if(!path_shape(input,false))return fail(reason,"unsafe local receipt path");
     cx_fs_info before{},resolved{},opened{},after{},opened_after{},input_after{};
-    if(!stat_regular(input,false,before)||before.size==0||before.size>Document::max_bytes)
+    if(!stat_regular(input,false,before)||before.size==0||before.size>maximum)
         return fail(reason,"receipt must be a bounded regular local file");
     PathBuffer p;std::size_t size=0;
     if(cx_fs_canonical(input.c_str(),input.size(),&p.value,&size)!=0||!p.value||!size||size>4095)
@@ -405,6 +405,20 @@ bool read_local(const Text& input,Text& canonical,Text& bytes,Text& reason){
 #endif
 }
 
+bool read_historical_input(const Text& input,Text& canonical,Text& bytes,Text& reason,std::size_t maximum){
+    reason.clear();
+#if __STDC_HOSTED__
+    (void)input;(void)canonical;(void)bytes;(void)maximum;
+    return fail(reason,"selected Native local historical input reader required");
+#else
+    if(!maximum||maximum>Document::max_bytes)return fail(reason,"invalid historical input size bound");
+    try {
+        Text path,raw;
+        if(!read_local(input,path,raw,reason,maximum))return false;
+        canonical=std::move(path);bytes=std::move(raw);return true;
+    }catch(const std::exception&){return fail(reason,"historical input resource or read failure");}
+#endif
+}
 bool read_historical_receipt(const Text& input,HistoricalReceipt& out,Text& reason){
     reason.clear();
     if(out.valid()||!out.raw_.empty())return fail(reason,"historical receipt receiver must be fresh");

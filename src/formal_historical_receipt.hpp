@@ -35,6 +35,9 @@ bool validate_formal_proof(const formal_json::Document&,formal_json::Node proof,
 // Reads only the explicit local receipt, never referenced source, compiler,
 // SDK, report or object paths. Relocated copies retain recorded context.
 bool read_historical_receipt(const Text& input,HistoricalReceipt& out,Text& reason);
+// Same physical local-file boundary for bounded read-only documents.
+// Does not open any embedded path or confer proof authority.
+bool read_historical_input(const Text& input,Text& canonical,Text& bytes,Text& reason,std::size_t maximum);
 // Exact recorded context comparability, not present source identity, cached
 // proof, execution equivalence, or any form of current admission.
 bool comparable_historical_receipts(const HistoricalReceipt&,const HistoricalReceipt&,Text& reason);

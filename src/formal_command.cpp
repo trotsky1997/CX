@@ -2,6 +2,7 @@
 #include "formal_command.hpp"
 #include "formal_evidence.hpp"
 #include "formal_view.hpp"
+#include "formal_inventory.hpp"
 #include "console_bytes.hpp"
 #include <cstdio>
 #include <optional>
@@ -236,6 +237,7 @@ bool strict_evidence(Execution& run,const Text& source,int edition,int code) {
 #endif
 } // namespace
 int command(const CommandRequest& q) {
+    if(q.operation==inventory_name)return inventory_view(q);
     if(historical_operation(q.operation))return historical_view(q);
     Task t(q);
 #if __STDC_HOSTED__
@@ -247,7 +249,7 @@ int command(const CommandRequest& q) {
         const bool observe=q.operation=="observe";
         const int edition=q.edition=="23"?23:q.edition=="26"?26:q.edition=="29"?29:0;
         if((!observe&&q.operation!=check_name)||q.sources.size()!=(observe?2u:1u)||!edition||
-           (observe&&edition!=23)||q.includes.size()>32||q.next||!q.receipts.empty()){t.reason="invalid strict operation, source count, or edition";return render(t,q.json);}
+           (observe&&edition!=23)||q.includes.size()>32||q.next||!q.receipts.empty()||!q.manifests.empty()){t.reason="invalid strict operation, source count, or edition";return render(t,q.json);}
         const auto compiler=canonical(q.compiler,false);
         if(!compiler||*compiler!=q.compiler){t.reason="select the canonical installed PREFIX/bin/cxc";return render(t,q.json);}
         const auto prefix=compiler_prefix(*compiler);const auto dir=new_directory(q.output);
@@ -312,7 +314,7 @@ int entry(const std::vector<std::string>& args) {
             return console::out(help,'\n')?0:2;}
         return console::out(help_text())?0:2;
     }
-    if(state==ParseState::invalid){if(historical_operation(request.operation))return historical_view_error(request,reason);Task t(request);t.reason=reason;return render(t,request.json);}
+    if(state==ParseState::invalid){if(request.operation==inventory_name)return inventory_view_error(request,reason);if(historical_operation(request.operation))return historical_view_error(request,reason);Task t(request);t.reason=reason;return render(t,request.json);}
     return command(request);
 }
 } // namespace cx::formal
