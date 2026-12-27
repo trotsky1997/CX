@@ -1022,3 +1022,27 @@ accepted115136B/56 deps/28 imports, strong lex_cpp physical provider.
 Cumulative actual lexer source and evidence separate compile/API
 pending, no internal link/target or whole formatter; prior layout
 ordinary provider retained. No full Native generation.
+
+
+### CP72: incomplete vector ownership guard and typed return observation
+
+Actual selected vector split direct11/11 and installed3/3 target42,
+77 exact source guards, shape-only contract, complete-owner lifetime
+and8 exact maps/releases1210B. One actual original main crossed
+incomplete alignof to selected type_traits27:73 Native parenthesized
+aggregate requires 1 to 64 flat arithmetic fields (linked_container/
+forward_list/json include chain),3.837274625s rc1 no object/link/target.
+No generic aggregate/constructibility claim.
+
+Matching producer after first actual incomplete-type build failure,
+exact one defining-header include and1 CXX+link7.895294789s/36614056B,
+actual selected SDK37324682B. Actual typed return observation4 actions:
+three returned source rows, four typed caller rows, six exclusive
+indirect signatures, physical objects6648/4800B, no new link/target,
+both whole LowIR incomplete; prior ordinary target retained,
+not new ABI/Strict admission. Actual retained effect and quoted APIs
+passed exact bounded closures, no providers replayed.
+
+Actual original formatter core rc1 2.578650857s missing <cctype> source13,
+no product acceptance. Prior original lexer/layout compile-only still
+pending. No full Native generation.
