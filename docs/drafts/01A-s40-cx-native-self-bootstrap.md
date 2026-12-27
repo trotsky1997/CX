@@ -953,3 +953,24 @@ boundary12032→12051B and original advanced to source201:34
 find("*/",p+2) no viable function,rc1 2.226120431s. Cumulative
 formatter lexer incomplete, prior layout remains compile-only.
 No full Native generation.
+
+
+### CP69: selected distance and substring with focused demand controls
+
+Actual selected distance direct7/7 installed3/3, genuine counted linear/
+random and ordered-map extent5/offset3,10 exact maps/releases809B,
+target42. Actual unknown/output/unsigned difference and Strict refuse.
+One original main crossed to json.hpp22164:33 std::decay<ValueType>::type
+undeclared,4.089288882s rc1 no object/link/target. Actual substring find
+direct6/6 installed3/3,22 assertions and zero allocation; original
+lexer crossed comment find to source234:53 std::string(source.substr(...))
+constructor no viable,2.242231549s rc1 no object/link/target. Cumulative
+lexer remains incomplete, not new formatter proof.
+
+Actual expected-primary focused consumption15 actions passed, three
+Strict controls remain refusal, ordinary pure/prior/later physical
+ELF/ODR and target42 pass. Actual original cxrt still rc1
+3.714301577s, retained unexpected demand and expected consumed0/
+remaining4 distinct new4/selected2/other2. No broad mutation/admission.
+Matching maintenance compiler36567272B/SDK37268776B,167 CXX+link
+170.562491891s. No full Native generation.
