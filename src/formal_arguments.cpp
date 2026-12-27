@@ -43,7 +43,8 @@ ParseState parse_arguments(const std::vector<std::string>& args,CommandRequest& 
                     if(q.receipts.size()==2)return invalid(reason,"strict view accepts at most two receipt paths");
                     q.receipts.push_back(copy(token));
                 }else {
-                    if(q.sources.size()==2)return invalid(reason,"strict accepts at most two sources");
+                    const auto limit=q.operation==check_name?strict_group_source_limit:2u;
+                    if(q.sources.size()==limit)return invalid(reason,"strict source count exceeds operation bound");
                     q.sources.push_back(copy(token));
                 }
             }
@@ -104,7 +105,8 @@ ParseState parse_arguments(const std::vector<std::string>& args,CommandRequest& 
     const bool observe=q.operation==observe_name,is_check=q.operation==check_name;
     if(!observe&&!is_check)return invalid(reason,"strict operation must be check, observe, inspect, compare, rules or inventory");
     if(q.next)return invalid(reason,"--next is only for inspect");
-    if(q.sources.size()!=(observe?2u:1u))return invalid(reason,"observe requires two ordered sources; check requires one");
+    if((observe&&q.sources.size()!=2)||(!observe&&(q.sources.empty()||q.sources.size()>strict_group_source_limit)))
+        return invalid(reason,"observe requires two ordered sources; check requires one to 32 ordered sources");
     for(const auto& s:q.sources)if(s.empty())return invalid(reason,"empty strict source");
     if(!cxc||!out)return invalid(reason,"check and observe require --cxc and --out");
     if(q.edition!="23"&&q.edition!="26"&&q.edition!="29")return invalid(reason,"unsupported C++ edition");
@@ -114,7 +116,7 @@ ParseState parse_arguments(const std::vector<std::string>& args,CommandRequest& 
 std::string help_text() {
     std::string text=command_description;
     text+="\n\ncx strict observe PROVIDER CONSUMER --cxc PREFIX/bin/cxc --out NEW_DIRECTORY\n";
-    text+="cx strict check SOURCE --cxc PREFIX/bin/cxc --out NEW_DIRECTORY\ncx strict inspect RECEIPT [--next|--json]\ncx strict compare OLD NEW [--json]\ncx strict rules RECEIPT [--json]\ncx strict inventory MANIFEST [MANIFEST ...] [--json]\n\nCOMPILER OPTIONS (check and observe only)\n";
+    text+="cx strict check SOURCE [SOURCE ...] --cxc PREFIX/bin/cxc --out NEW_DIRECTORY\ncx strict inspect RECEIPT [--next|--json]\ncx strict compare OLD NEW [--json]\ncx strict rules RECEIPT [--json]\ncx strict inventory MANIFEST [MANIFEST ...] [--json]\n\nCOMPILER OPTIONS (check and observe only)\n";
     text+="  ";text+=cxc_option;text+=" PATH  ";text+=cxc_description;
     text+="\n  ";text+=out_option;text+=" PATH  ";text+=out_description;
     text+="\n  ";text+=edition_option;text+=" 23|26|29  ";text+=edition_description;

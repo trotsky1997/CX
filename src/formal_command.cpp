@@ -29,7 +29,8 @@ struct Task {
     int exit_code=2;
     bool scoped=false,program_complete=false,has_program=false,established=false;
     Observation observation;
-    Text safety;
+    Text safety,ownership;
+    bool grouped()const{return operation==check_name&&sources.size()>1;}
     Diagnostics diagnostics;
     Action discovery[2],compiler_action;
     unsigned discovery_count=0;
@@ -47,7 +48,8 @@ void action_json(Text& s,const Action& a) {
 }
 Text task_json(const Task& t) {
     Text s="{";
-    text_field(s,"schema","cx.strict.task.v2");text_field(s,"operation",view(t.operation));
+    text_field(s,"schema",t.grouped()?"cx.strict.group-task.v1":"cx.strict.task.v2");text_field(s,"operation",view(t.operation));
+    if(t.grouped())text_field(s,"groupScope","native-interprocedural-ownership-v1");
     text_field(s,"status",view(t.status));int_field(s,"exitCode",t.exit_code);
     text_field(s,"compiler",view(t.compiler));text_array_field(s,"sources",t.sources);
     text_field(s,"directory",view(t.directory));bool_field(s,"fullStrict",false);
@@ -66,8 +68,9 @@ Text task_json(const Task& t) {
         text_field(s,"sdkStdout",view(t.file("sdk.stdout")));text_field(s,"sdkStderr",view(t.file("sdk.stderr")));
         text_field(s,"compilerStdout",view(t.file("compiler.stdout")));text_field(s,"compilerStderr",view(t.file("compiler.stderr")));
         const bool observe=t.operation=="observe";
-        text_field(s,"object",view(t.file(observe?"program.o":"source.obj")));
+        text_field(s,"object",view(t.file(observe?"program.o":t.grouped()?"combined.obj":"source.obj")));
         if(observe)text_field(s,"program",view(t.file("program.json")));
+        else if(t.grouped()){text_field(s,"safety",view(t.file("safety.jsonl")));text_field(s,"ownership",view(t.file("ownership.json")));}
         else {text_field(s,"safety",view(t.file("safety.jsonl")));text_field(s,"typed",view(t.file("typed.json")));
               text_field(s,"dependencies",view(t.file("dependencies.json")));text_field(s,"diagnostics",view(t.file("diagnostics.json")));}
     }
@@ -75,6 +78,7 @@ Text task_json(const Task& t) {
     if(!t.reason.empty())text_field(s,"reason",view(t.reason));
     if(t.has_program){raw_field(s,"formalProof",view(t.observation.proof));bool_field(s,"programComplete",t.program_complete);}
     if(!t.safety.empty())raw_field(s,"safety",view(t.safety));
+    if(!t.ownership.empty())raw_field(s,"ownership",view(t.ownership));
     raw_field(s,"diagnostics",view(t.diagnostics.raw));s.push_back('}');return s;
 }
 int render(const Task& t,bool machine) {
@@ -84,6 +88,7 @@ int render(const Task& t,bool machine) {
     for(const auto& s:t.sources)if(!console::out("source: ",s,'\n'))return 2;
     if(!console::out("evidence: ",t.directory,'\n',"fullStrict=false\nscopedStrictAccepted=",
         t.scoped?"true":"false","\nfinalAdmission=false\n"))return 2;
+    if(t.grouped()&&!console::out("scope: native-interprocedural-ownership-v1\n"))return 2;
     if(!t.reason.empty()&&!console::out("reason: ",t.reason,'\n'))return 2;
     if(t.has_program) {
         if(!console::out("scope: native.expected.normal-caller.v1\n"))return 2;
@@ -234,6 +239,23 @@ bool strict_evidence(Execution& run,const Text& source,int edition,int code) {
     if(!deps||!dependency_report(view(*deps),source,object,edition,*extent))return false;
     t.scoped=true;t.set("verified-scoped",0);return true;
 }
+bool strict_group_evidence(Execution& run,int edition,int code) {
+    auto& t=run.task;const auto object=t.file("combined.obj"),ownership=t.file("ownership.json");
+    const auto raw=bounded_read(t.file("safety.jsonl"),1024*1024);
+    if(!raw)return false; // no inferred admission/refusal from stderr
+    SafetyEvidence safety;
+    if(!safety_report(view(*raw),edition,safety))return false;
+    if(code!=0){
+        if(safety.accepted||!absent(object)||!absent(ownership)||safety.diagnostics.lines.empty())return false;
+        t.safety=safety.raw;t.diagnostics=std::move(safety.diagnostics);
+        t.set(safety.unsupported?"pending":"refused",safety.unsupported?3:1);return true;
+    }
+    const auto extent=actual_object(object);
+    if(!extent||!safety.accepted||safety.object_bytes!=*extent)return false;
+    const auto facts=bounded_read(ownership,1024*1024);
+    if(!facts||!ownership_report(view(*facts),t.sources,edition,object,*extent,view(safety.raw)))return false;
+    t.safety=safety.raw;t.ownership=*facts;t.scoped=true;t.set("verified-scoped",0);return true;
+}
 #endif
 } // namespace
 int command(const CommandRequest& q) {
@@ -248,7 +270,8 @@ int command(const CommandRequest& q) {
     try {
         const bool observe=q.operation=="observe";
         const int edition=q.edition=="23"?23:q.edition=="26"?26:q.edition=="29"?29:0;
-        if((!observe&&q.operation!=check_name)||q.sources.size()!=(observe?2u:1u)||!edition||
+        if((!observe&&q.operation!=check_name)||(observe?q.sources.size()!=2:
+           (q.sources.empty()||q.sources.size()>strict_group_source_limit))||!edition||
            (observe&&edition!=23)||q.includes.size()>32||q.next||!q.receipts.empty()||!q.manifests.empty()){t.reason="invalid strict operation, source count, or edition";return render(t,q.json);}
         const auto compiler=canonical(q.compiler,false);
         if(!compiler||*compiler!=q.compiler){t.reason="select the canonical installed PREFIX/bin/cxc";return render(t,q.json);}
@@ -277,11 +300,14 @@ int command(const CommandRequest& q) {
             args.push_back("-nostdinc");args.push_back("-nostdinc++");args.push_back("-O0");
             for(const auto& include:includes)args.push_back("-I"+include);
             if(observe){args.push_back("-flto=full");args.push_back("--emit-program-facts="+t.file("program.json"));}
-            else {args.push_back("--strict");args.push_back("-fcx-safety-report="+t.file("safety.jsonl"));
+            else if(t.grouped()){
+                args.push_back("--strict");args.push_back("--strict-program");
+                args.push_back("--safety-report="+t.file("safety.jsonl"));args.push_back("--ownership-facts="+t.file("ownership.json"));
+            }else {args.push_back("--strict");args.push_back("-fcx-safety-report="+t.file("safety.jsonl"));
                 args.push_back("--typed-facts="+t.file("typed.json"));args.push_back("--dependency-facts="+t.file("dependencies.json"));
                 args.push_back("--diagnostic-facts="+t.file("diagnostics.json"));}
             args.push_back("-c");for(const auto& s:sources)args.push_back(s);
-            args.push_back("-o");args.push_back(t.file(observe?"program.o":"source.obj"));
+            args.push_back("-o");args.push_back(t.file(observe?"program.o":t.grouped()?"combined.obj":"source.obj"));
             const auto result=run.run(args,FormalCompilerCapture::compiler,"compiler",true);
             bool okay=false;
             if(result) {
@@ -293,7 +319,8 @@ int command(const CommandRequest& q) {
                             t.set(t.observation.refused?"refused":"pending",t.observation.refused?1:3);okay=true;
                         }
                     }
-                } else okay=strict_evidence(run,sources.front(),edition,*result);
+                } else if(t.grouped())okay=strict_group_evidence(run,edition,*result);
+                else okay=strict_evidence(run,sources.front(),edition,*result);
             }
             if(!okay){t.set("invalid",2);t.reason="compiler result or fresh scoped evidence is incomplete or inconsistent";}
         }

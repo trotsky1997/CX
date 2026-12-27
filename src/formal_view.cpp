@@ -59,6 +59,11 @@ Text projection(const HistoricalReceipt& r){
     raw_value(json,"diagnostics",d,get(d,root,"diagnostics"));
     raw_value(json,"formalProof",d,proof(r));
     raw_value(json,"programComplete",d,get(d,root,"programComplete"));
+    if(r.schema=="cx.strict.group-task.v1"){
+        raw_value(json,"groupScope",d,get(d,root,"groupScope"));
+        raw_value(json,"safety",d,get(d,root,"safety"));
+        raw_value(json,"ownership",d,get(d,root,"ownership"));
+    }
     if(!r.reason.empty())text_field(json,"reason",view(r.reason));
     json.push_back('}');return json;
 }
@@ -73,7 +78,7 @@ void task_text(Text& out,const HistoricalReceipt& r){
     if(!r.reason.empty())line(out,"recorded reason: ",view(r.reason));
     const auto& d=r.doc();const auto raw=get(d,r.root(),"raw");
     for(const auto* name:{"versionStdout","versionStderr","sdkStdout","sdkStderr","compilerStdout",
-        "compilerStderr","object","program","safety","typed","dependencies","diagnostics"}){
+        "compilerStderr","object","program","safety","typed","dependencies","diagnostics","ownership"}){
         const auto n=get(d,raw,name);if(n==missing)continue;
         out+="recorded raw ";out+=name;out+=": ";safe_append(out,view(string(d,n)));out.push_back('\n');
     }

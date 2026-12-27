@@ -24,6 +24,7 @@ bool version_report(View,Text& version);
 bool sdk_report(View,const Text& prefix,const Text& driver,const Text& version,std::uint64_t driver_extent);
 bool observation_report(View,const Texts& sources,Observation&);
 bool safety_report(View,int edition,SafetyEvidence&);
+bool ownership_report(View,const Texts& sources,int edition,const Text& object,std::uint64_t bytes,View safety);
 bool typed_report(View,const Text& source,int edition);
 bool diagnostic_report(View,const Text& source,bool success,Diagnostics&);
 }

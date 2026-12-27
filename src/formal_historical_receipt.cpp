@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "formal_historical_receipt.hpp"
+#include "formal_evidence.hpp"
 #include "native_strict_summary_contract.hpp"
 #include <cstdio>
 #include <exception>
@@ -262,8 +263,11 @@ bool validate_receipt(const Document& d,HistoricalReceipt& out,Text& reason){
     if(!kind(d,r,Kind::object)||!get_text(d,field(d,r,"schema"),out.schema,64)||
        !get_text(d,field(d,r,"operation"),out.operation,16)||!get_text(d,field(d,r,"status"),out.status,32))
         return fail(reason,"invalid historical task envelope");
-    const bool v1=out.schema=="cx.formal.task.v1",v2=out.schema=="cx.strict.task.v2",observe=out.operation=="observe";
-    if((!v1&&!v2)||(!observe&&out.operation!=(v1?"strict":"check")))return fail(reason,"unsupported historical schema or operation");
+    const bool v1=out.schema=="cx.formal.task.v1",v2=out.schema=="cx.strict.task.v2",
+        grouped=out.schema=="cx.strict.group-task.v1",observe=out.operation=="observe";
+    if((!v1&&!v2&&!grouped)||(!observe&&out.operation!=(v1?"strict":"check"))||
+       (grouped&&(observe||!eq(d,r,"groupScope","native-interprocedural-ownership-v1"))))
+        return fail(reason,"unsupported historical schema or operation");
     if(!uint(d,r,"exitCode",exit)||!uint(d,r,"compilerExit",compiler_exit)||exit>3||compiler_exit>255||
        !truth(d,r,"fullStrict",false)||!truth(d,r,"finalAdmission",false)||!d.boolean(field(d,r,"scopedStrictAccepted"),out.scoped_recorded)||
        !get_text(d,field(d,r,"compiler"),out.compiler)||!path_shape(out.compiler,true)||
@@ -277,7 +281,8 @@ bool validate_receipt(const Document& d,HistoricalReceipt& out,Text& reason){
        (out.status=="refused"&&(out.scoped_recorded||exit!=1))||
        (out.status!="verified-scoped"&&out.status!="pending"&&out.status!="refused"))
         return fail(reason,"contradictory or incomplete historical task status");
-    if(!string_rows(d,field(d,r,"sources"),out.sources,2,4095,true,true)||out.sources.size()!=(observe?2u:1u))
+    if(!string_rows(d,field(d,r,"sources"),out.sources,grouped?32u:2u,4095,true,true)||
+       (grouped?out.sources.size()<2:out.sources.size()!=(observe?2u:1u)))
         return fail(reason,"invalid historical ordered sources");
     for(const auto& s:out.sources)if(s=="/"||!path_shape(s,true))return fail(reason,"unsafe recorded source path");
     Texts args;
@@ -290,12 +295,16 @@ bool validate_receipt(const Document& d,HistoricalReceipt& out,Text& reason){
        !action(d,field(d,r,"compilerAction"),"compiler",args,compiler_exit,false))
         return fail(reason,"inconsistent recorded action identity");
     const auto raw=field(d,r,"raw");const auto file=[&](const char* name){return out.directory+"/"+name;};
-    if(!kind(d,raw,Kind::object)||d.size(raw)!=(observe?8u:11u)||
+    if(!kind(d,raw,Kind::object)||d.size(raw)!=(observe?8u:grouped?9u:11u)||
        !eq(d,raw,"versionStdout",file("version.stdout"))||!eq(d,raw,"versionStderr",file("version.stderr"))||
        !eq(d,raw,"sdkStdout",file("sdk.stdout"))||!eq(d,raw,"sdkStderr",file("sdk.stderr"))||
        !eq(d,raw,"compilerStdout",file("compiler.stdout"))||!eq(d,raw,"compilerStderr",file("compiler.stderr"))||
-       !eq(d,raw,"object",file(observe?"program.o":"source.obj")))return fail(reason,"unsafe or inconsistent recorded output role path");
+       !eq(d,raw,"object",file(observe?"program.o":grouped?"combined.obj":"source.obj")))return fail(reason,"unsafe or inconsistent recorded output role path");
     if(observe){if(!eq(d,raw,"program",file("program.json")))return fail(reason,"invalid recorded program path");}
+    else if(grouped){
+        if(!eq(d,raw,"safety",file("safety.jsonl"))||!eq(d,raw,"ownership",file("ownership.json")))
+            return fail(reason,"invalid recorded grouped check output paths");
+    }
     else if(!eq(d,raw,"safety",file("safety.jsonl"))||!eq(d,raw,"typed",file("typed.json"))||
             !eq(d,raw,"dependencies",file("dependencies.json"))||!eq(d,raw,"diagnostics",file("diagnostics.json")))
         return fail(reason,"invalid recorded check output paths");
@@ -326,7 +335,13 @@ bool validate_receipt(const Document& d,HistoricalReceipt& out,Text& reason){
     }else{
         if(!take_arg(args,i,"--strict"))return fail(reason,"invalid recorded check flags");
         out.context_argv.push_back("--strict");
-        if(!output_arg(args,i,out.context_argv,"-fcx-safety-report="+file("safety.jsonl"),"safety")||
+        if(grouped){
+            if(!take_arg(args,i,"--strict-program"))return fail(reason,"invalid recorded grouped check flags");
+            out.context_argv.push_back("--strict-program");
+            if(!output_arg(args,i,out.context_argv,"--safety-report="+file("safety.jsonl"),"safety")||
+               !output_arg(args,i,out.context_argv,"--ownership-facts="+file("ownership.json"),"ownership"))
+                return fail(reason,"invalid recorded grouped check report flags");
+        }else if(!output_arg(args,i,out.context_argv,"-fcx-safety-report="+file("safety.jsonl"),"safety")||
            !output_arg(args,i,out.context_argv,"--typed-facts="+file("typed.json"),"typed")||
            !output_arg(args,i,out.context_argv,"--dependency-facts="+file("dependencies.json"),"dependencies")||
            !output_arg(args,i,out.context_argv,"--diagnostic-facts="+file("diagnostics.json"),"diagnostics"))
@@ -335,14 +350,17 @@ bool validate_receipt(const Document& d,HistoricalReceipt& out,Text& reason){
     if(!take_arg(args,i,"-c"))return fail(reason,"historical action is not compile-only");
     out.context_argv.push_back("-c");
     for(const auto& src:out.sources){if(!take_arg(args,i,src))return fail(reason,"inconsistent recorded source order");out.context_argv.push_back(src);}
-    if(!take_arg(args,i,"-o")||!output_arg(args,i,out.context_argv,file(observe?"program.o":"source.obj"),"object")||i!=args.size())
+    if(!take_arg(args,i,"-o")||!output_arg(args,i,out.context_argv,file(observe?"program.o":grouped?"combined.obj":"source.obj"),"object")||i!=args.size())
         return fail(reason,"invalid recorded output argv");
-    const auto diag=field(d,r,"diagnostics"),proof=field(d,r,"formalProof"),safety=field(d,r,"safety");
-    const bool has_proof=proof!=formal_json::missing,has_safety=safety!=formal_json::missing,has_reason=present(d,r,"reason");
+    const auto diag=field(d,r,"diagnostics"),proof=field(d,r,"formalProof"),safety=field(d,r,"safety"),ownership=field(d,r,"ownership");
+    const bool has_proof=proof!=formal_json::missing,has_safety=safety!=formal_json::missing,has_reason=present(d,r,"reason"),
+        has_ownership=ownership!=formal_json::missing;
     if(!diagnostics_shape(d,diag,has_safety)||has_proof!=observe||
-       present(d,r,"programComplete")!=observe||(observe&&has_safety))
+       present(d,r,"programComplete")!=observe||(observe&&has_safety)||
+       (grouped&&(!has_safety||has_ownership!=out.scoped_recorded))||(!grouped&&has_ownership))
         return fail(reason,"invalid historical proof/diagnostic shape");
-    if(d.size(r)!=21u+(observe?2u:0u)+(has_safety?1u:0u)+(has_reason?1u:0u))
+    if(d.size(r)!=21u+(observe?2u:0u)+(has_safety?1u:0u)+(has_reason?1u:0u)+
+       (grouped?1u:0u)+(has_ownership?1u:0u))
         return fail(reason,"unexpected historical task fields");
     if(has_reason&&!get_text(d,field(d,r,"reason"),out.reason,4096))return fail(reason,"invalid recorded reason");
     if(observe){
@@ -359,7 +377,15 @@ bool validate_receipt(const Document& d,HistoricalReceipt& out,Text& reason){
             return fail(reason,"missing historical scoped evidence");
         if(has_safety){
             if(!safety_shape(d,safety,diag,out,reason))return false;
-            out.scope="native-runtime-scope-v1";out.proof_schema="cxc.native.safety.v1";
+            if(grouped){
+                if(has_ownership){
+                    std::uint64_t bytes=0;
+                    if(!uint(d,field(d,safety,"summary"),"objectBytes",bytes)||
+                       !ownership_report(d.raw(ownership),out.sources,out.edition,file("combined.obj"),bytes,d.raw(safety)))
+                        return fail(reason,"invalid recorded grouped ownership proof");
+                }
+                out.scope="native-interprocedural-ownership-v1";out.proof_schema="cxc.native-ownership-facts.v1";
+            }else{out.scope="native-runtime-scope-v1";out.proof_schema="cxc.native.safety.v1";}
             out.proof_status=out.status;
         }else if(!d.size(diag))return fail(reason,"missing recorded semantic refusal diagnostic");
     }

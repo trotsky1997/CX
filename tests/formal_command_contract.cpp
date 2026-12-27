@@ -14,7 +14,7 @@ int main() {
     const Args invalids[]={
         {"cx","strict","check","input.cpp","--cxc","/sdk/bin/cxc","--out","new","--backend","gcc"},
         {"cx","strict","observe","only.cpp","--cxc","/sdk/bin/cxc","--out","new"},
-        {"cx","strict","check","a.cpp","b.cpp","--cxc","/sdk/bin/cxc","--out","new"},
+        {"cx","strict","check","a.cpp","b.cpp","--out","new"},
         {"cx","strict","observe","a.cpp","b.cpp","--cxc","/sdk/bin/cxc","--out","new","--edition","26"},
         {"cx","strict","check","a.cpp","--cxc","/sdk/bin/cxc","--out","new","--edition","25"},
         {"cx","strict","check","a.cpp","--cxc","/sdk/bin/cxc","--cxc","/sdk/bin/cxc","--out","new"},
@@ -74,5 +74,12 @@ int main() {
     Args manifest_many={"cx","strict","inventory"};
     for(int i=0;i<9;++i)manifest_many.push_back("a.json");
     if(cx::formal::parse_arguments(manifest_many,q,reason)!=ParseState::invalid)return 16;
+    if(cx::formal::parse_arguments({"cx","strict","check","provider.cpp","consumer.cpp","--cxc","/sdk/bin/cxc","--out","new","--json"},q,reason)!=ParseState::ready||
+       q.operation!="check"||q.sources.size()!=2||q.sources[0]!="provider.cpp"||q.sources[1]!="consumer.cpp"||!q.json)return 17;
+    Args grouped={"cx","strict","check","--cxc","/sdk/bin/cxc","--out","new"};
+    for(int i=0;i<32;++i)grouped.push_back("source.cpp");
+    if(cx::formal::parse_arguments(grouped,q,reason)!=ParseState::ready||q.sources.size()!=32)return 18;
+    grouped.push_back("extra.cpp");
+    if(cx::formal::parse_arguments(grouped,q,reason)!=ParseState::invalid)return 19;
     return 42;
 }

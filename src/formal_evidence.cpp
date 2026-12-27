@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "formal_evidence.hpp"
 #include "formal_historical_receipt.hpp"
+#include "native_ownership_summary_contract.hpp"
 #include "native_jsonl_lines.hpp"
 #include "native_strict_summary_contract.hpp"
 #include "native_runtime_component_contract.hpp"
@@ -139,6 +140,25 @@ bool observation_report(View raw,const Texts& sources,Observation& result) {
         staged.lines.push_back(std::move(line));
     }
     staged.refused=refused;staged.proof=copy(d.raw(p));result=std::move(staged);return true;
+}
+bool ownership_report(View raw,const Texts& sources,int edition,const Text& object,std::uint64_t bytes,View safety){
+    if(raw.empty()||raw.size()>1024*1024||safety.empty()||safety.size()>1024*1024)return false;
+    Document d,s;if(!d.parse(raw)||!s.parse(safety))return false;
+    struct Reader {
+        using Node=formal_json::Node;
+        const Document& d;
+        bool object(Node n)const{return d.kind(n)==Kind::object;}
+        bool array(Node n)const{return d.kind(n)==Kind::array;}
+        std::size_t size(Node n)const{return d.size(n);}
+        Node field(Node n,const char* k)const{return d.field(n,View(k));}
+        Node child(Node n,std::size_t i)const{return d.child(n,i);}
+        bool text_is(Node n,View expected)const{return d.text_is(n,expected);}
+        bool nonempty(Node n)const{Text value;return d.string(n,value)&&!value.empty();}
+        bool unsigned_integer(Node n,std::uint64_t& value)const{return d.unsigned_integer(n,value);}
+        bool boolean(Node n,bool& value)const{return d.boolean(n,value);}
+    };
+    const Reader report{d},safe{s};
+    return cx::detail::native_ownership_summary_contract(report,d.root(),safe,s.root(),sources,edition,view(object),bytes);
 }
 bool safety_report(View raw,int edition,SafetyEvidence& result) {
     detail::NativeJsonlLines lines(raw);if(!lines.valid())return false;

@@ -15,6 +15,7 @@ inline constexpr char compare_name[]="compare";
 inline constexpr char rules_name[]="rules";
 inline constexpr char inventory_name[]="inventory";
 inline constexpr unsigned inventory_manifest_limit=8;
+inline constexpr unsigned strict_group_source_limit=32;
 inline constexpr char next_option[]="--next";
 inline constexpr char cxc_option[]="--cxc";
 inline constexpr char out_option[]="--out";
