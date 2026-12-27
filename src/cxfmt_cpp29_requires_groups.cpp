@@ -82,7 +82,7 @@ class RequiresLayout {
         return width;
     }
     std::string line(unsigned width) const {
-        std::string s(nl);
+        std::string s = own_format_bytes(nl);
         unsigned unit = style.indent_width ? style.indent_width : 1;
         if (style.use_tabs) {
             s.append(width / unit, '\t');

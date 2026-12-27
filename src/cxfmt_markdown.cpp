@@ -25,7 +25,7 @@ std::size_t after_line(std::string_view s, std::size_t p) {
 }
 }
 Result format_markdown(std::string_view source, const Style& style) {
-    Result out; out.text.assign(source);
+    Result out; out.text = detail::own_format_bytes(source);
     std::vector<Fence> fences;
     std::size_t p = 0;
     while (p < source.size()) {

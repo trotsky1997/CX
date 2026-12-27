@@ -1430,3 +1430,12 @@ One coherent same-config maintenance producer build: 17 actual changed paths, 4 
 - CX exact counted owner/borrow source changes cross prior genuine formatter failures. Three new first actual semantic refusals: Markdown28, requires85, Capnp180; no accepted objects, links or targets. Original CLI source actual current C++29 Strict invocation crosses range boundary, then fails at cli_paths.hpp:19:13–15 (2.926 s). No compatibility layer or false roadmap check.
 - S40 G1 remains active, current closure expanded, but no full dual Native Strict self-bootstrap or formal stage release.
 
+
+## S40 G1 · Dependency checkpoint 152 — current posttoken project symbol closure and real route unit
+
+- Nine current actual original CPU owner source actions all compile with selected Native; all eleven newly demanded strong project exports are real. Current 32 original object inventory 2,033,888 B, 143 named imports, 81 actual strong resolutions, 102 project edges, ZERO unresolved project symbols and zero duplicate strong. Remaining 62 comprise 45 physical SDK archive candidates and seventeen genuine generated runtime routes. 492 repeated weak names require actual body/relocation interpretation before coherent internal link; no link, target, CUDA execution or full Strict claim.
+- Actual changed typed stack-address-store provider passes Native ordinary compilation (2.987 s/65,080 B/83 inputs) and required strong export; actual 28 remaining imports runtime only. Real row sort preserves comparator, full row and bounds; expanded genuine unit not run here, no target or general admission claim.
+- Actual original Capnp formatter source first compiles to accepted 158,224 B ELF (1.289 s); two other independent formatters expose new actual semantics. No whole formatter linking or target claim.
+- CX actual bounded route/path owner and counted view direct fixture 4/4: Native ordinary 1.252 s, internal linker .838 s, target42 .044 s; actual Strict refusal .870 s with no object. Actual original CLI fresh C++29 Strict same selected compiler crosses cli_paths and next refuses at cli_directory.hpp:20:13–23, 3.367 s. Previous real partial source and refusal archived, corrected files current; no fabricated roadmap closure.
+- This is an internal S40 G1 checkpoint; 39/67 formal releases; no complete Native Strict self-bootstrap.
+

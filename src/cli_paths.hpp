@@ -16,7 +16,10 @@ inline bool is_primary(std::string_view token) {
 inline std::vector<std::string> canonical_path(std::string_view handler) {
     if (const auto* route=token_find_handler(handler.data(),handler.size()))
         return {std::string(route->group),std::string(route->leaf)};
-    return {std::string(handler)};
+    // Preserve one owned component, including an empty handler.
+    std::vector<std::string> path;
+    path.push_back(handler.empty()?std::string{}:std::string(handler.data(),handler.size()));
+    return path;
 }
 inline std::string canonical_command(std::string_view handler) {
     const auto path=canonical_path(handler);
@@ -42,7 +45,7 @@ inline bool output_flag(std::string_view token) {
 inline const PathRoute *resolve_path(std::vector<std::string> &args) {
     if (args.size() < 3) return nullptr;
     size_t leaf = 2;
-    while (leaf < args.size() && output_flag(args[leaf])) ++leaf;
+    while (leaf < args.size() && output_flag(std::string_view(args[leaf].data(),args[leaf].size()))) ++leaf;
     if (leaf == args.size()) return nullptr;
     if (const auto* route=token_find_route(args[1].data(),args[1].size(),args[leaf].data(),args[leaf].size())) {
         args[1] = route->handler;
@@ -52,7 +55,9 @@ inline const PathRoute *resolve_path(std::vector<std::string> &args) {
     return nullptr;
 }
 inline std::string group_usage(std::string_view group) {
-    std::string out = "cx " + std::string(group) + " <SUBCOMMAND> [OPTIONS]\n\nSUBCOMMANDS\n";
+    std::string out = "cx ";
+    if(!group.empty())out.append(group.data(),group.size());
+    out += " <SUBCOMMAND> [OPTIONS]\n\nSUBCOMMANDS\n";
     for (const auto &path : paths)
         if (path.group == group)
             out += "  " + std::string(path.leaf) + "\n";
