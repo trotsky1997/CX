@@ -1588,3 +1588,16 @@ passed but original source293:9 assignment refusal, no full formatter.
 Independent provider diagnostic witnesses generic/exact machine ranges
 but final physical/ABI/lifetime proof remains pending. No whole
 Native generation.
+
+
+### CP108: actual SDK report-path and Cpp2 frontier refusals
+
+Actual SDK report-path genuine first ordinary compile4.164662652s
+rc1 selected native_functional.hpp24:9 static assertion, no object/
+typed/link/target/Strict/main. Intended fixture not executed.
+Actual Cpp2 owned gaps exact boundary passed, original15663B crossed
+assignment then source344:25 no member rc1 3.043032239s no artifact.
+Actual independent CXC in-memory readonly ELF/data diagnostic
+roundtrip observed2944B, final physical object/ABI/lifetime proof
+still refused. No production source promoted, no full formatter or
+Native generation.
