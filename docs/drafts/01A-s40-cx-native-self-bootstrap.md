@@ -1266,3 +1266,19 @@ source24:43–50 no viable call, no object/link/target; pending observer
 and doc2, prior core ordinary object still not whole formatter.
 Actual ordered Program report pass, complete=false, no target replay or
 Strict/general ABI. No Native generation.
+
+
+### CP86: actual independent selected union move proof only
+
+Genuine explicitly bounded union move actual5/5 on immutable CP85;
+compile2.173856178s/link1.539756257s/target42 .027508163s, real16+16+16
+operations/four live owners, zero mappings. Object11432B/image8192B,
+2 objects39 relocations, six exact8B move copy rows with ordinary
+physical GPR loads/stores. Whole facts incomplete; init/reaching
+definitions/Strict lifetime unsupported, deleted assignment and
+same-source Strict actual rc1. No union/SDK/product/vendor changes
+or original main. Actual formatter counted newline boundary passed,
+original JSON layout9676B advanced to45:17–23 no viable assignment
+13.018921534s rc1 no object/link/target, exact4 remains pending. New
+normal-completion provider write observation metadata only, no
+caller initialization/Strict or full Native generation.
