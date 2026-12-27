@@ -1544,3 +1544,17 @@ diagnostic/indentation exports and actual imports, no full formatter
 link. Independent provider preopt source observation and counted
 tool helpers verified; production migration pending. Not full
 Native generation.
+
+
+### CP105: actual standalone SDK query and original next discovery frontier
+
+Actual standalone selected SDK single-runtime fixture4/4 on immutable
+CP104: object49688B/46 deps169393B, internal10obj1538reloc41072B,
+target42 .037862997s,151 actual queries17/134, three paired maps263B,
+actual Strict refusal1.804994033s. Does not consume actual SDK
+discovery header; production still pending. Sole original Strict
+entry crossed comparison to native_sdk_discovery.hpp85:32 nodes.at
+roots.front no member, rc1 4.523646043s no object/safety/link/target.
+Actual same CP101 matching C++ layout211984B, preprocessor79032B
+ordinary originals accepted; pending full link. Actual generic strict
+backend reached explicit ABI refusal, no full generation.
