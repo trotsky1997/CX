@@ -742,3 +742,13 @@ No original object/link/target. Corrected source enrollment reaches
 ctor/getter, initialized0 vs expected1; all6 further controls unexecuted,
 no runtime Strict admission/cxrt. Physical maintenance producer contains
 explicit incomplete enrollment separate. No full Native generation.
+
+### CP57 — verified exact source enrollment diagnostic
+Actual source enrollment diagnostic positive exact source counters and
+explicit unimplemented fieldwise physical/ABI lowering, all six real
+CX controls refused; all7 intended refusals pass, still no object/
+physical validation/link/target/runtime admission. Actual formatter
+empty layout exact boundary20236→20208B, prior helper unchanged.
+Original layout2.132473135s rc1 selected native_optional.hpp42:28 deleted
+assignment, no object/link/target. No original main/cxrt replay or full
+Native generation.

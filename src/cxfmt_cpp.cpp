@@ -334,7 +334,7 @@ Layout layout_cpp(std::string_view source, Language language, const Style& style
     const auto& t = out.document.tokens;
     out.gaps.resize(t.size()+1);
     if (t.empty()) {
-        out.gaps[0] = source.empty() ? std::string{} : std::string(source);
+        out.gaps[0] = own_format_bytes(source);
         return out;
     }
     const Links links(t);
