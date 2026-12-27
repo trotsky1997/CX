@@ -890,3 +890,24 @@ no emitted object/link/target or six negatives). Separate source archive,
 no Strict runtime admission. Independent actual retained8 composition
 passed internally linked target42,74 exact map/releases47786B; no blanket
 ABI or whole analyzer proof. No full Native generation.
+
+
+### CP66: selected reverse iterator and exact local Strict proof
+
+Actual reverse_iterator direct7/7, installed3/3, genuine pointer/vector/
+map and returned/base counters,4 matched maps/releases292B, target42.
+Negative forward/packed/map arithmetic and Strict actual refusal, no objects.
+One actual original main crossed to json.hpp17524:28 missing
+std::is_trivial<CharType>::value, rc1 3.778928039s no object/link/target.
+Matching compiler36534512B/SDK37232083B actual one CXX+link19.754061847s.
+
+Exact local unexpected Strict positive actual emitted2184B, all scoped
+source/LowIR/machine/object/ABI verified, actual 2obj6reloc internal link
+4096B then target42; six genuine refused controls, prior failed emission
+retained. Scope bounded, whole advisory complete=false, no general/full
+Strict or full Native generations.
+
+Actual formatter single-call column borrow boundary passed, and original
+layout ordinary accepted201696B in 2.578848340s (59 inputs/23 physical
+imports), no link/target or Strict. Actual current source/runner/doc
+separately compile-accepted/API pending; no product scope broadening.
