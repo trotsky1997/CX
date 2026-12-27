@@ -1,5 +1,7 @@
 # CX Formal 设计提案
 
+Current S40 bounded CXC evidence commands: [developer guide](formal-s40.md). The Lean proof workflow below remains a separate historical design proposal, not the evidence command contract.
+
 [路线图 17](../ROADMAP.md) · [检查报告 Schema](formal/check.schema.json) · [示例报告](formal/check.example.json)
 
 本文定义拟议行为。当前发行版没有这些命令。第一期只交付 17.1–17.3 和对应的双平台测试。正常的 `cx build`、`cx test` 与现有 Strict 策略保持原样。

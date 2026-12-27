@@ -100,7 +100,7 @@ target_sources(cx PRIVATE src/msvc_std_module.cpp src/msvc_header_units.cpp src/
 include(cmake/CXConsumers.cmake)
 include(cmake/CXNativeWorkflow.cmake)
 target_sources(cx PRIVATE src/interactive.cpp src/interactive_source.cpp src/interpreter_command.cpp src/interpreter_run.cpp src/interpreter_cpp2.cpp src/programs.cpp)
-target_sources(cx PRIVATE src/locked_sources.cpp)
+target_sources(cx PRIVATE src/locked_sources.cpp src/formal_arguments.cpp src/formal_command.cpp src/formal_evidence.cpp src/formal_report_json.cpp)
 target_sources(cx PRIVATE src/evidence_scope.cpp src/review_scenarios.cpp src/review_dependencies.cpp src/feedback.cpp)
 target_include_directories(cx PRIVATE support)
 target_include_directories(cx SYSTEM PRIVATE third_party/include)

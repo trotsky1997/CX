@@ -90,7 +90,7 @@ struct TokenName { const char* text; unsigned bytes; };
 inline constexpr TokenName primary[] = {
     CX_TOKEN_NAME("new"),CX_TOKEN_NAME("init"),CX_TOKEN_NAME("add"),CX_TOKEN_NAME("remove"),CX_TOKEN_NAME("update"),CX_TOKEN_NAME("lock"),CX_TOKEN_NAME("sync"),CX_TOKEN_NAME("build"),CX_TOKEN_NAME("check"),CX_TOKEN_NAME("run"),
     CX_TOKEN_NAME("test"),CX_TOKEN_NAME("fmt"),CX_TOKEN_NAME("lint"),CX_TOKEN_NAME("fix"),CX_TOKEN_NAME("doc"),CX_TOKEN_NAME("clean"),CX_TOKEN_NAME("ci"),CX_TOKEN_NAME("doctor"),CX_TOKEN_NAME("repl"),CX_TOKEN_NAME("migrate"),
-    CX_TOKEN_NAME("cache"),CX_TOKEN_NAME("remote"),CX_TOKEN_NAME("worker")
+    CX_TOKEN_NAME("cache"),CX_TOKEN_NAME("remote"),CX_TOKEN_NAME("worker"),CX_TOKEN_NAME("formal")
 };
 inline constexpr TokenName groups[] = {
     CX_TOKEN_NAME("pkg"),CX_TOKEN_NAME("registry"),CX_TOKEN_NAME("toolchain"),CX_TOKEN_NAME("project"),CX_TOKEN_NAME("inspect"),CX_TOKEN_NAME("dev"),CX_TOKEN_NAME("ide"),CX_TOKEN_NAME("backend"),

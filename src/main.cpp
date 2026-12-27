@@ -1,4 +1,6 @@
 #include "cps_model_cli.hpp"
+#include "formal_command.hpp"
+#include "formal_catalog.hpp"
 #include "native_sdk_discovery.hpp"
 #include "project_selection.hpp"
 #include "build_state.hpp"
@@ -72,6 +74,7 @@ bool protocol(const std::string &name) {
 int cli(cx::Strings args, bool machine, std::string& public_command,
         const cx::Path &manifest_directory = {}) {
     cx::Options options;
+    cx::formal::CommandRequest formal_metadata;
     cx::Strings sdk_show_components;
     if (!manifest_directory.empty() && args.size() > 1 && args[1].starts_with("+"))
         cx::fail("manifest-path","--manifest-path with an SDK selector is not yet supported");
@@ -130,6 +133,11 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
     if(!machine && !explicit_catalog && !group.empty()){
         return cx::console::out(cx::cli::group_usage(group))?0:1;
     }
+    // The formal grammar is intentionally bounded and independent of the
+    // general numeric/typed Catalog parser. Both executable entrypoints
+    // use exactly this same command path; Catalog still describes it.
+    if(!root_discovery && !version_request && args.size()>1 && args[1]==cx::formal::command_name)
+        return cx::formal::entry(args);
     // Discard inactive commands as they are declared. Full catalog construction
     // is reserved for top-level help and command discovery.
     cx::cli::Catalog app{!root_discovery && !version_request && group.empty()?std::string_view(args[1]):std::string_view{},group};
@@ -1257,6 +1265,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
     protocol_service->option("--method",options.protocol_method,"Read-only LSP/TSP/CX query method");
     protocol_service->option("--backend",options.protocol_backend,"gdb, lldb or msvc adapter");
     protocol_service->option("--adapter",options.protocol_adapter,"Explicit external debug adapter executable");
+    cx::formal::describe_command(app,formal_metadata,options.json);
     auto patterns = app.command("patterns", "Explain or apply explicit configuration selection rules");
     patterns->option("operation",options.pattern_operation,"explain, tests, diagnostics, when, workspace, cxc-facts or source-map");
     patterns->option("--from",options.pattern_input,"Explicit bounded local JSON specification or cx.toml manifest");
