@@ -796,3 +796,19 @@ physical range proof, internal link and target42; fallback controls zero.
 Whole compile facts remain false, no new Strict runtime admission, no
 cxrt replay, no full Native generation. Matching maintenance compiler
 36460712B, actual1 CXX+link18.410301352s, SDK37151085B.
+
+
+### CP61: selected iterator range and exact source-only rules
+
+Actual begin/end ordinary direct6/6 and installed3/3 with genuine
+dependent rvalue adapter and runtime identities,6 matched maps/releases
+385B; negative missing begin/end and Strict refuse. Actual original
+main advanced to json.hpp8250:9 undeclared errno (errno = 0),
+4.333399932s rc1, no object/link/target. Actual selected maintenance
+compiler36486528B, six CXX+link21.571037595s, installed37177877B.
+Exact local unexpected Strict source-rule seven diagnostic controls
+passed, positive remains sole pending physical/ABI refusal and six
+controls retain refusal, no object or runtime admission.
+Independent Hosted flat-object correction compiled/linked but target-6
+layout is not stable, preserved cumulative incomplete role/inline/diagnostic
+scope, no original layout replay. Full Native generation remains false.
