@@ -911,3 +911,24 @@ Actual formatter single-call column borrow boundary passed, and original
 layout ordinary accepted201696B in 2.578848340s (59 inputs/23 physical
 imports), no link/target or Strict. Actual current source/runner/doc
 separately compile-accepted/API pending; no product scope broadening.
+
+
+### CP67: selected is_trivial, original runtime remains fail-closed
+
+Actual selected is_trivial direct5/5 installed3/3 target42,25 assertions,
+768 live byte round trips with inline byte loads/stores, no allocation or
+memory member selection. Actual incomplete and Strict refuse. Original
+main advanced to json.hpp19687:17 std::prev(this->end()) undeclared,
+4.096274096s rc1 no object/link/target. Matching actual selected SDK
+37232378B/compiler36534512B,0 CXX+1 link8.011705516s.
+
+Actual original cxrt causal on immutable CP66 after bounded exact Strict
+proof remains rc1 3.781515421s first actual retained unexpected static
+storage demand, prior1/final1/new0/consumed0, no source enrollment, LowIR,
+machine or physical admission, 64 complete/zero omitted, no object/link.
+Actual original CXC entry independently still refused class scope.
+Separate original diagnostic-only receipts; no broader runtime admission.
+Actual original formatter lexer refused std::move at135:16, no output,
+source unchanged, pending separate observer/doc; previous layout ordinary
+accepted remains API pending. Independent retained6 transfer scoped
+actual internally linked target0; no full analyzer or Native generation.
