@@ -1132,3 +1132,22 @@ plan/read0/0 vs expected1/6, no physical/link/target or no-plan controls.
 Isolated actual host diagnostic rc3 due parser dialect mismatch, no graph.
 Physical matching candidate explicitly incomplete, excluded projection
 source from verified partition. No runtime Strict or full Native generation.
+
+
+### CP77: selected overflow runtime and char starts_with
+
+Actual selected overflow_error provider, separate thrower/consumer,
+direct target42 and installed4/4, exact archive validation8/8
+(default isolated, six malformed rc2, restored unchanged44952B).
+Actual one original fmt-core crossed overflow_error to source133:5
+no viable assignment operator,2.632042864s rc1 no object/link/target.
+
+Actual selected char starts_with direct6/6 and installed3/3 target42,
+one matched56B map/release and real 256-byte checks. One original main
+crossed to native_optional.hpp39:5 static assertion in exact
+std::optional<cx::NativeCxcIdentity>,4.063805915s rc1 no output.
+Matching physical compiler36777088B/SDK37493511B (73 CXX+link
+68.488774321s) explicitly contains incomplete projection.
+Actual diagnostic consumer-only reports first OwnerLayout, attempt1,
+plan/read0, no physical/lifetime/ABI admission. Prior genuine verified
+selected and bounded APIs remain distinct. No full Native generation.
