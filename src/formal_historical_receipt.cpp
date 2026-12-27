@@ -129,32 +129,41 @@ bool safety_shape(const Document& d,Node safety,Node displayed,const HistoricalR
 }
 
 namespace {
-bool rule_revision(const Document& d,Node proof,bool fresh,std::uint64_t& revision,unsigned& active,Text& reason){
-    const auto graph=field(d,proof,"ruleGraph");
-    revision=0;active=5;
-    if(graph==formal_json::missing)return !fresh||fail(reason,"fresh observation requires current ruleGraph");
-    if(!uint(d,graph,"registryRevision",revision)||(revision!=1&&revision!=2)||(fresh&&revision!=2))
-        return fail(reason,"unsupported ruleGraph revision");
-    if(revision==2)active=6;
-    return true;
-}
-}
-bool validate_rule_graph(const Document& d,Node proof,Text& reason,Text* identity){
+// This is the bounded presentation schema's identity, not another CXC
+// rule registry. Activation and dependency edges are producer metadata.
+constexpr const char* rule_ids[]={"source-normal-handoff-effects","preopt-caller-abi","selected-caller-abi","physical-caller-footprint",
+    "normal-scalar-control","same-program-provider-machine","same-program-layout-elf","exceptional-control-lifetime",
+    "general-abi","final-strict-admission"};
+constexpr unsigned rule_count=10;
+constexpr unsigned rule_bit(unsigned i){return 1u<<i;}
+struct RuleContract {
+    unsigned active=0,prerequisites[rule_count]{};
+    std::uint64_t revision=0;
+};
+bool read_rule_graph(const Document& d,Node proof,RuleContract& contract,Text& reason,Text* identity,bool fresh){
     if(identity)identity->clear();
     const Node graph=field(d,proof,"ruleGraph");
-    std::uint64_t revision=0;unsigned active=0;
-    if(!rule_revision(d,proof,false,revision,active,reason))return false;
-    if(graph==formal_json::missing)return true;
-    Text scope;
+    if(graph==formal_json::missing){
+        if(fresh)return fail(reason,"fresh observation requires current ruleGraph");
+        // Only legacy historical v1 has no declared graph: exact old
+        // five rows, with no invented dependency edges.
+        contract.active=(rule_bit(5))-1;return true;
+    }
+    if(!uint(d,graph,"registryRevision",contract.revision)||!contract.revision||
+       contract.revision>0xffffffffu||(fresh&&contract.revision<2))
+        return fail(reason,"unsupported ruleGraph revision");
     if(!kind(d,graph,Kind::object)||d.size(graph)!=5||
-       !eq(d,graph,"schema","cxc.native-formal-rule-graph.v2")||!get_text(d,field(d,proof,"scope"),scope,128)||
-       !eq(d,graph,"scope",scope))return fail(reason,"invalid ruleGraph envelope");
+       !eq(d,graph,"schema","cxc.native-formal-rule-graph.v2")||
+       !eq(d,proof,"scope","native.expected.normal-caller.v1")||
+       !eq(d,graph,"scope","native.expected.normal-caller.v1"))
+        return fail(reason,"invalid ruleGraph envelope");
     const Node rules=field(d,graph,"rules"),categories=field(d,graph,"diagnosticCategories"),obs=field(d,proof,"obligations");
-    if(!kind(d,rules,Kind::array)||d.size(rules)!=10||!kind(d,obs,Kind::array)||d.size(obs)!=d.size(rules)||
+    if(!kind(d,rules,Kind::array)||d.size(rules)!=rule_count||!kind(d,obs,Kind::array)||d.size(obs)!=d.size(rules)||
        !kind(d,categories,Kind::array)||d.size(categories)!=2)return fail(reason,"invalid ruleGraph extents");
-    Texts ids,codes;
+    Texts codes;
     Text canonical="{";
-    text_field(canonical,"schema","cxc.native-formal-rule-graph.v2");text_field(canonical,"scope",view(scope));uint_field(canonical,"registryRevision",revision);
+    text_field(canonical,"schema","cxc.native-formal-rule-graph.v2");text_field(canonical,"scope","native.expected.normal-caller.v1");
+    uint_field(canonical,"registryRevision",contract.revision);
     Text category_rows="[";
     for(std::size_t i=0;i<d.size(categories);++i){
         auto c=d.child(categories,i);Text code,category,meaning;
@@ -164,19 +173,39 @@ bool validate_rule_graph(const Document& d,Node proof,Text& reason,Text* identit
     }
     category_rows+=']';
     Text rule_rows="[";
-    for(std::size_t i=0;i<d.size(rules);++i){
+    for(unsigned i=0;i<rule_count;++i){
         const auto row=d.child(rules,i),ob=d.child(obs,i);
         Text id,implementation;Texts prerequisites,requirements,invalidation,diagnostic_codes;
         if(!kind(d,row,Kind::object)||d.size(row)!=6||
-           !get_text(d,field(d,row,"id"),id,128)||contains(ids,id)||!eq(d,ob,"id",id)||
-           !get_text(d,field(d,row,"implementation"),implementation,16)||implementation!=(i<active?"active":"pending")||
-           !string_rows(d,field(d,row,"prerequisites"),prerequisites,10,128,true)||
+           !get_text(d,field(d,row,"id"),id,128)||id!=rule_ids[i]||!eq(d,ob,"id",id)||
+           !get_text(d,field(d,row,"implementation"),implementation,16)||
+           (implementation!="active"&&implementation!="pending")||
+           !string_rows(d,field(d,row,"prerequisites"),prerequisites,rule_count,128,true)||
            !string_rows(d,field(d,row,"requirements"),requirements,32,1024,true,true)||
            !string_rows(d,field(d,row,"invalidatedBy"),invalidation,32,1024,true,true)||
-           !string_rows(d,field(d,row,"diagnostics"),diagnostic_codes,8,128,true))return fail(reason,"invalid ruleGraph rule metadata");
-        for(const auto& prior:prerequisites)if(!contains(ids,prior))return fail(reason,"invalid ruleGraph prerequisite order");
+           !string_rows(d,field(d,row,"diagnostics"),diagnostic_codes,8,128,true,true))
+            return fail(reason,"invalid ruleGraph rule metadata");
+        const bool active=implementation=="active";
+        // Preserve exact historical rev1 and the established compatible
+        // capability floor (the first six actual predicates). Do not
+        // assume subsequent active nodes are a prefix or select an
+        // active count from the revision number. Ordinary final admission
+        // is never active in this schema.
+        if((i<5&&!active)||(contract.revision==1&&i>=5&&active)||
+           (contract.revision>=2&&i==5&&!active)||(i==9&&active))
+            return fail(reason,"invalid ruleGraph compatible active floor or final boundary");
+        if(prerequisites.empty()!=(i==0))return fail(reason,"invalid ruleGraph prerequisite root");
+        unsigned required=0;
+        for(const auto& prior:prerequisites){
+            unsigned j=0;while(j<i&&prior!=rule_ids[j])++j;
+            if(j==i)return fail(reason,"invalid ruleGraph prerequisite order");
+            required|=rule_bit(j);
+        }
+        if(active&&(required&~contract.active))return fail(reason,"active ruleGraph prerequisite is pending");
+        contract.prerequisites[i]=required;
+        if(active)contract.active|=rule_bit(i);
         for(const auto& code:diagnostic_codes)if(!contains(codes,code))return fail(reason,"invalid ruleGraph diagnostic reference");
-        ids.push_back(id);Text normalized="{";
+        Text normalized="{";
         text_field(normalized,"id",view(id));text_field(normalized,"implementation",view(implementation));
         text_array_field(normalized,"prerequisites",prerequisites);text_array_field(normalized,"requirements",requirements);
         text_array_field(normalized,"invalidatedBy",invalidation);text_array_field(normalized,"diagnostics",diagnostic_codes);
@@ -186,32 +215,45 @@ bool validate_rule_graph(const Document& d,Node proof,Text& reason,Text* identit
     if(identity)*identity=std::move(canonical);
     return true;
 }
+}
+bool validate_rule_graph(const Document& d,Node proof,Text& reason,Text* identity){
+    RuleContract contract;return read_rule_graph(d,proof,contract,reason,identity,false);
+}
 bool validate_formal_proof(const Document& d,Node p,Text& reason,Text* identity,bool fresh){
     const auto os=field(d,p,"obligations");Text status;
     if(!kind(d,p,Kind::object)||d.size(p)!=(present(d,p,"ruleGraph")?6u:5u)||
        !eq(d,p,"schema","cxc.native-formal-observation.v1")||!eq(d,p,"scope","native.expected.normal-caller.v1")||
-       !truth(d,p,"finalAdmission",false)||!kind(d,os,Kind::array)||d.size(os)!=10||
+       !truth(d,p,"finalAdmission",false)||!kind(d,os,Kind::array)||d.size(os)!=rule_count||
        !get_text(d,field(d,p,"status"),status,16)||(status!="observed"&&status!="refused"&&status!="not-applicable"))
         return fail(reason,"invalid formal proof envelope");
-    const char* ids[]={"source-normal-handoff-effects","preopt-caller-abi","selected-caller-abi","physical-caller-footprint",
-        "normal-scalar-control","same-program-provider-machine","same-program-layout-elf","exceptional-control-lifetime",
-        "general-abi","final-strict-admission"};
-    std::uint64_t revision=0;unsigned active=0;
-    if(!rule_revision(d,p,fresh,revision,active,reason))return false;
-    bool refused=false;
-    for(unsigned i=0;i<10;++i){
+    RuleContract contract;Text graph_identity;
+    if(identity)identity->clear();
+    if(!read_rule_graph(d,p,contract,reason,identity?&graph_identity:nullptr,fresh))return false;
+    bool refused=false;unsigned observed=0;
+    for(unsigned i=0;i<rule_count;++i){
         const auto row=d.child(os,i),why=field(d,row,"reason");Text value,detail;
-        if(!kind(d,row,Kind::object)||d.size(row)!=3||!eq(d,row,"id",ids[i])||
+        if(!kind(d,row,Kind::object)||d.size(row)!=3||!eq(d,row,"id",rule_ids[i])||
            !get_text(d,field(d,row,"state"),value,16))return fail(reason,"invalid formal obligation identity");
-        if(i>=active){if(value!="pending"||!get_text(d,why,detail,4096))return fail(reason,"invalid pending formal obligation");}
-        else if(status=="observed"){if(value!="observed"||!kind(d,why,Kind::null_value))return fail(reason,"contradictory observed obligation");}
-        else if(status=="not-applicable"){if(value!="not-run"||!get_text(d,why,detail,4096))return fail(reason,"contradictory not-applicable obligation");}
-        else if(!refused&&value=="observed"){if(!kind(d,why,Kind::null_value))return fail(reason,"invalid observed obligation reason");}
-        else if(!refused&&value=="refused"){if(!get_text(d,why,detail,4096))return fail(reason,"invalid refused obligation reason");refused=true;}
-        else if(!refused||value!="not-run"||!get_text(d,why,detail,4096))return fail(reason,"invalid post-refusal obligation");
+        if(!(contract.active&rule_bit(i))){
+            if(value!="pending"||!get_text(d,why,detail,4096))return fail(reason,"invalid pending formal obligation");
+            continue;
+        }
+        if(value=="observed"){
+            if(status=="not-applicable"||refused||!kind(d,why,Kind::null_value)||
+               (contract.prerequisites[i]&~observed))return fail(reason,"contradictory observed obligation or prerequisite");
+            observed|=rule_bit(i);
+        }else if(status=="not-applicable"){
+            if(value!="not-run"||!get_text(d,why,detail,4096))return fail(reason,"contradictory not-applicable obligation");
+        }else if(status=="refused"&&!refused&&value=="refused"){
+            if(!get_text(d,why,detail,4096)||(contract.prerequisites[i]&~observed))
+                return fail(reason,"invalid refused obligation reason or prerequisite");
+            refused=true;
+        }else if(status!="refused"||!refused||value!="not-run"||!get_text(d,why,detail,4096))
+            return fail(reason,"invalid active or post-refusal obligation");
     }
     if((status=="refused")!=refused)return fail(reason,"contradictory formal proof status");
-    return validate_rule_graph(d,p,reason,identity);
+    if(identity)*identity=std::move(graph_identity);
+    return true;
 }
 
 namespace {
