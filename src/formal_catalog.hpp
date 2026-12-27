@@ -14,6 +14,7 @@ inline void describe_command(cli::Catalog& app,CommandRequest& metadata,bool& js
     c->option(out_option,metadata.output,"Required for check/observe only: new exclusive evidence directory");
     c->option(edition_option,metadata.edition,edition_description)->choices({"23","26","29"});
     c->option(include_option,metadata.includes,include_description)->repeat();
+    c->flag(no_exceptions_option,metadata.no_exceptions,no_exceptions_description);
     c->flag(json_option,json,json_description);
     c->flag(next_option,metadata.next,"Inspect historical frontier (text only)");
 }

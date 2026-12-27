@@ -61,6 +61,8 @@ Text projection(const HistoricalReceipt& r){
     raw_value(json,"programComplete",d,get(d,root,"programComplete"));
     if(r.schema=="cx.strict.group-task.v1"){
         raw_value(json,"groupScope",d,get(d,root,"groupScope"));
+        const auto profile=get(d,root,"exceptionProfile");
+        if(profile!=missing)raw_value(json,"exceptionProfile",d,profile);
         raw_value(json,"safety",d,get(d,root,"safety"));
         raw_value(json,"ownership",d,get(d,root,"ownership"));
     }
@@ -77,6 +79,8 @@ void task_text(Text& out,const HistoricalReceipt& r){
     if(!r.scope.empty())line(out,"scope: ",view(r.scope));
     if(!r.reason.empty())line(out,"recorded reason: ",view(r.reason));
     const auto& d=r.doc();const auto raw=get(d,r.root(),"raw");
+    if(get(d,r.root(),"exceptionProfile")!=missing)
+        field_line(out,"recorded exception profile: ",d,r.root(),"exceptionProfile");
     for(const auto* name:{"versionStdout","versionStderr","sdkStdout","sdkStderr","compilerStdout",
         "compilerStderr","object","program","safety","typed","dependencies","diagnostics","ownership"}){
         const auto n=get(d,raw,name);if(n==missing)continue;
@@ -171,6 +175,67 @@ void frontier_text(Text& out,const Frontier& f){
     for(const auto& id:f.refused)line(out,"refused: ",view(id));
     if(f.blocked!="[]")line(out,"blocked: ",view(f.blocked));
 }
+
+// CXC associates its pending provider with input[0] and collection attempt
+// with input[1]. Never interpret diagnostic prose as a proof or rule.
+Text grouped_source_frontier(const HistoricalReceipt& r){
+    const auto& d=r.doc();const auto summary=get(d,get(d,r.root(),"safety"),"summary");
+    auto absent=[&](const char* why){
+        Text json="{";
+        text_field(json,"status","unavailable");text_field(json,"reason",View(why));
+        json.push_back('}');return json;
+    };
+    const auto pending=get(d,summary,"groupedExpectedDiagnosticCollectionProviderPending");
+    if(pending==missing)return absent("source collection not recorded");
+    bool provider_pending=false,attempted=false,checked=false,demand=false;
+    std::uint64_t lowered=0,functions=0,returns=0,errors=0,values=0,pending_rows=0;
+    if(!d.boolean(pending,provider_pending))return absent("invalid recorded source collection");
+    if(!provider_pending)return absent("provider-pending source collection not recorded");
+    if(r.sources.size()!=2||r.status!="pending"||r.scoped_recorded||
+       !d.boolean(get(d,summary,"groupedExpectedDiagnosticCollectionCallerAttempted"),attempted)||!attempted||
+       !d.boolean(get(d,summary,"groupedExpectedDiagnosticCollectionCallerSourceChecked"),checked)||
+       !d.unsigned_integer(get(d,summary,"groupedExpectedDiagnosticCollectionLoweredUnits"),lowered)||lowered!=0||
+       !d.text_is(get(d,summary,"groupedExpectedProviderSourceStatus"),"verified-pending")||
+       d.kind(get(d,summary,"groupedExpectedProviderSourceFailure"))!=Kind::null_value||
+       !d.boolean(get(d,summary,"groupedExpectedProviderSourceDemandObserved"),demand)||!demand||
+       !d.unsigned_integer(get(d,summary,"groupedExpectedProviderSourceFunctions"),functions)||functions==0||
+       !d.unsigned_integer(get(d,summary,"groupedExpectedProviderSourceReturns"),returns)||returns!=functions||
+       !d.unsigned_integer(get(d,summary,"groupedExpectedProviderSourceErrors"),errors)||errors>returns||
+       !d.unsigned_integer(get(d,summary,"groupedExpectedProviderSourceValues"),values)||values!=returns-errors||
+       !d.unsigned_integer(get(d,summary,"groupedExpectedProviderSourcePendingRows"),pending_rows)||pending_rows==0)
+        return absent("invalid or unsupported recorded source collection");
+    const auto rows=get(d,r.root(),"diagnostics");
+    std::uint64_t first_count=0,second_count=0,other_count=0;
+    Node first=missing,second=missing,other=missing;
+    for(std::size_t i=0;i<d.size(rows);++i){
+        const auto row=d.child(rows,i),path=get(d,row,"source");
+        if(d.text_is(path,view(r.sources[0]))){++first_count;if(first==missing)first=row;}
+        else if(d.text_is(path,view(r.sources[1]))){++second_count;if(second==missing)second=row;}
+        else {++other_count;if(other==missing)other=row;}
+    }
+    Text json="{";
+    text_field(json,"status","source-only-pending");
+    uint_field(json,"loweredUnits",lowered);
+    Text provider="{";
+    text_field(provider,"source",view(r.sources[0]));text_field(provider,"disposition","verified-pending");
+    uint_field(provider,"functions",functions);uint_field(provider,"returns",returns);
+    uint_field(provider,"errorReturns",errors);uint_field(provider,"valueReturns",values);
+    uint_field(provider,"pendingRows",pending_rows);uint_field(provider,"diagnosticCount",first_count);
+    raw_value(provider,"firstDiagnostic",d,first);provider.push_back('}');
+    raw_field(json,"provider",view(provider));
+    Text caller="{";
+    text_field(caller,"source",view(r.sources[1]));
+    text_field(caller,"disposition",checked?"source-checked-pending":"source-attempted-incomplete");
+    uint_field(caller,"diagnosticCount",second_count);
+    raw_value(caller,"firstDiagnostic",d,second);caller.push_back('}');
+    raw_field(json,"caller",view(caller));
+    uint_field(json,"otherDiagnosticCount",other_count);
+    raw_value(json,"firstOtherDiagnostic",d,other);
+    text_field(json,"physicalGate","not-run");
+    text_field(json,"detail","recorded source diagnostics only; physical, ABI, initialization and full Program proof still require fresh gates");
+    json.push_back('}');return json;
+}
+
 void rules_text(Text& out,const HistoricalReceipt& r){
     const auto& d=r.doc();const auto g=graph(r);
     if(g==missing){out+="rule graph: unavailable (not recorded)\n";return;}
@@ -243,7 +308,7 @@ int historical_view_error(const CommandRequest& q,const Text& reason){
 int historical_view(const CommandRequest& q){
     try {
         if(!historical_operation(q.operation)||q.receipts.size()!=(q.operation==compare_name?2u:1u)||
-           !q.sources.empty()||!q.compiler.empty()||!q.output.empty()||!q.includes.empty()||q.edition!="23"||
+           !q.sources.empty()||!q.compiler.empty()||!q.output.empty()||!q.includes.empty()||q.no_exceptions||q.edition!="23"||
            (q.next&&(q.operation!=inspect_name||q.json)))
             return historical_view_error(q,"invalid historical view arguments");
         HistoricalReceipt first;Text reason;
@@ -270,12 +335,20 @@ int historical_view(const CommandRequest& q){
             raw_field(out,"receipt",view(projection(first)));
             bool_field(out,"graphAvailable",graph(first)!=missing);
             if(q.operation==rules_name)raw_value(out,"ruleGraph",first.doc(),graph(first));
-            else raw_field(out,"frontier",view(frontier_json(frontier(first))));
+            else {
+                raw_field(out,"frontier",view(frontier_json(frontier(first))));
+                if(first.schema=="cx.strict.group-task.v1")
+                    raw_field(out,"groupedSourceFrontier",view(grouped_source_frontier(first)));
+            }
             out.push_back('}');
         }else{
             task_text(out,first);
             if(q.operation==rules_name)rules_text(out,first);
-            else if(q.next)frontier_text(out,frontier(first));
+            else if(q.next){
+                frontier_text(out,frontier(first));
+                if(first.schema=="cx.strict.group-task.v1")
+                    line(out,"grouped source frontier: ",view(grouped_source_frontier(first)));
+            }
             else out+=graph(first)==missing?"rule graph: unavailable (not recorded)\n":"rule graph: recorded historical metadata\n";
         }
         return output(out,3);

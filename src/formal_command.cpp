@@ -27,7 +27,7 @@ struct Task {
     Text operation,compiler,directory,status="invalid",reason,sdk_root,sysroot;
     Texts sources;
     int exit_code=2;
-    bool scoped=false,program_complete=false,has_program=false,established=false;
+    bool scoped=false,program_complete=false,has_program=false,established=false,no_exceptions=false;
     Observation observation;
     Text safety,ownership;
     bool grouped()const{return operation==check_name&&sources.size()>1;}
@@ -36,7 +36,7 @@ struct Task {
     unsigned discovery_count=0;
     bool compile_attempted=false;
     explicit Task(const CommandRequest& q):operation(q.operation),compiler(q.compiler),
-        directory(q.output),sources(q.sources){}
+        directory(q.output),sources(q.sources),no_exceptions(q.no_exceptions){}
     void set(const char* s,int code){status=s;exit_code=code;if(code!=0)scoped=false;}
     Text file(const char* name)const{return directory+"/"+name;}
 };
@@ -49,7 +49,10 @@ void action_json(Text& s,const Action& a) {
 Text task_json(const Task& t) {
     Text s="{";
     text_field(s,"schema",t.grouped()?"cx.strict.group-task.v1":"cx.strict.task.v2");text_field(s,"operation",view(t.operation));
-    if(t.grouped())text_field(s,"groupScope","native-interprocedural-ownership-v1");
+    if(t.grouped()){
+        text_field(s,"groupScope","native-interprocedural-ownership-v1");
+        if(t.no_exceptions)text_field(s,"exceptionProfile","no-language-eh");
+    }
     text_field(s,"status",view(t.status));int_field(s,"exitCode",t.exit_code);
     text_field(s,"compiler",view(t.compiler));text_array_field(s,"sources",t.sources);
     text_field(s,"directory",view(t.directory));bool_field(s,"fullStrict",false);
@@ -89,6 +92,7 @@ int render(const Task& t,bool machine) {
     if(!console::out("evidence: ",t.directory,'\n',"fullStrict=false\nscopedStrictAccepted=",
         t.scoped?"true":"false","\nfinalAdmission=false\n"))return 2;
     if(t.grouped()&&!console::out("scope: native-interprocedural-ownership-v1\n"))return 2;
+    if(t.grouped()&&t.no_exceptions&&!console::out("exception profile: no-language-eh\n"))return 2;
     if(!t.reason.empty()&&!console::out("reason: ",t.reason,'\n'))return 2;
     if(t.has_program) {
         if(!console::out("scope: native.expected.normal-caller.v1\n"))return 2;
@@ -272,7 +276,7 @@ int command(const CommandRequest& q) {
         const int edition=q.edition=="23"?23:q.edition=="26"?26:q.edition=="29"?29:0;
         if((!observe&&q.operation!=check_name)||(observe?q.sources.size()!=2:
            (q.sources.empty()||q.sources.size()>strict_group_source_limit))||!edition||
-           (observe&&edition!=23)||q.includes.size()>32||q.next||!q.receipts.empty()||!q.manifests.empty()){t.reason="invalid strict operation, source count, or edition";return render(t,q.json);}
+           (observe&&edition!=23)||(q.no_exceptions&&(observe||q.sources.size()<2))||q.includes.size()>32||q.next||!q.receipts.empty()||!q.manifests.empty()){t.reason="invalid strict operation, source count, or edition";return render(t,q.json);}
         const auto compiler=canonical(q.compiler,false);
         if(!compiler||*compiler!=q.compiler){t.reason="select the canonical installed PREFIX/bin/cxc";return render(t,q.json);}
         const auto prefix=compiler_prefix(*compiler);const auto dir=new_directory(q.output);
@@ -296,7 +300,7 @@ int command(const CommandRequest& q) {
         else {
             Texts args={*compiler,"--backend=native","--target=linux","--compile-device=cpu","-std=c++"+q.edition,
                 "--sysroot="+t.sysroot,"--sdk-component=freestanding-runtime","-ffreestanding"};
-            if(observe)args.push_back("-fno-exceptions");
+            if(observe||q.no_exceptions)args.push_back("-fno-exceptions");
             args.push_back("-nostdinc");args.push_back("-nostdinc++");args.push_back("-O0");
             for(const auto& include:includes)args.push_back("-I"+include);
             if(observe){args.push_back("-flto=full");args.push_back("--emit-program-facts="+t.file("program.json"));}

@@ -268,6 +268,9 @@ bool validate_receipt(const Document& d,HistoricalReceipt& out,Text& reason){
     if((!v1&&!v2&&!grouped)||(!observe&&out.operation!=(v1?"strict":"check"))||
        (grouped&&(observe||!eq(d,r,"groupScope","native-interprocedural-ownership-v1"))))
         return fail(reason,"unsupported historical schema or operation");
+    const bool explicit_no_exceptions=present(d,r,"exceptionProfile");
+    if(explicit_no_exceptions&&(!grouped||!eq(d,r,"exceptionProfile","no-language-eh")))
+        return fail(reason,"invalid recorded exception profile");
     if(!uint(d,r,"exitCode",exit)||!uint(d,r,"compilerExit",compiler_exit)||exit>3||compiler_exit>255||
        !truth(d,r,"fullStrict",false)||!truth(d,r,"finalAdmission",false)||!d.boolean(field(d,r,"scopedStrictAccepted"),out.scoped_recorded)||
        !get_text(d,field(d,r,"compiler"),out.compiler)||!path_shape(out.compiler,true)||
@@ -318,7 +321,7 @@ bool validate_receipt(const Document& d,HistoricalReceipt& out,Text& reason){
     if(!out.edition||(observe&&out.edition!=23))return fail(reason,"invalid recorded edition");
     ++i;
     if(!take_arg(args,i,"--sysroot="+out.sysroot)||!take_arg(args,i,"--sdk-component=freestanding-runtime")||
-       !take_arg(args,i,"-ffreestanding")||(observe&&!take_arg(args,i,"-fno-exceptions"))||
+       !take_arg(args,i,"-ffreestanding")||((observe||explicit_no_exceptions)&&!take_arg(args,i,"-fno-exceptions"))||
        !take_arg(args,i,"-nostdinc")||!take_arg(args,i,"-nostdinc++")||!take_arg(args,i,"-O0"))
         return fail(reason,"invalid recorded compile context");
     Texts includes;
@@ -360,7 +363,7 @@ bool validate_receipt(const Document& d,HistoricalReceipt& out,Text& reason){
        (grouped&&(!has_safety||has_ownership!=out.scoped_recorded))||(!grouped&&has_ownership))
         return fail(reason,"invalid historical proof/diagnostic shape");
     if(d.size(r)!=21u+(observe?2u:0u)+(has_safety?1u:0u)+(has_reason?1u:0u)+
-       (grouped?1u:0u)+(has_ownership?1u:0u))
+       (grouped?1u:0u)+(has_ownership?1u:0u)+(explicit_no_exceptions?1u:0u))
         return fail(reason,"unexpected historical task fields");
     if(has_reason&&!get_text(d,field(d,r,"reason"),out.reason,4096))return fail(reason,"invalid recorded reason");
     if(observe){

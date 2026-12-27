@@ -75,11 +75,26 @@ int main() {
     for(int i=0;i<9;++i)manifest_many.push_back("a.json");
     if(cx::formal::parse_arguments(manifest_many,q,reason)!=ParseState::invalid)return 16;
     if(cx::formal::parse_arguments({"cx","strict","check","provider.cpp","consumer.cpp","--cxc","/sdk/bin/cxc","--out","new","--json"},q,reason)!=ParseState::ready||
-       q.operation!="check"||q.sources.size()!=2||q.sources[0]!="provider.cpp"||q.sources[1]!="consumer.cpp"||!q.json)return 17;
+       q.operation!="check"||q.sources.size()!=2||q.sources[0]!="provider.cpp"||q.sources[1]!="consumer.cpp"||!q.json||q.no_exceptions)return 17;
     Args grouped={"cx","strict","check","--cxc","/sdk/bin/cxc","--out","new"};
     for(int i=0;i<32;++i)grouped.push_back("source.cpp");
     if(cx::formal::parse_arguments(grouped,q,reason)!=ParseState::ready||q.sources.size()!=32)return 18;
     grouped.push_back("extra.cpp");
     if(cx::formal::parse_arguments(grouped,q,reason)!=ParseState::invalid)return 19;
+    if(cx::formal::parse_arguments({"cx","strict","check","provider.cpp","consumer.cpp","--cxc","/sdk/bin/cxc","--out","new","--no-exceptions"},q,reason)!=ParseState::ready||
+       !q.no_exceptions||q.sources.size()!=2)return 20;
+    if(cx::formal::parse_arguments({"cx","strict","check","provider.cpp","consumer.cpp","--cxc","/sdk/bin/cxc","--out","new"},q,reason)!=ParseState::ready||q.no_exceptions)return 21;
+    const Args invalid_profile[]={
+        {"cx","strict","check","a.cpp","b.cpp","--cxc","/sdk/bin/cxc","--out","new","--no-exceptions","--no-exceptions"},
+        {"cx","strict","check","a.cpp","b.cpp","--cxc","/sdk/bin/cxc","--out","new","--no-exceptions=false"},
+        {"cx","strict","check","a.cpp","--cxc","/sdk/bin/cxc","--out","new","--no-exceptions"},
+        {"cx","strict","observe","a.cpp","b.cpp","--cxc","/sdk/bin/cxc","--out","new","--no-exceptions"},
+        {"cx","strict","inspect","a","--no-exceptions"},
+        {"cx","strict","compare","a","b","--no-exceptions"},
+        {"cx","strict","rules","a","--no-exceptions"},
+        {"cx","strict","inventory","a","--no-exceptions"},
+        {"cx","strict","check","a.cpp","b.cpp","--cxc","/sdk/bin/cxc","--out","new","-fno-exceptions"}
+    };
+    for(const auto& args:invalid_profile)if(cx::formal::parse_arguments(args,q,reason)!=ParseState::invalid||reason.empty())return 22;
     return 42;
 }

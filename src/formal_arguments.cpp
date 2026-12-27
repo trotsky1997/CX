@@ -55,6 +55,10 @@ ParseState parse_arguments(const std::vector<std::string>& args,CommandRequest& 
         const auto key=View(token.data(),split);const bool attached=split<token.size();
         View value;
         if(attached)value=View(token.data()+split+1,token.size()-split-1);
+        if(equals(key,no_exceptions_option)){
+            if(attached||q.no_exceptions)return invalid(reason,"invalid or duplicate --no-exceptions");
+            q.no_exceptions=true;continue;
+        }
         if(equals(key,next_option)){
             if(attached||q.next)return invalid(reason,"invalid or duplicate --next");
             q.next=true;continue;
@@ -80,6 +84,8 @@ ParseState parse_arguments(const std::vector<std::string>& args,CommandRequest& 
         else if(is_out){if(out)return invalid(reason,"duplicate --out");out=true;q.output=copy(value);}
         else {if(edition)return invalid(reason,"duplicate --edition");edition=true;q.edition=copy(value);}
     }
+    if(q.no_exceptions&&(q.operation!=check_name||q.sources.size()<2))
+        return invalid(reason,"--no-exceptions requires a grouped check");
     if(help){
         if(!q.operation.empty()&&q.operation!=observe_name&&q.operation!=check_name&&q.operation!=inventory_name&&!historical_operation(q.operation))
             return invalid(reason,"unknown strict operation");
@@ -121,6 +127,7 @@ std::string help_text() {
     text+="\n  ";text+=out_option;text+=" PATH  ";text+=out_description;
     text+="\n  ";text+=edition_option;text+=" 23|26|29  ";text+=edition_description;
     text+="\n  ";text+=include_option;text+=" PATH (repeat)  ";text+=include_description;
+    text+="\n  ";text+=no_exceptions_option;text+="  ";text+=no_exceptions_description;
     text+="\n\nCOMMON OPTIONS\n  ";text+=json_option;text+="  ";text+=json_description;
     text+="\n  --next  Historical inspect frontier (text only)\n  -h, --help\n";return text;
 }

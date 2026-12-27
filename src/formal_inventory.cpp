@@ -368,7 +368,7 @@ int inventory_view_error(const CommandRequest& q,const Text& reason){
 }
 int inventory_view(const CommandRequest& q){
     if(q.operation!=inventory_name||q.manifests.empty()||q.manifests.size()>inventory_manifest_limit||
-       !q.sources.empty()||!q.receipts.empty()||!q.compiler.empty()||!q.output.empty()||!q.includes.empty()||q.next||q.edition!="23")
+       !q.sources.empty()||!q.receipts.empty()||!q.compiler.empty()||!q.output.empty()||!q.includes.empty()||q.next||q.no_exceptions||q.edition!="23")
         return inventory_view_error(q,"invalid inventory arguments");
     try {
         Texts paths;Text scopes="[",human=header("historical",3);
