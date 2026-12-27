@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "formal_command.hpp"
 #include "formal_evidence.hpp"
+#include "formal_view.hpp"
 #include "console_bytes.hpp"
 #include <cstdio>
 #include <optional>
@@ -45,7 +46,7 @@ void action_json(Text& s,const Action& a) {
 }
 Text task_json(const Task& t) {
     Text s="{";
-    text_field(s,"schema","cx.formal.task.v1");text_field(s,"operation",view(t.operation));
+    text_field(s,"schema","cx.strict.task.v2");text_field(s,"operation",view(t.operation));
     text_field(s,"status",view(t.status));int_field(s,"exitCode",t.exit_code);
     text_field(s,"compiler",view(t.compiler));text_array_field(s,"sources",t.sources);
     text_field(s,"directory",view(t.directory));bool_field(s,"fullStrict",false);
@@ -77,7 +78,7 @@ Text task_json(const Task& t) {
 }
 int render(const Task& t,bool machine) {
     if(machine)return console::out(task_json(t),'\n')?t.exit_code:2;
-    if(!console::out("formal: ",t.status," (exit ",integer_text(t.exit_code),")\n",
+    if(!console::out("strict: ",t.status," (exit ",integer_text(t.exit_code),")\n",
         "operation: ",t.operation,'\n',"compiler: ",t.compiler,'\n'))return 2;
     for(const auto& s:t.sources)if(!console::out("source: ",s,'\n'))return 2;
     if(!console::out("evidence: ",t.directory,'\n',"fullStrict=false\nscopedStrictAccepted=",
@@ -235,17 +236,18 @@ bool strict_evidence(Execution& run,const Text& source,int edition,int code) {
 #endif
 } // namespace
 int command(const CommandRequest& q) {
+    if(historical_operation(q.operation))return historical_view(q);
     Task t(q);
 #if __STDC_HOSTED__
     // Maintenance never falls back to host process execution.
-    t.reason="formal requires the selected Native compiler process role";
+    t.reason="strict requires the selected Native compiler process role";
     return render(t,q.json);
 #else
     try {
         const bool observe=q.operation=="observe";
         const int edition=q.edition=="23"?23:q.edition=="26"?26:q.edition=="29"?29:0;
-        if((!observe&&q.operation!="strict")||q.sources.size()!=(observe?2u:1u)||!edition||
-           (observe&&edition!=23)||q.includes.size()>32){t.reason="invalid formal operation, source count, or edition";return render(t,q.json);}
+        if((!observe&&q.operation!=check_name)||q.sources.size()!=(observe?2u:1u)||!edition||
+           (observe&&edition!=23)||q.includes.size()>32||q.next||!q.receipts.empty()){t.reason="invalid strict operation, source count, or edition";return render(t,q.json);}
         const auto compiler=canonical(q.compiler,false);
         if(!compiler||*compiler!=q.compiler){t.reason="select the canonical installed PREFIX/bin/cxc";return render(t,q.json);}
         const auto prefix=compiler_prefix(*compiler);const auto dir=new_directory(q.output);
@@ -296,7 +298,7 @@ int command(const CommandRequest& q) {
         if(!run.publish()){t.set("invalid",2);t.reason="cannot publish exclusive task receipt";}
         return render(t,q.json);
     } catch(const std::exception&) {
-        t.set("invalid",2);t.reason="invalid or unavailable local formal input/evidence";
+        t.set("invalid",2);t.reason="invalid or unavailable local strict input/evidence";
         if(t.established){try{(void)exclusive_receipt(t.file("receipt.json"),t);}catch(const std::exception&){}}
         return render(t,q.json);
     }
@@ -306,11 +308,11 @@ int entry(const std::vector<std::string>& args) {
     CommandRequest request;Text reason;
     const auto state=parse_arguments(args,request,reason);
     if(state==ParseState::help) {
-        if(request.json){Text help="{";text_field(help,"schema","cx.formal.help.v1");text_field(help,"usage",view(help_text()));help.push_back('}');
+        if(request.json){Text help="{";text_field(help,"schema","cx.strict.help.v2");text_field(help,"usage",view(help_text()));help.push_back('}');
             return console::out(help,'\n')?0:2;}
         return console::out(help_text())?0:2;
     }
-    if(state==ParseState::invalid){Task t(request);t.reason=reason;return render(t,request.json);}
+    if(state==ParseState::invalid){if(historical_operation(request.operation))return historical_view_error(request,reason);Task t(request);t.reason=reason;return render(t,request.json);}
     return command(request);
 }
 } // namespace cx::formal

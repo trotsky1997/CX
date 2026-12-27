@@ -8,12 +8,13 @@ namespace cx::formal {
 // directly to formal::entry before generic Catalog parsing.
 inline void describe_command(cli::Catalog& app,CommandRequest& metadata,bool& json) {
     auto* c=app.command(command_name,command_description);
-    c->option("operation",metadata.operation,"observe or strict")->choices({observe_name,strict_name})->required();
-    c->option("sources",metadata.sources,"Two ordered C++ sources for observe, one for strict")->list()->required();
-    c->option(cxc_option,metadata.compiler,cxc_description)->required();
-    c->option(out_option,metadata.output,out_description)->required();
+    c->option("operation",metadata.operation,"check, observe, inspect, compare or rules")->choices({check_name,observe_name,inspect_name,compare_name,rules_name})->required();
+    c->option("inputs",metadata.sources,"One source for check, two sources for observe; one receipt for inspect/rules, two for compare")->list()->required();
+    c->option(cxc_option,metadata.compiler,"Required for check/observe only: explicit canonical PREFIX/bin/cxc");
+    c->option(out_option,metadata.output,"Required for check/observe only: new exclusive evidence directory");
     c->option(edition_option,metadata.edition,edition_description)->choices({"23","26","29"});
     c->option(include_option,metadata.includes,include_description)->repeat();
     c->flag(json_option,json,json_description);
+    c->flag(next_option,metadata.next,"Inspect historical frontier (text only)");
 }
 }

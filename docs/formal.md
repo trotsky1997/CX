@@ -1,6 +1,6 @@
 # CX Formal 设计提案
 
-Current S40 bounded CXC evidence commands: [developer guide](formal-s40.md). The Lean proof workflow below remains a separate historical design proposal, not the evidence command contract.
+Current S40 bounded CXC evidence commands: [CX Strict developer guide](strict-s40.md). The former [V1 formal receipt guide](formal-s40.md) is historical; the Lean proof workflow below remains a separate historical design proposal, not the current evidence command contract.
 
 [路线图 17](../ROADMAP.md) · [检查报告 Schema](formal/check.schema.json) · [示例报告](formal/check.example.json)
 

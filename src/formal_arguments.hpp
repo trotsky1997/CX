@@ -6,10 +6,14 @@
 namespace cx::formal {
 // The one bounded grammar. Also used by the full CLI's catalog metadata
 // adapter; the formal execution path never enters generic Arguments.
-inline constexpr char command_name[]="formal";
-inline constexpr char command_description[]="Run a fresh bounded CXC formal observation or scoped Strict check";
+inline constexpr char command_name[]="strict";
+inline constexpr char command_description[]="Run a fresh scoped CXC Strict check or inspect historical proof evidence";
 inline constexpr char observe_name[]="observe";
-inline constexpr char strict_name[]="strict";
+inline constexpr char check_name[]="check";
+inline constexpr char inspect_name[]="inspect";
+inline constexpr char compare_name[]="compare";
+inline constexpr char rules_name[]="rules";
+inline constexpr char next_option[]="--next";
 inline constexpr char cxc_option[]="--cxc";
 inline constexpr char out_option[]="--out";
 inline constexpr char edition_option[]="--edition";
@@ -19,13 +23,14 @@ inline constexpr char cxc_description[]="Explicit canonical installed PREFIX/bin
 inline constexpr char out_description[]="New exclusive private evidence directory";
 inline constexpr char edition_description[]="C++ edition (observe requires 23)";
 inline constexpr char include_description[]="Explicit existing local include directory";
-inline constexpr char json_description[]="Machine-readable task output (not a reusable proof token)";
+inline constexpr char json_description[]="Machine-readable result (not a reusable proof token)";
 
 struct CommandRequest {
     std::string operation,compiler,output,edition="23";
-    std::vector<std::string> sources,includes;
-    bool json=false;
+    std::vector<std::string> sources,includes,receipts;
+    bool json=false,next=false;
 };
+bool historical_operation(const std::string& operation)noexcept;
 enum class ParseState { ready,help,invalid };
 ParseState parse_arguments(const std::vector<std::string>& args,CommandRequest&,std::string& reason);
 std::string help_text();

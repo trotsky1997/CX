@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "formal_evidence.hpp"
+#include "formal_historical_receipt.hpp"
 #include "native_jsonl_lines.hpp"
 #include "native_strict_summary_contract.hpp"
 #include "native_runtime_component_contract.hpp"
@@ -123,25 +124,20 @@ bool observation_report(View raw,const Texts& sources,Observation& result) {
        !eq(d,r,"loweringDevice","cpu")||!eq(d,r,"requested","cpu")||!eq(d,r,"target","linux")||
        !exact_strings(d,field(d,r,"sources"),sources))return false;
     const auto p=field(d,r,"formalProof"),os=field(d,p,"obligations");
-    if(!eq(d,p,"schema","cxc.native-formal-observation.v1")||!eq(d,p,"scope","native.expected.normal-caller.v1")||
-       !truth(d,p,"finalAdmission",false)||!kind(d,os,Kind::array)||d.size(os)!=10)return false;
-    Text state;if(!d.string(field(d,p,"status"),state)||(state!="observed"&&state!="refused"&&state!="not-applicable"))return false;
-    const char* ids[]={"source-normal-handoff-effects","preopt-caller-abi","selected-caller-abi","physical-caller-footprint",
-        "normal-scalar-control","same-program-provider-machine","same-program-layout-elf","exceptional-control-lifetime",
-        "general-abi","final-strict-admission"};
-    bool refused=false;
-    for(unsigned i=0;i<10;++i) {
-        const auto row=d.child(os,i),reason=field(d,row,"reason");Text v,why;
-        if(!eq(d,row,"id",ids[i])||!d.string(field(d,row,"state"),v))return false;
-        if(i>=5) {if(v!="pending"||!nonempty(d,reason,why))return false;}
-        else if(state=="observed"){if(v!="observed"||!null(d,reason))return false;}
-        else if(state=="not-applicable"){if(v!="not-run"||!nonempty(d,reason,why))return false;}
-        else if(!refused&&v=="observed"){if(!null(d,reason))return false;}
-        else if(!refused&&v=="refused"){if(!nonempty(d,reason,why))return false;refused=true;}
-        else if(!refused||v!="not-run"||!nonempty(d,reason,why))return false;
-        Text line=ids[i];line+=' ';line+=v;if(!why.empty()){line+=' ';line+=why;}staged.lines.push_back(std::move(line));
+    Text graph_reason;
+    // Fresh v2 observes the real producer registry, not a legacy or
+    // imported report. Shared validation is only the exact envelope.
+    if(field(d,p,"ruleGraph")==formal_json::missing||
+       !validate_formal_proof(d,p,graph_reason))return false;
+    Text state;if(!d.string(field(d,p,"status"),state))return false;
+    const bool refused=state=="refused";
+    for(std::size_t i=0;i<d.size(os);++i){
+        const auto row=d.child(os,i);Text id,v,why;
+        if(!d.string(field(d,row,"id"),id)||!d.string(field(d,row,"state"),v))return false;
+        if(!null(d,field(d,row,"reason"))&&!d.string(field(d,row,"reason"),why))return false;
+        Text line=id;line+=' ';line+=v;if(!why.empty()){line+=' ';line+=why;}
+        staged.lines.push_back(std::move(line));
     }
-    if((state=="refused")!=refused)return false;
     staged.refused=refused;staged.proof=copy(d.raw(p));result=std::move(staged);return true;
 }
 bool safety_report(View raw,int edition,SafetyEvidence& result) {

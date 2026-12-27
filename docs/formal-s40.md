@@ -1,4 +1,13 @@
-# CX Formal: S40 bounded Native evidence
+# Archived V1: CX Formal S40 bounded Native evidence
+
+**Historical only.** The public command is now cx strict, with
+check, observe, inspect, compare and rules. There is no executable
+cx formal alias. The commands, help schema and actual receipts below
+document the former V1 focused tool and its retained measurements.
+V1 receipts may be read as historical evidence by the current tool;
+they do not establish a current proof and have no V2 rule graph.
+Use the [current CX Strict guide](strict-s40.md) for all new execution.
+
 
 This is the developer guide for the first S40 G1 reusable formal
 evidence command scope. It is not a delivery claim for the older
