@@ -752,3 +752,15 @@ empty layout exact boundary20236→20208B, prior helper unchanged.
 Original layout2.132473135s rc1 selected native_optional.hpp42:28 deleted
 assignment, no object/link/target. No original main/cxrt replay or full
 Native generation.
+
+### CP58 — verified ordinary selected packed bool
+Actual packed bool ordinary direct7/7 and selected installed3/3
+target42,23 matched map/releases, genuine isolated RLIMIT ENOMEM
+rollback and refusal controls. Actual original CX main4.068283781s
+rc1 json.hpp6632:13 std::advance undeclared, prior bool guard crossed.
+Actual formatter role boundary passes but hosted target-6 missing
+expected fragment, incomplete scope separately. Actual matching packed
+SDK original layout with same unverified source2.330815748s rc1
+source340:29 s.rfind missing, prior bool guard crossed. Neither
+original object/link/target, no verified role product, no runtime
+Strict admission or full Native generation.
