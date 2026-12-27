@@ -1384,3 +1384,15 @@ no object/link/target/main. Existing descriptor6 incomplete, no
 vendor acceptance. Actual initializer local width boundary passed;
 original8676B2.414308157s rc1 source100:17 no viable call, no
 obj/link/target exact4 pending. No lane1 rule or full Native generation.
+
+
+### CP94: actual initializer layout accepted, product still pending
+
+Exact counted newline owner source boundary passed and actual original
+8727B initializer layout ordinary compiled2.654147964s to ELF110312B/
+58 dependencies; strong layout_initializers8403B section187 and sole
+indentation project import exact retained core. No internal link or target,
+exact4 pending and no full formatter. Combined CXC maintenance candidate
+stopped before any CXX/link, prior selected SDK remains, no new Strict
+or vendor gate. Independent bounded retained memory-range API passed,
+not whole Native generation. Global evidence documentation only.
