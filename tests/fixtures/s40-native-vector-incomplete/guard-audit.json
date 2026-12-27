@@ -25,6 +25,7 @@
     "bool try_copy_from(const owner& source)",
     "bool try_assign(std::size_t n,const T& value)",
     "bool try_assign(Input first,Input last)",
+    "bool try_construct_wrapped_range(const U* first,const U* last)",
     "bool try_insert(std::size_t at,const T& value)",
     "bool try_insert(std::size_t at,T&& value) noexcept",
     "bool try_insert(std::size_t at,Input first,Input last)",

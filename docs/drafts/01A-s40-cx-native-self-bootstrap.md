@@ -1407,3 +1407,16 @@ no object/link/target or main. Original unchanged preprocessor-layout
 6308B actual ordinary rc1 2.259634020s, first missing std::max source43,
 prior core/lexer preflight genuine. Pending exact2; no full formatter
 or combined source migration/native generation claim.
+
+
+### CP96: selected vector foreign const wrapper source range
+
+Actual direct11/11 and installed3/3 incl compile4.181423433s,
+link1.985773475s, target42 .087614117s, exact12 mappings/releases
+973B. One genuine vendor causal crossed previous copy_at assertion
+to actual typed facts entity identity budget rc1 5.153163134s,
+no object/typed/deps/link/target/main; budget unchanged. Actual
+preprocessor local width source boundary passed, original 6336B
+crossed max then view/owner comparison source86 rc1 2.965866966s,
+not full formatter. Scoped provider source rule genuine refuses void
+primary, no full Strict/native generation. No further replay.
