@@ -1344,3 +1344,16 @@ newline counted owner boundary passed and original11776B
 comparison, no object/link/target. Exact4 pending, no full formatter.
 Actual normal-region report association only, generic initialization
 and Strict unproved. No Native generation.
+
+
+### CP91: actual C++ contract provider compile accepted
+
+Exact borrowed macro membership boundary passed, actual original
+11780B C++ contract layout ordinary2.364075648s ELF91072B/58
+dependencies, strong layout_cpp_contracts555B section139 and sole
+indentation project import exact core match. No actual full retained
+API/link/target, exact source boundary and proof pending separate.
+No new selected replace this checkpoint (deferred), no vendor or
+main replay. Actual lexical-local source observations and two genuine
+no-plan grouped controls metadata only, no initialization/Strict.
+Verified global documentation only; no Native generation.
