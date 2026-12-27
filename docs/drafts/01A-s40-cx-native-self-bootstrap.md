@@ -1653,3 +1653,50 @@ Actual consumed standalone component helper969B, not production obligation
 or discovery. Original Strict main crossed prior144 to SDK discovery157
 mixed path equality rc1 5.090416262s, no object/safety/link/target.
 No complete Native generation or whole product/Strict admission.
+
+### G1 checkpoint 111 — bounded effect reconciliation and retained original pptoken
+
+Actual coherent independent maintenance producer exact five changed paths,
+1 CXX + 1 link in 13.405652006s, compiler37254336B, 3 stamps unchanged,
+selected prior configured source-set32750B and toolchain422615B unchanged;
+canonical combined422762B remains pending. Matching actual SDK37981458B
+installed .742707082s. Actual host numeric 2 shapes +22 mutations,
+compile-link4.994238551s/688768B, target0 .026167625s. Actual ordinary
+same-Program group rc0 1.327561588s ELF4592B/report148344B: five definitions,
+four leaf definitions, eight paired call rows, four local mayUnwind and
+exception sites, eight projected false with all eight unknown declarations
+retained, eight without local handlers; prior normal handoff3/11/4/12/10/6
+remains. Calls1/3,15/17,29/31,50/52, provider local true and tag local
+false; no replacement of local effects or general no-unwind contract.
+Controls actual rc0 .504503908/.557165475s, both no handoff and effect
+plan/all counts0; no target, exceptional or final lifetime/ABI admission.
+
+Actual retained original standalone pptoken necessary graph 22 same-CP103
+objects1725376B, 61 project edges, 52 selected runtime remainder, 61
+canonical dependency paths1513121B. Actual 39-object internal link
+762240B/4.113200528s, 11620 checked / 7860 applied / 2895 TLS; actual seven
+target modes 0/1, 31 matched mappings1989B, full eighth action total
+4.821051695s. Exact fixture, runner, original sources, object and source-set
+identities and executable preserved separately. This is not full configured
+source-set/TEST_RUNNER or other migrated tool proof; no partial production
+promotion while shared input and report publication integration pending.
+
+Actual standalone slot TLS use count direct3/3, 132 updates/66+66 counts,
+four new-key maps and 128 repeats zero allocations, target42; real helper
+and fixture plus 20 unchanged exact prior dependency headers. Original
+slot partitions now ordinary accepted on same CP98:45084B source,
+535640B object /3.198691497s, 97 IDs451149B, strong demands present,
+sole named project init_diagnostics. Preserve full 33-path six-role group
+separately pending actual API observation; no solver/CFG/general Strict claim.
+Actual Cpp2 original current15775B accepted on same CP101
+4.149418417s ELF170416B/60 input IDs, strong layout_cpp2 10701B, six
+physical project imports including three new named demands, seven source
+headers exactly committed. Combined 12-path bounded source acceptance only;
+no full formatter link/target. Actual component-path standalone4/4 119
+semantic cases, 1589 matched maps/releases121824B, 112 inputs1376807B,
+490560B ELF, link17obj5626reloc139664B target42, Strict refused. Actual
+fixture and new independent component helper consumed; eight committed
+source headers byte-identical; production discovery absent. Actual original
+Strict main crossed prior157 to discovery168 mixed BMI comparison, rc1
+4.510459692s, no object/safety/link/target.
+No complete Native generation, no whole product or Strict admission.
