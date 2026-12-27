@@ -1700,3 +1700,35 @@ source headers byte-identical; production discovery absent. Actual original
 Strict main crossed prior157 to discovery168 mixed BMI comparison, rc1
 4.510459692s, no object/safety/link/target.
 No complete Native generation, no whole product or Strict admission.
+
+### G1 checkpoint 112 — actual selected caller ABI observation stops fail-closed
+
+Actual incomplete independent maintenance candidate: exact13 changed paths,
+73 CXX + one link in 49.428841077s, compiler37282192B, 3 stamps unchanged,
+independent toolchain423062B; current combined423209B remains pending.
+Matching candidate SDK38009314B installed .928357878s. Actual host numeric
+2 shapes+19 mutations pass, compile-link2.794344407s/98456B, target0
+.061427558s. First actual ordinary group compile rc0 4.124431983s,
+ELF4592B/report148558B, but actual report selectedCallerAbi sealed=false,
+sealFailure=actual first parameter; observed=false/no-sealed-caller,
+caller=null, all new counts0 and rows empty. Exact compound predicate
+checks type/classes/shape/pass/alias/object extent, no raw first-parameter
+fields in report, so no particular subfield inferred. Runner stops rc1;
+remaining two controls not invoked, no target or generic ABI/final
+lifetime/exception/Strict admission. Previous CP111 is last fully verified
+coherent producer; physical CP112 retained explicitly incomplete.
+Actual existing slot partition fixture ordinary first consumer refused
+test-only std::abort line14:9, 3.102588250s rc1/no artifact; no provider
+replay or API link. Actual unchanged posttoken2259B same CP103 refused
+iostream 4:2 .620966573s no object. Actual unchanged formatter Cpp2
+contracts6120B same CP101 first refusal source172:18 no viable call,
+2.403439351s, remaining two providers not attempted. Production pending.
+Actual standalone SDK optional module BMI/OBJ helper and 21-case fixture
+direct4/4: compile6.806539522s/410688B, 112 inputs1375537B, internal17obj
+4832reloc123280B link2.422275371s, target42 1.201544322s, 325 matched
+maps/releases26496B; actual Strict refusal7.936292207s. Fixture and
+new shared module path helper consumed, eight exact existing index
+dependencies, production discovery absent. Actual original Strict entry
+crossed prior168 to discovery180 mixed record symbol equality, rc1
+4.633579443s no object/safety/link/target.
+No complete Native generation or whole product/Strict admission.
