@@ -50,12 +50,6 @@ void line(string &output, string key, const string &text) {
     output += '\n';
 }
 } // namespace
-bool boolean_value(std::string_view text, bool &value) {
-    const int parsed=token_boolean(text.data(),text.size());
-    if (parsed<0) return false;
-    value=parsed!=0;
-    return true;
-}
 Field::Field(string names, CliDestination target, string help_text)
     : destination(target), description(std::move(help_text)) {
     auto pos = names.find(',');

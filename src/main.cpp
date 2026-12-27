@@ -11,6 +11,8 @@
 #include "arguments.hpp"
 #include "cxfmt_range_options.hpp"
 #include "cli_paths.hpp"
+#include "cli_json_output.hpp"
+#include "cli_json_command_order.hpp"
 #include "cli_protocol_names.hpp"
 #include "cli_directory.hpp"
 #include "cli_manifest_path.hpp"
@@ -42,31 +44,8 @@
 
 namespace {
 bool json_argument(std::string_view arg) { return cx::cli::output_flag(arg); }
-struct JsonOutput {
-    bool enabled = false;
-    bool invalid = false;
-};
-JsonOutput json_output(const cx::Strings &args) {
-    JsonOutput result;
-    for (auto it = args.begin() + 1; it != args.end() && *it != "--"; ++it) {
-        if (*it == "--json")
-            result.enabled = true;
-        else if (it->starts_with("--json=")) {
-            if (!cx::cli::boolean_value(std::string_view(*it).substr(7), result.enabled))
-                result.invalid = true;
-        }
-    }
-    // An invalid output request still needs a machine-readable argument error.
-    if (result.invalid)
-        result.enabled = true;
-    return result;
-}
-void command_before_json(cx::Strings &args) {
-    auto first = args.begin() + 1;
-    auto command = std::find_if_not(first, args.end(), json_argument);
-    if (command != args.end() && *command != "--")
-        std::rotate(first, command, command + 1);
-}
+using cx::cli::json_output;
+using cx::cli::command_before_json;
 bool protocol(const std::string &name) {
     return cx::cli::manual_protocol_name(name.data(),name.size());
 }
