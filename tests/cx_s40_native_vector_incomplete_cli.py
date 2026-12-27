@@ -73,7 +73,7 @@ def main():
                 found.append(profile.strip())
         assert found==audit[key],(key,found,audit[key])
     assert header.count('static_assert(supported<T>::value,')==29
-    assert header.count('static_assert(cx::rt::finite_vector_detail::supported<T>::value,')==48
+    assert header.count('static_assert(cx::rt::finite_vector_detail::supported<T>::value,')==49
     assert header.count('static_assert(element_shape<T>::value,')==1
     assert header.count('static_assert(cx::rt::finite_vector_detail::element_shape<T>::value,')==1
     assert 'owner(const owner&) = delete;' in header and 'owner& operator=(const owner&) = delete;' in header

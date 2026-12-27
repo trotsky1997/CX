@@ -68,6 +68,7 @@
     "void clear() noexcept",
     "void push_back(const T& value)",
     "void push_back(T&& value)",
+    "reference emplace_back(T&& value)",
     "void pop_back()",
     "void assign(size_type n,const T& value)",
     "void assign(initializer_list<T> elements)",

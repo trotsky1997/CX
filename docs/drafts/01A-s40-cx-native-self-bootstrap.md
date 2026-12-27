@@ -1371,3 +1371,16 @@ unchanged original initializer layout8664B2.383821202s rc1 source88
 std::max undeclared, no output/link/target. Separate pending exact2.
 Actual retained deref API bounded only; no lane1 compiler rule change
 or whole Strict/native generation.
+
+
+### CP93: selected vector rvalue emplace and actual vendor guard refusal
+
+Actual finite same-rvalue vector emplace direct10/10 and installed3/3
+compile2.716934593s/link1.634103464s/target42 .047212829s. Real seven
+appends/ownership and six negative calls/Strict refusal; exact guard
+inventory78. Actual vendor descriptor crossed missing member to
+selected native_vector.hpp102:13 static assertion5.567152572s rc1
+no object/link/target/main. Existing descriptor6 incomplete, no
+vendor acceptance. Actual initializer local width boundary passed;
+original8676B2.414308157s rc1 source100:17 no viable call, no
+obj/link/target exact4 pending. No lane1 rule or full Native generation.
