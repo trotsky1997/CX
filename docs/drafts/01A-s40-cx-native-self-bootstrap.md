@@ -774,3 +774,25 @@ unexpected fieldwise fixture compile accepted3776B but requested
 plan/load/store/getter telemetry all0; no physical/link/target/no-plan
 controls or Strict source/runtime admission. No original main/cxrt
 replay, no full Native generation.
+
+
+### CP60: finite iterator advance and bounded ordinary fieldwise
+
+Actual iterator advance direct7/7 and installed3/3, genuine finite linear
+and constant category counts, contained negative input SIGILL with no
+allocation, true category/distance and Strict refusals; 7 matched maps
+/releases473B. One actual original main crossed advance to json.hpp6926:44
+no viable string input-adapter call (3.954154217s rc1), no object/link/target.
+Actual selected reverse char view search direct6/6 and installed3/3, zero
+allocation; one original layout advanced to cxfmt_cpp.cpp355:28 assignment
+operator refusal (2.345360131s rc1). The actual layout source includes an
+independent Hosted-unverified role/inline-function candidate: one fresh
+product TU+fixture, 20 retained objects, actual target-6 next newline
+assertion after focused inline controls and prior sum assertion passed.
+That source and its controls remain separate incomplete evidence.
+
+Selected CP60 ordinary local fieldwise plan actually passed compile,
+physical range proof, internal link and target42; fallback controls zero.
+Whole compile facts remain false, no new Strict runtime admission, no
+cxrt replay, no full Native generation. Matching maintenance compiler
+36460712B, actual1 CXX+link18.410301352s, SDK37151085B.
