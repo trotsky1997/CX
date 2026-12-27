@@ -4807,6 +4807,9 @@ namespace std_fs = std::experimental::filesystem;
 NLOHMANN_JSON_NAMESPACE_END
 #elif JSON_HAS_FILESYSTEM
 #include <filesystem> // NOLINT(build/c++17)
+#if defined(__linux__) && defined(JSON_HAS_CPP_20)
+#include <cx/json_linux_path.hpp> // CX counted POSIX pathname bytes
+#endif
 NLOHMANN_JSON_NAMESPACE_BEGIN
 namespace detail
 {
@@ -5330,7 +5333,9 @@ inline void from_json(const BasicJsonType& j, std_fs::path& p)
         JSON_THROW(type_error::create(302, concat("type must be string, but is ", j.type_name()), &j));
     }
     const auto& s = *j.template get_ptr<const typename BasicJsonType::string_t*>();
-#ifdef JSON_HAS_CPP_20
+#if JSON_HAS_FILESYSTEM && !JSON_HAS_EXPERIMENTAL_FILESYSTEM && defined(__linux__) && defined(JSON_HAS_CPP_20)
+    p = ::cx::detail::json_linux_path::path_from_bytes(s.data(), s.size());
+#elif defined(JSON_HAS_CPP_20)
     p = std_fs::path(std::u8string_view(reinterpret_cast<const char8_t*>(s.data()), s.size()));
 #else
     p = std_fs::u8path(s); // accepts UTF-8 encoded std::string in C++17, deprecated in C++20
@@ -6095,7 +6100,9 @@ inline void to_json(BasicJsonType& j, const T& t)
 template<typename BasicJsonType>
 inline void to_json(BasicJsonType& j, const std_fs::path& p)
 {
-#ifdef JSON_HAS_CPP_20
+#if JSON_HAS_FILESYSTEM && !JSON_HAS_EXPERIMENTAL_FILESYSTEM && defined(__linux__) && defined(JSON_HAS_CPP_20)
+    j = ::cx::detail::json_linux_path::path_bytes(p);
+#elif defined(JSON_HAS_CPP_20)
     const std::u8string s = p.u8string();
     j = std::string(s.begin(), s.end());
 #else

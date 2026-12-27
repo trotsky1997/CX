@@ -710,3 +710,13 @@ std::count undeclared, previous267 crossed. No original object/link/target.
 Actual unexpected constraint-value three intentional Strict refusals
 and ordinary physical/ODR controls all pass; no runtime unexpected
 Strict proof or causal cxrt. No full Native self-bootstrap generation.
+
+### CP54 — verified ordinary selected count and Linux JSON path
+Actual installed count4/4 with target42 byte/input and owned path,
+original cxfmt_cpp2.198680103s rc1 line306:44 invalid compound assignment;
+prior count crossed. Actual Linux JSON helper direct4/4 target42, native
+physical allocation/filesystem counts and actual hosted vendor
+roundtrips5 plus 3 true refusal controls; original CX main3.909067213s
+rc1 native_vector.hpp382:5 static assertion, prior u8string_view crossed.
+No original object/link/target, no new Strict admission/cxrt, no full
+Native generation.
