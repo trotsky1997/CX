@@ -1235,3 +1235,18 @@ refuses at239:56–63 no viable call13.275601400s (host delay), no
 object/link/target. Exact source-boundary change kept separately
 pending with raw refusal, not promoted this checkpoint. No whole Native
 generation.
+
+
+### CP84: actual original formatter core accepted, product still pending
+
+Exact final diff owner boundary passed. Actual original core15174B
+ordinary compiled3.151558994s to ELF190912B /71 dependencies, strong
+indentation617B and diagnostic385B section273. No link/target/Strict or
+whole formatter acceptance; prior core/postprocess and final diff
+separate pending source/evidence. Genuine vendor descriptor text
+fixture6.091315836s rc1 json.hpp21184:9–12 no viable swap call in
+basic_json::operator=, actual dependency path; no object/link/target or
+original main causal replay. Exact CX6 incomplete source scope remains
+unpromoted. Actual Program report candidate unsupported new option,
+incomplete physical producer preserved separately. Verified global
+documentation only; no whole Native generation.
