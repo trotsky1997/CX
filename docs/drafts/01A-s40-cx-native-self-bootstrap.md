@@ -1315,3 +1315,18 @@ still incomplete. Actual original C++ contract layout11632B
 2.354742167s rc1 source96:49–61 no viable call, no link/target, exact2
 pending. Actual new guard-edge metadata observed without initialization
 transfer/Strict. No Native generation.
+
+
+### CP89: selected add_pointer actual and contract gap owner boundary pending
+
+Actual selected add_pointer direct6/6 and installed3/3
+compile2.483492449s/link1.498959807s/target42 .033667906s,
+genuine selected header and pointer/ref shape checks. Actual vendor
+descriptor crossed add_pointer to json.hpp20498:21 no viable call,
+5.004254780s rc1 no object/link/target/main, descriptor scope unchanged
+pending. Actual C++ contract gap owner boundary passed, original
+11766B2.310975090s rc1 source127:16–18 no viable call
+std::string(newline); no object/link/target. Exact4 pending, no whole
+formatter. New scoped caller memory observation and retained pointer
+API do not constitute general initialized regions or Strict/ABI.
+No Native generation.
