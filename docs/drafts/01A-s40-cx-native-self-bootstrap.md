@@ -1066,3 +1066,26 @@ context actual6/6, actual original main remains rc1 4.350029450s
 same type_traits27:73 but exact target identity_tag<initializer_list<
 json_ref<basic_json<...>>>>, empty struct, one xvalue std::basic_string
 argument. No object/link/target, no semantic change. No full Native generation.
+
+
+### CP74: counted diff source boundary and narrow empty aggregate trait
+
+Actual counted diff first genuine compile refused emplace_back. One
+exact push_back correction, current direct3/3 compile/link/target42;
+eight expected diffs/452 bytes/max decimal,44 exact matched
+maps/releases5518B. Actual original fmt-core crossed sstream to
+source66:13 move undeclared,2.557117276s rc1 no object/link/target.
+Verified counted-diff helper and exact source substitution only, not
+whole original formatter. First refusal preserved; prior lexer/layout
+compile-only pending.
+
+Actual selected empty aggregate trait7/7 includes16 static assertions
+and dependent overload target42, genuine hard bounds/ordinary empty/
+base/union refusal. One actual original main crossed zero-member
+identity tag to json.hpp21173:14 std::is_nothrow_move_constructible
+nested-name missing,4.007747025s rc1 no object/link/target. Matching
+maintenance compiler36655304B/SDK37365930B,2 CXX+link10.704884041s.
+Actual caller guarded-read metadata four positive rows plus two
+compile-only false controls, no ABI/Strict admission. Independent
+retained atomic-order API target0 scoped actual proof; no broad HB or
+full Native generation.

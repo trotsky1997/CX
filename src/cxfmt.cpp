@@ -10,9 +10,9 @@
 #include "cxfmt_json_layout.hpp"
 #include "cxfmt_markdown.hpp"
 #include "cxfmt_language_extension.hpp"
+#include "cxfmt_unified_diff.hpp"
 #include <algorithm>
 #include <limits>
-#include <sstream>
 #include <stdexcept>
 
 namespace cx::fmt {
@@ -41,15 +41,6 @@ std::string selected_newline(std::string_view source, const Style& style) {
     if (style.newline == Newline::crlf) return "\r\n";
     const auto at = source.find('\n');
     return at != std::string_view::npos && at && source[at-1] == '\r' ? "\r\n" : "\n";
-}
-std::vector<std::string> lines(std::string_view text) {
-    std::vector<std::string> result;
-    for (std::size_t begin = 0; begin < text.size();) {
-        auto end = text.find('\n', begin);
-        if (end == std::string_view::npos) end = text.size(); else ++end;
-        result.emplace_back(text.substr(begin, end-begin)); begin = end;
-    }
-    return result;
 }
 } // namespace
 
@@ -278,23 +269,6 @@ bool matches_path(std::string_view value, std::string_view pattern) {
     return j == pattern.size();
 }
 std::string unified_diff(std::string_view before, std::string_view after, std::string_view filename) {
-    if (before == after) return {};
-    const auto a = lines(before), b = lines(after);
-    std::size_t first = 0, tail = 0;
-    while (first < a.size() && first < b.size() && a[first] == b[first]) ++first;
-    while (tail < a.size()-first && tail < b.size()-first && a[a.size()-1-tail] == b[b.size()-1-tail]) ++tail;
-    const auto begin = first > 3 ? first-3 : 0;
-    const auto a_end = std::min(a.size(), a.size()-tail+3), b_end = std::min(b.size(), b.size()-tail+3);
-    std::ostringstream out;
-    out << "--- a/" << filename << "\n+++ b/" << filename << "\n@@ -" << (a_end == begin ? begin : begin+1) << ',' << a_end-begin << " +" << (b_end == begin ? begin : begin+1) << ',' << b_end-begin << " @@\n";
-    auto emit = [&](char marker, const std::string& line) {
-        out << marker << line;
-        if (!line.ends_with('\n')) out << "\n\\ No newline at end of file\n";
-    };
-    for (auto i = begin; i < first; ++i) emit(' ', a[i]);
-    for (auto i = first; i < a.size()-tail; ++i) emit('-', a[i]);
-    for (auto i = first; i < b.size()-tail; ++i) emit('+', b[i]);
-    for (auto i = a.size()-tail; i < a_end; ++i) emit(' ', a[i]);
-    return out.str();
+    return detail::unified_diff_bytes(before, after, filename);
 }
 } // namespace cx::fmt
