@@ -1221,3 +1221,17 @@ borrow/counted Edit owner boundary passed; actual original core
 No whole formatter/entry acceptance. Actual separately bounded
 ordinary same-Program combined ELF/internal target42, no Strict or
 external ABI admission. No Native generation.
+
+
+### CP83: fixed array size selected and postprocess borrow pending
+
+Actual selected fixed array direct7/7 and installed3/3 target42
+.032820049s, genuine array descriptor and zero allocation. Actual
+original main4.177357703s rc1 crossed std::size to
+native_runtime_obligation.hpp62:16..16 ambiguous overloaded comparison,
+one complete semantic diagnostic, no object/link/target.
+Formatter postprocess source boundary passed, original core still
+refuses at239:56–63 no viable call13.275601400s (host delay), no
+object/link/target. Exact source-boundary change kept separately
+pending with raw refusal, not promoted this checkpoint. No whole Native
+generation.
