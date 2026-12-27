@@ -2,6 +2,7 @@
 #pragma once
 #include "arguments.hpp"
 #include "cxfmt.hpp"
+#include "cxfmt_range_projection.hpp"
 #include <stdexcept>
 #include <limits>
 
@@ -14,10 +15,6 @@ inline void register_format_range_options(cli::Command& command, Options& option
 }
 
 inline std::optional<fmt::ByteRange> project_format_range(const Options& options) {
-    if (options.format_start == -1 && options.format_end == -1) return std::nullopt;
-    if (options.format_start < 0 || options.format_end < options.format_start)
-        throw std::invalid_argument("format byte range requires both ordered, nonnegative endpoints");
-    return std::optional<fmt::ByteRange>(
-        fmt::ByteRange{static_cast<std::size_t>(options.format_start), static_cast<std::size_t>(options.format_end)});
+    return detail::project_format_range_values(options.format_start, options.format_end);
 }
 }

@@ -1414,3 +1414,11 @@ One coherent same-config maintenance producer build: 17 actual changed paths, 4 
 - CX formatter private ASCII helpers pass exhaustive 256-byte direct native test, target42, zero allocation. Actual three originals now reach semantic no-viable-call barriers. Range source boundary is accepted, but real Options unit hit typed identity budget, no accepted object/link/target. These partial results do not close the roadmap gate.
 - CP149 remains internal; S40 open, later stages frozen. No Native Strict self-bootstrap generation claimed.
 
+
+## S40 G1 · Dependency checkpoint 150 — genuine posttoken source owners, existing LowIR unit and formatter projection
+
+- Genuine selected current Native original source_input.cpp 1,873→35,816 B in 1.454 s, source_buffer.cpp 3,102→39,080 B in 1.225 s, pp_lexer.cpp 28,642→121,768 B in 1.473 s; all actual observers passed. PPLexer vtable is a real 24-byte global ELF object. 18 current original objects 1,234,280 B: 120 named imports, 46 unique strong resolutions / 59 actual edges, 74 remain. Selected SDK 45 physical candidates; 29 without archive include twelve project roles across five exact source owners and seventeen real generated runtime roles. No claim of selected linking or whole-posttoken Strict.
+- Existing unchanged LowIR local-store-liveness unit compiled once with current Native (1.420 s, 181,848 B); retained-only exact six-object resume linked internally (1.068 s, image184,704 B, 22 objects) and target exited 0 in .0322 s. All original unit cases pass; 95 exact map/release pairs, 8,769 B, zero leaked. Exact selected output archive standard_error and narrowly evidenced local immutable literal roles; no provider or consumer replay. Not broad analyzer/Strict admission.
+- CX actual original pure range projection extracted from existing wrapper, without legacy compatibility: actual compiler passed 1.216 s, ELF30,336 B, 54 dependencies, zero diagnostics; internal link .848 s, image32,880 B, target42 .0057 s, nine controls. Original heavier Options fixture budget result retained separately, not replayed or claimed passed. This unlocks the next original main probe.
+- S40 G1 active. These scoped gates do not constitute whole dual Native Strict self-bootstrap; no formal stage checkbox, release or next stage activated.
+
