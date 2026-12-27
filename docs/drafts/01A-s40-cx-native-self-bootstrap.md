@@ -1601,3 +1601,19 @@ Actual independent CXC in-memory readonly ELF/data diagnostic
 roundtrip observed2944B, final physical object/ABI/lifetime proof
 still refused. No production source promoted, no full formatter or
 Native generation.
+
+
+### CP109: corrected standalone SDK report paths actual pass
+
+Corrected owned-key fixture actual ordinary4/4 on immutable CP108,
+ELF437560B/111 deps1375790B, internal17obj5200reloc131472B,
+target42 .621360533s, all38 cases (2/36),487 exact maps/releases
+32731B, explicit typed requested0/work0 and genuine Strict refusal.
+Actual fixture uses already verified descriptor_text/filesystem,
+not production discovery. Original Strict entry crossed134 then
+source144:23 invalid comparison both const vector<string> lvalue,
+rc1 4.295756670s no object/safety/link/target; production pending.
+Actual Cpp2 exact resize boundary passed but original366:33 no
+viable call, no artifact. Actual provider-local diagnostic lifetime
+observes three closures/11 destructor events but no final proof.
+No full Native generation or production/Strict admission.
