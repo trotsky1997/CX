@@ -854,3 +854,20 @@ cpp2-layout. Two fresh production objects,19 genuine retained objects,
 3734 audited dependencies. Previous actual failure receipts retained.
 Source/fixtures and corresponding observers/docs bounded Hosted proof
 admitted, not whole formatter or Native product. No full Native generation.
+
+
+### CP64: selected front/back and is_base_of
+
+Actual selected front/back direct8/8 incl contained empty traps and
+constexpr/Strict refusals, installed3/3 target42 zero allocation.
+One actual original layout advanced to std::move(gap) source395:23
+undeclared, rc1 2.334491893s no object/link/target. Matching selected
+is_base_of direct5/5 and installed3/3,29 assertions/true canonical classes,
+incomplete-derived and Strict actual refusal, target42 zero maps. One
+original main crossed is_base_of to json.hpp14228:25 std::next undeclared,
+4.139297790s rc1 no object/link/target. Matching CP64 compiler36515320B
+and SDK37209287B, actual one CXX+link6.407171234s.
+Independent CXC owned lexical run pair passed and original compiled,
+bounded retained Program/NameTable/Arena genuine API target42 with
+17 exact matched maps/releases77951B, no full lexer/analyzer closure.
+No new Strict runtime admission or full Native generation.
