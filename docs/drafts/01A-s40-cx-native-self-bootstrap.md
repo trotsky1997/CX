@@ -1558,3 +1558,18 @@ roots.front no member, rc1 4.523646043s no object/safety/link/target.
 Actual same CP101 matching C++ layout211984B, preprocessor79032B
 ordinary originals accepted; pending full link. Actual generic strict
 backend reached explicit ABI refusal, no full generation.
+
+
+### CP106: actual selected map at and original SDK discovery frontier
+
+Actual source overlay direct6/6 and immutable matching installed4/4,
+ELF69616B/55 deps161063B, internal10obj1787reloc45168B, hit and miss
+targets42, actual selected stdexcept/EH typed throws, hit12 matched
+maps981B and miss11 matched917B, no leaked owner. Genuine const
+mutation/Strict refusals. Original Strict entry crossed prior map.at85
+to native_sdk_discovery.hpp113:48..54 no viable call rc1
+8.963321724s, no object/safety/link/target. Actual same CP101
+module imports accepted53216B, Cpp2 original source261:31 refused,
+full formatter pending. Actual local own ABI diagnostic observes
+three functions but explicitly rejects final machine/ELF/runtime
+proof. No full Native generation or whole SDK discovery.
