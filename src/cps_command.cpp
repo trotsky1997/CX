@@ -431,7 +431,7 @@ Json execute_cps_install(const Options& opt) {
     return native_cps_install(package,resolved,requested,model_local_path(opt.cps_prefixes.front(),"managed destination"));
 }
 Json execute_cps(const Options& options) {
-    if(cps_model_operation(options.cps_operation))return execute_cps_model(options);
+    if(cps_model_operation(borrow_cps_model_operation(options.cps_operation)))return execute_cps_model(options);
     if(options.cps_operation=="install")return execute_cps_install(options);
     if(options.cps_operation=="tool-runtime-closure") {
         const auto input=local_json(options.cps_input);
@@ -704,7 +704,7 @@ Json execute_cps(const Options& options) {
 
 int cps_command(const Options& options) {
     auto result = execute_cps(options);
-    if(cps_model_operation(options.cps_operation)) {
+    if(cps_model_operation(borrow_cps_model_operation(options.cps_operation))) {
         write_cps_model_output(options,result);
         std::cout<<json_text(result);
         return 0;

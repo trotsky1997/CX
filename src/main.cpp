@@ -1546,7 +1546,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         return cx::capnp_command(options);
     }
     if (options.command == "cps") {
-        if((cx::cps_model_operation(options.cps_operation)||options.cps_operation=="install") && cps->find("--backend")->given())
+        if((cx::cps_model_operation(cx::borrow_cps_model_operation(options.cps_operation))||options.cps_operation=="install") && cps->find("--backend")->given())
             cx::fail("cps-input","Local CPS model and installation operations do not select a compiler backend");
         return cx::cps_command(options);
     }

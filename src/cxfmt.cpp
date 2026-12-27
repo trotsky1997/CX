@@ -11,6 +11,7 @@
 #include "cxfmt_markdown.hpp"
 #include "cxfmt_language_extension.hpp"
 #include "cxfmt_unified_diff.hpp"
+#include "cxfmt_owned_view.hpp"
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -97,10 +98,10 @@ std::string apply_edits(std::string_view source, const std::vector<Edit>& edits)
         if (edit.range.begin < previous || edit.range.end < edit.range.begin || edit.range.end > source.size() ||
             !boundary(source, edit.range.begin) || !boundary(source, edit.range.end))
             throw std::invalid_argument("CXFMT edits must be ordered, disjoint UTF-8 byte ranges");
-        output.append(source.substr(previous, edit.range.begin-previous));
+        detail::append_format_bytes(output, source.substr(previous, edit.range.begin-previous));
         output += edit.replacement; previous = edit.range.end;
     }
-    output.append(source.substr(previous));
+    detail::append_format_bytes(output, source.substr(previous));
     return output;
 }
 std::size_t map_offset(std::size_t offset, const std::vector<Edit>& edits, Bias bias) {

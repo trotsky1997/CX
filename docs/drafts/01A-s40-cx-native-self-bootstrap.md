@@ -1112,3 +1112,23 @@ Exact formatter direct utility include boundary passed; original core
 crossed move to counted view append source100:9 no viable function,
 2.664338610s rc1 no object/link/target. Bounded source dependency only,
 separate original refusal, no full formatter or Native generation.
+
+
+### CP76: explicit CPS live-owner borrow, exact counted append source boundary
+
+Actual explicit CX CPS owner operation borrow direct6/6 (including
+temporary and const-xvalue/Strict refusals), one original main
+advanced to cps_model_cli.hpp47:22 component.starts_with(':') no member,
+rc1 4.223987096s no object/link/target. Actual bounded counted append
+apply_edits source boundary passed; one original fmt-core crossed to
+std::overflow_error source120:19 undeclared,2.745756683s rc1 no output.
+Verified source boundary only, original core refusal separately retained.
+
+Independent actual retained EH unit corrected missing namespace close after
+first parse refusal and true target0/14 matched map/releases9685B, no
+provider replay. Actual ordinary expected guarded projection candidate
+compiler36731128B/SDK37442185B,72 CXX+link50.303865245s, consumer actual
+plan/read0/0 vs expected1/6, no physical/link/target or no-plan controls.
+Isolated actual host diagnostic rc3 due parser dialect mismatch, no graph.
+Physical matching candidate explicitly incomplete, excluded projection
+source from verified partition. No runtime Strict or full Native generation.
