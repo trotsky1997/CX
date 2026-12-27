@@ -10,7 +10,7 @@ def main():
     p.add_argument("--plan-observation",type=Path,required=True)
     p.add_argument("--directory",type=Path,required=True)
     p.add_argument("--strace",default="strace")
-    p.add_argument("--unit",choices=("module-imports","cpp-layout","cpp-lexer","fmt-core","json-layout","cpp-contract-layout","initializer-layout","preprocessor-layout","include-sort","include-lexer-provider","include-diagnostic-provider","matching-cpp-layout","matching-preprocessor-layout","matching-module-imports","matching-cpp2-layout","matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params","markdown-layout","cpp29-requires-layout","capnp-layout","toml-layout"),default="module-imports")
+    p.add_argument("--unit",choices=("module-imports","cpp-layout","cpp-lexer","fmt-core","json-layout","cpp-contract-layout","initializer-layout","preprocessor-layout","include-sort","include-lexer-provider","include-diagnostic-provider","matching-cpp-layout","matching-preprocessor-layout","matching-module-imports","matching-cpp2-layout","matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params","markdown-layout","cpp29-requires-layout","capnp-layout","toml-layout","current-module-imports","current-include-sort","current-preprocessor-layout","current-cpp-layout","current-cpp2-layout","current-lexer","current-cpp2-contracts","current-cpp2-imports","current-cpp2-params"),default="module-imports")
     p.add_argument("--core-observation",type=Path)
     p.add_argument("--lexer-observation",type=Path)
     p.add_argument("--include-observation",type=Path)
@@ -26,13 +26,17 @@ def main():
     sdk=driver.parent.parent
     package="cx"
     stem={"module-imports":"cxfmt_module_imports","cpp-layout":"cxfmt_cpp","cpp-lexer":"cxfmt_lexer","fmt-core":"cxfmt","json-layout":"cxfmt_json_layout","cpp-contract-layout":"cxfmt_cpp_contract_layout","initializer-layout":"cxfmt_initializer_layout","preprocessor-layout":"cxfmt_preprocessor_layout","include-sort":"cxfmt_includes","include-lexer-provider":"cxfmt_lexer","include-diagnostic-provider":"cxfmt","matching-cpp-layout":"cxfmt_cpp","matching-preprocessor-layout":"cxfmt_preprocessor_layout","matching-module-imports":"cxfmt_module_imports","matching-cpp2-layout":"cxfmt_cpp2","matching-cpp2-contracts":"cxfmt_cpp2_contract_layout","matching-cpp2-imports":"cxfmt_cpp2_import_layout","matching-cpp2-params":"cxfmt_cpp2_parameter_modes","markdown-layout":"cxfmt_markdown",
-          "cpp29-requires-layout":"cxfmt_cpp29_requires_groups","capnp-layout":"cxfmt_capnp","toml-layout":"cxfmt_toml"}[a.unit]
+          "cpp29-requires-layout":"cxfmt_cpp29_requires_groups","capnp-layout":"cxfmt_capnp","toml-layout":"cxfmt_toml",
+          "current-module-imports":"cxfmt_module_imports","current-include-sort":"cxfmt_includes","current-preprocessor-layout":"cxfmt_preprocessor_layout","current-cpp-layout":"cxfmt_cpp","current-cpp2-layout":"cxfmt_cpp2",
+          "current-lexer":"cxfmt_lexer","current-cpp2-contracts":"cxfmt_cpp2_contract_layout","current-cpp2-imports":"cxfmt_cpp2_import_layout","current-cpp2-params":"cxfmt_cpp2_parameter_modes"}[a.unit]
     relative="src/"+stem+".cpp"
     src=source/relative;manifest_path=source/"packages"/package/"cx.toml"
     assert src.is_file()
     current_selection=a.current_sdk_receipt is not None
     current_core=current_selection and a.unit=="fmt-core"
-    additional=a.unit in ("markdown-layout","cpp29-requires-layout","capnp-layout","toml-layout")
+    current_direct=a.unit in ("current-module-imports","current-include-sort","current-preprocessor-layout","current-cpp-layout","current-cpp2-layout")
+    current_transitive=a.unit in ("current-lexer","current-cpp2-contracts","current-cpp2-imports","current-cpp2-params")
+    additional=current_direct or current_transitive or a.unit in ("markdown-layout","cpp29-requires-layout","capnp-layout","toml-layout")
     assert not additional or current_selection
     if current_selection:
         assert a.unit in ("json-layout","cpp-contract-layout","initializer-layout","fmt-core") or additional
@@ -77,7 +81,9 @@ def main():
         assert demanded==required,(demanded,required)
     if additional:
         assert src.stat().st_size=={"markdown-layout":5136,"cpp29-requires-layout":8824,
-                                    "capnp-layout":8808,"toml-layout":11574}[a.unit]
+                                    "capnp-layout":8808,"toml-layout":11574,
+                                    "current-module-imports":7765,"current-include-sort":5059,"current-preprocessor-layout":6416,"current-cpp-layout":20946,"current-cpp2-layout":15775,
+                                    "current-lexer":12114,"current-cpp2-contracts":6216,"current-cpp2-imports":8155,"current-cpp2-params":7142}[a.unit]
         assert a.current_core_observation
         current_core_receipt=a.current_core_observation.resolve(strict=True)
         actual_core=json.loads(current_core_receipt.read_text())
@@ -91,8 +97,34 @@ def main():
             "markdown-layout":"_ZN2cx3fmt15format_markdownESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleE",
             "cpp29-requires-layout":"_ZN2cx3fmt6detail28layout_cpp29_requires_groupsERNS1_6LayoutESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleES7_",
             "capnp-layout":"_ZN2cx3fmt6detail12layout_capnpESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleES5_",
-            "toml-layout":"_ZN2cx3fmt6detail11layout_tomlESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleES5_"}[a.unit]
-        assert expected_provider in actual_core["physicalProjectImports"] and expected_provider in actual_core["physicalImports"]
+            "toml-layout":"_ZN2cx3fmt6detail11layout_tomlESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleES5_",
+            "current-module-imports":"_ZN2cx3fmt6detail25format_module_import_gapsERNS1_6LayoutESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleES7_",
+            "current-include-sort":"_ZN2cx3fmt17plan_include_sortESt17basic_string_viewIcSt11char_traitsIcEESt8optionalINS0_9ByteRangeEE",
+            "current-preprocessor-layout":"_ZN2cx3fmt24plan_preprocessor_layoutESt17basic_string_viewIcSt11char_traitsIcEENS0_8LanguageERKNS0_5StyleESt8optionalINS0_9ByteRangeEE",
+            "current-cpp-layout":"_ZN2cx3fmt6detail10layout_cppESt17basic_string_viewIcSt11char_traitsIcEENS0_8LanguageERKNS0_5StyleES5_",
+            "current-cpp2-layout":"_ZN2cx3fmt6detail11layout_cpp2ESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleES5_",
+            "current-lexer":"_ZN2cx3fmt6detail7lex_cppESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleE",
+            "current-cpp2-contracts":"_ZN2cx3fmt6detail21layout_cpp2_contractsERNS1_6LayoutERKNS0_5StyleE",
+            "current-cpp2-imports":"_ZN2cx3fmt6detail23format_cpp2_import_gapsERNS1_6LayoutERKNS0_5StyleESt17basic_string_viewIcSt11char_traitsIcEE",
+            "current-cpp2-params":"_ZN2cx3fmt6detail25plan_cpp2_parameter_modesESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleE"}[a.unit]
+        if current_transitive:
+            # Exact current accepted consumer imports, not historical ABI.
+            consumer_roles={'current-lexer': ('current-selected-cxfmt-include-sort-ordinary-single-action-only', 'current-selected-cxfmt-preprocessor-layout-ordinary-single-action-only', 'current-selected-cxfmt-cpp-layout-ordinary-single-action-only', 'current-selected-cxfmt-cpp2-layout-ordinary-single-action-only'), 'current-cpp2-contracts': ('current-selected-cxfmt-cpp2-layout-ordinary-single-action-only',), 'current-cpp2-imports': ('current-selected-cxfmt-cpp2-layout-ordinary-single-action-only',), 'current-cpp2-params': ('current-selected-cxfmt-cpp2-layout-ordinary-single-action-only',)}
+            transitive_consumers={}
+            for path in a.current_consumer_observation:
+                path=path.resolve(strict=True);row=json.loads(path.read_text())
+                assert row["scope"] in consumer_roles[a.unit] and row["scope"] not in transitive_consumers
+                assert row["exitCode"]==0 and row["typedAccepted"] and row["dependencyAccepted"]
+                assert row["typedSafety"]=="ordinary-native" and row["nativeCompiles"]==1 and row["nativeLinks"]==0 and not row["targetInvoked"]
+                assert row["currentSdkReceipt"]==str(current_receipt) and row["currentCoreObservation"]==str(current_core_receipt)
+                assert row["argv"][0]==str(driver) and f"--sysroot={sdk/'sysroot'}" in row["argv"]
+                assert Path(row["argv"][-1]).resolve(strict=True).stat().st_size==row["objectBytes"]
+                assert row["physicalCurrentProviderDefinition"][0][-1] in actual_core["physicalProjectImports"]
+                assert expected_provider in row["physicalProjectImports"] and expected_provider in row["physicalImports"]
+                transitive_consumers[row["scope"]]=path
+            assert set(transitive_consumers)==set(consumer_roles[a.unit])
+        else:
+            assert expected_provider in actual_core["physicalProjectImports"] and expected_provider in actual_core["physicalImports"]
     if a.unit in ("matching-cpp-layout","matching-preprocessor-layout","matching-module-imports","matching-cpp2-layout","matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params"):
         # Actual same-selected core, lexer and include-sort objects, not
         # earlier independent accepted objects from different SDKs.
@@ -310,7 +342,16 @@ def main():
         "markdown-layout":"current-selected-cxfmt-markdown-layout-ordinary-single-action-only",
         "cpp29-requires-layout":"current-selected-cxfmt-cpp29-requires-layout-ordinary-single-action-only",
         "capnp-layout":"current-selected-cxfmt-capnp-layout-ordinary-single-action-only",
-        "toml-layout":"current-selected-cxfmt-toml-layout-ordinary-single-action-only"}[a.unit],
+        "toml-layout":"current-selected-cxfmt-toml-layout-ordinary-single-action-only",
+        "current-module-imports":"current-selected-cxfmt-module-imports-ordinary-single-action-only",
+        "current-include-sort":"current-selected-cxfmt-include-sort-ordinary-single-action-only",
+        "current-preprocessor-layout":"current-selected-cxfmt-preprocessor-layout-ordinary-single-action-only",
+        "current-cpp-layout":"current-selected-cxfmt-cpp-layout-ordinary-single-action-only",
+        "current-cpp2-layout":"current-selected-cxfmt-cpp2-layout-ordinary-single-action-only",
+        "current-lexer":"current-selected-cxfmt-lexer-ordinary-single-action-only",
+        "current-cpp2-contracts":"current-selected-cxfmt-cpp2-contracts-ordinary-single-action-only",
+        "current-cpp2-imports":"current-selected-cxfmt-cpp2-imports-ordinary-single-action-only",
+        "current-cpp2-params":"current-selected-cxfmt-cpp2-params-ordinary-single-action-only"}[a.unit],
         "action":actions[0],"sourceBytes":src.stat().st_size,"manifest":str(manifest_path),"canonicalPlan":str(raw_plan),
         "manifestCommon":common,"originalPlanCommon":original_common,"planProfile":plan["profile"],
         "planObservation":str(a.plan_observation.resolve()),"requires":manifest.get("requires",{}),
@@ -318,7 +359,7 @@ def main():
         "objectExists":obj.exists(),"nativeCompileRequests":1,"nativeCompiles":int(diag.is_file() or obj.exists()),
         "nativeLinks":0,"targetInvoked":False,"strict":False,"fullProductAccepted":False}
     if current_selection:
-        detail["scope"]="current-selected-cxfmt-"+a.unit+"-ordinary-single-action-only"
+        detail["scope"]="current-selected-cxfmt-"+(a.unit.removeprefix("current-") if current_direct or current_transitive else a.unit)+"-ordinary-single-action-only"
         detail["currentSdkReceipt"]=str(current_receipt)
         detail["currentSdkMetadata"]=str(sdk_metadata)
         if current_core:
@@ -328,7 +369,10 @@ def main():
             detail["currentConsumerDemand"]=sorted(demanded)
         elif additional:
             detail["currentCoreObservation"]=str(current_core_receipt)
-            detail["currentCoreDemand"]=expected_provider
+            if current_transitive:
+                detail["currentTransitiveDemand"]=expected_provider
+                detail["currentTransitiveDemandObservations"]=[str(transitive_consumers[k]) for k in consumer_roles[a.unit]]
+            else:detail["currentCoreDemand"]=expected_provider
         else:
             detail["historicalCoreObservation"]=str(core_receipt)
             detail["sameSelectedCompilerAndSysrootAsHistoricalCore"]=False
@@ -401,6 +445,16 @@ def main():
                 own.add((source/"src/cxfmt_markdown.hpp").resolve())
             elif a.unit=="cpp29-requires-layout":
                 own.add((source/"src/cxfmt_cpp29_requires_groups.hpp").resolve())
+            if current_direct:
+                own.add((source/"src/cxfmt_owned_view.hpp").resolve())
+                direct_headers={'current-module-imports': ('cxfmt_module_imports.hpp',), 'current-include-sort': ('cxfmt_includes.hpp', 'cxfmt_include_order.hpp'), 'current-preprocessor-layout': ('cxfmt_preprocessor_layout.hpp',), 'current-cpp-layout': ('cxfmt_joined_operator.hpp',), 'current-cpp2-layout': ('cxfmt_cpp2.hpp', 'cxfmt_cpp2_parameter_modes.hpp', 'cxfmt_cpp2_import_layout.hpp', 'cxfmt_cpp2_contract_layout.hpp')}
+                own.update((source/"src"/name).resolve() for name in direct_headers[a.unit])
+                own.add((sdk/"sysroot/usr/lib/cxc/freestanding-headers/include/utility").resolve())
+            if current_transitive:
+                own.add((source/"src/cxfmt_owned_view.hpp").resolve())
+                transitive_headers={'current-lexer': (), 'current-cpp2-contracts': ('cxfmt_cpp2_contract_layout.hpp',), 'current-cpp2-imports': ('cxfmt_cpp2_import_layout.hpp',), 'current-cpp2-params': ('cxfmt_cpp2_parameter_modes.hpp',)}
+                own.update((source/"src"/name).resolve() for name in transitive_headers[a.unit])
+                if a.unit=="current-lexer":own.add((sdk/"sysroot/usr/lib/cxc/freestanding-headers/include/utility").resolve())
             if a.unit in ("markdown-layout","cpp29-requires-layout","capnp-layout"):
                 own.add((source/"src/cxfmt_ascii.hpp").resolve())
                 own.add((source/"src/cxfmt_owned_view.hpp").resolve())
