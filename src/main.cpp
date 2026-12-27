@@ -14,6 +14,8 @@
 #include "cli_json_output.hpp"
 #include "cli_json_command_order.hpp"
 #include "cli_json_argument.hpp"
+#include "cli_help_special.hpp"
+#include "cli_owned_command_kind.hpp"
 #include "cli_protocol_names.hpp"
 #include "cli_directory.hpp"
 #include "cli_manifest_path.hpp"
@@ -72,8 +74,9 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
             if(json_argument(*it))output.push_back(*it);
             else path.push_back(*it);
         }
-        if(path==cx::Strings{"--format=json-v2"}){explicit_catalog=true;path.clear();}
-        else if(path==cx::Strings{"--all"}){full_help=true;path.clear();}
+        const auto special=cx::cli::classify_help_special(path);
+        if(special==cx::cli::HelpSpecial::catalog){explicit_catalog=true;path.clear();}
+        else if(special==cx::cli::HelpSpecial::all){full_help=true;path.clear();}
         else if(path.size()>2 || std::any_of(path.begin(),path.end(),[](const auto& token){return token.starts_with('-');}))
             throw cx::cli::Invalid{106,"use cx help [COMMAND [SUBCOMMAND]]"};
         args={args.front()};
@@ -94,12 +97,12 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
     else if(!root_discovery && !version_request){
         if(args.size()<2)throw cx::cli::Invalid{106,"missing command"};
         public_command=args[1];
-        if(cx::cli::is_group(args[1])){
+        if(cx::cli::is_group_command(args[1])){
             if(!std::any_of(args.begin()+2,args.end(),is_help) ||
                !std::all_of(args.begin()+2,args.end(),[&](const auto& arg){return is_help(arg)||json_argument(arg);}))
                 throw cx::cli::Invalid{106,"unknown subcommand; "+std::string("use cx help ")+args[1]};
             group=args[1];
-        }else if(!cx::cli::is_primary(args[1]))
+        }else if(!cx::cli::is_primary_command(args[1]))
             throw cx::cli::Invalid{106,"unknown command: "+args[1]+"; use cx --help"};
     }
     if(!manifest_directory.empty() && (args.size()<2 || !group.empty() ||
