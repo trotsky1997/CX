@@ -10,24 +10,25 @@ def main():
     p.add_argument("--plan-observation",type=Path,required=True)
     p.add_argument("--directory",type=Path,required=True)
     p.add_argument("--strace",default="strace")
-    p.add_argument("--unit",choices=("module-imports","cpp-layout","cpp-lexer","fmt-core","json-layout","cpp-contract-layout","initializer-layout","preprocessor-layout","include-sort","include-lexer-provider","include-diagnostic-provider","matching-cpp-layout","matching-preprocessor-layout","matching-module-imports","matching-cpp2-layout"),default="module-imports")
+    p.add_argument("--unit",choices=("module-imports","cpp-layout","cpp-lexer","fmt-core","json-layout","cpp-contract-layout","initializer-layout","preprocessor-layout","include-sort","include-lexer-provider","include-diagnostic-provider","matching-cpp-layout","matching-preprocessor-layout","matching-module-imports","matching-cpp2-layout","matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params"),default="module-imports")
     p.add_argument("--core-observation",type=Path)
     p.add_argument("--lexer-observation",type=Path)
     p.add_argument("--include-observation",type=Path)
     p.add_argument("--matching-core-observation",type=Path)
     p.add_argument("--matching-cpp-observation",type=Path)
+    p.add_argument("--matching-cpp2-observation",type=Path)
     a=p.parse_args()
     source=Path(__file__).resolve().parents[1];driver=a.compiler.resolve(strict=True)
     sdk=driver.parent.parent
     package="cx"
-    stem={"module-imports":"cxfmt_module_imports","cpp-layout":"cxfmt_cpp","cpp-lexer":"cxfmt_lexer","fmt-core":"cxfmt","json-layout":"cxfmt_json_layout","cpp-contract-layout":"cxfmt_cpp_contract_layout","initializer-layout":"cxfmt_initializer_layout","preprocessor-layout":"cxfmt_preprocessor_layout","include-sort":"cxfmt_includes","include-lexer-provider":"cxfmt_lexer","include-diagnostic-provider":"cxfmt","matching-cpp-layout":"cxfmt_cpp","matching-preprocessor-layout":"cxfmt_preprocessor_layout","matching-module-imports":"cxfmt_module_imports","matching-cpp2-layout":"cxfmt_cpp2"}[a.unit]
+    stem={"module-imports":"cxfmt_module_imports","cpp-layout":"cxfmt_cpp","cpp-lexer":"cxfmt_lexer","fmt-core":"cxfmt","json-layout":"cxfmt_json_layout","cpp-contract-layout":"cxfmt_cpp_contract_layout","initializer-layout":"cxfmt_initializer_layout","preprocessor-layout":"cxfmt_preprocessor_layout","include-sort":"cxfmt_includes","include-lexer-provider":"cxfmt_lexer","include-diagnostic-provider":"cxfmt","matching-cpp-layout":"cxfmt_cpp","matching-preprocessor-layout":"cxfmt_preprocessor_layout","matching-module-imports":"cxfmt_module_imports","matching-cpp2-layout":"cxfmt_cpp2","matching-cpp2-contracts":"cxfmt_cpp2_contract_layout","matching-cpp2-imports":"cxfmt_cpp2_import_layout","matching-cpp2-params":"cxfmt_cpp2_parameter_modes"}[a.unit]
     relative="src/"+stem+".cpp"
     src=source/relative;manifest_path=source/"packages"/package/"cx.toml"
     assert src.is_file()
-    if a.unit in ("matching-cpp-layout","matching-preprocessor-layout","matching-module-imports","matching-cpp2-layout"):
+    if a.unit in ("matching-cpp-layout","matching-preprocessor-layout","matching-module-imports","matching-cpp2-layout","matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params"):
         # Actual same-selected core, lexer and include-sort objects, not
         # earlier independent accepted objects from different SDKs.
-        assert src.stat().st_size=={"matching-cpp-layout":20946,"matching-preprocessor-layout":6416,"matching-module-imports":7765,"matching-cpp2-layout":15775}[a.unit]
+        assert src.stat().st_size=={"matching-cpp-layout":20946,"matching-preprocessor-layout":6416,"matching-module-imports":7765,"matching-cpp2-layout":15775,"matching-cpp2-contracts":6216,"matching-cpp2-imports":8065,"matching-cpp2-params":7142}[a.unit]
         assert a.matching_core_observation
         matching_core_receipt=a.matching_core_observation.resolve(strict=True)
         matching_core=json.loads(matching_core_receipt.read_text())
@@ -65,10 +66,33 @@ def main():
             "matching-cpp-layout":"_ZN2cx3fmt6detail10layout_cppESt17basic_string_viewIcSt11char_traitsIcEENS0_8LanguageERKNS0_5StyleES5_",
             "matching-preprocessor-layout":"_ZN2cx3fmt24plan_preprocessor_layoutESt17basic_string_viewIcSt11char_traitsIcEENS0_8LanguageERKNS0_5StyleESt8optionalINS0_9ByteRangeEE",
             "matching-module-imports":"_ZN2cx3fmt6detail25format_module_import_gapsERNS1_6LayoutESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleES7_",
-            "matching-cpp2-layout":"_ZN2cx3fmt6detail11layout_cpp2ESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleES5_"}[a.unit]
-        assert expected_provider in matching_core["physicalProjectImports"] and expected_provider in matching_core["physicalImports"]
+            "matching-cpp2-layout":"_ZN2cx3fmt6detail11layout_cpp2ESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleES5_",
+            "matching-cpp2-contracts":"_ZN2cx3fmt6detail21layout_cpp2_contractsERNS1_6LayoutERKNS0_5StyleE",
+            "matching-cpp2-imports":"_ZN2cx3fmt6detail23format_cpp2_import_gapsERNS1_6LayoutERKNS0_5StyleESt17basic_string_viewIcSt11char_traitsIcEE",
+            "matching-cpp2-params":"_ZN2cx3fmt6detail25plan_cpp2_parameter_modesESt17basic_string_viewIcSt11char_traitsIcEERKNS0_5StyleE"}[a.unit]
+        if a.unit in ("matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params"):
+            # Actual accepted same-SDK consumer now demands all three
+            # exact physical symbols. Retain the original consumer, no replay.
+            assert a.matching_cpp2_observation
+            cpp2_receipt=a.matching_cpp2_observation.resolve(strict=True)
+            cpp2=json.loads(cpp2_receipt.read_text())
+            assert cpp2["scope"]=="matching-cxfmt-cpp2-layout-provider-ordinary-single-action-only"
+            assert cpp2["action"]["source"]==str(source/"src/cxfmt_cpp2.cpp") and cpp2["sourceBytes"]==15775
+            assert (cpp2_receipt.parent/"cxfmt_cpp2.o").stat().st_size==cpp2["objectBytes"]==170416
+            assert cpp2["argv"][0]==str(driver) and f"--sysroot={sdk/'sysroot'}" in cpp2["argv"]
+            assert cpp2["exitCode"]==0 and cpp2["typedSafety"]=="ordinary-native" and cpp2["typedAccepted"] and cpp2["dependencyAccepted"]
+            assert cpp2["nativeCompiles"]==1 and cpp2["nativeLinks"]==0 and not cpp2["targetInvoked"]
+            assert cpp2["sameSelectedCompilerAndSysroot"] and Path(cpp2["retainedMatchingCoreObservation"]).resolve(strict=True)==matching_core_receipt
+            assert Path(cpp2["retainedMatchingLexerObservation"]).resolve(strict=True)==lexer_receipt
+            assert Path(cpp2["retainedIncludeObservation"]).resolve(strict=True)==consumer_receipt
+            named=cpp2["physicalMatchingLayoutDefinition"]
+            assert len(named)==1 and named[0][3:5]==["FUNC","GLOBAL"] and named[0][6]!="UND"
+            assert named[0][-1] in matching_core["physicalProjectImports"]
+            assert len(cpp2["physicalProjectImports"])==6 and len(cpp2["physicalNewCpp2ProjectImports"])==3
+            assert expected_provider in cpp2["physicalNewCpp2ProjectImports"] and expected_provider in cpp2["physicalProjectImports"] and expected_provider in cpp2["physicalImports"]
+        else:assert expected_provider in matching_core["physicalProjectImports"] and expected_provider in matching_core["physicalImports"]
         expected_project={"matching-cpp-layout":{lex,indentation},"matching-preprocessor-layout":{lex},
-            "matching-module-imports":set(),"matching-cpp2-layout":{lex,indentation}}[a.unit]
+            "matching-module-imports":set(),"matching-cpp2-layout":{lex,indentation},"matching-cpp2-contracts":set(),"matching-cpp2-imports":set(),"matching-cpp2-params":{lex}}[a.unit]
         if a.unit=="matching-cpp2-layout":
             # Actual known CP105 matching layout_cpp definition, not CP66.
             assert a.matching_cpp_observation
@@ -208,7 +232,7 @@ def main():
     elapsed=time.monotonic_ns()-t
     (out/"unit.stdout").write_bytes(proc.stdout);(out/"unit.stderr").write_bytes(proc.stderr)
     raw=trace.read_text();executed=re.findall(r'execve\("([^"]+)"',raw)
-    detail={"schema":"cx-native-required-tu-frontier/1","scope":{"module-imports":"original-cxfmt-module-imports-ordinary-single-action-only","cpp-layout":"original-cxfmt-cpp-layout-ordinary-single-action-only","cpp-lexer":"original-cxfmt-cpp-lexer-ordinary-single-action-only","fmt-core":"original-cxfmt-core-ordinary-single-action-only","json-layout":"original-cxfmt-json-layout-ordinary-single-action-only","cpp-contract-layout":"original-cxfmt-cpp-contract-layout-ordinary-single-action-only","initializer-layout":"original-cxfmt-initializer-layout-ordinary-single-action-only","preprocessor-layout":"original-cxfmt-preprocessor-layout-ordinary-single-action-only","include-sort":"original-cxfmt-include-sort-ordinary-single-action-only","include-lexer-provider":"matching-cxfmt-include-lexer-provider-ordinary-single-action-only","include-diagnostic-provider":"matching-cxfmt-include-diagnostic-provider-ordinary-single-action-only","matching-cpp-layout":"matching-cxfmt-cpp-layout-provider-ordinary-single-action-only","matching-preprocessor-layout":"matching-cxfmt-preprocessor-layout-provider-ordinary-single-action-only","matching-module-imports":"matching-cxfmt-module-imports-provider-ordinary-single-action-only","matching-cpp2-layout":"matching-cxfmt-cpp2-layout-provider-ordinary-single-action-only"}[a.unit],
+    detail={"schema":"cx-native-required-tu-frontier/1","scope":{"module-imports":"original-cxfmt-module-imports-ordinary-single-action-only","cpp-layout":"original-cxfmt-cpp-layout-ordinary-single-action-only","cpp-lexer":"original-cxfmt-cpp-lexer-ordinary-single-action-only","fmt-core":"original-cxfmt-core-ordinary-single-action-only","json-layout":"original-cxfmt-json-layout-ordinary-single-action-only","cpp-contract-layout":"original-cxfmt-cpp-contract-layout-ordinary-single-action-only","initializer-layout":"original-cxfmt-initializer-layout-ordinary-single-action-only","preprocessor-layout":"original-cxfmt-preprocessor-layout-ordinary-single-action-only","include-sort":"original-cxfmt-include-sort-ordinary-single-action-only","include-lexer-provider":"matching-cxfmt-include-lexer-provider-ordinary-single-action-only","include-diagnostic-provider":"matching-cxfmt-include-diagnostic-provider-ordinary-single-action-only","matching-cpp-layout":"matching-cxfmt-cpp-layout-provider-ordinary-single-action-only","matching-preprocessor-layout":"matching-cxfmt-preprocessor-layout-provider-ordinary-single-action-only","matching-module-imports":"matching-cxfmt-module-imports-provider-ordinary-single-action-only","matching-cpp2-layout":"matching-cxfmt-cpp2-layout-provider-ordinary-single-action-only","matching-cpp2-contracts":"matching-cxfmt-cpp2-contracts-provider-ordinary-single-action-only","matching-cpp2-imports":"matching-cxfmt-cpp2-imports-provider-ordinary-single-action-only","matching-cpp2-params":"matching-cxfmt-cpp2-params-provider-ordinary-single-action-only"}[a.unit],
         "action":actions[0],"sourceBytes":src.stat().st_size,"manifest":str(manifest_path),"canonicalPlan":str(raw_plan),
         "manifestCommon":common,"originalPlanCommon":original_common,"planProfile":plan["profile"],
         "planObservation":str(a.plan_observation.resolve()),"requires":manifest.get("requires",{}),
@@ -226,12 +250,13 @@ def main():
         detail["retainedIncludeObservation"]=str(consumer_receipt)
         detail["sameSelectedCompilerAndSysroot"]=True
         detail["retainedOriginalCoreSymbolObservation"]=str(old_core_receipt)
-    if a.unit in ("matching-cpp-layout","matching-preprocessor-layout","matching-module-imports","matching-cpp2-layout"):
+    if a.unit in ("matching-cpp-layout","matching-preprocessor-layout","matching-module-imports","matching-cpp2-layout","matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params"):
         detail["retainedMatchingCoreObservation"]=str(matching_core_receipt)
         detail["retainedMatchingLexerObservation"]=str(lexer_receipt)
         detail["retainedIncludeObservation"]=str(consumer_receipt)
         detail["sameSelectedCompilerAndSysroot"]=True
         if a.unit=="matching-cpp2-layout":detail["retainedMatchingCppObservation"]=str(cpp_receipt)
+        if a.unit in ("matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params"):detail["retainedMatchingCpp2Observation"]=str(cpp2_receipt)
     if diag.is_file():detail["diagnostics"]=json.loads(diag.read_text())
     if typed.is_file():detail["typedAccepted"]=json.loads(typed.read_text()).get("accepted")
     if dep.is_file():detail["dependencyAccepted"]=json.loads(dep.read_text()).get("accepted")
@@ -269,10 +294,13 @@ def main():
             own.update((source/"src"/n).resolve() for n in ("cxfmt_cpp2.hpp","cxfmt_cpp2_parameter_modes.hpp","cxfmt_cpp2_import_layout.hpp","cxfmt_cpp2_contract_layout.hpp"))
         if a.unit=="matching-cpp-layout":own.add((source/"src/cxfmt_joined_operator.hpp").resolve())
         if a.unit=="matching-preprocessor-layout":own.add((source/"src/cxfmt_preprocessor_layout.hpp").resolve())
+        if a.unit in ("matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params"):
+            own.add((source/"src"/(stem+".hpp")).resolve())
+        if a.unit in ("matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params"):own.add((source/"src/cxfmt_owned_view.hpp").resolve())
         assert own<=inputs
         detail.update(objectBytes=obj.stat().st_size,dependencyInputs=len(d["inputs"]),typedSafety=t["safety"])
         save()
-        if a.unit in ("cpp-layout","cpp-lexer","fmt-core","json-layout","cpp-contract-layout","initializer-layout","preprocessor-layout","include-sort","include-lexer-provider","include-diagnostic-provider","matching-cpp-layout","matching-preprocessor-layout","matching-module-imports","matching-cpp2-layout"):
+        if a.unit in ("cpp-layout","cpp-lexer","fmt-core","json-layout","cpp-contract-layout","initializer-layout","preprocessor-layout","include-sort","include-lexer-provider","include-diagnostic-provider","matching-cpp-layout","matching-preprocessor-layout","matching-module-imports","matching-cpp2-layout","matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params"):
             # A read-only physical inventory after acceptance; not another compiler action.
             physical=subprocess.run(["readelf","-W","-s","-r",str(obj)],capture_output=True,timeout=30)
             (out/"unit.readelf").write_bytes(physical.stdout);(out/"unit.readelf.stderr").write_bytes(physical.stderr)
@@ -310,7 +338,7 @@ def main():
                     actual_project={name for name in detail["physicalImports"] if name.startswith("_ZN2cx3fmt")}
                     detail["physicalProjectImports"]=sorted(actual_project);save()
                     assert actual_project==old_project,(actual_project,old_project)
-            if a.unit in ("matching-cpp-layout","matching-preprocessor-layout","matching-module-imports","matching-cpp2-layout"):
+            if a.unit in ("matching-cpp-layout","matching-preprocessor-layout","matching-module-imports","matching-cpp2-layout","matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params"):
                 rows=[line.split() for line in physical.stdout.decode().splitlines()]
                 matches=[row for row in rows if len(row)>=8 and row[-1]==expected_provider and row[3]=="FUNC" and row[4]=="GLOBAL" and row[6]!="UND"]
                 actual_project={symbol for symbol in detail["physicalImports"] if symbol.startswith("_ZN2cx3fmt")}

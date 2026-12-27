@@ -1815,3 +1815,50 @@ production discovery. Actual original Strict entry crossed prior191
 to discovery200 core BMI comparison, rc1 4.413149634s no artifact/
 safety/link/target. No complete Native generation/whole product or
 general Strict/final ABI admission.
+
+### G1 checkpoint 115 — bounded actual physical caller ABI and counted writer
+
+Actual exact10 coherent independent maintenance producer build8 CXX+1 link
+50.101674632s compiler37308632B, 3 stamps unchanged; actual independent
+toolchain425327B vs canonical combined425474B pending. Matching actual
+SDK38035754B installed .825236690s. Actual host2 shapes+20 mutations via
+previous configured object_file.o, compile-link2.472258408s/177840B,
+target0 .041612802s. Actual ordinary source group positive rc0
+.986102173s ELF4592B/report151875B, physicalCallerAbi observed true:
+generic5fn/80 instructions/269 bytes/22 branches/43 relocs, frame96,
+four owners, eight calls/12 register args/zero stack args, six reads
+and four tag tests, caller212B55 instructions, tag10B5 instructions,
+eight call relocations. Slots frame -24/-48/-72/-96, provider call
+offsets22/72/118/167 tag31/81/127/176 reads1/1/2/2. Genuine two
+ordinary controls .509886407/.508321736s rc0 no selected caller and all
+new counters0, prior generic local/exception/unknown effects unchanged.
+No target, final result semantics, general ABI or Strict admission.
+
+Actual standalone PostTokenWriter API5/5: retained three CP103 matching
+sources writer31336B and naming30496B/6696B, real consumer25240B,
+internal link57736B, three target42, total4.440451439s. Actual dependency
+role private writer/source and fixture, previously committed pptoken_io,
+remaining exact existing dependencies. Original posttoken2427B ordinary
+accepted76136B 3.025311126s; whole entry link, source-set/other providers
+still pending. Actual original observer checks pending entry/source-set,
+not staged; standalone bounded writer source/test/docs only.
+Actual reaching state equality direct3/3 256 queries/24 node identities,
+29 exact maps/releases3051B, no query allocation. Real private helper
+and fixture consumed, others existing exact dependencies. Original
+provider crossed state equality but next source55:13 nested set cursor
+to vector range construction refused rc1 9.205507720s no object; pending.
+Actual Cpp2 independent boundaries all pass: contracts actual same CP101
+accepted75808B/56 deps/2.792822971s strong675B zero project imports;
+params98336B/58 deps/2.967026685s strong14310B sole matching lex_cpp,
+12 ordered adjacent boundary calls. Four source headers of each exactly
+committed; only bounded two accepted source roles promoted. Imports
+actual rc1 2.581318012s mixed comparison, its source pending; no full
+formatter link/target/runtime params claim. Actual shared optional
+core-module BMI/OBJ helper and 21-case fixture direct4/4 CP114,
+compile7.055849644s/426040B/112 deps1375974B, link17obj4979reloc127376B
+2.322637908s, target42 .903037079s,339 maps/releases27646B, actual
+Strict refusal5.033182648s. Actual helper721B consumed, eight existing
+index inputs identical, production discovery absent. Actual original
+Strict main crossed core BMI/OBJ to discovery211 mixed export symbol
+comparison rc1 4.370882247s no artifact/safety/link/target.
+No complete Native generation/whole product or general Strict.
