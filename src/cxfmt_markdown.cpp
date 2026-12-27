@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_markdown.hpp"
 #include <algorithm>
-#include <cctype>
+#include "cxfmt_ascii.hpp"
 #include <string>
 #include <vector>
 
@@ -9,10 +9,10 @@ namespace cx::fmt {
 namespace {
 struct Fence { std::size_t open_begin, body_begin, body_end, close_end; char marker; std::size_t marker_count; std::string language; };
 std::string trim_lower(std::string_view s) {
-    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
-    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.remove_suffix(1);
+    while (!s.empty() && detail::formatter_ascii_space(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
+    while (!s.empty() && detail::formatter_ascii_space(static_cast<unsigned char>(s.back()))) s.remove_suffix(1);
     std::string out(s);
-    for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (char& c : out) c = static_cast<char>(detail::formatter_ascii_fold_lower(static_cast<unsigned char>(c)));
     return out;
 }
 bool line_end(std::string_view s, std::size_t p) { return p == s.size() || s[p] == '\r' || s[p] == '\n'; }

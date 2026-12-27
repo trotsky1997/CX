@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_cpp29_requires_groups.hpp"
 #include <algorithm>
-#include <cctype>
+#include "cxfmt_ascii.hpp"
 #include <string>
 #include <vector>
 
@@ -14,16 +14,16 @@ bool barrier(const Token& t) {
     return t.disabled || t.kind == Kind::directive || t.kind == Kind::opaque;
 }
 bool space_only(const std::string& s) {
-    return std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isspace(c) != 0; });
+    return std::all_of(s.begin(), s.end(), [](unsigned char c) { return formatter_ascii_space(c); });
 }
 bool uppercase_macro(std::string_view s, const Style& style) {
     if (std::find(style.macros.begin(), style.macros.end(), s) != style.macros.end()) return true;
     if (!style.preserve_uppercase_macros || s.empty()) return false;
     bool letter = false;
     for (unsigned char c : s) {
-        if (std::islower(c)) return false;
-        if (std::isupper(c)) letter = true;
-        if (!std::isalnum(c) && c != '_') return false;
+        if (formatter_ascii_lower(c)) return false;
+        if (formatter_ascii_upper(c)) letter = true;
+        if (!formatter_ascii_alnum(c) && c != '_') return false;
     }
     return letter;
 }
