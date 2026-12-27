@@ -148,7 +148,7 @@ Json translate(const Path &root, const Machine &target, const Json &binding, con
     Json selected;
     for (string profile : {"Debug", "Release"}) {
         migration::Context ctx(root, options);
-        ctx.consumer = target;
+        ctx.consumer.select(target);
         migration::cmake::Project project(ctx, profile);
         Location at{ctx.entry};
         project.run(project.top, ctx.root / path(ctx.entry), at);

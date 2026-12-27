@@ -114,8 +114,8 @@ Project::Project(Context &context, string config)
     top.put("CMAKE_SYSTEM_NAME", "Linux");
 #endif
     top.put("CMAKE_HOST_SYSTEM_NAME", top.value("CMAKE_SYSTEM_NAME"));
-    if (ctx.consumer) {
-        const auto &target = *ctx.consumer;
+    if (ctx.consumer.selected()) {
+        const auto &target = *ctx.consumer.selected();
         bool win = target.os == "windows";
         if (!win && target.os != "linux")
             fail("migration-context", "unsupported CMake package target " + target.id);

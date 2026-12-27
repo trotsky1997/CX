@@ -1,6 +1,7 @@
 #pragma once
 #include <cx/json_profile.hpp>
 #include "filesystem.hpp"
+#include "machine.hpp"
 #include <map>
 #include <memory>
 #include <set>
@@ -210,10 +211,7 @@ struct Options {
     bool all_targets = false, workspace = false, release = false, json = false;
     bool locked = false, allow_tools = false, lib = false, force = false;
 };
-struct Machine {
-    string id, os, arch, abi;
-    Json data() const { return {{"os", os}, {"arch", arch}, {"abi", abi}}; }
-};
+inline auto Machine::data() const { return Json{{"os", os}, {"arch", arch}, {"abi", abi}}; }
 Machine machine(const string &id);
 // Static canonical target identities and aliases; no installed/execution claims.
 Json target_catalog();
