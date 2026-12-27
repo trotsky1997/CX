@@ -871,3 +871,22 @@ Independent CXC owned lexical run pair passed and original compiled,
 bounded retained Program/NameTable/Arena genuine API target42 with
 17 exact matched maps/releases77951B, no full lexer/analyzer closure.
 No new Strict runtime admission or full Native generation.
+
+
+### CP65: iterator next and explicit formatter utility dependency
+
+Actual finite next direct6/6 installed3/3 target42, actual returned/original
+counts, six matched maps/releases390B; unknown/output categories and Strict
+refuse. Actual one original main advanced to json.hpp14334:38
+std::reverse_iterator<Base> undeclared, rc1 4.081387893s, no object/link/target.
+One actual formatter direct utility include dependency boundary20906→20925B
+and original causal rc1 11.888061992s source397:9 advance(out.gaps[i])
+no viable function; prior move crossed, no new formatter/product pass.
+
+Actual coherent maintenance compiler36530416B/SDK37224893B,6 CXX+link
+22.036031633s; actual physical producer contains candidate incomplete
+Strict machine witness (actual first compile rc1 after in-memory passes,
+no emitted object/link/target or six negatives). Separate source archive,
+no Strict runtime admission. Independent actual retained8 composition
+passed internally linked target42,74 exact map/releases47786B; no blanket
+ABI or whole analyzer proof. No full Native generation.

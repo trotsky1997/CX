@@ -4,6 +4,7 @@
 #include "cxfmt_owned_view.hpp"
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 namespace cx::fmt::detail {
 namespace {
