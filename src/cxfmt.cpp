@@ -13,6 +13,7 @@
 #include "cxfmt_unified_diff.hpp"
 #include "cxfmt_owned_view.hpp"
 #include "cxfmt_retain_edits.hpp"
+#include "cxfmt_selected_newline.hpp"
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -38,12 +39,6 @@ std::optional<std::size_t> invalid_utf8(std::string_view source) {
         i += count;
     }
     return std::nullopt;
-}
-std::string selected_newline(std::string_view source, const Style& style) {
-    if (style.newline == Newline::lf) return "\n";
-    if (style.newline == Newline::crlf) return "\r\n";
-    const auto at = source.find('\n');
-    return at != std::string_view::npos && at && source[at-1] == '\r' ? "\r\n" : "\n";
 }
 } // namespace
 
@@ -171,7 +166,7 @@ Result format(std::string_view source, Language language, const Style& style, st
         }
         return markdown;
     }
-    const auto newline = selected_newline(source, style);
+    const auto newline = detail::selected_newline(source, style);
     auto layout = language == Language::toml ? detail::layout_toml(source, style, newline)
         : language == Language::capnp ? detail::layout_capnp(source, style, newline)
         : language == Language::json ? detail::layout_json(source, style, newline)

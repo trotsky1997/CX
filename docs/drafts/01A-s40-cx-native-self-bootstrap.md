@@ -1195,3 +1195,16 @@ immutable CP79; sole original main4.307448845s rc1 crossed edition
 owner-view call to selected type_traits27:73–90 __is_constructible
 guard, no object/link/target. Narrow source boundary evidence only;
 no original core/entry or full Native generation acceptance.
+
+
+### CP81: static newline counted view selected source boundary
+
+Actual direct3/3 with 17 checks, target42 .042620108s zero allocation,
+nine actual view declarations unchanged, exact static view and caller
+boundary. Actual original core4.329364410s rc1 source192:26–36 no viable
+call, no object/link/target. No whole formatter admission. Actual
+original main4.644806831s rc1 field-trait diagnostic clarified exact
+cx::rt::pair<const std::basic_string<char,...>,nlohmann::basic_json<...>>
+first nonfundamental field, no object/link/target. Separate genuine
+ordinary provider fieldwise proof and target42 not general Strict,
+external ABI, initialization or lexical scope. No Native generation.
