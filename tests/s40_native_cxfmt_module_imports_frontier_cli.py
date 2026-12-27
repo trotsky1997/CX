@@ -10,10 +10,13 @@ def main():
     p.add_argument("--plan-observation",type=Path,required=True)
     p.add_argument("--directory",type=Path,required=True)
     p.add_argument("--strace",default="strace")
+    p.add_argument("--unit",choices=("module-imports","cpp-layout"),default="module-imports")
     a=p.parse_args()
     source=Path(__file__).resolve().parents[1];driver=a.compiler.resolve(strict=True)
     sdk=driver.parent.parent
-    package,relative="cx","src/cxfmt_module_imports.cpp"
+    package="cx"
+    stem={"module-imports":"cxfmt_module_imports","cpp-layout":"cxfmt_cpp"}[a.unit]
+    relative="src/"+stem+".cpp"
     src=source/relative;manifest_path=source/"packages"/package/"cx.toml"
     assert src.is_file()
     manifest=tomllib.loads(manifest_path.read_text())
@@ -38,7 +41,7 @@ def main():
     assert "system-includes" not in common
     assert manifest["native"]["target"]["linux-x64"]==prior["native"]["target"]["linux-x64"]=={"link":["-lcrypto"]}
     out=a.directory.resolve();out.mkdir(parents=True,exist_ok=False)
-    obj=out/"cxfmt_module_imports.o";diag=out/"unit.diagnostic.json"
+    obj=out/(stem+".o");diag=out/"unit.diagnostic.json"
     typed=out/"unit.typed.json";dep=out/"unit.dependencies.json";trace=out/"unit.trace"
     argv=[driver,"--backend=native","--compile-device=cpu","--target=linux",
           "-std=c++29","-nostdinc","-nostdinc++",f"--sysroot={sdk/'sysroot'}",
@@ -57,7 +60,7 @@ def main():
     elapsed=time.monotonic_ns()-t
     (out/"unit.stdout").write_bytes(proc.stdout);(out/"unit.stderr").write_bytes(proc.stderr)
     raw=trace.read_text();executed=re.findall(r'execve\("([^"]+)"',raw)
-    detail={"schema":"cx-native-required-tu-frontier/1","scope":"original-cxfmt-module-imports-ordinary-single-action-only",
+    detail={"schema":"cx-native-required-tu-frontier/1","scope":{"module-imports":"original-cxfmt-module-imports-ordinary-single-action-only","cpp-layout":"original-cxfmt-cpp-layout-ordinary-single-action-only"}[a.unit],
         "action":actions[0],"sourceBytes":src.stat().st_size,"manifest":str(manifest_path),"canonicalPlan":str(raw_plan),
         "manifestCommon":common,"originalPlanCommon":original_common,"planProfile":plan["profile"],
         "planObservation":str(a.plan_observation.resolve()),"requires":manifest.get("requires",{}),
@@ -83,10 +86,17 @@ def main():
         inputs={Path(x["path"]).resolve() for x in d["inputs"]}
         # Check exact real source and local dependency chain, not an isolated
         # substitute. Standard wrappers come from the actual selected SDK.
-        own={src.resolve(),(source/"src/cxfmt_module_imports.hpp").resolve(),
-             (source/"src/cxfmt_internal.hpp").resolve(),(source/"src/cxfmt.hpp").resolve()}
+        own={src.resolve(),(source/"src/cxfmt_internal.hpp").resolve(),(source/"src/cxfmt.hpp").resolve()}
+        if a.unit=="module-imports":own.add((source/"src/cxfmt_module_imports.hpp").resolve())
         assert own<=inputs
         detail.update(objectBytes=obj.stat().st_size,dependencyInputs=len(d["inputs"]),typedSafety=t["safety"])
         save()
+        if a.unit=="cpp-layout":
+            # A read-only physical inventory after acceptance; not another compiler action.
+            physical=subprocess.run(["readelf","-W","-s","-r",str(obj)],capture_output=True,timeout=30)
+            (out/"unit.readelf").write_bytes(physical.stdout);(out/"unit.readelf.stderr").write_bytes(physical.stderr)
+            assert physical.returncode==0
+            imports=[line.split()[-1] for line in physical.stdout.decode().splitlines() if len(line.split())>=8 and line.split()[6]=="UND"]
+            detail["physicalImports"]=sorted(set(imports));save()
     print(json.dumps(detail))
 if __name__=="__main__":main()

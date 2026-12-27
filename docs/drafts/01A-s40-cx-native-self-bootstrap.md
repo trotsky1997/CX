@@ -680,3 +680,13 @@ ordinary direct5/5, installed3/3 target42; physical ctor/getter/layout
 observed with whole LowIR incomplete explicitly retained. No Strict
 new runtime scope or original cxrt replay until actual proof. No full
 Native generation.
+
+### CP51 — verified ordinary selected equal and arithmetic
+Actual matching selected arithmetic direct6/6 and installed3/3;
+original CX main3.917125282s rc1 json.hpp4951:27 std::is_enum missing,
+previous arithmetic crossed, no object/link/target. Distinct actual
+original cxfmt_cpp20424B ordinary compile-only2.077312871s rc1
+source4:2 missing <cctype>, no object/link/target; original module
+imports not replayed. Actual maintenance candidate contains explicitly
+incomplete unexpected static constraint observer, no new Strict proof
+therefore no original cxrt replay. No full Native generation.
