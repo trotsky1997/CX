@@ -95,7 +95,7 @@ int main(){return calc::answer();}
     assert header_root.is_dir() and runtime_archive.is_file(),discovered
     for name in ("manifestBytes","pathProbes","driverBytes","headerFiles","archiveBytes","archiveMembers"):
         assert type(discovered["work"][name]) is int and discovered["work"][name]>0,discovered
-    assert discovered["work"]["headerFiles"]==8 and discovered["work"]["archiveMembers"]==2 and discovered["work"]["archiveBytes"]==runtime_archive.stat().st_size,discovered
+    assert discovered["work"]["headerFiles"]==10 and discovered["work"]["archiveMembers"]==2 and discovered["work"]["archiveBytes"]==runtime_archive.stat().st_size,discovered
     sdk_records=[row for row in (pos/"sdk-query.exec").read_text().splitlines() if "execve(" in row and re.search(r"= 0$",row)]
     assert len([row for row in sdk_records if f'execve("{cxc}"' in row and '"sdk", "inspect"' in row])==1,sdk_records
     assert not any('"-c"' in row or '"--linker=cxclinker"' in row or "-print-search-dirs" in row or "-print-prog-name" in row for row in sdk_records),sdk_records

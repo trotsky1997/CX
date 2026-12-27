@@ -266,7 +266,7 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
             if(!count.is_number_unsigned() || count==0)return {};
         }
         const auto& work=report.at("work");
-        if(work.at("headerFiles")!=8 || work.at("archiveMembers")!=2)return {};
+        if(work.at("headerFiles")!=10 || work.at("archiveMembers")!=2)return {};
         for(const char* key:{"moduleBmiBytes","moduleObjectBytes","moduleRecords"})
             if(!work.at(key).is_number_unsigned())return {};
         if(modules) {

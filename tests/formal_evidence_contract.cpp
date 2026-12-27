@@ -49,5 +49,13 @@ int main(int argc,char** argv) {
     if(!replace_once(altered,"\"driverBytes\":64","\"driverBytes\":63")||
        sdk_report(view(altered),argv[4],argv[5],argv[6],bytes))return 12;
     if(sdk_report(view(sdk),"/wrong-prefix",argv[5],argv[6],bytes))return 13;
+    // Exact newly selected producer base count; the old and an unknown
+    // count are independent refusal mutations of the actual raw work row.
+    altered=sdk;
+    if(!replace_once(altered,"\"headerFiles\":10,\"headerBytes\":","\"headerFiles\":8,\"headerBytes\":")||
+       sdk_report(view(altered),argv[4],argv[5],argv[6],bytes))return 14;
+    altered=sdk;
+    if(!replace_once(altered,"\"headerFiles\":10,\"headerBytes\":","\"headerFiles\":11,\"headerBytes\":")||
+       sdk_report(view(altered),argv[4],argv[5],argv[6],bytes))return 15;
     return 42;
 }

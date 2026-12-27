@@ -109,7 +109,7 @@ bool sdk_report(View raw,const Text& prefix,const Text& driver,const Text& versi
     // CXC discovery reads/checks exactly its ELF64 header and reports
     // that actual read-work count, not the physical executable extent.
     // The selected compiler is separately pinned and stat-checked.
-    if(driver_extent<64||!count(d,work,"driverBytes",64)||!count(d,work,"headerFiles",8)||!count(d,work,"archiveMembers",2))return false;
+    if(driver_extent<64||!count(d,work,"driverBytes",64)||!count(d,work,"headerFiles",10)||!count(d,work,"archiveMembers",2))return false;
     for(const auto* key:{"moduleBmiBytes","moduleObjectBytes","moduleRecords","coreHeaderFiles","coreHeaderBytes",
         "coreModuleBmiBytes","coreModuleObjectBytes","coreModuleRecords","systemHeaderFiles","systemHeaderBytes",
         "systemArchiveBytes","systemArchiveMembers","networkHeaderFiles","networkHeaderBytes","networkArchiveBytes","networkArchiveMembers"})

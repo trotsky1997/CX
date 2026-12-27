@@ -13,6 +13,7 @@
 #include "cli_paths.hpp"
 #include "cli_json_output.hpp"
 #include "cli_json_command_order.hpp"
+#include "cli_json_argument.hpp"
 #include "cli_protocol_names.hpp"
 #include "cli_directory.hpp"
 #include "cli_manifest_path.hpp"
@@ -43,7 +44,7 @@
 #endif
 
 namespace {
-bool json_argument(std::string_view arg) { return cx::cli::output_flag(arg); }
+using cx::cli::json_argument;
 using cx::cli::json_output;
 using cx::cli::command_before_json;
 bool protocol(const std::string &name) {
