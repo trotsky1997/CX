@@ -160,10 +160,197 @@ bool ownership_report(View raw,const Texts& sources,int edition,const Text& obje
     const Reader report{d},safe{s};
     return cx::detail::native_ownership_summary_contract(report,d.root(),safe,s.root(),sources,edition,view(object),bytes);
 }
-bool safety_report(View raw,int edition,SafetyEvidence& result) {
+
+bool validate_safety_summary(const Document& d,Node n,bool accepted,std::size_t diagnostics,
+                             std::size_t discharged,bool expected_allowed,bool& expected){
+    expected=false;
+    const auto marker=field(d,n,"groupedExpectedFinalAdmission");
+    const auto scope=field(d,n,"groupedExpectedFinalAdmissionScope");
+    const auto sources=field(d,n,"groupedExpectedDischargedSourceRows"),pending=field(d,n,"groupedExpectedDischargedPendingRows");
+    const auto stages=field(d,n,"groupedExpectedDischargedStageClasses");
+    if(marker==missing){
+        if(scope!=missing||sources!=missing||pending!=missing||stages!=missing||discharged)return false;
+    }else{
+        bool selected=false;
+        if(!d.boolean(marker,selected)||!kind(d,stages,Kind::array))return false;
+        if(selected){
+            if(!expected_allowed||!accepted||diagnostics||discharged!=7||
+               !text(d,scope,grouped_expected_scope)||!count(d,n,"groupedExpectedDischargedSourceRows",7)||
+               !count(d,n,"groupedExpectedDischargedPendingRows",10)||
+               !exact_strings(d,stages,Texts{"preopt","machine","physical"}))return false;
+            // No scalar summary was produced for this separate typed scope.
+            for(const auto* key:{"unsafe","errors","functions","initializedFunctions","initializationPartitions",
+                "machineFunctions","machineInstructions","machineCodeBytes","machineMirInstructions","machinePrunedFunctions",
+                "abiFunctions","abiCalls","abiParameterChecks","abiReturnChecks","abiRegisterArguments","abiStackArguments",
+                "abiStackArgumentBytes","abiSymbolChecks","abiMangledSymbols","abiCLinkageSymbols"})
+                if(!count(d,n,key,0))return false;
+            for(const auto* key:{"validatedLowIR","validatedMachine","validatedObject","validatedABI",
+                "groupedExpectedProviderSourceDemandObserved","groupedExpectedCallerSourceDemandObserved",
+                "groupedExpectedCandidateAttempted","groupedExpectedCandidateProviderCaptured","groupedExpectedCandidateCallerCaptured",
+                "groupedExpectedCandidateBridgeObserved","groupedExpectedCandidatePreoptObserved",
+                "groupedExpectedCandidateMachineAttempted","groupedExpectedCandidateMachineCompleted",
+                "groupedExpectedCandidatePhysicalAttempted","groupedExpectedCandidatePhysicalObserved","groupedExpectedCandidatePhysicalExactImageRetained"})
+                if(!truth(d,n,key,true))return false;
+            if(!eq(d,n,"groupedExpectedProviderSourceStatus","verified-pending")||
+               !eq(d,n,"groupedExpectedCallerSourceStatus","verified-pending"))return false;
+            for(const auto* key:{"groupedExpectedProviderSourceFailure","groupedExpectedCallerSourceFailure",
+                "groupedExpectedCandidateFailure","groupedExpectedCandidateMachineFailure","groupedExpectedCandidatePhysicalFailure"})
+                if(!null(d,field(d,n,key)))return false;
+            if(!count(d,n,"groupedExpectedProviderSourcePendingRows",4)||!count(d,n,"groupedExpectedCallerSourcePendingRows",3)||
+               !count(d,n,"groupedExpectedDiagnosticCollectionLoweredUnits",2)||!bounded(d,n,"objectBytes",64,~std::uint64_t{0}))return false;
+            expected=true;return true;
+        }
+        if(!null(d,scope)||!count(d,n,"groupedExpectedDischargedSourceRows",0)||
+           !count(d,n,"groupedExpectedDischargedPendingRows",0)||d.size(stages)||discharged)return false;
+    }
+    const auto counts=[&](const char* key,std::uint64_t& v){return get(d,n,key,v);};
+    const auto flags=[&](const char* key,bool& b){return d.boolean(field(d,n,key),b);};
+    return native_strict_summary_contract(counts,flags,accepted,diagnostics);
+}
+namespace {
+bool object_shape(const Document& d,Node n,std::size_t size){return kind(d,n,Kind::object)&&d.size(n)==size;}
+bool array_shape(const Document& d,Node n,std::size_t size){return kind(d,n,Kind::array)&&d.size(n)==size;}
+bool id(const Document& d,Node n,const char* key,std::uint64_t& value){return get(d,n,key,value)&&value<0xffffffffull;}
+bool physical_id(const Document& d,Node n,const char* key,std::uint64_t& value){return id(d,n,key,value)&&value!=0;}
+bool discharged_row(const Document& d,Node n){
+    Text f,msg;std::uint64_t line=0,col=0;
+    return object_shape(d,n,7)&&eq(d,n,"kind","discharged")&&eq(d,n,"code","CXN0001")&&
+        nonempty(d,field(d,n,"file"),f)&&nonempty(d,field(d,n,"message"),msg)&&
+        get(d,n,"line",line)&&get(d,n,"column",col)&&truth(d,n,"unsupported",true);
+}
+struct ExpectedFunction {
+    std::uint64_t symbol=0,signature=0,placed=0,decoded=0;
+    Text name;
+};
+struct ExpectedOwner {std::uint64_t slot=0,provider=0;bool provider_edge=false,tag_edge=false;unsigned read_mask=0;};
+bool expected_work(const Document& d,Node w,const Document& s,Node summary,std::uint64_t bytes){
+    if(!object_shape(d,w,23)||!count(d,w,"translationUnits",2)||!count(d,w,"functions",5)||
+       !count(d,w,"edges",8)||!count(d,w,"crossUnitEdges",4)||!count(d,w,"owners",4)||!count(d,w,"reads",6)||
+       !count(d,w,"providerPendingMask",15)||!count(d,w,"callerPendingMask",7)||!count(d,w,"pendingRowsDischarged",7)||
+       !count(d,w,"genericMachineFunctions",5)||!count(d,w,"abiFunctions",5)||!count(d,w,"abiCalls",8)||
+       !count(d,w,"abiParameters",19)||!count(d,w,"abiReturns",22)||!count(d,w,"abiRegisterArguments",19)||
+       !count(d,w,"abiStackArguments",0)||!count(d,w,"controlHypotheses",1024)||!count(d,w,"providerEchoes",3)||
+       !count(d,w,"retainedFunctions",5)||!count(d,w,"prunedFunctions",0))return false;
+    std::uint64_t instructions=0,code=0,mir=0;
+    if(!get(d,w,"genericMachineInstructions",instructions)||instructions<5||
+       !get(d,w,"genericMachineBytes",code)||code<instructions||code>bytes||
+       !get(d,w,"mirInstructions",mir)||mir<5)return false;
+    return count(s,summary,"objectBytes",bytes)&&count(s,summary,"groupedExpectedCandidatePhysicalElfBytes",bytes)&&
+        count(s,summary,"groupedExpectedCandidatePhysicalGenericFunctions",5)&&
+        count(s,summary,"groupedExpectedCandidatePhysicalGenericInstructions",instructions)&&
+        count(s,summary,"groupedExpectedCandidatePhysicalGenericBytes",code)&&
+        count(s,summary,"groupedExpectedCandidatePhysicalControlHypotheses",1024)&&
+        count(s,summary,"groupedExpectedCandidatePhysicalProviderFunctions",3)&&
+        count(s,summary,"groupedExpectedCandidatePhysicalProviderEchoes",3)&&
+        count(s,summary,"groupedExpectedCandidatePhysicalPlacedItems",6)&&
+        count(s,summary,"groupedExpectedCandidatePhysicalDecodedItems",6)&&
+        count(s,summary,"groupedExpectedCandidatePhysicalEntryDefinitions",5)&&
+        count(s,summary,"groupedExpectedCandidatePhysicalTargetDefinitions",5)&&
+        count(s,summary,"groupedExpectedCandidatePhysicalTargetCalls",8)&&
+        count(s,summary,"groupedExpectedCandidateMachineAbiFunctions",5)&&
+        count(s,summary,"groupedExpectedCandidateMachineAbiCalls",8)&&
+        count(s,summary,"groupedExpectedCandidateMachineAbiParameters",19)&&
+        count(s,summary,"groupedExpectedCandidateMachineAbiReturns",22)&&
+        count(s,summary,"groupedExpectedCandidateMachineRegisterArguments",19)&&
+        count(s,summary,"groupedExpectedCandidateMachineStackArguments",0)&&
+        count(s,summary,"groupedExpectedCandidateMachineProviderOwnEntries",3)&&
+        count(s,summary,"groupedExpectedCandidateMachineMirInstructions",mir)&&
+        count(s,summary,"groupedExpectedCandidateMachineRetained",5)&&
+        count(s,summary,"groupedExpectedCandidateMachinePruned",0)&&
+        count(s,summary,"groupedExpectedCandidateProviderDefinitions",3)&&
+        count(s,summary,"groupedExpectedCandidateCallerDefinitions",2)&&
+        count(s,summary,"groupedExpectedCandidateOwners",4)&&
+        count(s,summary,"groupedExpectedCandidateReads",6)&&
+        count(s,summary,"groupedExpectedCandidateCalls",8);
+}
+}
+bool grouped_expected_ownership_report(View raw,const Texts& sources,int edition,const Text& object,std::uint64_t bytes,View safety){
+    if(sources.size()!=2||edition!=23||bytes<64||raw.empty()||raw.size()>1024*1024||safety.empty()||safety.size()>1024*1024)return false;
+    Document d,s;if(!d.parse(raw)||!s.parse(safety))return false;
+    const auto r=d.root(),sr=s.root(),summary=field(s,sr,"summary"),discharged=field(s,sr,"discharged");
+    if(!object_shape(d,r,18)||!eq(d,r,"schema",grouped_expected_ownership_schema)||
+       !eq(d,r,"scope",grouped_expected_scope)||!truth(d,r,"accepted",true)||!eq(d,r,"target","linux-x64")||
+       !count(d,r,"cxxEdition",23)||!eq(d,r,"exceptionProfile","no-language-eh")||
+       !eq(d,r,"bodySafety","proved-closed-source")||!truth(d,r,"fullStrict",false)||!eq(d,r,"object",object)||
+       !count(d,r,"objectBytes",bytes)||!exact_strings(d,field(d,r,"sources"),sources)||
+       !object_shape(s,sr,4)||!array_shape(s,field(s,sr,"diagnostics"),0)||!array_shape(s,discharged,7)||
+       !truth(s,summary,"groupedExpectedFinalAdmission",true)||!eq(s,summary,"groupedExpectedFinalAdmissionScope",grouped_expected_scope))return false;
+    std::uint64_t discharge_counts[2]={0,0};
+    for(std::size_t i=0;i<7;++i){
+        const auto row=s.child(discharged,i);if(!discharged_row(s,row))return false;
+        if(eq(s,row,"file",sources[0]))++discharge_counts[0];
+        else if(eq(s,row,"file",sources[1]))++discharge_counts[1];
+        else return false;
+    }
+    if(discharge_counts[0]!=4||discharge_counts[1]!=3)return false;
+    const auto fs=field(d,r,"functions"),es=field(d,r,"edges"),os=field(d,r,"owners"),rs=field(d,r,"reads");
+    if(!array_shape(d,fs,5)||!array_shape(d,es,8)||!array_shape(d,os,4)||!array_shape(d,rs,6))return false;
+    ExpectedFunction functions[5];
+    for(std::size_t i=0;i<5;++i){
+        const auto row=d.child(fs,i);auto& f=functions[i];
+        if(!object_shape(d,row,7)||!id(d,row,"symbolId",f.symbol)||!id(d,row,"signatureId",f.signature)||
+           !physical_id(d,row,"placedSymbol",f.placed)||!physical_id(d,row,"decodedSymbol",f.decoded)||
+           !count(d,row,"unitIndex",i<3?0:1)||!eq(d,row,"role",i<3?"provider":i==3?"caller":"tag")||
+           !nonempty(d,field(d,row,"name"),f.name)||f.name.size()>4096)return false;
+        for(char c:f.name)if(static_cast<unsigned char>(c)<32||static_cast<unsigned char>(c)==127)return false;
+        for(std::size_t j=0;j<i;++j)if(f.symbol==functions[j].symbol||f.placed==functions[j].placed||
+           f.decoded==functions[j].decoded||f.name==functions[j].name)return false;
+    }
+    if(!count(d,r,"callerSymbol",functions[3].symbol))return false;
+    ExpectedOwner owners[4];
+    for(std::size_t i=0;i<4;++i){
+        const auto row=d.child(os,i);auto& o=owners[i];
+        if(!object_shape(d,row,3)||!count(d,row,"ordinal",i)||!id(d,row,"slotId",o.slot)||!id(d,row,"provider",o.provider))return false;
+        bool found=false;for(std::size_t j=0;j<3;++j)if(o.provider==functions[j].symbol)found=true;
+        if(!found)return false;
+        for(std::size_t j=0;j<i;++j)if(o.slot==owners[j].slot)return false;
+    }
+    if(owners[0].provider!=owners[1].provider||owners[0].provider==owners[2].provider||
+       owners[0].provider==owners[3].provider||owners[2].provider==owners[3].provider)return false;
+    std::uint64_t call_ids[8],read_ids[6];
+    for(std::size_t i=0;i<8;++i){
+        const auto row=d.child(es,i);std::uint64_t callee=0,slot=0,signature=0;
+        if(!object_shape(d,row,6)||!count(d,row,"caller",functions[3].symbol)||!id(d,row,"callee",callee)||
+           !id(d,row,"signatureId",signature)||!id(d,row,"callId",call_ids[i])||!id(d,row,"slotId",slot))return false;
+        for(std::size_t j=0;j<i;++j)if(call_ids[i]==call_ids[j])return false;
+        std::size_t oi=0,fi=0;
+        while(oi<4&&owners[oi].slot!=slot)++oi;
+        while(fi<5&&functions[fi].symbol!=callee)++fi;
+        if(oi==4||fi==5||functions[fi].signature!=signature)return false;
+        auto& o=owners[oi];
+        if(eq(d,row,"role","provider")){
+            if(fi>=3||callee!=o.provider||o.provider_edge)return false;o.provider_edge=true;
+        }else if(eq(d,row,"role","tag")){
+            if(fi!=4||o.tag_edge)return false;o.tag_edge=true;
+        }else return false;
+    }
+    for(std::size_t i=0;i<6;++i){
+        const auto row=d.child(rs,i);std::uint64_t slot=0,off=0,width=0,guard=0;
+        if(!object_shape(d,row,8)||!count(d,row,"caller",functions[3].symbol)||!count(d,row,"tag",functions[4].symbol)||
+           !id(d,row,"slotId",slot)||!id(d,row,"instructionId",read_ids[i])||!get(d,row,"offset",off)||
+           !get(d,row,"width",width)||!get(d,row,"guardBit",guard))return false;
+        for(std::size_t j=0;j<i;++j)if(read_ids[i]==read_ids[j])return false;
+        for(std::size_t j=0;j<8;++j)if(read_ids[i]==call_ids[j])return false;
+        std::size_t oi=0;while(oi<4&&owners[oi].slot!=slot)++oi;
+        if(oi==4||!count(d,row,"callee",owners[oi].provider))return false;
+        const unsigned bit=oi<2?(guard==1&&off==0&&width==8?1:0):
+            guard==0?(off==0&&width==1?1:off==8&&width==8?2:0):0;
+        if(!bit||(owners[oi].read_mask&bit))return false;
+        owners[oi].read_mask|=bit;
+    }
+    for(std::size_t i=0;i<4;++i)if(!owners[i].provider_edge||!owners[i].tag_edge||owners[i].read_mask!=(i<2?1:3))return false;
+    const auto layout=field(d,r,"layout");std::uint64_t symbol=0,placed=0,decoded=0;
+    if(!object_shape(d,layout,6)||!id(d,layout,"symbolId",symbol)||!physical_id(d,layout,"placedSymbol",placed)||
+       !physical_id(d,layout,"decodedSymbol",decoded)||!count(d,layout,"items",6)||!count(d,layout,"bytes",48)||
+       !count(d,layout,"alignment",16))return false;
+    for(const auto& f:functions)if(symbol==f.symbol||placed==f.placed||decoded==f.decoded)return false;
+    return expected_work(d,field(d,r,"work"),s,summary,bytes);
+}
+
+bool safety_report(View raw,int edition,SafetyEvidence& result,bool expected_allowed) {
     detail::NativeJsonlLines lines(raw);if(!lines.valid())return false;
-    View line;Text policy,summary,findings="[";SafetyEvidence staged;staged.diagnostics.raw="[";
-    unsigned rows=0,diagnostics=0;bool has_summary=false,all_unsupported=true;
+    View line;Text policy,summary,findings="[",discharged="[";SafetyEvidence staged;staged.diagnostics.raw="[";
+    unsigned rows=0,diagnostics=0,discharged_count=0;bool has_summary=false,all_unsupported=true;
     for(;;) {
         const auto step=lines.next(line);if(step==detail::NativeJsonlLines::Step::done)break;
         if(step!=detail::NativeJsonlLines::Step::row||has_summary)return false;
@@ -178,11 +365,13 @@ bool safety_report(View raw,int edition,SafetyEvidence& result) {
         }
         if(eq(d,n,"kind","summary")) {
             if(!d.boolean(field(d,n,"accepted"),staged.accepted))return false;
-            const auto counts=[&](const char* key,std::uint64_t& v){return get(d,n,key,v);};
-            const auto flags=[&](const char* key,bool& b){return d.boolean(field(d,n,key),b);};
-            if(!native_strict_summary_contract(counts,flags,staged.accepted,diagnostics)||
+            if(!validate_safety_summary(d,n,staged.accepted,diagnostics,discharged_count,expected_allowed,staged.grouped_expected)||
                !get(d,n,"objectBytes",staged.object_bytes))return false;
             summary=copy(d.raw(n));has_summary=true;continue;
+        }
+        if(eq(d,n,"kind","discharged")){
+            if(!expected_allowed||!discharged_row(d,n)||discharged_count==7)return false;
+            ++discharged_count;raw_row(discharged,d.raw(n));continue;
         }
         Text code,file,message;std::uint64_t ln=0,col=0;bool unsupported=false;
         if(!eq(d,n,"kind","diagnostic")||!nonempty(d,field(d,n,"code"),code)||!nonempty(d,field(d,n,"file"),file)||
@@ -200,6 +389,7 @@ bool safety_report(View raw,int edition,SafetyEvidence& result) {
     findings.push_back(']');staged.diagnostics.raw.push_back(']');
     staged.raw="{";
     raw_field(staged.raw,"policy",view(policy));raw_field(staged.raw,"summary",view(summary));raw_field(staged.raw,"diagnostics",view(findings));
+    if(staged.grouped_expected){discharged.push_back(']');raw_field(staged.raw,"discharged",view(discharged));}
     staged.raw.push_back('}');staged.unsupported=diagnostics!=0&&all_unsupported;
     result=std::move(staged);return true;
 }

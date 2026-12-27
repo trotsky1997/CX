@@ -27,7 +27,7 @@ struct Task {
     Text operation,compiler,directory,status="invalid",reason,sdk_root,sysroot;
     Texts sources;
     int exit_code=2;
-    bool scoped=false,program_complete=false,has_program=false,established=false,no_exceptions=false;
+    bool scoped=false,program_complete=false,has_program=false,established=false,no_exceptions=false,grouped_expected=false;
     Observation observation;
     Text safety,ownership;
     bool grouped()const{return operation==check_name&&sources.size()>1;}
@@ -50,7 +50,7 @@ Text task_json(const Task& t) {
     Text s="{";
     text_field(s,"schema",t.grouped()?"cx.strict.group-task.v1":"cx.strict.task.v2");text_field(s,"operation",view(t.operation));
     if(t.grouped()){
-        text_field(s,"groupScope","native-interprocedural-ownership-v1");
+        text_field(s,"groupScope",t.grouped_expected?grouped_expected_scope:"native-interprocedural-ownership-v1");
         if(t.no_exceptions)text_field(s,"exceptionProfile","no-language-eh");
     }
     text_field(s,"status",view(t.status));int_field(s,"exitCode",t.exit_code);
@@ -91,7 +91,7 @@ int render(const Task& t,bool machine) {
     for(const auto& s:t.sources)if(!console::out("source: ",s,'\n'))return 2;
     if(!console::out("evidence: ",t.directory,'\n',"fullStrict=false\nscopedStrictAccepted=",
         t.scoped?"true":"false","\nfinalAdmission=false\n"))return 2;
-    if(t.grouped()&&!console::out("scope: native-interprocedural-ownership-v1\n"))return 2;
+    if(t.grouped()&&!console::out("scope: ",t.grouped_expected?grouped_expected_scope:"native-interprocedural-ownership-v1",'\n'))return 2;
     if(t.grouped()&&t.no_exceptions&&!console::out("exception profile: no-language-eh\n"))return 2;
     if(!t.reason.empty()&&!console::out("reason: ",t.reason,'\n'))return 2;
     if(t.has_program) {
@@ -248,7 +248,7 @@ bool strict_group_evidence(Execution& run,int edition,int code) {
     const auto raw=bounded_read(t.file("safety.jsonl"),1024*1024);
     if(!raw)return false; // no inferred admission/refusal from stderr
     SafetyEvidence safety;
-    if(!safety_report(view(*raw),edition,safety))return false;
+    if(!safety_report(view(*raw),edition,safety,t.no_exceptions&&edition==23&&t.sources.size()==2))return false;
     if(code!=0){
         if(safety.accepted||!absent(object)||!absent(ownership)||safety.diagnostics.lines.empty())return false;
         t.safety=safety.raw;t.diagnostics=std::move(safety.diagnostics);
@@ -257,8 +257,13 @@ bool strict_group_evidence(Execution& run,int edition,int code) {
     const auto extent=actual_object(object);
     if(!extent||!safety.accepted||safety.object_bytes!=*extent)return false;
     const auto facts=bounded_read(ownership,1024*1024);
-    if(!facts||!ownership_report(view(*facts),t.sources,edition,object,*extent,view(safety.raw)))return false;
-    t.safety=safety.raw;t.ownership=*facts;t.scoped=true;t.set("verified-scoped",0);return true;
+    if(!facts)return false;
+    const bool ownership_ok=safety.grouped_expected?
+        grouped_expected_ownership_report(view(*facts),t.sources,edition,object,*extent,view(safety.raw)):
+        ownership_report(view(*facts),t.sources,edition,object,*extent,view(safety.raw));
+    if(!ownership_ok)return false;
+    t.safety=safety.raw;t.ownership=*facts;t.grouped_expected=safety.grouped_expected;
+    t.scoped=true;t.set("verified-scoped",0);return true;
 }
 #endif
 } // namespace

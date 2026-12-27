@@ -99,8 +99,8 @@ bool diagnostics_shape(const Document& d,Node rows,bool strict_rows){
     }
     return true;
 }
-bool safety_shape(const Document& d,Node safety,Node displayed,const HistoricalReceipt& out,Text& reason){
-    if(!kind(d,safety,Kind::object)||d.size(safety)!=3)return fail(reason,"invalid historical safety envelope");
+bool safety_shape(const Document& d,Node safety,Node displayed,const HistoricalReceipt& out,Text& reason,bool expected_scope){
+    if(!kind(d,safety,Kind::object)||d.size(safety)!=(expected_scope?4u:3u))return fail(reason,"invalid historical safety envelope");
     const auto policy=field(d,safety,"policy"),summary=field(d,safety,"summary"),rows=field(d,safety,"diagnostics");
     if(!eq(d,policy,"kind","policy")||!eq(d,policy,"schema","cxc.native.safety.v1")||!count(d,policy,"mode",1)||
        !eq(d,policy,"backend","native")||!eq(d,policy,"frontend","CXCfronted")||
@@ -111,9 +111,10 @@ bool safety_shape(const Document& d,Node safety,Node displayed,const HistoricalR
        !kind(d,rows,Kind::array)||d.size(rows)!=d.size(displayed))return fail(reason,"invalid historical safety provenance");
     bool accepted=false;if(!d.boolean(field(d,summary,"accepted"),accepted)||accepted!=out.scoped_recorded)
         return fail(reason,"contradictory historical scoped status");
-    const auto counts=[&](const char* key,std::uint64_t& v){return uint(d,summary,key,v);};
-    const auto flags=[&](const char* key,bool& v){return d.boolean(field(d,summary,key),v);};
-    if(!native_strict_summary_contract(counts,flags,accepted,d.size(rows)))return fail(reason,"invalid recorded safety summary");
+    const auto discharged=field(d,safety,"discharged");bool actual_expected=false;
+    if((expected_scope&&!kind(d,discharged,Kind::array))||(!expected_scope&&discharged!=formal_json::missing)||
+       !validate_safety_summary(d,summary,accepted,d.size(rows),expected_scope?d.size(discharged):0,expected_scope,actual_expected)||
+       actual_expected!=expected_scope)return fail(reason,"invalid recorded safety summary");
     bool all_unsupported=d.size(rows)!=0;
     for(std::size_t i=0;i<d.size(rows);++i){
         Node a=d.child(rows,i),b=d.child(displayed,i);Text code,file,message;bool u=false;std::uint64_t line=0,col=0;
@@ -265,11 +266,12 @@ bool validate_receipt(const Document& d,HistoricalReceipt& out,Text& reason){
         return fail(reason,"invalid historical task envelope");
     const bool v1=out.schema=="cx.formal.task.v1",v2=out.schema=="cx.strict.task.v2",
         grouped=out.schema=="cx.strict.group-task.v1",observe=out.operation=="observe";
+    const bool expected_scope=grouped&&eq(d,r,"groupScope",grouped_expected_scope);
     if((!v1&&!v2&&!grouped)||(!observe&&out.operation!=(v1?"strict":"check"))||
-       (grouped&&(observe||!eq(d,r,"groupScope","native-interprocedural-ownership-v1"))))
+       (grouped&&(observe||(!expected_scope&&!eq(d,r,"groupScope","native-interprocedural-ownership-v1")))))
         return fail(reason,"unsupported historical schema or operation");
     const bool explicit_no_exceptions=present(d,r,"exceptionProfile");
-    if(explicit_no_exceptions&&(!grouped||!eq(d,r,"exceptionProfile","no-language-eh")))
+    if((expected_scope&&!explicit_no_exceptions)||(explicit_no_exceptions&&(!grouped||!eq(d,r,"exceptionProfile","no-language-eh"))))
         return fail(reason,"invalid recorded exception profile");
     if(!uint(d,r,"exitCode",exit)||!uint(d,r,"compilerExit",compiler_exit)||exit>3||compiler_exit>255||
        !truth(d,r,"fullStrict",false)||!truth(d,r,"finalAdmission",false)||!d.boolean(field(d,r,"scopedStrictAccepted"),out.scoped_recorded)||
@@ -279,6 +281,8 @@ bool validate_receipt(const Document& d,HistoricalReceipt& out,Text& reason){
        !eq(d,r,"selectedSdk",out.sdk_root)||!get_text(d,field(d,r,"sysroot"),out.sysroot)||
        out.compiler!=out.sdk_root+"/bin/cxc"||out.sysroot!=out.sdk_root+"/sysroot")return fail(reason,"missing or inconsistent historical compiler provenance");
     out.exit_code=static_cast<int>(exit);
+    if(expected_scope&&(!out.scoped_recorded||out.status!="verified-scoped"||exit!=0||compiler_exit!=0))
+        return fail(reason,"recorded expected scope is not accepted");
     if((out.status=="verified-scoped"&&(!out.scoped_recorded||observe||exit!=0||compiler_exit!=0))||
        (out.status=="pending"&&(out.scoped_recorded||exit!=3))||
        (out.status=="refused"&&(out.scoped_recorded||exit!=1))||
@@ -318,7 +322,7 @@ bool validate_receipt(const Document& d,HistoricalReceipt& out,Text& reason){
        !take_arg(args,i,"--target=linux")||!take_arg(args,i,"--compile-device=cpu")||i>=args.size())
         return fail(reason,"invalid recorded Native compiler argv");
     out.edition=args[i]=="-std=c++23"?23:args[i]=="-std=c++26"?26:args[i]=="-std=c++29"?29:0;
-    if(!out.edition||(observe&&out.edition!=23))return fail(reason,"invalid recorded edition");
+    if(!out.edition||((observe||expected_scope)&&out.edition!=23))return fail(reason,"invalid recorded edition");
     ++i;
     if(!take_arg(args,i,"--sysroot="+out.sysroot)||!take_arg(args,i,"--sdk-component=freestanding-runtime")||
        !take_arg(args,i,"-ffreestanding")||((observe||explicit_no_exceptions)&&!take_arg(args,i,"-fno-exceptions"))||
@@ -379,15 +383,19 @@ bool validate_receipt(const Document& d,HistoricalReceipt& out,Text& reason){
         if((out.scoped_recorded!=(compiler_exit==0))||(!has_safety&&out.status!="refused"))
             return fail(reason,"missing historical scoped evidence");
         if(has_safety){
-            if(!safety_shape(d,safety,diag,out,reason))return false;
+            if(!safety_shape(d,safety,diag,out,reason,expected_scope))return false;
             if(grouped){
                 if(has_ownership){
                     std::uint64_t bytes=0;
-                    if(!uint(d,field(d,safety,"summary"),"objectBytes",bytes)||
-                       !ownership_report(d.raw(ownership),out.sources,out.edition,file("combined.obj"),bytes,d.raw(safety)))
-                        return fail(reason,"invalid recorded grouped ownership proof");
+                    if(!uint(d,field(d,safety,"summary"),"objectBytes",bytes))
+                        return fail(reason,"invalid recorded grouped ownership extent");
+                    const bool okay=expected_scope?
+                        grouped_expected_ownership_report(d.raw(ownership),out.sources,out.edition,file("combined.obj"),bytes,d.raw(safety)):
+                        ownership_report(d.raw(ownership),out.sources,out.edition,file("combined.obj"),bytes,d.raw(safety));
+                    if(!okay)return fail(reason,"invalid recorded grouped ownership proof");
                 }
-                out.scope="native-interprocedural-ownership-v1";out.proof_schema="cxc.native-ownership-facts.v1";
+                out.scope=expected_scope?grouped_expected_scope:"native-interprocedural-ownership-v1";
+                out.proof_schema=expected_scope?grouped_expected_ownership_schema:"cxc.native-ownership-facts.v1";
             }else{out.scope="native-runtime-scope-v1";out.proof_schema="cxc.native.safety.v1";}
             out.proof_status=out.status;
         }else if(!d.size(diag))return fail(reason,"missing recorded semantic refusal diagnostic");
