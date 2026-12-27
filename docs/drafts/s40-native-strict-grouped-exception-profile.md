@@ -69,3 +69,34 @@ candidate receipt and no execution of the profile-specific historical
 observer yet. These remain pending until the real candidate gate.
 Generic full-product catalog remains uncompiled. Raw
 work/cp139-native-cx-strict-profile-actual-closure/receipts.
+
+
+## CP140 actual explicit profiled task and historical profile validation
+
+Lane5 executed one fresh actual original grouped check against its
+selected CP140 CXC, using the unchanged CP139 focused CX image.
+Actual compiler1/runtime1.242247899s, CLI pending3, receipt26994B
+with exceptionProfile=no-language-eh, matching actual recorded
+-fno-exceptions flag/argv and no admission. Actual typed candidate
+source/preopt observations precede the still-pending physical/ABI/
+initialization/final checks; no compiler replay or target.
+Raw work/cp140-native-cx-strict-candidate-preopt/receipts/expected-task/receipt.json.
+
+Same-data historical observer actual rc0, ten read-only actions:
+profiled inspection3 .106909884s, CP137 default inspection3 .148107930s,
+different recorded contexts2 .234351840s (actual reason recorded
+compiler or SDK differs), same profiled historical receipt comparison3
+.182989690s. Six deliberately malformed copies rejected with invalid2:
+missing profile .058206276s, unknown profile .020883673s, missing
+flag .059175778s, duplicate flag .061840022s, misplaced flag
+.055973114s, profile field without flag .059942587s. Actual originals
+unchanged. One CLI exec per query, no selected compiler, discovery,
+target, embedded source/sidecar read, or CLI write. FullStrict/current
+proof/final admission all false in the view; comparison is historical
+only. No invented equal-compiler cross-profile receipt: actual
+contexts use different selected compiler/SDK, exact field/flag
+contradiction controls validate the profile binding separately.
+Raw work/cp140-native-cx-strict-exception-profile-history/receipts
+37 files767127B, observation.json5059B. This closes the explicit
+profile CLI and read-only historical binding gate, not final Strict
+or the remaining real machine/ABI proof.
