@@ -128,7 +128,7 @@ bool observation_report(View raw,const Texts& sources,Observation& result) {
     // Fresh v2 observes the real producer registry, not a legacy or
     // imported report. Shared validation is only the exact envelope.
     if(field(d,p,"ruleGraph")==formal_json::missing||
-       !validate_formal_proof(d,p,graph_reason))return false;
+       !validate_formal_proof(d,p,graph_reason,nullptr,true))return false;
     Text state;if(!d.string(field(d,p,"status"),state))return false;
     const bool refused=state=="refused";
     for(std::size_t i=0;i<d.size(os);++i){

@@ -128,20 +128,33 @@ bool safety_shape(const Document& d,Node safety,Node displayed,const HistoricalR
 }
 }
 
+namespace {
+bool rule_revision(const Document& d,Node proof,bool fresh,std::uint64_t& revision,unsigned& active,Text& reason){
+    const auto graph=field(d,proof,"ruleGraph");
+    revision=0;active=5;
+    if(graph==formal_json::missing)return !fresh||fail(reason,"fresh observation requires current ruleGraph");
+    if(!uint(d,graph,"registryRevision",revision)||(revision!=1&&revision!=2)||(fresh&&revision!=2))
+        return fail(reason,"unsupported ruleGraph revision");
+    if(revision==2)active=6;
+    return true;
+}
+}
 bool validate_rule_graph(const Document& d,Node proof,Text& reason,Text* identity){
     if(identity)identity->clear();
     const Node graph=field(d,proof,"ruleGraph");
+    std::uint64_t revision=0;unsigned active=0;
+    if(!rule_revision(d,proof,false,revision,active,reason))return false;
     if(graph==formal_json::missing)return true;
     Text scope;
     if(!kind(d,graph,Kind::object)||d.size(graph)!=5||
        !eq(d,graph,"schema","cxc.native-formal-rule-graph.v2")||!get_text(d,field(d,proof,"scope"),scope,128)||
-       !eq(d,graph,"scope",scope)||!count(d,graph,"registryRevision",1))return fail(reason,"invalid ruleGraph envelope");
+       !eq(d,graph,"scope",scope))return fail(reason,"invalid ruleGraph envelope");
     const Node rules=field(d,graph,"rules"),categories=field(d,graph,"diagnosticCategories"),obs=field(d,proof,"obligations");
     if(!kind(d,rules,Kind::array)||d.size(rules)!=10||!kind(d,obs,Kind::array)||d.size(obs)!=d.size(rules)||
        !kind(d,categories,Kind::array)||d.size(categories)!=2)return fail(reason,"invalid ruleGraph extents");
     Texts ids,codes;
     Text canonical="{";
-    text_field(canonical,"schema","cxc.native-formal-rule-graph.v2");text_field(canonical,"scope",view(scope));uint_field(canonical,"registryRevision",1);
+    text_field(canonical,"schema","cxc.native-formal-rule-graph.v2");text_field(canonical,"scope",view(scope));uint_field(canonical,"registryRevision",revision);
     Text category_rows="[";
     for(std::size_t i=0;i<d.size(categories);++i){
         auto c=d.child(categories,i);Text code,category,meaning;
@@ -156,7 +169,7 @@ bool validate_rule_graph(const Document& d,Node proof,Text& reason,Text* identit
         Text id,implementation;Texts prerequisites,requirements,invalidation,diagnostic_codes;
         if(!kind(d,row,Kind::object)||d.size(row)!=6||
            !get_text(d,field(d,row,"id"),id,128)||contains(ids,id)||!eq(d,ob,"id",id)||
-           !get_text(d,field(d,row,"implementation"),implementation,16)||implementation!=(i<5?"active":"pending")||
+           !get_text(d,field(d,row,"implementation"),implementation,16)||implementation!=(i<active?"active":"pending")||
            !string_rows(d,field(d,row,"prerequisites"),prerequisites,10,128,true)||
            !string_rows(d,field(d,row,"requirements"),requirements,32,1024,true,true)||
            !string_rows(d,field(d,row,"invalidatedBy"),invalidation,32,1024,true,true)||
@@ -173,7 +186,7 @@ bool validate_rule_graph(const Document& d,Node proof,Text& reason,Text* identit
     if(identity)*identity=std::move(canonical);
     return true;
 }
-bool validate_formal_proof(const Document& d,Node p,Text& reason,Text* identity){
+bool validate_formal_proof(const Document& d,Node p,Text& reason,Text* identity,bool fresh){
     const auto os=field(d,p,"obligations");Text status;
     if(!kind(d,p,Kind::object)||d.size(p)!=(present(d,p,"ruleGraph")?6u:5u)||
        !eq(d,p,"schema","cxc.native-formal-observation.v1")||!eq(d,p,"scope","native.expected.normal-caller.v1")||
@@ -183,12 +196,14 @@ bool validate_formal_proof(const Document& d,Node p,Text& reason,Text* identity)
     const char* ids[]={"source-normal-handoff-effects","preopt-caller-abi","selected-caller-abi","physical-caller-footprint",
         "normal-scalar-control","same-program-provider-machine","same-program-layout-elf","exceptional-control-lifetime",
         "general-abi","final-strict-admission"};
+    std::uint64_t revision=0;unsigned active=0;
+    if(!rule_revision(d,p,fresh,revision,active,reason))return false;
     bool refused=false;
     for(unsigned i=0;i<10;++i){
         const auto row=d.child(os,i),why=field(d,row,"reason");Text value,detail;
         if(!kind(d,row,Kind::object)||d.size(row)!=3||!eq(d,row,"id",ids[i])||
            !get_text(d,field(d,row,"state"),value,16))return fail(reason,"invalid formal obligation identity");
-        if(i>=5){if(value!="pending"||!get_text(d,why,detail,4096))return fail(reason,"invalid pending formal obligation");}
+        if(i>=active){if(value!="pending"||!get_text(d,why,detail,4096))return fail(reason,"invalid pending formal obligation");}
         else if(status=="observed"){if(value!="observed"||!kind(d,why,Kind::null_value))return fail(reason,"contradictory observed obligation");}
         else if(status=="not-applicable"){if(value!="not-run"||!get_text(d,why,detail,4096))return fail(reason,"contradictory not-applicable obligation");}
         else if(!refused&&value=="observed"){if(!kind(d,why,Kind::null_value))return fail(reason,"invalid observed obligation reason");}

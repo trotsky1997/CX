@@ -28,9 +28,9 @@ public:
 };
 
 // Shared presentation-only contract checks for the actual scoped proof and
-// optional emitted graph. Fresh v2 observe explicitly requires the graph.
+// optional historical graph. Fresh observation requires the current revision2 graph.
 bool validate_rule_graph(const formal_json::Document&,formal_json::Node proof,Text& reason,Text* identity=nullptr);
-bool validate_formal_proof(const formal_json::Document&,formal_json::Node proof,Text& reason,Text* graph_identity=nullptr);
+bool validate_formal_proof(const formal_json::Document&,formal_json::Node proof,Text& reason,Text* graph_identity=nullptr,bool fresh=false);
 
 // Reads only the explicit local receipt, never referenced source, compiler,
 // SDK, report or object paths. Relocated copies retain recorded context.
