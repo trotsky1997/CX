@@ -1089,3 +1089,26 @@ Actual caller guarded-read metadata four positive rows plus two
 compile-only false controls, no ABI/Strict admission. Independent
 retained atomic-order API target0 scoped actual proof; no broad HB or
 full Native generation.
+
+
+### CP75: selected nothrow move, exact source-only expected enrollment
+
+Actual selected nothrow move direct6/6 and installed3/3,30 type assertions,
+1 move/1 assign/3 destruct identities,2 map/releases160B, target42.
+Actual original main crossed vendor trait to owned CPS model CLI header
+cps_model_cli.hpp11:9 no viable function call,4.170067998s rc1,
+no object/link/target. Matching maintenance compiler36712720B/SDK37423777B,
+7 CXX+link24.582691998s.
+
+Actual shared expected source identity enrollment six Strict genuine
+refusals, provider3/3 pending3, consumer4/4 reads6 pending4, four
+negative controls zero enrollment and zero pending; physical/ABI/lifetime
+unproven. Actual ordinary typed adapters compile-only, prior target not
+replayed. Independent actual retained single lookup API target42 with
+17 groups64 growth/80 matching maps9119B, first observer defect retained
+and missing actions only resumed. No full expected runtime or lexical proof.
+
+Exact formatter direct utility include boundary passed; original core
+crossed move to counted view append source100:9 no viable function,
+2.664338610s rc1 no object/link/target. Bounded source dependency only,
+separate original refusal, no full formatter or Native generation.
