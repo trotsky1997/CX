@@ -598,3 +598,23 @@ installed3/3, actual original main progresses from json.hpp3805
 to3860:33 std::add_lvalue_reference<T>::type undeclared nested
 name,3.919013754 s rc1/no object/link/target. No old gate replay or
 full Native generation.
+
+## CP45 expected alternative and selected reference
+
+Actual genuine alternative type constraint ordinary7/7 with
+initial physical demands,actual observer Strict rejected twice
+precisely. Exact actual graph-guided demand correction then
+matching Strict positive and two missing negatives actual pass;
+ordinary corrected3/3 with two legitimate local array images
+only and real two-TU ODR4/4 retaining four actual weak member
+definitions in each TU,16 edges. Type-only proof does not admit
+runtime expected lifetime or aggregate return ABI. Actual original
+cxrt final candidate3.707206777 s rc1,first native_expected.hpp15:1
+value_tag empty record class outside checked fixed fields,64
+complete0 omitted,8 expected findings vs9,no object/link/target.
+Actual selected add_lvalue_reference source5/5 and installed3/3,
+50 assertions; causal original main3.952156590 s rc1 json.hpp3929:16
+move assignable missing,no object/link/target. Distinct original
+formatter cxfmt_module_imports ordinary2.223288463 s,actual semantic
+find_first_of no member, no accepted object or linked target.
+No host fallback or full Native generation.
