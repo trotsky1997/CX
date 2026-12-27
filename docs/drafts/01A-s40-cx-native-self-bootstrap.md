@@ -1732,3 +1732,45 @@ dependencies, production discovery absent. Actual original Strict entry
 crossed prior168 to discovery180 mixed record symbol equality, rc1
 4.633579443s no object/safety/link/target.
 No complete Native generation or whole product/Strict admission.
+
+### G1 checkpoint 113 — actual retained scalar partition/CPU flow closes
+
+True retained ordinary CP98 six-object bounded partition API actual3/3:
+corrected existing unit8006B compiled223808B/92 IDs399977B in
+6.723936981s; exact common inputs and three actual project imports,
+retained-only ELF observer correction approved after exact weak literal
+roles. No consumer/provider replay. Actual internal link1.648250640s,
+22obj10767 reloc, executable283008B. Actual target0 .446053498s
+461 matched maps/releases184938B, no outstanding maps; five real CPU
+solved graphs and existing scalar partition/negative guards. Six actual
+provider/consumer dependencies 32 canonical paths209016B; every path
+outside exact 51-path source/test/doc group byte-identical to retained
+configured source. Six previous direct role gates retained; original
+provider accepted CP111, actual API now passes. No whole compiler/Strict/
+general alias/TLS/runtime admission, no GPU.
+
+Actual exact6 causal maintenance corrective build from incomplete CP112
+independent source/cache, 4 CXX+1 link39.786756654s, compiler37283552B,
+three stamps unchanged. Independent toolchain423062B unchanged,
+canonical combined423209B remains pending. Actual new targeted host
+compile-link rc0 2.199483580s/25120B, target aborted rc-6 .135713938s
+at reject baseline assertion line14, actual equality implementation
+ignores reserved aggregate shape field; fail-closed observer correction
+incomplete. No SDK installed, no actual group or remaining controls
+attempted. Last fully verified coherent producer CP111. Preserve
+physical incomplete candidate/host evidence separately.
+
+Actual original posttoken writer counted source ordinary accepted31336B
+2.267773290s, eleven real writer exports/two project naming imports;
+no fixture/product/full integration yet. Actual Cpp2 three independent
+provider frontiers: imports148:21 rc1 2.161199285s, contracts boundary
+passed (6120→6191B) then186:35..43 rc1 3.044596859s, params43:40 rc1
+2.388502702s. No objects/link/target. Pending source scopes only.
+Actual standalone SDK export symbol fixture22 cases direct4/4 on fully
+verified CP111, compile13.860956670s/396112B, 110 inputs1369893B,
+link17obj4573reloc119184B 2.014683251s, target42 .377470586s,
+146 matched maps10316B, actual Strict refusal4.760187551s. Seven
+existing source headers byte-identical to index, production discovery
+absent. Actual original Strict entry crossed symbol180 to discovery191
+mixed include path comparison, rc1 4.704154681s no object/safety/link/
+target. No complete Native generation or whole product/Strict admission.
