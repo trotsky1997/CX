@@ -833,3 +833,24 @@ require separately archived source/fixture for replay. The current
 product src/cxfmt_cpp.cpp and fixture remain in separate cumulative
 incomplete archive, not admitted as verified product. No formatter
 pass, no new Strict runtime proof or full generation.
+
+
+### CP63: back inserter and bounded cumulative Hosted formatter verification
+
+Actual selected back_inserter direct5/5 and installed3/3, counted failure
+propagation and owners,13 exact map/releases919B, target42. Actual original
+main crossed back_inserter to json.hpp13588:24 std::is_base_of undeclared
+nested-name,4.162238821s rc1 no object/link/target. Actual selected view
+starts_with direct6/6 and installed3/3, zero allocation, one original
+layout advanced to prev.back() line392:38 missing member,2.373157533s rc1.
+Matching CP63 compiler36515320B/SDK37208615B. Exact preoptimization LowIR/CFG
+witness source-only controls7/7 and host mutation14 pass; strict positive
+still sole pending machine/ABI refusal, no output/runtime proof.
+
+Cumulative role/inline/flat/gap/compact contract Hosted corrections
+now verified on four real targeted tests, all actual target0:
+cpp2-contract-layout, cpp2-function-contracts, cpp-contract-layout,
+cpp2-layout. Two fresh production objects,19 genuine retained objects,
+3734 audited dependencies. Previous actual failure receipts retained.
+Source/fixtures and corresponding observers/docs bounded Hosted proof
+admitted, not whole formatter or Native product. No full Native generation.

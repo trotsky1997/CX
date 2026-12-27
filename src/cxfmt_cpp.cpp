@@ -326,22 +326,10 @@ bool block_brace(const std::vector<Token>& t, Index i, Language language) {
     }
     return false;
 }
-} // namespace
-
-Layout layout_cpp(std::string_view source, Language language, const Style& style, std::string_view newline) {
-    Layout out;
-    out.document = lex_cpp(source, style);
+void layout_gaps(Layout& out, std::string_view source, Language language,
+                 const Style& style, std::string_view newline, const Links& links,
+                 const Cpp2Roles* cpp2, const TemplateAngles* angles) {
     const auto& t = out.document.tokens;
-    out.gaps.resize(t.size()+1);
-    if (t.empty()) {
-        out.gaps[0] = own_format_bytes(source);
-        return out;
-    }
-    const Links links(t);
-    std::optional<Cpp2Roles> cpp2;
-    if (language == Language::cpp2) cpp2.emplace(t, links);
-    std::optional<TemplateAngles> angles;
-    if (language == Language::cpp) angles.emplace(t, links);
     std::vector<bool> block(t.size(), false);
     for (Index i = 0; i < t.size(); ++i) {
         if (t[i].text == "{" && t[i].kind == Kind::punctuation) block[i] = block_brace(t, i, language);
@@ -364,7 +352,7 @@ Layout layout_cpp(std::string_view source, Language language, const Style& style
         const bool protected_gap = cur.disabled || (i && t[i-1].disabled) || cur.kind == Kind::opaque ||
             (i && t[i-1].kind == Kind::opaque);
         std::string gap;
-        if (protected_gap) gap = old;
+        if (protected_gap) gap = own_format_bytes(old);
         else if (!i) {
             if (old.starts_with("\xef\xbb\xbf")) gap = "\xef\xbb\xbf";
         } else if (cur.kind == Kind::directive || t[i-1].kind == Kind::directive || t[i-1].kind == Kind::line_comment) {
@@ -398,7 +386,7 @@ Layout layout_cpp(std::string_view source, Language language, const Style& style
             gap = line_gap(newline, style, depth, 0, style.continuation_indent);
         } else {
             bool space = (angles && angles->touches(i) && now == "{" && block[i]) ||
-                         needs_space(t, links, i, cpp2 ? &*cpp2 : nullptr, angles ? &*angles : nullptr);
+                         needs_space(t, links, i, cpp2, angles);
             // Separate > tokens may close nested templates in C++.
             if (!space && old.size() && !prev.empty() && !now.empty() &&
                 joined_operator(prev.back(), now.front()) && !(angles && angles->adjacent_closes(i))) space = true;
@@ -412,9 +400,33 @@ Layout layout_cpp(std::string_view source, Language language, const Style& style
         }
     }
     const auto tail = gap_at(source, t, t.size());
-    if (t.back().disabled || t.back().kind == Kind::opaque) out.gaps.back() = tail;
-    else if (t.back().kind == Kind::directive && !tail.empty()) out.gaps.back() = tail;
-    else if (style.final_newline) out.gaps.back() = newline;
+    if (t.back().disabled || t.back().kind == Kind::opaque) out.gaps.back() = own_format_bytes(tail);
+    else if (t.back().kind == Kind::directive && !tail.empty()) out.gaps.back() = own_format_bytes(tail);
+    else if (style.final_newline) out.gaps.back() = own_format_bytes(newline);
+}
+} // namespace
+
+Layout layout_cpp(std::string_view source, Language language, const Style& style, std::string_view newline) {
+    Layout out;
+    out.document = lex_cpp(source, style);
+    const auto& t = out.document.tokens;
+    out.gaps.resize(t.size()+1);
+    if (t.empty()) {
+        out.gaps[0] = own_format_bytes(source);
+        return out;
+    }
+    const Links links(t);
+    // Each language-specific analysis has one lexical owner. The synchronous
+    // gap pass borrows it and completes before that owner is destroyed.
+    if (language == Language::cpp2) {
+        const Cpp2Roles cpp2(t, links);
+        layout_gaps(out, source, language, style, newline, links, &cpp2, nullptr);
+    } else if (language == Language::cpp) {
+        const TemplateAngles angles(t, links);
+        layout_gaps(out, source, language, style, newline, links, nullptr, &angles);
+    } else {
+        layout_gaps(out, source, language, style, newline, links, nullptr, nullptr);
+    }
     return out;
 }
 } // namespace cx::fmt::detail
