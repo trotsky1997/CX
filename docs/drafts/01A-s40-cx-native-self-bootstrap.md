@@ -1357,3 +1357,17 @@ No new selected replace this checkpoint (deferred), no vendor or
 main replay. Actual lexical-local source observations and two genuine
 no-plan grouped controls metadata only, no initialization/Strict.
 Verified global documentation only; no Native generation.
+
+
+### CP92: owned replace actual verification, original initializer refusal
+
+Actual selected owning string replace direct7/7 with real ENOMEM
+transaction preservation of4194305B and invalid-position trap/negative
+controls, matching installed3/3 compile2.206374816s/link1.563375346s/
+target42 .068706314s. Actual vendor descriptor crossed replace to
+json.hpp9483:53 no member4.506182679s rc1, no object/link/target/main,
+exact historical descriptor source remains incomplete. Actual
+unchanged original initializer layout8664B2.383821202s rc1 source88
+std::max undeclared, no output/link/target. Separate pending exact2.
+Actual retained deref API bounded only; no lane1 compiler rule change
+or whole Strict/native generation.
