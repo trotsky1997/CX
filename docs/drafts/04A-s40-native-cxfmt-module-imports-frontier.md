@@ -78,3 +78,13 @@ function for call. Actual ordinary CP47 selected compiler 2.189402306 s rc1,
 one compile, no object/link/target or fallback. Raw
 /evidence/S40/receipts/cxfmt-module-imports-original-owned-view.
 The actual original body remains blocked, not a successful source action.
+
+## CP49 actual borrow boundary causal retry
+
+Exact private fresh borrowed lvalue helper and three actual synchronous
+call sites passed distinct Native/host tests, no old owner test replay.
+Original formatter current7765 B one actual ordinary selected CP48 compile
+advanced previous line157 string-to-view failure to line183:33-35 std::min
+undeclared (actual blank-line count). Actual 2.272453722 s rc1, no object,
+link or target. Raw /evidence/S40/receipts/cxfmt-module-imports-original-borrow-view.
+Original required action still unaccepted, no full Native or Strict product.

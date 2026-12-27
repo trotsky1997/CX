@@ -658,3 +658,14 @@ json.hpp4222:42 common_type undeclared. Actual real formatter
 counted-view owned helper Native+host target42; causal original formatter
 2.189402306s rc1 line157:41–54 no viable function, old string(tail)
 crossed. No original object/link/target or full Native generation.
+
+### CP49 — verified local fold, primary dependency and ordinary shift
+Actual matching selected common_type56 assertions, installed3/3; original
+CX main4.021609963s rc1 json.hpp4300:34 remove_extent undeclared. Actual
+formatter borrow Native+host9/9 with lifetime refusals; actual original
+formatter2.272453722s rc1 line183 std::min undeclared, old string/view
+conversion crossed. Actual ordinary primary/umbrella two-TU direct5/5,
+installed4/4 target42, actual3 named cross-TU relocation edges. Original
+cxrt3.706565620s rc1 complete64/0 omitted first native_expected_primary
+16:1 unexpected<E>, actual full umbrella absent, no Strict whole-runtime
+proof. No original objects, links, target or full Native generation.

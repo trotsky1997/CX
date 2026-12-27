@@ -154,7 +154,7 @@ void format_module_import_gaps(Layout& layout, std::string_view source, const St
             ++i;
             continue;
         }
-        const bool boundary = i == 0 || has_line_break(layout.gaps[i]) ||
+        const bool boundary = i == 0 || has_line_break(borrow_format_bytes(layout.gaps[i])) ||
             punctuation(tokens[i - 1], ";") || tokens[i - 1].kind == Kind::directive;
         Index end = i;
         const auto kind = boundary ? declaration(tokens, i, end) : Declaration::none;
@@ -175,8 +175,8 @@ void format_module_import_gaps(Layout& layout, std::string_view source, const St
 
         format_declaration(layout, source, i, end);
         const bool adjacent = previous_end < tokens.size() && previous_end + 1 == i;
-        const auto breaks = line_breaks(layout.gaps[i]);
-        const auto indent = indent_of(layout.gaps[i]);
+        const auto breaks = line_breaks(borrow_format_bytes(layout.gaps[i]));
+        const auto indent = indent_of(borrow_format_bytes(layout.gaps[i]));
         if (adjacent && previous == Declaration::module && kind == Declaration::import) {
             set_gap(layout, i, own_format_bytes(newline) + own_format_bytes(newline) + indent);
         } else if (adjacent && previous == Declaration::import && kind == Declaration::import && breaks > 1) {
