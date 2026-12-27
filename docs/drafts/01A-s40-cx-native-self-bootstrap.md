@@ -1527,3 +1527,20 @@ provider preopt data observation still rejects physical/ABI/runtime.
 Actual pptoken standalone counted I/O9/9 but original tool EXIT_SUCCESS
 refusal; separate production migration pending. Global evidence
 only, no full Native generation or product claim.
+
+
+### CP104: standalone typed-row path controls and real next SDK discovery refusal
+
+Actual typed-row fixture ordinary4/4 on immutable CP103,
+ELF604448B/111 inputs1377241B, internal17obj6837reloc168336B,
+target42 1.080982760s,965 paired maps79274B, explicit typed
+requested0/work0, genuine Strict refusal. Actual original Strict
+entry crossed obligation row compare to native_sdk_discovery.hpp35:8
+ambiguous comparison const vector<string> lvalue/prvalue rc1
+4.357481850s no object/safety/link/target. Standalone fixture uses
+only existing descriptor_text helper; production obligation pending.
+Actual unchanged same CP101 core ordinary190912B3.682148274s,
+diagnostic/indentation exports and actual imports, no full formatter
+link. Independent provider preopt source observation and counted
+tool helpers verified; production migration pending. Not full
+Native generation.
