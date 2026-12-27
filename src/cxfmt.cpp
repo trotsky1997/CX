@@ -133,7 +133,7 @@ Result format(std::string_view source, Language language, const Style& style, st
     result.text = detail::own_format_bytes(source);
     auto error = [&](std::string code, std::string message, std::size_t begin, std::size_t end) {
         result.ok = false;
-        result.diagnostics.push_back(detail::diagnostic(source, std::move(code), std::move(message), begin, std::max(begin, end)));
+        result.diagnostics.push_back(detail::diagnostic(source, std::move(code), std::move(message), begin, begin < end ? end : begin));
     };
     if (source.size() > 32u*1024*1024) { error("CXFMT001", "source exceeds the 32 MiB formatting limit", 0, 0); return result; }
     if (auto bad = invalid_utf8(source)) { error("CXFMT002", "source must be UTF-8 without NUL", *bad, *bad+1); return result; }

@@ -1166,3 +1166,18 @@ std::max undeclared, no object/link/target. No whole formatter or entry
 acceptance. CP78 physical maintenance/compiler SDK contains separate
 incomplete projection candidate (layout request success1/1, plan1/read6,
 lifetime unsupported6/6, no physical/link/target). No Native generations.
+
+
+### CP79: selected owned C-string prefix and formatter diagnostic max
+
+Actual selected C-string prefix direct6/6 and matching installed3/3
+compile2.540894642s/link1.824179316s/target42 .035462301s.
+One actual original main3.906604868s rc1 crossed both owned prefix
+calls to native_cxc_profile.hpp59:26..29 explicit owning-to-view call,
+no object/link/target. Actual diagnostic max source substitution
+boundary passed, original formatter core4.052075880s rc1 next
+std::erase_if undeclared at168:13–15. No original core or whole formatter
+acceptance. Actual CP79 bounded ordinary expected projection physical
+link/target42 passed with six fixed-frame reads and two no-plan controls;
+whole LowIR incomplete and initialization/ABI/Strict pending. No
+successful whole Native generation.
