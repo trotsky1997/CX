@@ -9,8 +9,8 @@
 #include "cxfmt_includes.hpp"
 #include "cxfmt_json_layout.hpp"
 #include "cxfmt_markdown.hpp"
+#include "cxfmt_language_extension.hpp"
 #include <algorithm>
-#include <cctype>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -84,18 +84,7 @@ std::string indentation(const Style& style, unsigned depth, unsigned continuatio
 std::optional<Language> language_for_path(std::string_view filename) {
     auto at = filename.find_last_of('.');
     if (at == std::string_view::npos) return std::nullopt;
-    auto extension = std::string(filename.substr(at));
-    if (extension == ".C") return Language::cpp;
-    std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (extension == ".c") return Language::c;
-    if (extension == ".cpp2" || extension == ".h2") return Language::cpp2;
-    if (extension == ".toml") return Language::toml;
-    if (extension == ".capnp") return Language::capnp;
-    if (extension == ".json") return Language::json;
-    if (extension == ".md" || extension == ".markdown") return Language::markdown;
-    for (auto value : {".cc", ".cpp", ".cxx", ".c++", ".h", ".hh", ".hpp", ".hxx", ".h++", ".cppm", ".ixx", ".mpp"})
-        if (extension == value) return Language::cpp;
-    return std::nullopt;
+    return detail::language_for_extension(filename.substr(at));
 }
 std::string_view language_name(Language language) {
     switch (language) {

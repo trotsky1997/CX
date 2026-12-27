@@ -1046,3 +1046,23 @@ passed exact bounded closures, no providers replayed.
 Actual original formatter core rc1 2.578650857s missing <cctype> source13,
 no product acceptance. Prior original lexer/layout compile-only still
 pending. No full Native generation.
+
+
+### CP73: narrow ASCII source boundary and precise aggregate trait context
+
+Actual formatter ASCII extension helper3/3 target42 .019997642s,
+zero alloc, all256 bytes,26 folds/40 cases/7 unknown. Exact source
+boundary17220→16497B with direct helper fixture and real link. One
+actual original fmt-core advanced to missing <sstream> line15:2,
+2.597762724s rc1 no object/link/target; bounded classifier/source
+substitution accepted, not whole original fmt-core. Separate
+incomplete original receipt/observer/doc retained, prior lexer/layout
+ordinary providers pending.
+
+Actual matching compiler36627320B/SDK37337946B,8 CXX+link11.360423497s.
+New constructor metadata provider three actual body rows and two
+structural controls, no new runtime/ABI admission. Aggregate trait
+context actual6/6, actual original main remains rc1 4.350029450s
+same type_traits27:73 but exact target identity_tag<initializer_list<
+json_ref<basic_json<...>>>>, empty struct, one xvalue std::basic_string
+argument. No object/link/target, no semantic change. No full Native generation.
