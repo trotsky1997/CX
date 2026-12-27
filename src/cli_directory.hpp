@@ -17,15 +17,16 @@ inline std::optional<string> take_directory(Strings &args, std::optional<string>
     std::optional<string> directory;
     size_t i = 1;
     while (i < args.size()) {
-        if (output_flag(args[i])) { ++i; continue; }
         const auto &token = args[i];
-        const bool separate = token == directory_short || token == directory_long;
-        const bool long_attached = token.starts_with("--directory=");
-        const bool short_attached = token.starts_with(directory_short) &&
-                                    token.size() > directory_short.size();
-        if (manifest && (token == "--manifest-path" || token.starts_with("--manifest-path="))) {
+        const std::string_view scan(token.data(),token.size());
+        if (output_flag(scan)) { ++i; continue; }
+        const bool separate = scan == directory_short || scan == directory_long;
+        const bool long_attached = scan.starts_with("--directory=");
+        const bool short_attached = scan.starts_with(directory_short) &&
+                                    scan.size() > directory_short.size();
+        if (manifest && (scan == "--manifest-path" || scan.starts_with("--manifest-path="))) {
             if (*manifest) throw Invalid{114,"--manifest-path may be specified only once"};
-            const bool separate_manifest = token == "--manifest-path";
+            const bool separate_manifest = scan == "--manifest-path";
             string value;
             if (separate_manifest) {
                 if (i+1 >= args.size() || args[i+1].starts_with('-'))

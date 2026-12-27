@@ -5,6 +5,7 @@
 #include "cxfmt_owned_view.hpp"
 #include <string>
 #include <vector>
+#include <utility>
 
 namespace cx::fmt {
 namespace {

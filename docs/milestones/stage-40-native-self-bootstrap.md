@@ -1439,3 +1439,12 @@ One coherent same-config maintenance producer build: 17 actual changed paths, 4 
 - CX actual bounded route/path owner and counted view direct fixture 4/4: Native ordinary 1.252 s, internal linker .838 s, target42 .044 s; actual Strict refusal .870 s with no object. Actual original CLI fresh C++29 Strict same selected compiler crosses cli_paths and next refuses at cli_directory.hpp:20:13–23, 3.367 s. Previous real partial source and refusal archived, corrected files current; no fabricated roadmap closure.
 - This is an internal S40 G1 checkpoint; 39/67 formal releases; no complete Native Strict self-bootstrap.
 
+
+## S40 G1 · Dependency checkpoint 153 — retained object proof and actual expanded unit
+
+- Current32 posttoken physical repeated weak grouping compares 1,929 representative definitions across 492 names: 1,903 exactly match; scoped remaining 26 comparisons are separately resolved against actual retained inputs. Six immutable local literal roles, sixteen exact local helper body/no-internal-relocation comparisons (17 actual definitions), four runtime_error weak call comparisons with actual selected SDK two physical constructor/destructor role pairs proved exact body+relative relocations, no blanket waiver or hash. An actual internal link and real targets are next; no link or complete Strict claim here.
+- Actual expanded existing stack-address-store unit passed three actual actions using retained current provider. Consumer compiled 1.494 s, ELF210,280 B; 80 shared inputs, 70/70 exact shared weak, internal link .864 s, target0 .065 s, 215 maps/releases 138,443 B, zero unreleased. All original cases and reverse 70 instruction IDs, 560 rows, 140 equal-key pairs, duplicate placements and complete metadata passed. No provider replay or general interprocedural admission.
+- Actual current requires formatter source accepted ELF96,584 B, 1.219 s, no project imports; Markdown reaches actual counted owner/view comparison at source81, no object. Capnp retained, not replayed.
+- CX actual direct counted directory scan crossed earlier output_flag role but current broad header path hits selected vector exact-supported-const-wrapper assertion. Actual report does not identify the instantiated type; do not guess it. Production pure parser extraction proposed, preserving original ownership and shared error type. No accepted object, link, target or Strict refusal from this direct run.
+- S40 G1 remains open; no formal checkbox or next-stage release.
+

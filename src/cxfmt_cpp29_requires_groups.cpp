@@ -18,7 +18,8 @@ bool space_only(const std::string& s) {
     return std::all_of(s.begin(), s.end(), [](unsigned char c) { return formatter_ascii_space(c); });
 }
 bool uppercase_macro(std::string_view s, const Style& style) {
-    if (std::find(style.macros.begin(), style.macros.end(), s) != style.macros.end()) return true;
+    for (const auto& configured : style.macros)
+        if (borrow_format_bytes(configured) == s) return true;
     if (!style.preserve_uppercase_macros || s.empty()) return false;
     bool letter = false;
     for (unsigned char c : s) {
