@@ -1,4 +1,5 @@
 #include "programs.hpp"
+#include <iostream>
 #include "output.hpp"
 #include <algorithm>
 #include <regex>
@@ -116,18 +117,18 @@ int list_programs(const Options &o) {
             row["default"] = selected;
             entries.push_back(row);
             if (!o.json)
-                cout << (selected ? "* " : "  ") << (p.example ? "--example " : "--bin ") << key
+                std::cout << (selected ? "* " : "  ") << (p.example ? "--example " : "--bin ") << key
                      << "  " << row.at("path").get<string>() << '\n';
         }
     }
     if (o.json)
-        cout << json_text({{"format", "cx-programs/1"},
+        std::cout << json_text({{"format", "cx-programs/1"},
                            {"schema", 1},
                            {"package", alias},
                            {"target", target.id},
                            {"entries", entries}});
     else if (entries.empty())
-        cout << "No entries in " << alias << ". Add a program to apps/ or examples/.\n";
+        std::cout << "No entries in " << alias << ". Add a program to apps/ or examples/.\n";
     return 0;
 }
 } // namespace cx

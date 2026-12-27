@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include <iostream>
 #include <algorithm>
 #include <sstream>
 
@@ -347,7 +348,7 @@ int documentation(const Plan &plan, const Options &opts, const Json &report) {
     if (!opts.baseline.empty()) {
         auto delta = api_changes(read_api(plan, opts.baseline), api);
         incompatible = delta.at("breaking") != 0;
-        cerr << "     API  " << delta.at("breaking") << " breaking, " << delta.at("review")
+        std::cerr << "     API  " << delta.at("breaking").dump() << " breaking, " << delta.at("review").dump()
              << " for review\n";
         if (opts.api_check) {
             *opts.api_check = {{"comparison", delta},
@@ -482,13 +483,13 @@ q.addEventListener('input',()=>{
     write(mark, "cx-doc-v1\n");
     for (auto &[key, value] : data)
         write(output / key, value);
-    cerr << "     Doc  " << stats << "\n";
+    std::cerr << "     Doc  " << stats << "\n";
     if (opts.json)
-        cout << api.dump(2) << "\n";
+        std::cout << api.dump(2) << "\n";
     else
-        cout << u8(output / "index.html") << "\n";
+        std::cout << u8(output / "index.html") << "\n";
     if (incomplete)
-        cerr << "cx[doc] not all documentation examples passed. API snapshot was not saved.\n";
+        std::cerr << "cx[doc] not all documentation examples passed. API snapshot was not saved.\n";
     return incomplete || (opts.deny_breaking && incompatible) ? 1 : 0;
 }
 } // namespace cx

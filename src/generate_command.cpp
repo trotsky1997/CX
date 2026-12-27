@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "generate_command.hpp"
+#include <iostream>
 
 namespace cx {
 int generate_command(const Options &options) {
@@ -37,7 +38,7 @@ int generate_command(const Options &options) {
     Json output = action == "run" || action == "run-plan"
         ? run_generators(root, plan, options) : plan;
     if (!options.out.empty()) write(path(options.out), output.dump(2) + "\n");
-    cout << output.dump(2) << '\n';
+    std::cout << output.dump(2) << '\n';
     return output.value("ok", true) ? 0 : 1;
 }
 }

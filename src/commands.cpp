@@ -1,5 +1,7 @@
 #include "native_sdk_module.hpp"
+#include <iostream>
 #include "native_module_batch.hpp"
+#include "native_strict_module_execution.hpp"
 #include "native_package_dag.hpp"
 #include "project_model_work.hpp"
 #include "project_selection.hpp"
@@ -102,13 +104,13 @@ void create(const Options &opt) {
     if(opt.json){
         Strings created;
         for(const auto& [file,content]:files){(void)content;created.push_back(u8(file));}
-        cout << json_text({{"format","cx-project/1"},{"schema",1},{"command",opt.command},{"status","created"},
+        std::cout << json_text({{"format","cx-project/1"},{"schema",1},{"command",opt.command},{"status","created"},
                            {"name",name},{"root",u8(dir)},{"kind",opt.lib?"module-provider":opt.workspace?"workspace":"application"},
                            {"manifest","cx.toml"},{"files",created},{"next",next}});
     }else{
-        cout << "Created  " << u8(dir) << "\n";
-        if(opt.command=="new")cout << "  cd " << name << "\n";
-        cout << "  cx " << next[1] << " --offline\n";
+        std::cout << "Created  " << u8(dir) << "\n";
+        if(opt.command=="new")std::cout << "  cd " << name << "\n";
+        std::cout << "  cx " << next[1] << " --offline\n";
     }
 }
 
@@ -166,8 +168,8 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
             // package-only lock, with no compiler execution admission.
             update_package_lock(plan,opt);
         }
-        if(opt.json)cout << json_text(resolution_event(plan,opt,nullptr,before,&graph));
-        else cout << "Package-only " << opt.command << " for " << join(plan.roots,", ") << "\n";
+        if(opt.json)std::cout << json_text(resolution_event(plan,opt,nullptr,before,&graph));
+        else std::cout << "Package-only " << opt.command << " for " << join(plan.roots,", ") << "\n";
         return 0;
     }
     auto compiler = compiler_for(plan, opt);
@@ -189,7 +191,7 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
     };
     if (opt.command == "update" && opt.dry) {
         if (opt.json)
-            cout << json_text(resolution_event(plan, opt, compiler, lock_bytes()));
+            std::cout << json_text(resolution_event(plan, opt, compiler, lock_bytes()));
         else
             show(plan, opt);
         return 0;
@@ -243,14 +245,14 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
         if (opt.command == "fetch")
             export_bundle(plan, opt);
         if (opt.json)
-            cout << json_text(resolution_event(plan, opt, compiler, before));
+            std::cout << json_text(resolution_event(plan, opt, compiler, before));
         return 0;
     }
     if (opt.command == "lock") {
         if (opt.json)
-            cout << json_text(resolution_event(plan, opt, compiler, before));
+            std::cout << json_text(resolution_event(plan, opt, compiler, before));
         else
-            cout << "Lock verified for " << join(plan.roots, ", ") << "\n";
+            std::cout << "Lock verified for " << join(plan.roots, ", ") << "\n";
         return 0;
     }
     return run_checked(plan, compiler, effective);
@@ -501,6 +503,8 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
            !opt.modules.empty())
             fail("cpp2","the current built-in Cpp2 scope admits individual source-only TUs, not modules, grouped proof or legacy translation");
     }
+    const bool runtime_obligations=native_runtime_obligation_requested(plan);
+    if(runtime_obligations)(void)native_strict_program(plan,opt);
     const bool sdk_headers=native_sdk_headers_requested(plan);
     if(sdk_headers)native_sdk_header_application(plan,opt);
     const bool sdk_system=native_sdk_system_requested(plan);
@@ -512,19 +516,24 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
     const bool sdk_module=!sdk_module_component.empty();
     if(sdk_module)(void)native_sdk_module_application(plan,opt);
     const bool module_batch=native_module_batch_requested(plan);
-    if(module_batch)(void)native_module_batch_application(plan,opt);
+    const bool strict_module_group=native_strict_module_requested(plan,opt);
+    if(module_batch&&!strict_module_group)(void)native_module_batch_application(plan,opt);
     const auto selected=choose_compiler(plan,opt);
     Compiler target(sdk_module?(sdk_module_component=="core-module"?"native-sdk-core-module":"native-sdk-modules"):
-                    sdk_headers?"native-sdk-core-headers":sdk_system?"native-sdk-system":sdk_network?"native-sdk-network":native_strict_request(opt)?"native-strict":selected,
+                    runtime_obligations?"native-sdk-freestanding-runtime":sdk_headers?"native-sdk-core-headers":sdk_system?"native-sdk-system":sdk_network?"native-sdk-network":native_strict_request(opt)?"native-strict":selected,
                     plan.root,plan.target.id);
     const bool independent_native=native_cxc_sdk(target);
+    if(runtime_obligations&&(!independent_native||!native_runtime_obligation_capability(target.native_sdk_discovery)))
+        fail("ownership","selected CXCfronted lacks matching scoped runtime obligations");
     if(cpp2 && (!independent_native || !native_cpp2_capability(target.native_sdk_discovery)))
         fail("cpp2","selected CXCfronted SDK lacks native-cpp2-scalar-v1");
     if (native_strict_request(opt) && !independent_native)
         fail("compiler","the Native-safe product requires an independent CXCfronted SDK");
+    if(strict_module_group&&!native_strict_module_capability(target.native_sdk_discovery))
+        reject_unproved_module_graph(strict_module_graph_preflight(plan,target,opt));
     if(ordinary_native_dag(opt) && !independent_native)
         fail("compiler","ordinary-native requires the independent CXCfronted SDK");
-    if (independent_native && !ordinary_native_dag(opt) && !module_batch && !sdk_module) {
+    if (independent_native && !ordinary_native_dag(opt) && !module_batch && !sdk_module && !strict_module_group) {
         const bool importer=native_module_importer_requested(plan);
         const bool provider=native_module_provider_requested(plan);
         const bool single=provider || importer || opt.command=="run" ||
@@ -558,7 +567,7 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
                 (!provider && ((kind!="app" && kind!="test") ||
                                (opt.command=="run" && kind!="app") || model.value("modules", false))) ||
                 model.contains("precompile") ||
-                (model.contains("sdkComponent") && model.value("sdkComponent",string{})!="core-headers") || model.contains("generators") ||
+                (model.contains("sdkComponent") && model.value("sdkComponent",string{})!="core-headers" && !runtime_obligations) || model.contains("generators") ||
                 model.contains("generatorsDev") || model.contains("generatorsRelease") || model.contains("generateHeader") ||
                 model.contains("api") || model.contains("resources") || node.cfg.contains("cuda") ||
                 required.value("reflection", false) || required.value("contracts", false) ||
@@ -691,11 +700,14 @@ NativeSdkSelection discover_native_sdk(const Path& driver,const string& target,c
     if(native_sdk_selected(selected,"network") &&
        info.value("networkFoundationScope",string{})!="native-loopback-foundation-v1")
         fail("sdk","CXCfronted lacks native-loopback-foundation-v1");
+    if(selected==native_selected_runtime_components() &&
+       info.value("nativeRuntimeObligationScope",string{})!=native_runtime_obligation_scope)
+        fail("sdk","CXCfronted lacks selected runtime-obligation capability");
     const auto prefix=native_sdk_prefix(driver);
     if(!prefix)
         fail("sdk","the Native SDK driver must be a canonical PREFIX/bin/cxc");
     Strings inspect={"sdk","inspect","--root",u8(*prefix),"--target",host().id,"--json"};
-    const auto component=selected.back();
+    const auto component=selected==native_selected_runtime_components()?string("freestanding-runtime"):selected.back();
     if(component!="core")inspect.insert(inspect.end(),{"--component",component});
     const auto discovery=run_process(driver,inspect,fs::current_path());
     if(discovery.status)
@@ -706,16 +718,34 @@ NativeSdkSelection discover_native_sdk(const Path& driver,const string& target,c
         fail("sdk","CXCfronted returned invalid or mismatched native SDK discovery");
     const auto cpp2_version=info.find("cpp2FrontendScope");
     const auto& capabilities=inspected->at("capabilities");
+    if(selected==native_selected_runtime_components() &&
+       capabilities.at("nativeRuntimeObligationScope")!=info.at("nativeRuntimeObligationScope"))
+        fail("sdk","CXCfronted runtime-obligation capability mismatch");
     const auto cpp2_discovery=capabilities.find("cpp2FrontendScope");
     if((cpp2_version==info.end())!=(cpp2_discovery==capabilities.end()) ||
        (cpp2_version!=info.end() && (!cpp2_version->is_string()||*cpp2_version!=*cpp2_discovery)))
         fail("sdk","CXCfronted returned inconsistent built-in Cpp2 capability");
+    const auto strict_module_version=info.find("strictModuleProgramScope");
+    const auto strict_module_discovery=capabilities.find("strictModuleProgramScope");
+    if((strict_module_version!=info.end())!=(strict_module_discovery!=capabilities.end()) ||
+       (strict_module_version!=info.end()&&(!strict_module_version->is_string()||*strict_module_version!=*strict_module_discovery)))
+        fail("sdk","CXCfronted returned inconsistent Strict module program capability");
+    const auto strict_chain_version=info.find("strictModuleChainScope");
+    const auto strict_chain_discovery=capabilities.find("strictModuleChainScope");
+    if((strict_chain_version!=info.end())!=(strict_chain_discovery!=capabilities.end()) ||
+       (strict_chain_version!=info.end()&&(!strict_chain_version->is_string()||*strict_chain_version!=*strict_chain_discovery)))
+        fail("sdk","CXCfronted returned inconsistent Strict module chain capability");
+    const auto strict_groups_version=info.find("strictModuleGroupsScope");
+    const auto strict_groups_discovery=capabilities.find("strictModuleGroupsScope");
+    if((strict_groups_version!=info.end())!=(strict_groups_discovery!=capabilities.end()) ||
+       (strict_groups_version!=info.end()&&(!strict_groups_version->is_string()||*strict_groups_version!=*strict_groups_discovery)))
+        fail("sdk","CXCfronted returned inconsistent Strict module source group capability");
     return {std::move(*identity),std::move(*inspected)};
 }
 
 Compiler::Compiler(const string &selection, const Path &root, const string &target) {
     const bool native_required=selection=="native-strict" || selection=="native-sdk-modules" ||
-                               selection=="native-sdk-core-headers" || selection=="native-sdk-core-module" || selection=="native-sdk-system" || selection=="native-sdk-network";
+                               selection=="native-sdk-core-headers" || selection=="native-sdk-core-module" || selection=="native-sdk-system" || selection=="native-sdk-network" || selection=="native-sdk-freestanding-runtime";
     const auto selected=native_required ? string("cxc") : selection;
     if(native_required && !target.empty() && target!=host().id)
         fail("compiler","the Native-safe stage requires the local Linux x64 target");
@@ -759,6 +789,7 @@ Compiler::Compiler(const string &selection, const Path &root, const string &targ
         else if(selection=="native-sdk-core-module")components={"core-module"};
         else if(selection=="native-sdk-system")components={"system"};
         else if(selection=="native-sdk-network")components={"network"};
+        else if(selection=="native-sdk-freestanding-runtime")components={"freestanding-runtime"};
         auto discovered=discover_native_sdk(exe,target,components);
         native_sdk_discovery=std::move(discovered.report);
         family="cxc";version=discovered.identity.version;triple=native_sdk_discovery.at("triple").get<string>();
@@ -1020,7 +1051,7 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
         return 0;
     }
     if (opt.command == "schema") {
-        cout << manifest_schema().dump(2) << "\n";
+        std::cout << manifest_schema().dump(2) << "\n";
         return 0;
     }
     if (opt.command == "doctor") {
@@ -1080,9 +1111,9 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
                 {"host", host().id},    {"manifest", "TOML 1.0"}, {"parser", "toml++ 3.4.0"},
                 {"compiler", c.data()}, {"cxx", u8(c.exe)},       {"stdModule", u8(c.std_module)},
                 {"cpp23", true}};
-            cout << summary.dump(2) << "\n";
+            std::cout << summary.dump(2) << "\n";
         } else {
-            cout << "CX " << CX_VERSION << "  " << host().id << "\n"
+            std::cout << "CX " << CX_VERSION << "  " << host().id << "\n"
                  << "  TOML 1.0      toml++ 3.4.0 (built in)\n"
                  << "  " << c.family << " " << c.version << "    " << u8(c.exe) << "  (" << c.triple
                  << ")\n"
@@ -1155,7 +1186,7 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
         }
         if (!opt.selector.empty() && !doc.contains("packages"))
             fail("member", "unknown package " + opt.selector);
-        cout << doc.dump(2) << "\n";
+        std::cout << doc.dump(2) << "\n";
         return 0;
     }
     if (opt.command == "fetch" && !opt.source.empty()) {
@@ -1165,7 +1196,7 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
         auto manifest = import_bundle(project.root, opt);
         if (opt.install_sdk) {
             if (opt.json) {
-                cout << json_text({{"format", "cx-restore/1"},
+                std::cout << json_text({{"format", "cx-restore/1"},
                                    {"schema", 1},
                                    {"status", "restored"},
                                    {"request", manifest.at("request")},
@@ -1192,7 +1223,7 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
         if(opt.json){
             if(opt.command=="tree" || opt.command=="why"){
                 const auto graph=dependency_graph(resolved.at(0),opt);
-                cout << json_text(graph);
+                std::cout << json_text(graph);
                 return graph.at("status")=="blocked"?1:0;
             }
             Json result=Json::array();
@@ -1202,7 +1233,7 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
                 if(graph.at("status")=="blocked")failed=1;
                 result.push_back(std::move(graph));
             }
-            cout << (opt.all_targets?result:result.at(0)).dump(2) << "\n";
+            std::cout << (opt.all_targets?result:result.at(0)).dump(2) << "\n";
             return failed;
         }
         int failed=0;
@@ -1226,13 +1257,13 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
                 auto *err = dynamic_cast<const internal::Failure *>(&e);
                 auto issue = failure("build", err ? err->code : "error", e.what());
                 item.update(issue);
-                cerr << "cx[" << plan.target.id << "] " << e.what() << "\n";
+                std::cerr << "cx[" << plan.target.id << "] " << e.what() << "\n";
                 ++failed;
             }
             results.push_back(std::move(item));
         }
         if (opt.json)
-            cout << json_text({{"format", "cx-build-matrix/1"},
+            std::cout << json_text({{"format", "cx-build-matrix/1"},
                                {"schema", 1},
                                {"ok", !failed},
                                {"failed", failed},

@@ -1,4 +1,5 @@
 #include "native_sdk_discovery.hpp"
+#include <iostream>
 #include "manifest.hpp"
 #include "cxlib_wait.hpp"
 #include "programs.hpp"
@@ -24,9 +25,9 @@ int native_sdk_show(const Options& opt,const Strings& components) {
         {"frontendIdentityScope","native-cxc-in-process"},{"nativeSdk",selection.report},
         {"driver",u8(driver)},{"execution",target_runner(opt.target)},{"scanner",nullptr},{"std",nullptr},
         {"manifest","TOML 1.0"},{"parser","toml++ 3.4.0"}};
-    if(opt.json)cout<<info.dump(2)<<"\n";
+    if(opt.json)std::cout<<info.dump(2)<<"\n";
     else for(const auto& [key,value]:info.items())
-        cout<<key<<"  "<<(value.is_string()?value.get<string>():value.dump())<<"\n";
+        std::cout<<key<<"  "<<(value.is_string()?value.get<string>():value.dump())<<"\n";
     return 0;
 }
 int environment(const Options &opt) {
@@ -44,7 +45,7 @@ int environment(const Options &opt) {
             info["execution"] = installed ? target_runner(id) : "planning";
             list.push_back(info);
             if (!opt.json)
-                cout << (here ? "* " : "  ") << id
+                std::cout << (here ? "* " : "  ") << id
                      << (here                             ? "  native host"
                          : installed && wasm_target(id)   ? "  cross compile + Wasmtime"
                          : installed && windows_cross(id) ? "  cross compile, " + target_runner(id)
@@ -53,7 +54,7 @@ int environment(const Options &opt) {
                      << "\n";
         }
         if (opt.json)
-            cout << list.dump(2) << "\n";
+            std::cout << list.dump(2) << "\n";
         return 0;
     }
     if(opt.command=="toolchain")return native_sdk_show(opt,{});
@@ -136,7 +137,7 @@ int environment(const Options &opt) {
             throw;
         }
         if (opt.json)
-            cout << json_text({{"format", "cx-pin/1"},
+            std::cout << json_text({{"format", "cx-pin/1"},
                                {"schema", 1},
                                {"target", target},
                                {"compiler", compiler.data()},
@@ -145,7 +146,7 @@ int environment(const Options &opt) {
                                {"manifest", u8(file.filename())},
                                {"lockSha256", file_hash(p.root / "cx.lock")}});
         else
-            cout << "Pinned " << target << " " << compiler.family << " " << compiler.version
+            std::cout << "Pinned " << target << " " << compiler.family << " " << compiler.version
                  << " in " << u8(file) << "\n";
         return 0;
     }

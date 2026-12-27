@@ -1,4 +1,5 @@
 #include "sdk.hpp"
+#include <iostream>
 #include "sdk_profile_materials.hpp"
 #include "sdk_native_descriptor.hpp"
 #include "sdk_file_record.hpp"
@@ -450,11 +451,11 @@ Json install(const Options &o, const Path &store, const string &requested) {
 
 void print(const Json &data, bool json) {
     if (json) {
-        cout << data.dump(2) << "\n";
+        std::cout << data.dump(2) << "\n";
         return;
     }
     for (auto &row : data) {
-        cout << row.at("id").get<string>() << "  " << row.at("target").get<string>() << "  "
+        std::cout << row.at("id").get<string>() << "  " << row.at("target").get<string>() << "  "
              << row.value("compiler", "") << "  " << row.value("path", "") << "  "
              << row.value("verification", "") << "\n";
     }
@@ -612,10 +613,10 @@ void install_sdk_files(const Path &dir, const Json &tools, const Json &request,
     install(native, store_dir(), {});
     if (target != host().id)
         install(cross, targets(), target);
-    cerr << " Restored tools. Select cx +" << sdk << " build --locked --offline";
+    std::cerr << " Restored tools. Select cx +" << sdk << " build --locked --offline";
     if (target != host().id)
-        cerr << " --target " << target;
-    cerr << "\n";
+        std::cerr << " --target " << target;
+    std::cerr << "\n";
 }
 void exec_sdk(const string &id, Strings args) {
     if (!valid_id(id))

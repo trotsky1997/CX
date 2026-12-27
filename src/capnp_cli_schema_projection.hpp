@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include <cx/model/capnp_schema.hpp>
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
 #include <iomanip>
 #include <sstream>
 #include <utility>

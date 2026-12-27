@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "codec.hpp"
+#include "codec_padding.hpp"
 #include <array>
 #include <stdexcept>
 
@@ -51,7 +52,7 @@ std::string base64(std::string_view bytes) {
 std::optional<std::string> unbase64(std::string_view text, size_t limit) {
     if (text.size() % 4)
         return std::nullopt;
-    const unsigned pad = text.ends_with("==") ? 2 : text.ends_with("=") ? 1 : 0;
+    const unsigned pad = codec_detail::base64_padding(text);
     size_t size = text.size() / 4 * 3 - pad;
     if (size > limit)
         return std::nullopt;

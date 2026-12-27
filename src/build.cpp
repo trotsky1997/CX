@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include <iostream>
 #include "resolutions.hpp"
 #include "diagnostic.hpp"
 #include "cps_consumer.hpp"
@@ -30,6 +31,8 @@
 #include "native_module_provider.hpp"
 #include "native_module_importer.hpp"
 #include "native_module_batch.hpp"
+#include "native_strict_module_execution.hpp"
+#include "native_runtime_obligation_image.hpp"
 #include "native_sdk_module.hpp"
 #include "native_ownership_profile.hpp"
 #include "native_sdk_discovery.hpp"
@@ -427,13 +430,13 @@ struct Group {
                 (current(stamp, action, {dst}) || restore_action(plan.root, action, {dst}))) {
                 if (!current(stamp, action, {dst}))
                     record(stamp, action, {dst});
-                cerr << " Reusing  " << id << "/" << label << " (verified generated module)\n";
+                std::cerr << " Reusing  " << id << "/" << label << " (verified generated module)\n";
                 add(id, dst, false, {}, gen.at("provides"));
                 continue;
             }
             Temp tmp;
             auto output = tmp.dir / dst.filename();
-            cerr << "Generate  " << id << "/" << label << " via " << tool_id
+            std::cerr << "Generate  " << id << "/" << label << " via " << tool_id
                  << (cacheable ? "" : " (opaque task, not cached)") << "\n";
             if (sealed) {
 #ifdef _WIN32
@@ -752,7 +755,7 @@ struct Group {
                                 ")\n" + trim(scan.err + "\n" + scan.out),
                             u.file, base, &opt);
             if (!scan.err.empty())
-                std::osyncstream(cerr) << scan.err;
+                std::osyncstream(std::cerr) << scan.err;
             write(base / (name + ".ddi"), scan.out);
         }
         args.insert(args.end(),
@@ -767,7 +770,7 @@ struct Group {
             fail_source("compiler", "preprocessing " + u.label + "\n" + prep.err, u.file, base,
                         &opt);
         if (!prep.err.empty())
-            std::osyncstream(cerr) << prep.err;
+            std::osyncstream(std::cerr) << prep.err;
         if (!u.c_source())
             module_dependencies(u, name);
         // Retain the real scanner output with the exact include closure. An import
@@ -1156,7 +1159,7 @@ struct Group {
                 u.hit = true;
                 u.reason = "verified syntax and type check";
             } else {
-                std::osyncstream(cerr) << "   Check  " << u.label << "\n";
+                std::osyncstream(std::cerr) << "   Check  " << u.label << "\n";
                 u.messages = compile_source(cc, plan.root, base, u.file, u.command,
                                             "checking " + u.label, u.diagnostics, opt, &diagnostic_policy, collect_facts ? &u.compile_facts : nullptr);
                 record(receipt, u.key, {});
@@ -1183,7 +1186,7 @@ struct Group {
                     } else
                         u.reason = "compiled SDK module in shared cache";
                 } else {
-                    std::osyncstream(cerr)
+                    std::osyncstream(std::cerr)
                         << " Compile  " << u.label
                         << (u.module.empty() ? "" : "  [" + u.module + "]") << "\n";
                     if (u.device())
@@ -1568,7 +1571,7 @@ struct Builder {
                 return {};
             }
             if (opt.command == "build" && !opt.json)
-                cout << u8(result) << "\n";
+                std::cout << u8(result) << "\n";
             return result;
         }
         if (testing && opt.command == "boundary") {
@@ -1610,7 +1613,7 @@ struct Builder {
         if (!pkg.is_host)
             outputs[pkg.id] = u8(result);
         if (opt.command == "build" && !pkg.is_host && !opt.json)
-            cout << u8(result) << "\n";
+            std::cout << u8(result) << "\n";
         return result;
     }
 };
@@ -1689,7 +1692,7 @@ int execute_native_provider(const Plan& plan,const Compiler& cc,const Options& o
                {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
                    std::chrono::steady_clock::now()-started).count()}}}};
     if(opt.json) build_event(opt,data);
-    else cout << "Native module provider object: " << u8(product.object) << "\nNative module BMI: " << u8(product.bmi) << "\n";
+    else std::cout << "Native module provider object: " << u8(product.object) << "\nNative module BMI: " << u8(product.bmi) << "\n";
     transaction.keep=true;
     return 0;
 }
@@ -1754,7 +1757,7 @@ int execute_native_importer(const Plan& plan,const Compiler& cc,const Options& o
     transaction.keep=true;
     if(opt.command=="run") return launch(app,opt,plan.root,data);
     if(opt.json) build_event(opt,data);
-    else cout << u8(app) << "\n";
+    else std::cout << u8(app) << "\n";
     return 0;
 }
 int execute_native_sdk_module(const Plan& plan,const Compiler& cc,const Options& opt) {
@@ -1826,7 +1829,7 @@ int execute_native_sdk_module(const Plan& plan,const Compiler& cc,const Options&
     if(opt.command=="run")
         return launch(tx.published(app),native_app_run_options(plan.nodes.at(application.app).cfg.at("native"),opt),plan.root,data);
     if(opt.json)build_event(opt,data);
-    else cout<<published(app)<<"\n";
+    else std::cout<<published(app)<<"\n";
     return 0;
 }
 int execute_native_module_batch(const Plan& plan,const Compiler& cc,const Options& opt) {
@@ -2093,10 +2096,146 @@ int execute_native_module_batch(const Plan& plan,const Compiler& cc,const Option
     if(batch)data["nativeModuleBatch"]=*batch;
     if(opt.command=="run")return launch(executable,opt,plan.root,data);
     if(opt.json)build_event(opt,data);
-    else cout<<u8(executable)<<"\n";
+    else std::cout<<u8(executable)<<"\n";
+    return 0;
+}
+int execute_native_strict_module_program(const Plan& plan,const Compiler& cc,const Options& opt) {
+    const auto started=std::chrono::steady_clock::now();
+    if(!native_cxc_sdk(cc)||!native_strict_module_capability(cc.native_sdk_discovery))
+        fail("module","selected CXCfronted cannot prove a same-invocation Strict module program");
+    const auto selection=native_strict_module_application(plan,opt,strict_module_graph_preflight(plan,cc,opt),native_strict_module_chain_capability(cc.native_sdk_discovery),native_strict_module_groups_capability(cc.native_sdk_discovery));
+    const auto& program=selection.program;
+    const auto package_graph=package_action_graph(plan,plan.lock_request);
+    if(package_graph.at("status")!="resolved")fail("module","Strict module program requires a closed selected package graph");
+    const auto parent=artifact(plan.root,"native-strict-module-program","Native Strict module grouped products");
+    fs::create_directories(parent);
+    if(fs::is_symlink(parent))fail("module","Strict module program requires a physical artifact parent");
+    const auto fresh=local(parent,nonce(),"Native Strict module grouped transaction");
+    if(!fs::create_directory(fresh))fail("module","cannot create fresh Strict module program transaction");
+    ProviderProducts transaction{fresh};
+    const auto object=fresh/"combined.o",facts=fresh/"ownership.json",manifest=fresh/"module-program.tsv";
+    const auto request=native_strict_module_request(selection);
+    write(manifest,request);
+    Strings args={"--backend=native","--target=linux","--compile-device=cpu","-std=c++"+std::to_string(program.edition),
+                  "-fdiagnostics-color=never"};
+    cc.runtime_flags(args);
+    args.insert(args.end(),{"-nostdinc","-nostdinc++",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+        "-fmodules-ts","--strict","--strict-module-program="+u8(manifest),opt.release?"-O2":"-O0",
+        "--ownership-facts="+u8(facts),"-c","-o",u8(object)});
+    Json diagnostics;
+    const auto before=std::chrono::steady_clock::now();
+    compile_source(cc,plan.root,plan.root,selection.units.back().source,args,
+        "compiling Native Strict module program",diagnostics,opt);
+    const auto unit_us=std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now()-before).count();
+    const auto safe=native_runtime_strict_sidecar(object);
+    for(const auto& file:{object,facts,safe,manifest})
+        if(fs::is_symlink(file)||!fs::is_regular_file(file))
+            fail("module","Strict module program did not produce a fresh object and paired proofs");
+    if(fs::file_size(facts)>1024*1024||fs::file_size(safe)>1024*1024||
+       fs::file_size(manifest)!=request.size()||read(manifest)!=request)
+        fail("module","Strict module program proof bounds or selected manifest mismatch");
+    const auto object_bytes=require_native_dag_object(object);
+    const auto safety=native_runtime_strict_report(read(safe),program.edition);
+    if(!safety)fail("module","invalid Strict module program safety proof");
+    const auto ownership=native_ownership_report(read(facts),program.sources,program.edition,object,object_bytes,*safety);
+    if(!ownership||!native_strict_module_report(*ownership,selection,request.size()))
+        fail("module","invalid or mismatched same-invocation Strict module program ownership proof");
+    const auto app=local(fresh,program.output,"Strict module program application");
+    if(fs::exists(app))fail("module","Strict module program application conflicts with current artifacts");
+    Strings link_args={u8(object)};
+    cc.runtime_flags(link_args);
+    link_args.insert(link_args.end(),{"--linker=cxclinker",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+                                       "-o",u8(app)+".pending"});
+    const auto linked=link_product(plan.root,cc,opt,"",app,cc.exe,link_args,{u8(object)},"app",{});
+    auto graph=selection.graph;
+    graph["bodySafety"]="proved-closed-source";graph["accepted"]=true;
+    graph["proofSource"]="native-strict-module-program-v1";
+    Json data={{"schema",1},{"compiler",cc.data()},{"plan",plan.data()},{"status","linked"},
+        {"compiled",1},{"cached",0},{"nativeOwnership",*ownership},{"nativeStrictModuleProgram",ownership->at("moduleProgram")},
+        {"moduleImportMode","strict-closed-source"},{"nativeModuleGraph",graph},{"packageActionGraph",package_graph},
+        {"nativeSafety",{{"scope","native-runtime-scope-v1"},{"fullStrict",false},{"frontend","CXCfronted"}}},
+        {"units",Json::array({{{"sources",program.sources},{"object",u8(object)},{"nativeSafety",*safety},{"microseconds",unit_us}}})},
+        {"outputs",{{"app",u8(app)},{"object",u8(object)},{"manifest",u8(manifest)},{"ownership",u8(facts)}}},
+        {"links",{{program.app,link_args}}},{"linkDetails",{{program.app,linked.details}}},
+        {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now()-started).count()}}}};
+    transaction.keep=true;
+    if(opt.command=="run")return launch(app,opt,plan.root,data);
+    if(opt.json)build_event(opt,data);
+    else std::cout<<u8(app)<<"\n";
+    return 0;
+}
+int execute_native_runtime_obligation_program(const Plan& plan,const Compiler& cc,const Options& opt) {
+    const auto started=std::chrono::steady_clock::now();
+    const auto program=native_strict_program(plan,opt);
+    if(!native_runtime_obligation_requested(plan)||!native_runtime_obligation_capability(cc.native_sdk_discovery))
+        fail("ownership","runtime-obligation transaction capability does not match");
+    const auto parent=artifact(plan.root,"native-strict-program","Native Strict grouped products");
+    fs::create_directories(parent);
+    if(fs::is_symlink(parent))fail("ownership","runtime-obligation transaction requires physical artifact parent");
+    const auto fresh=local(parent,nonce(),"Native runtime-obligation transaction");
+    if(!fs::create_directory(fresh))fail("ownership","cannot create fresh runtime-obligation transaction");
+    ProviderProducts transaction{fresh};
+    const auto source=local(plan.root,program.sources.front(),"Native runtime-obligation source");
+    if(!fs::is_regular_file(source)||fs::is_symlink(source)||
+        source!=(plan.root/path(program.sources.front())).lexically_normal())
+        fail("ownership","runtime-obligation source must be canonical and local");
+    const auto object=fresh/"source.obj",facts=fresh/"provisional.json",
+        typed=fresh/"typed.json",deps=fresh/"dependencies.json",final=fresh/"runtime-closure.json";
+    Strings args={"--target=linux","-std=c++"+std::to_string(program.edition),"-O0","-ffreestanding","-fdiagnostics-color=never"};
+    cc.runtime_flags(args);
+    args.insert(args.end(),{"-nostdinc","-nostdinc++",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+        "--sdk-component=freestanding-runtime","--ownership-facts="+u8(facts),"--typed-facts="+u8(typed),
+        "--dependency-facts="+u8(deps),"-c",u8(source),"-o",u8(object)});
+    Json diagnostics;
+    const auto before=std::chrono::steady_clock::now();
+    // This compile is intentionally not an accepted Strict object. No
+    // ordinary fallback, no reuse: the explicit requested obligation is
+    // independently discharged below or this transaction is discarded.
+    auto provisional_opt=opt;
+    // This only selects the local diagnostic observer. The same pinned
+    // compiler and exact explicit obligation flags are used in the one
+    // compile; no alternate compiler or retry is permitted.
+    provisional_opt.compiler="cxc";provisional_opt.execution_mode="ordinary-native";
+    compile_source(cc,plan.root,plan.root,source,args,"compiling scoped Native runtime obligation",diagnostics,provisional_opt);
+    const auto unit_us=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-before).count();
+    if(fs::is_symlink(object)||!fs::is_regular_file(object))fail("ownership","missing provisional physical object");
+    const auto bytes=require_native_dag_object(object);
+    const auto r=read_runtime_obligation_json(facts),t=read_runtime_obligation_json(typed),d=read_runtime_obligation_json(deps);
+    if(!r||!t||!d||!native_provisional_compile(*r,*t,*d,source,object,program.edition,bytes,cc.native_sdk_discovery))
+        fail("ownership","invalid nonfinal runtime-obligation compile receipt");
+    const auto app=local(fresh,program.output,"Native runtime-obligation application");
+    if(fs::exists(app))fail("ownership","runtime-obligation output collides with current artifacts");
+    Strings link_args={u8(object),"--target=linux","-std=c++"+std::to_string(program.edition),"-O0","-ffreestanding","-nostdinc","-nostdinc++"};
+    cc.runtime_flags(link_args);
+    link_args.insert(link_args.end(),{"--linker=cxclinker",native_sdk_sysroot_argument(cc.native_sdk_discovery),
+        "--sdk-component=freestanding-runtime","-o",u8(app)+".pending"});
+    const auto linked=link_product(plan.root,cc,opt,"",app,cc.exe,link_args,{u8(object)},"app",{});
+    if(!linked.details.contains("nativeLink")||
+       !native_runtime_obligation_link(*r,linked.details.at("nativeLink"),object,app,cc.native_sdk_discovery))
+        fail("ownership","selected runtime obligation was not discharged by actual linked image");
+    const Json proof={{"schema","cx.native-runtime-obligations.v1"},{"scope",native_runtime_obligation_scope},
+        {"accepted",true},{"fullStrict",false},{"compileReceipt",*r},
+        {"linkClosure",linked.details.at("nativeLink").at("runtimeObligationClosure")},
+        {"image",u8(app)},{"imageBytes",fs::file_size(app)}};
+    write(final,proof.dump());
+    Json data={{"schema",1},{"compiler",cc.data()},{"plan",plan.data()},{"status","linked"},
+        {"compiled",1},{"cached",0},{"nativeRuntimeObligations",proof},
+        {"nativeSafety",{{"scope",native_runtime_obligation_scope},{"fullStrict",false},{"frontend","CXCfronted"}}},
+        {"units",Json::array({{{"source",u8(source)},{"object",u8(object)},{"microseconds",unit_us}}})},
+        {"outputs",{{"app",u8(app)},{"object",u8(object)},{"provisional",u8(facts)},{"runtimeClosure",u8(final)}}},
+        {"links",{{program.app,link_args}}},{"linkDetails",{{program.app,linked.details}}},
+        {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now()-started).count()}}}};
+    transaction.keep=true;
+    if(opt.command=="run")return launch(app,opt,plan.root,data);
+    if(opt.json)build_event(opt,data);
+    else std::cout<<u8(app)<<"\n";
     return 0;
 }
 int execute_native_strict_program(const Plan& plan,const Compiler& cc,const Options& opt) {
+    if(native_runtime_obligation_requested(plan))return execute_native_runtime_obligation_program(plan,cc,opt);
     const auto started=std::chrono::steady_clock::now();
     const auto program=native_strict_program(plan,opt);
     const auto parent=artifact(plan.root,"native-strict-program","Native Strict grouped products");
@@ -2156,7 +2295,7 @@ int execute_native_strict_program(const Plan& plan,const Compiler& cc,const Opti
     transaction.keep=true;
     if(opt.command=="run")return launch(app,opt,plan.root,data);
     if(opt.json)build_event(opt,data);
-    else cout << u8(app) << "\n";
+    else std::cout << u8(app) << "\n";
     return 0;
 }
 int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options& opt) {
@@ -2352,7 +2491,7 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
         Suite suite{plan,opt,cc};suite.run_native(root_node,executable,u8(executable));return suite.finish("",&data);
     }
     if(opt.json)build_event(opt,data);
-    else cout<<u8(executable)<<"\n";
+    else std::cout<<u8(executable)<<"\n";
     return 0;
 }
 } // namespace
@@ -2360,6 +2499,7 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
 int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
     if(ordinary_native_dag(opt))return execute_native_package_dag(plan,cc,opt);
     if(native_sdk_module_requested(plan))return execute_native_sdk_module(plan,cc,opt);
+    if(native_strict_module_requested(plan,opt))return execute_native_strict_module_program(plan,cc,opt);
     if(native_module_batch_requested(plan))return execute_native_module_batch(plan,cc,opt);
     if(opt.execution_mode=="strict-program"){
         if(!native_cxc_sdk(cc) || !native_strict_request(opt))fail("ownership","strict-program requires CXCfronted");
@@ -2463,7 +2603,7 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
                           {"reusedInputRecords", inputs.reused_paths.load()},
                           {"prefetchHints", inputs.prefetched.load()}};
     if (opt.timings || !env("CX_TIMINGS").empty())
-        cerr << " Timings  " << summary.at("timings").dump() << "\n";
+        std::cerr << " Timings  " << summary.at("timings").dump() << "\n";
     if (opt.command == "call" && opt.interaction) {
         auto &step = *opt.interaction;
         step.compiler = cc.data();
@@ -2486,7 +2626,7 @@ int execute(const Plan &plan, const Compiler &cc, const Options &opt) {
             plan.root, cc.data(), observed_workspace, Json::object(), inputs.project);
     write(artifact_root(plan.root) / "compile_commands.json", builder.database.dump(2) + "\n");
     build_event(opt, summary);
-    cerr << "Finished  " << builder.compiled << " compiled, " << builder.hits << " cached\n";
+    std::cerr << "Finished  " << builder.compiled << " compiled, " << builder.hits << " cached\n";
     if (opt.command == "boundary")
         return examine_boundary(plan, cc, opt, builder.boundary_products);
     if (opt.command == "call")

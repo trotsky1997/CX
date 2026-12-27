@@ -3,6 +3,7 @@
 #include "cx.hpp"
 #include "native_sources.hpp"
 #include "native_cxc_profile.hpp"
+#include "native_runtime_obligation.hpp"
 
 namespace cx {
 inline bool native_ownership_capability(const Json& info) {
@@ -23,13 +24,20 @@ inline NativeStrictProgram native_strict_program(const Plan& plan,const Options&
     const auto& model=app.cfg.at("native");
     if(model.value("kind",string{})!="app" || model.value("modules",false) || app.cfg.contains("exports"))
         fail("ownership","strict-program needs a non-module Native app");
+    const bool obligations=native_runtime_obligation_requested(plan);
+    if(obligations&&(model.value("sdkComponent",string{})!="freestanding-runtime"||
+        model.value("runtimeObligations",string{})!=native_runtime_obligation_scope||
+        plan.target.id!="linux-x64"||!opt.offline||opt.release||
+        (!opt.compile_device.empty()&&opt.compile_device!="cpu")))
+        fail("ownership","runtime obligations require explicit matching freestanding-runtime, local CPU offline dev application");
     static const std::set<string> allowed={"kind","output","outputDev","outputRelease",
                                           "modules","sources","sourcesRelease"};
-    for(const auto& [key,value]:model.items())if(!allowed.contains(key))
+    for(const auto& [key,value]:model.items())if(!allowed.contains(key)&&!(obligations&&(key=="sdkComponent"||key=="runtimeObligations")))
         fail("ownership","unsupported strict-program native."+key);
     const auto sources=native_sources(model,opt.release).get<Strings>();
     std::set<string> unique;
-    if(sources.size()<2 || sources.size()>32)fail("ownership","strict-program requires 2–32 ordered C++ sources");
+    if(obligations?sources.size()!=1:(sources.size()<2||sources.size()>32))
+        fail("ownership",obligations?"runtime obligations require exactly one source":"strict-program requires 2–32 ordered C++ sources");
     for(const auto& source:sources){
         const auto ext=Path(source).extension();
         if((ext!=".cpp" && ext!=".cc" && ext!=".cxx") || !unique.insert(source).second)
@@ -38,7 +46,9 @@ inline NativeStrictProgram native_strict_program(const Plan& plan,const Options&
     const auto output=model.value(opt.release?"outputRelease":"outputDev",model.value("output",string("application")));
     if(output.empty() || Path(output).filename()!=Path(output) || output=="." || output==".." ||
        output=="combined.o" || output=="ownership.json" || output=="combined.o.native-safety.jsonl" ||
-       output.ends_with(".pending"))
+       output.ends_with(".pending") ||
+       (obligations&&(output=="source.obj"||output=="typed.json"||
+        output=="dependencies.json"||output=="provisional.json"||output=="runtime-closure.json")))
         fail("ownership","strict-program requires a distinct local application output name");
     const int edition=app.cfg.at("cpp").get<int>();
     if(!native_supported_edition(edition))fail("ownership","unsupported strict-program C++ edition");

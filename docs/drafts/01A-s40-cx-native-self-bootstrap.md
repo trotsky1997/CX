@@ -1,0 +1,600 @@
+# S40 CX own-source Native Strict self-bootstrap attempt
+
+S40 requires the real complete CX production executable compiled from
+its own exact released source by independent Native CXCfronted,
+with the genuine Strict proofs and actual internal link, followed
+by execution of that newly produced CX. A previously built CX is
+only the explicit command-orchestration seed. A host CMake/Ninja
+binary, a representative toy, a subset of useful public headers,
+an unexecuted plan, one successful source probe, or a Hosted
+compiler cannot satisfy the gate. The scope remains open until
+the full real product and actual run are proved.
+
+The current product workspace's authoritative package is
+packages/cx/cx.toml, not a new reduced package or fabricated
+source list. It explicitly requires C++29, reflection, contracts,
+P2688R7/P2841R7/P2996R13/P3097R3, modules and nine direct local
+workspace dependencies. The actual CMake CX product additionally
+demonstrates the genuine production closure: CX API, runtime/
+ABI, logging/test/model/IPC support, Threads, SQLite3, LibArchive,
+OpenSSL Crypto, YAML, vendored JSON/TOML, generated schema and
+the Clang worker. The entry src/main.cpp reaches actual
+src/cx.hpp and nlohmann/json.hpp, C++ filesystem, streams,
+containers, exceptions and other library/language/runtime
+requirements. These are real product dependencies, not optional
+toy substitutions. The existing independent Native compiler
+and isolated SDK have only their explicitly accepted language,
+runtime, library and proof scopes; no broader reflection/module/
+ownership/standard-library promise is inferred.
+
+The actual orchestration uses the current canonical
+cx project plan --package cx --offline --json and
+cx build --package cx --offline --json against this exact workspace
+with the explicit selected independent Native SDK and no host
+compiler/tool fallback. These are existing product paths, not a
+new reporting-only command. The production manifest is not
+silently weakened, its source list is not replaced, and the
+previous host-built seed is not promoted. The literal package
+configuration inventory is distinct from the actual selected
+canonical package-plan inventory; even a complete declared source
+closure is not an accepted execution or machine proof. When
+admission stops before actual compilation, one genuine required
+own-source entry is tried with the exact actual C++ edition,
+declared include roots and definitions, current Native driver,
+Strict object attempt and actual diagnostic/safety receipts.
+This isolates the real first source/frontend/SDK obstruction;
+it is not a full manifest build with unsupported requirements
+waived. A missing or rejected diagnostic/object is recorded
+as actual partial evidence only, never a success.
+
+The focused inventory unit checks that canonical selected
+source declarations are distinguished from a literal fallback
+manifest, missing/ambiguous sources do not authorize a complete
+closure, and unsafe/outside sources are rejected. The actual
+runner records canonical plan/admission, original required
+entry action where necessary, physical object presence and
+actual executed process argv, diagnostics and observed elapsed
+work. The selected SDK path is explicit and the execution
+environment does not offer a host compiler PATH fallback.
+No manual source hash verification, fabricated object,
+unexpected external communication or repeated unrelated build
+is used. The actual full product admission and required source
+receipt will determine the next minimum genuine integration/
+language/SDK migration, without deleting required product
+semantics to make a gate pass. The actual outcome will be
+recorded below and the S40 release remains blocked unless
+real complete Native Strict bootstrap succeeds.
+
+## Actual first gate and narrowly actionable dependency adaptation
+
+The actual canonical CX plan succeeded with 18 selected local
+packages, 938 declared source entries and 33 package dependency
+edges. The canonical Native Strict build rejected before any
+compile because the existing named module batch executor only
+admits an explicit ordinary-module graph of independent small
+providers. The real product is not that graph: it requests a
+large multi-TU root, dependent providers and C++29 reflection/
+contracts/proposals. The actual imported-body proof is ordinary
+and unproved; switching the product to that mode cannot satisfy
+S40. General Strict module proof/admission remains a concrete
+unresolved requirement, not a setting to silently downgrade.
+
+The actual first required main.cpp entry probe rejected the
+declared third_party/include passed as an external -isystem
+directory: the real installed Native SDK refuses external system
+include search. Inspection of the actual selected plan shows
+exactly two selected packages classify this same vendored local
+directory that way, cx and cx-analyzer. The minimal genuine
+manifest adaptation moves third_party/include to the explicit
+project-owned includes list in each of those two actual manifests.
+The same physical vendored JSON/TOML include content is still
+required, neither suppressed nor substituted. The source lists
+(621 CX root, 36 analyzer), editions, modules flag, reflection/
+contracts/proposals, package dependencies and actual link
+requirements remain unchanged. The actual probe passes the
+authored include kind rather than silently reclassifying a
+system path, requires existing canonical directory paths inside
+the project, and refuses absolute/traversing/symlinked paths.
+No host-system include admission is weakened.
+
+The affected retry uses the same original required main.cpp and
+actual selected Native Strict compiler, with only the changed
+manifest-authored project -I path. It repeats the entry gate
+only, not the previous actual canonical plan/build. Its inventory
+is expressly the literal current root declaration; earlier
+canonical plan/admission is separately retained. The focused unit
+checks both actual authored manifests preserve the required
+sources/edition/features and classify the physical vendored
+directory explicitly, and checks path confinement and that the
+runner does not turn a declared -isystem into -I. The SDK/source
+blocker after that actual correction is reported below, not
+predicted as successful compilation.
+
+### Actual affected entry retry
+
+The six focused inventory/classification/confinement checks
+passed (0.131855689 s). The entry-only attempt on the actual
+same installed Native Strict CXC exited 1 (0.398025478 s outer,
+0.285416487 s actual compiler action). The exact original
+src/main.cpp proceeded through cps_model_cli.hpp, cps.hpp and
+cx.hpp to third_party/include/nlohmann/json.hpp:21:2, where
+the real required <algorithm> include was missing. This
+advances beyond the earlier external-system-directory refusal.
+The observation recorded one actual Native compile, zero Native
+links, no object, no foreign subprocess and no external
+connection. The earlier actual canonical build refusal remains
+separate evidence; neither attempt is a sufficient or
+successful full CX bootstrap.
+
+### Next genuine selected header entry prerequisite
+
+The CXC owned algorithm/utility/iterator/trait elementary kernels have
+genuine Native ordinary acceptance, but not general Strict body proof.
+Their new finite freestanding-headers SDK component explicitly owns
+only eight selected header files, including a real standard-named
+algorithm bridge to those same implementations. The actual independent
+installed consumer validates that scope separately; unsupported
+names are not fabricated, and no host next-header fallback is allowed.
+
+The affected original entry-only attempt adds the explicit actual
+selected header component and required freestanding flag to the
+otherwise unchanged original C++29 Strict source/context. The
+runner refuses using this diagnostic selection as a canonical
+build override. The prior actual canonical plan and module rejection
+remain separately retained, and the original vendor/required CX
+source, dependencies and compiler feature requirements are unchanged.
+The actual next source diagnostic determines the remaining SDK
+dependency, not a claim of complete std, vendor parsing or
+full CX Native Strict self-bootstrap.
+
+The actual entry-only selected header retry exited 1
+(0.552435187 s outer, 0.367518491 s compiler action). It selected the
+real installed native-freestanding-headers SDK with -ffreestanding and
+the explicit component selector, then used the unchanged required
+src/main.cpp, C++29 Strict, actual manifest-authored includes and
+defines. The genuine source chain reached third_party/include/
+nlohmann/json.hpp:23:2 missing <functional>, after crossing the
+previous real line 21:2 missing <algorithm>. One actual Native
+compile occurred, zero links; no object, unexpected executable or
+external connection. There is no inference of complete vendor
+parsing or Native Strict product proof. The previously blocked
+canonical graph/admission remains separate evidence.
+
+### Affected original entry with coherent selected runtime
+
+The now separately tested finite functional, string and vector
+components enter the actual combined freestanding-runtime
+selection. The original entry-only runner recognizes this
+exact additional installed component choice, preserving its
+existing explicit freestanding flag, Native CPU Linux target,
+C++29 Strict, manifest includes/defines and source. The option
+still requires entry-only, cannot alter canonical configuration,
+does not admit ordinary mode or stand in for the full graph.
+The required entry diagnostic alone determines the next actual
+unavailable source dependency. No full self-bootstrap claim.
+
+The actual affected entry-only retry with selected
+freestanding-runtime on the exact installed combined candidate
+exited 1 (1.023294174 s outer, 0.886602117 s compiler action).
+One true Native compile of the unchanged original source,
+zero links, no object or alternate tool. It crossed the previous
+actual missing functional include at vendor nlohmann/json.hpp
+23:2 and reached the next genuine missing initializer_list
+include at 24:2. This is a measured header dependency frontier,
+not acceptance of the vendor body or full product.
+
+The next actual combined selected runtime entry-only retry
+crossed the prior initializer_list include at vendor line24.
+The unchanged required C++29 Strict original main source
+exited 1 on nlohmann/json.hpp:26:6, missing iosfwd.
+Actual compiler action 0.958310455 s, outer 1.143528764 s;
+one compile, no object, link or alternative tool. This is
+actual source-frontier advancement, not vendor or Strict
+product acceptance.
+
+The following actual entry-only retry with selected
+freestanding-runtime crossed iosfwd at vendor line26 and
+iterator at line28, reaching genuine missing memory at
+nlohmann/json.hpp:29:2. The unchanged required source compiler
+action took 3.455596059 s (3.837759832 s outer), exited 1.
+One actual compile, zero objects or links. No claim that
+stream types or the vendor JSON body are fully supported.
+
+The next actual combined installed memory entry-only retry
+crossed memory and the existing subsequent selected
+headers. The original required main.cpp, C++29 Strict,
+reached nlohmann/json.hpp:172:2, actual missing array.
+One real compiler action 3.552539468 s, outer 3.911455925 s,
+exit 1, zero link/object. This is a physical include
+frontier, not acceptance of the vendor implementation or
+full Native Strict product.
+
+The real selected limits/array/counter runtime original
+entry-only retry crossed the actual array header and
+reached nlohmann/json.hpp:173:2 missing forward_list.
+One real compiler action 1.293089790 s, outer 1.616574069 s,
+exit 1, no object or link. This remains a physical required
+source frontier, not complete vendor or product acceptance.
+
+The real selected G1 closure original entry-only retry
+crossed forward_list and reached nlohmann/json.hpp:175:2
+missing map. One actual compiler action 1.431831204 s,
+outer 1.570324469 s, exited 1 without object/link.
+No full product or vendor semantic admission.
+
+The real selected G1 span/map/math original entry-only retry
+crossed map and reached nlohmann/json.hpp:180:2 missing tuple.
+One actual compiler action 1.507028493 s, outer 1.653743035 s,
+exited 1 without object or link. Raw
+/evidence/S40/receipts/cx-entry-selected-g1-span-map-math.
+No complete vendor or original product acceptance.
+
+The actual selected G1 enum/traits/tuple/view/arena original
+entry-only retry crossed tuple and reached nlohmann/json.hpp:182:2
+missing unordered_map. One actual original Strict compiler action,
+compile 1.639001833 s, outer 1.749188292 s, exited 1, no object or link. Raw
+/evidence/S40/receipts/cx-entry-selected-g1-enum-traits-tuple-view-arena.
+No vendor semantic admission or full product acceptance.
+
+The matching CP18 unordered/optional/concepts selected original
+entry crossed unordered_map and reached nlohmann/json.hpp:184:2
+missing valarray. One actual original Strict compile
+1.784440739 s / outer 1.931427874 s, exit1, no object/link.
+Raw /evidence/S40/receipts/cx-entry-selected-g1-cp18-unordered-optional-concepts.
+No original product or vendor semantic acceptance.
+
+
+The actual matching CP19 original entry crossed valarray and reached
+vendor nlohmann/json.hpp198:2 missing <exception>. One actual
+original Strict compile1.868638088 s / outer2.040120419 s, exit1,
+zero object or link. Raw
+/evidence/S40/receipts/cx-entry-selected-g1-cp19-alias-compare-transaction.
+No original product acceptance or vendor semantic admission.
+
+The matching CP20 original CX entry crossed exception and
+reached the actual vendor nlohmann/json.hpp:2570:6 missing
+cassert (default JSON_ASSERT). One actual original Strict
+compiler action 2.019097925 s / outer 2.186245961 s, no object
+or link. Raw /evidence/S40/receipts/cx-entry-selected-g1-cp20-exception-boundary.
+This is a new required header frontier, not vendor or original
+product admission.
+
+The CP21 original CX entry observed crossing cassert and
+reaching actual nlohmann/json.hpp:6460:2 missing numeric
+(accumulate). One actual original Strict compile 2.236684602 s,
+exit1 without object/link. Raw
+/evidence/S40/receipts/cx-entry-selected-g1-cp21-assert-stack-record.
+Prior mixed maintenance candidate evidence; exact producer/
+cache correction is separately pending, no complete original
+product or vendor acceptance.
+
+Coherent CP22 original CX entry crossed numeric and reached
+actual nlohmann/json.hpp:6467:6 missing istream. One original
+Strict compile 2.322051096 s, exit1 without object/link.
+Raw /evidence/S40/receipts/cx-entry-selected-g1-cp22-target-output-numeric.
+No complete vendor or original product admission.
+
+CP23 actual current coherent CX canonical JSON byte profile crossed the prior
+<istream> vendor requirement. Exact current CP23 profile native FILE gate3/3
+and coherent configured maintenance actual PCH1, initial367 CXX+13 link/static
+failed missed runner output; exact runner source corrected then remaining442
+CXX+7 link/static440.937496712 s, no repeated PCH, actual new cx56745656 B.
+Actual CPS/session production fixture compile/link/target42 passed (5 CPS,
+5 session, 2 no-stream checks) using current actual CPS object. New CX seed
+plan with matching CP23 CXC attempted the actual original main in2.499723218 s
+and remains blocked at nlohmann/json.hpp7030:2 <clocale> localeconv; no object,
+link, target or successful Native Strict self-bootstrap generation.
+
+CP25 actual project JSON decimal bridge direct3/3 and locale-independent current
+profile fixture C/C.utf8 both target42, matching installed bridge3/3 with actual
+selected cstdlib float member and three public aliases. Prior coherent actual
+CX maintenance producer56745656 B retained (no full product maintenance rerun),
+matching CP25 CXC actual new original main attempted2.363262167 s and crossed
+<clocale> to nlohmann/json.hpp14467:2 <cctype> isdigit. No object/link/target or
+Native Strict self-bootstrap generation.
+
+CP26 actual scoped JSON ASCII byte classification passed Native3/3,
+every256 byte (10 digits/246 nondigits), and current targeted maintenance
+vendor profile exercised 128 actual ASCII pointers, two Unicode cases
+and132 roundtrips, target42. No full CX maintenance rebuild or PCH repeat.
+Actual matching original CX main crossed <cctype> to nlohmann/json.hpp17570:2
+<iomanip> setfill/setw in2.534006302 s (outer2.705526467 s), no accepted
+object/link/target or Native Strict generation. Raw
+/evidence/S40/receipts/cx-entry-selected-g1-cp26-guard-lease-output-rss.
+
+CP27 actual fixed-width JSON hexadecimal helper passed Native3/3
+(256 byte and 65536 code-unit cases, 3 actual diagnostic encodings, 7
+stdout writes and zero mapping events); targeted current actual
+maintenance vendor profile reported diagnostics3, Unicode sequences9,
+256 blocks and18434 bytes, target42, no full CX/PCH rebuild.
+Actual original matching CX main crossed <iomanip> to nlohmann/json.hpp
+19975:10 <any> under JSON_HAS_STATIC_RTTI in2.470332409 s
+(outer2.641385648 s). No accepted object/link/target or Native Strict
+generation. Raw /evidence/S40/receipts/cx-entry-selected-g1-cp27-editor-static-traits.
+
+CP28 actual JSON <any> capability targeted maintenance fixture
+passed get4/implicit4, roundtrip1, any ownership2, RTTI2, negative traits3,
+wire46; no whole CX maintenance/PCH rebuild. Actual current Native
+original main crossed <any> to nlohmann/json.hpp21887:25 syntax error
+at unnamed std::out_of_range& catch declaration, actual2.372642402 s,
+outer2.481904186 s, no object/link/target. Actual selected production
+worker frame fresh fixture compiled/linked with the selected worker SDK
+and mixed Hosted profile refused. Separately authorized actual retained
+target42 ran four actual workers in two bounded batches,96 successful
+claims plus12 nested caller-only, three simultaneous failures including
+real throw/min0,17 matched mappings each total8406420 B, no residue.
+This is bounded production dispatch adapter evidence, not the original
+required cxrt acceptance: its single Native Strict actual original
+source compile crossed <thread> to src/runtime/cxrt.cpp13:2 <sched.h>,
+2.741640185 s (outer2.912532347 s), zero object/link/target.
+No successful Native generation. Raw cx-entry-selected-g1-cp28-worker-value-identity,
+dispatch-production-selected-link/run and cxrt-selected-production-worker-frontier.
+
+CP29 affinity source-only original cxrt crossed <sched.h> to <unistd.h>
+in3.057653679 s, outer3.160474784 s. After actual selected physical-memory
+provider direct5/5 and installed3/3, the genuine original cxrt crossed
+the remaining include to src/runtime/cxrt.cpp41:43 undeclared std::fscanf
+(the literal %llu read); actual18.193720578 s outer18.698157279 s in the
+concurrent original wave, one Native compile rc1, no object/link/target.
+Actual original CX main after the selected out_of_range and vector::at
+scope crossed unnamed catch to src/filesystem.hpp2:2 missing <filesystem>,
+14.740425904 s outer15.561813934 s, no object/link/target.
+No worker rerun, no full CX maintenance or accepted Native generation.
+Raw cxrt-selected-native-affinity-frontier, native-physical-memory-direct,
+native-physical-memory-installed, cxrt-selected-physical-memory-frontier
+and cx-entry-selected-g1-cp29-constant-exception-memory.
+
+CP30 actual counted cgroup parser source-only direct Native3/3 passed:
+25 parser cases, 8 real file cases and 2 preserve controls. Actual target42,
+22 read-only open attempts (18 success,4 missing refused),18 closes,
+33 reads311 B,15 EOF,18 matched mappings1278 B, zero writes. Actual
+original cxrt crossed std::fscanf to undeclared std::max at
+src/runtime/cxrt.cpp37:19..21, one complete semantic diagnostic,
+actual3.049680104 s outer3.279411499 s; no object/link/target.
+No worker/provider rerun and no full CX maintenance or Native generation.
+Raw native-cgroup-limits-direct and cxrt-selected-cgroup-limits-frontier.
+
+CP31 separate CX-only scalar dispatch budget actual Native3/3 passed
+in1.995128929 s, target42 .021831426 s, exact ten floor/max cases, two
+one-evaluation cases,21 automatic and10 serial/nested cases; zero
+runtime resource/worker syscall, only execve/exit_group. Actual original
+cxrt crossed prior std::max semantic refusal to complete64 Native Strict
+findings (zero omitted), first dispatch_error.hpp7:1 class outside
+fixed scalar-field scope, then array/type traits; actual4.076530398 s
+outer4.196918401 s, no object/link/target. Raw native-dispatch-budget-direct
+and cxrt-selected-dispatch-budget-frontier. No worker rerun or full
+Native generation. Separate CP31 evidence is not part of CP30.
+
+CP31 genuine finite selected Linux path owner direct and installed
+positives pass; actual selected fs-paths2/2, system-error1/1 and
+stdexcept1/1, target42 and120 matched mappings. Targeted actual
+Linux path_conversion CX TU + fixture maintenance compile-link
+5.217858554 s, target42 .007033486 s, no whole CX/PCH rebuild.
+Actual original CX main crossed <filesystem> to src/cx.hpp4:2
+<iostream>, 2.854530225 s outer3.021165658 s, no object/link/target.
+Raw filesystem-path-source-private-owner, filesystem-path-installed,
+linux-path-conversion-maintenance and cx-entry-selected-g1-cp31-void-pack-role-filesystem.
+Separate CP32 source changes are not staged into CP31; CP31 scalar
+budget original already measured independently. No accepted Native
+generation.
+
+## CP32 actual checkpoint
+
+Counted console Native fixture compile/link/target42, exact
+14 stdout/10 stderr/9 owned bytes, 4 matched maps/releases; Hosted
+same byte witness target42. Actual current main.cpp and
+diagnostic_view.cpp independently compile maintenance without PCH,
+9.074575804 s/2894944 B and 3.991084894 s/1145520 B. Neither
+is a full product link. Original Native main crossed iostream to
+set at cx.hpp6:2 in2.573499436 s, no object/link/target.
+CX expected/result dependency witness actual4/4 target42, ordinary
+type identities and budget boundaries; original cxrt still at
+DispatchError class. Actual CX fixed-record layout ordinary accepted,
+initial local Strict refusal retained; not retried after common
+focused record machine proof refused. No full Native generation.
+Raw console-bytes-native, console-bytes-maintenance,
+console-owners-maintenance, cx-entry-selected-g1-cp32-console,
+native-dispatch-result-deps-direct-final,
+cxrt-selected-dispatch-result-deps-frontier,
+native-dispatch-field-records-direct.
+
+## CP33 actual checkpoint
+
+Selected ordered set genuine installed positive compile209096 B, link
+17obj/3222 reloc/94592 B target42,164 operations/1458 comparisons,
+601 matched maps/releases. Initial direct/observer failures preserved,
+no full generic proof. Fixed seven protocol counted membership Native
+actual3 actions target42, object3704 B/3obj27reloc8192 B image.
+Actual original CX main crossed set to sstream
+(native_cxc_profile.hpp4:2) 2.804576414 s, no object/link/target.
+Unchanged actual real DispatchError/Limits local fixture resumed
+Strict PASS, prior ordinary layout retained not linked/recompiled,
+3080 B object, 12 physical regions/24 reads/24 writes, integer24/24,
+machine136/655 B, LowIR/machine/ABI/object validated, target42
+4096 B, actual escape CX2004 refused. No by-value record/expected
+lifetime claim. Actual original cxrt crosses DispatchError first
+class to selected type_traits_core.hpp12:10, 3.457406399 s, 64
+complete/0 omitted, wide layouts2/lifetime1/fields1+5/one write but
+zero physical regions; no object/link/target, no accepted generation.
+
+## CP34 actual selected runtime obligation transaction
+
+Actual current configured CX closure compared3521 product inputs,
+101 differing source bytes copied. First compile failed actual
+catalog private detail ambiguity after63 CXX progress/PCH1/2 links/
+regen1, 88.403778742 s. Exact private helper rename only then
+retained resume458 CXX+3 links455.228741450 s/PCH0/reconfig0.
+Actual new CX56820504 B. Initial fresh selected transaction refused
+unknown manifest field .165819978 s, exact canonical schema update
+actual1 CXX+link23.233648922 s/PCH0/regen1, no CXC repeat.
+Final actual fresh CX transaction and manifest/source controls PASS:
+one actual strict provisional compile/link/target42, 2856 B object/
+4096 B image, 72 B map/release, four actual linked call sites, six
+actual refusal controls with prior six files preserved. Fresh run
+1.868851861 s, 7 child actions4.194331236 s. No full Native product.
+Counted JSONL actual Native3 actions target42, 26584 B object/
+37024 B image, exact max1 MiB, 4098 rows, three matched maps/releases,
+and actual Host profile checks against retained actual safety rows.
+Original main crossed sstream to fstream at new native_runtime_
+obligation.hpp5:2 in2.751550160 s, no object/link/target.
+Actual canonical local catalog 3 provider controls (vcpkg revision,
+BCR, Xmake v-prefix) passed source-detail and zero connects; earlier
+legacy command refusal retained, no compatibility path. No completed
+Native Strict self-bootstrap generation.
+
+## CP35 actual private verifier source boundary and bool frontier
+
+Exact source-only verifier move scanned1015 source files, sole private
+owner build.cpp, 4417 B verifier implementation byte-identical,
+public header15757→11306 B, private4582 B, zero compiler/link/target
+invocations for source-boundary check. No actual verifier rerun.
+One true original CX main current source crossed fstream to deque
+(arguments.hpp4:2) actual2.920298377 s, no object/link/target.
+Matching CXC selected bool-selector actual Strict11/11 after precise
+count accounting correction. One causal original CX cxrt source
+actual4.727068000 s rc1, first type_traits_core.hpp13:1 is_same
+class template, 64 complete/0 omitted, typeOnly14/13/7, forward4,
+empty-primary1, void1, source57 and 20 type_traits findings. No object,
+link/target/full generation. No repeat prior runtime transaction.
+
+## CP36 actual stable CLI owner and same-type frontier
+
+Actual direct Native stable ordered append fixture 5/5 after exact
+genuine installed sibling overlay correction; initial missing include
+retained. Target42, 33 stable owner links, 33 constructed=destroyed,
+one rejected,35 exact matched maps/releases and private-access/Strict
+refusals. Actual real current host CLI destinations, arguments and
+path conversion TUs compile/link/target0 with assertions and no PCH;
+no full producer link. Matching installed positive only passed,
+actual forward_list20526 B exactly same canonical header.
+One actual causal original main crosses deque to variant at
+arguments.hpp6:2,3.226648001 s rc1, no object/link/target.
+One causally changed actual original cxrt now crosses is_same to
+remove_cv type_traits_core.hpp16:1,3.340480794 s rc1,64 complete/
+0 omitted, same-type primary1/partial1, concrete0/value0,18 type_traits
+findings vs20, no object/link/target. Selected same-type Strict12/12
+proved only bounded fixture; no completed full Native generation.
+
+## CP37 actual CLI destination role and cv composition frontier
+
+Actual Native CLI destination 6/6, concrete16 B role, eight checked
+identity/mutation cases,64 nonmatching checks, explicit null,
+unsupported and Strict refusals; object55120 B/56 inputs, internal
+10obj1403reloc41072 B, target42 and four matched maps/releases.
+Actual targeted hosted two changed current TUs (fixture and arguments),
+retained unchanged prior path_conversion object378688 B/363 actual
+dependencies zero newer/missing, link339872 B and target0 with
+assertions enabled, no PCH or full producer. Original CX main actual
+crossed variant to ranges support/cx/core/bounded.hpp18:2,
+3.779497979 s rc1, no object/link/target.
+Actual selected cv composition ordinary4/4 and matching Strict11/11,
+affected report unit passed. One actual causal original cxrt on
+matching candidate5.401524365 s rc1, is_const class template
+type_traits_core.hpp17:1,64 complete/0 omitted, actual cv pattern2/
+forward2/concrete0/result0, 14 type_traits findings vs18, source57,
+no object/link/target. No full product or completed Native generation.
+
+## CP38 actual API command declaration boundary and unary frontier
+
+Actual source-only boundary narrow header change, previous causal
+chain8, four complete-header owners retained, main call and actual
+definition unchanged, bounded ranges unchanged. Real source extents
+main108224→108190 B, complete header2727→2686 B, narrow1079→1219 B.
+Zero compiler/link/target in boundary observer. Actual original
+main on matching CP37 crosses ranges to editor_semantic_delta.hpp6:2
+deque through editor_protocol4/main22,4.320326729 s, no object.
+Actual selected CP38 unary Strict12/12, one causal original cxrt
+3.877789712 s rc1, first is_reference OR type_traits_core18:1,
+64 complete/0 omitted, unary3/3 concrete0/value0,8 type_traits
+findings vs14, source57, no object/link/target. No prior host
+runtime or full producer rerun, no completed Native generation.
+
+## CP39 actual editor CLI boundary and reference OR
+
+Actual source boundary scans1018 files,72 protocol/9 CXTSP complete
+direct owners,5 retained exact source paths. Main108190→108157 B,
+protocol3317→3287 B, declaration317 B; no compiler/link/target.
+One original main with matching CP38 producer crosses deque to
+logging/event.hpp4:2 chrono,4.517704320 s rc1 no object/link/target.
+Matching corrected CP39 selected reference OR actual Strict13/13;
+one causal original cxrt advances to type_traits_core20:1
+is_pointer_impl primary,21 partial and23 wrapper, actual
+3.253715093 s rc1,64 complete/0 omitted,traits findings8→7,
+no object/link/target. No repeated old checks or full producer,
+no full Native generation.
+
+## CP40 logging action and pointer predicate
+
+Actual Native borrowed action9/9, compile1.071948196 s/4888 B
+20 IDs,link .275138983 s/3 objects155reloc12400 B, two targets42
+(no-throw zero maps, throw one matched release), four ordinary
+negative and one Strict refusal. Targeted actual hosted5/5 with
+76 dependency rows audited,8 unchanged real providers and7 unchanged
+configured libraries, fresh fixture3.893821256 s/1555312 B,
+logging_config3.723889730 s/1132912 B,system2.975123689 s/477992 B,
+no PCH, link5.908576144 s/3595640 B,target0 .029603369 s.
+Actual original main matching CP40 passes prior chrono include,
+first bounded.hpp18:2 ranges via text/regex/config_patterns/
+pattern_consumers/main25 (distinct from CP37 path),4.020986499 s
+rc1/no object. Selected pointer Strict14/14; causal actual original
+cxrt advances to remove_pointer type_traits_core22:1,
+3.502288573 s rc1/64 complete0 omitted,traits7→4, no object.
+No link/target on original refusals, no full Native generation.
+
+## CP41 pattern CLI boundary and remove_pointer
+
+Actual source boundary1021 files,17 complete owners remain,6
+exact retained sources and actual former chain6,main call and
+definition unchanged. Main108157→108151 B,complete814→804 B,
+new declaration202 B,zero compiler/link/target.
+Actual original main current on matching CP40 crosses ranges to
+nlohmann/json.hpp327:5 undeclared name via json_profile/cx.hpp/
+cps/cps_model_cli/main1,4.008228025 s rc1,no object/link/target.
+CP41 actual matching remove_pointer Strict13/13; causal original
+cxrt reaches is_trivially_copyable typed intrinsic selected
+type_traits_core24:1,3.411622098 s rc1,64 complete/0 omitted,
+traits findings4→2,no object/link/target. No full Native generation.
+
+## CP42 trivial copy and convertible trait
+
+Actual genuine selected implicit convertibility source5/5,
+installed positive3/3,42 assertions,one actual runtime conversion
+and zero trait side effects,1692 B matching installed wrapper.
+Actual original main with matching CP42 crosses prior json.hpp327
+to json.hpp3433:45 std::is_object<T>::value undeclared nested name,
+3.897036523 s rc1,no object/link/target.
+Actual selected trivial-copy class Strict12/12; causal original
+cxrt reaches remaining is_trivially_copyable_v variable template
+selected type_traits_core22:1,3.512832988 s rc1,64 complete0 omitted,
+type_traits findings2→1,no object/link/target. No vendor edit or
+unproved variable-template admission. No full Native generation.
+
+## CP43 object trait and type-traits frontier
+
+Actual genuine is_object source5/5,50 compile assertions,object
+pointer and two nonobject fallbacks,matching installed positive3/3
+with exact1908 B wrapper. Original main matching initial CP43
+actual5.344615338 s rc1 advances from is_object to json.hpp3805:35
+std::is_default_constructible<T> undeclared,no object/link/target.
+Actual corrected variable-template ordinary storage10/10,
+matching selected Strict12/12. One original cxrt crosses last
+type_traits_core declaration to selected utility_core.hpp8:1
+move(T&&),3.526170751 s rc1,64 complete0 omitted,traits1→0,
+no object/link/target. Distinct real final advisory maintenance
+integration is not a rerun of these causal probes. No full
+Native generation.
+
+## CP44 declval split and selected construction
+
+Actual genuine declval boundary source11/11,matching installed6/6,
+actual narrow expected header uses only declaration and not utility
+body. Causal original cxrt now first native_expected.hpp16:1,
+3.579135966 s rc1,64 complete0 omitted,4 utility findings later,
+no object/link/target. Actual finite ordinary constructor semantics
+established through separate array9/aggregate10/constructor4
+observations, prior actual array/aggregate/DeletedArg refusals
+retained. Genuine selected 68-assert construction source5/5 and
+installed3/3, actual original main progresses from json.hpp3805
+to3860:33 std::add_lvalue_reference<T>::type undeclared nested
+name,3.919013754 s rc1/no object/link/target. No old gate replay or
+full Native generation.

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "cx.hpp"
-#include <deque>
+#include "cli_stable_append.hpp"
 #include <string_view>
-#include <variant>
+#include "cli_destination.hpp"
 
 namespace cx::cli {
 
@@ -17,11 +17,8 @@ struct Invalid {
 };
 
 struct Field {
-    using Destination =
-        std::variant<std::monostate, bool *, string *, Strings *, int *, unsigned int *,
-                     std::uint64_t *, double *, Path *>;
     enum class Check { any, choices, range, positive, nonnegative };
-    Destination destination;
+    CliDestination destination;
     string name, alias, description;
     bool mandatory = false, repeated = false, variadic = false;
     int arity = 1;
@@ -33,7 +30,7 @@ struct Field {
     size_t supplied = 0;
 
     Field() = default;
-    Field(string names, Destination target, string help_text);
+    Field(string names, CliDestination target, string help_text);
     bool positional() const { return !name.starts_with('-'); }
     bool flag() const { return arity == 0; }
     bool given() const { return supplied != 0; }
@@ -97,14 +94,14 @@ struct Field {
 
 struct Command {
     string name, description;
-    std::deque<Field> fields;
+    StableAppend<Field> fields;
     Field ignored;
     Command(string title, string text);
     Field *find(std::string_view key);
     Field *flag(const string &key, bool &out, const string &text = {});
-    Field *value(const string &key, Field::Destination to, const string &text = {});
+    Field *value(const string &key, CliDestination to, const string &text = {});
     template <class T> Field *option(const string &key, T &out, const string &text = {}) {
-        return value(key, &out, text);
+        return value(key, CliDestination(out), text);
     }
     bool parse(const Strings &args);
     string usage() const;
@@ -115,7 +112,7 @@ class Catalog {
     Command skipped{"", ""};
 
   public:
-    std::deque<Command> commands;
+    StableAppend<Command> commands;
     explicit Catalog(std::string_view name,std::string_view group={}) : selection(name),groupSelection(group) {}
     Command *command(const string &name, const string &help_text);
     Command &selected(const string &name);

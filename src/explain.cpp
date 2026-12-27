@@ -1,4 +1,5 @@
 #include "service.hpp"
+#include <iostream>
 #include <algorithm>
 #include <functional>
 #include <numeric>
@@ -230,7 +231,7 @@ void explain_build(const Path &root, const Options &opt) {
     auto critical = path_cost(nodes);
     auto timings = now.value("timings", Json::object());
     if (opt.json) {
-        cout << Json{{"schema", "cx-why/1"},
+        std::cout << Json{{"schema", "cx-why/1"},
                      {"question", opt.arg},
                      {"hasBaseline", compare},
                      {"units", units},
@@ -249,26 +250,26 @@ void explain_build(const Path &root, const Options &opt) {
         return;
     }
     if (opt.arg == "slow") {
-        cout << "Build " << timings.value("buildUs", 0LL) << " us, measured critical path "
-             << critical.at("microseconds") << " us, " << misses.size() << " cache misses, "
+        std::cout << "Build " << timings.value("buildUs", 0LL) << " us, measured critical path "
+             << critical.at("microseconds").dump() << " us, " << misses.size() << " cache misses, "
              << queue << " us total ready-queue wait\n";
         for (auto &node : critical.at("nodes"))
-            cout << "  -> " << node.at("id").get<string>() << "  " << node.at("microseconds")
+            std::cout << "  -> " << node.at("id").get<string>() << "  " << node.at("microseconds").dump()
                  << " us\n";
     }
     for (auto &u : units) {
         auto &cause = u.at("cause");
-        cout << u.at("microseconds") << " us  " << u.at("label").get<string>() << "  "
+        std::cout << u.at("microseconds").dump() << " us  " << u.at("label").get<string>() << "  "
              << u.at("reason").get<string>();
         if (opt.arg == "rebuild") {
-            cout << " (" << join(cause.at("changed").get<Strings>(), ", ") << ")";
+            std::cout << " (" << join(cause.at("changed").get<Strings>(), ", ") << ")";
             if (!cause.at("upstream").empty())
-                cout << " <- " << join(cause.at("upstream").get<Strings>(), ", ");
+                std::cout << " <- " << join(cause.at("upstream").get<Strings>(), ", ");
         }
-        cout << "\n";
+        std::cout << "\n";
     }
     for (auto &[id, link] : links.items())
-        cout << link.at("microseconds") << " us  link/" << id << "  "
+        std::cout << link.at("microseconds").dump() << " us  link/" << id << "  "
              << link.value("status", "unknown") << "\n";
 }
 } // namespace cx

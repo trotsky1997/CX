@@ -1,4 +1,5 @@
 #include "scenario.hpp"
+#include <iostream>
 #include <cmath>
 #include "../support/cx/criteria.hpp"
 #include <algorithm>
@@ -123,7 +124,7 @@ int main() {
 }
 string scenario_entry(const Node &node, const Options &o) {
     std::ostringstream text;
-    text << "#include <nlohmann/json.hpp>\n#include <cx/trace.hpp>\n#include <cmath>\n#include "
+    text << "#include <cx/json_profile.hpp>\n#include <cx/trace.hpp>\n#include <cmath>\n#include "
             "<iostream>\n#include <sstream>\n";
     import_modules(text, node, o);
     text << R"cpp(
@@ -372,16 +373,16 @@ int record_call(const Plan &plan, const Compiler &c, const Options &o, const Jso
         write(history / (id + ".json"), evidence.dump(2) + "\n");
     }
     if (o.json)
-        cout << evidence.dump(2) << "\n";
+        std::cout << evidence.dump(2) << "\n";
     else {
         if (evidence.contains("actual"))
-            cout << evidence.at("actual").dump() << "\n";
-        cerr << "    Call  " << evidence.at("status").get<string>() << "  "
+            std::cout << evidence.at("actual").dump() << "\n";
+        std::cerr << "    Call  " << evidence.at("status").get<string>() << "  "
              << evidence.at("program").get<string>().substr(0, 12) << "\n";
         if (!ok && spec.contains("expected"))
-            cerr << "Expected  " << spec.at("expected").dump() << "\n";
+            std::cerr << "Expected  " << spec.at("expected").dump() << "\n";
         if (!result.err.empty())
-            cerr << result.err;
+            std::cerr << result.err;
     }
     return ok ? 0 : 1;
 }
@@ -478,10 +479,10 @@ int scenario_command(const Options &o) {
                     names.push_back(u8(dir.path().filename()));
         std::sort(names.begin(), names.end());
         if (o.json)
-            cout << Json(names).dump(2) << "\n";
+            std::cout << Json(names).dump(2) << "\n";
         else
             for (auto &name : names)
-                cout << name << "\n";
+                std::cout << name << "\n";
         return 0;
     }
     if (o.action == "import")
@@ -548,7 +549,7 @@ int scenario_command(const Options &o) {
     if (record.at("name") != o.label)
         fail("scenario", "scenario name does not match its location");
     if (o.action == "show") {
-        cout << record.dump(2) << "\n";
+        std::cout << record.dump(2) << "\n";
         return 0;
     }
     if (o.action == "forget") {
@@ -586,14 +587,14 @@ int scenario_command(const Options &o) {
                 fs::remove(folder);
         }
         if (o.json)
-            cout << Json{{"schema", 1},
+            std::cout << Json{{"schema", 1},
                          {"name", o.label},
                          {"observationsRemoved", removed},
                          {"historyOnly", o.history_only}}
                         .dump(2)
                  << "\n";
         else
-            cout << "Forgot " << removed << " observations"
+            std::cout << "Forgot " << removed << " observations"
                  << (o.history_only ? "" : " and the scenario")
                  << ". Build and export files are separate.\n";
         return 0;
@@ -625,18 +626,18 @@ int scenario_command(const Options &o) {
             if (log.back().contains("stepComparison"))
                 result["comparison"] = log.back().at("stepComparison");
             if (o.json)
-                cout << result.dump(2) << "\n";
+                std::cout << result.dump(2) << "\n";
             else {
                 for (auto &[phase, recorded] : result.at("steps").items()) {
                     for (auto &step : recorded.at("rows"))
-                        cout << phase << " " << step.at("index") << "  "
-                             << step.at("name").get<string>() << " = " << step.at("value") << "  "
-                             << step.at("file").get<string>() << ":" << step.at("line") << "\n";
+                        std::cout << phase << " " << step.at("index").dump() << "  "
+                             << step.at("name").get<string>() << " = " << step.at("value").dump() << "  "
+                             << step.at("file").get<string>() << ":" << step.at("line").dump() << "\n";
                     if (recorded.value("dropped", 0) > 0)
-                        cerr << recorded.at("dropped") << " observations were dropped\n";
+                        std::cerr << recorded.at("dropped").dump() << " observations were dropped\n";
                 }
                 if (result.contains("comparison"))
-                    cout << "Comparison  " << result.at("comparison").at("status").get<string>()
+                    std::cout << "Comparison  " << result.at("comparison").at("status").get<string>()
                          << "\n";
             }
             return 0;
@@ -647,10 +648,10 @@ int scenario_command(const Options &o) {
             auto &a = log.at(log.size() - 2);
             auto &b = log.back();
             auto delta = call_delta(a, b);
-            cout << delta.dump(2) << "\n";
+            std::cout << delta.dump(2) << "\n";
             return b.at("status") == "failed" ? 1 : 0;
         }
-        cout << log.dump(2) << "\n";
+        std::cout << log.dump(2) << "\n";
         return 0;
     }
     if (o.action == "export")

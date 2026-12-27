@@ -1,4 +1,5 @@
 #include "upstream.hpp"
+#include <iostream>
 #include "package_registry.hpp"
 #include "conan.hpp"
 #include "catalog_registry.hpp"
@@ -145,7 +146,7 @@ string port_version(const Json &port) {
     fail("catalog", "missing vcpkg version field");
 }
 
-Json detail(const Source &s, const string &name, const string &at, bool installing = false) {
+Json catalog_source_detail(const Source &s, const string &name, const string &at, bool installing = false) {
     if (s.format == "conan")
         return conan_package(s, name, at, installing);
     Json row = {{"registry", s.name}, {"name", name}, {"dependenciesResolved", false}};
@@ -224,14 +225,14 @@ Json detail(const Source &s, const string &name, const string &at, bool installi
         row["coordinate_status"]=matches.status==OfflineCoordinateStatus::found?"found":matches.status==OfflineCoordinateStatus::ambiguous?"ambiguous":"missing";
     }
     if (s.format == "vcpkg" && at.ends_with("#0"))
-        return detail(s, name, at.substr(0, at.size() - 2));
+        return catalog_source_detail(s, name, at.substr(0, at.size() - 2));
     if (!at.empty() && std::ranges::find(versions, at) == versions.end()) {
         if (s.format == "xmake" && std::ranges::find(versions, "v" + at) != versions.end())
-            return detail(s, name, "v" + at);
+            return catalog_source_detail(s, name, "v" + at);
         if (s.format == "vcpkg" && !at.contains('#'))
             for (auto &ver : versions)
                 if (ver.starts_with(at + "#"))
-                    return detail(s, name, ver);
+                    return catalog_source_detail(s, name, ver);
     }
     if (!at.empty()) {
         if (std::find(versions.begin(), versions.end(), at) == versions.end())
@@ -334,13 +335,13 @@ Json listing(const Source &s, const string &query) {
 }
 
 void print_info(const Json &view) {
-    cout << field(view, "registry") << ":" << field(view, "name") << "  "
+    std::cout << field(view, "registry") << ":" << field(view, "name") << "  "
          << field(view, "latest_version") << "  " << field(view, "license") << "\n";
     for (auto key : {"description", "homepage", "owner", "requested_version"})
         if (auto value = field(view, key); !value.empty())
-            cout << "  " << key << "  " << value << "\n";
+            std::cout << "  " << key << "  " << value << "\n";
     auto versions = view.at("versions").get<Strings>();
-    cout << "  versions (" << versions.size() << ")  " << clean(join(versions, ", ")) << "\n";
+    std::cout << "  versions (" << versions.size() << ")  " << clean(join(versions, ", ")) << "\n";
     Strings platforms, options;
     if (view.contains("platforms") && view.at("platforms").is_object())
         for (const auto &[key, _] : view.at("platforms").items())
@@ -350,12 +351,12 @@ void print_info(const Json &view) {
             if (auto key = field(cfg, "name"); !key.empty())
                 options.push_back(key);
     if (!platforms.empty())
-        cout << "  platforms  " << join(platforms, ", ") << "\n";
+        std::cout << "  platforms  " << join(platforms, ", ") << "\n";
     if (!options.empty())
-        cout << "  options  " << join(options, ", ") << "\n";
+        std::cout << "  options  " << join(options, ", ") << "\n";
     for (auto key : {"revision", "source", "yanked", "yanked_versions", "release", "bindings"})
         if (view.contains(key) && !view.at(key).empty())
-            cout << "  " << key << "  " << view.at(key).dump() << "\n";
+            std::cout << "  " << key << "  " << view.at(key).dump() << "\n";
 }
 } // namespace
 
@@ -455,7 +456,7 @@ Json upstream_package(const Registry &reg, const string &name, const string &at,
         fail("version", "bracket ranges require a Conan registry");
     auto row = package_registry(reg.format)
                    ? catalog_detail(reg, name, at, target, installing, settings)
-                   : detail(Source(reg), name, at, installing);
+                   : catalog_source_detail(Source(reg), name, at, installing);
     auto v = row.value("requested_version", row.value("latest_version", ""));
     if (reg.format == "xmake" && row.contains("versions") &&
         std::ranges::find(row.at("versions"), Json("v" + v)) != row.at("versions").end())
@@ -556,7 +557,7 @@ Json registry_record(const string &registry, const string &name, const string &v
     auto facts = registry == "conan" && folder.empty()
                      ? conan_package(conan_registry("conan", Json::object(), Options{}), name,
                                      version, false)
-                     : detail(Source{registry, folder}, name, version);
+                     : catalog_source_detail(Source{registry, folder}, name, version);
     if (facts.value("yanked", false))
         fail("catalog", "this release has been withdrawn");
     Json record = {{"registry", registry}, {"name", name}, {"version", version}};
@@ -788,7 +789,7 @@ int catalog(const Options &opt) {
     }
     if (opt.json) {
         if (!search && !all)
-            cout << items.at(0).dump(2) << "\n";
+            std::cout << items.at(0).dump(2) << "\n";
         else {
             Json result = {{"packages", items}, {"errors", errors}};
             if (search) {
@@ -798,38 +799,38 @@ int catalog(const Options &opt) {
             if (shortlist.active())
                 result["review"] =
                     shortlist.summary(errors, search ? hits.size() : items.size(), items.size());
-            cout << result.dump(2) << "\n";
+            std::cout << result.dump(2) << "\n";
         }
     } else {
         for (const auto &item : items) {
             if (shortlist.active()) {
                 const auto &hint = item.at("review");
-                cout << "  exports " << hint.at("exportsStatus").get<string>() << "  ";
+                std::cout << "  exports " << hint.at("exportsStatus").get<string>() << "  ";
                 if (hint.at("alternative").is_string())
-                    cout << "--dependency " << hint.at("alternative").get<string>() << "  ";
+                    std::cout << "--dependency " << hint.at("alternative").get<string>() << "  ";
             }
             if (!search) {
                 print_info(item);
                 continue;
             }
-            cout << field(item, "registry") << ":" << field(item, "name");
+            std::cout << field(item, "registry") << ":" << field(item, "name");
             if (auto version = field(item, "latest_version"); !version.empty())
-                cout << "@" << version;
+                std::cout << "@" << version;
             if (auto text = description(item); !text.empty())
-                cout << "  " << text;
-            cout << "\n";
+                std::cout << "  " << text;
+            std::cout << "\n";
         }
         if (search)
-            cout << hits.size() << " match(es), " << items.size() << " shown\n";
+            std::cout << hits.size() << " match(es), " << items.size() << " shown\n";
         else
-            cout << "Catalog metadata only. Conditional dependencies have not been resolved.\n";
+            std::cout << "Catalog metadata only. Conditional dependencies have not been resolved.\n";
     }
     if (!opt.json && shortlist.active())
-        cout << "Metadata only. Behavior not run. Unknown exports " << shortlist.unknown
+        std::cout << "Metadata only. Behavior not run. Unknown exports " << shortlist.unknown
              << ", conflicting exports " << shortlist.excluded << ", metadata warnings "
              << shortlist.warnings << "\n";
     for (const auto &[id, error] : errors.items())
-        cerr << "cx[partial] " << id << ": " << error.get<string>() << "\n";
+        std::cerr << "cx[partial] " << id << ": " << error.get<string>() << "\n";
     return 0;
 }
 } // namespace cx

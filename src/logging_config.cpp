@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "logging_config.hpp"
+#include <iostream>
 #include "manifest.hpp"
 #include <algorithm>
 #include <array>
@@ -201,22 +202,22 @@ void tool_process_finished(const Path& program,const internal::ProcessResult& re
     } catch(...) {}
 }
 int logged_operation(const Json& configuration,const Path& directory,const string& command,
-                     const string& target,const std::function<int()>& action) {
+                     const string& target,const ToolActionRef& action) {
     auto settings=parse(configuration);
     if(minimum_level(settings)==logging::Level::off) return action();
-    auto logger=make_logger(settings,directory,cerr);
+    auto logger=make_logger(settings,directory,std::cerr);
     ToolLogScope active(logger.get());
     const std::array base{logging::Field{"command",command},logging::Field{"target",target}};
     auto emit=[&](logging::Level level,std::string_view message,std::span<const logging::Field> fields) {
         auto result=logger->log(level,"cx.command",message,fields);
-        if(!result || !result->failures.empty()) cerr<<"cx logging: failed to deliver command event\n";
+        if(!result || !result->failures.empty()) std::cerr<<"cx logging: failed to deliver command event\n";
     };
     emit(logging::Level::info,"command started",base);
     try {
         const auto status=action();
         const std::array fields{base[0],base[1],logging::Field{"exitCode",static_cast<std::int64_t>(status)}};
         emit(status?logging::Level::warn:logging::Level::info,"command finished",fields);
-        if(!logger->flush().failures.empty()) cerr<<"cx logging: sink flush failed\n";
+        if(!logger->flush().failures.empty()) std::cerr<<"cx logging: sink flush failed\n";
         return status;
     } catch(...) {
         emit(logging::Level::error,"command failed",base);
@@ -225,7 +226,7 @@ int logged_operation(const Json& configuration,const Path& directory,const strin
     }
 }
 int logged_tool(const Path& directory,const string& command,const string& target,
-                const std::function<int()>& action) {
+                const ToolActionRef& action) {
     const auto manifest=directory/"cx.toml";
     if (!fs::is_regular_file(manifest)) return action();
     auto raw=read_manifest(directory);

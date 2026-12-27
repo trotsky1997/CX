@@ -1,4 +1,5 @@
 #include "vendor.hpp"
+#include <iostream>
 #include "cppfront.hpp"
 #include "upstream.hpp"
 #include "sdk.hpp"
@@ -648,44 +649,44 @@ int show(const Plan &plan, const Options &opt) {
     if(opt.command=="tree" || opt.command=="why"){
         const auto graph=dependency_graph(plan,opt);
         if(graph.at("status")=="blocked"){
-            for(const auto& issue:plan.issues)cout << "  ! " << issue << "\n";
-            if(!plan.missing_sources.empty())cout << "  ! selected source material unavailable\n";
+            for(const auto& issue:plan.issues)std::cout << "  ! " << issue << "\n";
+            if(!plan.missing_sources.empty())std::cout << "  ! selected source material unavailable\n";
             return 1;
         }
         if(opt.command=="why"){
-            for(const auto& path:graph.at("paths"))cout << join(path.get<Strings>()," -> ") << "\n";
-            if(graph.at("truncated")==true)cout << "  ! dependency paths truncated\n";
+            for(const auto& path:graph.at("paths"))std::cout << join(path.get<Strings>()," -> ") << "\n";
+            if(graph.at("truncated")==true)std::cout << "  ! dependency paths truncated\n";
         }else{
             for(const auto& id:plan.order){
                 const auto& n=plan.nodes.at(id);
-                cout << id << "  " << n.cfg.at("name").get<string>() << "@" << n.cfg.at("version").get<string>() << "\n";
+                std::cout << id << "  " << n.cfg.at("name").get<string>() << "@" << n.cfg.at("version").get<string>() << "\n";
             }
             for(const auto& edge:graph.at("edges"))
-                cout << "  " << edge.at("from").get<string>() << " -> " << edge.at("to").get<string>()
+                std::cout << "  " << edge.at("from").get<string>() << " -> " << edge.at("to").get<string>()
                      << " (" << edge.at("role").get<string>() << ", " << edge.at("alias").get<string>() << ")\n";
         }
         return 0;
     }
-    cout << plan.target.id << "  " << join(plan.roots,", ") << "\n";
+    std::cout << plan.target.id << "  " << join(plan.roots,", ") << "\n";
     for(const auto& id:plan.order){
         const auto& n=plan.nodes.at(id);
-        cout << "  " << (n.is_host?"host    ":"target  ") << n.alias << "  "
+        std::cout << "  " << (n.is_host?"host    ":"target  ") << n.alias << "  "
              << n.cfg.at("name").get<string>() << "@" << n.cfg.at("version").get<string>()
-             << "  C++" << n.cfg.at("cpp") << "\n";
+             << "  C++" << n.cfg.at("cpp").dump() << "\n";
         for(const auto& [_,g]:n.cfg.at("generate").items())
-            cout << "            host:" << g.at("tool").get<string>() << " -> "
+            std::cout << "            host:" << g.at("tool").get<string>() << " -> "
                  << g.at("provides").get<string>() << "  (requires --allow-tools)\n";
     }
     if(opt.command=="plan"){
         const auto preview=plan_preview(plan,opt,ToolDiscovery::deferred);
-        cout << "  " << preview.at("tasks").size() << " planned steps, " << preview.at("inputs").size()
+        std::cout << "  " << preview.at("tasks").size() << " planned steps, " << preview.at("inputs").size()
              << " declared inputs\n";
         for(const auto& item:preview.at("permissions"))
-            cout << "  permission  " << item.value("flag","") << "  " << item.value("step","") << "\n";
-        for(const auto& item:preview.at("blockers"))cout << "  ! " << item.get<string>() << "\n";
+            std::cout << "  permission  " << item.value("flag","") << "  " << item.value("step","") << "\n";
+        for(const auto& item:preview.at("blockers"))std::cout << "  ! " << item.get<string>() << "\n";
         return preview.at("status")=="blocked"?1:0;
     }
-    for(const auto& issue:plan.issues)cout << "  ! " << issue << "\n";
+    for(const auto& issue:plan.issues)std::cout << "  ! " << issue << "\n";
     return !plan.issues.empty() || !plan.missing_sources.empty();
 }
 
@@ -831,7 +832,7 @@ static void write_lock(const Plan &plan, const Compiler *compiler, const Options
     if(bytes.size()>project_lock_byte_limit)
         fail("lock","cx.lock exceeds its byte budget");
     write(file,bytes);
-    cerr << "  Locked  " << key << (compiler ? "" : " (packages only)") << "\n";
+    std::cerr << "  Locked  " << key << (compiler ? "" : " (packages only)") << "\n";
 }
 void update_package_lock(const Plan &plan, const Options &opt) { write_lock(plan, nullptr, opt); }
 void update_lock(const Plan &plan, const Compiler &compiler, const Options &opt) {

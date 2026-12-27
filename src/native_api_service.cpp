@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "native_api_service.hpp"
+#include <iostream>
 #if defined(CX_HAS_API_WORKER_CONTROL)
 #define CX_CORE_PRELUDE_OMIT_PATH 1
 #include "native_api_worker_launch.hpp"
@@ -259,13 +260,13 @@ internal::ProcessResult native_api_service_process(const Path& application,const
             const auto group = api::launch_native_worker_group(*worker, "cxapi-" + nonce(),
                 service.startup_timeout, std::chrono::seconds{options.timeout},
                 [](std::size_t index, std::string_view endpoint) {
-                    cerr << "CX API worker " << index << " ready at " << endpoint << '\n' << std::flush;
+                    std::cerr << "CX API worker " << index << " ready at " << endpoint << '\n' << std::flush;
                 }, service.proxy_endpoint, [](std::string_view endpoint) {
-                    cerr << "CX API proxy ready at " << endpoint << '\n' << std::flush;
+                    std::cerr << "CX API proxy ready at " << endpoint << '\n' << std::flush;
                 });
             if (!group) service_error("api.worker", group.error());
             if (worker_report) *worker_report = group->report;
-            if (!options.json) { cout << group->out; cerr << group->err; }
+            if (!options.json) { std::cout << group->out; std::cerr << group->err; }
             return {group->status, group->out, group->err};
 #else
             service_error("api.worker", "this host product was built without the local worker control component");

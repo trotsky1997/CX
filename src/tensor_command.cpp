@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include <iostream>
 #include "output.hpp"
 #include "tensor_graph_command.hpp"
 #include <cx/tensor.hpp>

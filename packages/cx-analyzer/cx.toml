@@ -48,6 +48,5 @@ sources = [
   "support/cx/analyzer/command.cpp"
 ]
 [native.common]
-includes = ["support"]
-system-includes = ["third_party/include"]
+includes = ["support", "third_party/include"]
 defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]

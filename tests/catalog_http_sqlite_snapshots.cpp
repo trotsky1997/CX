@@ -2,7 +2,7 @@
 #include "catalog_http_local.hpp"
 #include "catalog_http_sqlite_data.hpp"
 #include <cx/api/test_client.hpp>
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
 #include <cassert>
 #include <iostream>
 using Json=nlohmann::json;

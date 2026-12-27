@@ -73,30 +73,30 @@ int symbols_command(const Options& options) {
         report["query"]["symbolLookup"]=debug_material_symbol_offset_lookup(material,*offset);
         matched = !report["query"]["matches"].empty() || !report["query"]["symbolLookup"]["matches"].empty();
     }
-    if (options.json) cout << report.dump(2) << '\n';
+    if (options.json) std::cout << report.dump(2) << '\n';
     else {
-        cout << "CXDBG local symbols: " << material.status << "\nProgram: " << u8(material.program)
+        std::cout << "CXDBG local symbols: " << material.status << "\nProgram: " << u8(material.program)
              << "\nAddress space: " << material.address_kind << "\nSource ranges: " << material.lines.size() << '\n';
         for (const auto& source : report["sources"])
-            cout << "  " << source["adapterData"]["recordedPath"].get<string>() << '\n';
+            std::cout << "  " << source["adapterData"]["recordedPath"].get<string>() << '\n';
         if (report.contains("query")) {
             for (const auto& line : report["query"]["matches"]) {
                 if (report["query"].value("kind",string{})=="dwarf-ranges")
-                    cout << "  " << line["begin"] << " .. " << line["end"] << '\n';
+                    std::cout << "  " << line["begin"].dump() << " .. " << line["end"].dump() << '\n';
                 else if(report["query"].value("kind",string{})=="dwarf-index" ||
                         report["query"].value("kind",string{})=="symbol-name" ||
                         report["query"].value("kind",string{})=="pdb-type" ||
-                        report["query"].value("kind",string{})=="dwarf-die")cout<<"  "<<line.dump()<<'\n';
-                else cout << "  " << line["source"].get<string>() << ':' << line["line"] << " -> " << line["offset"]
-                          << " + " << line["length"] << " (" << material.address_kind << ")\n";
+                        report["query"].value("kind",string{})=="dwarf-die")std::cout<<"  "<<line.dump()<<'\n';
+                else std::cout << "  " << line["source"].get<string>() << ':' << line["line"].dump() << " -> " << line["offset"].dump()
+                          << " + " << line["length"].dump() << " (" << material.address_kind << ")\n";
             }
             if(report["query"].contains("symbolLookup"))
-                for(const auto& symbol:report["query"]["symbolLookup"]["matches"]) cout<<"  "<<symbol.dump()<<'\n';
-            if (report["query"].contains("unavailableReason")) cout << "  " << report["query"]["unavailableReason"].get<string>() << '\n';
+                for(const auto& symbol:report["query"]["symbolLookup"]["matches"]) std::cout<<"  "<<symbol.dump()<<'\n';
+            if (report["query"].contains("unavailableReason")) std::cout << "  " << report["query"]["unavailableReason"].get<string>() << '\n';
         }
-        if (material.metadata.contains("exports")) cout << "PE exports: " << material.metadata["exports"].size() << '\n';
+        if (material.metadata.contains("exports")) std::cout << "PE exports: " << material.metadata["exports"].size() << '\n';
         for (const auto& problem : material.issues)
-            cout << "  " << problem["code"].get<string>() << ": " << problem["reason"].get<string>() << '\n';
+            std::cout << "  " << problem["code"].get<string>() << ": " << problem["reason"].get<string>() << '\n';
     }
     return material.parsed && matched ? 0 : 1;
 }

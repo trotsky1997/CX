@@ -1,4 +1,5 @@
 #include "vendor.hpp"
+#include <iostream>
 #include "dependency_resolution_work.hpp"
 #include <fstream>
 #include <algorithm>
@@ -340,7 +341,7 @@ int edit_index(const Options &opt) {
     validate(index);
     if (!opt.dry)
         write(file, index.dump(2) + "\n");
-    cout << update.dump(2) << "\n";
+    std::cout << update.dump(2) << "\n";
     return 0;
 }
 namespace {
@@ -393,7 +394,7 @@ int update_index(const Options &opt, Json *publication) {
         for (const auto &pkg : doc.at("packages"))
             count += pkg.at("versions").size();
         if (opt.json)
-            cout << Json{{"schema", 1},
+            std::cout << Json{{"schema", 1},
                          {"format", "cx-index-check/1"},
                          {"status", "passed"},
                          {"packages", doc.at("packages").size()},
@@ -403,7 +404,7 @@ int update_index(const Options &opt, Json *publication) {
                         .dump(2)
                  << "\n";
         else
-            cout << "cx-index/1 OK  " << doc.at("packages").size() << " packages, " << count
+            std::cout << "cx-index/1 OK  " << doc.at("packages").size() << " packages, " << count
                  << " releases\n";
         return 0;
     }
@@ -518,7 +519,7 @@ int update_index(const Options &opt, Json *publication) {
     if (publication)
         return 0;
     if (opt.json && opt.command == "index") {
-        cout << Json{{"schema", 1},
+        std::cout << Json{{"schema", 1},
                      {"format", "cx-index-edit/1"},
                      {"path", u8(file)},
                      {"added", added},
@@ -529,7 +530,7 @@ int update_index(const Options &opt, Json *publication) {
              << "\n";
         return 0;
     }
-    auto &stream = opt.command == "pack" ? cerr : cout;
+    auto &stream = opt.command == "pack" ? std::cerr : std::cout;
     for (const auto &name : added)
         stream << "Indexed  " << name << "\n";
     stream << "Local index  " << u8(file) << "  (" << added.size() << " new)\n";

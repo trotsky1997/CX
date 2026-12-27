@@ -1,5 +1,5 @@
 #pragma once
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
 #include <cmath>
 
 namespace cx {

@@ -2,6 +2,7 @@
 #pragma once
 #include "cx.hpp"
 #include "native_cxc_profile.hpp"
+#include "native_runtime_obligation.hpp"
 #include <algorithm>
 #include <cstdint>
 
@@ -31,6 +32,7 @@ inline std::optional<Path> native_sdk_prefix(const Path& driver) {
 // Canonical selected closure, not an ambient installed-component scan.
 // cx.sdk and the public Core profile are independently selected packages.
 inline Strings native_sdk_components(const Strings& requested) {
+    if(requested==Strings{"freestanding-runtime"})return native_selected_runtime_components();
     std::set<string> seen;
     for(const auto& name:requested)
         if((name!="core" && name!="modules" && name!="core-headers" && name!="core-module" && name!="system" && name!="network") ||
@@ -60,6 +62,7 @@ inline Strings native_sdk_installed(const string& profile) {
     if(profile=="native-core-module")return {"core","core-headers","core-module"};
     if(profile=="native-system")return {"core","system"};
     if(profile=="native-network")return {"core","network"};
+    if(profile=="native-freestanding-runtime")return native_selected_runtime_components();
     return {};
 }
 inline bool native_sdk_headers_requested(const Plan& plan) {
@@ -137,6 +140,9 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
         if(installed.empty()||selected.empty()||report.at("installedComponents")!=installed ||
            report.at("selectedComponents")!=selected)return {};
         for(const auto& name:selected)if(!native_sdk_selected(installed,name))return {};
+        const bool runtime=profile=="native-freestanding-runtime";
+        if(runtime && selected!=native_selected_runtime_components())return {};
+        if(runtime && !native_runtime_component_discovery(report,prefix))return {};
         const bool modules=native_sdk_selected(selected,"modules"),
                    core_headers=native_sdk_selected(selected,"core-headers"),
                    core_module=native_sdk_selected(selected,"core-module"),
@@ -144,7 +150,7 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
         if(selected.front()!="core" || (core_module&&!core_headers) ||
            (modules&&(core_headers||core_module)) || (system&&(modules||core_headers||core_module)) || (network&&(system||modules||core_headers||core_module)))return {};
         const auto& components=report.at("components");
-        if(!components.is_object() || components.size()!=std::size_t(7+(modules?1:0)+(core_headers?1:0)+(core_module?1:0)+(system?1:0)+(network?1:0)))return {};
+        if(!components.is_object() || components.size()!=std::size_t(7+(modules?1:0)+(core_headers?1:0)+(core_module?1:0)+(system?1:0)+(network?1:0)+(runtime?std::size(native_scoped_runtime_components):0)))return {};
         const auto available=[&](const char* name,const char* kind,const Path& location){
             const auto& c=components.at(name);
             return c.at("available")==true && c.at("kind")==kind &&

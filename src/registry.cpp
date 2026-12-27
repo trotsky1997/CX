@@ -1,4 +1,5 @@
 #include "upstream.hpp"
+#include <iostream>
 #include "package_registry.hpp"
 #include "homebrew.hpp"
 #include "conan.hpp"
@@ -306,13 +307,13 @@ int registry_audit(const Options &o, Json &report) {
     report["lockSha256"] = file_hash(file);
     report["status"] = alerts ? "attention" : unavailable ? "incomplete" : "passed";
     if (o.json)
-        cout << report.dump(2) << "\n";
+        std::cout << report.dump(2) << "\n";
     else {
         for (auto &item : rows)
-            cout << item.at("status").get<string>() << "  " << item.at("id").get<string>() << "@"
+            std::cout << item.at("status").get<string>() << "  " << item.at("id").get<string>() << "@"
                  << item.at("version").get<string>() << "  " << item.at("selection").get<string>()
                  << "  " << item.value("reason", "") << "\n";
-        cout << rows.size() << " locked entries, " << alerts << " alerts, " << unavailable
+        std::cout << rows.size() << " locked entries, " << alerts << " alerts, " << unavailable
              << " unavailable\n";
     }
     return alerts ? 1 : unavailable ? 2 : 0;
@@ -478,25 +479,25 @@ int registry_command(const Options &o) {
         }
     }
     if (o.json)
-        cout << report.dump(2) << "\n";
+        std::cout << report.dump(2) << "\n";
     else {
-        cout << "Registry " << action << "  "
+        std::cout << "Registry " << action << "  "
              << report.value("name", report.value("package", report.value("directory", "")))
              << (o.dry ? "  (preview)" : "") << "\n";
         if (report.contains("releases"))
-            cout << report.at("packages") << " packages, " << report.at("releases")
+            std::cout << report.at("packages").dump() << " packages, " << report.at("releases").dump()
                  << " verified releases\n";
         if (report.contains("source"))
-            cout << "  "
+            std::cout << "  "
                  << report.at("source").value("commit", report.at("source").value("url", ""))
                  << (report.at("source").value("transport", "") == "catalog"
                          ? report.at("source").value("path", "") : "")
                  << "\n";
         if (report.contains("builtin"))
-            cout << "Built-in  " << join(builtin_registries(), ", ") << "\n";
+            std::cout << "Built-in  " << join(builtin_registries(), ", ") << "\n";
         if (report.contains("registries"))
             for (auto &[n, s] : report.at("registries").items())
-                cout << "  " << n << "  " << s.value("git", s.value("url", s.value("path", ""))) << "  "
+                std::cout << "  " << n << "  " << s.value("git", s.value("url", s.value("path", ""))) << "  "
                      << (s.contains("url")
                              ? (s.value("format", "").starts_with("conan")
                                     ? s.value("user", "_") + "/" + s.value("channel", "_")

@@ -2,7 +2,7 @@
 #pragma once
 
 #include <cx/api/worker_plan.hpp>
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
 #include <chrono>
 #include <expected>
 #include <functional>

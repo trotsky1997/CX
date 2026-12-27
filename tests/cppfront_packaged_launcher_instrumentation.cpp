@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cppfront.hpp"
+#include <iostream>
 #include <cassert>
 int main(int argc, char **argv) {
     using namespace cx;
@@ -14,7 +15,7 @@ int main(int argc, char **argv) {
         assert(result.at("version").get<string>().starts_with("cppfront compiler "));
         assert(result.at("cxcDriver") == u8(inner / "bin/cxc"));
         assert(result.contains("cxcLauncher") == (selected == root / "bin/cxc"));
-        cout << Json{{"selected", u8(selected)}, {"driver", result.at("cxcDriver")},
+        std::cout << Json{{"selected", u8(selected)}, {"driver", result.at("cxcDriver")},
           {"frontend", result.at("path")}, {"version", result.at("version")},
           {"language", result.at("language")}, {"executed", result.at("executed")}}.dump() << "\n";
     }
