@@ -67,3 +67,14 @@ to line42:12-14 std::string(tail), no viable function for call. Actual
 /evidence/S40/receipts/cxfmt-module-imports-original-selected-substr.
 Same original action and real current flags, no replacement/fallback. This
 is only the next source frontier, not an accepted original source action.
+
+## CP48 actual source ownership causal retry
+
+The exact private counted production helper and actual four conversions/one
+append passed Native + same-source host unit controls. One actual original
+formatter compile (current7702 B, original plan/manifest retained) advanced
+line42 string(tail) to line157:41-54 has_line_break(layout.gaps[i]) no viable
+function for call. Actual ordinary CP47 selected compiler 2.189402306 s rc1,
+one compile, no object/link/target or fallback. Raw
+/evidence/S40/receipts/cxfmt-module-imports-original-owned-view.
+The actual original body remains blocked, not a successful source action.

@@ -647,3 +647,14 @@ actual installed3/3 target42,24 public/storage controls, actual physical
 layout preserved; whole LowIR incomplete retained, no Strict admission
 or causal cxrt yet. Four obsolete private tag tests retired; previous
 CP46 raw historical evidence retained. No full Native self-bootstrap.
+
+### CP48 — verified local mixed Strict and ordinary selected closure
+Actual matching local mixed active storage Strict12/12, target42 and
+five refusals, narrow local nonescaping scope only. Original cxrt
+3.580209493s rc1 complete64/0 omitted first native_expected16:1
+void_storage template, mixed storage crossed. Actual selected signedness
+64 assertions and installed3/3, original CX main3.849510180s rc1
+json.hpp4222:42 common_type undeclared. Actual real formatter
+counted-view owned helper Native+host target42; causal original formatter
+2.189402306s rc1 line157:41–54 no viable function, old string(tail)
+crossed. No original object/link/target or full Native generation.
