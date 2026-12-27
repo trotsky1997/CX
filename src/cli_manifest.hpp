@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "arguments.hpp"
-#include "cli_paths.hpp"
+#include "cli_manifest_material.hpp"
 #include "cli_directory.hpp"
 #include "cli_manifest_path.hpp"
 
@@ -35,7 +35,7 @@ Json describe_cli_v2(const Catalog &catalog, std::string_view version, Protocol 
     Json commands = Json::array();
     std::size_t fields=0;
     for (const auto &command : catalog.commands) {
-        const auto path = canonical_path(command.name);
+        const auto path = cli_manifest_command_path(command.name);
         Json options = Json::array();
         bool watch = command.name == "dev";
         for (const auto &field : command.fields) {
@@ -49,6 +49,6 @@ Json describe_cli_v2(const Catalog &catalog, std::string_view version, Protocol 
                                        {"json",!protocol(command.name)},{"jsonLines",watch}}},
                             {"options",options}});
     }
-    return {{"format","cx-cli/2"},{"schema",2},{"version",string(version)},{"globalOptions",Json::array({directory_manifest(),manifest_path_manifest()})},{"commands",commands},{"work",{{"registeredCommands",catalog.commands.size()},{"declaredFields",fields},{"returnedCommands",commands.size()}}}};
+    return {{"format","cx-cli/2"},{"schema",2},{"version",cli_manifest_version_text(version)},{"globalOptions",Json::array({directory_manifest(),manifest_path_manifest()})},{"commands",commands},{"work",{{"registeredCommands",catalog.commands.size()},{"declaredFields",fields},{"returnedCommands",commands.size()}}}};
 }
 } // namespace cx::cli
