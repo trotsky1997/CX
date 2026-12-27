@@ -28,7 +28,7 @@ def main():
     if a.unit in ("matching-cpp-layout","matching-preprocessor-layout","matching-module-imports","matching-cpp2-layout","matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params"):
         # Actual same-selected core, lexer and include-sort objects, not
         # earlier independent accepted objects from different SDKs.
-        assert src.stat().st_size=={"matching-cpp-layout":20946,"matching-preprocessor-layout":6416,"matching-module-imports":7765,"matching-cpp2-layout":15775,"matching-cpp2-contracts":6216,"matching-cpp2-imports":8065,"matching-cpp2-params":7142}[a.unit]
+        assert src.stat().st_size=={"matching-cpp-layout":20946,"matching-preprocessor-layout":6416,"matching-module-imports":7765,"matching-cpp2-layout":15775,"matching-cpp2-contracts":6216,"matching-cpp2-imports":8155,"matching-cpp2-params":7142}[a.unit]
         assert a.matching_core_observation
         matching_core_receipt=a.matching_core_observation.resolve(strict=True)
         matching_core=json.loads(matching_core_receipt.read_text())

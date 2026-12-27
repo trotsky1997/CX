@@ -1862,3 +1862,48 @@ index inputs identical, production discovery absent. Actual original
 Strict main crossed core BMI/OBJ to discovery211 mixed export symbol
 comparison rc1 4.370882247s no artifact/safety/link/target.
 No complete Native generation/whole product or general Strict.
+
+### G1 checkpoint 116 — actual bounded scalar/control trace association
+
+Actual exact9 coherent independent maintenance producer build4 CXX+1 link
+48.668160188s, compiler37338352B, 3 stamps unchanged, independent
+toolchain425327B unchanged versus pending canonical425474B. Matching
+actual SDK38065474B installed2.703789543s. Actual host2 shapes+17 mutations,
+configured actual object_file.o, compile-link3.829319134s192200B,
+target0 .038412938s. Actual ordinary positive group rc0 8.115710451s
+ELF4592B/report152061B, normalCallerScalarControl sealed+observed true,
+hypotheses1024, LowIR nodes71 / machine nodes33, predicates10/events14/
+returns5. These are hypothetical bounded scalar/control traces, not
+program execution or final result/ABI/exception/lifetime proof;
+generic local and exception/unknown effects remain unchanged.
+Actual unguarded and wrong guard ordinary controls rc0
+2.220955243/1.627464075s, both no-control-seal, all new counters0,
+lexical0. No target or generic Strict admission.
+
+Actual standalone reaching typed append role direct3/3, 4 rows/133 IDs/
+67 owners,71 matched maps/releases6109B, exact row ledger0/1/1/1.
+Prior state equality direct3/3 retained; current actual original
+reaching_defs2999B same CP98 accepted136832B/91 IDs378643B
+3.431661240s, strong demanded export, zero named project imports.
+Exact11 bounded source/direct+compile-only group, every outside
+actual dependency matches configured existing bytes; not solver API
+target or general initialization/lifetime/Strict admission.
+Actual unchanged original PostTokenizer12049B same CP103 ordinary
+accepted38512B in5.188269062s, actual named C1/C2/next. Full standalone
+posttoken closure still pending, no source-set or link claim.
+Actual Cpp2 listed macro membership source boundary passed, original
+imports8155B same CP101 accepted80864B/56 complete dependencies
+5.683292938s, strong6273B, no project imports. Four unchanged
+source headers byte-identical to index. All three Cpp2-specific
+provider original sources now accepted ordinary, combined12
+source+boundary/test/docs. No full formatter link or runtime
+params fixture yet. Ten matching objects retained; seven core
+direct imports remain. Actual standalone SDK core export symbol
+24 cases direct4/4 matching CP115, compile31.244311936s ELF398576B,
+110 inputs1370087B, internal17obj4624reloc119184B link5.407205695s,
+target42 .503627993s,156 paired maps11658B, actual Strict refusal
+5.710099677s; seven existing source headers identical to index,
+production discovery absent. Original Strict main crossed prior211
+to discovery223 mixed system header path comparison, rc1 4.304190918s
+no object/safety/link/target.
+No complete Native generation or whole product/general Strict.
