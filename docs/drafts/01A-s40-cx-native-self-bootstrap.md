@@ -669,3 +669,14 @@ installed4/4 target42, actual3 named cross-TU relocation edges. Original
 cxrt3.706565620s rc1 complete64/0 omitted first native_expected_primary
 16:1 unexpected<E>, actual full umbrella absent, no Strict whole-runtime
 proof. No original objects, links, target or full Native generation.
+
+### CP50 — verified ordinary cursor, selected traits and unexpected
+Actual selected min and array installed positive gates; actual original
+formatter ordinary accepted 54,792B object2.185301306s/55 inputs,
+no link/target or full product. Actual original CX main4.025228439s rc1
+json.hpp4859:31 std::is_arithmetic undeclared; previous array traits
+crossed, no object/link/target. Actual expected/unexpected selected split
+ordinary direct5/5, installed3/3 target42; physical ctor/getter/layout
+observed with whole LowIR incomplete explicitly retained. No Strict
+new runtime scope or original cxrt replay until actual proof. No full
+Native generation.

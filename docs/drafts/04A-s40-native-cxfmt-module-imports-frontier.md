@@ -88,3 +88,16 @@ advanced previous line157 string-to-view failure to line183:33-35 std::min
 undeclared (actual blank-line count). Actual 2.272453722 s rc1, no object,
 link or target. Raw /evidence/S40/receipts/cxfmt-module-imports-original-borrow-view.
 Original required action still unaccepted, no full Native or Strict product.
+
+## CP50 genuine first accepted original formatter action
+
+Actual selected two-argument min source and installed gates passed, with
+the existing caller unchanged (see CXC selected-min draft). Actual
+original 7765 B cxfmt_module_imports.cpp compiled ordinary Native once
+on matching CP50 SDK in 2.185301306 s, accepted 54792 B ELF object and
+55 genuine dependency inputs, accepted typed ordinary-native, accepted
+dependency report and zero diagnostics. Raw
+/evidence/S40/receipts/cxfmt-module-imports-original-selected-min.
+Actual one CXC process, no links, no target, no host or network fallback.
+This closes one genuine original action only, not the full formatter,
+original CX product, Strict, or self-bootstrap.
