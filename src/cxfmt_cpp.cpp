@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_internal.hpp"
 #include "cxfmt_joined_operator.hpp"
+#include "cxfmt_owned_view.hpp"
 #include <algorithm>
 #include <limits>
 
@@ -303,7 +304,7 @@ std::string_view gap_at(std::string_view source, const std::vector<Token>& t, In
 }
 std::string line_gap(std::string_view newline, const Style& style, unsigned depth, unsigned blanks = 0, unsigned extra = 0) {
     std::string out;
-    for (unsigned n = 0; n <= blanks; ++n) out += newline;
+    for (unsigned n = 0; n <= blanks; ++n) append_format_bytes(out, newline);
     out += indentation(style, depth, extra);
     return out;
 }

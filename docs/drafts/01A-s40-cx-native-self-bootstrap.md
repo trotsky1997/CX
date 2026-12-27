@@ -720,3 +720,13 @@ roundtrips5 plus 3 true refusal controls; original CX main3.909067213s
 rc1 native_vector.hpp382:5 static assertion, prior u8string_view crossed.
 No original object/link/target, no new Strict admission/cxrt, no full
 Native generation.
+
+### CP55 — verified stack detector and source-boundary diagnostics
+Actual formatter line-gap append direct boundary/fixture passes;
+original layout2.306179039s rc1 source311:47–50 missing .find(char),
+no object/link/target. Distinct vector<bool> candidate ordinary actually
+accepted13960B, precise nonreproduction observation only, no original
+main replay or product static assert cause claimed. Source enrollment
+actual first Strict refusal counter0 vs expected1; all six CX controls
+unexecuted, separate incomplete source fixtures/doc, no runtime proof
+or causal cxrt. No full Native generation.
