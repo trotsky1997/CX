@@ -1282,3 +1282,20 @@ original JSON layout9676B advanced to45:17–23 no viable assignment
 13.018921534s rc1 no object/link/target, exact4 remains pending. New
 normal-completion provider write observation metadata only, no
 caller initialization/Strict or full Native generation.
+
+
+### CP87: selected union swap and actual vendor causal frontier
+
+Actual selected finite union swap direct12/12 including eight real
+negative calls and Strict refusal; matching installed3/3 compile
+2.184434092s/link1.649072657s/target42 .030827833s, obj12368/image8192B/
+2objects36reloc, actual same three copy rows and zero allocation.
+Whole facts still incomplete. Actual vendor descriptor crossed union
+swap to json_pointer::split find_first_of('/',1), json.hpp15158:33–48,
+5.355680408s rc1 no object/link/target/main; incomplete original
+descriptor source6 remains unpromoted. Actual JSON layout source9730B
+crossed gap owner assignment and compiled2.483150462s/ELF118120B/
+57 dependencies; strong layout_json561B section178, exact imports
+diagnostic/indentation. No link/target/whole formatter claim. Actual
+new tag accessor/owner call metadata only, no Strict or full Native
+generation.
