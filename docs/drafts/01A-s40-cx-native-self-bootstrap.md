@@ -1451,3 +1451,18 @@ provider6416B accepted79032B2.556269829s,57 deps strong
 plan_preprocessor_layout5873B and retained lex_cpp import; no link
 or target, full formatter still pending. Actual independent provider
 source controls remain refused; no wholesale admission.
+
+
+### CP99: actual standalone path-field ordinary boundary
+
+Actual vendor path-field fixture4/4 on immutable CP98, compile
+4.528480006s object399104B with111 dependencies1373693B/2905 probes,
+link17obj4535reloc115088B target42 .270415132s, actual3.447383937s
+Strict refusal. 175 paired maps12140B, explicit ordinary typed
+requested0/work0/no sidecar, no whole typed product. Original Strict
+main crossed104 then obligation129:12 ambiguous comparison rc1
+4.835283657s no object/safety/link/target; production obligation
+pending, only actual standalone tests/doc verified. Actual unchanged
+includes source5193B rc1 source54 comparison, no object/link/target.
+Actual bounded dependency report API passed separately but migration
+pending. No full formatter or Native generation.
