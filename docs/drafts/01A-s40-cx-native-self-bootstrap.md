@@ -1466,3 +1466,16 @@ pending, only actual standalone tests/doc verified. Actual unchanged
 includes source5193B rc1 source54 comparison, no object/link/target.
 Actual bounded dependency report API passed separately but migration
 pending. No full formatter or Native generation.
+
+
+### CP100: actual correlation and includes frontiers, no new source promoted
+
+Actual correlation fixture first ordinary compile refused
+4.383183740s selected native_tuple.hpp146:17 invalid comparison;
+no object/dependency/typed/link/target/Strict/main. Exact includes
+key comparison boundary passed, original5204B crossed comparison
+to source92 stable_sort missing rc1 2.458430259s no output.
+Matching independent compiler built but actual provider layout
+source observation0/0 vs required1/6, first control stopped;
+physical CP100 candidate incomplete, last verified CP99 unchanged.
+Global actual evidence only; no full formatter/Native generation.
