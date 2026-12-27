@@ -1396,3 +1396,14 @@ exact4 pending and no full formatter. Combined CXC maintenance candidate
 stopped before any CXX/link, prior selected SDK remains, no new Strict
 or vendor gate. Independent bounded retained memory-range API passed,
 not whole Native generation. Global evidence documentation only.
+
+
+### CP95: genuine member-template diagnostic and original preprocessor refusal
+
+Matching independently coherent prior configured CXC scope: actual rule-only
+three Strict refusals, diagnostic6/6, actual vendor still refused at
+native_vector.hpp102:13, precise T=basic_json and U=json_ref<same>,
+no object/link/target or main. Original unchanged preprocessor-layout
+6308B actual ordinary rc1 2.259634020s, first missing std::max source43,
+prior core/lexer preflight genuine. Pending exact2; no full formatter
+or combined source migration/native generation claim.
