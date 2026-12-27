@@ -189,14 +189,14 @@ Result format(std::string_view source, Language language, const Style& style, st
     for (std::size_t i = 0; i < layout.gaps.size(); ++i) {
         const auto end = i == layout.document.tokens.size() ? source.size() : layout.document.tokens[i].begin;
         auto old_gap = source.substr(begin, end-begin);
-        std::string_view replacement = layout.gaps[i];
+        std::string_view replacement = detail::borrow_format_bytes(layout.gaps[i]);
         std::size_t prefix = 0;
         while (prefix < old_gap.size() && prefix < replacement.size() && old_gap[prefix] == replacement[prefix]) ++prefix;
         std::size_t suffix = 0;
         while (suffix < old_gap.size()-prefix && suffix < replacement.size()-prefix &&
                old_gap[old_gap.size()-1-suffix] == replacement[replacement.size()-1-suffix]) ++suffix;
         if (prefix + suffix != old_gap.size() || prefix + suffix != replacement.size()) {
-            Edit edit{{begin+prefix, end-suffix}, std::string(replacement.substr(prefix, replacement.size()-prefix-suffix))};
+            Edit edit{{begin+prefix, end-suffix}, detail::own_format_bytes(replacement.substr(prefix, replacement.size()-prefix-suffix))};
             if (!result.effective_range || (edit.range.begin >= result.effective_range->begin && edit.range.end <= result.effective_range->end &&
                 (edit.range.begin != result.effective_range->end || edit.range.begin == source.size())))
                 result.edits.push_back(std::move(edit));

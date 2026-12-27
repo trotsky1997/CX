@@ -1208,3 +1208,16 @@ cx::rt::pair<const std::basic_string<char,...>,nlohmann::basic_json<...>>
 first nonfundamental field, no object/link/target. Separate genuine
 ordinary provider fieldwise proof and target42 not general Strict,
 external ABI, initialization or lexical scope. No Native generation.
+
+
+### CP82: selected nonaggregate pair and exact formatter gap/Edit boundary
+
+Actual selected pair direct8/8 and installed3/3 compile2.868816745s,
+link1.530227112s,target42 .039856405s. One actual original main crossed
+pair field guard to native_runtime_obligation.hpp54:58 undeclared,
+3.978729208s rc1 no object/link/target. Exact formatter live gap
+borrow/counted Edit owner boundary passed; actual original core
+2.617808714s rc1 source213:24–40 no viable call, no object/link/target.
+No whole formatter/entry acceptance. Actual separately bounded
+ordinary same-Program combined ELF/internal target42, no Strict or
+external ABI admission. No Native generation.
