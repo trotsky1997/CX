@@ -2,6 +2,7 @@
 #include "cxfmt_markdown.hpp"
 #include <algorithm>
 #include "cxfmt_ascii.hpp"
+#include "cxfmt_owned_view.hpp"
 #include <string>
 #include <vector>
 
@@ -11,7 +12,7 @@ struct Fence { std::size_t open_begin, body_begin, body_end, close_end; char mar
 std::string trim_lower(std::string_view s) {
     while (!s.empty() && detail::formatter_ascii_space(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
     while (!s.empty() && detail::formatter_ascii_space(static_cast<unsigned char>(s.back()))) s.remove_suffix(1);
-    std::string out(s);
+    std::string out = detail::own_format_bytes(s);
     for (char& c : out) c = static_cast<char>(detail::formatter_ascii_fold_lower(static_cast<unsigned char>(c)));
     return out;
 }

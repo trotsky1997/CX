@@ -1422,3 +1422,11 @@ One coherent same-config maintenance producer build: 17 actual changed paths, 4 
 - CX actual original pure range projection extracted from existing wrapper, without legacy compatibility: actual compiler passed 1.216 s, ELF30,336 B, 54 dependencies, zero diagnostics; internal link .848 s, image32,880 B, target42 .0057 s, nine controls. Original heavier Options fixture budget result retained separately, not replayed or claimed passed. This unlocks the next original main probe.
 - S40 G1 active. These scoped gates do not constitute whole dual Native Strict self-bootstrap; no formal stage checkbox, release or next stage activated.
 
+
+## S40 G1 · Dependency checkpoint 151 — genuine current lexer owners; actual original source frontiers
+
+- Five actual original selected Native compiler actions passed: translation_reader ELF35,704 B/1.243 s; pp_lexer_literals 44,312 B/1.362 s; pp_lexer_punctuators35,480 B/1.373 s; native_lexical_hints139,024 B/1.539 s; stages47,848 B/1.190 s. All twelve prior project imports covered by actual strong exports. Current 23 original objects 1,536,648 B: 141 unique imports, 68 actual strong matches and 87 project edges, 73 remaining, 45 selected-SDK physical candidates. 28 without archive = eleven project roles across nine existing CPU-owned source files and seventeen generated runtime roles. No linking, target, GPU or whole Strict claim.
+- Actual current original stack-address-store owner compilation stops at std::sort unavailable (1.362 s), no object. The new row-sort solution must preserve exact actual comparator and complete row metadata; future direct tests required, not admitted in this checkpoint.
+- CX exact counted owner/borrow source changes cross prior genuine formatter failures. Three new first actual semantic refusals: Markdown28, requires85, Capnp180; no accepted objects, links or targets. Original CLI source actual current C++29 Strict invocation crosses range boundary, then fails at cli_paths.hpp:19:13–15 (2.926 s). No compatibility layer or false roadmap check.
+- S40 G1 remains active, current closure expanded, but no full dual Native Strict self-bootstrap or formal stage release.
+

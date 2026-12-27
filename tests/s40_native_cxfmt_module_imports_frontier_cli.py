@@ -76,8 +76,8 @@ def main():
         demanded=set().union(*(set(r["physicalProjectImports"]) for _,r in current_consumers.values()))
         assert demanded==required,(demanded,required)
     if additional:
-        assert src.stat().st_size=={"markdown-layout":5009,"cpp29-requires-layout":8740,
-                                    "capnp-layout":8747,"toml-layout":11574}[a.unit]
+        assert src.stat().st_size=={"markdown-layout":5068,"cpp29-requires-layout":8793,
+                                    "capnp-layout":8789,"toml-layout":11574}[a.unit]
         assert a.current_core_observation
         current_core_receipt=a.current_core_observation.resolve(strict=True)
         actual_core=json.loads(current_core_receipt.read_text())
@@ -403,6 +403,7 @@ def main():
                 own.add((source/"src/cxfmt_cpp29_requires_groups.hpp").resolve())
             if a.unit in ("markdown-layout","cpp29-requires-layout","capnp-layout"):
                 own.add((source/"src/cxfmt_ascii.hpp").resolve())
+                own.add((source/"src/cxfmt_owned_view.hpp").resolve())
             assert all(x.is_relative_to(source) or x.is_relative_to(sdk/"sysroot") for x in inputs),inputs
         assert own<=inputs
         detail.update(objectBytes=obj.stat().st_size,dependencyInputs=len(d["inputs"]),typedSafety=t["safety"])

@@ -2,6 +2,7 @@
 #include "cxfmt_cpp29_requires_groups.hpp"
 #include <algorithm>
 #include "cxfmt_ascii.hpp"
+#include "cxfmt_owned_view.hpp"
 #include <string>
 #include <vector>
 
@@ -75,7 +76,7 @@ class RequiresLayout {
             }
         };
         for (std::size_t k = 0; k <= i && k < n; ++k) {
-            scan(l.gaps[k]);
+            scan(borrow_format_bytes(l.gaps[k]));
             if (k < i) scan(t[k].text);
         }
         return width;

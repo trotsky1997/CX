@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include "cxfmt_ascii.hpp"
+#include "cxfmt_owned_view.hpp"
 #include <string>
 #include <string_view>
 #include <vector>
@@ -18,11 +19,11 @@ bool whitespace(char c) { return formatter_ascii_space(static_cast<unsigned char
 std::string selected_newline(std::string_view source, const Style& style, std::string_view fallback) {
     if (style.newline == Newline::lf) return "\n";
     if (style.newline == Newline::crlf) return "\r\n";
-    return std::string(fallback.empty() ? (source.find("\r\n") != std::string_view::npos ? "\r\n" : "\n") : fallback);
+    return own_format_bytes(fallback.empty() ? (source.find("\r\n") != std::string_view::npos ? "\r\n" : "\n") : fallback);
 }
 
 std::string gap_text(std::string_view source, std::size_t begin, std::size_t end) {
-    return std::string(source.substr(begin, end - begin));
+    return own_format_bytes(source.substr(begin, end - begin));
 }
 
 bool has_line_break(std::string_view text) {
