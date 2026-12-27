@@ -1000,3 +1000,25 @@ Actual lexer raw delimiter ownership/borrow boundary passed and one
 original advanced to algorithm_primitives.hpp24:13 invalid operands ==,
 2.464607536s rc1 no object/link/target. Cumulative formatter lexer still
 incomplete; no product or full Native generation.
+
+
+### CP71: selected is_scalar and ordinary internal expected return
+
+Actual selected is_scalar direct7/7 installed3/3 target42,28 true
+assertions and SFINAE/requires paths, three actual negatives plus
+Strict refuse. Matching selected SDK37269396B refreshed from same
+physical CP70 compiler36567296B, actual0 CXX/0 LINK. One original main
+crossed to selected native_vector.hpp24:5 alignof(T) incomplete-class
+diagnostic,3.984037898s rc1 one complete/zero omitted; no concrete T
+reported, no object/link/target.
+
+Actual ordinary by-value internal Course DispatchResult two-TU
+prerequisite passed, layout24/8,16/8,16/8, provider6632B/consumer4792B,
+actual3obj28reloc8192B target42; external SysV RAX echo not established.
+Strict/negative controls refuse. No generic ABI or runtime Strict.
+
+Actual macro-membership source boundary and original lexer ordinary
+accepted115136B/56 deps/28 imports, strong lex_cpp physical provider.
+Cumulative actual lexer source and evidence separate compile/API
+pending, no internal link/target or whole formatter; prior layout
+ordinary provider retained. No full Native generation.
