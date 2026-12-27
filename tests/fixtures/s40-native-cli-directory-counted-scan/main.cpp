@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "cli_directory.hpp"
-using cx::Strings;
+#include "cli_directory_take.hpp"
+using Strings=std::vector<std::string>;
 using cx::cli::take_directory;
 using cx::cli::Invalid;
 static bool same(const Strings& a,const Strings& b){

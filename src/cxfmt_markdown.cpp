@@ -78,7 +78,7 @@ Result format_markdown(std::string_view source, const Style& style) {
         auto r = format(source.substr(f.body_begin, f.body_end - f.body_begin), lang, body_style);
         for (auto d : r.diagnostics) { d.range.begin += f.body_begin; d.range.end += f.body_begin; d.position = position_at(source, d.range.begin); out.diagnostics.push_back(std::move(d)); }
         if (!r.ok) out.ok = false;
-        if (r.text != source.substr(f.body_begin, f.body_end - f.body_begin))
+        if (detail::borrow_format_bytes(r.text) != source.substr(f.body_begin, f.body_end - f.body_begin))
             out.edits.push_back({{f.body_begin, f.body_end}, std::move(r.text)});
     }
     // A failed code body makes the document-level preview non-applicable.

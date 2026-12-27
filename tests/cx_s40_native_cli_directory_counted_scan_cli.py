@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Actual Native counted leading directory scan (direct product path)."""
+"""Actual extracted production leading directory parser and Invalid owner."""
 import argparse
 import json
 import os
@@ -30,48 +30,44 @@ def actual_mappings(raw):
             address=int(u[1],16);extent=int(u[2])
             assert live.pop(address,None)==extent,(line,live)
             releases.append({'address':address,'bytes':extent,'raw':line})
-    assert sum(x['bytes'] for x in maps)==sum(x['bytes'] for x in releases)+sum(live.values())
+    assert not live,live
+    assert sum(x['bytes'] for x in maps)==sum(x['bytes'] for x in releases)
     return {'successfulMappings':maps,'releases':releases,
             'mappedBytes':sum(x['bytes'] for x in maps),
-            'releasedBytes':sum(x['bytes'] for x in releases),'remainingMappings':live,
-            'allMappedBytesReleased':not live}
+            'releasedBytes':sum(x['bytes'] for x in releases)}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--cxc',type=Path,required=True)
     p.add_argument('--receipts',type=Path,required=True)
-    p.add_argument('--ordinary-product-path',action='store_true',
-                   help='explicit ordinary product route; do not request optional whole-TU typed-facts')
     a=p.parse_args()
-    if not a.ordinary_product_path:p.error('explicit --ordinary-product-path is required for this vendor fixture')
     cxc=a.cxc.resolve(strict=True);sdk=cxc.parent.parent
     cx=Path(__file__).resolve().parents[1]
     fixtures=cx/'tests/fixtures/s40-native-cli-directory-counted-scan'
     out=a.receipts.resolve();out.mkdir(parents=True,exist_ok=False)
     headers=sdk/'sysroot/usr/lib/cxc/freestanding-headers/include'
     strings=sdk/'sysroot/usr/lib/cxc/freestanding-string/include'
-    helper=(cx/'src/cli_directory.hpp').resolve(strict=True)
+    helper=(cx/'src/cli_directory_take.hpp').resolve(strict=True)
+    invalid=(cx/'src/cli_invalid.hpp').resolve(strict=True)
     routes=(cx/'src/cli_paths.hpp').resolve(strict=True)
-    profile=(cx/'support/cx/json_profile.hpp').resolve(strict=True)
-    vendor=(cx/'third_party/include/nlohmann/json.hpp').resolve(strict=True)
-    filesystem=(cx/'src/filesystem.hpp').resolve(strict=True)
+    tokens=(cx/'src/cli_token_routes.hpp').resolve(strict=True)
+    production=(cx/'src/cli_directory.hpp').read_text()
+    arguments=(cx/'src/arguments.hpp').read_text()
+    assert '#include "cli_directory_take.hpp"' in production and 'take_directory(' not in production
+    assert 'inline Json directory_manifest()' in production and 'inline void change_directory(' in production
+    assert '#include "cli_invalid.hpp"' in arguments and 'struct Invalid {' not in arguments
     body=helper.read_text()
-    use='const std::string_view scan(token.data(),token.size());'
-    assert body.count(use)==1 and body.count('output_flag(scan)')==1
-    for exact in ('scan == directory_short || scan == directory_long','scan.starts_with("--directory=")',
-                  'scan.starts_with(directory_short)','scan.starts_with("--manifest-path=")',
-                  'value = token.substr(long_attached ? directory_long.size()+1 : directory_short.size());',
-                  'args.erase(args.begin()+i,args.begin()+i+arity);'):
-        assert exact in body,exact
-    (out/'actual-cli-directory-boundary.txt').write_text(use+'\n'+body)
+    assert 'std::optional<std::string> take_directory(std::vector<std::string> &args' in body
+    assert body.count('const std::string_view scan(token.data(),token.size());')==1
+    assert 'args.erase(args.begin()+i,args.begin()+i+arity);' in body
+    assert 'struct Invalid {\n    int status;\n    std::string message;\n};' in invalid.read_text()
+    (out/'actual-directory-parser-boundary.txt').write_text(body+'\n'+invalid.read_text())
     env={k:v for k,v in os.environ.items() if not k.startswith('CX_') and k not in
          ('GCC_EXEC_PREFIX','COMPILER_PATH','CPATH','C_INCLUDE_PATH','CPLUS_INCLUDE_PATH','LIBRARY_PATH','LD_LIBRARY_PATH')}
     env.update(HOME=str(out),LC_ALL='C',NO_COLOR='1')
     flags=[cxc,'--backend=native','--target=linux','--compile-device=cpu','-std=c++23',
            f'--sysroot={sdk/"sysroot"}','--sdk-component=freestanding-runtime','-ffreestanding',
-           '-nostdinc','-nostdinc++','-O0','-I',cx/'src','-I',cx/'support','-I',cx/'examples/core-next/compat',
-           '-I',cx/'third_party/include','-DCX_HAS_IPC=1','-DCX_WITH_TENSOR=1','-DCX_EMBED_SCHEMA',
-           '-DCX_VERSION="0.1.0-dev"','-DNOMINMAX','-DWIN32_LEAN_AND_MEAN']
+           '-nostdinc','-nostdinc++','-O0','-DCX_WITH_TENSOR=1','-I',cx/'src']
     actions=[]
 
     def actual(label,argv,expected,exec_paths=None,target=False):
@@ -117,36 +113,14 @@ def main():
 
     obj=out/'cli-directory-counted-scan.obj';dep=out/'cli-directory-counted-scan.dependencies.json';diag=out/'cli-directory-counted-scan.diagnostics.json'
     typed=out/'cli-directory-counted-scan.typed.json'
-    # Explicit caller-selected route, never automatically retry a failed
-    # typed report. The default still requires the complete original
-    # typed sidecar and preserves the compiler's fail-closed budget.
-    typed_requested=not a.ordinary_product_path
-    (out/'requested-evidence.json').write_text(json.dumps({
-        'typedFactsRequested':typed_requested,'dependenciesRequested':True,
-        'diagnosticsRequested':True,'statsRequested':True,
-        'automaticFallback':False},indent=2))
-    typed_args=[f'--typed-facts={typed}'] if typed_requested else []
     q,_=actual('positive',[*flags,'--stats',f'--dependency-facts={dep}',f'--diagnostic-facts={diag}',
-                           *typed_args,'-c',fixtures/'main.cpp','-o',obj],0)
+                           f'--typed-facts={typed}','-c',fixtures/'main.cpp','-o',obj],0)
     assert obj.read_bytes()[:6]==b'\x7fELF\x02\x01'
     d=json.loads(dep.read_text());assert d['accepted'] and d['complete'] and d['objectBytes']==obj.stat().st_size
-    assert json.loads(diag.read_text())['accepted']
-    if typed_requested:
-        assert json.loads(typed.read_text())['accepted']
-    else:
-        assert not typed.exists()
-        typed_stats=[line for line in q.stderr.decode(errors='replace').splitlines()
-                     if line.startswith('cppgm typed facts stats ')]
-        assert len(typed_stats)==1,typed_stats
-        assert re.search(r'\brequested=0\b',typed_stats[0]),typed_stats
-        assert all(re.search(r'\b'+key+r'=0\b',typed_stats[0]) for key in
-                   ('walk_nodes','type_requests','type_rows','entity_requests','entity_rows','declarations','expressions')),typed_stats
-        (out/'typed-facts-not-requested.txt').write_text(typed_stats[0]+'\n')
+    assert json.loads(diag.read_text())['accepted'] and json.loads(typed.read_text())['accepted']
     paths={Path(i['path']).resolve() for i in d['inputs']}
-    assert {routes,helper,profile,vendor,filesystem,(strings/'string').resolve()}<=paths,paths
-    assert all(x.is_relative_to(sdk/'sysroot') or x.is_relative_to(fixtures) or
-               x.is_relative_to(cx/'src') or x.is_relative_to(cx/'support') or
-               x.is_relative_to(cx/'examples/core-next/compat') or x.is_relative_to(cx/'third_party/include') for x in paths),paths
+    assert {helper,invalid,routes,tokens,(headers/'string_view').resolve(),(strings/'string').resolve()}<=paths,paths
+    assert all(x.is_relative_to(sdk/'sysroot') or x.is_relative_to(fixtures) or x in (helper,invalid,routes,tokens) for x in paths),paths
     telemetry={}
     for line in q.stderr.decode(errors='replace').splitlines():
         if line.startswith('cppgm compile stats ') and 'mir_instructions=' in line:
@@ -168,8 +142,8 @@ def main():
     assert proof['accepted'] and proof['validatedInputs'] and proof['validatedImage'] and proof['executableBytes']==app.stat().st_size
     q,raw=actual('target',[app],42,target=True)
     normal=actual_mappings(raw)
-    assert normal['allMappedBytesReleased'] and normal['successfulMappings'],normal
     (out/'normal-mappings.json').write_text(json.dumps(normal,indent=2))
+    assert normal['successfulMappings'] and len(normal['successfulMappings'])==len(normal['releases']),normal
     negative={}
     label='strict-refusal';rejected=out/f'{label}.obj';safety=out/f'{label}.safety.jsonl'
     actual(label,[*flags,'--strict',f'--safety-report={safety}','-c',fixtures/f'{label}.cpp','-o',rejected],1)
@@ -178,9 +152,6 @@ def main():
     assert any(x.get('code')=='CXN0001' and x.get('unsupported') for x in report),report
     negative[label]=report
     receipt={'status':'actual-native-ordinary-cli-directory-counted-scan-pass','actions':actions,'dependencies':d,
-             'typedFactsRequested':typed_requested,
-             'typedFactsComplete':typed_requested,
-             'typedFactsSidecarPresent':typed.exists(),'automaticFallback':False,
              'actualTelemetryAvailable':bool(telemetry),'actualTelemetry':telemetry,
              'actualNormalMappings':normal,'negative':negative,'linkProof':proof,
              'actualTargetVerifiedDirectoryScan':True,

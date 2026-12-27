@@ -76,7 +76,7 @@ def main():
         demanded=set().union(*(set(r["physicalProjectImports"]) for _,r in current_consumers.values()))
         assert demanded==required,(demanded,required)
     if additional:
-        assert src.stat().st_size=={"markdown-layout":5107,"cpp29-requires-layout":8824,
+        assert src.stat().st_size=={"markdown-layout":5136,"cpp29-requires-layout":8824,
                                     "capnp-layout":8808,"toml-layout":11574}[a.unit]
         assert a.current_core_observation
         current_core_receipt=a.current_core_observation.resolve(strict=True)

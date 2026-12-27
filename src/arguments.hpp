@@ -5,6 +5,7 @@
 #include <string_view>
 #include "cli_destination.hpp"
 #include "cli_catalog_selection.hpp"
+#include "cli_invalid.hpp"
 
 namespace cx::cli {
 
@@ -12,11 +13,6 @@ bool boolean_value(std::string_view text, bool &value);
 
 // One declaration drives argument validation, terminal help and cx-cli/2.
 // Bindings refer to the calling thread's Options object for this one parse.
-struct Invalid {
-    int status;
-    string message;
-};
-
 struct Field {
     enum class Check { any, choices, range, positive, nonnegative };
     CliDestination destination;
