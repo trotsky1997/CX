@@ -1436,3 +1436,18 @@ link/target. Production obligation remains pending; standalone helper
 and actual tests only. Original preprocessor after exact borrowed
 comparison crosses old diagnostic then new no viable source88.
 No full JSON/formatter/product/Native generation claim.
+
+
+### CP98: actual descriptor set-stack standalone and original preprocessor provider
+
+Actual selected fixture4/4 on immutable CP97, full typed835 types
+1652 entities, ELF66480B,63 deps237740B, internal10obj1599reloc
+41072B target42,30 paired maps2937B; actual Strict refusal.
+Original Strict main crossed prior zeroarg emplace to next actual
+obligation.hpp104:12 ambiguous comparison, rc1 4.396327573s no
+object/safety/link/target. Pending production obligation, only
+standalone test/doc proof verified. Actual original preprocessor
+provider6416B accepted79032B2.556269829s,57 deps strong
+plan_preprocessor_layout5873B and retained lex_cpp import; no link
+or target, full formatter still pending. Actual independent provider
+source controls remain refused; no wholesale admission.
