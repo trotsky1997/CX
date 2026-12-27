@@ -22,6 +22,6 @@ inline constexpr NativeScopedRuntimeComponent native_scoped_runtime_components[]
     {"freestanding-stdexcept","native-freestanding-stdexcept-runtime","native-finite-stdexcept-v1","stdexcept","libcxrt-stdexcept.a","Stdexcept",1},
     {"freestanding-worker","native-freestanding-worker-runtime","native-joinable-worker-v1","worker","libcxrt-worker.a","Worker",2},
     {"freestanding-system-error","native-freestanding-system-error-runtime","native-selected-system-error-v1","systemError","libcxrt-system-error.a","SystemError",1},
-    {"freestanding-fs-paths","native-freestanding-fs-paths-runtime","native-counted-fs-paths-v1","fsPaths","libcxrt-fs-paths.a","FsPaths",2},
+    {"freestanding-fs-paths","native-freestanding-fs-paths-runtime","native-counted-fs-paths-v2","fsPaths","libcxrt-fs-paths.a","FsPaths",3},
 };
 }

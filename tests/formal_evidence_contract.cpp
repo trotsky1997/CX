@@ -57,5 +57,18 @@ int main(int argc,char** argv) {
     altered=sdk;
     if(!replace_once(altered,"\"headerFiles\":10,\"headerBytes\":","\"headerFiles\":11,\"headerBytes\":")||
        sdk_report(view(altered),argv[4],argv[5],argv[6],bytes))return 15;
+    // Actual selected FS-paths v2 producer metadata (lossless compact
+    // projection of retained installer discovery). These are refusals
+    // only; never construct a positive or accept an old runtime scope.
+    altered=sdk;
+    if(!replace_once(altered,"\"scope\":\"native-counted-fs-paths-v2\"","\"scope\":\"native-counted-fs-paths-v1\"")||
+       sdk_report(view(altered),argv[4],argv[5],argv[6],bytes))return 16;
+    altered=sdk;
+    if(!replace_once(altered,"\"archiveBytes\":18408,\"archiveMembers\":3","\"archiveBytes\":18408,\"archiveMembers\":2")||
+       !replace_once(altered,"\"fsPathsArchiveMembers\":3","\"fsPathsArchiveMembers\":2")||
+       sdk_report(view(altered),argv[4],argv[5],argv[6],bytes))return 17;
+    altered=sdk;
+    if(!replace_once(altered,"\"fsPathsArchiveMembers\":3","\"fsPathsArchiveMembers\":2")||
+       sdk_report(view(altered),argv[4],argv[5],argv[6],bytes))return 18;
     return 42;
 }
