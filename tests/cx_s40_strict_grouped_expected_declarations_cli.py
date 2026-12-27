@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""One genuine ordered grouped Strict declaration-only causal check."""
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode=True
+
+
+def check(ok,message):
+    if not ok:raise AssertionError(message)
+
+
+def read_json(p):
+    return json.loads(p.read_bytes())
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    for name in ('cx','cxc','cxc-source','cx-source','prior','receipts'):p.add_argument('--'+name,type=Path,required=True)
+    a=p.parse_args()
+    cx=a.cx.resolve(strict=True);cxc=a.cxc.resolve(strict=True);sdk=cxc.parent.parent
+    cx_source=a.cx_source.resolve(strict=True);cxc_source=a.cxc_source.resolve(strict=True)
+    prior=a.prior.resolve(strict=True);old=read_json(prior)
+    sys.path.insert(0,str(cx_source/'tests'))
+    from cx_s40_formal_native_integration_cli import actual_execs
+    harness=(cxc_source/'dev/tests/native_formal_action_receipt.py').resolve(strict=True)
+    sys.path.insert(0,str(harness.parent))
+    from native_formal_action_receipt import ActionLedger
+    fixture=cxc_source/'dev/tests/fixtures/native_expected_return'
+    sources=[(fixture/'provider.cpp').resolve(strict=True),(fixture/'consumer.cpp').resolve(strict=True)]
+    provider_header=(fixture/'provider.hpp').resolve(strict=True)
+    include=(cx_source/'src/runtime').resolve(strict=True)
+    error_header=include/'dispatch_error.hpp';limits_header=include/'dispatch_limits.hpp'
+    check(old['schema']=='cx.strict.group-task.v1' and old['status']=='pending' and old['compilerExit']==1 and
+          old['sources']==list(map(str,sources)) and old['fullStrict'] is False and old['finalAdmission'] is False,old)
+    old_diags=old['safety']['diagnostics'];check(len(old_diags)>=3,old_diags)
+    check([(Path(x['file']),x['line'],x['column'],x['code']) for x in old_diags[:3]]==
+          [(error_header,6,1,'CXN0001'),(error_header,7,1,'CXN0001'),(limits_header,6,1,'CXN0001')],old_diags[:3])
+    ledger=ActionLedger(a.receipts);d=ledger.directory;out=d/'expected-task';trace=d/'expected.trace'
+    tracer=Path('/usr/bin/strace').resolve(strict=True)
+    argv=[cx,'strict','check',*sources,'--cxc',cxc,'--out',out,'--edition','23','--include',include,'--json']
+    wrapped=[tracer,'--kill-on-exit','-f','-ttt','-yy','-v','-s','8192','-e','trace=execve,execveat,connect','-o',trace,*argv]
+    raw_names=('receipt.json','version.stdout','version.stderr','sdk.stdout','sdk.stderr','compiler.stdout','compiler.stderr','safety.jsonl')
+    expected=[trace,*[out/x for x in raw_names]]
+    absent=[out/'combined.obj',out/'ownership.json']
+    os.environ.clear();os.environ.update(HOME=str(d),LC_ALL='C',NO_COLOR='1',PATH='/usr/bin:/bin')
+    row=ledger.run('expected',wrapped,inputs=[tracer,cx,cxc,sdk/'sysroot',harness,*sources,provider_header,include,prior],
+                   outputs=expected,absent=absent,expected_rc=3,timeout=180)
+    try:
+        receipt=read_json(out/'receipt.json')
+        check(receipt==read_json(d/'expected.stdout') and receipt['schema']=='cx.strict.group-task.v1' and
+              receipt['operation']=='check' and receipt['groupScope']=='native-interprocedural-ownership-v1' and
+              receipt['status']=='pending' and receipt['exitCode']==3 and receipt['compilerExit']==1 and
+              receipt['sources']==list(map(str,sources)) and receipt['directory']==str(out) and
+              receipt['fullStrict'] is False and receipt['scopedStrictAccepted'] is False and
+              receipt['finalAdmission'] is False and receipt['compilerActions']==1 and receipt['discoveryActions']==2,receipt)
+        probes=[[str(cxc),'--backend=native','--version','--json'],
+                [str(cxc),'sdk','inspect','--root',str(sdk),'--target','linux-x64','--json','--component','freestanding-runtime']]
+        compiler=[str(cxc),'--backend=native','--target=linux','--compile-device=cpu','-std=c++23',
+                  '--sysroot='+str(sdk/'sysroot'),'--sdk-component=freestanding-runtime','-ffreestanding',
+                  '-nostdinc','-nostdinc++','-O0','-I'+str(include),'--strict','--strict-program',
+                  '--safety-report='+str(out/'safety.jsonl'),'--ownership-facts='+str(out/'ownership.json'),
+                  '-c',*map(str,sources),'-o',str(out/'combined.obj')]
+        seen=actual_execs(trace)
+        check(len(seen)==4 and seen[0]['path']==str(cx) and seen[0]['argv']==list(map(str,argv)) and
+              all(x['path']==str(cxc) and x['syscall']=='execveat' and x['fd']>=3 and
+                  x['environment']==['LC_ALL=C','NO_COLOR=1'] for x in seen[1:]) and
+              [x['argv'] for x in seen[1:]]==probes+[compiler],seen)
+        check([x['role'] for x in receipt['discovery']]==['version','sdk'] and
+              [x['argv'] for x in receipt['discovery']]==probes and
+              all(x['exitCode']==x['launchResult']==0 for x in receipt['discovery']) and
+              receipt['argv']==receipt['compilerAction']['argv']==compiler and
+              receipt['compilerAction']['exitCode']==1 and receipt['compilerAction']['launchResult']==0,receipt)
+        check(receipt['sdkRoot']==receipt['selectedSdk']==str(sdk) and receipt['sysroot']==str(sdk/'sysroot'),receipt)
+        check(receipt['raw']['object']==str(out/'combined.obj') and receipt['raw']['safety']==str(out/'safety.jsonl') and
+              receipt['raw']['ownership']==str(out/'ownership.json') and 'ownership' not in receipt and 'formalProof' not in receipt and
+              not any(x.exists() for x in absent),receipt)
+        events=[json.loads(x) for x in (out/'safety.jsonl').read_text().splitlines() if x]
+        policy,summary=events[0],events[-1];diags=events[1:-1]
+        check(policy['kind']=='policy' and summary['kind']=='summary' and policy['cxxEdition']==23 and
+              policy['schema']=='cxc.native.safety.v1' and policy['fullStrict'] is False and
+              receipt['safety']=={'policy':policy,'summary':summary,'diagnostics':diags},receipt)
+        keys=('groupedExpectedProviderDeclarationWitnesses','groupedExpectedCallerDeclarationWitnesses',
+              'groupedExpectedEnumDeclarations','groupedExpectedEnumEnumerators','groupedExpectedRecordDeclarations',
+              'groupedExpectedRecordFields','groupedExpectedRecordBytes')
+        counts={k:summary[k] for k in keys}
+        check(tuple(counts.values())==(1,0,1,2,1,2,16),counts)
+        runtime={k:summary[k] for k in ('enumDeclarationChecks','enumEnumeratorChecks','enumParameterChecks',
+            'enumAbiParameterChecks','enumArgumentChecks','enumComparisonChecks','enumLowirComparisons',
+            'wideRecordLayoutChecks','wideRecordLifetimeChecks','wideRecordEnumFields','wideRecordU64Fields',
+            'wideRecordReads','wideRecordWrites','wideRecordEnumRegions','wideRecordU64Regions')}
+        check(all(v==0 for v in runtime.values()),runtime)
+        check(summary['accepted'] is False and summary['objectBytes']==0 and
+              not any(summary[k] for k in ('validatedLowIR','validatedMachine','validatedObject','validatedABI')) and
+              all(x['kind']=='diagnostic' and x['unsupported'] is True and x['code']=='CXN0001' for x in diags),summary)
+        # Confirm removal of the exact two declaration diagnostics only,
+        # not blanket suppression of unrelated runtime/source errors.
+        check(diags and diags[0]==old_diags[2],diags[:3])
+        check(not any(Path(x['file'])==error_header and x['line'] in (6,7) and x['column']==1 and
+                      x['message'] in (old_diags[0]['message'],old_diags[1]['message']) for x in diags),diags)
+        ledger.observe('expected','pending','actual grouped declaration witness; first remaining Limits class, no runtime or final admission')
+        obs={'actualCliActions':1,'actualCompilerActions':1,'actualMetadataActions':2,'actualExternalInvocations':4,
+             'targetActions':0,'oldFirstDiagnostics':old_diags[:3],'firstActualDiagnostic':diags[0],
+             'actualDiagnosticCount':len(diags),'actualLastDiagnostic':diags[-1],'declarationCounts':counts,
+             'oldRuntimeCounts':runtime,'actualExecs':seen,'compilerExit':receipt['compilerExit'],'cliExit':receipt['exitCode'],
+             'elapsedNs':row['elapsedNs'],'compilerElapsedNs':receipt['compilerAction']['elapsedNs'],
+             'safetyBytes':(out/'safety.jsonl').stat().st_size,'receiptBytes':(out/'receipt.json').stat().st_size,
+             'fullStrict':False,'finalAdmission':False}
+        (d/'grouped-expected-declarations-observations.json').write_text(json.dumps(obs,indent=2)+'\n')
+        print('ACTUAL_CX_STRICT_GROUPED_EXPECTED_DECLARATIONS_FRONTIER_PASS',row['elapsedNs'],flush=True)
+    except Exception as ex:
+        ledger.observe('expected','observer-failed',str(ex));raise
+
+
+if __name__=='__main__':
+    main()
