@@ -3,6 +3,9 @@
 #include "cx.hpp"
 #include "native_cxc_profile.hpp"
 #include "native_runtime_obligation.hpp"
+#include "native_sdk_component_available.hpp"
+#include "native_sdk_module_paths.hpp"
+#include "native_sdk_runtime_paths.hpp"
 #include <algorithm>
 #include <cstdint>
 
@@ -32,7 +35,7 @@ inline std::optional<Path> native_sdk_prefix(const Path& driver) {
 // Canonical selected closure, not an ambient installed-component scan.
 // cx.sdk and the public Core profile are independently selected packages.
 inline Strings native_sdk_components(const Strings& requested) {
-    if(requested==Strings{"freestanding-runtime"})return native_selected_runtime_components();
+    if(requested.size()==1 && requested[0]=="freestanding-runtime")return native_selected_runtime_components();
     std::set<string> seen;
     for(const auto& name:requested)
         if((name!="core" && name!="modules" && name!="core-headers" && name!="core-module" && name!="system" && name!="network") ||
@@ -110,7 +113,7 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
     std::vector<std::set<string>> members;
     auto callback=[&](int,Json::parse_event_t event,Json& value) {
         switch(event) {
-        case Json::parse_event_t::object_start:members.emplace_back();break;
+        case Json::parse_event_t::object_start:members.push_back(std::set<std::string>{});break;
         case Json::parse_event_t::key:
             if(!members.back().insert(value.get<string>()).second)duplicate=true;
             break;
@@ -131,17 +134,17 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
            report.at("objectFormat")!="elf64" || !report.at("pointerBytes").is_number_unsigned() ||
            !report.at("longBytes").is_number_unsigned() || report.at("pointerBytes")!=8 ||
            report.at("longBytes")!=8 || report.at("driverIdentity")!="same-file" ||
-           report.at("root")!=prefix.generic_string() ||
-           report.at("driver")!=driver.generic_string() ||
-           report.at("manifest")!=(prefix/"share/cxc/sdk.json").generic_string() ||
-           report.at("sysroot")!=(prefix/"sysroot").generic_string())return {};
+           !native_runtime_descriptor_text_is(report.at("root"),prefix.generic_string()) ||
+           !native_runtime_descriptor_text_is(report.at("driver"),driver.generic_string()) ||
+           !native_runtime_descriptor_text_is(report.at("manifest"),(prefix/"share/cxc/sdk.json").generic_string()) ||
+           !native_runtime_descriptor_text_is(report.at("sysroot"),(prefix/"sysroot").generic_string()))return {};
         const auto profile=report.at("profile").get<string>();
         const auto installed=native_sdk_installed(profile);
         if(installed.empty()||selected.empty()||report.at("installedComponents")!=installed ||
            report.at("selectedComponents")!=selected)return {};
         for(const auto& name:selected)if(!native_sdk_selected(installed,name))return {};
         const bool runtime=profile=="native-freestanding-runtime";
-        if(runtime && selected!=native_selected_runtime_components())return {};
+        if(runtime && !native_selected_runtime_components_match(selected))return {};
         if(runtime && !native_runtime_component_discovery(report,prefix))return {};
         const bool modules=native_sdk_selected(selected,"modules"),
                    core_headers=native_sdk_selected(selected,"core-headers"),
@@ -153,8 +156,7 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
         if(!components.is_object() || components.size()!=std::size_t(7+(modules?1:0)+(core_headers?1:0)+(core_module?1:0)+(system?1:0)+(network?1:0)+(runtime?std::size(native_scoped_runtime_components):0)))return {};
         const auto available=[&](const char* name,const char* kind,const Path& location){
             const auto& c=components.at(name);
-            return c.at("available")==true && c.at("kind")==kind &&
-                   c.at("path")==location.generic_string();
+            return native_sdk_component_available(c,kind,location);
         };
         if(!available("driver","file",driver) || !available("frontend","in-process",driver) ||
            !available("linker","in-process",driver) || !available("runtime","in-process",driver) ||
@@ -165,8 +167,7 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
             const auto& m=components.at("modules");
             const auto base=prefix/"sysroot/usr/lib/cxc/modules";
             if(m.at("available")!=true || m.at("kind")!="native-bmi-object" || m.at("module")!="cx.sdk" ||
-               m.at("bmi")!=(base/"cx.sdk.bmi").generic_string() ||
-               m.at("obj")!=(base/"cx.sdk.obj").generic_string() ||
+               !native_sdk_module_paths_match(m,base) ||
                !m.at("cxxEdition").is_number_unsigned() || m.at("cxxEdition")!=23 ||
                !m.at("exportedFunctions").is_number_unsigned() || m.at("exportedFunctions")!=2 ||
                !m.at("bmiBytes").is_number_unsigned() || m.at("bmiBytes")==0 ||
@@ -177,7 +178,7 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
             for(const auto& record:records) {
                 const auto name=record.at("name").get<string>();
                 if((name!="cx_sdk_min" && name!="cx_sdk_max") || !names.insert(name).second ||
-                   record.at("symbol")!=name || record.at("returnType")!="i32" ||
+                   !native_runtime_descriptor_text_is(record.at("symbol"),name) || record.at("returnType")!="i32" ||
                    record.at("parameterTypes")!=Strings{"i32","i32"} || record.at("linkage")!="C" ||
                    record.at("attachment")!="global-module" || record.at("noexcept")!=true ||
                    !record.at("file").is_string() || record.at("file").get_ref<const string&>().empty() ||
@@ -188,7 +189,7 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
         if(core_headers) {
             const auto& h=components.at("core-headers");
             const auto include=prefix/"sysroot/usr/lib/cxc/core-headers/include";
-            if(h.at("available")!=true||h.at("kind")!="directory"||h.at("path")!=include.generic_string()||
+            if(h.at("available")!=true||h.at("kind")!="directory"||!native_runtime_descriptor_text_is(h.at("path"),include.generic_string())||
                !h.at("headerFiles").is_number_unsigned()||h.at("headerFiles")!=25||
                !h.at("headerExtentBytes").is_number_unsigned()||h.at("headerExtentBytes")==0||
                h.at("headerExtentBytes").get<std::uint64_t>()>16ull*1024*1024)return {};
@@ -197,8 +198,7 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
             const auto& m=components.at("core-module");
             const auto base=prefix/"sysroot/usr/lib/cxc/modules";
             if(m.at("available")!=true||m.at("kind")!="native-bmi-object"||m.at("module")!="cx.core"||
-               m.at("bmi")!=(base/"cx.core.bmi").generic_string()||
-               m.at("obj")!=(base/"cx.core.obj").generic_string()||
+               !native_sdk_core_module_paths_match(m,base)||
                !m.at("cxxEdition").is_number_unsigned()||m.at("cxxEdition")!=23||
                !m.at("exportedFunctions").is_number_unsigned()||m.at("exportedFunctions")!=2||
                !m.at("bmiBytes").is_number_unsigned()||m.at("bmiBytes")==0||
@@ -209,7 +209,7 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
             for(const auto& record:records) {
                 const auto name=record.at("name").get<string>();
                 if((name!="cx_core_byte_in_range"&&name!="cx_core_capacity_in_range")||!names.insert(name).second||
-                   record.at("symbol")!=name||record.at("returnType")!="bool"||
+                   !native_runtime_descriptor_text_is(record.at("symbol"),name)||record.at("returnType")!="bool"||
                    record.at("parameterTypes")!=(name=="cx_core_byte_in_range"?Strings{"u32"}:Strings{"i32"})||
                    record.at("linkage")!="C"||record.at("attachment")!="global-module"||record.at("noexcept")!=true||
                    !record.at("file").is_string()||record.at("file").get_ref<const string&>().empty()||
@@ -221,9 +221,7 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
             const auto& m=components.at("system");
             const auto base=prefix/"sysroot/usr/lib/cxc/system";
             if(m.at("available")!=true||m.at("kind")!="native-system-runtime"||
-               m.at("header")!=(base/"include/cxc/system.h").generic_string()||
-               m.at("includePath")!=(base/"include").generic_string()||
-               m.at("archive")!=(base/"libcxrt-system.a").generic_string()||
+               !native_sdk_system_paths_match(m,base)||
                !m.at("headerExtentBytes").is_number_unsigned()||m.at("headerExtentBytes")==0||
                m.at("headerExtentBytes").get<std::uint64_t>()>1024ull*1024||
                !m.at("archiveBytes").is_number_unsigned()||m.at("archiveBytes")==0||
@@ -234,9 +232,7 @@ inline std::optional<Json> native_sdk_report(std::string_view bytes,const Path& 
             const auto& m=components.at("network");
             const auto base=prefix/"sysroot/usr/lib/cxc/network";
             if(m.at("available")!=true||m.at("kind")!="native-loopback-runtime"||
-               m.at("header")!=(base/"include/cxc/network.h").generic_string()||
-               m.at("includePath")!=(base/"include").generic_string()||
-               m.at("archive")!=(base/"libcxrt-loopback.a").generic_string()||
+               !native_sdk_network_paths_match(m,base)||
                !m.at("headerExtentBytes").is_number_unsigned()||m.at("headerExtentBytes")==0||
                m.at("headerExtentBytes").get<std::uint64_t>()>1024ull*1024||
                !m.at("archiveBytes").is_number_unsigned()||m.at("archiveBytes")==0||

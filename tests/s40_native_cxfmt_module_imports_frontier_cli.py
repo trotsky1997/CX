@@ -17,6 +17,8 @@ def main():
     p.add_argument("--matching-core-observation",type=Path)
     p.add_argument("--matching-cpp-observation",type=Path)
     p.add_argument("--matching-cpp2-observation",type=Path)
+    p.add_argument("--current-sdk-receipt",type=Path,
+                   help="Actual current accepted grouped receipt, SDK provenance only; historical core is demand context")
     a=p.parse_args()
     source=Path(__file__).resolve().parents[1];driver=a.compiler.resolve(strict=True)
     sdk=driver.parent.parent
@@ -25,6 +27,23 @@ def main():
     relative="src/"+stem+".cpp"
     src=source/relative;manifest_path=source/"packages"/package/"cx.toml"
     assert src.is_file()
+    current_selection=a.current_sdk_receipt is not None
+    if current_selection:
+        assert a.unit in ("json-layout","cpp-contract-layout","initializer-layout")
+        current_receipt=a.current_sdk_receipt.resolve(strict=True)
+        current=json.loads(current_receipt.read_text())
+        assert current["schema"]=="cx.strict.group-task.v1" and current["status"]=="verified-scoped"
+        assert current["compilerExit"]==0 and current["scopedStrictAccepted"] is True
+        assert current["compiler"]==str(driver) and current["selectedSdk"]==current["sdkRoot"]==str(sdk)
+        assert current["sysroot"]==str(sdk/"sysroot")
+        sdk_metadata=Path(current["raw"]["sdkStdout"]).resolve(strict=True)
+        assert sdk_metadata==current_receipt.parent/"sdk.stdout"
+        actual_sdk=json.loads(sdk_metadata.read_text())
+        assert actual_sdk["schema"]=="cxc.native-sdk-discovery.v1" and actual_sdk["accepted"] is True
+        assert actual_sdk["backend"]=="native" and actual_sdk["frontend"]=="CXCfronted"
+        assert actual_sdk["profile"]=="native-freestanding-runtime" and actual_sdk["target"]=="linux-x64"
+        assert actual_sdk["driver"]==str(driver) and actual_sdk["root"]==str(sdk)
+        assert actual_sdk["sysroot"]==str(sdk/"sysroot")
     if a.unit in ("matching-cpp-layout","matching-preprocessor-layout","matching-module-imports","matching-cpp2-layout","matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params"):
         # Actual same-selected core, lexer and include-sort objects, not
         # earlier independent accepted objects from different SDKs.
@@ -163,7 +182,12 @@ def main():
         assert src.stat().st_size=={"json-layout":9730,"cpp-contract-layout":11780,"initializer-layout":8727,"preprocessor-layout":6416,"include-sort":5059}[a.unit] and a.core_observation
         core_receipt=a.core_observation.resolve(strict=True)
         core=json.loads(core_receipt.read_text())
-        assert core["scope"]=="original-cxfmt-core-ordinary-single-action-only" and core["exitCode"]==0
+        if current_selection:
+            assert core["scope"]=="matching-cxfmt-include-diagnostic-provider-ordinary-single-action-only"
+            assert core["argv"][0]!=str(driver) and f"--sysroot={sdk/'sysroot'}" not in core["argv"]
+            assert len(core["physicalProjectImports"])==12
+        else:assert core["scope"]=="original-cxfmt-core-ordinary-single-action-only"
+        assert core["exitCode"]==0
         assert core["action"]["source"]==str(source/"src/cxfmt.cpp")
         assert core["typedSafety"]=="ordinary-native" and core["nativeCompiles"]==1 and core["nativeLinks"]==0
         assert (core_receipt.parent/"cxfmt.o").stat().st_size==core["objectBytes"]==190912
@@ -174,6 +198,7 @@ def main():
             "preprocessor-layout":"_ZN2cx3fmt24plan_preprocessor_layoutESt17basic_string_viewIcSt11char_traitsIcEENS0_8LanguageERKNS0_5StyleESt8optionalINS0_9ByteRangeEE",
             "include-sort":"_ZN2cx3fmt17plan_include_sortESt17basic_string_viewIcSt11char_traitsIcEESt8optionalINS0_9ByteRangeEE"}[a.unit]
         assert expected_provider in core["physicalImports"]
+        if current_selection:assert expected_provider in core["physicalProjectImports"]
         expected_core={
             "_ZN2cx3fmt6detail11indentationERKNS0_5StyleEjj",
             "_ZN2cx3fmt6detail10diagnosticESt17basic_string_viewIcSt11char_traitsIcEESsSsmm"}
@@ -239,7 +264,17 @@ def main():
         "argv":list(map(str,argv)),"exitCode":proc.returncode,"elapsedNs":elapsed,"executed":executed,
         "objectExists":obj.exists(),"nativeCompileRequests":1,"nativeCompiles":int(diag.is_file() or obj.exists()),
         "nativeLinks":0,"targetInvoked":False,"strict":False,"fullProductAccepted":False}
-    if a.unit in ("json-layout","cpp-contract-layout","initializer-layout","preprocessor-layout","include-sort"):detail["retainedCoreObservation"]=str(core_receipt)
+    if current_selection:
+        detail["scope"]="current-selected-cxfmt-"+a.unit+"-ordinary-single-action-only"
+        detail["currentSdkReceipt"]=str(current_receipt)
+        detail["currentSdkMetadata"]=str(sdk_metadata)
+        detail["historicalCoreObservation"]=str(core_receipt)
+        detail["sameSelectedCompilerAndSysrootAsHistoricalCore"]=False
+        detail["historicalDemand"]=expected_provider
+        detail["historicalProjectImports"]=sorted(expected_project)
+        detail["historicalObjectNotLinked"]=True
+    elif a.unit in ("json-layout","cpp-contract-layout","initializer-layout","preprocessor-layout","include-sort"):
+        detail["retainedCoreObservation"]=str(core_receipt)
     if a.unit in ("preprocessor-layout","include-sort"):detail["retainedLexerObservation"]=str(lexer_receipt)
     if a.unit=="include-lexer-provider":
         detail["retainedIncludeObservation"]=str(consumer_receipt)
@@ -297,6 +332,9 @@ def main():
         if a.unit in ("matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params"):
             own.add((source/"src"/(stem+".hpp")).resolve())
         if a.unit in ("matching-cpp2-contracts","matching-cpp2-imports","matching-cpp2-params"):own.add((source/"src/cxfmt_owned_view.hpp").resolve())
+        if current_selection:
+            own.add((source/"src/cxfmt_owned_view.hpp").resolve())
+            assert all(x.is_relative_to(source) or x.is_relative_to(sdk/"sysroot") for x in inputs),inputs
         assert own<=inputs
         detail.update(objectBytes=obj.stat().st_size,dependencyInputs=len(d["inputs"]),typedSafety=t["safety"])
         save()
@@ -364,6 +402,10 @@ def main():
                 detail[key]=matches
                 detail["physicalProjectImports"]=sorted(actual_project);save()
                 assert len(matches)==1 and expected_provider not in detail["physicalImports"],matches
-                assert actual_project==expected_project,(actual_project,expected_project)
+                if current_selection:
+                    # Current physical imports are measured, not guessed or
+                    # classified as compatible with the historical SDK.
+                    detail["historicalProjectImportsMatch"]=actual_project==expected_project;save()
+                else:assert actual_project==expected_project,(actual_project,expected_project)
     print(json.dumps(detail))
 if __name__=="__main__":main()
