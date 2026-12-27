@@ -1420,3 +1420,19 @@ preprocessor local width source boundary passed, original 6336B
 crossed max then view/owner comparison source86 rc1 2.965866966s,
 not full formatter. Scoped provider source rule genuine refuses void
 primary, no full Strict/native generation. No further replay.
+
+
+### CP97: standalone actual descriptor ordinary product boundary
+
+Genuine vendor selected helper fixture explicit ordinary product-path
+4/4 on immutable CP96: object395720B, 111 deps1373807B, link17obj4533
+reloc115088B target42, 26 accepted64 rejected56 counted bytes and real
+missing-key catch; 53 paired maps4359B. Typed requested0/work0/no
+sidecar; original typed budget refusal preserved, no budget change.
+Actual Strict refusal separate. Sole actual original Strict main
+causal crossed mixed comparison then obligation.hpp86:53..59
+members.emplace_back() no viable, rc1 4.300812682s no object/safety/
+link/target. Production obligation remains pending; standalone helper
+and actual tests only. Original preprocessor after exact borrowed
+comparison crosses old diagnostic then new no viable source88.
+No full JSON/formatter/product/Native generation claim.
