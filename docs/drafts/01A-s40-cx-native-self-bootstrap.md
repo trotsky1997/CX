@@ -1512,3 +1512,18 @@ strong plan_include_sort3685B and retained lex_cpp, exact8 bounded
 source/test/doc now proved, no full formatter or link. Actual provider
 source controls remain fail-closed physical/ABI/lifetime pending.
 No complete Native generation.
+
+
+### CP103: actual current entry refusal and matching lexer provenance
+
+Actual original CX Strict entry once immutable CP102,
+12.688401170s rc1 crossed prior129 to native_runtime_obligation.hpp
+156:20..22 ambiguous row.file comparison, no object, safety, link
+or target. Actual unchanged lexer12114B matching CP101 original
+ordinary compile2.785001077s ELF116112B, strong lex_cpp7829B,
+same consumer compiler/sysroot; no full formatter link. Actual
+retained CXC init-flow bounded API target0 and diagnostic-only
+provider preopt data observation still rejects physical/ABI/runtime.
+Actual pptoken standalone counted I/O9/9 but original tool EXIT_SUCCESS
+refusal; separate production migration pending. Global evidence
+only, no full Native generation or product claim.
