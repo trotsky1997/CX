@@ -764,3 +764,13 @@ SDK original layout with same unverified source2.330815748s rc1
 source340:29 s.rfind missing, prior bool guard crossed. Neither
 original object/link/target, no verified role product, no runtime
 Strict admission or full Native generation.
+
+### CP59 — actual formatter diagnostic and fieldwise ordinary pending
+Actual hosted fixture-only compile/link with 21 retained configured
+objects, target-6 same runtime error and exact expected/actual layout
+fragment now recorded; observer rc0 diagnostic only. No role source
+product passes, exact7 prior+current incomplete separate. Actual ordinary
+unexpected fieldwise fixture compile accepted3776B but requested
+plan/load/store/getter telemetry all0; no physical/link/target/no-plan
+controls or Strict source/runtime admission. No original main/cxrt
+replay, no full Native generation.
