@@ -932,3 +932,24 @@ Actual original formatter lexer refused std::move at135:16, no output,
 source unchanged, pending separate observer/doc; previous layout ordinary
 accepted remains API pending. Independent retained6 transfer scoped
 actual internally linked target0; no full analyzer or Native generation.
+
+
+### CP68: selected prev and actual runtime demand origin (diagnostic only)
+
+Actual prev direct7/7 installed3/3 target42,12 const-key pair append/
+duplicate position shape,7 exact matched maps/releases633B, forward/
+packed/output and Strict refuse. One actual original main crossed to
+json.hpp19837:40 std::distance(first,last) undeclared,3.959882869s rc1
+no object/link/target. Matching compiler36562112B/SDK37261287B, actual
+167 CXX+link86.262202400s.
+
+Actual expected-primary diagnostic origin observer and focused alias/
+prior-address/later-reference controls passed, no storage mutation.
+Original cxrt still rc1 5.475910571s,64 complete0 omitted; actual linked
+unexpected prior/error1, original new4/selected2/other2 and unexpected
+prior1/final1/new0/consumed0. Distinct other demands preserved.
+No object/link/target or runtime admission. Actual lexer utility include
+boundary12032→12051B and original advanced to source201:34
+find("*/",p+2) no viable function,rc1 2.226120431s. Cumulative
+formatter lexer incomplete, prior layout remains compile-only.
+No full Native generation.
