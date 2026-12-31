@@ -15,6 +15,11 @@ REGEX = ["support/cx/regex/linear_compile.cpp", "support/cx/regex/linear_execute
 OVERLAY = "tests/native_manifest_overlay_schema.cpp"
 CLI = "tests/manifest_loader_cli.cpp"
 TEST = "tests/manifest_pattern_unit.cpp"
+PROJECT = "tests/project_package_cli.cpp"
+POLICY = "tests/native_language_policy.cpp"
+PACKAGE_UNITS = ["src/" + name + ".cpp" for name in (
+    "project", "feature_catalog", "config_patterns", "pattern_diagnostics", "config_conditional",
+    "config_pattern_conditions", "native_patterns", "diagnostic_patterns", "workspace_patterns")]
 
 
 def require(ok, message):
@@ -31,6 +36,7 @@ def main():
     ap.add_argument("--sdk", required=True, type=Path)
     ap.add_argument("--output", required=True, type=Path, help="fresh output directory")
     ap.add_argument("--runner", type=Path, help="optional cross-host launcher with shared absolute paths")
+    ap.add_argument("--project", action="store_true", help="also build package evaluation and language policy")
     args = ap.parse_args()
     sdk = args.sdk.resolve(strict=True)
     out = args.output.resolve()
@@ -97,10 +103,21 @@ def main():
                 require(header in inputs, "configured schema header is missing")
         return obj
 
-    objects = {unit: compile_unit(unit) for unit in units + [OVERLAY, CLI, TEST]}
+    production = list(units)
+    drivers = [OVERLAY, CLI, TEST]
+    if args.project:
+        production.extend(PACKAGE_UNITS)
+        drivers.extend((PROJECT, POLICY))
+        for name in ("cx", "cx-editor-runtime"):
+            manifest = ROOT / "packages" / name / "cx.toml"
+            sources = tomllib.loads(manifest.read_text())["native"]["sources"]
+            require(all(sources.count(path) == 1 for path in production), name)
+    require(len({Path(path).stem for path in production + drivers}) == len(production + drivers),
+            "duplicate object name")
+    objects = {unit: compile_unit(unit) for unit in production + drivers}
     embedded = compile_unit("src/manifest.cpp", True)
     summary = {"sdkDriver": digest(sdk / "bin/cxc"), "schema": digest(schema), "package": digest(package),
-               "productionUnits": len(units), "drivers": 3, "images": {}}
+               "productionUnits": len(production), "drivers": len(drivers), "images": {}}
 
     def link(name, providers, embed=False, run=True):
         binary = out / name
@@ -119,6 +136,9 @@ def main():
     link("native_manifest_overlay_schema", units + [OVERLAY])
     link("native_manifest_overlay_embed", units + [OVERLAY], embed=True)
     link("manifest_loader_cli", units + [CLI], run=False)
+    if args.project:
+        link("native_language_policy", [POLICY])
+        link("project_package_cli", production + [PROJECT], run=False)
     (out / "loader-build.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary))
 

@@ -589,6 +589,7 @@ sources = [
     "src/interactive_source.cpp",
     "src/programs.cpp",
     "src/features.cpp",
+    "src/feature_catalog.cpp",
     "src/distribution.cpp",
     "src/runner.cpp",
     "src/scenario.cpp",

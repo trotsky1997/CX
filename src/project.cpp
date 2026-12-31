@@ -8,13 +8,14 @@
 #include "project_model_work.hpp"
 #include <cerrno>
 #include <optional>
-#ifndef _WIN32
+#if defined(__STDC_HOSTED__) && !__STDC_HOSTED__
+#include <cx/filesystem_path_native.hpp>
+#elif !defined(_WIN32)
 #include <sys/stat.h>
 #else
 #include <windows.h>
 #endif
 #include <algorithm>
-#include <regex>
 
 namespace cx {
 namespace {
@@ -24,7 +25,17 @@ namespace {
 std::optional<string> member_identity(const Path& location) {
     project_model_count(&ProjectModelWork::aliasIdentityChecks,1,project_alias_limit,
         "workspace alias identity budget exceeded (4096)");
-#ifndef _WIN32
+#if defined(__STDC_HOSTED__) && !__STDC_HOSTED__
+    cx_fs_info st{};
+    const int error = cx_fs_status(location.c_str(), location.native().size(), true, &st);
+    if (error == CX_ENOENT || error == CX_ENOTDIR)
+        return std::nullopt;
+    if (error)
+        fail("workspace", "cannot inspect member identity " + u8(location));
+    if (st.type != CX_FS_DIRECTORY)
+        fail("workspace", "member location is not a directory: " + u8(location));
+    return std::to_string(st.device) + ":" + std::to_string(st.inode);
+#elif !defined(_WIN32)
     struct stat st{};
     if(::stat(location.c_str(),&st)!=0) {
         if(errno==ENOENT||errno==ENOTDIR)return std::nullopt;
@@ -46,8 +57,7 @@ std::optional<string> member_identity(const Path& location) {
 #endif
 }
 void check_alias(const string &value) {
-    static const std::regex valid("^[a-z][a-zA-Z0-9_-]{0,62}$");
-    if (!std::regex_match(value, valid))
+    if (!valid_workspace_alias(value))
         fail("alias", "invalid member name: " + value);
 }
 } // namespace
@@ -477,7 +487,7 @@ Json Project::package(const string &alias, const Machine &platform, int cpp,
             for (auto group : {"perFile", release ? "perFileRelease" : "perFileDev"})
                 if (native.contains(group))
                     for (auto &[source, _] : native.at(group).items())
-                        if (std::find(list.begin(), list.end(), source) == list.end())
+                        if (std::find(list.begin(), list.end(), Json(source)) == list.end())
                             fail("toml",
                                  alias + " has native.per-file settings for an undeclared source " +
                                      source + (release ? " in release" : " in dev"));

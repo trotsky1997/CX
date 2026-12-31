@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "config_patterns.hpp"
+#include <cx/core/utf8_validation.hpp>
 #include "manifest.hpp"
 #include "project_model_work.hpp"
 
@@ -25,7 +26,7 @@ string child_field(const string& base, std::string_view suffix) {
     out.reserve(base.size() + 1 + suffix.size());
     out.append(base);
     out.push_back('.');
-    out.append(suffix);
+    out.append(suffix.data(), suffix.size());
     return out;
 }
 
@@ -41,7 +42,7 @@ string field_error(const string& field, std::string_view reason) {
     out.reserve(field.size() + 2 + reason.size());
     out.append(field);
     out.append(": ");
-    out.append(reason);
+    out.append(reason.data(), reason.size());
     return out;
 }
 
@@ -168,8 +169,7 @@ ConfigPattern parse_config_pattern(const Json& value, const string& field) {
     const RegexOptions& options = flags.options;
 
     const string& raw_pattern = regex_it->get_ref<const string&>();
-    const auto pattern_tv = TextView::check(std::string_view(raw_pattern));
-    if (!pattern_tv.has_value()) {
+    if (detail::find_first_invalid_utf8({raw_pattern.data(), raw_pattern.size()}) != raw_pattern.size()) {
         invalid_pattern(regex_field, "invalid UTF-8");
     }
 
@@ -188,13 +188,15 @@ ConfigPattern parse_config_pattern(const Json& value, const string& field) {
         linear.max_steps=count.get<std::size_t>();
     }
     project_model_count(&ProjectModelWork::patternCompiles,1,4096,"configuration regex compile budget exceeded (4096)");
-    auto compiled=LinearRegex::compile(raw_pattern,linear);
+    auto program = std::make_shared<LinearRegexProgram>();
+    auto compiled = program->compile({raw_pattern.data(), raw_pattern.size()}, linear);
     if(!compiled)invalid_pattern(regex_field,"linear regex compilation failed",
         RegexError{RegexErrorCode::invalid_pattern,compiled.error().offset,true});
     ConfigPattern pattern;
     pattern.kind=ConfigPatternKind::regex;
     pattern.value=raw_pattern;pattern.search=search;pattern.max_steps=linear.max_steps;
-    pattern.linear_compiled=std::make_shared<LinearRegex>(std::move(*compiled));pattern.field=field;
+    pattern.linear_compiled = std::move(program);
+    pattern.field = field;
     return pattern;
 }
 
@@ -204,7 +206,7 @@ bool config_pattern_matches(const ConfigPattern& pattern, const string& value) {
     if(pattern.kind==ConfigPatternKind::literal)return value==pattern.value;
     if(pattern.kind!=ConfigPatternKind::regex||!pattern.linear_compiled||!pattern.max_steps)
         invalid_pattern(pattern.field,"missing bounded linear regex",{},"match");
-    if(!TextView::check(std::string_view(value)).has_value())
+    if (detail::find_first_invalid_utf8({value.data(), value.size()}) != value.size())
         invalid_pattern(pattern.field,"input is not valid UTF-8",{},"match");
     // Reserve an upper bound on the actual existing NFA tick loop, not an
     // invented executed-step metric. Each attempt has a hard core step cap.
@@ -216,13 +218,13 @@ bool config_pattern_matches(const ConfigPattern& pattern, const string& value) {
     const uint64_t reserved=std::min<uint64_t>(pattern.max_steps,bound);
     project_model_count(&ProjectModelWork::patternStepBudgetReserved,reserved,project_pattern_steps,
         "aggregate configuration regex step reservation exceeded");
-    auto match=pattern.search?pattern.linear_compiled->search(value):pattern.linear_compiled->full_match(value);
+    auto match = pattern.linear_compiled->run({value.data(), value.size()}, 0, !pattern.search);
     if(!match) {
         const bool steps=match.error().code==LinearRegexErrorCode::step_limit;
         invalid_pattern(pattern.field,steps?"linear regex step budget exceeded":"linear regex match failed",
             RegexError{RegexErrorCode::engine_error,match.error().offset,true},"match");
     }
-    return match->has_value();
+    return match->matched;
 }
 
 Strings filter_config_values(const Strings& values, const Json& includes,
