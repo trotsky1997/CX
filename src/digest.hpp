@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "cx.hpp"
+#include <iosfwd>
 
 namespace cx {
 enum class Digest { sha256, sha384, sha512 };

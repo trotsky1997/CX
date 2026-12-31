@@ -3,6 +3,8 @@
 #include "cx.hpp"
 #include "native_sources.hpp"
 #include "native_cxc_profile.hpp"
+#include "native_runtime_obligation.hpp"
+#include "native_ownership_summary_contract.hpp"
 
 namespace cx {
 inline bool native_ownership_capability(const Json& info) {
@@ -23,13 +25,20 @@ inline NativeStrictProgram native_strict_program(const Plan& plan,const Options&
     const auto& model=app.cfg.at("native");
     if(model.value("kind",string{})!="app" || model.value("modules",false) || app.cfg.contains("exports"))
         fail("ownership","strict-program needs a non-module Native app");
+    const bool obligations=native_runtime_obligation_requested(plan);
+    if(obligations&&(model.value("sdkComponent",string{})!="freestanding-runtime"||
+        model.value("runtimeObligations",string{})!=native_runtime_obligation_scope||
+        plan.target.id!="linux-x64"||!opt.offline||opt.release||
+        (!opt.compile_device.empty()&&opt.compile_device!="cpu")))
+        fail("ownership","runtime obligations require explicit matching freestanding-runtime, local CPU offline dev application");
     static const std::set<string> allowed={"kind","output","outputDev","outputRelease",
                                           "modules","sources","sourcesRelease"};
-    for(const auto& [key,value]:model.items())if(!allowed.contains(key))
+    for(const auto& [key,value]:model.items())if(!allowed.contains(key)&&!(obligations&&(key=="sdkComponent"||key=="runtimeObligations")))
         fail("ownership","unsupported strict-program native."+key);
     const auto sources=native_sources(model,opt.release).get<Strings>();
     std::set<string> unique;
-    if(sources.size()<2 || sources.size()>32)fail("ownership","strict-program requires 2–32 ordered C++ sources");
+    if(obligations?sources.size()!=1:(sources.size()<2||sources.size()>32))
+        fail("ownership",obligations?"runtime obligations require exactly one source":"strict-program requires 2–32 ordered C++ sources");
     for(const auto& source:sources){
         const auto ext=Path(source).extension();
         if((ext!=".cpp" && ext!=".cc" && ext!=".cxx") || !unique.insert(source).second)
@@ -38,7 +47,9 @@ inline NativeStrictProgram native_strict_program(const Plan& plan,const Options&
     const auto output=model.value(opt.release?"outputRelease":"outputDev",model.value("output",string("application")));
     if(output.empty() || Path(output).filename()!=Path(output) || output=="." || output==".." ||
        output=="combined.o" || output=="ownership.json" || output=="combined.o.native-safety.jsonl" ||
-       output.ends_with(".pending"))
+       output.ends_with(".pending") ||
+       (obligations&&(output=="source.obj"||output=="typed.json"||
+        output=="dependencies.json"||output=="provisional.json"||output=="runtime-closure.json")))
         fail("ownership","strict-program requires a distinct local application output name");
     const int edition=app.cfg.at("cpp").get<int>();
     if(!native_supported_edition(edition))fail("ownership","unsupported strict-program C++ edition");
@@ -62,58 +73,33 @@ inline std::optional<Json> native_ownership_report(std::string_view bytes,const 
     auto report=Json::parse(bytes,callback,false);
     if(duplicate || !report.is_object())return {};
     try {
-        if(report.at("schema")!="cxc.native-ownership-facts.v1" ||
-           report.at("scope")!="native-interprocedural-ownership-v1" || report.at("accepted")!=true ||
-           report.at("target")!="linux-x64" || report.at("bodySafety")!="proved-closed-source" ||
-           report.at("sources")!=sources || report.at("object")!=object.generic_string() ||
-           !report.at("cxxEdition").is_number_unsigned() || report.at("cxxEdition")!=edition ||
-           !report.at("objectBytes").is_number_unsigned() || report.at("objectBytes")!=objectBytes ||
-           safety.at("policy").at("cxxEdition")!=edition || safety.at("summary").at("accepted")!=true ||
-           safety.at("summary").at("objectBytes")!=objectBytes)return {};
-        const auto& work=report.at("work");
-        for(const auto* key:{"translationUnits","functions","edges","crossUnitEdges","summaryBuilds",
-                             "summaryReuses","borrowParameterChecks","borrowArgumentChecks",
-                             "borrowForwardChecks","borrowReadChecks"})
-            if(!work.at(key).is_number_unsigned())return {};
-        const auto& functions=report.at("functions");
-        const auto& edges=report.at("edges");
-        const auto& strict=safety.at("summary");
-        if(work.at("translationUnits")!=sources.size() || !functions.is_array() || !edges.is_array() ||
-           functions.empty() || work.at("functions")!=functions.size() || work.at("edges")!=edges.size() ||
-           work.at("summaryBuilds")!=work.at("functions") || work.at("summaryReuses")!=work.at("edges") ||
-           strict.at("functions")!=work.at("functions") ||
-           strict.at("sourceFunctionsChecked")!=work.at("functions") || strict.at("constantOnlyFunctions")!=0)return {};
-        std::map<std::uint64_t,std::uint64_t> units;
-        for(const auto& fn:functions){
-            if(!fn.at("symbolId").is_number_unsigned() || !fn.at("unitIndex").is_number_unsigned() ||
-               fn.at("unitIndex")>=sources.size() || !fn.at("name").is_string() || fn.at("name")=="" ||
-               !fn.at("result").is_number_unsigned() || fn.at("result")>3 ||
-               !fn.at("parameters").is_array() || !fn.at("noexcept").is_boolean() ||
-               !units.emplace(fn.at("symbolId").get<std::uint64_t>(),fn.at("unitIndex").get<std::uint64_t>()).second)
-                return {};
-            for(const auto& parameter:fn.at("parameters"))
-                if(!parameter.is_number_unsigned() || parameter==0 || parameter==4 || parameter>7)return {};
-        }
-        std::uint64_t cross=0;
-        std::map<std::uint64_t,std::set<std::uint64_t>> callers;
-        std::map<std::uint64_t,std::size_t> pending;
-        for(const auto& [id,unit]:units)pending.emplace(id,0);
-        for(const auto& edge:edges){
-            if(!edge.at("caller").is_number_unsigned() || !edge.at("callee").is_number_unsigned())return {};
-            const auto caller=edge.at("caller").get<std::uint64_t>(),callee=edge.at("callee").get<std::uint64_t>();
-            if(!units.contains(caller) || !units.contains(callee) || units.at(callee)>units.at(caller))return {};
-            if(units.at(callee)!=units.at(caller))++cross;
-            // Repeated actual calls remain counted in the producer receipt.
-            // For cycle detection only, collapse identical edge endpoints.
-            if(callers[callee].insert(caller).second)++pending.at(caller);
-        }
-        if(work.at("crossUnitEdges")!=cross)return {};
-        std::vector<std::uint64_t> ready;
-        for(const auto& [id,count]:pending)if(!count)ready.push_back(id);
-        for(std::size_t i=0;i<ready.size();++i)
-            if(const auto found=callers.find(ready[i]);found!=callers.end())
-                for(const auto caller:found->second)if(--pending.at(caller)==0)ready.push_back(caller);
-        if(ready.size()!=functions.size())return {};
+        struct Reader {
+            using Node=const Json*;
+            bool object(Node n)const{return n&&n->is_object();}
+            bool array(Node n)const{return n&&n->is_array();}
+            std::size_t size(Node n)const{return n?n->size():0;}
+            Node field(Node n,const char* key)const{
+                if(!object(n))return nullptr;
+                const auto i=n->find(key);return i==n->end()?nullptr:&*i;
+            }
+            Node child(Node n,std::size_t i)const{return array(n)&&i<n->size()?&n->at(i):nullptr;}
+            bool text_is(Node n,std::string_view expected)const{
+                if(!n||!n->is_string())return false;
+                const auto& value=n->get_ref<const string&>();
+                return std::string_view(value.data(),value.size())==expected;
+            }
+            bool nonempty(Node n)const{return n&&n->is_string()&&!n->get_ref<const string&>().empty();}
+            bool unsigned_integer(Node n,std::uint64_t& value)const{
+                if(!n||!n->is_number_unsigned())return false;value=n->get<std::uint64_t>();return true;
+            }
+            bool boolean(Node n,bool& value)const{
+                if(!n||!n->is_boolean())return false;value=n->get<bool>();return true;
+            }
+        };
+        const Reader reader;
+        const auto output=object.generic_string();
+        if(!detail::native_ownership_summary_contract(reader,&report,reader,&safety,sources,edition,
+            std::string_view(output.data(),output.size()),objectBytes))return {};
         return report;
     }catch(const Json::exception&){return {};}
 }

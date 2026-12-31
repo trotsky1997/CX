@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "catalog_http_sqlite_data.hpp"
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
 #include <cassert>
 #include <iostream>
 using Json=nlohmann::json;

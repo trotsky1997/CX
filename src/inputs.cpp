@@ -1,4 +1,6 @@
 #include "build_state.hpp"
+#include <cctype>
+#include <iostream>
 #include "native_cxc_profile.hpp"
 #include "inputs.hpp"
 #include "evidence_scope.hpp"
@@ -621,7 +623,7 @@ string Inputs::input_digest(const string &name) {
     auto value = hash(contents);
     auto evidence = guard(name, contents);
     if (verbose && !evidence.empty())
-        std::osyncstream(cerr) << "  Input   " << name
+        std::osyncstream(std::cerr) << "  Input   " << name
                                << (evidence == all_names ? " (computed lookup) "
                                                          : " (header candidates) ")
                                << evidence.substr(0, 12) << "\n";

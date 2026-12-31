@@ -1,4 +1,5 @@
 #include "cppfront.hpp"
+#include <iostream>
 #include "diagnostic.hpp"
 #include "digest.hpp"
 #include "evidence_scope.hpp"
@@ -375,7 +376,7 @@ struct Translation {
         }
         if (!cached) {
             hit = false;
-            cerr << "Cppfront  " << u8(input.source.lexically_relative(root)) << "\n";
+            std::cerr << "Cppfront  " << u8(input.source.lexically_relative(root)) << "\n";
             lower(input);
             for (const auto &file : products)
                 outputs[u8(file.filename())] = file_hash(file);

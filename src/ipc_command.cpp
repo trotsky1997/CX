@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cx.hpp"
+#include <iostream>
 #include "output.hpp"
 #include <cx/ipc/capabilities.hpp>
 #include <cx/ipc/endpoint.hpp>
@@ -18,7 +19,7 @@ int ipc_command(const Options& options) {
                    {"executorExchange",c.executor_exchange}, {"asyncListener",c.executor_exchange}, {"asyncMessageStream",c.executor_exchange},{"boundedLocalService",c.executor_exchange}, {"capnpApplicationRegistry",c.capnp_model},{"capnpLocalSession",c.capnp_model}, {"sharedMessageQueue",c.shared_memory&&c.named_mutex}}},
       {"protocols",{{"lsp",c.unix_socket||c.named_pipe},{"tsp",c.unix_socket||c.named_pipe},{"dap",c.unix_socket||c.named_pipe}}}};
     if (!options.out.empty()) write(path(options.out),json_text(report));
-    cout<<json_text(report);
+    std::cout<<json_text(report);
     return 0;
 }
 } // namespace cx

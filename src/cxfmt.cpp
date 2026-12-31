@@ -9,11 +9,15 @@
 #include "cxfmt_includes.hpp"
 #include "cxfmt_json_layout.hpp"
 #include "cxfmt_markdown.hpp"
+#include "cxfmt_language_extension.hpp"
+#include "cxfmt_unified_diff.hpp"
+#include "cxfmt_owned_view.hpp"
+#include "cxfmt_retain_edits.hpp"
+#include "cxfmt_selected_newline.hpp"
 #include <algorithm>
-#include <cctype>
 #include <limits>
-#include <sstream>
 #include <stdexcept>
+#include <utility>
 
 namespace cx::fmt {
 namespace {
@@ -35,21 +39,6 @@ std::optional<std::size_t> invalid_utf8(std::string_view source) {
         i += count;
     }
     return std::nullopt;
-}
-std::string selected_newline(std::string_view source, const Style& style) {
-    if (style.newline == Newline::lf) return "\n";
-    if (style.newline == Newline::crlf) return "\r\n";
-    const auto at = source.find('\n');
-    return at != std::string_view::npos && at && source[at-1] == '\r' ? "\r\n" : "\n";
-}
-std::vector<std::string> lines(std::string_view text) {
-    std::vector<std::string> result;
-    for (std::size_t begin = 0; begin < text.size();) {
-        auto end = text.find('\n', begin);
-        if (end == std::string_view::npos) end = text.size(); else ++end;
-        result.emplace_back(text.substr(begin, end-begin)); begin = end;
-    }
-    return result;
 }
 } // namespace
 
@@ -84,18 +73,7 @@ std::string indentation(const Style& style, unsigned depth, unsigned continuatio
 std::optional<Language> language_for_path(std::string_view filename) {
     auto at = filename.find_last_of('.');
     if (at == std::string_view::npos) return std::nullopt;
-    auto extension = std::string(filename.substr(at));
-    if (extension == ".C") return Language::cpp;
-    std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (extension == ".c") return Language::c;
-    if (extension == ".cpp2" || extension == ".h2") return Language::cpp2;
-    if (extension == ".toml") return Language::toml;
-    if (extension == ".capnp") return Language::capnp;
-    if (extension == ".json") return Language::json;
-    if (extension == ".md" || extension == ".markdown") return Language::markdown;
-    for (auto value : {".cc", ".cpp", ".cxx", ".c++", ".h", ".hh", ".hpp", ".hxx", ".h++", ".cppm", ".ixx", ".mpp"})
-        if (extension == value) return Language::cpp;
-    return std::nullopt;
+    return detail::language_for_extension(filename.substr(at));
 }
 std::string_view language_name(Language language) {
     switch (language) {
@@ -116,10 +94,10 @@ std::string apply_edits(std::string_view source, const std::vector<Edit>& edits)
         if (edit.range.begin < previous || edit.range.end < edit.range.begin || edit.range.end > source.size() ||
             !boundary(source, edit.range.begin) || !boundary(source, edit.range.end))
             throw std::invalid_argument("CXFMT edits must be ordered, disjoint UTF-8 byte ranges");
-        output.append(source.substr(previous, edit.range.begin-previous));
+        detail::append_format_bytes(output, source.substr(previous, edit.range.begin-previous));
         output += edit.replacement; previous = edit.range.end;
     }
-    output.append(source.substr(previous));
+    detail::append_format_bytes(output, source.substr(previous));
     return output;
 }
 std::size_t map_offset(std::size_t offset, const std::vector<Edit>& edits, Bias bias) {
@@ -148,10 +126,10 @@ std::size_t map_offset(std::size_t offset, const std::vector<Edit>& edits, Bias 
 }
 Result format(std::string_view source, Language language, const Style& style, std::optional<ByteRange> range) {
     Result result;
-    result.text = source;
+    result.text = detail::own_format_bytes(source);
     auto error = [&](std::string code, std::string message, std::size_t begin, std::size_t end) {
         result.ok = false;
-        result.diagnostics.push_back(detail::diagnostic(source, std::move(code), std::move(message), begin, std::max(begin, end)));
+        result.diagnostics.push_back(detail::diagnostic(source, std::move(code), std::move(message), begin, begin < end ? end : begin));
     };
     if (source.size() > 32u*1024*1024) { error("CXFMT001", "source exceeds the 32 MiB formatting limit", 0, 0); return result; }
     if (auto bad = invalid_utf8(source)) { error("CXFMT002", "source must be UTF-8 without NUL", *bad, *bad+1); return result; }
@@ -180,15 +158,15 @@ Result format(std::string_view source, Language language, const Style& style, st
     if (language == Language::markdown) {
         auto markdown = format_markdown(source, style);
         markdown.effective_range = result.effective_range;
-        if (!markdown.ok) { markdown.text = source; markdown.edits.clear(); return markdown; }
+        if (!markdown.ok) { markdown.text = detail::own_format_bytes(source); markdown.edits.clear(); return markdown; }
         if (result.effective_range) {
             const auto bounds = *result.effective_range;
-            std::erase_if(markdown.edits, [&](const auto& edit) { return edit.range.begin < bounds.begin || edit.range.end > bounds.end; });
+            detail::erase_matching_edits(markdown.edits, [&](const auto& edit) { return edit.range.begin < bounds.begin || edit.range.end > bounds.end; });
             markdown.text = apply_edits(source, markdown.edits);
         }
         return markdown;
     }
-    const auto newline = selected_newline(source, style);
+    const auto newline = detail::selected_newline(source, style);
     auto layout = language == Language::toml ? detail::layout_toml(source, style, newline)
         : language == Language::capnp ? detail::layout_capnp(source, style, newline)
         : language == Language::json ? detail::layout_json(source, style, newline)
@@ -211,14 +189,14 @@ Result format(std::string_view source, Language language, const Style& style, st
     for (std::size_t i = 0; i < layout.gaps.size(); ++i) {
         const auto end = i == layout.document.tokens.size() ? source.size() : layout.document.tokens[i].begin;
         auto old_gap = source.substr(begin, end-begin);
-        std::string_view replacement = layout.gaps[i];
+        std::string_view replacement = detail::borrow_format_bytes(layout.gaps[i]);
         std::size_t prefix = 0;
         while (prefix < old_gap.size() && prefix < replacement.size() && old_gap[prefix] == replacement[prefix]) ++prefix;
         std::size_t suffix = 0;
         while (suffix < old_gap.size()-prefix && suffix < replacement.size()-prefix &&
                old_gap[old_gap.size()-1-suffix] == replacement[replacement.size()-1-suffix]) ++suffix;
         if (prefix + suffix != old_gap.size() || prefix + suffix != replacement.size()) {
-            Edit edit{{begin+prefix, end-suffix}, std::string(replacement.substr(prefix, replacement.size()-prefix-suffix))};
+            Edit edit{{begin+prefix, end-suffix}, detail::own_format_bytes(replacement.substr(prefix, replacement.size()-prefix-suffix))};
             if (!result.effective_range || (edit.range.begin >= result.effective_range->begin && edit.range.end <= result.effective_range->end &&
                 (edit.range.begin != result.effective_range->end || edit.range.begin == source.size())))
                 result.edits.push_back(std::move(edit));
@@ -232,38 +210,38 @@ Result format(std::string_view source, Language language, const Style& style, st
         map_offset(result.effective_range->end, result.edits, Bias::right)};
     bool postprocessed = false;
     if (style.sort_includes && (language == Language::c || language == Language::cpp || language == Language::cpp2)) {
-        auto sorting = plan_include_sort(result.text, formatted_range);
+        auto sorting = plan_include_sort(detail::borrow_format_bytes(result.text), formatted_range);
         if (!sorting.edits.empty()) {
             if (formatted_range) formatted_range = ByteRange{
                 map_offset(formatted_range->begin, sorting.edits, Bias::left),
                 map_offset(formatted_range->end, sorting.edits, Bias::right)};
-            result.text = apply_edits(result.text, sorting.edits);
+            result.text = apply_edits(detail::borrow_format_bytes(result.text), sorting.edits);
             postprocessed = true;
         }
     }
     if (language == Language::c || language == Language::cpp) {
-        auto directives = plan_preprocessor_layout(result.text, language, style, formatted_range);
+        auto directives = plan_preprocessor_layout(detail::borrow_format_bytes(result.text), language, style, formatted_range);
         if (formatted_range && formatted_range->end != result.text.size()) {
             // The expanded formatting range is half-open. An indentation
             // insertion at its end would modify the next unselected line.
-            std::erase_if(directives, [&](const Edit& edit) {
+            detail::erase_matching_edits(directives, [&](const Edit& edit) {
                 return edit.range.begin == formatted_range->end;
             });
         }
         if (!directives.empty()) {
-            result.text = apply_edits(result.text, directives);
+            result.text = apply_edits(detail::borrow_format_bytes(result.text), directives);
             postprocessed = true;
         }
     }
     if (postprocessed) {
         std::size_t prefix = 0, suffix = 0;
         while (prefix < source.size() && prefix < result.text.size() && source[prefix] == result.text[prefix]) ++prefix;
-        while (prefix && (!boundary(source,prefix) || !boundary(result.text,prefix))) --prefix;
+        while (prefix && (!boundary(source,prefix) || !boundary(detail::borrow_format_bytes(result.text),prefix))) --prefix;
         while (suffix < source.size()-prefix && suffix < result.text.size()-prefix &&
                source[source.size()-1-suffix] == result.text[result.text.size()-1-suffix]) ++suffix;
-        while (suffix && (!boundary(source,source.size()-suffix) || !boundary(result.text,result.text.size()-suffix))) --suffix;
+        while (suffix && (!boundary(source,source.size()-suffix) || !boundary(detail::borrow_format_bytes(result.text),result.text.size()-suffix))) --suffix;
         result.edits.clear();
-        if (result.text != source)
+        if (detail::borrow_format_bytes(result.text) != source)
             result.edits.push_back({{prefix,source.size()-suffix},
                 result.text.substr(prefix,result.text.size()-prefix-suffix)});
     }
@@ -289,23 +267,6 @@ bool matches_path(std::string_view value, std::string_view pattern) {
     return j == pattern.size();
 }
 std::string unified_diff(std::string_view before, std::string_view after, std::string_view filename) {
-    if (before == after) return {};
-    const auto a = lines(before), b = lines(after);
-    std::size_t first = 0, tail = 0;
-    while (first < a.size() && first < b.size() && a[first] == b[first]) ++first;
-    while (tail < a.size()-first && tail < b.size()-first && a[a.size()-1-tail] == b[b.size()-1-tail]) ++tail;
-    const auto begin = first > 3 ? first-3 : 0;
-    const auto a_end = std::min(a.size(), a.size()-tail+3), b_end = std::min(b.size(), b.size()-tail+3);
-    std::ostringstream out;
-    out << "--- a/" << filename << "\n+++ b/" << filename << "\n@@ -" << (a_end == begin ? begin : begin+1) << ',' << a_end-begin << " +" << (b_end == begin ? begin : begin+1) << ',' << b_end-begin << " @@\n";
-    auto emit = [&](char marker, const std::string& line) {
-        out << marker << line;
-        if (!line.ends_with('\n')) out << "\n\\ No newline at end of file\n";
-    };
-    for (auto i = begin; i < first; ++i) emit(' ', a[i]);
-    for (auto i = first; i < a.size()-tail; ++i) emit('-', a[i]);
-    for (auto i = first; i < b.size()-tail; ++i) emit('+', b[i]);
-    for (auto i = a.size()-tail; i < a_end; ++i) emit(' ', a[i]);
-    return out.str();
+    return detail::unified_diff_bytes(before, after, filename);
 }
 } // namespace cx::fmt

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
 
 namespace cx::analyzer {
 // Queries one owning cxc.lowir-facts.v1 report. IDs are local to that report.

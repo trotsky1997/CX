@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doc_reference.hpp"
+#include <iostream>
 #include "doc_citation.hpp"
 #include "doc_core.hpp"
 #include "output.hpp"
@@ -703,66 +704,66 @@ int lookup(const Request &request, const Options &opt) {
         result["error"] = {{"code", "reference-missing"},
                            {"message", "No matching reference for " + request.symbol}};
     if (opt.json)
-        cout << json_text(result);
+        std::cout << json_text(result);
     else {
         if (!found)
-            cerr << "No matching reference for " << request.symbol << "\n";
+            std::cerr << "No matching reference for " << request.symbol << "\n";
         for (const auto &item : result.at("related"))
-            cout << "Related page  " << normalized(text(item, "url")) << '\n';
+            std::cout << "Related page  " << normalized(text(item, "url")) << '\n';
         if (ambiguous)
-            cout << "Several symbols match. Use a qualified name.\n";
+            std::cout << "Several symbols match. Use a qualified name.\n";
         for (auto &item : result.at("matches")) {
-            cout << normalized(text(item, "qualified")) << " [" << text(item, "source");
+            std::cout << normalized(text(item, "qualified")) << " [" << text(item, "source");
             if (!text(item, "sourceStatus").empty())
-                cout << ", " << text(item, "sourceStatus");
-            cout << "]\n";
+                std::cout << ", " << text(item, "sourceStatus");
+            std::cout << "]\n";
             if (!text(item, "header").empty())
-                cout << "  #include " << text(item, "header") << '\n';
+                std::cout << "  #include " << text(item, "header") << '\n';
             if (item.contains("coreReference")) {
                 const auto &core = item.at("coreReference");
-                cout << "  cxcore " << text(core, "version") << "; "
+                std::cout << "  cxcore " << text(core, "version") << "; "
                      << text(core, "summaryOrigin") << "; "
                      << text(core, "signatureOrigin") << '\n';
-                cout << "  #include " << text(core, "header") << '\n';
+                std::cout << "  #include " << text(core, "header") << '\n';
                 if (text(item, "documentation") != text(core, "summary"))
-                    cout << "  " << normalized(text(core, "summary")) << '\n';
+                    std::cout << "  " << normalized(text(core, "summary")) << '\n';
             }
             for (auto key : {"signature", "documentation", "example"})
                 if (!text(item, key).empty())
-                    cout << "  " << normalized(text(item, key)) << '\n';
+                    std::cout << "  " << normalized(text(item, key)) << '\n';
             std::set<string> locations;
             for (auto &source : item.at("sources")) {
                 auto file = text(source, "file");
                 if (!item.value("historical", false) && !file.empty() &&
                     locations.insert(file + ":" + std::to_string(source.value("line", 0))).second) {
-                    cout << "  " << normalized(file);
+                    std::cout << "  " << normalized(file);
                     if (source.value("line", 0))
-                        cout << ":" << source.at("line");
+                        std::cout << ":" << source.at("line").dump();
                     if (source.value("column", 0))
-                        cout << ":" << source.at("column");
-                    cout << '\n';
+                        std::cout << ":" << source.at("column").dump();
+                    std::cout << '\n';
                 }
                 if (!text(source, "htmlUri").empty())
-                    cout << "  " << text(source, "htmlUri") << '\n';
+                    std::cout << "  " << text(source, "htmlUri") << '\n';
                 if (text(source, "kind") == "cppreference") {
                     auto &jump = source.at("jump");
                     if (text(jump, "kind") != "url") {
-                        cout << "  " << text(jump, "uri");
+                        std::cout << "  " << text(jump, "uri");
                         if (!text(jump, "member").empty())
-                            cout << "  " << text(jump, "member");
-                        cout << '\n';
+                            std::cout << "  " << text(jump, "member");
+                        std::cout << '\n';
                     }
                 }
                 if (!text(source, "index").empty())
-                    cout << "  " << normalized(text(source, "index")) << '\n';
+                    std::cout << "  " << normalized(text(source, "index")) << '\n';
                 if (!text(source, "url").empty())
-                    cout << "  " << normalized(text(source, "url")) << '\n';
+                    std::cout << "  " << normalized(text(source, "url")) << '\n';
             }
         }
         if (index.truncated)
-            cerr << "Results are limited. Narrow the search using --path or a qualified symbol.\n";
+            std::cerr << "Results are limited. Narrow the search using --path or a qualified symbol.\n";
         for (auto &item : index.notes)
-            cerr << normalized(text(item, "message")) << '\n';
+            std::cerr << normalized(text(item, "message")) << '\n';
     }
     return found ? 0 : 1;
 }

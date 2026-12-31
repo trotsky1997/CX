@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include <cstddef>
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
 
 namespace cx::analyzer {
 // Query phiIncomingConstants in one cxc.lowir-facts.v1 Program.

@@ -1,4 +1,5 @@
 #include "native_api.hpp"
+#include <iostream>
 #include "cli_paths.hpp"
 #include "manifest.hpp"
 #include "runner.hpp"
@@ -8,7 +9,6 @@
 #include "sdk.hpp"
 #include "inputs.hpp"
 #include <cerrno>
-#include <charconv>
 #include <memory>
 #ifdef _WIN32
 #include "windows.hpp"
@@ -21,7 +21,6 @@
 #include <csignal>
 #include <regex>
 #include "safety.hpp"
-#include <sstream>
 #include <thread>
 #ifndef _WIN32
 #include <sys/prctl.h>
@@ -146,50 +145,6 @@ Strings forward(const Options &o, const string &cmd) {
     return args;
 }
 namespace {
-Json parse_messages(const string &messages) {
-    std::istringstream stream(messages);
-    string line;
-    Json rows = Json::array();
-    static const std::regex diagnostic(
-        R"(^(.+):([0-9]+):([0-9]+): (fatal error|error|warning|note): (.*)$)");
-    // Native CXC emits ERROR: path:line:column: message rather than
-    // a GNU-style location followed by the severity.
-    static const std::regex native_error(R"(^ERROR: (.+):([0-9]+):([0-9]+): (.+)$)");
-    static const std::regex code(R"(\[(-W[^\]]+)\]$)");
-    while (std::getline(stream, line)) {
-        if (line.ends_with('\r'))
-            line.pop_back();
-        std::smatch m, rule;
-        // Keep the std::regex diagnostic path bounded for generated source lines.
-        if (line.size() > 8192)
-            line.resize(8192);
-        if (std::regex_match(line, m, diagnostic)) {
-            string text = m[5].str();
-            string kind = std::regex_search(text, rule, code) ? rule[1].str() : "compiler";
-            rows.push_back({{"source", m[1].str()},
-                            {"line", std::stoi(m[2])},
-                            {"column", std::stoi(m[3])},
-                            {"severity", m[4].str()},
-                            {"message", text},
-                            {"code", kind}});
-        } else if (std::regex_match(line, m, native_error)) {
-            auto coordinate = [](const string& digits, int& value) {
-                const auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), value);
-                return parsed.ec == std::errc{} && parsed.ptr == digits.data() + digits.size() && value > 0;
-            };
-            int row = 0, column = 0;
-            if (coordinate(m[2].str(), row) && coordinate(m[3].str(), column))
-                rows.push_back({{"source", m[1].str()}, {"line", row}, {"column", column},
-                                {"severity", "error"}, {"message", m[4].str()}, {"code", "compiler"}});
-        } else if (line.starts_with("fix-it:") && !rows.empty())
-            rows.back()["fixits"].push_back(line.substr(7));
-        else if (line.starts_with("cx[") && !line.starts_with("cx[compiler]"))
-            rows.push_back({{"severity", "error"},
-                            {"message", line},
-                            {"code", line.substr(3, line.find(']') - 3)}});
-    }
-    return rows;
-}
 volatile std::sig_atomic_t stopping = 0, toggle_hold = 0, retry_requested = 0;
 void signal_stop(int) { stopping = 1; }
 #ifndef _WIN32
@@ -230,7 +185,7 @@ class WatchTree {
                 FILE_NOTIFY_CHANGE_ATTRIBUTES);
         last = fingerprint(root);
         if (notification == INVALID_HANDLE_VALUE)
-            cerr << "Watching  polling file identities (no directory notifications)\n";
+            std::cerr << "Watching  polling file identities (no directory notifications)\n";
     }
     ~WatchTree() {
         if (notification != INVALID_HANDLE_VALUE)
@@ -264,7 +219,7 @@ class LiveApp {
     int status() const { return child.status(); }
     void poll() {
         if (child.running() && child.wait_for(0))
-            cerr << "  Exited  " << child.status() << "\n";
+            std::cerr << "  Exited  " << child.status() << "\n";
     }
     void stop() {
         child.stop();
@@ -339,7 +294,7 @@ class WatchTree {
                 ::close(fd);
             fd = -1;
             last = fingerprint(root);
-            cerr
+            std::cerr
                 << "Watching  directory event subscriptions unavailable, polling file identities\n";
         }
     }
@@ -402,7 +357,7 @@ class LiveApp {
         int status{};
         if (pid > 0 && waitpid(pid, &status, WNOHANG) == pid) {
             code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
-            cerr << "  Exited  " << code << "\n";
+            std::cerr << "  Exited  " << code << "\n";
             pid = -1;
         }
     }
@@ -564,8 +519,8 @@ struct Session {
                            {"version", state.at("version")},
                            {"format", state.at("format")},
                            {"omitted", state.value("omitted", Json::array())}};
-            cerr << " Session  " << opt.session << "  " << mode << "  version "
-                 << state.at("version") << "  omitted "
+            std::cerr << " Session  " << opt.session << "  " << mode << "  version "
+                 << state.at("version").dump() << "  omitted "
                  << state.value("omitted", Json::array()).dump() << "\n";
             if (!previous.empty()) {
                 std::error_code ec;
@@ -581,11 +536,6 @@ struct Session {
     }
 };
 } // namespace
-Json compiler_messages(const string &output) {
-    Json rows = parse_messages(output);
-    annotate_safety(rows);
-    return rows;
-}
 int diagnose(const Options &opt) {
     if (opt.command == "ci")
         return ci_run(opt);
@@ -645,10 +595,10 @@ int diagnose(const Options &opt) {
                                    {"stdout", r.out},
                                    {"stderr", saved}});
         if (!opt.json) {
-            cerr << "[" << cmd << "] " << (r.status ? "failed" : "ok") << "\n" << r.err;
+            std::cerr << "[" << cmd << "] " << (r.status ? "failed" : "ok") << "\n" << r.err;
             if (structured && !messages.empty())
                 print_diagnostics(messages);
-            cout << r.out;
+            std::cout << r.out;
         }
     }
     report["status"] = status;
@@ -663,7 +613,7 @@ int diagnose(const Options &opt) {
             save_snapshot(p.root, "graph/last-green", state);
     }
     if (opt.json)
-        cout << report.dump(2, ' ', false, Json::error_handler_t::replace) << "\n";
+        std::cout << report.dump(2, ' ', false, Json::error_handler_t::replace) << "\n";
     return status;
 }
 int monitor(const Options &opt) {
@@ -694,7 +644,7 @@ int monitor(const Options &opt) {
     std::unique_ptr<WatchTree> watch;
     if (!opt.once) {
         watch = std::make_unique<WatchTree>(project.root);
-        cerr << "Watching  " << u8(project.root) << "  (" << mode << ")\n"
+        std::cerr << "Watching  " << u8(project.root) << "  (" << mode << ")\n"
 #ifdef _WIN32
              << "Control   cx dev --control " << GetCurrentProcessId() << " pause|retry|stop\n";
 #else
@@ -712,7 +662,7 @@ int monitor(const Options &opt) {
         data["command"] = opt.command;
         data["mode"] = mode;
         data["revision"] = revision;
-        cout << json_text(data, true) << std::flush;
+        std::cout << json_text(data, true) << std::flush;
     };
     auto dispatch_step = [&](const Options &settings, const string &command) {
         auto args = forward(settings, command);
@@ -723,10 +673,10 @@ int monitor(const Options &opt) {
         auto result = run_process(this_exe(), args, fs::current_path());
         if (watch && watch->changed(0)) {
             dirty = true;
-            cerr << "   Stale  " << command << "  sources changed during execution\n";
+            std::cerr << "   Stale  " << command << "  sources changed during execution\n";
             return internal::ProcessResult{125, "", ""};
         }
-        cerr << result.err;
+        std::cerr << result.err;
         if (opt.json) {
             auto payload = Json::parse(result.out, nullptr, false);
             if (payload.is_discarded())
@@ -744,7 +694,7 @@ int monitor(const Options &opt) {
                     result.out = products.begin().value();
             }
         } else if (command != "build")
-            cout << result.out << std::flush;
+            std::cout << result.out << std::flush;
         return result;
     };
     auto iterate = [&]() -> int {
@@ -800,7 +750,7 @@ int monitor(const Options &opt) {
         if (session)
             session->replace(app, binary, settings, watch.get());
         else {
-            cerr << " Restart  " << u8(binary) << "\n";
+            std::cerr << " Restart  " << u8(binary) << "\n";
             app.start(binary, settings);
         }
         return opt.once ? app.wait() : 0;
@@ -825,7 +775,7 @@ int monitor(const Options &opt) {
             paused = !paused;
             if (opt.json)
                 emit({{"event", "control"}, {"status", paused ? "paused" : "resumed"}});
-            cerr << (paused ? "  Paused  updates retained\n"
+            std::cerr << (paused ? "  Paused  updates retained\n"
                             : " Resumed  processing pending edits\n");
         }
         if (retry_requested) {
@@ -850,7 +800,7 @@ int monitor(const Options &opt) {
                     auto err = dynamic_cast<const internal::Failure *>(&e);
                     error = {{"code", err ? err->code : "watch"}, {"message", e.what()}};
                 }
-                cerr << "cx[dev] " << e.what() << "\n";
+                std::cerr << "cx[dev] " << e.what() << "\n";
                 status = 1;
             }
             if (opt.json) {
@@ -878,16 +828,16 @@ int monitor(const Options &opt) {
             if (opt.once)
                 return status;
             if (status && !dirty && !stopping) {
-                cerr << (app.running() ? "Keeping the previous process\n"
+                std::cerr << (app.running() ? "Keeping the previous process\n"
                                        : "Waiting for a correction\n");
                 if (opt.pause_on_error) {
                     paused = true;
                     dirty = true;
 #ifdef _WIN32
-                    cerr << "  Paused  use cx dev --control " << GetCurrentProcessId()
+                    std::cerr << "  Paused  use cx dev --control " << GetCurrentProcessId()
                          << " retry\n";
 #else
-                    cerr << "  Paused  SIGUSR1 resumes and SIGUSR2 retries\n";
+                    std::cerr << "  Paused  SIGUSR1 resumes and SIGUSR2 retries\n";
 #endif
                 }
             }

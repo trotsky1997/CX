@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include <iostream>
 #include "unified_diff.hpp"
 #include <algorithm>
 #include <optional>
@@ -210,27 +211,27 @@ int ast_command(const Options &o) {
                     read(f) == p.changed)
                     write(f, p.original);
                 else
-                    cerr << "  Preserved subsequent edit: " << u8(f) << "\n";
+                    std::cerr << "  Preserved subsequent edit: " << u8(f) << "\n";
             }
             throw;
         }
     }
     if (o.json)
-        cout << Json{{"schema", 1},     {"engine", "ast-grep"}, {"matches", matches},
+        std::cout << Json{{"schema", 1},     {"engine", "ast-grep"}, {"matches", matches},
                      {"patch", diff},   {"symbol", o.query},    {"applied", checked},
                      {"tested", tested}}
                     .dump(2)
              << "\n";
     else {
         if (!o.label.empty())
-            cout << diff;
+            std::cout << diff;
         else
             for (auto &hit : matches)
-                cout << hit.at("file").get<string>() << ":"
+                std::cout << hit.at("file").get<string>() << ":"
                      << hit["range"]["start"]["line"].get<int>() + 1 << ":"
                      << hit["range"]["start"]["column"].get<int>() + 1 << "  "
                      << hit.at("text").get<string>() << "\n";
-        cerr << "     AST  " << matches.size() << " match(es)"
+        std::cerr << "     AST  " << matches.size() << " match(es)"
              << (checked ? (tested ? ", built and tested" : ", built, no tests") : "") << "\n";
     }
     return 0;

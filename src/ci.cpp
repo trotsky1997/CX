@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include <iostream>
 #include "diagnostic.hpp"
 #include "feedback.hpp"
 #include "native_sources.hpp"
@@ -232,7 +233,7 @@ int ci_run(const Options &o) {
         if (code)
             status = 1;
         report["stages"][label] = code;
-        cerr << "      CI  " << label << (code ? " failed" : " passed") << "\n";
+        std::cerr << "      CI  " << label << (code ? " failed" : " passed") << "\n";
     };
     auto execute = [&](const string &cmd, Options opt, bool first = false) -> Json {
         auto arg = forward(opt, cmd);
@@ -265,7 +266,7 @@ int ci_run(const Options &o) {
         } else
             diagnostic_rows(details["diagnostics"], compiler_messages(result.err), name, root);
         if (result.status && !result.err.empty())
-            cerr << result.err;
+            std::cerr << result.err;
         if (cmd == "fmt")
             return nullptr;
         if (!doc.is_object()) {
@@ -320,7 +321,7 @@ int ci_run(const Options &o) {
                 report.at("frozen").at("source") != revision) {
                 record("frozen", 1);
                 if (!checked.err.empty())
-                    cerr << checked.err;
+                    std::cerr << checked.err;
                 fail("frozen", "the current tree did not pass the original frozen criteria");
             }
             record("frozen", 0);
@@ -471,11 +472,11 @@ int ci_run(const Options &o) {
                                 data["peakComparison"] = verdict;
                                 report["tests"][id]["peakComparison"] = verdict;
                                 if (verdict == "recorded")
-                                    cerr << "  Sample  " << id
+                                    std::cerr << "  Sample  " << id
                                          << " peak measured, no relative comparison\n";
                                 else if (verdict != "passed") {
                                     record("budget/" + id, 1);
-                                    cerr << "cx[budget] " << id << " " << verdict << "\n";
+                                    std::cerr << "cx[budget] " << id << " " << verdict << "\n";
                                 }
                             }
                             details["tests"][id] = std::move(data);
@@ -497,7 +498,7 @@ int ci_run(const Options &o) {
                                                   "constantMatchesRuntime", "contractId"});
                         if (event.value("status", "") != "passed") {
                             record("assert/" + id, 1);
-                            cerr << "cx[ci] scenario " << id << " has no successful assertion\n";
+                            std::cerr << "cx[ci] scenario " << id << " has no successful assertion\n";
                         }
                     }
                 }
@@ -523,12 +524,12 @@ int ci_run(const Options &o) {
         if (o.ci_feedback)
             feedback.blocked(e.code);
         record("error/" + e.code, 1);
-        cerr << "cx[" << e.code << "] " << e.what() << "\n";
+        std::cerr << "cx[" << e.code << "] " << e.what() << "\n";
     } catch (const std::exception &e) {
         if (o.ci_feedback)
             feedback.blocked("collect");
         record("error/collect", 1);
-        cerr << "cx[ci] " << e.what() << "\n";
+        std::cerr << "cx[ci] " << e.what() << "\n";
     }
     if (older.is_object()) {
         auto comparison = ci_diff(older, report);
@@ -582,8 +583,8 @@ int ci_run(const Options &o) {
     if (!status)
         save_snapshot(root, "ci/success", report);
     if (o.json)
-        cout << report.dump(2) << "\n";
-    cerr << "      CI  "
+        std::cout << report.dump(2) << "\n";
+    std::cerr << "      CI  "
          << (status              ? "failed"
              : o.record_baseline ? "recorded"
                                  : "passed")

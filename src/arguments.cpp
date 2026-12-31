@@ -2,7 +2,13 @@
 #include "arguments.hpp"
 #include "cli_paths.hpp"
 #include <algorithm>
+#if __STDC_HOSTED__
 #include <charconv>
+#else
+#include <cerrno>
+#include <cstdlib>
+#endif
+#include <limits>
 #include <cmath>
 #include <type_traits>
 #include <stdexcept>
@@ -21,22 +27,81 @@ string joined(const Strings &s, char delimiter) {
 string interval(int lo, int hi) {
     return "[" + std::to_string(lo) + " - " + std::to_string(hi) + "]";
 }
-template <class T> bool number(std::string_view input, T &result) {
-    if (input.empty())
-        return false;
-    if (input.front() == '+') {
-        input.remove_prefix(1);
-        if (input.empty() || input.front() == '-')
-            return false;
+std::string_view argument_view(const string& value) {
+    return std::string_view(value.data(), value.size());
+}
+
+template <class T>
+bool number(const std::string& text, T& result) {
+    static_assert(std::numeric_limits<T>::is_integer && std::numeric_limits<T>::digits >= 8);
+    if (text.empty()) return false;
+    size_t i = 0;
+    bool negative = false;
+    if (text[0] == '+' || text[0] == '-') {
+        negative = text[0] == '-';
+        if (++i == text.size() || (negative && !std::numeric_limits<T>::is_signed)) return false;
     }
-    auto [end, ec] = std::from_chars(input.data(), input.data() + input.size(), result);
-    if (ec != std::errc{} || end != input.data() + input.size())
-        return false;
-    if constexpr (std::is_floating_point_v<T>)
-        return std::isfinite(result);
+    using U = unsigned long long;
+    U limit = static_cast<U>(std::numeric_limits<T>::max());
+    if constexpr (std::numeric_limits<T>::is_signed)
+        if (negative) ++limit;
+    U value = 0;
+    for (; i < text.size(); ++i) {
+        unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c < '0' || c > '9') return false;
+        U digit = static_cast<U>(c - '0');
+        if (value > (limit - digit) / 10) return false;
+        value = static_cast<U>(value * 10 + digit);
+    }
+    if constexpr (std::numeric_limits<T>::is_signed) {
+        if (negative) {
+            result = value == limit ? std::numeric_limits<T>::min() : -static_cast<T>(value);
+            return true;
+        }
+    }
+    result = static_cast<T>(value);
+    return true;
+}
+
+bool number(const string& text, double& result) {
+    if (text.empty()) return false;
+#if __STDC_HOSTED__
+    const auto* first = text.data();
+    const auto* last = first + text.size();
+    if (*first == '+' && (++first == last || *first == '-')) return false;
+    double parsed = 0;
+    const auto [end, ec] = std::from_chars(first, last, parsed);
+    if (ec != std::errc{} || end != last || !std::isfinite(parsed)) return false;
+#else
+    // The selected runtime owns a locale-independent, correctly rounded
+    // strtod. Exclude its whitespace, hex and special-value extensions.
+    for (char c : text)
+        if ((c < '0' || c > '9') && c != '+' && c != '-' && c != '.' && c != 'e' && c != 'E')
+            return false;
+    const int saved = errno;
+    errno = 0;
+    char* end = nullptr;
+    const double parsed = std::strtod(text.c_str(), &end);
+    const int error = errno;
+    errno = saved;
+    // The Native converter also sets ERANGE for nonzero subnormals.
+    if (end != text.c_str() + text.size() || !std::isfinite(parsed) ||
+        (error && (error != ERANGE || parsed == 0))) return false;
+#endif
+    result = parsed;
     return true;
 }
 [[noreturn]] void usage_error(int code, string message) { throw Invalid{code, std::move(message)}; }
+template <class T> void assign_unsigned(const Field &field, const string &value, T &destination) {
+    T x = 0;
+    // Compare with signed declaration bounds without narrowing a large count.
+    if (!number(value, x) || (x == 0 && field.rule == Field::Check::positive) ||
+        (field.rule == Field::Check::range &&
+         (field.high < 0 || x > static_cast<unsigned>(field.high) ||
+          (field.low > 0 && x < static_cast<unsigned>(field.low)))))
+        usage_error(105, field.name + " expects " + field.type());
+    destination = x;
+}
 void line(string &output, string key, const string &text) {
     constexpr size_t pad = 30;
     output += "  " + key;
@@ -50,16 +115,7 @@ void line(string &output, string key, const string &text) {
     output += '\n';
 }
 } // namespace
-bool boolean_value(std::string_view text, bool &value) {
-    if (text == "true" || text == "1" || text == "on" || text == "yes")
-        value = true;
-    else if (text == "false" || text == "0" || text == "off" || text == "no")
-        value = false;
-    else
-        return false;
-    return true;
-}
-Field::Field(string names, Destination target, string help_text)
+Field::Field(string names, CliDestination target, string help_text)
     : destination(target), description(std::move(help_text)) {
     auto pos = names.find(',');
     if (pos != string::npos) {
@@ -69,22 +125,24 @@ Field::Field(string names, Destination target, string help_text)
     name = std::move(names);
     if (name.empty() || (!alias.empty() && (alias.size() != 2 || alias.front() != '-')))
         throw std::logic_error("invalid CLI declaration");
-    if (std::holds_alternative<bool *>(target) || std::holds_alternative<std::monostate>(target))
+    if (target.kind()==CliDestination::Kind::boolean || target.kind()==CliDestination::Kind::none)
         arity = 0;
 }
 string Field::type() const {
     if (flag())
         return "flag";
-    string base = std::holds_alternative<int *>(destination)             ? "INT"
-                  : (std::holds_alternative<unsigned int *>(destination) ||
-                     std::holds_alternative<std::uint64_t *>(destination)) ? "UINT"
-                  : std::holds_alternative<double *>(destination)        ? "FLOAT"
+    string base = destination.kind()==CliDestination::Kind::signed_int             ? "INT"
+                  : (destination.kind()==CliDestination::Kind::unsigned_int ||
+                     destination.kind()==CliDestination::Kind::unsigned64 ||
+                     destination.kind()==CliDestination::Kind::size)      ? "UINT"
+                  : destination.kind()==CliDestination::Kind::real        ? "FLOAT"
                                                                          : "TEXT";
     switch (rule) {
     case Check::choices:
         return base + ":{" + joined(allowed, ',') + "}";
     case Check::range:
-        return base + ":INT in " + interval(low, high);
+        return base + (destination.kind() == CliDestination::Kind::real ? ":FLOAT in " : ":INT in ") +
+               interval(low, high);
     case Check::positive:
         return base + ":POSITIVE";
     case Check::nonnegative:
@@ -97,16 +155,16 @@ string Field::type() const {
 void Field::assign(const string &v) {
     if (rule == Check::choices && std::find(allowed.begin(), allowed.end(), v) == allowed.end())
         usage_error(105, name + ": " + v + " not in {" + joined(allowed, ',') + "}");
-    if (auto p = std::get_if<bool *>(&destination)) {
-        if (!boolean_value(v, **p))
+    if (auto p = destination.as_bool()) {
+        if (!boolean_value(argument_view(v), *p))
             usage_error(104, name + " expects true or false");
-    } else if (auto p = std::get_if<string *>(&destination)) {
-        **p = v;
-    } else if (auto p = std::get_if<Path *>(&destination)) {
-        **p = cx::path(v);
-    } else if (auto p = std::get_if<Strings *>(&destination)) {
+    } else if (auto p = destination.as_text()) {
+        *p = v;
+    } else if (auto p = destination.as_path()) {
+        *p = cx::path(v);
+    } else if (auto p = destination.as_texts()) {
         if (!separator)
-            (*p)->push_back(v);
+            p->push_back(v);
         else {
             size_t first = 0;
             for (;;) {
@@ -114,13 +172,13 @@ void Field::assign(const string &v) {
                 auto item = v.substr(first, last - first);
                 if (item.empty())
                     usage_error(105, name + " contains an empty value");
-                (*p)->push_back(std::move(item));
+                p->push_back(std::move(item));
                 if (last == string::npos)
                     break;
                 first = last + 1;
             }
         }
-    } else if (auto p = std::get_if<int *>(&destination)) {
+    } else if (auto p = destination.as_int()) {
         int x = 0;
         bool ok = number(v, x);
         if (rule == Check::range && (!ok || x < low || x > high))
@@ -131,23 +189,19 @@ void Field::assign(const string &v) {
             usage_error(105,name+" must be a nonnegative integer");
         if (!ok)
             usage_error(104, name + " expects an integer");
-        **p = x;
-    } else if (auto p = std::get_if<unsigned int *>(&destination)) {
-        unsigned int x = 0;
-        if (!number(v, x) || (x == 0 && rule == Check::positive) ||
-            (rule == Check::range && (static_cast<std::int64_t>(x) < low || static_cast<std::int64_t>(x) > high)))
-            usage_error(105, name + " expects " + type());
-        **p = x;
-    } else if (auto p = std::get_if<std::uint64_t *>(&destination)) {
-        std::uint64_t x = 0;
-        if (!number(v, x) || (x == 0 && rule == Check::positive))
-            usage_error(105, name + " expects " + type());
-        **p = x;
-    } else if (auto p = std::get_if<double *>(&destination)) {
+        *p = x;
+    } else if (auto p = destination.as_uint()) {
+        assign_unsigned(*this, v, *p);
+    } else if (auto p = destination.as_uint64()) {
+        assign_unsigned(*this, v, *p);
+    } else if (auto p = destination.as_size()) {
+        assign_unsigned(*this, v, *p);
+    } else if (auto p = destination.as_real()) {
         double x = 0;
-        if (!number(v, x) || (rule == Check::nonnegative && x < 0))
+        if (!number(v, x) || (rule == Check::nonnegative && x < 0) ||
+            (rule == Check::positive && x <= 0) || (rule == Check::range && (x < low || x > high)))
             usage_error(105, name + " expects " + type());
-        **p = x;
+        *p = x;
     }
 }
 void Field::validate() const {
@@ -166,7 +220,7 @@ void Field::validate() const {
 
 Command::Command(string title, string text) : name(std::move(title)), description(std::move(text)) {
     if (!name.empty())
-        fields.emplace_back("-h,--help", std::monostate{}, "Print this help message and exit");
+        fields.emplace_back("-h,--help", CliDestination{}, "Print this help message and exit");
 }
 Field *Command::find(std::string_view key) {
     for (auto &item : fields)
@@ -174,13 +228,13 @@ Field *Command::find(std::string_view key) {
             return &item;
     return nullptr;
 }
-Field *Command::value(const string &key, Field::Destination dst, const string &text) {
+Field *Command::value(const string &key, CliDestination dst, const string &text) {
     if (name.empty())
         return &ignored;
     return &fields.emplace_back(key, dst, text);
 }
 Field *Command::flag(const string &key, bool &out, const string &text) {
-    return value(key, &out, text);
+    return value(key, CliDestination(out), text);
 }
 
 // Distinguish "-j4", "-vj4" and "--jobs=4" from program arguments.
@@ -194,7 +248,7 @@ bool Command::parse(const Strings &argv) {
         return nullptr;
     };
     const auto help=[&]{
-        if(!extras.empty())usage_error(109,canonical_command(name)+": The following argument was not expected: "+joined(extras,' '));
+        if(!extras.empty())usage_error(109,canonical_command(argument_view(name))+": The following argument was not expected: "+joined(extras,' '));
         return false;
     };
     for (size_t i = 2; i < argv.size(); ++i) {
@@ -214,7 +268,7 @@ bool Command::parse(const Strings &argv) {
         while (start < token.size()) {
             auto equal = long_form ? token.find('=') : string::npos;
             auto key = long_form ? token.substr(0, equal) : "-" + token.substr(start, 1);
-            auto *opt = find(key);
+            auto *opt = find(argument_view(key));
             if (!opt) {
                 extras.push_back(token);
                 break;
@@ -241,7 +295,7 @@ bool Command::parse(const Strings &argv) {
                     // Never swallow another option or let an output-path flag consume --json.
                     // Values which themselves start with "--" use --key=--value.
                     if (i + 1 >= argv.size() || argv[i + 1].starts_with("--") ||
-                        (argv[i + 1].starts_with('-') && find(argv[i + 1])))
+                        (argv[i + 1].starts_with('-') && find(argument_view(argv[i + 1]))))
                         usage_error(114, opt->name + " expects " + std::to_string(opt->arity) +
                                              " value(s)");
                     opt->assign(argv[++i]);
@@ -260,7 +314,7 @@ bool Command::parse(const Strings &argv) {
         entry.validate();
     if (!extras.empty())
         usage_error(109,
-                    canonical_command(name) +
+                    canonical_command(argument_view(name)) +
                         (extras.size() == 1 ? ": The following argument was not expected: "
                                             : ": The following arguments were not expected: ") +
                         joined(extras, ' '));
@@ -297,7 +351,7 @@ string Command::usage() const {
 }
 Command *Catalog::command(const string &name, const string &help_text) {
     if ((!selection.empty() && selection != name) ||
-        (!groupSelection.empty() && !group_owns_handler(groupSelection,name)))
+        (!groupSelection.empty() && !group_owns_handler(argument_view(groupSelection),argument_view(name))))
         return &skipped;
     return &commands.emplace_back(name, help_text);
 }

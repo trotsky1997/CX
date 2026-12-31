@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "resolutions.hpp"
+#include <iostream>
 #include "evidence_scope.hpp"
 #include <algorithm>
 #include <fstream>
@@ -355,81 +356,81 @@ Json compare(const Json &baseline, const Json &next, const string &name) {
 void print_decisions(const Json &result) {
     for (const auto &row : result.at("rows")) {
         const auto &loc = row.at("location");
-        cout << loc.at("file").get<string>() << ":" << loc.at("line") << ":" << loc.at("column")
+        std::cout << loc.at("file").get<string>() << ":" << loc.at("line").dump() << ":" << loc.at("column").dump()
              << "  ";
         if (row.at("kind") == "lookup") {
-            cout << "lookup " << row.at("name").get<string>() << "  " << row.at("ordinary").size()
+            std::cout << "lookup " << row.at("name").get<string>() << "  " << row.at("ordinary").size()
                  << " ordinary, " << row.at("combined").size() << " after ADL\n";
             for (const auto &scope : row.at("searched"))
-                cout << "    searched " << scope.value("kind", "scope") << " "
+                std::cout << "    searched " << scope.value("kind", "scope") << " "
                      << scope.value("name", "<anonymous>") << "\n";
             continue;
         }
-        cout << row.at("outcome").get<string>() << "\n";
+        std::cout << row.at("outcome").get<string>() << "\n";
         if (row.contains("instance") &&
             (row.at("instance").at("basis") != "source-site" ||
              row.at("instance").at("status") != "identified"))
-            cout << "    instance " << row.at("instance").at("id").get<string>().substr(0, 12)
+            std::cout << "    instance " << row.at("instance").at("id").get<string>().substr(0, 12)
                  << "  " << row.at("instance").at("basis").get<string>() << "  "
                  << row.at("instance").at("status").get<string>() << "\n";
         for (const auto &fn : row.at("candidates")) {
-            cout << (fn.at("selected").get<bool>() ? "  -> " : "     ")
+            std::cout << (fn.at("selected").get<bool>() ? "  -> " : "     ")
                  << fn.value("signature", fn.value("name", "<unnamed>"));
             if (fn.value("deleted", false))
-                cout << "  [deleted]";
+                std::cout << "  [deleted]";
             if (fn.contains("reason"))
-                cout << "  [" << fn.at("reason").get<string>() << "]";
+                std::cout << "  [" << fn.at("reason").get<string>() << "]";
             if (fn.contains("conversions"))
                 for (const auto &conv : fn.at("conversions"))
-                    cout << "  " << conv.at("rank").get<string>();
+                    std::cout << "  " << conv.at("rank").get<string>();
             if (fn.contains("declaration") && fn.at("declaration").is_object()) {
                 const auto &p = fn.at("declaration");
-                cout << "  (" << p.at("file").get<string>() << ":" << p.at("line") << ")";
+                std::cout << "  (" << p.at("file").get<string>() << ":" << p.at("line").dump() << ")";
             }
-            cout << "\n";
+            std::cout << "\n";
         }
     }
     if (result.at("rows").empty())
-        cout << "No observed lookup or overload decision for " << result.at("name").get<string>()
+        std::cout << "No observed lookup or overload decision for " << result.at("name").get<string>()
              << "\n";
     if (!result.at("excluded").empty())
-        cout << "Excluded " << result.at("excluded").size()
+        std::cout << "Excluded " << result.at("excluded").size()
              << " translation units. See --json for scope.\n";
     if (result.contains("changes")) {
         const auto &changes = result.at("changes");
-        cout << changes.size() << " changed lookup or ranking sites\n";
+        std::cout << changes.size() << " changed lookup or ranking sites\n";
         for (const auto &row : changes) {
             const auto &where = row.at("site").at("location");
-            cout << "  " << row.at("change").get<string>() << " "
+            std::cout << "  " << row.at("change").get<string>() << " "
                  << row.at("site").at("kind").get<string>() << " " << where.at("file").get<string>()
-                 << ":" << where.at("line") << ":" << where.at("column") << "\n";
+                 << ":" << where.at("line").dump() << ":" << where.at("column").dump() << "\n";
             if (!row.contains("selection"))
                 continue;
             const auto &selection = row.at("selection");
             string status = selection.at("status");
             if (status == "same-signatures")
-                cout << "    aggregate selected signatures unchanged\n";
+                std::cout << "    aggregate selected signatures unchanged\n";
             else if (status == "changed-signatures")
-                cout << "    aggregate selected signatures changed\n";
+                std::cout << "    aggregate selected signatures changed\n";
             else
-                cout << "    comparison " << status << "\n";
+                std::cout << "    comparison " << status << "\n";
             for (const auto *side : {"before", "after"}) {
                 if (status == "same-signatures" && std::string_view(side) == "before")
                     continue;
                 for (const auto &fn : selection.at(side))
-                    cout << "    " << side << "  " << fn.get<string>() << "\n";
+                    std::cout << "    " << side << "  " << fn.get<string>() << "\n";
             }
             for (const auto &instance : row.value("instances", Json::array())) {
                 const auto &context = instance.at("instance");
                 const auto &choice = instance.at("selection");
-                cout << "    instance " << context.at("id").get<string>().substr(0, 12) << "  "
+                std::cout << "    instance " << context.at("id").get<string>().substr(0, 12) << "  "
                      << instance.at("pairing").get<string>() << "  "
                      << choice.at("status").get<string>() << "\n";
                 if (choice.at("status") == "same-signatures")
                     continue;
                 for (const auto *side : {"before", "after"})
                     for (const auto &fn : choice.at(side))
-                        cout << "      " << side << "  " << fn.get<string>() << "\n";
+                        std::cout << "      " << side << "  " << fn.get<string>() << "\n";
             }
         }
     }
@@ -569,7 +570,7 @@ int query_resolutions(const Plan &plan, const Compiler &cc, const Options &o, co
         result["saved"] = o.save;
     }
     if (o.json)
-        cout << result.dump(2) << "\n";
+        std::cout << result.dump(2) << "\n";
     else
         print_decisions(result);
     return 0;

@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include <iostream>
 #include "child.hpp"
 #include "logging_config.hpp"
 #include <cstdlib>
@@ -40,11 +41,16 @@ string read(const Path &p) {
     std::ifstream f(p, std::ios::binary);
     if (!f)
         fail("read", "cannot open " + u8(p));
-    std::ostringstream s;
-    s << f.rdbuf();
-    if (f.bad())
+    // Extract blocks using streambuf::xsgetn. Inserting rdbuf() into
+    // an ostream can dispatch one underflow and one put for every byte.
+    string data;
+    char block[32 * 1024];
+    while (f.read(block, sizeof block))
+        data.append(block, sizeof block);
+    if (f.bad() || !f.eof())
         fail("read", "cannot read " + u8(p));
-    return s.str();
+    data.append(block, static_cast<std::size_t>(f.gcount()));
+    return data;
 }
 
 
@@ -143,57 +149,6 @@ Path tool(const string &which) {
     fail("tool", "could not find " + which +
                      (var ? ". Set " + string(var) + " to its absolute path." : " on PATH."));
 }
-bool inside(const Path &parent, const Path &candidate) {
-    auto base = fs::weakly_canonical(parent);
-    auto full = fs::weakly_canonical(candidate);
-    auto rel = full.lexically_relative(base);
-    if (rel.empty() || rel.has_root_path() || *rel.begin() == "..")
-        return false;
-#ifdef _WIN32
-    // weakly_canonical alone does not resolve all MinGW reparse points.
-    auto cur = base;
-    for (const auto &piece : rel) {
-        if (piece == ".")
-            continue;
-        cur /= piece;
-        if (fs::is_symlink(cur))
-            return false;
-    }
-#endif
-    return true;
-}
-Path local(const Path &base, const string &relative, const string &field) {
-    auto p = path(relative);
-    if (p.empty() || p.has_root_path() || relative.find(':') != string::npos ||
-        relative.find('\\') != string::npos || relative.find('\n') != string::npos ||
-        relative.find('\r') != string::npos)
-        fail("path", field + " needs a relative path with forward slashes, got " + relative);
-    for (const auto &part : p)
-        if (part == ".." || part == "." || part.empty())
-            fail("path", field + " contains an unsafe component: " + relative);
-#ifdef _WIN32
-    for (auto &part : p) {
-        auto text = part.native();
-        auto name = text.substr(0, text.find(L'.'));
-        while (!name.empty() && name.back() == L' ')
-            name.pop_back();
-        for (auto &ch : name)
-            if (ch >= L'a' && ch <= L'z')
-                ch -= L'a' - L'A';
-        if (text.ends_with(L'.') || text.ends_with(L' ') ||
-            text.find_first_of(L"<>\"|?*") != std::wstring::npos || name == L"CON" ||
-            name == L"AUX" || name == L"PRN" || name == L"NUL" || name == L"CONIN$" ||
-            name == L"CONOUT$" ||
-            (name.size() == 4 && (name.starts_with(L"COM") || name.starts_with(L"LPT")) &&
-             std::wstring_view(L"0123456789\u00b9\u00b2\u00b3").find(name[3]) !=
-                 std::wstring::npos))
-            fail("path", field + " contains a reserved Windows name: " + relative);
-    }
-#endif
-    if (!inside(base, base / p))
-        fail("path", field + " escapes " + u8(base) + ": " + relative);
-    return fs::weakly_canonical(base / p);
-}
 Temp::Temp() : dir(fs::temp_directory_path() / ("cx-" + nonce())) {
     if (!fs::create_directory(dir))
         fail("temp", "cannot create " + u8(dir));
@@ -242,7 +197,7 @@ static internal::ProcessResult spawn_child(const Path &program, const Strings &a
         for (size_t i = 1; i < shown.size(); ++i)
             if (shown[i - 1] == "--env" || shown[i - 1] == "--wasi-env")
                 shown[i] = "<redacted>";
-        cerr << "    > " << u8(program) << " " << join(shown, " ") << "\n";
+        std::cerr << "    > " << u8(program) << " " << join(shown, " ") << "\n";
     }
     const auto started=std::chrono::steady_clock::now();
     auto result=child::run(program, args, dir, capture, input, extra);
@@ -321,7 +276,7 @@ string invoke(const Path &program, const Strings &args, const Path &dir, const s
     if (diagnostics)
         *diagnostics = r.err;
     if (!r.err.empty())
-        cerr << r.err;
+        std::cerr << r.err;
     return r.out;
 }
 } // namespace cx

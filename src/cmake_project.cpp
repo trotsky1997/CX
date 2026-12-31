@@ -180,12 +180,12 @@ void project(Project &p, Scope &sc, const Strings &a, const Location &at) {
     for (auto &prefix : Strings{"PROJECT", id}) {
         sc.put(prefix + "_SOURCE_DIR", u8(sc.dir));
         sc.put(prefix + "_BINARY_DIR", u8(sc.binary));
-        sc.put(prefix + "_IS_TOP_LEVEL", root && !p.ctx.consumer ? "ON" : "OFF");
+        sc.put(prefix + "_IS_TOP_LEVEL", root && !p.ctx.consumer.selected() ? "ON" : "OFF");
         sc.put(prefix + "_DESCRIPTION", title);
         sc.put(prefix + "_HOMEPAGE_URL", url);
         project_version(sc, prefix, version, at);
     }
-    if (root && !p.ctx.consumer) {
+    if (root && !p.ctx.consumer.selected()) {
         p.top_project = true;
         sc.put("CMAKE_PROJECT_NAME", id);
         sc.put("CMAKE_PROJECT_DESCRIPTION", title);
@@ -323,7 +323,7 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
                    name == "CheckCXXSymbolExists" || name == "CMakePackageConfigHelpers" ||
                    name == "CheckTypeSize" || name == "CheckCSourceCompiles" ||
                    name == "CheckCXXSourceCompiles" || name == "CheckIncludeFileCXX" ||
-                   (ctx.consumer && name == "CPack")) {
+                   (ctx.consumer.selected() && name == "CPack")) {
             knownPackages.insert(name);
         } else if (optional)
             found = false;
@@ -345,7 +345,7 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
             while (parent && parent->dir == sc.dir)
                 parent = parent->parent;
             sc.put(a[0], parent ? u8(parent->dir)
-                                : ctx.consumer ? top.value("CMAKE_SOURCE_DIR") : "");
+                                : ctx.consumer.selected() ? top.value("CMAKE_SOURCE_DIR") : "");
         } else if (a.back() == "SOURCE_DIR")
             sc.put(a[0], u8(sc.dir));
         else if (a.back() == "BINARY_DIR")
@@ -423,7 +423,7 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
         if (a.size() != 3 || a[2].empty())
             at.error("expected symbol, headers and result variable", "syntax");
         if (!sc.vars.contains(a[2])) {
-            if (!ctx.consumer)
+            if (!ctx.consumer.selected())
                 at.error("symbol probe requires an explicit -D" + a[2] + "=ON or OFF", "probe");
             // The package is built without optional capabilities unless
             // selected explicitly. Never execute a probe on the host.
@@ -438,7 +438,7 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
             at.error("expected a type and a size variable", "probe");
         auto key = "HAVE_" + a[1];
         if (!sc.vars.contains(a[1])) {
-            if (!ctx.consumer)
+            if (!ctx.consumer.selected())
                 at.error("size probe requires an explicit -D" + a[1] + "=<bytes>", "probe");
             // Do not guess a target ABI or infer the existence of an extension type.
             sc.put(a[1], "");
@@ -448,7 +448,7 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
         if (!value.empty())
             (void)number(value, at, 1, 2147483647);
         sc.put(key, value.empty() ? "OFF" : "ON");
-        if (ctx.consumer)
+        if (ctx.consumer.selected())
             ctx.selections[key] = sc.value(key);
         return true;
     }
@@ -460,7 +460,7 @@ bool Project::packages(Scope &sc, const string &cmd, const Strings &a, const Loc
         if (a.size() != 2 || a[1].empty())
             at.error("expected a probe and a result variable", "probe");
         if (!sc.vars.contains(a[1])) {
-            if (!ctx.consumer)
+            if (!ctx.consumer.selected())
                 at.error("compiler probe requires an explicit -D" + a[1] + "=ON or OFF", "probe");
             // These C headers are present in the CX Linux and UCRT64 sysroots.
             // Treat unmodelled optional extensions as absent. No try_compile.

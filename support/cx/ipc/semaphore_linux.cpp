@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "semaphore.hpp"
 
+#include <algorithm>
 #include <cerrno>
 #include <climits>
 #include <ctime>

@@ -62,7 +62,8 @@ class Compiler {
         }
     }
     bool escaped(std::array<std::uint64_t,4>& b, bool in_class, unsigned& value) {
-        auto at = pos++;
+        // The caller consumed the backslash, both inside and outside a class.
+        const auto at = pos - 1;
         if (pos == s.size()) { fail(LinearRegexErrorCode::invalid_pattern, at); return false; }
         unsigned c = static_cast<unsigned char>(s[pos++]);
         if ((c >= '1' && c <= '9') || c == 'k' || c == 'g') {
@@ -131,12 +132,12 @@ class Compiler {
             if (s[pos]==']') { ++pos; closed=true; break; }
             unsigned lo=static_cast<unsigned char>(s[pos++]), hi=lo;
             if (lo=='\\') {
-                --pos; unsigned v=0; if (!escaped(b,true,v)) return {none,{}}; lo=hi=v;
+                unsigned v=0; if (!escaped(b,true,v)) return {none,{}}; lo=hi=v;
             }
             if (pos<s.size()&&s[pos]=='-'&&pos+1<s.size()&&s[pos+1]!=']') {
                 ++pos; hi=static_cast<unsigned char>(s[pos++]);
                 if (hi=='\\') {
-                    --pos; unsigned v=0; if (!escaped(b,true,v)) return {none,{}}; hi=v;
+                    unsigned v=0; if (!escaped(b,true,v)) return {none,{}}; hi=v;
                 }
                 if (hi<lo) { fail(LinearRegexErrorCode::invalid_range,pos-1); return {none,{}}; }
             }
@@ -289,7 +290,7 @@ class Compiler {
     }
 public:
     Compiler(std::string_view x, LinearRegexOptions o):s(x),opt(o){}
-    std::expected<Program,LinearRegexError> run() {
+    std::expected<void,LinearRegexError> run(Program& output) {
         if(s.size()>opt.max_pattern_bytes)
             return std::unexpected(LinearRegexError{LinearRegexErrorCode::pattern_limit,opt.max_pattern_bytes});
         auto f=alt();
@@ -299,12 +300,23 @@ public:
             if (!err) { patch(f.outs,a); p.start=f.start; }
         }
         if(err) return std::unexpected(*err);
-        return std::move(p);
+        output=std::move(p);
+        return {};
     }
 };
 }
-std::expected<LinearRegex,LinearRegexError> LinearRegex::compile(std::string_view s, LinearRegexOptions o) {
-    auto p=Compiler(s,o).run(); if(!p) return std::unexpected(p.error());
-    return LinearRegex(std::move(*p),o);
+std::expected<void,LinearRegexError>
+LinearRegexProgram::compile(std::string_view s, LinearRegexOptions o) {
+    auto result=Compiler(s,o).run(program_);
+    if(result) options_=o;
+    return result;
 }
+#if __has_include(<stop_token>)
+std::expected<LinearRegex,LinearRegexError> LinearRegex::compile(std::string_view s, LinearRegexOptions o) {
+    LinearRegex pattern;
+    auto result=pattern.program_.compile(s,o);
+    if(!result) return std::unexpected(result.error());
+    return pattern;
+}
+#endif
 } // namespace cx

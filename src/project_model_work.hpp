@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "cx.hpp"
+#if !defined(__STDC_HOSTED__) || __STDC_HOSTED__
 #include <chrono>
+#else
+#include <cx/native_platform_linux.hpp>
+#endif
 #include <cstdint>
 #include <map>
 namespace cx {
@@ -15,10 +19,26 @@ struct ProjectModelWork {
         patternCompiles=0,patternMatches=0,patternStepBudgetReserved=0;
     bool reuse=false;
     std::map<Path,Json> snapshots;
+#if !defined(__STDC_HOSTED__) || __STDC_HOSTED__
     std::chrono::steady_clock::time_point start=std::chrono::steady_clock::now();
+#else
+    static unsigned long long now_ns() {
+        unsigned long long result=0;
+        if(!native::read_monotonic_ns(result))
+            fail("project","monotonic clock read failed");
+        return result;
+    }
+    unsigned long long start=now_ns();
+#endif
     Json report()const {
+#if !defined(__STDC_HOSTED__) || __STDC_HOSTED__
         const auto ns=std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now()-start).count();
+#else
+        const auto end=now_ns();
+        if(end<start)fail("project","monotonic clock moved backwards");
+        const auto ns=end-start;
+#endif
         return {{"ancestorProbes",ancestorProbes},{"manifestReads",manifestReads},
             {"manifestFiles",manifestFiles},{"manifestBytes",manifestBytes},{"manifestNodes",manifestNodes},
             {"manifestReuses",manifestReuses},{"packageEvaluations",packageEvaluations},{"packageCacheHits",packageCacheHits},

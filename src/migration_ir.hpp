@@ -3,7 +3,7 @@
 #include "cx.hpp"
 #include <algorithm>
 #include <functional>
-#include <optional>
+#include "migration_consumer_machine.hpp"
 #include <string_view>
 
 namespace cx::migration {
@@ -111,7 +111,7 @@ struct Context {
     Variables overrides, import_keys;
     // A registry package behaves like a subproject. Keep target-specific
     // decisions separate from the host running the interpreter.
-    std::optional<Machine> consumer;
+    ConsumerMachine consumer;
     Variables selections;
     Json imports = Json::object();
     void imported(Target &, const string &source, const Location &) const;

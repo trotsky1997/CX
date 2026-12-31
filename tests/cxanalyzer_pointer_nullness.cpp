@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <cx/analyzer/lowir_range_query.hpp>
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
 #include <fstream>
 #include <stdexcept>
 using J=nlohmann::json;

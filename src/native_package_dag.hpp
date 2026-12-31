@@ -10,6 +10,14 @@ namespace cx {
 inline bool ordinary_native_dag(const Options& opt) {
     return opt.execution_mode=="ordinary-native";
 }
+// S40 is the separately requested ordinary bootstrap. Never choose this
+// profile by inspecting a path, package name or an installed compiler.
+inline bool native_ordinary_bootstrap(const Options& opt) {
+    return opt.bootstrap_stage=="S40" && ordinary_native_dag(opt) && opt.offline &&
+           (opt.command=="build" || opt.command=="test") && !opt.strict && !opt.verified &&
+           !opt.release && !opt.typed_facts && (opt.compile_device.empty() || opt.compile_device=="cpu") &&
+           (opt.compiler.empty() || opt.compiler=="cxc");
+}
 inline bool native_dag_kind_allowed(std::string_view kind,std::string_view command,bool root) {
     if(!root)return kind=="static";
     if(command=="test")return kind=="test";
@@ -23,9 +31,10 @@ inline bool native_dag_compile_option_allowed(std::string_view key) {
 // Source packages are workspace-local; installed CPS leaves have the
 // separately validated explicit managed prefix boundary.
 inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
+    const bool bootstrap=native_ordinary_bootstrap(opt);
     if(!opt.offline || plan.target.id!="linux-x64" || plan.target.id!=host().id ||
        plan.roots.size()!=1 || plan.nodes.empty() ||
-       (plan.nodes.size()==1 && !native_sdk_headers_requested(plan) && !native_sdk_system_requested(plan) &&
+       (plan.nodes.size()==1 && !bootstrap && !native_sdk_headers_requested(plan) && !native_sdk_system_requested(plan) &&
         !native_sdk_network_requested(plan) && !native_cpp2_requested(plan,opt)) || plan.nodes.size()>4096 ||
        (opt.command!="build" && opt.command!="run" && opt.command!="test"))
         fail("dag","ordinary-native requires an offline local Linux x64 package DAG with one app/test root");
@@ -37,6 +46,7 @@ inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
         fail("dag","ordinary-native does not admit extra execution or unproved safety/backend options");
     const auto& selected=plan.roots.front();
     std::set<Path> seen;
+    std::size_t unit_count=0;
     for(const auto& id:plan.order) {
         const auto& node=plan.nodes.at(id);
         if(installed_cps(node)) {
@@ -49,7 +59,7 @@ inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
         if(node.is_host || !node.registry.is_null() || !inside(plan.root,node.dir) ||
            !node.cfg.contains("native") || !node.tools.empty() ||
            !node.cfg.at("generate").empty() || node.cfg.contains("cuda") ||
-           !node.cfg.value("safety",Json::object()).empty())
+           (!bootstrap && !node.cfg.value("safety",Json::object()).empty()))
             fail("dag","ordinary-native requires authored local native source packages without tools or safety-policy overrides: "+id);
         const auto& cfg=node.cfg;
         const auto& n=cfg.at("native");
@@ -57,30 +67,45 @@ inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
         if(!native_dag_kind_allowed(kind,opt.command,id==selected))
             fail("dag","ordinary-native requires one executable root and static source-package dependencies: "+id);
         const auto& required=cfg.at("requires");
-        if(n.value("modules",false) ||
+        if((n.value("modules",false) && !bootstrap) ||
            cfg.value("toolchain",Json::object()).value("runtime",string("auto"))!="auto" ||
            !native_supported_edition(cfg.at("cpp").get<int>()))
             fail("dag","ordinary-native package is outside the current CPU source-only language scope: "+id);
         for(const auto& [key,value]:required.items())
-            if((value.is_boolean() && value.get<bool>()) || (key=="proposals" && !value.empty()))
+            if(!bootstrap && ((value.is_boolean() && value.get<bool>()) || (key=="proposals" && !value.empty())))
                 fail("dag","ordinary-native does not admit unproved feature requirements: "+key);
         const auto directory=n.value("directory",string("."));
         const auto cwd=directory=="."?plan.root:local(plan.root,directory,"native package directory");
         if(!fs::is_directory(cwd))fail("dag","missing native package directory: "+directory);
-        const std::set<string> allowed={"kind","sources","sourcesRelease","modules","directory",
+        std::set<string> allowed={"kind","sources","sourcesRelease","modules","directory",
             "common","dev","release","gnu","output","outputDev","outputRelease","label",
             "arguments","tags","inputs","timeout"};
+        if (bootstrap) {
+            allowed.insert({"link","linkOrder","linkRelease","moduleInterfaces","reproducible","target"});
+            const auto platform=n.value("target",Json::object()).value(plan.target.id,Json::object());
+            for (const auto& [key,value]:platform.items())
+                if (key!="link" && key!="common" && !value.empty())
+                    fail("dag","unsupported ordinary Native target option "+key);
+            const auto safety=cfg.value("safety",Json::object());
+            if (!safety.empty() && (id==selected || kind!="static" ||
+                safety.value("mode",string{})!="strict" || safety.value("unsafe",string{})!="categorized"))
+                fail("dag","S40 may defer only a dependency's categorized Strict proof");
+        }
         for(const auto& [key,value]:n.items()) {
             if(!allowed.contains(key) && !(id==selected&&key=="sdkComponent"&&(value=="core-headers"||value=="system"||value=="network")) && !value.empty())
                 fail("dag","ordinary-native cannot execute native."+key+" in "+id);
-            if(id!=selected && (key=="output" || key=="outputDev" || key=="outputRelease"))
+            if(!bootstrap && id!=selected && (key=="output" || key=="outputDev" || key=="outputRelease"))
                 fail("dag","ordinary-native static dependencies produce object sets, not named archives: "+id);
         }
-        for(const char* profile:{"common",opt.release?"release":"dev"}) {
-            const auto options=n.value(profile,Json::object());
+        for(const char* profile:{"common",opt.release?"release":"dev","target"}) {
+            const auto options=string(profile)=="target"?n.value("target",Json::object())
+                .value(plan.target.id,Json::object()).value("common",Json::object()):n.value(profile,Json::object());
             for(const auto& [key,value]:options.items())
-                if(!native_dag_compile_option_allowed(key) && !value.empty())
+                if(!native_dag_compile_option_allowed(key) && !(bootstrap && key=="flags") && !value.empty())
                     fail("dag","ordinary-native cannot execute native."+string(profile)+"."+key);
+            if (bootstrap)for(const auto& flag:options.value("flags",Strings{}))
+                if(flag!="-Wall" && flag!="-Wextra" && flag!="-Wpedantic")
+                    fail("dag","unsupported ordinary Native warning or code generation option "+flag);
             for(const char* key:{"includes","systemIncludes"})
                 for(const auto& dir:options.value(key,Strings{})) {
                     const auto p=dir=="."?plan.root:local(plan.root,dir,"native package include");
@@ -91,12 +116,17 @@ inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
                     fail("dag","invalid native package macro");
         }
         const auto sources=native_sources(n,opt.release).get<Strings>();
-        if(sources.empty() || sources.size()>4096 || seen.size()+sources.size()>16383)
+        // A file selected independently by an archive and a downstream
+        // executable can have different defines, includes or language flags.
+        if(bootstrap)seen.clear();
+        unit_count+=sources.size();
+        if(sources.empty() || sources.size()>4096 || unit_count>16383)
             fail("dag","ordinary-native source set is empty or exceeds its source budget");
         for(const auto& relative:sources) {
             const auto p=local(plan.root,relative,"native package source");
             const auto ext=p.extension();
-            if((ext!=".cpp" && ext!=".cc" && ext!=".cxx" && ext!=".cpp2") ||
+            if((ext!=".cpp" && ext!=".cc" && ext!=".cxx" && ext!=".cpp2" &&
+                !(bootstrap && ext==".cppm" && n.value("modules",false))) ||
                !fs::is_regular_file(p) || p!=(plan.root/path(relative)).lexically_normal() ||
                !seen.insert(p).second)
                 fail("dag","ordinary-native requires distinct regular local C++ sources: "+relative);
@@ -104,7 +134,8 @@ inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
     }
 }
 inline Strings native_dag_compile_arguments(const Plan& plan,const Node& node,const Options& opt,
-                                          const Compiler& cc,const Path& source,const Path& object,bool cps_selected=false) {
+                                          const Compiler& cc,const Path& source,const Path& object,bool cps_selected=false,
+                                          const Strings& system_includes={}) {
     const auto& n=node.cfg.at("native");
     Strings args={"-std="+string(n.value("gnu",false)?"gnu++":"c++")+node.cfg.at("cpp").dump(),
         "-fdiagnostics-color=never"};
@@ -114,14 +145,22 @@ inline Strings native_dag_compile_arguments(const Plan& plan,const Node& node,co
     if(n.value("sdkComponent",string{})=="core-headers")native_sdk_append_core_headers(args,cc.native_sdk_discovery);
     if(n.value("sdkComponent",string{})=="system")native_sdk_append_system(args,cc.native_sdk_discovery);
     if(n.value("sdkComponent",string{})=="network")native_sdk_append_runtime(args,cc.native_sdk_discovery,"network");
-    for(const char* profile:{"common",opt.release?"release":"dev"}) {
-        const auto options=n.value(profile,Json::object());
+    if (native_ordinary_bootstrap(opt)) {
+        args.insert(args.end(),{"--target=linux","-ffreestanding","--sdk-component=freestanding-runtime",
+            "-D__CX_NATIVE_SYSTEM_ABI__=1","-fno-strict-aliasing"});
+        language_flags(args,cc,node.cfg);
+    }
+    for(const char* profile:{"common",opt.release?"release":"dev","target"}) {
+        const auto options=string(profile)=="target"?n.value("target",Json::object())
+            .value(plan.target.id,Json::object()).value("common",Json::object()):n.value(profile,Json::object());
+        for(const auto& flag:options.value("flags",Strings{}))args.push_back(flag);
         for(const auto& def:options.value("defines",Strings{}))args.push_back("-D"+def);
         for(const char* key:{"includes","systemIncludes"})
             for(const auto& dir:options.value(key,Strings{}))
                 args.insert(args.end(),{string(key)=="includes"?"-I":"-isystem",
                     u8(dir=="."?plan.root:local(plan.root,dir,"native package include"))});
     }
+    for(const auto& dir:system_includes)args.insert(args.end(),{"-I",dir});
     if(cps_selected)native_cps_compile_arguments(args,plan,node,opt.command=="test");
     args.insert(args.end(),{"-c",u8(source),"-o",u8(object)});
     return args;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include <cx/model/build_artifacts.hpp>
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
 namespace cx {
 using BuildArtifact=::cx::model::build_artifacts::Artifact;
 using BuildArtifactReport=::cx::model::build_artifacts::Report;

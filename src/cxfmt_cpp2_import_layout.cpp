@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_cpp2_import_layout.hpp"
+#include "cxfmt_owned_view.hpp"
 
 #include <algorithm>
 #include <vector>
@@ -16,12 +17,18 @@ bool comment(const Token& t) {
     return t.kind == Kind::line_comment || t.kind == Kind::block_comment;
 }
 
+bool listed_macro(std::string_view text, const Style& style) {
+    for (const auto& configured : style.macros)
+        if (borrow_format_bytes(configured) == text) return true;
+    return false;
+}
+
 bool protected_token(const Token& t, const Style& style) {
     if (t.disabled || comment(t) || t.kind == Kind::directive ||
         t.kind == Kind::opaque || t.text.find('\n') != std::string_view::npos)
         return true;
     if (t.kind != Kind::word) return false;
-    if (std::find(style.macros.begin(), style.macros.end(), t.text) != style.macros.end())
+    if (listed_macro(t.text, style))
         return true;
     if (!style.preserve_uppercase_macros) return false;
     bool upper = false;
@@ -116,7 +123,7 @@ Declaration declaration(const Layout& layout, Index first, Index end,
             t[j].kind == Kind::opaque || t[j].text.find('\n') != std::string_view::npos)
             return Declaration::none;
         if (t[j].kind == Kind::word &&
-            std::find(style.macros.begin(), style.macros.end(), t[j].text) != style.macros.end())
+            listed_macro(t[j].text, style))
             return Declaration::none;
     }
     return kind;
@@ -145,9 +152,9 @@ void format_cpp2_import_gaps(Layout& layout, const Style& style,
             current = declaration(layout, first, end, style, tight, spaced);
         if (current != Declaration::none) {
             for (Index i : tight)
-                if (whitespace(layout.gaps[i])) layout.gaps[i].clear();
+                if (whitespace(borrow_format_bytes(layout.gaps[i]))) layout.gaps[i].clear();
             for (Index i : spaced)
-                if (whitespace(layout.gaps[i])) layout.gaps[i] = " ";
+                if (whitespace(borrow_format_bytes(layout.gaps[i]))) layout.gaps[i] = " ";
 
             // Separate a module declaration from the following import group.
             // Keep existing blank lines and indentation. Comments, directives
@@ -157,10 +164,10 @@ void format_cpp2_import_gaps(Layout& layout, const Style& style,
                 !t[first - 1].disabled && !newline.empty()) {
                 auto& gap = layout.gaps[first];
                 const auto lf = gap.find('\n');
-                if (whitespace(gap) && lf != std::string::npos &&
+                if (whitespace(borrow_format_bytes(gap)) && lf != std::string::npos &&
                     gap.find('\n', lf + 1) == std::string::npos) {
                     const auto last = gap.rfind('\n');
-                    gap = std::string(newline) + std::string(newline) + gap.substr(last + 1);
+                    gap = own_format_bytes(newline) + own_format_bytes(newline) + gap.substr(last + 1);
                 }
             }
         }

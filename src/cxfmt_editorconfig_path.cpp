@@ -193,7 +193,7 @@ PathResult style_for_file(const fs::path& root, const fs::path& file, const Styl
     Properties combined;
     for (auto it = configs.rbegin(); it != configs.rend(); ++it) {
         const auto relative = absolute_file.lexically_relative(it->first.parent_path()).generic_string();
-        overlay(combined, apply(it->second, relative).properties);
+        overlay(combined, cx::fmt::editorconfig::apply(it->second, relative).properties);
     }
     apply_style(result.style, combined);
     return result;

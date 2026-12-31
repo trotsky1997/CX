@@ -1,4 +1,5 @@
 #include "manifest.hpp"
+#include <iostream>
 #include "cross.hpp"
 #include "wasm.hpp"
 #include "vendor.hpp"
@@ -261,20 +262,20 @@ int publish(const Options &opt) {
     }
     auto status = publish_index(request, report);
     if (opt.json)
-        cout << report.dump(2) << "\n";
+        std::cout << report.dump(2) << "\n";
     else {
         for (auto &warning : report.at("warnings"))
-            cerr << " Warning  " << warning.get<string>() << "\n";
+            std::cerr << " Warning  " << warning.get<string>() << "\n";
         for (auto &[id, info] : report.at("packages").items())
-            cout << "Verified  " << id << "  consumer compile + link, execution "
+            std::cout << "Verified  " << id << "  consumer compile + link, execution "
                  << info.at("behavior").get<string>() << ", API "
                  << (info.at("api").is_object() ? "checked" : "not run") << "\n";
         for (auto &name : report.at("added"))
-            cout << (opt.dry ? "Proposed  " : " Indexed  ") << name.get<string>() << "\n";
+            std::cout << (opt.dry ? "Proposed  " : " Indexed  ") << name.get<string>() << "\n";
         if (opt.dry)
-            cout << "Dry run complete. No index or source snapshot published.\n";
+            std::cout << "Dry run complete. No index or source snapshot published.\n";
         else
-            cout << "Local index  " << u8(fs::absolute(path(opt.index_dir)) / "index.json") << "\n";
+            std::cout << "Local index  " << u8(fs::absolute(path(opt.index_dir)) / "index.json") << "\n";
     }
     return status;
 }
@@ -528,7 +529,7 @@ int package_output(const Plan &plan, const Options &opt, const Path &app) {
     description["files"] = inventory(stage);
     write(stage / "package.json", description.dump(2) + "\n");
     if (opt.dry && !opt.smoke) {
-        cout << description.dump(2) << "\n";
+        std::cout << description.dump(2) << "\n";
         return 0;
     }
     auto built = temp.dir / "package.tar";
@@ -571,7 +572,7 @@ int package_output(const Plan &plan, const Options &opt, const Path &app) {
     if (opt.smoke)
         description["verification"] = smoke_archive(built, temp.dir / "unpacked", description, opt);
     if (opt.dry) {
-        cout << description.dump(2) << "\n";
+        std::cout << description.dump(2) << "\n";
         return 0;
     }
     fs::create_directories(out);
@@ -580,9 +581,9 @@ int package_output(const Plan &plan, const Options &opt, const Path &app) {
     write(file, read(built));
     if (opt.json) {
         description["archive"] = {{"path", u8(file)}, {"sha256", file_hash(file)}};
-        cout << description.dump(2) << "\n";
+        std::cout << description.dump(2) << "\n";
     } else
-        cout << u8(file) << "\nsha256:" << file_hash(file) << "\n";
+        std::cout << u8(file) << "\nsha256:" << file_hash(file) << "\n";
     return 0;
 }
 } // namespace cx

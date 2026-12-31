@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_internal.hpp"
+#include "cxfmt_joined_operator.hpp"
+#include "cxfmt_owned_view.hpp"
 #include <algorithm>
-#include <cctype>
 #include <limits>
+#include <utility>
 
 namespace cx::fmt::detail {
 namespace {
@@ -263,10 +265,6 @@ bool unary_context(const std::vector<Token>& t, Index i) {
     const auto s = t[i-1].text;
     return opening(s) || one_of(s, {",", ";", ":", "return", "co_return"}) || binary(s);
 }
-bool joined_operator(char a, char b) {
-    const std::string s = std::string(1, a) + b;
-    return one_of(s, {"++", "--", "->", "::", "&&", "||", "<<", ">>", "<=", ">=", "==", "!=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "/*", "//", "##", ".*"});
-}
 
 // Only whitespace gaps are written. Separate punctuation must not merge into a
 // different token, even when the preferred layout normally has no space.
@@ -307,7 +305,7 @@ std::string_view gap_at(std::string_view source, const std::vector<Token>& t, In
 }
 std::string line_gap(std::string_view newline, const Style& style, unsigned depth, unsigned blanks = 0, unsigned extra = 0) {
     std::string out;
-    for (unsigned n = 0; n <= blanks; ++n) out += newline;
+    for (unsigned n = 0; n <= blanks; ++n) append_format_bytes(out, newline);
     out += indentation(style, depth, extra);
     return out;
 }
@@ -315,12 +313,15 @@ bool ends_line(std::string_view s) { return s.find('\n') != std::string_view::np
 
 // Brace classification is deliberately local. Initializer braces stay inline;
 // function bodies, control blocks and Cpp2 = { bodies use block layout.
-bool block_brace(const std::vector<Token>& t, Index i, Language language) {
+bool block_brace(const std::vector<Token>& t, Index i, Language language, const std::vector<bool>& block) {
     if (!i) return true;
     Index p = i-1;
     while (p && comment(t[p])) --p;
     const auto s = t[p].text;
-    if (s == ")" || s == "else" || s == "try" || s == "do" || s == ";" || s == "{" || s == "}") return true;
+    // A brace immediately inside another brace inherits its context.
+    // In particular, the first element of = {{1,2},{3,4}} is a list.
+    if (s == "{") return block[p];
+    if (s == ")" || s == "else" || s == "try" || s == "do" || s == ";" || s == "}") return true;
     if (language == Language::cpp2 && (s == "=" || s == "->")) return true;
     for (unsigned n = 0; n < 24; ++n) {
         if (one_of(t[p].text, {"class", "struct", "enum", "namespace", "union", "switch", "inspect"})) return true;
@@ -329,25 +330,13 @@ bool block_brace(const std::vector<Token>& t, Index i, Language language) {
     }
     return false;
 }
-} // namespace
-
-Layout layout_cpp(std::string_view source, Language language, const Style& style, std::string_view newline) {
-    Layout out;
-    out.document = lex_cpp(source, style);
+void layout_gaps(Layout& out, std::string_view source, Language language,
+                 const Style& style, std::string_view newline, const Links& links,
+                 const Cpp2Roles* cpp2, const TemplateAngles* angles) {
     const auto& t = out.document.tokens;
-    out.gaps.resize(t.size()+1);
-    if (t.empty()) {
-        out.gaps[0] = source.empty() ? std::string{} : std::string(source);
-        return out;
-    }
-    const Links links(t);
-    std::optional<Cpp2Roles> cpp2;
-    if (language == Language::cpp2) cpp2.emplace(t, links);
-    std::optional<TemplateAngles> angles;
-    if (language == Language::cpp) angles.emplace(t, links);
     std::vector<bool> block(t.size(), false);
     for (Index i = 0; i < t.size(); ++i) {
-        if (t[i].text == "{" && t[i].kind == Kind::punctuation) block[i] = block_brace(t, i, language);
+        if (t[i].text == "{" && t[i].kind == Kind::punctuation) block[i] = block_brace(t, i, language, block);
     }
     unsigned depth = 0, parens = 0;
     std::size_t column = 0;
@@ -367,7 +356,7 @@ Layout layout_cpp(std::string_view source, Language language, const Style& style
         const bool protected_gap = cur.disabled || (i && t[i-1].disabled) || cur.kind == Kind::opaque ||
             (i && t[i-1].kind == Kind::opaque);
         std::string gap;
-        if (protected_gap) gap = old;
+        if (protected_gap) gap = own_format_bytes(old);
         else if (!i) {
             if (old.starts_with("\xef\xbb\xbf")) gap = "\xef\xbb\xbf";
         } else if (cur.kind == Kind::directive || t[i-1].kind == Kind::directive || t[i-1].kind == Kind::line_comment) {
@@ -401,23 +390,47 @@ Layout layout_cpp(std::string_view source, Language language, const Style& style
             gap = line_gap(newline, style, depth, 0, style.continuation_indent);
         } else {
             bool space = (angles && angles->touches(i) && now == "{" && block[i]) ||
-                         needs_space(t, links, i, cpp2 ? &*cpp2 : nullptr, angles ? &*angles : nullptr);
+                         needs_space(t, links, i, cpp2, angles);
             // Separate > tokens may close nested templates in C++.
             if (!space && old.size() && !prev.empty() && !now.empty() &&
                 joined_operator(prev.back(), now.front()) && !(angles && angles->adjacent_closes(i))) space = true;
             if (space) gap = " ";
         }
         out.gaps[i] = std::move(gap);
-        advance(out.gaps[i]); advance(now);
+        advance(borrow_format_bytes(out.gaps[i])); advance(now);
         if (cur.kind == Kind::punctuation) {
             if (now == "{" && block[i]) ++depth;
             if (now == "(" || now == "[") ++parens;
         }
     }
     const auto tail = gap_at(source, t, t.size());
-    if (t.back().disabled || t.back().kind == Kind::opaque) out.gaps.back() = tail;
-    else if (t.back().kind == Kind::directive && !tail.empty()) out.gaps.back() = tail;
-    else if (style.final_newline) out.gaps.back() = newline;
+    if (t.back().disabled || t.back().kind == Kind::opaque) out.gaps.back() = own_format_bytes(tail);
+    else if (t.back().kind == Kind::directive && !tail.empty()) out.gaps.back() = own_format_bytes(tail);
+    else if (style.final_newline) out.gaps.back() = own_format_bytes(newline);
+}
+} // namespace
+
+Layout layout_cpp(std::string_view source, Language language, const Style& style, std::string_view newline) {
+    Layout out;
+    out.document = lex_cpp(source, style);
+    const auto& t = out.document.tokens;
+    out.gaps.resize(t.size()+1);
+    if (t.empty()) {
+        out.gaps[0] = own_format_bytes(source);
+        return out;
+    }
+    const Links links(t);
+    // Each language-specific analysis has one lexical owner. The synchronous
+    // gap pass borrows it and completes before that owner is destroyed.
+    if (language == Language::cpp2) {
+        const Cpp2Roles cpp2(t, links);
+        layout_gaps(out, source, language, style, newline, links, &cpp2, nullptr);
+    } else if (language == Language::cpp) {
+        const TemplateAngles angles(t, links);
+        layout_gaps(out, source, language, style, newline, links, nullptr, &angles);
+    } else {
+        layout_gaps(out, source, language, style, newline, links, nullptr, nullptr);
+    }
     return out;
 }
 } // namespace cx::fmt::detail

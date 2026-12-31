@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "service.hpp"
+#include <iostream>
 #include <cassert>
 #include <sstream>
 
@@ -37,10 +38,10 @@ int main() {
     options.arg = "rebuild";
     options.json = true;
     std::ostringstream output;
-    auto* previous = cout.rdbuf(output.rdbuf());
+    auto* previous = std::cout.rdbuf(output.rdbuf());
     try { explain_build(temporary.dir, options); }
-    catch (...) { cout.rdbuf(previous); throw; }
-    cout.rdbuf(previous);
+    catch (...) { std::cout.rdbuf(previous); throw; }
+    std::cout.rdbuf(previous);
     const auto result = Json::parse(output.str());
     const auto& causes = result.at("causes");
     const auto& changed = causes.at("app/changed.cpp");

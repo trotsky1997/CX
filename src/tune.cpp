@@ -1,4 +1,5 @@
 #include "runner.hpp"
+#include <iostream>
 #include "sdk.hpp"
 #include "../support/cx/device.hpp"
 #include "../support/cx/criteria.hpp"
@@ -249,7 +250,7 @@ Json measure_backends(const Plan &plan, const Node &node, const Compiler &cc, co
         if (evidence.at("driverSha256") != program)
             fail("tune", "the measurement driver changed");
         if (!opt.json)
-            cout << entries.at(driver).dump(2) << "\n";
+            std::cout << entries.at(driver).dump(2) << "\n";
         return entries.at(driver).at("evidence");
     }
     auto cpu = detail::cpu_class();
@@ -266,7 +267,7 @@ Json measure_backends(const Plan &plan, const Node &node, const Compiler &cc, co
             fail("tune", "measurement is incomplete or stale. Collect fresh evidence");
         entries[driver] = {{"sha256", opt.source}, {"evidence", decision}};
         write(policy_file(node), file.dump(2) + "\n");
-        cerr << "Approved  " << driver << "  " << opt.source << "\n";
+        std::cerr << "Approved  " << driver << "  " << opt.source << "\n";
         decision["approved"] = opt.source;
         return decision;
     }
@@ -310,17 +311,17 @@ Json measure_backends(const Plan &plan, const Node &node, const Compiler &cc, co
         for (auto &[backend, m] : measured) {
             rows[backend] = m.summary(count);
             if (!opt.json) {
-                cout << driver << "/" << id << "  " << backend << "  ";
+                std::cout << driver << "/" << id << "  " << backend << "  ";
                 if (m.eligible())
-                    cout << "p95 " << rows[backend].at("p95Ms") << " ms, peak " << m.peak << " B\n";
+                    std::cout << "p95 " << rows[backend].at("p95Ms").dump() << " ms, peak " << m.peak << " B\n";
                 else
-                    cout << "excluded (" << m.error << ")\n";
+                    std::cout << "excluded (" << m.error << ")\n";
             }
         }
         if (rows.at(fallback).at("status") != "qualified") {
             bucket["choice"] = nullptr;
             result["eligible"] = false;
-            cerr << "cx[tune] no qualified generic path for " << id << "\n";
+            std::cerr << "cx[tune] no qualified generic path for " << id << "\n";
             continue;
         }
         auto baseline = rows.at(fallback).at("p95Ms").get<double>();
@@ -337,7 +338,7 @@ Json measure_backends(const Plan &plan, const Node &node, const Compiler &cc, co
         }
         bucket["choice"] = choice;
         if (!opt.json)
-            cout << "  Selected  " << choice << "  (" << id << ")\n";
+            std::cout << "  Selected  " << choice << "  (" << id << ")\n";
     }
     if (contract(plan, node, cc) != stamp || program != file_hash(exe) ||
         cpu != detail::cpu_class())
@@ -345,7 +346,7 @@ Json measure_backends(const Plan &plan, const Node &node, const Compiler &cc, co
     auto id = hash(result.dump());
     if (result.at("eligible") == true) {
         save_snapshot(plan.root, key + id, result);
-        cerr << "  Review  cx tune " << driver << " -p " << node.alias << " --approve " << id
+        std::cerr << "  Review  cx tune " << driver << " -p " << node.alias << " --approve " << id
              << "\n";
     }
     result["digest"] = id;

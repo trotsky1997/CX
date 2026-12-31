@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include <iostream>
 #include <algorithm>
 #include <chrono>
 #include <regex>
@@ -252,20 +253,20 @@ int trace_compile(const Plan &plan, const Compiler &cc, const Options &o, const 
         save_snapshot(plan.root, "trace/" + o.save, report);
     save_snapshot(plan.root, "trace/latest", report);
     if (o.json) {
-        cout << report.dump(2) << "\n";
+        std::cout << report.dump(2) << "\n";
         return 0;
     }
-    cout << unit.at("label").get<string>() << "  " << elapsed / 1000.0 << " ms, " << rss / 1024.0
+    std::cout << unit.at("label").get<string>() << "  " << elapsed / 1000.0 << " ms, " << rss / 1024.0
          << " MiB peak RSS\n";
     for (auto &event : report.at("events"))
-        cout << "  " << event.at("durationUs").get<Duration>() / 1000.0 << " ms  "
+        std::cout << "  " << event.at("durationUs").get<Duration>() / 1000.0 << " ms  "
              << event.at("event").get<string>() << "  " << event.at("detail").get<string>() << "\n";
     if (report.contains("comparison")) {
         const auto &c = report.at("comparison");
-        cout << "Delta  " << c.at("deltaWallUs").get<Duration>() / 1000.0 << " ms  "
-             << c.at("deltaPeakRssBytes") << " bytes\n";
+        std::cout << "Delta  " << c.at("deltaWallUs").get<Duration>() / 1000.0 << " ms  "
+             << c.at("deltaPeakRssBytes").dump() << " bytes\n";
         if (!c.at("sameArguments").get<bool>())
-            cout << "Compiler arguments changed\n";
+            std::cout << "Compiler arguments changed\n";
     }
     return 0;
 }

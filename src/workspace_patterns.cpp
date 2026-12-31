@@ -4,19 +4,12 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <deque>
 #include <set>
 #include <system_error>
 #include <utility>
 #include <vector>
 
 namespace cx {
-namespace {
-
-[[noreturn]] void workspace_pattern_error(const string& message) {
-    fail("workspace-patterns", message);
-}
-
 bool valid_workspace_alias(const string& alias) {
     if (alias.empty() || alias.size() > 63 || alias.front() < 'a' || alias.front() > 'z') {
         return false;
@@ -28,6 +21,12 @@ bool valid_workspace_alias(const string& alias) {
         }
     }
     return true;
+}
+
+namespace {
+
+[[noreturn]] void workspace_pattern_error(const string& message) {
+    fail("workspace-patterns", message);
 }
 
 struct PatternRule {
@@ -55,8 +54,8 @@ bool selected_by(const std::vector<PatternRule>& rules, const string& relative) 
 
 string portable_relative(const Path& path_value) {
     string result = u8(path_value);
-    std::replace(result.begin(), result.end(), '\\', '/');
-    while (!result.empty() && result.front() == '/') result.erase(result.begin());
+    normalize_pattern_separators(result);
+    while (!result.empty() && result.front() == '/') result.erase(0, 1);
     return result;
 }
 
@@ -138,13 +137,12 @@ Json workspace_pattern_members(const Path& root, const Json& specification) {
     }
 
     if (!includes.empty()) {
-        std::deque<PendingDirectory> pending;
+        std::vector<PendingDirectory> pending;
         pending.push_back(PendingDirectory{canonical_root, "", 0});
         size_t visited = 0;
-        while (!pending.empty()) {
+        for (size_t i = 0; i < pending.size(); ++i) {
             project_model_count(&ProjectModelWork::patternDirectories,1,project_directory_entries,"pattern directory budget exceeded");
-            PendingDirectory current = std::move(pending.front());
-            pending.pop_front();
+            PendingDirectory current = std::move(pending[i]);
             std::vector<Path> children;
             for (cx::fs::directory_iterator it(current.absolute, ec), end; it != end; it.increment(ec)) {
                 if (ec) workspace_pattern_error("cannot enumerate workspace directory: " + ec.message());

@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "cps.hpp"
+#include "cps_model_operation.hpp"
 namespace cx {
-inline bool cps_model_operation(std::string_view operation) {
-    return operation=="inspect" || operation=="import" || operation=="resolve" ||
-           operation=="export" || operation=="export-split" || operation=="capabilities";
-}
 inline void validate_cps_model_options(const Options& opt) {
     const auto& operation=opt.cps_operation;
-    if(!cps_model_operation(operation))return;
+    if(!cps_model_operation(borrow_cps_model_operation(operation)))return;
     if(!opt.cps_artifacts.empty() || !opt.cps_installation.empty() || !opt.cps_runtime_destination.empty() ||
        !opt.cps_cmake_target.empty() || !opt.cps_cmake_prefix.empty() ||
        opt.cps_cmake_prefix_from_include!="." || !opt.catalog_snapshot.empty() ||

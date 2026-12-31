@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cmake_frontend.hpp"
 #include "migration_json.hpp"
+#include <cctype>
 #include <charconv>
 #include <cstdint>
 #include <limits>
@@ -1184,7 +1185,7 @@ bool Project::variables(Scope &sc, const string &cmd, const Strings &a, const Lo
                 }
             }
         }
-        if (ctx.consumer && !sc.vars.contains(a[0]) && !cache.contains(a[0])) {
+        if (ctx.consumer.selected() && !sc.vars.contains(a[0]) && !cache.contains(a[0])) {
             auto prefix = upper(sc.value("PROJECT_NAME")) + "_";
             auto key = upper(a[0]);
             // Apply a static, tests-off subproject policy only to switches

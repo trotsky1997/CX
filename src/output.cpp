@@ -1,4 +1,5 @@
 #include "output.hpp"
+#include <iostream>
 #include "package_action_graph.hpp"
 #include "cli_paths.hpp"
 #include "diagnostic.hpp"
@@ -10,9 +11,6 @@
 #include <functional>
 
 namespace cx {
-string json_text(const Json &data, bool compact) {
-    return data.dump(compact ? -1 : 2, ' ', false, Json::error_handler_t::replace) + "\n";
-}
 Json failure(const string &command, const string &code, const string &message, int exit_code) {
     static const std::set<string> blocks = {
         "blocked", "permission", "missing-input", "unavailable", "unsupported", "pin",
@@ -147,9 +145,9 @@ void build_event(const Options &opt, const Json &data) {
         checked["exitCode"] = 0;
         checked["scope"] =
             "compiler checks and required module interfaces; no final application link";
-        cout << json_text(checked);
+        std::cout << json_text(checked);
     } else
-        cout << json_text(data);
+        std::cout << json_text(data);
 }
 
 namespace {

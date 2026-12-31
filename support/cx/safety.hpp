@@ -1,6 +1,7 @@
 #pragma once
 // SPDX-License-Identifier: Apache-2.0
 #include <concepts>
+#include "core/integer_concept.hpp"
 #include <cstddef>
 #include <cstdlib>
 #include <iterator>
@@ -11,14 +12,15 @@
 #include <utility>
 
 namespace cx {
-[[noreturn]] inline void trap() noexcept { std::abort(); }
+[[noreturn]] inline void trap() noexcept {
+#if !defined(__STDC_HOSTED__) || __STDC_HOSTED__
+    std::abort();
+#else
+    // The selected freestanding target has no hosted signal handlers.
+    __builtin_trap();
+#endif
+}
 
-template <class T>
-concept integer =
-    std::integral<T> && !std::same_as<std::remove_cv_t<T>, bool> &&
-    !std::same_as<std::remove_cv_t<T>, char> && !std::same_as<std::remove_cv_t<T>, wchar_t> &&
-    !std::same_as<std::remove_cv_t<T>, char8_t> && !std::same_as<std::remove_cv_t<T>, char16_t> &&
-    !std::same_as<std::remove_cv_t<T>, char32_t>;
 
 template <integer T, integer U> constexpr T checked_cast(U value) noexcept {
     if (!std::in_range<T>(value))

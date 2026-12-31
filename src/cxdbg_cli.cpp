@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxdbg_terminal.hpp"
+#include <iostream>
 #include "logging_config.hpp"
 #include <algorithm>
 #include <array>
@@ -248,13 +249,13 @@ int cxdbg_cli(const LaunchOptions& requested) {
     std::error_code error;
     if (!local_path(directory) || !local_path(executable) || !fs::is_directory(directory, error) ||
         !fs::is_regular_file(executable, error) || error) {
-        cerr << "cxdbg: choose an existing local executable and working directory\n"; return 1;
+        std::cerr << "cxdbg: choose an existing local executable and working directory\n"; return 1;
     }
     auto options = requested;
     options.program = executable; options.directory = directory;
     interrupt_requested = 0; InterruptScope interrupts;
     auto engine = make_local_engine();
     auto input = stdio_debug_input();
-    return debug_terminal(*engine, options, *input, cout, cerr);
+    return debug_terminal(*engine, options, *input, std::cout, std::cerr);
 }
 }

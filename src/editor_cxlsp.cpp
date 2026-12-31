@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "editor_protocol.hpp"
+#include <iostream>
 #include "logging_config.hpp"
 #include "editor_ipc.hpp"
 #include "backend_extensions.hpp"
@@ -814,10 +815,10 @@ int serve_session(Session& session, std::istream& input, std::ostream& output) {
         std::optional<Json> message;
         try { message = read_message(input); }
         catch (const RpcFault& fault) {
-            if (fault.code != -32700) { cerr << "protocol framing failed\n"; return 2; }
+            if (fault.code != -32700) { std::cerr << "protocol framing failed\n"; return 2; }
             write_message(output, {{"jsonrpc", "2.0"}, {"id", nullptr}, {"error", {{"code", fault.code}, {"message", string(fault.what())}}}});
             continue;
-        } catch (const std::exception&) { cerr << "protocol framing failed\n"; return 2; }
+        } catch (const std::exception&) { std::cerr << "protocol framing failed\n"; return 2; }
         if (!message) return session.shutdown ? 0 : 1;
         const auto method=message->is_object()&&message->contains("method")&&(*message)["method"].is_string()
             ? (*message)["method"].get<string>() : string("invalid");

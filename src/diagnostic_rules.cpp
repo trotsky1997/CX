@@ -1,10 +1,7 @@
 #include "diagnostic.hpp"
 #include "safety.hpp"
 #include <algorithm>
-#include <array>
-#include <cctype>
-#include <charconv>
-#include <sstream>
+#include <climits>
 
 namespace cx {
 namespace {
@@ -71,6 +68,9 @@ Json describe(const Rule &r) {
     return {{"code", r.code}, {"category", r.category}, {"title", r.title},
             {"explanation", r.reason}, {"suggestions", Json::array({r.help})}};
 }
+std::string_view view(const string &text) {
+    return {text.data(), text.size()};
+}
 const Rule *lookup(std::string_view code) {
     for (const auto &r : rules)
         if (code == r.code)
@@ -107,13 +107,16 @@ string quotes(string message) {
     }
     return message;
 }
+bool contains(const string &text, std::string_view phrase) {
+    return text.find(phrase.data(), 0, phrase.size()) != string::npos;
+}
 bool has(const Json &row, std::string_view phrase) {
     const auto &message = row.at("message").get_ref<const string &>();
-    if (message.contains(phrase))
+    if (contains(message, phrase))
         return true;
     if (row.contains("related"))
         for (auto &note : row.at("related"))
-            if (note.value("message", "").contains(phrase))
+            if (contains(note.value("message", ""), phrase))
                 return true;
     return false;
 }
@@ -156,47 +159,47 @@ string classify(const Json &row, const string &raw) {
         return {};
     if (s.starts_with("static assertion failed"))
         return "CX4009";
-    if (row.contains("instantiation") && s.contains("call to 'construct_at'") &&
+    if (row.contains("instantiation") && contains(s, "call to 'construct_at'") &&
         has(row, "std::vector<std::unique_ptr<") && has(row, "::push_back' requested here") &&
         has(row, "call to deleted constructor of 'std::unique_ptr<") &&
         has(row, "const std::unique_ptr<"))
         return "CX4007";
-    if (s.contains("unique_ptr<") && s.contains("construct_at(") &&
-        s.contains("const std::unique_ptr<") && row.contains("instantiation") &&
-        raw.contains("::push_back(const value_type&)") &&
-        row.at("instantiation").value("excerpt", "").contains("push_back"))
+    if (contains(s, "unique_ptr<") && contains(s, "construct_at(") &&
+        contains(s, "const std::unique_ptr<") && row.contains("instantiation") &&
+        contains(raw, "::push_back(const value_type&)") &&
+        contains(row.at("instantiation").value("excerpt", ""), "push_back"))
         return "CX4007";
-    if (s.contains("No such file or directory") || s.contains("file not found")) {
+    if (contains(s, "No such file or directory") || contains(s, "file not found")) {
         auto source = row.value("excerpt", "");
-        if (source.contains("#include") || source.contains("# include"))
+        if (contains(source, "#include") || contains(source, "# include"))
             return "CX4003";
     }
-    if (s.contains("has no member named") || s.contains("no member named") ||
-        s.contains("is not a member of"))
+    if (contains(s, "has no member named") || contains(s, "no member named") ||
+        contains(s, "is not a member of"))
         return "CX4014";
-    if (s.contains("was not declared in this scope") ||
-        s.contains("use of undeclared identifier") || s.contains("does not name a type") ||
-        s.contains("unknown type name"))
+    if (contains(s, "was not declared in this scope") ||
+        contains(s, "use of undeclared identifier") || contains(s, "does not name a type") ||
+        contains(s, "unknown type name"))
         return "CX4002";
     if (has(row, "constraints not satisfied") || has(row, "constraints not met") ||
         has(row, "constraints were not satisfied") || has(row, "evaluated to 'false'"))
         return "CX4006";
-    if (s.contains("use of deleted function") || s.contains("call to deleted"))
+    if (contains(s, "use of deleted function") || contains(s, "call to deleted"))
         return "CX4008";
-    if (s.starts_with("conversion from '") && s.contains(" to '") &&
-        s.ends_with("' is ambiguous"))
+    if (s.starts_with("conversion from '") && contains(s, " to '") &&
+        view(s).ends_with("' is ambiguous"))
         return "CX4016";
-    if (s.contains("invalid conversion from") || s.contains("cannot convert") ||
-        s.contains("cannot initialize a variable of type") || s.contains("invalid initialization of reference"))
+    if (contains(s, "invalid conversion from") || contains(s, "cannot convert") ||
+        contains(s, "cannot initialize a variable of type") || contains(s, "invalid initialization of reference"))
         return "CX4004";
-    if (s.contains("no matching function") || s.contains("no matching constructor"))
+    if (contains(s, "no matching function") || contains(s, "no matching constructor"))
         return "CX4005";
-    if (s.contains("expected ';'") || s.contains("expected ',' or ';'"))
+    if (contains(s, "expected ';'") || contains(s, "expected ',' or ';'"))
         return "CX4013";
     if (s.starts_with("expected ") || s.starts_with("unterminated ") ||
         s.starts_with("unclosed "))
         return "CX4001";
-    if (s.contains("failed to read compiled module") || s.contains("module file not found"))
+    if (contains(s, "failed to read compiled module") || contains(s, "module file not found"))
         return "CX4012";
     return {};
 }
@@ -206,15 +209,15 @@ string role(const string &message) {
         return "origin";
     if (message.starts_with("state changed here"))
         return "stateChange";
-    if (message.contains("evaluated to 'false'") || message.contains("is invalid") ||
-        message.contains("evaluated to false") || message.contains("does not satisfy"))
+    if (contains(message, "evaluated to 'false'") || contains(message, "is invalid") ||
+        contains(message, "evaluated to false") || contains(message, "does not satisfy"))
         return "failedRequirement";
     if (message.starts_with("candidate ") || message.starts_with("candidate:"))
         return "candidate";
-    if (message.contains("initializing argument") || message.contains("passing argument") ||
+    if (contains(message, "initializing argument") || contains(message, "passing argument") ||
         message.starts_with("declared here"))
         return "declaration";
-    if (message.contains("instantiation of") || message.contains("required from"))
+    if (contains(message, "instantiation of") || contains(message, "required from"))
         return "instantiation";
     return "note";
 }
@@ -250,7 +253,7 @@ void specialize(Json &row, const string &raw) {
         if (!typed)
             id = classify(row, raw);
         if (!id.empty()) {
-            row.update(describe(*lookup(id)));
+            row.update(describe(*lookup(view(id))));
             row["classification"] = typed ? "frontend" : "backend-pattern";
             code = id;
         }
@@ -274,7 +277,7 @@ void specialize(Json &row, const string &raw) {
                 auto expected = quoted_label(conversion, 1);
                 if (!actual.empty() && !expected.empty()) {
                     code = "CX4004";
-                    row.update(describe(*lookup(code)));
+                    row.update(describe(*lookup(view(code))));
                     row["actual"] = actual;
                     row["expected"] = expected;
                     row["title"] = "Expected '" + expected + "', got '" + actual + "'";
@@ -285,7 +288,7 @@ void specialize(Json &row, const string &raw) {
     }
     if (code == "CX4003") {
         auto file = trim(s.substr(0, s.rfind(": ")));
-        if (s.contains("file not found"))
+        if (contains(s, "file not found"))
             file = name;
         if (!file.empty()) {
             row["header"] = file;
@@ -383,7 +386,7 @@ void specialize(Json &row, const string &raw) {
         }
     }
     if (code == "CX4013") {
-        if (s.contains("at end of")) {
+        if (contains(s, "at end of")) {
             row["title"] = "Expected ';' at the end of the statement";
             row["primaryRole"] = "insertion";
             row["suggestions"] = Json::array({"Check whether the marked statement should end with ';'."});
@@ -392,12 +395,12 @@ void specialize(Json &row, const string &raw) {
             row["primaryRole"] = "detectedAt";
         }
     }
-    if (code == "CX2001" && (s.contains("same call") || s.contains("mutable call argument"))) {
+    if (code == "CX2001" && (contains(s, "same call") || contains(s, "mutable call argument"))) {
         row["title"] = "Two arguments borrow the same object, one for writing";
         row["explanation"] = "Both references remain live until the call returns.";
         row["suggestions"] = Json::array({"Use distinct storage for the arguments, or compute the updates in separate calls."});
     }
-    if (code.starts_with("CX") && s.starts_with("[" + code + "] "))
+    if (code.starts_with("CX") && s.compare(0, code.size() + 3, "[" + code + "] ") == 0)
         s.erase(0, code.size() + 3);
     if (!row.contains("title"))
         row["title"] = shorten(s, 196);
@@ -413,29 +416,46 @@ void specialize(Json &row, const string &raw) {
     row["message"] = shorten(row.at("message").get<string>(), 1024);
 }
 
+// The complete field must be a positive decimal int. An invalid location
+// never suppresses the symbol diagnostic.
+int linker_line(const string &text, size_t begin, size_t end) {
+    int number = 0;
+    for (size_t i = begin; i < end; ++i) {
+        const int digit = text[i] - '0';
+        if (digit < 0 || digit > 9 || number > (INT_MAX - digit) / 10)
+            return 0;
+        number = number * 10 + digit;
+    }
+    return number;
+}
+
 // The linker has a separate grammar from a compiler diagnostic. Match
 // only records from an actual link invocation. Include unresolved symbols
 // individually, ignoring the trailing collect2/driver summary.
 Json link_messages(const string &raw) {
     Json out = Json::array();
-    std::istringstream stream(raw);
-    string line;
     struct Pattern { const char *marker, *id; };
     static constexpr Pattern patterns[] = {
         {"undefined reference to ", "CX4010"}, {"undefined symbol: ", "CX4010"},
         {"multiple definition of ", "CX4011"}, {"duplicate symbol: ", "CX4011"}};
-    while (std::getline(stream, line) && out.size() < 128) {
-        if (line.size() > 16384)
+    size_t next = 0;
+    while (next < raw.size() && out.size() < 128) {
+        const auto start = next;
+        const auto lf = raw.find('\n', start);
+        const auto end = lf == string::npos ? raw.size() : lf;
+        next = lf == string::npos ? end : lf + 1;
+        if (end - start > 16384)
             continue;
+        const auto line = raw.substr(start, end - start);
         for (auto [tag, code] : patterns) {
             auto at = line.find(tag);
             if (at == string::npos)
                 continue;
             auto symbol = trim(line.substr(at + std::char_traits<char>::length(tag)));
             if (symbol.starts_with('`') || symbol.starts_with('\'')) {
-                auto end = symbol.rfind('\'');
-                if (end != string::npos && end > 1)
-                    symbol = symbol.substr(1, end - 1);
+                auto quote = symbol.rfind('\'');
+                if (quote != string::npos && quote > 1)
+                    symbol = symbol.substr(1, quote - 1);
             }
             if (symbol.empty())
                 continue;
@@ -455,9 +475,7 @@ Json link_messages(const string &raw) {
             if (offset != string::npos) {
                 auto file_end = before.rfind(':', offset - 1);
                 if (file_end != string::npos && file_end && file_end + 1 < offset) {
-                    int number = 0;
-                    auto read = std::from_chars(before.data() + file_end + 1, before.data() + offset, number);
-                    if (read.ec == std::errc{} && read.ptr == before.data() + offset && number > 0) {
+                    if (const int number = linker_line(before, file_end + 1, offset)) {
                         auto name = before.substr(0, file_end);
                         if (auto prefix = name.rfind(": "); prefix != string::npos)
                             name.erase(0, prefix + 2);
@@ -479,7 +497,7 @@ Json link_messages(const string &raw) {
 } // namespace
 
 Json diagnostic_help(const string &code) {
-    if (auto rule = lookup(code))
+    if (auto rule = lookup(view(code)))
         return describe(*rule);
     return nullptr;
 }

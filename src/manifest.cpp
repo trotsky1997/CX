@@ -1,7 +1,9 @@
 #include "manifest.hpp"
+#include "manifest_schema_detail.hpp"
 #include "project_model_work.hpp"
+#if !defined(__STDC_HOSTED__) || __STDC_HOSTED__
 #include <array>
-#include <fstream>
+#include <regex>
 #include <cerrno>
 #ifndef _WIN32
 #include <fcntl.h>
@@ -9,6 +11,10 @@
 #include <unistd.h>
 #else
 #include <windows.h>
+#endif
+#else
+#include <cx/native_pinned_regular_read_linux.hpp>
+#include <cx/regex/linear.hpp>
 #endif
 #ifdef CX_EMBED_SCHEMA
 namespace cx {
@@ -20,7 +26,6 @@ inline constexpr unsigned char schema[] = {
 #include "schema.hpp"
 #endif
 #include <algorithm>
-#include <regex>
 
 namespace cx {
 const Json &manifest_schema() {
@@ -30,6 +35,34 @@ const Json &manifest_schema() {
 namespace {
 const Json &definition(const string &name) { return manifest_schema().at("$defs").at(name); }
 } // namespace
+
+// Only patterns from the embedded descriptor reach this function. Hosted
+// builds retain ECMAScript. Every descriptor pattern is checked against that
+// reference in the Native manifest test.
+bool manifest_detail::matches_pattern(const string &p, const string &text) {
+    if (text.size() > 2048)
+        return false;
+#if !defined(__STDC_HOSTED__) || __STDC_HOSTED__
+    thread_local std::map<string, std::regex> patterns;
+    return std::regex_match(text, patterns.try_emplace(p, p).first->second);
+#else
+    thread_local std::map<string, LinearRegexProgram> patterns;
+    auto entry = patterns.find(p);
+    if (entry == patterns.end()) {
+        LinearRegexProgram program;
+        auto compiled = program.compile({p.data(), p.size()});
+        if (!compiled)
+            fail("schema", "unsupported manifest pattern at byte " +
+                           std::to_string(compiled.error().offset) + " in " + p);
+        entry = patterns.emplace(p, std::move(program)).first;
+    }
+    auto result = entry->second.run({text.data(), text.size()}, 0, true);
+    if (!result)
+        fail("schema", "manifest pattern evaluation failed at byte " +
+                       std::to_string(result.error().offset) + " in " + p);
+    return result->matched;
+#endif
+}
 
 namespace {
 struct FieldError : internal::Failure {
@@ -75,6 +108,28 @@ string child_path(const string &prefix, const string &name) {
     }
     throw ManifestProblem(issue.reason, std::move(at), std::move(related));
 }
+// A few object descriptors constrain the parent object with oneOf,
+// required, property constants and not.required. Continue projecting the
+// parent properties after selecting exactly one valid constraint set.
+bool object_choice(const Json &choice, const Json &value) {
+    for (const auto &key : choice.value("required", Strings{}))
+        if (!value.contains(key))
+            return false;
+    if (choice.contains("properties")) {
+        const auto &properties = choice.at("properties");
+        for (auto item = properties.begin(); item != properties.end(); ++item)
+            if (value.contains(item.key()) && value.at(item.key()) != item->at("const"))
+                return false;
+    }
+    if (choice.contains("not")) {
+        for (const auto &key : choice.at("not").at("required"))
+            if (!value.contains(key.get<string>()))
+                return true;
+        return false;
+    }
+    return true;
+}
+
 // These are the schema keywords used by cx.schema.json. Both directions use
 // the same descriptors. Domain data (case inputs, names and user maps) is
 // deliberately left untouched by the public field-name translation.
@@ -87,13 +142,25 @@ Json project_value(const Json &rule, const Json &v, const string &where, bool re
                 invalid(child_path(where, key), "required field is missing");
         return result;
     }
-    if (rule.contains("oneOf")) {
+    if (rule.contains("oneOf") && rule.value("type", "") == "object") {
+        if (!v.is_object())
+            invalid(where, "expected a table");
+        unsigned matches = 0;
+        for (const auto &choice : rule.at("oneOf"))
+            if (object_choice(choice, v))
+                ++matches;
+        if (matches != 1)
+            invalid(where, "expected exactly one matching selection");
+    } else if (rule.contains("oneOf")) {
         for (auto &r : rule.at("oneOf"))
-            if ((v.is_string() && r.at("type") == "string") ||
+            if ((v.is_number_integer() && r.at("type") == "integer") ||
+                (v.is_string() && r.at("type") == "string") ||
                 (v.is_array() && r.at("type") == "array") ||
                 (v.is_object() && r.at("type") == "object" &&
                  (!r.contains("x-cx-when") || v.contains(r.at("x-cx-when").get<string>()))))
                 return project_value(r, v, where, reverse);
+        if (rule.at("oneOf").at(0).at("type") == "integer")
+            invalid(where, "expected an integer or a string");
         invalid(where, rule.at("oneOf").at(0).at("type") == "string"
                            ? "expected a dependency version, registry coordinate or Git table"
                            : "expected a table or an array of tables");
@@ -144,10 +211,8 @@ Json project_value(const Json &rule, const Json &v, const string &where, bool re
         if (text.size() < rule.value("minLength", 0u))
             invalid(where, "must not be empty");
         if (rule.contains("pattern")) {
-            thread_local std::map<string, std::regex> patterns;
             const auto &p = rule.at("pattern").get_ref<const string &>();
-            if (text.size() > 2048 ||
-                !std::regex_match(text, patterns.try_emplace(p, p).first->second))
+            if (!manifest_detail::matches_pattern(p, text))
                 invalid(where, "expected a string matching " + p);
         }
     } else if (type == "array") {
@@ -170,16 +235,18 @@ Json project_value(const Json &rule, const Json &v, const string &where, bool re
         if (!rule.contains("properties") && !rule.contains("additionalProperties"))
             return v;
         Json result = Json::object();
-        for (auto &[key, item] : v.items()) {
+        for (auto it = v.begin(); it != v.end(); ++it) {
+            const auto &key = it.key();
+            const auto &item = *it;
             string field = key;
             const Json *sub = nullptr;
             if (rule.contains("properties")) {
                 const auto &props = rule.at("properties");
                 if (reverse) {
-                    for (auto &[public_name, r] : props.items())
-                        if (key == r.value("x-cx-field", public_name)) {
-                            field = public_name;
-                            sub = &r;
+                    for (auto prop = props.begin(); prop != props.end(); ++prop)
+                        if (key == prop->value("x-cx-field", prop.key())) {
+                            field = prop.key();
+                            sub = &*prop;
                             break;
                         }
                 } else if (props.contains(key)) {
@@ -211,7 +278,9 @@ void canonical_targets(Json &table, bool families = false) {
     if (!table.is_object())
         return; // The schema will diagnose incorrect types.
     Json entries = Json::object();
-    for (const auto &[key, value] : table.items()) {
+    for (auto it = table.cbegin(); it != table.cend(); ++it) {
+        const auto &key = it.key();
+        const auto &value = *it;
         bool family =
             families && (key == "linux" || key == "windows" || key == "macos" || key == "wasi");
         const auto id = family ? key : machine(key).id;
@@ -231,7 +300,9 @@ void canonical_manifest_targets(Json &doc) {
             canonical_targets(doc[parent]["target"]);
 }
 void merge_file(Json &base, const Json &extra, const string &location) {
-    for (auto &[key, value] : extra.items()) {
+    for (auto it = extra.begin(); it != extra.end(); ++it) {
+        const auto &key = it.key();
+        const auto &value = *it;
         if (!base.contains(key))
             base[key] = value;
         else if (base.at(key).is_object() && value.is_object())
@@ -251,7 +322,8 @@ std::vector<Path> manifest_files(const Path &folder) {
     for (const auto &f : fs::directory_iterator(folder)) {
         project_model_count(&ProjectModelWork::manifestDirectoryEntries,1,project_directory_entries,
             "manifest directory entry budget exceeded (65536)");
-        auto name = u8(f.path().filename());
+        const auto filename = u8(f.path().filename());
+        const std::string_view name{filename.data(), filename.size()};
         if (name != "cx.toml" && name.starts_with("cx.") && name.ends_with(".toml")) {
             if(fragments.size()>=project_manifest_files)
                 fail("project-budget","manifest file budget exceeded (128)");
@@ -268,6 +340,40 @@ string read_manifest_text(const Path &file) {
     project_model_count(&ProjectModelWork::manifestFiles,1,project_manifest_files,
         "manifest file budget exceeded (128)");
     string data;
+#if defined(__STDC_HOSTED__) && !__STDC_HOSTED__
+    // Canonicalize the parent only. Preserve relative paths, parent aliases
+    // and linked directories, and never follow a link at the manifest leaf.
+    const auto directory = fs::canonical(file.has_parent_path() ? file.parent_path() : Path("."));
+    native::PinnedReadWork observed{};
+    native::PinnedReadDirectory parent;
+    if (parent.root(observed) != 0)
+        fail("toml", "cannot open ordinary manifest file " + u8(file));
+    for (const auto &component : directory.relative_path()) {
+        const auto &name = component.native();
+        native::PinnedReadDirectory child;
+        if (child.child(parent, name.c_str(), name.size(), observed) != 0)
+            fail("toml", "cannot open ordinary manifest file " + u8(file));
+        parent = std::move(child);
+    }
+    const auto leaf = file.filename();
+    native::PinnedRegularRead input;
+    if (input.pin(parent, leaf.c_str(), leaf.native().size(), observed) != 0)
+        fail("toml", "cannot open ordinary manifest file " + u8(file));
+    const auto room = project_manifest_bytes - scope.work().manifestBytes;
+    const int status = input.open(static_cast<size_t>(room), observed);
+    if (status == -27) // PinnedRegularRead extent exceeds the supplied bound.
+        fail("project-budget", "aggregate manifest bytes exceed 32 MiB");
+    if (status != 0)
+        fail("toml", "cannot open ordinary manifest file " + u8(file));
+    data.resize(static_cast<size_t>(input.metadata().size));
+    const bool exact = input.read_exact(data.data(), data.size(), observed) == 0 &&
+                       input.finish(observed) == 0;
+    scope.work().manifestBytes += observed.bytes;
+    if (observed.bytes > room)
+        fail("project-budget", "aggregate manifest bytes exceed 32 MiB");
+    if (!exact)
+        fail("toml", "cannot read manifest " + u8(file));
+#else
     std::array<char,65536> block{};
 #ifndef _WIN32
     const int descriptor=::open(file.c_str(),O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
@@ -307,12 +413,19 @@ string read_manifest_text(const Path &file) {
         data.append(block.data(),n);
     }
 #endif
+#endif
     return data;
 }
 Json read_manifest(const Path &folder) {
     ProjectModelScope scope;
     auto& work=scope.work();
+#if defined(__STDC_HOSTED__) && !__STDC_HOSTED__
+    if (!fs::exists(folder))
+        fail("manifest", "missing " + u8(folder / "cx.toml"));
+    const auto canonical = fs::canonical(folder);
+#else
     const auto canonical=fs::weakly_canonical(folder);
+#endif
     if(work.reuse)if(auto it=work.snapshots.find(canonical);it!=work.snapshots.end()) {
         ++work.manifestReuses;return it->second;
     }
@@ -364,11 +477,14 @@ Json manifest_document(const Json &config, bool workspace) {
         }
     } else {
         data["package"] = Json::object();
-        for (auto &[key, _] : definition("package").at("properties").items())
+        const auto &props = definition("package").at("properties");
+        for (auto it = props.begin(); it != props.end(); ++it) {
+            const auto &key = it.key();
             if (data.contains(key)) {
                 data["package"][key] = data.at(key);
                 data.erase(key);
             }
+        }
     }
     return project_value(definition(workspace ? "root" : "project"), data, "cx.toml", true);
 }

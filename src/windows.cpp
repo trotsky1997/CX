@@ -1,5 +1,6 @@
 #ifdef _WIN32
 #include "windows.hpp"
+#include <iostream>
 #include "windows_command_line.hpp"
 #include "cross.hpp"
 #include "snapshot.hpp"
@@ -933,7 +934,7 @@ int windows_job(const Strings &args) {
             break;
         if (seconds && GetTickCount64() - start >= 1000ull * seconds) {
             process.stop();
-            cerr << "cx[timeout] process exceeded " << seconds << " seconds\n";
+            std::cerr << "cx[timeout] process exceeded " << seconds << " seconds\n";
             return 124;
         }
         transfer();

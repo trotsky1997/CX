@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_markdown.hpp"
 #include <algorithm>
-#include <cctype>
+#include "cxfmt_ascii.hpp"
+#include "cxfmt_owned_view.hpp"
 #include <string>
 #include <vector>
+#include <utility>
 
 namespace cx::fmt {
 namespace {
 struct Fence { std::size_t open_begin, body_begin, body_end, close_end; char marker; std::size_t marker_count; std::string language; };
 std::string trim_lower(std::string_view s) {
-    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
-    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.remove_suffix(1);
-    std::string out(s);
-    for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    while (!s.empty() && detail::formatter_ascii_space(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
+    while (!s.empty() && detail::formatter_ascii_space(static_cast<unsigned char>(s.back()))) s.remove_suffix(1);
+    std::string out = detail::own_format_bytes(s);
+    for (char& c : out) c = static_cast<char>(detail::formatter_ascii_fold_lower(static_cast<unsigned char>(c)));
     return out;
 }
 bool line_end(std::string_view s, std::size_t p) { return p == s.size() || s[p] == '\r' || s[p] == '\n'; }
@@ -24,7 +26,7 @@ std::size_t after_line(std::string_view s, std::size_t p) {
 }
 }
 Result format_markdown(std::string_view source, const Style& style) {
-    Result out; out.text.assign(source);
+    Result out; out.text = detail::own_format_bytes(source);
     std::vector<Fence> fences;
     std::size_t p = 0;
     while (p < source.size()) {
@@ -76,7 +78,7 @@ Result format_markdown(std::string_view source, const Style& style) {
         auto r = format(source.substr(f.body_begin, f.body_end - f.body_begin), lang, body_style);
         for (auto d : r.diagnostics) { d.range.begin += f.body_begin; d.range.end += f.body_begin; d.position = position_at(source, d.range.begin); out.diagnostics.push_back(std::move(d)); }
         if (!r.ok) out.ok = false;
-        if (r.text != source.substr(f.body_begin, f.body_end - f.body_begin))
+        if (detail::borrow_format_bytes(r.text) != source.substr(f.body_begin, f.body_end - f.body_begin))
             out.edits.push_back({{f.body_begin, f.body_end}, std::move(r.text)});
     }
     // A failed code body makes the document-level preview non-applicable.

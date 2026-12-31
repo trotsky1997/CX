@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "cx.hpp"
-#include <cx/regex.hpp>
+#include <cx/regex/linear.hpp>
+#include <cx/regex/regex_types.hpp>
 #include <optional>
 namespace cx {
 struct ConfigPatternError : internal::Failure {
@@ -17,7 +18,7 @@ struct ConfigPattern {
     ConfigPatternKind kind = ConfigPatternKind::literal;
     string value;
     bool search = false;
-    std::shared_ptr<LinearRegex> linear_compiled;
+    std::shared_ptr<LinearRegexProgram> linear_compiled;
     std::size_t max_steps=0;
     string field;
 };

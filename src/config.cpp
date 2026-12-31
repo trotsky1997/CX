@@ -1,4 +1,5 @@
 #include "project_selection.hpp"
+#include <iostream>
 #include "manifest.hpp"
 #include "project_model_work.hpp"
 #include "config_patterns.hpp"
@@ -11,7 +12,7 @@ using Fields = std::map<string, Json>;
 
 // Use the TOML parser for quoted and dotted keys, including keys containing a literal dot.
 Strings parts(const string &field) {
-    if (field.size() > 4096 || field.contains('\n') || field.contains('\r'))
+    if (field.size() > 4096 || field.find_first_of("\n\r") != string::npos)
         fail("config", "provide one TOML field, for example package.cpp");
     auto path = parse_toml(field + " = true", "--explain");
     Strings result;
@@ -83,7 +84,7 @@ Json explain(const Project &project, const Options &opt, const Machine &target, 
         for (auto &setting : opt.features) {
             auto key = setting.substr(0, setting.find('='));
             if (key == selected.back())
-                flag("--feature " + setting, !setting.ends_with("=false"));
+                flag("--feature " + setting, !std::string_view(setting.data(), setting.size()).ends_with("=false"));
         }
     if (cfg.contains("features"))
         for (auto &[feature, on] : cfg.at("features").items())
@@ -131,7 +132,7 @@ int show_config(Project &project, const Options &opt) {
         const auto &dir = opt.workspace ? project.root : project.dirs.at(selected);
         auto doc = read_manifest(dir);
         check_manifest(doc, dir / "cx.toml", opt.workspace && project.multi);
-        cout << emit_toml(doc);
+        std::cout << emit_toml(doc);
         return 0;
     }
     Json settings = Json::object();
@@ -150,7 +151,7 @@ int show_config(Project &project, const Options &opt) {
                              {"cpp", cfg.at("cpp")},
                              {"configSha256", hash(cfg.dump())}});
         if (opt.json)
-            cout << Json{{"format", "cx-config-check/1"},
+            std::cout << Json{{"format", "cx-config-check/1"},
                          {"target", target.id},
                          {"packages", items},
                          {"status", "valid"},
@@ -158,29 +159,29 @@ int show_config(Project &project, const Options &opt) {
                         .dump(2)
                  << "\n";
         else
-            cout << "Valid  " << items.size() << " package(s) on " << target.id << "\n";
+            std::cout << "Valid  " << items.size() << " package(s) on " << target.id << "\n";
     } else if (!opt.query.empty()) {
         auto info = explain(project, opt, target, selected, settings.at(selected));
         if (opt.json) {
-            cout << info.dump(2) << "\n";
+            std::cout << info.dump(2) << "\n";
             return 0;
         }
-        cout << info.at("field").get<string>() << " = " << info.at("value") << "  (" << selected
+        std::cout << info.at("field").get<string>() << " = " << info.at("value").dump() << "  (" << selected
              << ", " << target.id << ")\n";
         for (auto &row : info.at("definitions")) {
-            cout << "  " << row.at("kind").get<string>() << "  ";
+            std::cout << "  " << row.at("kind").get<string>() << "  ";
             if (row.contains("file"))
-                cout << row.at("file").get<string>() << ":" << row.at("line") << ":"
-                     << row.at("column") << "  " << row.at("field").get<string>() << " = "
-                     << row.at("value");
+                std::cout << row.at("file").get<string>() << ":" << row.at("line").dump() << ":"
+                     << row.at("column").dump() << "  " << row.at("field").get<string>() << " = "
+                     << row.at("value").dump();
             else
-                cout << row.at("option").get<string>() << "  " << row.at("value");
-            cout << "\n";
+                std::cout << row.at("option").get<string>() << "  " << row.at("value").dump();
+            std::cout << "\n";
         }
         for (auto &rule : info.at("rules"))
-            cout << "  " << rule.get<string>() << "\n";
+            std::cout << "  " << rule.get<string>() << "\n";
     } else
-        cout << (opt.workspace ? settings : settings.at(selected)).dump(2) << "\n";
+        std::cout << (opt.workspace ? settings : settings.at(selected)).dump(2) << "\n";
     return 0;
 }
 } // namespace
@@ -199,7 +200,7 @@ int config_command(const Options &opt, const Path &manifest_directory) {
             item = located->diagnostic;
         Json diagnostics=Json::array({item});
         if(auto pattern=dynamic_cast<const ConfigPatternError*>(&error)) diagnostics=pattern->diagnostics;
-        cout << Json{{"format", "cx-config-check/1"},
+        std::cout << Json{{"format", "cx-config-check/1"},
                      {"status", "invalid"},
                      {"diagnostics", diagnostics},{"work",model.work().report()}}
                     .dump(2)

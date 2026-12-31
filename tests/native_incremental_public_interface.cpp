@@ -23,6 +23,13 @@ int main() {
     assert(!native_incremental_tu_binding(dep,"/out/x/b.o",832,"ordinary-native"));
     assert(!native_incremental_tu_binding(dep,"/out/x/a.o",833,"ordinary-native"));
     assert(!native_incremental_tu_binding(dep,"/out/x/a.o",832,"strict"));
+    for (const auto& value:Json::array({nullptr, false, 1, Json::array({"ordinary-native"}),
+                                       string("ordinary-native\0other", 21)})) {
+        dep.report["safety"]=value;
+        assert(!native_incremental_tu_binding(dep,"/out/x/a.o",832,"ordinary-native"));
+    }
+    dep.report.erase("safety");
+    assert(!native_incremental_tu_binding(dep,"/out/x/a.o",832,"ordinary-native"));
     const auto work=native_incremental_work("ordinary-module",1,3,0,true,1,true);
     assert(work["compilerActions"]==1 && work["compiledUnits"]==3 && work["batchActions"]==1 && work["linkActions"]==1);
     const auto hit=native_incremental_work("ordinary-module",0,0,3,false,0,true);

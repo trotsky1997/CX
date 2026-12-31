@@ -1,4 +1,5 @@
 #include "cppfront.hpp"
+#include <iostream>
 #include "output.hpp"
 #include "sdk.hpp"
 #include "upstream.hpp"
@@ -171,9 +172,9 @@ int cppfront_command(const Options &opt) {
         data["format"] = "cx-cppfront/1";
         data["host"] = host().id;
         data["schema"] = 1;
-        cout << json_text(data);
+        std::cout << json_text(data);
     } else {
-        cout << data.at("version").get<string>() << "\n"
+        std::cout << data.at("version").get<string>() << "\n"
              << "  language  " << cpp2_language << " (strict or verified)\n"
              << "  program   " << data.at("path").get<string>() << "\n"
              << "  headers   " << data.at("include").get<string>() << "\n"

@@ -5,6 +5,7 @@
 #error "named_event_linux.cpp requires Linux"
 #endif
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cstdint>

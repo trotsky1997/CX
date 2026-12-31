@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "analyzer_project.hpp"
+#include <iostream>
 #include "cpp2_compile_material.hpp"
 #include "analyzer_project_invalidation.hpp"
 #include "analyzer_compiler.hpp"
@@ -296,8 +297,8 @@ int analyzer_project_command(const Options& options) {
     bool invoked = false;
     if (options.analyzer_refresh) for (const auto& unit : collection.at("units")) if (unit.is_object() && unit.contains("semantic") && unit.at("semantic").is_object()) invoked = invoked || unit.at("semantic").value("compilerExecuted", false);
     report["compilerExecuted"] = invoked;
-    if (options.json) cout << json_text(report);
-    else { cout << "CxAanalyzer project: " << report.at("status").get<string>() << " (translation-unit facts)\n"; for (const auto& unit : report.at("units")) cout << "  " << unit.at("source").get<string>() << ": " << unit.at("status").get<string>() << '\n'; }
+    if (options.json) std::cout << json_text(report);
+    else { std::cout << "CxAanalyzer project: " << report.at("status").get<string>() << " (translation-unit facts)\n"; for (const auto& unit : report.at("units")) std::cout << "  " << unit.at("source").get<string>() << ": " << unit.at("status").get<string>() << '\n'; }
     return report.at("status") == "reported-errors" ? 1 : report.at("status") == "stale" || (options.analyzer_operation == "typecheck" && report.at("status") == "unknown") ? 2 : 0;
 }
 }

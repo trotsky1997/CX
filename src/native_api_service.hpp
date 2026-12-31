@@ -32,7 +32,6 @@ std::map<string,string> native_api_service_environment(const NativeApiService&,
 // also available to unit source without starting a compiler or application.
 using ApiServiceDispatch=std::function<int(const Options&)>;
 int native_api_service_dispatch(const Json& native,const Options&,const ApiServiceDispatch&);
-int api_service_command(const Options&);
 int api_service_command(const Options&,const ApiServiceDispatch&);
 
 // Called only after the normal native runner has selected an actual executable

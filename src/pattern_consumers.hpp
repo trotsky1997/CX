@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "config_patterns.hpp"
+#include "pattern_cli.hpp"
 namespace cx {
-int pattern_command(const Options&);
 Json apply_pattern_overlays(const Json&,const Json&,const Json&);
+inline void normalize_pattern_separators(string &value) {
+    for (char &ch : value)
+        if (ch == '\\')
+            ch = '/';
+}
+bool valid_workspace_alias(const string& alias);
 Json workspace_pattern_members(const Path& root,const Json& specification);
 Json select_test_patterns(const Json& cases,const Json& rules);
 Json select_diagnostic_patterns(const Json& diagnostics,const Json& rules);

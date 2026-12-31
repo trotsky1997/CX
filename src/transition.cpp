@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include <iostream>
 #include "migration_ir.hpp"
 #include "migration_install.hpp"
 #include "migration_reference.hpp"
@@ -14,7 +15,7 @@ void print_report(const string &action, Json data) {
     data["schema"] = 1;
     data["command"] = "migrate";
     data["action"] = action;
-    cout << data.dump(2) << "\n";
+    std::cout << data.dump(2) << "\n";
 }
 Json read_receipt(const Path &candidate) {
     auto f = candidate / ".cx-migration.json";
@@ -446,21 +447,21 @@ int migration::install_check(const Options &opt, const InstallInputs &inputs) {
     if (read_receipt(candidate) != doc || !differences(doc, root, candidate, opt).empty())
         fail("migration", "source or candidate changed during install-check");
     if (opt.json) {
-        cout << report.dump(2) << "\n";
+        std::cout << report.dump(2) << "\n";
     } else {
-        cout << "Staged files (" << selected << "): " << report.at("status").get<string>() << "\n";
+        std::cout << "Staged files (" << selected << "): " << report.at("status").get<string>() << "\n";
         auto &counts = report.at("counts");
-        cout << counts.at("identical") << " identical, " << counts.at("changed") << " changed, "
-             << counts.at("missing") << " missing, " << counts.at("extra") << " extra, "
-             << counts.at("absent") << " absent on both sides, " << counts.at("uncovered")
-             << " uncovered, " << counts.at("manifestIssues") << " manifest issues\n";
+        std::cout << counts.at("identical").dump() << " identical, " << counts.at("changed").dump() << " changed, "
+             << counts.at("missing").dump() << " missing, " << counts.at("extra").dump() << " extra, "
+             << counts.at("absent").dump() << " absent on both sides, " << counts.at("uncovered").dump()
+             << " uncovered, " << counts.at("manifestIssues").dump() << " manifest issues\n";
         for (const auto &item : report.at("files"))
             if (item.at("status") != "identical" || !item.at("issues").empty())
-                cout << item.at("status").get<string>() << " " << item.at("path").get<string>()
+                std::cout << item.at("status").get<string>() << " " << item.at("path").get<string>()
                      << " " << join(item.at("issues").get<Strings>(), ", ") << "\n";
         if (report.at("omitted") != 0)
-            cout << report.at("omitted") << " additional entries omitted\n";
-        cout << "Compared pre-staged files only. ABI, installation and downstream use remain "
+            std::cout << report.at("omitted").dump() << " additional entries omitted\n";
+        std::cout << "Compared pre-staged files only. ABI, installation and downstream use remain "
                 "unverified. Use --json for digests and product evidence.\n";
     }
     return report.at("status") == "match" ? 0 : 1;

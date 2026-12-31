@@ -6,9 +6,11 @@
 #include "../safety.hpp"
 #endif
 #include "result.hpp"
+#include "checked_integer_ops.hpp"
 
 #include <array>
 #include <compare>
+#include "bounded_order.hpp"
 #include <concepts>
 #include <cstddef>
 #include <functional>
@@ -51,11 +53,7 @@ class Bounded {
 
     constexpr bool operator==(const Bounded &) const noexcept = default;
     constexpr std::strong_ordering operator<=>(const Bounded &other) const noexcept {
-        if (value_ < other.value_)
-            return std::strong_ordering::less;
-        if (value_ > other.value_)
-            return std::strong_ordering::greater;
-        return std::strong_ordering::equal;
+        return detail::bounded_order(value_, other.value_);
     }
 };
 
@@ -92,13 +90,6 @@ inline constexpr std::unexpected<Error> slice_out_of_range{
 
 } // namespace detail
 
-template <integer T, class... Explicit, integer U>
-    requires(sizeof...(Explicit) == 0 && std::same_as<T, std::remove_cv_t<T>>)
-[[nodiscard]] constexpr Result<T> try_cast(U x) noexcept {
-    if (!std::in_range<T>(x))
-        return std::unexpected(Error::out_of_range(CoreOperation::try_cast));
-    return static_cast<T>(x);
-}
 
 template <class... Explicit, integer T, integer U>
     requires(sizeof...(Explicit) == 0 && std::same_as<T, U> &&
@@ -130,25 +121,6 @@ template <class... Explicit, integer T, integer U>
     return static_cast<T>(a - b);
 }
 
-template <class... Explicit, integer T, integer U>
-    requires(sizeof...(Explicit) == 0 && std::same_as<T, U> &&
-             std::same_as<T, std::remove_cv_t<T>>)
-[[nodiscard]] constexpr Result<T> try_mul(T a, U b) noexcept {
-    using Limits = std::numeric_limits<T>;
-    if (a == 0 || b == 0)
-        return T{0};
-    if constexpr (std::is_unsigned_v<T>) {
-        if (a > Limits::max() / b)
-            return std::unexpected(Error::overflow(CoreOperation::try_mul));
-    } else if (a > 0) {
-        if ((b > 0 && a > Limits::max() / b) || (b < 0 && b < Limits::min() / a))
-            return std::unexpected(Error::overflow(CoreOperation::try_mul));
-    } else {
-        if ((b > 0 && a < Limits::min() / b) || (b < 0 && a < Limits::max() / b))
-            return std::unexpected(Error::overflow(CoreOperation::try_mul));
-    }
-    return static_cast<T>(a * b);
-}
 
 template <class... Explicit, integer T, integer U>
     requires(sizeof...(Explicit) == 0 && std::same_as<T, U> &&

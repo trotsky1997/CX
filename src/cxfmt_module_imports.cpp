@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_module_imports.hpp"
+#include "cxfmt_owned_view.hpp"
 #include <algorithm>
 #include <string_view>
 #include <utility>
@@ -39,7 +40,7 @@ std::string indent_of(std::string_view gap) {
     if (p == std::string_view::npos) return {};
     const auto tail = gap.substr(p + 1);
     if (tail.find_first_not_of(" \t") != std::string_view::npos) return {};
-    return std::string(tail);
+    return own_format_bytes(tail);
 }
 bool editable(const std::vector<Token>& tokens, Index i) {
     return i < tokens.size() && !tokens[i].disabled && tokens[i].kind != Kind::opaque;
@@ -123,7 +124,7 @@ void format_declaration(Layout& layout, std::string_view source, Index first, In
     // treats '<', '>' and path punctuation as operators.
     if (is_word(t[keyword], "import") && punctuation(t[operand], "<")) {
         for (Index i = operand + 1; i < end; ++i) {
-            set_gap(layout, i, std::string(source.substr(t[i - 1].end, t[i].begin - t[i - 1].end)));
+            set_gap(layout, i, own_format_bytes(source.substr(t[i - 1].end, t[i].begin - t[i - 1].end)));
         }
         set_gap(layout, operand, " ");
         set_gap(layout, end, "");
@@ -153,7 +154,7 @@ void format_module_import_gaps(Layout& layout, std::string_view source, const St
             ++i;
             continue;
         }
-        const bool boundary = i == 0 || has_line_break(layout.gaps[i]) ||
+        const bool boundary = i == 0 || has_line_break(borrow_format_bytes(layout.gaps[i])) ||
             punctuation(tokens[i - 1], ";") || tokens[i - 1].kind == Kind::directive;
         Index end = i;
         const auto kind = boundary ? declaration(tokens, i, end) : Declaration::none;
@@ -174,14 +175,14 @@ void format_module_import_gaps(Layout& layout, std::string_view source, const St
 
         format_declaration(layout, source, i, end);
         const bool adjacent = previous_end < tokens.size() && previous_end + 1 == i;
-        const auto breaks = line_breaks(layout.gaps[i]);
-        const auto indent = indent_of(layout.gaps[i]);
+        const auto breaks = line_breaks(borrow_format_bytes(layout.gaps[i]));
+        const auto indent = indent_of(borrow_format_bytes(layout.gaps[i]));
         if (adjacent && previous == Declaration::module && kind == Declaration::import) {
-            set_gap(layout, i, std::string(newline) + std::string(newline) + indent);
+            set_gap(layout, i, own_format_bytes(newline) + own_format_bytes(newline) + indent);
         } else if (adjacent && previous == Declaration::import && kind == Declaration::import && breaks > 1) {
             const auto blanks = std::min(breaks - 1, static_cast<std::size_t>(style.maximum_blank_lines));
             std::string gap;
-            for (std::size_t n = 0; n <= blanks; ++n) gap += newline;
+            for (std::size_t n = 0; n <= blanks; ++n) append_format_bytes(gap, newline);
             gap += indent;
             set_gap(layout, i, std::move(gap));
         }

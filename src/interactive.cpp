@@ -1,4 +1,5 @@
 #include "interactive_source.hpp"
+#include <iostream>
 #include "boundary.hpp"
 #include "diagnostic.hpp"
 #include <map>
@@ -296,10 +297,10 @@ class Session {
             data["rendered"] = printed;
         }
         if (!options.json) {
-            cout << execution.out << std::flush;
-            cerr << execution.err;
+            std::cout << execution.out << std::flush;
+            std::cerr << execution.err;
             if (scripted && execution.status)
-                cerr << "cell exited with status " << execution.status << '\n';
+                std::cerr << "cell exited with status " << execution.status << '\n';
         }
         if (!execution.status)
             history = std::move(candidate);
@@ -321,11 +322,11 @@ class Session {
                           "  :quit            end the session\n";
             info["help"] = help;
             if (!options.json)
-                cout << help;
+                std::cout << help;
         } else if (line == ":vars") {
             if (!options.json)
                 for (auto &binding : history.bindings)
-                    cout << binding.name << " : " << binding.type << '\n';
+                    std::cout << binding.name << " : " << binding.type << '\n';
         } else if (line == ":reset") {
             history = initial;
         } else if (line.starts_with(":save ")) {
@@ -365,13 +366,13 @@ class Session {
 
     int stream(std::istream &input, bool prompt) {
         if (prompt)
-            cout << "CX C++ session. Enter :help for commands or :quit to exit.\n";
+            std::cout << "CX C++ session. Enter :help for commands or :quit to exit.\n";
         Json steps = Json::array();
         string line;
         int errors = 0, number = 0;
         for (;;) {
             if (prompt)
-                cout << "cx> " << std::flush;
+                std::cout << "cx> " << std::flush;
             if (!std::getline(input, line))
                 break;
             ++number;
@@ -395,10 +396,10 @@ class Session {
                 }
                 if (!options.json) {
                     if (pretty) {
-                        cerr << "Input line " << number << '\n';
+                        std::cerr << "Input line " << number << '\n';
                         print_diagnostics(e.diagnostics);
                     } else
-                        cerr << e.code << " at line " << number << ": " << e.what() << '\n';
+                        std::cerr << e.code << " at line " << number << ": " << e.what() << '\n';
                 }
             }
             if (!data.at("ok").get<bool>())
@@ -422,7 +423,7 @@ class Session {
         if (!options.save.empty() && !errors)
             report["saved"] = save(options.save, history);
         if (options.json)
-            cout << json_text(report);
+            std::cout << json_text(report);
         return errors && !prompt ? 1 : 0;
     }
 
@@ -456,7 +457,7 @@ class Session {
         if (!status && !options.save.empty())
             event["saved"] = save(options.save, history);
         if (options.json)
-            cout << json_text(event);
+            std::cout << json_text(event);
         return status;
     }
 };

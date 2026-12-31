@@ -27,6 +27,7 @@ def main():
         # Modular metadata is not a claim that unselected optional
         # material was opened. Core default reads exactly core closure.
         shown,rows,material=inspect(modular)
+        assert (shown["manifest"], shown["parser"]) == ("TOML 1.0", "CX native TOML")
         sdk=shown["nativeSdk"];assert sdk["profile"]=="native-modular" and sdk["installedComponents"]==["core","modules"]
         assert sdk["selectedComponents"]==["core"] and "modules" not in sdk["components"] and not material
         assert sdk["assemblyScope"]=="native-sdk-components-v1"

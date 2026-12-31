@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_cpp2_parameter_modes.hpp"
+#include "cxfmt_owned_view.hpp"
 
 #include <algorithm>
 #include <array>
@@ -39,8 +40,12 @@ bool add_gap(std::string_view source, const Token& left, const Token& right,
         const char c = source[i];
         if (c != ' ' && c != '\t' && c != '\r' && c != '\n') return false;
     }
-    if (source.substr(begin, end - begin) != wanted)
-        changes.push_back({begin, end, std::string(wanted)});
+    if (source.substr(begin, end - begin) != wanted) {
+        // Adjacent token gaps are generated strictly in source order.
+        if (!changes.empty() && (begin <= changes.back().begin || begin < changes.back().end))
+            return false;
+        changes.push_back({begin, end, own_format_bytes(wanted)});
+    }
     return true;
 }
 
@@ -146,9 +151,6 @@ Cpp2ParameterModesResult plan_cpp2_parameter_modes(std::string_view source,
     if (close + 1 < tokens.size() && punct(tokens[close + 1], "->") &&
         !add_gap(source, tokens[close], tokens[close + 1], " ", changes)) return {};
     result.supported = true;
-    std::sort(changes.begin(), changes.end(), [](const Change& a, const Change& b) {
-        return a.begin < b.begin;
-    });
     for (const auto& change : changes) {
         if (!result.edits.empty() && change.begin < result.edits.back().range.end) return {};
         result.edits.push_back(Edit{change.begin, change.end, change.replacement});

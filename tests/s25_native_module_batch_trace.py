@@ -6,11 +6,11 @@ from pathlib import Path
 from s01_native_first_dogfood_cli import absolute,flag_path,exec_receipts,FORBIDDEN
 
 
-def batch_trace(raw,cx,cxc,root,expect_batch,linked,executed):
+def batch_trace(raw,cx,cxc,root,expect_batch,linked,executed,expect_scans=0):
     rows=exec_receipts(raw)
     assert not any("connect(" in line and ("AF_INET" in line or "AF_INET6" in line)
                    for line in raw.splitlines()),raw
-    batches,links,apps,queries=[],[],[],[]
+    batches,links,apps,queries,scans=[],[],[],[],[]
     assert sum(absolute(r["exe"],root)==cx for r in rows)==1,rows
     for row in rows:
         exe=absolute(row["exe"],root)
@@ -32,6 +32,9 @@ def batch_trace(raw,cx,cxc,root,expect_batch,linked,executed):
                 assert not any(a.endswith(".bmi") for a in argv)
                 links.append({"inputs":[absolute(a,root) for a in argv if a.endswith((".o",".obj"))],
                               "output":flag_path(argv,"-o",root)})
+            elif "-fdeps-format=p1689r5" in argv:
+                assert "--backend=native" in argv and "-E" in argv and "-c" not in argv,row
+                scans.append(row)
             else:
                 assert "-c" not in argv and any(a in argv for a in ("--version","sdk")),row
                 queries.append(row)
@@ -39,4 +42,5 @@ def batch_trace(raw,cx,cxc,root,expect_batch,linked,executed):
             assert exe.is_relative_to(root) and exe.name=="consumer",row
             apps.append(exe)
     assert len(batches)==int(expect_batch) and len(links)==int(linked) and len(apps)==int(executed),rows
-    return {"batches":batches,"links":links,"apps":apps,"queries":len(queries)}
+    assert len(scans)==expect_scans,rows
+    return {"batches":batches,"links":links,"apps":apps,"queries":len(queries),"scans":len(scans)}

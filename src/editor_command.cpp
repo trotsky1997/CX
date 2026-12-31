@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "editor_protocol.hpp"
+#include <iostream>
 #include "editor_ipc.hpp"
 #include "editor_cxtsp.hpp"
 #include "service.hpp"
@@ -67,7 +68,7 @@ int command(const Options& options) {
     if (options.protocol_operation == "serve" && options.protocol_kind == "tsp" && options.tsp_provider == "cxtsp")
         return cxtsp(options);
     if (options.protocol_operation == "capabilities" && options.protocol_kind == "tsp" && options.tsp_provider == "cxtsp") {
-        auto native = cxtsp_session(options); cout << cxtsp_capabilities(native).dump(2) << '\n'; return 0;
+        auto native = cxtsp_session(options); std::cout << cxtsp_capabilities(native).dump(2) << '\n'; return 0;
     }
     if (options.protocol_kind == "tsp" && options.tsp_provider != "cxtsp" && options.tsp_provider != "python-facts")
         fail("protocol_provider", "use cxtsp or explicit python-facts compatibility");
@@ -80,24 +81,24 @@ int command(const Options& options) {
     const auto operation=options.protocol_operation;
     if (operation=="facts") {
         if (options.protocol_input.empty()) fail("protocol_input","facts needs --from");
-        cout << facts_for_operation(session,input_file(declared_path(session.root,options.protocol_input))).dump(2) << '\n';
+        std::cout << facts_for_operation(session,input_file(declared_path(session.root,options.protocol_input))).dump(2) << '\n';
         return 0;
     }
     if (operation=="project-config") {
         Json request=options.protocol_input.empty() ? Json::object() : input_file(declared_path(session.root,options.protocol_input));
         if (!request.is_object()) fail("protocol_input","project-config input must be a JSON object");
-        cout << project_configuration(session.root,request).dump(2) << '\n';
+        std::cout << project_configuration(session.root,request).dump(2) << '\n';
         return 0;
     }
     if (operation=="capabilities") {
-        cout << agent_request(session,"cx/capabilities",Json::object()).dump(2) << '\n'; return 0;
+        std::cout << agent_request(session,"cx/capabilities",Json::object()).dump(2) << '\n'; return 0;
     }
     if (operation=="debug-config") {
         if (options.protocol_input.empty()) fail("protocol_input","debug-config needs --from");
         auto request = input_file(declared_path(session.root,options.protocol_input));
         if (request.is_object() && !request.contains("backend") && !options.protocol_backend.empty() && options.protocol_backend != "cxdap")
             request["backend"] = options.protocol_backend;
-        cout << debug_configuration(session,request).dump(2) << '\n';
+        std::cout << debug_configuration(session,request).dump(2) << '\n';
         return 0;
     }
     if (operation=="query") {
@@ -106,7 +107,7 @@ int command(const Options& options) {
         Json result=method.starts_with("typeServer/") ? tsp_request(session,method,params)
             : method.starts_with("cx/") ? agent_request(session,method,params)
             : lsp_features(session,method,params);
-        cout << Json{{"format","cx-editor-query/1"},{"method",method},{"snapshot",session.snapshot},{"result",result}}.dump(2) << '\n';
+        std::cout << Json{{"format","cx-editor-query/1"},{"method",method},{"snapshot",session.snapshot},{"result",result}}.dump(2) << '\n';
         return 0;
     }
     if (operation!="serve") fail("protocol_operation","unknown protocol operation");

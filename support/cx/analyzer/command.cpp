@@ -125,7 +125,7 @@ int run_command(const Command& command, std::istream& input, std::ostream& outpu
         if (command.json) output << result.dump(2) << '\n';
         else {
             output << "CxAanalyzer: " << detail::text(result, "status") << '\n';
-            if (result.contains("diagnostics")) for (const auto& diagnostic : result.at("diagnostics")) output << detail::text(diagnostic, "source") << ':' << diagnostic.at("location").at("line") << ':' << diagnostic.at("location").at("column") << ": " << detail::text(diagnostic, "severity") << ": " << detail::text(diagnostic, "message") << " [" << detail::text(diagnostic, "rule") << "]\n";
+            if (result.contains("diagnostics")) for (const auto& diagnostic : result.at("diagnostics")) output << detail::text(diagnostic, "source") << ':' << diagnostic.at("location").at("line").dump() << ':' << diagnostic.at("location").at("column").dump() << ": " << detail::text(diagnostic, "severity") << ": " << detail::text(diagnostic, "message") << " [" << detail::text(diagnostic, "rule") << "]\n";
             if (command.operation == "query") output << result.dump(2) << '\n';
         }
         if (detail::text(result, "status") == "reported-errors") return 1;

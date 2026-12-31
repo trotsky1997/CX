@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_cpp2_contract_layout.hpp"
+#include "cxfmt_owned_view.hpp"
 
 #include <algorithm>
 #include <string_view>
@@ -25,8 +26,8 @@ bool horizontal(std::string_view s) {
 
 bool macro(const Token& t, const Style& style) {
     if (!word(t)) return false;
-    if (std::find(style.macros.begin(), style.macros.end(), t.text) != style.macros.end())
-        return true;
+    for (const auto& configured : style.macros)
+        if (borrow_format_bytes(configured) == t.text) return true;
     if (!style.preserve_uppercase_macros) return false;
     bool upper = false;
     for (char c : t.text) {
@@ -169,10 +170,10 @@ public:
 
     void apply(Layout& layout) const {
         for (const auto& change : changes) {
-            if (!horizontal(layout.gaps[change.index])) return;
+            if (!horizontal(borrow_format_bytes(layout.gaps[change.index]))) return;
         }
         for (const auto& change : changes)
-            layout.gaps[change.index] = change.value;
+            layout.gaps[change.index] = own_format_bytes(change.value);
     }
 };
 } // namespace
@@ -182,7 +183,7 @@ void layout_cpp2_contracts(Layout& layout, const Style& style) {
     if (layout.gaps.size() != t.size() + 1) return;
     for (Index first = 0; first < t.size();) {
         Index end = first + 1;
-        while (end < t.size() && !multiline(layout.gaps[end])) ++end;
+        while (end < t.size() && !multiline(borrow_format_bytes(layout.gaps[end]))) ++end;
         bool protected_line = false;
         for (Index j = first; j < end; ++j) {
             const auto& token = t[j];

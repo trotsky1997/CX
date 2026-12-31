@@ -1,7 +1,7 @@
 #pragma once
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
 #include "filesystem.hpp"
-#include <iostream>
+#include "machine.hpp"
 #include <map>
 #include <memory>
 #include <set>
@@ -18,8 +18,6 @@ inline constexpr char path_separator = ':';
 using Path = fs::path;
 using Json = nlohmann::json;
 using Strings = std::vector<std::string>;
-using std::cerr;
-using std::cout;
 using std::string;
 
 namespace internal {
@@ -117,6 +115,7 @@ struct Options {
     string cps_cmake_prefix_from_include = ".";
     bool capnp_packed = false;
     string execution_mode = "compile";
+    string bootstrap_stage;
     bool execution_mode_explicit = false;
     string interpreter_entry, interpreter_cwd, interpreter_argv0;
     bool interpreter_argv = false;
@@ -213,10 +212,7 @@ struct Options {
     bool all_targets = false, workspace = false, release = false, json = false;
     bool locked = false, allow_tools = false, lib = false, force = false;
 };
-struct Machine {
-    string id, os, arch, abi;
-    Json data() const { return {{"os", os}, {"arch", arch}, {"abi", abi}}; }
-};
+inline auto Machine::data() const { return Json{{"os", os}, {"arch", arch}, {"abi", abi}}; }
 Machine machine(const string &id);
 // Static canonical target identities and aliases; no installed/execution claims.
 Json target_catalog();

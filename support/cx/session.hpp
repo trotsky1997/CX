@@ -1,5 +1,6 @@
 #pragma once
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
+#include "json_file.hpp"
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -39,14 +40,18 @@ class dev_session {
             throw std::runtime_error("invalid CX development session");
         auto input = dir_ / "input.json";
         if (std::filesystem::exists(input)) {
-            if (std::filesystem::is_symlink(input) ||
+            if (std::filesystem::is_symlink(input) || !std::filesystem::is_regular_file(input) ||
                 std::filesystem::file_size(input) > 4 * 1024 * 1024)
                 throw std::runtime_error("invalid CX state file");
-            std::ifstream stream(input);
-            stream >> previous_;
-            if (previous_.at("schema") != "cx-state/1" || previous_.at("format") != format_ ||
-                !previous_.at("payload").is_object())
+            std::string bytes;
+            JsonBytesWork work;
+            if(read_json_file_bytes(input,4u*1024u*1024u,bytes,work)!=JsonBytesStatus::ok)
+                throw std::runtime_error("cannot read CX state file");
+            auto parsed=json::parse(bytes);
+            if (parsed.at("schema") != "cx-state/1" || parsed.at("format") != format_ ||
+                !parsed.at("payload").is_object())
                 throw std::runtime_error("incompatible state format");
+            previous_=std::move(parsed);
         }
     }
     bool active() const { return !dir_.empty(); }

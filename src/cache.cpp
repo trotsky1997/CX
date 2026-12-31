@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include <iostream>
 #include "service.hpp"
 #include "inputs.hpp"
 #include "module_cache.hpp"
@@ -642,13 +643,13 @@ int cache_command(const Path &root, const Options &opt) {
     result["action"] = action;
     result["dryRun"] = opt.dry;
     if (opt.json)
-        cout << result.dump(2) << "\n";
+        std::cout << result.dump(2) << "\n";
     else {
-        cout << (opt.dry ? "Preview  " : "Cache    ") << action << "\n";
+        std::cout << (opt.dry ? "Preview  " : "Cache    ") << action << "\n";
         for (auto &[key, value] : result.items()) {
             if (key == "schema" || key == "action" || key == "dryRun")
                 continue;
-            cout << "  " << key << "  " << (value.is_string() ? value.get<string>() : value.dump())
+            std::cout << "  " << key << "  " << (value.is_string() ? value.get<string>() : value.dump())
                  << "\n";
         }
     }

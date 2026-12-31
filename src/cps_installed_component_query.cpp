@@ -2,7 +2,7 @@
 #include "cps_installed_component_query.hpp"
 
 #include <algorithm>
-#include <fstream>
+#include <cx/json_file.hpp>
 #include <iterator>
 #include <tuple>
 #include <vector>
@@ -204,13 +204,14 @@ Result<Json> installed_component_query(const Path& prefix, const Path& manifest_
     if (auto checked = ordinary_manifest_path(prefix, manifest_path); !checked)
         return std::unexpected(checked.error());
     const auto source = prefix / manifest_path;
-    std::ifstream stream(source, std::ios::binary);
-    if (!stream) return std::unexpected(query_error("manifest-read-failed", "Cannot open installation manifest.", source));
+    string bytes;
+    JsonBytesWork work;
+    const auto status=read_json_file_bytes(source,Limits{}.max_bytes,bytes,work);
+    if(status!=JsonBytesStatus::ok)
+        return std::unexpected(query_error("manifest-read-failed",
+            status==JsonBytesStatus::too_large ? "Installation manifest exceeds byte limit." : "Cannot read installation manifest.", source));
     try {
-        Json manifest;
-        stream >> manifest;
-        if (stream.bad())
-            return std::unexpected(query_error("manifest-read-failed", "Cannot read installation manifest.", source));
+        auto manifest=Json::parse(bytes);
         auto result = installed_component_query(manifest, query);
         if (!result) result.error().source = source;
         return result;

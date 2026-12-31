@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "cx.hpp"
+#include "editor_cli.hpp"
 #include "editor_semantic_delta.hpp"
 #include <istream>
 #include <ostream>
@@ -70,7 +71,5 @@ std::optional<Json> cxlsp_location(const Session&, const Json& location);
 std::optional<Json> cxlsp_request(Session&, const string& method, const Json& params);
 int serve_session(Session&, std::istream&, std::ostream&);
 LspTools native_tools();
-int cxlsp(const Options&);
 int cxlsp(const Options&, LspTools);
-int command(const Options&);
 } // namespace cx::editor

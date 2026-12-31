@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxdap_transport.hpp"
+#include <iostream>
 #include "logging_config.hpp"
 #include "cxdap_ipc.hpp"
 #include <algorithm>
@@ -164,7 +165,7 @@ int serve_dap(DapSession& session, DebugInput& input, std::ostream& output) {
             if (session.finished()) break;
             std::size_t count = 0; string error;
             const auto state = input.read(chunk.data(), chunk.size(), count, std::chrono::milliseconds(20), error);
-            if (state == InputState::failed) { cerr << "cxdap: " << error << '\n'; return 2; }
+            if (state == InputState::failed) { std::cerr << "cxdap: " << error << '\n'; return 2; }
             if (state == InputState::closed) { frames.finish(); return session.finished() ? 0 : 1; }
             if (state != InputState::data) continue;
             if (count > chunk.size()) throw editor::RpcFault(-32603, "Debugger input exceeded its buffer");
@@ -182,7 +183,7 @@ int serve_dap(DapSession& session, DebugInput& input, std::ostream& output) {
                 if (session.finished()) break;
             }
         }
-    } catch (const std::exception& error) { cerr << "cxdap transport: " << error.what() << '\n'; return 2; }
+    } catch (const std::exception& error) { std::cerr << "cxdap transport: " << error.what() << '\n'; return 2; }
     return 0;
 }
 
@@ -202,6 +203,6 @@ int cxdap(const Options& options) {
         throw std::runtime_error("cannot select binary DAP stdio");
 #endif
     auto input = stdio_debug_input();
-    return serve_dap(session, *input, cout);
+    return serve_dap(session, *input, std::cout);
 }
 } // namespace cx::debug

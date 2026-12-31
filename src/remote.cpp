@@ -1,4 +1,5 @@
 #include "remote.hpp"
+#include <iostream>
 #ifdef _WIN32
 #include "windows.hpp"
 #endif
@@ -254,7 +255,7 @@ int serve_one(const Options &permissions) {
     auto data = Json::parse(run.out, nullptr, false);
     if (!data.is_object()) {
         if (verbose)
-            cerr << run.err;
+            std::cerr << run.err;
         fail("remote",
              run.status == 124 ? "worker timed out" : "worker could not start the isolated build");
     }
@@ -286,7 +287,7 @@ int serve_one(const Options &permissions) {
     }
     output["diagnostics"] = sanitized_diagnostics(data.value("diagnostics", Json::array()), prefix);
     if (verbose && run.status)
-        cerr << run.err;
+        std::cerr << run.err;
     if (data.contains("error")) {
         output["status"] = data.value("status", "failed");
         output["error"] = {{"code", data.at("error").value("code", "remote")}};
@@ -320,7 +321,7 @@ int serve_one(const Options &permissions) {
     }
     if (checkout(p.root) != files)
         fail("stale", "worker inputs changed before completion");
-    cout << json_text(output, true);
+    std::cout << json_text(output, true);
     return run.status ? 1 : 0;
 }
 
@@ -378,7 +379,7 @@ int remote_command(const Options &o) {
     if (line.size() > request_limit)
         fail("arguments", "remote request exceeds 32 KiB");
     if (o.dry) {
-        cout << json_text(request);
+        std::cout << json_text(request);
         return 0;
     }
     if (o.source.empty() || !path(o.source).is_absolute() || !fs::is_regular_file(path(o.source)))
@@ -397,7 +398,7 @@ int remote_command(const Options &o) {
                   p.root, line);
 #endif
     if (verbose)
-        cerr << result.err;
+        std::cerr << result.err;
     if (result.status == 124)
         fail("remote", "transport timed out");
     auto response = Json::parse(result.out, nullptr, false);
@@ -418,9 +419,9 @@ int remote_command(const Options &o) {
         fail("stale", "inputs changed during remote execution");
     receive_artifacts(response, o);
     if (o.json)
-        cout << json_text(response);
+        std::cout << json_text(response);
     else
-        cout << "Remote " << o.action << "  " << response.value("status", "") << "  "
+        std::cout << "Remote " << o.action << "  " << response.value("status", "") << "  "
              << response.at("requestSha256").get<string>().substr(0, 16) << "\n";
     return result.status ? 1 : 0;
 }

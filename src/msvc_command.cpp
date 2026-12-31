@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "msvc_backend.hpp"
+#include <iostream>
 #include "msvc_abi_component_compatibility.hpp"
 #include "native_api_service.hpp"
 #include "runner.hpp"
@@ -536,7 +537,7 @@ Json execute_plan_report(Json plan, const Options& options) {
                 }
             }
             map_cpp2_diagnostics(row["diagnostics"],cpp2_translations,path(action.at("directory").get<string>()));
-            if (!messages.empty()) cerr << messages;
+            if (!messages.empty()) std::cerr << messages;
             if (action.value("metadata", Json::object()).contains("responseFile"))
                 row["responseFile"] = action.at("metadata").at("responseFile");
             status = compiler_status;
@@ -675,7 +676,7 @@ Json execute_plan_report(Json plan, const Options& options) {
 }
 int execute_plan(const Json& plan, const Options& options) {
     const auto report = execute_plan_report(plan, options);
-    cout << report.dump(2) << '\n';
+    std::cout << report.dump(2) << '\n';
     return report.at("status").get<int>();
 }
 int execute_run(const Json& plan, const Strings& arguments, const Options& options) {
@@ -691,7 +692,7 @@ int execute_run(const Json& plan, const Strings& arguments, const Options& optio
             if (!report.at("runtimeStaging").value("ok", false)) {
                 report["run"] = {{"execution", "not-started"}, {"reason", "declared runtime DLL staging failed"}};
                 report["status"] = 1;
-                cout << report.dump(2) << '\n';
+                std::cout << report.dump(2) << '\n';
                 return 1;
             }
             report["target"] = target;
@@ -724,7 +725,7 @@ int execute_run(const Json& plan, const Strings& arguments, const Options& optio
             report["status"] = 1;
         }
     }
-    cout << report.dump(2) << '\n';
+    std::cout << report.dump(2) << '\n';
     return report.at("status").get<int>();
 }
 int execute_debug(const Json& plan, const Options& options) {
@@ -762,15 +763,15 @@ int execute_debug(const Json& plan, const Options& options) {
     }
     report["success"] = report.at("status") == 0;
     write(path(plan.at("outputDirectory").get<string>()) / "debug-report.json", report.dump(2) + "\n");
-    if (options.json) cout << report.dump(2) << '\n';
+    if (options.json) std::cout << report.dump(2) << '\n';
     return report.at("status").get<int>();
 }
 int execute_tests(const Json& plan, const Options& options) {
     const auto invocations = cx_test_invocations(plan, options);
     if (options.action == "list") {
         const auto report = cx_test_list(plan, invocations);
-        if (options.json) cout << report.dump(2, ' ', false, Json::error_handler_t::replace) << '\n';
-        else for (const auto& invocation : invocations) cout << invocation.id << "  configured cx-test runner target\n";
+        if (options.json) std::cout << report.dump(2, ' ', false, Json::error_handler_t::replace) << '\n';
+        else for (const auto& invocation : invocations) std::cout << invocation.id << "  configured cx-test runner target\n";
         return 0;
     }
     const auto built = execute_plan_report(plan, options);
@@ -793,14 +794,14 @@ int execute_tests(const Json& plan, const Options& options) {
         }
     }
     const auto report = cx_test_report(built, executions);
-    if (options.json) cout << report.dump(2, ' ', false, Json::error_handler_t::replace) << '\n';
+    if (options.json) std::cout << report.dump(2, ' ', false, Json::error_handler_t::replace) << '\n';
     else {
-        if (!built.at("success").get<bool>()) cerr << "cx[test-runner] MSVC build failed with status " << built.at("status") << "; no test executable was started\n";
+        if (!built.at("success").get<bool>()) std::cerr << "cx[test-runner] MSVC build failed with status " << built.at("status").dump() << "; no test executable was started\n";
         for (const auto& [id, runner] : report.at("unitRunners").items()) {
-            if (!runner.at("problem").get_ref<const string&>().empty()) cerr << "cx[test-runner] " << id << ": " << runner.at("problem").get<string>() << '\n';
-            if (!runner.at("stderr").get_ref<const string&>().empty()) cerr << runner.at("stderr").get<string>();
+            if (!runner.at("problem").get_ref<const string&>().empty()) std::cerr << "cx[test-runner] " << id << ": " << runner.at("problem").get<string>() << '\n';
+            if (!runner.at("stderr").get_ref<const string&>().empty()) std::cerr << runner.at("stderr").get<string>();
         }
-        cerr << "   Tests  " << report.at("passed") << " passed, " << report.at("failed") << " failed, " << report.at("skipped") << " skipped\n";
+        std::cerr << "   Tests  " << report.at("passed").dump() << " passed, " << report.at("failed").dump() << " failed, " << report.at("skipped").dump() << " skipped\n";
     }
     return report.at("status").get<int>();
 }
@@ -829,7 +830,7 @@ int project_command(const Path& root,const Json& configuration,const Options& op
     if(options.command!="build"&&options.command!="check"&&options.command!="run"&&options.command!="test"&&options.command!="debug") fail("msvc_operation","the project adapter supports build, check, run, debug and explicit cx-test targets");
     auto plan=make_plan(root,from_manifest(root,options,&configuration),options.command=="check");
     if (options.command == "debug" && plan.contains("target")) plan["debugLaunch"] = debug_launch_inputs(plan.at("toolchain"), plan.at("target"), options.passthrough);
-    if (options.dry) { cout << plan.dump(2) << '\n'; return 0; }
+    if (options.dry) { std::cout << plan.dump(2) << '\n'; return 0; }
     if(options.command=="test") return execute_tests(plan,options);
     if(options.command=="run") return execute_run(plan,options.passthrough,options);
     if(options.command=="debug") return execute_debug(plan, options);
@@ -840,7 +841,7 @@ int project_command(Project& project, const string& selected, const Options& opt
         fail("msvc_operation", "the workspace MSVC entry supports build, check, run, debug and explicit cx-test targets");
     auto plan = make_plan(project.root, workspace_input(project, selected, options), options.command == "check");
     if (options.command == "debug" && plan.contains("target")) plan["debugLaunch"] = debug_launch_inputs(plan.at("toolchain"), plan.at("target"), options.passthrough);
-    if (options.dry) { cout << plan.dump(2) << '\n'; return 0; }
+    if (options.dry) { std::cout << plan.dump(2) << '\n'; return 0; }
     if (options.command == "test") return execute_tests(plan, options);
     if (options.command == "run") return execute_run(plan, options.passthrough, options);
     if (options.command == "debug") return execute_debug(plan, options);
@@ -856,13 +857,13 @@ int command(const Options& options) {
         if (spelling.find("://") != string::npos || spelling.starts_with("//") || spelling.starts_with("\\\\")) fail("msvc_input", "library-kind requires an explicit local file");
         auto report = classify_library_file(file); report["source"] = spelling;
         if (!options.out.empty()) write(resolved(root, options.out), report.dump(2) + "\n");
-        cout << report.dump(2) << '\n'; return report.value("complete", false) ? 0 : 1;
+        std::cout << report.dump(2) << '\n'; return report.value("complete", false) ? 0 : 1;
     }
     if (operation == "dependency-report") {
         if (options.msvc_input.empty()) fail("msvc_input", "dependency-report needs --from <local MSVC/P1689 JSON>");
         const auto report = parse_dependency_report(read_input(resolved(root, options.msvc_input)), root);
         if (!options.out.empty()) write(resolved(root, options.out), report.dump(2) + "\n");
-        cout << report.dump(2) << '\n'; return 0;
+        std::cout << report.dump(2) << '\n'; return 0;
     }
     if (operation == "module-batch-dependencies") {
         if (options.msvc_input.empty()) fail("msvc_input", "module-batch-dependencies needs --from <local request JSON>");
@@ -871,13 +872,13 @@ int command(const Options& options) {
             fail("msvc_input", "module batch request requires units and report");
         const auto report = module_batch_apply(request.at("units"), request.at("report"), root);
         if (!options.out.empty()) write(resolved(root, options.out), report.dump(2) + "\n");
-        cout << report.dump(2) << '\n'; return report.at("status") == "ready" ? 0 : 1;
+        std::cout << report.dump(2) << '\n'; return report.at("status") == "ready" ? 0 : 1;
     }
     if (operation == "response") {
         if (options.msvc_input.empty()) fail("msvc_input", "response needs --from <explicit local .rsp>");
         const auto report = import_response_arguments(Json::array({"@" + u8(resolved(root, options.msvc_input))}), root);
         if (!options.out.empty()) write(resolved(root, options.out), report.dump(2) + "\n");
-        cout << report.dump(2) << '\n'; return 0;
+        std::cout << report.dump(2) << '\n'; return 0;
     }
     if (operation == "resource-dependencies") {
         if (options.msvc_input.empty()) fail("msvc_input", "resource-dependencies needs --from <local request JSON>");
@@ -886,17 +887,17 @@ int command(const Options& options) {
             fail("msvc_input", "Resource dependency request requires source and optional searchDirectories");
         const auto report = resource_dependency_closure(resolved(root, request["source"].get<string>()), request.value("searchDirectories", Json::array()));
         if (!options.out.empty()) write(resolved(root, options.out), report.dump(2) + "\n");
-        cout << report.dump(2) << '\n'; return report.at("diagnostics").empty() ? 0 : 1;
+        std::cout << report.dump(2) << '\n'; return report.at("diagnostics").empty() ? 0 : 1;
     }
-    if(operation=="dependencies") { if(options.msvc_input.empty()) fail("msvc_input","dependencies needs --from"); cout<<source_dependencies(resolved(root,options.msvc_input),root).dump(2)<<'\n'; return 0; }
+    if(operation=="dependencies") { if(options.msvc_input.empty()) fail("msvc_input","dependencies needs --from"); std::cout<<source_dependencies(resolved(root,options.msvc_input),root).dump(2)<<'\n'; return 0; }
     if(operation=="diagnostics") {
         if(options.msvc_input.empty()) fail("msvc_input","diagnostics needs --from");
         std::ifstream input(resolved(root,options.msvc_input),std::ios::binary); if(!input) fail("msvc_input","cannot read diagnostics input");
         string text; std::array<char,8192> chunk{}; while(input) { input.read(chunk.data(),static_cast<std::streamsize>(chunk.size())); const auto count=static_cast<std::size_t>(input.gcount()); if(count>16u*1024u*1024u-text.size()) fail("msvc_input","diagnostics input exceeds 16 MiB"); text.append(chunk.data(),count); }
-        if(!input.eof()) fail("msvc_input","cannot finish reading diagnostics"); cout<<diagnostics(text,root).dump(2)<<'\n'; return 0;
+        if(!input.eof()) fail("msvc_input","cannot finish reading diagnostics"); std::cout<<diagnostics(text,root).dump(2)<<'\n'; return 0;
     }
     Json input=options.msvc_input.empty()?Json::object():read_input(resolved(root,options.msvc_input));
-    if(operation=="discover") { cout<<discover(root,input).dump(2)<<'\n'; return 0; }
+    if(operation=="discover") { std::cout<<discover(root,input).dump(2)<<'\n'; return 0; }
     if(operation=="abi") {
         auto report=abi_profile(input);
         if(input.contains("components")) {
@@ -910,14 +911,14 @@ int command(const Options& options) {
                 input["configuration"].get<string>(),input["linkRole"].get<string>(),
                 input.value("declaredAbi",string{}));
         }
-        cout<<report.dump(2)<<'\n';
+        std::cout<<report.dump(2)<<'\n';
         return 0;
     }
-    if(operation=="debug-config") { const auto tc=input.contains("descriptor")?input.at("descriptor"):discover(root,input.value("toolchain",Json::object())); cout<<debug_configuration(tc,input.value("target",input)).dump(2)<<'\n'; return 0; }
+    if(operation=="debug-config") { const auto tc=input.contains("descriptor")?input.at("descriptor"):discover(root,input.value("toolchain",Json::object())); std::cout<<debug_configuration(tc,input.value("target",input)).dump(2)<<'\n'; return 0; }
     if (operation == "pdb-report" && input.value("format", string{}) == "cx-msvc-plan/1") {
         const auto report = pdb_artifact_report(input);
         if (!options.out.empty()) write(resolved(root, options.out), report.dump(2) + "\n");
-        cout << report.dump(2) << '\n'; return 0;
+        std::cout << report.dump(2) << '\n'; return 0;
     }
     if(operation!="plan"&&operation!="build"&&operation!="check"&&operation!="run"&&operation!="run-plan"&&operation!="debug"&&operation!="debug-plan"&&operation!="pdb-report"&&operation!="compdb") fail("msvc_operation","unknown MSVC operation");
     if(options.msvc_input.empty()) input=from_manifest(root,options);
@@ -927,29 +928,29 @@ int command(const Options& options) {
     if (operation == "pdb-report") {
         const auto report = pdb_artifact_report(plan);
         if (!options.out.empty()) write(resolved(root, options.out), report.dump(2) + "\n");
-        cout << report.dump(2) << '\n'; return 0;
+        std::cout << report.dump(2) << '\n'; return 0;
     }
     if(operation=="plan" || options.dry) {
         if (!options.out.empty()) write(resolved(root, options.out), plan.dump(2) + "\n");
-        cout<<plan.dump(2)<<'\n'; return 0;
+        std::cout<<plan.dump(2)<<'\n'; return 0;
     }
     if(operation=="compdb") {
         if (plan.value("deferredModules", false)) fail("msvc_compdb_deferred", "generated module sources must be materialized before exporting a complete compilation database; build writes the resolved database");
         if (plan.value("deferredCpp2",false)) fail("msvc_compdb_deferred","Cpp2 translation and its required CXC Strict precondition must complete before exporting replayable generated-C++ commands; build/check writes the resolved database");
         const auto database = compilation_database(plan);
         if (!options.out.empty()) write(resolved(root, options.out), database.at("commands").dump(2) + "\n");
-        cout<<database.dump(2)<<'\n'; return 0;
+        std::cout<<database.dump(2)<<'\n'; return 0;
     }
     if(operation=="run-plan") {
         if (!plan.contains("target")) fail("msvc_run", "run-plan requires an explicit executable target");
-        cout<<run_action(plan.at("toolchain"), plan.at("target"), options.passthrough).dump(2)<<'\n'; return 0;
+        std::cout<<run_action(plan.at("toolchain"), plan.at("target"), options.passthrough).dump(2)<<'\n'; return 0;
     }
     if(operation=="run") return execute_run(plan,options.passthrough,options);
     if(operation=="debug-plan") {
         if (!plan.contains("target")) fail("msvc_debug", "debug-plan requires an explicit application target");
         const auto launch = debug_launch_inputs(plan.at("toolchain"), plan.at("target"), options.passthrough);
         if (!options.out.empty()) write(resolved(root, options.out), launch.dump(2) + "\n");
-        cout << launch.dump(2) << '\n'; return 0;
+        std::cout << launch.dump(2) << '\n'; return 0;
     }
     if(operation=="debug") return execute_debug(plan, options);
     return execute_plan(plan,options);

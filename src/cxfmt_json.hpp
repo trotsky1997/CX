@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "cxfmt.hpp"
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
 namespace cx::fmt::json_detail {
 inline nlohmann::json capabilities() {
     return {{"format", "cxfmt-capabilities/1"}, {"engine", "cxfmt"}, {"version", "0.1"},

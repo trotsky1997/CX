@@ -11,7 +11,7 @@ using namespace cx::test;
 using Fields=std::map<std::string,std::string>;
 void register_json(Registry& registry,bool emit_issues) {
     ParameterBody<Fields> body=[](Context& c,const Fields& row) {
-        std::cout<<"actual:"<<row.at("actual")<<";expected:"<<row.at("expected")<<";";
+        std::cout<<"actual:"<<row.at("actual").dump()<<";expected:"<<row.at("expected").dump()<<";";
         c.check(row.at("actual")==row.at("expected"),"decoded strings equal");
     };
     // The parse tree, source text and named-row list are all destroyed before execution.

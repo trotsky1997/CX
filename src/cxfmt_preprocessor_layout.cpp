@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_preprocessor_layout.hpp"
 #include "cxfmt_internal.hpp"
+#include "cxfmt_owned_view.hpp"
 
 #include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace cx::fmt {
@@ -40,7 +42,7 @@ bool spliced(std::string_view s, Line l) {
 }
 
 std::string make_indent(std::size_t columns, const Style& style) {
-    const std::size_t width = std::max(1u, style.indent_width);
+    const std::size_t width = style.indent_width ? style.indent_width : 1u;
     if (!style.use_tabs) return std::string(columns, ' ');
     return std::string(columns / width, '\t') + std::string(columns % width, ' ');
 }
@@ -83,7 +85,7 @@ std::vector<Edit> plan_preprocessor_layout(std::string_view source, Language lan
             [](const detail::Token& value, std::size_t point) { return value.end <= point; });
         if (token != document.tokens.end() && token->disabled && token->begin <= end) return;
         auto replacement = make_indent(columns, style);
-        if (source.substr(begin, end - begin) != replacement)
+        if (source.substr(begin, end - begin) != detail::borrow_format_bytes(replacement))
             edits.push_back({{begin, end}, std::move(replacement)});
     };
     for (std::size_t i = 0; i < lines.size();) {
@@ -114,7 +116,7 @@ std::vector<Edit> plan_preprocessor_layout(std::string_view source, Language lan
             name == "warning" || name == "line";
         if (!known) continue;
         const std::size_t level = (closing || branch) && depth ? depth - 1 : depth;
-        const std::size_t width = std::max(1u, style.indent_width);
+        const std::size_t width = style.indent_width ? style.indent_width : 1u;
         // Check before multiplying, including for very large caller styles.
         if (level <= 4096 / width) {
             const auto columns = level * width;

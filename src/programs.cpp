@@ -1,7 +1,8 @@
 #include "programs.hpp"
+#include <iostream>
 #include "output.hpp"
 #include <algorithm>
-#include <regex>
+#include "manifest_schema_detail.hpp"
 
 namespace cx {
 namespace {
@@ -35,8 +36,8 @@ string Program::product(const string &package) const {
 }
 Programs::Programs(const Path &root, const Json &cfg, bool include_examples) {
     auto add = [&](string name, const string &source, bool example, bool implicit) {
-        static const std::regex valid("^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,79}$");
-        if (!std::regex_match(name, valid) || name.ends_with('.'))
+        static const string valid("^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,79}$");
+        if (!manifest_detail::matches_pattern(valid, name) || name.back() == '.')
             fail("entry", "unsupported program name " + name + " from " + source);
         auto &group = example ? examples : binaries;
         if (group.contains(name))
@@ -116,18 +117,18 @@ int list_programs(const Options &o) {
             row["default"] = selected;
             entries.push_back(row);
             if (!o.json)
-                cout << (selected ? "* " : "  ") << (p.example ? "--example " : "--bin ") << key
+                std::cout << (selected ? "* " : "  ") << (p.example ? "--example " : "--bin ") << key
                      << "  " << row.at("path").get<string>() << '\n';
         }
     }
     if (o.json)
-        cout << json_text({{"format", "cx-programs/1"},
+        std::cout << json_text({{"format", "cx-programs/1"},
                            {"schema", 1},
                            {"package", alias},
                            {"target", target.id},
                            {"entries", entries}});
     else if (entries.empty())
-        cout << "No entries in " << alias << ". Add a program to apps/ or examples/.\n";
+        std::cout << "No entries in " << alias << ". Add a program to apps/ or examples/.\n";
     return 0;
 }
 } // namespace cx

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "catalog_search_bridge.hpp"
+#include <iostream>
 #include "catalog_flow_dispatch.hpp"
 #include "catalog_shard_reader.hpp"
 #include <limits>
@@ -64,7 +65,7 @@ int local_catalog_query(const Options &options) {
             packages[0]["incomplete"] = !result.value("ok", true);
             packages[0]["catalogRead"] = result.value("shards", Json::object());
             packages[0]["catalogPublications"] = result.value("publications", Json::array());
-            cout << packages[0].dump(2) << '\n';
+            std::cout << packages[0].dump(2) << '\n';
         } else {
             Json output = {{"packages", packages}, {"errors", problems},
                            {"matches", result.value("total", packages.size())},
@@ -74,15 +75,15 @@ int local_catalog_query(const Options &options) {
                            {"catalogRead", result.value("shards", Json::object())},
                            {"catalogPublications", result.value("publications", Json::array())},
                            {"consumptionAllowed", false}};
-            cout << output.dump(2) << '\n';
+            std::cout << output.dump(2) << '\n';
         }
     } else {
         for (const auto &row : packages) {
-            cout << row.at("registry").get<string>() << ":" << row.at("name").get<string>()
+            std::cout << row.at("registry").get<string>() << ":" << row.at("name").get<string>()
                  << "@" << row.at("latest_version").get<string>() << '\n';
-            if (!searching) cout << "  " << row.at("observation").dump() << '\n';
+            if (!searching) std::cout << "  " << row.at("observation").dump() << '\n';
         }
-        cout << packages.size() << " local metadata observation(s)\n";
+        std::cout << packages.size() << " local metadata observation(s)\n";
     }
     if (!options.json && !problems.empty()) std::cerr << problems.dump(2) << '\n';
     return result.value("ok", true) ? 0 : 1;

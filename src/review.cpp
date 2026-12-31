@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include <iostream>
 #include "snapshot.hpp"
 #include "review_scenarios.hpp"
 #include "review_dependencies.hpp"
@@ -348,7 +349,7 @@ void apply_changes(const Path &root, const Tree &base, const Candidate &chosen,
             if (matches(files, key, dest))
                 put(base, key, dest);
             else
-                cerr << "cx[change] concurrent edit preserved at " << key << "\n";
+                std::cerr << "cx[change] concurrent edit preserved at " << key << "\n";
         }
         throw;
     }
@@ -439,9 +440,9 @@ int review_command(const Options &o, const DependencySelection &selection) {
             throw;
         }
         if (o.json)
-            cout << record.dump(2) << "\n";
+            std::cout << record.dump(2) << "\n";
         else
-            cout << "Frozen " << o.baseline << " · " << source.size() << " inputs · "
+            std::cout << "Frozen " << o.baseline << " · " << source.size() << " inputs · "
                  << record.at("id").get<string>() << "\n";
         return 0;
     }
@@ -462,7 +463,7 @@ int review_command(const Options &o, const DependencySelection &selection) {
     const FrozenScenarios calls(dir, record, base);
     const bool tests = record.value("testsRequired", true);
     if (o.action == "show") {
-        cout << record.dump(2) << "\n";
+        std::cout << record.dump(2) << "\n";
         return 0;
     }
     auto opts = restore(o, record.at("options"));
@@ -714,17 +715,17 @@ int review_command(const Options &o, const DependencySelection &selection) {
     report["exitCode"] = all ? 0 : 1;
     write(dir / ("review-" + nonce() + ".json"), report.dump(2) + "\n");
     if (o.json)
-        cout << report.dump(2) << "\n";
+        std::cout << report.dump(2) << "\n";
     else {
         for (auto &item : report.at("candidates")) {
-            cout << item.at("status").get<string>() << "  " << item.at("name").get<string>() << "  "
+            std::cout << item.at("status").get<string>() << "  " << item.at("name").get<string>() << "  "
                  << item.at("changed").size() << " edits, " << item.at("cases").size() << " cases, "
                  << item.at("scenarios").size() << " frozen calls\n";
             if (item.at("reason") != "")
-                cerr << item.at("reason").get<string>() << "\n";
+                std::cerr << item.at("reason").get<string>() << "\n";
         }
         if (report.at("applied").get<bool>())
-            cout << "Applied to " << u8(root) << "\n";
+            std::cout << "Applied to " << u8(root) << "\n";
     }
     return all ? 0 : 1;
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "../src/cps.hpp"
+#include <iostream>
 #include "../src/cps_version_expression.hpp"
 #include <algorithm>
 #include <cassert>

@@ -1,4 +1,5 @@
 #include "upstream.hpp"
+#include <iostream>
 #include "package_registry.hpp"
 #include "conda.hpp"
 #include <syncstream>
@@ -288,7 +289,7 @@ void download(const Strings &urls, const Path &to, const string &integrity) {
                     throw;
                 mismatch = e.what();
                 issues.push_back(label + " (integrity)");
-                std::osyncstream(cerr) << "  Rejected  " << label << " (integrity)\n";
+                std::osyncstream(std::cerr) << "  Rejected  " << label << " (integrity)\n";
                 continue;
             }
         }

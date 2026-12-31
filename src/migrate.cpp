@@ -1,4 +1,5 @@
 #include "manifest.hpp"
+#include <iostream>
 #include "migration_ir.hpp"
 #include "migration_json.hpp"
 #include "upstream.hpp"
@@ -485,12 +486,12 @@ int migrate_cmake(const Options &settings) {
     if (!o.out.empty())
         return generate_candidate(source, result, o);
     if (o.json) {
-        cout << result.dump(2) << "\n";
+        std::cout << result.dump(2) << "\n";
         return 0;
     }
     for (auto &b : result["builds"]) {
         for (auto &c : b.at("configs")) {
-            cout << b.at("build").get<string>() << " / " << c.at("name").get<string>() << "   "
+            std::cout << b.at("build").get<string>() << " / " << c.at("name").get<string>() << "   "
                  << b.at("generator").get<string>() << "\n";
             size_t utility_count = 0;
             for (auto &t : c.at("targets")) {
@@ -498,34 +499,34 @@ int migrate_cmake(const Options &settings) {
                     ++utility_count;
                     continue;
                 }
-                cout << "  " << t.at("name").get<string>() << "  " << t.at("type").get<string>()
+                std::cout << "  " << t.at("name").get<string>() << "  " << t.at("type").get<string>()
                      << "  →  " << t.at("candidate").get<string>() << "\n";
                 for (auto &g : t.at("compileGroups")) {
-                    cout << "    " << g.at("language").get<string>() << g.value("standard", "")
+                    std::cout << "    " << g.at("language").get<string>() << g.value("standard", "")
                          << "  " << join(g.at("flags").get<Strings>(), " ") << "\n";
                     for (auto &d : g.at("defines")) {
-                        cout << "    " << d.at("value").get<string>();
+                        std::cout << "    " << d.at("value").get<string>();
                         if (!d.at("origin").is_null())
-                            cout << "   " << d["origin"]["file"].get<string>() << ":"
-                                 << d["origin"]["line"];
-                        cout << "\n";
+                            std::cout << "   " << d["origin"]["file"].get<string>() << ":"
+                                 << d["origin"]["line"].dump();
+                        std::cout << "\n";
                     }
                 }
                 for (auto &dest : t.at("install"))
-                    cout << "    install → " << dest.get<string>() << "\n";
+                    std::cout << "    install → " << dest.get<string>() << "\n";
                 for (auto &note : t.at("review"))
-                    cout << "    review  " << note.get<string>() << "\n";
+                    std::cout << "    review  " << note.get<string>() << "\n";
             }
             if (utility_count)
-                cout << "  " << utility_count << " utility targets retained in --json\n";
+                std::cout << "  " << utility_count << " utility targets retained in --json\n";
         }
         if (b.at("testDiscovery") == "not-collected")
-            cout << "  tests  not collected\n";
+            std::cout << "  tests  not collected\n";
         for (auto &test : b.at("tests"))
-            cout << "  test   " << test.at("name").get<string>() << "  "
+            std::cout << "  test   " << test.at("name").get<string>() << "  "
                  << test.value("program", "") << "\n";
     }
-    cout << "Read only. No project code executed. Build equivalence not checked.\n";
+    std::cout << "Read only. No project code executed. Build equivalence not checked.\n";
     return 0;
 }
 } // namespace cx

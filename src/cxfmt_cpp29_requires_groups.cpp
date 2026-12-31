@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_cpp29_requires_groups.hpp"
 #include <algorithm>
-#include <cctype>
+#include "cxfmt_ascii.hpp"
+#include "cxfmt_owned_view.hpp"
 #include <string>
 #include <vector>
 
@@ -14,16 +15,17 @@ bool barrier(const Token& t) {
     return t.disabled || t.kind == Kind::directive || t.kind == Kind::opaque;
 }
 bool space_only(const std::string& s) {
-    return std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isspace(c) != 0; });
+    return std::all_of(s.begin(), s.end(), [](unsigned char c) { return formatter_ascii_space(c); });
 }
 bool uppercase_macro(std::string_view s, const Style& style) {
-    if (std::find(style.macros.begin(), style.macros.end(), s) != style.macros.end()) return true;
+    for (const auto& configured : style.macros)
+        if (borrow_format_bytes(configured) == s) return true;
     if (!style.preserve_uppercase_macros || s.empty()) return false;
     bool letter = false;
     for (unsigned char c : s) {
-        if (std::islower(c)) return false;
-        if (std::isupper(c)) letter = true;
-        if (!std::isalnum(c) && c != '_') return false;
+        if (formatter_ascii_lower(c)) return false;
+        if (formatter_ascii_upper(c)) letter = true;
+        if (!formatter_ascii_alnum(c) && c != '_') return false;
     }
     return letter;
 }
@@ -75,13 +77,13 @@ class RequiresLayout {
             }
         };
         for (std::size_t k = 0; k <= i && k < n; ++k) {
-            scan(l.gaps[k]);
+            scan(borrow_format_bytes(l.gaps[k]));
             if (k < i) scan(t[k].text);
         }
         return width;
     }
     std::string line(unsigned width) const {
-        std::string s(nl);
+        std::string s = own_format_bytes(nl);
         unsigned unit = style.indent_width ? style.indent_width : 1;
         if (style.use_tabs) {
             s.append(width / unit, '\t');

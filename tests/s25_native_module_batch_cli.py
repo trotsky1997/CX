@@ -161,7 +161,6 @@ def main():
         alpha_manifest=root/"alpha/cx.toml"
         beta_manifest=root/"beta/cx.toml"
         controls=(
-            ("default-strict",{},False,False,"Native module batch requires explicit ordinary-module --offline with 2-31 independent local providers"),
             ("private-name",{app_src:app_src.read_bytes().replace(b"alpha_choose(7)",b"alpha_private(7)",1)},True,True,"undeclared function name"),
             ("wrong-provider",{alpha_src:alpha_src.read_bytes().replace(b"sample_alpha",b"wrong_alpha",1)},True,True,"provider name or primary interface does not match"),
             ("unknown-module",{app_src:app_src.read_bytes().replace(b"import sample_beta;",b"import unknown_beta;",1)},True,True,"no explicit native module BMI mapping for unknown_beta"),

@@ -4,7 +4,7 @@
 #include <cx/test/unit.hpp>
 #include <algorithm>
 #include <iostream>
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
 #include <string>
 #include <vector>
 

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <expected>
 #include <span>
+#include "result_format.hpp"
 #include <string_view>
 
 namespace cx {
@@ -126,15 +127,7 @@ class Error {
         const std::array<std::string_view, 4> parts{
             code(), op.empty() ? "" : " [", op, op.empty() ? "" : "]"};
         FormatResult result{};
-        for (const auto part : parts) {
-            for (std::size_t i = 0; i < part.size(); ++i) {
-                if (result.written < buffer.size()) {
-                    buffer[result.written] = part[i];
-                    ++result.written;
-                }
-                ++result.required;
-            }
-        }
+        detail::format_parts(buffer, parts, result);
         return result;
     }
 

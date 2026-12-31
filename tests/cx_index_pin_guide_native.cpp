@@ -2,7 +2,7 @@
 // Execute the actual authored guide recipe, not an included test entry point.
 #include "catalog_http_local.hpp"
 #include <cx/api/test_client.hpp>
-#include <nlohmann/json.hpp>
+#include <cx/json_profile.hpp>
 #include <sqlite3.h>
 #include <cassert>
 #include <fstream>

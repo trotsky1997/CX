@@ -2,6 +2,7 @@
 // Compatibility source intentionally includes the legacy JSON scenario adapter.
 // cx-test's unit.hpp/unit.cpp themselves have no dependency on that adapter/JSON.
 #include "cx/test.hpp"
+#include <iostream>
 #include "cx/test/unit.hpp"
 #include "cx/test/runner_main.hpp"
 #include <cassert>

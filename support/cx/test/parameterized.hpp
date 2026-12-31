@@ -4,6 +4,7 @@
 #include "cx/test/unit.hpp"
 #include "cx/test/detail/fixture_lifecycle.hpp"
 
+#include <concepts>
 #include <memory>
 #include <string>
 #include <string_view>

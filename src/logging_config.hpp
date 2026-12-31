@@ -1,6 +1,7 @@
 #pragma once
 // SPDX-License-Identifier: Apache-2.0
 #include "cx.hpp"
+#include "logging_action.hpp"
 #include <cx/logging/file_sink.hpp>
 #include <cx/logging/async_sink.hpp>
 #include <cx/logging/filter.hpp>
@@ -45,9 +46,4 @@ void tool_event(logging::Level level,std::string_view category,std::string_view 
                 std::span<const logging::Field> fields={}) noexcept;
 void tool_process_finished(const Path&,const internal::ProcessResult&,bool captured,
                            std::chrono::microseconds elapsed) noexcept;
-int logged_operation(const Json&,const Path&,const string& command,const string& target,
-                     const std::function<int()>& action);
-// Optional logging for tool commands that are also usable outside a project.
-int logged_tool(const Path& directory,const string& command,const string& target,
-                const std::function<int()>& action);
 } // namespace cx::logging_config

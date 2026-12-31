@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_cpp_contract_layout.hpp"
 
+#include "cxfmt_owned_view.hpp"
 #include <algorithm>
 #include <limits>
 #include <vector>
@@ -30,8 +31,8 @@ bool one_of(std::string_view s, std::initializer_list<std::string_view> choices)
 }
 bool macro(const Token& t, const Style& style) {
     if (t.kind != Kind::word) return false;
-    if (std::find(style.macros.begin(), style.macros.end(), t.text) != style.macros.end())
-        return true;
+    for (const auto& configured : style.macros)
+        if (borrow_format_bytes(configured) == t.text) return true;
     if (!style.preserve_uppercase_macros) return false;
     bool upper = false;
     for (char c : t.text) {
@@ -93,8 +94,8 @@ struct Contracts {
     void space(Index i, std::string_view value) {
         if (i >= t.size() || t[i].disabled || (i && t[i-1].disabled)) return;
         if (barrier(t[i]) || (i && barrier(t[i-1]))) return;
-        if (!contains_line(original_gap(i)) && !contains_line(layout.gaps[i]))
-            layout.gaps[i] = value;
+        if (!contains_line(original_gap(i)) && !contains_line(borrow_format_bytes(layout.gaps[i])))
+            layout.gaps[i] = own_format_bytes(value);
     }
     // Read the line indentation from the layout, including changes made by
     // earlier passes. Ignore columns occupied by tokens on the same line.
@@ -117,25 +118,25 @@ struct Contracts {
             }
         };
         for (Index p = 0; p <= i; ++p) {
-            consume(layout.gaps[p]);
+            consume(borrow_format_bytes(layout.gaps[p]));
             if (p < i) consume(t[p].text);
         }
         return columns / width;
     }
     std::string line_indent(unsigned depth) const {
-        return std::string(newline) + indentation(style, depth);
+        return own_format_bytes(newline) + indentation(style, depth);
     }
     std::string predicate_indent(unsigned depth) const {
         // A broken clause gets one indentation level plus the continuation
         // offset. Existing multiline clauses retain the same convention when
         // block breaking is enabled. Keep the offset in spaces with tabs.
         const unsigned base = depth + (style.break_blocks ? 1u : 0u);
-        return std::string(newline) + indentation(style, base) +
+        return own_format_bytes(newline) + indentation(style, base) +
                std::string(style.continuation_indent, ' ');
     }
     bool safe_line_gap(Index i, const std::string& value) {
         if (i >= t.size() || barrier(t[i]) || (i && barrier(t[i-1]))) return false;
-        if (!contains_line(original_gap(i)) && !contains_line(layout.gaps[i])) return false;
+        if (!contains_line(original_gap(i)) && !contains_line(borrow_format_bytes(layout.gaps[i]))) return false;
         layout.gaps[i] = value;
         return true;
     }
@@ -177,7 +178,7 @@ struct Contracts {
         const bool multi = contains_line(source.substr(t[open].end, t[close].begin - t[open].end)) ||
                            [&] {
                                for (Index i = open + 1; i <= close; ++i)
-                                   if (contains_line(layout.gaps[i])) return true;
+                                   if (contains_line(borrow_format_bytes(layout.gaps[i]))) return true;
                                return false;
                            }();
         if (multi || (style.break_blocks && long_line(keyword, close))) {

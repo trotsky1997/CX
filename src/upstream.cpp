@@ -6,6 +6,7 @@
 #include "vendor.hpp"
 #include "catalog_resolution.hpp"
 #include "cps_consumer.hpp"
+#include <cctype>
 #include <algorithm>
 #include <functional>
 #include <regex>

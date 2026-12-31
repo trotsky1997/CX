@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cuda.hpp"
+#include <iostream>
 #include "output.hpp"
 #include "safety.hpp"
 #include "windows.hpp"
@@ -529,13 +530,13 @@ int cuda_command(const Options &opt) {
         result["linkerDriver"] = cc.data();
     }
     if (opt.json)
-        cout << json_text(result);
+        std::cout << json_text(result);
     else {
-        cout << "CUDA " << result["nvcc"].get<string>() << "  " << u8(gpu->driver) << "\n";
+        std::cout << "CUDA " << result["nvcc"].get<string>() << "  " << u8(gpu->driver) << "\n";
         if (result.contains("cudnn"))
-            cout << "cuDNN " << result["cudnn"].get<string>() << "\n";
+            std::cout << "cuDNN " << result["cudnn"].get<string>() << "\n";
         if (result.contains("device"))
-            cout << "GPU probe passed  " << result["device"].dump() << "\n";
+            std::cout << "GPU probe passed  " << result["device"].dump() << "\n";
     }
     return 0;
 }

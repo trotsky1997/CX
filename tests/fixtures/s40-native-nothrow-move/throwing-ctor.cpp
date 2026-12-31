@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
+#include <type_traits>
+struct Throwing { Throwing(Throwing&&) noexcept(false); };
+static_assert(std::is_nothrow_move_constructible<Throwing>::value);

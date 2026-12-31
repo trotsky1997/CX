@@ -344,6 +344,13 @@ sources = [
     "src/cxfmt_lexer.cpp",
     "src/cxfmt_cpp_contract_layout.cpp",
     "src/cxfmt_toml.cpp",
+    "src/native_toml_source.cpp",
+    "src/native_toml_lexer.cpp",
+    "src/native_toml_scalar.cpp",
+    "src/native_toml_tree.cpp",
+    "src/native_toml_parser_internal.cpp",
+    "src/native_toml_value.cpp",
+    "src/native_toml_parser.cpp",
     "src/cxfmt_capnp.cpp",
     "src/cxlint_command.cpp",
     "src/cxlint_facts.cpp",
@@ -527,13 +534,15 @@ sources = [
     "src/arguments.cpp",
     "src/config.cpp",
     "src/manifest.cpp",
-    "src/toml.cpp", "src/manifest_parse.cpp",
+    "src/toml.cpp", "src/manifest_locations.cpp", "src/manifest_parse.cpp",
     "src/system.cpp",
     "src/system_primitives.cpp",
+    "src/text_primitives.cpp",
     "src/path_conversion.cpp",
     "src/child.cpp",
     "src/codec.cpp",
     "src/digest.cpp",
+    "src/content_hash.cpp",
     "src/project.cpp",
     "src/project_machine.cpp",
     "src/plan.cpp",
@@ -572,6 +581,13 @@ sources = [
     "src/index.cpp",
     "src/dependencies.cpp",
     "src/locked_sources.cpp",
+    "src/formal_arguments.cpp",
+    "src/formal_command.cpp",
+    "src/formal_evidence.cpp",
+    "src/formal_report_json.cpp",
+    "src/formal_historical_receipt.cpp",
+    "src/formal_view.cpp",
+    "src/formal_inventory.cpp",
     "src/evidence_scope.cpp",
     "src/review_scenarios.cpp",
     "src/review_dependencies.cpp",
@@ -581,6 +597,7 @@ sources = [
     "src/interactive_source.cpp",
     "src/programs.cpp",
     "src/features.cpp",
+    "src/feature_catalog.cpp",
     "src/distribution.cpp",
     "src/runner.cpp",
     "src/scenario.cpp",
@@ -633,6 +650,8 @@ sources = [
     "src/diagnostic.cpp",
     "src/diagnostic_facts.cpp",
     "src/diagnostic_rules.cpp",
+    "src/compiler_messages.cpp",
+    "src/diagnostic_safety.cpp",
     "src/diagnostic_view.cpp",
     "src/explain.cpp",
     "src/audit.cpp",
@@ -655,10 +674,9 @@ link = ["-lsqlite3", "-larchive", "-lyaml", "-pthread"]
 link-release = ["-s", "-Wl,--gc-sections"]
 
 [native.common]
-includes = ["src", "support", "examples/core-next/compat"]
+includes = ["src", "support", "examples/core-next/compat", "third_party/include"]
 defines = ["CX_HAS_IPC=1", "CX_WITH_TENSOR=1", "CX_EMBED_SCHEMA", 'CX_VERSION="0.1.0-dev"', "NOMINMAX", "WIN32_LEAN_AND_MEAN"]
 flags = ["-Wall", "-Wextra", "-Wpedantic"]
-system-includes = ["third_party/include"]
 
 [native.target.linux-x64]
 link = ["-lcrypto"]

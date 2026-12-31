@@ -95,17 +95,17 @@ std::optional<string> string_member(const Json &record, const char *name) {
     return at->get<string>();
 }
 string portable_path(string value, const Path &root) {
-    std::replace(value.begin(), value.end(), '\\', '/');
+    normalize_pattern_separators(value);
     if (value.empty()) return value;
     auto file = path(value).lexically_normal();
     if (!root.empty()) {
         auto base = u8(root);
-        std::replace(base.begin(), base.end(), '\\', '/');
+        normalize_pattern_separators(base);
         auto relative = file.lexically_relative(path(base).lexically_normal());
         if (!relative.empty() && *relative.begin() != "..") file = std::move(relative);
     }
     auto result = u8(file);
-    std::replace(result.begin(), result.end(), '\\', '/');
+    normalize_pattern_separators(result);
     return result;
 }
 std::optional<string> fact(const Json &record, const string &name, const Path &root) {

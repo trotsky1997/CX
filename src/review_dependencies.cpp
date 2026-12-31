@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "review_dependencies.hpp"
+#include <iostream>
 #include "manifest.hpp"
 #include "inputs.hpp"
 #include <sstream>
@@ -582,7 +583,7 @@ ReviewInstall::~ReviewInstall() {
         if (new_store && fs::is_empty(store))
             fs::remove(store);
     } catch (const std::exception &e) {
-        cerr << "cx[rollback] could not restore the package store: " << e.what() << "\n";
+        std::cerr << "cx[rollback] could not restore the package store: " << e.what() << "\n";
     }
 }
 } // namespace cx

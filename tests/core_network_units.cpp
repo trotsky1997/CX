@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cx/net.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstddef>
@@ -36,11 +37,15 @@ void endpoint_values_and_formatting() {
     assert(v6.scope_id() == 7);
     assert(v6.address_bytes()[15] == byte(1));
 
-    auto parsed4 = Endpoint::parse("127.0.0.1:65535");
+    const auto valid_text = cx::TextView::check("127.0.0.1:65535");
+    assert(valid_text);
+    auto parsed4 = Endpoint::parse(*valid_text);
     assert(parsed4);
     assert(parsed4.value().family() == AddressFamily::ipv4);
     assert(parsed4.value().port() == 65535);
-    auto bad_port = Endpoint::parse("127.0.0.1:65536");
+    const auto overflow_text = cx::TextView::check("127.0.0.1:65536");
+    assert(overflow_text);
+    auto bad_port = Endpoint::parse(*overflow_text);
     assert(!bad_port);
 
     std::array<char, 64> formatted{};

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cmake_frontend.hpp"
+#include <iostream>
 #include <cassert>
 #include <chrono>
 using namespace cx;

@@ -4,6 +4,7 @@
 #include <iostream>
 #include <string_view>
 #include <stop_token>
+#include <regex>
 
 namespace {
 int fail(int code, std::string_view message) {
@@ -42,9 +43,15 @@ int main() {
 
     auto empty = LinearRegex::compile("");
     auto empty_branch = LinearRegex::compile("a|");
-    if (!empty || !is_match(empty->search("abc"), 0, 0) ||
+    // The empty branch matches at the same origin as 'a'. Check the
+    // selected extent independently and exercise the empty-only case.
+    std::cmatch reference;
+    if (!std::regex_search("abc", reference, std::regex("a|")) ||
+        reference.position() != 0 || reference.length() != 1 ||
+        !empty || !is_match(empty->search("abc"), 0, 0) ||
         !is_match(empty->full_match(""), 0, 0) ||
-        !empty_branch || !is_match(empty_branch->search("abc"), 0, 0))
+        !empty_branch || !is_match(empty_branch->search("abc"), 0, 1) ||
+        !is_match(empty_branch->search("zzz"), 0, 0))
         return fail(3, "empty pattern or branch");
 
     auto longest = LinearRegex::compile("a|aa");
@@ -101,8 +108,12 @@ int main() {
     if (!is_error(backref, LinearRegexErrorCode::unsupported) ||
         !is_error(lookahead, LinearRegexErrorCode::unsupported) ||
         !is_error(lookbehind, LinearRegexErrorCode::unsupported) ||
-        !is_error(counted_repeat, LinearRegexErrorCode::unsupported))
-        return fail(11, "unsupported backreference, lookaround, or counted repetition");
+        !is_error(LinearRegex::compile("a{2}?"), LinearRegexErrorCode::unsupported) ||
+        !counted_repeat || !std::regex_match("aa", std::regex("a{2}")) ||
+        std::regex_match("a", std::regex("a{2}")) ||
+        !is_match(counted_repeat->full_match("aa"), 0, 2) ||
+        !is_no_match(counted_repeat->full_match("a")))
+        return fail(11, "backreferences, lookaround, counted and lazy repetition");
 
     LinearRegexOptions pattern_limited;
     pattern_limited.max_pattern_bytes = 2;

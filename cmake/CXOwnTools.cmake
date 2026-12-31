@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 add_library(cx-fmt-implementation STATIC
+  src/native_toml_source.cpp src/native_toml_lexer.cpp src/native_toml_scalar.cpp src/native_toml_tree.cpp
+  src/native_toml_parser_internal.cpp src/native_toml_value.cpp src/native_toml_parser.cpp
   src/cxfmt_cpp2_parameter_modes.cpp src/cxfmt_cpp2_import_layout.cpp src/cxfmt_cpp2_contract_layout.cpp src/cxfmt_cpp29_requires_groups.cpp src/cxfmt_preprocessor_layout.cpp src/cxfmt_module_imports.cpp src/cxfmt_initializer_layout.cpp
   src/cxfmt_range_edits.cpp src/cxfmt_capnp_annotations.cpp src/cxfmt_cpp2.cpp src/cxfmt.cpp src/cxfmt_lexer.cpp src/cxfmt_cpp.cpp src/cxfmt_cpp_contract_layout.cpp src/cxfmt_toml.cpp src/cxfmt_capnp.cpp src/cxfmt_json_layout.cpp src/cxfmt_markdown.cpp
   src/cxfmt_editorconfig.cpp src/cxfmt_editorconfig_path.cpp src/cxfmt_includes.cpp)
@@ -10,6 +12,7 @@ add_library(CX::FMT ALIAS cx-fmt-implementation)
 
 add_executable(cxfmt src/cxfmt_main.cpp)
 target_link_libraries(cxfmt PRIVATE CX::FMT)
+target_include_directories(cxfmt PRIVATE support)
 target_include_directories(cxfmt SYSTEM PRIVATE third_party/include)
 install(TARGETS cxfmt RUNTIME DESTINATION bin COMPONENT Runtime)
 

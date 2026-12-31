@@ -1,4 +1,5 @@
 #include "service.hpp"
+#include <iostream>
 #include "resolutions.hpp"
 #include "evidence_scope.hpp"
 #include "scenario.hpp"
@@ -283,17 +284,17 @@ int cached_query(const Options &opt, const CachedQuery &mode) {
         result["exitCode"] = 1;
     }
     if (opt.json)
-        cout << result.dump(2) << "\n";
+        std::cout << result.dump(2) << "\n";
     else {
-        cout << status << "  " << result.at("snapshot").get<string>() << "\n"
+        std::cout << status << "  " << result.at("snapshot").get<string>() << "\n"
              << result.at("freshness").at("scope").get<string>() << "\n";
         if (blocked)
-            cerr << "Rerun the non-cached query to refresh this selection.\n";
+            std::cerr << "Rerun the non-cached query to refresh this selection.\n";
         else {
             for (const auto &row : result.at("data").at("rows"))
-                cout << row.dump() << "\n";
+                std::cout << row.dump() << "\n";
             if (result.at("data").at("truncated").get<bool>())
-                cerr << "Results truncated. Raise --limit to see more rows.\n";
+                std::cerr << "Results truncated. Raise --limit to see more rows.\n";
         }
     }
     return blocked ? 1 : 0;
@@ -372,7 +373,7 @@ int project_service(const Options &o) {
         if (notification)
             continue;
         reply["id"] = id;
-        cout << reply.dump(-1, ' ', false, Json::error_handler_t::replace) << "\n" << std::flush;
+        std::cout << reply.dump(-1, ' ', false, Json::error_handler_t::replace) << "\n" << std::flush;
     }
     return 0;
 }

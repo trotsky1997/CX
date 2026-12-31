@@ -42,7 +42,7 @@ void assign(Properties& p, const std::string& key, const std::string& value,
     else if (key == "indent_style") {
         const auto v=lower(value); if (v=="tab") p.use_tabs=true; else if(v=="space") p.use_tabs=false; else bad();
     } else if (key == "indent_size") {
-        if (lower(value)=="tab") p.indent_size.reset(); else if(parse_uint(value,n)) p.indent_size=n; else bad();
+        if (value == "tab" || value == "unset") p.indent_size.reset(); else if(parse_uint(value,n)) p.indent_size=n; else bad();
     } else if (key == "tab_width") { if(parse_uint(value,n)) p.tab_width=n; else bad(); }
     else if (key == "end_of_line") { const auto v=lower(value); if(v=="lf"||v=="crlf"||v=="cr") p.end_of_line=v; else bad(); }
     else if (key == "insert_final_newline") { if(parse_bool(value,b)) p.insert_final_newline=b; else bad(); }
@@ -145,5 +145,5 @@ Applied apply(const Document& d, std::string_view path) {
     }
     return a;
 }
-Applied read_apply(std::string_view text, std::string_view path) { return apply(parse(text),path); }
+Applied read_apply(std::string_view text, std::string_view path) { return cx::fmt::editorconfig::apply(parse(text), path); }
 } // namespace cx::fmt::editorconfig

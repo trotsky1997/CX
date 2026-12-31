@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include <iostream>
 #include "safety.hpp"
 #include "unified_diff.hpp"
 #include <yaml.h>
@@ -128,10 +129,10 @@ int clang_tidy_project(const Options &opt) {
     auto check = run_process(this_exe(), args, fs::current_path());
     if (check.status) {
         if (opt.json)
-            cout << Json{{"status", check.status}, {"stage", "check"}, {"stderr", check.err}}.dump()
+            std::cout << Json{{"status", check.status}, {"stage", "check"}, {"stderr", check.err}}.dump()
                  << "\n";
         else
-            cerr << check.err;
+            std::cerr << check.err;
         return 1;
     }
     auto db = project.root / ".cx";
@@ -201,7 +202,7 @@ int clang_tidy_project(const Options &opt) {
                          "--export-fixes=" + u8(diagnostics_file), "-p", u8(db), u8(file)},
                         project.root);
         if (!opt.json && (!result.out.empty() || !result.err.empty()))
-            cerr << result.out << result.err;
+            std::cerr << result.out << result.err;
         if (result.status)
             fail("lint", result.out + result.err);
         auto rows = diagnostics(diagnostics_file);
@@ -298,7 +299,7 @@ int clang_tidy_project(const Options &opt) {
             }
         }
         if (!opt.json)
-            cout << diff;
+            std::cout << diff;
         if (opt.apply && !patches.empty()) {
             for (const auto &[file, p] : patches)
                 if (!unchanged(file, p.before))
@@ -331,7 +332,7 @@ int clang_tidy_project(const Options &opt) {
     }
     int status = (opt.strict && !events.empty()) ? 1 : 0;
     if (opt.json)
-        cout << Json{{"schema", 1},
+        std::cout << Json{{"schema", 1},
                      {"engine", "clang-tidy"},
                      {"checked", scanned.size()},
                      {"status", status},
@@ -341,7 +342,7 @@ int clang_tidy_project(const Options &opt) {
                     .dump(2)
              << "\n";
     else
-        cerr << "    Lint  " << events.size() << " finding(s), " << scanned.size() << " files\n";
+        std::cerr << "    Lint  " << events.size() << " finding(s), " << scanned.size() << " files\n";
     return status;
 }
 } // namespace cx

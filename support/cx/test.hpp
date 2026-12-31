@@ -30,8 +30,8 @@ template <class Check> int scenario(int argc, char **argv, std::string_view entr
         std::cout << "CX_RESULT " << json{{"actual", actual}}.dump() << "\n";
         if (value_matches(actual, sample.at("want"), sample.value("tolerance", 0.)))
             return 0;
-        std::cerr << entry << " [" << argv[1] << "] expected " << sample.at("want") << ", got "
-                  << actual << "\n";
+        std::cerr << entry << " [" << argv[1] << "] expected " << sample.at("want").dump() << ", got "
+                  << actual.dump() << "\n";
     } catch (const std::exception &e) {
         std::cerr << entry << " [" << argv[1] << "] " << e.what() << "\n";
     }
