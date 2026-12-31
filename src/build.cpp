@@ -2093,7 +2093,7 @@ int execute_native_module_batch(const Plan& plan,const Compiler& cc,const Option
         {"incremental",native_incremental_work("ordinary-module",compiler_actions,compiled,reused,linked.linked,batch_actions,saved)},
         {"timings",{{"batchActionUs",batch_us},{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
                   std::chrono::steady_clock::now()-started).count()}}}};
-    data["incremental"]["cacheWork"]=cache.work();
+    cache.append_work(data["incremental"]);
     if(batch)data["nativeModuleBatch"]=*batch;
     if(opt.command=="run")return launch(executable,opt,plan.root,data);
     if(opt.json)build_event(opt,data);
@@ -2508,7 +2508,7 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
                {"incremental",native_incremental_work("ordinary-native",compiled,compiled,reused,linked.linked,0,saved)},
                {"timings",{{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
                        std::chrono::steady_clock::now()-started).count()}}}};
-    data["incremental"]["cacheWork"]=cache.work();
+    cache.append_work(data["incremental"]);
     if(cps_selected)data["nativeCps"]=std::move(cps_material);
     if(opt.command=="run")return launch(executable,native_app_run_options(config,opt),plan.root,data);
     if(opt.command=="test") {

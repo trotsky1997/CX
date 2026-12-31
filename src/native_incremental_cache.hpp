@@ -131,6 +131,57 @@ struct Projection {
     std::vector<Input> inputs;
     std::vector<std::string_view> absent;
 };
+// Bounded routing hint for paths with long shared roots. Sample the
+// prefix, then consume the tail byte-for-byte. It never identifies a
+// path: both tables compare complete spellings, including skipped bytes.
+inline std::size_t path_hint(std::string_view name) {
+    const auto count=name.size();
+    std::size_t value=count,i=0;
+    for(;i+16<count;i+=6)value=value*131+static_cast<unsigned char>(name[i]);
+    for(;i<count;++i)value=value*131+static_cast<unsigned char>(name[i]);
+    return value^(value>>16);
+}
+// Inputs occupy slots 1..N. Once all inputs are consumed, later slots
+// address absent names. The high bit distinguishes a second probe from
+// the first probe of a file that was already listed as an input.
+class PathIndex {
+    static constexpr std::uint16_t probed=0x8000;
+    static_assert(2*native_incremental_path_limit<probed);
+    std::vector<std::uint16_t> slots_;
+public:
+    PathIndex(std::size_t inputs,std::uint64_t attempts) {
+        const auto probes=attempts>native_incremental_path_limit?native_incremental_path_limit:attempts;
+        std::size_t capacity=8;
+        while(capacity<2*(inputs+probes))capacity*=2;
+        slots_.resize(capacity);
+    }
+    // A hash selects a starting slot only. Collisions require a full
+    // byte comparison. Every index names an earlier, completed row.
+    // A long cluster falls back to the ordinary strict JSON reader.
+    bool add(std::string_view name,const Projection& rows,bool probe,bool& opened) {
+        const auto mask=slots_.size()-1;
+        auto cursor=path_hint(name)&mask;
+        for(std::size_t step=0;step<64 && step<slots_.size();++step) {
+            auto& slot=slots_[cursor];
+            if(!slot) {
+                slot=static_cast<std::uint16_t>(rows.inputs.size()+rows.absent.size()+1);
+                if(probe)slot|=probed;
+                opened=false;
+                return true;
+            }
+            const std::size_t index=(slot & (probed-1))-1;
+            const auto prior=index<rows.inputs.size()?rows.inputs[index].name:rows.absent[index-rows.inputs.size()];
+            if(prior.size()==name.size()&&prior==name) {
+                if(!probe||(slot&probed))return false;
+                slot|=probed;
+                opened=true;
+                return true;
+            }
+            cursor=(cursor+1)&mask;
+        }
+        return false;
+    }
+};
 class Reader {
     std::string_view remaining;
     std::size_t path_bytes=0;
@@ -186,13 +237,14 @@ public:
            !take(",\"inputBytes\":")||!number(total)||total>native_incremental_dependency_bytes||
            !take(",\"inputIdentities\":")||!number(identities)||identities>native_incremental_path_limit||
            !take(",\"inputs\":["))return {};
-        std::set<std::string_view> inputs;
+        PathIndex paths(static_cast<std::size_t>(identities),attempts);
+        bool opened=false;
         result.inputs.reserve(static_cast<std::size_t>(identities));
         bool source_seen=false;
         do {
             std::string_view name;
             uint64_t device=0,inode=0,size=0;
-            if(inputs.size()>=identities||!lookup(name)||!inputs.insert(name).second||
+            if(result.inputs.size()>=identities||!lookup(name)||!paths.add(name,result,false,opened)||
                !take(",\"device\":")||!number(device)||!take(",\"inode\":")||!number(inode)||
                !take(",\"bytes\":")||!number(size)||size>total||
                !take(",\"sha256\":\"")||remaining.size()<66)return {};
@@ -203,14 +255,15 @@ public:
             if(name==file)source_seen=true;
             result.inputs.push_back({name,digest,device,inode,size});
         }while(take(","));
-        if(!source_seen||inputs.size()!=identities||total||!take("],\"includeProbes\":["))return {};
-        std::set<std::string_view> seen;
+        if(!source_seen||result.inputs.size()!=identities||total||!take("],\"includeProbes\":["))return {};
+        std::size_t seen=0;
         if(!take("]")) {
             do {
                 std::string_view name;
-                if(seen.size()>=native_incremental_path_limit||seen.size()>=attempts||
-                   !lookup(name)||!seen.insert(name).second||!take(",\"opened\":"))return {};
-                if(inputs.contains(name)) {
+                if(seen>=native_incremental_path_limit||seen>=attempts||
+                   !lookup(name)||!paths.add(name,result,true,opened)||!take(",\"opened\":"))return {};
+                ++seen;
+                if(opened) {
                     if(!take("true}"))return {};
                 } else {
                     if(!take("false}"))return {};
@@ -225,6 +278,55 @@ public:
         result.report={{"object",string(object)},{"objectBytes",extent},{"safety","ordinary-native"}};
         return result;
     }
+};
+// The map owns observations for one invocation and retains the original
+// ordered traversal at each consistency barrier. Map insertions do not
+// invalidate stored entries. No entry is erased or updated. The caller
+// serializes all access under observations_mutex_.
+struct Observation {
+    // A present empty file still has a full digest.
+    string digest;
+    uint64_t device=0,inode=0,bytes=0;
+};
+class Observations {
+    struct PathOrder {
+        using is_transparent=void;
+        bool operator()(std::string_view a,std::string_view b)const {return a<b;}
+    };
+    using Entries=std::map<string,Observation,PathOrder>;
+    Entries rows_;
+    // A bounded index for repeated paths. A collision or empty slot falls
+    // through to the map. Never retain a view into a dependency sidecar.
+    std::vector<const Entries::value_type*> recent_;
+    static constexpr std::size_t slots=4*native_incremental_path_limit;
+    static_assert((slots&(slots-1))==0);
+public:
+    std::uint64_t index_hits=0;
+    Observations()=default;
+    Observations(const Observations&)=delete;
+    Observations& operator=(const Observations&)=delete;
+    const Observation* find(std::string_view name) {
+        if(rows_.size()>=256 && recent_.empty())recent_.resize(slots);
+        std::size_t index=0;
+        if(!recent_.empty()) {
+            index=path_hint(name)&(slots-1);
+            const auto* row=recent_[index];
+            if(row && row->first.size()==name.size() &&
+               std::string_view(row->first.data(),row->first.size())==name) {
+                ++index_hits;
+                return &row->second;
+            }
+        }
+        const auto found=rows_.find(name);
+        if(found==rows_.end())return nullptr;
+        if(!recent_.empty())recent_[index]=&*found;
+        return &found->second;
+    }
+    void store(string name,Observation value) {
+        if(!rows_.emplace(std::move(name),std::move(value)).second)
+            fail("incremental","duplicate validated Native observation");
+    }
+    const Entries& ordered()const {return rows_;}
 };
 } // namespace native_dependency_detail
 
@@ -354,17 +456,71 @@ class NativeIncrementalCache {
     // Keep one content observation per spelling for this invocation only.
     // Each consistency barrier below rereads the live filesystem.
     mutable std::mutex observations_mutex_;
-    struct PathOrder {
-        using is_transparent=void;
-        bool operator()(std::string_view a,std::string_view b)const {return a<b;}
+    using Observation=native_dependency_detail::Observation;
+    mutable native_dependency_detail::Observations observations_;
+    struct SharedCounts {
+        uint64_t freshInputs=0,freshAbsent=0,repeatInputs=0,repeatAbsent=0;
+        uint64_t barriers=0,completed=0,barrierInputs=0,barrierAbsent=0;
     };
-    struct Observation {
-        // An empty digest denotes an absent probe. A present empty file
-        // has the full 64-character digest of its empty contents.
-        string digest;
-        uint64_t device=0,inode=0,bytes=0;
+    // Updated only under observations_mutex_, never atomics per lookup row.
+    mutable SharedCounts shared_;
+    enum class Miss {
+        ok,missingAction,invalidEntry,actionChanged,moduleInputs,sidecarBinding,inlineProof,inputShape,
+        inputPath,inputRead,inputIdentity,inputContent,changedProbe,conflictingProbe,outputShape,outputPath,
+        outputRole,outputRead,outputIdentity,dependencyReport,notCacheable,objectBinding,physicalProof,last
     };
-    mutable std::map<string,Observation,PathOrder> observations_;
+    enum class Route {scan,unit,archive,link,other,last};
+    struct Validation {
+        std::atomic<uint64_t> misses[static_cast<unsigned>(Miss::last)]{};
+        std::atomic<uint64_t> projection{0},document{0},embeddedProof{0},outputsOnly{0};
+        std::atomic<uint64_t> retained{0},requested{0},stored{0};
+    };
+    mutable Validation routes_[static_cast<unsigned>(Route::last)]{};
+    mutable std::atomic<uint64_t> scans_{0},offers_{0},fresh_reports_{0};
+    // Record publication work by role, independently of match() requests.
+    // Unknown artifact labels never create new keys or retain their spelling.
+    struct Materials {
+        std::atomic<uint64_t> object{0},bmi{0},module{0},dependencies{0},diagnostics{0},
+            impact{0},archive{0},executable{0},other{0};
+        void observe(std::string_view role) {
+            if(role=="object")count(object);
+            else if(role=="bmi")count(bmi);
+            else if(role=="moduleReport")count(module);
+            else if(role=="dependencies")count(dependencies);
+            else if(role=="diagnostics")count(diagnostics);
+            else if(role=="impact")count(impact);
+            else if(role=="archive")count(archive);
+            else if(role=="app"||role=="executable")count(executable);
+            else count(other);
+        }
+        Json data()const {
+            const auto read=[](const std::atomic<uint64_t>& v){return v.load(std::memory_order_relaxed);};
+            return {{"object",read(object)},{"bmi",read(bmi)},{"moduleReport",read(module)},
+                {"dependencies",read(dependencies)},{"diagnostics",read(diagnostics)},{"impact",read(impact)},
+                {"archive",read(archive)},{"executable",read(executable)},{"other",read(other)}};
+        }
+    };
+    mutable Materials invalid_;
+    Materials retained_,stored_;
+    const char* receipt_state_="missing";
+    Validation& route(const string& id,const Json& action)const {
+        auto tag=action.contains("source")?Route::unit:id=="link"?Route::link:
+                 id.starts_with("archive/")?Route::archive:Route::other;
+        return routes_[static_cast<unsigned>(tag)];
+    }
+    static Miss action_difference(const Json& prior,const Json& current) {
+        const bool before=prior.contains("moduleInputs"),after=current.contains("moduleInputs");
+        if(before!=after||(before&&prior.at("moduleInputs")!=current.at("moduleInputs")))return Miss::moduleInputs;
+        return Miss::actionChanged;
+    }
+    std::optional<NativeIncrementalHit> miss(Validation& route,Miss reason)const {
+        count(route.misses[static_cast<unsigned>(reason)]);
+        return {};
+    }
+    std::optional<NativeIncrementalHit> miss(Validation& route,Miss reason,std::string_view output)const {
+        invalid_.observe(output);
+        return miss(route,reason);
+    }
     static bool compact(const Json& action) {
         return action.is_object() && action.value("evidence",string{})=="native-sidecar-v1";
     }
@@ -480,47 +636,57 @@ public:
         const auto parent=artifact_root(project)/"native-incremental";
         receipt_=parent/(hash(context.dump())+".json");
         std::error_code error;
-        if(fs::weakly_canonical(parent,error)!=parent||error){writable_=false;return;}
+        if(fs::weakly_canonical(parent,error)!=parent||error){
+            receipt_state_="untrustedPath";writable_=false;return;
+        }
         if(native_dag_absent(receipt_))return;
         initial_=bytes(receipt_);
-        if(!initial_){writable_=false;return;}
+        if(!initial_){receipt_state_="unreadable";writable_=false;return;}
+        receipt_state_="invalid";
         auto document=native_incremental_json(*initial_);
         if(!document||document->size()!=3||!document->contains("schema")||document->at("schema")!="cx-native-incremental/1"||
            !document->contains("context")||document->at("context")!=context_||
            !document->contains("actions")||!document->at("actions").is_object()||
            document->at("actions").size()>native_incremental_action_limit)return;
         prior_=std::move(document->at("actions"));
+        receipt_state_="accepted";
     }
-    bool inputs_current(const Json& observed_inputs,const Strings& absent_paths)const {
+private:
+    Miss checked_inputs(const Json& observed_inputs,const Strings& absent_paths)const {
         if(!observed_inputs.is_array()||observed_inputs.size()>native_incremental_path_limit||
-           absent_paths.size()>native_incremental_path_limit)return false;
+           absent_paths.size()>native_incremental_path_limit)return Miss::inputShape;
         std::set<string> names;
         uint64_t total=0;
         for(const auto& row:observed_inputs) {
-            if(!native_incremental_input_identity(row))return false;
+            if(!native_incremental_input_identity(row))return Miss::inputShape;
             const auto& name=row.at("path").get_ref<const string&>();
             const auto extent=row.at("bytes").get<uint64_t>();
-            if(extent>native_dag_generation_bytes-total||!names.insert(name).second||
-               !allowed_input(path(name)))return false;
+            if(extent>native_dag_generation_bytes-total||!names.insert(name).second)return Miss::inputShape;
+            if(!allowed_input(path(name)))return Miss::inputPath;
             total+=extent;
             count(work_.inputReadAttempts);
             const auto actual=native_incremental_content(path(name));
-            if(actual)count(work_.inputReadBytes,actual->at("bytes").get<uint64_t>());
-            if(!actual||*actual!=row)return false;
+            if(!actual)return Miss::inputRead;
+            count(work_.inputReadBytes,actual->at("bytes").get<uint64_t>());
+            if(*actual!=row) {
+                if(actual->at("inode")!=row.at("inode")||actual->at("device")!=row.at("device"))
+                    return Miss::inputIdentity;
+                return Miss::inputContent;
+            }
         }
         for(const auto& name:absent_paths) {
-            if(!names.insert(name).second||!allowed_input(path(name)))return false;
+            if(!names.insert(name).second)return Miss::inputShape;
+            if(!allowed_input(path(name)))return Miss::inputPath;
             count(work_.absentProbes);
-            if(!native_dag_absent(path(name)))return false;
+            if(!native_dag_absent(path(name)))return Miss::changedProbe;
         }
-        return true;
+        return Miss::ok;
     }
     // A staged BMI can be named by a compiler report retained in the
     // published generation. Resolve precisely that one rename. The original
     // device, inode, size and content must still agree, and module verification
     // additionally binds the name and semantic interface to the selected BMI.
-private:
-    bool observed_file(const string& name,const Observation& expected)const {
+    Miss observed_file(const string& name,const Observation& expected)const {
         const Path raw=path(name);
         Path file=raw;
         const auto owner=raw.parent_path();
@@ -528,77 +694,108 @@ private:
         if(raw.extension()==".bmi" && owner.parent_path()==artifact_parent_ &&
            generation.starts_with(".pending-") && native_dag_absent(owner)) {
             file=artifact_parent_/generation.substr(9)/raw.filename();
-            if(!allowed_output(file))return false;
+            if(!allowed_output(file))return Miss::inputPath;
         }
-        if(!allowed_input(file))return false;
+        if(!allowed_input(file))return Miss::inputPath;
         count(work_.inputReadAttempts);
         auto actual=native_incremental_content(file);
-        if(!actual)return false;
+        if(!actual)return Miss::inputRead;
         count(work_.inputReadBytes,actual->at("bytes").get<uint64_t>());
-        return actual->at("device").get<uint64_t>()==expected.device &&
-               actual->at("inode").get<uint64_t>()==expected.inode &&
-               actual->at("bytes").get<uint64_t>()==expected.bytes &&
-               actual->at("digest").get_ref<const string&>()==expected.digest && u8(raw)==name;
+        if(actual->at("device").get<uint64_t>()!=expected.device ||
+           actual->at("inode").get<uint64_t>()!=expected.inode)return Miss::inputIdentity;
+        if(actual->at("bytes").get<uint64_t>()!=expected.bytes ||
+           actual->at("digest").get_ref<const string&>()!=expected.digest)return Miss::inputContent;
+        return u8(raw)==name?Miss::ok:Miss::inputPath;
     }
-    bool observe_input(const native_dependency_detail::Input& row)const {
-        const auto prior=observations_.find(row.name);
-        if(prior!=observations_.end()) {
-            const auto& old=prior->second;
-            return old.device==row.device && old.inode==row.inode &&
-                   old.bytes==row.bytes && old.digest==row.digest;
+    Miss observe_input(const native_dependency_detail::Input& row)const {
+        const auto* old=observations_.find(row.name);
+        if(old) {
+            if(old->digest.empty())return Miss::conflictingProbe;
+            if(old->device!=row.device||old->inode!=row.inode)return Miss::inputIdentity;
+            if(old->bytes!=row.bytes||old->digest!=row.digest)return Miss::inputContent;
+            ++shared_.repeatInputs;
+            return Miss::ok;
         }
         string name(row.name);
         Observation value{string(row.digest),row.device,row.inode,row.bytes};
-        if(!observed_file(name,value))return false;
-        observations_.emplace(std::move(name),std::move(value));
-        return true;
+        auto result=observed_file(name,value);
+        if(result!=Miss::ok)return result;
+        observations_.store(std::move(name),std::move(value));
+        ++shared_.freshInputs;
+        return Miss::ok;
     }
-    bool observe_absent(std::string_view candidate)const {
-        const auto prior=observations_.find(candidate);
-        if(prior!=observations_.end())return prior->second.digest.empty();
+    Miss observe_absent(std::string_view candidate)const {
+        if(const auto* old=observations_.find(candidate)) {
+            if(!old->digest.empty())return Miss::conflictingProbe;
+            ++shared_.repeatAbsent;
+            return Miss::ok;
+        }
         string name(candidate);
         const auto file=path(name);
-        if(!allowed_input(file))return false;
+        if(!allowed_input(file))return Miss::inputPath;
         count(work_.absentProbes);
-        if(!native_dag_absent(file))return false;
-        observations_.emplace(std::move(name),Observation{});
-        return true;
+        if(!native_dag_absent(file))return Miss::changedProbe;
+        observations_.store(std::move(name),Observation{});
+        ++shared_.freshAbsent;
+        return Miss::ok;
     }
-    bool observe_projection(const native_dependency_detail::Projection& deps)const {
-        // Reader has already checked all lengths, digest shapes, membership,
-        // accounting and syntax before any row can enter the invocation map.
+    Miss observe_projection(const native_dependency_detail::Projection& deps)const {
+        // Reader has checked all lengths, digest shapes, membership, accounting
+        // and syntax before any row can enter the invocation map.
         std::scoped_lock lock(observations_mutex_);
-        for(const auto& row:deps.inputs)if(!observe_input(row))return false;
-        for(const auto& name:deps.absent)if(!observe_absent(name))return false;
-        return true;
+        for(const auto& row:deps.inputs) {
+            auto result=observe_input(row);
+            if(result!=Miss::ok)return result;
+        }
+        for(const auto& name:deps.absent) {
+            auto result=observe_absent(name);
+            if(result!=Miss::ok)return result;
+        }
+        return Miss::ok;
     }
-public:
-    bool observe(const NativeIncrementalDeps& deps)const {
+    Miss observe_report(const NativeIncrementalDeps& deps)const {
         const auto& inputs=deps.observed_inputs;
         if(!inputs.is_array() || inputs.empty() || inputs.size()>native_incremental_path_limit ||
-           deps.absent_paths.size()>native_incremental_path_limit)return false;
+           deps.absent_paths.size()>native_incremental_path_limit)return Miss::inputShape;
         std::scoped_lock lock(observations_mutex_);
-        // A mismatch should cause a miss, without remembering stale entries
-        // from that receipt. Only verified current observations are memoized.
         for(const auto& row:inputs) {
-            if(!native_incremental_input_identity(row))return false;
-            if(!observe_input({row.at("path").get_ref<const string&>(),row.at("digest").get_ref<const string&>(),
-                               row.at("device").get<uint64_t>(),row.at("inode").get<uint64_t>(),
-                               row.at("bytes").get<uint64_t>()}))return false;
+            if(!native_incremental_input_identity(row))return Miss::inputShape;
+            auto result=observe_input({row.at("path").get_ref<const string&>(),row.at("digest").get_ref<const string&>(),
+                                       row.at("device").get<uint64_t>(),row.at("inode").get<uint64_t>(),
+                                       row.at("bytes").get<uint64_t>()});
+            if(result!=Miss::ok)return result;
         }
-        for(const auto& name:deps.absent_paths)if(!observe_absent(name))return false;
+        for(const auto& name:deps.absent_paths) {
+            auto result=observe_absent(name);
+            if(result!=Miss::ok)return result;
+        }
+        return Miss::ok;
+    }
+public:
+    bool inputs_current(const Json& inputs,const Strings& absent)const {
+        return checked_inputs(inputs,absent)==Miss::ok;
+    }
+    bool observe(const NativeIncrementalDeps& deps)const {
+        if(observe_report(deps)!=Miss::ok)return false;
+        count(fresh_reports_);
         return true;
     }
     void require_observations()const {
         std::scoped_lock lock(observations_mutex_);
-        for(const auto& [name,row]:observations_) {
+        ++shared_.barriers;
+        for(const auto& [name,row]:observations_.ordered()) {
             if(row.digest.empty()) {
+                ++shared_.barrierAbsent;
                 count(work_.absentProbes);
                 if(!allowed_input(path(name))||!native_dag_absent(path(name)))
                     fail("incremental","Native include search result changed during build: "+name);
-            } else if(!observed_file(name,row))
-                fail("incremental","Native source or include changed during build: "+name);
+            } else {
+                ++shared_.barrierInputs;
+                if(observed_file(name,row)!=Miss::ok)
+                    fail("incremental","Native source or include changed during build: "+name);
+            }
         }
+        ++shared_.completed;
     }
     static bool bound_sidecars(const Json& proof,const Json& identities) {
         if(!proof.is_object() || !identities.contains("object") ||
@@ -637,77 +834,106 @@ public:
     // ordinary action arguments and the producer evidence are still checked.
     // An actual TU hit additionally compares the current direct imports.
     std::optional<Json> previous_scan(const string& id,const Json& base)const {
+        count(scans_);
         if(!prior_.contains(id) || !compact(base))return {};
         try {
             const auto& full=prior_.at(id).at("action");
             auto comparable=full;
             comparable.erase("moduleInputs");
             if(comparable!=base)return {};
-            const auto selected=match(id,full);
-            if(selected && selected->proof.contains("moduleScan"))return selected->proof.at("moduleScan");
+            const auto selected=match_for(id,full,routes_[static_cast<unsigned>(Route::scan)]);
+            if(selected && selected->proof.contains("moduleScan")) {
+                auto scan=selected->proof.at("moduleScan");
+                count(offers_);
+                return scan;
+            }
         }catch(const std::exception&){}
         return {};
     }
     bool has_prior(const string& id)const {return prior_.contains(id);}
     std::optional<NativeIncrementalHit> match(const string& id,const Json& action)const {
+        return match_for(id,action,route(id,action));
+    }
+private:
+    std::optional<NativeIncrementalHit> match_for(const string& id,const Json& action,Validation& stats)const {
         count(work_.matchRequests);
-        if(!prior_.contains(id))return {};
+        if(!prior_.contains(id))return miss(stats,Miss::missingAction);
         try {
             const auto& entry=prior_.at(id);
-            if(!entry.is_object()||entry.size()!=5||entry.at("action")!=action||
-               !entry.at("absent").is_array()||!entry.at("outputs").is_object()||
-               entry.at("outputs").empty()||entry.at("outputs").size()>16)return {};
+            if(!entry.is_object()||entry.size()!=5||!entry.at("absent").is_array()||
+               !entry.at("outputs").is_object()||entry.at("outputs").empty()||
+               entry.at("outputs").size()>16)return miss(stats,Miss::invalidEntry);
+            if(entry.at("action")!=action)return miss(stats,action_difference(entry.at("action"),action));
             const auto absent_paths=entry.at("absent").get<Strings>();
             const bool sidecar=compact(action);
             if(sidecar) {
                 if(entry.at("inputs")!=Json::array() || !absent_paths.empty() ||
-                   !bound_sidecars(entry.at("proof"),entry.at("outputs")))return {};
-            } else if(!proof_inputs(entry.at("proof"),action,entry.at("inputs"),absent_paths)||
-                      !inputs_current(entry.at("inputs"),absent_paths))return {};
+                   !bound_sidecars(entry.at("proof"),entry.at("outputs")))return miss(stats,Miss::sidecarBinding);
+            } else {
+                if(!proof_inputs(entry.at("proof"),action,entry.at("inputs"),absent_paths))return miss(stats,Miss::inlineProof);
+                const auto checked=checked_inputs(entry.at("inputs"),absent_paths);
+                if(checked!=Miss::ok)return miss(stats,checked);
+            }
             NativeIncrementalHit hit;
             string dependency_data;
             for(const auto& [role,identity]:entry.at("outputs").items()) {
-                if(!native_incremental_input_identity(identity))return {};
+                if(!native_incremental_input_identity(identity))return miss(stats,Miss::outputShape,role);
                 const auto file=path(identity.at("path").get<string>());
-                if(!allowed_output(file)||!physical_role(role,file))return {};
+                if(!allowed_output(file))return miss(stats,Miss::outputPath,role);
+                if(!physical_role(role,file))return miss(stats,Miss::outputRole,role);
                 count(work_.outputReadAttempts);
                 const auto actual=native_incremental_content(file,sidecar&&role=="dependencies"?&dependency_data:nullptr);
-                if(actual)count(work_.outputReadBytes,actual->at("bytes").get<uint64_t>());
-                if(!actual||*actual!=identity)return {};
+                if(!actual)return miss(stats,Miss::outputRead,role);
+                count(work_.outputReadBytes,actual->at("bytes").get<uint64_t>());
+                if(*actual!=identity)return miss(stats,Miss::outputIdentity,role);
                 hit.outputs.emplace(role,file);
             }
+            bool projected=false;
             if(sidecar) {
                 count(work_.dependencyProofReads);
                 // bound_sidecars already tied the expected physical identity
                 // above to dependencySha256. Parsing performs no second open.
-                if(dependency_data.empty())return {};
+                if(dependency_data.empty())return miss(stats,Miss::dependencyReport);
                 count(work_.dependencyProofBytes,dependency_data.size());
                 const auto& source=action.at("source").get_ref<const string&>();
                 const auto edition=action.at("edition").get<int>();
                 if(auto projection=native_dependency_detail::Reader(dependency_data).read(source,edition)) {
                     count(work_.projectedProofs);
-                    if(!observe_projection(*projection))return {};
+                    const auto checked=observe_projection(*projection);
+                    if(checked!=Miss::ok)return miss(stats,checked);
                     hit.verified.emplace();
                     hit.verified->report=std::move(projection->report);
                     hit.verified->cacheable=true;
+                    projected=true;
                 } else {
                     hit.verified=native_tu_dependency_report(dependency_data,path(source),edition);
-                    if(!hit.verified || !hit.verified->cacheable || !observe(*hit.verified))return {};
+                    if(!hit.verified)return miss(stats,Miss::dependencyReport);
+                    if(!hit.verified->cacheable)return miss(stats,Miss::notCacheable);
+                    const auto checked=observe_report(*hit.verified);
+                    if(checked!=Miss::ok)return miss(stats,checked);
                 }
                 const auto& object=hit.outputs.at("object");
                 const auto staged=artifact_parent_/(".pending-"+object.parent_path().filename().string())/object.filename();
                 const auto raw=path(hit.verified->report.at("object").get<string>());
                 if((raw!=object && raw!=staged) || !native_tu_dependency_object_matches(hit.verified->report,
-                   raw,entry.at("outputs").at("object").at("bytes").get<uint64_t>(),"ordinary-native"))return {};
-            } else if(!proof_material(entry.at("proof"),action,hit.outputs,entry.at("outputs")))return {};
+                   raw,entry.at("outputs").at("object").at("bytes").get<uint64_t>(),"ordinary-native"))
+                    return miss(stats,Miss::objectBinding);
+            } else if(!proof_material(entry.at("proof"),action,hit.outputs,entry.at("outputs")))return miss(stats,Miss::physicalProof);
             hit.proof=entry.at("proof");hit.record=entry;
+            if(projected)count(stats.projection);
+            else if(sidecar)count(stats.document);
+            else if(hit.proof.contains("dependencyFacts"))count(stats.embeddedProof);
+            else count(stats.outputsOnly);
             count(work_.matchHits);
             return hit;
-        }catch(const std::exception&){return {};}
+        }catch(const std::exception&){return miss(stats,Miss::invalidEntry);}
     }
+public:
     bool record(const string& id,const Json& action,const Json& observed_inputs,const Strings& absent_paths,
                 const std::map<string,Path>& final_outputs,const Json& proof) {
         count(work_.recordRequests);
+        auto& stats=route(id,action);
+        count(stats.requested);
         try {
             if(id.empty()||id.size()>4096||final_outputs.empty()||final_outputs.size()>16)return false;
             const bool sidecar=compact(action);
@@ -733,6 +959,8 @@ public:
             next_[id]={{"action",action},{"inputs",observed_inputs},{"absent",absent_paths},
                        {"outputs",std::move(outputs)},{"proof",proof}};
             count(work_.recordsStored);
+            count(stats.stored);
+            for(const auto& file:final_outputs)stored_.observe(file.first);
             return true;
         }catch(const std::exception&){return false;}
     }
@@ -741,7 +969,11 @@ public:
         // Only an observation from this cache's actual matched previous
         // record may flow into the next successful receipt.
         if(prior_.contains(id)&&prior_.at(id)==hit.record&&
-           (next_.contains(id)||next_.size()<native_incremental_action_limit))next_[id]=hit.record;
+           (next_.contains(id)||next_.size()<native_incremental_action_limit)) {
+            next_[id]=hit.record;
+            if(hit.record.contains("action"))count(route(id,hit.record.at("action")).retained);
+            for(const auto& file:hit.outputs)retained_.observe(file.first);
+        }
     }
     Json work()const {
         const auto read=[](const std::atomic<uint64_t>& v){return v.load(std::memory_order_relaxed);};
@@ -754,6 +986,46 @@ public:
                 {"recordRequests",read(work_.recordRequests)},
                 {"recordsStored",read(work_.recordsStored)},{"commitRequests",read(work_.commitRequests)},
                 {"receiptWrites",read(work_.receiptWrites)},{"unchangedReceipts",read(work_.unchangedReceipts)}};
+    }
+    // Read after the workers join. Keep cacheWork v1 byte/schema compatible.
+    // These counters never grant a hit or participate in the receipt.
+    Json validation_work()const {
+        std::scoped_lock lock(observations_mutex_);
+        const auto read=[](const std::atomic<uint64_t>& v){return v.load(std::memory_order_relaxed);};
+        const char* names[]={"ok","missingAction","invalidEntry","actionChanged","moduleInputs","sidecarBinding",
+            "inlineProof","inputShape","inputPath","inputRead","inputIdentity","inputContent","changedProbe",
+            "conflictingProbe","outputShape","outputPath","outputRole","outputRead","outputIdentity",
+            "dependencyReport","notCacheable","objectBinding","physicalProof"};
+        const char* paths[]={"moduleScan","unit","archive","link","other"};
+        static_assert(sizeof(names)/sizeof(names[0])==static_cast<unsigned>(Miss::last));
+        static_assert(sizeof(paths)/sizeof(paths[0])==static_cast<unsigned>(Route::last));
+        Json routes=Json::object();
+        for(unsigned n=0;n<static_cast<unsigned>(Route::last);++n) {
+            const auto& row=routes_[n];
+            Json misses=Json::object();
+            for(unsigned i=1;i<static_cast<unsigned>(Miss::last);++i) {
+                const auto value=read(row.misses[i]);
+                if(value)misses[names[i]]=value;
+            }
+            routes[paths[n]]={{"hits",{{"projection",read(row.projection)},{"document",read(row.document)},
+                {"embeddedProof",read(row.embeddedProof)},{"outputsOnly",read(row.outputsOnly)}}},
+                {"misses",std::move(misses)},{"retained",read(row.retained)},
+                {"recordRequests",read(row.requested)},{"recordsStored",read(row.stored)}};
+        }
+        return {{"schema","cx.native-cache-validation.v1"},{"reusable",false},{"receiptState",receipt_state_},
+            {"matchRequests",read(work_.matchRequests)},{"matchHits",read(work_.matchHits)},
+            {"routes",std::move(routes)},{"scanRequests",read(scans_)},{"scanOffers",read(offers_)},
+            {"freshReports",read(fresh_reports_)},
+            {"materials",{{"invalid",invalid_.data()},{"retained",retained_.data()},{"stored",stored_.data()}}},
+            {"observations",{{"freshInputs",shared_.freshInputs},{"freshAbsent",shared_.freshAbsent},
+                {"repeatInputs",shared_.repeatInputs},{"repeatAbsent",shared_.repeatAbsent},
+                {"indexHits",observations_.index_hits}}},
+            {"barriers",{{"started",shared_.barriers},{"completed",shared_.completed},
+                {"inputChecks",shared_.barrierInputs},{"absenceChecks",shared_.barrierAbsent}}}};
+    }
+    void append_work(Json& incremental)const {
+        incremental["cacheWork"]=work();
+        incremental["cacheValidation"]=validation_work();
     }
     bool commit() {
         count(work_.commitRequests);
