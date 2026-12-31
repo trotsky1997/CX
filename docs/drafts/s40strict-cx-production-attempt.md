@@ -90,3 +90,9 @@ python3 -B tests/s40strict_replay_test.py --directory "$DIAG"
 读回命令不会启动编译器。它重建命令与摘要，并逐条比对安全报告和编译诊断。第二条命令仅用于已记录的拒绝。保留 `replay.json` 的 `diagnosticOnly=true`，单项成功也不会写入生产计划、链接产品或计入 X1。
 
 以 [CXC `c1ee9859`](https://github.com/trotsky1997/CXC/commit/c1ee985941112d0bc10cd3b769c9c0e8c9cf8df0) 的 Linux 开发驱动为候选，3,887 个构建输入均与提交匹配。驱动 SHA-256 为 `064198edd8e02df1e67405f97cec347c76cfbd5e3f698df4b1d92541fb7d7b7e`。原始首个动作回放返回 1，首条 `CXN0001` 推进到 `cx/native_char_traits.hpp:9:1` 的显式特化。64 条错误均与诊断文件匹配。独立读回通过，篡改命令、摘要、诊断、物理产物等 24 项反例全部拒绝。
+
+## 组合范围头和分配器声明
+
+[CXC `9bcb50c1`](https://github.com/trotsky1997/CXC/commit/9bcb50c15e30dd6186cb64611007c549726e1cdf) 的 3,900 个开发驱动输入与提交一致。Linux 驱动 SHA-256 为 `9f25ab71d8f55091cd27809df9539cc1dbf9e8b7099123619766d0834b1bc10d`。单独回放同一 `tu/cx-analyzer/support/cx/analyzer/context.cpp` 后，`<ranges>` 的端点与借用声明已越过，首条拒绝转至 `algorithm:100:1` 的类声明。返回 1，64 条诊断，无可用对象。独立读回核对了相同的动作摘要 `e9a2f30441aa625e20d60539237326ed7dbb91bd7851c39a54bc67ed90a49071`。其余 957 个动作没有在此回放中执行。
+
+安装版 SDK 的范围声明另有 5 组普通与 Strict 对照、48 个普通可编译拒例。分配器前置声明与定义按两种包含顺序组合验证了 7 组正例和 13 组拒例。实际执行范围操作和所有权转移仍需独立证明。
