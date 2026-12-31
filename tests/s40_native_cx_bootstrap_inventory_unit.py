@@ -83,12 +83,16 @@ class InventoryTests(unittest.TestCase):
         for package in ("cx","cx-editor-runtime","cx-native-manifest-overlay-test"):
             cfg=tomllib.loads((source/"packages"/package/"cx.toml").read_text())
             units=cfg["native"]["sources"]
-            expected=["toml", "manifest_parse", "manifest_locations",
+            expected=["toml", "manifest", "manifest_parse", "manifest_locations",
+                      "cxfmt", "cxfmt_toml", "project_machine",
                       "text_primitives", "system_primitives", "path_conversion",
                       "native_toml_source", "native_toml_lexer", "native_toml_scalar", "native_toml_tree",
                       "native_toml_parser_internal", "native_toml_value", "native_toml_parser"]
             if package!="cx-native-manifest-overlay-test":
                 expected+=["developer", "strict", "diagnostic_rules", "diagnostic_safety", "compiler_messages"]
+            for provider in ("linear_compile", "linear_execute"):
+                with self.subTest(package=package,provider=provider):
+                    self.assertEqual(units.count("support/cx/regex/"+provider+".cpp"),1)
             for name in expected:
                 with self.subTest(package=package,provider=name):
                     self.assertEqual(units.count("src/"+name+".cpp"),1)

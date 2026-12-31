@@ -94,4 +94,59 @@ tags = []
             assert(rejected);
         }
     }
+
+    // The runtime stage constrains the selection object through required,
+    // properties.const and not.required. Its fields still need projection.
+    const auto msvc = parse_toml(R"(
+[package]
+name = "stage"
+cpp = 23
+[native]
+kind = "app"
+sources = ["main.cpp"]
+[native.msvc]
+module-standard = 23
+[native.msvc.runtime-stage]
+directory = "runtime"
+[native.msvc.runtime-stage.selection]
+source = "explicit"
+imports = ["owned.dll"]
+system-dlls = ["kernel32.dll"]
+)", "cx.toml");
+    const auto staged = check_manifest(msvc, "cx.toml", false);
+    const auto &settings = staged.at("native").at("msvc");
+    assert(settings.at("moduleStandard") == 23);
+    assert(settings.at("runtimeStage").at("selection").at("systemDlls").at(0) == "kernel32.dll");
+    assert(check_manifest(manifest_document(staged), "cx.toml", false) == staged);
+    auto variant = msvc;
+    auto &selection = variant["native"]["msvc"]["runtime-stage"]["selection"];
+    selection.erase("source");
+    (void)check_manifest(variant, "cx.toml", false);
+    selection.erase("imports");
+    selection["source"] = "pe-artifact";
+    variant["native"]["msvc"]["module-standard"] = "latest";
+    (void)check_manifest(variant, "cx.toml", false);
+    for (const auto &invalid : {Json::object(), Json{{"source", "explicit"}},
+                                Json{{"source", "pe-artifact"}, {"imports", Json::array()}},
+                                Json{{"source", "unknown"}, {"imports", Json::array()}},
+                                Json{{"imports", Json::array({1})}}}) {
+        selection = invalid;
+        bool refused = false;
+        try { (void)check_manifest(variant, "cx.toml", false); }
+        catch (const ManifestProblem &error) {
+            refused = error.diagnostic.at("field").get<string>().starts_with(
+                "native.msvc.runtime-stage.selection");
+        }
+        assert(refused);
+    }
+    for (const auto &invalid : {Json(19), Json("23"), Json(true)}) {
+        auto bad = msvc;
+        bad["native"]["msvc"]["module-standard"] = invalid;
+        bool refused = false;
+        try { (void)check_manifest(bad, "cx.toml", false); }
+        catch (const ManifestProblem &error) {
+            refused = error.diagnostic.at("field") == "native.msvc.module-standard";
+        }
+        assert(refused);
+    }
 }

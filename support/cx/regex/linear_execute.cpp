@@ -6,12 +6,12 @@
 
 namespace cx {
 
-std::expected<std::optional<LinearRegexMatch>, LinearRegexError>
-LinearRegex::run(std::string_view input, std::size_t start, bool full,
-                 std::stop_token stop) const {
+std::expected<LinearMatchResult, LinearRegexError>
+LinearRegexProgram::run(std::string_view input, std::size_t start, bool full,
+                 LinearRegexStop stop) const {
     using namespace linear_regex_detail;
     const auto fail = [](LinearRegexErrorCode code, std::size_t offset) {
-        return std::expected<std::optional<LinearRegexMatch>, LinearRegexError>(
+        return std::expected<LinearMatchResult, LinearRegexError>(
             std::unexpected(LinearRegexError{code, offset}));
     };
 
@@ -90,9 +90,18 @@ LinearRegex::run(std::string_view input, std::size_t start, bool full,
             if (seeds.empty()) break;
         }
 
-        if (longest) return std::optional<LinearRegexMatch>{{origin, *longest}};
+        if (longest) return LinearMatchResult{true, {origin, *longest}};
         if (full) break;
     }
+    return LinearMatchResult{};
+}
+
+#if !defined(__STDC_HOSTED__) || __STDC_HOSTED__
+std::expected<std::optional<LinearRegexMatch>, LinearRegexError>
+LinearRegex::run(std::string_view input, std::size_t start, bool full, std::stop_token stop) const {
+    auto result = program_.run(input, start, full, stop);
+    if (!result) return std::unexpected(result.error());
+    if (result->matched) return std::optional<LinearRegexMatch>{result->span};
     return std::optional<LinearRegexMatch>{};
 }
 
@@ -106,4 +115,5 @@ LinearRegex::full_match(std::string_view input, std::stop_token stop) const {
     return run(input, 0, true, stop);
 }
 
+#endif
 } // namespace cx
