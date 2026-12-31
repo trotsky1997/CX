@@ -99,7 +99,88 @@ def declarations(d, change, truncated):
                 declarationTruncated=int(d["truncated"]), declarationUnknown=int(bool(why)))
 
 
-def observations(d, plan, unit, dependencies):
+# These are counts, never a reusable call graph. Entity IDs are allocated again
+# for every compiler invocation, including two actions on the same source.
+PRIMARY_COUNTERS = ("primarySamples", "primaryFunctionSites", "primaryCallSites", "primaryLinkedCalls",
+                    "primaryUnlinkedCalls", "primaryNodeLimits", "primaryRowLimits", "primarySkippedUnits",
+                    "primarySkippedRoots", "primaryRoots")
+PRIMARY_FIELDS = {"schema", "scope", "reusable", "complete", "rootCount", "skippedRoots", "primaryRoots",
+                  "nodeLimit", "rowLimit", "functionSites", "callSites"}
+
+
+def primary_sample(facts, plan, require_primary=False, *, module=False):
+    """Validate the opt-in walk sample within its source-bound impact envelope."""
+    present = "primarySample" in facts
+    require("primarySample" not in plan and not (module and present), "misplaced primary sample")
+    if module or not (present or require_primary):
+        return {}
+    work, front, entities = facts["work"], facts["definitionFacts"], facts["entities"]
+    require(facts["schema"] == "cxc.native-impact-facts.v1" and facts["accepted"] is True
+            and facts["scope"] == "ordinary-tu-v1" and facts["safety"] == "ordinary-native"
+            and facts["frontend"] == "CXCfronted" and facts["target"] == "linux-x64"
+            and isinstance(facts["source"], str) and facts["source"] and "\0" not in facts["source"]
+            and number(facts["cxxEdition"]) and isinstance(work, dict)
+            and set(work) == {"walkNodes", "directCalls", "entityRows", "dependencies", "truncated"}
+            and type(work["truncated"]) is bool and present is work["truncated"],
+            "missing or unexpected primary sample")
+    exact(work, plan["work"], "primary walk evidence")
+    counters(work, dict(walkNodes=16384, entityRows=256, directCalls=512, dependencies=4096))
+    require(isinstance(entities, list) and len(entities) == work["entityRows"]
+            and work["directCalls"] <= work["walkNodes"] and (work["walkNodes"] or not entities),
+            "inconsistent primary walk counts")
+    for i, entity in enumerate(entities, 1):
+        require(isinstance(entity, dict) and set(entity) == {"kind", "id", "name", "defined"}
+                and entity["kind"] == "function" and number(entity["id"]) and entity["id"] == i
+                and type(entity["defined"]) is bool and (entity["name"] is None or
+                    isinstance(entity["name"], str) and len(entity["name"].encode()) <= 128),
+                "invalid TU-local function entity")
+    if not present:
+        return dict.fromkeys(PRIMARY_COUNTERS, 0)
+    exact(front, dict(schema="cxc.native-definition-facts.v1", scope="ordinary-scalar-functions-v1",
+          complete=False, fallbackReasons=["observation-budget"], definitions=[], overloadSets=[], calls=[]),
+          "sample requires empty budget fallback")
+    sample = facts["primarySample"]
+    require(plan["reason"] == "observation-budget" and isinstance(sample, dict) and set(sample) == PRIMARY_FIELDS
+            and sample["schema"] == "cxc.native-primary-sample.v1" and sample["scope"] == "presumed-main-file"
+            and sample["complete"] is False and sample["reusable"] is False
+            and type(sample["nodeLimit"]) is bool and type(sample["rowLimit"]) is bool,
+            "invalid primary sample contract")
+    roots, skipped, primary = (sample[k] for k in ("rootCount", "skippedRoots", "primaryRoots"))
+    nodes, rows = sample["nodeLimit"], sample["rowLimit"]
+    require(number(roots) and 0 < roots <= 0xffffffff and number(skipped) and skipped == max(0, roots-16384)
+            and number(primary) and primary <= roots-skipped <= work["walkNodes"]-work["directCalls"]
+            and (nodes or rows or skipped) and (not nodes or work["walkNodes"] == 16384)
+            and (not rows or len(entities) == 256 or work["directCalls"] == 512),
+            "inconsistent primary roots or truncation flags")
+    functions, calls = sample["functionSites"], sample["callSites"]
+    require(isinstance(functions, list) and len(functions) <= len(entities)
+            and isinstance(calls, list) and len(calls) <= work["directCalls"], "excess primary rows")
+
+    def site(row, field):
+        # Presumed positions can coincide after macro expansion or #line.
+        require(isinstance(row, dict) and set(row) == {"line", "column", field}
+                and all(number(row[k]) and 0 < row[k] <= 0xffffffff for k in ("line", "column")),
+                "invalid presumed position")
+        key = row[field]
+        if field == "selectedEntity" and key is None:
+            return None
+        require(number(key) and 1 <= key <= len(entities), "unknown TU-local function entity")
+        return key
+
+    prior = 0
+    for row in functions:
+        key = site(row, "entity")
+        require(key > prior, "duplicate or out-of-order primary function")
+        prior = key
+    # A selected entity may be declared outside the presumed primary file.
+    linked = sum(site(row, "selectedEntity") is not None for row in calls)
+    return dict(primarySamples=1, primaryFunctionSites=len(functions), primaryCallSites=len(calls),
+                primaryLinkedCalls=linked, primaryUnlinkedCalls=len(calls)-linked,
+                primaryNodeLimits=int(nodes), primaryRowLimits=int(rows), primarySkippedUnits=int(bool(skipped)),
+                primarySkippedRoots=skipped, primaryRoots=primary)
+
+
+def observations(d, plan, unit, dependencies, require_primary=False):
     work, front = d["work"], d["definitionFacts"]
     require(d["schema"] == "cxc.native-impact-facts.v1" and d["accepted"] is True
             and d["source"] == unit["source"] and d["scope"] == "ordinary-tu-v1"
@@ -116,7 +197,7 @@ def observations(d, plan, unit, dependencies):
     decl, low = d["declarationObservations"], d["loweredDefinitions"]
     totals = dict(frontendTruncated=int(work["truncated"]), frontendEntities=work["entityRows"],
                   frontendDirectCalls=work["directCalls"], **declarations(decl, plan["observedChanges"], work["truncated"]),
-                  **lowered(low, plan["loweredChanges"]))
+                  **lowered(low, plan["loweredChanges"]), **primary_sample(d, plan, require_primary))
     return dict(reason=plan["reason"], declarations=plan["observedChanges"]["reason"],
                 unknown=decl["unknown"], lowering=low["reason"], counts=totals)
 
@@ -190,7 +271,8 @@ class Dependencies:
                 "wrong incremental work")
         # The ordinary cache validates the distinct input set in three
         # passes. On a hot build it also consults each module's scan proof.
-        matches = 976 + 20*hot
+        # --rebuild bypasses cache probes but still publishes the complete generation.
+        matches = 996 if hot else cold_path(doc)[1]
         expected = dict(scope="native-incremental-cache-validation-v1", matchRequests=matches,
                         matchHits=matches*hot, commitRequests=1, unchangedReceipts=int(hot),
                         receiptWrites=int(not hot), recordRequests=976*(not hot), recordsStored=976*(not hot),
@@ -218,6 +300,7 @@ def compile_args(config, source, gen, sdk, include):
 
 
 def module_facts(m, u, item, relative, gen, providers, dep):
+    primary_sample(m, {}, module=True)
     out = item["outputs"]
     name, imports = u["module"], m["imports"]
     require(m["schema"] == "cxc.native-ordinary-module.v1" and m["kind"] == "provider" and m["module"] == name
@@ -248,7 +331,8 @@ def module_facts(m, u, item, relative, gen, providers, dep):
     return len(imports)
 
 
-def check_unit(key, u, hot, plan, item, config, stem, gen, deps, sdk, include, providers):
+def check_unit(key, u, hot, plan, item, config, stem, gen, deps, sdk, include, providers, require_primary=False,
+               expected_action="input-or-context-miss"):
     _, package, relative = key.split("/", 2)
     source = gen.root+"/"+relative
     module = relative in config["native"].get("moduleInterfaces", {})
@@ -258,7 +342,7 @@ def check_unit(key, u, hot, plan, item, config, stem, gen, deps, sdk, include, p
             and u["cacheable"] is True and u["source"] == source and u["package"] == package
             and u["stagedObject"] == f"{gen.pending}/{stem}.o" and u["mode"] == "ordinary-native"
             and bool(u["moduleScan"]) == module and plan["unit"] == key and plan["scope"] == "translation-unit"
-            and plan["action"] == "input-or-context-miss" and plan["recheck"] == plan["behavior"] == plan["removed"] == [],
+            and plan["action"] == expected_action and plan["recheck"] == plan["behavior"] == plan["removed"] == [],
             "inconsistent action "+key)
     expected = dict(arguments=compile_args(config, source, gen, sdk, include), directory=gen.root, edition=29,
                     source=source, package=package, definitionScope="ordinary-scalar-functions-v1",
@@ -289,6 +373,7 @@ def check_unit(key, u, hot, plan, item, config, stem, gen, deps, sdk, include, p
         if kind in out:
             require(out[kind]["digest"] == u[digest_key], "unit digest mismatch")
     diag, dep = docs["diagnostics"], docs["dependencies"]
+    require(all("primarySample" not in x for x in (plan, u, diag, dep)), "sample outside impact report")
     require(diag["schema"] == "cxc.native-diagnostic-facts.v1" and diag["source"] == source
             and diag["accepted"] is True and diag["complete"] is True
             and diag["omittedDiagnostics"] == 0 and diag["diagnosticCount"] == len(diag["diagnostics"]),
@@ -301,7 +386,8 @@ def check_unit(key, u, hot, plan, item, config, stem, gen, deps, sdk, include, p
         row.update(module=u["module"], reason=plan["reason"],
                    imports=module_facts(docs["moduleReport"], u, item, relative, gen, providers, dep))
     else:
-        row.update(impactSha256=u["impactSha256"], **observations(docs["impact"], plan, u, dep["inputIdentities"]))
+        row.update(impactSha256=u["impactSha256"],
+                   **observations(docs["impact"], plan, u, dep["inputIdentities"], require_primary))
     return row
 
 
@@ -366,6 +452,14 @@ def link(cold, hot, rec, gen, sdk, operands):
     return proof["outputSha256"]
 
 
+def cold_path(cold):
+    reason = cold["impact"]["linkReason"]
+    if reason == "explicit-rebuild":
+        return "explicit-rebuild", 0
+    require(reason == "link-input-or-output-miss", "unknown cold link reason")
+    return "input-or-context-miss", 976
+
+
 def selection(cold, hot, receipt, expected_sha):
     compiler, plan = cold["compiler"], cold["plan"]
     sdk = compiler["nativeSdk"]
@@ -395,6 +489,11 @@ def selection(cold, hot, receipt, expected_sha):
     require(len(ids) == len(set(ids)) == 958 and len({k.split("/", 2)[2] for k in ids}) == 933
             and set(receipt["actions"]) == set(ids) | {"archive/"+n for n in plan["order"][:-1]} | {"link"},
             "missing or extra receipt actions")
+    action, probes = cold_path(cold)
+    requests = cold["incremental"]["cacheWork"]["matchRequests"]
+    require(type(requests) is int and requests == probes
+            and all(row["action"] == action for row in cold["impact"]["checkPlan"]),
+            "mixed rebuild and cache-miss evidence")
     for doc, reused in ((cold, False), (hot, True)):
         verify_schedule(doc, cold["nativeSchedule"]["requestedJobs"])
         require(set(doc["outputs"]) == {"cx"} and doc["bootstrapStage"] == "S40" and doc["nativePackageMode"] == "ordinary-native"
@@ -405,12 +504,12 @@ def selection(cold, hot, receipt, expected_sha):
                 and imp["unitReuse"] == "verified-action-inputs-and-outputs" and imp["reusedUnits"] == doc["cached"]
                 and imp["compiledUnits"] == [r["unit"] for r in imp["checkPlan"]] == ([] if reused else ids)
                 and imp["reusedUnitIds"] == (ids if reused else []) and imp["linkedTargets"] == ([] if reused else ["cx"])
-                and imp["linkReason"] == ("verified-link-inputs-and-output" if reused else "link-input-or-output-miss")
+                and (not reused or imp["linkReason"] == "verified-link-inputs-and-output")
                 and imp["requestedTests"] == [] and imp["testSelection"] == "not-requested", "wrong impact selection")
     return sdk, selected
 
 
-def verify(cold, hot, receipt, dag, sha):
+def verify(cold, hot, receipt, dag, sha, *, require_primary=False):
     sdk, selected = selection(cold, hot, receipt, sha)
     gen, deps, actions = Generation(dag, cold["outputs"]["cx"]), Dependencies(), receipt["actions"]
     providers = {u["module"]: actions[key]["outputs"]["bmi"] for (key, _, _), u in zip(selected, cold["units"])
@@ -420,7 +519,7 @@ def verify(cold, hot, receipt, dag, sha):
     units, totals = [], Counter()
     for index, (key, config, stem) in enumerate(selected):
         row = check_unit(key, cold["units"][index], hot["units"][index], cold["impact"]["checkPlan"][index],
-                         actions[key], config, stem, gen, deps, sdk, include, providers)
+                         actions[key], config, stem, gen, deps, sdk, include, providers, require_primary, cold_path(cold)[0])
         totals.update(row.get("counts", {}))
         units.append(row)
     operands = archives(cold, actions, gen)
@@ -428,14 +527,17 @@ def verify(cold, hot, receipt, dag, sha):
     runtime = actions["link"]["inputs"]
     cold_work, hot_work = deps.cache(cold, gen, runtime, False), deps.cache(hot, gen, runtime, True)
     reasons = {kind: Counter(u[kind] for u in units if kind in u) for kind in ("reason", "declarations", "lowering")}
-    require(sum(reasons["lowering"].values()) == 938, "missing impact observations")
+    require(sum(reasons["lowering"].values()) == len(units) - len(providers), "missing impact observations")
+    if require_primary:
+        require(totals["primarySamples"] == totals["frontendTruncated"], "missing primary observations")
     return dict(schema="cx.s40blood-graph.v1", reusable=False, compilerSha256=sha, imageSha256=result,
                 actions=len(actions), translationUnits=len(units), sources=len({u["source"] for u in cold["units"]}),
                 impactReports=sum("impactSha256" in u for u in units), moduleScans=len(providers),
                 importEdges=sum(u.get("imports", 0) for u in units), archives=len(cold["packageArchives"]),
                 links=len(cold["links"]), logicalInputBytes=sum(u["inputBytes"] for u in units),
                 artifacts=gen.report(), cache=dict(cold=cold_work, hot=hot_work), totals=totals,
-                reasons=reasons, units=units)
+                reasons=reasons, units=units, **({"requirePrimary": True} if require_primary else {}),
+                **({"explicitRebuild": True} if cold_path(cold)[1] == 0 else {}))
 
 
 def main():
@@ -443,11 +545,14 @@ def main():
     for name in ("cold", "hot", "receipt", "dag", "output"):
         parser.add_argument("--"+name, type=Path, required=True)
     parser.add_argument("--cxc-sha256", required=True)
+    parser.add_argument("--require-primary", action="store_true",
+                        help="require a non-reusable presumed-main-file sample on every truncated walk")
     a = parser.parse_args()
     try:
         require(not a.output.resolve().is_relative_to(a.dag.resolve()), "choose output outside the archived DAG")
         docs = {k: getattr(a, k).read_bytes() for k in ("cold", "hot", "receipt")}
-        report = verify(**{k: decode(data) for k, data in docs.items()}, dag=a.dag, sha=a.cxc_sha256)
+        report = verify(**{k: decode(data) for k, data in docs.items()}, dag=a.dag, sha=a.cxc_sha256,
+                        require_primary=a.require_primary)
         report["reportSha256"] = {k: hashlib.sha256(data).hexdigest() for k, data in docs.items()}
         text = json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
         with a.output.open("x", encoding="utf-8") as f:

@@ -14,11 +14,13 @@ import tomllib
 
 if __package__:
     from . import s40blood_baseline as base
+    from .s40blood_graph import lowered, primary_sample
     from .native_bootstrap_evidence import option, traced_processes
     from .native_schedule_evidence import verify_schedule
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import s40blood_baseline as base
+    from s40blood_graph import lowered, primary_sample
     from native_bootstrap_evidence import option, traced_processes
     from native_schedule_evidence import verify_schedule
 
@@ -504,6 +506,7 @@ def validate_lowered(facts, plan, require_lowered, *, module=False):
     recorded = "loweredDefinitions" in facts
     planned = "loweredChanges" in plan
     if module:
+        primary_sample(facts, plan, module=True)
         require(not recorded and not planned and "work" not in plan and "observedChanges" not in plan,
                 "ordinary module has a TU impact plan")
         return {"moduleUnits": 1}
@@ -511,17 +514,13 @@ def validate_lowered(facts, plan, require_lowered, *, module=False):
     require(recorded is require_lowered, "wrong lowering profile (use --require-lowered only for new captures)")
     if not recorded:
         return {"impactUnits": 1}
-    if __package__:
-        from .s40blood_graph import lowered
-    else:
-        from s40blood_graph import lowered
     block = facts["loweredDefinitions"]
     metrics = lowered(block, plan["loweredChanges"])
     return {"impactUnits": 1, "loweredUnits": 1, "loweredCompleteUnits": int(block["complete"]),
             "loweredFallbackUnits": int(not block["complete"]), **metrics}
 
 
-def validate_impact(facts, plan, require_lowered=False):
+def validate_impact(facts, plan, require_lowered=False, require_primary=False):
     require(facts["schema"] == "cxc.native-impact-facts.v1" and facts["scope"] == "ordinary-tu-v1"
             and facts["safety"] == "ordinary-native" and facts["frontend"] == "CXCfronted", "wrong impact facts")
     work = facts["work"]
@@ -541,10 +540,12 @@ def validate_impact(facts, plan, require_lowered=False):
     if reason != "no-compatible-history":
         expected["side"] = "current"
     same(plan["observedChanges"], expected, "unexpected declaration comparison")
-    return validate_lowered(facts, plan, require_lowered)
+    primary = primary_sample(facts, plan, require_primary)
+    return {**validate_lowered(facts, plan, require_lowered or require_primary), **primary}
 
 
-def verify_material(blob, material, build, name, root, inputs, includes, jobs, scans, checks, require_lowered):
+def verify_material(blob, material, build, name, root, inputs, includes, jobs, scans, checks, require_lowered,
+                    require_primary=False):
     metrics, fallbacks = Counter(moduleUnits=0, impactUnits=0), []
     detail = build["linkDetails"][name]
     proof = detail["nativeLink"]["proof"]
@@ -604,6 +605,8 @@ def verify_material(blob, material, build, name, root, inputs, includes, jobs, s
                 require(data["source"] == source and data["target"] == "linux-x64" and data["accepted"] is True
                         and (kind == "diagnostic" or count(data["cxxEdition"], edition)), "different compiler input")
             diag = facts["diagnostic"]
+            require(all("primarySample" not in x for x in (unit, diag, facts["dependency"])),
+                    "sample outside impact report")
             require(diag["schema"] == "cxc.native-diagnostic-facts.v1" and diag["frontend"] == "CXCfronted"
                     and diag["complete"] is True and count(diag["omittedDiagnostics"], 0)
                     and count(diag["diagnosticCount"], len(diag["diagnostics"]))
@@ -615,7 +618,7 @@ def verify_material(blob, material, build, name, root, inputs, includes, jobs, s
                 metrics.update(validate_lowered(facts["module"], plan, require_lowered, module=True))
                 modules[str(stage)] = (unit, facts["module"], facts["dependency"], plan, argv)
             else:
-                metrics.update(validate_impact(facts["impact"], plan, require_lowered))
+                metrics.update(validate_impact(facts["impact"], plan, require_lowered, require_primary))
                 if require_lowered and not facts["impact"]["loweredDefinitions"]["complete"]:
                     fallbacks.append({"unit": plan["unit"], "reason": plan["loweredChanges"]["reason"]})
         require(tar.next() is None and not scans, "unexpected extra proof or scan")
@@ -675,7 +678,8 @@ def failed_product(folder, meta, inputs, providers):
             "rawSha256": {key: sha(value) for key, value in raw.items()}}
 
 
-def product(folder, meta, inputs, providers, validate_cancellation, *, require_lowered=False):
+def product(folder, meta, inputs, providers, validate_cancellation, *, require_lowered=False, require_primary=False):
+    require_lowered = require_lowered or require_primary
     name = folder.name
     require({p.name for p in folder.iterdir()} == FILES, "extra, missing or failed product records")
     raw = {key: read(folder / key) for key in FILES}
@@ -721,7 +725,8 @@ def product(folder, meta, inputs, providers, validate_cancellation, *, require_l
     jobs, scans, nested = action_map(rows, doc, name, driver, root, interruption)
     material = parse(raw["material.json"])
     modules, observations, fallbacks = verify_material(raw["proofs.tar.gz"], material, build, name, root,
-                                                         inputs, includes, jobs, scans, checks, require_lowered)
+                                                         inputs, includes, jobs, scans, checks, require_lowered,
+                                                         require_primary)
     return {"passed": True, "cases": observed["cases"][0], "translationUnits": observed["translationUnits"],
             "observations": observations, "loweredFallbacks": fallbacks,
             "packageCount": observed["packages"], "moduleProviders": modules, "abiProfile": profile,
@@ -804,7 +809,8 @@ def check_supplement(run, source, meta, inputs, original, old_folder, providers)
 
 def summarize(run, source, cx_sha256, cxc_sha256, *, only=None, validate_cancellation=False,
               supplement=None, supplement_source=None, require_lowered=False, installed_sdk=None,
-              external_inputs=None):
+              external_inputs=None, require_primary=False):
+    require_lowered = require_lowered or require_primary
     require(not (require_lowered and supplement is not None), "separate historical supplement in lowered mode")
     meta, metadata, inputs = settings(run, source, cx_sha256, cxc_sha256)
     projects = inputs.projects
@@ -823,7 +829,7 @@ def summarize(run, source, cx_sha256, cxc_sha256, *, only=None, validate_cancell
                 errors[name] = "failed test command, no published proofs"
             else:
                 results[name] = product(folder, meta, inputs, providers, validate_cancellation,
-                                        require_lowered=require_lowered)
+                                        require_lowered=require_lowered, require_primary=require_primary)
         except ERRORS as exc:
             errors[name] = f"{type(exc).__name__}: {exc}"
     rows = list(results.values())
@@ -854,6 +860,8 @@ def summarize(run, source, cx_sha256, cxc_sha256, *, only=None, validate_cancell
                        "interruptedExecs": sum(len(r["interruption"]["interruptedExecs"])
                                                for r in rows if r["interruption"])},
             "errors": errors, "failedProducts": failures, "products": results}
+    if require_primary:
+        report["requirePrimary"] = True
     if installed_sdk is not None:
         require(supplement is None, "supply one complete run for installed SDK validation")
         report["installedSdk"] = inputs.sdk_evidence(installed_sdk, meta)
@@ -887,6 +895,8 @@ def main():
     p.add_argument("--validate-cancellation", action="store_true")
     p.add_argument("--require-lowered", action="store_true",
                    help="require paired LowIR evidence on every non-module TU (default accepts legacy only)")
+    p.add_argument("--require-primary", action="store_true",
+                   help="require coupled primary samples on truncated walks and enable --require-lowered")
     p.add_argument("--supplement", type=Path, help="independent toolchain fixture correction only")
     p.add_argument("--supplement-source", type=Path, help="source tree of the corrected test")
     p.add_argument("--only", nargs="+", help="inspect a subset, never a full admission")
@@ -900,7 +910,8 @@ def main():
         result = summarize(a.run, a.source, a.cx_sha256, a.cxc_sha256,
                            only=a.only, validate_cancellation=a.validate_cancellation,
                            supplement=a.supplement, supplement_source=a.supplement_source,
-                           require_lowered=a.require_lowered, installed_sdk=a.sdk, external_inputs=a.external_inputs)
+                           require_lowered=a.require_lowered, installed_sdk=a.sdk, external_inputs=a.external_inputs,
+                           require_primary=a.require_primary)
     except ERRORS as exc:
         result = {"schema": "cx.s40blood-products-audit.v1", "accepted": False,
                   "error": f"{type(exc).__name__}: {exc}"}

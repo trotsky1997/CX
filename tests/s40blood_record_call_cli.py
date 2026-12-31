@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -219,6 +220,24 @@ def observe(a):
                   cwd=cwd, trace=True))
 
 
+def publication_error(raw, using_runner):
+    # Keep the original stream hash. A container supervisor can emit a line
+    # after the program exits. This may never replace a diagnostic or exit code.
+    first, _, tail = raw.partition(b"\n")
+    message = json.loads(first, object_pairs_hook=lambda pairs: pairs)
+    require(isinstance(message, list) and len(message) == 2
+            and all(type(item) is tuple for item in message)
+            and {key for key, value in message} == {"code", "message"}
+            and dict(message)["code"] == "write" and type(dict(message)["message"]) is str
+            and dict(message)["message"], "wrong publication error")
+    if tail:
+        require(using_runner and re.fullmatch(
+            rb'time="[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:Z|[+-][0-9]{2}:[0-9]{2})" '
+            rb'level=error msg="forward signal child exited" error="ttrpc: closed"\n', tail),
+            "unexpected output after the write error")
+    return tail.decode("ascii").rstrip("\n")
+
+
 def verify(a):
     base, cwd = a.output, a.output/"workspace"
     binding = load(base/"binding.json")
@@ -290,6 +309,7 @@ def verify(a):
     program = compact([u["objectSha256"] for u in build["units"]])
     sources = {name: digest(cwd/name) for name in ("sample.cppm", "main.cpp")}
     observations = []
+    runner_notice = ""
     for label, status in (("success", 0), ("failed", 17), ("blocked", 0)):
         event = events[label]
         rows = launches(label)
@@ -298,7 +318,8 @@ def verify(a):
                 and rows[-1]["argv"] == [str(image)] and rows[-1]["cwd"] == str(cwd)
                 and rows[-1]["exitCode"] == status, "wrong child for " + label)
         if label == "blocked":
-            require(load(base/"blocked.stderr")["code"] == "write" and not (base/"blocked.stdout").read_bytes(),
+            runner_notice = publication_error((base/"blocked.stderr").read_bytes(), bool(a.runner))
+            require(not (base/"blocked.stdout").read_bytes(),
                     "write failure was hidden")
             continue
         row = load(base/(label+".stdout"))
@@ -324,6 +345,7 @@ def verify(a):
     return {"schema": "cx.s40blood-record-call.v1", "binding": binding,
             "testMainOnly": True, "nativeEvidenceCallAccepted": False, "child": digest(image),
             "childExits": [0, 17, 0], "publicationError": "write",
+            **({"blockedRunnerNotice": runner_notice} if runner_notice else {}),
             "history": [{k: row[k] for k in ("status", "exitCode", "unixMs", "elapsedMs")}
                         for row in observations]}
 
@@ -334,14 +356,17 @@ def main():
         parser.add_argument("--"+name, required=True, type=Path)
     parser.add_argument("--runner", type=Path)
     parser.add_argument("--strace", type=Path, default=Path("/usr/bin/strace"))
-    parser.add_argument("--verify", action="store_true", help="only inspect an existing capture")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--verify", action="store_true", help="only inspect an existing capture")
+    mode.add_argument("--summarize", action="store_true",
+                      help="verify a completed capture missing its summary without running commands")
     a = parser.parse_args()
     for key, value in vars(a).items():
         if isinstance(value, Path):
             setattr(a, key, value.resolve())
     a.receipt, = (a.workspace/".cx/native-incremental").glob("*.json")
     require(not a.output.is_relative_to(a.workspace), "use a dedicated output outside the production DAG")
-    if not a.verify:
+    if not a.verify and not a.summarize:
         prepare(a)
         build_child(a)
         observe(a)

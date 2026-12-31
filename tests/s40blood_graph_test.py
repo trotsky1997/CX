@@ -118,5 +118,29 @@ class Original(unittest.TestCase):
             g.observations(report, plan, first, count)
 
 
+@unittest.skipUnless(os.getenv("S40BLOOD_STAGE13"), "requires candidate 13 cold/hot build reports")
+class ExplicitRebuild(unittest.TestCase):
+    def test_reject_mixed_cold_paths(self):
+        stage = Path(os.environ["S40BLOOD_STAGE13"])
+        cold, hot = (g.decode((stage / name).read_bytes()) for name in ("cold13.json", "hot13.json"))
+        receipt, = (stage / "ws/.cx/native-incremental").glob("*.json")
+        receipt = g.decode(receipt.read_bytes())
+        fingerprint = "caf02fe41a4e42cd0defef3ceeceb2d61ae1ae7d9e7a2504d8affaa833e8baf8"
+        self.assertEqual(g.cold_path(cold), ("explicit-rebuild", 0))
+        g.selection(cold, hot, receipt, fingerprint)
+        for reason in ("link-input-or-output-miss", "verified-link-inputs-and-output", "unknown"):
+            with self.subTest(reason=reason), self.assertRaises(ValueError):
+                g.selection(dict(cold, impact=dict(cold["impact"], linkReason=reason)), hot, receipt, fingerprint)
+        for count in (976, 996, False):
+            inc = cold["incremental"]
+            changed = dict(inc, cacheWork=dict(inc["cacheWork"], matchRequests=count))
+            with self.subTest(count=count), self.assertRaises(ValueError):
+                g.selection(dict(cold, incremental=changed), hot, receipt, fingerprint)
+        rows = cold["impact"]["checkPlan"]
+        mixed = [*rows[:-1], dict(rows[-1], action="input-or-context-miss")]
+        with self.assertRaises(ValueError):
+            g.selection(dict(cold, impact=dict(cold["impact"], checkPlan=mixed)), hot, receipt, fingerprint)
+
+
 if __name__ == "__main__":
     unittest.main()
