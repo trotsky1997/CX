@@ -115,6 +115,7 @@ struct Options {
     string cps_cmake_prefix_from_include = ".";
     bool capnp_packed = false;
     string execution_mode = "compile";
+    string bootstrap_stage;
     bool execution_mode_explicit = false;
     string interpreter_entry, interpreter_cwd, interpreter_argv0;
     bool interpreter_argv = false;

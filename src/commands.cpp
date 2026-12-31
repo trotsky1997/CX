@@ -228,7 +228,7 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
         if (!fs::is_regular_file(effective.coverage_tool))
             fail("coverage", "the active CXC SDK is missing its matching gcov");
     }
-    if (std::any_of(plan.nodes.begin(), plan.nodes.end(),
+    if (!native_ordinary_bootstrap(opt) && std::any_of(plan.nodes.begin(), plan.nodes.end(),
                     [](auto &p) { return p.second.cfg.contains("safety"); })) {
         auto policy = safety_policy(plan, compiler, effective);
         if (!policy.at("blockers").empty())
@@ -255,6 +255,10 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
             std::cout << "Lock verified for " << join(plan.roots, ", ") << "\n";
         return 0;
     }
+    // A validated S40 graph records categorized dependency policies in
+    // deferredSafety. Running a Strict audit here would change build to
+    // check, discarding the selected module graph and runtime ABI.
+    if(native_ordinary_bootstrap(effective))return execute(plan,compiler,effective);
     return run_checked(plan, compiler, effective);
 }
 int work(const Plan& plan,const Options& opt,bool single) {
@@ -492,6 +496,8 @@ void select_runtime(Compiler &cc, const Plan &plan, const Options &opt) {
 } // namespace
 
 Compiler compiler_for(const Plan &plan, const Options &opt) {
+    if (!opt.bootstrap_stage.empty() && !native_ordinary_bootstrap(opt))
+        fail("dag","--bootstrap-stage S40 requires --offline --mode ordinary-native build or test on the CPU");
     const bool cpp2=native_cpp2_requested(plan,opt);
     if(cpp2) {
         if(!native_strict_request(opt) && !ordinary_native_dag(opt))
@@ -515,12 +521,13 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
     const auto sdk_module_component=native_sdk_module_component(plan);
     const bool sdk_module=!sdk_module_component.empty();
     if(sdk_module)(void)native_sdk_module_application(plan,opt);
-    const bool module_batch=native_module_batch_requested(plan);
+    // S40 handles named interfaces and source packages in a single DAG.
+    const bool module_batch=!native_ordinary_bootstrap(opt) && native_module_batch_requested(plan);
     const bool strict_module_group=native_strict_module_requested(plan,opt);
     if(module_batch&&!strict_module_group)(void)native_module_batch_application(plan,opt);
     const auto selected=choose_compiler(plan,opt);
     Compiler target(sdk_module?(sdk_module_component=="core-module"?"native-sdk-core-module":"native-sdk-modules"):
-                    runtime_obligations?"native-sdk-freestanding-runtime":sdk_headers?"native-sdk-core-headers":sdk_system?"native-sdk-system":sdk_network?"native-sdk-network":native_strict_request(opt)?"native-strict":selected,
+                    (runtime_obligations||native_ordinary_bootstrap(opt))?"native-sdk-freestanding-runtime":sdk_headers?"native-sdk-core-headers":sdk_system?"native-sdk-system":sdk_network?"native-sdk-network":native_strict_request(opt)?"native-strict":selected,
                     plan.root,plan.target.id);
     const bool independent_native=native_cxc_sdk(target);
     if(runtime_obligations&&(!independent_native||!native_runtime_obligation_capability(target.native_sdk_discovery)))
@@ -589,7 +596,7 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
 
     if (wants_resolutions(opt))
         require_resolutions(target);
-    if (semantic_safety(plan, opt) && !target.has_safety)
+    if (!native_ordinary_bootstrap(opt) && semantic_safety(plan, opt) && !target.has_safety)
         fail("safety", "CXC lacks the cxc.safety.v1 frontend. Install the matching CXC SDK.");
     if (!target.target_root.empty()) {
         bool need_host = false;

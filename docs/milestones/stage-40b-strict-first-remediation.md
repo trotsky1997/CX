@@ -1,6 +1,6 @@
 # S40B · 历史阶段 Strict-first / Strict-safe-first 清洁补修（独立正式阶段）
 
-**状态：未启动、冻结。硬前置：S40 自举真实完成并发布，S40A Modules-first 历史补修真实完成并独立发布。S40B 独立通过并正式发布后才解锁 S40C。** 保留 S01–S64 原编号，增加 S40A、S40B 与 S40C，共 67 个正式验收关口。历史 S01–S39 发布与原范围证据保持，不重开旧阶段、不伪造补勾。当前唯一活动仍 S40；不提前启动 S40A/S40B/S40C 或 S41+。
+**状态：未启动、冻结。硬前置：S40、S40blood、S40header 与 S40strict 真实完成并发布，S40A Modules-first 历史补修真实完成并独立发布。S40B 独立通过并正式发布后才解锁 S40C。** 保留 S01–S64 原编号，增加 S40blood、S40header、S40strict、S40A、S40B 与 S40C，共 70 个正式验收关口。历史 S01–S39 发布与原范围证据保持，不重开旧阶段、不伪造补勾。当前唯一活动仍 S40；不提前启动 S40A/S40B/S40C 或 S41+。
 
 ## 独占目标与安全合同
 
@@ -54,7 +54,7 @@ S40B 只拥有在经过实际 S40 自举和 S40A 模块化补修后，**S01–S3
 
 S40B 当前冻结；S40A 完整实际发布后才开两个 S40B milestones/PR，所有必需 B1–B6 通过时两仓各发布一次 source release `stage-0.1.0-m2-s40b` 并关闭 milestone。S41 必须等待 S40A、S40B、S40C 完整通过并正式发布。后续 S41–S64 任务及 SIMD 归属不变。
 
-参考：[64+S40A+S40B+S40C 主路线](0.1.0-m2-native-strict-roadmap.md)、[S40A Modules-first 历史补修](stage-40a-modules-first-remediation.md)、[S40 当前自举计划](stage-40-native-self-bootstrap.md)。
+参考：[64+S40blood+S40header+S40strict+S40A+S40B+S40C 主路线](0.1.0-m2-native-strict-roadmap.md)、[S40A Modules-first 历史补修](stage-40a-modules-first-remediation.md)、[S40 当前自举计划](stage-40-native-self-bootstrap.md)。
 
 ## 前沿安全技术的唯一归属
 
@@ -62,4 +62,4 @@ S40B 当前冻结；S40A 完整实际发布后才开两个 S40B milestones/PR，
 
 ## 历史 Comptime-first 补修 S40C
 
-[S40C](stage-40c-comptime-first-remediation.md) 冻结于 S40B 完整真实发布之后，S41 之前；专补历史 S01–S39 既有编译期合同，不重开历史、不提前 S54 或扩大 S40。本阶段原有 scope、当前六活动和验收不变。67 正式阶段。
+[S40C](stage-40c-comptime-first-remediation.md) 冻结于 S40B 完整真实发布之后，S41 之前；专补历史 S01–S39 既有编译期合同，不重开历史、不提前 S54 或扩大 S40。本阶段原有 scope、当前六活动和验收不变。70 正式阶段。

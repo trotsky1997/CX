@@ -1,5 +1,7 @@
 #include "cx.hpp"
 #include "feature_catalog.hpp"
+#include "native_cxc_profile.hpp"
+#include "native_sdk_discovery.hpp"
 #include <iostream>
 #include "cross.hpp"
 #include "wasm.hpp"
@@ -42,6 +44,16 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
     Temp scratch;
     const bool modules = !t.consumer.empty();
     Strings common = {"-std=" + t.standard, "-Werror", "-fdiagnostics-color=never"}, libs;
+    const bool native = native_cxc_sdk(cc) && cc.native_sdk_discovery.is_object() &&
+        cc.native_sdk_discovery.contains("components") &&
+        cc.native_sdk_discovery.at("components").contains("freestanding-headers");
+    auto native_arguments = [&](Strings& args) {
+        cc.runtime_flags(args);
+        args.insert(args.end(), {"--target=linux", native_sdk_sysroot_argument(cc.native_sdk_discovery),
+            "--sdk-component=freestanding-runtime", "-ffreestanding", "-nostdinc", "-nostdinc++"});
+    };
+    if (native)
+        native_arguments(common);
     wasm_compile(cc, common);
     for (auto &f : t.gcc_flags) {
         if (cc.wasm && f == "-lstdc++exp")
@@ -189,6 +201,10 @@ Json try_feature(const Compiler &cc, const Trial &t, const Path &root, bool fres
     if (!compile(false, modules ? t.consumer : t.source))
         return out;
     Strings link = {"main.o", "-o", u8(probe_file)};
+    if (native) {
+        native_arguments(link);
+        link.insert(link.end(), {"--linker=cxclinker", "-std=" + t.standard});
+    }
     if (std::find(common.begin(), common.end(), "-fcontracts") != common.end())
         link.emplace_back("-fcontracts");
     if (modules)

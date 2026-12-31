@@ -37,7 +37,7 @@ decode_http2_priority(const Http2Frame& frame) {
                                 frame.stream_id);
     }
     return Http2Priority{frame.stream_id, dependency, (b0 & 0x80u) != 0,
-        static_cast<std::uint16_t>(std::to_integer<std::uint8_t>(p[4])) + 1u};
+        static_cast<std::uint16_t>(std::to_integer<std::uint8_t>(p[4]) + 1u)};
 }
 
 Result<Http2Frame, Http2ConnectionError>

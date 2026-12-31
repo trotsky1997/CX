@@ -42,6 +42,7 @@
 #include "native_dag_transaction.hpp"
 #include "native_incremental_cache.hpp"
 #include "native_incremental_execution.hpp"
+#include "native_ordinary_execution.hpp"
 #include "package_action_graph.hpp"
 #include "package_schedule.hpp"
 #include <syncstream>
@@ -2311,6 +2312,29 @@ int execute_native_package_dag(const Plan& plan,const Compiler& cc,const Options
     if(!native_dag_leaf(name) || Path(name).extension()==".o" || Path(name).extension()==".pending" ||
        Path(name).extension()==".json")
         fail("dag","ordinary-native application output conflicts with its product artifacts");
+    if(native_ordinary_bootstrap(opt)) {
+        NativeOrdinaryExecution execution(plan,cc,opt,transaction);
+        DispatchReport report;
+        try {
+            schedule.run(opt.jobs,[&](std::size_t index){execution.run(index,name,kind);},report);
+        } catch(internal::Failure& error) {
+            if(!error.evidence.is_object())error.evidence=Json::object();
+            if(!report.actions.empty())error.evidence["nativeSchedule"]=schedule.data(report);
+            throw;
+        }
+        auto data=execution.publish(graph,schedule.data(report));
+        data["timings"]={{"buildUs",std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now()-started).count()}};
+        const auto executable=path(data.at("outputs").at(root_id).get<string>());
+        if(opt.command=="test") {
+            Suite suite{plan,opt,cc};
+            suite.run_native(root_node,executable,file_hash(executable));
+            return suite.finish("",&data);
+        }
+        if(opt.json)build_event(opt,data);
+        else std::cout<<u8(executable)<<"\n";
+        return 0;
+    }
     NativeIncrementalCache cache(plan.root,transaction.directory().parent_path(),
         native_incremental_context(plan,cc,opt,"ordinary-native"),native_incremental_input_roots(plan,cc));
     struct Unit {

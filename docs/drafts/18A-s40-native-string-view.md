@@ -1,4 +1,28 @@
-# S40 — actual finite char string_view prerequisite
+# S40 — ordinary Native string views
+
+## Current coverage
+
+The ordinary Native view shares code across char, wchar_t, char8_t,
+char16_t and char32_t. Extents count original code units, including
+embedded zeros. The checks use the UTF-16 surrogate pair, UTF-32
+scalar and UTF-8 bytes for the same character. No conversion between
+encodings occurs when taking a view. The caller keeps the source alive.
+
+The initial wide and throwing-at examples now compile. Their original
+inputs remain unchanged. A custom traits specialization, a null literal
+and a constant-expression out-of-bounds access still fail compilation.
+The runtime checks in the CXC string predicate fixture catch
+std::out_of_range for both narrow and wide accesses. They use the
+same typed exception provider as substr. Its diagnostic text still
+names substr. The CX formatting workload retains its zero-allocation
+requirement and uses the production result.hpp and result_format.hpp.
+
+The direct source check in an isolated Linux x86-64 guest under strace
+completed nine invocations, including the existing Strict refusal.
+The installed positive check is independent and performs three
+invocations.
+
+## Initial char-only measurements
 
 The original cxrt now reaches `support/cx/core/result.hpp:9:2
 <string_view>`. Its existing constexpr Error code/domain/operation

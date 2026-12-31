@@ -57,6 +57,17 @@ int main(int argc,char** argv) {
     check(!native_tu_dependency_report(bad,source,26),"opened probe without input refused");
     check(!native_incremental_json(R"({"schema":"a","schema":"b"})"),"duplicate receipt key refused");
     check(!native_tu_dependency_object_matches(fact,source,fs::file_size(object),"ordinary-native"),"wrong associated object refused");
+    auto embedded=fact;
+    embedded["resourceEmbed"]=true;
+    check(!native_tu_dependency_report(embedded,source,26),"unwitnessed embed refused");
+    embedded["resourceInputs"]=Json::array({uint64_t{1}});
+    auto resource=native_tu_dependency_report(embedded,source,26);
+    check(resource&&resource->cacheable&&resource->observed_inputs==deps->observed_inputs,"full resource identity in cache");
+    for(const auto& invalid:{Json::array(),Json::array({uint64_t{2}}),Json::array({uint64_t{1},uint64_t{1}}),
+                             Json::array({uint64_t{0}}),Json::array({true})}) {
+        auto malformed=embedded;malformed["resourceInputs"]=invalid;
+        check(!native_tu_dependency_report(malformed,source,26),"bad resource identity refused");
+    }
     const auto proof=Json{{"dependencyFacts",fact}};
     put(depfile,fact.dump());
     const auto receipt=root/".cx/native-incremental"/(hash(context.dump())+".json");

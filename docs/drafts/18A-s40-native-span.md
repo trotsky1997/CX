@@ -1,5 +1,20 @@
 # S40 — finite actual Native non-owning span dependency
 
+## Current ordinary Native coverage
+
+The C++20 const-array constructor accepts a temporary array for a
+read-only view. The array lives to the end of the full expression.
+The view does not extend that lifetime. The runtime fixture sums the
+first and last values inside that expression. The original
+`rvalue_refusal.cpp` input is retained as a compile-positive control.
+`mutable_rvalue_refusal.cpp` separately checks that a writable view
+cannot bind to the temporary. With driver b2155aedf67b6504 an isolated
+Linux x86-64 guest ran the direct and installed checks under strace.
+The direct check passed eight invocations and the installed check
+passed three. The historical results below refer to the initial subset.
+
+## Initial implementation and measurements
+
 The real original cxrt after the selected expected prerequisite stops at
 `support/cx/core/result.hpp:7:2 <span>`. Its `Error::format_into(std::span<char>)`
 copies the available prefix of four stable pieces, reports written and

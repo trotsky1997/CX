@@ -2,7 +2,9 @@
 #include <array>
 #include "result_format.hpp"
 struct FormatResult { std::size_t written; std::size_t required; };
+static int total(std::span<const int> input) { return input.front() + input.back(); }
 int main() {
+    if (total(std::array<int,2>{{17,25}}) != 42) return 17;
     int owner[8]={0,1,2,3,4,5,6,7};
     std::span<int,8> fixed(owner);
     std::span<const int> readonly(fixed);

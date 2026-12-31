@@ -2,26 +2,17 @@
 module;
 #include <algorithm>
 #include <array>
-#include <atomic>
-#include <charconv>
 #include <chrono>
 #include <compare>
-#include <condition_variable>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
-#include <cwchar>
-#include <deque>
-#include <exception>
 #include <expected>
 #include <filesystem>
 #include <functional>
-#include <future>
 #include <iterator>
 #include <limits>
 #include <memory>
-#include <mutex>
 #include <new>
 #include <optional>
 #include <ranges>
@@ -31,11 +22,8 @@ module;
 #include <string>
 #include <string_view>
 #include <system_error>
-#include <thread>
-#include <tuple>
 #include <type_traits>
 #include <utility>
-#include <variant>
 #include <vector>
 
 export module cx.app;

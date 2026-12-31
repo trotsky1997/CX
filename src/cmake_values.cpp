@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cmake_frontend.hpp"
 #include "migration_json.hpp"
+#include <cctype>
 #include <charconv>
 #include <cstdint>
 #include <limits>

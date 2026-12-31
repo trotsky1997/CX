@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Observe the real CX product Native Strict bootstrap attempt, never a toy."""
+"""Trace the real CX package plan, build and linked product, independently of its seed."""
 import argparse
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import time
 import tomllib
 
-from s01_native_first_dogfood_cli import absolute,exec_receipts
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
+from native_bootstrap_evidence import (STAGES, cx_bootstrap_ledger, digest, observe_cx, read_json,
+                                       ordinary_language_arguments, require, trace_summary)
 
 
 def manifest_config(source):
@@ -95,6 +98,47 @@ def project_include_arguments(source,common):
     return args
 
 
+def build_command(cx,stage,jobs,*,rebuild=True):
+    command=[cx,"build","--package","cx","--offline","--json","-j",str(jobs)]
+    if stage=="S40":
+        command.extend(["--mode","ordinary-native","--bootstrap-stage","S40","--compiler","cxc",
+                        "--compile-device","cpu"])
+        if rebuild:command.extend(["--rebuild","--diagnostic-facts"])
+    return command
+
+
+def traced_action(cxc,abi,runner,tracer,receipts,timeout,*,seccomp_bpf=False):
+    # Only selected Native SDK executables are visible as compiler tools.
+    # The seed itself is an explicit absolute path, never a produced binary.
+    env={**os.environ,"CX_CXC":str(cxc),"NO_COLOR":"1","LC_ALL":"C","PATH":str(cxc.parent)}
+    for key in ("CX_CXX","CX_SCANNER","GCC_EXEC_PREFIX","COMPILER_PATH","CPATH","C_INCLUDE_PATH",
+                "CPLUS_INCLUDE_PATH","LIBRARY_PATH","DEPENDENCIES_OUTPUT","LD_LIBRARY_PATH","LD_PRELOAD",
+                "CX_NATIVE_ABI_FILE","HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","http_proxy","https_proxy","all_proxy"):
+        env.pop(key,None)
+    if abi:env["CX_NATIVE_ABI_FILE"]=str(abi)
+    def action(label,argv,cwd):
+        trace=receipts/(label+".trace")
+        before=time.monotonic_ns()
+        timed_out=False
+        filtering=["--seccomp-bpf"] if seccomp_bpf else []
+        command=[*runner,str(tracer),*filtering,"-f","-s","262144","-e","trace=execve,execveat,connect,chdir",
+                 "-o",str(trace),*map(str,argv)]
+        try:
+            r=subprocess.run(command,cwd=cwd,env=env,capture_output=True,timeout=timeout)
+        except subprocess.TimeoutExpired as error:
+            timed_out=True
+            r=subprocess.CompletedProcess(command,124,error.stdout or b"",error.stderr or b"")
+        stdout=receipts/(label+".stdout");stderr=receipts/(label+".stderr")
+        stdout.write_bytes(r.stdout);stderr.write_bytes(r.stderr)
+        record={"argv":list(map(str,argv)),"cwd":str(cwd),"exitCode":r.returncode,
+                "elapsedNs":time.monotonic_ns()-before,"stdout":str(stdout),"stderr":str(stderr),
+                "timedOut":timed_out,"stdoutSha256":digest(stdout),"stderrSha256":digest(stderr)}
+        summary,_,_=trace_summary(trace,record["argv"],cwd,cxc)
+        record.update(summary)
+        return record,r
+    return action
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--cx",required=True,type=Path,help="actual pre-existing orchestrator seed, not the product")
@@ -103,6 +147,13 @@ def main():
     p.add_argument("--work",required=True,type=Path,help="new private entry-probe work directory")
     p.add_argument("--receipts",required=True,type=Path)
     p.add_argument("--strace",default="strace")
+    p.add_argument("--seccomp-bpf",action="store_true",help="filter the traced syscall set in Linux")
+    p.add_argument("--stage",choices=STAGES,default="S40")
+    p.add_argument("--abi-file",type=Path,default=os.environ.get("CX_NATIVE_ABI_FILE"),
+                   help="absolute cx.native-linux-abi.v1 descriptor for the ordinary CX build")
+    p.add_argument("--runner",type=Path,help="optional Linux launcher forwarding cwd and selected environment")
+    p.add_argument("--jobs",type=int,choices=range(1,65),default=2,metavar="N")
+    p.add_argument("--timeout",type=int,default=7200,help="wall-clock budget in seconds per traced action")
     p.add_argument("--entry-only",action="store_true",
                    help="repeat only the affected original-source probe after project include adaptation")
     p.add_argument("--entry-sdk-component", choices=["freestanding-headers","freestanding-runtime"],
@@ -110,41 +161,23 @@ def main():
     a=p.parse_args()
     if a.entry_sdk_component and not a.entry_only:
         p.error("--entry-sdk-component requires --entry-only")
+    if a.timeout<=0:
+        p.error("--timeout must be positive")
+    if a.stage=="S40" and not a.abi_file and not a.entry_only:
+        p.error("the ordinary build needs --abi-file or CX_NATIVE_ABI_FILE")
+    if a.abi_file and a.stage=="S40" and not a.abi_file.is_absolute():
+        p.error("--abi-file must be an absolute path")
+    abi=a.abi_file.resolve(strict=True) if a.abi_file and a.stage=="S40" else None
+    runner=[str(a.runner.resolve(strict=True))] if a.runner else []
     cx=a.cx.resolve(strict=True);cxc=a.cxc.resolve(strict=True);source=a.source.resolve(strict=True)
     tracer=Path(shutil.which(a.strace) or a.strace).resolve(strict=True)
-    assert cx.is_file() and cxc.is_file() and cxc.name=="cxc" and cxc.parent.name=="bin"
-    assert (source/"cx.toml").is_file() and (source/"src/main.cpp").is_file()
+    require(cx.is_file() and cxc.is_file() and cxc.name=="cxc" and cxc.parent.name=="bin","missing seed or SDK driver")
+    require((source/"cx.toml").is_file() and (source/"src/main.cpp").is_file(),"not a CX own-source workspace")
+    require(all(not d.resolve().is_relative_to(cxc.parent.parent) for d in (a.work,a.receipts)),
+            "work and receipts must be outside the SDK")
     a.work.mkdir(parents=True,exist_ok=False);a.receipts.mkdir(parents=True,exist_ok=False)
     work=a.work.resolve();receipts=a.receipts.resolve()
-    assert not work.is_relative_to(cxc.parent.parent) and not receipts.is_relative_to(cxc.parent.parent)
-    # Only selected Native SDK executables are visible as compiler tools.
-    # The seed itself is an explicit absolute path, never a produced binary.
-    env={**os.environ,"CX_CXC":str(cxc),"NO_COLOR":"1","LC_ALL":"C","PATH":str(cxc.parent)}
-    for key in ("CX_CXX","CX_SCANNER","GCC_EXEC_PREFIX","COMPILER_PATH","CPATH","C_INCLUDE_PATH",
-                "CPLUS_INCLUDE_PATH","LIBRARY_PATH","DEPENDENCIES_OUTPUT","LD_LIBRARY_PATH"):
-        env.pop(key,None)
-    def action(label,argv,cwd):
-        trace=receipts/(label+".trace")
-        before=time.monotonic_ns()
-        r=subprocess.run([str(tracer),"-f","-s","32768","-e","trace=execve,connect",
-            "-o",str(trace),*map(str,argv)],cwd=cwd,env=env,capture_output=True,text=True,timeout=600)
-        stdout=receipts/(label+".stdout");stderr=receipts/(label+".stderr")
-        stdout.write_text(r.stdout);stderr.write_text(r.stderr)
-        raw=trace.read_text();rows=exec_receipts(raw)
-        assert rows and absolute(rows[0]["exe"],cwd)==Path(argv[0]),rows
-        # This current Native attempt never permits a host compiler or
-        # child tool fallback. Unexpected actual processes are retained
-        # in the raw trace and prevent success.
-        allowed={cx,cxc}
-        unexpected=[row for row in rows if absolute(row["exe"],cwd) not in allowed]
-        network=[line for line in raw.splitlines() if "connect(" in line and ("AF_INET" in line or "AF_INET6" in line)]
-        compiles=[row for row in rows if absolute(row["exe"],cwd)==cxc and "-c" in row["argv"]]
-        links=[row for row in rows if absolute(row["exe"],cwd)==cxc and "--linker=cxclinker" in row["argv"]]
-        record={"argv":list(map(str,argv)),"cwd":str(cwd),"exitCode":r.returncode,
-                "elapsedNs":time.monotonic_ns()-before,"stdout":str(stdout),"stderr":str(stderr),
-                "trace":str(trace),"nativeCompiles":len(compiles),"nativeLinks":len(links),
-                "unexpectedProcesses":unexpected,"externalConnectAttempts":network}
-        return record,r
+    action=traced_action(cxc,abi,runner,tracer,receipts,a.timeout,seccomp_bpf=a.seccomp_bpf)
     def parsed(r):
         try:return json.loads(r.stdout)
         except json.JSONDecodeError:return {}
@@ -155,11 +188,13 @@ def main():
         plan_record,plan_run=action("cx-plan",[cx,"project","plan","--package","cx","--offline","--json"],source)
         plan=parsed(plan_run)
         inventory=plan_inventory(source,plan) if plan_run.returncode==0 else root_inventory(source)
-        build_record,build_run=action("cx-build",[cx,"build","--package","cx","--offline","--json","-j","1"],source)
-    observation={"schema":"cx-native-self-bootstrap-attempt/1","product":"cx","sourceRoot":str(source),
+        build_record,build_run=action("cx-build",build_command(cx,a.stage,a.jobs),source)
+    observation={"schema":"cx-native-self-bootstrap-attempt/2","stage":a.stage,"safety":STAGES[a.stage],
+                 "product":"cx","sourceRoot":str(source),
                  "seedCompiler":str(cxc),"seedCx":str(cx),"status":"blocked",
                  "plan":plan_record,"build":build_record,"entryProbe":None,"sourceInventory":inventory,
-                 "attemptMode":"entry-only" if a.entry_only else "canonical-and-entry"}
+                 "attemptMode":"entry-only" if a.entry_only else "canonical-and-entry","fullProductAccepted":False}
+    if abi:observation.update(abiFile=str(abi),abiSha256=digest(abi))
     # The actual canonical build is the primary gate. If admission
     # blocks before a native compile, drive one original required own
     # source through the current independent Native compiler to isolate
@@ -173,35 +208,51 @@ def main():
         config=requested["native"];common=config["common"]
         object_path=work/"cx-main.o";diagnostics=receipts/"entry.diagnostics.json";safety=receipts/"entry.safety.jsonl"
         args=[cxc,"--backend=native","--compile-device=cpu","--target=linux",
-              f"-std=c++{requested['package']['cpp']}","--strict","-nostdinc","-nostdinc++",
+              f"-std=c++{requested['package']['cpp']}","-nostdinc","-nostdinc++",
               f"--sysroot={cxc.parent.parent/'sysroot'}","-O0","-fdiagnostics-color=never"]
-        if a.entry_sdk_component:
-            args.extend(["-ffreestanding","--sdk-component="+a.entry_sdk_component])
+        component=a.entry_sdk_component or ("freestanding-runtime" if a.stage=="S40" else None)
+        if component:
+            args.extend(["-ffreestanding","--sdk-component="+component])
+        if a.stage=="S40strict":
+            args.extend(["--strict","--safety-report="+str(safety)])
+        elif abi:
+            args.extend(ordinary_language_arguments(requested.get("requires",{})))
+            args.extend("-I"+path for path in read_json(abi)["includeDirectories"])
         args.extend(project_include_arguments(source,common))
         for define in common.get("defines",[]):args.append("-D"+define)
         # The actual required C++29 source and declared include/define
         # context are unchanged. This diagnostic probe deliberately uses
         # the currently supported Native command surface; the manifest's
         # still-required module/reflection/contracts gates are not waived.
-        args.extend(["--diagnostic-facts="+str(diagnostics),"--safety-report="+str(safety),
-                     "-c",entry,"-o",object_path])
+        args.extend(["--diagnostic-facts="+str(diagnostics),"-c",entry,"-o",object_path])
         probe,_=action("entry",args,source)
         probe.update({"id":entry_row["id"],"target":"cx","source":str(entry),"object":str(object_path),
-                      "diagnostics":str(diagnostics),"safety":str(safety),"objectExists":object_path.is_file(),
+                      "diagnostics":str(diagnostics),"objectExists":object_path.is_file(),
                       "scope":"original-required-entry-diagnostic-only",
                       "requiredManifestFeatures":requested.get("requires",{}),
-                      "selectedDiagnosticSdkComponent":a.entry_sdk_component})
+                      "selectedDiagnosticSdkComponent":component})
+        if a.stage=="S40strict":probe["safety"]=str(safety)
         observation["entryProbe"]=probe
-    # Never count the already-existing seed, partial diagnostic object,
-    # host CMake artifact or a success-looking exit alone as self-host.
-    # A complete actual product will need its full selected-source proof,
-    # native links and generated executable validation before promotion.
-    observation["fullProductAccepted"]=False
-    (receipts/"observation.json").write_text(json.dumps(observation,indent=2)+"\n")
-    print(json.dumps(observation))
-    if not a.entry_only and build_run.returncode==0:
-        raise RuntimeError("canonical build returned zero; complete own-source Native Strict/link/produced executable evidence still required")
-    # Nonzero real blocked bootstrap, never a synthetic pass.
-    return 1
+    if not a.entry_only and build_run.returncode==0 and a.stage=="S40":
+        try:
+            closure=cx_bootstrap_ledger(observation)
+            observation["nativeClosure"]=closure
+            # Validate all physical objects and the link before invoking
+            # anything produced by the build. Never execute the seed here.
+            before=observe_cx(observation)["entryObservation"]
+            require(before["linked"] and not before["executed"],"incomplete pre-execution proof")
+            version,_=action("cx-product",[Path(before["output"]),"--version"],source)
+            observation["productExecution"]=version
+            if version["exitCode"]==0:
+                completed=dict(observation,nativeClosure=dict(closure,execution=version),
+                               fullProductAccepted=True,status="produced")
+                require(observe_cx(completed)["accepted"],"CX execution could not be confirmed")
+                observation=completed
+        except (KeyError,TypeError,OSError,ValueError) as error:
+            observation["verificationError"]=str(error)
+            observation.pop("nativeClosure",None)
+    (receipts/"observation.json").write_text(json.dumps(observation,separators=(",",":"))+"\n")
+    print(json.dumps({k:v for k,v in observation.items() if k not in ("nativeClosure","sourceInventory")}))
+    return 0 if observation["fullProductAccepted"] else 1
 
 if __name__=="__main__":raise SystemExit(main())

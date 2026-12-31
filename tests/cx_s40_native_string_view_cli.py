@@ -143,8 +143,16 @@ def main():
         if args.installed:
             print('S40_NATIVE_STRING_VIEW_INSTALLED_PASS invocations=3 fullBootstrapClaimed=false',flush=True)
             return
-        for label,name in (('null-refusal','null_refusal.cpp'),('wide-refusal','wide_refusal.cpp'),
-                           ('throwing-refusal','throwing_refusal.cpp')):
+        # Preserve the old char-only boundary input. The current SDK
+        # accepts default-traits wide views and rejects custom traits.
+        wide=root/'wide.obj'
+        _,event,_=invoke('wide-view',[cxc,*flags,'-c',fixtures/'wide_refusal.cpp','-o',wide],0)
+        assert event['kind']=='compile' and wide.read_bytes().startswith(b'\x7fELF')
+        throwing=root/'throwing.obj'
+        _,event,_=invoke('throwing-view',[cxc,*flags,'-c',fixtures/'throwing_refusal.cpp','-o',throwing],0)
+        assert event['kind']=='compile' and throwing.read_bytes().startswith(b'\x7fELF')
+        for label,name in (('null-refusal','null_refusal.cpp'),('traits-refusal','custom_traits_refusal.cpp'),
+                           ('constexpr-at-refusal','constexpr_at_refusal.cpp')):
             result,event,_=invoke(label,[cxc,*flags,f'--dependency-facts={deps}',
                 '-c',fixtures/name,'-o',obj],'reject')
             assert event['kind']=='compile' and obj.read_bytes()==old_obj and deps.read_bytes()==old_deps
@@ -161,7 +169,7 @@ def main():
         assert any(r.get('code')=='CXN0001' and r.get('unsupported') is True for r in diagnostics),diagnostics
         (receipts/'view-strict.safety.jsonl').write_bytes(safety.read_bytes())
         print('view_actual_strict_refusal='+json.dumps(diagnostics,sort_keys=True),flush=True)
-        print('S40_NATIVE_STRING_VIEW_PASS invocations=7 fullBootstrapClaimed=false',flush=True)
+        print('S40_NATIVE_STRING_VIEW_PASS invocations=9 fullBootstrapClaimed=false',flush=True)
 
 
 if __name__=='__main__':

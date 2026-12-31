@@ -26,7 +26,7 @@ sources = [
 ]
 
 [native.common]
-includes = ["support"]
+includes = ["support", "examples/core-next/compat"]
 defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
 
 [native.target.linux-x64]

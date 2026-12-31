@@ -33,6 +33,30 @@ def digest(file):
     return hashlib.sha256(file.read_bytes()).hexdigest()
 
 
+def verify_inputs(record, embedded_schema=None):
+    """Reopen the actual SDK, project and resource bytes reported by CXC."""
+    rows = record["inputs"]
+    # Relative include spellings may denote the same physical file.
+    # Check every path, but count its contribution only once per identity.
+    physical = {(row["device"], row["inode"]): row["bytes"] for row in rows}
+    require(record["inputIdentities"] == len(physical) > 0 and
+            record["inputBytes"] == sum(physical.values()), ("input totals", record["source"]))
+    require(any(row["path"] == record["source"] for row in rows), "source absent from inputs")
+    for row in rows:
+        path = Path(row["path"])
+        stat = path.stat()
+        require((stat.st_dev, stat.st_ino, stat.st_size, digest(path)) ==
+                (row["device"], row["inode"], row["bytes"], row["sha256"]), path)
+    if embedded_schema is not None:
+        require(record["resourceEmbed"] and record["complete"] and record["cacheable"]
+                and not record["volatileTime"], "embedded schema must be cacheable")
+        indices = record["resourceInputs"]
+        require(len(indices) == 1 and type(indices[0]) is int and 0 <= indices[0] < len(rows),
+                "expected one embedded schema resource")
+        actual = Path(rows[indices[0]]["path"])
+        require(actual.resolve(strict=True) == embedded_schema.resolve(strict=True), "wrong embedded schema")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--sdk", required=True, type=Path)
@@ -66,7 +90,7 @@ def main():
                          "src/toml.cpp", "src/cxfmt.cpp", "src/cxfmt_toml.cpp"]) <= set(units), units)
     require("CX_EMBED_SCHEMA" in cfg["common"]["defines"], "package schema declaration changed")
     # Reproduce CMake configure_file(... @ONLY) to obtain a second compile
-    # with complete dependency facts. #embed is deliberately uncacheable.
+    # using a generated header. Both paths must account for the actual input.
     schema = ROOT / "schema/cx.schema.json"
     header = out / "schema.hpp"
     template = (ROOT / "src/schema.hpp.in").read_bytes()
@@ -100,9 +124,8 @@ def main():
                 and d["objectBytes"] == obj.stat().st_size > 0
                 and not any("toml++" in p.parts for p in inputs), unit)
         require(e["accepted"] and e["complete"] and e["diagnosticCount"] == e["omittedDiagnostics"] == 0, unit)
-        if embed:
-            require(d["resourceEmbed"] and not d["cacheable"], "expected embedded schema resource")
-        else:
+        verify_inputs(d, schema if embed else None)
+        if not embed:
             require(d["complete"], unit)
             if unit == "src/content_hash.cpp":
                 require(any(p.name == "content_sha256.hpp" and p.is_relative_to(sdk) for p in inputs),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "multihead_attention_backward.hpp"
 #include "cpu_detail.hpp"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>

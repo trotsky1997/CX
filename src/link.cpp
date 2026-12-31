@@ -567,6 +567,10 @@ LinkResult link_product(const Path &root, const Compiler &compiler, const Option
         }
     }
     fs::rename(temp.stage, output);
+    // Only the explicit bootstrap transaction owns the validated raw
+    // sidecar after this function returns. Every failure keeps RAII cleanup.
+    if(independent_native && opt.execution_mode=="ordinary-native" && opt.bootstrap_stage=="S40")
+        temp.facts=Path{};
     return report("linked", digest, deps, key);
 }
 } // namespace cx

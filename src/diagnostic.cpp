@@ -556,7 +556,14 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
             output.command.push_back("--typed-facts="+u8(typed_file));
         }
         if(opt.diagnostic_facts){
-            diagnostic_file=production_material->dir/"diagnostics.json";
+            if(opt.execution_mode=="ordinary-native" && opt.bootstrap_stage=="S40") {
+                // The DAG transaction owns this sidecar. It publishes the
+                // actual compiler bytes and the object in one generation.
+                diagnostic_file=production_object;
+                diagnostic_file.replace_extension(".diagnostics.json");
+                if(fs::is_symlink(diagnostic_file) || fs::exists(diagnostic_file))
+                    fail("diagnostic-facts","Native bootstrap diagnostic file already exists");
+            } else diagnostic_file=production_material->dir/"diagnostics.json";
             output.command.push_back("--diagnostic-facts="+u8(diagnostic_file));
         }
     }

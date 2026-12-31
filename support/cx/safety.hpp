@@ -12,7 +12,14 @@
 #include <utility>
 
 namespace cx {
-[[noreturn]] inline void trap() noexcept { std::abort(); }
+[[noreturn]] inline void trap() noexcept {
+#if !defined(__STDC_HOSTED__) || __STDC_HOSTED__
+    std::abort();
+#else
+    // The selected freestanding target has no hosted signal handlers.
+    __builtin_trap();
+#endif
+}
 
 
 template <integer T, integer U> constexpr T checked_cast(U value) noexcept {

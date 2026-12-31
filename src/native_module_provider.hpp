@@ -104,7 +104,8 @@ inline std::optional<Json> native_module_provider_report(std::string_view bytes,
     try {
         if(report.at("schema")!="cxc.native-module-provider.v1" ||
            report.at("scope")!="native-module-provider-v1" || report.at("accepted")!=true ||
-           report.at("module")!=name || report.at("target")!="linux-x64" ||
+           !report.at("module").is_string() || report.at("module").get_ref<const string&>()!=name ||
+           report.at("target")!="linux-x64" ||
            report.at("source")!=source.generic_string() || report.at("object")!=object.generic_string() ||
            report.at("bmi")!=bmi.generic_string() || report.at("validatedBmi")!=true ||
            report.at("validatedObject")!=true || !report.at("cxxEdition").is_number_unsigned() ||

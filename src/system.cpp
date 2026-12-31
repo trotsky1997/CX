@@ -41,11 +41,16 @@ string read(const Path &p) {
     std::ifstream f(p, std::ios::binary);
     if (!f)
         fail("read", "cannot open " + u8(p));
-    std::ostringstream s;
-    s << f.rdbuf();
-    if (f.bad())
+    // Extract blocks using streambuf::xsgetn. Inserting rdbuf() into
+    // an ostream can dispatch one underflow and one put for every byte.
+    string data;
+    char block[32 * 1024];
+    while (f.read(block, sizeof block))
+        data.append(block, sizeof block);
+    if (f.bad() || !f.eof())
         fail("read", "cannot read " + u8(p));
-    return s.str();
+    data.append(block, static_cast<std::size_t>(f.gcount()));
+    return data;
 }
 
 

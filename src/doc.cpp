@@ -1,4 +1,5 @@
 #include "cx.hpp"
+#include <cctype>
 #include <iostream>
 #include <algorithm>
 #include <sstream>

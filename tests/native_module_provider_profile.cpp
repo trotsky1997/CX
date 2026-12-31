@@ -31,6 +31,8 @@ int main(){
     assert(!native_module_provider_report("", "provider",26,source,object,bmi,1024,128));
     assert(!native_module_provider_report("{\"module\":\"wrong\","+report.dump().substr(1),"provider",26,source,object,bmi,1024,128));
     auto bad=[&](const char* path,auto value){auto copy=report;copy[Json::json_pointer(path)]=value;assert(!admit(copy));};
+    bad("/module",42);bad("/module",nullptr);bad("/module",Json::array({"provider"}));
+    bad("/module",string("provider\0other",14));
     bad("/schema","old");bad("/scope","old");bad("/accepted",false);bad("/target","linux-arm64");
     bad("/source","/wrong");bad("/object","/wrong");bad("/bmi","/wrong");bad("/validatedBmi",false);bad("/validatedObject",false);
     bad("/objectBytes",0);bad("/bmiBytes",-1);bad("/exportedFunctions",0);bad("/typedDeclarations",1);bad("/privateFunctions",2);

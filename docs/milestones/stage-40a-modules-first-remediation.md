@@ -1,6 +1,6 @@
 # S40A · 历史阶段 Modules-first 清洁补修（独立正式阶段）
 
-**状态：未启动、冻结。硬前置：S40 完整真实 Native Strict 自举与其两仓正式 release/milestone；S40A 实际通过并正式发布后才解锁 S40B。** 原 S01–S64 编号保持，增加 S40A、S40B、S40C，整体 67 个正式验收阶段（64 个原编号 + 三补修），不重新打开历史发布或伪造历史勾选。S40 当前仍唯一执行阶段，六个活动不得提前切至 S40A。
+**状态：未启动、冻结。硬前置：S40strict 完整真实 Native Strict 自举与其两仓正式 release/milestone；S40A 实际通过并正式发布后才解锁 S40B。** 原 S01–S64 编号保持，增加 S40blood、S40header、S40strict、S40A、S40B、S40C，整体 70 个正式验收阶段（64 个原编号 + 三项专项 + 三项补修），不重新打开历史发布或伪造历史勾选。S40 当前仍唯一执行阶段，六个活动不得提前切至 S40A。
 
 ## 目标和独占边界
 
@@ -17,7 +17,7 @@
 
 | ID | 独占范围 | 直接依赖 | 实际通过合同 |
 | --- | --- | --- | --- |
-| A1 | 两仓 S01–S39 历史模块遗留清单/owner 边界 | S40 完整通过 | 真实 manifest/source/action 对照、依赖和 header 边界，现存真实支持与缺口区分；无伪通过。 |
+| A1 | 两仓 S01–S39 历史模块遗留清单/owner 边界 | S40strict 完整通过 | 真实 manifest/source/action 对照、依赖和 header 边界，现存真实支持与缺口区分；无伪通过。 |
 | A2 | CXC module 语义/BMI/ABI 与 Strict proof 真实缺口 | A1 | 真实 module provider/importer、exports/可达、named/partition/ordinary，跨模块安全正反，实际 compile/internal link/target；非匹配拒绝。 |
 | A3 | CX build/DAG/合并与增量失效遗留 | A1,A2 的相关可用契约 | 真实扫描图、分区和对象身份、BMI 复用、接口/实现及配置变更传播、失败保持产物；不重复 S25/S26 已实证合同。 |
 | A4 | SDK/CPS 安装、历史 Core 与系统公共模块消费补修 | A1,A2,A3 必需前置 | 实际选定 target 安装、独立离线 import/构建/链接/运行；真实 API/所有权与可追踪外部边界。 |
@@ -35,10 +35,10 @@
 
 ## 发布关口
 
-当前 S40 仍开，S40A 暂不创建活动或开始实现，不创建未来发布资产。S40 实际全自举完成后，两仓 S40A 各开独立 milestone/PR；S40A 所需功能真实通过后，各发布一次 `stage-0.1.0-m2-s40a` source release 并关闭 milestone。S40B 不得在 S40A 正式通过前启动；S41 不得在 S40B 正式通过前启动。其余 S41–S64 功能及 SIMD 专项所有权保持原样。
+当前 S40 仍开，S40A 暂不创建活动或开始实现，不创建未来发布资产。S40strict 实际全自举完成后，两仓 S40A 各开独立 milestone/PR；S40A 所需功能真实通过后，各发布一次 `stage-0.1.0-m2-s40a` source release 并关闭 milestone。S40B 不得在 S40A 正式通过前启动；S41 不得在 S40C 正式通过前启动。其余 S41–S64 功能及 SIMD 专项所有权保持原样。
 
-参考：[Modules-first 通用原则](0.1.0-m2-modules-first-plan.md)、[64+S40A 主路线](0.1.0-m2-native-strict-roadmap.md)、[S40 mini-roadmap](stage-40-mini-roadmap.md)。
+参考：[Modules-first 通用原则](0.1.0-m2-modules-first-plan.md)、[70 阶段主路线](0.1.0-m2-native-strict-roadmap.md)、[S40 mini-roadmap](stage-40-mini-roadmap.md)。
 
 ## 历史 Comptime-first 补修 S40C
 
-[S40C](stage-40c-comptime-first-remediation.md) 冻结于 S40B 完整真实发布之后，S41 之前；专补历史 S01–S39 既有编译期合同，不重开历史、不提前 S54 或扩大 S40。本阶段原有 scope、当前六活动和验收不变。67 正式阶段。
+[S40C](stage-40c-comptime-first-remediation.md) 冻结于 S40B 完整真实发布之后，S41 之前；专补历史 S01–S39 既有编译期合同，不重开历史、不提前 S54 或扩大 S40。本阶段原有 scope、当前六活动和验收不变。70 正式阶段。

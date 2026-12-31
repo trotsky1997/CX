@@ -1,4 +1,5 @@
 #include "manifest.hpp"
+#include <cctype>
 #include <iostream>
 #include "migration_ir.hpp"
 #include "cx.hpp"

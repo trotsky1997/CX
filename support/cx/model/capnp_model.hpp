@@ -22,7 +22,10 @@ template<auto Member, bool Pointer> struct WireField {
     model::descriptor<Member> model;
     std::uint16_t ordinal;
     std::uint64_t slot;
-    member_value<Member> default_value{};
+    // The scalar default is XORed with encoded data. A pointer field
+    // defaults to a null wire pointer. Its descriptor must not construct
+    // the bound string, container or nested record just to describe it.
+    std::conditional_t<Pointer,std::nullptr_t,member_value<Member>> default_value{};
 };
 template<auto Member>
 constexpr auto scalar_field(std::uint16_t ordinal, std::uint64_t bit_offset,

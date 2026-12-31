@@ -1,4 +1,6 @@
-# S40 - Actual Native Strict bootstrap provenance and rejection boundary
+# S40 · Native 自举证据与历史拒绝边界
+
+**2026-12-31**　[普通 Native 联合验收已通过](stage-40-native-joint-receipt.md)。[物理验证与原机复验](../drafts/18A-s40-native-physical-bindings.md) 说明五项输入。以下保存各次历史实现的适用范围，涉及完整 Strict 的历史约束已转至 [S40strict](stage-40strict-native-self-bootstrap.md)。
 
 This stage's dual build must use actual own required sources, not a
 representative toy, prior maintenance host executable, historical

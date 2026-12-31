@@ -1,12 +1,14 @@
-# S40 mini-roadmap · 双仓真实 Native Strict 自举
+# S40 mini-roadmap · 双仓真实 普通 Native 自举
 
-**适用范围：** CX/CXC 0.1.0-m2 64 主阶段中的 S40。这里是 S40 内部依赖路线和执行合同，不生成 S40a/S41 等正式发布编号。S01–S39 的已发布原范围保持不变；S41+ 冻结。当前阶段无完整 Native 自举代际，不给总进度虚假百分比。
+**2026-12-31 执行顺序**　[S40 双仓联合验收单](stage-40-native-joint-receipt.md) 已通过。交付后由 [S40blood](stage-40blood-incremental-verification.md) 验收增量检查、测试选择、服务与错误约束、借用诊断、并发验证和编译期生成。[S40header](stage-40header-header-scalability.md) 随后治理头文件增长，编译与分析分别以 10 倍提速为目标。再由 [S40strict](stage-40strict-native-self-bootstrap.md) 独立验收全生产图 Strict 证明、Strict 双代与 CX 自用。后续依次为 S40A、S40B、S40C、S41。
+
+本文件保存 S40 的内部验收合同。当前生产清单为 CXC 719 项、CX 958 项。G0–G6 均已通过。以下早期调查和待办使用当时的清单，结果以[S40 双仓联合验收单](stage-40-native-joint-receipt.md)为准。
 
 ## 1. 为什么需要 mini-roadmap
 
 S40 是实际生产编译器和工具链的 **依赖闭包、语言能力、安全证明、构建与代际来源的交点**。一个 SDK 头的普通 Native 示例成功，不等于该头的所有生产调用均可编译；普通物理机器码正确运行，不等于 Strict 能证明该程序；某个单元通过，不等于整个项目图能链接；用宿主编译得到的维护候选，也不等于 Native 自举。
 
-**当前证据截点：2026-12-26 13:22 UTC。** 两仓 S40 draft PR（CX #44、CXC #42）已推送第十三批真实部分验收和未来 SIMD 规划。已观察的真实编译器维护增量常仅 6–14 个 CXX 及链接，最近一轮 6 CXX+link 14.365859475 秒；真实新的 selected process/memory SDK 同候选修正后安装通过。这是维护效率，不是完整自举代际。
+**历史证据截点：2026-12-26 13:22 UTC。** 两仓 S40 draft PR（CX #44、CXC #42）已推送第十三批真实部分验收和未来 SIMD 规划。已观察的真实编译器维护增量常仅 6–14 个 CXX 及链接，最近一轮 6 CXX+link 14.365859475 秒；真实新的 selected process/memory SDK 同候选修正后安装通过。这是维护效率，不是完整自举代际。
 
 | 维度 | 当下真实情况 | 不可混淆 |
 | --- | --- | --- |
@@ -26,7 +28,7 @@ S40 是实际生产编译器和工具链的 **依赖闭包、语言能力、安�
 | --- | --- | --- |
 | 基础类型/小头 | cstdint 419/104，cstddef 202/91，limits 205/115，algorithm 293/374，utility 130/141，array 33/63 | 真实当前 limits/array 安装；元编程/迭代和常量语义逐项由实际生产需要，不能假宏或 include_next。 |
 | 动态拥有型与文本 | vector 411/206，string 315/187，string_view 60/152，memory 25/19 | 已验证的有限 string/vector/unique 作为底座；共享 owner 必须实际并发、对象析构/异常/调整指针，完整使用需要后才加对应能力。 |
-| 关联/组合容器 | map 59/119，set 28/184，unordered_map 33/8，optional 31/100，tuple 10/48，variant 3/10，deque 6/10（实际 CXC 表中位置以源 census 为准） | map/set/unordered、optional/variant/tuple 等使用共同 allocator/lifetime；只实现实际声明/使用范围，同时从真实 CFG/物理证据补 Strict，不造同名空类型。 |
+| 关联/组合容器 | map 59/119，set 28/184，unordered_map 33/8，optional 31/100，tuple 10/48，variant 3/10，deque 6/10（实际 CXC 表中位置以源 census 为准） | map/set/unordered、optional/variant/tuple 等使用共同 allocator/lifetime；只实现实际声明/使用范围，全图 Strict 证明移交 S40strict，不造同名空类型。 |
 | I/O/平台/格式 | cstring 162/9，sstream20/58，fstream17/55，filesystem10/38，stdexcept33/67，chrono7/30 | 既有真实 libc/文件/进程/输出/exception 能力复用到实际 std 或明确 Native API；不能凭 iosfwd 声明冒充 streambuf/istream/ostream。 |
 | 并发与外部 | CX atomic7、thread9、mutex9；CXC cuda_runtime.h73、gtest31；CX windows.h30、archive/sqlite 等 | 真实 LP64 原子与 thread source 是当前 shared ownership 的前置；仅处理实际 Linux x64 CPU 必需动作和必要产品测试，不启动 OS/GPU/GUI 后续阶段或随意把所有条件 include 纳入 closure。若指定根实际要求某外部 C ABI，仅在当前必要闭包内接好真实 provider/消费，其他明确不支持。 |
 
@@ -34,15 +36,15 @@ S40 是实际生产编译器和工具链的 **依赖闭包、语言能力、安�
 
 ## 3. 七个 mini-roadmap 门槛（G0–G6）
 
-- [ ] **G0 生产边界与证据契约（M01）**：记录权威目标/必需 actions、真实选定输入、各代命名、当前 first blocker、来源/失败产物。已有 inventory/entry receipts 可复用，不重新建立无关基线。完成证据 ledger 的可执行校验，而非只画图。
-- [ ] **G1 真实依赖/语义生产闭包（M02–M07）**：已知 SDK 与实际平台/所有权/线程/容器/文本/IO/header 语义，以及其必须的实际编译器规则。局部实现四条件实时勾选，但只有完整真实所需闭包方可通过 G1；不要求实现全部未来 C++ 标准库。
-- [ ] **G2 完整 Native Strict 语义/项目图准入（M08–M10）**：真实 typed→LowIR→CFG→ABI/MIR/物理验证；真实全部必要 CXC 模块/普通 TU 依赖图和必要跨 TU 事实；CX 已知生产依赖作为当前闭包约束，最终完整 CX graph 归 G5；CXC 真实入口与图能提交合法 action，未知或非法仍明确拒绝。不得以绕过 Strict 或换小程序证明。
-- [ ] **G3 第一代 N1（M11）**：用维护候选 C0 的**真正 Native Strict**路径，从实际完整 CXC 必需生产源码编出/内链新 CXC N1；实际运行与有针对的真实编译器产品测试通过。宿主构建 C0 永远不算 N1。
-- [ ] **G4 第二代 N2（M12）**：使用新 N1 的 Native Strict 真正再编全部必要 CXC 源及内链 N2；真实 provenance/action/test 对应实际运行，无 legacy/Hosted 编译外援或复制预制对象冒充代际。
-- [ ] **G5 CX 完整自构建/自用（M13–M15）**：真实 N2 使用完整 CX 原 manifest/DAG Native Strict 编译/link/run CX X1；X1 自己能真实调度/构建/测试自己的真实项目，精确实际增量动作与必要重新链接、失败隔离，实际产品测试通过。若 X1 重建产生 X2，记录真实生成动作；不能把复用未变化对象当成全新完整代。
-- [ ] **G6 联合验收（M16）**：CXC N1/N2、CX X1/自用、全部必要项目测试（适用子集实际范围清楚）、独立真实物理证据；功能源码+单元/插桩源码+文档草稿+真实 dogfood 编译测试全部通过，才关闭 S40 双仓 milestone/发布对应 release，才解锁 S41。任何缺一项拒绝勾选。
+- [x] **G0 生产边界与证据契约（M01）**：记录权威目标/必需 actions、真实选定输入、各代命名、当前 first blocker、来源/失败产物。已有 inventory/entry receipts 可复用，不重新建立无关基线。完成证据 ledger 的可执行校验，而非只画图。
+- [x] **G1 真实依赖/语义生产闭包（M02–M07）**：已知 SDK 与实际平台/所有权/线程/容器/文本/IO/header 语义，以及其必须的实际编译器规则。局部实现四条件实时勾选，但只有完整真实所需闭包方可通过 G1；不要求实现全部未来 C++ 标准库。
+- [x] **G2 完整 普通 Native 语义/项目图准入（M08、M10）**：真实 typed→LowIR→CFG→ABI/MIR/物理验证；真实全部必要 CXC 模块/普通 TU 依赖图和必要跨 TU 事实；CX 已知生产依赖作为当前闭包约束，最终完整 CX graph 归 G5；CXC 真实入口与图能提交合法 action，未知或非法仍明确拒绝。保留原产品功能，不得以缩小程序替代生产图。
+- [x] **G3 第一代 N1（M11）**：用维护候选 C0 的**真正 普通 Native**路径，从实际完整 CXC 必需生产源码编出/内链新 CXC N1；实际运行与有针对的真实编译器产品测试通过。宿主构建 C0 永远不算 N1。
+- [x] **G4 第二代 N2（M12）**：使用新 N1 的 普通 Native 真正再编全部必要 CXC 源及内链 N2；真实 provenance/action/test 对应实际运行，无 legacy/Hosted 编译外援或复制预制对象冒充代际。
+- [x] **G5 CX 完整自构建/自用（M13–M15）**：真实 N2 使用完整 CX 原 manifest/DAG 普通 Native 编译/link/run CX X1；X1 自己能真实调度/构建/测试自己的真实项目，精确实际增量动作与必要重新链接、失败隔离，实际产品测试通过。若 X1 重建产生 X2，记录真实生成动作；不能把复用未变化对象当成全新完整代。
+- [x] **G6 联合验收（M16）**：CXC N1/N2、CX X1/自用、全部必要项目测试（适用子集实际范围清楚）、独立真实物理证据；功能源码+单元/插桩源码+文档草稿+真实 dogfood 编译测试全部通过，才关闭 S40 双仓 milestone/发布对应 release，才解锁 S40blood。任何缺一项拒绝勾选。
 
-G1 内 M02–M07 有真实 DAG，允许六路在**同一当前依赖波**准备独立当前源/测试/文档；仅实际前置解锁才编测，不能为了在队列里显得忙而开 G2–G6 实现。对某条当前实际支路所需的 language/Strict 问题，立即在其所有者闭合，不推迟安全证明。G2 前不提前做 G3 的 full build；真有必要的一次只读 action inventory/原始 TU 探针属于当前依赖发现，不等于开启下一 gate。
+G1 可并行复编所有必需单元以暴露真实阻塞。正式确认代际前必须通过 G2，后代仅接受已验证的上一代。各阶段单独记录来源与失败，普通结果不得填入 Strict 证明。
 
 ## 4. 提速关键：不再只按一个入口线性暴露依赖
 
@@ -66,16 +68,16 @@ G1 内 M02–M07 有真实 DAG，允许六路在**同一当前依赖波**准备�
 
 ## Modules-first 当前 S40 执行补充（2026-12-26）
 
-第四正式准则详见 [Modules-first 专项准则与阶段验收计划](0.1.0-m2-modules-first-plan.md)。当前 G1 只解锁真实源码、选定 SDK 和 Strict 声明证明；已有头若是当前必需依赖保留明确边界，先剥离未使用的大型传递声明，不机械全仓改名。M02–M07 完成真实 selected provider、模板/值/生命周期与适用 proof；新增可验证的自有公开接口默认命名模块，边界必须记录真实原因和退出条件。M08/M09 仅完整原生 typed/LowIR/ABI/Strict 模块证据，M10/M13 真实 provider/importer/partition/TU DAG；M11/M12 必须真实全部 N1/N2 而非已有 BMI 或玩具；M14/M15 真实 CX X1 自用命名模块、实际 implementation/interface/config 变化产生正确 BMI/TU/objects/relink；M16 不省略四条件。已发布历史不回填虚假验收，M01–M16/G0–G6 编号和 S40 唯一当前、不提前 S41 均不变。真实 429 受共同头影响构建动作作为当前优化动机，不作为无关基线；实际后续用已发生的工作记录计量，不重复旧编译。
+第四正式准则详见 [Modules-first 专项准则与阶段验收计划](0.1.0-m2-modules-first-plan.md)。当前 G1 只解锁真实源码、选定 SDK 和普通 Native 生产依赖；已有头若是当前必需依赖保留明确边界，先剥离未使用的大型传递声明，不机械全仓改名。M02–M07 完成真实 selected provider、模板/值/生命周期与适用 proof；新增可验证的自有公开接口默认命名模块，边界必须记录真实原因和退出条件。M08/M09 仅完整原生 typed/LowIR/ABI/Strict 模块证据，M10/M13 真实 provider/importer/partition/TU DAG；M11/M12 必须真实全部 N1/N2 而非已有 BMI 或玩具；M14/M15 真实 CX X1 自用命名模块、实际 implementation/interface/config 变化产生正确 BMI/TU/objects/relink；M16 不省略四条件。已发布历史不回填虚假验收，M01–M16（M09 归 S40strict）/G0–G6 编号和 S40 唯一当前、不提前 S41 均不变。真实 429 受共同头影响构建动作作为当前优化动机，不作为无关基线；实际后续用已发生的工作记录计量，不重复旧编译。
 
 ## S40A 历史 Modules-first 补修阶段（2026-12-26 新增）
 
-[S40A 独立补修计划](stage-40a-modules-first-remediation.md) 为 S40 完整实际发布后、S40B 前的独立 Modules-first 正式补修阶段（原 64 编号 + S40A + S40B + S40C = 67 正式验收）。它独占 S01–S39 历史模块化遗留补修，不重开历史、不提前 S41、不扩大当前 S40 范围。**当前仍只执行 S40，本 mini-plan G0–G6 / M01–M16 不变；S40A/S40B/S40C 全部冻结，完成 S40 后才开启 S40A。** S40A 完成真源码、单元/插桩、草稿、实际 Native Strict module-first dogfood 四项及独立双仓 release/milestone 后才解锁 S40B；S40B 完成才解锁 S40C，S40C 完成才解锁 S41。
+[S40A 独立补修计划](stage-40a-modules-first-remediation.md) 为 S40strict 完整实际发布后、S40B 前的独立 Modules-first 正式补修阶段（原 64 编号 + S40blood + S40header + S40strict + S40A + S40B + S40C = 70 正式验收）。它独占 S01–S39 历史模块化遗留补修，不重开历史、不提前 S41、不扩大当前 S40 范围。**当前仍只执行 S40，本 mini-plan G0–G6 / M01–M16（M09 归 S40strict） 不变；S40A/S40B/S40C 全部冻结，完成 S40strict 后才开启 S40A。** S40A 完成真源码、单元/插桩、草稿、实际 Native Strict module-first dogfood 四项及独立双仓 release/milestone 后才解锁 S40B；S40B 完成才解锁 S40C，S40C 完成才解锁 S40strict。
 
 ## S40B 历史 Strict-first 专项补修（2026-12-27 新增）
 
-[S40B 独立阶段](stage-40b-strict-first-remediation.md) 位于 S40A 实际发布后、S41 前，硬依赖 S40、S40A 的真实完成。原 S01–S64 编号保持，追加 S40A/S40B/S40C 共 67 正式阶段。S40B 只解决历史 S01–S39 实际 Strict 语义/证明与真实测试遗留；不重开历史、不重复 S40 自举或 S40A 模块改造，不降低已支持真实要求。**当前 S40 G0–G6/M01–M16 不变且唯一；S40A/S40B/S40C 和 S41+ 冻结。** S40B 真四条件及双仓独立 release/milestone 完成后才解锁 S40C。
+[S40B 独立阶段](stage-40b-strict-first-remediation.md) 位于 S40A 实际发布后、S41 前，硬依赖 S40、S40blood、S40header、S40strict、S40A 的真实完成。原 S01–S64 编号保持，追加 S40blood/S40header/S40strict/S40A/S40B/S40C 共 70 正式阶段。S40B 只解决历史 S01–S39 实际 Strict 语义/证明与真实测试遗留；不重开历史、不重复 S40 自举或 S40A 模块改造，不降低已支持真实要求。**当前 S40 G0–G6/M01–M16（M09 归 S40strict） 不变且唯一；S40A/S40B/S40C 和 S41+ 冻结。** S40B 真四条件及双仓独立 release/milestone 完成后才解锁 S40C。
 
 ## 历史 Comptime-first 补修 S40C
 
-[S40C](stage-40c-comptime-first-remediation.md) 冻结于 S40B 完整真实发布之后，S41 之前；专补历史 S01–S39 既有编译期合同，不重开历史、不提前 S54 或扩大 S40。本阶段原有 scope、当前六活动和验收不变。67 正式阶段。
+[S40C](stage-40c-comptime-first-remediation.md) 冻结于 S40B 完整真实发布之后，S41 之前；专补历史 S01–S39 既有编译期合同，不重开历史、不提前 S54 或扩大 S40。本阶段原有 scope、当前六活动和验收不变。70 正式阶段。

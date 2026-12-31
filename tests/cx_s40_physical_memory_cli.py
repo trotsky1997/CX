@@ -96,7 +96,7 @@ def main():
     proof=load(facts)['proof']
     assert proof['accepted'] and proof['validatedImage'] and proof['validatedInputs'] and proof['executableBytes']==app.stat().st_size
     if a.scope=='installed':
-        assert proof['sdkPlatformMembersDecoded']==2 and proof['sdkPlatformMembersSelected']==1,proof
+        assert proof['sdkPlatformMembersDecoded']==4 and proof['sdkPlatformMembersSelected']==1,proof
         assert Path(proof['sdkPlatformArchive']).resolve().is_relative_to(sdk/'sysroot')
     q,raw=actual('target',[app],42,True)
     assert len(q.stdout)==8 and not q.stderr,q.stdout

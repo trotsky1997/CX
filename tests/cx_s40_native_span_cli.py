@@ -139,7 +139,12 @@ def main():
         if args.installed:
             print('S40_NATIVE_SPAN_INSTALLED_PASS invocations=3 fullBootstrapClaimed=false',flush=True)
             return
-        for label,name in (('const-refusal','const_refusal.cpp'),('rvalue-refusal','rvalue_refusal.cpp'),
+        # Keep the original const-span input. Its owner survives until the
+        # end of the full expression, and the program never reads it later.
+        temporary=root/'const-array.obj'
+        _,event,_=invoke('temporary-const',[cxc,*flags,'-c',fixtures/'rvalue_refusal.cpp','-o',temporary],0)
+        assert event['kind']=='compile' and temporary.read_bytes().startswith(b'\x7fELF')
+        for label,name in (('const-refusal','const_refusal.cpp'),('rvalue-refusal','mutable_rvalue_refusal.cpp'),
                            ('fixed-refusal','fixed_refusal.cpp')):
             result,event,_=invoke(label,[cxc,*flags,f'--dependency-facts={deps}',
                 '-c',fixtures/name,'-o',obj],'reject')
@@ -157,7 +162,7 @@ def main():
         assert any(r.get('code')=='CXN0001' and r.get('unsupported') is True for r in diagnostics),diagnostics
         (receipts/'span-strict.safety.jsonl').write_bytes(safety.read_bytes())
         print('span_actual_strict_refusal='+json.dumps(diagnostics,sort_keys=True),flush=True)
-        print('S40_NATIVE_SPAN_PASS invocations=7 fullBootstrapClaimed=false',flush=True)
+        print('S40_NATIVE_SPAN_PASS invocations=8 fullBootstrapClaimed=false',flush=True)
 
 
 if __name__=='__main__':

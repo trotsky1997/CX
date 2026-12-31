@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "native_incremental_cache.hpp"
+#include "native_ordinary_abi.hpp"
 #include "native_dag_transaction.hpp"
 #include <chrono>
 #include "native_link_profile.hpp"
@@ -16,7 +17,8 @@ inline bool native_incremental_tu_binding(const NativeIncrementalDeps& deps,cons
             (raw.filename()==object.filename() && raw.parent_path().parent_path()==object.parent_path().parent_path() &&
              raw.parent_path().filename()==Path(".pending-"+object.parent_path().filename().string()));
         return same && deps.report.at("objectBytes").is_number_unsigned() &&
-            deps.report.at("objectBytes")==size && deps.report.at("safety")==safety;
+            deps.report.at("objectBytes")==size && deps.report.at("safety").is_string() &&
+            deps.report.at("safety").get_ref<const string&>()==safety;
     }catch(const Json::exception&){return false;}
 }
 inline void native_incremental_require_current(NativeIncrementalCache& cache,const NativeIncrementalDeps& deps) {
@@ -45,7 +47,7 @@ inline Json native_incremental_object_key(const Path& file) {
     return {{"bytes",identity->at("bytes")},{"digest",identity->at("digest")}};
 }
 struct NativeIncrementalLink {
-    Path app;
+    Path app,sidecar;
     Json details,action,inputs;
     Strings args;
     std::optional<NativeIncrementalHit> hit;
@@ -53,7 +55,7 @@ struct NativeIncrementalLink {
 };
 inline NativeIncrementalLink native_incremental_link(NativeIncrementalCache& cache,const Plan& plan,
     const Compiler& cc,const Options& opt,const Strings& objects,NativeDagTransaction& tx,
-    const string& name,const string& kind,bool force) {
+    const string& name,const string& kind,bool force,const NativeOrdinaryAbi* abi=nullptr) {
     const auto started=std::chrono::steady_clock::now();
     NativeIncrementalLink result;
     Json ordered=Json::array();
@@ -80,13 +82,36 @@ inline NativeIncrementalLink native_incremental_link(NativeIncrementalCache& cac
         result.inputs.push_back(*identity);
         result.action["networkRuntime"]=*identity;
     }
+    const bool bootstrap=abi && abi->selected();
+    if(bootstrap) {
+        abi->require_current();
+        result.action["abi"]=abi->inputs;
+        result.action["abiFlags"]=abi->flags;
+        result.action["runtimeDirectory"]=u8(abi->runtime);
+        for(const auto& row:native_scoped_runtime_components) {
+            if(!row.archive)continue;
+            const auto& component=cc.native_sdk_discovery.at("components").at(row.name);
+            auto identity=native_incremental_content(path(component.at("archive").get<string>()));
+            if(!identity || identity->at("bytes")!=component.at("archiveBytes"))
+                fail("incremental","missing selected runtime archive "+string(row.name));
+            result.inputs.push_back(std::move(*identity));
+        }
+        result.action["runtimeArchives"]=result.inputs;
+    }
     if(!force) {
         auto hit=cache.match("link",result.action);
-        if(hit && hit->outputs.size()==1 && hit->outputs.contains("app")) {
+        if(hit && hit->outputs.size()==(bootstrap?2u:1u) && hit->outputs.contains("app")) {
             try {
                 const auto candidate=hit->outputs.at("app");
                 auto proof=native_link_report(hit->proof.at("nativeLink").dump(),fs::file_size(candidate),cc.native_sdk_discovery);
-                if(proof && hit->proof.at("inputs")==objects.size()) {
+                bool verified=bool(proof);
+                if(verified && bootstrap) {
+                    result.sidecar=hit->outputs.at("linkFacts");
+                    auto physical=native_link_report(read(result.sidecar),fs::file_size(candidate),cc.native_sdk_discovery);
+                    verified=physical && *physical==*proof && abi->matches(proof->at("proof")) &&
+                             hit->proof.at("outputSha256")==hit->record.at("outputs").at("app").at("digest");
+                }
+                if(verified && hit->proof.at("inputs")==objects.size()) {
                     result.app=candidate;result.details=hit->proof;
                     result.details["status"]="reused";result.details["microseconds"]=0;
                     result.details["reuseValidationUs"]=std::chrono::duration_cast<std::chrono::microseconds>(
@@ -98,12 +123,18 @@ inline NativeIncrementalLink native_incremental_link(NativeIncrementalCache& cac
     }
     result.app=tx.product(name);
     result.args=objects;cc.runtime_flags(result.args);
+    if(bootstrap) {
+        result.sidecar=tx.product(name+".native-link-facts.json");
+        abi->append(result.args);
+    }
     result.args.insert(result.args.end(),{"--linker=cxclinker",native_sdk_sysroot_argument(cc.native_sdk_discovery),
         "-o",u8(result.app)+".pending"});
     if(system)native_sdk_append_system(result.args,cc.native_sdk_discovery);
     if(network)native_sdk_append_runtime(result.args,cc.native_sdk_discovery,"network");
     auto linked=link_product(plan.root,cc,opt,"",result.app,cc.exe,result.args,objects,kind,{});
     if(linked.status!="linked")fail("incremental","current Native link did not produce a verified executable");
+    if(bootstrap && !abi->matches(linked.details.at("nativeLink").at("proof")))
+        fail("link","current linker evidence does not bind the requested target ABI");
     result.linked=true;result.details=std::move(linked.details);
     return result;
 }
@@ -118,7 +149,9 @@ inline void native_incremental_require_current_link(NativeIncrementalCache& cach
 }
 inline bool native_incremental_record_link(NativeIncrementalCache& cache,const NativeIncrementalLink& linked,const Path& published) {
     if(linked.hit){cache.remember("link",*linked.hit);return true;}
-    return cache.record("link",linked.action,linked.inputs,{},{{"app",published}},linked.details);
+    std::map<string,Path> files{{"app",published}};
+    if(!linked.sidecar.empty())files.emplace("linkFacts",published.parent_path()/linked.sidecar.filename());
+    return cache.record("link",linked.action,linked.inputs,{},files,linked.details);
 }
 inline Json native_incremental_work(const string& scope,std::size_t actions,std::size_t compiled,std::size_t reused,
                                     bool linked,std::size_t batches,bool saved) {

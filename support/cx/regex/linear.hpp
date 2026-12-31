@@ -5,7 +5,7 @@
 #include <expected>
 #include <limits>
 #include <optional>
-#if !defined(__STDC_HOSTED__) || __STDC_HOSTED__
+#if __has_include(<stop_token>)
 #include <stop_token>
 #endif
 #include <string_view>
@@ -70,7 +70,9 @@ public:
     run(std::string_view, std::size_t start, bool full, LinearRegexStop = {}) const;
 };
 
-#if !defined(__STDC_HOSTED__) || __STDC_HOSTED__
+// The owning wrapper is also available in a freestanding runtime with
+// worker cancellation. The lower-level program keeps its callback ABI.
+#if __has_include(<stop_token>)
 class LinearRegex {
     LinearRegexProgram program_;
     LinearRegex() = default;

@@ -96,10 +96,19 @@ LinearRegexProgram::run(std::string_view input, std::size_t start, bool full,
     return LinearMatchResult{};
 }
 
-#if !defined(__STDC_HOSTED__) || __STDC_HOSTED__
+#if __has_include(<stop_token>)
 std::expected<std::optional<LinearRegexMatch>, LinearRegexError>
 LinearRegex::run(std::string_view input, std::size_t start, bool full, std::stop_token stop) const {
+#if !defined(__STDC_HOSTED__) || __STDC_HOSTED__
     auto result = program_.run(input, start, full, stop);
+#else
+    // run is synchronous and never stores the hook. Keep the token alive
+    // through the complete search, including its final cancellation check.
+    LinearRegexStop hook{&stop, [](const void *token) noexcept {
+        return static_cast<const std::stop_token *>(token)->stop_requested();
+    }};
+    auto result = program_.run(input, start, full, hook);
+#endif
     if (!result) return std::unexpected(result.error());
     if (result->matched) return std::optional<LinearRegexMatch>{result->span};
     return std::optional<LinearRegexMatch>{};

@@ -51,6 +51,20 @@ int main(int argc,char** argv) {
     bad=bytes;put(bad,88+64,123,4);write_bytes(probe,bad);refuses([&]{require_native_dag_object(probe);});
     bad=bytes;put(bad,88+64+48,3,8);write_bytes(probe,bad);refuses([&]{require_native_dag_object(probe);});
     bad=bytes;bad.resize(63);write_bytes(probe,bad);refuses([&]{require_native_dag_object(probe);});
+    // Cross several read batches and the former small-table cutoff. Keep
+    // one real names section. Empty PROGBITS sections have no payload.
+    auto many=bytes;
+    many.resize(88+0xff00*64);
+    for(std::size_t i=3;i<0xff00;++i)put(many,88+64*i+4,1,4);
+    put(many,60,0xff00,2);write_bytes(probe,many);
+    refuses([&]{require_native_dag_object(probe);});
+    many.resize(88+0xfeff*64);
+    put(many,60,0xfeff,2);write_bytes(probe,many);
+    assert(require_native_dag_object(probe)==many.size());
+    put(many,88 + 64 * 0xfefe + 40,0xfeff,4);write_bytes(probe,many);
+    refuses([&]{require_native_dag_object(probe);});
+    put(many,60,0,2);write_bytes(probe,many);
+    refuses([&]{require_native_dag_object(probe);});
     write_bytes(probe,bytes);
     {
         NativeDagTransaction attempt(parent,"failed");

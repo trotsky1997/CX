@@ -1,4 +1,5 @@
 #include "build_state.hpp"
+#include <cctype>
 #include <iostream>
 #include "native_cxc_profile.hpp"
 #include "inputs.hpp"

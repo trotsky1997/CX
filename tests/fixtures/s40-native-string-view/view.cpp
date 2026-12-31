@@ -68,5 +68,13 @@ int main() {
     const std::string owner;
     std::string_view borrowed(owner.data(),owner.size());
     if(!borrowed.empty())return 14;
+    const std::u16string_view units(u"x\0\U0001F603",4);
+    if(units.size()!=4||units.find(u'\0')!=1||units[2]!=0xd83d||units[3]!=0xde03)return 15;
+    const std::u32string_view points(U"x\0\U0001F603",3);
+    if(points.size()!=3||!points.ends_with(U"\U0001F603")||points.back()!=0x1f603)return 16;
+    const std::wstring_view wide(L"a\0z",3);
+    if(wide.find_last_not_of(L"z")!=1||wide.find(L"az")!=std::wstring_view::npos)return 17;
+    const std::u8string_view bytes(u8"\U0001F603");
+    if(bytes.size()!=4||bytes[0]!=0xf0||bytes[3]!=0x83)return 18;
     return 42;
 }

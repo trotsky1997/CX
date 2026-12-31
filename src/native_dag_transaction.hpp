@@ -10,7 +10,10 @@
 
 namespace cx {
 inline constexpr std::uint64_t native_dag_object_limit=256ull*1024*1024;
-inline constexpr std::size_t native_dag_section_limit=4096;
+// The Native compiler emits per-function sections. Accept ordinary
+// ELF64 section numbers below SHN_LORESERVE. Extended numbering remains
+// outside this transaction's metadata reader.
+inline constexpr std::size_t native_dag_section_limit=0xfeff;
 inline constexpr std::size_t native_dag_generation_files=16384;
 inline constexpr std::uint64_t native_dag_generation_bytes=2ull*1024*1024*1024;
 
@@ -42,10 +45,11 @@ inline std::uint64_t native_dag_regular_bytes(const Path& file) {
 inline std::uint64_t require_native_dag_object(const Path& file) {
     const auto bytes=native_dag_regular_bytes(file);
     std::ifstream in(file,std::ios::binary);
-    using Row=std::array<unsigned char,64>;
-    Row row{};
-    auto take=[&] {
-        if(!in.read(reinterpret_cast<char*>(row.data()),row.size()))
+    constexpr std::size_t batch=256;
+    std::array<unsigned char,batch*64> table;
+    const auto* row=table.data();
+    auto take=[&](std::size_t count) {
+        if(!in.read(reinterpret_cast<char*>(table.data()),static_cast<std::streamsize>(count*64)))
             fail("dag-artifact","truncated Native ELF64 object metadata");
     };
     auto value=[&](std::size_t offset,std::size_t count) {
@@ -54,7 +58,7 @@ inline std::uint64_t require_native_dag_object(const Path& file) {
             result|=std::uint64_t(row[offset+i])<<(i*8);
         return result;
     };
-    take();
+    take(1);
     if(row[0]!=0x7f || row[1]!='E' || row[2]!='L' || row[3]!='F' ||
        row[4]!=2 || row[5]!=1 || row[6]!=1 ||
        value(16,2)!=1 || value(18,2)!=62 || value(20,4)!=1 ||
@@ -68,7 +72,8 @@ inline std::uint64_t require_native_dag_object(const Path& file) {
     in.seekg(static_cast<std::streamoff>(section_offset));
     std::uint64_t name_bytes=0, max_name=0;
     for(std::uint64_t i=0;i<sections;++i) {
-        take();
+        if(i%batch==0)take(sections-i<batch?sections-i:batch);
+        row=table.data()+(i%batch)*64;
         const auto name=value(0,4), type=value(4,4), offset=value(24,8), size=value(32,8);
         const auto link=value(40,4), alignment=value(48,8);
         if((i==0 && (name!=0 || type!=0 || size!=0)) ||

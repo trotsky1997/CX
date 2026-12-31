@@ -311,7 +311,7 @@ LinearRegexProgram::compile(std::string_view s, LinearRegexOptions o) {
     if(result) options_=o;
     return result;
 }
-#if !defined(__STDC_HOSTED__) || __STDC_HOSTED__
+#if __has_include(<stop_token>)
 std::expected<LinearRegex,LinearRegexError> LinearRegex::compile(std::string_view s, LinearRegexOptions o) {
     LinearRegex pattern;
     auto result=pattern.program_.compile(s,o);

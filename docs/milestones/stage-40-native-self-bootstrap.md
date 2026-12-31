@@ -1,18 +1,22 @@
-# S40 · Joint actual Native Strict self-bootstrap
+# S40 · Joint actual ordinary Native self-bootstrap
+
+**2026-12-31 执行顺序**　[S40 双仓联合验收单](stage-40-native-joint-receipt.md) 已通过。交付后由 [S40blood](stage-40blood-incremental-verification.md) 验收增量检查、测试选择、服务与错误约束、借用诊断、并发验证和编译期生成。[S40header](stage-40header-header-scalability.md) 随后治理头文件增长，编译与分析分别以 10 倍提速为目标。再由 [S40strict](stage-40strict-native-self-bootstrap.md) 独立验收全生产图 Strict 证明、Strict 双代与 CX 自用。后续依次为 S40A、S40B、S40C、S41。
 
 执行依据：[S40 mini-roadmap](stage-40-mini-roadmap.md) 与 [mini-implementation-stage-plan](stage-40-mini-implementation-stage-plan.md)。保持本页正式 S40 联合验收门槛；内部 M01–M16 不另行发布，不解锁 S41。
 
-Current unique stage; deps S26–S39. S41+ frozen. Actual full own-source CX and CXC, not a toy kernel or maintenance seed. Native-first, strict-safe-first, efficiency-first.
-- [ ] CXC full required compiler source closure actually compiled/linked by genuine Native Strict CXC; resulting compiler performs genuine second-generation own-source product build/test. Host seed never credited.
-- [ ] Actual semantic, runtime, SDK and Core dependency gaps needed by current true full closure implemented with source/real tests and precise unsupported diagnostics; no external frontend or hosted fallback.
-- [ ] CX full actual own-source manifest/DAG Native Strict compile/link produced CX, actual self-use and test/affected incremental execution.
-- [ ] Actual source-by-source provenance, generation identities, build work/time and exact failure diagnostics; no fabricated readiness, no prebuilt copy masquerading as generation.
-- [ ] Independent genuine full dual-repo self-bootstrap and necessary second-generation proof plus actual product tests, physical source/compiler/target trace, bounded required incremental work.
-- [ ] Shared candidate actual full gate, measured docs and raw evidence; paired PRs, prereleases/milestones only if all four gates actually pass.
+S26–S39 dependencies satisfied. [S40 双仓联合验收单](stage-40-native-joint-receipt.md)。已完成普通 Native 双代、CX 自用与实物核验。全图 Strict 由 [S40strict](stage-40strict-native-self-bootstrap.md) 独立验收。
+- [x] CXC full required compiler source closure actually compiled/linked by genuine ordinary Native CXC; resulting compiler performs genuine second-generation own-source product build/test. Host seed never credited.
+- [x] Actual semantic, runtime, SDK and Core dependency gaps needed by current true full closure implemented with source/real tests and precise unsupported diagnostics; no external frontend or hosted fallback.
+- [x] CX full actual own-source manifest/DAG ordinary Native compile/link produced CX, actual self-use and test/affected incremental execution.
+- [x] Actual source-by-source provenance, generation identities, build work/time and exact failure diagnostics; no fabricated readiness, no prebuilt copy masquerading as generation.
+- [x] Independent genuine full dual-repo self-bootstrap and necessary second-generation proof plus actual product tests, physical source/compiler/target trace, bounded required incremental work.
+- [x] Shared candidate actual full gate, measured docs and raw evidence; paired PRs, prereleases/milestones only if all four gates actually pass.
 
-Existing maintenance seed used only to develop a candidate, not evidence of Native selfhost. No toy/probe substituted for full closure, no partial stage checkbox. If genuine required syntax/library/safety gap blocks existing compiler, preserve exact actual diagnostic, implement concrete current blockers with source/unit/real instrumentation and draft before necessary testing; continue current stage only. No unrelated baseline, manual hashes, cross review, GH Actions, auto merge or legacy compatibility. No S41.
+C0 引导 N1。N1 独立生成 N2。调度种子用 N2 编译 CX，产出的 X1 独立执行自身项目和测试。原始输入、实物与代际来源见[S40 双仓联合验收单](stage-40-native-joint-receipt.md)。
 
-## Current verified blockers and ordered work (not completed)
+## 早期阻塞和各次试验记录
+
+下文按当时的编号、源码清单和环境保留，含后续已解决的故障。原 709 项与当前 719 项分属不同候选。当前结果以[S40 双仓联合验收单](stage-40-native-joint-receipt.md)为准。
 
 - A. Genuine SDK/freestanding runtime dependency closure: actual <cerrno>, <algorithm>, <array> and transitive headers, ownership/ABI, no host include_next. Actual selected component and runtime tests; prove each required boundary. 
 - B. Actual compiler semantic closure: templates/generic STL, heap/ownership/pointers/TLS, exceptions and real C++29 reflection/contracts/module features required by actual source, with genuine Strict proof and precise unsupported rejection (no fake SDK). A and B coordinated where dependent.
@@ -133,7 +137,7 @@ Current S40 still open, zero complete native generations. Next observed actual d
 
 ## S40A 历史 Modules-first 补修阶段（2026-12-26 新增）
 
-[S40A 独立补修计划](stage-40a-modules-first-remediation.md) 为 S40 完整实际发布后、S40B 前的独立 Modules-first 正式补修阶段（原 64 编号 + S40A + S40B + S40C = 67 正式验收）。它独占 S01–S39 历史模块化遗留补修，不重开历史、不提前 S41、不扩大当前 S40 范围。**当前仍只执行 S40，本 mini-plan G0–G6 / M01–M16 不变；S40A/S40B/S40C 全部冻结，完成 S40 后才开启 S40A。** S40A 完成真源码、单元/插桩、草稿、实际 Native Strict module-first dogfood 四项及独立双仓 release/milestone 后才解锁 S40B；S40B 完成才解锁 S40C，S40C 完成才解锁 S41。
+[S40A 独立补修计划](stage-40a-modules-first-remediation.md) 为 S40strict 完整实际发布后、S40B 前的独立 Modules-first 正式补修阶段（原 64 编号 + S40blood + S40header + S40strict + S40A + S40B + S40C = 70 正式验收）。它独占 S01–S39 历史模块化遗留补修，不重开历史、不提前 S41、不扩大当前 S40 范围。**当前仍只执行 S40，本 mini-plan G0–G6 / M01–M16 不变；S40A/S40B/S40C 全部冻结，完成 S40strict 后才开启 S40A。** S40A 完成真源码、单元/插桩、草稿、实际 Native Strict module-first dogfood 四项及独立双仓 release/milestone 后才解锁 S40B；S40B 完成才解锁 S40C，S40C 完成才解锁 S41。
 
 ### Verified checkpoint 17 — G1 real typed enum and current selected SDK (2026-12-26)
 
@@ -152,7 +156,7 @@ Current S40 still open, zero complete native generations. Next observed actual d
 
 ## S40B 历史 Strict-first 专项补修（2026-12-27 新增）
 
-[S40B 独立阶段](stage-40b-strict-first-remediation.md) 位于 S40A 实际发布后、S41 前，硬依赖 S40、S40A 的真实完成。原 S01–S64 编号保持，追加 S40A/S40B/S40C 共 67 正式阶段。S40B 只解决历史 S01–S39 实际 Strict 语义/证明与真实测试遗留；不重开历史、不重复 S40 自举或 S40A 模块改造，不降低已支持真实要求。**当前 S40 G0–G6/M01–M16 不变且唯一；S40A/S40B/S40C 和 S41+ 冻结。** S40B 真四条件及双仓独立 release/milestone 完成后才解锁 S40C。
+[S40B 独立阶段](stage-40b-strict-first-remediation.md) 位于 S40A 实际发布后、S41 前，硬依赖 S40、S40blood、S40header、S40strict、S40A 的真实完成。原 S01–S64 编号保持，追加 S40blood/S40header/S40strict/S40A/S40B/S40C 共 70 正式阶段。S40B 只解决历史 S01–S39 实际 Strict 语义/证明与真实测试遗留；不重开历史、不重复 S40 自举或 S40A 模块改造，不降低已支持真实要求。**当前 S40 G0–G6/M01–M16 不变且唯一；S40A/S40B/S40C 和 S41+ 冻结。** S40B 真四条件及双仓独立 release/milestone 完成后才解锁 S40C。
 
 ### G1 verified checkpoint 19 — genuine selected SDK and typed proof (partial)
 The exact same configured maintenance build affected 45 of 709 CXX translation units and one link, in 35.279264446 s; 664 units did not recompile. All three configuration-stamp inode, mtime and size tuples were unchanged. The candidate is 34,739,656 B. This is a development producer, not a Native self-bootstrap generation.
@@ -246,7 +250,7 @@ Next actual G1 scopes: real generated Linux static guard and process/lease lifec
 
 ## 历史 Comptime-first 补修 S40C
 
-[S40C](stage-40c-comptime-first-remediation.md) 冻结于 S40B 完整真实发布之后，S41 之前；专补历史 S01–S39 既有编译期合同，不重开历史、不提前 S54 或扩大 S40。本阶段原有 scope、当前六活动和验收不变。67 正式阶段。
+[S40C](stage-40c-comptime-first-remediation.md) 冻结于 S40B 完整真实发布之后，S41 之前；专补历史 S01–S39 既有编译期合同，不重开历史、不提前 S54 或扩大 S40。本阶段原有 scope、当前六活动和验收不变。70 正式阶段。
 
 ## S40 G1 · Verified dependency checkpoint 26 — guard, lease, output, RSS (bounded)
 
