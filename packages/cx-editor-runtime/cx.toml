@@ -542,6 +542,7 @@ sources = [
     "src/child.cpp",
     "src/codec.cpp",
     "src/digest.cpp",
+    "src/content_hash.cpp",
     "src/project.cpp",
     "src/project_machine.cpp",
     "src/plan.cpp",

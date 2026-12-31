@@ -12,7 +12,7 @@ using Fields = std::map<string, Json>;
 
 // Use the TOML parser for quoted and dotted keys, including keys containing a literal dot.
 Strings parts(const string &field) {
-    if (field.size() > 4096 || field.contains('\n') || field.contains('\r'))
+    if (field.size() > 4096 || field.find_first_of("\n\r") != string::npos)
         fail("config", "provide one TOML field, for example package.cpp");
     auto path = parse_toml(field + " = true", "--explain");
     Strings result;
@@ -84,7 +84,7 @@ Json explain(const Project &project, const Options &opt, const Machine &target, 
         for (auto &setting : opt.features) {
             auto key = setting.substr(0, setting.find('='));
             if (key == selected.back())
-                flag("--feature " + setting, !setting.ends_with("=false"));
+                flag("--feature " + setting, !std::string_view(setting.data(), setting.size()).ends_with("=false"));
         }
     if (cfg.contains("features"))
         for (auto &[feature, on] : cfg.at("features").items())

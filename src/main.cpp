@@ -9,6 +9,7 @@
 #include "output.hpp"
 #include "console_bytes.hpp"
 #include "arguments.hpp"
+#include "config_options.hpp"
 #include "cxfmt_range_options.hpp"
 #include "cli_paths.hpp"
 #include "cli_argument_lists.hpp"
@@ -193,14 +194,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
     }
     auto add = [&](const std::string &name, const std::string &description) {
         auto s = sub(name, description);
-        s->option("-p,--package", options.selector, "Workspace member alias");
-        s->option("--feature", options.features,
-                  "Enable a declared package feature or set FLAG=false")
-            ->list();
-        s->option("--target", options.target, "Target preset, e.g. linux-arm64");
-        s->option("--experiment", options.experiment,
-                  "Apply a named workspace experiment to target packages");
-        s->option("--cpp", options.cpp, "Require a C++ mode")->choices({"23", "26", "29"});
+        cx::cli::bind_project_options(s, options);
         return s;
     };
     for (auto name : {"new", "init"}) {
@@ -405,19 +399,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
     pub->flag("--run-consumer", options.allow_tests, "Run the consumer offline in a sandbox")
         ->needs(downstream_file);
     auto config = add("config", "Show resolved settings, validate TOML or explain a field");
-    auto check_config =
-        config->flag("--check", options.format_check,
-                     "Check manifests and the selected configuration without building");
-    auto authored =
-        config->flag("--toml", options.preview, "Print merged authored TOML without editing files")
-            ->excludes(check_config);
-    auto detail =
-        config->option("--explain", options.query, "Trace a resolved TOML field to its definitions")
-            ->excludes(authored)
-            ->excludes(check_config);
-    config->flag("--workspace", options.workspace, "Check all members or print the root manifest")
-        ->excludes(detail);
-    config->flag("--json", options.json, "Machine-readable results")->excludes(authored);
+    cx::cli::bind_config_options(config, options);
     auto plan = add("plan", "Preview package resolution, host tools and unmet requirements");
     plan->option("--compile-device",options.compile_device,"Compiler execution device")->choices({"cpu","gpu","auto"});
     plan->flag("--dev", options.dev_dependencies,

@@ -17,6 +17,8 @@ CLI = "tests/manifest_loader_cli.cpp"
 TEST = "tests/manifest_pattern_unit.cpp"
 PROJECT = "tests/project_package_cli.cpp"
 POLICY = "tests/native_language_policy.cpp"
+CONFIG = "tests/config_command_cli.cpp"
+CONFIG_UNITS = ["src/" + name + ".cpp" for name in ("config", "arguments", "programs", "codec", "content_hash")]
 PACKAGE_UNITS = ["src/" + name + ".cpp" for name in (
     "project", "feature_catalog", "config_patterns", "pattern_diagnostics", "config_conditional",
     "config_pattern_conditions", "native_patterns", "diagnostic_patterns", "workspace_patterns")]
@@ -37,7 +39,10 @@ def main():
     ap.add_argument("--output", required=True, type=Path, help="fresh output directory")
     ap.add_argument("--runner", type=Path, help="optional cross-host launcher with shared absolute paths")
     ap.add_argument("--project", action="store_true", help="also build package evaluation and language policy")
+    ap.add_argument("--config", action="store_true", help="also build project config with its registered CLI fields")
     args = ap.parse_args()
+    if args.config:
+        args.project = True
     sdk = args.sdk.resolve(strict=True)
     out = args.output.resolve()
     out.mkdir()
@@ -99,6 +104,9 @@ def main():
             require(d["resourceEmbed"] and not d["cacheable"], "expected embedded schema resource")
         else:
             require(d["complete"], unit)
+            if unit == "src/content_hash.cpp":
+                require(any(p.name == "content_sha256.hpp" and p.is_relative_to(sdk) for p in inputs),
+                        "SHA-256 provider must come from the installation")
             if unit == "src/manifest.cpp":
                 require(header in inputs, "configured schema header is missing")
         return obj
@@ -108,6 +116,9 @@ def main():
     if args.project:
         production.extend(PACKAGE_UNITS)
         drivers.extend((PROJECT, POLICY))
+        if args.config:
+            production.extend(CONFIG_UNITS)
+            drivers.append(CONFIG)
         for name in ("cx", "cx-editor-runtime"):
             manifest = ROOT / "packages" / name / "cx.toml"
             sources = tomllib.loads(manifest.read_text())["native"]["sources"]
@@ -138,7 +149,9 @@ def main():
     link("manifest_loader_cli", units + [CLI], run=False)
     if args.project:
         link("native_language_policy", [POLICY])
-        link("project_package_cli", production + [PROJECT], run=False)
+        link("project_package_cli", units + PACKAGE_UNITS + [PROJECT], run=False)
+    if args.config:
+        link("config_command_cli", production + [CONFIG], run=False)
     (out / "loader-build.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary))
 

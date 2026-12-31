@@ -11,9 +11,6 @@
 #include <functional>
 
 namespace cx {
-string json_text(const Json &data, bool compact) {
-    return data.dump(compact ? -1 : 2, ' ', false, Json::error_handler_t::replace) + "\n";
-}
 Json failure(const string &command, const string &code, const string &message, int exit_code) {
     static const std::set<string> blocks = {
         "blocked", "permission", "missing-input", "unavailable", "unsupported", "pin",

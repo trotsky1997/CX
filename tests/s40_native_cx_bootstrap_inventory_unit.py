@@ -57,7 +57,7 @@ class InventoryTests(unittest.TestCase):
             project_include_arguments(self.source,{"includes":["alias"]})
     def test_actual_authored_vendored_classification(self):
         source=Path(__file__).resolve().parents[1]
-        for package,count in (("cx",633),("cx-analyzer",36)):
+        for package,count in (("cx",634),("cx-analyzer",36)):
             with (source/"packages"/package/"cx.toml").open("rb") as f:
                 manifest=tomllib.load(f)
             native=manifest["native"];common=native["common"]
@@ -89,7 +89,8 @@ class InventoryTests(unittest.TestCase):
                       "native_toml_source", "native_toml_lexer", "native_toml_scalar", "native_toml_tree",
                       "native_toml_parser_internal", "native_toml_value", "native_toml_parser"]
             if package!="cx-native-manifest-overlay-test":
-                expected+=["project", "feature_catalog", "features", "system", "config_patterns",
+                expected+=["config", "arguments", "programs", "codec", "digest", "content_hash", "output",
+                           "project", "feature_catalog", "features", "system", "config_patterns",
                            "native_patterns", "workspace_patterns", "diagnostic_patterns", "pattern_diagnostics",
                            "config_conditional", "config_pattern_conditions", "developer", "strict", "diagnostic_rules", "diagnostic_safety", "compiler_messages"]
             for provider in ("linear_compile", "linear_execute"):

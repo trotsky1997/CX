@@ -13,15 +13,19 @@ import tomllib
 from s40_native_manifest_loader import ROOT, PACKAGE_UNITS, REGEX, PROJECT, digest, require
 
 
-def reference(out, build, source):
-    binary = out / "hosted"
+def hosted_units(source):
     shared = ("native_toml_source", "native_toml_lexer", "native_toml_scalar", "native_toml_tree",
               "native_toml_parser_internal", "native_toml_value", "native_toml_parser", "text_primitives",
               "manifest", "manifest_locations", "manifest_parse", "toml", "path_conversion", "project_machine",
               "features", "system")
     units = ["src/" + name + ".cpp" for name in shared]
     units += [p for p in PACKAGE_UNITS if p != "src/feature_catalog.cpp" or (source / p).is_file()]
-    units += REGEX
+    return units + REGEX
+
+
+def reference(out, build, source):
+    binary = out / "hosted"
+    units = hosted_units(source)
     subprocess.run([os.environ.get("CXX", "g++"), "-std=c++23", "-ffunction-sections", "-fdata-sections",
                     '-DCX_VERSION="0.1.0-dev"', "-I", build, "-I", source / "src", "-I", source / "support",
                     "-isystem", source / "third_party/include", *(source / name for name in units),
