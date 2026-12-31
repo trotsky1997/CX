@@ -57,12 +57,12 @@ def main():
     assert actual_source.count(exact)==1
     for unchanged in ('const auto name=record.at("name").get<string>();',
                       '(name!="cx_sdk_min" && name!="cx_sdk_max") || !names.insert(name).second ||',
-                      'record.at("parameterTypes")!=Strings{"i32","i32"} || record.at("linkage")!="C" ||',
+                      '!native_runtime_descriptor_list_is(record.at("parameterTypes"),Strings{"i32","i32"}) || record.at("linkage")!="C" ||',
                       'record.at("attachment")!="global-module" || record.at("noexcept")!=true ||',
                       '!record.at("file").is_string() || record.at("file").get_ref<const string&>().empty() ||',
                       '!record.at("line").is_number_unsigned() || record.at("line")==0 ||',
                       '!record.at("column").is_number_unsigned() || record.at("column")==0)return {};',
-                      'record.at("symbol")!=name||record.at("returnType")!="bool"||'):
+                      '!native_runtime_descriptor_text_is(record.at("symbol"),name)||record.at("returnType")!="bool"||'):
         assert unchanged in actual_source,unchanged
     (out/'actual-field-comparisons.txt').write_text(exact+'\n')
     profile=(cx/'support/cx/json_profile.hpp').resolve(strict=True)

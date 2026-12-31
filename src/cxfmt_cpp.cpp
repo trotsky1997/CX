@@ -313,12 +313,15 @@ bool ends_line(std::string_view s) { return s.find('\n') != std::string_view::np
 
 // Brace classification is deliberately local. Initializer braces stay inline;
 // function bodies, control blocks and Cpp2 = { bodies use block layout.
-bool block_brace(const std::vector<Token>& t, Index i, Language language) {
+bool block_brace(const std::vector<Token>& t, Index i, Language language, const std::vector<bool>& block) {
     if (!i) return true;
     Index p = i-1;
     while (p && comment(t[p])) --p;
     const auto s = t[p].text;
-    if (s == ")" || s == "else" || s == "try" || s == "do" || s == ";" || s == "{" || s == "}") return true;
+    // A brace immediately inside another brace inherits its context.
+    // In particular, the first element of = {{1,2},{3,4}} is a list.
+    if (s == "{") return block[p];
+    if (s == ")" || s == "else" || s == "try" || s == "do" || s == ";" || s == "}") return true;
     if (language == Language::cpp2 && (s == "=" || s == "->")) return true;
     for (unsigned n = 0; n < 24; ++n) {
         if (one_of(t[p].text, {"class", "struct", "enum", "namespace", "union", "switch", "inspect"})) return true;
@@ -333,7 +336,7 @@ void layout_gaps(Layout& out, std::string_view source, Language language,
     const auto& t = out.document.tokens;
     std::vector<bool> block(t.size(), false);
     for (Index i = 0; i < t.size(); ++i) {
-        if (t[i].text == "{" && t[i].kind == Kind::punctuation) block[i] = block_brace(t, i, language);
+        if (t[i].text == "{" && t[i].kind == Kind::punctuation) block[i] = block_brace(t, i, language, block);
     }
     unsigned depth = 0, parens = 0;
     std::size_t column = 0;
@@ -394,7 +397,7 @@ void layout_gaps(Layout& out, std::string_view source, Language language,
             if (space) gap = " ";
         }
         out.gaps[i] = std::move(gap);
-        advance(out.gaps[i]); advance(now);
+        advance(borrow_format_bytes(out.gaps[i])); advance(now);
         if (cur.kind == Kind::punctuation) {
             if (now == "{" && block[i]) ++depth;
             if (now == "(" || now == "[") ++parens;

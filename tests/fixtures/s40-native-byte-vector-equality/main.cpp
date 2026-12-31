@@ -5,7 +5,12 @@
 #include <utility>
 using Bytes=std::vector<unsigned char>;
 static_assert(std::is_same<decltype(std::declval<const Bytes&>()==std::declval<const Bytes&>()),bool>::value);
+// The selected SDK promises nonthrowing byte comparisons. Hosted
+// standard libraries do not uniformly declare them noexcept.
+#if !__STDC_HOSTED__
 static_assert(noexcept(std::declval<const Bytes&>()==std::declval<const Bytes&>()));
+static_assert(noexcept(std::declval<const Bytes&>()<std::declval<const Bytes&>()));
+#endif
 int main(){
     Bytes empty_a,empty_b,left,right;
     if(!(empty_a==empty_b))return 1;
@@ -20,17 +25,19 @@ int main(){
     const Bytes& a=left;
     const Bytes& b=right;
     if(!(a==b)||!(a==a)||!(b==b)||(a==empty_a)||(empty_b==b))return 4;
+    if (a < b || b < a || a < a || !(empty_a < b)) return 14;
     unsigned differences=0,restored=0;
     for(unsigned i=0;i<256;++i){
         right[i]=static_cast<unsigned char>(i^1u);
         if(a==b||b==a)return 5;
+        if ((a < b) != (i < (i ^ 1u)) || (b < a) != ((i ^ 1u) < i)) return 15;
         differences+=2;
         right[i]=static_cast<unsigned char>(i);
         if(!(a==b)||!(b==a))return 6;
         restored+=2;
     }
     right.pop_back();
-    if(a==b||b==a)return 7;
+    if(a==b||b==a||!(b<a)||a<b)return 7;
     right.push_back(static_cast<unsigned char>(255));
     if(!(a==b)||!(b==a))return 8;
     // Exact real vendor binary tuple element shape: const byte vector,

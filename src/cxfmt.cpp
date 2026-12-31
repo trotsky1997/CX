@@ -210,17 +210,17 @@ Result format(std::string_view source, Language language, const Style& style, st
         map_offset(result.effective_range->end, result.edits, Bias::right)};
     bool postprocessed = false;
     if (style.sort_includes && (language == Language::c || language == Language::cpp || language == Language::cpp2)) {
-        auto sorting = plan_include_sort(result.text, formatted_range);
+        auto sorting = plan_include_sort(detail::borrow_format_bytes(result.text), formatted_range);
         if (!sorting.edits.empty()) {
             if (formatted_range) formatted_range = ByteRange{
                 map_offset(formatted_range->begin, sorting.edits, Bias::left),
                 map_offset(formatted_range->end, sorting.edits, Bias::right)};
-            result.text = apply_edits(result.text, sorting.edits);
+            result.text = apply_edits(detail::borrow_format_bytes(result.text), sorting.edits);
             postprocessed = true;
         }
     }
     if (language == Language::c || language == Language::cpp) {
-        auto directives = plan_preprocessor_layout(result.text, language, style, formatted_range);
+        auto directives = plan_preprocessor_layout(detail::borrow_format_bytes(result.text), language, style, formatted_range);
         if (formatted_range && formatted_range->end != result.text.size()) {
             // The expanded formatting range is half-open. An indentation
             // insertion at its end would modify the next unselected line.
@@ -229,19 +229,19 @@ Result format(std::string_view source, Language language, const Style& style, st
             });
         }
         if (!directives.empty()) {
-            result.text = apply_edits(result.text, directives);
+            result.text = apply_edits(detail::borrow_format_bytes(result.text), directives);
             postprocessed = true;
         }
     }
     if (postprocessed) {
         std::size_t prefix = 0, suffix = 0;
         while (prefix < source.size() && prefix < result.text.size() && source[prefix] == result.text[prefix]) ++prefix;
-        while (prefix && (!boundary(source,prefix) || !boundary(result.text,prefix))) --prefix;
+        while (prefix && (!boundary(source,prefix) || !boundary(detail::borrow_format_bytes(result.text),prefix))) --prefix;
         while (suffix < source.size()-prefix && suffix < result.text.size()-prefix &&
                source[source.size()-1-suffix] == result.text[result.text.size()-1-suffix]) ++suffix;
-        while (suffix && (!boundary(source,source.size()-suffix) || !boundary(result.text,result.text.size()-suffix))) --suffix;
+        while (suffix && (!boundary(source,source.size()-suffix) || !boundary(detail::borrow_format_bytes(result.text),result.text.size()-suffix))) --suffix;
         result.edits.clear();
-        if (result.text != source)
+        if (detail::borrow_format_bytes(result.text) != source)
             result.edits.push_back({{prefix,source.size()-suffix},
                 result.text.substr(prefix,result.text.size()-prefix-suffix)});
     }

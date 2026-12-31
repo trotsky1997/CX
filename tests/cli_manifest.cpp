@@ -19,6 +19,13 @@ int main() {
     app.command("lsp","Protocol");
     auto result = describe_cli_v2(app,"test",[](const string &name){return name=="lsp";});
     assert(result["format"]=="cx-cli/2" && result["schema"]==2);
+    const auto& globals = result.at("globalOptions");
+    assert(globals.at(0).at("name") == "--directory");
+    assert(globals.at(0).at("names") == Json::array({"-C", "--directory"}));
+    assert(globals.at(0).at("description") == string(directory_description));
+    const auto& paths = globals.at(1).at("supportedPaths");
+    assert(paths.size() == 14 && paths.at(0) == Json::array({"project", "config"}));
+    assert(paths.at(3) == Json::array({"build"}) && paths.at(13) == Json::array({"pkg", "why"}));
     const auto &commands=result["commands"];
     assert(commands.size()==3);
     auto b=commands[0];

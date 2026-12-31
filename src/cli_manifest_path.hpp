@@ -5,11 +5,13 @@
 
 namespace cx::cli {
 inline Json manifest_path_manifest() {
-    return {{"name","--manifest-path"},{"names",{"--manifest-path"}},
-            {"scope","global-prefix"},{"arity",1},{"type","PATH"},{"required",false},
-            {"repeated",false},{"positional",false},
-            {"supportedPaths",Json::array({Strings{"project","config"},Strings{"project","metadata"},Strings{"project","plan"},Strings{"build"},Strings{"run"},Strings{"check"},Strings{"test"},Strings{"lock"},Strings{"sync"},Strings{"add"},Strings{"remove"},Strings{"pkg","tree"},Strings{"update"},Strings{"pkg","why"}})},
-            {"description","Select an existing cx.toml for project queries and planning, build, run, check, test, lock, sync, add, remove, pkg tree, update or pkg why without changing cwd; relative to the selected --directory (if any)"}};
+    Json option = global_path_option("--manifest-path", {"--manifest-path"},
+        "Select an existing cx.toml for project queries and planning, build, run, check, test, lock, sync, add, remove, pkg tree, update or pkg why without changing cwd; relative to the selected --directory (if any)");
+    Json paths = Json::array();
+    for (const char* name : manifest_path_handlers)
+        paths.push_back(manifest_text_array(canonical_path(name)));
+    option["supportedPaths"] = std::move(paths);
+    return option;
 }
 inline Path manifest_directory(const string &input) {
     const auto file = cx::path(input);

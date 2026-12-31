@@ -57,7 +57,7 @@ def main():
     assert actual_source.count(exact)==1
     for unchanged in ('const auto name=record.at("name").get<string>();',
                       '(name!="cx_core_byte_in_range"&&name!="cx_core_capacity_in_range")||!names.insert(name).second||',
-                      'record.at("parameterTypes")!=(name=="cx_core_byte_in_range"?Strings{"u32"}:Strings{"i32"})||',
+                      '!native_runtime_descriptor_list_is(record.at("parameterTypes"),(name=="cx_core_byte_in_range"?Strings{"u32"}:Strings{"i32"}))||',
                       'record.at("linkage")!="C"||record.at("attachment")!="global-module"||record.at("noexcept")!=true||',
                       '!record.at("file").is_string()||record.at("file").get_ref<const string&>().empty()||',
                       '!record.at("line").is_number_unsigned()||record.at("line")==0||',

@@ -55,7 +55,10 @@ def main():
     assert 'inline bool manifest_path_supported(' not in owner
     assert 'inline Json manifest_path_manifest()' in owner and 'inline Path manifest_directory' in owner
     assert source.count('manifest_path_supported(const std::string& handler)')==1
-    assert re.findall(r'handler == "(.*?)"',source)==["config","metadata","plan","build","run","check","test","lock","sync","add","remove","tree","update","why"]
+    assert 'for (const char* name : manifest_path_handlers)' in source and 'if (handler == name) return true;' in source
+    assert 'for (const char* name : manifest_path_handlers)' in owner
+    handlers=source.split('manifest_path_handlers[] = {',1)[1].split('};',1)[0]
+    assert re.findall(r'"(.*?)"',handlers)==["config","metadata","plan","build","run","check","test","lock","sync","add","remove","tree","update","why"]
     assert main.count('!cx::cli::manifest_path_supported(args[1])')==1
     (out/'actual-cli-manifest-path-owner-boundary.txt').write_text(source)
     env={k:v for k,v in os.environ.items() if not k.startswith('CX_') and k not in

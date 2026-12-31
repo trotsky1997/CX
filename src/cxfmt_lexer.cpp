@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_internal.hpp"
+#include "cxfmt_owned_view.hpp"
 #include <algorithm>
 #include <string_view>
+#include <utility>
 
 namespace cx::fmt::detail {
 namespace {
@@ -96,8 +98,8 @@ std::size_t punctuation_end(std::string_view s, std::size_t p) {
 }
 bool macro_name(const Token& token, const Style& style) {
     if(token.kind != Kind::word) return false;
-    if(std::find(style.macros.begin(),style.macros.end(),token.text)!=style.macros.end())
-        return true;
+    for (const auto& configured : style.macros)
+        if (borrow_format_bytes(configured) == token.text) return true;
     if(!style.preserve_uppercase_macros) return false;
     bool uppercase=false;
     for(char c:token.text) {
@@ -230,8 +232,8 @@ Document lex_cpp(std::string_view source, const Style& style) {
                     p = q;
                     error("CXFMT102", "Invalid or unterminated raw string delimiter", begin, p);
                 } else {
-                    const std::string close = ")" + std::string(source.substr(delim_begin, q-delim_begin)) + "\"";
-                    const auto end = source.find(close, q+1);
+                    const std::string close = ")" + own_format_bytes(source.substr(delim_begin, q-delim_begin)) + "\"";
+                    const auto end = source.find(borrow_format_bytes(close), q+1);
                     if (end == std::string_view::npos) {
                         p = size;
                         error("CXFMT102", "Unterminated raw string literal", begin, p);

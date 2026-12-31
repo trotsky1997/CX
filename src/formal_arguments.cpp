@@ -84,13 +84,13 @@ ParseState parse_arguments(const std::vector<std::string>& args,CommandRequest& 
         else if(is_out){if(out)return invalid(reason,"duplicate --out");out=true;q.output=copy(value);}
         else {if(edition)return invalid(reason,"duplicate --edition");edition=true;q.edition=copy(value);}
     }
-    if(q.no_exceptions&&(q.operation!=check_name||q.sources.size()<2))
-        return invalid(reason,"--no-exceptions requires a grouped check");
     if(help){
         if(!q.operation.empty()&&q.operation!=observe_name&&q.operation!=check_name&&q.operation!=inventory_name&&!historical_operation(q.operation))
             return invalid(reason,"unknown strict operation");
         return ParseState::help;
     }
+    if(q.no_exceptions&&(q.operation!=check_name||q.sources.size()<2))
+        return invalid(reason,"--no-exceptions requires a grouped check");
     if(q.operation==inventory_name){
         if(cxc||out||edition||q.next||!q.includes.empty()||!q.sources.empty()||!q.receipts.empty())
             return invalid(reason,"inventory accepts manifest paths and --json only");

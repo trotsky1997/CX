@@ -60,7 +60,7 @@ def main():
            'native_runtime_descriptor_text_is(item.at("path"),source.generic_string())')
     for expression in exact:assert actual_source.count(expression)==1,expression
     assert 'inputs.size()!=d.at("inputIdentities")||inputs.size()!=2' in actual_source
-    assert 'role_inputs!=1||source_inputs!=1||t.at("dependencies")!=Strings{header}' in actual_source
+    assert 'role_inputs!=1||source_inputs!=1||!native_runtime_descriptor_list_is(t.at("dependencies"),Strings{header})' in actual_source
     (out/'actual-field-comparisons.txt').write_text('\n'.join(exact)+'\n')
     profile=(cx/'support/cx/json_profile.hpp').resolve(strict=True)
     vendor=(cx/'third_party/include/nlohmann/json.hpp').resolve(strict=True)

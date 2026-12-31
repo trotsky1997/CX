@@ -59,9 +59,9 @@ def main():
            '!native_runtime_descriptor_text_is(report.at("sysroot"),(prefix/"sysroot").generic_string())')
     for expression in exact:assert actual_source.count(expression)==1,expression
     for unchanged in ('report.at("driverIdentity")!="same-file"',
-                      'report.at("installedComponents")!=installed',
-                      'report.at("selectedComponents")!=selected',
-                      'if(runtime && selected!=native_selected_runtime_components())return {};'):
+                      '!native_runtime_descriptor_list_is(report.at("installedComponents"),installed)',
+                      '!native_runtime_descriptor_list_is(report.at("selectedComponents"),selected)',
+                      'if(runtime && !native_selected_runtime_components_match(selected))return {};'):
         assert unchanged in actual_source,unchanged
     (out/'actual-field-comparisons.txt').write_text('\n'.join(exact)+'\n')
     profile=(cx/'support/cx/json_profile.hpp').resolve(strict=True)

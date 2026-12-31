@@ -2,6 +2,7 @@
 #pragma once
 #include "cx.hpp"
 #include "cli_stable_append.hpp"
+#include "cli_argument_lists.hpp"
 #include <string_view>
 #include "cli_destination.hpp"
 #include "cli_catalog_selection.hpp"
@@ -103,6 +104,14 @@ struct Command {
     bool parse(const Strings &args);
     string usage() const;
 };
+
+inline void collect_interpreter_overrides(const Command& run, std::set<string>& overrides) {
+    for (const auto& field : run.fields) {
+        if (!field.given()) continue;
+        if (const auto* key = interpreter_override_key(field.name))
+            overrides.insert(key);
+    }
+}
 
 class Catalog {
     string selection,groupSelection;

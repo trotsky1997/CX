@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_initializer_layout.hpp"
+#include "cxfmt_owned_view.hpp"
 #include <algorithm>
 #include <limits>
 #include <vector>
@@ -85,7 +86,7 @@ unsigned source_indent(std::string_view source, Index offset, const Style& style
     const auto pos = offset ? source.rfind('\n', offset - 1) : std::string_view::npos;
     Index i = pos == std::string_view::npos ? 0 : pos + 1;
     unsigned columns = 0;
-    const unsigned width = std::max(1u, style.indent_width);
+    const unsigned width = style.indent_width ? style.indent_width : 1u;
     while (i < offset && (source[i] == ' ' || source[i] == '\t')) {
         columns += source[i] == '\t' ? width - columns % width : 1;
         ++i;
@@ -97,7 +98,7 @@ bool original_break(std::string_view source, const std::vector<Token>& t, Index 
     return source.substr(t[i-1].end, t[i].begin - t[i-1].end).find('\n') != std::string_view::npos;
 }
 std::string line(std::string_view newline, const Style& style, unsigned depth) {
-    std::string s(newline);
+    auto s = own_format_bytes(newline);
     s += indentation(style, depth);
     return s;
 }
@@ -170,9 +171,15 @@ void layout_initializers(Layout& layout, std::string_view source,
             continue;
         }
         multiline = multiline || exceeds_limit(layout, i, end, style.column_limit);
+        // Keep a direct array initializer (values[]{1, 2}) compact.
+        // The copy-list form (values[] = { 1, 2 }) retains its padding.
+        const auto prev = previous(t, i);
+        const bool direct_array = prev != none && punct(t[prev], "]") &&
+                                  groups.mate[prev] != none && groups.mate[prev] > 0 &&
+                                  t[groups.mate[prev] - 1].kind == Kind::word;
         const unsigned inner = base[i] + 1;
         if (multiline) layout.gaps[i+1] = line(newline, style, inner);
-        else layout.gaps[i+1] = " ";
+        else layout.gaps[i+1] = direct_array ? "" : " ";
         // Inspect only commas at this list's level. Balanced subexpressions
         // and nested lists retain their own spacing until their own pass.
         for (Index j = i + 1; j < end; ++j) {
@@ -195,7 +202,7 @@ void layout_initializers(Layout& layout, std::string_view source,
         }
         if (t[end-1].kind == Kind::line_comment || multiline)
             layout.gaps[end] = line(newline, style, base[i]);
-        else layout.gaps[end] = " ";
+        else layout.gaps[end] = direct_array ? "" : " ";
     }
 }
 } // namespace cx::fmt::detail

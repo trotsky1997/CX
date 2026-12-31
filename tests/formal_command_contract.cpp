@@ -96,5 +96,11 @@ int main() {
         {"cx","strict","check","a.cpp","b.cpp","--cxc","/sdk/bin/cxc","--out","new","-fno-exceptions"}
     };
     for(const auto& args:invalid_profile)if(cx::formal::parse_arguments(args,q,reason)!=ParseState::invalid||reason.empty())return 22;
+    // Help needs no source group. Syntax and operation names still have to parse.
+    if(cx::formal::parse_arguments({"cx","strict","check","--no-exceptions","--help","--json"},q,reason)!=ParseState::help||
+       !q.json||!q.no_exceptions||!q.sources.empty())return 23;
+    if(cx::formal::parse_arguments({"cx","strict","--help","--no-exceptions"},q,reason)!=ParseState::help)return 24;
+    if(cx::formal::parse_arguments({"cx","strict","check","--no-exceptions","--no-exceptions","--help"},q,reason)!=ParseState::invalid||
+       cx::formal::parse_arguments({"cx","strict","unknown","--help","--no-exceptions"},q,reason)!=ParseState::invalid)return 25;
     return 42;
 }

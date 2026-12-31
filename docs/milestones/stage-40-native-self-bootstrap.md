@@ -1532,3 +1532,51 @@ One coherent same-config maintenance producer build: 17 actual changed paths, 4 
 - Crossed original CX CLI source frontiers by genuine production direct4/4 for manifest whitelist owner, group_usage counted owner, and Catalog request counted views+checked independent owning materialization (each real ordinary/internal link/target42 and Strict negative). Original main current CP144 C++29 Strict now crossed declaration graph from prior line127 through main.cpp1286:25–29 genuine missing member, rc1 4.621 s; no original main object yet. No fake whole CLI or compatibility shims.
 - S40 remains open, formal stages 39/67, zero whole dual Native Strict self-bootstrap generations; no formal release or next-stage activity.
 
+
+
+## S40 G1 · Current driver dependencies and installed Linux x64 SDK (2026-12-31)
+
+The paired work started at CX `241dae8063b2` and CXC `d8e3ff12297e`.
+The third Linux x86-64 maintenance build linked 718 distinct objects.
+The installed freestanding-runtime compiler SHA-256 is
+`f52a2ec5b566ce6586af68826a76ad8608e60d8ea5c4cb0affc4e20f9d880312`.
+The installed package contains 154 files. It passed relocation and
+driver tests with no source overlay. GCC 15 built the maintenance
+compiler. These counts are separate from the required Native actions.
+
+* Ordinary Native C++29 built the current CXC and CPPgm entry objects
+  (887,304 and 1,059,480 bytes). Fifteen more production sources
+  satisfied 42 exact imported functions. All eight previously tracked
+  CPPgm owners supplied their eleven expected strong definitions.
+  The optimizer and five callback consumers compiled, including
+  bidirectional checks on the simplifier symbols. The hosted optimizer
+  comparison agreed on all 272 PA33 inputs.
+* The installed SDK ran the real module-program reader in 25 cases.
+  The production Strict report fixture emitted the same 18,198 bytes as
+  the hosted writer. The driver still needs a link transaction that can
+  retain and restore a previous output inode. The selected platform
+  interface lacks the hard-link operation.
+* Ordinary Native built CX main (2,378,280 bytes, 192 inputs, no
+  diagnostics). Four production objects supplied 13 verified imports.
+  Nine CLI programs passed. The 25-unit formatter and eight-unit
+  manifest syntax tests both linked and ran. Separately, the hosted
+  CXFMT CLI passed 205 valid and 474 invalid official TOML 1.0 cases.
+  The JSON-dependent manifest edit wrapper still needs a Native build.
+* The standalone CX strict command linked eight production units under
+  ordinary Native. On an x86-64 Linux guest it drove the installed CXC
+  for nine tasks. Two invalid requests, six historical operations and
+  two Native contracts passed. The receipts retain fullStrict=false and
+  finalAdmission=false. This test does not link the complete CX driver.
+* The C0 Strict checker now verifies the fixed-int enum declarations
+  and narrowly bounded, uninstantiated reference casts and exchanges.
+  Eleven positive Strict compilations and 94 targeted refusals passed.
+  Two independent checks of the complete utility header still rejected
+  its dependent variable template and pair declaration, down from seven
+  diagnostics to two. Separate full-source Strict runs produced no
+  object for any of the three entries. The first refusal was
+  `char_traits_core.hpp:13` for CXC and `utility_core.hpp:61` for
+  CPPgm and CX main. Each full-source action recorded 64 diagnostics.
+
+G1 remains open. The two complete toolchains have no verified Native
+Strict self-bootstrap generation. Formal releases remain 39/67. No later
+stage or release is claimed.

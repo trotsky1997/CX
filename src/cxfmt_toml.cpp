@@ -1,35 +1,80 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_internal.hpp"
-#include <toml++/toml.hpp>
+#include "cxfmt_owned_view.hpp"
+#include "native_toml_parser.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <set>
+#include <utility>
 
 namespace cx::fmt {
 namespace {
-std::size_t offset(std::string_view source, std::size_t line, std::size_t column) {
-    std::size_t at = 0;
-    for (std::size_t n = 1; n < line && at < source.size(); ++n) {
-        const auto next = source.find('\n', at);
-        at = next == std::string_view::npos ? source.size() : next+1;
+using toml_native::Node;
+using toml_native::NodeKind;
+using toml_native::Tree;
+using toml_native::no_node;
+
+const char* parse_message(toml_native::ParseError code) {
+    using toml_native::ParseError;
+    switch (code) {
+    case ParseError::lexical: return "invalid TOML character, key or string";
+    case ParseError::expected_key: return "expected a TOML key";
+    case ParseError::expected_equal: return "expected '=' after the TOML key";
+    case ParseError::expected_value: return "expected a TOML value";
+    case ParseError::expected_comma_or_close: return "expected a comma or closing delimiter";
+    case ParseError::inline_newline: return "unexpected comment or newline in an inline table";
+    case ParseError::duplicate_key: return "duplicate TOML key";
+    case ParseError::table_conflict: return "conflicting TOML table definition";
+    case ParseError::invalid_scalar: return "invalid TOML scalar";
+    case ParseError::unsupported_scalar: return "TOML scalar exceeds supported representation";
+    case ParseError::resource_limit: return "TOML document exceeds parser limits";
+    case ParseError::expected_line_end: return "expected end of TOML line";
+    case ParseError::expected_header_close: return "expected closing TOML table bracket";
+    case ParseError::none: break;
     }
-    for (std::size_t n = 1; n < column && at < source.size(); ++n) {
-        ++at;
-        while (at < source.size() && (static_cast<unsigned char>(source[at]) & 0xc0) == 0x80) ++at;
-    }
-    return at;
+    return "invalid TOML document";
 }
-Diagnostic parse_error(std::string_view source, const toml::parse_error& error) {
-    const auto begin = offset(source, error.source().begin.line, error.source().begin.column);
-    return detail::diagnostic(source, "CXFMT201", std::string(error.description()), begin, begin);
+
+bool parse_toml_source(std::string_view source, Tree& tree, std::vector<Diagnostic>& diagnostics) {
+    toml_native::ParseDiagnostic error;
+    if (toml_native::parse_document(source, tree, error)) return true;
+    const auto begin = error.point.byte;
+    diagnostics.push_back(detail::diagnostic(source, "CXFMT201", parse_message(error.code), begin, begin));
+    return false;
+}
+
+// Preserve the existing config conversions. An integer setting can also
+// receive a boolean or an exactly integral float. Check its small allowed
+// range before casting, including for NaN, infinities and oversized values.
+bool unsigned_setting(const Node& value, unsigned maximum, unsigned& result) {
+    if (value.kind == NodeKind::boolean) result = value.scalar.boolean ? 1 : 0;
+    else if (value.kind == NodeKind::integer) {
+        if (value.scalar.integer < 0 || value.scalar.integer > maximum) return false;
+        result = static_cast<unsigned>(value.scalar.integer);
+    } else if (value.kind == NodeKind::floating) {
+        const auto number = value.scalar.floating;
+        if (!value.scalar.floatingFinite || !(number >= 0 && number <= maximum)) return false;
+        result = static_cast<unsigned>(number);
+        if (number != static_cast<double>(result)) return false;
+    } else return false;
+    return true;
+}
+
+bool boolean_setting(const Node& value, bool& result) {
+    if (value.kind == NodeKind::boolean) result = value.scalar.boolean;
+    else if (value.kind == NodeKind::integer) result = value.scalar.integer != 0;
+    else return false;
+    return true;
 }
 } // namespace
 
 namespace detail {
 Layout layout_toml(std::string_view source, const Style& style, std::string_view newline) {
     Layout output;
-    try { (void)toml::parse(source); }
-    catch (const toml::parse_error& error) { output.document.diagnostics.push_back(parse_error(source, error)); return output; }
+    {
+        Tree tree;
+        if (!parse_toml_source(source, tree, output.document.diagnostics)) return output;
+    }
     auto& tokens = output.document.tokens;
     bool disabled = false;
     std::size_t at = 0;
@@ -47,11 +92,12 @@ Layout layout_toml(std::string_view source, const Style& style, std::string_view
             if (text.find("cxfmt: on") != std::string_view::npos || text.find("cxfmt on") != std::string_view::npos) disabled = false;
         } else if (source[at] == '\'' || source[at] == '"') {
             const auto quote = source[at];
-            const bool triple = source.substr(at, 3) == std::string(3, quote);
+            const auto delimiter = quote == '"' ? "\"\"\"" : "'''";
+            const bool triple = source.substr(at, 3) == delimiter;
             at += triple ? 3 : 1;
             while (at < source.size()) {
                 if (quote == '"' && source[at] == '\\') { at = std::min(source.size(), at+2); continue; }
-                if (triple && source.substr(at, 3) == std::string(3, quote)) {
+                if (triple && source.substr(at, 3) == delimiter) {
                     at += 3;
                     // Four/five consecutive quotes include one/two literal quotes.
                     while (at < source.size() && source[at] == quote) ++at;
@@ -83,14 +129,18 @@ Layout layout_toml(std::string_view source, const Style& style, std::string_view
         std::string gap;
         if (line) {
             if (i) {
-                gap = newline;
+                gap = own_format_bytes(newline);
                 const auto count = static_cast<unsigned>(std::count(old.begin(), old.end(), '\n'));
-                for (unsigned n = 1; n < count && n <= style.maximum_blank_lines; ++n) gap += newline;
+                for (unsigned n = 1; n < count && n <= style.maximum_blank_lines; ++n) append_format_bytes(gap, newline);
             }
             gap += indentation(style, depth);
         } else {
             bool separated = true;
-            if (token.text == "," || token.text == "]" || token.text == "." || previous == ".") separated = false;
+            // A key separator can share a token with either bare key.
+            // Keep quoted components tight on both the first and later
+            // passes, without splitting decimal values or quoted dots.
+            if (token.text == "," || token.text == "]" ||
+                token.text.starts_with(".") || previous.ends_with(".")) separated = false;
             else if (previous == "[" || (table && token.text == "[")) separated = false;
             else if (token.text == "}" && previous == "{") separated = false;
             else if (token.text == "=" || previous == "=" || previous == "," || previous == "{" || token.text == "}") separated = true;
@@ -98,101 +148,118 @@ Layout layout_toml(std::string_view source, const Style& style, std::string_view
             else gap = separated ? " " : "";
         }
         if (token.text == "\xef\xbb\xbf" || previous == "\xef\xbb\xbf") gap.clear();
-        if (token.disabled || (i && tokens[i-1].disabled)) gap = old;
+        if (token.disabled || (i && tokens[i-1].disabled)) gap = own_format_bytes(old);
         output.gaps[i] = std::move(gap);
         if (!table && (token.text == "[" || token.text == "{")) ++depth;
         previous_end = token.end;
     }
-    if (!tokens.empty() && tokens.back().disabled) output.gaps.back() = source.substr(previous_end);
-    else output.gaps.back() = !tokens.empty() && style.final_newline ? std::string(newline) : "";
+    if (!tokens.empty() && tokens.back().disabled) output.gaps.back() = own_format_bytes(source.substr(previous_end));
+    else output.gaps.back() = !tokens.empty() && style.final_newline ? own_format_bytes(newline) : std::string{};
     return output;
 }
 } // namespace detail
 
 Configuration parse_config(std::string_view source) {
     Configuration output;
-    auto problem = [&](const toml::node& node, std::string message) {
-        const auto begin = offset(source, node.source().begin.line, node.source().begin.column);
+    Tree tree;
+    if (!parse_toml_source(source, tree, output.diagnostics)) {
         output.ok = false;
-        output.diagnostics.push_back(detail::diagnostic(source, "CXFMT202", std::move(message), begin, begin));
+        return output;
+    }
+    auto problem = [&](const Node& node, std::string message) {
+        const auto point = node.span.begin;
+        // The TOML cursor consumes a BOM as metadata. CXFMT counts it as
+        // a scalar on line one. Use the recorded point, never rescan every
+        // prefix when a config contains many invalid fields.
+        const auto bom = point.line == 1 && source.starts_with("\xef\xbb\xbf");
+        output.ok = false;
+        output.diagnostics.push_back({"CXFMT202", std::move(message), {point.byte, point.byte},
+                                      {point.line, point.column + (bom ? 1u : 0u)}, true});
     };
-    try {
-        const auto config = toml::parse(source);
-        for (const auto& [key, value] : config) {
-            const auto name = key.str();
-            if (name != "style" && name != "exclude" && name != "generated") problem(value, "unknown CXFMT configuration field: " + std::string(name));
+    auto strings = [&](const Node& node, std::vector<std::string>& destination, const char* name) {
+        if (node.kind != NodeKind::array) {
+            problem(node, std::string(name) + " must be an array of strings");
+            return;
         }
-        auto strings = [&](const toml::node* node, std::vector<std::string>& destination, const char* name) {
-            if (!node) return;
-            const auto array = node->as_array();
-            if (!array) { problem(*node, std::string(name) + " must be an array of strings"); return; }
-            for (const auto& item : *array) {
-                if (const auto text = item.value<std::string>()) {
-                    if (text->empty() || text->find_first_of("\r\n") != std::string::npos || text->find('\0') != std::string::npos) problem(item, std::string(name) + " entries must be nonempty single-line strings");
-                    else destination.push_back(*text);
-                } else problem(item, std::string(name) + " entries must be strings");
-            }
+        for (auto id = node.first_child; id != no_node; id = tree.entry(id).next) {
+            const auto& item = tree.node(tree.entry(id).value);
+            if (item.kind != NodeKind::string) problem(item, std::string(name) + " entries must be strings");
+            else if (item.text.empty() || item.text.find_first_of("\r\n") != std::string::npos ||
+                     item.text.find('\0') != std::string::npos)
+                problem(item, std::string(name) + " entries must be nonempty single-line strings");
+            else destination.push_back(item.text);
+        }
+    };
+    auto exclude = no_node;
+    auto generated = no_node;
+    auto style = no_node;
+    for (auto id = tree.node(0).first_child; id != no_node; id = tree.entry(id).next) {
+        const auto& entry = tree.entry(id);
+        if (entry.key == "exclude") exclude = entry.value;
+        else if (entry.key == "generated") generated = entry.value;
+        else if (entry.key == "style") style = entry.value;
+        else problem(tree.node(entry.value), "unknown CXFMT configuration field: " + entry.key);
+    }
+    if (exclude != no_node) strings(tree.node(exclude), output.exclude, "exclude");
+    if (generated != no_node && !boolean_setting(tree.node(generated), output.include_generated))
+        problem(tree.node(generated), "generated must be boolean");
+    if (style == no_node) return output;
+    const auto& table = tree.node(style);
+    if (table.kind != NodeKind::table) {
+        problem(table, "style must be a table");
+        return output;
+    }
+    std::set<std::string> names;
+    for (auto id = table.first_child; id != no_node; id = tree.entry(id).next) {
+        const auto& entry = tree.entry(id);
+        const auto& value = tree.node(entry.value);
+        auto name = entry.key;
+        if (name == "indentWidth") name = "indent-width";
+        if (name == "continuationIndent") name = "continuation-indent";
+        if (name == "columnLimit") name = "column-limit";
+        if (name == "maximumBlankLines") name = "maximum-blank-lines";
+        if (name == "useTabs") name = "use-tabs";
+        if (name == "breakBlocks") name = "break-blocks";
+        if (name == "finalNewline") name = "final-newline";
+        if (name == "preserveUppercaseMacros") name = "preserve-uppercase-macros";
+        if (name == "includeOrder") name = "include-order";
+        if (!names.insert(name).second) { problem(value, "duplicate CXFMT style field alias: " + name); continue; }
+        auto integer = [&](unsigned& destination, unsigned minimum, unsigned maximum, bool allow_zero) {
+            unsigned number = 0;
+            if (!unsigned_setting(value, maximum, number) || (number < minimum && !(allow_zero && number == 0)))
+                problem(value, name + " is outside its supported integer range");
+            else destination = number;
         };
-        strings(config.get("exclude"), output.exclude, "exclude");
-        if (const auto node = config.get("generated")) {
-            if (const auto value = node->value<bool>()) output.include_generated = *value;
-            else problem(*node, "generated must be boolean");
-        }
-        if (const auto node = config.get("style")) {
-            const auto table = node->as_table();
-            if (!table) { problem(*node, "style must be a table"); return output; }
-            std::set<std::string> names;
-            for (const auto& [key, value] : *table) {
-                std::string name(key.str());
-                if (name == "indentWidth") name = "indent-width";
-                if (name == "continuationIndent") name = "continuation-indent";
-                if (name == "columnLimit") name = "column-limit";
-                if (name == "maximumBlankLines") name = "maximum-blank-lines";
-                if (name == "useTabs") name = "use-tabs";
-                if (name == "breakBlocks") name = "break-blocks";
-                if (name == "finalNewline") name = "final-newline";
-                if (name == "preserveUppercaseMacros") name = "preserve-uppercase-macros";
-                if (name == "includeOrder") name = "include-order";
-                if (!names.insert(name).second) { problem(value, "duplicate CXFMT style field alias: " + name); continue; }
-                auto integer = [&](unsigned& destination, unsigned minimum, unsigned maximum) {
-                    const auto number = value.value<std::int64_t>();
-                    if (!number || *number < minimum || *number > maximum) problem(value, name + " is outside its supported integer range");
-                    else destination = static_cast<unsigned>(*number);
-                };
-                auto boolean = [&](bool& destination) {
-                    if (const auto flag = value.value<bool>()) destination = *flag;
-                    else problem(value, name + " must be boolean");
-                };
-                if (name == "indent-width") integer(output.style.indent_width, 1, 16);
-                else if (name == "continuation-indent") integer(output.style.continuation_indent, 0, 32);
-                else if (name == "column-limit") {
-                    const auto number = value.value<std::int64_t>();
-                    if (number && *number == 0) output.style.column_limit = 0;
-                    else integer(output.style.column_limit, 20, 1000);
-                }
-                else if (name == "maximum-blank-lines") integer(output.style.maximum_blank_lines, 0, 4);
-                else if (name == "use-tabs") boolean(output.style.use_tabs);
-                else if (name == "break-blocks") boolean(output.style.break_blocks);
-                else if (name == "brace-style") {
-                    const auto text=value.value<std::string>();
-                    if(!text || (*text!="preserve" && *text!="attach" && *text!="allman")) problem(value,"brace-style must be preserve, attach or allman");
-                    else output.style.brace_style=*text=="allman"?BraceStyle::allman:*text=="attach"?BraceStyle::attach:BraceStyle::preserve;
-                }
-                else if (name == "final-newline") boolean(output.style.final_newline);
-                else if (name == "preserve-uppercase-macros") boolean(output.style.preserve_uppercase_macros);
-                else if (name == "macros") strings(&value, output.style.macros, "macros");
-                else if (name == "newline") {
-                    const auto text = value.value<std::string>();
-                    if (!text || (*text != "preserve" && *text != "lf" && *text != "crlf")) problem(value, "newline must be preserve, lf or crlf");
-                    else output.style.newline = *text == "lf" ? Newline::lf : *text == "crlf" ? Newline::crlf : Newline::preserve;
-                } else if (name == "include-order") {
-                    const auto order = value.value<std::string>();
-                    if (!order || (*order != "preserve" && *order != "sort")) problem(value, "include-order must be preserve or explicit sort");
-                    else output.style.sort_includes = *order == "sort";
-                } else problem(value, "unknown CXFMT style field: " + name);
-            }
-        }
-    } catch (const toml::parse_error& error) { output.ok = false; output.diagnostics.push_back(parse_error(source, error)); }
+        auto boolean = [&](bool& destination) {
+            if (!boolean_setting(value, destination)) problem(value, name + " must be boolean");
+        };
+        if (name == "indent-width") integer(output.style.indent_width, 1, 16, false);
+        else if (name == "continuation-indent") integer(output.style.continuation_indent, 0, 32, false);
+        else if (name == "column-limit") integer(output.style.column_limit, 20, 1000, true);
+        else if (name == "maximum-blank-lines") integer(output.style.maximum_blank_lines, 0, 4, false);
+        else if (name == "use-tabs") boolean(output.style.use_tabs);
+        else if (name == "break-blocks") boolean(output.style.break_blocks);
+        else if (name == "brace-style") {
+            const auto& text = value.text;
+            if (value.kind != NodeKind::string || (text != "preserve" && text != "attach" && text != "allman"))
+                problem(value, "brace-style must be preserve, attach or allman");
+            else output.style.brace_style = text == "allman" ? BraceStyle::allman :
+                                            text == "attach" ? BraceStyle::attach : BraceStyle::preserve;
+        } else if (name == "final-newline") boolean(output.style.final_newline);
+        else if (name == "preserve-uppercase-macros") boolean(output.style.preserve_uppercase_macros);
+        else if (name == "macros") strings(value, output.style.macros, "macros");
+        else if (name == "newline") {
+            const auto& text = value.text;
+            if (value.kind != NodeKind::string || (text != "preserve" && text != "lf" && text != "crlf"))
+                problem(value, "newline must be preserve, lf or crlf");
+            else output.style.newline = text == "lf" ? Newline::lf : text == "crlf" ? Newline::crlf : Newline::preserve;
+        } else if (name == "include-order") {
+            const auto& order = value.text;
+            if (value.kind != NodeKind::string || (order != "preserve" && order != "sort"))
+                problem(value, "include-order must be preserve or explicit sort");
+            else output.style.sort_includes = order == "sort";
+        } else problem(value, "unknown CXFMT style field: " + name);
+    }
     return output;
 }
 } // namespace cx::fmt

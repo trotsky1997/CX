@@ -9,7 +9,7 @@
 namespace cx {
 inline bool native_runtime_obligation_capability(const Json& sdk) {
     try {return sdk.at("backend")=="native"&&sdk.at("profile")=="native-freestanding-runtime"&&
-        sdk.at("selectedComponents")==native_selected_runtime_components()&&
+        native_runtime_descriptor_list_is(sdk.at("selectedComponents"),native_selected_runtime_components())&&
         sdk.at("capabilities").at("nativeRuntimeObligationScope")==native_runtime_obligation_scope;}
     catch(const Json::exception&){return false;}
 }
@@ -22,7 +22,7 @@ inline bool native_runtime_obligation_requested(const Plan& plan) {
 }
 inline bool native_runtime_component_discovery(const Json& sdk,const Path& prefix) {
     try {
-        if(!native_runtime_obligation_capability(sdk)||sdk.at("installedComponents")!=native_selected_runtime_components())return false;
+        if(!native_runtime_obligation_capability(sdk)||!native_runtime_descriptor_list_is(sdk.at("installedComponents"),native_selected_runtime_components()))return false;
         const auto& components=sdk.at("components");const auto& work=sdk.at("work");
         if(!components.is_object()||components.size()!=7+std::size(native_scoped_runtime_components))return false;
         const auto count=[](const Json& n,uint64_t low,uint64_t high){
@@ -113,7 +113,7 @@ inline bool native_provisional_compile(const Json& r,const Json& t,const Json& d
             if(native_runtime_descriptor_text_is(item.at("path"),header)&&item.at("device")==r.at("roleDevice")&&item.at("inode")==r.at("roleInode"))++role_inputs;
             if(native_runtime_descriptor_text_is(item.at("path"),source.generic_string()))++source_inputs;
         }
-        if(role_inputs!=1||source_inputs!=1||t.at("dependencies")!=Strings{header})return false;
+        if(role_inputs!=1||source_inputs!=1||!native_runtime_descriptor_list_is(t.at("dependencies"),Strings{header}))return false;
         for(const auto* name:{"malloc","free"}) {
             std::optional<uint64_t> entity;
             for(const auto& e:t.at("entities"))

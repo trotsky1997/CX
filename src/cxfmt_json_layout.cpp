@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "cxfmt_json_layout.hpp"
 
+#include "cxfmt_owned_view.hpp"
 #include <algorithm>
 #include <string>
 #include <string_view>
@@ -21,7 +22,7 @@ bool json_hex(char c) {
 class JsonLayout {
 public:
     JsonLayout(std::string_view source, const Style& style, std::string_view newline)
-        : source_(source), style_(style), newline_(newline) {}
+        : source_(source), style_(style), newline_(own_format_bytes(newline)) {}
 
     Layout run() {
         // A pre-existing UTF-8 BOM is a document prefix, not a JSON token.
@@ -41,14 +42,14 @@ public:
         if (!output_.document.diagnostics.empty()) {
             std::size_t end = 0;
             for (std::size_t i = 0; i < tokens.size(); ++i) {
-                output_.gaps[i] = source_.substr(end, tokens[i].begin - end);
+                output_.gaps[i] = own_format_bytes(source_.substr(end, tokens[i].begin - end));
                 end = tokens[i].end;
             }
-            output_.gaps.back() = source_.substr(end);
+            output_.gaps.back() = own_format_bytes(source_.substr(end));
             return std::move(output_);
         }
         if (tokens.empty()) return std::move(output_);
-        output_.gaps[0] = bom ? utf8_bom : std::string_view{};
+        if (bom) output_.gaps[0] = own_format_bytes(utf8_bom);
         unsigned depth = 0;
         for (std::size_t i = 0; i < tokens.size(); ++i) {
             const auto text = tokens[i].text;

@@ -59,7 +59,7 @@ def main():
     for unchanged in ('if(row.at("entityId")==*entity)',
                       'if(row.value("directCall",false)&&row.at("entityId")==*entity)',
                       'if(declarations!=1||calls!=1)return false;',
-                      't.at("dependencies")!=Strings{header}'):
+                      '!native_runtime_descriptor_list_is(t.at("dependencies"),Strings{header})'):
         assert unchanged in actual_source,unchanged
     (out/'actual-field-comparisons.txt').write_text('\n'.join(exact)+'\n')
     profile=(cx/'support/cx/json_profile.hpp').resolve(strict=True)

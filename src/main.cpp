@@ -11,6 +11,7 @@
 #include "arguments.hpp"
 #include "cxfmt_range_options.hpp"
 #include "cli_paths.hpp"
+#include "cli_argument_lists.hpp"
 #include "cli_json_output.hpp"
 #include "cli_json_command_order.hpp"
 #include "cli_json_argument.hpp"
@@ -1278,27 +1279,18 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         if(!help.requested && protocol(args.at(1)))
             cx::fail("arguments",public_command+" uses an interactive or dedicated stream protocol");
     }
-    if (args.size() >= 3 && args[1] == "explain") {
-        if (args[2] == "--")
-            args.erase(args.begin() + 2);
-        for (size_t i = 2; i < args.size(); ++i)
-            if (args[i].starts_with("-W"))
-                args[i].erase(0, 1);
-    }
-    auto sep = std::find(args.begin(), args.end(), "--");
-    bool pass = sep != args.end();
-    if (pass) {
-        options.passthrough = {sep + 1, args.end()};
-        args.erase(sep, args.end());
-    }
+    const bool pass = cx::cli::split_command_arguments(args, options.passthrough);
     if(root_discovery) {
         if(!cx::console::out(cx::cli::primary_usage()))return 1;
         if(full_help){
             for(auto category:cx::cli::groups)
                 if(!cx::console::out('\n',cx::cli::group_usage(category.text)))return 1;
             if(!cx::console::out("\nCOMMAND REFERENCE\n"))return 1;
-            for(const auto& command:app.commands)
-                if(!cx::console::out("  cx ",cx::cli::canonical_command(command.name),"  ",command.description,'\n'))return 1;
+            for (const auto& command : app.commands) {
+                const std::string_view name(command.name.data(), command.name.size());
+                if (!cx::console::out("  cx ", cx::cli::canonical_command(name), "  ", command.description, '\n'))
+                    return 1;
+            }
         }
         return 0;
     }
@@ -1373,32 +1365,12 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
 #endif
     if (!options.target.empty())
         options.target = cx::machine(options.target).id;
-    if (!options.wasm_exports.empty()) {
-        cx::Strings names;
-        for (auto &arg : options.wasm_exports) {
-            size_t start = 0;
-            for (;;) {
-                auto next = arg.find(',', start);
-                auto name = arg.substr(start, next - start);
-                if (name.empty())
-                    cx::fail("arguments", "empty --wasm-export symbol");
-                names.push_back(name);
-                if (next == std::string::npos)
-                    break;
-                start = next + 1;
-            }
-        }
-        std::sort(names.begin(), names.end());
-        names.erase(std::unique(names.begin(), names.end()), names.end());
-        options.wasm_exports = std::move(names);
-    }
+    if (!cx::cli::normalize_wasm_exports(options.wasm_exports))
+        cx::fail("arguments", "empty --wasm-export symbol");
     options.tolerance_explicit = tolerance->given();
     if (options.command == "run") {
         options.execution_mode_explicit = run->find("--mode")->given();
-        for (const char* field : {"entry", "cwd", "argv", "argv0"})
-            if (run->find(cx::string("--") + field)->given()) options.interpreter_overrides.insert(field);
-        for (const char* field : {"steps", "depth", "memory", "objects", "output"})
-            if (run->find(cx::string("--max-") + field)->given()) options.interpreter_overrides.insert(field);
+        cx::cli::collect_interpreter_overrides(*run, options.interpreter_overrides);
     }
     if (options.command == "fetch" && !options.source.empty())
         options.offline = options.locked = true;
@@ -1491,9 +1463,7 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
                          "--list is an inventory and cannot watch, replay or save a run");
             options.action = "list";
         }
-        std::sort(options.modules.begin(), options.modules.end());
-        options.modules.erase(std::unique(options.modules.begin(), options.modules.end()),
-                              options.modules.end());
+        cx::cli::sort_distinct_names(options.modules);
         if (std::find(options.modules.begin(), options.modules.end(), "") != options.modules.end())
             cx::fail("arguments", "--module requires a module name");
         if (app.selected("test").find("--case")->given() && options.label.empty())

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "arguments.hpp"
 #include <cassert>
+#include <limits>
+#include <type_traits>
 
 int main() {
     cx::Path root;
@@ -16,6 +18,51 @@ int main() {
     invalid.option("--index", index)->between(0, 5);
     try { (void)invalid.parse({"cx", "debug", "--index", "6"}); assert(false); }
     catch (const cx::cli::Invalid& error) { assert(error.status == 105); }
+
+    // The actual CXTSP member can be a distinct type even when both counts
+    // are 64-bit. Only the matching live lvalue may be written through a tag.
+    using D = cx::cli::CliDestination;
+    static_assert(!std::is_constructible_v<D, const std::size_t&>);
+    static_assert(!std::is_constructible_v<D, std::size_t&&>);
+    static_assert(!std::is_constructible_v<D, float&>);
+    cx::Options options;
+    auto& readers = options.protocol_read_only_connections;
+    cx::cli::Command tsp("tsp", "TSP");
+    auto* connections = tsp.option("--read-only-connections", readers);
+    assert(connections->type() == "UINT");
+    const auto& binding = connections->destination;
+    if constexpr (std::is_same_v<std::size_t, std::uint64_t>) {
+        assert(binding.kind() == D::Kind::unsigned64 && !binding.as_size());
+    } else if constexpr (std::is_same_v<std::size_t, unsigned int>) {
+        assert(binding.kind() == D::Kind::unsigned_int && !binding.as_size());
+    } else {
+        assert(binding.kind() == D::Kind::size && binding.as_size() == &readers);
+        assert(!binding.as_uint64() && !binding.as_uint());
+    }
+    const auto max_count = std::to_string(std::numeric_limits<std::size_t>::max());
+    assert(tsp.parse({"cx", "tsp", "--read-only-connections", max_count}));
+    assert(readers == std::numeric_limits<std::size_t>::max());
+    auto reject_count = [&](const cx::string& input) {
+        const auto previous = readers;
+        try { connections->assign(input); assert(false); }
+        catch (const cx::cli::Invalid& e) { assert(e.status == 105); }
+        assert(readers == previous);
+    };
+    reject_count(max_count + "0");
+    reject_count("-1");
+    reject_count("1x");
+    connections->positive();
+    reject_count("0");
+    connections->between(1, 64);
+    reject_count(max_count);
+    reject_count("65");
+    connections->assign("+64");
+    assert(readers == 64);
+    connections->between(-2, 1);
+    connections->assign("0");
+    assert(readers == 0);
+    connections->between(-5, -1);
+    reject_count("0");
 
     // Actual registration owners keep Field and Command addresses stable.
     cx::cli::Catalog catalog("");
