@@ -69,3 +69,24 @@ CXC 上完整的未使用 `<array>` 可以生成对象并链接。该头的用�
 在 [CXC `17b36bef`](https://github.com/trotsky1997/CXC/commit/17b36bef53573f203f2716f9c7c1d5eb6437353e) 上，Linux 开发驱动输入匹配 3,886 项，驱动 SHA-256 为 `a49dad61f37d8ba83f39daa48674d9e2737494c2a3b22dc39598937b2b5521e7`。保持同一源码和参数，前述范围类模板不再占据首条诊断。`cx/native_char_traits.hpp:8:1` 的模板声明成为首条拒绝，紧随其后的是第 9 行的显式特化。返回 1，64 条诊断，无对象。
 
 独立的已安装 SDK 实验覆盖 `<span>` 及内部头的 47 个成员、6 个推导指引和两个字节投影。4 组正例在普通和严格模式下均完成链接运行，另有 68 份普通模式可编译的反例遭到拒绝。对象的真实构造、借用、范围访问及模块使用另行验收。
+
+## 单独回放最后一个拒绝动作
+
+开发时可沿用保留的生产计划，单独定位新编译器最先遇到的拒绝。需要原始 `observation.json`、工作区、进程追踪、编译器和 SDK 都在原位。候选编译器是另一份已安装的 Linux x86-64 SDK 中的 `bin/cxc`。回放目录必须在原工作区和两份 SDK 之外，首次运行使用新目录。
+
+```sh
+python3 -B tools/s40strict_replay.py --receipt "$RUN/log/observation.json" \
+  --cxc "$CANDIDATE/bin/cxc" --directory "$DIAG"
+```
+
+工具先通过原有 `observe_cx` 检查计划、进程、构建环境与原始拒绝。只有最后一条生产编译明确被拒并且有经过核验的报告时才重放。原工作目录、源码、编译选项和顺序保持不变，只替换驱动、系统根和单项输出路径。单项通过返回 0，Strict 正常拒绝返回 1，回放资料不符或工具失败返回 2。未进入 Strict 就失败的编译没有可核对的完整报告。
+
+```sh
+python3 -B tools/s40strict_replay.py --receipt "$RUN/log/observation.json" \
+  --cxc "$CANDIDATE/bin/cxc" --directory "$DIAG" --verify-only
+python3 -B tests/s40strict_replay_test.py --directory "$DIAG"
+```
+
+读回命令不会启动编译器。它重建命令与摘要，并逐条比对安全报告和编译诊断。第二条命令仅用于已记录的拒绝。保留 `replay.json` 的 `diagnosticOnly=true`，单项成功也不会写入生产计划、链接产品或计入 X1。
+
+以 [CXC `c1ee9859`](https://github.com/trotsky1997/CXC/commit/c1ee985941112d0bc10cd3b769c9c0e8c9cf8df0) 的 Linux 开发驱动为候选，3,887 个构建输入均与提交匹配。驱动 SHA-256 为 `064198edd8e02df1e67405f97cec347c76cfbd5e3f698df4b1d92541fb7d7b7e`。原始首个动作回放返回 1，首条 `CXN0001` 推进到 `cx/native_char_traits.hpp:9:1` 的显式特化。64 条错误均与诊断文件匹配。独立读回通过，篡改命令、摘要、诊断、物理产物等 24 项反例全部拒绝。
