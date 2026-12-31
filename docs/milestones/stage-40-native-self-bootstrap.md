@@ -1,6 +1,6 @@
 # S40 · Joint actual ordinary Native self-bootstrap
 
-**2026-12-31 执行顺序**　[S40 双仓联合验收单](stage-40-native-joint-receipt.md) 已通过。交付后由 [S40blood](stage-40blood-incremental-verification.md) 验收增量检查、测试选择、服务与错误约束、借用诊断、并发验证和编译期生成。[S40header](stage-40header-header-scalability.md) 随后治理头文件增长，编译与分析分别以 10 倍提速为目标。再由 [S40strict](stage-40strict-native-self-bootstrap.md) 独立验收全生产图 Strict 证明、Strict 双代与 CX 自用。后续依次为 S40A、S40B、S40C、S41。
+**2026-12-31 执行顺序**　[S40 双仓联合验收单](stage-40-native-joint-receipt.md) 已通过。交付后由 [S40blood](stage-40blood-incremental-verification.md) 验收增量检查、测试选择、服务与错误约束、借用诊断、并发验证和编译期生成。[S40header](stage-40header-header-scalability.md) 随后治理头文件增长，编译与分析分别要求至少 2 倍提速。再由 [S40strict](stage-40strict-native-self-bootstrap.md) 独立验收全生产图 Strict 证明、Strict 双代与 CX 自用。后续依次为 S40A、S40B、S40C、S41。
 
 执行依据：[S40 mini-roadmap](stage-40-mini-roadmap.md) 与 [mini-implementation-stage-plan](stage-40-mini-implementation-stage-plan.md)。保持本页正式 S40 联合验收门槛；内部 M01–M16 不另行发布，不解锁 S41。
 
