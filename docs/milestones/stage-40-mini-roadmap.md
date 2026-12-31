@@ -1,6 +1,6 @@
 # S40 mini-roadmap · 双仓真实 普通 Native 自举
 
-**2026-12-31 执行顺序**　[S40 双仓联合验收单](stage-40-native-joint-receipt.md) 已通过。交付后由 [S40blood](stage-40blood-incremental-verification.md) 验收增量检查、测试选择、服务与错误约束、借用诊断、并发验证和编译期生成。[S40header](stage-40header-header-scalability.md) 随后治理头文件增长，编译与分析分别要求至少 2 倍提速。再由 [S40strict](stage-40strict-native-self-bootstrap.md) 独立验收全生产图 Strict 证明、Strict 双代与 CX 自用。后续依次为 S40A、S40B、S40C、S41。
+**2026-12-31 执行顺序**　[S40 双仓联合验收单](stage-40-native-joint-receipt.md) 已通过。交付后由 [S40blood](stage-40blood-incremental-verification.md) 验收增量检查、测试选择、服务与错误约束、借用诊断、并发验证和编译期生成。[S40header](stage-40header-header-scalability.md) 随后治理头文件增长，保留编译与分析的正确性复核。再由 [S40strict](stage-40strict-native-self-bootstrap.md) 独立验收全生产图 Strict 证明、Strict 双代与 CX 自用。后续依次为 S40A、S40B、S40C、S41。
 
 本文件保存 S40 的内部验收合同。当前生产清单为 CXC 719 项、CX 958 项。G0–G6 均已通过。以下早期调查和待办使用当时的清单，结果以[S40 双仓联合验收单](stage-40-native-joint-receipt.md)为准。
 
