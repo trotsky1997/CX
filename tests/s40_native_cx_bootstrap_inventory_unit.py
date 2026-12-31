@@ -46,7 +46,11 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(ordinary[ordinary.index("--bootstrap-stage")+1],"S40")
         self.assertIn("--diagnostic-facts",ordinary)
         self.assertIn("--rebuild",ordinary)
-        self.assertEqual(strict,["cx","build","--package","cx","--offline","--json","-j","1"])
+        self.assertEqual(strict,["cx","build","--package","cx","--offline","--json","-j","1",
+                                 "--mode","compile","--bootstrap-stage","S40strict","--compiler","cxc",
+                                 "--compile-device","cpu","--rebuild","--diagnostic-facts"])
+        self.assertEqual(strict,build_command("cx","S40strict",1,rebuild=False))
+        with self.assertRaises(ValueError):build_command("cx","strict",1)
 
     def test_incremental_commands_and_work(self):
         cold=build_command("cx","S40",2)

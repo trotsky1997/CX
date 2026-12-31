@@ -13,7 +13,7 @@ import tomllib
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
 from native_bootstrap_evidence import (STAGES, cx_bootstrap_ledger, digest, observe_cx, read_json,
-                                       ordinary_language_arguments, require, trace_summary)
+                                       ordinary_language_arguments, require, strict_sdk_digest, trace_summary)
 
 
 def manifest_config(source):
@@ -100,10 +100,11 @@ def project_include_arguments(source,common):
 
 def build_command(cx,stage,jobs,*,rebuild=True):
     command=[cx,"build","--package","cx","--offline","--json","-j",str(jobs)]
-    if stage=="S40":
-        command.extend(["--mode","ordinary-native","--bootstrap-stage","S40","--compiler","cxc",
-                        "--compile-device","cpu"])
-        if rebuild:command.extend(["--rebuild","--diagnostic-facts"])
+    if stage not in STAGES:
+        raise ValueError("unknown bootstrap stage")
+    command.extend(["--mode","ordinary-native" if stage=="S40" else "compile",
+                    "--bootstrap-stage",stage,"--compiler","cxc","--compile-device","cpu"])
+    if rebuild or stage=="S40strict":command.extend(["--rebuild","--diagnostic-facts"])
     return command
 
 
@@ -150,7 +151,7 @@ def main():
     p.add_argument("--seccomp-bpf",action="store_true",help="filter the traced syscall set in Linux")
     p.add_argument("--stage",choices=STAGES,default="S40")
     p.add_argument("--abi-file",type=Path,default=os.environ.get("CX_NATIVE_ABI_FILE"),
-                   help="absolute cx.native-linux-abi.v1 descriptor for the ordinary CX build")
+                   help="absolute cx.native-linux-abi.v1 descriptor for the canonical CX build")
     p.add_argument("--runner",type=Path,help="optional Linux launcher forwarding cwd and selected environment")
     p.add_argument("--jobs",type=int,choices=range(1,65),default=2,metavar="N")
     p.add_argument("--timeout",type=int,default=7200,help="wall-clock budget in seconds per traced action")
@@ -163,11 +164,13 @@ def main():
         p.error("--entry-sdk-component requires --entry-only")
     if a.timeout<=0:
         p.error("--timeout must be positive")
-    if a.stage=="S40" and not a.abi_file and not a.entry_only:
-        p.error("the ordinary build needs --abi-file or CX_NATIVE_ABI_FILE")
-    if a.abi_file and a.stage=="S40" and not a.abi_file.is_absolute():
+    if not a.abi_file and not a.entry_only:
+        p.error("the canonical build needs --abi-file or CX_NATIVE_ABI_FILE")
+    if a.abi_file and not a.abi_file.is_absolute():
         p.error("--abi-file must be an absolute path")
-    abi=a.abi_file.resolve(strict=True) if a.abi_file and a.stage=="S40" else None
+    abi=a.abi_file.resolve(strict=True) if a.abi_file else None
+    if a.stage=="S40strict" and abi!=a.abi_file:
+        p.error("Strict ABI descriptor must be a physical path")
     runner=[str(a.runner.resolve(strict=True))] if a.runner else []
     cx=a.cx.resolve(strict=True);cxc=a.cxc.resolve(strict=True);source=a.source.resolve(strict=True)
     tracer=Path(shutil.which(a.strace) or a.strace).resolve(strict=True)
@@ -181,6 +184,10 @@ def main():
     def parsed(r):
         try:return json.loads(r.stdout)
         except json.JSONDecodeError:return {}
+    strict_inputs={}
+    if a.stage=="S40strict" and not a.entry_only:
+        strict_inputs={"seedCompilerSha256":digest(cxc),"seedCxSha256":digest(cx),
+                       "sdkSha256":strict_sdk_digest(cxc.parent.parent)}
     if a.entry_only:
         plan_record=build_record=build_run=None
         inventory=root_inventory(source)
@@ -194,13 +201,18 @@ def main():
                  "seedCompiler":str(cxc),"seedCx":str(cx),"status":"blocked",
                  "plan":plan_record,"build":build_record,"entryProbe":None,"sourceInventory":inventory,
                  "attemptMode":"entry-only" if a.entry_only else "canonical-and-entry","fullProductAccepted":False}
+    observation.update(strict_inputs)
     if abi:observation.update(abiFile=str(abi),abiSha256=digest(abi))
     # The actual canonical build is the primary gate. If admission
     # blocks before a native compile, drive one original required own
     # source through the current independent Native compiler to isolate
     # the first concrete source/SDK obstacle. This does not weaken the
     # full manifest or pretend its missing features are implemented.
-    if a.entry_only or (build_run.returncode!=0 and build_record["nativeCompiles"]==0):
+    # A blocked importer can have a valid zero-length compile prefix.
+    # Preserve its stage record instead of replacing it with an entry probe.
+    safety_event=parsed(build_run).get("safety") if a.stage=="S40strict" and not a.entry_only else None
+    already_attempted=isinstance(safety_event,dict) and "nativeStrictBootstrap" in safety_event
+    if a.entry_only or (not already_attempted and build_run.returncode!=0 and build_record["nativeCompiles"]==0):
         entry=source/"src/main.cpp"
         [entry_row]=[row for row in inventory["actions"] if row["target"]=="cx" and row["source"]==str(entry)]
         assert entry_row["present"]
@@ -210,13 +222,15 @@ def main():
         args=[cxc,"--backend=native","--compile-device=cpu","--target=linux",
               f"-std=c++{requested['package']['cpp']}","-nostdinc","-nostdinc++",
               f"--sysroot={cxc.parent.parent/'sysroot'}","-O0","-fdiagnostics-color=never"]
-        component=a.entry_sdk_component or ("freestanding-runtime" if a.stage=="S40" else None)
+        component=a.entry_sdk_component or "freestanding-runtime"
         if component:
             args.extend(["-ffreestanding","--sdk-component="+component])
         if a.stage=="S40strict":
-            args.extend(["--strict","--safety-report="+str(safety)])
-        elif abi:
+            dependency=receipts/"entry.dependencies.json"
+            args.extend(["--strict","--safety-report="+str(safety),"--dependency-facts="+str(dependency)])
+        if abi or a.stage=="S40strict":
             args.extend(ordinary_language_arguments(requested.get("requires",{})))
+        if abi:
             args.extend("-I"+path for path in read_json(abi)["includeDirectories"])
         args.extend(project_include_arguments(source,common))
         for define in common.get("defines",[]):args.append("-D"+define)
@@ -231,7 +245,7 @@ def main():
                       "scope":"original-required-entry-diagnostic-only",
                       "requiredManifestFeatures":requested.get("requires",{}),
                       "selectedDiagnosticSdkComponent":component})
-        if a.stage=="S40strict":probe["safety"]=str(safety)
+        if a.stage=="S40strict":probe.update(safety=str(safety),dependencyFacts=str(dependency))
         observation["entryProbe"]=probe
     if not a.entry_only and build_run.returncode==0 and a.stage=="S40":
         try:
