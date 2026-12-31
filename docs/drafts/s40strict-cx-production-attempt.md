@@ -102,3 +102,9 @@ python3 -B tests/s40strict_replay_test.py --directory "$DIAG"
 [CXC `27e861e8`](https://github.com/trotsky1997/CXC/commit/27e861e83a7fec1ce9414f08ee4ed898c9ad0f5f) 的 3,913 个开发驱动输入与提交匹配，Linux 驱动 SHA-256 为 `39db3ef93647136bd6c9e0a28ce3b63a9cb23dae6acaf1d68a31518d7551683b`。在同一动作及同一摘要上，`<algorithm>` 已越过，首条拒绝转至 `cx/functional_core.hpp:10:10` 的模板参数。返回 1，共 64 条诊断，独立读回通过。此回放仍只有一个动作，未生成合格对象。
 
 安装版 `<algorithm>` 的 6 组普通与 Strict 对照和 54 个普通可编译拒例通过。CXC 上一轮以此头为首错的 21 个单元中，11 个转至独占指针，10 个转至字符串，均未获准生成对象。
+
+## 字符串与可调用对象的组合
+
+[CXC `8eb74b14`](https://github.com/trotsky1997/CXC/commit/8eb74b14792d6a95f4d394a8a58f6aab4858bc9b) 的 3,933 个开发驱动输入与提交匹配，Linux 驱动 SHA-256 为 `adea3c046aa9dd04c5085e2371865128e23ae78d2b49fe3430ffd007957f655d`。对同一 `tu/cx-analyzer/support/cx/analyzer/context.cpp` 重放，动作摘要仍为 `e9a2f30441aa625e20d60539237326ed7dbb91bd7851c39a54bc67ed90a49071`。首条拒绝由 `cx/functional_core.hpp:10:10` 移至 `cx/functional_core.hpp:16:1` 的显式特化。退出码为 1，64 条诊断，独立读回通过。没有合格对象或链接产物。
+
+已安装 SDK 的可调用对象基础头在独立环境中通过 7 组正例并拒绝 64 组反例。字符串声明在 9 组组合中通过，37 组反例保持拒绝。生产环境引入额外的模板使用，仍须证明实际的类型与调用关系。本次只执行 958 个动作中的首个，未进入完整 X1 构建。
